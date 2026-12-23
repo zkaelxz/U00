@@ -541,7 +541,7 @@ def _log_auto_clips_problem(drama_id: int, exc: BaseException):
 
 
 def _auto_clips_job(job_id, drama_id, labels):
-    done = 0
+    done = broken = 0
     for n, label in enumerate(labels):
         if background_jobs.is_cancel_requested(job_id):
             raise background_jobs.JobCancelled(job_id)
@@ -553,8 +553,14 @@ def _auto_clips_job(job_id, drama_id, labels):
             raise
         except Exception as exc:
             # One speaker's failure must not stop the others, but it is logged.
+            broken += 1
             _log_auto_clips_problem(drama_id, exc)
-    background_jobs.set_result(job_id, {"speakers_done": done})
+    problems = {}
+    if broken == len(labels) and broken:
+        problems = {"failed_reason": "clips_failed"}
+    elif broken:
+        problems = {"errors": [f"Sample clips could not be cut for {broken} speaker(s)."]}
+    background_jobs.set_result(job_id, {"speakers_done": done, **problems})
     background_jobs.update_progress(job_id, 1.0, f"Sample clips ready for {done} speaker(s).")
 
 

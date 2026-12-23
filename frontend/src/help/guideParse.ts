@@ -34,6 +34,7 @@ export interface GuideIndex {
 const SLUG_MAX = 60
 /** What a link may carry as a guide id; anything else is dropped by the router. */
 export const GUIDE_ID = /^[a-z0-9]+(?:[/-][a-z0-9]+)*$/
+export const HELP_QUERY_MAX = 200
 export const GUIDE_ID_MAX = 200
 
 const fold = (s: string): string => s.normalize('NFKC').toLowerCase()

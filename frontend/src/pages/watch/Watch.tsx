@@ -59,8 +59,8 @@ import { useLockScreen } from './useLockScreen'
 import { useWatchMarks } from './useWatchMarks'
 import {
   attentionIndex, checkStep, currentLine, fixIsDirty, focusAfterFix, followPaused, followScroll, isReadOnlyKind, lineToFix, linesToCheck, loopLineAt, openFix,
-  freshServerPlace, newerPlace, ownScrollUntil, parkedOutcome, parkFix, positionKey, positionTimeKey, quietSkip, readParkedFix, resumePoint, rowMeta, saveFix, SAVE_EVERY_MS, SERVER_SAVE_EVERY_MS, serverSeenKey, setParkedAside, speakerSlots, spokenOrder, takeParked,
-  stepIndex, titleKindAndLanguages, unparkedFix, watchKey, watchVerb, type LineFix,
+  freshServerPlace, hasMoved, newerPlace, ownScrollUntil, parkedOutcome, parkFix, positionKey, positionTimeKey, quietSkip, readParkedFix, resumePoint, rowMeta, saveFix, SAVE_EVERY_MS, SERVER_SAVE_EVERY_MS, serverSeenKey, setParkedAside, speakerSlots, spokenOrder, takeParked,
+  stepIndex, titleKindAndLanguages, unparkedFix, watchKey, watchVerb, type LineFix, type SavedPlace,
 } from './watchLogic'
 import './watch.css'
 
@@ -76,15 +76,24 @@ const StillPlayer = memo(Player)
 // the lines from before that save nor offers back a fix that is about to be saved.
 const leavingSaves = new Map<number, Promise<void>>()
 
+// Where this tab last was in each title, and when it got there. Kept per tab, not in the browser's storage: every tab
+// shares that, so a stale tab would take another tab's move for its own.
+const tabPlaces = new Map<number, SavedPlace>()
+
 /** Keep the title's place in this browser and, with `toServer`, for the account; true when it was sent. */
 function savePlace(id: number, seconds: number, toServer = true): boolean {
   if (accountWritesBlocked()) return false
   const storage = browserStorage()
+  const last = tabPlaces.get(id)
+  const moved = hasMoved(last, seconds)
+  const at = moved ? Date.now() : (last?.at ?? 0)
+  if (moved) tabPlaces.set(id, { seconds, at })
+  else if ((Number(readPref(storage, positionTimeKey(id), 0)) || 0) > at) return false // another tab has moved on since
   writePref(storage, positionKey(id), seconds)
-  writePref(storage, positionTimeKey(id), Date.now())
+  writePref(storage, positionTimeKey(id), at)
   if (!toServer || !accountKnown()) return false
   writePref(storage, serverSeenKey(id), seconds)
-  void readerApi.saveWatchPosition(id, seconds).catch(() => undefined)
+  void readerApi.saveWatchPosition(id, seconds, at).catch(() => undefined)
   return true
 }
 
@@ -531,6 +540,7 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
     const storage = browserStorage()
     // Nothing is written until the saved place has been read back, or an early leave would overwrite it with 0.
     let settled = false
+    tabPlaces.delete(id)
     let raf = 0
     let saver = 0
     let lastServerSave = 0
@@ -545,7 +555,9 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
       settled = true
       const local = { seconds: Number(readPref(storage, positionKey(id), 0)) || 0, at: Number(readPref(storage, positionTimeKey(id), 0)) || null }
       const seen = readPref<number | null>(storage, serverSeenKey(id), null)
-      const at = resumePoint(newerPlace(local, freshServerPlace(server, typeof seen === 'number' ? seen : null)), el.duration)
+      const from = newerPlace(local, freshServerPlace(server, typeof seen === 'number' ? seen : null))
+      const at = resumePoint(from.seconds, el.duration)
+      tabPlaces.set(id, { seconds: at ?? el.currentTime, at: from.at })
       if (server && !accountWritesBlocked()) writePref(storage, serverSeenKey(id), server.seconds)
       if (at === null) return
       player.current?.seek(at)

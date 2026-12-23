@@ -109,6 +109,48 @@ def test_existing_lines_need_confirmation_before_the_job_starts(isolated_db, tmp
     with pytest.raises(InvalidInputError) as e:
         svc.start_read(did, 1)
     assert e.value.details["reason"] == "confirm_replace_lines"
+    assert "notes" not in str(e.value) and e.value.details["lines_with_notes"] == 0
+
+
+def test_the_confirmation_says_notes_and_tags_can_be_deleted_for_good(isolated_db, tmp_path):
+    from core import Line
+    did, _ = _title_with_pgs(tmp_path)
+    db.save_lines(did, [Line(idx=0, start=0.0, end=1.0, zh="old", en=""), Line(idx=1, start=1.0, end=2.0, zh="b", en="")])
+    line_id = db.load_line_objects(did)[0].id
+    db.save_translation_notes(did, [{"line_id": line_id, "line_idx": 0, "term": "old", "note": "n"}])
+    with pytest.raises(InvalidInputError, match="1 line.s. have notes or emotion tags.*can't be restored") as e:
+        svc.start_read(did, 1)
+    assert e.value.details["lines_with_notes"] == 1
+
+
+@pytest.mark.parametrize("edits, saved", [(1, True), (99, False)])
+def test_an_edit_saved_as_the_read_is_written_does_not_waste_the_read(isolated_db, monkeypatch, edits, saved):
+    from core import Line
+    did = db.create_drama(title_en="D", source_language="en")
+    db.save_lines(did, [Line(idx=0, start=0.0, end=1.0, zh="old", en="")])
+    monkeypatch.setattr(hardsub_ocr, "extract_hardsub_subtitles",
+                        lambda *a, **k: [{"start": 1.0, "end": 2.0, "text": "CAPTION"}])
+    real_snapshot, typed = db.save_line_history_snapshot, []
+
+    def snapshot_then_user_edits(*a, **k):
+        history_id = real_snapshot(*a, **k)
+        if len(typed) < edits:
+            typed.append(f"typed {len(typed)}")
+            (line,) = db.load_line_objects(did)
+            line.en = typed[-1]
+            db.save_lines(did, [line], fields=("en",))
+        return history_id
+    monkeypatch.setattr(db, "save_line_history_snapshot", snapshot_then_user_edits)
+    results = {}
+    monkeypatch.setattr(svc.background_jobs, "set_result", lambda job_id, r: results.update(r))
+    svc._run_job(f"picsub_{did}", did, "v.mkv", {}, "en", "tesseract", "simplified", None)
+    if saved:
+        assert [ln.zh for ln in db.load_line_objects(did)] == ["CAPTION"] and results["lines_written"] == 1
+        assert "typed 0" in [r["en"] for h in db.list_line_history(did)
+                             for r in db.get_line_history_snapshot(h["id"])]
+    else:
+        assert results["failed_reason"] == "not_applied" and "nothing was changed" in results["detail"]
+        assert [(ln.zh, ln.en) for ln in db.load_line_objects(did)] == [("old", typed[-1])]
 
 
 def test_analysis_marks_the_picture_track(isolated_db, tmp_path):

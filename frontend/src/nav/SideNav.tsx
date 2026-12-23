@@ -11,6 +11,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery'
 import { NAV_DOCK_DEFAULT_MIN_WIDTH, NAV_PILL_OPEN_MIN_WIDTH, setNavDock, useNavDock, useNavPosition } from './navDock'
 import { NAV_DRAWER_ID } from './NavDrawer'
 import { createRailOpen } from './railOpen'
+import { iconProps } from '../components/iconProps'
 import './sideNav.css'
 import './navPosition.css'
 
@@ -123,7 +124,8 @@ export function SideNav({ route, context, drawerOpen, onOpenDrawer }: { route: R
           title={minimized ? 'Expand menu' : 'Collapse menu'}
           onClick={() => setNavDock(minimized ? 'docked' : 'minimized')}
         >
-          <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          {/* Collapse or expand the menu, not Back. */}
+          <svg {...iconProps(20)}>
             {minimized ? <path d="M9 6l6 6-6 6" /> : <path d="M15 6l-6 6 6 6" />}
           </svg>
           <span className="rail-label">{minimized ? 'Expand menu' : 'Collapse menu'}</span>
@@ -136,7 +138,8 @@ export function SideNav({ route, context, drawerOpen, onOpenDrawer }: { route: R
         title={docked ? 'Float menu' : 'Dock menu'}
         onClick={() => setNavDock(docked ? 'float' : 'docked')}
       >
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {/* Dock or float the menu, not a side panel toggle for the page. */}
+        <svg {...iconProps(20)}>
           <rect x="3" y="4" width="18" height="16" rx="2" />
           <path d="M9 4v16" />
         </svg>

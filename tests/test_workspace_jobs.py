@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 import background_jobs
-from jobs import job_launch, job_runner, job_table
+from jobs import job_launch, job_results, job_runner, job_table
 from engine_backends import local, translate_pipeline
 from engine_backends import gemini as engine_gemini
 from services.workspace_job_service import run_translate_job
@@ -1248,3 +1248,145 @@ def test_fix_flagged_save_keeps_a_source_edited_meanwhile(isolated_db):
     saved = isolated_db.load_line_objects(did)
     assert (saved[0].zh, saved[0].en) == ("改过的原文", "old0")
     assert (saved[1].zh, saved[1].en) == ("听到的", "heard1")
+
+
+class _FailingEngine:
+    """Raises for every batch, or (first_only) for the first batch's prompt however often it is
+    retried, and answers the others with an empty list."""
+    supports_reference = True
+    model = "fake-model"
+
+    def __init__(self, first_only=False):
+        self.client = self
+        self.messages = self
+        self.first_only = first_only
+        self.first_prompt = None
+
+    def create(self, model, max_tokens, messages):
+        prompt = messages[0]["content"]
+        self.first_prompt = self.first_prompt or prompt
+        if not self.first_only or prompt == self.first_prompt:
+            raise RuntimeError("engine down")
+        block = type("Block", (), {"type": "text", "text": "[]"})()
+        return type("Resp", (), {"content": [block]})()
+
+
+def _review_result(isolated_db, job_id, run, engine, count):
+    _clear(job_id)
+    job_table._jobs[job_id] = {"status": "running", "progress": 0.0, "message": "",
+                               "error": None, "cancel_requested": False, "result": None}
+    did = isolated_db.create_drama(title_en="Test")
+    isolated_db.save_lines(did, [Line(idx=i, start=i, end=i + 1, zh="a", en="A") for i in range(count)])
+    isolated_db.save_consistency_issues(did, [{"term": "earlier", "variants": [], "note": ""}])
+    run(job_id, did, isolated_db.load_line_objects(did), engine, "claude")
+    result = job_results.project_result(background_jobs.get_status(job_id)["result"])
+    _clear(job_id)
+    return did, job_results.derive_outcome("done", None, result)
+
+
+@pytest.mark.parametrize("first_only,count,outcome", [
+    (False, 2, "failed"),    # every batch
+    (True, 61, "partial"),   # one of two, and the other found nothing
+])
+def test_consistency_engine_errors_keep_the_saved_issues(isolated_db, first_only, count, outcome):
+    did, got = _review_result(isolated_db, "test_consistency_down", run_consistency_job,
+                              _FailingEngine(first_only), count)
+    assert [i["term"] for i in isolated_db.load_consistency_issues(did)] == ["earlier"]
+    assert got[0] == outcome
+
+
+@pytest.mark.parametrize("first_only,count,outcome", [(False, 2, "failed"), (True, 31, "partial")])
+def test_flag_engine_errors_are_not_reported_as_finished(isolated_db, first_only, count, outcome):
+    _, got = _review_result(isolated_db, "test_flag_down", run_flag_job, _FailingEngine(first_only), count)
+    assert got[0] == outcome
+
+
+
+@pytest.mark.parametrize("kept_flag", ["source_changed", "bulk_source_changed"])
+def test_fix_flagged_keeps_a_hand_corrected_source_and_redoes_only_its_english(
+        isolated_db, monkeypatch, tmp_path, kept_flag):
+    job_id = "test_fixflag_source_changed"
+    _clear(job_id)
+    job_table._jobs[job_id] = {"status": "running", "progress": 0.0, "message": "",
+                               "error": None, "cancel_requested": False, "result": None}
+    did = isolated_db.create_drama(title_en="Test")
+    isolated_db.save_lines(did, [
+        Line(idx=0, start=0.0, end=1.0, zh="手改原文", en="old en0", flag=kept_flag),
+        Line(idx=1, start=1.0, end=2.0, zh="old1", en="old en1", flag="mistranslation")])
+    audio_path = str(tmp_path / "audio.wav")
+    with open(audio_path, "wb") as f:
+        f.write(b"x")
+    monkeypatch.setattr(gpu_process_job, "run_in_child", run_in_child_inline)
+    monkeypatch.setattr(audio_extract, "extract_audio_slice", lambda *a, **k: None)
+    heard = []
+    monkeypatch.setattr(whisper_transcribe, "transcribe_for_timing",
+                        lambda *a, **k: heard.append(1) or [{"start": 0.0, "end": 1.0, "text": "听到的"}])
+
+    run_fix_flagged_lines_job(
+        job_id, did, isolated_db.load_line_objects(did), audio_path, "medium", False, "zh",
+        FakeFixEngine(translations={"手改原文": "Corrected.", "听到的": "Heard."}), "claude")
+
+    saved = isolated_db.load_line_objects(did)
+    assert [(ln.zh, ln.en, ln.flag) for ln in saved] == [
+        ("手改原文", "Corrected.", None), ("听到的", "Heard.", None)]
+    assert len(heard) == 1
+    history = isolated_db.list_line_history(did)
+    assert [h["label"] for h in history] == ["before Fix flagged"]
+    before = isolated_db.get_line_history_snapshot(history[0]["id"])
+    assert [(row["zh"], row["en"]) for row in before] == [
+        ("手改原文", "old en0"), ("old1", "old en1")]
+    _clear(job_id)
+
+
+def test_fix_flagged_timeout_still_retranslates_source_changed_lines(
+        isolated_db, monkeypatch, tmp_path):
+    job_id = "test_fixflag_timeout_source_changed"
+    _clear(job_id)
+    job_table._jobs[job_id] = {"status": "running", "progress": 0.0, "message": "",
+                               "error": None, "cancel_requested": False, "result": None}
+    did = isolated_db.create_drama(title_en="Test")
+    isolated_db.save_lines(did, [
+        Line(idx=0, start=0.0, end=1.0, zh="手改原文", en="old en0", flag="source_changed"),
+        Line(idx=1, start=1.0, end=2.0, zh="old1", en="old en1", flag="mistranslation"),
+        Line(idx=2, start=2.0, end=3.0, zh="old2", en="old en2", flag="mistranslation")])
+    audio_path = str(tmp_path / "audio.wav")
+    with open(audio_path, "wb") as f:
+        f.write(b"x")
+
+    def times_out_after_one(jid, body, args, *, timeout_s, on_item=None, **kw):
+        on_item({"idx": 1, "text": "new1"})
+        raise gpu_process_job.ChildFailed(gpu_process_job.TIMEOUT_MESSAGE)
+    monkeypatch.setattr(gpu_process_job, "run_in_child", times_out_after_one)
+
+    run_fix_flagged_lines_job(
+        job_id, did, isolated_db.load_line_objects(did), audio_path, "medium", False, "zh",
+        FakeFixEngine(translations={"手改原文": "Corrected.", "new1": "New one."}), "claude")
+
+    saved = isolated_db.load_line_objects(did)
+    assert [ln.en for ln in saved] == ["Corrected.", "New one.", "old en2"]
+    _clear(job_id)
+
+
+@pytest.mark.parametrize("edit", [{"en": "My own words."}, {"flag": None}])
+def test_fix_flagged_save_keeps_a_line_whose_english_or_flag_changed_meanwhile(isolated_db, edit):
+    """A new source must not land under English or a dismissed flag the run never saw."""
+    did = isolated_db.create_drama(title_en="FixEn")
+    isolated_db.save_lines(did, [Line(idx=0, start=0, end=1, zh="原", en="old",
+                                      flag="source_changed")])
+    lines = isolated_db.load_line_objects(did)
+    fixflag_transcribe.use_heard_text(lines[0], "听到的")
+    edited = isolated_db.load_line_objects(did)
+    for name, value in edit.items():
+        setattr(edited[0], name, value)
+    isolated_db.save_lines(did, edited, fields=tuple(edit))
+
+    assert fixflag_transcribe.save_fixed(did, lines) == {"kept_your_edit": [lines[0].id]}
+    assert isolated_db.load_line_objects(did)[0].zh == "原"
+
+
+def test_fix_flagged_takes_no_snapshot_when_it_writes_nothing(isolated_db):
+    did = isolated_db.create_drama(title_en="FixNoop")
+    isolated_db.save_lines(did, [Line(idx=0, start=0, end=1, zh="原", en="old",
+                                      flag="source_changed")])
+    assert fixflag_transcribe.save_fixed(did, isolated_db.load_line_objects(did)) == {}
+    assert isolated_db.list_line_history(did) == []

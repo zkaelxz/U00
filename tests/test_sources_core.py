@@ -712,8 +712,8 @@ class TestCache:
         monkeypatch.setattr(cache_mod.time, "time", lambda: now + 2 * 86400)
         mine.release()
         with store.connect() as conn:
-            urls = [r["url"] for r in conn.execute("SELECT url FROM cache_index")]
-        assert urls == ["https://other.invalid/1"]
+            keys = [r["url"] for r in conn.execute("SELECT url FROM cache_index")]
+        assert keys == [store.cache_key("https://other.invalid/1")]
         assert other.get("https://other.invalid/1") == b"other"
         other.release()
 
@@ -759,8 +759,12 @@ class TestCacheCeiling:
         return n_bytes / self.MB
 
     def _urls(self):
+        # The index holds store.cache_key(url); _keys gives the same shape for a URL list.
         with store.connect() as conn:
             return sorted(r["url"] for r in conn.execute("SELECT url FROM cache_index"))
+
+    def _keys(self, *urls):
+        return sorted(store.cache_key(u) for u in urls)
 
     def _files(self):
         import os
@@ -771,7 +775,7 @@ class TestCacheCeiling:
         for name in "abc":
             c.put(f"https://c.invalid/{name}", name.encode() * 100)
         assert c.enforce_ceiling(max_mb=self._mb(200)) == 1
-        assert self._urls() == ["https://c.invalid/b", "https://c.invalid/c"]
+        assert self._urls() == self._keys("https://c.invalid/b", "https://c.invalid/c")
         assert len(self._files()) == 2
 
     def test_a_hit_refreshes_recency(self, isolated_db):
@@ -780,7 +784,7 @@ class TestCacheCeiling:
             c.put(f"https://c.invalid/{name}", name.encode() * 100)
         assert c.get("https://c.invalid/a") == b"a" * 100
         c.enforce_ceiling(max_mb=self._mb(200))
-        assert self._urls() == ["https://c.invalid/a", "https://c.invalid/c"]
+        assert self._urls() == self._keys("https://c.invalid/a", "https://c.invalid/c")
 
     def test_shared_content_counted_once_and_removed_with_all_its_urls(self, isolated_db):
         c = cache_mod.RawCache("keep_originals")
@@ -791,7 +795,7 @@ class TestCacheCeiling:
         assert c.enforce_ceiling(max_mb=self._mb(200)) == 0
         assert len(self._urls()) == 3
         assert c.enforce_ceiling(max_mb=self._mb(100)) == 1
-        assert self._urls() == ["https://c.invalid/1"]
+        assert self._urls() == self._keys("https://c.invalid/1")
         assert c.get("https://a.invalid/1") is None
 
     def test_content_an_import_still_holds_is_kept(self, isolated_db):
@@ -800,7 +804,7 @@ class TestCacheCeiling:
         cache_mod.RawCache("temporary").put("https://b.invalid/1", b"x" * 100)
         keep.put("https://c.invalid/1", b"y" * 100)
         assert keep.enforce_ceiling(max_mb=self._mb(1)) == 1
-        assert self._urls() == ["https://a.invalid/1", "https://b.invalid/1"]
+        assert self._urls() == self._keys("https://a.invalid/1", "https://b.invalid/1")
         assert keep.get("https://a.invalid/1") == b"x" * 100
 
     def test_zero_means_no_limit(self, isolated_db):
@@ -818,7 +822,7 @@ class TestCacheCeiling:
         c.put("https://c.invalid/b", b"b" * (600 * 1024))
         store.set_setting("cache_max_mb", 1)
         assert c.enforce_ceiling() == 1
-        assert self._urls() == ["https://c.invalid/b"]
+        assert self._urls() == self._keys("https://c.invalid/b")
 
     def test_temporary_mode_is_untouched(self, isolated_db):
         c = cache_mod.RawCache("temporary")
@@ -882,7 +886,7 @@ class TestCacheCeiling:
             real_remove(path)
         monkeypatch.setattr(cache_mod.os, "remove", remove)
         assert c.enforce_ceiling(max_mb=self._mb(100)) == 1
-        assert self._urls() == ["https://c.invalid/c"]
+        assert self._urls() == self._keys("https://c.invalid/c")
 
     def test_temporary_bytes_do_not_count_against_the_ceiling(self, isolated_db):
         keep = cache_mod.RawCache("keep_originals")
@@ -908,7 +912,7 @@ class TestCacheCeiling:
         c.put("https://c.invalid/b", b"b" * (600 * 1024))
         out = svc.update_settings({"cache_max_mb": 1})
         assert out["cache_max_mb"] == 1
-        assert self._urls() == ["https://c.invalid/b"]
+        assert self._urls() == self._keys("https://c.invalid/b")
 
 
 # ---------------------------------------------------------------------------
@@ -1392,6 +1396,37 @@ class TestRequestsTransport:
         _requests_transport("GET", "https://x.invalid/", {}, None, 20)
         assert fake.last_proxies == {"http": "http://127.0.0.1:8080",
                                      "https": "http://127.0.0.1:8080"}
+
+    def test_the_proxy_signin_comes_from_the_keys_file_for_the_request_only(self, monkeypatch, tmp_path, isolated_db):
+        import env_reader
+        for name in ("BAIHE_SOURCES_PROXY_USER", "BAIHE_SOURCES_PROXY_PASSWORD"):
+            monkeypatch.delenv(name, raising=False)
+        env = tmp_path / ".env"
+        env.write_text("BAIHE_SOURCES_PROXY_USER=alex\nBAIHE_SOURCES_PROXY_PASSWORD=hunter2\n")
+        monkeypatch.setattr(env_reader, "default_env_path", lambda: str(env))
+        store.set_setting("http_proxy_url", "https://proxy.example:3128")
+        final = self._FakeResp(200, {}, b"ok", "https://x.invalid/")
+        fake = self._FakeSession(final)
+        monkeypatch.setattr("sources.http_transport._thread_session", lambda: fake)
+        _requests_transport("GET", "https://x.invalid/", {}, None, 20)
+        assert fake.last_proxies == {"http": "https://alex:hunter2@proxy.example:3128",
+                                     "https": "https://alex:hunter2@proxy.example:3128"}
+        assert store.get_setting("http_proxy_url") == "https://proxy.example:3128"
+        # A user name alone still gets its colon (requests sends nothing for "alex@"),
+        # a hand-written value is escaped so it can neither move the host nor leak
+        # through a "not a valid host" error, and a setting an older version stored
+        # whole is used as it is.
+        env.write_text("BAIHE_SOURCES_PROXY_USER=alex\n")
+        _requests_transport("GET", "https://x.invalid/", {}, None, 20)
+        assert fake.last_proxies["https"] == "https://alex:@proxy.example:3128"
+        env.write_text("BAIHE_SOURCES_PROXY_USER=alex\nBAIHE_SOURCES_PROXY_PASSWORD=pa/ss@evil:9?x#y\n")
+        _requests_transport("GET", "https://x.invalid/", {}, None, 20)
+        assert fake.last_proxies["https"] == "https://alex:pa%2Fss%40evil%3A9%3Fx%23y@proxy.example:3128"
+        from requests.utils import get_auth_from_url
+        assert get_auth_from_url(fake.last_proxies["https"]) == ("alex", "pa/ss@evil:9?x#y")
+        store.set_setting("http_proxy_url", "http://old:pw@127.0.0.1:8080")
+        _requests_transport("GET", "https://x.invalid/", {}, None, 20)
+        assert fake.last_proxies["https"] == "http://old:pw@127.0.0.1:8080"
 
 
 def test_client_keeps_the_last_successful_html_get(isolated_db):

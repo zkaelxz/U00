@@ -17,6 +17,7 @@ Timing flags never reach the engine: rewording the English can't move a
 subtitle onto its audio, so split_timing_flags drops them before any call.
 """
 import db
+import source_change
 from en_cleanup import drop_em_dashes
 from engine_backends import engine_registry, flag_reasons, shared, pricing
 from engine_backends import line_text
@@ -38,6 +39,10 @@ CONTEXT_RADIUS = 3
 # Flags a reworded English line can't fix. reading_speed is not one: a shorter
 # English line is the fix for it.
 TIMING_FLAGS = frozenset({"timing_uncertain", "timing_overlap", "timing_drift"})
+
+# The line's source was changed under its English, possibly by hand, so hearing
+# it again could overwrite what the user typed. Only the English is redone.
+KEEP_SOURCE_FLAGS = frozenset({source_change.SOURCE_CHANGED_FLAG, "bulk_source_changed"})
 
 
 def split_timing_flags(flagged: list):

@@ -44,7 +44,6 @@ REVISIONS = {
     # anime-whisper's card says MIT, but its training data (Galgame speech datasets)
     # forbids commercial use of models trained on it, so treat it as non-commercial.
     "TransWithAI/whisper-ja-1.5B-ct2": "1527314b14da5bdf0d14e7328649d4fa26840188",
-    "kotoba-tech/kotoba-whisper-v2.0-faster": "f44edd35eaeb2274e85ac7b31fb2c6f59ff1c4bc",
     "quantumcookie/anime-whisper-ct2-fp16": "8ad0b0053dd0af6e108eea290e6f50a3aea49008",
     # Chinese (Taiwanese Mandarin) CTranslate2 build offered as whisper_models.PINNED_CT2_REPOS.
     "phate334/Breeze-ASR-25-ct2": "ac4ec98cf46e00218e29e704b3181a2d7bd94f77",
@@ -70,8 +69,11 @@ REVISIONS = {
     "JustANormalTinkerer/hayai-ocr-v2.7-supernova": "90fc61482c33858ee9ea227cd797f6fdff33345c",
     # manga-ocr-ar (CC BY-NC-SA 4.0, personal use only; its infer.py is imported from this commit). The
     # card calls it an experimental preview whose weights may change, so only this commit is loaded.
+    # PaddleOCR-VL 1.8 manga fine-tune (Apache-2.0; only its v1.1 folder is loaded, as the owner's test read it).
+    "sorryhyun/paddleocr-vl-1.8-manga-ft": "f5dd948d65cc616b2f19ceb039a4b7a0c7bfa049",
     "muscgab/manga-ocr-ar-experimental": "20208154a8d34dc6e5fc13ba81bc35f0a2f1a26e",
     "ogkalu/comic-text-and-bubble-detector": "16e8a622f91fabc6b5b65c96d32d1183f8843546",
+    # LaMa manga inpainting weights (MIT per the model card; a fine-tune of Big-LaMa, scanlate/NOTICE-lama.txt).
     "mayocream/lama-manga": "f91c85b26913b3e83f9877867b4c336da3675238",
     "mayocream/koharu-text-sam-ts-l": "5dd97423e0fbf2404264979136d47e8101144046",
     # Koharu high-res layout detector (scanlate_koharu), Apache-2.0; its NOTICE says it was trained on

@@ -98,8 +98,8 @@ def test_recipe_forms_parse():
     r = parse("whisper:large-v3-turbo,vad=sensitive,beam=1")
     assert (r.backend, r.model, r.vad, r.beam, r.prompt, r.align) == (
         "whisper", "large-v3-turbo", "sensitive", 1, True, False)
-    r = parse("whisper:kotoba-v2,align=on")
-    assert (r.model, r.align) == ("kotoba-v2", True)
+    r = parse("whisper:ja-1.5b,align=on")
+    assert (r.model, r.align) == ("ja-1.5b", True)
     assert parse("whisper").model == "large-v3-turbo"
     assert parse("whisper:small,prompt=off").prompt is False
     r = parse("qwen3_asr_vad,detector=asmr")
@@ -111,7 +111,8 @@ def test_recipe_forms_parse():
 @pytest.mark.parametrize("text,language,message", [
     ("nope", "ja", "not a recipe backend"),
     ("whisper:huge", "ja", "not a Whisper model"),
-    ("whisper:kotoba-v2", "zh", "only for Japanese"),
+    ("whisper:ja-1.5b", "zh", "only for Japanese"),
+    ("whisper:kotoba-v2", "ja", "not a Whisper model"),
     ("whisper:ja-1.5b", "ko", "only for Japanese"),
     ("whisper:medium", "ja", "isn't recommended for Japanese"),
     ("qwen3_asr_vad:small", "ja", "does not use a Whisper model"),
@@ -163,7 +164,7 @@ def test_help_documents_the_grammar(capsys):
         bench.main(["--help"])
     text = capsys.readouterr().out
     for word in ("BACKEND[:MODEL]", "vad=normal|sensitive", "beam=1..20", "prompt=on|off", "align=on|off",
-                 "detector=standard|asmr", "difficult=on|off", "whisper:large-v3,difficult=on", "kotoba-v2", "ja-1.5b", "qwen3_asr_long", "baseline"):
+                 "detector=standard|asmr", "difficult=on|off", "whisper:large-v3,difficult=on", "ja-1.5b", "qwen3_asr_long", "baseline"):
         assert word in text
 
 
@@ -186,14 +187,14 @@ def _lines(did):
 def test_dry_run_prints_the_plan_loads_nothing_and_writes_nothing(title, engine, writes, capsys, tmp_path):
     out = tmp_path / "r.md"
     before = _lines(title)
-    rc = bench.main([str(title), "--config", "whisper:large-v3-turbo", "--config", "whisper:kotoba-v2,align=on",
+    rc = bench.main([str(title), "--config", "whisper:large-v3-turbo", "--config", "whisper:ja-1.5b,align=on",
                      "--config", "qwen3_asr_long", "--out", str(out)])
     text = capsys.readouterr().out
     assert rc == 0 and "Dry run only" in text
     assert not out.exists() and engine.events == [] and engine.cuts == [] and writes == []
     assert _lines(title) == before
-    for expected in ("baseline", "whisper:large-v3-turbo", "whisper:kotoba-v2,align=on", "qwen3_asr_long",
-                     "Whisper kotoba-v2 + Qwen3 forced aligner", "Qwen3-ASR", "Rough total", "3 lines"):
+    for expected in ("baseline", "whisper:large-v3-turbo", "whisper:ja-1.5b,align=on", "qwen3_asr_long",
+                     "Whisper ja-1.5b + Qwen3 forced aligner", "Qwen3-ASR", "Rough total", "3 lines"):
         assert expected in text
     assert not os.path.exists(bench.default_report_path())
 
@@ -211,7 +212,7 @@ def test_zh_title_refuses_a_japanese_model_up_front(isolated_db, monkeypatch, en
     did = db.create_drama(title_zh="D", source_language="zh", audio_filename="a.wav")
     open(os.path.join(db.drama_dir(did), "a.wav"), "wb").write(b"x")
     patch_setting(monkeypatch, "use_gpu", False)
-    assert bench.main([str(did), "--config", "whisper:kotoba-v2", "--yes"]) == 2
+    assert bench.main([str(did), "--config", "whisper:ja-1.5b", "--yes"]) == 2
     out = capsys.readouterr().out
     assert "Refused" in out and "only for Japanese" in out
     assert engine.events == [] and engine.cuts == []
@@ -595,9 +596,9 @@ def ctx_for(drama=None):
 
 
 def test_whisper_runner_uses_the_recipes_options_over_the_titles(app_calls):
-    recipes.run_whisper(ctx_for(), parse("whisper:kotoba-v2,vad=sensitive,beam=1,prompt=off"))
+    recipes.run_whisper(ctx_for(), parse("whisper:ja-1.5b,vad=sensitive,beam=1,prompt=off"))
     _, model, kw = app_calls[0]
-    assert model == "kotoba-v2" and kw["beam_size"] == 1 and kw["initial_prompt"] == ""
+    assert model == "ja-1.5b" and kw["beam_size"] == 1 and kw["initial_prompt"] == ""
     assert kw["sensitivity_preset"] == "sensitive" and kw["vad_threshold"] == 0.35
     assert kw["min_silence_duration_ms"] == 400 and kw["language"] == "ja"
     assert [c[0] for c in app_calls] == ["whisper"]
@@ -610,7 +611,7 @@ def test_whisper_runner_falls_back_to_the_titles_settings(app_calls):
 
 
 def test_align_refines_after_whisper_has_released_its_model(app_calls):
-    recipes.run_whisper(ctx_for(), parse("whisper:kotoba-v2,align=on"))
+    recipes.run_whisper(ctx_for(), parse("whisper:ja-1.5b,align=on"))
     assert [c[0] for c in app_calls] == ["whisper", "release", "align"]
     assert app_calls[2][1] == "ja"
 
@@ -706,7 +707,7 @@ def test_vad_backends_get_the_recipes_detector_and_alignment(monkeypatch):
 
 
 def test_dry_run_facts_come_from_the_apps_tables():
-    r = parse("whisper:kotoba-v2,align=on")
-    assert recipes.describe_loads(r) == "Whisper kotoba-v2 + Qwen3 forced aligner"
-    assert recipes.peak_vram_estimate_mb(r, True) == 2600.0
-    assert recipes.estimate_seconds(r, 100, True) > recipes.estimate_seconds(parse("whisper:kotoba-v2"), 100, True)
+    r = parse("whisper:ja-1.5b,align=on")
+    assert recipes.describe_loads(r) == "Whisper ja-1.5b + Qwen3 forced aligner"
+    assert recipes.peak_vram_estimate_mb(r, True) == 4200.0
+    assert recipes.estimate_seconds(r, 100, True) > recipes.estimate_seconds(parse("whisper:ja-1.5b"), 100, True)

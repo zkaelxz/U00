@@ -259,7 +259,7 @@ export default function App() {
       {route.name === 'following' && <FollowingPage />}
       {route.name === 'online-history' && <OnlineHistoryPage />}
       {route.name === 'diagnostics' && <DiagnosticsPage />}
-      {route.name === 'help' && <HelpPage section={route.s} title={route.title} context={navContext} />}
+      {route.name === 'help' && <HelpPage section={route.s} title={route.title} query={route.q} context={navContext} />}
       {route.name === 'benchmark' && <BenchmarkPage compare={route.compare} />}
     </>
   )

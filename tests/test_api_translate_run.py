@@ -240,6 +240,35 @@ def test_run_passes_own_lines_only_with_the_chosen_lines(local_client, monkeypat
     assert seen["own_lines_only"] is False
 
 
+def test_keep_checked_is_off_unless_asked_in_the_run_and_the_estimate(local_client, monkeypatch):
+    # Off by default: the runs that redo picked lines call this API without it and mean to replace them.
+    from services import translate_run_service
+    did = db.create_drama(title_zh="D")
+    db.save_lines(did, [Line(idx=0, start=0, end=1, zh="你好", en="hi", reviewed=True),
+                        Line(idx=1, start=1, end=2, zh="再见", en="bye")])
+    assert local_client.get(f"{BASE}/{did}/config").json()["checked_count"] == 1
+    forced = {"engine": "fake", "force_retranslate": "true"}
+    for params, count in ((forced, 2), ({**forced, "keep_checked": "true"}, 1)):
+        body = local_client.get(f"{BASE}/{did}/estimate", params=params).json()
+        assert body["target_line_count"] == count
+    seen = []
+    monkeypatch.setattr(translate_run_service, "start_translate_run",
+                        lambda drama_id, **kw: seen.append(kw["keep_checked"]) or {
+                            "job_id": "j", "drama_id": drama_id, "engine": "fake", "target_line_count": 1})
+    for extra in ({}, {"keep_checked": True}):
+        r = local_client.post(f"{BASE}/{did}/run", json={"engine": "fake", "force_retranslate": True, **extra})
+        assert r.status_code == 200
+    assert seen == [False, True]
+
+
+def test_keep_checked_with_nothing_else_to_translate_is_refused_naming_the_toggle(local_client):
+    did = db.create_drama(title_zh="D")
+    db.save_lines(did, [Line(idx=0, start=0, end=1, zh="你好", en="hi", reviewed=True)])
+    r = local_client.post(f"{BASE}/{did}/run",
+                          json={"engine": "fake", "force_retranslate": True, "keep_checked": True})
+    assert r.status_code == 400 and "turn off Keep Checked lines" in r.json()["error"]["message"]
+
+
 @pytest.mark.parametrize("holds_paid", [True, False])
 def test_the_balance_warning_needs_paid_engine_permission(local_client, monkeypatch, holds_paid):
     from api.routers import translate_run_routes

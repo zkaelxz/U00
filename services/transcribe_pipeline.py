@@ -346,18 +346,19 @@ class _PipelineRun:
             o.video_path, language=o.source_language, sample_interval=o.hardsub_interval,
             ocr_backend=o.hardsub_ocr_backend, chinese_script=o.chinese_script,
             tesseract_cmd=o.tesseract_cmd, job_id=rep.job_id, info=hardsub_info,
-            cancel_check=rep.raise_if_cancelled,
+            cancel_check=rep.raise_if_cancelled, claude_reader=o.claude_reader,
             progress_cb=lambda frac: rep.progress(
                 frac, f"Reading captions from video... {frac * 100:.0f}%"))
         if not self.segments:
-            return {"failed_reason": "no_text"}
+            stopped = hardsub_info.get("stopped")
+            return {"failed_reason": "claude_read", "detail": stopped} if stopped else {"failed_reason": "no_text"}
         # OCR already produces real per-cue timing straight from the video --
         # no separate alignment step needed, same reasoning as the Whisper-
         # text-override branch below, just sourced from captions.
         self.lines = [Line(idx=i, start=seg["start"], end=seg["end"], zh=seg["text"])
                       for i, seg in enumerate(self.segments) if seg["text"].strip()]
         self.raw_backend, self.raw_mode = "hardsub_ocr", "hardsub_ocr"
-        self.raw_model = hardsub_info.get("backend", o.hardsub_ocr_backend)
+        self.raw_model = hardsub_info.get("model") or hardsub_info.get("backend", o.hardsub_ocr_backend)
         dropped = hardsub_info.get("dropped_frames", 0)
         dropped_msg = (f"{dropped} sampled frame{'s' if dropped != 1 else ''} timed out while "
                        "reading and may be missing captions." if dropped else None)
@@ -938,7 +939,7 @@ def _transcribe_pipeline(rep, audio_path, transcript_mode, transcript_text, sour
                          min_pause_sec=segment_splitting.MIN_WORD_GAP_SECONDS, repeat_guard=False,
                          split_by_sentences=False, sensitivity_preset="normal",
                          voice_detector="standard", qwen_prompt=None, timing=None,
-                         checkpoint=None) -> dict:
+                         checkpoint=None, claude_reader=None) -> dict:
     """Runs ASR (or hardsub OCR, thread jobs only) and returns a plain dict:
     {"failed_reason", ...} when nothing should be applied, else the lines
     and everything _apply_transcription needs. Touches no database row.
@@ -972,7 +973,7 @@ def _transcribe_pipeline(rep, audio_path, transcript_mode, transcript_text, sour
 
 
 _MODEL_DOWNLOAD_SIZES = {"large-v3": "~3 GB", "large-v3-turbo": "~1.6 GB", "large-v2": "~3 GB", "large-v1": "~3 GB",
-                         "large": "~3 GB", "ja-1.5b": "~3.1 GB", "kotoba-v2": "~1.5 GB", "breeze-asr-25": "~3.1 GB",
+                         "large": "~3 GB", "ja-1.5b": "~3.1 GB", "breeze-asr-25": "~3.1 GB",
                          "thonburian-large-v3": "~3.1 GB", "medium": "~1.5 GB", "small": "~500 MB",
                          "base": "~150 MB", "tiny": "~75 MB"}
 

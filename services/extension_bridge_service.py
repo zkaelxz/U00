@@ -51,6 +51,20 @@ def engine_name_if_ready():
     return (config.get("engine") or "").strip() if page_server._build_engine(config) is not None else None
 
 
+def refuse_over_cap() -> None:
+    """429 once the month's spending cap, or the sender's own limit, is used up."""
+    name = engine_name_if_ready()
+    if not name:
+        return
+    from services import translate_run_service   # lazy: heavy import
+    config = page_server.get_translation_config()
+    try:
+        translate_run_service.refuse_when_cap_spent(
+            name, bool(config.get("free_tier")) and name == "gemini", config.get("model"))
+    except ServiceError as e:
+        raise page_server.EndpointError(429, e.message) from None
+
+
 def _user_id(principal):
     return (principal or {}).get("user_id")
 
@@ -1067,6 +1081,12 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
     try:
         if job["flat_pages"].undrawn(image):
             raise page_server.EndpointError(422, "the page was blank (the reader had not drawn it yet)")
+        try:
+            # Before each page, not only per request: one send can hold a whole chapter, and
+            # the PC's own extension has no check in front of it.
+            refuse_over_cap()
+        except page_server.EndpointError as e:
+            return "fatal", {"key": image["key"], "url": image["url"], "error": e.message}
         result = page_server.translate_image(
             image["content"], image["content_type"], drama_id=job["drama_id"],
             source_url=job["source_url"], source_language=job["source_language"], store=job["store"],

@@ -36,7 +36,7 @@ class FakeEngine:
 def fakes(monkeypatch, isolated_db):
     for j in (svc.BULK_JOB_ID, svc.NAV_JOB_ID):
         background_jobs.clear_job(j)
-    monkeypatch.setattr(settings_service, "resolve_key", lambda name: KEY)
+    monkeypatch.setattr(settings_service, "resolve_key", lambda name, *_a: KEY)
     monkeypatch.setattr(engine_registry, "get_engine", lambda *a, **k: FakeEngine())
     monkeypatch.setattr(safe_fetch, "fetch_public_text", lambda url: PAGE)
     monkeypatch.setattr(metadata_lookup, "extract_metadata_llm",
@@ -216,7 +216,7 @@ def test_errors(client, monkeypatch):
         r = client.post(path, json=body)
         assert r.status_code == 422, (path, body, r.text)
         assert KEY not in r.text
-    monkeypatch.setattr(settings_service, "resolve_key", lambda name: None)
+    monkeypatch.setattr(settings_service, "resolve_key", lambda name, *_a: None)
     r = client.post("/api/discover/translate-query", json={"q": "hello", "engine": "claude"})
     assert r.status_code == 503 and r.json()["error"]["code"] == "dependency_unavailable"
 

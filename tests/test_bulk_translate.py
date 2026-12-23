@@ -27,6 +27,7 @@ from core import Line
 from lib import http
 from tests.http_fakes import StreamedBody
 import paid_limits
+from translate import line_provenance
 
 
 # ---------------------------------------------------------------------------
@@ -103,6 +104,12 @@ def _drama(isolated_db, n=7, **kw):
     return did
 
 
+def _check_line(isolated_db, did, index):
+    ln = isolated_db.load_line_objects(did)[index]
+    ln.reviewed = True
+    isolated_db.save_lines(did, [ln], fields=("reviewed",))
+
+
 def _submit(isolated_db, did, engine, batch_size=3, **kw):
     lines = isolated_db.load_line_objects(did)
     return bulk_translate.submit_bulk_translation(did, lines, engine, "claude", {"drama_meta": {}},
@@ -161,6 +168,22 @@ class TestSubmit:
         isolated_db.save_lines(did, lines, fields=("en",))
         bulk_id = _submit(isolated_db, did, engine, batch_size=10)
         assert len(isolated_db.list_bulk_job_lines(bulk_id)) == 3
+
+    def test_keep_checked_leaves_checked_lines_out_of_every_kind_of_batch(self, isolated_db):
+        did = _drama(isolated_db, n=3, en="old")
+        _check_line(isolated_db, did, 1)
+        lines = isolated_db.load_line_objects(did)
+        rest = {lines[0].id, lines[2].id}
+        engine = _claude_engine()
+        sent = [_submit(isolated_db, did, engine, force_retranslate=True, keep_checked=True),
+                bulk_translate.schedule_offpeak_translation(did, lines, "deepseek", "m", {},
+                                                            force_retranslate=True, keep_checked=True),
+                bulk_reflect.submit_reflect_pipeline(did, lines, engine, "claude", {},
+                                                     force_retranslate=True, keep_checked=True)]
+        for bulk_id in sent:
+            assert {r["line_id"] for r in isolated_db.list_bulk_job_lines(bulk_id)} == rest
+        both = _submit(isolated_db, did, engine, force_retranslate=True)
+        assert len(isolated_db.list_bulk_job_lines(both)) == 3
 
     def test_a_submission_failure_is_recorded_not_lost(self, isolated_db):
         engine = _claude_engine()
@@ -289,6 +312,45 @@ class TestApplyResults:
 
         rows = isolated_db.load_lines(did)
         assert rows[2]["en"] == "My own wording."
+        assert isolated_db.get_bulk_job(bulk_id)["result_summary"]["kept_your_edit"] == 1
+
+    @pytest.mark.parametrize("keep", [True, False])
+    def test_a_line_checked_while_the_batch_was_pending_is_kept_only_when_keeping(self, isolated_db, keep):
+        engine = _claude_engine()
+        did = _drama(isolated_db, n=3, en="old")
+        bulk_id = bulk_translate.submit_bulk_translation(
+            did, isolated_db.load_line_objects(did), engine, "claude", {"drama_meta": {}}, batch_size=3,
+            force_retranslate=True, keep_checked=keep, translate_args={"keep_checked": keep})
+        _check_line(isolated_db, did, 2)
+        batches = engine.client.messages.batches
+        _answer_every_request(batches)
+        batches.status = "ended"
+        bulk_poll.check_once(bulk_id, bp.make_provider("claude", engine))
+        last = isolated_db.load_lines(did)[2]
+        summary = isolated_db.get_bulk_job(bulk_id)["result_summary"]
+        assert (last["en"], bool(last["reviewed"])) == (("old", True) if keep else ("EN[line2]", False))
+        assert (summary["applied"], summary["kept_your_edit"]) == ((2, 1) if keep else (3, 0))
+
+    def test_a_line_checked_between_the_apply_reading_and_writing_is_kept(self, isolated_db, monkeypatch):
+        engine = _claude_engine()
+        did = _drama(isolated_db, n=2, en="old")
+        bulk_id = bulk_translate.submit_bulk_translation(
+            did, isolated_db.load_line_objects(did), engine, "claude", {"drama_meta": {}}, batch_size=3,
+            force_retranslate=True, keep_checked=True, translate_args={"keep_checked": True})
+        batches = engine.client.messages.batches
+        _answer_every_request(batches)
+        batches.status = "ended"
+        real = isolated_db.save_lines
+
+        def tick_first(drama_id, lines, fields=None, **kw):
+            if fields == ("en",):
+                monkeypatch.setattr(isolated_db, "save_lines", real)
+                _check_line(isolated_db, did, 1)
+            return real(drama_id, lines, fields=fields, **kw)
+        monkeypatch.setattr(isolated_db, "save_lines", tick_first)
+        bulk_poll.check_once(bulk_id, bp.make_provider("claude", engine))
+        last = isolated_db.load_lines(did)[1]
+        assert (last["en"], bool(last["reviewed"])) == ("old", True)
         assert isolated_db.get_bulk_job(bulk_id)["result_summary"]["kept_your_edit"] == 1
 
     def test_a_response_cannot_assign_to_lines_outside_its_own_request(self, isolated_db):
@@ -842,6 +904,21 @@ class TestSpokenLanguage:
         bulk_poll.run_scheduled_job(jid, Engine())
         assert contexts and all(c["reply_without_thinking"] is True for c in contexts)
 
+    def test_offpeak_run_records_what_translated_each_line(self, isolated_db):
+        did = _mixed_drama(isolated_db)
+        lines = isolated_db.load_line_objects(did)
+        jid = bulk_translate.schedule_offpeak_translation(did, lines, "deepseek", "m", {})
+
+        class Engine:
+            model = "m"
+
+            def translate_batch(self, zh_lines, context):
+                return [f"EN:{z}" for z in zh_lines]
+
+        bulk_poll.run_scheduled_job(jid, Engine())
+        for ln in isolated_db.load_line_objects(did):
+            assert line_provenance.get(did, ln.id, current_en=ln.en)["engine"] == "deepseek"
+
     def test_offpeak_run_reads_the_novel_reference_from_the_title_when_it_runs(self, isolated_db):
         did = _mixed_drama(isolated_db)
         folder = os.path.join(isolated_db.DRAMAS_DIR, str(did))
@@ -923,6 +1000,83 @@ class TestSpokenLanguage:
         assert rows["안녕"] == "Typed while it ran"
         assert rows["こんにちは"] == "EN:こんにちは"
         assert summary["kept_your_edit"] == 1
+
+    @pytest.mark.parametrize("keep", [True, False])
+    def test_offpeak_run_keeps_lines_checked_before_and_while_it_runs(self, isolated_db, keep):
+        sid = isolated_db.create_series("S")
+        did = isolated_db.create_drama(title_en="Night", series_id=sid)
+        isolated_db.save_lines(did, [
+            Line(idx=0, start=0, end=1, zh="苏杉笑了", en="Su Xian smiled", reviewed=True),
+            Line(idx=1, start=1, end=2, zh="苏杉走了", en="old 1"),
+            Line(idx=2, start=2, end=3, zh="苏杉哭了", en="old 2"),
+            Line(idx=3, start=3, end=4, zh="苏杉睡了", en="old 3")])
+        terms = [{"term_original": "苏杉", "term_translation": "Su Shan", "notes": "Su Xian",
+                  "enforce_exact": True}]
+        jid = bulk_translate.schedule_offpeak_translation(
+            did, isolated_db.load_line_objects(did), "deepseek", "m",
+            {"keep_checked": keep, "glossary_terms": terms}, force_retranslate=True, keep_checked=keep)
+        _check_line(isolated_db, did, 1)  # while it waits for the window
+        sent = []
+
+        class Engine:
+            model = "m"
+
+            def translate_batch(self, zh_lines, context):
+                sent.extend(zh_lines)
+                _check_line(isolated_db, did, 2)  # while it works
+                return ["Su Xian spoke" for _ in zh_lines]
+
+        summary = bulk_poll.run_scheduled_job(jid, Engine())
+        after = [(r["en"], bool(r["reviewed"])) for r in isolated_db.load_lines(did)]
+        if keep:
+            assert set(sent) == {"苏杉哭了", "苏杉睡了"}
+            assert after == [("Su Xian smiled", True), ("old 1", True), ("old 2", True),
+                             ("Su Shan spoke", False)]
+            assert (summary["kept_your_edit"], summary["skipped_changed"]) == (2, 0)
+        else:
+            assert after == [("Su Shan spoke", False)] * 4
+
+    def test_a_normal_offpeak_run_corrects_exact_terms_but_never_in_checked_lines(self, isolated_db):
+        did = isolated_db.create_drama(title_en="Night")
+        isolated_db.save_lines(did, [
+            Line(idx=0, start=0, end=1, zh="苏杉笑了", en="Su Xian smiled", reviewed=True),
+            Line(idx=1, start=1, end=2, zh="苏杉走了", en="Su Xian left"),
+            Line(idx=2, start=2, end=3, zh="苏杉哭了", en=""),
+            Line(idx=3, start=3, end=4, zh="苏杉睡了", en="Su Xian slept")])
+        terms = [{"term_original": "苏杉", "term_translation": "Su Shan", "notes": "Su Xian",
+                  "enforce_exact": True}]
+        jid = bulk_translate.schedule_offpeak_translation(
+            did, isolated_db.load_line_objects(did), "deepseek", "m", {"glossary_terms": terms})
+
+        class Engine:
+            model = "m"
+
+            def translate_batch(self, zh_lines, context):
+                _check_line(isolated_db, did, 3)  # while it works
+                return ["Su Xian spoke" for _ in zh_lines]
+
+        bulk_poll.run_scheduled_job(jid, Engine())
+        assert [(r["en"], bool(r["reviewed"])) for r in isolated_db.load_lines(did)] == [
+            ("Su Xian smiled", True), ("Su Shan left", False), ("Su Shan spoke", False),
+            ("Su Xian slept", True)]
+
+    def test_a_normal_batch_corrects_only_the_lines_it_sent(self, isolated_db):
+        engine = _claude_engine()
+        did = isolated_db.create_drama(title_en="Bulk")
+        isolated_db.save_lines(did, [
+            Line(idx=0, start=0, end=1, zh="苏杉笑了", en="Su Xian smiled", reviewed=True),
+            Line(idx=1, start=1, end=2, zh="苏杉哭了", en="")])
+        terms = [{"term_original": "苏杉", "term_translation": "Su Shan", "notes": "Su Xian",
+                  "enforce_exact": True}]
+        bulk_id = bulk_translate.submit_bulk_translation(
+            did, isolated_db.load_line_objects(did), engine, "claude", {"drama_meta": {}}, batch_size=3,
+            translate_args={"glossary_terms": terms})
+        batches = engine.client.messages.batches
+        _answer_every_request(batches, lambda zh: "Su Xian cried")
+        batches.status = "ended"
+        bulk_poll.check_once(bulk_id, bp.make_provider("claude", engine))
+        assert [(r["en"], bool(r["reviewed"])) for r in isolated_db.load_lines(did)] == [
+            ("Su Xian smiled", True), ("Su Shan cried", False)]
 
     def test_offpeak_run_tags_and_skips_english(self, isolated_db):
         did = _mixed_drama(isolated_db)

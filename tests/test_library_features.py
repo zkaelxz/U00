@@ -101,6 +101,42 @@ class TestProgressTracking:
         assert p["percent_complete"] == 30.0
         assert p["audio_position_seconds"] == 99.5
 
+    def test_an_older_place_changes_nothing_and_adds_no_history(self, isolated_db):
+        did = isolated_db.create_drama(title_en="T")
+        assert isolated_db.save_progress(did, last_line_idx=9, last_page=3, percent_complete=60.0, at_ms=2000) is True
+        before = isolated_db.get_progress(did)
+        assert isolated_db.save_progress(did, last_line_idx=2, last_page=1, percent_complete=10.0, at_ms=1999) is False
+        assert isolated_db.get_progress(did) == before   # last_accessed_at too, so the Continue order stays
+        assert len(isolated_db.list_reading_history(did)) == 1
+
+    @pytest.mark.parametrize("at_ms", [2000, 2001, None])
+    def test_going_back_on_purpose_is_saved(self, isolated_db, at_ms):
+        did = isolated_db.create_drama(title_en="T")
+        isolated_db.save_progress(did, last_line_idx=9, last_page=3, percent_complete=60.0, at_ms=2000)
+        assert isolated_db.save_progress(did, last_line_idx=2, last_page=1, percent_complete=10.0, at_ms=at_ms) is True
+        assert isolated_db.get_progress(did)["last_page"] == 1
+        assert len(isolated_db.list_reading_history(did)) == 2
+
+    def test_a_stamp_from_the_future_counts_as_now(self, isolated_db):
+        did = isolated_db.create_drama(title_en="T")
+        isolated_db.save_progress(did, last_page=3, at_ms=2**53)
+        assert isolated_db.get_progress(did)["page_at_ms"] < 2**53
+        assert isolated_db.save_progress(did, last_page=4) is True
+        assert isolated_db.get_progress(did)["last_page"] == 4
+
+    def test_the_page_and_the_player_keep_separate_times(self, isolated_db):
+        did = isolated_db.create_drama(title_en="T")
+        isolated_db.save_progress(did, audio_position_seconds=50.0, at_ms=5000)
+        assert isolated_db.save_progress(did, last_page=2, at_ms=1000) is True
+        assert isolated_db.save_progress(did, audio_position_seconds=10.0, at_ms=4000) is False
+        p = isolated_db.get_progress(did)
+        assert (p["last_page"], p["page_at_ms"], p["audio_position_seconds"], p["audio_at_ms"]) == (2, 1000, 50.0, 5000)
+
+    def test_a_row_with_no_time_yet_takes_any_save(self, isolated_db):
+        did = isolated_db.create_drama(title_en="T")
+        isolated_db.save_view_prefs(did, "{}")   # makes the row without a place
+        assert isolated_db.save_progress(did, last_page=2, at_ms=1) is True
+
     def test_no_progress_returns_none(self, isolated_db):
         did = isolated_db.create_drama(title_en="T")
         assert isolated_db.get_progress(did) is None

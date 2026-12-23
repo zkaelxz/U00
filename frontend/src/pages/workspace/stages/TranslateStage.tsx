@@ -75,6 +75,8 @@ import {
   contextRange,
   withPresetEngine,
   withSavedEngine,
+  withKeepChecked,
+  replaceConfirmText,
   memberEngine,
   memberRunForm,
   parseCap,
@@ -257,6 +259,39 @@ function OllamaNotice({ onRecheck }: { onRecheck: () => Promise<void> }) {
   )
 }
 
+// What "Re-translate existing" replaces, and the box that confirms it.
+function ReplaceExisting({ config, f, keepChecked, onKeepChecked, onConfirm, focusAck }: {
+  config: TranslateRunConfig
+  f: RunForm
+  keepChecked: boolean
+  onKeepChecked: (keep: boolean) => void
+  onConfirm: (confirmed: boolean) => void
+  focusAck: MutableRefObject<boolean>
+}) {
+  return (
+    <>
+      <div className="setting-list">
+        <Field label="Keep Checked lines" help="Lines you marked Checked keep their English and their tick.">
+          <Toggle checked={keepChecked} onChange={onKeepChecked} />
+        </Field>
+      </div>
+      <label className="inline stage-ack">
+        <input
+          type="checkbox"
+          ref={(el) => {
+            if (el && focusAck.current) {
+              focusAck.current = false
+              el.focus()
+            }
+          }}
+          checked={f.forceConfirmed}
+          onChange={(e) => onConfirm(e.target.checked)} />{' '}
+        {replaceConfirmText(config, keepChecked, !!(f.chapter_from.trim() || f.chapter_to.trim()))}
+      </label>
+    </>
+  )
+}
+
 function RunPanel({
   config,
   onStarted,
@@ -323,6 +358,8 @@ function RunPanel({
   const [estimateError, setEstimateError] = useState<unknown>(null)
   // Set while the start request is in flight, so a double click can't send two runs.
   const [starting, setStarting] = useState(false)
+  // Kept out of the form: its values are saved for the title and reused by runs that redo picked lines.
+  const [keepChecked, setKeepChecked] = useState(true)
 
   const engine = config.engines.find((e) => e.name === (f.engine || config.translation_engine))
   const engineLabel = (name: string) => {
@@ -331,7 +368,9 @@ function RunPanel({
   }
   const effEngine = member ? memberEngine(config.translation_engine, config.engines, holdsPaid) : f.engine || config.translation_engine
   const scanFirst = reviewFirst && canReview
-  const lineCount = f.force && f.forceConfirmed ? config.line_count : config.untranslated_count
+  const lineCount = f.force && f.forceConfirmed
+    ? config.line_count - (keepChecked ? config.checked_count : 0)
+    : config.untranslated_count
   const engineBatch = defaultBatchSize(config, f)
   const batchOverridden = batchOverride(config, f)
   const guidance = styleGuidance(config, f.style_preset)
@@ -350,9 +389,10 @@ function RunPanel({
     && fallbackOptions(engineNames, effEngine, f.fallbacks, -1).length > f.fallbacks.filter((e) => !e).length
 
   const runEstimate = () => {
-    const params = buildEstimateParams(member ? memberRunForm(f) : f)
+    const formParams = buildEstimateParams(member ? memberRunForm(f) : f)
     setEstimate(null)
-    if (!params) return setProblem('Cost cap must be a number of dollars, 0 or more.')
+    if (!formParams) return setProblem('Cost cap must be a number of dollars, 0 or more.')
+    const params = withKeepChecked(formParams, keepChecked)
     setProblem(null)
     const key = JSON.stringify(params)
     getTranslateEstimate(dramaId, params).then(
@@ -379,7 +419,7 @@ function RunPanel({
     }
     if (starting) return
     setStarting(true)
-    startTranslateRun(dramaId, buildRunBody(member ? memberRunForm(f) : f)).then((r) => {
+    startTranslateRun(dramaId, withKeepChecked(buildRunBody(member ? memberRunForm(f) : f), keepChecked)).then((r) => {
       setError(null)
       onStarted(r.job_id)
     }, setError).finally(() => setStarting(false))
@@ -437,7 +477,7 @@ function RunPanel({
       <button type="button" className={buttonClass('secondary')} onClick={runEstimate}>Estimate cost</button>
       <GlossaryRetranslateAction inline f={f} busy={busy} onStarted={onStarted} />
       {/* aria-live rather than role=status: the stage already has one status line, and this region must stay mounted to be announced. */}
-      <span aria-live="polite">{estimate && estimate.key === estimateKeyFor(f) && <EstimateView e={estimate.value} />}</span>
+      <span aria-live="polite">{estimate && estimate.key === estimateKeyFor(f, keepChecked) && <EstimateView e={estimate.value} />}</span>
     </>
   )
 
@@ -511,19 +551,14 @@ function RunPanel({
         {!folded && !simple && !member && estimateControls}
       </div>
       {f.force && (
-        <label className="inline stage-ack">
-          <input
-            type="checkbox"
-            ref={(el) => {
-              if (el && focusAck.current) {
-                focusAck.current = false
-                el.focus()
-              }
-            }}
-            checked={f.forceConfirmed}
-            onChange={(e) => set('forceConfirmed', e.target.checked)} />{' '}
-          I understand this replaces existing English (a snapshot is saved first)
-        </label>
+        <ReplaceExisting
+          config={config}
+          f={f}
+          keepChecked={keepChecked}
+          onKeepChecked={setKeepChecked}
+          onConfirm={(v) => set('forceConfirmed', v)}
+          focusAck={focusAck}
+        />
       )}
       {reviewing > 0 && (
         <GlossaryReview

@@ -28,7 +28,7 @@ def _ids(notes):
     (dict(model="ja-1.5b"), {}, "ja_15b_scope", "tip", None),
     (dict(backend="anime_whisper"), {}, "anime_whisper_scope", "tip", None),
     (dict(backend="anime_whisper", language="ko"), {}, "anime_whisper_language", "blocked", {"asr_backend_choice": "whisper"}),
-    (dict(model="kotoba-v2", language="zh"), {}, "ja_model_language", "blocked", {"whisper_size": "large-v3"}),
+    (dict(model="ja-1.5b", language="zh"), {}, "ja_model_language", "blocked", {"whisper_size": "large-v3"}),
     (dict(model="breeze-asr-25", language="ja"), {}, "zh_model_language", "blocked", {"whisper_size": "large-v3"}),
     (dict(model="medium"), {}, "weak_whisper_size", "warn", {"whisper_size": "large-v3"}),
     (dict(model="small"), {}, "weak_whisper_size", "warn", {"whisper_size": "large-v3"}),
@@ -87,7 +87,7 @@ def test_every_fix_names_real_config_fields():
     fields = {"whisper_size", "asr_backend_choice", "separate_vocals_first", "whisper_fast_mode", "use_groq"}
     for note in (n for args in [
         dict(backend="qwen3_asr_long"), dict(model="medium"), dict(backend="anime_whisper", language="ko"),
-        dict(model="ja-1.5b", gpu_on=False), dict(model="kotoba-v2", language="zh"),
+        dict(model="ja-1.5b", gpu_on=False), dict(model="ja-1.5b", language="zh"),
     ] for n in _advice(**args)):
         assert set(note["fix"] or {}) <= fields
 

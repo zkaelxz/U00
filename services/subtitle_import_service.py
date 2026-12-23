@@ -278,13 +278,19 @@ def import_subtitle(drama_id: int, data: bytes, filename: str = "", *, encoding:
     """Write the file into the title. Returns the counts, the ids of the
     lines written or changed and an undo handle. Raises InvalidInputError for
     an unusable file or a missing confirmation (details.reason names which),
-    ConflictError while a job is changing the title's lines."""
+    ConflictError while a job is changing the title's lines or when a line,
+    note or emotion tag was saved after the import began (nothing is written)."""
     drama = ownership_service.require_drama(drama_id)
     parsed = _parse(drama, data, filename, encoding)
     if parsed.blocking:
         raise InvalidInputError("This file has problems that stop the import: "
                                 + " ".join(p.message for p in parsed.problems if p.severity == "error"))
     with restructure_service.exclusive_write(drama_id, own_job_id):
+        # Review autosave and the notes routes take no drama lock, so what they save from here on
+        # is checked inside the sync's transaction. Read before the lines, so a note or tag
+        # added after either read is unknown.
+        known_notes = restructure_service.note_ids(drama_id)
+        known_emotions = db.line_emotion_ids(drama_id)
         current = db.load_line_objects(drama_id)
         plan = _plan(drama_id, parsed, mode, split_bilingual, translation_first, current)
         if mode == "source":
@@ -305,7 +311,8 @@ def import_subtitle(drama_id: int, data: bytes, filename: str = "", *, encoding:
                 # leaves an unused header, never events without theirs.
                 stored = (db.get_drama(drama_id) or {}).get("ass_styles")
                 db.update_drama(drama_id, ass_styles=_kept_headers(stored, parsed.ass_header))
-            db.save_lines(drama_id, written)
+            db.save_lines(drama_id, written, expect_unchanged=current, known_note_ids=known_notes,
+                          known_emotion_ids=known_emotions)
             db.update_drama(drama_id, status="aligned")
             # A bilingual file can fill every English line at once.
             translation_finish.mark_translated_if_complete(drama_id)

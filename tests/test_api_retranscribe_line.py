@@ -244,7 +244,7 @@ class TestStart:
     @pytest.mark.parametrize("stored,expected", [
         (None, "large-v3"), ("", "large-v3"),
         ("small", "small"), ("../models/x", "large-v3"),
-        ("org/model", "large-v3"), ("medium", "medium"), ("large-v3-turbo", "large-v3-turbo")])
+        ("org/model", "large-v3"), ("kotoba-v2", "large-v3"), ("medium", "medium"), ("large-v3-turbo", "large-v3-turbo")])
     def test_stored_whisper_size(self, isolated_db, stored, expected):
         assert transcribe_options_service.stored_whisper_size(
             {"id": 1, "whisper_size": stored}) == expected

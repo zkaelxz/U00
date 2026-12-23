@@ -103,7 +103,7 @@ class TestGetTranscribeConfig:
             "whisper_size": whisper_models.DEFAULT_WHISPER_SIZE,
             "whisper_size_notice": None,
             "whisper_exclusions": whisper_models.whisper_language_exclusions(),
-            "selectable_whisper_sizes": ["large-v3", "large-v3-turbo", "ja-1.5b", "kotoba-v2", "breeze-asr-25",
+            "selectable_whisper_sizes": ["large-v3", "large-v3-turbo", "ja-1.5b", "breeze-asr-25",
                                          "thonburian-large-v3"],
             "whisper_model_cached": whisper_models.is_whisper_model_cached(whisper_models.DEFAULT_WHISPER_SIZE),
             "measured_speed": None,
@@ -1047,6 +1047,48 @@ class TestRunTranscribeAndApplyJob:
         assert len(isolated_db.list_line_history(did)) == 1
         _clear(job_id)
 
+    @pytest.mark.parametrize("edits", [1, 99])
+    def test_an_edit_saved_while_the_result_is_being_saved_reaches_history(
+            self, isolated_db, monkeypatch, edits):
+        """Review's autosave takes no lock, so an edit can land between the read
+        of the old lines and the save that replaces them. A title edited at
+        every attempt keeps its lines and the run ends with the reason."""
+        from core import Line
+        from lib.errors import ConflictError
+        did, ddir = _drama_with_audio(isolated_db, transcript_mode="whisper")
+        isolated_db.save_lines(did, [Line(idx=0, start=0.0, end=1.0, zh="old")])
+        job_id = f"transcribe_{did}"
+        _seed_running_job(job_id)
+        real_snapshot, typed = isolated_db.save_line_history_snapshot, []
+
+        def snapshot_then_user_edits(*a, **k):
+            history_id = real_snapshot(*a, **k)
+            if len(typed) < edits:
+                typed.append(f"typed {len(typed)}")
+                (line,) = isolated_db.load_line_objects(did)
+                line.en = typed[-1]
+                isolated_db.save_lines(did, [line], fields=("en",))
+            return history_id
+        monkeypatch.setattr(isolated_db, "save_line_history_snapshot", snapshot_then_user_edits)
+        monkeypatch.setattr(transcribe_pipeline, "transcribe_for_timing",
+                            lambda *a, **k: [{"start": 0.0, "end": 1.0, "text": "new"}])
+
+        def run():
+            transcribe_service._run_transcribe_and_apply_job(
+                job_id, did, os.path.join(ddir, "audio.wav"), "whisper", None, "zh", "simplified",
+                "medium", 5, 300, 0.5, False, "auto", False, False, False, None, None, None)
+        if edits == 1:
+            run()
+            assert [r["zh"] for r in isolated_db.load_lines(did)] == ["new"]
+            in_history = [r["en"] for h in isolated_db.list_line_history(did)
+                          for r in isolated_db.get_line_history_snapshot(h["id"])]
+            assert "typed 0" in in_history
+        else:
+            with pytest.raises(ConflictError, match="changed while saving"):
+                run()
+            assert [(r["zh"], r["en"]) for r in isolated_db.load_lines(did)] == [("old", typed[-1])]
+        _clear(job_id)
+
     def test_raw_transcript_keeps_what_the_hallucination_filters_dropped(self, isolated_db, monkeypatch):
         import raw_transcript
         from whisper_hallucination import filter_hallucinated_segments
@@ -1864,10 +1906,13 @@ def test_the_worker_is_importable_by_its_qualified_name_in_a_fresh_interpreter()
     assert proc.returncode == 0, proc.stderr
 
 
-def test_the_worker_pickles_and_runs_in_a_spawned_process(tmp_path):
+def test_the_worker_pickles_and_runs_in_a_spawned_process(tmp_path, monkeypatch):
     """Windows starts process jobs with spawn: the worker and its arguments
     must cross a fresh interpreter. An unknown separation backend fails
     before any model or network is touched."""
+    # spawn re-runs the parent's __main__ in the child. Here that is whatever started pytest,
+    # and a launcher script without a main guard would start the tests again in the child.
+    monkeypatch.setitem(sys.modules, "__main__", types.ModuleType("__main__"))
     ctx = multiprocessing.get_context("spawn")
     result_queue = ctx.Queue()
     proc = ctx.Process(target=transcribe_pipeline._transcribe_worker, daemon=True, args=(

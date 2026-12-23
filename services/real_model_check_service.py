@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import threading
+import types
 import wave
 
 import requests
@@ -243,6 +244,12 @@ def _ocr_requirement(backend: str) -> None:
             raise _Skip("manga-ocr is not installed.")
         if not _hf_repo_cached("manga-ocr-base"):
             raise _Skip("The manga-ocr model is not downloaded.")
+    elif backend == "paddle_vl_18":
+        problem = ocr.backend_problem("paddle_vl_18")
+        if problem:
+            raise _Skip(problem.message)
+        if not ocr.paddle_vl_18_on_disk():
+            raise _Skip("The PaddleOCR-VL 1.8 model is not downloaded.")
     elif backend == "manga_ocr_ar":
         problem = ocr.backend_problem("manga_ocr_ar")
         if problem:
@@ -292,7 +299,7 @@ def _check_ocr() -> str:
 
 
 def _check_translate() -> str:
-    from engine_backends import local as engine_local
+    from engine_backends import local as engine_local, paid_calls
     from services import settings_service
     base_url = settings_service.ollama_url()
     model = engine_local.OLLAMA_DEFAULT_MODEL
@@ -304,6 +311,8 @@ def _check_translate() -> str:
                           f"Translate to English, reply with the translation only: {_TRANSLATE_TEXT}"}],
             "options": {"num_ctx": 2048},
         })
+        paid_calls.record_call(types.SimpleNamespace(model=model), "ollama", "model_check",
+                               engine_local.ollama_usage(reply))
     except engine_local.OllamaUnavailableError as exc:
         if exc.reason == "ollama_timeout":
             raise _Failed(exc.message) from None
@@ -413,8 +422,9 @@ def _job():
         with _LOCK:
             _STATE["finished"] = True
     with _LOCK:
-        failed = any(c["status"] == FAIL for c in _STATE["checks"])
-    background_jobs.set_result(JOB_ID, {"status": FAIL if failed else PASS})
+        failed = [c["label"] for c in _STATE["checks"] if c["status"] == FAIL]
+    background_jobs.set_result(JOB_ID, {"status": FAIL, "failed_reason": "checks_failed",
+                                        "detail": ", ".join(failed)} if failed else {"status": PASS})
 
 
 def get_state() -> dict:

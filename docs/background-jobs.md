@@ -79,7 +79,9 @@ reach a client (`jobs_service._redact`).
   in one `BEGIN IMMEDIATE` transaction, so a sweep keyed on the old owner never closes
   a new run. Meanwhile the row keeps its last written status and the
   job's message in the Jobs API ends with "Job state could not be saved (...); showing
-  the in-memory state".
+  the in-memory state". When the row is still an earlier run's (or missing), the API answers
+  from this process's run instead (`jobs_service._unsaved_run`), so a new run never shows the
+  old one's result or owner.
 - **Closing someone else's row** is only ever one conditional `UPDATE ... WHERE status
   IN ('queued', 'running') AND owner_instance = ?` (or `owner_pid = ?` for a row from
   before `owner_instance`), so a live owner's write, heartbeat or new run always wins.
@@ -500,7 +502,7 @@ Thread unless marked process.
 | `autotune_<id>` | `transcribe_service` | process | yes |
 | `retranscribe_<id>` | `transcribe_service` (one line), `retranscribe_many_service` (the ticked lines or a gap's added lines, one model load) | process | yes |
 | `dub_<id>` | `listen_service` | process | when a local clone/TTS model is used |
-| `resegment_<id>`, `resegpreview_<id>` | `resegmentation_service` | process with Ollama, otherwise thread | with Ollama |
+| `resegment_<id>`, `resegpreview_<id>` | `resegmentation_service` | thread | no |
 | `resplit_<id>` | `resplit_service` | thread | yes |
 | `picsub_<id>` | `picture_subtitle_service` | thread | yes |
 | `translate_<id>`, `bulk_translate_<id>` | `translate_run_service`, `workspace_job_service` | thread | with Ollama |

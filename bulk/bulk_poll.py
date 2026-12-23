@@ -8,6 +8,7 @@ import threading
 import time
 
 import background_jobs
+from core import kept_as_checked
 from jobs import job_launch, job_table
 from bulk.bulk_apply import (apply_bulk_results, apply_consistency_results, apply_emotion_results,
                         apply_flag_results, apply_notes_results, require_bulk_job)
@@ -20,6 +21,7 @@ from bulk.bulk_translate import _character_names, _utcnow, resolve_novel_referen
 import db
 from jobs import job_force_stop
 from engine_backends import fallback as engine_fallback, shared, translate_pipeline, pricing
+from translate import line_provenance
 from translate.translation_finish import finish_translation_run, own_lines_callbacks
 import paid_limits
 
@@ -180,21 +182,24 @@ def run_scheduled_job(bulk_job_id: int, engine, cost_cap_usd: float | None = Non
     did = job["drama_id"]
     rows = {r["line_id"]: r for r in db.list_bulk_job_lines(bulk_job_id)}
     lines = db.load_line_objects(did)
+    keep_checked = args.get("keep_checked", False)
     eligible = {ln.id for ln in lines
                 if ln.id in rows and (ln.en or "") == (rows[ln.id]["en_at_submit"] or "")}
+    checked = {ln.id for ln in lines if kept_as_checked(ln, keep_checked)}
+    ticked_since = eligible & checked
+    eligible -= checked
     drama = db.get_drama(did) or {}
     terms = args.get("glossary_terms")
     options = {"batch_size": args.get("batch_size"),
                "context_window_ahead": args.get("context_window_ahead", 3),
                "scene_aware_batches": bool(args.get("scene_aware_batches"))}
-    from services import line_provenance_service
-    provenance = line_provenance_service.translate_run_tracker(
+    provenance = line_provenance.translate_run_tracker(
         did, lines, engine, job["engine"], terms,
         locale=args.get("locale", "en-US"), style_preset=args.get("style_preset", ""), reflect=False,
         context_window=args.get("context_window", 6), style_note=args.get("style_note", ""),
         style_guidelines=args.get("style_guidelines", ""), **options)
 
-    save, _notes, kept = own_lines_callbacks(did, lines, provenance)
+    save, _notes, kept = own_lines_callbacks(did, lines, provenance, keep_checked)
     cap = {}
     _, errors = translate_pipeline.translate_lines_with_engine(
         lines, engine, drama_meta=drama, style_note=args.get("style_note", ""),
@@ -216,13 +221,23 @@ def run_scheduled_job(bulk_job_id: int, engine, cost_cap_usd: float | None = Non
         month_cap_left_cb=((lambda: max(0.0, monthly_cap_usd - db.get_month_spend()))
                            if monthly_cap_usd else None))
     finish_translation_run(did, lines, engine, job["engine"], args.get("style_preset", ""), terms,
-                           errors, cancelled=bool(cancel_check_cb and cancel_check_cb()) or gate.closed, enforce_ids={ln.id for ln in lines})
-    return {"translated": len(eligible), "skipped_changed": len(rows) - len(eligible),
-            "kept_your_edit": len(kept), "batch_errors": len(errors), "cap_reached": cap.get("spent"),
+                           errors, cancelled=bool(cancel_check_cb and cancel_check_cb()) or gate.closed, enforce_ids={ln.id for ln in lines} - checked,
+                           # A job scheduled before the row recorded this runs as it was scheduled.
+                           keep_checked=keep_checked, force_retranslate=args.get("force_retranslate", True))
+    return {"translated": len(eligible), "skipped_changed": len(rows) - len(eligible) - len(ticked_since),
+            "kept_your_edit": len(kept) + len(ticked_since), "batch_errors": len(errors), "cap_reached": cap.get("spent"),
             "window_closed": gate.closed,
             # Names and reason codes only: the summary is stored and shown on the Bulk jobs panel.
             **({"fallbacks": [{k: ev.get(k) for k in ("from", "to", "to_model", "reason") if ev.get(k) is not None} for ev in engine.events]}
                if getattr(engine, "events", None) else {})}
+
+
+def _report_failure(job_id: str, bulk_job_id: int):
+    """A poller that returns leaves its job "done": say so when the batch did not make it."""
+    job = db.get_bulk_job(bulk_job_id) or {}
+    if job.get("status") in ("failed", "auth_error"):
+        background_jobs.set_result(job_id, {"failed_reason": "bulk_failed",
+                                            "detail": job.get("last_error") or ""})
 
 
 def run_bulk_poller(job_id: str, bulk_job_id: int, provider=None, engine=None,
@@ -269,6 +284,7 @@ def run_bulk_poller(job_id: str, bulk_job_id: int, provider=None, engine=None,
             if refusal:
                 if db.set_bulk_job_status_if(bulk_job_id, ("running",), "failed"):
                     db.update_bulk_job(bulk_job_id, last_error=refusal)
+                _report_failure(job_id, bulk_job_id)
                 return
             try:
                 # The job id lets the sender's own limit stop the run part-way.
@@ -280,6 +296,7 @@ def run_bulk_poller(job_id: str, bulk_job_id: int, provider=None, engine=None,
             except Exception as e:
                 if db.set_bulk_job_status_if(bulk_job_id, ("running",), "failed"):
                     db.update_bulk_job(bulk_job_id, last_error=shared.redact_secrets(str(e)))
+                _report_failure(job_id, bulk_job_id)
                 return
             if summary.pop("window_closed"):
                 reschedule_for_next_window(bulk_job_id, now_fn())
@@ -295,8 +312,10 @@ def run_bulk_poller(job_id: str, bulk_job_id: int, provider=None, engine=None,
                                 cancel_check=lambda: background_jobs.is_cancel_requested(job_id))
             guard.reached()
             if status == "submitted" and PollGuard.expired(bulk_job_id, job, now):
+                _report_failure(job_id, bulk_job_id)
                 return
         except BulkAuthError:
+            _report_failure(job_id, bulk_job_id)
             return
         except Exception as e:
             # Transient (network, 5xx): note it and keep polling.
@@ -306,6 +325,7 @@ def run_bulk_poller(job_id: str, bulk_job_id: int, provider=None, engine=None,
                 background_jobs.set_result(job_id, {"stopped": why})
                 return
         if status not in ("submitted", "needs_resubmit") or (status == "needs_resubmit" and not engine):
+            _report_failure(job_id, bulk_job_id)
             return
         background_jobs.update_progress(job_id, 0.0, "Waiting for the provider to finish the batch")
         if not wait(interval):

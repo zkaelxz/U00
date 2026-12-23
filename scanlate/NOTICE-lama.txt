@@ -1,0 +1,6 @@
+LaMa (https://github.com/advimman/lama), Apache License 2.0 (LICENSE-lama.txt in this folder)
+Checked at upstream commit 786f5936b27fb3dacd2b1ad799e4de968ea697e7. Copyright [2021] Samsung Research. Upstream has no NOTICE file.
+scanlate_lama.py's _build_lama_generator() is an independent implementation of LaMa's FFC-ResNet generator
+(saicinpainting/training/modules/ffc.py). No upstream file is copied. Layer names follow upstream so the checkpoint loads unchanged.
+Weights: mayocream/lama-manga (MIT per its model card), a manga fine-tune of Big-LaMa, downloaded on request, not shipped in
+this repository.

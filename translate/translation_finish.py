@@ -9,6 +9,7 @@ import logging
 import time
 
 import applog
+from core import kept_as_checked
 import db
 from translate import sentence_groups
 import source_change
@@ -74,20 +75,22 @@ def _summary_engine_is_paid(summary_engine, summary_engine_choice) -> bool:
             and not getattr(summary_engine, "free_tier", False))
 
 
-def own_lines_callbacks(drama_id: int, lines, on_saved):
+def own_lines_callbacks(drama_id: int, lines, on_saved, keep_checked: bool = False):
     """(save_cb, notes_cb, skipped ids) for translate_lines_with_engine:
     `en` is written only where the database still holds the English and
     the source text the run loaded, so an edit saved mid-run is kept and
     English for a source that has since changed never lands. A Reflect
     critique arrives before its batch is saved, so it is held until that
     save and dropped for a line whose write was skipped: it describes text
-    that never landed. on_saved(lines written) runs after each save (provenance)."""
+    that never landed. on_saved(lines written) runs after each save (provenance).
+    keep_checked: a line ticked Checked since the load is kept like an edit."""
     id_by_idx = {ln.idx: ln.id for ln in lines if getattr(ln, "id", None) is not None}
     skipped, pending = set(), []
+    guard = ("zh", "reviewed") if keep_checked else ("zh",)
 
     def save_cb(ls):
         skipped.update(db.save_lines(drama_id, ls, fields=("en",), only_if_unchanged=True,
-                                     guard_fields=("zh",)) or ())
+                                     guard_fields=guard) or ())
         notes = [n for n in pending if id_by_idx.get(n.get("line_idx")) not in skipped]
         pending.clear()
         if notes:
@@ -208,7 +211,8 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
                            summary_monthly_cap_usd: float | None = None,
                            flags_needing_recheck: set | None = None, *, enforce_ids, embed_texts=None,
                            sentence_parts=(), stage_cb=None, judge=None, cancel_check=None,
-                           character_names=None) -> bool:
+                           character_names=None, keep_checked: bool = False,
+                           force_retranslate: bool = True) -> bool:
     """What happens after translate_pipeline.translate_lines_with_engine
     returns, shared by the translate jobs so they can't drift: applies
     enforce_exact glossary terms, flags reading-speed-dense lines, saves
@@ -255,6 +259,13 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
 
     sentence_parts: the line ids of each sentence the run translated as one.
 
+    keep_checked: a line ticked Checked while the run worked is the user's too, even
+    when the English they ticked is this run's: a substitution would untick it.
+
+    force_retranslate: False for a run that sends only untranslated lines. Its
+    substitution leaves Checked lines alone whatever keep_checked says: nobody asked
+    that run to replace them. They are still checked for review flags.
+
     cancel_check, if given, is asked after the review flags: a cancel that arrived
     during them (the source-match check) skips the episode summary, though the
     finished translation is still saved as a version."""
@@ -268,7 +279,8 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
     # edits after this read, so deciding which lines are still the run's
     # from a second, earlier read would let an edit in between through.
     fresh = db.load_line_objects(drama_id)
-    own_fresh = _still_the_runs(fresh, lines, enforce_ids)
+    own_fresh = [ln for ln in _still_the_runs(fresh, lines, enforce_ids)
+                 if not kept_as_checked(ln, keep_checked)]
     landed = {ln.id for ln in own_fresh}
     # The version saved below must hold an edit the run kept, or restoring
     # it later would bring this run's English back over the edit.
@@ -276,10 +288,12 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
     for ln in lines:
         ln.en = kept.get(ln.id, ln.en)
     if fixes_text:
-        substituted = _substitute(own_fresh, substitute_terms, _sentence_sources(fresh, sentence_parts))
+        spare_checked = keep_checked or not force_retranslate
+        correctable = [ln for ln in own_fresh if not kept_as_checked(ln, spare_checked)]
+        substituted = _substitute(correctable, substitute_terms, _sentence_sources(fresh, sentence_parts))
         # Compare-and-set: an edit saved since the load above is kept too.
-        for lid in db.save_lines(drama_id, own_fresh, fields=("en",), only_if_unchanged=True,
-                                 guard_fields=("zh",)):
+        for lid in db.save_lines(drama_id, correctable, fields=("en",), only_if_unchanged=True,
+                                 guard_fields=("zh", "reviewed") if spare_checked else ("zh",)):
             substituted.pop(lid, None)
         # The density check below reads the run's own copies: give them
         # the substituted English that is now in the database.

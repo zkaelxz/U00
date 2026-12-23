@@ -9,6 +9,8 @@ import re
 import unicodedata
 
 from en_cleanup import drop_em_dashes
+from engine_backends.llm_feature_prompts import matching_glossary_terms
+from engine_backends.translation_guard import runaway_loop
 from scanlate.scanlate_regions import region_excluded_from_auto
 
 
@@ -257,6 +259,12 @@ def translate_regions_by_id(texts_by_id: dict, engine, drama_meta: dict,
     return got, context
 
 
+def _terms_for(glossary_terms, texts) -> list:
+    """The glossary entries these regions' text can use, so a page isn't sent the whole
+    title's glossary. Callers still hold the full list for names learned and cache keys."""
+    return matching_glossary_terms("\n".join(t or "" for t in texts), glossary_terms, ocr_tolerant=True)
+
+
 def _translate_region_chunk(items: list, engine, drama_meta: dict, previous_context: str,
                             usage_cb, glossary_terms, character_notes: str = "",
                             chapter_brief: str = "", names_out: dict | None = None,
@@ -273,7 +281,7 @@ def _translate_region_chunk(items: list, engine, drama_meta: dict, previous_cont
     source_name = LANGUAGE_NAMES.get((drama_meta or {}).get("source_language") or "zh",
                                      "source-language")
     context_block = f"\n\nContext from previous pages: {previous_context}" if previous_context else ""
-    glossary_block = build_glossary_block(glossary_terms)
+    glossary_block = build_glossary_block(_terms_for(glossary_terms, [t for _, t in items]))
     glossary_block = f"\n\n{glossary_block}" if glossary_block else ""
     # The series cast (pronouns, voice notes) sits with the glossary: both are standing
     # reference for the whole title rather than per-page context.
@@ -414,7 +422,7 @@ def translate_regions_with_image(regions: list, image: bytes, mime: str, engine,
     ids = [str(r["id"]) for r in regions]
     source_name = LANGUAGE_NAMES.get((drama_meta or {}).get("source_language") or "zh",
                                      "source-language")
-    reference = build_glossary_block(glossary_terms)
+    reference = build_glossary_block(_terms_for(glossary_terms, [r["text"] for r in regions]))
     reference = f"\n\n{reference}" if reference else ""
     if character_notes:
         reference += f"\n\n{character_notes}"
@@ -484,7 +492,8 @@ _JUNK_SYMBOL = re.compile(r"\d[<>|\\_^`]\d")
 
 
 def unusable_answers(texts_by_id: dict, result: dict) -> list:
-    """Ids whose answer must not be drawn as English: the source itself echoed back, or digits
+    """Ids whose answer must not be drawn as English: the source itself echoed back, one phrase
+    repeated over and over, or digits
     and a symbol between two digits with no word ("13<3" for a title; "<3", "#1" and "1+1=2" are
     real answers). The region is better left as drawn than
     lettered with this. An answer that mixes a few source characters into real English is not
@@ -495,7 +504,8 @@ def unusable_answers(texts_by_id: dict, result: dict) -> list:
             continue
         source, answer = (texts_by_id[key] or "").strip(), text.strip()
         wordless = not any(ch.isalpha() for ch in answer) and bool(_JUNK_SYMBOL.search(answer))
-        if (answer.casefold() == source.casefold() and bool(_SOURCE_SCRIPT.search(answer))) or wordless:
+        if (answer.casefold() == source.casefold() and bool(_SOURCE_SCRIPT.search(answer))) \
+                or wordless or runaway_loop(source, answer):
             bad.append(key)
     return bad
 
@@ -513,7 +523,8 @@ def _redo_unusable_with_picture(by_key: dict, result: dict, page_image, engine, 
     out = dict(result)
     if page_image is not None:
         note = "\n\n".join(part for part in (character_notes, (
-            "Your earlier answer for the listed regions was an echo of the OCR text or not words. "
+            "Your earlier answer for the listed regions was an echo of the OCR text, not words, "
+            "or one phrase repeated over and over. "
             "Read the lettering in the picture itself (a title may be large or decorative) and "
             "translate what it says into English words.")) if part)
         try:

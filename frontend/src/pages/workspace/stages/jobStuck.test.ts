@@ -35,6 +35,18 @@ describe('watchStuck', () => {
     expect(seen.at(-1)).toBe('3:false')
   })
 
+  it('does not count the time a job waits in the queue', () => {
+    let current: JobRecord | null = job({ status: 'queued' })
+    const seen: (string | null)[] = []
+    const w = watchStuck(() => current, (i) => seen.push(i && `${i.minutes}:${i.stuck}`))
+    vi.advanceTimersByTime(30 * MIN)
+    expect(seen).toEqual([])
+    current = job()
+    w.update()
+    expect(seen).toEqual(['0:false'])
+    w.stop()
+  })
+
   it('gives a transcription 10 minutes and ignores the elapsed ticker and the stall note', () => {
     let current: JobRecord | null = job({ job_id: 'transcribe_3', progress: null, message: 'Loading model (elapsed 5s). No progress is available.' })
     const seen: (string | null)[] = []

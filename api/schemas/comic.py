@@ -8,6 +8,8 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
+from api.schemas.common import PlaceTime
+
 __all__ = ["ComicPage", "ComicChapter", "ComicPageList", "ComicRegion", "ComicPageRegions", "ComicPanel", "ComicPagePanels", "ComicViewPrefs",
            "ComicProgress", "ComicViewPrefsView", "ComicProgressRequest", "ComicVisibilityRequest",
            "ComicVisibilityResult", "ComicCoverRequest", "ComicCoverResult", "ComicStartChapterRequest", "ComicStartChapterResult", "ComicResliceRequest", "ComicResliceResult", "ComicSourceChapter",
@@ -106,7 +108,7 @@ class ComicViewPrefsView(BaseModel):
     view_prefs: ComicViewPrefs | None = None
 
 
-class ComicProgressRequest(BaseModel):
+class ComicProgressRequest(PlaceTime):
     model_config = ConfigDict(extra="forbid")
     page: int = Field(ge=1, le=1_000_000)
 

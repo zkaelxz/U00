@@ -214,7 +214,7 @@ The table has two columns; a third output, `run_windows_scripts` (the `windows-s
 "everything" (a non-PR event, the `full-ci` label, a change under `.github/` or to the dependency files, an empty file list, a
 classifier error), and otherwise only when a changed file is under `installer/`, is a `*.bat` or `*.ps1` file, is `check_setup.py`,
 is `tools/windows_script_checks.py` or is the restore code (`services/library_restore_service.py`, `services/library_restore_sql.py`,
-`db/library_folder.py`).
+`db/library_folder.py`, `db/upgrade_snapshot.py`).
 
 | Rule | `run_e2e` (7 `e2e` jobs) | `run_full_pytest` (`test-shard`) |
 |---|---|---|
@@ -350,8 +350,8 @@ It fails on any type error not in `.basedpyright/baseline.json`, the errors that
 errors from the baseline file, and the job then fails until that smaller file is committed, so the baseline only
 shrinks; growing it takes a deliberate `basedpyright --writebaseline` that shows in the diff. Results depend on the
 installed packages and the platform, so the config pins `pythonPlatform` to Linux and the job installs
-`requirements-core.txt` plus, for the type check only, `opencv-contrib-python-headless` and `pypinyin` (versions in the
-workflow step). Install those two locally (any OpenCV package provides `cv2`) or a type error in a call to them shows
+`requirements-core.txt` plus, for the type check only, `opencv-contrib-python-headless` and `pypinyin` (pinned in
+`requirements-typecheck.txt`). Install those two locally (any OpenCV package provides `cv2`) or a type error in a call to them shows
 only in CI.
 A per-line ignore must name its rule (`# pyright: ignore[reportOptionalMemberAccess]`); a bare one is an error.
 `python tools/check_change.py` prints the command when a changed `.py` file is in scope.

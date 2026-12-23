@@ -589,8 +589,6 @@ def test_bilingual_source_import_of_a_complete_file_marks_the_title_translated(i
 
 # The Review autosave and notes routes take no drama lock, so a full sync that deletes
 # lines must re-check them inside its transaction (expect_unchanged, known_note_ids).
-@pytest.mark.xfail(strict=True, reason="source import full sync passes no expect_unchanged/known_note_ids, so an "
-                   "edit or note saved after the lines were loaded is deleted: services/subtitle_import_service.py:308")
 def test_source_import_does_not_lose_an_edit_or_note_saved_mid_import(isolated_db, monkeypatch):
     from lib.errors import ConflictError
     did = _drama([Line(idx=0, start=0.9, end=2.1, zh="一", en=""),
@@ -620,3 +618,25 @@ def test_source_import_does_not_lose_an_edit_or_note_saved_mid_import(isolated_d
                      for r in db.get_line_history_snapshot(h["id"]))
     assert kept_edit or in_history, "the English typed during the import is gone from lines and history"
     assert db.list_translation_notes(did), "the note added during the import was deleted with its line"
+
+
+# An edit trips the check on the lines themselves; a note or tag alone changes no line.
+@pytest.mark.parametrize("kind", ["note", "emotion"])
+def test_source_import_is_refused_when_only_a_note_or_tag_was_added_mid_import(isolated_db, monkeypatch, kind):
+    from lib.errors import ConflictError
+    did = _drama([Line(idx=0, start=0.9, end=2.1, zh="一", en="")])
+    (line_id,) = [r["id"] for r in db.load_lines(did)]
+    real_snapshot = db.save_line_history_snapshot
+
+    def snapshot_then_user_adds(*a, **k):
+        hid = real_snapshot(*a, **k)
+        if kind == "note":
+            db.save_translation_notes(did, [{"line_id": line_id, "line_idx": 0, "term": "一", "note": "added"}])
+        else:
+            db.save_emotions(did, {0: {"emotion": "joy", "intensity": 1, "note": ""}}, {0: line_id})
+        return hid
+    monkeypatch.setattr(db, "save_line_history_snapshot", snapshot_then_user_adds)
+    with pytest.raises(ConflictError, match="nothing was changed"):
+        svc.import_subtitle(did, SRT, "a.srt", mode="source", confirm_replace_lines=True)
+    assert [r["id"] for r in db.load_lines(did)] == [line_id]
+    assert db.line_ids_with_refs(did, [line_id]) == {line_id}

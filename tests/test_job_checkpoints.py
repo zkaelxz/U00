@@ -17,7 +17,8 @@ from core import Line
 import job_timing
 import vram
 from services import (glossary_service, job_checkpoint_service as cp,
-                      line_provenance_service, narration_service)
+                      narration_service)
+from translate import line_provenance
 from tests.job_helpers import wait_for_job
 
 
@@ -186,16 +187,16 @@ def test_per_line_provenance_is_recorded_and_retrievable(isolated_db):
                                  Line(idx=1, start=1, end=2, zh="再见", en="bye")])
     lines = isolated_db.load_line_objects(did)
     glossary = [{"term_original": "林", "term_translation": "Lin", "policy": "keep_pinyin"}]
-    on_save = line_provenance_service.tracker(did, lines, lambda: ("claude", "claude-x"), "1",
+    on_save = line_provenance.tracker(did, lines, lambda: ("claude", "claude-x"), "1",
                                               glossary, settings={"locale": "en-US"})
     lines[0].en = "hello"
     on_save(lines)   # line 1's text is unchanged: no record for it
-    prov = line_provenance_service.get(did, lines[0].id)
+    prov = line_provenance.get(did, lines[0].id)
     assert prov["engine"] == "claude" and prov["model"] == "claude-x"
     assert prov["prompt_version"] == "1"
-    assert prov["glossary_hash"] == line_provenance_service.glossary_hash(glossary) != ""
+    assert prov["glossary_hash"] == line_provenance.glossary_hash(glossary) != ""
     assert prov["software_version"]
-    assert line_provenance_service.get(did, lines[1].id) is None
+    assert line_provenance.get(did, lines[1].id) is None
 
     info = debug_view.explain_line(did, lines[0], lines)
     assert info["provenance"]["model"] == "claude-x" and info["model"] == "claude-x"
@@ -206,7 +207,7 @@ def test_per_line_provenance_is_recorded_and_retrievable(isolated_db):
 def test_glossary_hash_ignores_order_and_changes_with_content():
     a = {"term_original": "林", "term_translation": "Lin"}
     b = {"term_original": "沈", "term_translation": "Shen"}
-    h = line_provenance_service.glossary_hash
+    h = line_provenance.glossary_hash
     assert h([a, b]) == h([b, a]) and h([a]) != h([a, b]) and h([]) == ""
     assert h([a]) != h([{**a, "term_translation": "Lynn"}])
 
@@ -226,7 +227,7 @@ def test_translate_job_records_provenance_for_translated_lines(isolated_db, monk
     monkeypatch.setattr(wjs.translation_finish, "finish_translation_run", lambda *a, **k: False)
     wjs.run_translate_job("translate_x", did, lines, _Engine(), {}, "", "", False, "en-US",
                           [], "", "claude", "default")
-    prov = line_provenance_service.get(did, lines[0].id)
+    prov = line_provenance.get(did, lines[0].id)
     assert prov["engine"] == "claude" and prov["model"] == "fake-model"
     assert prov["prompt_version"] == translate_pipeline.TRANSLATE_PROMPT_VERSION
     assert isolated_db.load_line_objects(did)[0].en == "hello"
@@ -398,13 +399,13 @@ def test_provenance_is_ignored_once_the_translation_changes(isolated_db):
     did = isolated_db.create_drama(title_en="P")
     isolated_db.save_lines(did, [Line(idx=0, start=0, end=1, zh="你好", en="")])
     lines = isolated_db.load_line_objects(did)
-    on_save = line_provenance_service.tracker(did, lines, lambda: ("claude", "claude-x"), "1", [])
+    on_save = line_provenance.tracker(did, lines, lambda: ("claude", "claude-x"), "1", [])
     lines[0].en = "hello"
     on_save(lines)
-    assert line_provenance_service.get(did, lines[0].id, current_en="hello")["engine"] == "claude"
+    assert line_provenance.get(did, lines[0].id, current_en="hello")["engine"] == "claude"
     # An edit or an activated alternate version rewrote the line since.
     lines[0].en = "hi there"
-    assert line_provenance_service.get(did, lines[0].id, current_en="hi there") is None
+    assert line_provenance.get(did, lines[0].id, current_en="hi there") is None
     info = debug_view.explain_line(did, lines[0], lines)
     assert info["provenance"] is None and info["model"] != "claude-x"
     assert "No per-line record" in info["prompt_version_note"]
@@ -437,8 +438,8 @@ def test_provenance_follows_a_mid_run_engine_fallback(isolated_db, monkeypatch):
     monkeypatch.setattr(wjs.translation_finish, "finish_translation_run", lambda *a, **k: False)
     wjs.run_translate_job("translate_f", did, lines, engine, {}, "", "", False, "en-US",
                           [], "", "claude>deepseek", "default")
-    assert line_provenance_service.get(did, lines[0].id)["engine"] == "claude"
-    second = line_provenance_service.get(did, lines[1].id)
+    assert line_provenance.get(did, lines[0].id)["engine"] == "claude"
+    second = line_provenance.get(did, lines[1].id)
     assert (second["engine"], second["model"]) == ("deepseek", "deepseek-chat")
 
 
@@ -591,12 +592,12 @@ def test_deleting_a_drama_drops_its_checkpoints_and_provenance(isolated_db):
     gone = isolated_db.create_drama(title_en="Gone")
     for did in (keep, gone):
         narration_service.tagging_checkpoint(did, "t", "c", "m", [])[1]({0: "A"})
-        line_provenance_service.record(did, {7: ("zh", "en")}, "claude", "m", "1", "")
+        line_provenance.record(did, {7: ("zh", "en")}, "claude", "m", "1", "")
     isolated_db.delete_drama(gone)
     assert narration_service.tagging_checkpoint(gone, "t", "c", "m", [])[0] == {}
-    assert line_provenance_service.get(gone, 7) is None
+    assert line_provenance.get(gone, 7) is None
     assert narration_service.tagging_checkpoint(keep, "t", "c", "m", [])[0] == {0: "A"}
-    assert line_provenance_service.get(keep, 7)["engine"] == "claude"
+    assert line_provenance.get(keep, 7)["engine"] == "claude"
 
 
 def test_checkpoints_older_than_30_days_are_swept(isolated_db):
@@ -608,11 +609,11 @@ def test_checkpoints_older_than_30_days_are_swept(isolated_db):
 
 
 def test_provenance_sentence_leaves_out_the_baihe_commit(isolated_db):
-    line_provenance_service.record(1, {3: ("zh", "en")}, "claude", "m", "1", "")
-    prov = line_provenance_service.get(1, 3)
+    line_provenance.record(1, {3: ("zh", "en")}, "claude", "m", "1", "")
+    prov = line_provenance.get(1, 3)
     assert prov["software_version"]                                  # kept in the row
-    assert prov["software_version"] not in line_provenance_service.describe(prov)
-    assert "Baihe" not in line_provenance_service.describe(prov)
+    assert prov["software_version"] not in line_provenance.describe(prov)
+    assert "Baihe" not in line_provenance.describe(prov)
 
 
 # --- stages route with auth on (security review) --------------------------------
@@ -672,9 +673,9 @@ def test_provenance_record_failure_is_logged(isolated_db, monkeypatch):
 
     def boom(*a, **k):
         raise RuntimeError("db locked")
-    monkeypatch.setattr(line_provenance_service, "record", boom)
+    monkeypatch.setattr(line_provenance, "record", boom)
     lines = [Line(id=1, idx=0, start=0, end=1, zh="a", en="")]
-    on_save = line_provenance_service.tracker(1, lines, lambda: ("claude", "m"), "1", [])
+    on_save = line_provenance.tracker(1, lines, lambda: ("claude", "m"), "1", [])
     lines[0].en = "hello"
     on_save(lines)
     assert len(seen) == 1 and "db locked" in seen[0]

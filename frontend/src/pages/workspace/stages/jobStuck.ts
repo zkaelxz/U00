@@ -54,7 +54,8 @@ export function watchStuck(
   const check = () => {
     const job = read()
     const t = now()
-    if (!job || job.status === 'done' || job.status === 'error' || job.status === 'cancelled') {
+    // A queued job hasn't started, so waiting for the GPU is not "no progress".
+    if (!job || job.status === 'queued' || job.status === 'done' || job.status === 'error' || job.status === 'cancelled') {
       key = null
       if (last !== null) {
         last = null

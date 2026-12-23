@@ -44,7 +44,7 @@ class FakeEngine:
 @pytest.fixture
 def engine(monkeypatch):
     calls = []
-    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k: "key")
+    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k, *_a: "key")
     monkeypatch.setattr(engine_registry, "get_engine",
                         lambda name, key, **kw: calls.append(name) or FakeEngine())
 
@@ -73,6 +73,14 @@ class TestRomanize:
                              "voice_actors": ""}, "zh") in engine
         assert db.get_usage_summary()["call_count"] == 1
 
+    def test_a_spent_monthly_cap_refuses(self, client, engine, monkeypatch):
+        did = _drama(author="墨香铜臭", source_language="zh")
+        monkeypatch.setattr(metadata_service.settings_service, "get_monthly_cap_usd", lambda *a, **k: 1.0)
+        db.log_usage(None, "claude", "claude-sonnet-5-5", "earlier", 1, 1, 1.0)
+        r = client.post(f"/api/metadata/dramas/{did}/romanize-credits", json={"engine": "claude"})
+        assert r.status_code == 400 and "cap" in r.text
+        assert engine == []
+
     def test_a_removed_credit_loses_its_old_romanized_form(self, client, engine):
         did = _drama(author="墨香铜臭", director_romanized="Zhang San")   # director since removed
         assert client.post(f"/api/metadata/dramas/{did}/romanize-credits", json={}).status_code == 200
@@ -93,7 +101,7 @@ class TestRomanize:
                            json={"engine": "fake_mt"}).status_code == 422   # not an LLM
         assert client.post(f"/api/metadata/dramas/{did}/romanize-credits",
                            json={"key": "x"}).status_code == 422           # extra field
-        monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k: None)
+        monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k, *_a: None)
         assert client.post(f"/api/metadata/dramas/{did}/romanize-credits",
                            json={"engine": "claude"}).status_code == 503
 

@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from api.schemas.common import ConfirmRequest
+from api.schemas.common import ConfirmRequest, PlaceTime
 
 __all__ = [
     "ReaderPageResponse",
@@ -141,7 +141,7 @@ class ReaderOverview(BaseModel):
     last_line_idx: Optional[int] = None
 
 
-class ReaderProgressRequest(BaseModel):
+class ReaderProgressRequest(PlaceTime):
     model_config = ConfigDict(extra="forbid")
     page: int = Field(ge=1)
     chapter_size: int = Field(40, ge=10, le=200)
@@ -154,7 +154,7 @@ class ReaderProgress(BaseModel):
     percent_complete: float
 
 
-class ReaderWatchPositionRequest(BaseModel):
+class ReaderWatchPositionRequest(PlaceTime):
     model_config = ConfigDict(extra="forbid")
     seconds: float = Field(ge=0, le=7 * 24 * 3600)
 

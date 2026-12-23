@@ -156,6 +156,9 @@ def translate_query(q, engine_name: Optional[str] = None) -> dict:
     if any("一" <= ch <= "鿿" for ch in q):
         return {"query": q, "translated": q, "engine": engine_name}
     engine = _build_engine(engine_name)
+    from services import translate_run_service   # lazy: heavy import
+    translate_run_service.refuse_when_cap_spent(
+        engine_name, bool(settings_service.get("gemini_free_tier")), getattr(engine, "model", None))
     try:
         with _metered(engine, "discover_translate_query"):
             translated = title_library.translate_query_to_zh(q, engine)
@@ -264,8 +267,11 @@ def _run_bulk_extract(job_id, urls, source_label, engine):
 def _extract_pages(job_id, urls, source_label, engine):
     rows, entries, seen, full_urls = [], [], set(), {}
     run = uuid.uuid4().hex[:12]   # ids from an earlier run never match this one's
+    stopped = {}
     for i, url in enumerate(urls):
         if background_jobs.is_cancel_requested(job_id):
+            # Said in the result, not by raising: the pages read so far stay on offer.
+            stopped = {"failed_reason": "cancelled"}
             break
         row = {"url": engine_shared.safe_url(url), "ok": False, "needs_manual": False, "count": 0, "message": ""}
         try:
@@ -294,7 +300,7 @@ def _extract_pages(job_id, urls, source_label, engine):
         rows.append(row)
         background_jobs.update_progress(job_id, (i + 1) / len(urls),
                                         f"Read {i + 1} of {len(urls)} pages")
-    background_jobs.set_result(job_id, {"entries": entries, "pages": rows,
+    background_jobs.set_result(job_id, {**stopped, "entries": entries, "pages": rows,
                                         "source_label": source_label,
                                         "_source_urls": full_urls})
 

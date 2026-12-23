@@ -17,6 +17,7 @@ from services import scanlate_render_service as render_svc
 from services import scanlate_run_service as run_svc
 from services import scanlate_typeset_all_service as svc
 from lib.errors import UnsupportedOperationError
+from jobs import job_results
 from tests.job_helpers import wait_for_job
 
 LOCAL = {"X-Baihe-Local": "1"}
@@ -97,6 +98,9 @@ def test_failed_pages_are_counted(rendered, monkeypatch):
     assert job["status"] == "done"
     assert job["result"]["pages_failed"] == 2 and job["result"]["pages_redrawn"] == 0
     assert "2 page(s) failed" in job["message"]
+    # A title none of whose pages rendered was not typeset.
+    assert job["result"]["titles_done"] == 0
+    assert job_results.derive_outcome("done", None, job_results.project_result(job["result"]))[0] == "failed"
 
 
 def test_a_comic_with_text_but_no_english_counts_as_having_no_translations(rendered, monkeypatch):

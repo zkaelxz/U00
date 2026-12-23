@@ -145,6 +145,20 @@ export function sortJobs(jobs: JobRecord[], key: SortKey, dir: SortDir, nowSec: 
   return [...jobs].sort((a, b) => rank(a) - rank(b) || within(a, b))
 }
 
+const ATTENTION_DAYS = 7
+
+/** A job someone should look at: stuck now, or ended badly recently. A person's own Cancel is not one. */
+function needsAttention(j: JobRecord, nowSec: number): boolean {
+  if ((j.status === 'running' && j.can_force_stop) || j.stale || j.stalled) return true
+  if (!isFinished(j.status)) return false
+  if (!isFailed(j) && j.outcome !== 'interrupted' && j.outcome !== 'partial') return false
+  // The window: Delete is PC-only and nothing prunes failed rows, so they would pile up here for good.
+  return nowSec - (j.finished_at ?? j.updated_at) <= ATTENTION_DAYS * DAY_S
+}
+
+export const attentionJobs = (all: JobRecord[], nowSec: number) =>
+  sortJobs(all.filter((j) => needsAttention(j, nowSec)), 'default', 'desc', nowSec)
+
 /** The shown jobs plus the one a link named, put first when the filters or the page size left it out: the link came for that job. */
 export function withLinkedJob(shown: JobRecord[], all: JobRecord[], linked: string | null): JobRecord[] {
   if (!linked || shown.some((j) => j.job_id === linked)) return shown

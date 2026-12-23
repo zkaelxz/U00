@@ -44,6 +44,16 @@ def _manga_ocr_ar_repo() -> str:
     return ocr.MANGA_OCR_AR_REPO
 
 
+def _paddle_vl_18_repo() -> str:
+    from image_ocr import ocr
+    return ocr.PADDLE_VL_18_REPO
+
+
+def _paddle_vl_18_patterns() -> list:
+    from image_ocr import ocr
+    return ocr.PADDLE_VL_18_PATTERNS
+
+
 def _manga_ocr_ar_files():
     from image_ocr import ocr
     return ocr.MANGA_OCR_AR_FILES
@@ -343,7 +353,6 @@ WHISPER_DOWNLOADS = {
     "whisper_large_v3": ("large-v3", "Whisper large-v3 (about 3 GB)"),
     "whisper_large_v3_turbo": ("large-v3-turbo", "Whisper large-v3-turbo (about 1.6 GB)"),
     "whisper_ja_1_5b": ("ja-1.5b", "Whisper Japanese 1.5B (about 3 GB)"),
-    "whisper_kotoba_v2": ("kotoba-v2", "Whisper Japanese kotoba v2 (about 1.5 GB)"),
     "whisper_medium": ("medium", "Whisper medium (about 1.5 GB)"),
     "whisper_anime": ("anime-whisper", "anime-whisper, Japanese (about 1.5 GB)"),
     "whisper_breeze_asr_25": ("breeze-asr-25", "Breeze-ASR-25, Chinese (about 3 GB)"),
@@ -366,6 +375,12 @@ CATALOG = {
         "label": "manga-ocr",
         "ready": _manga_ocr_ready,
         "fetch": lambda report, cancelled: _fetch_hub(_manga_ocr_repos(), report, cancelled),
+    },
+    "paddle_vl_18": {
+        "label": "PaddleOCR-VL 1.8 manga (slow reader, best for Korean, about 1.6 GB)",
+        "ready": lambda: readiness.ocr_ready("paddle_vl_18", ""),
+        "fetch": lambda report, cancelled: _fetch_hub(
+            [_paddle_vl_18_repo()], report, cancelled, allow_patterns=_paddle_vl_18_patterns()),
     },
     "manga_ocr_ar": {
         "label": "manga-ocr-ar (experimental Japanese reader, about 0.5 GB, personal use only)",

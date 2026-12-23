@@ -64,6 +64,7 @@ import { startAsNovel } from './novelSetup'
 import { useNovelFilesVersion } from './novelFileEvents'
 import { SpeakerDetectionNotice } from './SpeakerDetectionNotice'
 import { CaptionSpeakers } from './CaptionSpeakers'
+import { ClaudeReadField } from './ClaudeReadField'
 import { MisheardNote } from './MisheardNote'
 import { SpeechCoverage } from './SpeechCoverage'
 import { mediaFileInputId, needsReplaceConfirm, replaceBoxId } from './stageBlockers'
@@ -87,7 +88,6 @@ const WHISPER_LABELS: Record<string, string> = {
   'large-v3': 'Most accurate (recommended)',
   'large-v3-turbo': 'Faster',
   'ja-1.5b': 'Japanese only: whisper-ja 1.5B, anime and games, opt-in, about 3 GB, needs a GPU',
-  'kotoba-v2': 'Japanese only: kotoba-whisper v2.0, opt-in, about 1.5 GB, fast; line timing only',
   'breeze-asr-25': 'Chinese only: Breeze-ASR-25 (Taiwanese Mandarin), opt-in, about 3 GB',
   'thonburian-large-v3': 'Thai only: Thonburian, about 3 GB; line timing only',
 }
@@ -110,7 +110,6 @@ function whisperModelHelp(size: string, notDownloaded: boolean, notUsed: string 
     notDownloaded ? `This model will be downloaded on first use${WHISPER_DOWNLOAD[size] ? ` (${WHISPER_DOWNLOAD[size]})` : ''}.` : '',
     size === 'ja-1.5b' ? 'Its licence is not declared; use it for personal work.' : '',
     size === 'thonburian-large-v3' ? 'It writes text only: each line takes its times from where speech was detected, and long lines are cut by length.' : '',
-    size === 'kotoba-v2' ? 'It gives line timing only. The Qwen3 forced aligner refines it when installed; otherwise the Whisper line times are kept and the job says so.' : '',
   ].filter(Boolean)
   return parts.length ? parts.join(' ') : undefined
 }
@@ -258,7 +257,6 @@ export default function TranscribeStage({
     } else setError(e)
   }
   const fieldError = (f: RunField) => (fieldProblem?.field === f ? fieldProblem.message : null)
-
   // The language picker above can leave a model behind that is not recommended for the new language;
   // the server would refuse the run, so switch to the default and say so.
   const [switchedNotice, setSwitchedNotice] = useState<string | null>(null)
@@ -633,6 +631,7 @@ export default function TranscribeStage({
             />
           </div>
         )}
+        <ClaudeReadField dramaId={dramaId} mode={mode} cf={cf} config={config} duration={duration} language={language} onChange={setC} />
         <div className="actions">
           <button
             type="button"

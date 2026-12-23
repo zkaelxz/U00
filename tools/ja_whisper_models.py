@@ -1,7 +1,6 @@
 """Prepare Japanese Whisper fine-tunes for the Benchmark Lab's offline-model-folder arm.
 
     venv\\Scripts\\python.exe tools\\ja_whisper_models.py fetch ja-1.5b --out DIR
-    venv\\Scripts\\python.exe tools\\ja_whisper_models.py fetch kotoba --out DIR
     venv\\Scripts\\python.exe tools\\ja_whisper_models.py convert-anime-whisper --out DIR [--quant float16|int8]
     venv\\Scripts\\python.exe tools\\ja_whisper_models.py check DIR [--wav FILE]
 
@@ -42,14 +41,11 @@ TOOL_NAME = "tools/ja_whisper_models.py"
 # branch (or push a new file next to the weights) after this tool was reviewed,
 # and a download at a sha always returns the files that were looked at.
 JA_1_5B_REPO, JA_1_5B_REVISION = PINNED_CT2_REPOS["ja-1.5b"]
-KOTOBA_REPO = "kotoba-tech/kotoba-whisper-v2.0-faster"
-KOTOBA_REVISION = "f44edd35eaeb2274e85ac7b31fb2c6f59ff1c4bc"
 ANIME_REPO = "litagin/anime-whisper"
 ANIME_REVISION = "22e2008a8182b357da3922a6308d095008f72973"
 
 CT2_SOURCES = {
     "ja-1.5b": (JA_1_5B_REPO, JA_1_5B_REVISION),
-    "kotoba": (KOTOBA_REPO, KOTOBA_REVISION),
 }
 
 # Written by this tool next to the model, so `check` must not call them unexpected.
@@ -64,10 +60,10 @@ ANIME_ALLOWED = frozenset({
 # Anything that can execute code when loaded. Seen in a repo, it is a refusal, not a skip.
 DANGEROUS_SUFFIXES = (".py", ".pt", ".pth", ".pkl", ".pickle", ".ckpt", ".bin", ".npy", ".npz", ".joblib")
 
-# The 2-layer decoder of the kotoba family has no layer 7-25; the stock heads
+# A 2-layer decoder (anime-whisper's) has no layer 7-25; the stock heads
 # (inherited from large-v3) make CTranslate2 write out of bounds when word
 # timestamps are on. Layer 1 with heads 0-19 is the community workaround
-# (kotoba-tech/kotoba-whisper issue 2), not a calibrated choice.
+# (a community fix for 2-layer Whisper decoders), not a calibrated choice.
 ALIGNMENT_HEADS = [[1, h] for h in range(20)]
 
 NO_PROMPT_NOTE = ("Do not set an initial prompt for anime-whisper: its model card says a prompt "
@@ -222,7 +218,7 @@ def inspect_folder(folder):
                     problems.append(
                         f"alignment_heads point at decoder layer(s) {past} but the decoder has "
                         f"only {layers} layer(s) (0-{layers - 1}). Word timestamps will crash the "
-                        "worker. For kotoba, run `fetch kotoba` again to patch config.json.")
+                        "worker.")
     return problems, warnings
 
 
@@ -301,19 +297,11 @@ def cmd_fetch(args):
         if listed_sha and sha256_file(out / "model.bin") != listed_sha:
             raise ToolError("model.bin does not match the sha256 the repository lists for it. "
                             "Delete the folder and try again.")
-        # Before the check: the stock kotoba heads are exactly what the check rejects.
-        if args.model == "kotoba":
-            patch_alignment_heads(out)
         problems, _ = inspect_folder(out)
         if problems:
             raise ToolError("the downloaded folder failed its own check: " + "; ".join(problems))
         print("Files:")
         print_files(out)
-        if args.model == "kotoba":
-            print("\nPatched config.json: alignment_heads set to layer 1, heads 0-19 "
-                  "(original saved as config.json.orig).\nWhy: the stock config points at decoder "
-                  "layers that do not exist in this 2-layer model and crashes with word timestamps; "
-                  "this is the community workaround, not a vendor fix.")
     except ToolError as exc:
         return _fail(exc)
     except Exception as exc:

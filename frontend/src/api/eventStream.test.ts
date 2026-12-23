@@ -56,6 +56,14 @@ function setup() {
 }
 
 describe('createEventHub', () => {
+  it('drops a stream that neither opens nor errors', () => {
+    const { hub, sources, timers, runTimer } = setup()
+    hub.subscribe({})
+    expect(timers.map((t) => t.ms)).toEqual([SILENCE_MS])
+    runTimer()
+    expect(sources[0].closed).toBe(true)
+  })
+
   it('opens one shared stream for the first subscriber and closes it with the last', () => {
     const { hub, sources } = setup()
     const a = hub.subscribe({})

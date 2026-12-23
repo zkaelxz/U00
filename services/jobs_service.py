@@ -35,6 +35,49 @@ from lib.errors import ConflictError, InvalidInputError, NotFoundError
 STALE_JOB_SECONDS = job_table.STALE_JOB_SECONDS
 
 
+def _unsaved_run(job_id, record: Optional[dict], live: Optional[dict]) -> Optional[dict]:
+    """This process's run of job_id in the shape of its row, when that row is still an
+    earlier run's or missing: the run's first write failed (retried only by the next
+    heartbeat, up to a minute later) or landed after `record` was read. None when the
+    row can stand: another process's row does unless this run is newer, and an active one
+    also stands over a finished run here."""
+    if not live:
+        return None
+    started = live.get("started_at") or 0
+    saved = live.get("status") not in job_store.ACTIVE and not live.get("sync_error")
+    if record is None:
+        if saved:
+            return None     # its row was deleted
+    elif record.get("owner_instance") == job_store.INSTANCE_ID:
+        # Not "older than": the clock may have been set back between the two runs.
+        if started == (record.get("started_at") or 0):
+            return None
+    elif started <= (record.get("started_at") or 0) or (saved and record.get("status") in job_store.ACTIVE):
+        return None
+    return {**{key: live.get(key) for key in (
+                "status", "progress", "message", "error", "description", "gpu_touching", "started_at",
+                "finished_at", "owner_user_id", "detail_state", "kind")},
+            "job_id": job_id, "updated_at": live.get("progress_at") or started,
+            "result_json": job_store.row_result_json(job_id, live)}
+
+
+def _record(job_id: str) -> Optional[dict]:
+    """job_id's row, or its _unsaved_run here. Visibility must be judged on this one: a
+    shared id's stale row names the earlier run's owner."""
+    record = db.get_job_record(job_id)
+    return _unsaved_run(job_id, record, background_jobs.get_status(job_id)) or record
+
+
+def _with_unsaved_runs(records: list) -> list:
+    """The listed rows, with each _unsaved_run here in place of its stale row or added."""
+    rows = {r.get("job_id"): r for r in records}
+    unsaved = {job_id: run for job_id, live in background_jobs.list_all_jobs().items()
+               if (run := _unsaved_run(job_id, rows.get(job_id), live))}
+    if not unsaved:
+        return records
+    return sorted({**rows, **unsaved}.values(), key=lambda r: r.get("started_at") or 0, reverse=True)
+
+
 def _with_live_progress(record: dict) -> dict:
     """job_records is written on status changes only, so while a job this
     process runs is running, its progress and message come from
@@ -51,7 +94,7 @@ def _with_live_progress(record: dict) -> dict:
     if record.get("status") == "running" and live.get("status") not in (None, "running", "queued"):
         # The job finished between the caller's read of its row and this read of
         # the live state; the row's message is still the one written at start.
-        record = db.get_job_record(str(record.get("job_id") or "")) or record
+        record = _record(str(record.get("job_id") or "")) or record
     out = dict(record)
     if record.get("status") == "running" and live.get("status") == "running":
         out["can_force_stop"] = job_force_stop.can_force_stop(live)
@@ -227,6 +270,7 @@ def list_jobs(principal=None) -> list:
         _quiet_sweep = (seen, time.monotonic()) if not closed else (None, 0.0)
         if not all(_still_active_here(r.get("job_id")) for r in active):
             records = db.list_job_records(_LISTED_FINISHED_JOBS)
+    records = _with_unsaved_runs(records)
     rows = ownership_service.job_drama_ownership(principal, [r.get("job_id") for r in records])
     with diagnostics_report.reusing_account_names():
         return [_for_caller(principal, r, rows) for r in records if _visible(principal, r, rows)]
@@ -237,7 +281,7 @@ def get_job(job_id: str, principal=None) -> dict:
     been mirrored -- a plain KeyError-shaped miss, not a soft None, same
     vocabulary every other service in this migration uses -- and, the
     same way, for a job `principal` may not see."""
-    record = db.get_job_record(job_id)
+    record = _record(job_id)
     if record is None or not _visible(principal, record):
         raise NotFoundError(f"No job with id {job_id!r}.")
     return _for_caller(principal, record)
@@ -246,7 +290,7 @@ def get_job(job_id: str, principal=None) -> dict:
 def get_job_stages(job_id: str, principal=None) -> dict:
     """The job's per-stage timing and spend for its latest
     runs (job_timing). Same visibility as get_job."""
-    record = db.get_job_record(job_id)
+    record = _record(job_id)
     if record is None or not _visible(principal, record):
         raise NotFoundError(f"No job with id {job_id!r}.")
     import job_timing
@@ -272,7 +316,7 @@ def cancel_job(job_id: str, principal=None) -> dict:
     `principal` may not see is a 404; one they see but may not stop
     (ownership_service.may_cancel_job: another member's job on a shared
     title, say) is a 403."""
-    record = db.get_job_record(job_id)
+    record = _record(job_id)
     if record is None or not _visible(principal, record):
         raise NotFoundError(f"No job with id {job_id!r}.")
     owner = record.get("owner_user_id")
@@ -308,7 +352,7 @@ _RESTARTED = "That job finished and a new one started. Refresh the list."
 
 
 def _restarted_by_someone_else(job_id: str, owner) -> bool:
-    fresh = db.get_job_record(job_id)
+    fresh = _record(job_id)
     return bool(fresh) and fresh.get("status") in ("queued", "running") \
         and fresh.get("owner_user_id") != owner
 
@@ -318,7 +362,7 @@ def force_stop_job(job_id: str, principal=None) -> dict:
     minute; same visibility and ownership rules as cancel_job. Unknown/invisible -> NotFoundError; not eligible ->
     ConflictError. The worker thread itself cannot be killed (see
     job_force_stop), so `worker_still_running` says whether it is still alive."""
-    record = db.get_job_record(job_id)
+    record = _record(job_id)
     if record is None or not _visible(principal, record):
         raise NotFoundError(f"No job with id {job_id!r}.")
     ownership_service.require_job_changeable(principal, record.get("job_id"),

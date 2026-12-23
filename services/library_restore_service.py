@@ -391,9 +391,10 @@ def _stage_sources_db(staging_dir: str, library_dir: str, from_upload: bool, own
             _rebuild_from_upload(staged_src, upload_src, skip_tables=("settings",),
                                  live_path=live_src, live_tables=("settings",), message=message)
             # An older backup has no followers table: fill it from the rows just copied, before
-            # the account ids in it are matched.
+            # the account ids in it are matched. The staged file was created current, so the
+            # row scrub is forced: the rows are the upload's, which may predate it.
             try:
-                src_store.migrate_file(staged_src)
+                src_store.migrate_file(staged_src, rescrub=True)
             except sqlite3.Error:
                 raise ValueError(message) from None
             try:

@@ -21,7 +21,7 @@ import sensitivity_preset as presets
 import stereo_channels
 from lib import settings_schema
 from core import SOURCE_LANGUAGES
-from image_ocr.ocr import HARDSUB_OCR_BACKEND_OPTIONS
+from image_ocr.ocr import CLAUDE_READ_BACKEND, HARDSUB_OCR_BACKEND_OPTIONS
 from services import (
     asr_options_service,
     diarization_service,
@@ -324,6 +324,12 @@ def check_run_overrides(drama: dict, overrides) -> dict:
             merged.get("transcript_mode") or "have_transcript", asr_options_service.stored_asr_backend(merged),
             merged.get("alignment_method") or "whisper_diff", language)
     return given
+
+
+def uses_claude_read(drama: dict) -> bool:
+    """Whether a run of this title sends frames to Claude, which spends money."""
+    return ((drama.get("transcript_mode") or "have_transcript") == "hardsub_ocr"
+            and drama.get("hardsub_ocr_backend") == CLAUDE_READ_BACKEND)
 
 
 def apply_run_overrides(drama: dict, overrides) -> dict:
@@ -661,7 +667,7 @@ _ADVICE_RULES = (
      lambda c: c["backend"] == "anime_whisper" and c["language"] not in ("", "ja"),
      "Anime-whisper is for Japanese only.", lambda c: {"asr_backend_choice": "whisper"}),
     ("ja_model_language", "blocked",
-     lambda c: c["model"] in ("ja-1.5b", "kotoba-v2") and _runs_whisper(c) and c["language"] not in ("", "ja"),
+     lambda c: c["model"] == "ja-1.5b" and _runs_whisper(c) and c["language"] not in ("", "ja"),
      "This Whisper model is for Japanese only.", lambda c: {"whisper_size": "large-v3"}),
     ("zh_model_language", "blocked",
      lambda c: c["model"] == "breeze-asr-25" and _runs_whisper(c) and c["language"] not in ("", "zh"),

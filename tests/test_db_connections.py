@@ -10,6 +10,8 @@ import threading
 import time
 import weakref
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from jobs import gpu_slots
@@ -28,7 +30,7 @@ class TestConnectionLeakRecovery:
     made every subsequent write fail with 'database is locked' -- one bad
     call poisoned the whole session until restart. Step 69 wrapped every
     public function's own get_conn()/close() pair in try/finally, so a
-    failure inside one of them (like log_usage below) no longer leaks a
+    failure inside one of them (like save_progress below) no longer leaks a
     connection at all -- see TestLeakedConnectionCleanup for the
     still-needed last-resort net this leaves in get_conn() itself, for a
     caller that opens one directly without going through that pattern."""
@@ -45,27 +47,23 @@ class TestConnectionLeakRecovery:
 
     def test_write_succeeds_after_a_failed_write(self, isolated_db):
         did = isolated_db.create_drama(title_en="X")
-        try:
-            isolated_db.log_usage(99999, "claude", "m", "translate", 1, 1, 0.0)
-        except Exception:
-            pass
+        with pytest.raises(sqlite3.IntegrityError):
+            isolated_db.save_progress(99999, last_line_idx=1)
         isolated_db.save_progress(did, last_line_idx=5, percent_complete=10.0)
         assert isolated_db.get_progress(did)["last_line_idx"] == 5
 
     def test_recovers_from_repeated_failures(self, isolated_db):
         did = isolated_db.create_drama(title_en="X")
         for _ in range(3):
-            try:
-                isolated_db.log_usage(99999, "c", "m", "t", 1, 1, 0.0)
-            except Exception:
-                pass
+            with pytest.raises(sqlite3.IntegrityError):
+                isolated_db.save_progress(99999, last_line_idx=1)
         isolated_db.update_drama(did, status="translated")
         assert isolated_db.get_drama(did)["status"] == "translated"
 
     def test_a_failed_write_no_longer_leaks_a_connection(self, isolated_db):
         # Before Step 69, this same failing call left its connection
         # tracked as "leaked" until the next get_conn() call reclaimed it
-        # -- log_usage's own get_conn()/close() pair had no try/finally.
+        # -- the function's own get_conn()/close() pair had no try/finally.
         # Now the failure is caught by its own with-block on the way out,
         # so nothing is ever tracked as open in the first place.
         # Counted against what was already open: other tests in the same worker
@@ -73,10 +71,8 @@ class TestConnectionLeakRecovery:
         # so it lasts until a collection), which an absolute zero would blame on
         # this call.
         before = _live_connections(isolated_db)
-        try:
-            isolated_db.log_usage(99999, "c", "m", "t", 1, 1, 0.0)
-        except Exception:
-            pass
+        with pytest.raises(sqlite3.IntegrityError):
+            isolated_db.save_progress(99999, last_line_idx=1)
         assert _live_connections(isolated_db) == before
 
 
