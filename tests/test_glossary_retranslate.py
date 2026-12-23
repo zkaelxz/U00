@@ -17,7 +17,8 @@ from api import auth as api_auth
 from api.server import create_app
 from core import Line
 from services import glossary_retranslate_service as svc
-from services import line_provenance_service, settings_service, translate_run_service
+from services import settings_service, translate_run_service
+from translate import line_provenance
 from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
                                       UnsupportedOperationError)
 from tests.job_helpers import wait_for_job
@@ -42,7 +43,7 @@ def _seed(lines, terms=(), machine=None, series="S"):
     rows = db.load_lines(did)
     marked = [r for i, r in enumerate(rows)
               if r["en"] and (machine is None or i in machine)]
-    line_provenance_service.record(did, {r["id"]: (r["zh"], r["en"]) for r in marked},
+    line_provenance.record(did, {r["id"]: (r["zh"], r["en"]) for r in marked},
                                    "fake", "test-offline", "v", "")
     return did, sid, rows
 

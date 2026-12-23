@@ -12,8 +12,9 @@ from engine_backends import translate_pipeline as engine_translate_pipeline
 from core import Line
 from engine_backends import glossary_check
 from services import (episode_summary_service, failed_lines_service, glossary_flagged_service,
-                      line_provenance_service, lines_service, profile_service, settings_service,
+                      lines_service, profile_service, settings_service,
                       translate_run_service)
+from translate import line_provenance
 from lib.errors import InvalidInputError, ServiceError, UnsupportedOperationError
 from tests import fake_engine
 from tests.job_helpers import wait_for_job
@@ -191,7 +192,7 @@ def _flag_as(did, flags):
         if ln.idx in flags:
             ln.flag, ln.flag_note = flags[ln.idx], "note"
     db.save_lines(did, lines, fields=("flag", "flag_note"))
-    line_provenance_service.record(did, {ln.id: (ln.zh, ln.en) for ln in lines if ln.idx in flags},
+    line_provenance.record(did, {ln.id: (ln.zh, ln.en) for ln in lines if ln.idx in flags},
                                    "claude", "m", "1", "")
 
 

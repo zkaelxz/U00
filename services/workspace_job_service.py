@@ -29,10 +29,10 @@ from engine_backends.run_limits import FailureStreak
 from engine_backends.shared import LLMTaskTimeout
 from memory_headroom import HeadroomError
 from translate import translation_finish
-from translate import emotion
+from translate import emotion, line_provenance
 import core as core_module
 import job_timing
-from services import (glossary_inbox_service, language_pack_service, line_provenance_service,
+from services import (glossary_inbox_service, language_pack_service,
                       novel_files_service, novel_genre_service, ownership_service, profile_service,
                       run_settings_service, settings_service, site_captions_service,
                       timing_settings_service, vdb_names_service)
@@ -245,7 +245,7 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
     character_names = speaker_names(drama_id)
     scene_aware = settings_service.get("scene_aware_batches")
     # What produced each line, and per-stage timing.
-    provenance = line_provenance_service.translate_run_tracker(
+    provenance = line_provenance.translate_run_tracker(
         drama_id, lines, engine, engine_choice, glossary_terms, locale=locale,
         style_preset=style_preset, reflect=bool(reflect), context_window=context_window,
         context_window_ahead=context_window_ahead, batch_size=batch_size,

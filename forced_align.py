@@ -164,7 +164,7 @@ def _bucket_into_chunks(coarse_lines, max_chunk_seconds: float = MAX_CHUNK_SECON
             raise ValueError(
                 f"Line {ln.idx} spans {ln.end - ln.start:.0f}s on its own, over the "
                 f"aligner's ~5-minute limit. This is almost always the VAD-merge pattern "
-                f"core.diagnose_line_coverage() flags as a 'long_line' -- fix the "
+                f"line_alignment.diagnose_line_coverage() flags as a 'long_line' -- fix the "
                 f"transcript split for that line (or lower min_silence_duration_ms and "
                 f"re-run recognition) before using forced alignment."
             )
@@ -341,12 +341,12 @@ def align_with_qwen3(audio_path: str, user_lines, whisper_segments, language: st
         raise ValueError(
             f"Qwen3-ForcedAligner doesn't cover language={language!r} in this project's "
             f"usage (supported: {sorted(ALIGNER_LANGUAGE_NAMES)}) -- use "
-            f"core.align_transcript_to_timing() instead."
+            f"line_alignment.align_transcript_to_timing() instead."
         )
     if not whisper_segments:
         raise ValueError(
             "align_with_qwen3 needs whisper_segments for its coarse first pass (see module "
-            "docstring) -- run core.transcribe_for_timing() first, same as for the existing "
+            "docstring) -- run whisper_transcribe.transcribe_for_timing() first, same as for the existing "
             "diff-based alignment."
         )
 

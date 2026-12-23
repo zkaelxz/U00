@@ -225,6 +225,11 @@ _offer: contextvars.ContextVar = contextvars.ContextVar("gpu_guard_restart_offer
 _restarts_so_far: contextvars.ContextVar = contextvars.ContextVar("gpu_guard_restarts", default=0)
 
 
+def is_restart() -> bool:
+    """True while the guard is starting a run again, which no one pressed anything for."""
+    return _restarts_so_far.get() > 0
+
+
 @contextlib.contextmanager
 def restartable(job_id: str, restart):
     """Inside the block, a start of job_id registers its run for restart

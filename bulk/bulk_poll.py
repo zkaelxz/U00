@@ -21,6 +21,7 @@ from bulk.bulk_translate import _character_names, _utcnow, resolve_novel_referen
 import db
 from jobs import job_force_stop
 from engine_backends import fallback as engine_fallback, shared, translate_pipeline, pricing
+from translate import line_provenance
 from translate.translation_finish import finish_translation_run, own_lines_callbacks
 import paid_limits
 
@@ -192,8 +193,7 @@ def run_scheduled_job(bulk_job_id: int, engine, cost_cap_usd: float | None = Non
     options = {"batch_size": args.get("batch_size"),
                "context_window_ahead": args.get("context_window_ahead", 3),
                "scene_aware_batches": bool(args.get("scene_aware_batches"))}
-    from services import line_provenance_service
-    provenance = line_provenance_service.translate_run_tracker(
+    provenance = line_provenance.translate_run_tracker(
         did, lines, engine, job["engine"], terms,
         locale=args.get("locale", "en-US"), style_preset=args.get("style_preset", ""), reflect=False,
         context_window=args.get("context_window", 6), style_note=args.get("style_note", ""),

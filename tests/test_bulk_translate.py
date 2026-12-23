@@ -27,6 +27,7 @@ from core import Line
 from lib import http
 from tests.http_fakes import StreamedBody
 import paid_limits
+from translate import line_provenance
 
 
 # ---------------------------------------------------------------------------
@@ -902,6 +903,21 @@ class TestSpokenLanguage:
 
         bulk_poll.run_scheduled_job(jid, Engine())
         assert contexts and all(c["reply_without_thinking"] is True for c in contexts)
+
+    def test_offpeak_run_records_what_translated_each_line(self, isolated_db):
+        did = _mixed_drama(isolated_db)
+        lines = isolated_db.load_line_objects(did)
+        jid = bulk_translate.schedule_offpeak_translation(did, lines, "deepseek", "m", {})
+
+        class Engine:
+            model = "m"
+
+            def translate_batch(self, zh_lines, context):
+                return [f"EN:{z}" for z in zh_lines]
+
+        bulk_poll.run_scheduled_job(jid, Engine())
+        for ln in isolated_db.load_line_objects(did):
+            assert line_provenance.get(did, ln.id, current_en=ln.en)["engine"] == "deepseek"
 
     def test_offpeak_run_reads_the_novel_reference_from_the_title_when_it_runs(self, isolated_db):
         did = _mixed_drama(isolated_db)

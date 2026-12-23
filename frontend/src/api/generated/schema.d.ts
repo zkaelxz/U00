@@ -3593,6 +3593,25 @@ export interface components {
             /** Suggestions */
             suggestions: components["schemas"]["CharactersVoiceSuggestion"][];
         };
+        /**
+         * ClaudeReadEstimate
+         * @description Before a paid "Claude read" of burned-in captions: the most it can cost, every sampled frame sent.
+         */
+        ClaudeReadEstimate: {
+            /** Cap Left Usd */
+            cap_left_usd: number | null;
+            /** Estimated Usd */
+            estimated_usd: number;
+            /**
+             * Fits Cap
+             * @default true
+             */
+            fits_cap: boolean;
+            /** Frames At Most */
+            frames_at_most: number;
+            /** Model */
+            model: string;
+        };
         /** ClearHistoryResult */
         ClearHistoryResult: {
             /** Cleared */

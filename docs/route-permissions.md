@@ -871,6 +871,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/transcribe/dramas/{drama_id}/autotune` | library.read |
 | `POST /api/transcribe/dramas/{drama_id}/autotune` | jobs.start |
 | `POST /api/transcribe/dramas/{drama_id}/autotune/apply` | lines.edit |
+| `GET /api/transcribe/dramas/{drama_id}/claude-read-estimate` | jobs.start |
 | `POST /api/transcribe/dramas/{drama_id}/compare-transcription/apply` | lines.edit |
 | `POST /api/transcribe/dramas/{drama_id}/compare-transcription/estimate` | library.read |
 | `POST /api/transcribe/dramas/{drama_id}/compare-transcription/flag-disagreements` | lines.edit |
