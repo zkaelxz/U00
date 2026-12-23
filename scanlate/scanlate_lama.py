@@ -52,8 +52,8 @@ def _build_lama_generator():
     """The FFC-ResNet generator of big-lama-manga (18 residual blocks, 512
     features, 4 input channels: masked RGB plus the mask), with module names
     that match the checkpoint's `model.<n>...` keys so its weights load
-    unchanged. The earlier hand-written layout (9 blocks, other key names)
-    matched almost none of them, so the ML path could never run.
+    unchanged. The generator follows LaMa's FFC-ResNet design (Apache-2.0, see
+    LICENSE-lama.txt and NOTICE-lama.txt).
 
     Imports torch lazily so the OpenCV path never needs it installed.
     """
