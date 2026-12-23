@@ -143,6 +143,12 @@ export function guideEntries(hits: readonly GuideHit[], route: Route): PaletteEn
   }))
 }
 
+/** The one row offered when nothing matches, so the words typed are not a dead end. */
+export function guideSearchEntry(query: string): PaletteEntry {
+  const term = query.trim()
+  return { id: 'guide-search', label: `Search the guide for “${term}”`, hint: 'Guide', href: routeHref({ name: 'help', q: term }), keywords: '' }
+}
+
 export function paletteEntries(ctx: NavContext, route: Route): PaletteEntry[] {
   const stages: PaletteEntry[] =
     route.name === 'drama'
@@ -161,7 +167,9 @@ export function paletteEntries(ctx: NavContext, route: Route): PaletteEntry[] {
     href: routeHref(i.target),
     keywords: PAGE_KEYWORDS[navId(i)] ?? '',
   }))
-  return [...stages, ...pages, ...settingsEntries(ctx)]
+  // Not in the menu registry (it lives in the You menu and the phone drawer), so it is listed here.
+  const help = { id: 'page-help', label: 'Help', hint: 'Page', href: routeHref({ name: 'help' }), keywords: 'guide manual how to' }
+  return [...stages, ...pages, help, ...settingsEntries(ctx)]
 }
 
 // NFKC folds full-width Latin and compatibility forms so "ＪＯＢＳ" finds Jobs; CJK text is kept as written.
@@ -208,10 +216,11 @@ export function isPaletteShortcut(e: KeyLike): boolean {
   return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !e.isComposing && e.key.toLowerCase() === 'k'
 }
 
-const SEARCH_ROUTES: ReadonlySet<Route['name']> = new Set(['library', 'settings', 'sources', 'discover'])
+/** The palette's name and placeholder. A page's own box keeps wording about that page. */
+export const PALETTE_LABEL = 'Search pages, settings, titles and help'
+export const PALETTE_OPEN_EVENT = 'baihe:open-palette'
 
-// Library, Add and its tabs, Browse, History, Jobs, Settings and Help have a search box of their own: the header's
-// search button would be a second one (Ctrl+K still works).
+// Library, Add and its tabs, Browse, History, Jobs, Settings and Help have a search box of their own, which "/" goes to.
 const OWN_SEARCH_ROUTES: ReadonlySet<Route['name']> = new Set([
   'library', 'make-subtitles', 'discover', 'sources', 'history', 'jobs', 'settings', 'help',
 ])
@@ -220,13 +229,13 @@ export function pageHasOwnSearch(route: Route): boolean {
   return OWN_SEARCH_ROUTES.has(route.name)
 }
 
-type GlobalShortcut = 'search' | 'sheet'
+type GlobalShortcut = 'search' | 'palette' | 'sheet'
 
 /** What a key does on this page, or null. Pure, so the mapping is testable without a DOM. */
 export function globalShortcut(combo: string, route: Route): GlobalShortcut | null {
   // Review (or a bare title URL, which opens the current stage and may land there) answers "?" and "/" itself.
   if (route.name === 'drama' && (route.stage === null || route.stage === 'review')) return null
   if (combo === '?') return 'sheet'
-  if (combo === '/' && SEARCH_ROUTES.has(route.name)) return 'search'
+  if (combo === '/') return pageHasOwnSearch(route) ? 'search' : 'palette'
   return null
 }
