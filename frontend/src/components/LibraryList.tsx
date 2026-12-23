@@ -23,6 +23,7 @@ import { CoverGrid } from './CoverGrid'
 import { DramaCards } from './DramaCards'
 import { ErrorBanner } from './ErrorBanner'
 import { isForbidden, LINES_READ_FORBIDDEN } from './errorMessages'
+import { iconProps } from './iconProps'
 import './libraryParity.css'
 import {
   NO_MORE_FILTERS, activeCount, listQuery, moreFilterCount, toggleTag, withCurrent,
@@ -557,7 +558,8 @@ function CoversSwitch({ on, onChange }: { on: boolean; onChange: (next: boolean)
 function SortIcon({ sort, onSort }: { sort: TitleSort; onSort: (next: string) => void }) {
   return (
     <label className="sort-icon" title="Sort order">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {/* Sort order, not upload/download or sync. */}
+      <svg {...iconProps(20)}>
         <path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4" />
       </svg>
       <select aria-label="Sort by" value={sort} onChange={(e) => onSort(e.target.value)}>
