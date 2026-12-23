@@ -8,7 +8,8 @@ A Next.js app whose pages are client-rendered, so every list comes from its JSON
   popular     GET /title/search-advanced?sort=views_week&order=desc&page=<n>&limit=24
   search      GET /title/search-advanced?keyword=<q>&page=<n>&limit=24
   series      GET /title/<id>
-  chapters    GET /title/chapter-listing?title_id=<id>&page=<n>   (5 per page by default; `limit=50` is honoured, 2026-12-02)
+  chapters    POST /chapter/chapter-listing-by-title-id {"title_id"}  (every chapter in one reply)
+              fallback GET /title/chapter-listing?title_id=<id>&page=<n>   (5 per page by default; `limit=50` is honoured, 2026-12-02)
   pages       GET /chapter-detail?chapter_id=<id>                 data.chapter.pages = image URLs
 
 `adult_mode` is `no_18` (the default here) or `all` when the adult switch is on, on every list.
@@ -23,8 +24,8 @@ import re
 from urllib.parse import quote, urlsplit
 
 from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only
-from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, PageRef,
-                      SearchResult, SeriesInfo)
+from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, FetchFailed,
+                      PageRef, SearchResult, SeriesInfo)
 from ..registry import register
 
 BASE_URL = "https://mangaball.com"
@@ -171,7 +172,46 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
 
     def get_chapters(self, series_id: str):
         series_id = _safe_id(series_id, "series id")
-        by_number, page, total = {}, 1, 1
+        try:
+            rows = self._all_chapter_rows(series_id)
+        except (FetchFailed, LayoutChanged):
+            # A challenge or an "unavailable" mark must stop the job, so only a refused or
+            # reshaped reply falls back to the slower paged list.
+            rows = self._paged_chapter_rows(series_id)
+        by_number = {}
+        for chapter in rows:
+            if not isinstance(chapter, dict) or chapter.get("lang") != CHAPTER_LANGUAGE:
+                continue
+            number, cid = _number(chapter), chapter.get("id")
+            # The same chapter appears once per scan site; the first copy listed is kept.
+            if number is None or not _ID.fullmatch(str(cid or "")) or number in by_number:
+                continue
+            by_number[number] = cid
+        if not by_number:
+            raise LayoutChanged("any English chapters in this series")
+        return [ChapterInfo(self.name, series_id, by_number[n], f"Chapter {_label(n)}",
+                            f"{BASE_URL}/chapter-detail/{by_number[n]}")
+                for n in sorted(by_number)]
+
+    def _all_chapter_rows(self, series_id: str) -> list:
+        # One request returns every chapter, so the 5 s host floor is paid once per series.
+        resp = self.client.post(
+            API + "/chapter/chapter-listing-by-title-id",
+            data=json.dumps({"title_id": series_id}).encode(),
+            # A charset suffix on the content type makes the site answer 400.
+            headers={"Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest"},
+            action="Loading the chapter list")
+        try:
+            data = json.loads(resp.content)
+        except ValueError:
+            raise LayoutChanged("a JSON reply") from None
+        rows = data.get("data") if isinstance(data, dict) else None
+        if not isinstance(rows, list) or not rows:
+            raise LayoutChanged("the full chapter list")
+        return rows
+
+    def _paged_chapter_rows(self, series_id: str) -> list:
+        out, page, total = [], 1, 1
         while page <= min(total, MAX_CHAPTER_PAGES):
             data = self._json(f"/title/chapter-listing?title_id={series_id}&limit={CHAPTER_PAGE_LIMIT}&page={page}",
                               f"Loading the chapter list (page {page})")
@@ -182,20 +222,9 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
             total = int(pagination.get("total_pages") or 1)
             if self.progress_cb:
                 self.progress_cb(min(page / max(total, 1), 1.0), f"Loading the chapter list (page {page} of {total})...")
-            for chapter in rows:
-                if not isinstance(chapter, dict) or chapter.get("lang") != CHAPTER_LANGUAGE:
-                    continue
-                number, cid = _number(chapter), chapter.get("id")
-                # The same chapter appears once per scan site; the first copy listed is kept.
-                if number is None or not _ID.fullmatch(str(cid or "")) or number in by_number:
-                    continue
-                by_number[number] = cid
+            out.extend(rows)
             page += 1
-        if not by_number:
-            raise LayoutChanged("any English chapters in this series")
-        return [ChapterInfo(self.name, series_id, by_number[n], f"Chapter {_label(n)}",
-                            f"{BASE_URL}/chapter-detail/{by_number[n]}")
-                for n in sorted(by_number)]
+        return out
 
     def get_pages(self, chapter):
         chapter_id = _safe_id(chapter.chapter_id, "chapter id")

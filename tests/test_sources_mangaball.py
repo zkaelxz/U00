@@ -119,7 +119,28 @@ def _chapter(cid, number, lang="en"):
     return {"id": cid, "number": number, "lang": lang, "name": f"Ch.{number}"}
 
 
+WHOLE = f"{API}/chapter/chapter-listing-by-title-id"
+
+
 class TestChapters:
+    def test_the_whole_list_comes_in_one_post(self):
+        rows = [_chapter(C2, 2), _chapter(C1, 1), _chapter("6b0e10bddf2ada302cf00999", 1),
+                _chapter("6b0e10bddf2ada302cf00998", 3, lang="es")]
+        a, t = _adapter({WHOLE: js({"status": "success", "data": rows})})
+        chapters = a.get_chapters(SID)
+        assert [c.chapter_id for c in chapters] == [C1, C2]
+        assert len(t.calls) == 1 and t.calls[0]["method"] == "POST"
+        assert json.loads(t.calls[0]["data"]) == {"title_id": SID}
+        assert t.calls[0]["headers"]["Content-Type"] == "application/json"
+
+    def test_a_refused_post_falls_back_to_the_pages(self):
+        a, t = _adapter({WHOLE: js({"status": "error"}, 400),
+                         f"{API}/title/chapter-listing?title_id={SID}&limit=50&page=1": js(
+                             {"status": "success", "data": [_chapter(C1, 1)],
+                              "pagination": {"total_pages": 1}})})
+        assert [c.chapter_id for c in a.get_chapters(SID)] == [C1]
+        assert len(t.calls) == 2
+
     def test_pages_are_followed_and_copies_and_other_languages_dropped(self):
         def page(n, rows):
             return js({"status": "success", "data": rows,
@@ -134,7 +155,7 @@ class TestChapters:
         assert [(c.chapter_id, c.title) for c in chapters] == [
             (C1, "Chapter 1"), (C3, "Chapter 1.5"), (C2, "Chapter 2")]
         assert chapters[0].url == f"{mangaball.BASE_URL}/chapter-detail/{C1}"
-        assert len(t.calls) == 2
+        assert [c["method"] for c in t.calls] == ["POST", "GET", "GET"]
 
     def test_each_page_reports_progress(self):
         def page(n):
