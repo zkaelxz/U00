@@ -677,7 +677,7 @@ def bubble_erase_mask(image_path: str, box: dict, image=None):
         filled = _without_thick_dark_patches(filled, gray, area)
         ring = _spike_ring_interior(roi)
         if ring is not None:
-            ring = cv2.erode(ring, np.ones((3, 3), np.uint8))
+            ring = np.asarray(cv2.erode(ring, np.ones((3, 3), np.uint8)), np.uint8)
             filled = filled & ring
     reach = 2 * scanlate_tuning.BALLOON_HALO_REACH_PX + 1
     glow = cv2.dilate(filled, np.ones((reach, reach), np.uint8)) > 0
