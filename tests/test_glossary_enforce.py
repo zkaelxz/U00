@@ -304,3 +304,39 @@ def test_reask_count_is_not_reported_when_nothing_was_asked():
     counts = []
     _run(engine, _lines(), glossary_reask_cb=counts.append)
     assert counts == []
+
+
+class TestOcrTolerantMatching:
+    """For text read off a comic page. Text runs and checks keep exact matching."""
+
+    @staticmethod
+    def _found(source, text, ocr_tolerant=True):
+        term = {"term_original": source, "term_translation": "x"}
+        return bool(llm_feature_prompts.matching_glossary_terms(text, [term], ocr_tolerant=ocr_tolerant))
+
+    @pytest.mark.parametrize("text", ["ジヨー", "ジョ-", "ジョ〜", "ｼﾞｮｰ", "ジ ョ ー"])
+    def test_ocr_slips_still_match(self, text):
+        assert self._found("ジョー", text)
+
+    def test_the_default_stays_exact(self):
+        assert not self._found("ジョー", "ジヨー", ocr_tolerant=False)
+
+    @pytest.mark.parametrize("source,text", [("せんぱい", "センパイ"), ("김 대리", "김대리"), ("김대리", "김 대리")])
+    def test_syllabary_and_spacing_are_folded(self, source, text):
+        assert self._found(source, text)
+
+    def test_a_one_character_term_stays_exact(self):
+        assert not self._found("ツ", "ッ")
+
+    def test_either_chinese_script_still_matches(self):
+        pytest.importorskip("opencc")
+        assert self._found("霸总", "那个霸總来了")
+
+    def test_it_works_without_opencc(self, monkeypatch):
+        import sys
+        monkeypatch.setitem(sys.modules, "segment", None)
+        llm_feature_prompts._script_spellings.cache_clear()
+        try:
+            assert self._found("ジョー", "ジヨー")
+        finally:
+            llm_feature_prompts._script_spellings.cache_clear()

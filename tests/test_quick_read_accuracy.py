@@ -288,6 +288,18 @@ class TestTitleMemory:
                                       {"source_language": "ja"}, None, None)
         assert "context_summary" not in prompts[2]
 
+    def test_a_page_is_sent_only_its_own_glossary_terms(self, monkeypatch, isolated_db):
+        from services import extension_bridge_service as bridge
+        prompts = []
+        self._reply(monkeypatch, [{"translations": {"0": "Mira!"}}], prompts)
+        glossary = [{"term_original": "ミラ", "term_translation": "Mira"},
+                    {"term_original": "ケンジ", "term_translation": "Kenji"}]
+        version = bridge._glossary_version(None)
+        page_turns.translate_in_chain(None, "trimmed", [_bubble("ミラ！")], _Engine(),
+                                      {"source_language": "ja"}, glossary, None)
+        assert "ミラ → Mira" in prompts[0] and "Kenji" not in prompts[0]
+        assert bridge._glossary_version(None) == version
+
     def test_a_side_by_side_page_asks_its_leak_recheck_for_no_summary_either(self, monkeypatch):
         prompts = []
         self._reply(monkeypatch, [{"translations": {"0": "ミラ!"}},
