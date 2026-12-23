@@ -717,9 +717,8 @@ def _translate(bubbles: list, engine, engine_name: str, drama: dict, glossary, c
     unusable = set(scanlate_translate.unusable_answers(keyed, result))
     if unusable:
         notes.append(("warning", f"{len(unusable)} of {len(by_key)} regions {_BLANK_ANSWER}, "
-                                 "an echo of the original text, not words, or one phrase repeated over "
-                                 "and over, and were left as drawn. "
-                                 "Type the English in the Review screen or use Redo this page."))
+                                 "an echo of the original text, not words, or one phrase repeated over and over, "
+                                 "and were left as drawn. Type the English in the Review screen or use Redo this page."))
     if memory is not None and found:
         # An echoed or non-word answer is not kept as the page's English, so it must not vouch
         # for a character's name either.
