@@ -39,6 +39,7 @@ _db_ready = False
 # init_db() calls get_conn() on the same thread.
 _init_lock = threading.RLock()
 _db_initializing = False
+_opening_for_server = False
 
 
 def configure_library_dir(path: str):
@@ -259,8 +260,21 @@ def _ensure_ready():
             # again by the next caller instead of being used unmigrated.
             init_db()
             _db_ready = True
+            if not _opening_for_server:
+                confirm_upgrade()   # a CLI or tool is about to use the library
         finally:
             _db_initializing = False
+
+
+def open_for_server():
+    """init_db() for the server's start. An upgrade it runs stays unconfirmed
+    until the server answers a request, unlike one any other process runs."""
+    global _opening_for_server
+    _opening_for_server = True
+    try:
+        init_db()
+    finally:
+        _opening_for_server = False
 
 
 def get_conn():
@@ -395,37 +409,38 @@ def _running_app_version():
     return portable.installed_app_version()
 
 
-def _checkout_stamp(conn):
-    """The version a source checkout records, or None to keep the stored one.
-    A checkout never lowers the stamp: a library a newer installed copy opened
-    must still be refused by an older one after a checkout opened it."""
+def stored_app_version(conn) -> str | None:
+    """The version that last opened this database. None when none is recorded
+    (a brand-new database has no app_settings yet) or it isn't text (a NULL or
+    number stored by hand)."""
     try:
         row = conn.execute("SELECT value FROM app_settings WHERE key = ?",
                            (APP_VERSION_SETTING,)).fetchone()
+    except sqlite3.OperationalError as e:
+        if "no such table" not in str(e):
+            raise
+        return None
+    try:
         stored = json.loads(row[0]) if row else None
     except (ValueError, TypeError):
-        stored = None
+        return None
+    return stored if isinstance(stored, str) else None
+
+
+def _checkout_stamp(stored):
+    """The version a source checkout records, or None to keep the stored one.
+    A checkout never lowers the stamp: a library a newer installed copy opened
+    must still be refused by an older one after a checkout opened it."""
     stored_v, source_v = _version_tuple(stored), _version_tuple(portable.SOURCE_VERSION)
     if stored_v and source_v and stored_v >= source_v:
         return None
     return portable.SOURCE_VERSION
 
 
-def _refuse_newer_database(conn, running):
+def _refuse_newer_database(stored, running):
     """An older build would silently misread columns a newer one added, so
     it must not open the database at all."""
     from lib.errors import NewerDatabaseError
-    try:
-        row = conn.execute("SELECT value FROM app_settings WHERE key = ?",
-                           (APP_VERSION_SETTING,)).fetchone()
-    except sqlite3.OperationalError:
-        return   # a brand-new database has no app_settings yet
-    if row is None:
-        return
-    try:
-        stored = json.loads(row[0])
-    except (ValueError, TypeError):   # a NULL or number stored by hand
-        return
     stored_v, running_v = _version_tuple(stored), _version_tuple(running)
     if stored_v and running_v and stored_v > running_v:
         raise NewerDatabaseError(
@@ -434,11 +449,25 @@ def _refuse_newer_database(conn, running):
             "backups folder inside your Baihe data folder.")
 
 
+def _snapshot_before_upgrade(conn, stored, stamp) -> bool:
+    """Copies an existing library aside when this start changes its version.
+    Not for a staged restore, whose live library stays as it is."""
+    if getattr(_path_override, "path", None) or not stamp or stamp == stored:
+        return False
+    if stored is None and not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dramas'").fetchone():
+        return False
+    return take_upgrade_snapshot(stored, stamp)
+
+
 def init_db():
     running = _running_app_version()
     with contextlib.closing(get_conn()) as conn:
+        stored = stored_app_version(conn)
         if running:
-            _refuse_newer_database(conn, running)
+            _refuse_newer_database(stored, running)
+        stamp = running or _checkout_stamp(stored)
+        snapshot_taken = _snapshot_before_upgrade(conn, stored, stamp)
         # Order matters: later steps read tables and columns that earlier
         # ones create (the ownership step needs users and app_settings).
         _create_library_tables(conn)
@@ -482,7 +511,6 @@ def init_db():
         _migrate_off_removed_test_engine(conn)
         _migrate_min_silence_to_new_default(conn)
         _migrate_clear_reading_speed_and_glossary_flags(conn)
-        stamp = running or _checkout_stamp(conn)
         if stamp:
             conn.execute("""
                 INSERT INTO app_settings (key, value) VALUES (?, ?)
@@ -500,6 +528,8 @@ def init_db():
     _migrate_chapter_marks_per_account()
     _migrate_profiles_per_account()
     _create_account_reading_indexes()
+    if snapshot_taken:
+        prune_upgrade_snapshots()
 
 
 from db.schema import (  # noqa: E402,F401
@@ -616,6 +646,9 @@ from db.line_provenance import carry_line_provenance, provenance_hash  # noqa: E
 from db.library_folder import (  # noqa: E402,F401
     PRE_RESTORE_MARKER, fsync_dir, hold_restore_lock, is_kept_copy_name, library_startup_notes,
     recover_interrupted_restore, release_restore_lock)
+
+from db.upgrade_snapshot import (  # noqa: E402,F401
+    confirm_upgrade, prune as prune_upgrade_snapshots, take as take_upgrade_snapshot)
 
 
 # ---------------------------------------------------------------------------

@@ -76,20 +76,72 @@ def _leave_for_launcher(message):
         pass   # the launcher falls back to its own message
 
 
+def _log_error(message, error=True):
+    try:
+        import applog
+        applog.get_logger().error(message, exc_info=error)   # applog redacts the traceback
+    except OSError:
+        pass   # an unwritable log must not hide the refusal
+
+
+def _step_back_or_refuse(db, error):
+    """Returns once the library is back as it was before a newer version that
+    never came up migrated it; otherwise refuses to start."""
+    from db import upgrade_snapshot
+    running = db._running_app_version()
+    try:
+        info = upgrade_snapshot.restore_latest(running)
+    except Exception:
+        _log_error("Putting back the library copy from before the update failed")
+        info = None
+    if info:
+        _note(f"Baihe {info['to']} changed the library but never started, so Baihe put back the "
+              f"copy from before that update ({str(info.get('taken_at'))[:10]}).")
+        return
+    message = error.message
+    copy = upgrade_snapshot.copy_for(running)
+    if copy:
+        name, taken = copy
+        message += (f" The copy Baihe made just before an update on {taken} is the folder {name}, in "
+                    "pre-upgrade inside the library's backups folder.")
+    _refuse_to_start(message)
+
+
+def _undo_failed_upgrade(error):
+    """Refuses to start with the old library back in place. Returns when this
+    start ran no upgrade or the copy can't be put back; the copy stays."""
+    from db import upgrade_snapshot
+    try:
+        info = upgrade_snapshot.restore_taken()
+    except Exception:
+        _log_error("Putting back the library copy from before the update failed")
+        return
+    if info is None:
+        return
+    _log_error("Updating the library failed", error)
+    old = f"Baihe {info['from']}" if info.get("from") else "the version you had before"
+    _refuse_to_start(f"Updating the library to Baihe {info['to']} failed, so Baihe put back the copy from before "
+                     "the update. Nothing from before the update was lost. "
+                     f"Go back to {old}, or install Baihe {info['to']} again.")
+
+
 def _open_library(db):
     import sqlite3
     from lib import sqlite_check
     from lib.errors import NewerDatabaseError
     try:
-        db.init_db()
-    except NewerDatabaseError as e:
-        _refuse_to_start(e.message)
-    except sqlite3.DatabaseError:
+        try:
+            db.open_for_server()
+        except NewerDatabaseError as e:
+            _step_back_or_refuse(db, e)
+            db.open_for_server()
+    except Exception as e:
         # A locked or unreadable file is not damage; only a failed check is
         # worth the one-line advice instead of the traceback.
-        if not sqlite_check.damaged(db.DB_PATH):
-            raise
-        _refuse_to_start(db.DAMAGED_LIBRARY_MESSAGE)
+        if isinstance(e, sqlite3.DatabaseError) and sqlite_check.damaged(db.DB_PATH):
+            _refuse_to_start(db.DAMAGED_LIBRARY_MESSAGE)
+        _undo_failed_upgrade(e)
+        raise
     from services import local_model_cleanup_service
     local_model_cleanup_service.run_once()
     db.pack_old_translation_versions()
@@ -201,6 +253,15 @@ def _warn_single_port_sign_in(settings):
     warning = single_port_sign_in_warning(settings)
     if warning:
         _warn(warning)
+
+
+def _note(message):
+    print(f"NOTE: {message}", flush=True)
+    try:
+        import applog
+        applog.get_logger().warning(message)
+    except OSError:
+        pass
 
 
 def _warn(warning):

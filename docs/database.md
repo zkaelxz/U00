@@ -78,7 +78,8 @@ for backup and restore operations see `runbook.md`.
     folders, crash recovery, `claim_new_drama_folder`; `_media_lock` and
     `STALE_MEDIA_STAGING_SECONDS` stay in `db/__init__.py`), `db/library_folder.py`
     (`fsync_dir` and the start-up check that puts back a library an interrupted
-    restore left renamed aside).
+    restore left renamed aside), `db/upgrade_snapshot.py` (the copy taken before
+    an upgrade, and putting it back).
 
 ## 2. Schema creation and migrations
 
@@ -110,6 +111,21 @@ and columns earlier ones create):
 
 Things to know:
 
+- **A copy before each upgrade.** When the stored version changes (an installed
+  copy whose version differs from the stamp, or a checkout ahead of it),
+  `init_db` first copies `library.db` and `sources.db` to
+  `<library>/backups/pre-upgrade/<utc>-from-<old>-to-<new>/` with an
+  `info.json`. A fresh library, a same-version start and a staged restore get
+  none; too little disk space skips it with a note. The newest 3 are kept, and
+  a failed upgrade prunes nothing except the in-between copies of the same
+  failing update. The copy is exact, so it holds what `library.db` holds.
+  - Only the server's start (`api/__main__.py` `_open_library`) puts one back:
+    when its own upgrade fails, or when an older version meets a library whose
+    newest copy is from that older version and still `confirmed: false`.
+  - `confirmed` means "the library may have been used since": the server sets
+    it on every copy just before its first answer, and any other process that
+    opens the library sets it at once. A confirmed copy is only ever put back
+    by hand.
 - **`_safe_alter`** swallows only `duplicate column name`. `init_db` has no
   cross-process lock, so the API server and a second process can both reach
   the same missing-column check; the second `ALTER` then fails even though the

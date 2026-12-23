@@ -490,8 +490,11 @@ side) and `services/app_update_service.py` (offer, download, hand-off).
   in a folder that is a Baihe Studio install, the kept `app-<version>`
   folders, checked by name; uninstall removes the same with the program
   folders.
-- **Database.** `db.init_db` only ever adds tables and columns, and the old
-  version can't be trusted with a database the new one changed. When the
+- **Database.** `db.init_db` mostly adds tables and columns, but some steps
+  rebuild a table or rewrite rows, and the old version can't be trusted with a
+  database the new one changed. So the first start of a new version copies both
+  databases aside, and they are put back when that version never came up
+  (`docs/database.md`, "A copy before each upgrade"). When the
   manifest's database fingerprint differs from this library's, apply is
   refused unless an automatic backup ("Back up now" in Automatic backups)
   finished within the last day, and the message says so. The swap never
