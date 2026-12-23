@@ -449,6 +449,33 @@ def balloon_outside_mask(image_path: str, box: dict, image=None):
     return _to_box_mask(box, area, found[1])
 
 
+def _radial_strokes(ink, interior) -> bool:
+    """True when most of the ink outside `interior` is made of at least BALLOON_SPIKE_MIN_STROKES
+    separate elongated strokes that point away from the interior's centre (a burst's spikes)."""
+    import cv2
+
+    t = scanlate_tuning
+    beyond = ink & (interior == 0)
+    n, labels = cv2.connectedComponents(beyond.astype(np.uint8), connectivity=8)
+    ys, xs = np.nonzero(interior)
+    cx, cy = xs.mean(), ys.mean()
+    strokes = radial = 0
+    for i in range(1, n):
+        py, px = np.nonzero(labels == i)
+        if len(px) < t.BALLOON_SPIKE_MIN_PX:
+            continue
+        strokes += 1
+        points = np.stack([px - px.mean(), py - py.mean()])
+        values, vectors = np.linalg.eigh(np.cov(points))
+        if values[1] < t.BALLOON_SPIKE_ELONGATION ** 2 * max(values[0], 1e-6):
+            continue
+        outward = np.array([px.mean() - cx, py.mean() - cy])
+        norm = np.linalg.norm(outward)
+        if norm and abs(float(vectors[:, 1] @ outward)) / norm >= np.cos(np.radians(t.BALLOON_SPIKE_MAX_TILT_DEG)):
+            radial += 1
+    return strokes >= t.BALLOON_SPIKE_MIN_STROKES and radial >= t.BALLOON_SPIKE_RADIAL_SHARE * strokes
+
+
 def _spike_ring_interior(roi):
     """uint8 mask of the paper a ring of thin spikes (a shout balloon) encloses, or None.
     The paper between spikes joins the page's, so the interior search takes the whole box
@@ -473,11 +500,10 @@ def _spike_ring_interior(roi):
         cv2.drawContours(interior, contours, -1, 1, thickness=-1)
         if not (interior[rh // 2, rw // 2] and interior.mean() < t.BALLOON_FILLS_BOX):
             continue
-        # Lettering that the closing fused into the band (a plain box's text beside its outline) lies
-        # outside the region; erasing only that region would leave the text.
-        middle = (slice(rh // 4, rh - rh // 4), slice(rw // 4, rw - rw // 4))
-        centre_ink = ink[middle] > 0
-        if centre_ink.sum() == 0 or (centre_ink & (interior[middle] > 0)).sum() >= t.BALLOON_SPIKE_CENTRE_INK * centre_ink.sum():
+        # A burst's spikes are many thin strokes pointing away from the centre. A caption's border,
+        # with lettering the closing fused into it, is not: erasing only the region would leave that
+        # lettering on the page.
+        if _radial_strokes(ink > 0, interior):
             return interior
     return None
 

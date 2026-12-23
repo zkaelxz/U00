@@ -38,14 +38,24 @@ def test_erase_mask_leaves_the_spike_ring_alone():
     assert (mask.astype(bool) & lettering).sum() >= 0.95 * lettering.sum()
 
 
-def test_plain_box_with_lettering_near_its_outline_keeps_the_lettering_in_the_erase():
-    page = np.full((200, 260), 255, np.uint8)
-    cv2.rectangle(page, (4, 4), (255, 195), 0, 4)
-    cv2.putText(page, "NO", (30, 120), cv2.FONT_HERSHEY_SIMPLEX, 2.2, 0, 5)
-    box = {"x": 0, "y": 0, "w": 260, "h": 200}
+def _caption(lines, pad, border=3, width=330):
+    line_h = 37
+    h = 2 * pad + lines * line_h
+    page = np.full((h + 2 * border + 40, width + 2 * border + 40), 255, np.uint8)
+    cv2.rectangle(page, (20, 20), (20 + width + 2 * border - 1, 20 + h + 2 * border - 1), 0, border)
+    for i in range(lines):
+        cv2.putText(page, "MMMMMMM", (20 + border + pad, 20 + border + pad + (i + 1) * line_h - 8),
+                    cv2.FONT_HERSHEY_SIMPLEX, 1.4, 0, 4)
+    # The detector box sits 2 px inside the border's outer edge, so the border is in the box.
+    return page, {"x": 22, "y": 22, "w": width + 2 * border - 4, "h": h + 2 * border - 4}
+
+
+@pytest.mark.parametrize("lines,pad", [(1, 6), (2, 6), (4, 6), (4, 8)])
+def test_bordered_caption_keeps_all_its_lettering_in_the_erase(lines, pad):
+    page, box = _caption(lines, pad)
     mask = scanlate_balloons.bubble_erase_mask("unused.png", box, image=page)
     assert mask is not None
-    lettering = (page < 110)
-    lettering[:12] = lettering[-12:] = False
-    lettering[:, :12] = lettering[:, -12:] = False
-    assert (mask.astype(bool) & lettering).sum() >= 0.95 * lettering.sum()
+    inside = page[box["y"]:box["y"] + box["h"], box["x"]:box["x"] + box["w"]] < 110
+    inside[:7] = inside[-7:] = False
+    inside[:, :7] = inside[:, -7:] = False
+    assert (mask.astype(bool) & inside).sum() >= 0.99 * inside.sum()
