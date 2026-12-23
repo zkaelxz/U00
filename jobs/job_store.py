@@ -126,7 +126,8 @@ def _write_row(job_id, job, result_json, timeout=None):
         conn.commit()
 
 
-def _result_json(job_id, job):
+def row_result_json(job_id, job):
+    """`job`'s result as its row stores it; None, logged, when it can't be projected."""
     try:
         from jobs.job_results import project_result_json
         return project_result_json(job.get("result"), job.get("run_settings"))
@@ -151,7 +152,7 @@ def write_transition(job_id, job) -> bool:
         return False
     _last_write[job_id] = next(_tokens)
     try:
-        _write_row(job_id, job, _result_json(job_id, job), UNDER_LOCK_BUSY_SECONDS)
+        _write_row(job_id, job, row_result_json(job_id, job), UNDER_LOCK_BUSY_SECONDS)
     except Exception as exc:
         _note_failure(job_id, job, exc)
         ok = False
@@ -291,7 +292,7 @@ def _retry_pending(deadline):
                 # none; without one, a transition landing meanwhile would
                 # read as "no newer write" and pass this copy off as landed.
                 token = _last_write.setdefault(job_id, next(_tokens))
-                batch.append((job_id, job, token, dict(job), _result_json(job_id, job)))
+                batch.append((job_id, job, token, dict(job), row_result_json(job_id, job)))
         finally:
             job_table._lock.release()
         again = False

@@ -5,6 +5,7 @@ mirror) rather than background_jobs.py's own in-memory state.
 """
 
 import os
+import time
 
 import db
 from services import jobs_service
@@ -745,3 +746,101 @@ def test_polled_job_list_caps_finished_rows_but_keeps_active_ones(isolated_db, m
     listed = {j["job_id"] for j in jobs_service.list_jobs()}
     assert {"done-3", "done-2"} <= listed and not {"done-0", "done-1"} & listed
     assert len(isolated_db.list_job_records()) == 5
+
+
+class TestARunWhoseRowIsNotSavedYet:
+    """Another writer held the database past the short busy wait as a run
+    started: its row still describes the run before it, or is missing, until
+    the heartbeat's retry lands."""
+
+    @pytest.fixture
+    def start(self, isolated_db, monkeypatch):
+        import sqlite3
+        import threading
+        import background_jobs
+        from jobs import job_launch, job_runner
+        from lib import acting
+        real, release = db.save_job_record, threading.Event()
+
+        def locked(*a, **k):
+            raise sqlite3.OperationalError("database is locked")
+
+        def start_as(user_id, *args):
+            token = acting.bind_request()
+            try:
+                acting.note_acting_principal({"user_id": user_id, "is_local_owner": user_id is None})
+                return job_launch.start_job(*args)
+            finally:
+                acting.unbind_request(token)
+
+        def start(job_id, earlier=True, owner=None, result=None):
+            if earlier:
+                assert start_as(1, job_id, lambda: background_jobs.set_result(job_id, {"line_count": 7}))
+                job_runner.wait_for_job_threads(5, [job_id])
+                assert db.get_job_record(job_id)["status"] == "done"
+            monkeypatch.setattr(db, "save_job_record", locked)
+
+            def work():
+                background_jobs.update_progress(job_id, 0.4, "Second run")
+                running.set()
+                release.wait(10)
+                background_jobs.set_result(job_id, result)
+            running = threading.Event()
+            assert start_as(owner, job_id, work)
+            assert running.wait(5)
+            return started
+
+        def started():
+            """Lets the run finish while its writes still fail."""
+            release.set()
+            job_runner.wait_for_job_threads(5)
+        yield start
+        release.set()
+        job_runner.wait_for_job_threads(5)
+        monkeypatch.setattr(db, "save_job_record", real)
+        background_jobs.clear_all_jobs()
+
+    @pytest.mark.parametrize("earlier", [True, False], ids=["old done row", "no row"])
+    def test_it_reads_as_running_not_as_the_run_before(self, start, earlier):
+        start("unsaved", earlier)
+        listed = {j["job_id"]: j for j in jobs_service.list_jobs()}["unsaved"]
+        from api.schemas import JobRecord
+        for job in (jobs_service.get_job("unsaved"), listed):
+            assert (job["status"], job["progress"], job["result"], job["outcome"], job["finished_at"]) == (
+                "running", 0.4, None, None, None)
+            assert job["message"].startswith("Second run")
+            JobRecord(**job)
+        assert [j["job_id"] for j in jobs_service.list_jobs()].count("unsaved") == 1
+
+    def test_once_finished_it_shows_its_own_result(self, start):
+        finish = start("unsaved", result={"line_count": 9})
+        finish()
+        job = jobs_service.get_job("unsaved")
+        assert job["status"] == "done" and job["result"]["line_count"] == 9
+
+    def test_cancel_reaches_it(self, start):
+        import background_jobs
+        start("unsaved")
+        assert jobs_service.cancel_job("unsaved")["status"] == "running"
+        assert background_jobs.is_cancel_requested("unsaved")
+
+    def test_it_is_visible_to_its_own_starter_not_the_run_befores(self, start):
+        """The row still names the earlier run's owner (user 1)."""
+        start("sources_search", owner=2)
+
+        def member(user_id):
+            return {"user_id": user_id, "is_local_owner": False, "role": "member", "permissions": ()}
+        assert jobs_service.get_job("sources_search", member(2))["status"] == "running"
+        assert [j["job_id"] for j in jobs_service.list_jobs(member(2))] == ["sources_search"]
+        assert jobs_service.list_jobs(member(1)) == []
+        with pytest.raises(NotFoundError):
+            jobs_service.get_job("sources_search", member(1))
+
+    def test_a_newer_row_from_another_process_is_not_hidden_by_an_older_run_here(self, isolated_db):
+        import background_jobs
+        from jobs import job_launch, job_runner
+        assert job_launch.start_job("other_newer", lambda: None)
+        job_runner.wait_for_job_threads(5, ["other_newer"])
+        db.save_job_record("other_newer", status="running", message="Theirs", started_at=time.time() + 5)
+        assert jobs_service.get_job("other_newer")["status"] == "running"
+        background_jobs.clear_all_jobs()
