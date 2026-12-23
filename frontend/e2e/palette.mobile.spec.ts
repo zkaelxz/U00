@@ -37,3 +37,26 @@ test('a page hidden through Menu items is not listed', async ({ page }) => {
   await expectHiddenItemNotListed(page, viaButton(page))
   await expect(paletteInput(page)).toHaveCount(0)
 })
+
+test('at 390px the Library keeps its own search beside a 44px header icon, and "help" lists the Help page', async ({ page }) => {
+  await page.goto('/#/library')
+  await expect(page.getByRole('searchbox', { name: 'Search titles, people, tags and series' })).toBeVisible()
+  const box = (await searchButton(page).boundingBox())!
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+  await viaButton(page)()
+  await paletteInput(page).fill('help')
+  await expect(palette(page).getByRole('option').first()).toHaveText(/^Help\s*Page$/)
+  await page.keyboard.press('Escape')
+  await expect(searchButton(page)).toBeFocused()
+})
+
+test('the header search fits without sideways scroll, down to 320px', async ({ page }) => {
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const hash of ['#/library', '#/jobs', '#/settings', '#/drama/2']) {
+      await page.goto(`/${hash}`)
+      await expect(searchButton(page), `${hash} at ${width}`).toBeInViewport({ ratio: 1 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${hash} at ${width}`).toBe(true)
+    }
+  }
+})

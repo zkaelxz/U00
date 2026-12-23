@@ -272,8 +272,8 @@ Raw and translated text side by side, for proofing and language learning.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
   number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
   cards at a time with **Show more** (a computer shows 50).
-- **Search** has its own box on the Library, Browse, Add, History, Jobs and Settings, so the header's search button is not
-  shown on those pages; **Ctrl+K** still opens quick search everywhere.
+- **Search** has its own box on the Library, Browse, Add, History, Jobs and Settings ("/" goes to it). The search
+  button at the top, or **Ctrl+K**, searches everything from any page.
 - **Sort** (Library and Series page, the up-down arrows button) offers Date added newest first (the default)
   or oldest first, Stream / release date oldest or newest first, and Title A-Z.
 - **Cards** show a line-progress bar ("12 left" or "40 translated") and a Translate or Review button for the
