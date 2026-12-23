@@ -197,6 +197,11 @@ DARK_BALLOON_GLOW_PX = 6
 DARK_BALLOON_RETRY_INSET = 0.12
 # Text in a near-black balloon keeps this far from its outline.
 DARK_BALLOON_TEXT_MARGIN_PX = 14
+# A light balloon on a black panel: its paper is one light area of at least this share of the box, and
+# at least this share of that area is paper rather than ink. White balloons on black panels read 0.5
+# and 0.62 of the box, 0.9 and 0.96 solid; a dark balloon's light rim is 0.33 solid.
+PAPER_BALLOON_MIN_SHARE = 0.3
+PAPER_BALLOON_MIN_SOLID = 0.8
 # A dark balloon's outline is often less convex (a tail, a bump); the erase stays inside the inset.
 DARK_BALLOON_SOLIDITY = 0.80
 # Lettering on dark, busy art is first guessed to be a sound effect. Once it

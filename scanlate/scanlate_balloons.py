@@ -145,6 +145,28 @@ def balloon_shape(gray, roi, x: int, y: int, w: int, h: int):
     return None
 
 
+def paper_balloon_in(box) -> bool:
+    """True when the gray `box` holds a light balloon with ink in it. On a black panel framed by the
+    page's gutter the panel passes for a dark balloon and the light balloon for its lettering, and
+    the erase painted the whole balloon black. Light lettering covers far less of its box, and a
+    dark balloon's light rim is mostly hole."""
+    import cv2
+
+    t = scanlate_tuning
+    n, labels, stats, _ = cv2.connectedComponentsWithStats((box > t.CLASSIFY_LIGHT_LEVEL).astype(np.uint8),
+                                                           connectivity=8)
+    if n < 2:
+        return False
+    label = 1 + int(stats[1:, cv2.CC_STAT_AREA].argmax())
+    light = int(stats[label, cv2.CC_STAT_AREA])
+    if light < t.PAPER_BALLOON_MIN_SHARE * box.size:
+        return False
+    paper = (labels == label).astype(np.uint8)
+    contours, _ = cv2.findContours(paper, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    filled = int(cv2.drawContours(np.zeros_like(paper), contours, -1, 1, thickness=-1).sum())
+    return t.PAPER_BALLOON_MIN_SOLID * filled <= light < filled
+
+
 def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
     """(mask, x0, y0) of the dark inside of the balloon that holds the box (x, y, w, h) of `gray`,
     the mask in the coordinates of the area starting at (x0, y0); None when the box lies in no such
@@ -161,7 +183,7 @@ def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
     x1 = min(pw, x + w + int(w * t.CLASSIFY_OUTLINE_SEARCH_PAD))
     y1 = min(ph, y + h + int(h * t.CLASSIFY_OUTLINE_SEARCH_PAD))
     roi = gray[y0:y1, x0:x1]
-    if roi.size == 0:
+    if roi.size == 0 or paper_balloon_in(gray[max(0, y):y + h, max(0, x):x + w]):
         return None
     # A thin outline has small gaps where the dark inside would run out into a dark page, so the
     # light pixels are grown to seal them before the inside is traced, and the inside grown back.

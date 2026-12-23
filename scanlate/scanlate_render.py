@@ -23,7 +23,7 @@ from scanlate import scanlate_sfx
 from scanlate import scanlate_text_mask
 from scanlate import scanlate_tilt
 from scanlate import scanlate_tuning
-from scanlate.scanlate_balloons import balloon_outside_mask, bubble_erase_mask, bubble_shape_mask, dark_balloon_inside
+from scanlate.scanlate_balloons import balloon_outside_mask, bubble_erase_mask, bubble_shape_mask, dark_balloon_inside, paper_balloon_in
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_fonts import _CJK_PUNCTUATION, _PLAIN, TypesetStyle, _find_font, _note_missing_cjk_font
 from scanlate.scanlate_ink import _fade_lettering, _sampled_inks, _text_fill, chosen_color
@@ -724,7 +724,7 @@ def _traced_dark_balloon(gray, b: dict):
         return found
     t = scanlate_tuning
     box = gray[y:y + h, x:x + w]
-    if box.size == 0:
+    if box.size == 0 or paper_balloon_in(box):
         return None
     dark = box[box <= t.CLASSIFY_LIGHT_LEVEL]
     if dark.size < 0.5 * box.size or float(np.median(dark)) > t.CLASSIFY_OUTLINE_MAX_TONE:

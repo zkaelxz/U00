@@ -199,6 +199,26 @@ def test_an_off_white_burst_balloon_with_a_thick_outline_is_not_a_dark_balloon()
     assert dark_balloon_inside(_off_white_burst(187), 150, 140, 100, 120) is None
 
 
+def _white_balloon_on_a_black_panel():
+    page = np.full((400, 500, 3), 255, np.uint8)
+    cv2.rectangle(page, (40, 40), (340, 360), (0, 0, 0), -1)
+    cv2.ellipse(page, (150, 200), (55, 100), 0, 0, 360, (255, 255, 255), -1)
+    for i, letter in enumerate("WHY"):
+        cv2.putText(page, letter, (135, 165 + 45 * i), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 0, 0), 4)
+    return page
+
+
+WHITE_BALLOON_BOX = {"x": 93, "y": 98, "w": 115, "h": 205}
+
+
+def test_a_white_balloon_on_a_black_panel_keeps_its_paper_when_erased(tmp_path):
+    page = _white_balloon_on_a_black_panel()
+    out = _erased(page, WHITE_BALLOON_BOX, tmp_path)
+    assert (page[130:270, 130:170] < 60).any()
+    assert int(out[130:270, 130:170].min()) > 200
+    assert np.array_equal(out[:, 215:], page[:, 215:])
+
+
 def _balloon_cut_by_the_page_bottom():
     page = np.full((300, 400, 3), 30, np.uint8)
     cv2.ellipse(page, (200, 250), (150, 120), 0, 0, 360, (255, 255, 255), 4)
