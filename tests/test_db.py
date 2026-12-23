@@ -1184,6 +1184,7 @@ class TestInitDbSchema:
         # usage row (dumped as SQL). Unlike _make_old_shape it holds what an old release really
         # created, not today's schema with columns taken away.
         fresh = _schema_shape(isolated_db.DB_PATH)
+        isolated_db.close_idle_connections()  # Windows can't remove a file the pool holds open
         for suffix in ("", "-wal", "-shm"):
             with contextlib.suppress(FileNotFoundError):
                 os.remove(isolated_db.DB_PATH + suffix)
