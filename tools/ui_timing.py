@@ -27,7 +27,7 @@ import urllib.request
 LIVE_PORTS = ("8600", "8610")
 RUNS = 5
 
-# Well-known public works; "expect" is a lowercase fragment that a correct top-5 result's title contains.
+# Well-known public works; "expect" is a lowercase fragment (or fragments joined by "|", for another spelling) that a correct top-5 result's title contains.
 FIND_QUERIES = [
     ("ja", "進撃の巨人", "進撃"),
     ("ja", "Spy x Family", "spy"),
@@ -42,7 +42,7 @@ FIND_QUERIES_LONG = FIND_QUERIES + [
     ("ja", "Attack on Titan", "attack"),
     ("ja", "鬼滅の刃", "鬼滅"),
     ("ja", "Demon Slayer", "demon"),
-    ("ja", "呪術廻戦", "呪術"),
+    ("ja", "呪術廻戦", "呪術|呪术|jujutsu"),
     ("ja", "Jujutsu Kaisen", "jujutsu"),
     ("ko", "전지적 독자 시점", "독자"),
     ("ko", "Omniscient Reader", "omniscient"),
@@ -55,7 +55,7 @@ FIND_QUERIES_LONG = FIND_QUERIES + [
     ("zh", "全职高手", "全职"),
     ("zh", "The King's Avatar", "avatar"),
     ("zh", "一人之下", "一人之下"),
-    ("zh", "Hitman Hero", "hitman"),
+    ("zh", "Under One Person", "under one person|outcast"),
 ]
 # Original/English pairs from the set above, stored in the Discover catalog of a test instance so the alias lookup has names to find.
 FIND_NAME_PAIRS = [
@@ -247,7 +247,7 @@ def find_http(port: str, long_set: bool = False, reverse: bool = False, gap_seed
         result, secs, state = client.job("/sources/search", {"query": query, "sources": None})
         entries = (result or {}).get("results") or []
         shown = [str(e.get("title", "")) for e in entries[:TOP_N]]
-        ok = any(expect.lower() in t.lower() for t in shown)
+        ok = any(f in t.lower() for t in shown for f in expect.lower().split("|"))
         hits += ok
         # A site that never answered says nothing about whether it lists the title, so those searches are
         # also scored apart from the ones where every asked site answered.
