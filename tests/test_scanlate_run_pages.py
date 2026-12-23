@@ -940,3 +940,37 @@ def test_a_learned_spelling_of_an_off_page_glossary_term_stays_out(harness, monk
     prompts.clear()
     run_svc._run_job("j", did, "all", [_chapter(monkeypatch, did, "元気")], "llm", _LLM(), "auto")
     assert "ミラ → Mira" not in prompts[0] and "Myra" not in prompts[0]
+
+
+LOOPED = "I'm sorry. " * 30
+
+
+def test_a_looping_answer_is_unusable():
+    from scanlate import scanlate_translate as st
+    assert st.unusable_answers({"a": "对不起"}, {"a": LOOPED}) == ["a"]
+
+
+@pytest.mark.parametrize("second,shown", [("Sorry.", "Sorry."), (LOOPED, "")])
+def test_a_looping_answer_is_asked_again_once_with_the_picture(monkeypatch, second, shown):
+    from scanlate import scanlate_translate
+    answers = [LOOPED, second]
+    calls = []
+
+    def with_image(regions, image, mime, engine, drama_meta, **kwargs):
+        calls.append(regions)
+        return {regions[0]["id"]: answers[len(calls) - 1]}, "ctx"
+    monkeypatch.setattr(scanlate_translate, "translate_regions_with_image", with_image)
+    bubbles = [_region("对不起")]
+    scanlate_translate.translate_page_bubbles(
+        bubbles, _LLM(), {}, page_image={"data": b"jpg", "mime": "image/jpeg", "scale": 1.0})
+    assert len(calls) == 2 and bubbles[0]["translated_text"] == shown
+
+
+def test_a_runs_looping_answer_is_left_as_drawn_with_a_note(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    _named_llm(monkeypatch, english=LOOPED)
+    pid = _chapter(monkeypatch, did, "对不起")
+    run_svc._run_job("j", did, "all", [pid], "llm", _LLM(), "auto")
+    assert _texts(pid) == {"对不起": ""}
+    notes = " ".join(n["message"] for n in run_svc.pages_svc.parse_notes(db.get_page(pid).get("run_notes")))
+    assert "one phrase repeated over and over" in notes
