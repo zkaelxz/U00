@@ -46,6 +46,9 @@ test('at 390px the Library keeps its own search beside a 44px header icon, and "
   await viaButton(page)()
   await paletteInput(page).fill('help')
   await expect(palette(page).getByRole('option').first()).toHaveText(/^Help\s*Page$/)
+  // The first Esc empties a search field that has text; the next closes the sheet.
+  await page.keyboard.press('Escape')
+  await expect(paletteInput(page)).toHaveValue('')
   await page.keyboard.press('Escape')
   await expect(searchButton(page)).toBeFocused()
 })
