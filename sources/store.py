@@ -666,7 +666,7 @@ def _scrub_stored_secrets(conn) -> None:
     # rows above are already rewritten.
     try:
         conn.execute("VACUUM")
-    except sqlite3.OperationalError:
+    except sqlite3.DatabaseError:   # a reader holds the file, or a damaged page it reads whole
         pass
 
 

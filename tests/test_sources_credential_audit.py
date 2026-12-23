@@ -335,6 +335,9 @@ def test_url_tokens_are_not_stored(world):
     # requests' own wording for a connection failure names a relative path
     store.mark_checked("credtest", "s3", error=f"Max retries exceeded with url: /list?sig={URL_TOKEN} "
                                                f"and {BASE}/priv/{path_token}/p1.jpg")
+    health.record_failure("credtest", "BOT_CHALLENGE",
+                          f"BOT_CHALLENGE at {BASE}/priv/{path_token} -- automated requests stopped.")
+    health.record_failure("credtest", "HTTP_ERROR", f"url: /token/eyJhb.{URL_TOKEN}.sig?x=1 (Caused by)")
     store.save_poll_validators("credtest", "s2", (f"{BASE}/list?id=5&token={URL_TOKEN}", '"e1"', ""))
     store.save_poll_validators("credtest", "s3", (f"{BASE}/list?id=6&sig={URL_TOKEN}", '"e2"', ""))
     store.remember_images("src.example", f"{BASE}/read.php?id=5&sign={URL_TOKEN}", ["h1"])

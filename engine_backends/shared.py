@@ -377,7 +377,9 @@ def _segment_holds_secret(segment: str) -> bool:
 SENSITIVE_PATH_SEGMENT = re.compile(
     r"((?:^|/)(?:token|sign(?:ed)?|auth|session|sess|secret|credential|ticket|jwt|access|"
     r"policy|hmac|nonce|cookie|passport|key|priv(?:ate)?|secure)/)"
-    r"([\w-]{16,})(?=/|$|[?#])", re.I)
+    # Dots inside the token (a JWT); after it, the next segment, the end, a
+    # query, or the punctuation that follows a URL quoted in error text.
+    r"([\w.-]{16,})(?=/|$|[?#\s\"'),;])", re.I)
 
 
 def _marked_secret(path: str) -> bool:
