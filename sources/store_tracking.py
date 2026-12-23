@@ -8,8 +8,7 @@ this module first, because it needs `sources.store` fully defined.
 import json
 import time
 
-from engine_backends.shared import redact_for_storage
-from sources.store import (connect)
+from sources.store import connect, stored_key_url, stored_text, stored_url
 
 
 # ---------------------------------------------------------------------------
@@ -36,7 +35,7 @@ def track_series(source: str, series_id: str, title: str, url: str = "",
                      "last_checked, linked_by_user_id) VALUES(?, ?, ?, ?, ?, ?, ?) "
                      "ON CONFLICT(source, series_id) DO UPDATE SET title=excluded.title, "
                      "url=excluded.url, " + _KEEP_LINK_OWNER + ", drama_id=excluded.drama_id",
-                     (source, series_id, title, url, drama_id, now, linked_by_user_id))
+                     (source, series_id, title, stored_url(url), drama_id, now, linked_by_user_id))
         conn.execute("INSERT OR IGNORE INTO tracked_series_followers(source, series_id, user_id) "
                      "VALUES(?, ?, ?)", (source, series_id,
                                          follower_id if follower_id is not None else linked_by_user_id or 0))
@@ -341,7 +340,7 @@ def move_tracked_series(source: str, series_id: str, new_source: str, new_series
         conn.execute("INSERT INTO tracked_series(source, series_id, title, url, drama_id, "
                      "last_checked, linked_by_user_id, save_cbz, save_cbz_by_user_id, auto_import) "
                      "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                     (new_source, new_series_id, title, url, drama_id, now,
+                     (new_source, new_series_id, title, stored_url(url), drama_id, now,
                       old["linked_by_user_id"], old["save_cbz"], old["save_cbz_by_user_id"],
                       old["auto_import"]))
         conn.executemany("INSERT OR IGNORE INTO known_chapters(source, series_id, chapter_id, "
@@ -395,7 +394,8 @@ def save_poll_validators(source: str, series_id: str, validators) -> None:
                      "ON CONFLICT(source, series_id) DO UPDATE SET url=excluded.url, "
                      "etag=excluded.etag, last_modified=excluded.last_modified, "
                      "updated_at=excluded.updated_at",
-                     (source, series_id, url, etag or "", last_modified or "", time.time()))
+                     (source, series_id, stored_key_url(url), etag or "", last_modified or "",
+                      time.time()))
 
 
 def list_tracked_series() -> list:
@@ -483,7 +483,7 @@ def release_check_cycle(token) -> None:
 def mark_checked(source: str, series_id: str, error: str | None = None):
     with connect() as conn:
         conn.execute("UPDATE tracked_series SET last_checked=?, last_check_error=? "
-                     "WHERE source=? AND series_id=?", (time.time(), redact_for_storage(error), source, series_id))
+                     "WHERE source=? AND series_id=?", (time.time(), stored_text(error), source, series_id))
 
 
 _OWN_DISMISSAL = ("EXISTS (SELECT 1 FROM chapter_notification_dismissals d "

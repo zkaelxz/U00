@@ -9,7 +9,7 @@ import json
 import time
 
 
-from sources.store import (connect, get_setting, set_setting)
+from sources.store import connect, get_setting, set_setting, stored_key_url, stored_url
 
 
 # ---------------------------------------------------------------------------
@@ -33,7 +33,7 @@ def _chapter_key(url: str) -> str:
     key = f"{(p.hostname or '').lower()}{p.path.rstrip('/')}"
     if key and query:
         key += "?" + urlencode(query)
-    return key or (url or "")
+    return stored_key_url(key or (url or ""))
 
 
 def remember_images(domain: str, chapter_url: str, hashes):
@@ -77,7 +77,8 @@ def put_extraction(kind: str, content_hash: str, url: str, entry: dict):
         conn.execute("INSERT INTO extraction_cache(kind, content_hash, url, data, created_at) "
                      "VALUES(?, ?, ?, ?, ?) ON CONFLICT(kind, content_hash) DO UPDATE SET "
                      "url=excluded.url, data=excluded.data, created_at=excluded.created_at",
-                     (kind, content_hash, url, json.dumps(entry, ensure_ascii=False), time.time()))
+                     (kind, content_hash, stored_url(url), json.dumps(entry, ensure_ascii=False),
+                      time.time()))
 
 
 def delete_extraction(kind: str, content_hash: str):

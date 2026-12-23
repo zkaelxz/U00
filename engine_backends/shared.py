@@ -389,6 +389,26 @@ def _marked_secret(path: str) -> bool:
     return False
 
 
+# A URL's own credential-shaped parameters (a signed image token, auth_key=,
+# access_token=, an S3 signature) and `sid`/`uid` session ids. The pages a
+# signed-in browser renders carry these in ordinary links.
+SENSITIVE_QUERY_PARAM = re.compile(
+    r"([?&#;])((?:[\w.\-]*(?:token|sign|auth|session|sess|secret|credential|ticket|jwt|"
+    r"access|policy|expires|hmac|nonce|cookie|passport|key)[\w.\-]*|sid|uid|x-amz-[\w.\-]+)"
+    r"=)[^&#\s\"'<>\\]*", re.I)
+
+
+def scrub_url_credentials(text):
+    """`text` with credential-shaped query values and path segments blanked
+    and anything else secret-shaped redacted. Host, path and the parameters
+    that name a chapter (read.php?id=5) stay, so a URL scrubbed on two visits
+    still compares equal: for a prompt, and for a stored URL the app compares
+    rather than shows (strip_url_queries is for one it only shows)."""
+    text = SENSITIVE_QUERY_PARAM.sub(r"\1\2[REDACTED]", text or "")
+    text = SENSITIVE_PATH_SEGMENT.sub(r"\1[REDACTED]", text)
+    return redact_secrets(text)
+
+
 def display_url(url) -> str:
     """A stored link as the API may show it: http(s) only, scheme + host +
     path, no query, fragment, userinfo or ;params. A pasted link can carry
