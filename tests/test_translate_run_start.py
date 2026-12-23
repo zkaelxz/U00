@@ -571,5 +571,8 @@ def test_the_estimate_and_the_form_count_what_a_keeping_run_would_send(isolated_
     assert (everything["target_line_count"], keeping["target_line_count"]) == (4, 3)
     assert keeping["estimated_usd"] < everything["estimated_usd"]
     assert svc.estimate_translate_cost(did, "claude", keep_checked=True)["target_line_count"] == 2
+    # A line with no source text is never sent, so it is not among the lines to replace or keep.
+    lines = db.load_line_objects(did)
+    db.save_lines(did, [*lines, Line(idx=4, start=4, end=5, zh="", en="[music]", reviewed=True)])
     config = svc.get_translate_config(did)
-    assert (config["line_count"], config["checked_count"]) == (4, 1)
+    assert (config["line_count"], config["translated_count"], config["checked_count"]) == (5, 2, 1)

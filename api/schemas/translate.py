@@ -191,7 +191,9 @@ class TranslateRunConfig(BaseModel):
     has_novel_reference: bool
     line_count: int
     untranslated_count: int
-    # Lines marked Checked that have English: what a run with keep_checked leaves alone.
+    # Lines a re-translate replaces: they have source text and English.
+    translated_count: int
+    # Those of them marked Checked: what a run with keep_checked leaves alone.
     checked_count: int
     last_translate_errors: Optional[Any] = None
     previous_episode_summary_present: bool

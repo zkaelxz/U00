@@ -403,17 +403,17 @@ export function withKeepChecked<T extends { force_retranslate?: boolean }>(reque
 }
 
 /** The confirmation beside "Re-translate existing". Counts are of the whole title, so a chapter range gets none. */
-export function replaceConfirmText(c: Pick<TranslateRunConfig, 'line_count' | 'untranslated_count' | 'checked_count'>, keep: boolean, chaptersOnly: boolean): string {
+export function replaceConfirmText(c: Pick<TranslateRunConfig, 'translated_count' | 'checked_count'>, keep: boolean, chaptersOnly: boolean): string {
   const lines = (n: number) => `${n} line${n === 1 ? '' : 's'}`
   const snapshot = '(a snapshot is saved first)'
   if (chaptersOnly) {
     return `I understand this replaces existing English in the chosen chapters${keep ? '; Checked lines are kept' : ', Checked lines included'} ${snapshot}`
   }
   const checked = c.checked_count
-  const translated = Math.max(0, c.line_count - c.untranslated_count)
+  const translated = c.translated_count
   const checkedLines = `${checked} Checked line${checked === 1 ? '' : 's'}`
   if (!keep) return `I understand this replaces existing English on ${lines(translated)}${checked ? `, including ${checkedLines}` : ''} ${snapshot}`
-  return `I understand this replaces existing English on ${lines(Math.max(0, translated - checked))}${checked ? `; ${checkedLines} ${checked === 1 ? 'is' : 'are'} kept` : ''} ${snapshot}`
+  return `I understand this replaces existing English on ${lines(translated - checked)}${checked ? `; ${checkedLines} ${checked === 1 ? 'is' : 'are'} kept` : ''} ${snapshot}`
 }
 
 // What a shown estimate was made for: an estimate is hidden once the form no longer matches it.

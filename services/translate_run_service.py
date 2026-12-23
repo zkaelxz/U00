@@ -148,6 +148,7 @@ def get_translate_config(drama_id: int) -> dict:
     is_novel = drama.get("content_mode") == "novel_narration"
     has_novel = novel_files_service.has_reference(drama_id, drama)
     lines = db.load_line_objects(drama_id)
+    translated = [ln for ln in lines if ln.zh.strip() and ln.en.strip()]
     monthly_cap = month_cap_usd()
     free_tier = bool(settings_service.get("gemini_free_tier"))
     engine_name = (drama.get("translation_engine")
@@ -185,7 +186,8 @@ def get_translate_config(drama_id: int) -> dict:
         "has_novel_reference": has_novel,
         "line_count": len(lines),
         "untranslated_count": translation_finish.untranslated_line_count(drama_id),
-        "checked_count": sum(kept_as_checked(ln, True) for ln in lines),
+        "translated_count": len(translated),
+        "checked_count": sum(kept_as_checked(ln, True) for ln in translated),
         "last_translate_errors": _parse_errors(drama.get("last_translate_errors")),
         "previous_episode_summary_present": bool(drama.get("previous_episode_summary")),
         "monthly_cap_usd": monthly_cap,

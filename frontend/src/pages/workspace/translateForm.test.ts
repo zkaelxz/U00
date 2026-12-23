@@ -190,7 +190,7 @@ describe('translate form', () => {
   })
 
   it('the re-translate confirmation counts the lines it replaces and the Checked ones', () => {
-    const c = { line_count: 12, untranslated_count: 2, checked_count: 3 }
+    const c = { translated_count: 10, checked_count: 3 }
     expect(replaceConfirmText(c, true, false)).toBe('I understand this replaces existing English on 7 lines; 3 Checked lines are kept (a snapshot is saved first)')
     expect(replaceConfirmText(c, false, false)).toBe('I understand this replaces existing English on 10 lines, including 3 Checked lines (a snapshot is saved first)')
     expect(replaceConfirmText({ ...c, checked_count: 1 }, true, false)).toContain('; 1 Checked line is kept ')

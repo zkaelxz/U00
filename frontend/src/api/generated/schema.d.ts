@@ -21199,6 +21199,8 @@ export interface components {
             translate_start: {
                 [key: string]: unknown;
             };
+            /** Translated Count */
+            translated_count: number;
             /** Translation Engine */
             translation_engine: string;
             /** Untranslated Count */
