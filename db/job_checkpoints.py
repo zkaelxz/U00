@@ -1,11 +1,19 @@
-"""The one write of a job checkpoint unit, shared by the checkpoint service and
-the process-job watcher (jobs/ sits below services/, so it cannot call the service)."""
+"""Job checkpoint helpers that code below services/ needs: the one write of a unit
+(shared by the checkpoint service and the process-job watcher) and the settings hash."""
 
 import contextlib
+import hashlib
 import json
 import time
 
 import db
+
+
+def settings_hash(settings) -> str:
+    """Stable hash of a JSON-able settings value (dict key order ignored)."""
+    blob = json.dumps(settings if settings is not None else {}, sort_keys=True,
+                      ensure_ascii=False, default=str)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
 def record_checkpoint_unit(scope: str, unit_id, payload) -> None:

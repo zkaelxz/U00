@@ -10,6 +10,8 @@ own paced client, so a check hits a source no harder than a manual
 chapter-list fetch would.
 """
 
+import statistics
+
 from . import http, ladder, store
 from .models import FailureReason, FetchFailed
 
@@ -17,6 +19,28 @@ from .models import FailureReason, FetchFailed
 # is fetched in full, so a server that wrongly keeps answering 304 can't
 # hide new chapters for longer than this.
 VALIDATOR_MAX_AGE_SECONDS = 7 * 24 * 3600
+
+# The check schedule. No series waits longer than the cap, so one that goes quiet or keeps
+# failing is still looked at (unless the chosen interval is itself longer).
+CHECK_CAP_SECONDS = 7 * 24 * 3600
+MIN_RELEASE_GAPS = 3        # fewer gaps than this say nothing about a series' rhythm
+RELEASE_FRACTION = 0.5      # start looking again this far into the usual gap
+MAX_BACKOFF_DOUBLINGS = 8
+
+
+def next_check_at(last_checked: float, arrivals: list, failures: int, floor_s: float, cap_s: float) -> float:
+    """When a series is next worth checking: never sooner than `floor_s` after `last_checked`, later
+    for one that releases rarely or keeps failing, and never later than `cap_s` after it.
+    `arrivals` is store.chapter_arrivals' [(first_seen, count)]."""
+    gaps = []
+    for (before, _), (at, count) in zip(arrivals, arrivals[1:]):
+        gaps += [(at - before) / count] * count
+    due = last_checked + floor_s
+    if len(gaps) >= MIN_RELEASE_GAPS:
+        due = max(due, arrivals[-1][0] + min(cap_s, RELEASE_FRACTION * statistics.median(gaps)))
+    if failures:
+        due = max(due, last_checked + min(cap_s, floor_s * 2 ** min(failures, MAX_BACKOFF_DOUBLINGS)))
+    return min(due, last_checked + cap_s)
 
 
 def check_series(adapter, row: dict) -> list:

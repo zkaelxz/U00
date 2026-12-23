@@ -27,6 +27,7 @@ import { Badge } from './Badge'
 import { statusTone } from './labels'
 import { activeCount, badgeText, elapsedText, jobsButtonLabel, menuJobs, timeLeftText } from './jobsMenuState'
 import { buttonClass } from './uiClasses'
+import { iconProps } from './iconProps'
 import './jobsMenu.css'
 
 // A job name opens its stage, or its title when the kind has no stage, or the page the server says a title-less job belongs to, or else the Jobs page.
@@ -114,7 +115,8 @@ export function JobsMenu() {
         aria-controls={panelId}
         onClick={toggle}
       >
-        <svg className="hb-icon" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {/* The Jobs list, not the Menu button's three plain bars. */}
+        <svg className="hb-icon" {...iconProps(18)}>
           <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
         </svg>
         {running > 0 && (

@@ -23,6 +23,7 @@ import { listNotifications } from '../api/notifications'
 import { retryInterruptedQueueItems } from '../api/queue'
 import { plainJobText } from '../pages/diagnosticsFormat'
 import { routeHref } from '../router'
+import { useAction } from '../hooks/useAction'
 import { useEventStream } from '../hooks/useEventStream'
 import { usePopoverDismiss } from '../hooks/usePopoverDismiss'
 import type { NotificationItem, NotificationList } from '../types/notifications'
@@ -47,6 +48,7 @@ import {
   writeSeen,
 } from './notificationBellState'
 import { capFirst } from '../labels'
+import { iconProps } from './iconProps'
 import './notificationBell.css'
 
 const HIDE_ON = [401, 403, 404]
@@ -64,29 +66,19 @@ function panelFitsLeftwards(el: HTMLElement | null): boolean | null {
 // A followed channel is live: start Live on it as a normal Live start (the
 // server applies the same permissions and one-session limit), then show it.
 function StartLiveAction({ followId }: { followId: number }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const start = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const r = await startFromFollow(followId)
-      announceLiveStarted(r.session_id)
-      window.location.hash = routeHref({ name: 'live' })
-    } catch (err) {
-      setError(describeFollowError(err))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const start = useAction(async () => {
+    const r = await startFromFollow(followId)
+    announceLiveStarted(r.session_id)
+    window.location.hash = routeHref({ name: 'live' })
+  })
   return (
     <div className="notify-action">
-      <button type="button" className="btn btn-secondary btn-sm" disabled={busy}
-        title={busy ? 'Starting…' : 'Start Live on this stream with the channel’s saved options.'}
-        onClick={() => void start()}>
-        {busy ? 'Starting…' : 'Start Live'}
+      <button type="button" className="btn btn-secondary btn-sm" disabled={start.busy}
+        title={start.busy ? 'Starting…' : 'Start Live on this stream with the channel’s saved options.'}
+        onClick={() => void start.run()}>
+        {start.busy ? 'Starting…' : 'Start Live'}
       </button>
-      {error && <p className="error notify-text" role="alert">{error}</p>}
+      {start.error !== null && <p className="error notify-text" role="alert">{describeFollowError(start.error)}</p>}
     </div>
   )
 }
@@ -94,28 +86,22 @@ function StartLiveAction({ followId }: { followId: number }) {
 // After a restart: the interrupted queue items back to waiting, through the queue's own Retry (the
 // server leaves an item that may use a paid engine unless this account may use one).
 function RetryQueueAction() {
-  const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const run = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      setNote(retriedText(await retryInterruptedQueueItems()))
-    } catch (err) {
-      const { title, detail } = describeError(err, { serverText: true })
-      setError(detail ? `${title} ${detail}` : title)
-    } finally {
-      setBusy(false)
-    }
+  const retry = useAction(async () => {
+    setNote(retriedText(await retryInterruptedQueueItems()))
+  })
+  let error: string | null = null
+  if (retry.error !== null) {
+    const { title, detail } = describeError(retry.error, { serverText: true })
+    error = detail ? `${title} ${detail}` : title
   }
   return (
     <div className="notify-action">
       {note === null && (
-        <button type="button" className="btn btn-secondary btn-sm" disabled={busy}
+        <button type="button" className="btn btn-secondary btn-sm" disabled={retry.busy}
           title="Put the queue items the restart stopped back in the queue and start it."
-          onClick={() => void run()}>
-          {busy ? 'Starting…' : 'Run them again'}
+          onClick={() => void retry.run()}>
+          {retry.busy ? 'Starting…' : 'Run them again'}
         </button>
       )}
       {note && <p className="notify-text" role="status">{note}</p>}
@@ -268,7 +254,8 @@ export function NotificationBell() {
         aria-controls={panelId}
         onClick={toggle}
       >
-        <svg className="hb-icon" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" focusable="false">
+        {/* Alerts, not the Jobs list. Filled, so the base outline is switched off. */}
+        <svg className="hb-icon" {...iconProps(18)} stroke="none">
           <path
             fill="currentColor"
             d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6v-5a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"

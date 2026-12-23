@@ -2,11 +2,12 @@
 switch or write). Mocked throughout: no network, no real keys."""
 
 import json
+import threading
 
 import pytest
 
 import db
-from engine_backends import engine_registry
+from engine_backends import engine_registry, llm_tasks
 from core import Line
 from services import engine_routing_service as routing
 from services import settings_service
@@ -309,3 +310,31 @@ class TestCjkEstimate:
     def test_cjk_prompt_counts_a_token_per_character(self, monkeypatch):
         monkeypatch.setattr(svc.prompts, "build_stable_system_text", lambda ctx: "术" * 700)
         assert svc._prompt_tokens({}) == 700
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_line_that_timed_out_is_logged_to_the_member_when_it_ends(drama, monkeypatch, fails):
+    did, ids, _ = drama
+    answer, logged = threading.Event(), threading.Event()
+
+    class Slow(FakeEngine):
+        def translate_batch(self, zh_lines, context):
+            self.last_usage = {"input_tokens": 0, "output_tokens": 0}
+            answer.wait(5)
+            self.last_usage = {"input_tokens": 1000, "output_tokens": 100}
+            if fails:
+                raise RuntimeError("cut off")
+            return list(self.answer)
+    monkeypatch.setattr(svc.engine_registry, "get_engine", lambda *a, **k: Slow())
+    monkeypatch.setattr(svc.translate_service, "resolve_api_key", lambda *a, **k: "k")
+    monkeypatch.setattr(llm_tasks, "batch_deadline_for", lambda engine: 0.05)
+    real = db.log_usage
+    monkeypatch.setattr(db, "log_usage", lambda *a, **k: (real(*a, **k), logged.set()))
+    with pytest.raises(ServiceError), db.spending_for(42):
+        svc.try_line(did, ids[1], "claude")
+    assert db.get_usage_summary(did)["call_count"] == 0
+    answer.set()
+    assert logged.wait(5)
+    usage = db.get_usage_summary(did)
+    assert (usage["call_count"], usage["input_tokens"]) == (1, 1000)
+    assert db.get_logged_user_month_spend(42) > 0

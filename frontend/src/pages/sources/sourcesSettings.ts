@@ -94,7 +94,7 @@ export const PACING_ROWS: NumField<TimingKey>[][] = [
 // Names the rows above for assistive tech; the fields carry their own labels.
 export const PACING_GROUPS = ['Wait between requests', 'Pages at a time and retries', 'Rest after', 'Rest length']
 
-export const CHECK_FIELD: NumField = { key: 'check_interval_hours', label: 'Check followed titles every (h)', min: 0, max: 168, help: '0 = off.' }
+export const CHECK_FIELD: NumField = { key: 'check_interval_hours', label: 'Check tracked series every (h)', min: 0, max: 168, help: '0 = off. Series that update less often are checked less often, at least once a week.' }
 
 export const CACHE_MAX_FIELD: NumField<TimingKey> = {
   key: 'cache_max_mb', label: 'Saved pages limit (MB)', min: 0, max: 1_000_000,

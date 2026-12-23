@@ -377,7 +377,9 @@ def _segment_holds_secret(segment: str) -> bool:
 SENSITIVE_PATH_SEGMENT = re.compile(
     r"((?:^|/)(?:token|sign(?:ed)?|auth|session|sess|secret|credential|ticket|jwt|access|"
     r"policy|hmac|nonce|cookie|passport|key|priv(?:ate)?|secure)/)"
-    r"([\w-]{16,})(?=/|$|[?#])", re.I)
+    # Dots inside the token (a JWT); after it, the next segment, the end, a
+    # query, or the punctuation that follows a URL quoted in error text.
+    r"([\w.-]{16,})(?=/|$|[?#\s\"'),;])", re.I)
 
 
 def _marked_secret(path: str) -> bool:
@@ -387,6 +389,31 @@ def _marked_secret(path: str) -> bool:
         if len(parts) == 1 or any(_random_part(p) for p in parts):
             return True
     return False
+
+
+# A URL's own credential-shaped parameters (a signed image token, auth_key=,
+# access_token=, an S3 signature) and `sid`/`uid` session ids. The pages a
+# signed-in browser renders carry these in ordinary links.
+SENSITIVE_QUERY_PARAM = re.compile(
+    r"([?&#;])((?:[\w.\-]*(?:token|sign|auth|session|sess|secret|credential|ticket|jwt|"
+    r"access|policy|expires|hmac|nonce|cookie|passport|key)[\w.\-]*|sid|uid|sig|x-amz-[\w.\-]+)"
+    r"=)[^&#\s\"'<>\\]*", re.I)
+
+# A query after a relative request path (requests' "url: /book/7?sig=..."),
+# which _URL_IN_TEXT (absolute URLs only) doesn't see. A "?" followed by a
+# space, as in prose, is not matched.
+RELATIVE_QUERY = re.compile(r"(?<=[\w/\]])\?[^\s)'\"<>]+")
+
+
+def scrub_url_credentials(text):
+    """`text` with credential-shaped query values and path segments blanked
+    and anything else secret-shaped redacted. Host, path and the parameters
+    that name a chapter (read.php?id=5) stay, so a URL scrubbed on two visits
+    still compares equal: for a prompt, and for a stored URL the app compares
+    rather than shows (strip_url_queries is for one it only shows)."""
+    text = SENSITIVE_QUERY_PARAM.sub(r"\1\2[REDACTED]", text or "")
+    text = SENSITIVE_PATH_SEGMENT.sub(r"\1[REDACTED]", text)
+    return redact_secrets(text)
 
 
 def display_url(url) -> str:

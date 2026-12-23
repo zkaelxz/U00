@@ -77,7 +77,11 @@ two lines merged into one, text shifted onto a neighbouring line, a duplicate, o
 in the English (script from glossary terms and quotes is allowed). Those lines are asked again once, in at
 most two extra requests per batch, and a reply is replaced only if the new one fails fewer checks. A line that
 still looks wrong is kept and flagged "check: may be merged or shifted". The extra requests are billed like
-any other and count toward the spending cap. It does not run in Reflect mode or Translate by sentence. A local
+any other and count toward the spending cap. It does not run in Reflect mode or Translate by sentence. A reply
+that repeats one phrase over and over is never written unless the check is Off, and that also covers Claude and
+Gemini Pro under Auto (and Reflect mode and Translate by sentence): the line is asked again, and if it still
+repeats it stays untranslated and is flagged "check: the model's reply for this line was unusable (repeats one
+phrase over and over)". A local
 Ollama reply cut off where the model began a quote ("I'm curious about ") is asked again too, and Ollama is
 told to write quotes inside a line as curly quotes; a line still cut off after that is left untranslated
 rather than kept half. By default (Settings > Engines and keys > Translation style > "Check translations for
@@ -174,7 +178,7 @@ job says only "DeepSeek is out of credit. Top up at platform.deepseek.com.", and
 first. The job's result lists the switch.
 
 **Bulk batch replies.** A finished Bulk batch (Claude or Gemini) checks each reply the way a normal run does:
-a reply that is empty, JSON, reasoning text, still in the source script or far too long for its line is not
+a reply that is empty, JSON, reasoning text, still in the source script, repeating one phrase over and over or far too long for its line is not
 written; the line stays blank and is flagged "check: the model's reply for this line was unusable" with the
 rejected text in the note so you can copy it back, and the batch summary counts it as rejected. Setting the
 reply check to Off turns this off here too. If saving a finished batch fails before any English was written (a
@@ -716,9 +720,10 @@ the selected line shows a few words instead, and tapping them opens the sentence
 Each translated line can be marked **checked** (the row's "Mark checked" button, the phone sheet, or R): a
 Checked badge sits on the line, the **Not checked** chip lists the translated lines still waiting, and editing
 the English clears the mark. A mark is refused (409) if the English changed since you read it, so a translate
-job finishing under your cursor never leaves a Checked badge on text you did not see. Importing a subtitle
-file that fills every line marks the title translated, as Translate does, and once every line is translated
-the Translate stage's primary button is **Next: Review**.
+job finishing under your cursor never leaves a Checked badge on text you did not see. **Re-translate
+existing** in the Translate stage leaves Checked lines alone unless you turn **Keep Checked lines** off.
+Importing a subtitle file that fills every line marks the title translated, as Translate does, and once
+every line is translated the Translate stage's primary button is **Next: Review**.
 
 When Whisper transcribes a line, Baihe keeps how sure Whisper was of it. A line it was unsure of and that
 nobody has checked shows an **Unsure (N)** badge (N is Whisper's own score out of 100, higher meaning surer;
@@ -791,8 +796,11 @@ Settings defaults (a historical novel gets its genre style note). On a stream ti
 prompt on, Fix flagged and the line AI actions use that prompt too. New English that still leaves out a
 glossary name is saved without a flag. When hearing a line again changes its source text, the AI is still told the
 reason you flagged it for, and if no new English lands the line is marked "Source changed" with that reason
-kept in its note. Fix flagged, the AI flag pass, the consistency check, emotion tagging, translation notes and
-AI re-segmentation are refused with "the monthly cap is used up" once this month's Spending cap is spent.
+kept in its note. Fix flagged, the AI flag pass, the consistency check, emotion tagging, translation notes,
+romanizing credits and AI re-segmentation are refused with "the monthly cap is used up" once this month's Spending cap is spent.
+If the engine fails on every batch of a consistency check or AI flag pass, the job reads as failed; if only some
+batches fail it reads as partly done. A consistency check that missed batches and found nothing keeps the issues
+saved by the earlier run.
 After a Compare transcription run, **Flag differences** flags the lines the other engine heard differently
 from the saved text (below about 60% alike), with both versions in the note; it leaves lines that already have
 a flag or were edited since, and clears its own flag on a rerun where the lines now agree. **Re-split long
@@ -1130,13 +1138,14 @@ translating.
 ### Hardsub OCR (captions burned into a video; experimental)
 
 Choose "Read burned-in subtitles" as the transcript source (needs a video file). It samples frames, finds the
-caption row band, OCRs it with the same backends and collapses repeats into timed lines; reads of one caption
+caption row band (with RapidOCR also captions elsewhere on screen, such as a second speaker's at the top or
+two side by side, each timed on its own, so their lines can overlap), OCRs it with the same backends and collapses repeats into timed lines; reads of one caption
 that differ by a misread character (6 or more characters long) count as the same caption, and the line keeps the
 read most frames agreed on. A read missing one line of a caption (the translation under the original) still
 counts as that caption, and a caption of 8 or more characters read in a single sample is kept. With RapidOCR it also finds text that does not belong to the captions (a
 stream's chat panel, corner labels, a clock, a card that stays put), leaves it out of the read and takes the caption
-rows from the remaining text, all found again for each video. Limits: one caption
-band only, a static logo can outscore a faint caption, and it is slower than audio transcription (raise the
+rows from the remaining text, all found again for each video. Limits: the other
+engines read one caption band only, a static logo can outscore a faint caption, and it is slower than audio transcription (raise the
 "Hardsub interval" to speed it up). For Chinese, Korean and Japanese titles the Hardsub OCR picker starts on
 Auto: RapidOCR, then PaddleOCR, then Tesseract only if neither is installed (Tesseract is a separate program
 you install yourself). The Hardsub OCR picker also offers Qwen3-VL (4B or 8B), a vision model that needs a
@@ -1144,6 +1153,17 @@ CUDA GPU and a one-time Hugging Face download (about 9 GB for 4B, 17 GB for 8B);
 it can't load RapidOCR reads the rest of the run and the job says so. Cancel stops a Qwen3-VL run within the
 frame it is on (a slow frame is cut short), and captions read so far are not kept. Chinese captions read as
 Traditional are converted to Simplified when the title's script is Simplified (OpenCC ships with Baihe).
+
+**Read with Claude (paid)**, a switch beside Transcribe on a title that reads burned-in subtitles (off by default;
+it needs a Claude key and, for other accounts, permission to use paid engines). It sends whole video frames to
+Claude, so captions at the top, sides or moving around are read, not just one band. Only frames where the on-screen
+text changed are sent, plus one at least every 10 seconds; RapidOCR decides what changed, and without it frames are
+compared by their pixels, which sends many more. Each caption becomes its own line with its own times, so lines can
+overlap. Text that stays unchanged for 20 seconds or more (a show title, a question card) is left out, so a real
+caption held that long is left out too. The most it can cost shows under the switch before you start; it uses your Claude
+model setting and counts toward the monthly spending cap. If the cap (or your own limit) is reached, or Claude
+fails part way, the lines already read are kept, the result says what was not read, and the old lines are in History.
+Cancel keeps nothing, but requests already sent are still billed.
 
 ### Simplified vs Traditional Chinese
 

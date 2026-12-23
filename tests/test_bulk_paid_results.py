@@ -1192,6 +1192,12 @@ class TestBulkJobOutcome:
 class TestBulkReplyChecks:
     JUNK = {0: "<think>plan</think> Hello", 1: "第1句 hello", 2: '["a", "b"]'}
 
+    def test_a_looping_reply_is_not_written_and_the_line_is_flagged(self, isolated_db):
+        did, job = self._run(isolated_db, lambda i: "I'm sorry. " * 30 if i == 0 else _en(str(i)))
+        row = isolated_db.load_lines(did)[0]
+        assert row["en"] == "" and "repeats one phrase" in row["flag_note"]
+        assert job["result_summary"]["rejected"] == 1
+
     def _run(self, isolated_db, reply, args=None):
         engine = _claude_engine()
         did = _drama(isolated_db, n=4)

@@ -272,6 +272,34 @@ class TestResolveStreamUrl:
         with pytest.raises(StreamEnded):
             lt.resolve_stream_url("https://example.com/live", live_only=True)
 
+    def test_the_info_dict_loses_its_session_fields_before_anything_reads_it(self, monkeypatch):
+        """Audit gap G3: yt-dlp's `cookies` and `http_headers` are stripped as
+        the dict comes back, so a later reader of it cannot keep them."""
+        import types
+        fake_module = types.ModuleType("yt_dlp")
+        info = {"url": "https://cdn.example/live.m3u8", "live_status": "is_live", "title": "T",
+                "cookies": "SESSDATA=secret", "http_headers": {"Cookie": "a=b"},
+                "formats": [{"url": "https://cdn.example/f", "http_headers": {"Cookie": "a=b"}}]}
+
+        class FakeYDL:
+            def __init__(self, opts):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def extract_info(self, url, download=False):
+                return info
+
+        fake_module.YoutubeDL = FakeYDL
+        monkeypatch.setitem(sys.modules, "yt_dlp", fake_module)
+        assert lt.resolve_stream_url("https://example.com/live") == "https://cdn.example/live.m3u8"
+        assert "cookies" not in info and "http_headers" not in info
+        assert "http_headers" not in info["formats"][0]
+
     def test_the_page_title_is_handed_on_once_resolved(self, monkeypatch):
         import types
         fake_module = types.ModuleType("yt_dlp")

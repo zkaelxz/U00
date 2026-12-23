@@ -24,13 +24,13 @@ EVERYTHING_FILES = frozenset({
 })
 EVERYTHING_PATTERNS = ("requirements*.txt",)
 # The Windows script checks run uninstall.bat, setup.bat and start.bat, and a library restore round
-# trip (its file locking, fsync and renames differ on Windows), so they need these (and the `.github/`
+# trip and undoing a failed upgrade (file locking, fsync and renames differ on Windows), so they need these (and the `.github/`
 # and requirements files above, which already run everything).
 WINDOWS_SCRIPT_PREFIXES = ("installer/",)
 WINDOWS_SCRIPT_FILES = frozenset({"check_setup.py", "tools/windows_script_checks.py",
                                   "services/library_restore_service.py", "services/library_restore_sql.py",
-                                  "db/library_folder.py", "tests/test_windows_real.py", "process_guard.py",
-                                  "lib/proc_kill.py", "lib/file_lock.py"})
+                                  "db/library_folder.py", "db/upgrade_snapshot.py", "tests/test_windows_real.py",
+                                  "process_guard.py", "lib/proc_kill.py", "lib/file_lock.py"})
 WINDOWS_SCRIPT_PATTERNS = ("*.bat", "*.ps1")
 # The `caddy` job builds the bundled Caddy and serves the rendered household Caddyfile, so it needs
 # whatever changes that file, how it is rendered, or the Caddy build.

@@ -9,6 +9,7 @@ nothing from llm_tasks, so it can be imported on its own.
 
 import functools
 import re
+import unicodedata
 
 from .flag_reasons import FLAG_REASONS, SYSTEM_FLAG_REASONS
 from .line_text import language_name
@@ -170,18 +171,42 @@ def source_spellings(term: dict, cross_script: bool = True) -> list:
     return list(dict.fromkeys(s for f in forms for s in _script_spellings(f)))
 
 
-def term_in_text(text: str, term: dict, cross_script: bool = True) -> bool:
-    """Whether text holds the term or one of its aliases, in either Chinese script."""
-    return any(s in text for s in source_spellings(term, cross_script))
+# What OCR of comic lettering gets wrong in kana: size, long-vowel strokes, spacing, and the two
+# syllabaries are folded together. Voicing marks are kept: they tell different names apart.
+_SMALL_KANA = "ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶㇰㇱㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿ"
+_LARGE_KANA = "あいうえおつやゆよわかけアイウエオツヤユヨワカケクシストヌハヒフヘホムラリルレロ"
+_ENLARGE_KANA = str.maketrans(_SMALL_KANA, _LARGE_KANA)
+_TO_HIRAGANA = {c: c - 0x60 for c in range(ord("ァ"), ord("ヶ") + 1)}
+_LENGTH_STROKES = re.compile(r"[ー～〜~\-‐―—−\s]+")
 
 
-def matching_glossary_terms(zh: str, glossary_terms, cross_script: bool = True) -> list:
+@functools.lru_cache(maxsize=4096)
+def _ocr_fold(text: str) -> str:
+    folded = unicodedata.normalize("NFKC", text).translate(_ENLARGE_KANA).translate(_TO_HIRAGANA)
+    return _LENGTH_STROKES.sub("", folded)
+
+
+def term_in_text(text: str, term: dict, cross_script: bool = True, ocr_tolerant: bool = False) -> bool:
+    """Whether text holds the term or one of its aliases, in either Chinese script.
+    ocr_tolerant also matches through the slips OCR makes, for text read off a picture."""
+    spellings = source_spellings(term, cross_script)
+    if any(s in text for s in spellings):
+        return True
+    if not ocr_tolerant:
+        return False
+    folded = _ocr_fold(text)
+    # A spelling that folds to one character would match almost anywhere.
+    return any(len(f) >= 2 and f in folded for f in map(_ocr_fold, spellings))
+
+
+def matching_glossary_terms(zh: str, glossary_terms, cross_script: bool = True,
+                            ocr_tolerant: bool = False) -> list:
     """Glossary entries whose source term (or a recorded alias)
     appears in zh -- the same "in play for this line" heuristic
     line_tools.explain_translation already used, factored out so the
     "what happened here?" view can show the same real, non-fabricated
     match set instead of re-deriving it differently."""
-    return [t for t in (glossary_terms or []) if term_in_text(zh, t, cross_script)]
+    return [t for t in (glossary_terms or []) if term_in_text(zh, t, cross_script, ocr_tolerant)]
 
 
 def build_flag_prompt(batch: list, id_fn=lambda ln: ln.idx, source_language=None) -> str:

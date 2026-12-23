@@ -927,7 +927,7 @@ class TestZonesReachTheRead:
         zone = (0.0, 0.4, 0.3, 0.8)
         monkeypatch.setattr(hardsub_ocr, "extract_frames",
                             lambda video_path, out_dir, interval_sec, job_id=None: fake_frames)
-        monkeypatch.setattr(hardsub_ocr, "_detect_zones", lambda frames, language="zh": ([zone], (0.7, 1.0), []))
+        monkeypatch.setattr(hardsub_ocr, "_detect_zones", lambda frames, language="zh": ([zone], [hardsub_ocr.Area(0.7, 1.0)], []))
         band_zones = []
         monkeypatch.setattr(hardsub_ocr, "detect_caption_band",
                             lambda paths, zones=(): band_zones.append(zones) or (0.8, 1.0))
@@ -1122,3 +1122,102 @@ class TestBilingualReadSkipsTheStrip:
             return "妳怎么了"
         hardsub_ocr._read_band(read, "f.png", (0.1, 1.0))
         assert len(calls) == 2
+
+
+def _said(box, text):
+    return (*box, text)
+
+
+_LINES = ("alpha sentence", "bravo remark", "charlie words", "delta phrase", "echo talking",
+          "foxtrot lines", "golf speech", "hotel chatter", "india report", "juliet reply")
+_TOP = (0.1, 0.05, 0.6, 0.12)
+_BOTTOM = (0.2, 0.85, 0.7, 0.93)
+
+
+def _areas(frames):
+    band = hardsub_ocr.caption_band_from_boxes(frames, [])
+    return hardsub_ocr.caption_areas(frames, [], band)
+
+
+class TestCaptionAreas:
+    def test_captions_at_the_top_and_the_bottom_are_two_areas(self):
+        frames = [[_said(_TOP, a), _said(_BOTTOM, a[::-1])] for a in _LINES]
+        top, bottom = sorted(_areas(frames))
+        assert top.top < 0.05 and top.bottom < 0.3 and bottom.top > 0.7 and bottom.bottom > 0.93
+        assert not top.split and not bottom.split
+
+    def test_one_caption_area_is_the_band_it_always_was(self):
+        frames = [[_said(_BOTTOM, a)] for a in _LINES]
+        band = hardsub_ocr.caption_band_from_boxes(frames, [])
+        assert _areas(frames) == [hardsub_ocr.Area(*band)]
+
+    def test_text_that_never_changes_or_is_seen_once_adds_no_area(self):
+        frames = [[_said(_BOTTOM, a)] + ([_said(_TOP, "Stream Title")] if i < 3 else [])
+                  for i, a in enumerate(_LINES)]
+        frames[5].append(_said((0.3, 0.4, 0.6, 0.45), "shop sign"))
+        assert len(_areas(frames)) == 1
+
+    def test_two_speakers_side_by_side_split_the_area(self):
+        left, right = (0.02, 0.5, 0.45, 0.6), (0.55, 0.5, 0.98, 0.6)
+        frames = [[_said(left, a), _said(right, a[::-1])] for a in _LINES]
+        assert [a.split for a in _areas(frames)] == [True]
+
+    def test_centred_captions_of_changing_length_do_not_split(self):
+        frames = [[_said((0.3 - 0.02 * i, 0.8, 0.7 + 0.02 * i, 0.9), a)] for i, a in enumerate(_LINES)]
+        assert [a.split for a in _areas(frames)] == [False]
+
+
+class TestSeveralAreasAreReadAndMerged:
+    TOP, BOTTOM = hardsub_ocr.Area(0.0, 0.2), hardsub_ocr.Area(0.8, 1.0)
+
+    def _run(self, monkeypatch, tmp_path, areas, shades, texts):
+        """shades: per frame, the grey of the top and bottom rows; texts: (frame, rows top) to read."""
+        import cv2
+        frames = []
+        for i, (top, bottom) in enumerate(shades):
+            img = np.full((100, 200, 3), 30, dtype=np.uint8)
+            img[:20], img[80:] = top, bottom
+            path = str(tmp_path / f"f{i}.png")
+            cv2.imwrite(path, img)
+            frames.append((float(i), path))
+        monkeypatch.setattr(hardsub_ocr, "extract_frames",
+                            lambda video_path, out_dir, interval_sec, job_id=None: frames)
+        monkeypatch.setattr(hardsub_ocr, "_detect_zones", lambda frames, language="zh": ([], areas, []))
+        reads = []
+
+        def fake_ocr(path, region, lang, backend, tesseract_cmd=None, on_timeout=None, split=False):
+            key = (os.path.basename(path), region[0])
+            reads.append(key)
+            return texts[key]
+        monkeypatch.setattr(hardsub_ocr, "_ocr_frame_region", fake_ocr)
+        cues = hardsub_ocr.extract_hardsub_subtitles("v.mp4", ocr_backend="rapidocr", tmp_dir=str(tmp_path))
+        return cues, reads
+
+    def test_each_area_keeps_its_own_timing_and_only_a_changed_one_is_read(self, monkeypatch, tmp_path):
+        shades = [(100, 150), (100, 150), (100, 200), (100, 200)]
+        texts = {("f0.png", 0.0): "upper words", ("f0.png", 0.8): "first lower",
+                 ("f2.png", 0.8): "second lower"}
+        cues, reads = self._run(monkeypatch, tmp_path, [self.BOTTOM, self.TOP], shades, texts)
+        assert sorted(reads) == sorted(texts)
+        assert cues == [{"start": 0.0, "end": 2.0, "text": "first lower"},
+                        {"start": 0.0, "end": 4.0, "text": "upper words"},
+                        {"start": 2.0, "end": 4.0, "text": "second lower"}]
+
+    def test_a_split_area_is_read_once_and_gives_each_side_its_own_cues(self, monkeypatch, tmp_path):
+        area = hardsub_ocr.Area(0.0, 0.2, split=True)
+        texts = {("f0.png", 0.0): ("left words", "right words"), ("f2.png", 0.0): ("left words", "")}
+        cues, reads = self._run(monkeypatch, tmp_path, [area], [(100, 0), (100, 0), (200, 0), (200, 0)], texts)
+        assert reads == [("f0.png", 0.0), ("f2.png", 0.0)]
+        assert cues == [{"start": 0.0, "end": 4.0, "text": "left words"},
+                        {"start": 0.0, "end": 2.0, "text": "right words"}]
+
+    def test_the_columns_read_places_each_line_by_its_centre(self, monkeypatch):
+        def quad(x0, x1):
+            return [(x0, 0), (x1, 0), (x1, 10), (x0, 10)]
+
+        class Result:
+            txts = ("right", "left, reaching past the middle")
+            boxes = [quad(90, 190), quad(0, 108)]
+        monkeypatch.setattr(ocr_module, "_run_rapidocr", lambda *a, **k: Result())
+        assert ocr_module.extract_columns_rapidocr("f.png", "zh", 200) == (
+            "left, reaching past the middle", "right")

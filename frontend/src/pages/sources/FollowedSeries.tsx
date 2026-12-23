@@ -5,7 +5,7 @@ import { setTrackedDrama, setTrackedSave } from '../../api/sources'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import type { SourceSummary, TrackedSeries } from '../../types/sources'
-import { ago, isoTime } from './sourcesFormat'
+import { ago, isoTime, until } from './sourcesFormat'
 import { trackedDramaChoices } from './sourcesSettings'
 import { dramaLabel } from './urlImportFormat'
 import { useDramaList } from './useDramaList'
@@ -90,6 +90,11 @@ export function FollowedSeries({
                         {' '}· checked <time dateTime={isoTime(t.last_checked)}>{ago(t.last_checked)}</time>
                       </>
                     )}
+                    {t.next_check_at ? (
+                      <>
+                        {' '}· next check <time dateTime={isoTime(t.next_check_at)}>{until(t.next_check_at)}</time>
+                      </>
+                    ) : null}
                   </div>
                   <div className="sources-tracked-controls">
                     {canAct && (

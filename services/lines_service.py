@@ -30,10 +30,9 @@ import source_change
 import reading_speed_dismissal
 import subtitle_formats
 import timing_drift
-from translate import translation_notes
+from translate import line_provenance, translation_notes
 from services import (
     edit_log_service,
-    line_provenance_service,
     ownership_service,
     timing_check_service,
     translate_service,
@@ -188,7 +187,7 @@ def patch_line(drama_id: int, line_id: int, *, start=None, end=None, zh=None, en
                                              edit_log_service.PERSON)
     if en_changed:
         if before_en and ln.en:
-            prov = line_provenance_service.get(drama_id, line_id, current_en=before_en) or {}
+            prov = line_provenance.get(drama_id, line_id, current_en=before_en) or {}
             db.record_edit_sample(drama_id, ln.zh, before_en, ln.en, line_id=line_id,
                                   engine=prov.get("engine"), model=prov.get("model"),
                                   prompt_version=prov.get("prompt_version"),
@@ -295,7 +294,7 @@ def give_feedback(drama_id: int, line_id: int, expected_en=None, better=None) ->
     # The English judged is the stored one: set_mark has just checked it matches.
     if wording and wording != (line.get("en") or "").strip():
         _, ln = load(drama_id, line_id)
-        prov = line_provenance_service.get(drama_id, line_id, current_en=ln.en) or {}
+        prov = line_provenance.get(drama_id, line_id, current_en=ln.en) or {}
         db.record_edit_sample(drama_id, ln.zh, ln.en, wording, line_id=line_id,
                               engine=prov.get("engine"), model=prov.get("model"),
                               prompt_version=prov.get("prompt_version"), mark="wrong")

@@ -2,12 +2,12 @@ import { expect, type Page } from '@playwright/test'
 
 import { hideDiscoverFromSettings } from './customizeMenu'
 
-export const searchButton = (page: Page) => page.getByRole('button', { name: 'Search pages and titles', exact: true })
-export const palette = (page: Page) => page.getByRole('dialog', { name: 'Quick search' })
+const LABEL = 'Search pages, settings, titles and help'
+export const searchButton = (page: Page) => page.getByRole('button', { name: LABEL, exact: true })
+export const palette = (page: Page) => page.getByRole('dialog', { name: LABEL })
 export const paletteInput = (page: Page) => palette(page).getByRole('combobox')
 
 // Typing, Enter and the hidden-item rule, shared by the desktop and phone specs; `open` is how each project opens the palette.
-// Text: Library, Add, Jobs and Settings have their own search box and no header search button.
 export async function expectFilterAndEnter(page: Page, open: () => Promise<void>) {
   await page.goto('/#/translate')
   await open()
@@ -27,7 +27,8 @@ export async function expectNoMatches(page: Page, open: () => Promise<void>) {
   await open()
   await paletteInput(page).fill('zzzzqq')
   await expect(palette(page).getByRole('status')).toContainText('No matches')
-  await expect(palette(page).getByRole('option')).toHaveCount(0)
+  await expect(palette(page).getByRole('option')).toHaveCount(1)
+  await expect(palette(page).getByRole('option')).toHaveText(/^Search the guide for “zzzzqq”/)
 }
 
 export async function expectHiddenItemNotListed(page: Page, open: () => Promise<void>) {

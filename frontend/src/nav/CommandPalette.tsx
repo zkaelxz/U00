@@ -15,7 +15,8 @@ import type { Route } from '../router'
 import type { NavContext } from './navItems'
 import { helpHidden } from '../help/helpTargets'
 import { searchGuide, type GuideHit, type GuideIndex } from '../help/guideParse'
-import { filterEntries, guideEntries, isPaletteShortcut, lineEntries, lineSearchTitle, MIN_LINE_QUERY, pageHasOwnSearch, paletteEntries, titleEntries } from './palette'
+import { filterEntries, guideEntries, guideSearchEntry, isPaletteShortcut, lineEntries, lineSearchTitle, MIN_LINE_QUERY, PALETTE_LABEL, PALETTE_OPEN_EVENT, paletteEntries, titleEntries } from './palette'
+import { iconProps } from '../components/iconProps'
 import './palette.css'
 
 const FOCUSABLE = 'input, button:not([disabled])'
@@ -25,8 +26,6 @@ const SHORTCUT_LABEL = IS_MAC ? '⌘K' : 'Ctrl+K'
 const trapTab = trapTabWithin(FOCUSABLE)
 
 export function CommandPalette({ route, context }: { route: Route; context: NavContext }) {
-  // Ctrl+K still opens the dialog there; only the header button goes, so the screen shows one search box.
-  const showButton = !pageHasOwnSearch(route)
   const [open, setOpen] = useState(false)
   const opener = useRef<HTMLElement | null>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -38,19 +37,24 @@ export function CommandPalette({ route, context }: { route: Route; context: NavC
     opener.current = active instanceof HTMLElement && active !== document.body && active !== document.documentElement ? active : button.current
     setOpen(true)
   }
-  const pageSearch = () => document.querySelector<HTMLElement>('main input[type="search"], main [role="searchbox"]')
   const close = () => {
     setOpen(false)
     // After the dialog closes: the page is inert while a modal is open.
-    // A page with its own search has no header button: its search box takes focus back instead of the page body.
-    requestAnimationFrame(() => (opener.current?.isConnected ? opener.current : button.current ?? pageSearch())?.focus())
+    requestAnimationFrame(() => (opener.current?.isConnected ? opener.current : button.current)?.focus())
   }
 
   // Held in a ref so the document listener is attached once.
   const toggle = useRef(() => {})
+  const openFromPage = useRef(() => {})
   useEffect(() => {
     toggle.current = () => (open ? close() : show())
+    openFromPage.current = show
   })
+  useEffect(() => {
+    const onOpen = () => openFromPage.current()
+    window.addEventListener(PALETTE_OPEN_EVENT, onOpen)
+    return () => window.removeEventListener(PALETTE_OPEN_EVENT, onOpen)
+  }, [])
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (!isPaletteShortcut(e)) return
@@ -72,26 +76,25 @@ export function CommandPalette({ route, context }: { route: Route; context: NavC
 
   return (
     <>
-      {showButton && (
-        <button
-          ref={button}
-          type="button"
-          className="palette-btn"
-          aria-haspopup="dialog"
-          aria-label="Search pages and titles"
-          title={`Search pages and titles (${SHORTCUT_LABEL})`}
-          onClick={show}
-        >
-          <svg className="hb-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5" />
-          </svg>
-          <kbd className="palette-key" aria-hidden="true">{SHORTCUT_LABEL}</kbd>
-        </button>
-      )}
+      <button
+        ref={button}
+        type="button"
+        className="palette-btn"
+        aria-haspopup="dialog"
+        aria-label={PALETTE_LABEL}
+        title={`${PALETTE_LABEL} (${SHORTCUT_LABEL})`}
+        onClick={show}
+      >
+        {/* Search everywhere, not a page's own filter box. */}
+        <svg className="hb-icon" {...iconProps(16)}>
+          <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5" />
+        </svg>
+        <kbd className="palette-key" aria-hidden="true">{SHORTCUT_LABEL}</kbd>
+      </button>
       <dialog
         ref={dialog}
         className="palette"
-        aria-label="Quick search"
+        aria-label={PALETTE_LABEL}
         onCancel={(e) => {
           e.preventDefault()
           close()
@@ -126,7 +129,8 @@ function PaletteBody({ route, context, onClose }: { route: Route; context: NavCo
     [context, route, titles, query, dramaId, lineHits],
   )
   const guideHits = useGuideHits(query, context)
-  const results = useMemo(() => [...filterEntries(entries, query), ...guideEntries(guideHits, route)], [entries, query, guideHits, route])
+  const matches = useMemo(() => [...filterEntries(entries, query), ...guideEntries(guideHits, route)], [entries, query, guideHits, route])
+  const results = matches.length > 0 || !query.trim() ? matches : [guideSearchEntry(query)]
   const at = Math.min(active, Math.max(results.length - 1, 0))
 
   function go(i: number, newTab: boolean) {
@@ -166,12 +170,12 @@ function PaletteBody({ route, context, onClose }: { route: Route; context: NavCo
           type="search"
           role="combobox"
           className="palette-input"
-          aria-label="Search pages and titles"
+          aria-label={PALETTE_LABEL}
           aria-expanded={results.length > 0}
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={results.length > 0 ? optionId(at) : undefined}
-          placeholder="Search pages and titles"
+          placeholder={PALETTE_LABEL}
           enterKeyHint="go"
           autoComplete="off"
           spellCheck={false}
@@ -209,8 +213,8 @@ function PaletteBody({ route, context, onClose }: { route: Route; context: NavCo
           </a>
         ))}
       </div>
-      <p role="status" className={results.length === 0 ? 'palette-empty' : 'visually-hidden'}>
-        {results.length === 0 ? `No matches for “${query.trim()}”` : `${results.length} ${results.length === 1 ? 'result' : 'results'}`}
+      <p role="status" className={matches.length === 0 ? 'palette-empty' : 'visually-hidden'}>
+        {matches.length === 0 ? `No matches for “${query.trim()}”` : `${matches.length} ${matches.length === 1 ? 'result' : 'results'}`}
       </p>
     </div>
   )

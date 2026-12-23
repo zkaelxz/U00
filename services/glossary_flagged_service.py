@@ -17,7 +17,8 @@ import db
 from engine_backends.alignment_check import ALIGNMENT_FLAG
 from engine_backends.flag_reasons import FLAG_REASONS
 from engine_backends.glossary_check import GLOSSARY_FLAG, missing_terms
-from services import line_provenance_service, ownership_service, profile_service, settings_service, stronger_engine_service, translate_run_service
+from services import ownership_service, profile_service, settings_service, stronger_engine_service, translate_run_service
+from translate import line_provenance
 from lib.errors import InvalidInputError, UnsupportedOperationError
 
 log = logging.getLogger(__name__)
@@ -48,7 +49,7 @@ def _doubtful_rows(drama_id: int) -> list:
     rows = [r._asdict() for r in db.load_line_texts(drama_id)
             if r.flag in DOUBTFUL_FLAGS and not r.reviewed
             and (r.zh or "").strip() and (r.en or "").strip()]
-    machine = line_provenance_service.machine_made_ids(drama_id, {r["id"]: r["en"] for r in rows})
+    machine = line_provenance.machine_made_ids(drama_id, {r["id"]: r["en"] for r in rows})
     return [r for r in rows if r["id"] in machine]
 
 

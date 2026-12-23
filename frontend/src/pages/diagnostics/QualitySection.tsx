@@ -10,9 +10,11 @@ import { Section } from '../../components/Section'
 import type { QualityCheck } from '../../types/diagnostics'
 import { QualityTrend } from './QualityTrend'
 import { clipStatus, differenceText, kindLabel, marginText, metricLabel, nextCommand, nextStep, num, sortedClips, verdict, verdictDetail } from './qualityFormat'
+import { iconProps } from '../../components/iconProps'
 
 // Shape and colour carry the result as well as the word, so it reads without telling green from red.
 const ICON = {
+  // A tick, a cross and a dash: a result, not a checkbox, a close button or a minus.
   ok: <path d="M5 12l5 5 9-10" />,
   bad: <path d="M6 6l12 12M18 6L6 18" />,
   neutral: <path d="M6 12h12" />,
@@ -20,7 +22,7 @@ const ICON = {
 
 function Icon({ tone }: { tone: 'ok' | 'bad' | 'neutral' }) {
   return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">
+    <svg {...iconProps(12)} strokeWidth={3}>
       {ICON[tone]}
     </svg>
   )
@@ -33,7 +35,8 @@ function CommandLine({ command }: { command: string }) {
     <div className="quality-command">
       <code>{command}</code>
       <button type="button" className={buttonClass("ghost", "sm")} aria-label="Copy command" title="Copy command" onClick={() => void copy()}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        {/* Copy the command, not run it or open a window. */}
+        <svg {...iconProps(16)}>
           <rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h8" />
         </svg>
       </button>

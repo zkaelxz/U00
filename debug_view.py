@@ -14,6 +14,7 @@ guessed at, matched positionally, or otherwise fabricated.
 
 import db
 from engine_backends import flag_reasons, llm_tasks
+from translate import line_provenance
 
 CONTEXT_WINDOW_NOTE = (
     "The actual preceding/upcoming lines shown to the model when this line was "
@@ -55,8 +56,7 @@ def explain_line(drama_id: int, line, all_lines=None, glossary_terms=None,
             neighbors_after = [(n.idx, n.zh, n.en)
                                for n in all_lines[pos + 1:pos + 1 + context_after]]
 
-    from services import line_provenance_service
-    provenance = (line_provenance_service.get(drama_id, line.id, current_en=line.en or "")
+    provenance = (line_provenance.get(drama_id, line.id, current_en=line.en or "")
                   if getattr(line, "id", None) is not None else None)
     versions = db.list_translation_versions(drama_id)
     active_version = next((v for v in versions if v["is_active"]), None)
@@ -95,5 +95,5 @@ def explain_line(drama_id: int, line, all_lines=None, glossary_terms=None,
         "model": model,
         "engine_source": engine_source,
         "provenance": provenance,
-        "prompt_version_note": line_provenance_service.describe(provenance),
+        "prompt_version_note": line_provenance.describe(provenance),
     }

@@ -278,7 +278,8 @@ def import_subtitle(drama_id: int, data: bytes, filename: str = "", *, encoding:
     """Write the file into the title. Returns the counts, the ids of the
     lines written or changed and an undo handle. Raises InvalidInputError for
     an unusable file or a missing confirmation (details.reason names which),
-    ConflictError while a job is changing the title's lines."""
+    ConflictError while a job is changing the title's lines or when a line,
+    note or emotion tag was saved after the import began (nothing is written)."""
     drama = ownership_service.require_drama(drama_id)
     parsed = _parse(drama, data, filename, encoding)
     if parsed.blocking:
@@ -299,13 +300,18 @@ def import_subtitle(drama_id: int, data: bytes, filename: str = "", *, encoding:
                     details={"reason": "confirm_replace_lines", "existing_line_count": len(current),
                              "notes_removed": lost})
             written = plan["new_lines"]
+            # Review autosave and the notes routes take no drama lock, so what they
+            # saved after `current` was loaded is checked inside the sync's transaction.
+            known_notes = {n["id"] for n in db.list_translation_notes(drama_id)}
+            known_emotions = db.line_emotion_ids(drama_id)
             history_id = db.save_line_history_snapshot(drama_id, current, SNAPSHOT_LABEL) if current else None
             if parsed.ass_header is not None:
                 # Before the lines: a failure between the two writes then
                 # leaves an unused header, never events without theirs.
                 stored = (db.get_drama(drama_id) or {}).get("ass_styles")
                 db.update_drama(drama_id, ass_styles=_kept_headers(stored, parsed.ass_header))
-            db.save_lines(drama_id, written)
+            db.save_lines(drama_id, written, expect_unchanged=current, known_note_ids=known_notes,
+                          known_emotion_ids=known_emotions)
             db.update_drama(drama_id, status="aligned")
             # A bilingual file can fill every English line at once.
             translation_finish.mark_translated_if_complete(drama_id)

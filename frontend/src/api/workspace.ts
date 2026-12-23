@@ -38,6 +38,7 @@ import type {
   RetranscribeManyStarted,
   RetranscribeResult,
   TranscribeGaps,
+  ClaudeReadEstimate,
   TranscribeConfig,
   TranscribeConfigUpdate,
   TranscribeRunRequest,
@@ -88,6 +89,9 @@ export const getTranscribeConfig = (id: number, f?: Fetch) =>
 
 export const updateTranscribeConfig = (id: number, update: TranscribeConfigUpdate, f?: Fetch) =>
   postJson<TranscribeConfig>(`/api/transcribe/dramas/${id}/config`, update, f)
+
+export const getClaudeReadEstimate = (id: number, f?: Fetch) =>
+  getJson<ClaudeReadEstimate>(`/api/transcribe/dramas/${id}/claude-read-estimate`, f)
 
 export const getAsrAdvice = (req: AsrAdviceRequest, f?: Fetch) => {
   const query = new URLSearchParams()

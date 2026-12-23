@@ -11,7 +11,7 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
 import background_jobs
-from jobs import job_launch
+from jobs import job_launch, job_results
 import db
 from api import auth as api_auth
 from api.api_config import ApiSettings
@@ -24,7 +24,7 @@ from sources import chapter_check, pipeline, registry, store
 from services import chapter_check_service
 from sources.adapters.missevan import MissEvanSource
 from sources.base import SourceAdapter
-from sources.http import PacingPolicy
+from sources.http import Cancelled, PacingPolicy
 from sources.models import (ChallengeDetected, ChapterInfo, FailureReason, PageRef,
                             SeriesInfo, SourceUnavailable)
 from tests.sources_helpers import ScriptedTransport, png
@@ -406,6 +406,60 @@ def test_chapter_check_auto_import_skips_a_busy_drama(client, fakes, monkeypatch
         wait_for_job(f"sourceimport_{did}", missing_ok=True)
     assert fakes["alpha"].calls == []
     assert not [j for j in background_jobs.list_all_jobs() if str(j).startswith("source_import_")]
+    # the check already knows these chapters, so nothing would offer them again
+    assert [(r["chapter_id"], r["status"]) for r in store.import_retry_rows("alpha", "s1", did)] \
+        == [("c2", "not_attempted"), ("c10", "not_attempted")]
+    assert store.list_tracked_series()[0]["last_check_error"]
+
+
+def test_direct_import_keeps_a_failed_chapter_for_retry(client, fakes):
+    fakes["alpha"] = _make("alpha", fail={"c2": SourceUnavailable("down")})
+    did = _novel()
+    assert pipeline.start_import("alpha", "s1", _chs("alpha"), did) is True
+    st = wait_for_job(f"sourceimport_{did}", missing_ok=True)
+    result = job_results.project_result(st["result"])
+    assert job_results.derive_outcome(st["status"], None, result)[0] == "partial"
+    assert [(r["chapter_id"], r["status"]) for r in store.import_retry_rows("alpha", "s1", did)] \
+        == [("c2", "failed")]
+
+
+def test_cancelled_direct_import_reads_cancelled_and_keeps_unreached_chapters(client, fakes):
+    gate = threading.Event()
+    fakes["alpha"] = _make("alpha", gate=gate)
+    did = _novel()
+    jid = f"sourceimport_{did}"
+    assert pipeline.start_import("alpha", "s1", _chs("alpha"), did) is True
+    assert background_jobs.request_cancel(jid)
+    gate.set()
+    assert wait_for_job(jid, missing_ok=True)["status"] == "cancelled"
+    assert [r["chapter_id"] for r in store.import_retry_rows("alpha", "s1", did)] == ["c1", "c2"]
+
+
+def test_cancel_while_loading_the_chapter_list_reads_cancelled(client, fakes):
+    class Fake(_make("alpha")):
+        def get_chapters(self, series_id):
+            raise Cancelled()
+    fakes["alpha"] = Fake
+    did = _novel()
+    client.post("/api/sources/alpha/import",
+                json={"series_id": "s1", "chapter_ids": ["c1"], "drama_id": did})
+    assert wait_for_job(f"sourceimport_{did}", missing_ok=True)["status"] == "cancelled"
+
+
+def test_cancelled_chapter_check_reads_cancelled(client, fakes, monkeypatch):
+    jid = chapter_check_service.CHECK_JOB_ID
+
+    class Fake(_make("alpha")):
+        def get_chapters(self, series_id):
+            background_jobs.request_cancel(jid)
+            return super().get_chapters(series_id)
+    fakes["alpha"] = Fake
+    for series in ("s1", "s2"):
+        store.track_series("alpha", series, series, "", None, known_chapters=[])
+    monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+    assert chapter_check_service.start_check_now()
+    st = wait_for_job(jid)
+    assert st["status"] == "cancelled" and st["result"]["checked"] == 1
 
 
 @pytest.mark.parametrize("allow", [True, False])

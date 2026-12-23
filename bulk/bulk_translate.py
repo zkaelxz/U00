@@ -27,6 +27,7 @@ import hashlib
 import os
 import json
 
+from core import kept_as_checked
 from bulk.bulk_providers import make_provider, next_deepseek_offpeak_start
 import db
 from translate import emotion
@@ -84,8 +85,9 @@ def resolve_novel_reference(drama_id: int, args: dict | None) -> str | None:
                                            drama.get("novel_reference_filename"))
 
 
-def _target_lines(lines, force_retranslate: bool):
-    targets = lines if force_retranslate else [ln for ln in lines if not (ln.en or "").strip()]
+def _target_lines(lines, force_retranslate: bool, keep_checked: bool = False):
+    targets = ([ln for ln in lines if not kept_as_checked(ln, keep_checked)] if force_retranslate
+               else [ln for ln in lines if not (ln.en or "").strip()])
     missing_ids = [ln.idx for ln in targets if getattr(ln, "id", None) is None]
     if missing_ids:
         raise ValueError("Bulk mode needs saved lines (a permanent line id on each) -- "
@@ -93,7 +95,7 @@ def _target_lines(lines, force_retranslate: bool):
     return targets
 
 
-def _copy_english_lines(drama_id: int, targets: list) -> list:
+def _copy_english_lines(drama_id: int, targets: list, keep_checked: bool = False) -> list:
     """Copies already-English targets across (no model call) and returns
     the rest, the same split the live translate loop makes."""
     english = [ln for ln in targets if line_text.is_english_line(ln)]
@@ -103,13 +105,15 @@ def _copy_english_lines(drama_id: int, targets: list) -> list:
             source_change.clear_for_new_english(ln)
         # Compare-and-set, as bulk apply: an edit saved since the load is kept.
         db.save_lines(drama_id, english, fields=("en", "flag", "flag_note"),
-                      only_if_unchanged=True, guard_fields=("zh",))
+                      only_if_unchanged=True,
+                      guard_fields=("zh", "reviewed") if keep_checked else ("zh",))
     return [ln for ln in targets if not line_text.is_english_line(ln)]
 
 
 def build_bulk_requests(drama_id: int, lines, provider, context: dict, batch_size: int,
                         force_retranslate: bool = False, context_window: int = 6,
-                        context_window_ahead: int = 3, character_names: dict | None = None):
+                        context_window_ahead: int = 3, character_names: dict | None = None,
+                        keep_checked: bool = False):
     """(requests, line_rows) for every batch at once. Each request's
     lines are numbered by their permanent line id, and its key is
     request_key(drama_id, batch_index). Look-back context can only use
@@ -117,7 +121,7 @@ def build_bulk_requests(drama_id: int, lines, provider, context: dict, batch_siz
     an earlier batch of this same submission doesn't have one yet."""
     character_names = character_names or {}
     # English lines are not sent; submit_bulk_translation copies them across.
-    targets = [ln for ln in _target_lines(lines, force_retranslate)
+    targets = [ln for ln in _target_lines(lines, force_retranslate, keep_checked)
                if not line_text.is_english_line(ln)]
     title_language = context.get("source_language", "zh")
     pos_by_id = {ln.id: i for i, ln in enumerate(lines)}
@@ -166,7 +170,9 @@ def submit_bulk_translation(drama_id: int, lines, engine, engine_choice: str, co
     the provider accepting it and the id being saved."""
     provider = _require_batch_engine(provider or make_provider(engine_choice, engine), engine_choice,
                                      "use the off-peak schedule instead")
-    _copy_english_lines(drama_id, _target_lines(lines, build_kwargs.get("force_retranslate", False)))
+    keep_checked = build_kwargs.get("keep_checked", False)
+    _copy_english_lines(drama_id, _target_lines(lines, build_kwargs.get("force_retranslate", False), keep_checked),
+                        keep_checked)
     requests_, line_rows = build_bulk_requests(drama_id, lines, provider, context, **build_kwargs)
     if not requests_:
         raise ValueError("Nothing to translate -- every line already has a translation.")
@@ -185,10 +191,10 @@ def submit_bulk_translation(drama_id: int, lines, engine, engine_choice: str, co
 
 def schedule_offpeak_translation(drama_id: int, lines, engine_choice: str, model: str,
                                  translate_args: dict, force_retranslate: bool = False,
-                                 now: datetime.datetime | None = None) -> int:
+                                 now: datetime.datetime | None = None, keep_checked: bool = False) -> int:
     """DeepSeek: records the lines to translate and the next off-peak
     start; the poller runs it as a normal translation once that arrives."""
-    targets = _target_lines(lines, force_retranslate)
+    targets = _target_lines(lines, force_retranslate, keep_checked)
     if not targets:
         raise ValueError("Nothing to translate -- every line already has a translation.")
     start = next_deepseek_offpeak_start(now or _utcnow())

@@ -6,12 +6,13 @@ chapter ordering, and multi-chapter import into Scanlate's own pages.
 """
 
 import os
+import time
 
 import pytest
 
 from services import chapter_check_service
-from sources import (adaptive, chapter_order, front_door, generic_import, query_variants,
-                     pipeline, registry, store)
+from sources import (adaptive, chapter_check, chapter_order, extension_marker, front_door, generic_import,
+                     query_variants, pipeline, registry, store)
 from sources.base import SourceAdapter
 from sources.models import ChapterInfo, PageRef, SearchResult, SourceError, FailureReason
 
@@ -91,13 +92,155 @@ class TestChapterCheck:
         assert "Broken series" in out["errors"]
         assert store.list_tracked_series()[0]["last_check_error"]
 
-    def test_check_due_follows_the_interval_and_zero_is_off(self, isolated_db):
+    def test_check_due_is_per_series_and_zero_is_off(self, isolated_db, monkeypatch):
+        monkeypatch.setattr(registry, "is_enabled", lambda name: True)
         store.set_setting("check_interval_hours", 2)
-        store.set_setting("last_check_cycle", 10_000.0)
-        assert not chapter_check_service.check_due(now=10_000.0 + 3600)
-        assert chapter_check_service.check_due(now=10_000.0 + 7201)
+        assert not chapter_check_service.check_due()           # nothing tracked
+        store.track_series("fake_comic", "s1", "Series")
+        now = time.time()
+        assert not chapter_check_service.check_due(now=now + 3600)
+        assert chapter_check_service.check_due(now=now + 7201)
         store.set_setting("check_interval_hours", 0)
-        assert not chapter_check_service.check_due(now=10**9)
+        assert not chapter_check_service.check_due(now=now + 10**9)
+
+    def test_disabled_and_extension_only_series_are_never_due(self, isolated_db, monkeypatch):
+        monkeypatch.setattr(registry, "is_enabled", lambda name: name != "off_source")
+        monkeypatch.setattr(extension_marker, "marked_sources", lambda: {"ext_source"})
+        for source in ("fake_comic", "off_source", "ext_source"):
+            store.track_series(source, "s1", source)
+        due = chapter_check_service.due_series(time.time() + 30 * 86400)
+        assert [r["source"] for r in due] == ["fake_comic"]
+
+    def test_a_scheduled_cycle_checks_only_due_series_and_a_manual_one_all(self, isolated_db, monkeypatch):
+        monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+        adapter = FakeComicSource(make_client("fake_comic", ScriptedTransport()), chapters=[("c1", "1")])
+        store.track_series("fake_comic", "fresh", "Fresh")
+        store.track_series("fake_comic", "stale", "Stale")
+        with store.connect() as conn:
+            conn.execute("UPDATE tracked_series SET last_checked=? WHERE series_id='stale'",
+                         (time.time() - 3 * 86400,))
+        out = chapter_check_service.run_check_cycle(adapter_factory=lambda n: adapter, scheduled=True)
+        assert [row[1] for row in out["by_series"]] == ["stale"]
+        # The one just checked is scheduled again, a day (the default interval) out.
+        later = {r["series_id"]: r["next_check_at"] - time.time() for r in store.list_tracked_series()}
+        assert 86000 < later["stale"] <= 86400 and 86000 < later["fresh"] <= 86400
+        out = chapter_check_service.run_check_cycle(adapter_factory=lambda n: adapter)
+        assert sorted(row[1] for row in out["by_series"]) == ["fresh", "stale"]
+
+    def test_failures_count_up_and_a_good_check_resets_them(self, isolated_db, monkeypatch):
+        class Broken(FakeComicSource):
+            def get_chapters(self, series_id):
+                raise SourceError("down", FailureReason.TIMEOUT)
+        monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+        store.track_series("fake_comic", "s1", "Series")
+        broken = Broken(make_client("b", ScriptedTransport()))
+        for expected in (1, 2):
+            chapter_check_service.run_check_cycle(adapter_factory=lambda n: broken)
+            row = store.list_tracked_series()[0]
+            assert row["check_failures"] == expected
+        # Two failures: four intervals out.
+        assert row["next_check_at"] - row["last_checked"] == pytest.approx(4 * 86400)
+        good = FakeComicSource(make_client("fake_comic", ScriptedTransport()), chapters=[("c1", "1")])
+        chapter_check_service.run_check_cycle(adapter_factory=lambda n: good)
+        assert store.list_tracked_series()[0]["check_failures"] == 0
+
+    def test_a_cancelled_cycle_does_not_start_again_at_the_next_poll(self, isolated_db, monkeypatch):
+        monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+        monkeypatch.setattr(chapter_check_service.background_jobs, "is_cancel_requested", lambda job_id: True)
+        store.track_series("fake_comic", "s1", "Series")
+        with store.connect() as conn:
+            conn.execute("UPDATE tracked_series SET last_checked=?", (time.time() - 3 * 86400,))
+        assert chapter_check_service.check_due()
+        with pytest.raises(chapter_check_service.background_jobs.JobCancelled):
+            chapter_check_service.run_check_cycle(job_id="cancelled", scheduled=True,
+                                                  adapter_factory=lambda n: pytest.fail("cancelled"))
+        assert not chapter_check_service.check_due()
+
+    def test_a_remote_check_of_a_browser_only_site_does_not_back_off(self, isolated_db, monkeypatch):
+        class NeedsBrowser(FakeComicSource):
+            def get_chapters(self, series_id):
+                raise SourceError("needs a browser", FailureReason.JAVASCRIPT_REQUIRED)
+        monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+        store.track_series("fake_comic", "s1", "Series")
+        adapter = NeedsBrowser(make_client("b", ScriptedTransport()))
+        chapter_check_service.run_check_cycle(adapter_factory=lambda n: adapter, allow_browser=False)
+        assert store.list_tracked_series()[0]["check_failures"] == 0
+        chapter_check_service.run_check_cycle(adapter_factory=lambda n: adapter)
+        assert store.list_tracked_series()[0]["check_failures"] == 1
+
+    def test_an_interval_change_during_scheduling_leaves_nothing_from_the_old_one(self, isolated_db, monkeypatch):
+        store.track_series("fake_comic", "s1", "Series")
+        real = store.chapter_arrivals
+
+        def change_then_read(source, series_id):
+            store.set_setting("check_interval_hours", 48)
+            return real(source, series_id)
+        monkeypatch.setattr(store, "chapter_arrivals", change_then_read)
+        chapter_check_service.schedule_unscheduled()
+        assert store.list_tracked_series()[0]["next_check_at"] is None
+
+    def test_a_skipped_import_is_not_a_failed_check(self, isolated_db, monkeypatch):
+        monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+        adapter = FakeComicSource(make_client("fake_comic", ScriptedTransport()), chapters=[("c1", "1")])
+        store.track_series("fake_comic", "s1", "Series", drama_id=999)
+        store.set_setting("auto_queue_new_chapters", True)
+        chapter_check_service.run_check_cycle(adapter_factory=lambda n: adapter)
+        row = store.list_tracked_series()[0]
+        assert row["last_check_error"] == chapter_check_service.LINK_UNAVAILABLE
+        assert row["check_failures"] == 0
+
+    def test_arrivals_leave_out_what_was_there_at_tracking(self, isolated_db, monkeypatch):
+        clock = [1000.0]
+        monkeypatch.setattr(store.time, "time", lambda: clock[0])
+        store.track_series("fake_comic", "s1", "Series",
+                           known_chapters=[ChapterInfo("fake_comic", "s1", "c0", "0")])
+        for clock[0], ids in ((2000.0, ["c1"]), (3000.0, ["c2", "c3", "c4"]), (4000.0, ["c5"])):
+            store.record_new_chapters("fake_comic", "s1", [ChapterInfo("fake_comic", "s1", i, i) for i in ids])
+        assert store.chapter_arrivals("fake_comic", "s1") == [(2000.0, 1), (3000.0, 3), (4000.0, 1)]
+        assert store.chapter_arrivals("fake_comic", "s1", limit=3) == [(2000.0, 1), (3000.0, 2), (4000.0, 1)]
+        # A batch bigger than the limit still has a gap to measure.
+        assert store.chapter_arrivals("fake_comic", "s1", limit=1) == [(3000.0, 3), (4000.0, 1)]
+
+
+class TestCheckSchedule:
+    DAY = 86400.0
+
+    def _at(self, arrivals, failures=0, floor=DAY, last=None):
+        cap = max(floor, chapter_check.CHECK_CAP_SECONDS)
+        last = arrivals[-1][0] if last is None else last
+        return (chapter_check.next_check_at(last, arrivals, failures, floor, cap) - last) / self.DAY
+
+    def _every(self, days, n=5):
+        return [(1_000_000.0 + i * days * self.DAY, 1) for i in range(n)]
+
+    def test_without_history_it_is_the_interval(self):
+        assert self._at([], last=1_000_000.0) == 1
+        assert self._at(self._every(30, n=3)) == 1        # two gaps say nothing yet
+
+    def test_the_tracking_batch_alone_gives_no_rhythm(self):
+        assert self._at([(1_000_000.0, 40)]) == 1
+
+    def test_a_daily_series_stays_on_the_interval(self):
+        assert self._at(self._every(1)) == 1
+
+    def test_a_weekly_series_waits_half_the_gap_after_a_release(self):
+        weekly = self._every(7)
+        assert self._at(weekly) == 3.5
+        # Once past that, back to the interval.
+        assert self._at(weekly, last=weekly[-1][0] + 5 * self.DAY) == 1
+
+    def test_a_batch_counts_as_that_many_releases(self):
+        assert self._at([(1_000_000.0, 1), (1_000_000.0 + 7 * self.DAY, 7)]) == 1
+        assert self._at([(1_000_000.0, 1), (1_000_000.0 + 70 * self.DAY, 7)]) == 5
+
+    def test_a_rare_series_is_still_checked_weekly(self):
+        assert self._at(self._every(90)) == 7
+
+    def test_failures_back_off_up_to_the_cap(self):
+        assert [self._at([], failures=n, last=1_000_000.0) for n in (1, 2, 3, 30)] == [2, 4, 7, 7]
+
+    def test_an_interval_of_a_week_is_never_shortened(self):
+        assert self._at(self._every(7), failures=3, floor=7 * self.DAY) == 7
 
 
 # ---------------------------------------------------------------------------
@@ -536,8 +679,9 @@ class TestChapterImport:
             return out
         adapter.download_page = download_then_cancel
         drama_id = isolated_db.create_drama(title_zh="x", media_type="manhua")
-        pipeline.run_import_job(job, "fake_comic", adapter.get_chapters("s"), drama_id,
-                                adapter=adapter)
+        with pytest.raises(background_jobs.JobCancelled):
+            pipeline.run_import_job(job, "fake_comic", adapter.get_chapters("s"), drama_id,
+                                    adapter=adapter)
         result = background_jobs.get_status(job)["result"]
         assert result["cancelled"] and len(t.calls) == 1
         background_jobs.clear_job(job)
@@ -604,8 +748,9 @@ class TestChapterImport:
         job_table._jobs[job] = {"status": "running", "progress": 0.0, "message": "",
                                       "cancel_requested": True, "result": None}
         drama_id = isolated_db.create_drama(title_zh="x", media_type="manhua")
-        pipeline.run_import_job(job, "fake_comic", adapter.get_chapters("s"), drama_id,
-                                adapter=adapter)
+        with pytest.raises(background_jobs.JobCancelled):
+            pipeline.run_import_job(job, "fake_comic", adapter.get_chapters("s"), drama_id,
+                                    adapter=adapter)
         assert calls == ["release", "ceiling"]
         background_jobs.clear_job(job)
 

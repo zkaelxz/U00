@@ -8,6 +8,7 @@ import json
 import time
 
 from bulk import bulk_translate
+from core import kept_as_checked
 import db
 from engine_backends import local, engine_registry
 from engine_backends import fallback as engine_fallback
@@ -125,8 +126,11 @@ def check_mode_options(engine_name, gemini_free_tier, reflect, bulk, fallback_ch
 BULK_IN_FLIGHT_STATUSES = db.BULK_PENDING_STATUSES + ("submitting", "running", "applying")
 
 
-def select_lines(drama_id, line_ids, expected_en, force_retranslate):
-    """(all lines, target ids or None, lines this run will translate)."""
+def select_lines(drama_id, line_ids, expected_en, force_retranslate, keep_checked=False):
+    """(all lines, target ids or None, lines this run will translate).
+    keep_checked: a line marked Checked that has English is left out and keeps both,
+    also when it is ticked while the run works. Off by default because the redo of
+    picked lines (glossary, doubtful, failed) is meant to replace them."""
     lines = db.load_line_objects(drama_id)
     if not lines:
         raise UnsupportedOperationError("This title has no lines yet. Transcribe it or paste a transcript first.")
@@ -144,6 +148,11 @@ def select_lines(drama_id, line_ids, expected_en, force_retranslate):
     eligible = [ln for ln in lines if (ln.zh or "").strip()
                 and (force_retranslate or not (ln.en or "").strip())
                 and (target_ids is None or ln.id in target_ids)]
+    chosen = len(eligible)
+    eligible = [ln for ln in eligible if not kept_as_checked(ln, keep_checked)]
+    if chosen and not eligible:
+        raise UnsupportedOperationError("Every line with English is Checked; turn off Keep Checked "
+                                        "lines to replace them.")
     if not eligible:
         has_source = any((ln.zh or "").strip() for ln in lines)
         raise UnsupportedOperationError(
@@ -202,7 +211,8 @@ def require_no_pending_bulk_overlap(drama_id, eligible) -> None:
 
 
 def require_bulk_ready(drama_id, engine_name, model, main_cap, reflect, force_retranslate,
-                       gemini_free_tier, job_cost_cap_usd, estimate_cost, style_preset=None):
+                       gemini_free_tier, job_cost_cap_usd, estimate_cost, style_preset=None,
+                       keep_checked=False):
     """The batch's estimated dollars, which it holds of the monthly cap until it
     is billed, or None when it holds none (DeepSeek off-peak, or no cap)."""
     # A batch or an off-peak run is paid for with nobody watching.
@@ -215,7 +225,7 @@ def require_bulk_ready(drama_id, engine_name, model, main_cap, reflect, force_re
         return None
     est = estimate_cost(
         drama_id, engine_name, model, reflect=reflect, bulk=True,
-        force_retranslate=force_retranslate, gemini_free_tier=gemini_free_tier,
+        force_retranslate=force_retranslate, keep_checked=keep_checked, gemini_free_tier=gemini_free_tier,
         job_cost_cap_usd=job_cost_cap_usd, style_preset=style_preset)
     if est["estimate_above_cap"]:
         raise UnsupportedOperationError(

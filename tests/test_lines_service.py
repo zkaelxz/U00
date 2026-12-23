@@ -122,11 +122,11 @@ class TestPatch:
         assert len(db.list_translation_memory(db.get_drama(did)["series_id"])) == 1
 
     def test_edit_sample_records_what_made_the_corrected_text(self, isolated_db):
-        from services import line_provenance_service
+        from translate import line_provenance
         did, ids = _seed()
         db.save_lines(did, [Line(idx=1, start=1.0, end=2.0, zh="再见", en="Bye", flag="uncertain",
                                  flag_note="hmm", mark="wrong", id=ids[1])], fields=("mark",))
-        line_provenance_service.record(did, {ids[1]: ("再见", "Bye")}, "claude", "claude-x", "6", "")
+        line_provenance.record(did, {ids[1]: ("再见", "Bye")}, "claude", "claude-x", "6", "")
         svc.patch_line(did, ids[1], en="Goodbye")
         [s] = db.list_edit_samples(did)
         assert (s["line_id"], s["engine"], s["model"], s["prompt_version"], s["flag"],

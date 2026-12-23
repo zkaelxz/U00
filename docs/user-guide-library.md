@@ -63,7 +63,8 @@ Raw and translated text side by side, for proofing and language learning.
   better wording** opens a small box; sending it keeps your wording as a suggestion for the learned style (the
   same lines Review's edits teach it from) and leaves the line's English as it is. Your place is kept in this
   browser and for your account: opening the page again on any device goes back where you stopped most
-  recently, paused, with **Start from the beginning** (over the top of a video, as a small pill). If you may
+  recently, paused, with **Start from the beginning** (over the top of a video, as a small pill). A tab left
+  paused on an older place doesn't put that place back when you close it. If you may
   edit lines and the title has lines the Review risk view lists (flagged, marked, unsure or missing a
   speaker), a **7 lines to check** bar under the player steps through them in place: **Go to the next one**
   and **‹** (previous) move there without leaving the page, and while such a line is spoken its card says
@@ -272,8 +273,8 @@ Raw and translated text side by side, for proofing and language learning.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
   number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
   cards at a time with **Show more** (a computer shows 50).
-- **Search** has its own box on the Library, Browse, Add, History, Jobs and Settings, so the header's search button is not
-  shown on those pages; **Ctrl+K** still opens quick search everywhere.
+- **Search** has its own box on the Library, Browse, Add, History, Jobs and Settings ("/" goes to it). The search
+  button at the top, or **Ctrl+K**, searches everything from any page.
 - **Sort** (Library and Series page, the up-down arrows button) offers Date added newest first (the default)
   or oldest first, Stream / release date oldest or newest first, and Title A-Z.
 - **Cards** show a line-progress bar ("12 left" or "40 translated") and a Translate or Review button for the
@@ -291,7 +292,7 @@ Raw and translated text side by side, for proofing and language learning.
 - **Edit details and cover tools from your phone**: members and admins can change a title's details and use Make cover from video and Refresh cover from site from any device, on titles they can edit. Uploading a cover picture still follows the uploads-from-away setting.
 - **Chapters and status from the site**: a Manga or novel title with a source link has **Refresh chapters and status from site** in Edit details. Opening an unfinished title does the same at most once a day; a completed one is not re-read. Sites without a reader (or that show neither value) leave the fields as they are, and a chapter count never goes down.
 - **Manga and links**: saving a new source link on a title with no cover fetches the site's series picture straight away. A Manga or novel title no longer shows video or audio options (Make cover from video, Fill in details from the audio).
-- **Site watermark removal**: when a Korean or Chinese chapter is saved (Sources save, followed series, Grab, Quick grab, the browser extension), Baihe learns a repeating translucent stamp from the chapter's own pages and restores the art under it. A chapter is cleaned only when a stamp is proven, and only pixels inside the stamp change; otherwise the pages stay as downloaded. Japanese pages are never touched. Sources > Details > **Remove site watermark** turns it off per site (the phone and the extension have no per-site switch). Limits: only the first few pages of a Grab or Quick grab run stay uncleaned until the stamp is learned (about 20), a very faint stamp is not detected, short pages can keep a faint ghost of the logo, and cleaned pages are saved as PNG, so files are larger.
+- **Site watermark removal**: when a Korean or Chinese chapter is saved (Sources save, tracked series, Grab, Quick grab, the browser extension), Baihe learns a repeating translucent stamp from the chapter's own pages and restores the art under it. A chapter is cleaned only when a stamp is proven, and only pixels inside the stamp change; otherwise the pages stay as downloaded. Japanese pages are never touched. Sources > Details > **Remove site watermark** turns it off per site (the phone and the extension have no per-site switch). Limits: only the first few pages of a Grab or Quick grab run stay uncleaned until the stamp is learned (about 20), a very faint stamp is not detected, short pages can keep a faint ghost of the logo, and cleaned pages are saved as PNG, so files are larger.
 - **Covers**: a title's cover can be uploaded by hand (Credits and cover in Edit details) or made from the
   video: **Make cover from video** takes one frame, and a title with no cover gets one by itself when a video
   is added to it (from a link, the stream's own thumbnail; otherwise a frame). Titles pulled from a source
@@ -486,12 +487,17 @@ Raw and translated text side by side, for proofing and language learning.
   no old copy is deleted, and it is tried again a day later. See `docs/runbook.md` section 3. Baihe records
   which version last opened your library and refuses to start if that was a newer version than the one you are
   running, since an older build could misread the newer data. A library a source checkout opened counts as the
-  next release, so an installed copy older than that release refuses it too. Upgrade Baihe, or restore a
+  next release, so an installed copy older than that release refuses it too. The exception is a newer version that never came
+  up: Baihe then puts back the copy it made just before that update and starts; otherwise the message names that
+  copy's folder if there is one. Upgrade Baihe, or restore a
   backup made before you updated (later copies carry the newer version's mark too), from the backups folder in
   your Baihe data folder. Restore refuses a backup made by a newer Baihe in the same way and says so, and so
   do importing titles from a backup and restoring one title from an automatic backup copy. If `library.db`
   itself is damaged, Baihe doesn't start and says how to put back the `library.db` from your newest full
-  backup; it never tries to repair the file. Importing titles with "From a backup file…" (Library tools >
+  backup; it never tries to repair the file. If your data folder can't be found, for example because the USB,
+  external or network drive it is on isn't connected, Baihe doesn't start and names the folder, so it never
+  makes a second, empty library in its place: connect the drive and start again. If you deleted the folder and
+  want to start empty, create it again first. Importing titles with "From a backup file…" (Library tools >
   Backup) adds each series as a new "… (imported <date>)" series, unless you tick "Add each series to the one
   of the same name here": then a series whose name matches one you may add titles to joins it, its new
   characters and glossary terms are added, a character with the same name stays yours with the two voice
@@ -514,9 +520,9 @@ Raw and translated text side by side, for proofing and language learning.
   only: run `python -m api grant-admin <email>` at the PC to make yourself an admin again, and give the extra rights
   back on the People screen. Every followed live channel taken from a backup comes back as "Notify me", since a backup file can come
   from anywhere, and one the backup's PC owner had made also with automatic checks off; set them back under
-  Live > Followed channels once you are an admin again. A followed series that would fetch its chapters with
+  Live > Followed channels once you are an admin again. A tracked series that would fetch its chapters with
   this PC's browser sign-in (one no account linked or saves) comes back with "Auto-import into" and "Save new
-  chapters as CBZ" off, for the same reason; turn them back on under Updates > Tracked series. A backup
+  chapters as CBZ" off, for the same reason; turn them back on under Updates > Checking for new chapters. A backup
   without the sources database, restored into a library with no accounts, keeps this PC's tracked series and
   channels under the PC itself, so a restored account never takes over what an earlier account here tracked:
   a series such an account saved as CBZ has saving off, its channels come back as "Notify me" with automatic
@@ -795,7 +801,7 @@ browser, such as a Google account page, cannot be signed in to here. A full-scre
 "don't show today" buttons is closed for you while you browse (never during a grab). The bottom buttons are Save (saves this
 page's pictures to a title), Save chapters (the same for this chapter and the next ones) and Read now
 (translates the page and shows it with nothing saved). Grab's More button opens a bottom sheet in sections:
-This page (Translate, Bookmark this page), This series (Follow, Save
+This page (Translate, Bookmark this page), This series (Track this series, Save
 whole series), My lists (Site list, which opens the list of sites Baihe can read once a grab has finished, Show this page as titles, which shows the open list page's titles (and, on sites that offer it, This week, All time and Latest) as the app's own screen with a tap to open one in Grab, Recent and bookmarks, Saved chapters, Queue and
 history), Send to Baihe (Pictures from my gallery, Send video, Start Live here) and App. A status message now shows in full and a tap dismisses it; before Grab is set up, the site list has a **Set up Grab** button. Recent and bookmarks is one screen with three lists: Where I left off (the page last read on each site, from any of your phones, asked from your PC), Recent on this phone and Bookmarks. Each is a plain line with the full name: tap it to
 open it; the small cross drops a bookmark or recent page, Back is the arrow beside the title, and Bookmark the open page adds the page Grab is showing (More > Bookmark this page
@@ -924,7 +930,7 @@ A title added from a series page in Browse starts with that page's summary and i
 stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapter row has **Read** (on a site the app reads itself, the first unseen chapter; on others the series
 in Browse) and **×** (Dismiss, with an Undo line); a channel row has **Open** (the Live page). **Check now**,
 at the top right, looks for new chapters; the list reloads by itself when a check ends. Under the list, **Update
-settings** holds the check interval and Auto-import, and **Tracked series** lists each tracked series with
+settings** holds the check interval and Auto-import, and **Checking for new chapters** lists each tracked series with its last check,
 "Auto-import into", "Save new chapters as CBZ" and "Untrack…". If a list fails to load, Updates says so with
 **Retry** instead of "Nothing new", and an empty Updates page links to **Browse for a series** and **Follow a
 channel**. **History** (the last tab of the Library | Series | History switch at the top of Library) lists the titles you opened under day headings with
@@ -944,7 +950,7 @@ can start tracking the series. On MangaK and Rawkuma each chapter also has **Rea
 once and shows what it found), then imports it. "Will this site work?" reads one page and says whether it can
 be imported; where Baihe has the site's terms on record it shows them as information and never refuses because
 of them. New chapters are on the Updates page. "Auto-import
-into" (under Tracked series there) picks the title that receives a series' new chapters; with it off they are only
+into" (under Checking for new chapters there) picks the title that receives a series' new chapters; with it off they are only
 listed. A title that a tracked series is linked to shows a badge on its Library card ("3 new chapters") for the
 new chapters a check found; the badge goes when you dismiss them in Updates. "Untrack…" asks first. When a site
 dies, open the same series on another source and use "Move a tracked title here": "Compare chapters" shows

@@ -7,6 +7,8 @@ they need a person at a real Windows machine) -- this covers the actual
 Python-level logic those scripts and app.py/cli.py depend on.
 """
 import os
+import re
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -128,6 +130,61 @@ class TestDataDir:
         for var, subdir in portable._REDIRECTS.items():
             assert os.environ[var] == os.path.join(str(data), "model_cache", subdir)
         assert (data / "model_cache").is_dir()
+
+    def test_nothing_is_missing_for_a_checkout_or_an_existing_folder(self, monkeypatch, tmp_path):
+        self._setup(monkeypatch, tmp_path)
+        assert portable.missing_data_dir_message() == ""
+        data = tmp_path / "data"
+        data.mkdir()
+        self._setup(monkeypatch, tmp_path, str(data))
+        assert portable.missing_data_dir_message() == ""
+
+    def test_a_missing_folder_is_named_and_not_created(self, monkeypatch, tmp_path):
+        data = tmp_path / "unplugged" / "My Data"
+        self._setup(monkeypatch, tmp_path, f"{data}\n")   # named by the INSTALLED marker
+        assert f"({data}) can't be found" in portable.missing_data_dir_message()
+        monkeypatch.setenv(portable.DATA_DIR_ENV, str(tmp_path / "env-data"))
+        assert str(tmp_path / "env-data") in portable.missing_data_dir_message()
+        assert not data.parent.exists() and not (tmp_path / "env-data").exists()
+
+    def test_a_file_in_place_of_the_folder_counts_as_missing(self, monkeypatch, tmp_path):
+        self._setup(monkeypatch, tmp_path)
+        (tmp_path / "data").write_text("")
+        monkeypatch.setenv(portable.DATA_DIR_ENV, str(tmp_path / "data"))
+        assert "can't be found" in portable.missing_data_dir_message()
+
+    def test_the_server_refuses_a_missing_folder_and_creates_nothing(self, tmp_path):
+        missing = tmp_path / "unplugged" / "data"
+        # list-users: the refusal covers the PC-only commands too, which open the same library.
+        done = subprocess.run([sys.executable, "-m", "api", "list-users"], cwd=portable.APP_DIR,
+                              env={**os.environ, portable.DATA_DIR_ENV: str(missing), "BAIHE_PORTABLE": "0"},
+                              capture_output=True, text=True, timeout=120)
+        assert done.returncode == 1
+        assert done.stderr.strip().startswith("ERROR: Baihe Studio's data folder (")
+        assert "Traceback" not in done.stderr
+        assert list(tmp_path.iterdir()) == []
+
+    def test_the_server_refuses_before_an_installed_copy_makes_its_model_cache(self, tmp_path):
+        marker = tmp_path / "INSTALLED"
+        missing = tmp_path / "unplugged"
+        marker.write_text(str(missing), encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if k != portable.DATA_DIR_ENV}
+        start = ("import runpy, sys, portable; portable._INSTALLED_MARKER_PATH = sys.argv.pop(); "
+                 "sys.argv.append('list-users'); runpy.run_module('api', run_name='__main__')")
+        done = subprocess.run([sys.executable, "-c", start, str(marker)], cwd=portable.APP_DIR, env=env,
+                              capture_output=True, text=True, timeout=120)
+        assert done.returncode == 1 and f"({missing}) can't be found" in done.stderr
+        assert not missing.exists()
+
+    def test_start_bat_asks_before_the_minimized_server_window(self):
+        with open(os.path.join(portable.APP_DIR, "start.bat"), encoding="utf-8") as fh:
+            bat = fh.read()
+        ask = re.search(r'^%PY% -c "([^"]*missing_data_dir_message[^"]*)"$', bat, re.M)
+        assert ask and ask.start() < bat.index("%PY% -m pending_install") < bat.index("%PY% -m api\n")
+        for folder, code in ((portable.APP_DIR, 0), (os.path.join(portable.APP_DIR, "no-such-folder"), 1)):
+            done = subprocess.run([sys.executable, "-c", ask.group(1)], cwd=portable.APP_DIR, capture_output=True,
+                                  text=True, env={**os.environ, portable.DATA_DIR_ENV: folder}, timeout=60)
+            assert done.returncode == code and ("can't be found" in done.stderr) == bool(code)
 
     def test_only_the_marker_makes_an_install(self, monkeypatch, tmp_path):
         # The installed layout without app\INSTALLED (an interrupted

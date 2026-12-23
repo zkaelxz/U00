@@ -3593,6 +3593,25 @@ export interface components {
             /** Suggestions */
             suggestions: components["schemas"]["CharactersVoiceSuggestion"][];
         };
+        /**
+         * ClaudeReadEstimate
+         * @description Before a paid "Claude read" of burned-in captions: the most it can cost, every sampled frame sent.
+         */
+        ClaudeReadEstimate: {
+            /** Cap Left Usd */
+            cap_left_usd: number | null;
+            /** Estimated Usd */
+            estimated_usd: number;
+            /**
+             * Fits Cap
+             * @default true
+             */
+            fits_cap: boolean;
+            /** Frames At Most */
+            frames_at_most: number;
+            /** Model */
+            model: string;
+        };
         /** ClearHistoryResult */
         ClearHistoryResult: {
             /** Cleared */
@@ -3806,8 +3825,12 @@ export interface components {
         };
         /** ComicProgressRequest */
         ComicProgressRequest: {
+            /** At Ms */
+            at_ms?: number | null;
             /** Page */
             page: number;
+            /** Sent At Ms */
+            sent_at_ms?: number | null;
         };
         /** ComicRegion */
         ComicRegion: {
@@ -13745,6 +13768,8 @@ export interface components {
         };
         /** ReaderProgressRequest */
         ReaderProgressRequest: {
+            /** At Ms */
+            at_ms?: number | null;
             /**
              * Chapter Size
              * @default 40
@@ -13752,6 +13777,8 @@ export interface components {
             chapter_size?: number;
             /** Page */
             page: number;
+            /** Sent At Ms */
+            sent_at_ms?: number | null;
         };
         /** ReaderRecap */
         ReaderRecap: {
@@ -13865,8 +13892,12 @@ export interface components {
         };
         /** ReaderWatchPositionRequest */
         ReaderWatchPositionRequest: {
+            /** At Ms */
+            at_ms?: number | null;
             /** Seconds */
             seconds: number;
+            /** Sent At Ms */
+            sent_at_ms?: number | null;
         };
         /** ReaderWhoRequest */
         ReaderWhoRequest: {
@@ -20425,6 +20456,11 @@ export interface components {
             /** Last Checked */
             last_checked: number | null;
             /**
+             * Next Check At
+             * @description When a scheduled check next looks at this series; null while none will.
+             */
+            next_check_at: number | null;
+            /**
              * Save Cbz
              * @default false
              */
@@ -21107,6 +21143,8 @@ export interface components {
             cap_applies_by_engine: {
                 [key: string]: boolean;
             };
+            /** Checked Count */
+            checked_count: number;
             /** Default Female Pronouns */
             default_female_pronouns: boolean | null;
             /**
@@ -21197,6 +21235,8 @@ export interface components {
             translate_start: {
                 [key: string]: unknown;
             };
+            /** Translated Count */
+            translated_count: number;
             /** Translation Engine */
             translation_engine: string;
             /** Untranslated Count */
@@ -21281,6 +21321,11 @@ export interface components {
             include_genre_notes?: boolean | null;
             /** Job Cost Cap Usd */
             job_cost_cap_usd?: number | null;
+            /**
+             * Keep Checked
+             * @default false
+             */
+            keep_checked?: boolean;
             /** Line Ids */
             line_ids?: number[] | null;
             /**

@@ -332,24 +332,16 @@ def llm_available(engine) -> bool:
     return engine is not None and bool(getattr(engine, "supports_reference", False))
 
 
-# A page read through a signed-in browser can carry
-# session-derived credentials inside ordinary URLs (signed image tokens,
-# auth_key=, access_token=...). The model only ever needs the page's
-# content and the ids it answers with, so those values are blanked before
-# any prompt leaves the app. Session cookies never get this far at all --
-# nothing in the app reads them (sources/auth_browser.py).
-_SENSITIVE_PARAM = re.compile(
-    r"([?&#;])((?:[\w.\-]*(?:token|sign|auth|session|sess|secret|credential|ticket|jwt|"
-    r"access|policy|expires|hmac|nonce|cookie|passport|key)[\w.\-]*|sid|uid|x-amz-[\w.\-]+)"
-    r"=)[^&#\s\"'<>\\]*", re.I)
-
 def prompt_safe(prompt: str) -> str:
     """The prompt with credential-shaped URL parameter values blanked and
-    anything else secret-shaped redacted."""
-    from engine_backends.shared import SENSITIVE_PATH_SEGMENT, redact_secrets
-    text = _SENSITIVE_PARAM.sub(r"\1\2[REDACTED]", prompt or "")
-    text = SENSITIVE_PATH_SEGMENT.sub(r"\1[REDACTED]", text)
-    return redact_secrets(text)
+    anything else secret-shaped redacted. A page read through a signed-in
+    browser can carry session-derived credentials inside ordinary URLs
+    (signed image tokens, auth_key=, access_token=...); the model only ever
+    needs the page's content and the ids it answers with, so those values
+    are blanked before any prompt leaves the app. Session cookies never get
+    this far at all: nothing in the app reads them (sources/auth_browser.py)."""
+    from engine_backends.shared import scrub_url_credentials
+    return scrub_url_credentials(prompt)
 
 
 def ask_json(engine, prompt: str, max_tokens: int = 2000):

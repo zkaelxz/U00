@@ -584,6 +584,36 @@ class TestWaitForRoom:
         gpu_guard.tick(now=time.time() + 20, reading=(FREE, COOL))
         assert refused == [] and gpu_guard.status()["pending_restarts"] == 0
 
+    def test_one_press_of_cancel_while_waiting_ends_it(self, refused, notified):
+        """Cancel as the API runs it: the answer, the run and its row all say
+        cancelled, and the id is free for a new start."""
+        import db
+        from services import jobs_service
+        assert db.get_job_record("room_a")["status"] == "queued"
+        assert jobs_service.cancel_job("room_a")["status"] == "cancelled"
+        assert _status("room_a") == "cancelled"
+        row = db.get_job_record("room_a")
+        assert row["status"] == "cancelled" and row["finished_at"]
+        assert "Cancelled, so it was not started again." in row["message"]
+        assert bg.active_job_ids() == []
+        gpu_guard.tick(now=time.time() + 20, reading=(FREE, COOL))
+        assert refused == [] and notified == []
+        assert job_launch.start_job("room_a", lambda: None, gpu_touching=True)
+        assert _wait_for(lambda: _status("room_a") == "done")
+
+    def test_a_cancel_during_the_tick_that_starts_it_again_wins(self, refused, monkeypatch):
+        """The tick has already read the pending list when Cancel lands: the
+        run must still not be started."""
+        from services import jobs_service
+        real = gpu_guard._room_step
+
+        def cancelled_first(job_id, entry, state, now):
+            jobs_service.cancel_job(job_id)
+            real(job_id, entry, state, now)
+        monkeypatch.setattr(gpu_guard, "_room_step", cancelled_first)
+        gpu_guard.tick(now=time.time() + 20, reading=(FREE, COOL))
+        assert refused == [] and _status("room_a") == "cancelled"
+
     def test_a_run_cleared_while_waiting_is_not_started(self, refused):
         bg.clear_job("room_a")
         gpu_guard.tick(now=time.time() + 20, reading=(FREE, COOL))
@@ -799,3 +829,15 @@ def test_a_pending_guard_restart_is_dropped_when_the_user_reran_the_job_by_hand(
     _clear(t + 40)
     job_runner.wait_for_job_threads(2)
     assert calls == [], f"the guard ran the job again after the user's own run finished ({len(calls)} restart(s))"
+
+
+def test_cancel_reaches_the_users_own_rerun_not_the_dropped_guard_restart():
+    from services import jobs_service
+    started = []
+    _guard_stopped_job("stop_r", lambda: None, started)
+    job_settings.set_gpu_limit_enabled(False)
+    assert _stoppable("stop_r", started)
+    assert _wait_for(lambda: len(started) == 2)
+    jobs_service.cancel_job("stop_r")
+    assert _wait_for(lambda: _status("stop_r") == "cancelled")
+    assert not gpu_guard.restart_pending("stop_r")
