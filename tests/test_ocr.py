@@ -482,22 +482,54 @@ class TestExtractTextFromImagesUsesResolvedLang:
                 ocr._pinned_snapshot(ocr.HAYAI_OCR_REPO, ocr.HAYAI_OCR_FILES)
         assert len(calls) == 2
 
-    def test_hayai_ocr_is_loaded_from_its_pinned_folder(self, monkeypatch):
+    @staticmethod
+    def _hayai_folder(monkeypatch, tmp_path):
+        """A Hayai snapshot folder whose code files match the fingerprints the app checks."""
+        import hashlib
         import sys
         import types
-        import model_pins
         from lib import model_offline
-        asked = []
+        asked, built = [], []
+        code = {}
+        for name in ocr.HAYAI_OCR_CODE:
+            body = f"# stand-in {name}\n".encode()
+            (tmp_path / name).write_bytes(body)
+            code[name] = hashlib.sha256(body).hexdigest()
+        monkeypatch.setattr(ocr, "HAYAI_OCR_CODE", code)
         monkeypatch.setattr(model_offline, "hf_snapshot",
-                            lambda repo, revision=None: (asked.append((repo, revision)), "/hub/hayai")[1])
+                            lambda repo, revision=None: (asked.append((repo, revision)), str(tmp_path))[1])
         monkeypatch.setattr(ocr.os.path, "getsize", lambda p: ocr.HAYAI_OCR_FILES[os.path.basename(p)])
-        monkeypatch.setitem(sys.modules, "hayai_ocr", types.SimpleNamespace(HayaiOcr=lambda path: ("loaded", path)))
+        monkeypatch.setitem(sys.modules, "hayai_ocr", types.SimpleNamespace(
+            HayaiOcr=lambda path: (built.append(path), ("loaded", path))[1]))
+        return asked, built
+
+    def test_hayai_ocr_is_loaded_from_its_pinned_folder(self, monkeypatch, tmp_path):
+        import model_pins
+        asked, _ = self._hayai_folder(monkeypatch, tmp_path)
         ocr.__dict__.pop("_hayai_ocr_instance", None)
         try:
-            assert ocr._hayai_ocr_loaded() == ("loaded", "/hub/hayai")
+            assert ocr._hayai_ocr_loaded() == ("loaded", str(tmp_path))
         finally:
             ocr.__dict__.pop("_hayai_ocr_instance", None)
         assert asked == [(ocr.HAYAI_OCR_REPO, model_pins.revision(ocr.HAYAI_OCR_REPO))]
+
+    @pytest.mark.parametrize("change", ["edited", "missing"])
+    def test_hayai_ocr_refuses_code_that_is_not_the_checked_copy(self, monkeypatch, tmp_path, change):
+        from lib.errors import DependencyUnavailableError
+        _, built = self._hayai_folder(monkeypatch, tmp_path)
+        target = tmp_path / "configuration_hayai.py"
+        if change == "edited":
+            target.write_bytes(target.read_bytes() + b"# changed\n")
+        else:
+            target.unlink()
+        ocr.__dict__.pop("_hayai_ocr_instance", None)
+        try:
+            with pytest.raises(DependencyUnavailableError, match="not the copy") as caught:
+                ocr._hayai_ocr_loaded()
+            assert "_hayai_ocr_instance" not in ocr.__dict__
+        finally:
+            ocr.__dict__.pop("_hayai_ocr_instance", None)
+        assert built == [] and str(tmp_path) not in str(caught.value)
 
     def test_manga_ocr_ar_is_opt_in_and_never_chosen_by_auto(self, monkeypatch):
         assert "manga_ocr_ar" in ocr.OCR_BACKEND_OPTIONS
@@ -531,7 +563,7 @@ class TestExtractTextFromImagesUsesResolvedLang:
                   b"    def __call__(self, image, batch_size=64):\n"
                   b"        return [' text of ' + str(image) + ' ']\n")
         (tmp_path / "infer.py").write_bytes(loader)
-        monkeypatch.setattr(ocr, "MANGA_OCR_AR_LOADER_SHA256", hashlib.sha256(loader).hexdigest())
+        monkeypatch.setattr(ocr, "MANGA_OCR_AR_CODE", {"infer.py": hashlib.sha256(loader).hexdigest()})
         asked = []
         monkeypatch.setattr(model_offline, "hf_snapshot",
                             lambda repo, revision=None: (asked.append((repo, revision)), str(tmp_path))[1])

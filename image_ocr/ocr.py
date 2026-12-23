@@ -794,9 +794,8 @@ MANGA_OCR_AR_REPO = "muscgab/manga-ocr-ar-experimental"
 # Byte sizes at the pinned revision: a cut-off download has the file but not its length.
 MANGA_OCR_AR_FILES = {"config.json": 230, "infer.py": 21420, "model.safetensors": 522397016,
                       "vocab.json": 47439}
-# SHA-256 of infer.py at the pinned revision, read and checked when the reader was added. That file is run
-# as code, so a copy that differs (a changed hub, a damaged or edited cache) is refused, not imported.
-MANGA_OCR_AR_LOADER_SHA256 = "941df989b1b4ddaccf03c9a100099f93db5506a8ff6fdbf052d3a86fac009b4b"
+# SHA-256 of the Python the app runs from this repo (_require_checked_code).
+MANGA_OCR_AR_CODE = {"infer.py": "941df989b1b4ddaccf03c9a100099f93db5506a8ff6fdbf052d3a86fac009b4b"}
 MANGA_OCR_AR_LOADER_CHANGED = ("The manga-ocr-ar download on this PC is not the copy Baihe was tested with, "
                                "so it is not used. Set Japanese comic text reader in Settings to Auto.")
 
@@ -825,12 +824,8 @@ def _manga_ocr_ar_loaded():
             vram.check_fits("manga-ocr-ar")
         folder = _pinned_snapshot(MANGA_OCR_AR_REPO, MANGA_OCR_AR_FILES)
         # The model has no transformers class; its repo ships the loader.
-        loader = os.path.join(folder, "infer.py")
-        with open(loader, "rb") as fh:
-            if hashlib.sha256(fh.read()).hexdigest() != MANGA_OCR_AR_LOADER_SHA256:
-                from lib.errors import DependencyUnavailableError
-                raise DependencyUnavailableError(MANGA_OCR_AR_LOADER_CHANGED)
-        spec = importlib.util.spec_from_file_location("manga_ocr_ar_infer", loader)
+        _require_checked_code(folder, MANGA_OCR_AR_CODE, MANGA_OCR_AR_LOADER_CHANGED)
+        spec = importlib.util.spec_from_file_location("manga_ocr_ar_infer", os.path.join(folder, "infer.py"))
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -868,6 +863,15 @@ HAYAI_OCR_REPO = "JustANormalTinkerer/hayai-ocr-v2.7-supernova"
 # Byte sizes at the pinned revision: a cut-off download has the file but not its length.
 HAYAI_OCR_FILES = {"config.json": 540, "model.safetensors": 633564960, "modeling_hayai.py": 149966,
                    "processing_hayai.py": 18135, "tokenizer.json": 1247253}
+# SHA-256 of the Python the app runs from this repo (_require_checked_code): hayai-ocr loads the model,
+# its config and its processor with trust_remote_code, which imports these three from the folder.
+HAYAI_OCR_CODE = {
+    "configuration_hayai.py": "bbff66c6a1bb7ee2f8097359992546e1c440b65285c608c22c41b204d13927fe",
+    "modeling_hayai.py": "106da8660e78aec0b6174d71e9045a2ad0022691e8a5bd0b2e9cb157b50d987a",
+    "processing_hayai.py": "b7ab25241456e6d3e20d74dedb33c22ef7aeb9c841d378c3f8da096029fc0142",
+}
+HAYAI_OCR_CODE_CHANGED = ("The Hayai OCR download on this PC is not the copy Baihe was tested with, "
+                          "so it is not used. Set Japanese comic text reader in Settings to manga-ocr.")
 
 
 def extract_text_hayai_ocr(image_path: str) -> str:
@@ -889,8 +893,9 @@ def _hayai_ocr_loaded():
     if "_hayai_ocr_instance" not in globals():
         # HayaiOcr takes no revision, and a folder is read as that repo's checkpoint only while its
         # path keeps the repo's name (hf_snapshot's does). The weights' .pt detector is not used here.
-        globals()["_hayai_ocr_instance"] = HayaiOcr(
-            _pinned_snapshot(HAYAI_OCR_REPO, HAYAI_OCR_FILES, ignore_patterns=["*.pt", "*.md"]))
+        folder = _pinned_snapshot(HAYAI_OCR_REPO, HAYAI_OCR_FILES, ignore_patterns=["*.pt", "*.md"])
+        _require_checked_code(folder, HAYAI_OCR_CODE, HAYAI_OCR_CODE_CHANGED)
+        globals()["_hayai_ocr_instance"] = HayaiOcr(folder)
         model_activity.loaded(globals()["_hayai_ocr_instance"])
     model_activity.used(globals()["_hayai_ocr_instance"])
     return globals()["_hayai_ocr_instance"]
@@ -1023,6 +1028,21 @@ def _pinned_snapshot(repo: str, required: dict | None = None, **download_kwargs)
                 _hub_down_until[repo] = time.monotonic() + _HUB_RETRY_SECONDS
             raise
     raise RuntimeError(model_offline.NOT_DOWNLOADED_MESSAGE)
+
+
+def _require_checked_code(folder: str, fingerprints: dict, refusal: str) -> None:
+    """Refuses a model folder whose Python differs from the copy read and checked when its reader was
+    added. Those files are run as code, so a changed hub copy or a damaged or edited cache must never be
+    imported; the pinned revision and file sizes alone would not notice."""
+    for name, expected in fingerprints.items():
+        try:
+            with open(os.path.join(folder, name), "rb") as fh:
+                digest = hashlib.sha256(fh.read()).hexdigest()
+        except OSError:
+            digest = None
+        if digest != expected:
+            from lib.errors import DependencyUnavailableError
+            raise DependencyUnavailableError(refusal)
 
 
 def _manga_ocr_source() -> tuple:
