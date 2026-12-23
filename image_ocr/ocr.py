@@ -43,7 +43,10 @@ OCR_BACKEND_OPTIONS = ["auto", "hayai_ocr", "manga_ocr", "manga_ocr_ar", "paddle
 
 # Burned-in video captions only: manga_ocr and paddle_vl_manga are trained on
 # manga bubbles, so they are not offered here.
-HARDSUB_OCR_BACKEND_OPTIONS = ["tesseract", "paddle", "rapidocr", "qwen3_vl_4b", "qwen3_vl_8b", "auto"]
+# "claude" is the paid read of whole frames (image_ocr/claude_read.py), never picked by Auto.
+CLAUDE_READ_BACKEND = "claude"
+HARDSUB_OCR_BACKEND_OPTIONS = ["tesseract", "paddle", "rapidocr", "qwen3_vl_4b", "qwen3_vl_8b", "auto",
+                               CLAUDE_READ_BACKEND]
 
 # Vision-model readers for burned-in captions, never picked by Auto: a vision model can
 # return fluent text that is not on the frame, which OCR's garbled output never does.

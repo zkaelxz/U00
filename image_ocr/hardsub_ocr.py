@@ -825,6 +825,24 @@ def _frames_and_band(video_path, frame_dir, sample_interval, picture_track, job_
     return frames, band or (0.75, 1.0), zones, overlays  # fallback: bottom quarter, the common default
 
 
+def _engine_lang(backend: str, language: str, chinese_script: str) -> str:
+    """The language in the chosen engine's own code."""
+    if backend == "paddle":
+        return _HARDSUB_PADDLE_LANG.get(language, "ch")
+    if backend == "rapidocr" or backend in ocr_module.QWEN3_VL_REPOS:
+        return language
+    return ocr_module.resolve_tesseract_lang(language, chinese_script)
+
+
+def _claude_cues(claude_reader, video_path, language, chinese_script, sample_interval, job_id, tmp_dir,
+                 cancel_check, progress_cb, info) -> list:
+    with storage.job_workdir(job_id, dir=tmp_dir) as frame_dir:
+        frames = extract_frames(video_path, frame_dir, interval_sec=sample_interval, job_id=job_id)
+        cues = claude_reader(frames, language, sample_interval, cancel_check=cancel_check,
+                             progress_cb=progress_cb, info=info) if frames else []
+    return [{**cue, "text": _to_title_script(cue["text"], language, chinese_script)} for cue in cues]
+
+
 def extract_hardsub_subtitles(video_path: str, language: str = "zh",
                                sample_interval: float = 1.0,
                                ocr_backend: str = "tesseract",
@@ -832,7 +850,7 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
                                progress_cb=None, tmp_dir=None, tesseract_cmd: str | None = None,
                                min_consecutive_samples: int = 2, job_id: str | None = None,
                                cancel_check=None, info: dict | None = None,
-                               picture_track: dict | None = None):
+                               picture_track: dict | None = None, claude_reader=None):
     """
     Full pipeline: sample frames, auto-detect the caption band, OCR each
     sampled frame in that band, collapse the results into timed cues.
@@ -854,7 +872,9 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
     file instead of the picture itself: the caption can be anywhere on an otherwise black frame,
     so the whole frame is read and no caption band is searched for.
 
-    ocr_backend is "tesseract", "paddle", "rapidocr" or "auto" (see resolve_backend).
+    ocr_backend is "tesseract", "paddle", "rapidocr" or "auto" (see resolve_backend), or "claude",
+    which needs claude_reader (services.hardsub_claude_read_service) and reads whole frames: no caption
+    band, zones or overlay filter. info then also gets "model", "stopped" and "frames_sent".
     info, when given, is filled with {"backend": the engine that ran,
     "note": a fallback note or None, "dropped_frames": how many sampled
     frames Tesseract timed out on and so read as blank} for the caller to
@@ -863,12 +883,12 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
     ocr_backend, note = resolve_backend(ocr_backend, language)
     if info is not None:
         info.update(backend=ocr_backend, note=note, dropped_frames=0)
-    if ocr_backend == "paddle":
-        lang = _HARDSUB_PADDLE_LANG.get(language, "ch")
-    elif ocr_backend == "rapidocr" or ocr_backend in ocr_module.QWEN3_VL_REPOS:
-        lang = language
-    else:
-        lang = ocr_module.resolve_tesseract_lang(language, chinese_script)
+    if ocr_backend == ocr_module.CLAUDE_READ_BACKEND:
+        if claude_reader is None:
+            raise ValueError("a Claude read needs its reader")
+        return _claude_cues(claude_reader, video_path, language, chinese_script, sample_interval, job_id,
+                            tmp_dir, cancel_check, progress_cb, info)
+    lang = _engine_lang(ocr_backend, language, chinese_script)
     with storage.job_workdir(job_id, dir=tmp_dir) as frame_dir:
         frames, band, zones, overlays = _frames_and_band(
             video_path, frame_dir, sample_interval, picture_track, job_id,
