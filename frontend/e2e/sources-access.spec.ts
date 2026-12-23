@@ -16,7 +16,7 @@ test('a failed read of the tracked series says so and retries, not "No tracked s
   await expect(page.getByText('No tracked series yet.')).toHaveCount(0)
   s.trackedFail = false
   await alert.getByRole('button', { name: 'Retry' }).click()
-  await expect(page.getByRole('heading', { name: 'Tracked series' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Checking for new chapters' })).toBeVisible()
   await expect(alert).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
@@ -33,7 +33,7 @@ test('check now runs, reports, and reloads the lists; auto-import title is saved
   await expect.poll(() => s.calls.filter((c) => c.method === 'GET' && c.path.startsWith('/api/sources/notifications')).length).toBeGreaterThan(1)
 
   // beta is a novel source: only novel dramas are offered.
-  await page.getByRole('heading', { name: 'Tracked series' }).click()
+  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
   const select = news.getByRole('combobox', { name: 'Auto-import into' })
   await expect(select.locator('option')).toHaveText(['None', 'Heaven Novel'])
   await select.selectOption({ label: 'Heaven Novel' })
@@ -120,7 +120,7 @@ test('another device: no Check now, no title link, Manage sources is only a read
   } }))
   await page.goto('/#/updates')
   const news = page.getByRole('main')
-  await page.getByRole('heading', { name: 'Tracked series' }).click()
+  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
   await expect(news.getByText('Heaven Book 1 · Beta Novels')).toBeVisible()
   await expect(news.getByRole('button', { name: 'Check now' })).toHaveCount(0)
   await expect(news.getByRole('combobox', { name: 'Auto-import into' })).toHaveCount(0)

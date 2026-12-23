@@ -54,7 +54,7 @@ between Library, Series (once you have a series) and History.
 
 **Add** takes a link or a file and says what it found.
 
-![The Add page with the box for a link or a file](images/find-and-add.png)
+![The Add page with the box for a link or a file](images/add.png)
 
 Each title has four stages along its top: **Transcribe**, **Translate**, **Review** and **Export**.
 
@@ -177,7 +177,8 @@ matches stay below; if no engine is available it says so and search still works.
   series private or shared with other people's titles in it, which a member can't (a member's private series
   takes only their own titles); away from the PC that covers series made at the PC (their Library sharing
   button shows for an admin there too), and another member's private items still change only at the PC. A PC-only action tried from another device now says so ("This can only be done on the PC that runs Baihe, not from another device.") instead of a bare "Not allowed."
-  People and access > **Sharing** lists every title and series for an admin, away from the PC
+  People and access > **Sharing** (in the Simple view, where that page is not in the menu, use the link under
+  Settings > Sharing) lists every title and series for an admin, away from the PC
   too, grouped into Shared and Private (**Order**: Shared then private, Owner or Title; **Show**: Everything,
   Shared, Private or Private, created at the PC; and an **Owner** filter), with an **Owner** picker on each row once someone besides the PC owner
   has been added: give the item to another active account, or to "PC owner"; away from the PC it works on your
