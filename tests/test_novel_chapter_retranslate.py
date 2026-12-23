@@ -14,11 +14,11 @@ from api.server import create_app
 from core import Line
 from engine_backends import local
 from lib.errors import InvalidInputError, UnsupportedOperationError
-from services import line_provenance_service
 from services import novel_chapter_retranslate_service as svc
 from sources import pipeline
 from sources.models import ChapterInfo
 from tests.job_helpers import wait_for_job
+from translate import line_provenance
 
 
 @pytest.fixture(autouse=True)
@@ -41,7 +41,7 @@ def _book():
     db.save_lines(did, [Line(idx=i, start=float(i), end=i + 1.0, zh=t, en=f"old{i}")
                         for i, t in enumerate(texts)])
     rows = db.load_lines(did)
-    line_provenance_service.record(
+    line_provenance.record(
         did, {r["id"]: (r["zh"], r["en"]) for r in rows if r["zh"] != "丙。"},
         "fake", "test-offline", "v", "")
     return did

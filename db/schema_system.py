@@ -141,7 +141,7 @@ def _create_job_tables(conn):
         );
         CREATE INDEX IF NOT EXISTS idx_job_stage_timings_job ON job_stage_timings(job_id, run_started_at);
 
-        -- (services/line_provenance_service.py): what
+        -- (translate/line_provenance.py): what
         -- produced each line's current translation.
         CREATE TABLE IF NOT EXISTS line_provenance (
             drama_id INTEGER NOT NULL,
