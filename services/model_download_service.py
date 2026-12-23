@@ -44,6 +44,16 @@ def _manga_ocr_ar_repo() -> str:
     return ocr.MANGA_OCR_AR_REPO
 
 
+def _paddle_vl_18_repo() -> str:
+    from image_ocr import ocr
+    return ocr.PADDLE_VL_18_REPO
+
+
+def _paddle_vl_18_patterns() -> list:
+    from image_ocr import ocr
+    return ocr.PADDLE_VL_18_PATTERNS
+
+
 def _manga_ocr_ar_files():
     from image_ocr import ocr
     return ocr.MANGA_OCR_AR_FILES
@@ -366,6 +376,12 @@ CATALOG = {
         "label": "manga-ocr",
         "ready": _manga_ocr_ready,
         "fetch": lambda report, cancelled: _fetch_hub(_manga_ocr_repos(), report, cancelled),
+    },
+    "paddle_vl_18": {
+        "label": "PaddleOCR-VL 1.8 manga (slow reader, best for Korean, about 1.6 GB)",
+        "ready": lambda: readiness.ocr_ready("paddle_vl_18", ""),
+        "fetch": lambda report, cancelled: _fetch_hub(
+            [_paddle_vl_18_repo()], report, cancelled, allow_patterns=_paddle_vl_18_patterns()),
     },
     "manga_ocr_ar": {
         "label": "manga-ocr-ar (experimental Japanese reader, about 0.5 GB, personal use only)",
