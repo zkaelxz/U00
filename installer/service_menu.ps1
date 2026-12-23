@@ -86,15 +86,11 @@ function Enable-Remote {
 # Only prints the folders: a program started from this elevated window would
 # run with administrator rights.
 function Show-LogFolder {
-    $folder = $null
-    try {
-        $config = Get-Content -LiteralPath (Join-Path $Admin "helper\config.json") -Raw | ConvertFrom-Json
-        if ($config.data_dir) { $folder = Join-Path $config.data_dir "library\logs\service" }
-    } catch { }
+    $folder = Join-Path $Admin "app-logs"
     Write-Host "Setup's and this menu's service steps log to $Admin\service.log."
-    if ($folder -and (Test-Path -LiteralPath $folder)) {
+    if (Test-Path -LiteralPath $folder) {
         Write-Host "Baihe Studio's own service log folder: $folder"
-        Write-Host "Open it from a normal (not administrator) File Explorer window."
+        Write-Host "Open it in File Explorer; Windows asks for administrator rights."
     } else {
         Write-Host "Baihe Studio's own service log folder isn't there yet."
     }

@@ -227,6 +227,9 @@ again after, and the Diagnostics page says when Baihe goes down for the install 
 - **The Windows boot service's port.** With the service installed, its stored port wins; changing
   `BAIHE_API_PORT` or running Setup again does not change it (only a fresh install takes it). Use Start menu >
   "Baihe Studio service" (shows every port, changes the port, turns remote access on or off).
+- **The service won't start.** Its log says why, for example that the drive with your library isn't connected:
+  `%ProgramFiles%\Baihe Studio Services\app-logs` (Windows asks for administrator rights to open it). An older
+  version kept it in the data folder, in `library\logs\service`; those files stay there and can be deleted.
 - **Service commands** (what the menu runs; `service.py --help` lists them): from an administrator prompt, run
   `"%ProgramFiles%\Baihe Studio Services\helper\python\python.exe" -I -S "%ProgramFiles%\Baihe Studio Services\helper\lib\installer\service.py" COMMAND`
   with `status` (no admin needed), `set-port N`, `enable-remote [--household-port N]`, `disable-remote`,
