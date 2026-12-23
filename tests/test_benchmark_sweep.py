@@ -314,10 +314,10 @@ class TestModels:
         with pytest.raises(DependencyUnavailableError, match="never downloads"):
             sweep.estimate("s", "zh", use_gpu=False)
 
-    def test_japanese_adds_kotoba_and_anime_whisper(self, isolated_db):
+    def test_japanese_adds_anime_whisper(self, isolated_db):
         _cases(language="ja")
         names = [m["label"] for m in sweep.estimate("s", "ja", use_gpu=False)["models"]]
-        assert names == ["large-v3", "large-v3-turbo", "kotoba-v2", "anime-whisper"]
+        assert names == ["large-v3", "large-v3-turbo", "anime-whisper"]
 
     def test_separation_is_left_out_until_its_model_is_downloaded(self, isolated_db, monkeypatch):
         monkeypatch.setattr(model_readiness_service, "separation_ready", lambda *a, **k: False)

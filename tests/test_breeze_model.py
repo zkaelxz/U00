@@ -248,7 +248,7 @@ class TestRegistry:
             compare_transcription_service._validate_candidate(ja, KEY, "whisper")
 
     def test_it_keeps_word_timestamps(self):
-        # Its config carries large-v2's alignment heads on a full 32-layer decoder, so unlike kotoba it can be asked.
+        # Its config carries large-v2's alignment heads on a full 32-layer decoder, so it can be asked.
         assert wm.supports_word_timestamps(KEY)
 
 

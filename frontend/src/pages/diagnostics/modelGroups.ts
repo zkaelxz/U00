@@ -12,7 +12,7 @@ export const MODEL_KINDS: { id: ModelKind; label: string }[] = [
 ]
 
 // Only the name says what a repo is for, so a repo that matches nothing stays in Other rather than being guessed at.
-const SPEECH = /asr|speech|voice|tts|wav2vec|pyannote|separat|roformer|demucs|audio|sensevoice|funasr|funaudio|chatterbox|omnivoice|silero|vad|diariz|breeze|kotoba|nemotron|qwen3-?tts/i
+const SPEECH = /asr|speech|voice|tts|wav2vec|pyannote|separat|roformer|demucs|audio|sensevoice|funasr|funaudio|chatterbox|omnivoice|silero|vad|diariz|breeze|nemotron|qwen3-?tts/i
 const TRANSLATION = /gemma|llama|qwen|opus-mt|nllb|m2m|mbart|\bt5\b|translat|marian|mistral|phi-|bge|e5-|embed|deepseek/i
 
 export function modelKind(repoId: string): ModelKind {

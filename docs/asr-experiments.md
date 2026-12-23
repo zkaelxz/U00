@@ -15,7 +15,6 @@ behaviour.
 | Whisper model | per title (Workspace) | `large-v3`, same on CPU and GPU (`large-v3-turbo` is the faster option) | `whisper_models.DEFAULT_WHISPER_SIZE`. A model saved on a title is never replaced. |
 | Japanese Whisper fine-tune `ja-1.5b` | per title (Workspace) and Live, Japanese only | not offered | Opt-in, never a default or part of a preset. See "whisper-ja 1.5B" below. |
 | Chinese Whisper model `breeze-asr-25` | per title (Workspace), Chinese titles only | not offered | Default for Chinese Live streams once downloaded (otherwise large-v3 / small); Chinese titles with no saved model start on large-v3; not part of a preset. See "Breeze-ASR-25 in the app" below. |
-| Japanese Whisper model `kotoba-v2` | per title (Workspace), Japanese titles only | not offered | Opt-in, never a default or part of a preset; not in Live. See "kotoba-whisper v2.0 in the app" below. |
 | ASR backend | per title | `whisper` | `whisper`, `qwen3_asr`, `qwen3_asr_vad`, `qwen3_asr_long`, and the opt-in Japanese-only `anime_whisper` (see "anime-whisper in the app"). |
 | Qwen3-ASR batch size | Settings > Transcription and jobs > Advanced transcription (PC only; the card shows only while Developer Mode is on) | 1 | Range 1-16. |
 | Refine line timing with the forced aligner | same card | off | |
@@ -255,7 +254,6 @@ document shows it worse; Live's own size list is separate and not gated. Today:
 |---|---|---|
 | `medium` | Japanese | "medium about 1.9 points worse" than turbo, and slower (RTF 0.84 vs 0.56), in the model table above. Korean and Chinese showed no clear gap, so it stays there. |
 | `ja-1.5b` | Chinese, Korean | A Japanese fine-tune, only for Japanese titles. |
-| `kotoba-v2` | Chinese, Korean | Trained on Japanese speech only (ReazonSpeech), so only for Japanese titles. |
 | `breeze-asr-25` | Japanese, Korean | A Taiwanese Mandarin fine-tune of whisper-large-v2, so only for Chinese titles. |
 
 Adding a model is a `WHISPER_MODELS` label plus, if it is language-bound, one
@@ -279,7 +277,7 @@ CPU sample test (40 clips per set, int8, beam 5; character error rate, lower is 
 
 Word timestamps work out of the box and no repetition loops appeared. anime-whisper is an opt-in
 backend of its own (its word timestamps break; see "anime-whisper in the app"); the 760M sibling is
-not added. kotoba is in the app, see below.
+not added. kotoba-v2 was removed from the app on 2026-12-23 (8% of extra Japanese speech right, 0.466 on golden lines, the worst of five models).
 
 #### anime-whisper in the app
 
@@ -314,23 +312,6 @@ Compare it with `python -m tools.asr_bench` on a Japanese anime or ASMR clip:
 points better than turbo, no more hallucinated lines in silence, at most 10% missed lines, median
 start/end error at most 0.3 s with 70%+ within 0.3 s, and RTF at most 1.5x turbo's.
 
-#### kotoba-whisper v2.0 in the app
-
-`kotoba-v2` is large-v3's encoder with a 2-layer decoder, trained on ReazonSpeech; its card claims about
-6x large-v3's speed. Gated by the same `WHISPER_LANGUAGE_RULES` table as `ja-1.5b`, never the default,
-not in Live (its size list waits for a benchmark).
-
-| | |
-|---|---|
-| Repository | `kotoba-tech/kotoba-whisper-v2.0-faster`, pinned in `whisper_models.PINNED_CT2_REPOS` |
-| Revision | `f44edd35eaeb2274e85ac7b31fb2c6f59ff1c4bc` (the revision `tools/ja_whisper_models.py` already pins) |
-| Size | `model.bin` 1.51 GB (`memory_headroom` estimate 2.6 GB VRAM, 2.0 GB RAM, not measured) |
-| Licence | the CTranslate2 repo's card says MIT; the original `kotoba-tech/kotoba-whisper-v2.0` says Apache-2.0 |
-| File-set rule | the same as `ja-1.5b` (`lib/ct2_repo.py`) |
-| Timing | segment timestamps only: `whisper_models.WORD_TIMESTAMP_UNSUPPORTED` makes `whisper_transcribe.transcribe_for_timing` and the mixed-language runner pass `word_timestamps=False`. The stock `config.json` carries large-v3's `alignment_heads` (decoder layers 7-19) on a 2-layer decoder, which is what crashes word timestamps. The pipeline then refines the segment times with the Qwen3 forced aligner (`forced_align.refine_whisper_segments`); if it is not installed, errors, or the run is mixed-language, the segment times are kept, no line is flagged, and the job reports "Line timing was not refined (reason)" as a partial result. |
-
-No benchmark of `kotoba-v2` in this app exists yet; the speed and accuracy claims above are the model card's.
-
 #### Breeze-ASR-25 in the app
 
 `breeze-asr-25` is MediaTek Research's Taiwanese Mandarin fine-tune of whisper-large-v2 (Apache-2.0). The default for
@@ -363,16 +344,11 @@ adds no dependency, and each subcommand imports only the libraries it needs):
 
 ```
 venv\Scripts\python.exe tools\ja_whisper_models.py fetch ja-1.5b --out D:\models\ja-1.5b
-venv\Scripts\python.exe tools\ja_whisper_models.py fetch kotoba --out D:\models\kotoba
 venv\Scripts\python.exe tools\ja_whisper_models.py convert-anime-whisper --out D:\models\anime [--quant float16|int8]
-venv\Scripts\python.exe tools\ja_whisper_models.py check D:\models\kotoba [--wav clip.wav]
+venv\Scripts\python.exe tools\ja_whisper_models.py check D:\models\ja-1.5b [--wav clip.wav]
 ```
 
-- `fetch` downloads a pinned CTranslate2 build (`TransWithAI/whisper-ja-1.5B-ct2`,
-  `kotoba-tech/kotoba-whisper-v2.0-faster`). For kotoba it saves `config.json.orig` and
-  sets `alignment_heads` to layer 1, heads 0-19: the stock config points at decoder
-  layers a 2-layer decoder does not have and crashes with word timestamps (kotoba-whisper
-  issue 2; the workaround is the community's, not the vendor's).
+- `fetch` downloads a pinned CTranslate2 build (`TransWithAI/whisper-ja-1.5B-ct2`).
 - `convert-anime-whisper` downloads `litagin/anime-whisper` (safetensors only), converts it
   with CTranslate2 without `trust_remote_code`, writes `tokenizer.json`, copies
   `preprocessor_config.json`, sets the same heads, and writes `baihe-manifest.json`
@@ -401,8 +377,6 @@ Licence notes (personal local benchmarking only; none of this is legal advice):
 - whisper-ja-1.5B declares no licence, and its training data terms are mixed.
 - anime-whisper's card says MIT, but its training dataset forbids commercial use of
   models trained on it.
-- kotoba-whisper is Apache-2.0; its ReazonSpeech data is offered under Japanese Copyright
-  Act Article 30-4 terms.
 
 Test a new folder in the Workspace on one 30 second clip before any Lab run: a crash
 there only kills the worker, and `check` should pass first. Then set the folder, run a

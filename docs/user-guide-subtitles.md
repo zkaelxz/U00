@@ -898,11 +898,8 @@ Whisper often mishears proper nouns in Chinese without it showing. In order of v
    two tests on whispered speech it gave steadier results than large-v3, but it still misses short fillers and
    can write a credit line over a quiet stretch, so compare it with large-v3 on your title before relying on
    it.
-6. **Japanese-only models** (Japanese titles only; the picker shows them disabled, with the reason, for
-   Chinese and Korean): `ja-1.5b` (anime and games, about 3 GB, needs a GPU, licence not declared) and
-   `kotoba-v2` (kotoba-whisper v2.0, about 1.5 GB, much faster than large-v3). kotoba gives line timing only:
-   install the Qwen3 forced aligner (Diagnostics) and Baihe refines the times; without it the Whisper line
-   times are kept and the job reports that timing was not refined. If a transcription is interrupted (a crash,
+6. **Japanese-only model** (Japanese titles only; the picker shows it disabled, with the reason, for
+   Chinese and Korean): `ja-1.5b` (anime and games, about 3 GB, needs a GPU, licence not declared). If a transcription is interrupted (a crash,
    a power cut, Cancel), starting Transcribe again on the same title with the same file and settings continues
    after the last finished two minutes of audio instead of starting over; any changed setting or a different
    file starts from the beginning, and fast mode, Groq, Mixed languages and the Qwen3 speech-detection
