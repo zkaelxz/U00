@@ -312,6 +312,8 @@ test('the Jobs page and the header popover share one list and one read', async (
     reads += 1
     return route.fallback()
   })
+  // Opening the push stream re-reads the list, so whether that lands before the count is timing; leave it unanswered.
+  await page.route('**/api/events?*', () => {})
   // A stopped page clock keeps the 5 s running-jobs poll from adding a read on a slow runner.
   await page.clock.install()
   await page.goto('/#/jobs')
