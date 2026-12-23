@@ -169,6 +169,7 @@ export function ComicPageView({ page, number, count, src, fit, eager, mounted = 
             width={w ?? undefined}
             height={h ?? undefined}
             loading={eager ? 'eager' : 'lazy'}
+            fetchPriority={eager ? 'high' : 'auto'}
             decoding="async"
             draggable={false}
             style={imgStyle}
