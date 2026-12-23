@@ -18,6 +18,7 @@ import { Toggle } from '../../components/Toggle'
 import { safeDetail } from '../../components/errorMessages'
 import { buttonClass } from '../../components/uiClasses'
 import { useJob, useJobRun } from '../../hooks/useJob'
+import { useLatestWrite } from '../../hooks/useLatestWrite'
 import {
   AUTO_BACKUP_JOB_ID, type AutoBackupSettings, type AutoBackupSettingsUpdate, type BackupFrequency,
   type SnapshotInfo,
@@ -33,7 +34,7 @@ import '../backups.css'
 const SERVER = { pcOnly: true, serverText: true } as const
 
 export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () => void } = {}) {
-  const [settings, setSettings] = useState<AutoBackupSettings | null>(null)
+  const [settings, store] = useLatestWrite<AutoBackupSettings>()
   const [snapshot, setSnapshot] = useState<SnapshotInfo | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [folderDraft, setFolderDraft] = useState('')
@@ -53,9 +54,8 @@ export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () =>
 
   const loadSettings = useCallback(
     () =>
-      getBackupSettings().then(
+      store.read(getBackupSettings).then(
         (s) => {
-          setSettings(s)
           setFolderDraft(s.folder)
           return s
         },
@@ -64,7 +64,7 @@ export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () =>
           return null
         },
       ),
-    [],
+    [store],
   )
 
   // Wait for /api/meta first, so a viewer away from the PC makes no calls here.
@@ -94,18 +94,12 @@ export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () =>
   })
   const running = starting || (!!runId && !done && !pollError)
 
-  // Optimistic: show the change at once, roll back if the server refuses.
   const save = (next: AutoBackupSettingsUpdate) => {
     if (!settings) return
     const changes = changedSettings(settings, next)
     if (!Object.keys(changes).length) return
-    const previous = settings
     setError(null)
-    setSettings({ ...settings, ...changes })
-    updateBackupSettings(changes).then(setSettings, (e: unknown) => {
-      setSettings(previous)
-      setError(e)
-    })
+    store.write(changes, () => updateBackupSettings(changes)).catch(setError)
   }
 
   const saveFolder = () => {
@@ -115,10 +109,10 @@ export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () =>
     savingFolder.current = true
     setFolderError(null)
     setFolderNote(null)
-    updateBackupSettings({ folder: next }).then(
+    // The folder shows only once the server has accepted it.
+    store.write({}, () => updateBackupSettings({ folder: next })).then(
       (s) => {
         savingFolder.current = false
-        setSettings(s)
         setFolderDraft(s.folder)
         setFolderNote('Folder saved.')
       },
