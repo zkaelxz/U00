@@ -212,13 +212,13 @@ class _Reading:
                         waiting.pop(0)
                         # The spending limits read who started the run from the context.
                         context = contextvars.copy_context()
-                        running[pool.submit(context.run, self._send, batch, hold)] = batch
+                        running[pool.submit(context.run, self._send, batch, hold)] = batch, hold
                     if not running:
                         break
                     finished, _ = concurrent.futures.wait(
                         running, return_when=concurrent.futures.FIRST_COMPLETED)
                     for future in finished:
-                        batch = running.pop(future)
+                        batch, _hold = running.pop(future)
                         try:
                             answered = future.result()
                         except Exception as exc:
@@ -236,8 +236,10 @@ class _Reading:
                         if progress_cb:
                             progress_cb(done / total)
             finally:
-                for future in running:
-                    future.cancel()
+                for future, (_batch, hold) in running.items():
+                    # One that never started will not give its hold back itself.
+                    if future.cancel():
+                        self.gate.settle(hold, None)
 
 
 def build_cues(per_sample: list, timestamps: list, interval: float) -> list:

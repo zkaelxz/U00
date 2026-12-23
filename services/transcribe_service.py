@@ -494,7 +494,7 @@ def _restart_offer(job_id, again, drama, run):
 def _start_hardsub_job(job_id, drama_id, drama, run, tesseract_cmd) -> bool:
     backend = _hardsub_backend(drama, run.source_language)
     if backend == CLAUDE_READ_BACKEND and gpu_guard.is_restart():
-        raise ConflictError("A paid Claude read never starts again by itself. Start it from the title.")
+        raise UnsupportedOperationError("A paid Claude read never starts again by itself. Start it from the title.")
     claude_reader = (hardsub_claude_read_service.reader_for_run(drama_id)
                      if backend == CLAUDE_READ_BACKEND else None)
     return job_launch.start_job(

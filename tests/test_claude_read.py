@@ -12,7 +12,7 @@ import numpy as np
 
 import db
 from image_ocr import claude_read, hardsub_ocr
-from lib.errors import ConflictError, ForbiddenError, UnsupportedOperationError
+from lib.errors import ForbiddenError, UnsupportedOperationError
 from services import (hardsub_claude_read_service as service, picture_subtitle_service, queue_service,
                       settings_service, transcribe_service)
 from tests.test_transcribe_service import _drama_with_video
@@ -230,6 +230,13 @@ class TestSpenderAndRestart:
             gate = service._Gate(_FakeEngine(), 1)
         assert gate.reserve(1000, 100) == (None, service.MEMBER_LIMIT_NOTE)
 
+    def test_usage_is_logged_for_who_built_the_gate(self, isolated_db):
+        with db.spending_for(7):
+            gate = service._Gate(_FakeEngine(), 1)
+        hold, _refusal = gate.reserve(1000, 100)
+        gate.settle(hold, (100000, 10000, 0, 0))
+        assert db.get_user_month_spend(7) > 0
+
     def test_a_member_without_paid_engines_gets_no_reader(self, isolated_db, monkeypatch):
         monkeypatch.setattr(service, "_engine", _FakeEngine)
         monkeypatch.setattr(service.auth_service, "refuse_if_paid_limit_reached", lambda user_id: None)
@@ -240,7 +247,7 @@ class TestSpenderAndRestart:
     def test_a_guard_restart_never_starts_a_paid_read(self, isolated_db, monkeypatch):
         monkeypatch.setattr(transcribe_service.gpu_guard, "is_restart", lambda: True)
         drama = {"hardsub_ocr_backend": "claude"}
-        with pytest.raises(ConflictError):
+        with pytest.raises(UnsupportedOperationError):
             transcribe_service._start_hardsub_job("transcribe_1", 1, drama, SimpleNamespace(source_language="zh"), None)
 
     def test_reply_text_that_cannot_be_stored_is_dropped(self):
