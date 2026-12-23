@@ -210,6 +210,28 @@ def test_watch_position_is_per_account_and_puts_the_title_on_the_continue_shelf(
     assert db.list_reading_history(user_id=a) == []   # a player saves often; the history stays clean
 
 
+def test_an_older_watch_save_answers_with_the_newer_place_and_its_time(isolated_db):
+    from services import reader_service
+    db = isolated_db
+    d = db.create_drama(title_en="Talk", media_type="audio_drama")
+    reader_service.save_watch_position(d, 300.0, at_ms=1_700_000_000_500)
+    refused = reader_service.save_watch_position(d, 20.0, at_ms=1_700_000_000_499)
+    assert refused == {"drama_id": d, "seconds": 300.0, "updated_at": "2023-11-14T22:13:20.500000"}
+    db.save_progress(d, last_page=2)   # turning a page does not make the player's place look newer
+    assert reader_service.get_watch_position(d) == refused
+
+
+def test_a_watch_place_from_before_its_time_was_kept_gives_the_rows_last_save(isolated_db):
+    from services import reader_service
+    db = isolated_db
+    d = _drama(db)
+    db.save_progress(d, audio_position_seconds=30.0)
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("UPDATE progress SET audio_at_ms = NULL, last_accessed_at = '2026-01-02T03:04:05'")
+        conn.commit()
+    assert reader_service.get_watch_position(d)["updated_at"] == "2026-01-02T03:04:05"
+
+
 def test_restoring_a_title_brings_back_each_accounts_own_reading_data(isolated_db):
     from tests.auto_backup_helpers import _delete_drama, _restore, _snap
     db = isolated_db

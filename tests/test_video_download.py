@@ -64,6 +64,39 @@ class TestImportErrorWhenNotInstalled:
             video_download.download("https://example.com/video", "/tmp/out")
 
 
+class TestSessionFieldsStripped:
+    """Audit gap G3: the info dict yt-dlp hands back carries the session
+    (`cookies`, each format's `http_headers`); it leaves extract_info without
+    them, so no caller can store or log them by passing the dict on."""
+
+    def teardown_method(self):
+        _teardown()
+
+    def test_every_level_of_the_dict_loses_cookies_and_headers(self):
+        import video_download
+        info = {"title": "T", "cookies": "SESSDATA=secret", "http_headers": {"Cookie": "a=b"},
+                "formats": [{"url": "https://cdn.example/f", "http_headers": {"Referer": "r"}}],
+                "requested_formats": [{"format_id": "1", "cookies": "x=y"}],
+                "thumbnails": [{"url": "https://cdn.example/t.jpg", "http_headers": {"Cookie": "c"}}],
+                "subtitles": {"en": [{"url": "https://cdn.example/s.vtt", "http_headers": {}}]},
+                "requested_subtitles": {"en": {"url": "https://cdn.example/s.vtt", "http_headers": {}}},
+                "entries": [{"id": "e1", "cookies": "z", "formats": [{"http_headers": {"Cookie": "q"}}]}]}
+        assert video_download.strip_session_fields(info) is info
+        assert "cookies" not in repr(info) and "http_headers" not in repr(info)
+        assert info["formats"][0]["url"] == "https://cdn.example/f" and info["title"] == "T"
+        assert video_download.strip_session_fields(None) is None
+
+    def test_download_strips_the_dict_it_gets_from_yt_dlp(self, tmp_path):
+        info = {"id": "abc", "ext": "m4a", "cookies": "SESSDATA=secret",
+                "formats": [{"http_headers": {"Cookie": "a=b"}}]}
+        _install_fake_yt_dlp(extract_info_fn=lambda url: info)
+        import video_download
+        importlib.reload(video_download)
+        open(os.path.join(str(tmp_path), "downloaded_video.m4a"), "wb").close()   # what yt-dlp left
+        video_download.download("https://example.com/video", str(tmp_path), audio_only=False)
+        assert "cookies" not in info and "http_headers" not in info["formats"][0]
+
+
 class TestAudioOnlyDownload:
     def teardown_method(self):
         _teardown()

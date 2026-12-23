@@ -56,7 +56,7 @@ describe('reader api', () => {
   it('posts progress, lookup and AI bodies to their routes', async () => {
     const calls: Call[] = []
     const f = fakeFetch(200, {}, calls)
-    await readerApi.saveProgress(5, 3, 40, f)
+    await readerApi.saveProgress(5, 3, 40, 1700, f)
     await readerApi.lookup(5, { page: 3, chapter_size: 40, use_llm: true, engine: 'ollama' }, f)
     await readerApi.who(5, { name: 'Xie Lian', engine: 'ollama', up_to_line_idx: 119 }, f)
     await readerApi.updateWiki(5, { engine: 'ollama', from_line_idx: 80 }, f)
@@ -72,7 +72,7 @@ describe('reader api', () => {
     ])
     expect(calls.every((c) => c.init?.method === 'POST')).toBe(true)
     const bodies = calls.map((c) => JSON.parse(String(c.init?.body)))
-    expect(bodies[0]).toEqual({ page: 3, chapter_size: 40 })
+    expect(bodies[0]).toEqual({ page: 3, chapter_size: 40, at_ms: 1700, sent_at_ms: expect.any(Number) })
     expect(bodies[2]).toEqual({ name: 'Xie Lian', engine: 'ollama', up_to_line_idx: 119 })
     expect(bodies[4]).toEqual({ confirm: true })
     expect(bodies[5]).toEqual({ words: ['你好'], queued: false })

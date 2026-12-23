@@ -10,6 +10,7 @@ redirects it along with everything else.
 """
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -20,7 +21,8 @@ from typing import Optional
 
 import db
 from lib import sqlite_check
-from engine_backends.shared import redact_for_storage, safe_url
+from engine_backends.shared import (RELATIVE_QUERY, SENSITIVE_PATH_SEGMENT, redact_for_storage,
+                                    safe_url, scrub_url_credentials)
 
 # Concrete starting defaults, plus the cache mode
 # and the chapter-check schedule. All user-editable in Settings.
@@ -241,6 +243,8 @@ CREATE TABLE IF NOT EXISTS grab_last_pages (
     updated_at REAL NOT NULL,
     PRIMARY KEY (user_id, host)
 );
+-- url holds cache_key(url), the URL's SHA-256, never the URL: a fetched
+-- address can carry a signed token, and this file is in every backup.
 CREATE TABLE IF NOT EXISTS cache_index (
     url TEXT PRIMARY KEY,
     sha256 TEXT NOT NULL,
@@ -401,10 +405,13 @@ def _open(path: str) -> sqlite3.Connection:
     return conn
 
 
-def migrate_file(path: str) -> None:
+def migrate_file(path: str, rescrub: bool = False) -> None:
     """Brings the sources database at `path` to the current schema and WAL
     mode. Also run on a library restore's staged copy, which connect()
-    would otherwise never migrate: its path is already initialised."""
+    would otherwise never migrate: its path is already initialised.
+    `rescrub`: run the one-time row scrub again whatever the file's
+    user_version says, for a file that was created current and then filled
+    with another file's rows (a restore)."""
     conn = _open(path)
     try:
         # WAL is stored in the file, so it is set here once rather than
@@ -414,6 +421,9 @@ def migrate_file(path: str) -> None:
         conn.executescript(SCHEMA)
         _add_missing_columns(conn)
         _backfill_followers(conn)
+        if rescrub:
+            conn.execute("PRAGMA user_version = 0")
+        _scrub_stored_secrets(conn)
     finally:
         conn.close()
 
@@ -540,6 +550,158 @@ def _add_missing_columns(conn) -> None:
 
 
 # ---------------------------------------------------------------------------
+# What a column may hold. sources.db is in every library backup, so a fetched
+# address's token (?token=, ?sig=, a CDN's /priv/<token>/ segment) must never
+# be written to it. Every column that holds an address the app fetched or
+# derived from a page, or an error about one, is written through one of
+# these, and _scrub_stored_secrets rewrites older rows with the same
+# functions, so the rule can't be skipped by a new caller. Addresses the
+# owner typed (phone_sites, followed_channels) and the phone's own reading
+# position (grab_last_pages, cut to scheme+host+path by its service) are not
+# fetched by the app and are not covered here.
+# ---------------------------------------------------------------------------
+
+def _without_path_tokens(text: str) -> str:
+    return SENSITIVE_PATH_SEGMENT.sub(r"\1[REDACTED]", text)
+
+
+def stored_url(url) -> str:
+    """A link the app only shows: scheme + host + path, a token-shaped path
+    segment blanked."""
+    return _without_path_tokens(safe_url(url))
+
+
+def stored_key_url(url) -> str:
+    """A URL the app compares on a later visit (a chapter's dedupe key, a
+    poll's validated address): the query stays, since it can name the
+    chapter, with credential-shaped values blanked."""
+    return scrub_url_credentials(str(url or ""))
+
+
+def stored_text(text):
+    """Error text: secrets redacted, every absolute URL in it cut to scheme +
+    host + path, the query after a relative path ("url: /list?sig=...")
+    dropped, and a token-shaped path segment blanked."""
+    if not text:
+        return text
+    return _without_path_tokens(RELATIVE_QUERY.sub("", redact_for_storage(str(text))))
+
+
+def _scrub_strings(value, scrub):
+    if isinstance(value, str):
+        return scrub(value)
+    if isinstance(value, dict):
+        return {k: _scrub_strings(v, scrub) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_scrub_strings(v, scrub) for v in value]
+    return value
+
+
+def _redact_any(value):
+    """A JSON record of attempts or capabilities: every string as stored_text."""
+    return _scrub_strings(value, stored_text)
+
+
+def stored_key_any(value):
+    """A JSON record whose strings may be URLs the app compares later (an
+    extraction result's links): every string as stored_key_url."""
+    return _scrub_strings(value, stored_key_url)
+
+
+def cache_key(url: str) -> str:
+    """The raw cache's index key for a URL. Two URLs that differ only in a
+    signed token are two keys, as they were two rows when the URL was the key."""
+    return hashlib.sha256(str(url or "").encode("utf-8")).hexdigest()
+
+
+# PRAGMA user_version of a sources.db whose rows written before the helpers
+# above existed have been rewritten through them. Bumped only for a scrub,
+# never for a column (those are _ADDED_COLUMNS).
+SCRUBBED_VERSION = 1
+
+
+def _scrub_stored_secrets(conn) -> None:
+    """One pass over the rows older code wrote with a URL's query or an
+    unredacted error. Runs once per file (a restored backup is a file of
+    its own, so its staged copy gets the pass too), with secure_delete so
+    the old text does not stay in the file's free pages."""
+    if conn.execute("PRAGMA user_version").fetchone()[0] >= SCRUBBED_VERSION:
+        return
+    conn.execute("PRAGMA secure_delete = ON")
+    conn.execute("BEGIN IMMEDIATE")
+    # Read again under the write lock: a second process starting on the same
+    # file may have finished the pass while this one waited.
+    if conn.execute("PRAGMA user_version").fetchone()[0] >= SCRUBBED_VERSION:
+        conn.rollback()
+        return
+    for table, column, scrub in (("source_health", "last_error", stored_text),
+                                 ("tracked_series", "url", stored_url),
+                                 ("tracked_series", "last_check_error", stored_text),
+                                 ("chapter_poll_validators", "url", stored_key_url),
+                                 ("extraction_cache", "url", stored_url),
+                                 ("extraction_cache", "data", _scrub_json_keys),
+                                 ("access_attempts", "url", stored_url),
+                                 ("access_attempts", "data", _scrub_json),
+                                 ("source_capabilities", "data", _scrub_json)):
+        _rewrite_column(conn, table, column, scrub)
+    # cache_index: the URL becomes its hash, so a row is also a hit again.
+    for row in conn.execute("SELECT rowid AS rid, url FROM cache_index").fetchall():
+        if row["url"] and not _is_cache_key(row["url"]):
+            conn.execute("UPDATE OR REPLACE cache_index SET url=? WHERE rowid=?",
+                         (cache_key(row["url"]), row["rid"]))
+    # seen_images: the key is part of the primary key, and two rows that held
+    # the same chapter under two tokens collapse into one.
+    for row in conn.execute("SELECT rowid AS rid, domain, sha256, chapter_url FROM seen_images").fetchall():
+        key = stored_key_url(row["chapter_url"])
+        if key != row["chapter_url"]:
+            conn.execute("INSERT OR IGNORE INTO seen_images(domain, sha256, chapter_url) "
+                         "VALUES(?, ?, ?)", (row["domain"], row["sha256"], key))
+            conn.execute("DELETE FROM seen_images WHERE rowid=?", (row["rid"],))
+    conn.execute(f"PRAGMA user_version = {SCRUBBED_VERSION}")
+    conn.commit()
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    # Rows older versions deleted (an import's temporary cache rows, full URL
+    # and all) can still sit in free pages, which the backup API copies.
+    # Best effort: a reader holding the file open makes VACUUM fail, and the
+    # rows above are already rewritten.
+    try:
+        conn.execute("VACUUM")
+    except sqlite3.DatabaseError:   # a reader holds the file, or a damaged page it reads whole
+        pass
+
+
+def _rewrite_column(conn, table: str, column: str, scrub) -> None:
+    # rowid is aliased: on a table with an INTEGER PRIMARY KEY it answers to that column's name.
+    for row in conn.execute(f"SELECT rowid AS rid, {column} AS v FROM {table} "
+                            f"WHERE {column} IS NOT NULL AND {column} <> ''").fetchall():
+        clean = scrub(row["v"])
+        if clean != row["v"]:
+            conn.execute(f"UPDATE {table} SET {column}=? WHERE rowid=?", (clean, row["rid"]))
+
+
+def _scrub_json(text, scrub_any=_redact_any) -> str:
+    # The text can come from an uploaded backup: anything that will not
+    # parse, or nests past the recursion limit, is scrubbed as plain text.
+    try:
+        data = json.loads(text)
+        clean = scrub_any(data)
+    except (ValueError, TypeError, RecursionError):
+        return stored_key_url(stored_text(str(text)))
+    return json.dumps(clean, ensure_ascii=False)
+
+
+def _scrub_json_keys(text) -> str:
+    return _scrub_json(text, stored_key_any)
+
+
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _is_cache_key(value: str) -> bool:
+    return bool(_HEX64.match(value))
+
+
+# ---------------------------------------------------------------------------
 # Settings
 # ---------------------------------------------------------------------------
 
@@ -651,11 +813,13 @@ def set_watermark_auto(source: str, enabled: bool):
 # ---------------------------------------------------------------------------
 
 def save_capabilities(source: str, data: dict):
+    """A tier's detail quotes the failing URL and the error, so the record is
+    stored with secrets and URL queries removed, like an attempt's data."""
     with connect() as conn:
         conn.execute("INSERT INTO source_capabilities(source, data, updated_at) VALUES(?, ?, ?) "
                      "ON CONFLICT(source) DO UPDATE SET data=excluded.data, "
                      "updated_at=excluded.updated_at",
-                     (source, json.dumps(data, ensure_ascii=False), time.time()))
+                     (source, json.dumps(_redact_any(data), ensure_ascii=False), time.time()))
 
 
 def load_capabilities(source: str):
@@ -681,23 +845,13 @@ def browser_source_in_use() -> bool:
     return False
 
 
-def _redact_any(value):
-    if isinstance(value, str):
-        return redact_for_storage(value)
-    if isinstance(value, dict):
-        return {k: _redact_any(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_redact_any(v) for v in value]
-    return value
-
-
 def log_attempt(source: str, url: str, data: dict):
     """The URL is stored as scheme+host+path and the data with secrets and URL
     queries removed: this table is part of whole-library backups. Readers
     only ever show the query-less form, so nothing needs the full URL."""
     with connect() as conn:
         conn.execute("INSERT INTO access_attempts(source, url, data, created_at) VALUES(?, ?, ?, ?)",
-                     (source, safe_url(url), json.dumps(_redact_any(data), ensure_ascii=False),
+                     (source, stored_url(url), json.dumps(_redact_any(data), ensure_ascii=False),
                       time.time()))
 
 

@@ -38,6 +38,7 @@ from .shared import (
     stops_translate_run,
 )
 from .line_text import is_english_line, tagged_line_languages
+from core import kept_as_checked
 import source_change
 from en_cleanup import SCENE_BREAK, drop_em_dashes, is_divider
 
@@ -148,7 +149,8 @@ def _translate_with_retries(engine, sources, context, record_usage):
         try:
             return call_batch_bounded(
                 engine, lambda: engine.translate_batch(sources, context),
-                on_late_result=lambda: _record_engine_usage(engine, record_usage))
+                on_late_result=lambda failed: (_record_failed_attempt_usage if failed
+                                               else _record_engine_usage)(engine, record_usage))
         except (TranslationCancelled, LLMTaskTimeout):
             raise  # the late-result hook logs an abandoned request
         except Exception:
@@ -308,7 +310,8 @@ def _translate_lines_with_engine(lines, engine, drama_meta: dict, batch_size: in
                                  reasoning: str | None = None, sentence_groups_cb=None,
                                  replace_flags: frozenset = frozenset(), parallel_chapters: int = 1,
                                  lane_thread_scope=None, month_cap_left_cb=None,
-                                 novel_char_budget: bool | None = None, glossary_reask_cb=None):
+                                 novel_char_budget: bool | None = None, glossary_reask_cb=None,
+                                 keep_checked: bool = False):
     """Translates `lines` in place and returns (lines, errors); see _TranslateRun
     for what each argument does."""
     # The signature stays the one place the arguments are listed: the public
@@ -381,7 +384,7 @@ class _TranslateRun(ReplyRepair):
         carried over as-is instead of spending a model call on them. An empty
         result has already been reported as finished."""
         a = self.args
-        target_lines = (self.lines if a.force_retranslate
+        target_lines = ([ln for ln in self.lines if not kept_as_checked(ln, a.keep_checked)] if a.force_retranslate
                         else [ln for ln in self.lines if not ln.en.strip()])
         if a.target_ids is not None:
             target_lines = [ln for ln in target_lines if getattr(ln, "id", None) in a.target_ids]

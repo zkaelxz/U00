@@ -27,6 +27,7 @@ test('phone: cards with title, status, progress and 44px actions, no sideways sc
   await expect(page.getByTestId('jobs-table')).toHaveCount(0)
   const cards = page.getByTestId('jobs-cards').locator('> li')
   await expect(cards).toHaveCount(2)
+  await expect(page.getByTestId('jobs-attention').getByTestId('job-attention-burned_video_4')).toBeVisible()
   const first = cards.first()
   await expect(first.getByRole('link', { name: 'Signal', exact: true })).toBeVisible()
   await expect(first).toContainText('Translate Signal')

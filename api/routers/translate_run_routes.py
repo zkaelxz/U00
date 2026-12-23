@@ -100,6 +100,7 @@ def get_translate_run_estimate(request: Request, drama_id: int = Path(ge=1),
                                model: Optional[str] = None,
                                reflect: bool = False,
                                force_retranslate: bool = False,
+                               keep_checked: bool = False,
                                bulk: bool = False,
                                gemini_free_tier: Optional[bool] = None,
                                job_cost_cap_usd: Optional[float] = Query(None, ge=0),
@@ -110,7 +111,7 @@ def get_translate_run_estimate(request: Request, drama_id: int = Path(ge=1),
                                style_preset: Optional[str] = Query(None, max_length=40)):
     return translate_run_service.estimate_translate_cost(
         drama_id, engine_name=engine, model=model, reflect=reflect,
-        force_retranslate=force_retranslate, bulk=bulk,
+        force_retranslate=force_retranslate, keep_checked=keep_checked, bulk=bulk,
         gemini_free_tier=gemini_free_tier, job_cost_cap_usd=job_cost_cap_usd,
         batch_size=batch_size, line_ids=line_ids,
         chapter_from=chapter_from, chapter_to=chapter_to, style_preset=style_preset,
@@ -124,7 +125,8 @@ def start_translate_run(body: TranslateRunStart, request: Request, drama_id: int
     engine, model = _require_run_engine_and_model(request, drama_id, body)
     return translate_run_service.start_translate_run(
         drama_id, **_run_options(request, body, engine, model),
-        force_retranslate=body.force_retranslate, line_ids=body.line_ids,
+        force_retranslate=body.force_retranslate, keep_checked=body.keep_checked,
+        line_ids=body.line_ids,
         reflect=body.reflect, bulk=body.bulk,
         memory_examples=body.memory_examples, own_lines_only=body.own_lines_only,
         chapter_from=body.chapter_from, chapter_to=body.chapter_to)

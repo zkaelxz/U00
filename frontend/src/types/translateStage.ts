@@ -44,6 +44,7 @@ export interface EstimateParams {
   engine?: string
   model?: string
   force_retranslate?: boolean
+  keep_checked?: boolean
   job_cost_cap_usd?: number
   reflect?: boolean
   bulk?: boolean
@@ -70,6 +71,7 @@ export interface TranslateRunStartBody {
   style_note: string
   locale: string
   force_retranslate: boolean
+  keep_checked?: boolean // with force_retranslate: lines marked Checked are left alone; omitted: false
   context_window: number
   context_window_ahead: number
   batch_size?: number

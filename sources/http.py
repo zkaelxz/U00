@@ -37,7 +37,7 @@ from typing import Callable, NoReturn
 from urllib.parse import urlsplit
 
 from lib import cancellable_lock
-from engine_backends.shared import safe_url
+from engine_backends.shared import safe_url, scrub_url_credentials
 
 from . import detect, health, pacing, store
 from .cache import RawCache
@@ -105,7 +105,9 @@ class ConditionalPoll:
     other_requests: int = 0                     # POSTs, cache hits, browser renders
 
     def conditional_headers(self, url: str) -> dict:
-        if url != self.url:
+        # The saved URL is stored with credential-shaped values blanked
+        # (store.stored_key_url), so the one being fetched is compared the same way.
+        if scrub_url_credentials(url) != scrub_url_credentials(self.url):
             return {}
         hdrs = {}
         if self.etag:

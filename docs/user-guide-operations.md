@@ -52,6 +52,10 @@ many wait). The job table's sort (Started or Duration, either way) is remembered
 filters. An error that has no next step of its own now links to where the detail is: **Open the log** for an
 internal error (admins), and members are told to ask the PC owner.
 
+When a job is stuck, or failed, was interrupted or finished with problems in the last 7 days, a **Needs
+attention** card at the top of the page lists it, with a link to its stage and, where you may, Force stop or
+Delete; the page's filters don't hide anything there, and a job you cancelled yourself isn't listed.
+
 Jobs that need the GPU wait in one line and start in turns between people: each person's first waiting job
 goes before anyone's second, and the owner's job goes first within a turn. Live streams still go ahead of
 everything.
@@ -85,7 +89,7 @@ except jobs sent from the browser extension, which are held like a member's.
   current one translates; the current title's export then waits until that transcription finishes.
 - **Tonight** (a switch beside Add to queue, a tick box on the Library's selection bar, or **Run tonight** on
   a waiting item, except a step of a run started on a title's page) makes an item wait for the night hours
-  (1:00 to 7:00 on the PC's clock by default; an admin or the PC owner changes them under "Night from"), and
+  (1:00 to 7:00 on the PC's clock by default; an admin or the PC owner changes them under Schedule and rules), and
   on Windows also until no one has used the PC's keyboard or mouse for 10 minutes; the rest of the queue runs
   as usual, except that title's later steps, which wait behind it. **Run now** puts it back in line at once;
   on a later step it is refused until that title's earlier Tonight step is put back first. The morning after,
@@ -157,8 +161,10 @@ except jobs sent from the browser extension, which are held like a member's.
   example when the boot service's account cannot read the library folder; the app log names the file), and a
   file another program holds open. Removing a title's raw novel text tells these apart too: a file Baihe may
   not change says "Permission denied", not that it is in use.
-- Translation saves after every batch and skips already-translated lines on re-run; use "force re-translate
-  everything" for a full redo.
+- Translation saves after every batch and skips already-translated lines on re-run; turn on **Re-translate
+  existing** in the Translate stage for a full redo. It then shows **Keep Checked lines**, on by default:
+  lines you marked Checked keep their English and their tick, also when you tick them while the run works.
+  Turn it off to replace those too.
 - A **Simple / Advanced** switch (in the **You** menu at the top right on a wide screen, the Menu on a phone)
   decides what the menu lists. Simple, the default, leaves out Library tools, People and access, Diagnostics,
   and Benchmark Lab; Advanced lists them. In Advanced they sit together under System, between Jobs
@@ -747,7 +753,8 @@ Reader's Ask is logged and stop at the cap. Line actions, Reader, Discover, meta
 fallback and Groq transcription now write every paid call to the usage log, failed requests too (Groq at no
 cost when it failed, and under its own name when the audio length could not be read); the review passes, Fix
 flagged, glossary, narration, re-segmentation and Scanlate keep logging each successful request through their
-own callbacks, so a failed request there adds no row. A job a rule stopped shows the reason on the Jobs page,
+own callbacks, so a failed request there adds no row. An engine's **Test** button and the real-model check are logged
+too. A row the library is too busy to take still counts against the cap and is saved with the next one. A job a rule stopped shows the reason on the Jobs page,
 and the batch checker fails a batch as expired only when the provider still reports it pending after 49 hours.
 
 ### Benchmark Lab

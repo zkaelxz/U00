@@ -1,4 +1,5 @@
-import { browserStorage, readPref, writePref } from './hooks/usePersistedState'
+import { browserStorage, isRecord, readPref, writePref } from './hooks/usePersistedState'
+import { isSite } from './phoneTracked'
 
 /** What was read of one series on this phone, kept in this phone's storage. */
 export interface SeriesReads {
@@ -28,7 +29,26 @@ export const READS_KEY = 'browse.phoneReads'
 // A phone that reads for years would otherwise grow this without end; the longest-ago series go first.
 const MAX_SERIES = 300
 
-export const loadReads = (): PhoneReads => readPref<PhoneReads>(browserStorage(), READS_KEY, {})
+const isSeriesReads = (v: unknown): v is SeriesReads =>
+  isRecord(v) && isRecord(v.read) && typeof v.last === 'string' && typeof v.lastAt === 'number' &&
+  (v.at === undefined || typeof v.at === 'number') && (v.marked === undefined || isRecord(v.marked))
+
+const isInfo = (v: unknown): boolean =>
+  isRecord(v) && typeof v.title === 'string' && typeof v.cover === 'string' && typeof v.chapter === 'string' && isSite(v.site)
+
+/** A bad series is left out on its own; bad History details are dropped without losing that series' read marks. */
+export function parseReads(raw: unknown): PhoneReads | null {
+  if (!isRecord(raw)) return null
+  return Object.fromEntries(Object.entries(raw).flatMap(([url, r]): [string, SeriesReads][] => {
+    if (!isSeriesReads(r)) return []
+    if (r.info === undefined || isInfo(r.info)) return [[url, r]]
+    const rest = { ...r }
+    delete rest.info
+    return [[url, rest]]
+  }))
+}
+
+export const loadReads = (): PhoneReads => readPref(browserStorage(), READS_KEY, {}, parseReads)
 
 function save(all: PhoneReads): PhoneReads {
   const urls = Object.keys(all)
