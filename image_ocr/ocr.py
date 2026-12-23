@@ -18,6 +18,7 @@ Backends:
 """
 
 import functools
+import hashlib
 import importlib.util
 import os
 import re
@@ -796,6 +797,11 @@ MANGA_OCR_AR_REPO = "muscgab/manga-ocr-ar-experimental"
 # Byte sizes at the pinned revision: a cut-off download has the file but not its length.
 MANGA_OCR_AR_FILES = {"config.json": 230, "infer.py": 21420, "model.safetensors": 522397016,
                       "vocab.json": 47439}
+# SHA-256 of infer.py at the pinned revision, read and checked when the reader was added. That file is run
+# as code, so a copy that differs (a changed hub, a damaged or edited cache) is refused, not imported.
+MANGA_OCR_AR_LOADER_SHA256 = "941df989b1b4ddaccf03c9a100099f93db5506a8ff6fdbf052d3a86fac009b4b"
+MANGA_OCR_AR_LOADER_CHANGED = ("The manga-ocr-ar download on this PC is not the copy Baihe was tested with, "
+                               "so it is not used. Set Japanese comic text reader in Settings to Auto.")
 
 
 def extract_text_manga_ocr_ar(image_path: str) -> str:
@@ -821,10 +827,13 @@ def _manga_ocr_ar_loaded():
             import vram
             vram.check_fits("manga-ocr-ar")
         folder = _pinned_snapshot(MANGA_OCR_AR_REPO, MANGA_OCR_AR_FILES)
-        # The model has no transformers class; its repo ships the loader. Only the file at the
-        # pinned revision, whose size was checked above, is ever imported.
-        spec = importlib.util.spec_from_file_location(
-            "manga_ocr_ar_infer", os.path.join(folder, "infer.py"))
+        # The model has no transformers class; its repo ships the loader.
+        loader = os.path.join(folder, "infer.py")
+        with open(loader, "rb") as fh:
+            if hashlib.sha256(fh.read()).hexdigest() != MANGA_OCR_AR_LOADER_SHA256:
+                from lib.errors import DependencyUnavailableError
+                raise DependencyUnavailableError(MANGA_OCR_AR_LOADER_CHANGED)
+        spec = importlib.util.spec_from_file_location("manga_ocr_ar_infer", loader)
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)

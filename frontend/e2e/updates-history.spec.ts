@@ -46,7 +46,7 @@ test('Updates: day headings, chips, Dismiss with Undo, and the followed series u
   expect(posted(s, '/api/sources/notifications/7/restore')).toHaveLength(1)
 
   await expect(page.getByRole('button', { name: 'Check now' })).toBeVisible()
-  await page.getByRole('heading', { name: 'Tracked series' }).click()
+  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
   await expect(page.getByRole('button', { name: 'Untrack Old Book' })).toBeVisible()
   expect(s.unmocked).toEqual([])
 })
