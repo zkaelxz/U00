@@ -794,6 +794,9 @@ glossary name is saved without a flag. When hearing a line again changes its sou
 reason you flagged it for, and if no new English lands the line is marked "Source changed" with that reason
 kept in its note. Fix flagged, the AI flag pass, the consistency check, emotion tagging, translation notes,
 romanizing credits and AI re-segmentation are refused with "the monthly cap is used up" once this month's Spending cap is spent.
+If the engine fails on every batch of a consistency check or AI flag pass, the job reads as failed; if only some
+batches fail it reads as partly done. A consistency check that missed batches and found nothing keeps the issues
+saved by the earlier run.
 After a Compare transcription run, **Flag differences** flags the lines the other engine heard differently
 from the saved text (below about 60% alike), with both versions in the note; it leaves lines that already have
 a flag or were edited since, and clears its own flag on a rerun where the lines now agree. **Re-split long
