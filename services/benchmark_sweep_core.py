@@ -325,6 +325,7 @@ def run_sweep(job_id, store: SweepRecord, planned: int, prepare, recommend, *,
     job ends."""
     created = []
     stopped_note = "The run stopped unexpectedly."
+    problems = {}
     store.update(status="running")
     try:
         plan, run_pass = prepare()
@@ -357,9 +358,11 @@ def run_sweep(job_id, store: SweepRecord, planned: int, prepare, recommend, *,
         store.update(status="done", finished_at=now(), passes_run=counts["run"],
                      passes_reused=counts["reused"], recommendation=recommend(plan, outcome))
     except Stopped:
+        problems = {"failed_reason": "cancelled"}
         store.update(status="cancelled", finished_at=now(),
                      note="Stopped. Start the sweep again to resume: finished passes are kept.")
     except PassFailed as exc:
+        problems = {"failed_reason": "sweep_failed", "detail": redact(str(exc))[:300]}
         store.update(status="failed", finished_at=now(),
                      note=redact(f"{exc} Finished passes are kept; fix the cause, then start the sweep again "
                                  "to retry it.")[:300])
@@ -375,7 +378,7 @@ def run_sweep(job_id, store: SweepRecord, planned: int, prepare, recommend, *,
             s = db.get_benchmark_session(sid)
             if s and s.get("status") in ("queued", "running"):
                 db.update_benchmark_session(sid, status="failed", finished_at=now(), note=stopped_note)
-        background_jobs.set_result(job_id, {"session_ids": created, "sweep": True})
+        background_jobs.set_result(job_id, {"session_ids": created, "sweep": True, **problems})
     background_jobs.update_progress(job_id, 1.0, "Sweep finished.")
 
 

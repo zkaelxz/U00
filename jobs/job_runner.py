@@ -117,12 +117,12 @@ def _failed_outcome_error(result, job_id=""):
 
 def _soft_failure_text(result):
     """The reason text for a job that ended `done` but whose result says it
-    failed (a reason not in FAILED_REASON_MESSAGES keeps the status for
-    the stage panels), else None. Only the notifications read it: the bell
-    and the desktop toast must say Failed where the Jobs list does."""
+    failed or was cancelled (a reason not in FAILED_REASON_MESSAGES keeps the
+    status for the stage panels), else None. Only the notifications read it:
+    the bell and the desktop toast must not say Finished for either."""
     from jobs import job_results
     outcome, message = job_results.derive_outcome("done", None, result)
-    return job_results.scrub_text(message) if outcome == "failed" else None
+    return job_results.scrub_text(message) if outcome in ("failed", "cancelled") else None
 
 
 def _done_note(result):

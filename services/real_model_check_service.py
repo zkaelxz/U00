@@ -422,8 +422,9 @@ def _job():
         with _LOCK:
             _STATE["finished"] = True
     with _LOCK:
-        failed = any(c["status"] == FAIL for c in _STATE["checks"])
-    background_jobs.set_result(JOB_ID, {"status": FAIL if failed else PASS})
+        failed = [c["label"] for c in _STATE["checks"] if c["status"] == FAIL]
+    background_jobs.set_result(JOB_ID, {"status": FAIL, "failed_reason": "checks_failed",
+                                        "detail": ", ".join(failed)} if failed else {"status": PASS})
 
 
 def get_state() -> dict:

@@ -51,7 +51,7 @@ def _typeset_title(drama_id: int, cancel) -> tuple:
     if rendered == 0 and failed == 0:
         # Regions read but none with English: the render job drew nothing.
         return "no_text", 0, 0
-    return "done", rendered, failed
+    return ("done" if rendered else "failed"), rendered, failed
 
 
 def _summary(counts: dict) -> str:
@@ -84,7 +84,12 @@ def _job(jid: str, drama_ids: list):
         counts[key[outcome]] += 1
         counts["pages_redrawn"] += redrawn
         counts["pages_failed"] += failed
-    background_jobs.set_result(jid, counts)
+    problems = {}
+    if counts["titles_failed"] and not counts["titles_done"]:
+        problems = {"failed_reason": "typeset_failed", "detail": _summary(counts)}
+    elif counts["titles_failed"] or counts["pages_failed"]:
+        problems = {"errors": [_summary(counts)]}
+    background_jobs.set_result(jid, {**counts, **problems})
     background_jobs.update_progress(jid, 1.0, _summary(counts))
 
 
