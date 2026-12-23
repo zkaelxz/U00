@@ -38,6 +38,7 @@ import json
 import time
 
 import db
+from db.job_checkpoints import settings_hash
 
 CACHE_MAX_PER_KIND = 5000
 CHECKPOINT_MAX_AGE_DAYS = 30
@@ -53,13 +54,6 @@ def _conn():
 
 def hash_text(text) -> str:
     return hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()
-
-
-def settings_hash(settings) -> str:
-    """Stable hash of a JSON-able settings value (dict key order ignored)."""
-    blob = json.dumps(settings if settings is not None else {}, sort_keys=True,
-                      ensure_ascii=False, default=str)
-    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
 def checkpoint_scope(job_kind: str, owner, input_hash: str, model: str, settings=None) -> str:

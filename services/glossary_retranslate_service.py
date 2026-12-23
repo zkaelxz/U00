@@ -10,7 +10,7 @@ glossary keeps no changed-at time, so the caller narrows it by picking
 terms (`term_ids`); none picked means every term.
 
 A line counts as hand-edited unless its English is exactly what the last
-recorded translate run produced (line_provenance_service.machine_made_ids).
+recorded translate run produced (line_provenance.machine_made_ids).
 Nothing marks a person's edit as such, so every line without that record --
 a Review edit, find & replace, an import, a restore, an older line from
 before provenance was kept, or a machine path that records none -- is
@@ -28,10 +28,10 @@ import hashlib
 import json
 import re
 
-from translate import auto_qc
+from translate import auto_qc, line_provenance
 import db
 from engine_backends import llm_tasks
-from services import line_provenance_service, translate_run_service
+from services import translate_run_service
 from lib.errors import ConflictError, InvalidInputError, UnsupportedOperationError
 from services.ownership_service import require_drama as _require_drama
 
@@ -83,7 +83,7 @@ def _affected(drama_id: int, drama: dict, term_ids) -> tuple:
                 matched[t["id"]] = "banned"
         if matched:
             candidates.append((row, matched))
-    machine = line_provenance_service.machine_made_ids(
+    machine = line_provenance.machine_made_ids(
         drama_id, {row["id"]: row.get("en") or "" for row, _ in candidates})
     by_id = {t["id"]: t for t in terms}
     lines = [{
