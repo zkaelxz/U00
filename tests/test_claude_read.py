@@ -232,7 +232,7 @@ class TestSpenderAndRestart:
 
     def test_usage_is_logged_for_who_built_the_gate(self, isolated_db):
         with db.spending_for(7):
-            gate = service._Gate(_FakeEngine(), 1)
+            gate = service._Gate(_FakeEngine(), db.create_drama(title_en="Example"))
         hold, _refusal = gate.reserve(1000, 100)
         gate.settle(hold, (100000, 10000, 0, 0))
         assert db.get_user_month_spend(7) > 0
