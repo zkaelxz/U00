@@ -39,16 +39,20 @@ def _unsaved_run(job_id, record: Optional[dict], live: Optional[dict]) -> Option
     """This process's run of job_id in the shape of its row, when that row is still an
     earlier run's or missing: the run's first write failed (retried only by the next
     heartbeat, up to a minute later) or landed after `record` was read. None when the
-    row can stand. Only a run newer than the row counts, so one started later by
-    another process isn't hidden behind this process's older run."""
+    row can stand: another process's row does unless this run is newer, and an active one
+    also stands over a finished run here."""
     if not live:
         return None
     started = live.get("started_at") or 0
+    saved = live.get("status") not in job_store.ACTIVE and not live.get("sync_error")
     if record is None:
-        # A saved, finished run without a row had it deleted.
-        if live.get("status") not in job_store.ACTIVE and not live.get("sync_error"):
+        if saved:
+            return None     # its row was deleted
+    elif record.get("owner_instance") == job_store.INSTANCE_ID:
+        # Not "older than": the clock may have been set back between the two runs.
+        if started == (record.get("started_at") or 0):
             return None
-    elif started <= (record.get("started_at") or 0):
+    elif started <= (record.get("started_at") or 0) or (saved and record.get("status") in job_store.ACTIVE):
         return None
     return {**{key: live.get(key) for key in (
                 "status", "progress", "message", "error", "description", "gpu_touching", "started_at",
@@ -348,7 +352,7 @@ _RESTARTED = "That job finished and a new one started. Refresh the list."
 
 
 def _restarted_by_someone_else(job_id: str, owner) -> bool:
-    fresh = db.get_job_record(job_id)
+    fresh = _record(job_id)
     return bool(fresh) and fresh.get("status") in ("queued", "running") \
         and fresh.get("owner_user_id") != owner
 

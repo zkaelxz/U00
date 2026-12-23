@@ -4,6 +4,7 @@ cross-process job list, reading db.job_records (Migration Slice 7's
 mirror) rather than background_jobs.py's own in-memory state.
 """
 
+import contextlib
 import os
 import time
 
@@ -748,6 +749,13 @@ def test_polled_job_list_caps_finished_rows_but_keeps_active_ones(isolated_db, m
     assert len(isolated_db.list_job_records()) == 5
 
 
+def _set_row(job_id, **values):
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute(f"UPDATE job_records SET {', '.join(k + ' = ?' for k in values)} WHERE job_id = ?",
+                     [*values.values(), job_id])
+        conn.commit()
+
+
 class TestARunWhoseRowIsNotSavedYet:
     """Another writer held the database past the short busy wait as a run
     started: its row still describes the run before it, or is missing, until
@@ -824,6 +832,19 @@ class TestARunWhoseRowIsNotSavedYet:
         assert jobs_service.cancel_job("unsaved")["status"] == "running"
         assert background_jobs.is_cancel_requested("unsaved")
 
+    def test_cancel_is_not_refused_over_the_run_befores_row_still_saying_running(self, start):
+        """The earlier run's last write failed too, so its row is active and someone else's."""
+        import background_jobs
+        start("sources_search", owner=2)
+        _set_row("sources_search", status="running")
+        assert jobs_service.cancel_job("sources_search")["cancel_requested"]
+        assert background_jobs.is_cancel_requested("sources_search")
+
+    def test_a_clock_set_back_between_the_runs_does_not_bring_the_old_result_back(self, start):
+        start("unsaved")
+        _set_row("unsaved", started_at=time.time() + 3600)
+        assert jobs_service.get_job("unsaved")["status"] == "running"
+
     def test_it_is_visible_to_its_own_starter_not_the_run_befores(self, start):
         """The row still names the earlier run's owner (user 1)."""
         start("sources_search", owner=2)
@@ -836,11 +857,13 @@ class TestARunWhoseRowIsNotSavedYet:
         with pytest.raises(NotFoundError):
             jobs_service.get_job("sources_search", member(1))
 
-    def test_a_newer_row_from_another_process_is_not_hidden_by_an_older_run_here(self, isolated_db):
+    @pytest.mark.parametrize("offset", [5, -5], ids=["started later", "started earlier"])
+    def test_another_processes_active_row_is_not_hidden_by_a_finished_run_here(self, isolated_db, offset):
         import background_jobs
         from jobs import job_launch, job_runner
-        assert job_launch.start_job("other_newer", lambda: None)
-        job_runner.wait_for_job_threads(5, ["other_newer"])
-        db.save_job_record("other_newer", status="running", message="Theirs", started_at=time.time() + 5)
-        assert jobs_service.get_job("other_newer")["status"] == "running"
+        assert job_launch.start_job("other_active", lambda: None)
+        job_runner.wait_for_job_threads(5, ["other_active"])
+        _set_row("other_active", status="running", started_at=time.time() + offset,
+                 owner_instance="another-server")
+        assert jobs_service.get_job("other_active")["status"] == "running"
         background_jobs.clear_all_jobs()
