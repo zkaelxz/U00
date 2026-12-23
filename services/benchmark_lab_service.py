@@ -771,8 +771,23 @@ def _run_plan(job_id, stage, plan, case_ids, use_gpu, job_cap=None, progress=Non
                 db.update_benchmark_session(sid, status="cancelled", finished_at=_now())
             break
     if progress is None:
-        background_jobs.set_result(job_id, {"session_ids": [p[0] for p in plan]})
+        background_jobs.set_result(job_id, _plan_result([p[0] for p in plan]))
         background_jobs.update_progress(job_id, 1.0, "Benchmark finished.")
+
+
+def _plan_result(session_ids) -> dict:
+    """The job ends "done" whatever its runs did, so the result says how they went."""
+    result: dict = {"session_ids": session_ids}
+    runs = [db.get_benchmark_session(sid) or {} for sid in session_ids]
+    failed = sum(1 for r in runs if r.get("status") == "failed"
+                 or 0 < (r.get("case_count") or 0) <= (r.get("error_count") or 0))
+    if any(r.get("status") == "cancelled" for r in runs):
+        result["failed_reason"] = "cancelled"
+    elif failed and failed == len(runs):
+        result["failed_reason"] = "runs_failed"
+    elif failed:
+        result["errors"] = [f"{failed} of {len(runs)} runs failed."]
+    return result
 
 
 # ---------------------------------------------------------------------------
