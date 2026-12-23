@@ -117,7 +117,8 @@ def _undo_failed_upgrade(error):
     import sqlite3
     from db import upgrade_snapshot
     if isinstance(error, sqlite3.OperationalError) and "locked" in str(error):
-        return   # another process is writing: its work is not in the copy
+        upgrade_snapshot.confirm_upgrade(tries=5)   # another process is writing: its work is not in the copy
+        return
     try:
         info = upgrade_snapshot.restore_taken()
     except Exception:

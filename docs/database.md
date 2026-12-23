@@ -123,7 +123,9 @@ Things to know:
   - The row is written before the first change, and separately from the stamp:
     an app-only update's trial start still stamps the old version, so that the
     old one can open the library again (`portable.app_update_version` tells the
-    new program files apart).
+    new program files apart). While the two differ the stamp's JSON ends in a
+    space; a release that doesn't know the row rewrites the stamp without it,
+    and the row then no longer counts.
   - Only the server's start (`api/__main__.py` `_open_library`) puts one back:
     when its own upgrade fails (not when that was a locked database), or when
     a version finds a library another one changed, whose newest copy is from
@@ -131,7 +133,8 @@ Things to know:
   - What it replaces is first kept as `<utc>-replaced-<version>/` in the same
     folder (the newest 3); when that can't be written, nothing is replaced.
     Nor is anything when another process has the library open, then or when the
-    upgrade began.
+    upgrade began: a process that has used the library keeps a pooled connection
+    open for this.
   - `confirmed` means "the library may have been used since": the server sets
     it on every copy just before its first answer, and any other process that
     opens the library sets it at once. A confirmed copy is only ever put back

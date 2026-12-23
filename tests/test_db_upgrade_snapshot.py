@@ -530,3 +530,97 @@ def test_a_start_killed_in_the_middle_of_its_changes_is_undone(library, monkeypa
     assert _titles() == [] and _stored() == OLD
     _start(monkeypatch, OLD)
     assert _titles() == ["Kept"]
+
+
+_OLD_PROCESS = """
+import sys
+import db
+db._running_app_version = lambda: "2.0.0"
+db.configure_library_dir(sys.argv[1])
+db.create_drama(title_en="Before")
+print("ready", flush=True)
+sys.stdin.readline()
+db.create_drama(title_en="Later work")
+"""
+
+
+def test_an_idle_old_process_is_noticed_and_its_later_work_stays(library, monkeypatch):
+    import subprocess
+    import sys
+    db.close_idle_connections()
+    env = os.environ | {"PYTHONPATH": os.path.dirname(os.path.abspath(db.__path__[0]))}
+    old = subprocess.Popen([sys.executable, "-c", _OLD_PROCESS, db.LIBRARY_DIR], env=env, text=True,
+                           stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        assert old.stdout.readline().strip() == "ready"
+        _start(monkeypatch, NEW)
+        db.close_idle_connections()
+        old.communicate("go on\n", timeout=60)
+    finally:
+        old.kill()
+        old.wait(timeout=10)
+    with pytest.raises(SystemExit):
+        _start(monkeypatch, OLD)
+    assert _titles() == ["Kept", "Before", "Later work"]
+
+
+def test_a_tools_failed_upgrade_is_never_undone_by_a_later_start(library, monkeypatch):
+    with monkeypatch.context() as m:
+        m.setattr(db, "_running_app_version", lambda: NEW)
+        m.setattr(db, "_db_ready", False)
+        m.setattr(db, "_create_auth_tables", lambda conn: (_ for _ in ()).throw(RuntimeError("broke")))
+        with pytest.raises(RuntimeError):
+            db.get_conn()
+    with contextlib.closing(sqlite3.connect(db.DB_PATH)) as other:
+        other.execute("INSERT INTO dramas (title_en, created_at) VALUES ('Meanwhile', '2026')")
+        other.commit()
+    _start(monkeypatch, OLD)
+    assert _titles() == ["Kept", "Meanwhile"]
+
+
+def test_work_saved_before_a_lock_stopped_the_upgrade_stays_on_the_next_start(library, monkeypatch):
+    with monkeypatch.context() as m:
+        _fail_migration(m, sqlite3.OperationalError("database is locked"))
+        with pytest.raises(sqlite3.OperationalError):
+            _start(m, NEW)
+    db.close_this_threads_connections()
+    with contextlib.closing(sqlite3.connect(db.DB_PATH)) as other:
+        other.execute("INSERT INTO dramas (title_en, created_at) VALUES ('Meanwhile', '2026')")
+        other.commit()
+    with pytest.raises(SystemExit):
+        _start(monkeypatch, OLD)
+    assert _titles() == ["Meanwhile"]
+
+
+def _run_a_release_without_the_record(title):
+    """What such a release does to the library: rewrite the stamp, then save work."""
+    db.close_idle_connections()
+    with contextlib.closing(sqlite3.connect(db.DB_PATH)) as conn:
+        conn.execute("UPDATE app_settings SET value = ? WHERE key = ?", (json.dumps(OLD), db.APP_VERSION_SETTING))
+        conn.execute("INSERT INTO dramas (title_en, created_at) VALUES (?, '2026')", (title,))
+        conn.commit()
+
+
+def _trial(monkeypatch, version):
+    with monkeypatch.context() as m:
+        m.setattr(portable, "app_update_version", lambda: version)
+        _start(m, OLD)
+
+
+def test_a_second_trial_after_an_older_release_ran_gets_its_own_copy(library, monkeypatch):
+    _trial(monkeypatch, NEW)
+    _trial(monkeypatch, NEW)
+    assert len(_copies()) == 1
+    _run_a_release_without_the_record("Work in between")
+    _trial(monkeypatch, NEW)
+    newest = _copies()[-1]
+    assert len(_copies()) == 2 and _info(newest)["from"] == OLD
+    assert ("Work in between",) in _read(os.path.join(snap.folder(), newest, "library.db"), "SELECT title_en FROM dramas")
+
+
+def test_a_copy_from_before_an_older_release_ran_is_not_put_back(library, monkeypatch):
+    _trial(monkeypatch, NEW)
+    _trial(monkeypatch, "2.2.0")
+    _run_a_release_without_the_record("Work in between")
+    _trial(monkeypatch, NEW)
+    assert "Work in between" in _titles()

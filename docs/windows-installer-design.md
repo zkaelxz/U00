@@ -231,7 +231,7 @@ This is the same behaviour as `start.bat` for a source checkout, minus the setup
   to choose another port (`BAIHE_API_PORT`).
 - Otherwise it starts `python.exe -s -m api` in its own minimized console
   window (closing it stops the app; the window keeps the title Windows gives
-  it), and waits up to 90 s for `/api/health`. If the server exits early, it stops
+  it), and waits up to 300 s for `/api/health`. If the server exits early, it stops
   waiting at once. Once its own server is healthy and still running, it
   records the pid in `<data>\launcher\server.pid`. A start lock
   (`starting.lock`) makes a second click during a slow first start wait for
@@ -427,7 +427,7 @@ side) and `services/app_update_service.py` (offer, download, hand-off).
   next is the new one; an app that won't stop is left running and nothing
   is switched. It then renames
   `app` to `app-<old>` and `app-<new>` to `app`, and runs `launcher.py
-  --no-browser` (up to 90 s for `/api/health`, after any queued package
+  --no-browser` (up to 300 s for `/api/health`, after any queued package
   install). `app\` keeps its name for whatever version is current because
   `python313._pth`, the shortcuts, the boot service and Setup all name it.
   Healthy: `manifest.json` gets the new `app_version` (keeping

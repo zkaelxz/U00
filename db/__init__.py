@@ -15,6 +15,7 @@ import json
 import threading
 import typing
 import weakref
+from urllib.parse import quote
 
 import portable
 
@@ -144,7 +145,9 @@ class _TrackedConnection(sqlite3.Connection):
                 # last connection closes, and code that copies the file relies on that. Closing the
                 # idle ones too lets this close be the last.
                 close_idle_connections()
-                return False
+                super().close()
+                _keep_one_open(self._pool_stamp)
+                return True
             with _pool_lock:
                 if len(_idle) >= _POOL_MAX_IDLE:
                     return False
@@ -196,6 +199,30 @@ def close_idle_connections() -> None:
             sqlite3.Connection.close(conn)
         except sqlite3.Error:
             pass
+
+
+def _keep_one_open(stamp) -> None:
+    """Puts one fresh connection in the pool, as the next get_conn() would
+    open anyway: a process that uses the library then always holds the file,
+    which is how an upgrade in another process sees it is not alone."""
+    try:
+        # mode=rw: never creates a library that was just moved away.
+        conn = sqlite3.connect(f"file:{quote(os.path.abspath(DB_PATH))}?mode=rw", uri=True,
+                               factory=_TrackedConnection, check_same_thread=False)
+    except sqlite3.Error:
+        return
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()   # connecting alone opens nothing
+        with _pool_lock:
+            if len(_idle) < _POOL_MAX_IDLE and _file_stamp(DB_PATH) == stamp:
+                conn._pool_stamp = stamp
+                conn._in_pool = True
+                _idle.append(conn)
+                return
+    except sqlite3.Error:
+        pass
+    sqlite3.Connection.close(conn)
 
 
 def _take_idle(stamp):
@@ -267,8 +294,8 @@ def _ensure_ready():
 
 
 def close_this_threads_connections() -> None:
-    """Closes connections a failed start left open, which would keep the
-    library locked against putting its copy back. Nothing may use them after."""
+    """Closes the pool and whatever this thread still has open, for work that
+    needs the library files to itself. Nothing may use them after."""
     close_idle_connections()
     for ref in _open_connections.pop(threading.get_ident(), ()):
         conn = ref()
@@ -286,6 +313,10 @@ def open_for_server():
         init_db()
     finally:
         _opening_for_server = False
+
+
+def opening_for_server() -> bool:
+    return _opening_for_server
 
 
 def get_conn():
@@ -398,6 +429,9 @@ APP_VERSION_SETTING = "app_version_last_opened"
 # stamp above: an app-only update's trial start keeps that at the old version,
 # so that the old one can open the library again.
 CHANGED_BY_SETTING = "library_changed_by_version"
+# Ends the stamp's JSON while the two differ. Every version reads it as the
+# same stamp, and an older release's start writes the stamp without it.
+_TRIAL_MARK = " "
 
 DAMAGED_LIBRARY_MESSAGE = (
     "The library database (library.db in the library folder) is damaged, so Baihe can't open "
@@ -430,7 +464,13 @@ def _running_code_version():
 
 
 def library_changed_by(conn) -> str | None:
-    return stored_app_version(conn, CHANGED_BY_SETTING) or stored_app_version(conn)
+    """The version whose program files last began to change this library."""
+    stamp, code = stored_app_version(conn), stored_app_version(conn, CHANGED_BY_SETTING)
+    if stamp is None or code is None or code == stamp:
+        return code or stamp
+    raw = conn.execute("SELECT value FROM app_settings WHERE key = ?", (APP_VERSION_SETTING,)).fetchone()[0]
+    # Unmarked: a release that knows only the stamp has opened it since.
+    return code if raw.endswith(_TRIAL_MARK) else stamp
 
 
 def stored_app_version(conn, key: str = APP_VERSION_SETTING) -> str | None:
@@ -472,11 +512,14 @@ def _refuse_newer_database(stored, running):
             "backups folder inside your Baihe data folder.")
 
 
-def _write_version(conn, key, version):
-    conn.execute("""
-        INSERT INTO app_settings (key, value) VALUES (?, ?)
-        ON CONFLICT(key) DO UPDATE SET value = excluded.value
-    """, (key, json.dumps(version)))
+def _write_versions(conn, stamp, code):
+    mark = _TRIAL_MARK if code and code != stamp else ""
+    for key, version, end in ((APP_VERSION_SETTING, stamp, mark), (CHANGED_BY_SETTING, code, "")):
+        if version:
+            conn.execute("""
+                INSERT INTO app_settings (key, value) VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """, (key, json.dumps(version) + end))
 
 
 def _snapshot_before_upgrade(conn, code) -> bool:
@@ -491,7 +534,7 @@ def _snapshot_before_upgrade(conn, code) -> bool:
     taken = take_upgrade_snapshot(old, code)
     if "app_settings" in tables:
         # Before the first change, so a start killed half-way still shows whose changes are in here.
-        _write_version(conn, CHANGED_BY_SETTING, code)
+        _write_versions(conn, stored_app_version(conn), code)
         conn.commit()
     return taken
 
@@ -548,10 +591,7 @@ def init_db():
         _migrate_off_removed_test_engine(conn)
         _migrate_min_silence_to_new_default(conn)
         _migrate_clear_reading_speed_and_glossary_flags(conn)
-        if stamp:
-            _write_version(conn, APP_VERSION_SETTING, stamp)
-        if code:
-            _write_version(conn, CHANGED_BY_SETTING, code)
+        _write_versions(conn, stamp, code)
         conn.commit()
     if index_built:
         import applog  # local import: applog imports db, so this can't be top-level
@@ -1017,17 +1057,10 @@ def reset_library():
     """
     import shutil
 
-    close_idle_connections()
     _close_leaked_connections()
     # The calling thread's own leftovers too: an open handle blocks removing
     # the files on Windows.
-    for ref in _open_connections.pop(threading.get_ident(), ()):
-        leftover = ref()
-        if leftover is not None:
-            try:
-                sqlite3.Connection.close(leftover)
-            except Exception:
-                pass
+    close_this_threads_connections()
     for suffix in ("", "-wal", "-shm", "-journal"):
         # A job thread closing its last connection can checkpoint and delete
         # the -wal/-shm files between a check and the remove, so just try.

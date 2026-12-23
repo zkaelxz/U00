@@ -85,6 +85,7 @@ def look_for_other_users() -> None:
     process opens it."""
     global _shared
     _shared = False
+    db.close_idle_connections()   # this process's own are not another user
     if not os.path.isfile(db.DB_PATH):
         return
     try:
@@ -145,7 +146,9 @@ def take(old: str | None, new: str) -> bool:
         _remove_stale_partials()
         partial, name = _new_partial(f"from-{_label(old)}-to-{_label(new)}")
         _copy_databases_to(partial)
-        _write_info(partial, {"from": old, "to": new, "confirmed": _shared,
+        _write_info(partial, {"from": old, "to": new,
+                              # Only a server's start looked for other users first.
+                              "confirmed": _shared or not db.opening_for_server(),
                               "taken_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
         _finish_partial(partial, name)
         _drop_repeated_attempts(old, new, name)
