@@ -1047,6 +1047,48 @@ class TestRunTranscribeAndApplyJob:
         assert len(isolated_db.list_line_history(did)) == 1
         _clear(job_id)
 
+    @pytest.mark.parametrize("edits", [1, 99])
+    def test_an_edit_saved_while_the_result_is_being_saved_reaches_history(
+            self, isolated_db, monkeypatch, edits):
+        """Review's autosave takes no lock, so an edit can land between the read
+        of the old lines and the save that replaces them. A title edited at
+        every attempt keeps its lines and the run ends with the reason."""
+        from core import Line
+        from lib.errors import ConflictError
+        did, ddir = _drama_with_audio(isolated_db, transcript_mode="whisper")
+        isolated_db.save_lines(did, [Line(idx=0, start=0.0, end=1.0, zh="old")])
+        job_id = f"transcribe_{did}"
+        _seed_running_job(job_id)
+        real_snapshot, typed = isolated_db.save_line_history_snapshot, []
+
+        def snapshot_then_user_edits(*a, **k):
+            history_id = real_snapshot(*a, **k)
+            if len(typed) < edits:
+                typed.append(f"typed {len(typed)}")
+                (line,) = isolated_db.load_line_objects(did)
+                line.en = typed[-1]
+                isolated_db.save_lines(did, [line], fields=("en",))
+            return history_id
+        monkeypatch.setattr(isolated_db, "save_line_history_snapshot", snapshot_then_user_edits)
+        monkeypatch.setattr(transcribe_pipeline, "transcribe_for_timing",
+                            lambda *a, **k: [{"start": 0.0, "end": 1.0, "text": "new"}])
+
+        def run():
+            transcribe_service._run_transcribe_and_apply_job(
+                job_id, did, os.path.join(ddir, "audio.wav"), "whisper", None, "zh", "simplified",
+                "medium", 5, 300, 0.5, False, "auto", False, False, False, None, None, None)
+        if edits == 1:
+            run()
+            assert [r["zh"] for r in isolated_db.load_lines(did)] == ["new"]
+            in_history = [r["en"] for h in isolated_db.list_line_history(did)
+                          for r in isolated_db.get_line_history_snapshot(h["id"])]
+            assert "typed 0" in in_history
+        else:
+            with pytest.raises(ConflictError, match="changed while saving"):
+                run()
+            assert [(r["zh"], r["en"]) for r in isolated_db.load_lines(did)] == [("old", typed[-1])]
+        _clear(job_id)
+
     def test_raw_transcript_keeps_what_the_hallucination_filters_dropped(self, isolated_db, monkeypatch):
         import raw_transcript
         from whisper_hallucination import filter_hallucinated_segments
