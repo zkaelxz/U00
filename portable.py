@@ -161,7 +161,8 @@ def missing_data_dir_message() -> str:
     if os.path.isdir(folder):
         return ""
     return (f"Baihe Studio's data folder ({folder}) can't be found. If it is on a USB, external or "
-            "network drive, connect it and start Baihe Studio again. Nothing was created or changed.")
+            "network drive, connect it and start Baihe Studio again. If you deleted it and want an empty library, "
+            "create the folder again first. Nothing was created or changed.")
 
 
 def activate_portable_mode() -> bool:

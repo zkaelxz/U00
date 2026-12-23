@@ -652,6 +652,11 @@ def finish_app_update(headless: bool, stop=None) -> bool:
         from installer.setup_lock import setup_is_open
         if setup_is_open():
             return False
+        # Neither version can start without it, so the helper would undo a good
+        # update and call both broken. Left queued, it switches once it is back.
+        missing = portable.missing_data_dir_message()
+        if missing:
+            raise LaunchError(missing)
         spawn_app_update(root)
         return True
     return False

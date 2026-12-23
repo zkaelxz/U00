@@ -1145,6 +1145,14 @@ class TestFinishAppUpdate:
         assert launcher.finish_app_update(headless=False) is True
         assert spawned == [root]
 
+    def test_a_queued_switch_waits_while_the_data_folder_is_missing(self, root, monkeypatch, tmp_path):
+        root, sw, spawned = root
+        sw.write_journal(root, sw.QUEUED, "0.1.0", "0.2.0", "0.1.0")
+        monkeypatch.setenv(portable.DATA_DIR_ENV, str(tmp_path / "unplugged"))
+        with pytest.raises(launcher.LaunchError, match="can't be found"):
+            launcher.finish_app_update(headless=False)
+        assert spawned == [] and sw.read_journal(root)["state"] == sw.QUEUED
+
     def test_a_queued_switch_waits_while_setup_is_open(self, root, monkeypatch):
         root, sw, spawned = root
         sw.write_journal(root, sw.QUEUED, "0.1.0", "0.2.0", "0.1.0")
