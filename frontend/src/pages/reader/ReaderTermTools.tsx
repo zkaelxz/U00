@@ -16,7 +16,7 @@ import { buttonClass } from '../../components/uiClasses'
 import type { ReviewMatch } from '../../types/review'
 import type { GlossaryTerm } from '../../types/translateStage'
 import { ActionError } from './ReaderAction'
-import { useAction } from './useReaderAction'
+import { useAction } from '../../hooks/useAction'
 
 const MAX_NOTES = 1000
 
