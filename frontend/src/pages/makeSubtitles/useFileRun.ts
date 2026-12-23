@@ -117,7 +117,11 @@ export function useFileRun() {
     else if (step === 'translate') void exportStep(id)
   }, [fail, setJobId, translateStep, exportStep])
 
-  const { job } = useJob(jobId, { runKey, onDone: onJobDone })
+  const { job, error: jobError } = useJob(jobId, { runKey, onDone: onJobDone })
+  // A job cleared while the page was hidden never reports done.
+  useEffect(() => {
+    if (jobError) fail(jobError.status === 404 ? lostRun() : jobError)
+  }, [jobError, fail])
 
   // A reload mid-run: find the job still running and carry on from its step.
   const ids = flow.phase === 'running' && flow.dramaId !== null && resuming && !jobId ? reattachIds(flow.dramaId) : []

@@ -155,6 +155,8 @@ export function createEventHub(deps: HubDeps = {}): EventHub {
       return
     }
     source = es
+    // Armed before the open: a stream that neither opens nor errors would never fall back.
+    armWatchdog(es)
     es.onopen = () => {
       if (source !== es) return
       failures = 0
