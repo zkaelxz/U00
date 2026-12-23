@@ -261,6 +261,22 @@ def _free_jobless_slot(slots: list, worker) -> None:
         _jobless_slot_freed.notify_all()
 
 
+def _late_result_recorder(on_late_result, ctx: contextvars.Context, box: dict):
+    late_once = threading.Lock()
+
+    def record():
+        if on_late_result is not None and late_once.acquire(blocking=False):
+            try:
+                # In the caller's context, or the spend is logged as the PC owner's
+                # instead of the member's who asked for it.
+                ctx.run(on_late_result, "error" in box)
+            except Exception as exc:
+                import applog
+                applog.get_logger().warning(
+                    "usage of an abandoned AI call was not logged: %s", redact_secrets(str(exc)))
+    return record
+
+
 def _run_bounded(scope: _BoundedScope, fn, engine=None, deadline: float | None = None,
                  on_late_result=None):
     """on_late_result(failed) is called once, from whichever thread notices first,
@@ -289,18 +305,7 @@ def _run_bounded(scope: _BoundedScope, fn, engine=None, deadline: float | None =
     # The job's stage cost is keyed by a thread-local the job thread set; the
     # worker inherits it so usage logged inside the call still reaches the job.
     timing_job = job_timing.current_job()
-    late_once = threading.Lock()
-
-    def record_late_result():
-        if on_late_result is not None and late_once.acquire(blocking=False):
-            try:
-                # In the caller's context, or the spend is logged as the PC owner's
-                # instead of the member's who asked for it.
-                ctx.run(on_late_result, "error" in box)
-            except Exception as exc:
-                import applog
-                applog.get_logger().warning(
-                    "usage of an abandoned AI call was not logged: %s", redact_secrets(str(exc)))
+    record_late_result = _late_result_recorder(on_late_result, ctx, box)
 
     def work():
         try:
