@@ -12,7 +12,7 @@ import pytest
 
 from services import chapter_check_service
 from sources import (adaptive, chapter_check, chapter_order, extension_marker, front_door, generic_import,
-                     query_variants, pipeline, registry, store, store_tracking)
+                     query_variants, pipeline, registry, store)
 from sources.base import SourceAdapter
 from sources.models import ChapterInfo, PageRef, SearchResult, SourceError, FailureReason
 
@@ -190,7 +190,7 @@ class TestChapterCheck:
 
     def test_arrivals_leave_out_what_was_there_at_tracking(self, isolated_db, monkeypatch):
         clock = [1000.0]
-        monkeypatch.setattr(store_tracking.time, "time", lambda: clock[0])
+        monkeypatch.setattr(store.time, "time", lambda: clock[0])
         store.track_series("fake_comic", "s1", "Series",
                            known_chapters=[ChapterInfo("fake_comic", "s1", "c0", "0")])
         for clock[0], ids in ((2000.0, ["c1"]), (3000.0, ["c2", "c3", "c4"]), (4000.0, ["c5"])):
