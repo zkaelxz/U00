@@ -77,7 +77,11 @@ two lines merged into one, text shifted onto a neighbouring line, a duplicate, o
 in the English (script from glossary terms and quotes is allowed). Those lines are asked again once, in at
 most two extra requests per batch, and a reply is replaced only if the new one fails fewer checks. A line that
 still looks wrong is kept and flagged "check: may be merged or shifted". The extra requests are billed like
-any other and count toward the spending cap. It does not run in Reflect mode or Translate by sentence. A local
+any other and count toward the spending cap. It does not run in Reflect mode or Translate by sentence. A reply
+that repeats one phrase over and over is never written unless the check is Off, and that also covers Claude and
+Gemini Pro under Auto (and Reflect mode and Translate by sentence): the line is asked again, and if it still
+repeats it stays untranslated and is flagged "check: the model's reply for this line was unusable (repeats one
+phrase over and over)". A local
 Ollama reply cut off where the model began a quote ("I'm curious about ") is asked again too, and Ollama is
 told to write quotes inside a line as curly quotes; a line still cut off after that is left untranslated
 rather than kept half. By default (Settings > Engines and keys > Translation style > "Check translations for
@@ -174,7 +178,7 @@ job says only "DeepSeek is out of credit. Top up at platform.deepseek.com.", and
 first. The job's result lists the switch.
 
 **Bulk batch replies.** A finished Bulk batch (Claude or Gemini) checks each reply the way a normal run does:
-a reply that is empty, JSON, reasoning text, still in the source script or far too long for its line is not
+a reply that is empty, JSON, reasoning text, still in the source script, repeating one phrase over and over or far too long for its line is not
 written; the line stays blank and is flagged "check: the model's reply for this line was unusable" with the
 rejected text in the note so you can copy it back, and the batch summary counts it as rejected. Setting the
 reply check to Off turns this off here too. If saving a finished batch fails before any English was written (a

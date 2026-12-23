@@ -25,7 +25,7 @@ from .prompts import (MALE_PRONOUN_WORD, build_stable_system_text, is_male_speak
                       known_male_names, pronoun_default_active, pronoun_neutral_texts)
 from .translate_reply_repair import ReplyRepair
 from .reflect_pass import REFLECT_PASSES, reflect_translate_batch
-from .translation_guard import allowed_source_runs
+from .translation_guard import allowed_source_runs, runaway_loop
 from .shared import (
     ContentModerationBlocked,
     _backoff_wait_var,
@@ -268,7 +268,8 @@ def _recheck_male_pronouns(engine, lines, translated, context, character_names, 
         if len(redone) != len(chunk):
             continue
         for ln, tr in zip(chunk, redone):
-            if (tr or "").strip():
+            looping = context.get("check_replies") is not False and runaway_loop(ln.zh, tr or "")
+            if (tr or "").strip() and not looping:
                 ln.en = drop_em_dashes(tr, ln.zh)
                 retried.append(ln)
     if retried and save_cb:
@@ -347,6 +348,7 @@ class _TranslateRun(ReplyRepair):
         self.english = []
         # Lines whose English this attempt split by length; flagged only once that English lands.
         self.split_by_length = set()
+        self.looped = {}  # id(line): the looping reply that was not written
         self._one_by_one_left = 0
         self.character_names = args.character_names or {}
         self.allowed_runs = allowed_source_runs(args.glossary_terms, args.style_guidelines)

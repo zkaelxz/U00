@@ -8,9 +8,10 @@ from . import medium_prompts
 from .shared import TranslationCancelled, redact_secrets, stops_translate_run
 from .line_text import keep_first_alternative, strip_echoed_label
 from .translation_guard import FLAG_NOTE as MERGE_SHIFT_FLAG_NOTE
-from .translation_guard import (HEADER_NOTE, IMPERIAL_NOTE, NUMBER_NOTE, SCRIPT_LEAK_NOTE, added_chapter_header,
-                                changed_number, converted_to_imperial, flag_unusable_replies,
-                                guard_batch, novel_script_leak, strip_invented_speaker_tag)
+from .translation_guard import (HEADER_NOTE, IMPERIAL_NOTE, LOOP_REASON, NUMBER_NOTE, SCRIPT_LEAK_NOTE,
+                                RejectedReason, added_chapter_header, changed_number, converted_to_imperial,
+                                flag_unusable_replies, guard_batch, novel_script_leak, runaway_loop,
+                                strip_invented_speaker_tag)
 from en_cleanup import drop_em_dashes
 
 
@@ -29,6 +30,7 @@ class ReplyRepair:
         guard_enabled: Any
         allowed_runs: Any
         split_by_length: Any
+        looped: Any
 
         def _add_error(self, lines, error) -> Any: ...
         def _should_stop(self) -> Any: ...
@@ -61,11 +63,16 @@ class ReplyRepair:
         # with no English yet would stay blank, so it is still asked again.
         keep = [ln for ln in empty if self.args.force_retranslate and (ln.en or "").strip()]
         reask = [ln for ln in empty if not any(ln is k for k in keep)]
-        if reask and (len(chunk) > 1 or len(reask) < len(chunk)):
+        # A looping reply was answered, so unlike a lone missing id it has had no retry yet.
+        looped = any(id(ln) in self.looped for ln in reask)
+        if reask and (len(chunk) > 1 or len(reask) < len(chunk) or looped):
             retried = []
             left = {id(ln) for ln in keep + self._retry_smaller(reask, retried, depth=0)}
             empty = [ln for ln in chunk if id(ln) in left]  # in line order, for the error list
             self._check_replies(retried, allow_bisect)
+        for ln in empty:
+            if id(ln) in self.looped:
+                flag_unusable_replies([ln], {ln.id: self.looped[id(ln)]})
         flag_unusable_replies(empty, getattr(self.engine, "last_rejected", None))
         if empty:
             self._add_error(empty, f"{len(empty)} of {len(chunk)} lines got no "
@@ -77,9 +84,15 @@ class ReplyRepair:
         returns the lines whose reply was empty."""
         empty = []
         for ln, tr in zip(chunk, translations):
+            self.looped.pop(id(ln), None)
             if (tr or "").strip():
-                ln.en = drop_em_dashes(keep_first_alternative(
+                text = drop_em_dashes(keep_first_alternative(
                     strip_echoed_label(self.character_names.get(ln.speaker), tr)), ln.zh)
+                if self._is_loop(ln, text):
+                    self.looped[id(ln)] = RejectedReason(LOOP_REASON, text)
+                    empty.append(ln)
+                    continue
+                ln.en = text
                 source_change.clear_for_new_english(ln, self.args.replace_flags)
                 self._flag_if_split(ln)
                 self.translated.append(ln)
@@ -87,6 +100,10 @@ class ReplyRepair:
             else:
                 empty.append(ln)
         return empty
+
+    def _is_loop(self, ln, reply) -> bool:
+        # Runs on every engine, those the merged-or-shifted guard skips on Auto included.
+        return self.args.check_replies is not False and runaway_loop(ln.zh, reply)
 
     def _check_replies(self, fresh, allow_bisect):
         # Sentence mode redistributes one sentence over its fragments, so
@@ -182,7 +199,10 @@ class ReplyRepair:
                 # retry has to say that never applies to the English prose.
                 context = dict(context, script_correction=True)
             try:
-                return self._call_engine(lines_to_redo, context)
+                redone = self._call_engine(lines_to_redo, context)
+                # A short source gives the guard no length limit, so a loop could pass as the better reply.
+                return (["" if self._is_loop(ln, tr or "") else tr for ln, tr in zip(lines_to_redo, redone)]
+                        if len(redone) == len(lines_to_redo) else redone)
             except TranslationCancelled:
                 return None
             except Exception as e:
