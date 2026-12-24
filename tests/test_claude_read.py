@@ -102,9 +102,9 @@ class TestReplyAndCues:
         low = lambda t: {"text": t, "place": "bottom", "kind": "dialogue"}
         cues = claude_read.build_cues(
             [[top, low("第一句")], [top, low("第一句")], [top, low("第二句")]], [0.0, 1.0, 2.0], 1.0)
-        assert cues == [{"start": 0.0, "end": 3.0, "text": "顶部说明"},
-                        {"start": 0.0, "end": 2.0, "text": "第一句"},
-                        {"start": 2.0, "end": 3.0, "text": "第二句"}]
+        assert cues == [{"start": 0.0, "end": 2.5, "text": "顶部说明"},
+                        {"start": 0.0, "end": 1.5, "text": "第一句"},
+                        {"start": 1.5, "end": 2.5, "text": "第二句"}]
 
     def test_long_standing_text_is_dropped_and_brief_repeats_are_kept(self):
         card = {"text": "提问卡片", "place": "top", "kind": "title"}
