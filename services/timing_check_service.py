@@ -267,7 +267,7 @@ def start_timing_check(drama_id: int, after_transcription: bool = False) -> dict
     return {"job_id": job_id}
 
 
-def after_run(drama_id: int, outcome: dict) -> bool:
+def after_run(drama_id: int, outcome: dict, start: bool = True) -> bool:
     """Called after every transcription: forgets the old state, and starts the
     check when the backend was Qwen-only (`outcome` is the run's result, whose
     raw_backend names it). Never raises: the transcription already succeeded
@@ -278,7 +278,7 @@ def after_run(drama_id: int, outcome: dict) -> bool:
             # The bump also keeps a check still unwinding on the old lines from writing them back.
             _generation[drama_id] = _generation.get(drama_id, 0) + 1
             _write_state(drama_id, {"dismissed": [], "suggestions": {}, "last_check": None})
-        if outcome.get("raw_backend") not in NO_WHISPER_PASS_BACKENDS:
+        if not start or outcome.get("raw_backend") not in NO_WHISPER_PASS_BACKENDS:
             return False
         start_timing_check(drama_id, after_transcription=True)
         return True
