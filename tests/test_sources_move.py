@@ -129,6 +129,7 @@ def test_look_alike_titles_are_never_matched(old, new):
     ("Chapter 1234567", "n:0:1234567"),
     ("Season 2 Episode 1", "t:season 2 episode 1"), ("第10话(上)", "t:第10话(上)"),
     ("Chapter 3 Part 2", "t:chapter 3 part 2"), ("Prologue", "t:prologue"), ("番外 1", "t:番外 1"),
+    ("第10话 下", "t:第10话 下"), ("第3话 上篇", "t:第3话 上篇"), ("番外 第1话", "t:番外 第1话"),
     ("２０２４ Notice", "t:2024 notice"), ("", None), ("  ", None), (None, None),
     ("Side  Story\n5", "t:side story 5"), ("Chapter 1234567890123456", "t:chapter 1234567890123456"),
     ("Chapter 5 " + "x" * 300, "t:chapter 5 " + "x" * 300),
@@ -381,6 +382,9 @@ def test_undo_puts_every_old_row_back_exactly(client):
     done = _move(client)
     assert [(p["old_chapter_id"], p["new_chapter_id"]) for p in done["pairs"]] == [
         ("a1", "b1"), ("a2", "b2"), ("a5", "b5")]
+    # a5 matched but was never imported, so the new site must still offer b5 for import.
+    assert store.imported_chapter_ids("new", "n1", did) == {"b1", "b2"}
+    assert store.list_notifications() == []
     assert [t["series_id"] for t in done["tracked"]] == ["n1"]
     (m,) = _migrations(client)
     assert (m["id"], m["kind"], m["title"], m["can_undo"]) == (done["migration_id"], "tracked", "Old title", True)
@@ -627,7 +631,7 @@ def test_preview_suggests_announcing_only_a_good_match_with_few_new_chapters(cli
     p = preview(ch(*range(1, 11)), ch(*range(1, 8)))
     assert p["match_ratio"] == 0.7 and p["mark_new_seen_default"] is True and len(p["warnings"]) == 1
     p = preview(ch(1, 2, 3, 4, 5, 6, 7, 8, 9, 10), ch(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10))
-    assert p["ambiguous"] == 2 and "share their number" in p["warnings"][0]
+    assert p["ambiguous"] == 2 and "share their number" in p["warnings"][0] and len(p["matched"]) == 9
     assert preview([], ch(1))["mark_new_seen_default"] is True
 
 
