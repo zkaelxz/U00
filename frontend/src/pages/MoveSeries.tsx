@@ -46,7 +46,8 @@ export default function MoveSeriesPage({ moving }: { moving: MovingSeries }) {
 
   const display = (name: string) => sources.data?.find((s) => s.name === name)?.display_name ?? name
   const row = (undone?.tracked ?? tracked.data)?.find((t) => sameSeries(t, moving))
-  const earlier = leftBy((moves.data ?? []).filter((m) => m.id !== undone?.id), moving)
+  // Tracked here again since the move: there is a series to move, and the row of the other site keeps its Undo.
+  const earlier = row ? undefined : leftBy((moves.data ?? []).filter((m) => m.id !== undone?.id), moving)
   const done: Done | null = moved ?? (earlier ? { id: earlier.id, to: { source: earlier.new_source, series_id: earlier.new_series_id }, title: earlier.title, just: false } : null)
   const own = saved ? seriesTitle(moving.series_id) : row && row.title !== row.series_id ? row.title : ''
   const name = own || done?.title || moving.series_id

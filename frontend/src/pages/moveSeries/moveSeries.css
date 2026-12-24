@@ -9,6 +9,7 @@
 .move-review > div { display: grid; gap: var(--space-3); }
 /* `!important`: `.panel ul` out-ranks a single class (see index.css). */
 .move-lists { list-style: none; padding: 0 !important; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.move-done .actions > .banner { flex: 1 1 100%; }
 .move-choice { border: 0; padding: 0; min-width: 0; display: grid; gap: var(--space-1); }
 .move-choice legend { padding: 0; font-weight: var(--weight-bold); }
 .move-choice label { display: flex; align-items: baseline; gap: var(--space-2); }

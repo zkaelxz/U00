@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 
 import { startSearch } from '../../api/sources'
 import { ErrorBanner } from '../../components/ErrorBanner'
@@ -19,8 +19,8 @@ import { openerKey } from './sourcesFormat'
 import type { SourcesJob } from './useSourcesJob'
 import { WebSearchFallback } from './WebSearchFallback'
 
-/** One failed source call: the copy, a browser-check link, Try again and what else there is to do about it. */
-export function SourceErrorLine({ copy, onRetry, children }: { copy: SourceErrorCopy; onRetry?: () => void; children?: ReactNode }) {
+/** One failed source call: the copy, a browser-check link and Try again. */
+export function SourceErrorLine({ copy, onRetry }: { copy: SourceErrorCopy; onRetry?: () => void }) {
   return (
     <p className="warn source-error" role="alert">
       {copy.text}
@@ -40,7 +40,6 @@ export function SourceErrorLine({ copy, onRetry, children }: { copy: SourceError
           </button>
         </>
       )}
-      {children}
     </p>
   )
 }

@@ -69,7 +69,7 @@ export type Route =
   | { name: 'following' }
   // Chapters read on this phone from Online, newest first.
   | { name: 'online-history' }
-  // "#/move-series?source=mh&series=12": find a tracked series on another site and move it there.
+  // "#/move-series?source=site&series=12": find a tracked series on another site and move it there.
   // With kind=saved the two names are the folders of a saved series.
   | ({ name: 'move-series' } & MovingSeries)
   // tab: "#/series/3?tab=glossary" opens that tab of a series' page.

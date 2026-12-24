@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { openMenu } from './settingsNav'
 import { mockAccess } from './sourcesAccessMocks'
 import { NOVEL_PREVIEW, mockImports } from './sourcesImportMocks'
-import { SERIES_LINKS, mockSources, openManage, searchResult } from './sourcesMocks'
+import { SERIES_LINKS, SILENT_SERIES, mockMoves, mockSources, openManage, searchResult } from './sourcesMocks'
 import { hitHeight, installHitArea, expectTargetsAtLeast44 } from './hitArea'
 import { expectNoSidewaysScroll } from './mockHelpers'
 
@@ -216,6 +216,32 @@ test('open series with many rows scrolls with the page, no inner scrollbar', asy
   await expect(panel.getByRole('heading', { level: 3, name: 'Extras' })).toBeVisible()
   await noInnerScroll(page)
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(await page.evaluate(() => innerHeight))
+})
+
+test('phone: moving a series fits the screen, with Move in reach above the menu bar', async ({ page }) => {
+  const s = await mockSources(page, { tracked: [SILENT_SERIES] })
+  const moves = await mockMoves(page, s)
+  await page.goto('/#/move-series?source=alpha&series=a0')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page.getByText(/Asked 14 of 19 sites/)).toBeVisible()
+  moves.finish()
+  await expect(page.getByText('2 close matches')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await tallTargets(page, '.move-page')
+
+  await page.getByRole('button', { name: 'Compare: Heaven Book 1, Beta Novels' }).click()
+  const move = page.getByRole('button', { name: 'Move Heaven Book 1' })
+  await expect(move).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await tallTargets(page, '.move-page')
+  expect(await hitHeight(page.locator('.move-choice label').last())).toBeGreaterThanOrEqual(44)
+  // The review is longer than the screen, and the button shows without scrolling to its end.
+  await page.evaluate(() => scrollTo(0, 0))
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(0)
+  const menu = (await page.locator('.phone-bar').boundingBox())!
+  const button = (await move.boundingBox())!
+  expect(button.y + button.height, 'Move is under the menu bar').toBeLessThanOrEqual(menu.y)
+  expect(s.unmocked).toEqual([])
 })
 
 test('phone: a tracked series with a long title wraps and its controls stay inside the screen', async ({ page }) => {

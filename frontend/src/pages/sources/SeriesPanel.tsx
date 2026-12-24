@@ -93,6 +93,8 @@ export function SeriesPanel({
   const groups = groupChapters(chapters)
   const title = info?.title || open.title || open.series_id
   const running = view.status === 'running'
+  // The site refused the series, or Baihe refused to ask (it no longer supports the site).
+  const failed = !cleared && !view.busyOther && (!!job.startError || view.status === 'error')
   const loaded = !!result && canReadInApp(open.source)
   useEffect(() => {
     if (loaded) saveReadInfo(browserStorage(), open.source, open.series_id, { title, site: display })
@@ -181,9 +183,7 @@ export function SeriesPanel({
       {cleared && <p className="muted">Chapter list cleared; reload it to use the new setting.</p>}
 
       {!cleared && view.status === 'error' && !!view.error && (
-        <SourceErrorLine copy={{ ...describeSourceError(view.error, display, remote), retry: true }} onRetry={onReload}>
-          {tracked && mayImport && <>{' '}<a href={routeHref({ name: 'move-series', kind: 'tracked', source: open.source, series_id: open.series_id })}>Move to another site…</a></>}
-        </SourceErrorLine>
+        <SourceErrorLine copy={{ ...describeSourceError(view.error, display, remote), retry: true }} onRetry={onReload} />
       )}
 
       {open.source === 'fanjiao' && <FanjiaoSubtitleHint />}
@@ -239,6 +239,9 @@ export function SeriesPanel({
           <button type="button" className={buttonClass('secondary')} onClick={onReload}>
             Reload
           </button>
+        )}
+        {failed && tracked && mayImport && (
+          <ButtonLink href={routeHref({ name: 'move-series', kind: 'tracked', source: open.source, series_id: open.series_id })}>Move to another site…</ButtonLink>
         )}
         {tracked && (
           <ConfirmButton

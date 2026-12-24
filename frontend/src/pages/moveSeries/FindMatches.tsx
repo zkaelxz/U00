@@ -11,7 +11,6 @@ import { PAGE_NAMES } from '../../nav/navItems'
 import { routeHref } from '../../router'
 import type { MigrateCandidate, MigrateResult, MovingSeries } from '../../types/sources'
 import { SearchCover } from '../sources/SearchCover'
-import { SourceErrorLine } from '../sources/SearchPanel'
 import { describeSourceError, openerKey, sourceProgressPercent } from '../sources/sourcesFormat'
 import { seriesSafeHref } from '../sources/sourcesSeries'
 import { useSourcesJob } from '../sources/useSourcesJob'
@@ -116,7 +115,7 @@ function Matches({ result, moving, display, remote, onPick }: Pick<Props, 'movin
 
 function Match({ c, site, remote, onPick }: { c: MigrateCandidate; site: string; remote: boolean; onPick: (c: MigrateCandidate) => void }) {
   const href = seriesSafeHref(c.url)
-  const compare = c.verified ? 'Compare' : 'Open it to compare'
+  const compare = c.needs_open ? 'Open it to compare' : 'Compare'
   return (
     <li>
       <SearchCover entry={c} />
@@ -125,7 +124,7 @@ function Match({ c, site, remote, onPick }: { c: MigrateCandidate; site: string;
         <span className="muted">{site}</span>
         <span><Badge tone={TIERS[c.tier].tone}>{TIERS[c.tier].label}</Badge> {c.reasons.join(' · ')}</span>
         {c.flags.map((f) => <span key={f} className="warn">{f}</span>)}
-        {c.error && <SourceErrorLine copy={{ text: describeSourceError(c.error, site, remote).text }} />}
+        {c.error && <span className="warn">{describeSourceError(c.error, site, remote).text}</span>}
       </span>
       <div className="actions">
         {href && <ButtonLink size="sm" variant="ghost" href={href} target="_blank" rel="noopener noreferrer" aria-label={`Open on site: ${c.title}, ${site}`}>Open on site ↗</ButtonLink>}
