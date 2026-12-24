@@ -3,6 +3,8 @@
 import hashlib
 import io
 
+from comic import page_import_limits
+
 # Gemini bills a picture as one 258-token tile only while both sides fit 384 pixels, and Claude
 # counts about 196 tokens at this size. It is sent again with every page, and a face or a
 # half-figure is still clear.
@@ -16,22 +18,40 @@ MIME = "image/jpeg"
 def cut(path: str, x: int, y: int, w: int, h: int) -> bytes:
     """The box (in the page's own pixels) of the picture at `path`, as the JPEG that is stored and
     sent. Written out fresh, so nothing else in the page's file (its metadata) comes along.
-    ValueError with a plain reason when the box is unusable or the file can't be read."""
+    ValueError with a plain reason when the box is unusable or the file can't be read. Decodes the
+    whole page, so the caller limits how many run at once."""
     from PIL import Image
     if w < MIN_SIDE or h < MIN_SIDE:
         raise ValueError(f"The box is too small; make it at least {MIN_SIDE} pixels a side.")
     try:
-        with Image.open(path) as page:
-            inside = x >= 0 and y >= 0 and x + w <= page.width and y + h <= page.height
-            picture = _on_paper(page.crop((x, y, x + w, y + h))) if inside else None
+        picture, problem = _crop(path, (x, y, x + w, y + h))
+        if picture is not None:
+            # Shrunk before anything else copies it: a box can be as big as the page.
+            if picture.mode in ("1", "P"):  # Pillow can't blend these colours while shrinking
+                picture = picture.convert("RGBA")
+            picture.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
+            picture = _on_paper(picture)
     except Exception:
         raise ValueError("This page's picture could not be read.") from None
     if picture is None:
-        raise ValueError("The box reaches outside the page.")
-    picture.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
+        raise ValueError(problem)
+    picture.info = {}  # Pillow would write a JPEG page's comment into the new file from here.
     out = io.BytesIO()
     picture.save(out, "JPEG", quality=90)
     return out.getvalue()
+
+
+def _crop(path: str, box: tuple) -> tuple:
+    """(the box of the page, "") or (None, why not). On its own so the decoded page is freed when
+    it returns."""
+    from PIL import Image
+    with Image.open(path) as page:
+        # Read from the header. A page that came with a restored library was never held to this.
+        if page.width * page.height > page_import_limits.MAX_IMAGE_PIXELS:
+            return None, "This page's picture is too large to cut from."
+        if box[0] < 0 or box[1] < 0 or box[2] > page.width or box[3] > page.height:
+            return None, "The box reaches outside the page."
+        return page.crop(box), ""
 
 
 def _on_paper(im):

@@ -4,7 +4,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { DramaDetail } from '../../../api/types'
 import type { SeriesCharacter } from '../../../types/autotuneGlossary'
 import { StageContext } from '../StageContext'
-import { CastPicture } from './CastPicture'
+
+const state = { pc: 'local' as 'local' | 'remote' | 'unknown' }
+vi.mock('../../../hooks/usePcOnly', () => ({ usePcOnly: () => state.pc }))
+
+import { CastPicture, CastPictureDialog } from './CastPicture'
 import { CharactersPanel } from './CharactersPanel'
 
 const tab = (drama: Partial<DramaDetail>) => renderToStaticMarkup(
@@ -52,5 +56,18 @@ describe('a cast person\'s picture', () => {
     const html = renderToStaticMarkup(<CastPicture seriesId={7} person={mira} />)
     expect(html).toContain('No picture')
     expect(html).not.toContain('<img')
+  })
+
+  it('can be removed on the PC only, and changed from anywhere', () => {
+    const dialog = (pc: typeof state.pc, version = 'ab12') => {
+      state.pc = pc
+      return renderToStaticMarkup(
+        <CastPictureDialog seriesId={7} person={{ ...mira, picture_version: version }} dramaId={4} pageNumber={1} onPage={() => {}} onSaved={() => {}} onClose={() => {}} />,
+      )
+    }
+    expect(dialog('local')).toContain('Remove picture…')
+    expect(dialog('remote')).not.toContain('Remove picture…')
+    expect(dialog('remote')).toContain('Used now')
+    expect(dialog('local', '')).not.toContain('Remove picture…')
   })
 })

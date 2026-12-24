@@ -4,6 +4,8 @@ import contextlib
 import io
 import os
 import sqlite3
+import threading
+import time
 
 import pytest
 
@@ -16,7 +18,7 @@ from PIL import Image, PngImagePlugin
 import db
 from api.api_config import ApiSettings
 from api.server import create_app
-from comic import cast_pictures
+from comic import cast_pictures, page_import_limits
 from lib.errors import InvalidInputError, NotFoundError
 from services import auth_service, cast_picture_service as svc, series_service
 from tests.api_helpers import session_headers
@@ -68,11 +70,51 @@ class TestCut:
         _set(cast, page=page)
         assert min(_opened(cast).getpixel((5, 5))) > 245
 
-    def test_nothing_the_page_file_carried_comes_along(self, cast):
+    @pytest.mark.parametrize("fmt", ["PNG", "JPEG"])
+    def test_nothing_the_page_file_carried_comes_along(self, cast, fmt):
+        exif = Image.Exif()
+        exif[0x010E] = "secret-note"
         info = PngImagePlugin.PngInfo()
-        info.add_text("Comment", "secret-note")
-        _set(cast, page=_page(cast["title"], pnginfo=info))
+        info.add_text("comment", "secret-note")
+        note = {"pnginfo": info} if fmt == "PNG" else {"comment": b"secret-note"}
+        page = _page(cast["title"], fmt=fmt, exif=exif, **note)
+        name = db.get_page(page)["filename"]
+        with Image.open(os.path.join(db.drama_dir(cast["title"]), name)) as im:
+            assert im.info["comment"] and im.getexif()   # so the page really carries them
+        _set(cast, page=page)
         assert b"secret-note" not in svc.read_picture(cast["series"], cast["mira"])[0]
+
+    def test_a_page_over_the_import_limit_is_refused(self, cast, monkeypatch):
+        """A page that came with a restored library never went through the import rules."""
+        monkeypatch.setattr(page_import_limits, "MAX_IMAGE_PIXELS", 600 * 900)
+        _set(cast)
+        monkeypatch.setattr(page_import_limits, "MAX_IMAGE_PIXELS", 600 * 900 - 1)
+        with pytest.raises(InvalidInputError, match="too large"):
+            _set(cast)
+
+    def test_a_stored_value_over_the_limit_is_not_read(self, cast):
+        """A restored library can hold anything there, and it is read again for every page."""
+        _set(cast)
+        size = len(svc.read_picture(cast["series"], cast["mira"])[0])
+        assert db.get_series_character_picture(cast["series"], cast["mira"], size)
+        assert db.get_series_character_picture(cast["series"], cast["mira"], size - 1) is None
+
+    def test_a_burst_of_requests_cuts_one_page_at_a_time(self, cast, monkeypatch):
+        real, running, most = cast_pictures.cut, [], []
+
+        def cut(*args):
+            running.append(1)
+            most.append(len(running))
+            time.sleep(0.02)
+            running.pop()
+            return real(*args)
+        monkeypatch.setattr(cast_pictures, "cut", cut)
+        asks = [threading.Thread(target=_set, args=(cast,)) for _ in range(4)]
+        for ask in asks:
+            ask.start()
+        for ask in asks:
+            ask.join(10)
+        assert most == [1, 1, 1, 1]
 
     @pytest.mark.parametrize("box", [(0, 0, 31, 200), (590, 0, 40, 40), (0, 880, 40, 40)])
     def test_a_box_too_small_or_off_the_page_is_refused_and_keeps_the_old_picture(self, cast, box):
@@ -204,8 +246,7 @@ class TestRoutes:
     def test_a_malformed_box_is_refused(self, client, cast, over):
         assert client.post(self._url(cast), json=self._body(cast, **over)).status_code == 422
 
-    @pytest.mark.parametrize("method, permission", [
-        ("GET", "media.stream"), ("POST", "lines.edit"), ("DELETE", "lines.edit")])
+    @pytest.mark.parametrize("method, permission", [("GET", "media.stream"), ("POST", "lines.edit")])
     def test_each_route_needs_its_permission(self, cast, method, permission):
         remote = TestClient(create_app(ApiSettings(auth_mode="on")), base_url="https://baihe.example.com",
                             raise_server_exceptions=False)
@@ -225,6 +266,16 @@ class TestRoutes:
         auth_service.grant_permission(user, permission)
         assert remote.request(**ask, headers=headers).status_code == 200
 
+    def test_removing_is_for_the_pc_only(self, cast):
+        remote = TestClient(create_app(ApiSettings(auth_mode="on")), base_url="https://baihe.example.com",
+                            raise_server_exceptions=False)
+        _set(cast)
+        user = auth_service.add_user("member@example.com")["id"]
+        auth_service.grant_permission(user, "lines.edit")
+        headers = session_headers(auth_service.create_session(user, "pytest", "203.0.113.9"))
+        assert remote.delete(self._url(cast), headers=headers).status_code == 403
+        assert svc.read_picture(cast["series"], cast["mira"])
+
     def test_a_private_series_shows_and_changes_nothing_for_someone_else(self, cast):
         remote = TestClient(create_app(ApiSettings(auth_mode="on")), base_url="https://baihe.example.com",
                             raise_server_exceptions=False)
@@ -238,5 +289,4 @@ class TestRoutes:
         url = self._url(cast)
         assert remote.get(url, headers=headers).status_code == 404
         assert remote.post(url, headers=headers, json=self._body(cast)).status_code == 404
-        assert remote.delete(url, headers=headers).status_code == 404
         assert svc.read_picture(cast["series"], cast["mira"])

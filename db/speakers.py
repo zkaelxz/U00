@@ -538,13 +538,16 @@ def series_character_picture_versions(series_id: int) -> dict:
     return {r[0]: r[1] for r in rows}
 
 
-def get_series_character_picture(series_id: int, series_character_id: int):
-    """{"image", "version"} of one character's reference picture, or None."""
+def get_series_character_picture(series_id: int, series_character_id: int, max_bytes: int):
+    """{"image", "version"} of one character's reference picture, or None when
+    there is none of at most `max_bytes`: a restored library can hold a value
+    of any size, and this is read for every page translated."""
     with contextlib.closing(db.get_conn()) as conn:
         row = conn.execute(
             "SELECT image, version FROM series_character_pictures "
-            "WHERE series_id = ? AND series_character_id = ?",
-            (series_id, series_character_id)).fetchone()
+            "WHERE series_id = ? AND series_character_id = ? "
+            "AND typeof(image) = 'blob' AND length(image) <= ?",
+            (series_id, series_character_id, max_bytes)).fetchone()
     return dict(row) if row else None
 
 

@@ -17,6 +17,7 @@ import { RetryBanner } from '../../../components/RetryBanner'
 import { Sheet } from '../../../components/Sheet'
 import { buttonClass } from '../../../components/uiClasses'
 import { useCancellableEffect } from '../../../hooks/useCancellableEffect'
+import { usePcOnly } from '../../../hooks/usePcOnly'
 import { routeHref } from '../../../router'
 import type { SeriesCharacter } from '../../../types/autotuneGlossary'
 import type { ComicPageInfo } from '../../../types/comic'
@@ -68,6 +69,7 @@ function PictureForm({ seriesId, person, dramaId, pageNumber, onPage, onSaved, o
   const [busy, setBusy] = useState<'save' | 'remove' | null>(null)
   const [error, setError] = useState<unknown>(null)
   const reasonId = useId()
+  const pc = usePcOnly()
 
   useCancellableEffect((cancelled) => {
     comicApi.pages(dramaId).then((r) => !cancelled() && setPages(r.pages), (e: unknown) => !cancelled() && setLoadError(e))
@@ -93,16 +95,18 @@ function PictureForm({ seriesId, person, dramaId, pageNumber, onPage, onSaved, o
         <div className="cast-crop-now">
           <CastPicture seriesId={seriesId} person={person} />
           <span>Used now</span>
-          <ConfirmButton
-            name={`the picture of ${person.character_name}`}
-            label="Remove picture…"
-            confirmLabel="Confirm remove picture"
-            verb="remove"
-            size="sm"
-            busy={busy === 'remove'}
-            disabled={busy !== null}
-            onConfirm={() => run('remove', removeSeriesPersonPicture(seriesId, person.id))}
-          />
+          {pc !== 'remote' && (
+            <ConfirmButton
+              name={`the picture of ${person.character_name}`}
+              label="Remove picture…"
+              confirmLabel="Confirm remove picture"
+              verb="remove"
+              size="sm"
+              busy={busy === 'remove'}
+              disabled={busy !== null}
+              onConfirm={() => run('remove', removeSeriesPersonPicture(seriesId, person.id))}
+            />
+          )}
         </div>
       )}
       <RetryBanner error={loadError} what="the pages" onRetry={() => { setLoadError(null); setReloads((n) => n + 1) }} />

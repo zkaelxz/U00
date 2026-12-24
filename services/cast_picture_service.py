@@ -1,6 +1,7 @@
 """A series character's reference picture: cut from a page of the series, shown, removed, and chosen to go with a comic page's translation."""
 
 import logging
+import threading
 
 import db
 from comic import cast_pictures
@@ -15,6 +16,9 @@ log = logging.getLogger(__name__)
 # What one page call can take in at most besides the cast's pictures: the page's own picture, the
 # instructions, the glossary entries and notes for the page, and its text.
 _PAGE_INPUT_TOKENS = 8000
+# A cut decodes the whole page: about 800 MB at the import rules' pixel limit. People add pictures
+# one by one, so a burst of requests waits its turn instead of filling the PC's memory.
+_CUTTING = threading.Lock()
 OVER_CAP_NOTE = ("This page was translated without the cast's pictures: with them it could have "
                  "passed this month's spending limit. The cast's names and notes were still used.")
 
@@ -32,7 +36,8 @@ def set_picture(principal, series_id: int, character_id: int, drama_id: int, pag
         raise InvalidInputError("Pick a page from a title in this series.")
     page = comic_view_service.resolve_page_image(drama_id, page_id)
     try:
-        image = cast_pictures.cut(page["path"], *box)
+        with _CUTTING:
+            image = cast_pictures.cut(page["path"], *box)
     except ValueError as exc:
         raise InvalidInputError(str(exc)) from None
     if not db.save_series_character_picture(series_id, character_id, image,
@@ -49,7 +54,7 @@ def remove_picture(series_id: int, character_id: int) -> dict:
 
 def read_picture(series_id: int, character_id: int) -> tuple:
     """(JPEG bytes, version) of the person's picture; NotFoundError when they have none."""
-    stored = db.get_series_character_picture(series_id, character_id)
+    stored = db.get_series_character_picture(series_id, character_id, cast_pictures.MAX_BYTES)
     if stored is None or not cast_pictures.is_usable(stored["image"]):
         raise NotFoundError("This person has no picture.")
     # Worked out from the bytes: the stored one becomes a response header, and a restored
@@ -88,7 +93,7 @@ def _for_page(drama, glossary_terms, engine, engine_name, texts, nearby, notes) 
             if p["row"]["id"] in versions]
     chosen = []
     for person in scanlate_cast.likeliest_first(cast, texts, nearby):
-        stored = db.get_series_character_picture(series_id, person["row"]["id"])
+        stored = db.get_series_character_picture(series_id, person["row"]["id"], cast_pictures.MAX_BYTES)
         if stored is not None and cast_pictures.is_usable(stored["image"]):
             chosen.append({"name": person["name"], "written": person["main"],
                            "pronouns": person["pronouns"], "data": stored["image"],

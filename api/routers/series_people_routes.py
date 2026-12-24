@@ -3,17 +3,18 @@ api/routers/series_people_routes.py -- add and edit a series' people and
 their reference pictures. Thin adapters over
 `services.series_people_service` and `services.cast_picture_service`.
 
-Every change is `lines.edit`, the same permission as the per-drama
-character edit (`POST /api/characters/dramas/{drama_id}/character`);
-showing a picture is `media.stream`, like the page it was cut from.
-Listing stays in characters_routes; deleting a person stays PC-only in
-delete_routes. A person is addressed by id within its series, never by
-name or position.
+Adding, editing and setting a picture are `lines.edit`, the same
+permission as the per-drama character edit
+(`POST /api/characters/dramas/{drama_id}/character`); showing a picture is
+`media.stream`, like the page it was cut from; removing one is PC-only,
+like every delete the owner hasn't opened up. Listing stays in
+characters_routes; deleting a person is in delete_routes. A person is
+addressed by id within its series, never by name or position.
 """
 
 from fastapi import APIRouter, Path, Request, Response
 
-from api.auth import require_permission
+from api.auth import local_only, require_permission
 from api.conditional_get import or_not_modified
 from api.schemas import (CharactersSeriesEntry, SeriesPersonCreate,
                          SeriesPersonPicture, SeriesPersonUpdate, error_responses)
@@ -70,7 +71,7 @@ def set_series_person_picture(payload: SeriesPersonPicture, request: Request,
         (payload.x, payload.y, payload.w, payload.h))
 
 
-@router.delete(_PICTURE, dependencies=[require_permission("lines.edit")],
+@router.delete(_PICTURE, dependencies=[local_only()],
                response_model=CharactersSeriesEntry, responses=error_responses(404, 422),
                summary="Remove a series person's reference picture")
 def remove_series_person_picture(series_id: int = _id(), character_id: int = _id()):

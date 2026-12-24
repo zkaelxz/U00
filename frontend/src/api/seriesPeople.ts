@@ -1,8 +1,9 @@
 import type { SeriesCharacter, SeriesPersonPicture } from '../types/autotuneGlossary'
 import { apiUrl, deleteJson, postJson, type Fetch } from './client'
+import { pcOnlyFetch } from './pcOnly'
 
 // Add and edit a series' people (api/routers/series_people_routes.py,
-// lines.edit). A person is addressed by id; delete stays in stageDeletes.
+// lines.edit). A person is addressed by id; deleting one stays in stageDeletes.
 export interface SeriesPersonCreate {
   character_name: string
   pronouns?: string
@@ -29,5 +30,6 @@ export const seriesPersonPictureUrl = (seriesId: number, characterId: number, ve
 export const setSeriesPersonPicture = (seriesId: number, characterId: number, body: SeriesPersonPicture, f?: Fetch) =>
   postJson<SeriesCharacter>(picturePath(seriesId, characterId), body, f)
 
+/** Only the PC may (local_only), like deleting the person. */
 export const removeSeriesPersonPicture = (seriesId: number, characterId: number, f?: Fetch) =>
-  deleteJson<SeriesCharacter>(picturePath(seriesId, characterId), f)
+  deleteJson<SeriesCharacter>(picturePath(seriesId, characterId), pcOnlyFetch(f))

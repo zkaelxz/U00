@@ -748,15 +748,15 @@ A title with no series has neither: the Cast panel offers to create one.
 and, under Aliases, the name as the comic writes it, which is how the text on a page is matched to them. **Add
 picture** then opens a page of the comic: put the box over one clear view of the person (drag it, tap the page
 to move it there, drag a corner to size it) and press **Use this picture**. The picture is a small copy kept
-with the series, so it stays when the page or the title is deleted; **Change picture** also offers to remove it.
-While Settings > Translation > Translation style > **Show the cast's pictures to the translator** is on (the
-default) and pages are sent as pictures, up to 8 of these go along with each page, the people its text names
-first, so the translator can tell who is on it. They go to the same model as the page's picture. A page that
-could pass your monthly spending cap with them is sent without them, and an engine that takes no pictures gets
-the names, pronouns and notes only. When two places disagree, the glossary decides how a name is spelled and the
-cast decides who someone is and their pronouns (and the spelling of a name the glossary doesn't have); what
-earlier pages settled on only fills in what neither says. Pages already translated change when you translate
-them again.
+with the series, so it stays when the page or the title is deleted; **Change picture** also offers to remove it,
+on the PC. While Settings > Translation > Translation style > **Show the cast's pictures to the translator** is
+on (the default) and pages are sent as pictures, up to 8 of these go along with each page, the people its text
+names first, so the translator can tell who is on it. They go to the same model as the page's picture. A page
+that could pass your monthly spending cap with them is sent without them, and an engine that takes no pictures
+gets the names, pronouns and notes only. When two places disagree, the glossary decides how a name is spelled
+and the cast decides who someone is and their pronouns (and the spelling of a name the glossary doesn't have);
+what earlier pages settled on only fills in what neither says. Pages already translated change when you
+translate them again.
 
 A text box can be fixed on its own: its English, position and size, font size and style, its kind, and its
 colour (left unset, the typeset text is white on a dark balloon and black otherwise), with undo of the latest
