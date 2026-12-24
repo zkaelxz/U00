@@ -7,9 +7,10 @@ sound effects and art signs as glosses beside them. Faces live in scanlate_fonts
 colours in scanlate_ink.
 """
 
+import math
 import os
 import time
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -17,6 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 from lib.atomic_write import replace_file
 
 from scanlate import scanlate_art_text
+from scanlate import scanlate_censor
 from scanlate import scanlate_halo
 from scanlate import scanlate_hand_erase
 from scanlate import scanlate_mopup
@@ -35,7 +37,8 @@ from scanlate.scanlate_inpaint import (
 from scanlate.scanlate_lama import lama_ml_weights_cached
 from scanlate.scanlate_regions import SHAPE_FITTED_KINDS, region_excluded_from_auto
 from scanlate.scanlate_text_layout import (
-    _dark_under, _ink_share, _layout_balloon_text, _layout_in_mask, _symmetrised, render_text_in_box,
+    _dark_under, _ink_share, _layout_balloon_text, _layout_in_mask, _symmetrised, as_large_as_speech,
+    render_text_in_box,
 )
 from scanlate.scanlate_watermark import erase_stamp, is_site_mark_region
 
@@ -137,25 +140,28 @@ def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_font
     mask = _layout_mask(image_path, box, gray)
     if mask is None:
         return None
-    font = _find_font(None, category=box.get("font_category") or "regular", custom_fonts=custom_fonts)
+    category = box.get("font_category") or "regular"
+    font = _find_font(None, category=category, custom_fonts=custom_fonts)
+    style = as_large_as_speech(_PLAIN, box, text, font, None, category, custom_fonts)
     # Only whether the readable size is reached matters, so a tall box's large start size is not searched from.
     start = max(scanlate_tuning.TYPESET_COMFORT_PX,
                 min(box.get("font_size", 18), scanlate_tuning.TYPESET_PROBE_START_PX))
     draw = ImageDraw.Draw(Image.new("L", (1, 1)))
     laid_out = _layout_balloon_text(
-        draw, text.translate(_CJK_PUNCTUATION), mask, start,
+        draw, text.translate(_CJK_PUNCTUATION), mask, style.scaled(start),
         lambda size: ImageFont.truetype(font, size) if font else ImageFont.load_default(size),
-        rect_layout, _PLAIN, _dark_under(gray, box, mask.shape))
+        rect_layout, style, _dark_under(gray, box, mask.shape))
     if not laid_out:
         return scanlate_tuning.TYPESET_SMALLEST_PX - 1
     comfort = scanlate_tuning.TYPESET_COMFORT_PX
-    share = _ink_share(draw, laid_out, mask, _PLAIN)
-    if laid_out[0].size <= comfort and share > scanlate_tuning.TYPESET_MAX_FILL:
+    share = _ink_share(draw, laid_out, mask, style)
+    fitted = style.unscaled(laid_out[0].size)
+    if fitted <= comfort and share > scanlate_tuning.TYPESET_MAX_FILL:
         # Still crowded at the smallest comfortable size: report the size whose square-law room matches the
         # cap, so the shortening asks for exactly the share of the text that sits well.
         return max(scanlate_tuning.TYPESET_SMALLEST_PX - 1,
                    int(comfort * (scanlate_tuning.TYPESET_MAX_FILL / share) ** 0.5))
-    return laid_out[0].size
+    return fitted
 
 
 def _caption_styles(page, captions: list) -> list:
@@ -208,6 +214,80 @@ def _strips_in_rooms(lines: list, regions: list, rooms: list) -> list:
     return out
 
 
+class _Lettering(NamedTuple):
+    """One page read for typesetting, before anything on it is erased."""
+    gray: Any
+    censored: scanlate_censor.Protected
+    captions: list
+    caption_styles: list
+    caption_rooms: list
+    balloons: list
+    rooms: list
+    art_signs: list
+    inks: list
+    fades: list
+    glows: list
+    angles: list
+    lines: list
+    text_mask: Any
+
+
+def _placed_text(bubbles: list) -> tuple:
+    """(the regions with a translation to letter, the ones left blank)."""
+    in_auto_pass = [b for b in bubbles if not b.get("skip") and not region_excluded_from_auto(b)]
+    return ([b for b in in_auto_pass if (b.get("translated_text") or "").strip()],
+            [b for b in in_auto_pass if not (b.get("translated_text") or "").strip()])
+
+
+def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, erase_marks: list | None,
+                    text_mask=None) -> _Lettering:
+    censored = scanlate_censor.Protected(page, bubbles, erase_marks)
+    to_render = [b for b in _placed_text(bubbles)[0] if not censored.covers(b)]
+    # Shape masks follow the original lettering, so they are taken before
+    # any bubble is erased.
+    gray = (page_gray(image_path, page) if any(
+        (b.get("kind") or "bubble") in (*SHAPE_FITTED_KINDS, "sign") for b in to_render) else None)
+    # Lettering on the artwork is painted out and re-lettered in its own
+    # style (scanlate_art_text); bubbles keep the balloon path below.
+    captions = [b for b in to_render if b.get("kind") == "caption"]
+    balloons, art_signs = _split_art_signs(
+        page, _in_balloon_capitals([b for b in to_render if b.get("kind") != "caption"]), text_mask)
+    # The ink is read before the erase removes it.
+    inks, fades = _sampled_inks(page, balloons, match_color)
+    angles, lines = _tilts_and_lines(page, balloons)
+    return _Lettering(
+        gray, censored, captions, _caption_styles(page, captions),
+        [censored.clear_box(scanlate_art_text.clear_of_decoration(page, b)) for b in captions],
+        balloons, _letter_rooms(page, balloons), art_signs, inks, fades,
+        [scanlate_halo.sample_glow(page, b) for b in balloons], angles, lines, text_mask)
+
+
+def _letter_page(pil_img, image_path: str, found: _Lettering, font_path, custom_fonts, rect_layout: bool,
+                 look: TypesetStyle, notes: list | None = None, placed: list | None = None,
+                 plan_only: bool = False) -> None:
+    _render_captions(pil_img, found.captions, found.caption_styles, found.caption_rooms, font_path, placed)
+    _note_missing_cjk_font(notes, found.balloons)
+    _letter_balloons(pil_img, image_path, _in_rooms(found.balloons, found.rooms), found.gray,
+                     font_path, custom_fonts, found.inks, rect_layout, look, found.angles, found.fades, found.lines,
+                     notes=notes, glows=found.glows, censored=found.censored, placed=placed, plan_only=plan_only,
+                     text_mask=found.text_mask, line_boxes=found.balloons)
+
+
+def layout_preview(image_path: str, bubbles: list, custom_fonts: dict | None = None, match_color: bool = False,
+                   rect_layout: bool = False, look: TypesetStyle = _PLAIN, erase_marks: list | None = None) -> dict:
+    """Where process_page would set each region's text: {width, height, regions: [{id, size, angle, lines}]}, each
+    line to be turned clockwise by `angle` degrees about its own middle. The page is lettered
+    in memory over the original art: nothing is erased, which is the slow part, and nothing is written."""
+    page = decode_page(image_path)
+    # Without the Hi-SAM lettering mask: a preview runs in a request, which waits for no GPU slot, so loading the
+    # model here could crowd out a running job. A few lines can therefore sit elsewhere on the finished page.
+    found = _read_lettering(image_path, page, bubbles, match_color, erase_marks)
+    placed: list = []
+    _letter_page(Image.fromarray(np.ascontiguousarray(page[:, :, ::-1])), image_path, found, look.font_file(),
+                 custom_fonts, rect_layout, look, placed=placed, plan_only=True)
+    return {"width": page.shape[1], "height": page.shape[0], "regions": placed}
+
+
 def process_page(image_path: str, bubbles: list, out_path: str, font_path: str | None = None,
                   custom_fonts: dict | None = None, notes: list | None = None,
                   match_color: bool = False, rect_layout: bool = False,
@@ -254,53 +334,28 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
 
     font_path = font_path or look.font_file()
 
-    def in_auto_pass(b):
-        return not b.get("skip") and not region_excluded_from_auto(b)
-
-    def has_real_text(b):
-        return in_auto_pass(b) and (b.get("translated_text") or "").strip()
-
-    skipped_blank = [b for b in bubbles
-                     if in_auto_pass(b) and not (b.get("translated_text") or "").strip()]
-    to_render = [b for b in bubbles if has_real_text(b)]
-
+    skipped_blank = _placed_text(bubbles)[1]
     out_dir = os.path.dirname(os.path.abspath(out_path))
     fd, result_path = tempfile.mkstemp(prefix=".typeset_", suffix=".out.png", dir=out_dir)
     os.close(fd)
     try:
         page = decode_page(image_path)
-        # Shape masks follow the original lettering, so they are taken before
-        # any bubble is erased.
-        gray = (page_gray(image_path, page) if any(
-            (b.get("kind") or "bubble") in (*SHAPE_FITTED_KINDS, "sign") for b in to_render) else None)
-        # Lettering on the artwork is painted out and re-lettered in its own
-        # style (scanlate_art_text); bubbles keep the balloon path below.
-        captions = [b for b in to_render if b.get("kind") == "caption"]
-        to_render = _in_balloon_capitals([b for b in to_render if b.get("kind") != "caption"])
         masked = _timed_page_mask(page, notes)
-        to_render, art_signs = _split_art_signs(page, to_render, masked[0])
-        caption_styles = _caption_styles(page, captions)
-        caption_rooms = [scanlate_art_text.clear_of_decoration(page, b) for b in captions]
-        letter_rooms = _letter_rooms(page, to_render)
-        # The ink is read before the erase below removes it.
-        inks, fades = _sampled_inks(page, to_render, match_color)
-        glows = [scanlate_halo.sample_glow(page, b) for b in to_render]
-        angles, lines = _tilts_and_lines(page, to_render)
+        found = _read_lettering(image_path, page, bubbles, match_color, erase_marks, masked[0])
+        captions = found.captions
         _erase_site_stamps(page, bubbles)
-        if notes is not None and to_render and not lama_ml_weights_cached():
+        if notes is not None and found.balloons and not lama_ml_weights_cached():
             notes.append(("error", "inpaint_unavailable", LAMA_MISSING_NOTE))
-        _erase_lettering_of(image_path, to_render, page, gray, notes, look.erase_grow, masked)
+        _erase_lettering_of(image_path, found.balloons, page, found.gray, notes, look.erase_grow, masked)
 
         _erase_captions(page, captions, masked[0], notes)
         if erase_marks and not scanlate_hand_erase.paint_out(page, erase_marks):
             _note_inpaint_fallback(notes, "The brushed areas were painted out with plain OpenCV, which leaves faint ghosts.")
+        found.censored.put_back(page)
         pil_img = Image.fromarray(np.ascontiguousarray(page[:, :, ::-1]))
-        _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path)
-        _note_missing_cjk_font(notes, to_render)
-        _letter_balloons(pil_img, image_path, _in_rooms(to_render, letter_rooms), gray,
-                         font_path, custom_fonts, inks, rect_layout, look, angles, fades, lines,
-                         notes=notes, glows=glows, text_mask=masked[0], line_boxes=to_render)
-        _draw_glosses(pil_img, page, bubbles, art_signs if gloss_art else [], font_path)
+        _letter_page(pil_img, image_path, found, font_path, custom_fonts, rect_layout, look, notes)
+        _draw_glosses(pil_img, page, bubbles, found.art_signs if gloss_art else [], font_path, tuple(found.censored.boxes))
+        found.censored.put_back_image(pil_img)
         pil_img.save(result_path, "PNG", compress_level=png_compress_level)
         replace_file(result_path, out_path)
     finally:
@@ -315,10 +370,37 @@ def _note_inpaint_fallback(notes, message: str) -> None:
         notes.append(("warning", "inpaint_fallback", message))
 
 
-def _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path):
+def _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path, placed: list | None = None):
     for b, style, room in zip(captions, caption_styles, caption_rooms):
-        style = _readable_caption_style(pil_img, b, style, room)
-        scanlate_art_text.draw_caption(pil_img, room, b["translated_text"], style, font_path=font_path)
+        style, report = _readable_caption_style(pil_img, b, style, room), _placing(placed, b)
+        scanlate_art_text.draw_caption(pil_img, room, b["translated_text"], style, font_path=font_path, report=report)
+
+
+def _placing(placed: list | None, b: dict) -> dict | None:
+    """The report of region `b`, added to `placed`; None when nobody asked for one."""
+    if placed is None:
+        return None
+    placed.append({"id": b.get("id"), "angle": 0.0})
+    return placed[-1]
+
+
+def _note_tiny_text(notes: list | None, regions: list, sizes: list) -> None:
+    for b, size in zip(regions, sizes):
+        if notes is not None and size <= scanlate_tuning.TYPESET_MIN_READABLE_PX:
+            notes.append(("warning", f"Region {b.get('reading_order', '?')} text fits only "
+                                     f"at {size}px — may be illegible. Review manually."))
+
+
+def _off_the_tilted_layer(report: dict, b: dict, layer_box: dict, angle: float) -> None:
+    """Moves the reported lines from the layer that tilted text is set level on to the page, where the layer
+    is turned by `angle` about the middle of the box."""
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    for line in report.get("lines", []):
+        dx = line["x"] + line["w"] / 2 - layer_box["x"] - layer_box["w"] / 2
+        dy = line["y"] + line["h"] / 2 - layer_box["y"] - layer_box["h"] / 2
+        line.update(x=b["x"] + b["w"] / 2 + dx * c - dy * s - line["w"] / 2,
+                    y=b["y"] + b["h"] / 2 + dx * s + dy * c - line["h"] / 2)
+    report["angle"] = angle
 
 
 # A balloon's tone or hatching bites a dent out of the light interior; filling a dent that small
@@ -485,18 +567,23 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                      fades: "list[tuple | None] | None" = None,
                      lines: "list[tuple | None] | None" = None,
                      notes: list | None = None,
-                     glows: "list[tuple | None] | None" = None, text_mask=None,
+                     glows: "list[tuple | None] | None" = None,
+                     censored: "scanlate_censor.Protected | None" = None,
+                     placed: list | None = None, plan_only: bool = False, text_mask=None,
                      line_boxes: list | None = None) -> None:
     """Draws each balloon's text: a scratch pass finds the size each one fits at,
     then the real pass draws with sibling balloons held to a shared ratio. A balloon
-    whose original lettering was tilted (`angles`, degrees) is set at that angle.
-    `line_boxes` are the boxes that the strips in `lines` were read in, before any was cut."""
+    whose original lettering was tilted (`angles`, degrees) is set at that angle. `placed` receives
+    per region where the real pass set its lines: {id, size, angle, lines}. `plan_only`: only those are
+    wanted, so the glows, which move no line, are left out."""
     masks = [_layout_mask(image_path, b, gray, text_mask) if (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
              else None for b in to_render]
 
     to_render, masks = _clear_of_neighbouring_balloons(to_render, masks)
     if lines and line_boxes:
         lines = _strips_in_rooms(lines, line_boxes, to_render)
+    if censored is not None:
+        masks = [censored.room(b, m) for b, m in zip(to_render, masks)]
     fonts: dict = {}
 
     def draw(target, b, shape_mask, size, ink, report=None, balance=True, forced=None, outlined=False):
@@ -523,11 +610,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         # Only the size is kept from this pass, and balancing never changes it.
         draw(scratch, b, m, start, ink, rep, balance=False)
         fitted.append(rep.get("size", start))
-    if notes is not None:
-        for b, sz in zip(to_render, fitted):
-            if sz <= scanlate_tuning.TYPESET_MIN_READABLE_PX:
-                notes.append(("warning", f"Region {b.get('reading_order', '?')} text fits only "
-                                         f"at {sz}px — may be illegible. Review manually."))
+    _note_tiny_text(notes, to_render, fitted)
     if style.bubble_fill:
         for b, m in zip(to_render, masks):
             if m is not None:
@@ -538,28 +621,41 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                                                   fades or [None] * len(to_render),
                                                   lines or [None] * len(to_render),
                                                   glows or [None] * len(to_render)):
+        report = _placing(placed, b)
         region = (max(0, b["x"]), max(0, b["y"]), b["x"] + b["w"], b["y"] + b["h"])
         before = pil_img.crop(region) if fade else None
         tilted = False
         if angle or line:
             fill = _text_fill(pil_img, b, ink)
-            tilted = scanlate_tilt.draw_tilted(
-                pil_img, b, line[0] if line else m, angle, min(size, line[2]) if line else size,
-                lambda target, shifted, sz, shifted_mask: render_text_in_box(
+
+            def draw_level(target, shifted, sz, shifted_mask):
+                render_text_in_box(
                     target, shifted, b["translated_text"], font_size=sz, font_path=font_path,
                     font_category=b.get("font_category") or "regular", custom_fonts=custom_fonts,
-                    mask=shifted_mask, rect_layout=rect_layout, style=style.for_box(b), fill=fill))
+                    mask=shifted_mask, rect_layout=rect_layout, style=style.for_box(b), fill=fill, report=report)
+                if report is not None:
+                    _off_the_tilted_layer(report, b, shifted, angle)
+            tilted = scanlate_tilt.draw_tilted(
+                pil_img, b, line[0] if line else m, angle, min(size, line[2]) if line else size, draw_level)
         # A tilted balloon keeps the plain look: the halo is cut from the unrotated lettering.
         if not tilted:
+            if report is not None:
+                report["angle"] = 0.0
+
+            def draw_here(*args, **kwargs):
+                draw(*args, report=report, **kwargs)
             # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.
             if style.halo and m is None and scanlate_halo.over_art(
                     pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
-                _draw_with_halo(pil_img, b, m, size, draw, glow)
-            elif style.halo and (rim := _rim_glow_colour(pil_img, gray, b)) is not None \
+                if plan_only:
+                    draw_here(pil_img, b, m, size, ink, outlined=True)
+                else:
+                    _draw_with_halo(pil_img, b, m, size, draw_here, glow)
+            elif style.halo and not plan_only and (rim := _rim_glow_colour(pil_img, gray, b)) is not None \
                     and sum(_text_fill(pil_img, b, ink)[:3]) / 3 > 127:
-                _draw_with_rim_glow(pil_img, b, m, size, draw, ink, rim)
+                _draw_with_rim_glow(pil_img, b, m, size, draw_here, ink, rim)
             else:
-                draw(pil_img, b, m, size, ink)
+                draw_here(pil_img, b, m, size, ink)
         if fade:
             lettered = pil_img.crop(region)
             _fade_lettering(before, lettered, *fade)
@@ -655,12 +751,12 @@ def _split_art_signs(page, regions: list, text_mask=None):
     return [b for b in regions if not any(b is a for a in art)], art
 
 
-def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path) -> None:
+def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path, censored: tuple = ()) -> None:
     """Sets beside each left-as-is sound effect its translation, and the same for each art
     sign, inside its panel and clear of every other region, whose lettering is still there."""
     for b in bubbles:
         if scanlate_sfx.is_glossed(b):
-            scanlate_sfx.draw_gloss(pil_img, b, font_path=font_path, page_bgr=page)
+            scanlate_sfx.draw_gloss(pil_img, b, font_path=font_path, avoid=censored, page_bgr=page)
     if not art_signs:
         return
     from scanlate.scanlate_panels import detect_panels
@@ -672,7 +768,7 @@ def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path) -> N
     for a in art_signs:
         index = _panel_for_box(a, panels)
         scanlate_sfx.draw_gloss(pil_img, a, font_path=font_path,
-                                avoid=tuple(b for b in bubbles if b is not a),
+                                avoid=(*(b for b in bubbles if b is not a), *censored),
                                 bounds=panels[index] if index is not None else None,
                                 page_bgr=page)
 

@@ -15,9 +15,11 @@ export type SettingsTabName =
 // state and the remembered state are covered by settings-tabs.spec.ts.
 export async function openSettingsGroups(page: Page, tab: SettingsTabName) {
   // Members see no tab row at all (they get the My account and look cards only); the tabs (a picker on a phone) also wait for the settings call.
-  const bar = page.getByRole('tab', { name: tab, exact: true }).or(page.locator('.ui-tab-picker-btn')).or(page.locator('.ui-phone-back-btn'))
+  // A tab's name goes on with "1 to look at" while a card on it needs a look, so only its start is matched.
+  const name = new RegExp(`^${tab}`)
+  const bar = page.getByRole('tab', { name }).or(page.locator('.ui-tab-picker-btn')).or(page.locator('.ui-phone-back-btn'))
   if ((await bar.first().waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false))) {
-    await pickTab(page, tab, 'Settings')
+    await pickTab(page, name, 'Settings')
     await page.locator('.settings-panel:not([hidden])').waitFor()
   }
   // On a phone the two buttons sit in a small menu.

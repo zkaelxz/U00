@@ -18,6 +18,8 @@ export type ReviewLinesPage = Schemas['ReviewLinesPage']
 export interface SourceChanged {
   count: number
   line_ids: number[]
+  // Those of them marked Checked: "Retranslate these" leaves them as they are.
+  checked_count: number
 }
 
 export type EpisodeReviewedResult = Schemas['LinesEpisodeReviewedResult']
@@ -34,6 +36,7 @@ export interface FindReplaceRequest {
   replace: string
   case_sensitive: boolean
   use_regex: boolean
+  whole_word?: boolean
 }
 
 export interface ReviewMatch {
@@ -70,6 +73,8 @@ export interface ApplyResult {
   stale: number
   applied_ids: number[]
   stale_ids: number[]
+  // The Line history copy of the lines as they were before; null when nothing was written.
+  history_id: number | null
 }
 
 export interface LineNoteCreate {

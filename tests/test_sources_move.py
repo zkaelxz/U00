@@ -129,7 +129,12 @@ def test_look_alike_titles_are_never_matched(old, new):
     ("Chapter 1234567", "n:0:1234567"),
     ("Season 2 Episode 1", "t:season 2 episode 1"), ("第10话(上)", "t:第10话(上)"),
     ("Chapter 3 Part 2", "t:chapter 3 part 2"), ("Prologue", "t:prologue"), ("番外 1", "t:番外 1"),
+    ("第10话 下", "t:第10话 下"), ("第3话 上篇", "t:第3话 上篇"), ("番外 第1话", "t:番外 第1话"),
     ("２０２４ Notice", "t:2024 notice"), ("", None), ("  ", None), (None, None),
+    ("Side  Story\n5", "t:side story 5"), ("Chapter 1234567890123456", "t:chapter 1234567890123456"),
+    ("Chapter 5 " + "x" * 300, "t:chapter 5 " + "x" * 300),
+    # Text over the limit is not normalized, and text that is over it once normalized is kept as listed.
+    ("\u1100\u1161" * 151, "t:" + "\u1100\u1161" * 151), ("\ufdfa" * 300, "t:" + "\ufdfa" * 300),
 ])
 def test_chapter_key(title, key):
     assert chapter_order.chapter_key(title) == key
@@ -362,7 +367,8 @@ def test_undo_puts_every_old_row_back_exactly(client):
     _tracked_old(did)
     store.follow_series("old", "o1", 7)
     store.set_tracked_save("old", "o1", True, by_user_id=7)
-    store.set_save_pending("old", "o1", ["a3"])
+    with store.connect() as conn:
+        store.put_save_pending(conn, "old", "o1", ["a3"])
     store.set_tracked_auto_import("old", "o1", False)
     store.record_new_chapters("old", "o1", [ChapterInfo("old", "o1", "a5", "第5话", ""),
                                             ChapterInfo("old", "o1", "a6", "第6话", "")])
@@ -376,10 +382,13 @@ def test_undo_puts_every_old_row_back_exactly(client):
     done = _move(client)
     assert [(p["old_chapter_id"], p["new_chapter_id"]) for p in done["pairs"]] == [
         ("a1", "b1"), ("a2", "b2"), ("a5", "b5")]
+    # a5 matched but was never imported, so the new site must still offer b5 for import.
+    assert store.imported_chapter_ids("new", "n1", did) == {"b1", "b2"}
+    assert store.list_notifications() == []
     assert [t["series_id"] for t in done["tracked"]] == ["n1"]
     (m,) = _migrations(client)
-    assert (m["id"], m["kind"], m["title"], m["old_source"], m["new_source"], m["can_undo"]) == (
-        done["migration_id"], "tracked", "Old title", "old", "new", True)
+    assert (m["id"], m["kind"], m["title"], m["can_undo"]) == (done["migration_id"], "tracked", "Old title", True)
+    assert (m["old_source"], m["old_series_id"], m["new_source"], m["new_series_id"]) == ("old", "o1", "new", "n1")
     r = _undo(client, m["id"])
     assert r.status_code == 200 and [t["series_id"] for t in r.json()] == ["o1"]
     assert _dump(*SERIES_ROWS) == before
@@ -403,6 +412,69 @@ def test_undo_keeps_what_was_imported_from_the_new_site_since(client):
     assert store.known_chapter_ids("new", "n1") == set()
     # Whoever joined after the move keeps tracking the series.
     assert store.followers() == {("old", "o1"): {0, 9}}
+
+
+def _next_check(monkeypatch, source, series_id):
+    """Runs a check: (how many chapters it announces, the ids each import is given)."""
+    monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+    store.set_tracked_auto_import(source, series_id, True)
+    imports = []
+    monkeypatch.setattr("sources.pipeline.job_launch.start_job",
+                        lambda job_id, fn, _job, source, chapters, drama_id, skip_ids, **kw: imports.append(
+                            [c.chapter_id for c in chapters if c.chapter_id not in skip_ids]) or True)
+    summary = chapter_check_service.run_check_cycle(adapter_factory=lambda n: registry.adapter_classes()[n]())
+    return summary["new"], imports
+
+
+@pytest.mark.parametrize("ids_are_places", [False, True])
+def test_after_an_undo_the_old_site_does_not_import_what_the_other_site_already_gave(client, monkeypatch, ids_are_places):
+    monkeypatch.setattr(registry.adapter_classes()["old"], "chapter_ids_are_places", ids_are_places, raising=False)
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did)
+    _open_new(client)
+    done = _move(client)
+    store.record_new_chapters("new", "n1", [ChapterInfo("new", "n1", "b4", "Chapter 4", ""),
+                                            ChapterInfo("new", "n1", "b5", "Chapter 5", "")])
+    store.record_imported("new", "n1", "b4", did)      # chapter 5 was announced but never imported
+    assert _undo(client, done["migration_id"]).status_code == 200
+
+    LISTINGS[("old", "o1")] += [("a5", "第4话"), ("a6", "第5话")]
+    # Both are still announced, and still saved as files.
+    assert _next_check(monkeypatch, "old", "o1") == (2, [["a6"]])
+
+
+def test_a_chapter_the_new_site_lists_late_is_not_imported_again(client, monkeypatch):
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did, imported=("a1", "a2", "a3"))     # the new site has no chapter 3 yet
+    _open_new(client)
+    _move(client)
+    LISTINGS[("new", "n1")].append(("b3", "Chapter 3"))
+    assert _next_check(monkeypatch, "new", "n1") == (3, [["b4", "b5"]])
+
+
+@pytest.mark.parametrize("imported", ["a1", "a1-again"])
+def test_a_chapter_the_old_site_uploaded_again_still_matches(client, monkeypatch, imported):
+    monkeypatch.setattr(registry.adapter_classes()["old"], "chapter_ids_change", True)
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did, imported=(imported, "a2"))
+    store.record_other_copies("old", "o1", [ChapterInfo("old", "o1", "a1-again", "第1话", "")])
+    _open_new(client)
+    preview = client.post("/api/sources/tracked/move/preview", json=BODY).json()
+    assert preview["matched"] == [{"title": "Chapter 1", "saved": True}, {"title": "Chapter 2", "saved": True}]
+    assert [c["title"] for c in preview["only_old"]] == ["第3话", "番外"]
+    _move(client)
+    assert _next_check(monkeypatch, "new", "n1") == (2, [["b4", "b5"]])
+
+
+@pytest.mark.parametrize("path", ["move/preview", "move"])
+def test_a_series_is_not_moved_to_a_list_with_chapters_left_out(client, monkeypatch, path):
+    _tracked_old()
+    monkeypatch.setattr(registry.adapter_classes()["new"], "chapter_notice", "Some volumes could not be loaded.",
+                        raising=False)
+    _open_new(client)
+    r = client.post(f"/api/sources/tracked/{path}", json=BODY)
+    assert r.status_code == 409 and "Some volumes could not be loaded" in r.json()["error"]["message"]
+    assert [r["source"] for r in store.list_tracked_series()] == ["old"]
 
 
 def test_a_column_added_later_survives_a_move_and_an_undo(client):
@@ -431,7 +503,8 @@ def test_the_old_sites_back_off_does_not_delay_the_new_site(client):
 def test_undo_keeps_a_download_switch_changed_since_the_move(client):
     _tracked_old()
     store.set_tracked_save("old", "o1", True)
-    store.set_save_pending("old", "o1", ["a3"])
+    with store.connect() as conn:
+        store.put_save_pending(conn, "old", "o1", ["a3"])
     store.set_tracked_auto_import("old", "o1", True)
     _open_new(client)
     done = _move(client)
@@ -558,7 +631,7 @@ def test_preview_suggests_announcing_only_a_good_match_with_few_new_chapters(cli
     p = preview(ch(*range(1, 11)), ch(*range(1, 8)))
     assert p["match_ratio"] == 0.7 and p["mark_new_seen_default"] is True and len(p["warnings"]) == 1
     p = preview(ch(1, 2, 3, 4, 5, 6, 7, 8, 9, 10), ch(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10))
-    assert p["ambiguous"] == 2 and "share their number" in p["warnings"][0]
+    assert p["ambiguous"] == 2 and "share their number" in p["warnings"][0] and len(p["matched"]) == 9
     assert preview([], ch(1))["mark_new_seen_default"] is True
 
 
@@ -671,6 +744,38 @@ def test_a_saved_series_moves_without_downloading(client, root):
     assert "Gone Site/Lost Series [z9]/0002 Chapter 2.cbz" in _files(root)
     assert _undo(client, m["id"]).status_code == 200
     assert store.save_folder("new", "n1") is None and len(_files(root)) == 3
+
+
+def test_a_series_is_not_moved_while_the_save_drive_is_unplugged(client, root, tmp_path):
+    drive, away = tmp_path / "USB", tmp_path / "away"
+    drive.mkdir()
+    assert client.post("/api/saved-comics/folder", json={"folder": str(drive)}).status_code == 200
+    _tracked_old()
+    _cbz(str(drive), "Old", "Series T [o1]", "0001 第1话")
+    _cbz(root, "Gone Site", "Lost Series [z9]", "0001 第1话")      # in the default folder, from before
+    _open_new(client)
+    drive.rename(away)
+    for path, body in (("tracked", BODY), ("saved", _saved_body())):
+        for step in ("move/preview", "move"):
+            r = client.post(f"/api/sources/{path}/{step}", json=body)
+            assert r.status_code == 409 and "save folder" in r.text and str(drive) not in r.text
+    assert _migrations(client) == [] and store.save_folder("new", "n1") is None
+    away.rename(drive)
+    assert client.post("/api/sources/tracked/move/preview", json=BODY).json()["save_folder"] == "adopt"
+    _move(client)
+    assert _save(["b1", "b2"]) == ["skipped", "saved"]
+    assert _files(str(drive)) == ["Old/Series T [o1]/0001 第1话.cbz", "Old/Series T [o1]/0002 Chapter 2.cbz"]
+
+
+def test_a_novel_moves_while_the_save_drive_is_unplugged(client, root, tmp_path):
+    drive = tmp_path / "USB"
+    drive.mkdir()
+    client.post("/api/saved-comics/folder", json={"folder": str(drive)})
+    drive.rmdir()
+    _tracked_old()
+    LISTINGS[("text", "t1")] = LISTINGS[("new", "n1")]
+    _open_new(client, "text", "t1")
+    _move(client, new_source="text", new_series_id="t1")
 
 
 def test_a_saved_series_never_takes_over_another_folder(client, root):
@@ -972,7 +1077,8 @@ def test_moving_back_and_undoing_both_moves_keeps_the_notices(client):
 def test_a_chapter_owed_a_cbz_save_is_announced_without_a_linked_title(client):
     _tracked_old()
     store.set_tracked_save("old", "o1", True)
-    store.set_save_pending("old", "o1", ["a1"])
+    with store.connect() as conn:
+        store.put_save_pending(conn, "old", "o1", ["a1"])
     _open_new(client)
     p = client.post("/api/sources/tracked/move/preview", json=BODY).json()
     assert "Chapter 1" in [c["title"] for c in p["new"]] and "not imported or saved" in "".join(p["warnings"])

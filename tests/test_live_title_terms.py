@@ -7,7 +7,7 @@ from glossary import language_packs
 from live import live_cue_translation as lct
 from core import Line
 from engine_backends.prompts import build_batch_user_message, build_stable_system_text
-from services import language_pack_service as packs, live_service
+from services import glossary_service, language_pack_service as packs, live_service
 from lib.errors import NotFoundError
 
 OWNER = {"user_id": None, "is_admin": True, "is_local_owner": True}
@@ -432,7 +432,20 @@ def test_a_fix_saved_to_the_glossary_lands_in_the_titles_series(isolated_db, mon
     sid, _ = _started(monkeypatch, glossary_drama_id=did)
     live_service.add_name_fix(sid, "月岡", "Tsukioka", save_to_glossary=True, principal=OWNER)
     row = next(r for r in db.list_glossary_terms(series) if r["term_original"] == "月岡")
-    assert row["term_translation"] == "Tsukioka"
+    assert (row["term_translation"], row["notes"]) == ("Tsukioka", "news")
+    live_service._sessions.clear()
+
+
+def test_a_fix_corrects_the_term_in_the_glossary_a_title_left_and_reaches_the_captions(isolated_db, monkeypatch):
+    did = db.create_drama(title_en="T", status="aligned", source_language="ja")
+    glossary_service.upsert_glossary_term(did, {"term_original": "月岡", "term_translation": "Getsuoka", "notes": "news"})
+    own = db.get_drama(did)["series_id"]
+    db.unassign_drama_series(did)
+    sid, _ = _started(monkeypatch, glossary_drama_id=did)
+    live_service.add_name_fix(sid, "月岡", "Tsukioka", save_to_glossary=True, principal=OWNER)
+    [row] = db.list_glossary_terms(own)
+    assert (row["term_translation"], row["notes"]) == ("Tsukioka", "news")
+    assert live_service.name_fixes(sid) == [{"source": "月岡", "english": "Tsukioka"}]
     live_service._sessions.clear()
 
 

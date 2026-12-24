@@ -44,7 +44,7 @@ from api import llm_slots
 from api.auth import engine_for_caller, principal_user_id, require_engines_allowed, require_permission
 from api.security_headers import READER_PAGE_HEADERS
 from api.llm_slots import LLM_MAX_IN_FLIGHT, ACTIVE_CALLERS, ACTIVE_LOCK, SLOTS  # noqa: F401 -- re-exported for tests
-from api.schemas import (EarMarks, EarMarksStarted, ErrorResponse, ReaderAnswer, ReaderAskRequest, ReaderExplainRequest,
+from api.schemas import (EarMarks, EarMarksStarted, ErrorResponse, ReaderAnswer, ReaderAskAnswer, ReaderAskRequest, ReaderExplainRequest,
                          ReaderLookupRequest, ReaderLookupResult, ReaderMediaAvailability,
                          ReaderNotes, ReaderNotesRequest, ReaderOverview, ReaderPageResponse,
                          ReaderProgress, ReaderProgressRequest, ReaderRecap, ReaderWatchPosition,
@@ -408,7 +408,7 @@ def get_wiki_markdown(drama_id: int = Path(ge=1),
 
 # --- Q&A -------------------------------------------------------------------------
 
-@router.post("/dramas/{drama_id}/ask", dependencies=[require_permission("jobs.start")], response_model=ReaderAnswer,
+@router.post("/dramas/{drama_id}/ask", dependencies=[require_permission("jobs.start")], response_model=ReaderAskAnswer,
              summary="One grounded Q&A turn (stateless; the client sends the history)",
              responses=_LLM_ERRS)
 def post_ask(body: ReaderAskRequest, request: Request, drama_id: int = Path(ge=1)):

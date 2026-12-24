@@ -515,6 +515,40 @@ def test_reorder_remove_and_clear_finished(jobs):
     assert [i["title"] for i in _items()] == ["A"]
 
 
+@pytest.mark.parametrize("drop", [lambda done_id: q.clear_finished(None), lambda done_id: q.remove_item(None, done_id)],
+                         ids=["clear finished", "remove"])
+def test_dropping_a_done_step_lets_the_rest_of_its_run_go_on(jobs, drop):
+    a = _drama("A")
+    q._append_items(None, a, [("transcribe", {}), ("translate", {}), ("export", {})], True, chain="c1")
+    q.start(None)
+    q.tick()
+    jobs.finish(f"transcribe_{a}")
+    q.tick()
+    assert _status() == [("transcribe", "done"), ("translate", "running"), ("export", "waiting")]
+    drop(_items()[0]["id"])
+    jobs.finish(f"translate_{a}")
+    q.tick()
+    assert _status()[0] == ("translate", "done")
+    assert "earlier step" not in (_items()[1]["reason"] or "") and _items()[1]["status"] != "waiting"
+
+
+def test_clearing_a_failed_step_still_holds_back_the_rest_of_its_run(jobs):
+    a = _drama("A")
+    q._append_items(None, a, [("transcribe", {}), ("translate", {})], True, chain="c1")
+    q.start(None)
+    jobs.fail.add(f"transcribe_{a}")
+    q.tick()
+    q.pause(None)
+    jobs.finish(f"transcribe_{a}")
+    q.tick()
+    q.clear_finished(None)
+    assert _status() == [("translate", "waiting")]
+    q.start(None)
+    q.tick()
+    assert _items()[0]["status"] == "skipped" and "earlier step" in _items()[0]["reason"]
+    assert jobs.started == [f"transcribe_{a}"]
+
+
 def test_runner_exits_on_shutdown_and_holds_no_lock_while_a_job_runs(jobs, monkeypatch):
     monkeypatch.setattr(q, "POLL_SECONDS", 0.05)
     # The runner's night tick would start the real self-check when the suite runs inside the night window.

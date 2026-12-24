@@ -195,8 +195,12 @@ def _follow_locked(cls, url: str, principal) -> dict:
         search.ladder.check_terms(name, adapter.capabilities())
         info = adapter.get_series(series_id) if adapter.supports("get_series") else None
         chapters = chapter_order.reading_order(adapter, adapter.get_chapters(series_id))
+        short = getattr(adapter, "chapter_notice", "")
     except Exception as e:
         raise InvalidInputError(search.error_view(e, name)["message"]) from None
+    if short:
+        # Recorded from a short list, the missing chapters would later show up as new ones.
+        raise InvalidInputError(f"Not followed yet: {search.scrub(short)}")
     # The fetch is slow; someone may have tracked (and linked to a title) meanwhile, and the
     # write below is an upsert that would drop that link.
     if (found := tracked_title()) is not None:

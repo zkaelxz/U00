@@ -394,7 +394,7 @@ class FakeEngine:
 @pytest.fixture
 def discover(env, monkeypatch):
     background_jobs.clear_job(discover_svc.BULK_JOB_ID)
-    monkeypatch.setattr(settings_service, "resolve_key", lambda name: SECRET)
+    monkeypatch.setattr(settings_service, "resolve_key", lambda *a: SECRET)
     monkeypatch.setattr(engine_registry, "get_engine", lambda *a, **k: FakeEngine())
     seen = []
 

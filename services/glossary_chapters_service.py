@@ -52,10 +52,10 @@ def _add_new_terms(drama, proposals: list) -> list:
     if not fresh:
         return []
     sid = _series_id(drama, required=True)
-    for p in fresh:
-        db.upsert_glossary_term(sid, p["term"], p["suggested_translation"], notes=p["reason"],
-                                category=p["category"], policy=p["policy"], enforce_exact=False)
-    return [p["term"] for p in fresh]
+    # If absent: a scan runs for minutes, and a term saved meanwhile is the person's.
+    return [p["term"] for p in fresh if db.insert_glossary_term_if_absent(
+        sid, p["term"], p["suggested_translation"], notes=p["reason"],
+        category=p["category"], policy=p["policy"], enforce_exact=False)]
 
 
 def _scan_one(drama, engine, engine_name, lines) -> list:

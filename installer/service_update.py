@@ -26,7 +26,7 @@ import zipfile
 from pathlib import Path
 
 from installer import app_swap, ed25519_verify
-from installer.service_checks import health_ok, wait_until
+from installer.service_checks import HEALTH_WAIT_SECONDS, health_ok, wait_until
 from installer.service_lock import (ADMINISTRATORS_SID, OWNER_SIDS, SYSTEM_SID, hold_directory, locked_problem, owner_sid,
                                     security_sddl, write_access_problem)
 from installer.service_control import ERROR_DEPENDENT_SERVICES_RUNNING, query_state, service_sid, start_service, stop_service
@@ -40,7 +40,6 @@ PACKAGE_WORK_NAME = "package-install"
 PENDING_DIR, PENDING_FILE, PENDING_RESULT = "pending_install", "pending.json", "result.json"
 MAX_ZIP_BYTES = 400 * 1024 * 1024
 MAX_SMALL_FILE_BYTES = 4096
-HEALTH_WAIT_SECONDS = 300      # a new version may compile its .pyc files first
 STOP_WAIT_SECONDS = 120
 CHUNK = 1024 * 1024
 KEY_PREFIX = "ed25519-public:"
@@ -240,7 +239,10 @@ class ServiceLauncher:
             start_service(APP_SERVICE, self.run, sleep=self.sleep)
         except ServiceError:
             return False
-        return wait_until(lambda: self.health(self.port), HEALTH_WAIT_SECONDS, sleep=self.sleep)
+        return wait_until(self.answers, HEALTH_WAIT_SECONDS, sleep=self.sleep)
+
+    def answers(self) -> bool:
+        return self.health(self.port)
 
     def start_quietly(self, defer=False) -> None:
         self.open_window(defer)
@@ -331,11 +333,13 @@ def apply_update(layout, run, port, health=health_ok, sleep=time.sleep, owner=ow
         problem = locked_problem(layout, owner, sddl)
         if problem:
             raise ServiceError(problem)
+        # Before the manifest is read: an earlier update may turn out to have
+        # worked, and then it is the version this one replaces.
+        _settle_earlier_update(root, run, sleep, layout)
         installed = app_swap.installed_manifest(root)
         old = installed.get("app_version") if installed else None
         if not app_swap.valid_version(old) or app_swap.base_version(installed) is None:
             raise ServiceError("This install's manifest.json can't be read. Run Setup again.")
-        _settle_earlier_update(root, run, sleep, layout)
         version, name = read_request(updates)
         return _apply_requested(layout, run, port, health, sleep, installed, old, version, name)
 

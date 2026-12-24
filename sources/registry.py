@@ -57,12 +57,7 @@ def is_enabled(name: str) -> bool:
 
 
 def set_enabled(name: str, enabled: bool):
-    disabled = set(store.get_setting("disabled_sources") or [])
-    if enabled:
-        disabled.discard(name)
-    else:
-        disabled.add(name)
-    store.set_setting("disabled_sources", sorted(disabled))
+    store.set_in_list("disabled_sources", name, not enabled)
 
 
 def get_adapter(name: str, **client_kwargs):

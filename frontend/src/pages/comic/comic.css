@@ -287,7 +287,7 @@
 /* Floating page position: only while the page changes. Clear of the phone's 56px bottom bar. */
 .comic-page-badge {
   position: fixed;
-  right: var(--space-3);
+  right: max(var(--space-3), env(safe-area-inset-right, 0px));
   bottom: var(--space-3);
   z-index: 5;
   padding: var(--space-1) var(--space-3);
@@ -403,7 +403,7 @@
 .reader-sheet-note { margin: 0 0 var(--space-2); }
 
 /* Dark settings sheet: one row per setting, label left and control right, as in the reader mock. */
-dialog.sheet.sheet-reader { background: #171a21; color: #eef1f6; border: 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; max-height: calc(100dvh - 90px); }
+dialog.sheet.sheet-reader { background: #171a21; color: #eef1f6; border-color: transparent; border-radius: var(--radius-panel) var(--radius-panel) 0 0; max-height: calc(100dvh - 90px); }
 .sheet-reader .sheet-head h2 { font-size: 17px; }
 .sheet-reader .sheet-close { color: #eef1f6; }
 .sheet-reader .muted, .sheet-reader .reader-sheet-note { color: #9aa3b2; }

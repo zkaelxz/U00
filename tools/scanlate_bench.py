@@ -148,14 +148,16 @@ class Balloon:
     vertical: bool
     glyph: int
     text_box: tuple          # (x, y, w, h) of the lettering
-    shape: str               # "ellipse", "round", "burst", "rect" (a narration box) or "free" (no balloon)
+    shape: str               # "ellipse", "round", "burst", "cloud" (a thought), "rect" (a narration box),
+                             # "flat" (a rectangle with no outline) or "free" (no balloon)
     order: int = 0
     ruby: str = ""           # furigana drawn beside the first column, not part of the answer
     fill: int = 255          # grey level inside the balloon, or of the art under free lettering
     ink: tuple = (0, 0, 0)   # RGB of the lettering
     halo: bool = False       # lettering with a white halo round it
     angle: float = 0.0       # degrees the lettering is turned, anticlockwise
-    spikes: int = 0          # points on a burst
+    spikes: int = 0          # points on a burst, bumps on a cloud
+    ordered: bool = True     # has a place in the reading order; a sign in the art has none
 
     @property
     def dark_on_white(self) -> bool:
@@ -171,6 +173,11 @@ class Page:
     clean: Image.Image       # the same page with every balloon left empty
     degraded: bool
     kind: str = "plain"
+    # Boxes handed to the app beside the detector's own, as the ML detector returns them: its guesses at art,
+    # and black boxes. The OpenCV detector only finds light shapes with lettering-like marks inside, so without
+    # these no page would test what the app does with a guess.
+    guesses: list = dataclasses.field(default_factory=list)
+    censored: np.ndarray | None = None      # the pixels of the bars and mosaic, less the rim a scan blurs
 
 
 # Page kinds after the plain pages, one per bug class fixed on real pages, and the
@@ -183,10 +190,15 @@ KINDS = {
     "tilt": ("zh", "ko"),          # horizontal lettering set at an angle
     "burst": LANGS,                # spiky shout balloons, every one breaking the panel border
     "narration": ("zh", "ko"),     # square narration boxes along the panel's edge
+    "thought": LANGS,              # cloud balloons with a trail of circles, lettered as thoughts
+    "decoy": LANGS,                # drawings an unsure detector takes for lettering, among signs it is as unsure of
+    "censor": LANGS,               # black bars and mosaic, among dark and toned art that is neither
 }
 # Light enough to leave faint leftovers, dark enough in one channel to be lettering.
 FAINT_INKS = [(240, 150, 185), (140, 185, 240), (150, 215, 150), (235, 175, 110)]
 BURST_NOTCH = 0.84
+CLOUD_DENT = 0.9
+DECOYS = ("eyes", "strokes", "curl", "leaves", "lattice", "waves")
 
 
 def _lettering_size(text: str, glyph: int, vertical: bool, per_col: int) -> tuple:
@@ -251,6 +263,15 @@ def _burst_points(b: Balloon, inset: int) -> list:
             for a, r in [(math.pi * k / b.spikes, 1.0 if k % 2 == 0 else BURST_NOTCH)]]
 
 
+def _cloud_points(b: Balloon, inset: int) -> list:
+    cx, cy = b.x + (b.w - 1) / 2, b.y + (b.h - 1) / 2
+    rx, ry = (b.w - 1) / 2 - inset, (b.h - 1) / 2 - inset
+    steps = 8 * b.spikes
+    return [(cx + rx * r * math.cos(a), cy + ry * r * math.sin(a))
+            for a in (2 * math.pi * k / steps for k in range(steps))
+            for r in [CLOUD_DENT + (1 - CLOUD_DENT) * abs(math.sin(b.spikes * a / 2))]]
+
+
 def _draw_shape(draw, b: Balloon, inset: int, **style):
     box = (b.x + inset, b.y + inset, b.x + b.w - 1 - inset, b.y + b.h - 1 - inset)
     if b.shape == "ellipse":
@@ -259,6 +280,8 @@ def _draw_shape(draw, b: Balloon, inset: int, **style):
         draw.rounded_rectangle(box, radius=max(1, min(b.w, b.h) // 3 - inset), **style)
     elif b.shape == "burst":
         draw.polygon(_burst_points(b, inset), **style)
+    elif b.shape == "cloud":
+        draw.polygon(_cloud_points(b, inset), **style)
     else:
         draw.rectangle(box, **style)
 
@@ -294,6 +317,9 @@ def _draw_balloon(draw, rng, b: Balloon, panel):
             for xx in range(b.x + 3 + (yy // 6 % 2) * 3, b.x + b.w - 3, 6):
                 draw.ellipse((xx, yy, xx + 1, yy + 1), fill=min(255, b.fill + 70))
         return
+    if b.shape == "flat":
+        _draw_shape(draw, b, 0, fill=b.fill)
+        return
     # Near-black balloons keep a light rim inside their outline, as printed ones do.
     rimmed = b.fill < 80
     if b.shape in ("burst", "rect"):
@@ -307,6 +333,14 @@ def _draw_balloon(draw, rng, b: Balloon, panel):
     px, py = (panel[0] + panel[2]) // 2, (panel[1] + panel[3]) // 2
     dx, dy = px - cx, py - cy
     norm = max((dx * dx + dy * dy) ** 0.5, 1)
+    if b.shape == "cloud":
+        _draw_shape(draw, b, 0, fill=b.fill, outline=0, width=3)
+        ux, uy = (dx / norm, dy / norm) if dx or dy else (0.0, 1.0)
+        rim = 1 / math.hypot(ux / (b.w / 2), uy / (b.h / 2))
+        for away, r in ((16, 11), (36, 8), (52, 5)):
+            tx, ty = cx + ux * (rim + away), cy + uy * (rim + away)
+            draw.ellipse((tx - r, ty - r, tx + r, ty + r), fill=b.fill, outline=0, width=3)
+        return
     tip = (int(cx + dx / norm * (b.w / 2 + 30)), int(cy + dy / norm * (b.h / 2 + 30)))
     base = [(int(cx - dy / norm * 14), int(cy + dx / norm * 14)),
             (int(cx + dy / norm * 14), int(cy - dx / norm * 14))]
@@ -332,8 +366,8 @@ def _balloon_size(tw: int, th: int, vertical: bool) -> tuple:
     return int(tw * (1 + 2 * pad_x)) + 16, int(th * (1 + 2 * pad_y)) + 16
 
 
-def _kind_style(kind: str, srng, tw: int, th: int, vertical: bool) -> tuple:
-    """(Balloon fields, w, h) of a page kind's balloon round tw x th of lettering."""
+def _kind_style(kind: str, srng, tw: int, th: int, vertical: bool, nth: int) -> tuple:
+    """(Balloon fields, w, h) of a page kind's `nth` balloon round tw x th of lettering."""
     style, scale = {}, 1.0
     if kind == "dark":
         if srng.random() < 0.5:
@@ -355,8 +389,211 @@ def _kind_style(kind: str, srng, tw: int, th: int, vertical: bool) -> tuple:
         scale = 1.2
     elif kind == "narration":
         style.update(shape="rect")
+    elif kind == "thought":
+        # Larger than an oval would be, so the lettering clears the dents between the bumps.
+        style.update(shape="cloud", spikes=srng.randint(9, 14))
+        scale = 1.15
+    elif kind == "censor" and nth % 3 == 1:
+        # A black narration box: as dark and straight-edged as a bar, but lettered.
+        style.update(shape="flat", fill=srng.randint(8, 30), ink=(255, 255, 255))
     w, h = _balloon_size(tw, th, vertical)
     return style, int(w * scale), int(h * scale)
+
+
+def _guess(rng, box: tuple, high: float = 0.6) -> dict:
+    """`box` as the ML detector returns lettering outside any balloon that it is unsure of."""
+    return {**dict(zip("xywh", box)), "label": "text_free", "confidence": round(rng.uniform(0.3, high), 2)}
+
+
+def _free_spot(rng, panel, w: int, h: int, taken: list):
+    """Where a w x h box fits in `panel` clear of the `taken` boxes, or None. The gap is wide enough
+    that the app does not join two guesses as pieces of one line."""
+    if panel[2] - panel[0] < w + 24 or panel[3] - panel[1] < h + 24:
+        return None
+    for _attempt in range(40):
+        x = rng.randint(panel[0] + 12, panel[2] - w - 12)
+        y = rng.randint(panel[1] + 12, panel[3] - h - 12)
+        if not any(_overlaps((x, y, w, h), box, pad=40) for box in taken):
+            return x, y
+    return None
+
+
+def _draw_decoy(draw, rng, shape: str, box: tuple, ink: int):
+    """Art that fills its box much as lettering does, with no letter in it."""
+    x, y, w, h = box
+    if shape == "eyes":
+        ew = w * 4 // 9
+        for ex in (x, x + w - ew):
+            draw.arc((ex, y, ex + ew, y + h // 2), 200, 340, fill=ink, width=4)
+            draw.ellipse((ex, y + h // 3, ex + ew, y + h - 1), outline=ink, width=3)
+            r, cx, cy = max(3, h // 9), ex + ew // 2, y + h * 2 // 3
+            draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=ink)
+    elif shape == "strokes":
+        for sx in range(x, x + w - h // 3, rng.randint(9, 14)):
+            draw.line((sx + h // 3, y, sx, y + h - 1), fill=ink, width=rng.randint(1, 4))
+    elif shape == "curl":
+        turns = rng.uniform(2.0, 3.0)
+        draw.line([(x + w / 2 * (1 + t * math.cos(2 * math.pi * turns * t)),
+                    y + h / 2 * (1 + t * math.sin(2 * math.pi * turns * t)))
+                   for t in (k / 80 for k in range(81))], fill=ink, width=4)
+    elif shape == "leaves":
+        for _leaf in range(rng.randint(7, 12)):
+            lw, lh = rng.randint(8, w // 4), rng.randint(6, h // 4)
+            lx, ly = rng.randint(x, x + w - lw), rng.randint(y, y + h - lh)
+            draw.ellipse((lx, ly, lx + lw, ly + lh), fill=ink)
+    elif shape == "lattice":
+        step = rng.randint(18, 30)
+        for sx in range(x, x + w, step):
+            draw.line((sx, y, sx, y + h - 1), fill=ink, width=3)
+        for sy in range(y, y + h, step):
+            draw.line((x, sy, x + w - 1, sy), fill=ink, width=3)
+    else:
+        swell, bends = h / 12, rng.uniform(1.0, 2.5)
+        for k in range(1, 5):
+            draw.line([(x + t * (w - 1), y + k * h / 5 + swell * math.sin(2 * math.pi * bends * t + k))
+                       for t in (n / 40 for n in range(41))], fill=ink, width=rng.randint(2, 6))
+
+
+def _add_decoys(draw, rng, lang: str, panels: list, balloons: list, letterings: list) -> list:
+    """Draws up to two things a detector is unsure of into each panel, by turns a drawing and a sign with real
+    lettering, on the same grounds and in the same ink. The signs join `balloons`, so an app that drops
+    guesses loses recall with every sign it drops. Returns the guesses."""
+    guesses, taken = [], [(b.x, b.y, b.w, b.h) for b in balloons]
+    for n, panel in enumerate(p for p in panels for _again in range(2)):
+        # White art; a flat tone that runs on past the guess; a plate of that tone ending where the guess does.
+        ground, past = rng.choice([(255, 14), (rng.randint(168, 180), 14), (rng.randint(168, 180), 0)])
+        ink = rng.randint(50, 90)
+        if n % 2:
+            glyph, vertical = rng.choice([20, 24, 28]), lang == "ja" and rng.random() < 0.4
+            text, lines, tw, th, _w, _h = _plan_balloon(rng, lang, panel, 0, glyph, vertical)
+            w, h = tw + 12, th + 12
+        else:
+            w, h = rng.randint(70, 170), rng.randint(40, 120)
+        spot = _free_spot(rng, panel, w + 2 * past, h + 2 * past, taken)
+        if spot is None:
+            continue
+        x, y = spot[0] + past, spot[1] + past
+        plate = (*spot, w + 2 * past, h + 2 * past)
+        draw.rectangle((plate[0], plate[1], plate[0] + plate[2] - 1, plate[1] + plate[3] - 1), fill=ground)
+        if n % 2:
+            sign = Balloon(*plate, text.replace(" ", ""), vertical, glyph, (x + 6, y + 6, tw, th), "flat",
+                           fill=ground, ink=(ink,) * 3, ordered=False)
+            balloons.append(sign)
+            letterings.append((sign, lines))
+        else:
+            _draw_decoy(draw, rng, rng.choice(DECOYS), (x, y, w, h), ink)
+        # Surer than 0.49 on white art, the app takes a guess for floating text, not for a guess.
+        guesses.append(_guess(rng, (x, y, w, h), high=0.49 if ground == 255 else 0.6))
+        taken.append(plate)
+    return guesses
+
+
+def _draw_dark_art(draw, rng, panels: list) -> tuple:
+    """Draws what is easily mistaken for censorship: a solid black panel, a black gutter right across the page, a
+    curved black shape and a screentone as fine as a mosaic. Returns (the other panels, the boxes drawn in them)."""
+    black = rng.choice(panels)
+    draw.rectangle(black, fill=rng.randint(0, 12))
+    rows = sorted({(p[1], p[3]) for p in panels})
+    above = rng.randrange(len(rows) - 1)
+    draw.rectangle((0, rows[above][1] + 1, PAGE_W - 1, rows[above + 1][0] - 1), fill=rng.randint(0, 12))
+    rest, boxes = [p for p in panels if p is not black], []
+    spot = _free_spot(rng, rest[0], 130, 90, boxes)
+    if spot:
+        x, y = spot
+        tone = rng.randint(0, 12)
+        draw.ellipse((x, y, x + 95, y + 60), fill=tone)
+        draw.ellipse((x + 40, y + 20, x + 129, y + 89), fill=tone)
+        boxes.append((x, y, 130, 90))
+    spot = _free_spot(rng, rest[-1], 140, 100, boxes)
+    if spot:
+        x, y = spot
+        step = rng.randint(4, 7)
+        draw.rectangle((x, y, x + 139, y + 99), fill=255)
+        for yy in range(y, y + 98, step):
+            for xx in range(x, x + 138, step):
+                draw.ellipse((xx, yy, xx + 2, yy + 2), fill=130)
+        boxes.append((x, y, 140, 100))
+    return rest, boxes
+
+
+def _across_the_rim(b: Balloon, panel, w: int, h: int, overlap: int, taken: list):
+    """Where a w x h patch lies over the left or right rim of balloon `b`, in its panel and clear of the `taken`
+    boxes, or None."""
+    y = b.y + (b.h - h) // 2
+    for x in (b.x + b.w - overlap, b.x - w + overlap):
+        if (panel[0] + 4 < x < panel[2] - 4 - w and panel[1] + 4 < y < panel[3] - 4 - h
+                and not any(_overlaps((x, y, w, h), box, pad=4) for box in taken)):
+            return x, y
+    return None
+
+
+def _bar_corners(length: int, thick: int, degrees: float) -> list:
+    """The corners of a bar turned about the point (0, 0)."""
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return [(a * c - b * s, a * s + b * c) for a, b in ((-length / 2, -thick / 2), (length / 2, -thick / 2),
+                                                        (length / 2, thick / 2), (-length / 2, thick / 2))]
+
+
+def _draw_mosaic(draw, rng, x: int, y: int, w: int, h: int):
+    cell = rng.choice([4, 6, 8, 12, 16])
+    across, down = rng.uniform(0.4, 1.1), rng.uniform(0.4, 1.1)
+    for r in range(math.ceil(h / cell)):
+        for c in range(math.ceil(w / cell)):
+            tone = 140 + 70 * math.sin(c * across) * math.cos(r * down) + rng.randint(-25, 25)
+            draw.rectangle((x + c * cell, y + r * cell, min(x + w, x + (c + 1) * cell) - 1,
+                            min(y + h, y + (r + 1) * cell) - 1), fill=int(min(240, max(20, tone))))
+
+
+def _add_censorship(img, rng, panels: list, homes: list, taken: list) -> tuple:
+    """Draws black bars and mosaic patches on the art: two of each, one lying across a balloon's rim (the bar over
+    the balloon, the mosaic under it) and one clear of them, the bar turned. `homes`: each balloon with its
+    panel, as drawn. Returns (a guess on each patch, the mask of the pixels that show them)."""
+    guesses, shown = [], Image.new("L", img.size, 0)
+    boxes = {id(b): (b.x, b.y, b.w, b.h) for b, _panel in homes}
+    taken = taken + list(boxes.values())
+    # The last balloon of its panel can be drawn again over a mosaic without covering another one.
+    last = [(b, p) for (b, p), after in zip(homes, homes[1:] + [(None, None)])
+            if after[1] is not p and p in panels and b.shape in ("ellipse", "round")]
+    rng.shuffle(last)
+    for bar, beside in ((True, True), (False, True), (True, False), (False, False)):
+        if bar:
+            corners = _bar_corners(rng.randint(60, 200), rng.randint(18, 40),
+                                   0 if beside else rng.choice([-20, -12, 12, 20]))
+            w, h = (math.ceil(2 * max(point[axis] for point in corners)) for axis in (0, 1))
+        else:
+            w, h = rng.randint(70, 140), rng.randint(60, 110)
+        spot = home = None
+        if beside:
+            for b, panel in last:
+                # A bar over the balloon stays off its lettering.
+                overlap = min(20, (b.w - b.text_box[2]) // 5) if bar else b.w // 5
+                spot = _across_the_rim(b, panel, w, h, overlap, [t for t in taken if t != boxes[id(b)]])
+                if spot:
+                    home = (b, panel)
+                    break
+        else:
+            for panel in rng.sample(panels, len(panels)):
+                spot = _free_spot(rng, panel, w, h, taken)
+                if spot:
+                    break
+        if not spot:
+            continue
+        x, y = spot
+        mask, draw = Image.new("L", img.size, 0), ImageDraw.Draw(img)
+        if bar:
+            ImageDraw.Draw(mask).polygon([(x + w / 2 + cx, y + h / 2 + cy) for cx, cy in corners], fill=255)
+            img.paste(rng.randint(4, 14), (0, 0), mask)
+        else:
+            ImageDraw.Draw(mask).rectangle((x, y, x + w - 1, y + h - 1), fill=255)
+            _draw_mosaic(draw, rng, x, y, w, h)
+            if home:
+                patch = np.asarray(img).copy()
+                _draw_balloon(draw, rng, *home)
+                mask = Image.fromarray(np.where(np.asarray(img) == patch, np.asarray(mask), 0).astype(np.uint8))
+        shown.paste(255, (0, 0), mask)
+        taken.append((x, y, w, h))
+        guesses.append(_guess(rng, (x, y, w, h)))
+    return guesses, np.asarray(shown.filter(ImageFilter.MinFilter(5))) > 0
 
 
 # Hiragana picked so that a drawn ruby character is never also in the balloon's
@@ -389,8 +626,11 @@ def make_page(index: int, lang: str, fonts: dict, seed: int = 0, ruby: bool = Fa
     rtl = READS_RIGHT_TO_LEFT[lang]
     img, panels = _draw_panels(rng, rtl)
     draw = ImageDraw.Draw(img)
+    guesses, censored = [], None
+    if kind == "censor":
+        open_panels, dark_art = _draw_dark_art(draw, srng, panels)
 
-    balloons, letterings = [], []
+    balloons, letterings, homes = [], [], []
     for p in panels:
         pw, ph = p[2] - p[0], p[3] - p[1]
         n = rng.choice([1, 1, 2, 2]) if pw > 300 else 1
@@ -405,7 +645,7 @@ def make_page(index: int, lang: str, fonts: dict, seed: int = 0, ruby: bool = Fa
             for _attempt in range(12):
                 text, lines, tw, th, w, h = _plan_balloon(rng, lang, p, k, glyph, vertical)
                 if kind != "plain":
-                    style, w, h = _kind_style(kind, srng, tw, th, vertical)
+                    style, w, h = _kind_style(kind, srng, tw, th, vertical, len(balloons) + len(placed))
                 if w < pw - 30 and h < ph - 30:
                     break
                 glyph = max(16, glyph - 3)
@@ -440,7 +680,14 @@ def make_page(index: int, lang: str, fonts: dict, seed: int = 0, ruby: bool = Fa
             _draw_balloon(draw, rng, b, p)
             placed.append(b)
             letterings.append((b, lines))
+            homes.append((b, p))
         balloons.extend(placed)
+    if kind == "decoy":
+        guesses = _add_decoys(draw, srng, lang, panels, balloons, letterings)
+    elif kind == "censor":
+        guesses, censored = _add_censorship(img, srng, open_panels, homes, dark_art)
+        guesses += [{"x": b.x, "y": b.y, "w": b.w, "h": b.h, "label": "bubble", "confidence": 0.9}
+                    for b in balloons if b.shape == "flat"]
     clean = img.copy()
     if kind != "plain":     # coloured lettering
         img, clean = img.convert("RGB"), clean.convert("RGB")
@@ -452,7 +699,7 @@ def make_page(index: int, lang: str, fonts: dict, seed: int = 0, ruby: bool = Fa
     if degraded:
         img, clean = _degrade(img, rng), _degrade(clean, random.Random(f"{stem}-c"))
     name = f"{lang}-{index:02d}" if kind == "plain" else f"{lang}-{kind}-{index:02d}"
-    return Page(name, lang, img.convert("RGB"), balloons, clean.convert("RGB"), degraded, kind)
+    return Page(name, lang, img.convert("RGB"), balloons, clean.convert("RGB"), degraded, kind, guesses, censored)
 
 
 def _draw_panels(rng, rtl: bool) -> tuple:
@@ -613,26 +860,42 @@ def balloon_interior(page_size, b: Balloon, erode: int = 3) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 def run_detect_ocr(page: Page, path: str, args) -> dict:
-    """Detection, reading order and OCR through scanlate.detect_and_ocr_page."""
+    """Detection, reading order and OCR through scanlate.detect_and_ocr_page, with the page's guesses
+    added to what the detector finds, and the regions counted as they go to the reader."""
     from scanlate import scanlate
+    read, find = scanlate.ocr_box_region, scanlate.detect_bubbles
+    sent = []
+
+    def counted(image_path, box, *a, **k):
+        # A second look at the same box (`inset`) is not another region.
+        if not k.get("inset"):
+            sent.append(box)
+        return read(image_path, box, *a, **k)
+
+    scanlate.ocr_box_region = counted
+    scanlate.detect_bubbles = lambda *a, **k: find(*a, **k) + [dict(g) for g in page.guesses]
     t0 = time.monotonic()
-    bubbles, notes = scanlate.detect_and_ocr_page(
-        path, page.lang, detect_backend=args.detect, ocr_backend=args.ocr,
-        tesseract_cmd=args.tesseract_cmd)
+    try:
+        bubbles, notes = scanlate.detect_and_ocr_page(
+            path, page.lang, detect_backend=args.detect, ocr_backend=args.ocr,
+            tesseract_cmd=args.tesseract_cmd)
+    finally:
+        scanlate.ocr_box_region, scanlate.detect_bubbles = read, find
     seconds = time.monotonic() - t0
     pairs = match(bubbles, page.balloons)
     matched = {j: i for i, j in pairs}
     ranks = sorted(bubbles, key=lambda b: b["reading_order"])
     rank_of = {id(b): r for r, b in enumerate(ranks)}
-    order = [rank_of[id(bubbles[matched[j]])] for j in range(len(page.balloons)) if j in matched]
+    ordered = [j for j, b in enumerate(page.balloons) if b.ordered]
+    order = [rank_of[id(bubbles[matched[j]])] for j in ordered if j in matched]
     cers = [cer(bubbles[i]["source_text"], page.balloons[j].text) for i, j in pairs]
     return {
-        "truth": len(page.balloons), "predicted": len(bubbles), "matched": len(pairs),
+        "truth": len(page.balloons), "predicted": len(bubbles), "matched": len(pairs), "sent": len(sent),
         "cer_matched": cers, "order_pairs": pair_order_accuracy(order),
-        "order_exact": order == sorted(order) and len(order) == len(page.balloons),
+        "order_exact": order == sorted(order) and len(order) == len(ordered),
         "ruby_polluted": [1.0 if any(c in bubbles[i]["source_text"] for c in page.balloons[j].ruby) else 0.0
                           for i, j in pairs if page.balloons[j].ruby],
-        "kinds": [bubbles[i].get("kind") for i, _j in pairs],
+        "kinds": [bubbles[i].get("kind") for i, j in pairs if page.balloons[j].ordered],
         "notes": [n[1] for n in notes], "seconds": seconds,
         "per_balloon": [bubbles[matched[j]] if j in matched else None
                         for j in range(len(page.balloons))],
@@ -656,29 +919,45 @@ def run_oracle_ocr(page: Page, path: str, args) -> list:
     return out
 
 
+def _english_regions(page: Page, detected: list) -> list:
+    """A region with English in it on every true balloon, as the render gets them. `detected`: the
+    detect stage's region per balloon (or None), whose font_size and kind it keeps. A cloud is a
+    thought, which only a person sets, and takes the face the app gives one."""
+    from scanlate import scanlate
+    rng = random.Random(f"typeset-{page.name}")
+    regions = []
+    for b, det in zip(page.balloons, detected):
+        det = det or {}
+        thought = b.shape == "cloud"
+        regions.append({"x": b.x, "y": b.y, "w": b.w, "h": b.h,
+                        "kind": "thought" if thought else det.get("kind") or "bubble",
+                        "language": det.get("language") or page.lang,
+                        "skip": False, "include_sfx": False,
+                        "font_category": scanlate._font_category({"kind": "thought"}, {}) if thought else "regular",
+                        "translated_text": english_for(b.text, page.lang, rng),
+                        "font_size": det.get("font_size") or 18})
+    return regions
+
+
+def _rendered(path: str, regions: list, mode: str) -> np.ndarray:
+    from scanlate import scanlate_render
+    with tempfile.TemporaryDirectory() as tmp:
+        out_path = os.path.join(tmp, "out.png")
+        scanlate_render.process_page(path, regions, out_path)
+        return np.asarray(Image.open(out_path).convert(mode))
+
+
 def run_typeset(page: Page, path: str, detected: list) -> dict:
     """Renders English into every true balloon with the app's render pass and
     measures, from the pixels: overflow past the balloon's inside, the English
     letter height against the source lettering, how much of the balloon the
     text block fills, and how much source ink the cleanup left behind.
-    `detected`: the detect stage's region per balloon (or None), whose
-    font_size and kind the render gets, as it would in the app."""
+    `detected`: as in _english_regions()."""
     import cv2
     from scanlate import scanlate_render
     from scanlate.scanlate_page_decode import decode_page
-    rng = random.Random(f"typeset-{page.name}")
-    bubbles = []
-    for b, det in zip(page.balloons, detected):
-        det = det or {}
-        bubbles.append({"x": b.x, "y": b.y, "w": b.w, "h": b.h, "kind": det.get("kind") or "bubble",
-                        "language": det.get("language") or page.lang,
-                        "skip": False, "include_sfx": False, "font_category": "regular",
-                        "translated_text": english_for(b.text, page.lang, rng),
-                        "font_size": det.get("font_size") or 18})
-    with tempfile.TemporaryDirectory() as tmp:
-        out_path = os.path.join(tmp, "out.png")
-        scanlate_render.process_page(path, bubbles, out_path)
-        out = np.asarray(Image.open(out_path).convert("L"))
+    bubbles = _english_regions(page, detected)
+    out = _rendered(path, bubbles, "L")
     clean = np.asarray(page.clean.convert("L"))
     orig = np.asarray(page.image.convert("L"))
     new_ink = (out < 110) & (clean >= 160)
@@ -735,6 +1014,38 @@ def run_typeset(page: Page, path: str, detected: list) -> dict:
             "ground_shift": ground_shift}
 
 
+def _protected_areas(path: str) -> tuple:
+    """(mask, boxes) of what the app leaves alone on this page as censored."""
+    from scanlate.scanlate_censor import Protected
+    from scanlate.scanlate_page_decode import decode_page
+    found = Protected(decode_page(path), [])
+    return found.mask, found.boxes
+
+
+def run_censor(page: Page, path: str, detected: list) -> dict:
+    """What the app does to censored art. `kept`: the share of its pixels a render leaves exactly as they were
+    when there is English in every balloon and on every bar and mosaic, as if the detector had fired on each
+    and the reader had made something of it; None on a page with none. `false_alarms`: how many of the areas
+    the app protects are mostly not censored."""
+    found, boxes = _protected_areas(path)
+    censored = page.censored if page.censored is not None else np.zeros(found.shape, bool)
+    false_alarms = 0
+    for box in boxes:
+        spot = (slice(box["y"], box["y"] + box["h"]), slice(box["x"], box["x"] + box["w"]))
+        if 2 * int((found & censored)[spot].sum()) < int(found[spot].sum()):
+            false_alarms += 1
+    kept = None
+    if page.censored is not None:
+        fired_on = [{**{k: g[k] for k in "xywh"}, "kind": "bubble", "language": page.lang, "skip": False,
+                     "include_sfx": False, "font_category": "regular", "font_size": 18,
+                     "translated_text": "Who is that?"} for g in page.guesses if g["label"] == "text_free"]
+        out = _rendered(path, _english_regions(page, detected) + fired_on, "RGB")
+        same = (out == np.asarray(page.image)).all(axis=2)
+        # Rounded down, so that one changed pixel never reads as all of them kept.
+        kept = math.floor(float(same[censored].mean()) * 10000) / 10000
+    return {"kept": kept, "false_alarms": false_alarms}
+
+
 def _styled_residue(page: Page, cleaned_rgb, text_box) -> tuple:
     """(lettering pixels, those the erase left) for lettering that is not dark on
     white. Lettering is whatever differs from the empty page in any channel, halo
@@ -785,6 +1096,7 @@ def summarize(results: list) -> dict:
             "pages": len(rs),
             "recall": hit / truth if truth else None,
             "precision": hit / pred if pred else None,
+            "ocr_regions": _mean([x["sent"] for x in d]),
             "cer_detected": _mean([c for x in d for c in x["cer_matched"]]),
             "cer_oracle": _mean([c for c, _v, _o in oracle]),
             "cer_oracle_vertical": _mean([c for c, v, _o in oracle if v]),
@@ -803,6 +1115,8 @@ def summarize(results: list) -> dict:
             "art_lost": _mean([x for t in ts for x in t["art_lost"]]),
             "ground_changed": _mean([1.0 if x > GROUND_CHANGED else 0.0 for t in ts for x in t["ground_shift"]
                                      if x is not None]),
+            "censor_kept": _mean([r["censor"]["kept"] for r in rs]),
+            "censor_false_alarms": sum(r["censor"]["false_alarms"] for r in rs),
             "seconds_per_page": _mean([x["seconds"] for x in d]),
         }
     return out
@@ -811,6 +1125,7 @@ def summarize(results: list) -> dict:
 ROWS = [
     ("Bubble recall (found / real)", "recall", True),
     ("Bubble precision (real / found)", "precision", True),
+    ("Regions sent to OCR, per page", "ocr_regions", False),
     ("OCR character error, detected boxes", "cer_detected", True),
     ("OCR character error, true boxes", "cer_oracle", True),
     ("  vertical lettering", "cer_oracle_vertical", True),
@@ -828,6 +1143,8 @@ ROWS = [
     ("Source ink left after cleanup", "residue", True),
     ("Outline and art lost around balloons", "art_lost", True),
     ("Balloons whose ground changed tone after cleanup", "ground_changed", True),
+    ("Censored pixels kept", "censor_kept", True),
+    ("Censor false alarms", "censor_false_alarms", False),
     ("Detect + OCR seconds per page", "seconds_per_page", False),
 ]
 
@@ -847,7 +1164,8 @@ def report_markdown(summary: dict, meta: dict) -> str:
              "", "| Measure | " + " | ".join(keys) + " |", "|---|" + "---|" * len(keys)]
     for label, key, pct in ROWS:
         lines.append(f"| {label} | " + " | ".join(_fmt(summary[k][key], pct) for k in keys) + " |")
-    lines += ["", "Lower is better for character error, furigana read, overflow, tiny text, residue, art lost and ground changed; higher for the rest.",
+    lines += ["", "Lower is better for regions sent to OCR, character error, furigana read, overflow, tiny text, residue, "
+              "art lost, ground changed and false alarms; higher for the rest.",
               "Synthetic pages score the pipeline's mechanics, not a particular series.", ""]
     return "\n".join(lines)
 
@@ -892,6 +1210,10 @@ PAGE_MEASURES = {
     "precision": ("higher", 0.0),
     "order_pairs": ("higher", 0.0),
     "cer_detected": ("lower", 0.02),
+    # Regions sent to OCR that hold no balloon: against the plain count, finding one more balloon would be worse.
+    "ocr_wasted": ("lower", 0),
+    "censor_kept": ("higher", 0.0),
+    "censor_false_alarms": ("lower", 0),
 }
 BALLOON_MEASURES = {
     "residue": ("lower", 0.01),
@@ -906,6 +1228,7 @@ BALLOON_MEASURES = {
 # A value this good is never a regression, however far it moved.
 GOOD_ENOUGH = {"overflow_px": OVERFLOW_PIXELS, "ground_shift": GROUND_SHIFT_GOOD_ENOUGH}
 PIXEL_MEASURES = {"overflow_px", "letter_px"}
+COUNT_MEASURES = {"ocr_wasted", "censor_false_alarms"}
 
 
 def _rounded(values: dict) -> dict:
@@ -921,7 +1244,9 @@ def baseline_record(results: list, settings: dict) -> dict:
         page = {"recall": d["matched"] / d["truth"] if d["truth"] else None,
                 "precision": d["matched"] / d["predicted"] if d["predicted"] else None,
                 "order_pairs": d["order_pairs"],
-                "cer_detected": _mean(d["cer_matched"]) if ocr else None}
+                "cer_detected": _mean(d["cer_matched"]) if ocr else None,
+                "ocr_wasted": d["sent"] - d["matched"],
+                "censor_kept": r["censor"]["kept"], "censor_false_alarms": r["censor"]["false_alarms"]}
         balloons = [{"residue": t["residue"][k], "art_lost": t["art_lost"][k],
                      "ground_shift": t["ground_shift"][k], "overflow_px": t["overflow"][k],
                      "letter_px": t["heights"][k], "fill": t["fills"][k],
@@ -973,6 +1298,8 @@ def settings_mismatch(old: dict, new: dict) -> list:
 def _show(key: str, value) -> str:
     if value is None:
         return "n/a"
+    if key in COUNT_MEASURES:
+        return f"{value:g}"
     return f"{value:g} px" if key in PIXEL_MEASURES else f"{value * 100:.1f}%"
 
 
@@ -1058,10 +1385,12 @@ def _run_pages(langs, kinds, fonts, args) -> list:
             if args.save_pages:
                 page.image.save(os.path.join(args.out, f"{page.name}.png"))
             detect = run_detect_ocr(page, path, args)
+            detected = detect.pop("per_balloon")
             r = {"page": page.name, "lang": lang, "kind": kind, "degraded": page.degraded,
                  "detect": detect,
                  "oracle": run_oracle_ocr(page, path, args),
-                 "typeset": run_typeset(page, path, detect.pop("per_balloon"))}
+                 "typeset": run_typeset(page, path, detected),
+                 "censor": run_censor(page, path, detected)}
             results.append(r)
             print(f"{page.name}: found {r['detect']['matched']}/{r['detect']['truth']}, "
                   f"{r['detect']['predicted']} boxes", file=sys.stderr)

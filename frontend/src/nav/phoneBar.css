@@ -1,5 +1,6 @@
 /* The phone bottom bar (nav/PhoneBar.tsx). Glass tokens come from frost.css, with solid fallbacks. */
-.app-shell.has-phone-bar { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+/* --page-inset-bottom is also set for the rail (sideNav.css), so what sits at the bottom of a page clears either menu. */
+.app-shell.has-phone-bar { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); --page-inset-bottom: var(--phone-bar-h, 0px); }
 
 .phone-bar {
   position: fixed;
@@ -11,6 +12,7 @@
   justify-content: space-around;
   gap: var(--space-1);
   padding: var(--space-2) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+  padding-inline: max(var(--space-2), env(safe-area-inset-left, 0px)) max(var(--space-2), env(safe-area-inset-right, 0px));
   border-top: 1px solid var(--glass-edge, var(--border));
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   box-shadow: 0 -8px 30px color-mix(in srgb, var(--text) 8%, transparent);

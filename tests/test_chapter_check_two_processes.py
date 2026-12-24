@@ -1,10 +1,15 @@
 """Chapter checks when two processes (the API and Streamlit) both run the
 scheduler: a cycle is claimed atomically, and a new chapter is notified
 (and returned for auto-import) exactly once. Fakes only; no network."""
+import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
+import db
+from lib import pid as pid_lib
 from sources import registry, store
 from services import chapter_check_service
 
@@ -17,6 +22,7 @@ def _ch(cid):
 
 
 def test_record_new_chapters_is_idempotent(isolated_db):
+    store.track_series("src", "s1", "Series")
     first = store.record_new_chapters("src", "s1", [_ch("c1"), _ch("c2"), _ch("c1")])
     assert [c.chapter_id for c in first] == ["c1", "c2"]
     assert store.record_new_chapters("src", "s1", [_ch("c1"), _ch("c2")]) == []
@@ -24,7 +30,7 @@ def test_record_new_chapters_is_idempotent(isolated_db):
 
 
 def test_concurrent_recorders_notify_once(isolated_db):
-    store.connect().close()    # create the schema before the race
+    store.track_series("src", "s1", "Series")
     barrier = threading.Barrier(4)
     results = []
 
@@ -52,6 +58,48 @@ def test_claim_lease_and_release(isolated_db):
     assert store.claim_check_cycle(1110.0, lease_seconds=60) is None
     store.release_check_cycle(t2)
     assert store.claim_check_cycle(1120.0, lease_seconds=60) is not None
+
+
+def _claims():
+    """Another process that claims the check cycle and waits to be killed."""
+    code = ("import sys, time\nimport db\nfrom sources import store\ndb.configure_library_dir(sys.argv[1])\n"
+            "print(store.claim_check_cycle(time.time(), 7200), flush=True)\ntime.sleep(60)\n")
+    return subprocess.Popen([sys.executable, "-c", code, db.LIBRARY_DIR], stdout=subprocess.PIPE,
+                            cwd=Path(__file__).resolve().parent.parent)
+
+
+def test_a_check_that_was_killed_does_not_hold_up_the_next_one(isolated_db):
+    store.track_series("src", "s1", "Series")
+    other = _claims()
+    try:
+        assert float(other.stdout.readline()) > 0
+        assert store.claim_check_cycle(time.time(), 7200) is None      # it still runs
+        with store.connect() as conn:
+            assert store.check_running(conn, 7200) is True
+    finally:
+        other.kill()
+        other.communicate()
+    with store.connect() as conn:
+        assert store.check_running(conn, 7200) is False                # a move need not wait either
+    assert store.claim_check_cycle(time.time(), 7200) is not None
+
+
+def test_a_claim_whose_process_id_went_to_another_program_is_over(isolated_db, monkeypatch):
+    assert store.claim_check_cycle(time.time(), 7200) is not None
+    assert store.claim_check_cycle(time.time(), 7200) is None
+    monkeypatch.setattr(pid_lib, "process_start_token", lambda pid: None)
+    assert store.claim_check_cycle(time.time(), 7200) is None          # can't tell: it may still run
+    monkeypatch.setattr(pid_lib, "process_start_token", lambda pid: "another start")
+    assert store.claim_check_cycle(time.time(), 7200) is not None
+
+
+def test_a_claim_that_names_no_process_waits_out_its_lease(isolated_db):
+    """One an older version left."""
+    store.set_setting("check_cycle_started_at", time.time())
+    assert store.claim_check_cycle(time.time(), 7200) is None
+    for unreadable in ({}, [1], {"pid": "x"}, {"pid": True}):
+        store.set_setting("check_cycle_owner", unreadable)
+        assert store.claim_check_cycle(time.time(), 7200) is None
 
 
 def _adapter(chapters):

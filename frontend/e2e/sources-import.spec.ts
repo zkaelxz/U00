@@ -1,8 +1,8 @@
 import { expect as baseExpect, test } from '@playwright/test'
 
 import { runClock } from './mockHelpers'
-import { NOVEL_PREVIEW, VIDEO_PREVIEW, chapterImportResult, mockImports } from './sourcesImportMocks'
-import { SOURCES, mockSources, posted } from './sourcesMocks'
+import { NOVEL_PREVIEW, VIDEO_PREVIEW, chapterImportResult, chapterSaveResult, mockImports } from './sourcesImportMocks'
+import { SOURCES, browseBox, mockSources, openLink, posted } from './sourcesMocks'
 
 // Sources imports (S-4/S-5), desktop: paste a link, preview it, then import
 // a novel page, open a series and import chapters, track it, or download a
@@ -15,18 +15,12 @@ test('chapter link: preview, open series with the chapter ticked, new title, imp
   const s = await mockSources(page)
   const m = await mockImports(page, s, { importHold: true })
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
 
-  const link = page.getByRole('textbox', { name: 'Paste a link' })
-  const preview = page.getByRole('button', { name: 'Preview' })
-  await link.fill('alpha.example/a')
+  await browseBox(page).fill('www.alpha.example/a')
   await expect(page.getByText('Enter a link that starts with http:// or https://.')).toBeVisible()
-  await expect(preview).toBeDisabled()
-  await link.fill('https://alpha.example/a/c2?token=abc')
-  await preview.click()
+  await expect(page.getByRole('button', { name: 'Open link' })).toBeDisabled()
+  const card = await openLink(page, 'https://alpha.example/a/c2?token=abc')
   await expect.poll(() => posted(s, '/api/sources/url/preview')[0]?.body).toEqual({ url: 'https://alpha.example/a/c2?token=abc' })
-
-  const card = page.getByRole('article', { name: 'Link preview' })
   await expect(card.getByRole('heading', { name: 'Heaven Book 1' })).toBeVisible()
   await expect(card.getByText('Comic', { exact: true })).toBeVisible()
   await expect(card.getByText('Alpha Comics · Chapter 2 · zh · 124 chapters · 18 images')).toBeVisible()
@@ -128,10 +122,7 @@ test('series link: Add to Library makes the title and follows it in one press', 
   await page.route('**/api/sources/tracked', (r) => (r.request().method() === 'POST' ? r.fulfill({ json: [] }) : r.fallback()))
   await page.route('**/api/sources/tracked/auto-import', (r) => r.fulfill({ json: [] }))
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://alpha.example/a/c2')
-  await page.getByRole('button', { name: 'Preview' }).click()
-  const card = page.getByRole('article', { name: 'Link preview' })
+  const card = await openLink(page, 'https://alpha.example/a/c2')
   await card.getByRole('button', { name: 'Add to Library' }).click()
   await expect(card.getByRole('link', { name: 'In your Library: Open' })).toHaveAttribute('href', '#/drama/77')
   await expect(card.getByText('Tracked', { exact: true })).toBeVisible()
@@ -141,9 +132,8 @@ test('novel page: pick a title, import the text', async ({ page }) => {
   const s = await mockSources(page)
   await mockImports(page, s, { previewBody: NOVEL_PREVIEW })
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://novels.example/book/5')
-  await page.getByRole('textbox', { name: 'Paste a link' }).press('Enter')
+  await browseBox(page).fill('https://novels.example/book/5')
+  await browseBox(page).press('Enter')
 
   const card = page.getByRole('article', { name: 'Link preview' })
   await expect(card.getByText('Some Novel Site · Chapter 5 · zh · 5,120 characters')).toBeVisible()
@@ -163,9 +153,7 @@ test('browser check: handoff card, no automatic retry', async ({ page }) => {
   const s = await mockSources(page)
   const m = await mockImports(page, s, { previewHold: true })
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://alpha.example/a/c2')
-  await page.getByRole('button', { name: 'Preview' }).click()
+  await openLink(page, 'https://alpha.example/a/c2')
   await expect(page.getByText('Checking the link… 40%')).toBeVisible()
   m.preview = 'handoff'
   await expect(page.getByText('The site showed a browser check. Baihe never gets past these.')).toBeVisible()
@@ -186,10 +174,7 @@ test('video link: download into an audio drama, and a refused start (403)', asyn
   const s = await mockSources(page)
   const m = await mockImports(page, s, { previewBody: VIDEO_PREVIEW, hasAudio: true })
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://video.example/watch?v=1')
-  await page.getByRole('button', { name: 'Preview' }).click()
-  const card = page.getByRole('article', { name: 'Link preview' })
+  const card = await openLink(page, 'https://video.example/watch?v=1')
   await expect(card.getByText('Video', { exact: true })).toBeVisible()
   const into = card.getByRole('combobox', { name: 'Import into' })
   // A novel-narration drama can't take audio.
@@ -217,7 +202,7 @@ test('video link: download into an audio drama, and a refused start (403)', asyn
   await expect(card.getByRole('switch', { name: 'Audio only' })).not.toBeChecked()
   await card.getByRole('checkbox', { name: 'Replace the current audio' }).check()
   await card.getByRole('button', { name: 'Download' }).click()
-  await expect(page.getByRole('textbox', { name: 'Paste a link' })).toBeVisible()
+  await expect(browseBox(page)).toBeVisible()
   await expect(page.getByRole('group', { name: 'Download video' })).toBeVisible()
   await expect(page.getByRole('alert')).toBeVisible()
   expect(s.unmocked).toEqual([])
@@ -272,15 +257,11 @@ test('the chapter ticked from a link is not ticked again when the series is reop
   const s = await mockSources(page, { search: 'done' })
   await mockImports(page, s)
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://alpha.example/a/c2')
-  await page.getByRole('button', { name: 'Preview' }).click()
-  await page.getByRole('article', { name: 'Link preview' }).getByRole('button', { name: 'Open series' }).click()
+  await (await openLink(page, 'https://alpha.example/a/c2')).getByRole('button', { name: 'Open series' }).click()
   const panel = page.getByRole('region', { name: 'Series' })
   await expect(panel.getByRole('checkbox', { name: 'Chapter 2', exact: true })).toBeChecked()
   await panel.getByRole('button', { name: 'Close' }).click()
   await expect(panel).toHaveCount(0)
-  await page.getByRole('radio', { name: 'Search by title' }).check()
   await page.getByRole('button', { name: 'Open on Alpha Comics' }).first().click()
   await expect(panel.getByRole('checkbox', { name: 'Chapter 1', exact: true })).toBeVisible()
   await expect(panel.getByRole('checkbox', { name: 'Chapter 2', exact: true })).not.toBeChecked()
@@ -312,13 +293,16 @@ test('Track shows for a source without chapter import', async ({ page }) => {
 })
 
 test('save chosen chapters of a comic series as CBZ files, without a title', async ({ page }) => {
-  const s = await mockSources(page)
-  await mockImports(page, s)
+  // The series saves its new chapters by itself, and could not get two of them.
+  const failing = (n: number) => ({ chapter_id: `c${n}`, title: `Chapter ${n}`, error: '', attempts: 3, last_attempt: null, error_category: 'site_down' })
+  const tracked = {
+    source: 'alpha', series_id: 'a0', title: 'Heaven Book 1', url: '', drama_id: null, last_checked: 1, last_check_error: null,
+    save_cbz: true, failing_saves: [failing(4), failing(5)],
+  }
+  const s = await mockSources(page, { tracked: [tracked] })
+  const m = await mockImports(page, s)
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://alpha.example/a/c2')
-  await page.getByRole('button', { name: 'Preview' }).click()
-  await page.getByRole('article', { name: 'Link preview' }).getByRole('button', { name: 'Open series' }).click()
+  await (await openLink(page, 'https://alpha.example/a/c2')).getByRole('button', { name: 'Open series' }).click()
   const panel = page.getByRole('region', { name: 'Series' })
   await expect(panel.getByRole('checkbox', { name: 'Chapter 2', exact: true })).toBeChecked()
   await panel.getByRole('checkbox', { name: 'Chapter 2', exact: true }).uncheck()
@@ -334,6 +318,29 @@ test('save chosen chapters of a comic series as CBZ files, without a title', asy
   await expect(outcomes.getByText('1 saved · 1 already saved')).toBeVisible()
   await expect(outcomes.getByText('Saved · 20 pages')).toBeVisible()
   await expect(outcomes.getByText('Already saved', { exact: true })).toBeVisible()
+
+  // Those two are listed with the reason; Retry saves that one, and what came of it stays when it leaves the list.
+  const stuck = panel.getByTestId('save-failing')
+  await expect(stuck.getByText('2 chapters not saved as CBZ.')).toBeVisible()
+  await expect(stuck.getByRole('listitem').filter({ hasText: 'Chapter 4' })).toContainText('Keeps failing: site error · tried 3 times')
+  s.tracked = [{ ...tracked, failing_saves: [failing(5)] }]
+  m.saveBody = chapterSaveResult({ chapters: [{ chapter_id: 'c4', title: 'Chapter 4', outcome: 'saved', pages: 12 }], skipped_count: 0 })
+  await stuck.getByRole('button', { name: 'Retry saving Chapter 4' }).click()
+  await expect.poll(() => posted(s, '/api/sources/alpha/save')[1]?.body).toEqual({ series_id: 'a0', chapter_ids: ['c4'] })
+  await expect(stuck.getByText('Saved · 12 pages')).toBeVisible()
+  await expect(stuck.getByText('1 chapter not saved as CBZ.')).toBeVisible()
+  await expect(stuck.getByRole('button', { name: 'Retry saving Chapter 5' })).toBeEnabled()
+  await expect(stuck.getByRole('button', { name: 'Retry saving Chapter 4' })).toHaveCount(0)
+
+  // The followed series says so too, and leads back to that list.
+  await page.goto('/#/following')
+  await expect(page.getByRole('listitem').filter({ hasText: 'Heaven Book 1' })).toContainText('1 chapter keeps failing to save as CBZ')
+  await page.getByRole('button', { name: 'Options for Heaven Book 1' }).click()
+  const options = page.getByRole('dialog', { name: 'Heaven Book 1' })
+  await expect(options).toContainText('1 chapter keeps failing to save as CBZ.')
+  await expect(options).not.toContainText('Last check failed')
+  await options.getByRole('link', { name: 'Open the series' }).click()
+  await expect(stuck.getByRole('button', { name: 'Retry saving Chapter 5' })).toBeEnabled()
   expect(s.unmocked).toEqual([])
 })
 
@@ -341,9 +348,8 @@ test('with no novel titles yet the picker offers New title as a button', async (
   const s = await mockSources(page)
   await mockImports(page, s, { previewBody: NOVEL_PREVIEW, dramas: [] })
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://novels.example/book/5')
-  await page.getByRole('textbox', { name: 'Paste a link' }).press('Enter')
+  await browseBox(page).fill('https://novels.example/book/5')
+  await browseBox(page).press('Enter')
   const card = page.getByRole('article', { name: 'Link preview' })
   await expect(card.getByText('No novel titles yet.')).toBeVisible()
   await card.getByRole('button', { name: 'New title', exact: true }).click()

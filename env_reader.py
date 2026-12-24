@@ -1,7 +1,16 @@
-"""Reads the app's .env file (where keys and endpoint settings live) for every layer."""
+"""Reads the app's .env file (where keys and endpoint settings live) for every layer, and holds the
+lock that lets one process at a time save it."""
+import contextlib
+import logging
 import os
+import re
 
 import portable
+from lib import file_lock
+
+SAVE_LOCK_SECONDS = 5.0
+# What a save leaves beside .env when it is cut off: tempfile.mkstemp's eight characters.
+_CUT_OFF_SAVE = re.compile(r"\.env\.[a-z0-9_]{8}\.tmp")
 
 
 def default_env_path() -> str:
@@ -9,6 +18,34 @@ def default_env_path() -> str:
     # for an installed copy, so keys never sit in the program files an
     # update replaces (portable.data_dir()).
     return os.path.join(portable.data_dir(), ".env")
+
+
+@contextlib.contextmanager
+def save_lock(env_path: str):
+    """Held from reading .env until its new version is in place: of two processes saving at once, the
+    later one would undo the earlier one's change. LockTimeout when another keeps it too long."""
+    lock = os.path.join(os.path.dirname(os.path.abspath(env_path)), "launcher", "env.lock")
+    with contextlib.ExitStack() as held:
+        try:
+            # mkdir, not makedirs: a data folder that is gone must stay gone (portable.missing_data_dir_message).
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(os.path.dirname(lock))
+            held.enter_context(file_lock.hold(lock, poll=0.05, timeout=SAVE_LOCK_SECONDS))
+        except file_lock.LockTimeout:
+            raise
+        except OSError as e:
+            logging.getLogger(__name__).warning("The lock for .env can't be used (%s)", type(e).__name__)
+        yield
+
+
+def remove_cut_off_saves(env_path: str) -> None:
+    """Removes the copies of .env left by saves that a power cut or a killed process stopped. Each
+    holds every key, and Setup refuses a data folder with a file in it that it doesn't know."""
+    folder = os.path.dirname(os.path.abspath(env_path))
+    with save_lock(env_path):   # so a copy that is still there isn't one being written right now
+        for name in os.listdir(folder):
+            if _CUT_OFF_SAVE.fullmatch(name):
+                os.unlink(os.path.join(folder, name))
 
 
 def file_encoding(env_path: str) -> str:

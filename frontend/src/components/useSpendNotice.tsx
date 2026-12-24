@@ -1,7 +1,7 @@
 /*
- * AdminSpendBanner: in the app shell, for whoever may read the admin settings, once the month's estimated paid-API
+ * useSpendNotice: for the app shell, for whoever may read the admin settings, once the month's estimated paid-API
  * spend (the figure the monthly cap counts) reaches 80% of the spending warning amount (Settings) and again at it. Members never see it:
- * GET /api/settings answers them 403, which stops the reads. A failed read drops the last figure so a stale warning never lingers. Dismissing hides that level for this page load only.
+ * GET /api/settings answers them 403, which stops the reads. A failed read drops the last figure so a stale warning never lingers. Dismissing moves that level to the bell for this page load only.
  */
 import { useEffect, useState } from 'react'
 
@@ -9,13 +9,13 @@ import { ApiError } from '../api/client'
 import { getSettings } from '../api/settings'
 import { canReadSettings, useSession } from '../hooks/useSession'
 import { routeHref } from '../router'
+import { NOTICE_RANK, type Notice } from './noticeModel'
 import { spendBannerText, spendLevel, type SpendLevel } from './spendBannerLevel'
-import { WarnBar } from './WarnBar'
 
-export const POLL_MS = 10 * 60_000
+const POLL_MS = 10 * 60_000
 const HIDE_ON = [401, 403, 404]
 
-export function AdminSpendBanner() {
+export function useSpendNotice(): Notice | null {
   const wanted = canReadSettings(useSession())
   const [spend, setSpend] = useState<{ used: number; cap: number } | null>(null)
   const [dismissed, setDismissed] = useState<SpendLevel | null>(null)
@@ -41,18 +41,16 @@ export function AdminSpendBanner() {
     }
   }, [wanted])
   const level = wanted && spend ? spendLevel(spend.used, spend.cap) : null
-  if (!spend || !level || level === dismissed) return null
-  const text = spendBannerText(level, spend.used, spend.cap)
-  return (
-    <WarnBar
-      shell
-      testId="admin-spend-banner"
-      tone={level === 'reached' ? 'bad' : 'warn'}
-      title={text}
-      action={<a href={routeHref({ name: 'settings' })}>Settings</a>}
-      onDismiss={() => setDismissed(level)}
-    >
-      {text}
-    </WarnBar>
-  )
+  if (!spend || !level) return null
+  return {
+    id: 'spend',
+    rank: level === 'reached' ? NOTICE_RANK.spendReached : NOTICE_RANK.spendNear,
+    tone: level === 'reached' ? 'bad' : 'warn',
+    role: 'status',
+    testId: 'admin-spend-banner',
+    text: spendBannerText(level, spend.used, spend.cap),
+    action: { href: routeHref({ name: 'settings' }), label: 'Settings' },
+    dismissed: level === dismissed,
+    onDismiss: () => setDismissed(level),
+  }
 }

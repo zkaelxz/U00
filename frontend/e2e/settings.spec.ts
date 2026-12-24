@@ -1,5 +1,8 @@
 import { expect, test } from './fixtures'
+import { GET_FIXTURES, ME } from './authMocks'
+import { json } from './mockHelpers'
 import { openSettingsGroups } from './settingsNav'
+import { mockNotices } from './shellNoticesMocks'
 
 test('settings toggles round-trip and keys are yes/no only', async ({ page }) => {
   await page.goto('/#/settings')
@@ -20,7 +23,7 @@ test('settings toggles round-trip and keys are yes/no only', async ({ page }) =>
   await Promise.all([saved(), box.click()]) // restore
   await expect(box).toBeChecked({ checked: before })
   for (const dd of await page.locator('[data-testid^="key-"]').all())
-    await expect(dd).toHaveText(/^(Set|Missing|Not needed)$/) // set/missing only, never a key
+    await expect(dd).toHaveText(/^(Set|Missing|Not needed|Set up|Not set up)$/) // a fixed word, never a key
 })
 
 test('a failed update rolls the toggle back and shows an error', async ({ page }) => {
@@ -81,6 +84,23 @@ test('away from the PC the engine rows show key status only, with no Set buttons
   await expect(card.locator('[data-testid^="key-"]').first()).toHaveText(/^(Set|Missing)$/)
   await expect(card.getByRole('button', { name: /^(Set key for|Replace|Close)/ })).toHaveCount(0)
   for (const b of await card.getByRole('button', { name: /^Test / }).all()) await expect(b).toBeDisabled()
+})
+
+test('a saved engine that was removed is named, not shown as the default', async ({ page }) => {
+  const cap = (id: string, over: object) => ({
+    id, label: id, help: '', requires: 'translate', engine: 'nllb', default_engine: 'nllb', is_default: true,
+    unset_label: null, engine_supported: false, choices: ['claude', 'deepseek'], ...over,
+  })
+  await page.route('**/api/settings/engine-routing', (r) => r.fulfill({ json: { engines: [], capabilities: [
+    cap('everyday', { default_engine: 'claude', is_default: false }),
+    cap('stronger', { unset_label: 'Off (no suggestions)' }),
+  ] } }))
+  await page.goto('/#/settings')
+  await openSettingsGroups(page, 'Engines and keys')
+  const everyday = page.getByTestId('task-everyday')
+  await expect(everyday.locator('option:checked')).toHaveText(/^nllb$/i)
+  await expect(everyday).toContainText("can't do this task. Pick another engine.")
+  await expect(page.getByTestId('task-stronger')).not.toContainText("can't do this task")
 })
 
 test('settings booleans are keyboard-operable switches', async ({ page }) => {
@@ -249,6 +269,27 @@ test('stacked cards on every Settings tab are never touching', async ({ page }) 
     // A note between two cards may widen a gap; none may be under the page gap.
     expect(Math.min(...gaps, 99), `${tab}: gaps ${gaps}`).toBeGreaterThanOrEqual(24)
   }
+})
+
+test('each section counts its cards that need a look, and shows its search hits instead while searching', async ({ page }) => {
+  await mockNotices(page, { spend: 17 })
+  const me = {
+    ...ME.signedIn, permissions: ['library.read', 'jobs.start', 'admin.settings', 'system.update'], paid_limit_reached: true,
+    limits: { titles: 0, title_limit: 20, titles_with_file: 0, chapter_day_limit: 0, chapters_today: 0, quick_read_seconds: 0, quick_read_seconds_used: 0, paid_limit_usd: 5, paid_used_usd: 5 },
+  }
+  await page.route(/\/api\/auth\/me$/, (r) => json(r, me))
+  await page.route('**/api/auth/ollama-key', (r) => json(r, { has_key: true, last4: null, added_at: 0, unreadable: true }))
+  await page.route('**/api/system/update', (r) => json(r, { ...(GET_FIXTURES['/api/system/update'] as object), installed: true, current: '0.1.0', latest: '0.2.0', update_available: true }))
+  await page.route('**/api/setup/readiness', async (r) => {
+    const response = await r.fetch()
+    return r.fulfill({ response, json: { ...(await response.json()), gpu_found: false, torch_cuda: false } })
+  })
+  await page.goto('/#/settings')
+  const badges = page.getByRole('tab').filter({ hasText: 'to look at' })
+  await expect(badges).toHaveText(['Costs1 to look at', 'Transcription and jobs1 to look at', 'Updates1 to look at', 'My account and look2 to look at'])
+  await page.getByRole('searchbox', { name: 'Search settings' }).fill('spending')
+  await expect(page.getByRole('tab', { name: /^Costs\s*\d+$/ })).toBeVisible()
+  await expect(badges).toHaveCount(0)
 })
 
 test('the Browser extension card sends another computer to the devices card', async ({ page }) => {

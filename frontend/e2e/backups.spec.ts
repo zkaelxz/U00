@@ -107,6 +107,29 @@ test.describe('Back up now and the copies (mocked)', () => {
     await expect(c).toContainText(/Last backup: .*2026/)
   })
 
+  test('a folder that cannot be used and a copy short of its media say so', async ({ page }) => {
+    const reason = 'There is a library.db in the backup folder. Pick another folder.'
+    const state = await mockBackups(page, {
+      settings: {
+        enabled: true, include_media: true, folder: 'D:\\Backups', folder_problem: reason, problem: 'folder',
+        last_run_at: '2026-09-28T09:30:00+00:00', last_media_run_at: '2026-09-21T09:30:00+00:00',
+        media_note: '3 of 5 titles have no audio, video or pages in this backup: Alpha, Beta, Gamma.',
+      },
+    })
+    const c = await openAuto(page)
+    const folder = c.getByRole('textbox', { name: 'Backup folder' })
+    await expect(folder).toHaveValue('D:\\Backups')
+    await expect(c.getByRole('alert')).toHaveText(`No backups are made for now. ${reason}`)
+    await expect(c.getByTestId('auto-backup-status')).toContainText(/Last backup with media: .*2026/)
+    await expect(c.getByTestId('auto-backup-status')).toContainText('The newest copy with media is not complete: 3 of 5 titles')
+    await expect(page.getByTestId('backup-health-banner')).toContainText("the backup folder can't be used")
+    // Another setting must not send the refused folder along.
+    await c.getByRole('radio', { name: 'Weekly' }).check()
+    await expect.poll(() => state.posts).toEqual([{ path: '/api/backups/settings', body: { frequency: 'weekly' } }])
+    await folder.fill('E:\\Backups')
+    await expect(c.getByRole('alert')).toHaveCount(0)
+  })
+
   test('with no copies, Back up now starts at once', async ({ page }) => {
     const state = await mockBackups(page, { snapshot: { exists: false, copies: [] } })
     await openAuto(page)

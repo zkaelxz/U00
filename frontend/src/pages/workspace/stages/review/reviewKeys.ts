@@ -12,6 +12,7 @@ export const REVIEW_KEYS: [string, string][] = [
   ['Enter or E', 'Edit the translation'],
   ['D', 'Edit details (timing, speaker, source)'],
   ['/', 'Search'],
+  ['H', 'Find and replace'],
   ['F', 'Dismiss flag'],
   ['R', 'Mark the line checked / unchecked'],
   ['I / W', 'Re-write / Why this? (AI)'],

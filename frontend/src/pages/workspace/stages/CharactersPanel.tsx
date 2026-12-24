@@ -18,8 +18,10 @@ import { isTerminalStatus, jobFailed } from '../../../types/jobs'
 import type { MergeResult, RememberResult, RenameResult, RenameUndo, SpeakerChangeEntry, SpeakerChangeResult } from '../../../types/characters'
 import type { CharacterEntry, CloneEngines, VoiceBankEntry } from '../../../types/translateStage'
 import type { VoiceCloneCandidates, VoiceCloneSpeakerCandidates } from '../../../types/voiceClone'
+import { isComicType } from '../../comic/comicLogic'
 import { useStage, useStageFocus } from '../StageContext'
 import { voiceCloneJobId } from '../stageJobIds'
+import { SeriesAssign } from './SeriesAssign'
 import { SeriesCast } from './SeriesCast'
 import { VoiceSuggestions } from './VoiceSuggestions'
 import {
@@ -29,6 +31,7 @@ import {
   buildCharacterUpdate,
   canRemember,
   isDirty,
+  mergeSaved,
   sampleCaption,
   toCharacterForm,
   unsetPronounsLabel,
@@ -38,8 +41,6 @@ import { VOICE_CLIP_NOTE, leavesVoiceClip, mergeChoices, mergeSummary, readMerge
 import { readRenameUndo, renameProblem, saveRenameUndo, takenNames } from './renameSpeaker'
 import { candidatesFor, formatSeconds, skipText } from './voiceClone'
 import './characters.css'
-
-const formKey = (e: CharacterEntry) => JSON.stringify(toCharacterForm(e))
 
 // Sample clips are the same candidates Review > Voices finds for a reference
 // clip, so finding them here also fills that list (and replaces what it had
@@ -122,14 +123,13 @@ function Row({ entry, engines, bank, hasSeries, taken, mergeTargets, leavesClip,
 }) {
   const { dramaId } = useStage()
   const [form, setForm] = useState<CharacterForm>(() => toCharacterForm(entry))
-  // A change from outside the row (an accepted voice suggestion) resets
-  // the form to the saved values. Rename, merge and undo hand every row a
-  // new object, so only a change to what the form shows resets it; otherwise
-  // typing in another row would be wiped.
+  // A change to the saved row (an accepted voice suggestion, a bank voice, Remember)
+  // is shown in the form, but only in the fields that changed: anything still being
+  // typed in the others is kept.
   const [shown, setShown] = useState(entry)
   if (shown !== entry) {
     setShown(entry)
-    if (formKey(shown) !== formKey(entry)) setForm(toCharacterForm(entry))
+    setForm(mergeSaved(form, shown, entry))
   }
   const [bankId, setBankId] = useState('')
   const [busy, setBusy] = useState(false)
@@ -151,7 +151,6 @@ function Row({ entry, engines, bank, hasSeries, taken, mergeTargets, leavesClip,
   const done = (e: CharacterEntry) => {
     setBusy(false)
     setError(null)
-    setForm(toCharacterForm(e))
     onSaved(e)
   }
   const fail = (e: unknown) => {
@@ -163,13 +162,18 @@ function Row({ entry, engines, bank, hasSeries, taken, mergeTargets, leavesClip,
     if (changes.character_name === '') return setProblem('A character name cannot be blank.')
     setProblem(null)
     setBusy(true)
-    saveCharacter(dramaId, changes).then(done, fail)
+    saveCharacter(dramaId, changes).then((e) => {
+      setForm(toCharacterForm(e))
+      done(e)
+    }, fail)
   }
 
   const apply = () => {
     setBusy(true)
     applyVoiceBankEntry(dramaId, label, Number(bankId)).then((e) => {
       setBankId('')
+      // The bank voice brings its own reference clip and transcript.
+      set('ref_text', '')
       done(e)
     }, fail)
   }
@@ -606,7 +610,19 @@ export function CharactersPanel({ focusReady, defaultOpen }: { focusReady?: bool
     return () => {
       cancelled = true
     }
-  }, [dramaId])
+    // A title that changes series lets go of the old series' people.
+  }, [dramaId, drama.series_id])
+
+  const comic = isComicType(drama.media_type)
+  const cast = drama.series_id ? (
+    <SeriesCast key={drama.series_id} seriesId={drama.series_id} refresh={castRefresh} comicId={comic ? dramaId : undefined} />
+  ) : comic ? (
+    <Section storageKey="translate.characters.cast" title="Cast" defaultOpen summary="Needs a series">
+      <SeriesAssign holds="cast" />
+    </Section>
+  ) : null
+  // Speakers come from lines, which a comic normally has none of, so its cast is the whole tab.
+  if (comic && !entries?.length) return cast
 
   return (
     <Section
@@ -665,7 +681,7 @@ export function CharactersPanel({ focusReady, defaultOpen }: { focusReady?: bool
           {swapUndo && <button type="button" disabled={undoBusy} onClick={runUndoSwap}>Undo swap</button>}
         </p>
       )}
-      {drama.series_id ? <SeriesCast key={drama.series_id} seriesId={drama.series_id} refresh={castRefresh} /> : null}
+      {cast}
       </div>
     </Section>
   )

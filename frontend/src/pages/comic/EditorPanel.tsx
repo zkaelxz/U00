@@ -1,17 +1,22 @@
 /* The side panel for the selected text box: its fields (the original is fixable) and the Delete box, Apply, Translate again and Read again actions. */
+import { Field } from '../../components/Field'
 import { buttonClass } from '../../components/uiClasses'
 import { MAX_REGION_TEXT_CHARS } from '../../types/scanlate'
 import { draftValid, type Draft } from './editorState'
 
 // Values the server's font_category accepts (scanlate_render.FONT_CATEGORIES); shown as stored.
 const FONTS = ['regular', 'bold', 'handwritten']
-// Values the server's kind accepts (scanlate_regions.REGION_KINDS); shown as stored.
-const KINDS = ['bubble', 'thought', 'narration', 'caption', 'sign', 'sfx']
+// Every kind the server accepts (scanlate_regions.REGION_KINDS), and what it is called here.
+const KINDS: Record<string, string> = {
+  bubble: 'Speech', thought: 'Thought', narration: 'Narration box', sfx: 'Sound effect', sign: 'Sign', caption: 'Art text',
+}
 const SWATCHES = ['#111111', '#ffffff', '#b3261e']
 
 interface Props {
   number: number
   draft: Draft
+  // The English was made for another kind than the one chosen now.
+  kindChanged: boolean
   busy: boolean
   // Translate again needs jobs.start (the redo starts a render); Read again too.
   canRedo: boolean
@@ -22,7 +27,7 @@ interface Props {
   onRead: () => void
 }
 
-export function EditorPanel({ number, draft, busy, canRedo, setDraft, onDelete, onApply, onTranslate, onRead }: Props) {
+export function EditorPanel({ number, draft, kindChanged, busy, canRedo, setDraft, onDelete, onApply, onTranslate, onRead }: Props) {
   return (
     <aside className="ce-panel" aria-label={`Text box ${number}`}>
       <h2 className="ce-panel-title">{`Text box ${number}`}</h2>
@@ -54,6 +59,7 @@ export function EditorPanel({ number, draft, busy, canRedo, setDraft, onDelete, 
           </button>
         </div>
       )}
+      {canRedo && kindChanged && <p className="ce-status" role="status">Kind changed. Translate again to use it.</p>}
       <div className="ce-row">
         <label className="ce-field">
           <span>Font</span>
@@ -65,16 +71,15 @@ export function EditorPanel({ number, draft, busy, canRedo, setDraft, onDelete, 
             ))}
           </select>
         </label>
-        <label className="ce-field">
-          <span>Kind</span>
+        <Field label="Kind" help="Lock the box to keep this kind through a full re-read.">
           <select value={draft.kind} onChange={(e) => setDraft({ kind: e.target.value })}>
-            {(KINDS.includes(draft.kind) ? KINDS : [draft.kind, ...KINDS]).map((k) => (
-              <option key={k} value={k}>
-                {k}
+            {Object.entries(draft.kind in KINDS ? KINDS : { [draft.kind]: draft.kind, ...KINDS }).map(([kind, name]) => (
+              <option key={kind} value={kind}>
+                {name}
               </option>
             ))}
           </select>
-        </label>
+        </Field>
         <label className="ce-field ce-size">
           <span>Size</span>
           <input type="number" inputMode="numeric" min={6} max={200} value={draft.size} onChange={(e) => setDraft({ size: e.target.value })} />

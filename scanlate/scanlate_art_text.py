@@ -860,14 +860,16 @@ def clear_of_decoration(page, box: dict) -> dict:
 _CAPTION_EDGE_MARGIN = 2
 
 
-def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_path: str | None = None):
+def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_path: str | None = None,
+                 report: dict | None = None):
     """Sets `text` over a painted-out caption the way the original was lettered:
     same colour and glow, a size matched to the original glyphs (shrunk only to
     fit the box), centred or left-aligned like the original lines, bold only when the
     original strokes were. Without a glow (lettering on a light background) a
-    dark outline keeps it readable."""
+    dark outline keeps it readable. `report` as in render_text_in_box."""
     from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
     from scanlate.scanlate_fonts import _find_font
+    from scanlate.scanlate_text_layout import report_line
     style = style or {"fill": (255, 255, 255), "glow": None}
     align = style.get("align", "center")
     # Bold is the default for a style that carries no measured weight.
@@ -896,6 +898,8 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
         if (all(draw.textlength(l, font=font) <= max_w for l in lines)
                 and line_h * len(lines) <= max(box["h"] * _CAPTION_MAX_HEIGHT_SHARE, line_h)):
             break
+    if report is not None:
+        report["size"] = size
     cx = box["x"] + box["w"] / 2
     top = box["y"] + (box["h"] - line_h * len(lines)) // 2
     layer = Image.new("L", pil_img.size, 0)
@@ -909,6 +913,7 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
         if (x < 0 or x + width > pil_img.width) and width + 2 * margin <= pil_img.width:
             x = min(max(x, margin), pil_img.width - width - margin)
         placed.append((x, top + i * line_h, line))
+        report_line(report, layer_draw, font, line, x, top + i * line_h)
         layer_draw.text((x, top + i * line_h), line, font=font, fill=255)
     if style.get("glow"):
         halo = layer.filter(ImageFilter.GaussianBlur(max(2, size // 8)))

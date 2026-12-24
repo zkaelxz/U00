@@ -24,9 +24,8 @@ from novel import novel_text
 from core import line_from_row
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 from services import (drama_service, extension_novel_service, media_upload_service,
-                      novel_line_chapters_service, ownership_service)
+                      novel_line_chapters_service, ownership_service, sources_import_service)
 from sources import chapter_manifest as manifest
-from sources import store
 from sources import pipeline
 
 _BUSY = "A job is running for this title. Wait for it to finish or cancel it."
@@ -170,7 +169,7 @@ def _rename_locked(drama_id: int, number: int, new_title: str) -> dict:
     if extension_novel_service.one_line_name(old_line) == new_title:
         return {"drama_id": drama_id, "number": number, "title": new_title,
                 "line_updated": False, "translation_text_updated": False}
-    if store.has_text_retry_marker(drama_id):
+    if sources_import_service.text_retry_waiting(drama_id):
         raise ConflictError("A chapter import for this title was interrupted and still has a "
                             "retry waiting, which would point at the wrong text after a rename. "
                             "Finish or clear that retry first.")

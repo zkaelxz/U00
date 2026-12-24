@@ -487,3 +487,16 @@ def test_a_failed_load_is_retried_after_the_idle_release(monkeypatch):
         tm._load("cpu")
     tm.release()
     assert tm._load_error is None
+
+
+def test_the_layout_preview_never_loads_the_text_model(tmp_path, monkeypatch):
+    page = np.full((240, 400, 3), 255, np.uint8)
+    cv2.ellipse(page, (200, 120), (150, 90), 0, 0, 360, (0, 0, 0), 3)
+    cv2.imwrite(str(tmp_path / "p.png"), page)
+    asked = []
+    monkeypatch.setattr(tm, "enabled", lambda: True)
+    monkeypatch.setattr(tm, "weights_cached", lambda: True)
+    monkeypatch.setattr(tm, "text_mask", lambda bgr: asked.append(1) or np.zeros(bgr.shape[:2], bool))
+    region = {**BOX, "id": 1, "font_size": 26, "source_text": "a", "translated_text": "OK"}
+    assert scanlate_render.layout_preview(str(tmp_path / "p.png"), [region])["regions"][0]["lines"]
+    assert asked == []
