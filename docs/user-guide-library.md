@@ -549,7 +549,10 @@ Raw and translated text side by side, for proofing and language learning.
   folder or program path in Settings, the watch folder, the weekly log copy's folder, the automatic backup folder
   and the comic save folder stay as this PC has them, and a file name in the backup that points outside its
   title's folder is cleared. A library that already has accounts keeps its own: each restored title then goes to the account with the same email (or to the PC owner when there is
-  none), private titles stay private, the restore summary says how many titles changed owner, and the backup's
+  none), and so do that person's settings, spending, shared glossary groups, auto-run and queue items. Before
+  you confirm, the card names anyone in the backup with no account here: their notes, bookmarks and reading
+  places are not restored, so to keep them add the person in People and access first, with the same email.
+  Private titles stay private, the restore summary says how many titles changed owner, and the backup's
   followed live channels pass to the PC owner with automatic checks off. Restoring one title from an automatic
   backup copy matches its owner the same way (by email, or the PC owner when there is no match or the copy
   holds no accounts), keeps a private title private, and the result says how many owners changed. Storage >

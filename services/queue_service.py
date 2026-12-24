@@ -22,6 +22,7 @@ library brings back no start time.
 
 import contextlib
 import datetime
+import json
 import logging
 import re
 import threading
@@ -1413,6 +1414,20 @@ def clear_schedule(conn) -> None:
     queue would otherwise go on starting items). The caller commits."""
     conn.execute("UPDATE app_settings SET value = json_remove(json_set(value, '$.schedule', "
                  "json('null')), '$.instance') WHERE key = ? AND json_valid(value)", (QUEUE_KEY,))
+
+
+def match_accounts(conn, owners: dict) -> None:
+    """On a restored library whose PC keeps its own accounts: each item goes to
+    the account `owners` names ({id in the backup: id here}) for whoever added it.
+    One added by someone with none here is dropped: without an account it would
+    run as the PC's owner. The caller commits."""
+    row = conn.execute("SELECT value FROM app_settings WHERE key = ? AND json_valid(value)", (QUEUE_KEY,)).fetchone()
+    doc = json.loads(row[0]) if row else None
+    if not isinstance(doc, dict) or not isinstance(doc.get("items"), list):
+        return
+    doc["items"] = [{**i, "user_id": owners.get(i.get("user_id"))} for i in doc["items"]
+                    if isinstance(i, dict) and (i.get("user_id") is None or i["user_id"] in owners)]
+    conn.execute("UPDATE app_settings SET value = ? WHERE key = ?", (json.dumps(doc), QUEUE_KEY))
 
 
 def restore_at_startup(now: float | None = None) -> None:

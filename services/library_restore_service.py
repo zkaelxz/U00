@@ -405,7 +405,8 @@ def _stage_library_db(staging_dir: str, library_dir: str) -> tuple:
                 series_auto_service.hold_restored(conn)
                 _carry_app_settings(conn, live_lib)
                 library_restore_sql.clear_unsafe_file_names(conn)
-                library_restore_sql.settle_accounts(conn, live_lib)
+                library_restore_sql.keep_id_counters(conn, upload, live_lib)
+                library_restore_sql.settle_accounts(conn)
                 if from_upload:
                     library_restore_sql.limit_restored_accounts(
                         conn, auth_service.HOUSEHOLD_DEFAULT_PERMISSIONS)
@@ -414,6 +415,8 @@ def _stage_library_db(staging_dir: str, library_dir: str) -> tuple:
                     owners = library_restore_sql.owner_map(conn, scratch)
                     outcome["backup_has_accounts"] = library_restore_sql.backup_has_usable_accounts(scratch)
                     outcome["titles_reassigned"] = library_restore_sql.match_owners(conn, owners)
+                    queue_service.match_accounts(conn, owners)
+                    series_auto_service.match_accounts(conn, owners)
                 conn.execute("PRAGMA journal_mode = DELETE")
             finally:
                 conn.close()

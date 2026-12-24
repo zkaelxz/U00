@@ -203,6 +203,8 @@ class LibraryRestoreCheck(BaseModel):
     # Titles of this library the backup lacks, and the newest few by name.
     titles_missing: int
     titles_missing_names: List[str]
+    # Emails of the backup's accounts this PC has none for: their notes and places are not restored.
+    people_missing: List[str]
     # Why this file can't be restored here; null when it can.
     refusal: Optional[str] = None
 
