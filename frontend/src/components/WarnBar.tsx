@@ -1,25 +1,24 @@
-// WarnBar: one thin yellow (or red) line with a message, at most one link or button, and an × to close.
+// WarnBar: one yellow (or red) bar with a message, at most one link or button, and an × to close.
 import type { ReactNode } from 'react'
 
-export function WarnBar({ children, action, onDismiss, tone = 'warn', role = 'status', shell, testId, title }: {
+export function WarnBar({ children, action, onDismiss, dismissLabel = 'Dismiss', closeId, tone = 'warn', role = 'status', testId }: {
   children: ReactNode
   action?: ReactNode
   onDismiss?: () => void
+  /** Names the × where several bars can show at once. */
+  dismissLabel?: string
+  /** The ×'s DOM id, for a host that moves the focus to it. */
+  closeId?: string
   tone?: 'warn' | 'bad'
   role?: 'status' | 'alert'
-  /** Sits in the app shell above the page: lines up with the page's edges and keeps a gap from its heading. */
-  shell?: boolean
   testId?: string
-  /** The whole message, for the tooltip when a wide screen cuts the line short. */
-  title?: string
 }) {
-  const cls = ['warn-bar', tone === 'bad' && 'warn-bar-bad', shell && 'warn-bar-shell'].filter(Boolean).join(' ')
   return (
-    <div className={cls} role={role} data-testid={testId} title={title}>
+    <div className={tone === 'bad' ? 'warn-bar warn-bar-bad' : 'warn-bar'} role={role} data-testid={testId}>
       <span className="warn-bar-text">{children}</span>
       {action && <span className="warn-bar-action">{action}</span>}
       {onDismiss && (
-        <button type="button" className="warn-bar-close" aria-label="Dismiss" onClick={onDismiss}>
+        <button type="button" id={closeId} className="warn-bar-close" aria-label={dismissLabel} onClick={onDismiss}>
           <span aria-hidden="true">×</span>
         </button>
       )}

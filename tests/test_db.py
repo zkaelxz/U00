@@ -990,7 +990,8 @@ _INIT_DB_MIGRATED_COLUMNS = {
         "split_by_sentences", "vocabulary_hint", "translate_thinking", "source_url_full",
         "keep_original", "translate_by_sentence", "release_date", "difficult_audio",
         "translate_start_json", "transcribe_start_json", "ass_styles", "episode_brief",
-        "created_by_user_id", "topic_chapters", "glossary_inbox", "media_hash", "added_via"),
+        "created_by_user_id", "topic_chapters", "glossary_inbox", "media_hash", "added_via",
+        "episode_summary_by_run"),
     "presets": ("options_json", "is_default"),
     "series": ("instructions", "owner_user_id", "is_private", "default_settings", "speaker_colours",
                "speaker_mode", "shared_group_id", "auto_pipeline", "streamer"),
@@ -1267,7 +1268,7 @@ class TestInitDbSchema:
         fresh = _schema_shape(isolated_db.DB_PATH)
         added_later = {"series_characters": ["voice_fingerprint_samples"],
                        "bubbles": ["kind_confidence", "confidence", "language", "orientation",
-                                   "panel_id", "include_sfx"],
+                                   "panel_id", "include_sfx", "outline", "line_spacing"],
                        "bulk_jobs": ["stage", "pipeline_id"],
                        "bulk_job_lines": ["state_at_submit"]}
         conn = sqlite3.connect(isolated_db.DB_PATH)
@@ -1282,6 +1283,45 @@ class TestInitDbSchema:
         isolated_db.init_db()
 
         assert _schema_shape(isolated_db.DB_PATH) == fresh
+
+    def test_an_upgrade_cut_off_after_any_added_column_still_adds_the_rest(
+            self, isolated_db, monkeypatch):
+        """Every start is cut off right after the first column it adds, until one has nothing left to
+        add. A column checked together with another one never arrives, and its table can't be saved to."""
+        fresh = _schema_shape(isolated_db.DB_PATH)
+        _make_old_shape(isolated_db.DB_PATH)
+        real_alter = isolated_db._safe_alter
+        added = []
+
+        def cut_off_after_a_new_column(conn, sql):
+            before = conn.execute("PRAGMA schema_version").fetchone()[0]
+            real_alter(conn, sql)
+            if conn.execute("PRAGMA schema_version").fetchone()[0] == before:
+                return   # the column was already there
+            # On disk at once, as when no earlier step of this start wrote anything. After a write the
+            # column waits in that transaction and the cut would undo it too; which steps write
+            # depends on the library, so every column is tried without one.
+            conn.commit()
+            assert sql not in added, "added twice, so this loop would never end"
+            added.append(sql)
+            raise KeyboardInterrupt   # the PC switched off mid-upgrade
+
+        monkeypatch.setattr(isolated_db, "_safe_alter", cut_off_after_a_new_column)
+        finished = False
+        while not finished:
+            with contextlib.suppress(KeyboardInterrupt):
+                isolated_db.init_db()
+                finished = True
+
+        upgraded = _schema_shape(isolated_db.DB_PATH)
+        lost = {(table, col[0]) for table, cols in fresh["columns"].items()
+                for col in cols if col not in upgraded["columns"][table]}
+        assert not lost, f"never added after a cut-off start; look for each column by its own name: {sorted(lost)}"
+        assert upgraded == fresh
+        cut = {(sql.split()[2], sql.split()[5]) for sql in added}
+        uncut = {(table, col) for table, cols in _INIT_DB_MIGRATED_COLUMNS.items() for col in cols} - cut
+        # profiles.user_id is added in one transaction with the rows it fills in.
+        assert uncut == {("profiles", "user_id")}, "a column added without _safe_alter is not tried here"
 
     def test_a_title_from_an_old_database_gets_the_default_split_pause(self, isolated_db):
         _make_old_shape(isolated_db.DB_PATH)

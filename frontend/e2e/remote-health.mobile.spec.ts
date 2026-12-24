@@ -47,7 +47,7 @@ test('Phone at the PC: the banner fits and its buttons are 44px', async ({ page 
   await expect(banner).toContainText('Remote access is not working')
   const heights = await banner.locator('button, a').evaluateAll((els) =>
     els.map((e) => ({ text: (e.getAttribute('aria-label') ?? e.textContent ?? '').trim(), h: window.hitHeight(e) })))
-  expect(heights.map((x) => x.text)).toEqual(['Diagnostics', 'Dismiss'])
+  expect(heights.map((x) => x.text)).toEqual(['Diagnostics', 'Dismiss remote access notice'])
   for (const { text, h } of heights) expect(h, `${text} height`).toBeGreaterThanOrEqual(44)
   const { scroll, client } = await page.evaluate(() => ({
     scroll: document.documentElement.scrollWidth,
