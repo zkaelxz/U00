@@ -28,7 +28,7 @@ KNOWN_PYPI_DISTS = {
     "omnivoice", "pytesseract", "pillow", "paddleocr",
     "paddlepaddle",
     "hayai-ocr", "manga-ocr", "budoux", "jieba", "pypinyin", "sudachipy", "pykakasi", "kiwipiepy",
-    "transformers", "torch", "torchaudio", "uroman", "sentencepiece", "yt-dlp",
+    "transformers", "torch", "torchaudio", "uroman", "sentencepiece", "yt-dlp", "yt-dlp-ejs",
     "opencc-python-reimplemented", "sudachidict-core", "safetensors", "huggingface-hub",
     "pypdf", "genanki", "ebooklib", "plyer", "playwright",
     "lightnovel-crawler",

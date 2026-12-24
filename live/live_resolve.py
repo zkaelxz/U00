@@ -52,6 +52,15 @@ _NON_RETRYABLE_STREAM_ERROR_PHRASES = (
 )
 
 
+# YouTube answers this for the whole PC's address, not per player client, so
+# every further client only adds requests to a PC already being refused.
+_SIGN_IN_CHECK_PHRASES = ("sign in to confirm you",)
+SIGN_IN_CHECK_MESSAGE = (
+    "YouTube is asking this PC to prove it isn't a bot, so the stream can't be opened. "
+    "Stop using YouTube from this PC for a while and try again later, or save a cookies "
+    "file from a signed-in browser in Settings (Advanced, Program locations).")
+
+
 # Retrying through other player clients cannot make a channel go live, so these end the lookup at once.
 _OFFLINE_PHRASES = (
     "is not currently live",
@@ -163,6 +172,8 @@ def resolve_stream_url(url: str, cookies_browser: str | None = None, cookies_fil
             last_exc = exc
             if any(phrase in str(exc).lower() for phrase in _OFFLINE_PHRASES):
                 raise LiveCaptureError(f"{OFFLINE_MESSAGE}\n\n{_reason(exc)}") from exc
+            if any(phrase in str(exc).lower() for phrase in _SIGN_IN_CHECK_PHRASES):
+                raise LiveCaptureError(f"{SIGN_IN_CHECK_MESSAGE}\n\n{_reason(exc)}") from exc
             if any(phrase in str(exc).lower() for phrase in _NON_RETRYABLE_STREAM_ERROR_PHRASES):
                 raise LiveCaptureError(
                     f"Couldn't resolve that stream URL: {_reason(exc)}\n\n{type(exc).__name__}: {exc}\n\n"
