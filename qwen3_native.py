@@ -159,6 +159,14 @@ def _hub_kwargs(model_id: str) -> dict:
     return {"revision": model_pins.revision(model_id), **_offline_kwargs()}
 
 
+def _cast_like_before(model, dtype):
+    """The model's float buffers (rotary frequencies, the audio tower's positional table) are
+    built in float32 and the earlier load rounded them to `dtype` through .to(); keeping that
+    keeps the output the same as the results already measured with these models. Parameters
+    already have the dtype, so nothing is copied."""
+    return model.to(dtype=dtype)
+
+
 def asr_repo_id(model_size: str) -> str:
     return ASR_REPO_TEMPLATE.format(size=model_size)
 
@@ -229,6 +237,7 @@ class NativeQwen3ASR:
             model = weights_loader.load_model(
                 AutoModelForMultimodalLM, model_id, model_pins.revision(model_id),
                 _offline_kwargs(), device, dtype, "Qwen3-ASR")
+            model = _cast_like_before(model, dtype)
         return cls(model, processor, max_new_tokens)
 
     def transcribe(self, audio, language=None, prompt: Optional[str] = None) -> list:
@@ -270,6 +279,7 @@ class NativeQwen3Aligner:
             model = weights_loader.load_model(
                 AutoModelForTokenClassification, model_id, model_pins.revision(model_id),
                 _offline_kwargs(), device, dtype, "Qwen3 aligner")
+            model = _cast_like_before(model, dtype)
         return cls(model, processor)
 
     def align(self, audio, text, language=None) -> list:

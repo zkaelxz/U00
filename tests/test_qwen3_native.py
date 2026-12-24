@@ -837,9 +837,14 @@ def test_models_load_through_the_tensor_reader_not_from_pretrained(monkeypatch):
         def from_pretrained(model_id, **kw):
             return object()
 
+    class Built:
+        def to(self, dtype):
+            seen.append(("buffers cast", dtype))
+            return self
+
     def fake_load(auto_class, repo, revision, offline, device, dtype, label):
         seen.append((auto_class, repo, device, dtype))
-        return object()
+        return Built()
 
     fake_tf = types.SimpleNamespace(AutoModelForMultimodalLM=Auto, AutoModelForTokenClassification=Auto,
                                     AutoProcessor=Auto)
@@ -848,6 +853,8 @@ def test_models_load_through_the_tensor_reader_not_from_pretrained(monkeypatch):
     monkeypatch.setattr(weights_loader, "load_model", fake_load)
     qwen3_native.NativeQwen3ASR.from_pretrained(qwen3_native.asr_repo_id("1.7B"), "cuda", "float16")
     qwen3_native.NativeQwen3Aligner.from_pretrained(qwen3_native.ALIGNER_REPO, "cuda", "float16")
-    assert [e[1:] for e in seen] == [
+    # float32 buffers are rounded to the model dtype as the earlier load did
+    assert [e for e in seen if e[0] == "buffers cast"] == [("buffers cast", "float16")] * 2
+    assert [e[1:] for e in seen if e[0] != "buffers cast"] == [
         (qwen3_native.asr_repo_id("1.7B"), "cuda", "float16"),
         (qwen3_native.ALIGNER_REPO, "cuda", "float16")]
