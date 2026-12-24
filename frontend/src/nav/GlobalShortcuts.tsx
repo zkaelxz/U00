@@ -16,6 +16,7 @@ import './palette.css'
 const PAGE_KEYS: [string, string][] = [
   ['Ctrl/⌘+K', PALETTE_LABEL],
   ['/', 'Search this page, or everything where the page has no search box'],
+  ['Shift+click or Shift+Space (while selecting)', 'Select every title in between'],
   ['?', 'This list'],
 ]
 
