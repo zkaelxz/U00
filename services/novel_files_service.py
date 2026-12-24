@@ -51,13 +51,13 @@ import subtitle_parse
 from lib.atomic_write import atomic_write
 from lib.safe_paths import plain_file_in
 from services import drama_service, media_upload_service, ownership_service
+from services.backup_novel_text import REFERENCE_FILENAME
 from services.novel_attach_service import MAX_EPUB_BYTES, epub_text_and_starts, read_epub
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 from sources import chapter_manifest, pipeline
 
 log = logging.getLogger(__name__)
 
-REFERENCE_FILENAME = "novel_reference.txt"
 RAW_NOVEL_FILENAME = "raw_novel_context.txt"  # sources/pipeline.py
 REFERENCE_EXTENSIONS = (".txt", ".md")
 RAW_NOVEL_EXTENSIONS = (".txt", ".md", ".epub")

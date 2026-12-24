@@ -96,6 +96,18 @@ def clear_character_series_link(drama_id: int, speaker_label: str):
         conn.commit()
 
 
+def unlink_speakers_of_other_series(conn, drama_id: int) -> None:
+    """Part of the write that changes a title's series. A speaker still linked to a person of
+    the old series would share its voice with that series' other titles, so picking one here
+    would change it there. The name and pronouns shown through the link stay on the speaker."""
+    conn.execute(
+        "UPDATE characters SET series_character_id = NULL, character_name = sc.character_name, "
+        "pronouns = COALESCE(NULLIF(TRIM(characters.pronouns), ''), sc.gender) "
+        "FROM series_characters sc JOIN dramas d ON d.series_id IS NOT sc.series_id "
+        "WHERE characters.drama_id = ? AND d.id = characters.drama_id AND sc.id = characters.series_character_id",
+        (drama_id,))
+
+
 def rename_speaker_atomic(drama_id: int, old_label: str, new_label: str, character_name,
                           line_updates: list):
     """Renames a speaker in ONE transaction: each of line_updates ({id,

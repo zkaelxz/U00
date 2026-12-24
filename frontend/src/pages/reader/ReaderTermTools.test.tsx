@@ -9,7 +9,7 @@ describe('Reader term tools', () => {
   it('shows an existing term with Delete and its original fixed', () => {
     const out = renderToStaticMarkup(
       <TermEditor dramaId={1} draft={{ id: 3, term_original: '姑姑', term_translation: 'Auntie', category: 'honorific', notes: 'Gugu' }}
-        onClose={noop} onChanged={noop} />,
+        onClose={noop} onEditExisting={noop} onChanged={noop} />,
     )
     expect(out).toContain('姑姑')
     expect(out).toContain('Gugu')
@@ -23,7 +23,7 @@ describe('Reader term tools', () => {
   it('asks for the original when a term is made from a selection, with no Delete', () => {
     const out = renderToStaticMarkup(
       <TermEditor dramaId={1} draft={{ term_original: '', term_translation: 'Auntie', category: 'other', notes: '' }}
-        onClose={noop} onChanged={noop} />,
+        onClose={noop} onEditExisting={noop} onChanged={noop} />,
     )
     expect(out).toContain('Original')
     expect(out).not.toContain('Delete term')

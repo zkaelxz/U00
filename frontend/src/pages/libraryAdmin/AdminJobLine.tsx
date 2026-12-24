@@ -16,6 +16,7 @@ export function AdminJobLine({ job, busyText, artifact, showLink = true }: {
   showLink?: boolean
 }) {
   const j = job.job
+  const note = j && job.done && jobSucceeded(j) ? j.result?.note : null
   return (
     <div className="admin-job" aria-live="polite">
       {job.active && (
@@ -38,8 +39,7 @@ export function AdminJobLine({ job, busyText, artifact, showLink = true }: {
             : <SettingsMentions text={(j.error && safeDetail(j.error)) || 'The job failed. Details are in the app log.'} />}
         </p>
       )}
-      {/* It says what the file lacks: skipped files, a damaged sources.db. */}
-      {artifact && j && job.done && jobSucceeded(j) && j.message && <p className="muted">{safeDetail(j.message)}</p>}
+      {typeof note === 'string' && <p data-testid="admin-job-note">{note}</p>}
       <ErrorBanner error={job.pollError} />
       {artifact && showLink && job.info && !job.active && (
         <p>

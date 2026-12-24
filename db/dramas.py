@@ -89,6 +89,8 @@ def update_drama_if(drama_id: int, fields: dict, was: dict, only_if: str = "", p
         also = f" AND ({only_if})" if only_if else ""
         cur = conn.execute(f"UPDATE dramas SET {', '.join(sets)} WHERE id = ?{unchanged}{also}",
                            [*fields.values(), drama_id, *was.values(), *params])
+        if cur.rowcount and "series_id" in fields:
+            db.unlink_speakers_of_other_series(conn, drama_id)
         conn.commit()
         return cur.rowcount > 0
 
