@@ -50,6 +50,11 @@ function Answer({ text }: { text: string | null | undefined }) {
   )
 }
 
+/** Says when an answer rests on the start of a long title only. */
+function FirstLinesOnly({ lines }: { lines: number | null | undefined }) {
+  return lines ? <p className="muted">Read only the first {lines} lines, so later parts are missing.</p> : null
+}
+
 const isAnswer = (v: unknown): v is string | undefined => v === undefined || typeof v === 'string'
 const isObject = <T extends object>(v: unknown): v is T => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -125,6 +130,7 @@ function RecapAndMap({ dramaId, page, chapterSize, boundary, engine, paid }: Omi
       <ActionError action={mapAct} paidEngine={paid} />
       {map && (
         <div className="reader-map">
+          <FirstLinesOnly lines={map.first_lines_only} />
           {map.characters.length === 0 ? (
             <p className="muted">No characters found yet.</p>
           ) : (
@@ -322,15 +328,17 @@ const NO_TURNS: ReaderChatTurn[] = []
 function AskSection({ dramaId, engines, engine, paid }: { dramaId: number; engines: TranslateEngine[]; engine: string | null; paid: boolean }) {
   const [history, setHistory] = useStoredState<ReaderChatTurn[]>(`reader.ask.${dramaId}`, NO_TURNS, Array.isArray as (v: unknown) => v is ReaderChatTurn[])
   const [question, setQuestion] = useState('')
+  const [firstLines, setFirstLines] = useState<number | null>(null)
   const ask = useAction(async (q: string) => {
     const r = await readerApi.ask(dramaId, { question: q, chat_history: trimHistory(history), engine: engine ?? undefined })
     setHistory((h) => trimHistory([...h, { role: 'user', content: q }, { role: 'assistant', content: r.answer ?? '' }]))
+    setFirstLines(r.first_lines_only ?? null)
     setQuestion('')
   })
   const latest = [...history].reverse().find((t) => t.role === 'assistant')
   return (
     <Section title="Ask about the story" storageKey="reader.ask" summary="Questions answered from the title's own lines">
-      <p className="muted">Q&amp;A uses the whole title, including later lines.</p>
+      <p className="muted">Q&amp;A can use lines after this page. In a title over 300 lines it reads only the first 300.</p>
       <EngineLine engines={engines} engine={engine} />
       {history.length > 0 && (
         <ol className="reader-chat" aria-label="Conversation">
@@ -342,6 +350,7 @@ function AskSection({ dramaId, engines, engine, paid }: { dramaId: number; engin
           ))}
         </ol>
       )}
+      <FirstLinesOnly lines={history.length > 0 ? firstLines : null} />
       <p className="sr-only" aria-live="polite">{latest ? latest.content || 'No answer came back.' : ''}</p>
       <form
         className="stack"

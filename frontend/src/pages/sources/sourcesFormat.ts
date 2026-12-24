@@ -2,10 +2,12 @@
 // No React here, so everything is unit-tested in sourcesFormat.test.ts.
 import { failedWithLogHint, safeDetail } from '../../components/errorMessages'
 import { humanizeValue, type BadgeTone } from '../../components/labels'
-import { capFirst } from '../../labels'
+import { capFirst, pluralLocale } from '../../labels'
+import { checkUrl } from './urlImportFormat'
 import type {
   SourceDetail,
   SourceErrorView,
+  SourceFailedChapter,
   SourceHealth,
   SourcePace,
   SourceStageHealth,
@@ -26,6 +28,23 @@ export const openerKey = (source: string, seriesId: string) => `${source}:${seri
 export function looksLikeUrl(text: string): boolean {
   const t = text.trim().toLowerCase()
   return t.includes('://') || t.startsWith('www.')
+}
+
+export interface SearchAction {
+  link: boolean
+  label: 'Search' | 'Open link'
+  /** Why the button can't be pressed for this text, or null. */
+  reason: string | null
+}
+
+/** What Browse's one box does with its text: a title is searched, a link is opened (with the right to import). */
+export function searchAction(query: string, canLink: boolean): SearchAction {
+  if (!query.trim()) return { link: false, label: 'Search', reason: `Still needed: a title${canLink ? ' or a link' : ''}.` }
+  if (!looksLikeUrl(query)) return { link: false, label: 'Search', reason: null }
+  if (!canLink) {
+    return { link: false, label: 'Search', reason: 'Importing from a link needs the Sources import right. Ask the admin to turn it on for you.' }
+  }
+  return { link: true, label: 'Open link', reason: checkUrl(query) }
 }
 
 /** Enabled sources that can search, in list order; browser-only ones wait while the browser is missing. */
@@ -117,15 +136,8 @@ export function searchInSummary(selected: number, total: number): string {
   return `${selected} of ${total} ${noun}`
 }
 
-/** Why Search is disabled, or null when it can run. */
-export function searchDisabledReason(
-  query: string,
-  searchable: number,
-  selected: number,
-  remote: boolean,
-): string | null {
-  if (!query.trim()) return 'Still needed: a title.'
-  if (looksLikeUrl(query)) return 'Enter a title, not a link.'
+/** Why a title can't be searched, or null when it can. */
+export function searchDisabledReason(searchable: number, selected: number, remote: boolean): string | null {
   if (searchable === 0) {
     return `Still needed: a source that can search. Turn one on in Sites${remote ? ' on the main PC' : ''}.`
   }
@@ -301,6 +313,17 @@ const ERROR_CATEGORY_LABELS: Record<string, string> = {
 export function failureKind(category: string | null | undefined): string | null {
   if (category === 'site_down') return 'site error' // The rest of the site can be up.
   return category && category !== 'other' ? ERROR_CATEGORY_LABELS[category] ?? null : null
+}
+
+/** Why a chapter keeps failing and how often it was tried: "site error · tried 3 times, last 2 h ago". */
+export function failingNote(c: SourceFailedChapter, nowMs = Date.now()): string {
+  // An import's text starts with the error's code, and a request's own line has the address in it.
+  const text = c.error.replace(/^[A-Z][A-Z_]+: /, '').replace(/\.$/, '')
+  const told = text.includes('://') ? null : safeDetail(text)
+  // A paid chapter and a sign-in are one kind to the server.
+  const kind = c.error_category === 'needs_sign_in' ? 'needs a sign-in or a purchase' : failureKind(c.error_category)
+  const last = c.last_attempt ? `, last ${ago(c.last_attempt, nowMs)}` : ''
+  return `${kind ?? told ?? 'failed'} · tried ${pluralLocale(c.attempts, 'time')}${last}`
 }
 
 /** Plain-language reason for the last failure; the raw error type when the server sent no category. */

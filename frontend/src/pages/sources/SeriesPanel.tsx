@@ -22,7 +22,7 @@ import { useSaveRun } from './useSaveRun'
 import { SourceErrorLine } from './SearchPanel'
 import { browserStorage } from '../../hooks/usePersistedState'
 import { canReadInApp, saveReadInfo, saveReadList, sourceReadHref } from './sourceReadLogic'
-import { CHAPTERS_PAGE, describeSourceError, sourceProgressPercent } from './sourcesFormat'
+import { CHAPTERS_PAGE, describeSourceError, failingNote, sourceProgressPercent } from './sourcesFormat'
 import { groupChapters, limitGroups, seriesSafeHref, seriesExtra, seriesLinks, seriesMeta, type SeriesView } from './sourcesSeries'
 import type { SourcesJob } from './useSourcesJob'
 import { canImportSources, useSession } from '../../hooks/useSession'
@@ -408,7 +408,7 @@ function ChapterList({ groups, shown, selected, marks, onRetry, disabled, onTogg
                   {read && <a className="sources-read-link" href={read.href(c.chapter_id)} onClick={read.remember}>Read</a>}
                   {mark && (
                     <MarkTag mark={mark}>
-                      {mark.retry && (
+                      {mark.failing && (
                         <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Retry ${c.title || c.chapter_id}`} disabled={disabled} onClick={() => onRetry(c.chapter_id)}>
                           Retry
                         </button>
@@ -426,11 +426,12 @@ function ChapterList({ groups, shown, selected, marks, onRetry, disabled, onTogg
 }
 
 function MarkTag({ mark, children }: { mark: ChapterMark; children?: ReactNode }) {
+  const note = mark.failing ? failingNote(mark.failing) : mark.note
   return (
     <>
       <Badge tone={mark.tone}>{mark.label}</Badge>
       {children}
-      {mark.note && <span className="sources-mark-note">{mark.note}</span>}
+      {note && <span className="sources-mark-note">{note}</span>}
     </>
   )
 }

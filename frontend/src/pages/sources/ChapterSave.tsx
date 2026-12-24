@@ -17,9 +17,9 @@ import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
 import { pluralLocale } from '../../labels'
 import type { SeriesChapter, SourceFailedChapter } from '../../types/sources'
-import { describeSourceError, sourceProgressPercent } from './sourcesFormat'
+import { describeSourceError, failingNote, sourceProgressPercent } from './sourcesFormat'
 import {
-  MAX_CHAPTERS, failingNote, importIds, retryNote, saveLabel, saveOutcomeText, saveOutcomeTone, saveReason, saveSummary,
+  MAX_CHAPTERS, importIds, retryNote, saveLabel, saveOutcomeText, saveOutcomeTone, saveReason, saveSummary,
 } from './urlImportFormat'
 import type { SaveRun as Run } from './useSaveRun'
 

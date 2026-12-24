@@ -9,7 +9,6 @@ import type {
   ChapterImportResult, ChapterImportRow, ChapterSaveResult, ChapterSaveRow, ImportState, UrlImportResult, UrlPreview,
 } from '../../types/sourcesImport'
 import { pluralLocale } from '../../labels'
-import { ago, failureKind } from './sourcesFormat'
 
 export const MAX_URL_LEN = 2000
 // The chapter import route accepts 1..200 chapter ids per request.
@@ -237,19 +236,8 @@ export function urlImportText(r: UrlImportResult): string {
 
 // ---------------------------------------------------------------- import state
 
-// retry: the chapter keeps failing, so only its own Retry button fetches it again.
-export type ChapterMark = { label: string; tone: 'ok' | 'bad' | 'warn'; note: string | null; retry?: boolean }
-
-/** Why a chapter keeps failing and how often it was tried: "site error · tried 3 times, last 2 h ago". */
-export function failingNote(c: SourceFailedChapter, nowMs = Date.now()): string {
-  // An import's text starts with the error's code, and a request's own line has the address in it.
-  const text = c.error.replace(/^[A-Z][A-Z_]+: /, '').replace(/\.$/, '')
-  const told = text.includes('://') ? null : safeDetail(text)
-  // A paid chapter and a sign-in are one kind to the server.
-  const kind = c.error_category === 'needs_sign_in' ? 'needs a sign-in or a purchase' : failureKind(c.error_category)
-  const last = c.last_attempt ? `, last ${ago(c.last_attempt, nowMs)}` : ''
-  return `${kind ?? told ?? 'failed'} · tried ${pluralLocale(c.attempts, 'time')}${last}`
-}
+// failing: the chapter keeps failing, so only its own Retry button fetches it again; failingNote says why.
+export type ChapterMark = { label: string; tone: 'ok' | 'bad' | 'warn'; note: string | null; failing?: SourceFailedChapter }
 
 /** Picker marks per chapter id: already imported, or left failed / not attempted by an earlier run. */
 export function chapterMarks(state: ImportState | null): Map<string, ChapterMark> {
@@ -267,7 +255,7 @@ export function chapterMarks(state: ImportState | null): Map<string, ChapterMark
       continue
     }
     if (r.keeps_failing) {
-      marks.set(r.chapter_id, { label: 'Keeps failing', tone: 'bad', note: failingNote(r), retry: true })
+      marks.set(r.chapter_id, { label: 'Keeps failing', tone: 'bad', note: null, failing: r })
       continue
     }
     const failed = r.status === 'failed'

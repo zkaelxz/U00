@@ -819,6 +819,7 @@ def set_tracked(source: str, series_id: str, tracked: bool, title: str = "", url
                                     linked_by_user_id=(principal or {}).get("user_id"))
         store.follow_series(source, series_id, fid)
         return list_tracked(principal)
+    search.refuse_short_list(result, "Not followed yet")
     ids = search.known_chapter_ids(result)
     titles = {str(c.get("chapter_id")): c.get("title") or "" for c in result["chapters"]}
     info = result.get("info") or {}

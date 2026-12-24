@@ -9,7 +9,7 @@ import db
 from lib.errors import ConflictError
 from engine_backends.shared import redact_for_storage
 
-from sources import chapter_check, extension_marker, registry, store
+from sources import chapter_check, chapter_order, extension_marker, registry, store
 from sources.models import FailureReason, SourceError
 
 CHECK_JOB_ID = "sources_chapter_check"
@@ -115,7 +115,8 @@ def _run_claimed_cycle(rows, job_id, adapter_factory, allow_browser: bool = True
         try:
             adapter = factory(row["source"])
             adapter.allow_browser = allow_browser
-            new = chapter_check.check_series(adapter, row)
+            # The title gets the chapters in this order, and a site may list the newest first.
+            new = chapter_order.reading_order(adapter, chapter_check.check_series(adapter, row))
         except SourceError as e:
             _note_error(summary, row, f"{e.reason.value}: {e}")
             # A check asked for from away never reached a site that needs the browser: no failed read.

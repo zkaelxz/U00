@@ -328,6 +328,10 @@ class SourceAdapter:
     #: listing isn't reliably in reading order; chapter_order.reading_order
     #: sorts those by number.
     chapters_in_site_order = True
+    #: True for a site that holds several copies of a chapter, where the one listed first (so
+    #: the id get_chapters returns) can change: a new id under a title already known is then
+    #: another copy, not a new chapter.
+    chapter_ids_change = False
     #: True only when the work was asked for at this PC (the caller sets it per
     #: job): an adapter that opens a browser inside get_series/get_chapters/
     #: get_pages must refuse otherwise (docs/remote-access-decision.md: "no

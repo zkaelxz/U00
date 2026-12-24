@@ -657,6 +657,24 @@ class TestGeminiProvider:
         assert bulk_poll.check_once(bulk_id, bp.make_provider("gemini", self._engine())) == "applied"
         assert all(r["en"] == "G" + _en(r["zh"]) for r in isolated_db.load_lines(did))
 
+    def test_a_reply_in_parts_is_joined_and_an_empty_one_is_still_billed(self, monkeypatch):
+        usage = {"promptTokenCount": 10, "candidatesTokenCount": 5}
+
+        def reply(key, *parts, **candidate):
+            return {"metadata": {"key": key}, "response": {"usageMetadata": usage, "candidates": [
+                {"content": {"parts": [{"text": p} for p in parts]}, **candidate}]}}
+        blocked = {"metadata": {"key": "d"}, "response": {
+            "usageMetadata": usage, "promptFeedback": {"blockReason": "SAFETY"}}}
+        done = {"done": True, "response": {"inlinedResponses": [
+            reply("a", '{"1": "on', 'e"}'), reply("b"), reply("c", "cut", finishReason="MAX_TOKENS"), blocked]}}
+        _patch_http(monkeypatch, get=lambda *a, **k: _Resp(done))
+        got = {key: (text, used, error) for key, text, used, error
+               in bp.make_provider("gemini", self._engine()).results("batches/abc")}
+        assert got["a"][0] == '{"1": "one"}' and got["a"][2] is None
+        assert isinstance(got["c"][0], bp.shared.TruncatedReply)
+        assert [got[k][0] for k in "bd"] == [None, None] and got["b"][2] and got["d"][2]
+        assert all(used["input_tokens"] == 10 for _text, used, _error in got.values())
+
     def test_a_response_without_its_key_is_never_attributed(self, isolated_db, monkeypatch):
         _patch_http(monkeypatch, post=lambda *a, **k: _Resp({"name": "batches/abc"}))
         did = _drama(isolated_db, n=1)
