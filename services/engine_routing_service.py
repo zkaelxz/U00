@@ -119,10 +119,12 @@ def engine_choices(capability: str) -> list:
 
 def _stored(capability: str):
     """The user's saved engine for `capability`, or None when unset or no
-    longer valid (an engine that was removed or lost the capability)."""
+    longer valid (it lost the capability or, unless it is a preference, was removed)."""
     d = _definition(capability)
     if d.get("pref"):
         raw = settings_service.get(d["pref"])
+        if raw in engine_registry.REMOVED_ENGINES:
+            return raw   # its default is a paid engine, so the run is refused by name instead
     else:
         raw = db.get_app_setting(_STORE_PREFIX + capability, None)
     return raw if isinstance(raw, str) and raw in engine_choices(capability) else None

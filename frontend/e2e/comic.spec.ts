@@ -440,6 +440,24 @@ test('an old tab whose address names a page saves nothing until a page is turned
   expect(s.unmocked).toEqual([])
 })
 
+test('a page turned just before the device sleeps is saved with the time it was shown', async ({ page }) => {
+  await page.clock.install()
+  await singlePage(page, 19)
+  const s = await mockComic(page, { id: 19, mediaType: 'manga', pageCount: 6, lastPage: 2 })
+  await page.goto('/#/comic/19')
+  await expect(label(page)).toHaveText('Page 2 of 6')
+  await page.clock.pauseAt(new Date(Date.now() + 60_000))
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(label(page)).toHaveText('Page 3 of 6')
+  const shown = await page.evaluate(() => Date.now())
+  // As a closed lid: eight hours pass and the waiting save runs on waking.
+  await page.clock.fastForward('08:00:00')
+  await expect.poll(() => s.progressPosts, { timeout: 5000 }).toEqual([3])
+  const body = s.calls.find((c) => c.method === 'POST' && c.path.endsWith('/progress'))!.body as { at_ms: number; sent_at_ms: number }
+  expect(body.at_ms).toBe(shown)
+  expect(body.sent_at_ms - body.at_ms).toBeGreaterThanOrEqual(8 * 3600_000)
+})
+
 test('a page the layout alone moved to is not a reading place, one scrolled to is', async ({ page }) => {
   await page.clock.install()
   // Short pages: with page 3 put at the top, page 4 is the one across the middle of the window.

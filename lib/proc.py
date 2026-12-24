@@ -28,6 +28,7 @@ from lib.no_window import NO_WINDOW
 from lib.proc_kill import kill_tree
 
 KILL_DRAIN_SECONDS = 5.0
+LOW_PRIORITY_NICE = 10
 _POLL_SECONDS = 0.5
 _EXIT_GRACE_SECONDS = 1.0
 # A runaway child must not fill memory: run_captured keeps the newest output.
@@ -47,13 +48,25 @@ def secretless_env(drop_prefixes: tuple = ("BAIHE_",), keep: tuple = ()) -> dict
             if (k in keep or not _SECRET_ENV.search(k)) and not k.upper().startswith(drop_prefixes)}
 
 
-def group_kwargs(own_group: bool = True) -> dict:
+def group_kwargs(own_group: bool = True, low_priority: bool = False) -> dict:
     """Popen kwargs that start the child in a process group of its own, so
     kill_tree reaches everything it starts. Windows children never get a
-    console window, even without a group of their own."""
+    console window, even without a group of their own. `low_priority` only has
+    an effect on Windows, where it is a creation flag (see _lower_priority)."""
     if os.name == "nt":
-        return {"creationflags": NO_WINDOW | (subprocess.CREATE_NEW_PROCESS_GROUP if own_group else 0)}
+        return {"creationflags": NO_WINDOW | (subprocess.CREATE_NEW_PROCESS_GROUP if own_group else 0)
+                | (subprocess.BELOW_NORMAL_PRIORITY_CLASS if low_priority else 0)}
     return {"start_new_session": True} if own_group else {}
+
+
+def _lower_priority(pid: int) -> None:
+    """POSIX: set from outside, because preexec_fn is not safe in a process
+    with threads. The child has only just started, so the threads it makes
+    later inherit it."""
+    try:
+        os.setpriority(os.PRIO_PROCESS, pid, LOW_PRIORITY_NICE)
+    except OSError:
+        pass     # it already exited
 
 
 def _child_env(env: dict, utf8_env: bool) -> dict:
@@ -68,7 +81,7 @@ def _child_env(env: dict, utf8_env: bool) -> dict:
 
 def _events(cmd: list, timeout: float, drain_seconds: float, cancel, merge_stderr: bool,
             cwd, env, warn=None, utf8_env: bool = True, own_group: bool = True,
-            on_start=None, poll_seconds: float = _POLL_SECONDS):
+            on_start=None, poll_seconds: float = _POLL_SECONDS, low_priority: bool = False):
     """Yields ("out" | "err", line) per output line, then
     ("end", {"returncode", "timed_out", "cancelled"}). returncode is None if
     the child could not be reaped."""
@@ -76,7 +89,9 @@ def _events(cmd: list, timeout: float, drain_seconds: float, cancel, merge_stder
         cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT if merge_stderr else subprocess.PIPE, text=True,
         encoding="utf-8", errors="replace", bufsize=1, cwd=cwd, env=_child_env(env, utf8_env),
-        **group_kwargs(own_group))
+        **group_kwargs(own_group, low_priority))
+    if low_priority and os.name != "nt":
+        _lower_priority(proc.pid)
     if on_start is not None:
         on_start(proc.pid)
     items = queue.Queue()
@@ -154,7 +169,7 @@ def _events(cmd: list, timeout: float, drain_seconds: float, cancel, merge_stder
 
 def stream_tree(cmd: list, timeout: float, drain_seconds: float = KILL_DRAIN_SECONDS,
                 cwd: str | None = None, env: dict | None = None, cancel=None, warn=None, on_start=None,
-                own_group: bool = True):
+                own_group: bool = True, low_priority: bool = False):
     """Yields {"line"} per line of combined stdout/stderr, then
     {"returncode", "timed_out", "cancelled"}. The tree is killed when
     `timeout` passes, when `cancel()` turns true, or when the caller stops
@@ -162,9 +177,10 @@ def stream_tree(cmd: list, timeout: float, drain_seconds: float = KILL_DRAIN_SEC
     lib.proc_kill.kill_tree). `on_start(pid)` runs once the child has
     started, and must not raise. `own_group=False` is for a caller that is
     itself a kill_whole_tree job worker, as for run_captured; on POSIX only the
-    child itself is then killed."""
+    child itself is then killed. `low_priority=True` is for a long run on every
+    core (a video encode), so that Live and the page keep the CPU they need."""
     events = _events(cmd, timeout, drain_seconds, cancel, True, cwd, env, warn,
-                     on_start=on_start, own_group=own_group)
+                     on_start=on_start, own_group=own_group, low_priority=low_priority)
     try:
         for tag, payload in events:
             if isinstance(payload, dict):

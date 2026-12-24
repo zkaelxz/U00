@@ -39,6 +39,7 @@ button.notify-bell-btn[aria-expanded='true'] { color: var(--text); }
 }
 .notify-panel.align-start { right: auto; left: 0; }
 .notify-panel-title { margin: 0; font-weight: var(--weight-bold); }
+.notify-foot + .notify-panel-title { padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .notify-empty, .notify-note, .notify-foot { margin: 0; }
 .notify-note { color: var(--muted); font-size: var(--text-sm); }
 .notify-foot a { display: inline-flex; align-items: center; }
