@@ -564,8 +564,7 @@ Raw and translated text side by side, for proofing and language learning.
   re-transcribe, a shorten, a cleanup, activating a version); restore from Records → Line history (the 20 most
   recent are kept; all but the newest 3 are stored compressed, and they restore the same way).
 - **Drama IDs skip numbers after a deletion, on purpose.** Lines, glossaries and versions reference a drama by
-  id, so reusing one could re-attach stale rows or conflict with an older backup. The Library shows a separate
-  sequential **#** column.
+  id, so reusing one could re-attach stale rows or conflict with an older backup.
 
 ### Discover and titles
 
