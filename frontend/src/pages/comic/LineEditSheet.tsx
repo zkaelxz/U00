@@ -41,6 +41,7 @@ export function LineEditSheet({ dramaId, line: { pageId, number, idx }, onClose,
       deleteRegion: (rid, rev) => scanlateApi.deleteRegion(dramaId, pageId, rid, rev),
       undo: (rev) => scanlateApi.undo(dramaId, pageId, rev),
       redoRegion: (rid, rev, mode) => scanlateApi.redoRegion(dramaId, pageId, rid, rev, mode),
+      erase: (strokes, rev) => scanlateApi.erase(dramaId, pageId, rev, strokes),
     }),
     [dramaId, pageId],
   )

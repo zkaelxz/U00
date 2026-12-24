@@ -12,6 +12,7 @@ import {
   draftFields,
   draftOf,
   draftValid,
+  eraseStrokes,
   parseSize,
   renderWhenFree,
   saveThenRedo,
@@ -38,6 +39,7 @@ function fakeApi(over: Partial<EditorApi> = {}): EditorApi {
     createRegion: vi.fn(async () => detail({ rev: 4, undo_depth: 1, regions: [region(), region({ id: 6, idx: 1 })] })),
     deleteRegion: vi.fn(async () => detail({ rev: 4, undo_depth: 1, regions: [] })),
     undo: vi.fn(async () => detail({ rev: 5 })),
+    erase: vi.fn(async () => detail({ rev: 4, undo_depth: 1 })),
     redoRegion: vi.fn(async () => detail({ rev: 5, undo_depth: 2, regions: [region(), region({ id: 6, idx: 1, translated_text: 'Who?' })] })),
     ...over,
   }
@@ -342,5 +344,27 @@ describe('pictureStatus', () => {
     const busy = { ...quiet, drawing: true, message: 'Page 1 of 1', undrawn: true }
     expect(pictureStatus(busy)).toEqual({ kind: 'drawing', message: 'Page 1 of 1' })
     expect(pictureStatus({ ...busy, failed: true })).toEqual({ kind: 'failed' })
+  })
+})
+
+describe('eraseStrokes', () => {
+  const strokes = [{ r: 12, p: [[1, 2], [3, 4]] }]
+  it('sends the strokes with the rev of the last response', async () => {
+    const api = fakeApi()
+    const next = await eraseStrokes(start, api, strokes)
+    expect(api.erase).toHaveBeenCalledWith(strokes, 3)
+    expect(next).toEqual({ page: detail({ rev: 4, undo_depth: 1 }), error: null })
+  })
+  it('sends nothing for no strokes', async () => {
+    const api = fakeApi()
+    expect(await eraseStrokes(start, api, [])).toBe(start)
+    expect(api.erase).not.toHaveBeenCalled()
+  })
+  it('reloads the page after a 409 and keeps the error', async () => {
+    const api = fakeApi({ erase: vi.fn(async () => { throw conflict('stale') }) })
+    const next = await eraseStrokes(start, api, strokes)
+    expect(api.page).toHaveBeenCalled()
+    expect(next.page?.rev).toBe(9)
+    expect(next.error).toBeInstanceOf(ApiError)
   })
 })

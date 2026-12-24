@@ -7,6 +7,7 @@ import {
   MAX_FONT_SIZE,
   MAX_REGION_TEXT_CHARS,
   MIN_FONT_SIZE,
+  type ScanlateEraseStroke,
   type ScanlateJobStarted,
   type ScanlatePageDetail,
   type ScanlateRegion,
@@ -21,6 +22,7 @@ export interface EditorApi {
   createRegion: (box: Box, expectedRev: number) => Promise<ScanlatePageDetail>
   deleteRegion: (regionId: number, expectedRev: number) => Promise<ScanlatePageDetail>
   undo: (expectedRev: number) => Promise<ScanlatePageDetail>
+  erase: (strokes: ScanlateEraseStroke[], expectedRev: number) => Promise<ScanlatePageDetail>
   redoRegion: (regionId: number, expectedRev: number, mode: 'both' | 'translate') => Promise<ScanlatePageDetail>
 }
 
@@ -133,6 +135,17 @@ export async function deleteBox(state: EditorState, api: EditorApi, regionId: nu
   if (!page || !page.regions.some((r) => r.id === regionId)) return state
   try {
     return { page: await api.deleteRegion(regionId, page.rev), error: null }
+  } catch (e) {
+    return hasStatus(e, 409) ? reloaded(api, e, page) : { page, error: e }
+  }
+}
+
+/** Remove brush: one POST of the painted strokes; the server paints them out and starts the re-render. */
+export async function eraseStrokes(state: EditorState, api: EditorApi, strokes: ScanlateEraseStroke[]): Promise<EditorState> {
+  const page = state.page
+  if (!page || strokes.length === 0) return state
+  try {
+    return { page: await api.erase(strokes, page.rev), error: null }
   } catch (e) {
     return hasStatus(e, 409) ? reloaded(api, e, page) : { page, error: e }
   }

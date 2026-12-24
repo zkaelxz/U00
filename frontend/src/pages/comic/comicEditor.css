@@ -44,8 +44,9 @@
   .ce { padding-inline: 16px; }
   .ce-body { grid-template-columns: minmax(0, 1fr); }
   .ce-canvas { padding: var(--space-2); }
-  /* The tool button sits above the page on a phone, not over it. */
-  .ce-tools { position: static; align-self: start; }
+  /* The tool buttons sit in one row above the page on a phone, not over it; stacked, a fourth one pushed the page's lower half off the first screen. */
+  .ce-tools { position: static; align-self: start; display: flex; flex-wrap: wrap; }
+  .ce-remove { flex: 1 0 100%; }
   .ce-canvas { flex-direction: column; align-items: center; gap: var(--space-2); }
   .ce-swatch { width: 44px; height: 44px; }
   .ce-actions .btn, .ce-panel .btn, .ce-tools .btn, .ce-leave .btn { min-height: 44px; }
@@ -56,6 +57,10 @@
   .ce-apply .btn { flex: 1; }
 }
 /* Draw mode: the page takes the pointer (a touch drag must not scroll) and existing boxes do not catch it. */
-.ce-stage[data-tool='draw'], .ce-stage[data-tool='brush'] { touch-action: none; cursor: crosshair; }
-.ce-stage[data-tool='draw'] .ce-box, .ce-stage[data-tool='brush'] .ce-box { pointer-events: none; }
+.ce-stage[data-tool='draw'], .ce-stage[data-tool='brush'], .ce-stage[data-tool='remove'] { touch-action: none; cursor: crosshair; }
+.ce-stage[data-tool='draw'] .ce-box, .ce-stage[data-tool='brush'] .ce-box, .ce-stage[data-tool='remove'] .ce-box { pointer-events: none; }
 .ce-drawing { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); pointer-events: none; }
+/* Remove brush: the strokes not sent yet, drawn at the brush's real width over the page. */
+.ce-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ce-ink polyline { fill: none; stroke: var(--accent); stroke-opacity: 0.45; stroke-linecap: round; stroke-linejoin: round; }
+.ce-remove { display: grid; gap: var(--space-2); padding: var(--space-2); border-radius: 8px; background: rgb(0 0 0 / 55%); color: #fff; font-size: var(--text-xs); }
