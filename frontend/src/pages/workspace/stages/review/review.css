@@ -246,14 +246,15 @@ html.review-popout .review-caption { flex: 0 0 auto; font-size: var(--popout-cap
 .review-replace-head h2 { margin: 0; }
 /* The note goes under the title and Close where the three don't share a line. */
 .review-replace-head > .muted { order: 1; flex: 1 0 100%; margin: 0; }
-.review-replace-form { display: grid; gap: var(--space-2); min-width: 0; }
+.review-replace-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-4); min-width: 0; }
+.review-replace-form > .field-item { flex: 1 1 12rem; }
+.review-replace-form > .review-toggles { flex: 1 1 100%; }
 .review-replace .disabled-reason { margin: 0; }
 /* Two rows of controls, so the lines the replacement is about stay on the screen under them. The fields shrink before
    the switches drop to a row of their own: from 1100px the lines' column can be under 500px wide. */
 @media (min-width: 900px) {
   .review-replace-head > .muted { order: 0; flex: 1 1 0; min-width: 12rem; }
-  .review-replace-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-4); }
-  .review-replace-form > .field-item { flex: 1 1 8rem; }
+  .review-replace-form > .field-item { flex-basis: 8rem; }
   .stage-review .review-replace-form > .review-toggles { flex: none; border: 0; background: none; }
   .stage-review .review-replace-form > .review-toggles > .field-item { flex-wrap: nowrap; min-height: 32px; padding: 0; }
   .stage-review .review-replace-form > .review-toggles .field-label-row { flex: 1 1 auto; font-size: var(--text-sm); }
