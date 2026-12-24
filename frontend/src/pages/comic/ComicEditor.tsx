@@ -156,12 +156,17 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const drawTool = tool !== 'select'
   useStageTouchLock(stageRef, drawTool, detail)
 
+  // Next and Previous stay usable while a write answers; the answer is of the page it was sent for.
+  const shownPage = useRef(pageId)
+  shownPage.current = pageId
   const run = async (op: (state: EditorState, api: EditorApi) => Promise<EditorState>): Promise<EditorState | null> => {
     if (!api || inFlight.current) return null
     inFlight.current = true
     setBusy(true)
+    const sentFor = pageId
     try {
       const next = await op(ed, api)
+      if (shownPage.current !== sentFor) return null
       setEd(next)
       return next
     } finally {
