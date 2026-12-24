@@ -6,6 +6,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { browserStorage } from './hooks/usePersistedState'
+import { syncThemeColor } from './theme'
 
 type PageWidth = 'standard' | 'wide' | 'full'
 type TextSize = 'small' | 'default' | 'large' | 'larger'
@@ -76,6 +77,7 @@ export function applyDisplay(display: Display, root: HTMLElement | null = global
   else root.setAttribute('data-density', display.density)
   if (display.style === 'frost') root.removeAttribute('data-style')
   else root.setAttribute('data-style', display.style)
+  syncThemeColor()
 }
 
 let current: Display | null = null
