@@ -1,6 +1,7 @@
 import { type Page } from '@playwright/test'
 
 import { expect, test } from './fixtures'
+import { mockJobsApi, sampleJobs } from './jobsMenuMocks'
 import { openSettingsGroups } from './settingsNav'
 import { guardWrites } from './mockHelpers'
 import { translateTab } from './translateTabs'
@@ -242,7 +243,7 @@ test('What to send: a failed save puts the switch back and says so', async ({ pa
 
 const NOW = () => Math.floor(Date.now() / 1000)
 
-type BellItem = { id: number; at: number; kind: string; text: string; target?: Record<string, unknown> }
+type BellItem = { id: number; at: number; kind: string; text: string; target?: Record<string, unknown>; job_id?: string }
 
 async function mockBell(page: Page, items: BellItem[]) {
   const state = { items, calls: 0 }
@@ -279,7 +280,7 @@ test('header bell: unread count, the list, and opening marks them seen', async (
   await expect(rows.nth(2)).toContainText('Done')
   await expect(rows.nth(0).locator('.notify-new')).toHaveText('New') // unread when opened
   await expect(panel.locator('.notify-new')).toHaveCount(3)
-  await expect(panel.getByText('This list is kept until the app restarts.')).toBeVisible()
+  await expect(panel.getByText('Cleared when Baihe restarts. Jobs keeps the record.')).toBeVisible()
   // Opening marked them seen.
   await expect(page.getByRole('button', { name: 'Alerts', exact: true })).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByTestId('notify-count')).toHaveCount(0)
@@ -336,6 +337,68 @@ test('header bell: a waiting row opens the place it names, and a row without a t
   expect(unmocked).toEqual([])
 })
 
+test('header bell: a failed job opens its own details, and the footer opens Jobs', async ({ page }) => {
+  const unmocked = await guard(page)
+  const failed = sampleJobs().find((j) => j.status === 'error')!
+  await mockJobsApi(page, sampleJobs(), true)
+  await mockBell(page, [{ id: 1, at: NOW() - 60, kind: 'job_failed', text: 'Failed: Translation', job_id: failed.job_id }])
+  await page.goto('/#/library')
+  const bell = page.getByRole('button', { name: /^Alerts/ })
+  const panel = page.getByRole('region', { name: 'Recent alerts' })
+  await bell.click()
+  await panel.getByRole('listitem').getByRole('link', { name: 'See details' }).click()
+  await expect(page).toHaveURL(new RegExp(`#/jobs\\?job=${failed.job_id}$`))
+  await expect(page.getByTestId(`job-details-${failed.job_id}`)).toBeInViewport()
+  await expect(panel).toHaveCount(0)
+
+  await page.goto('/#/library')
+  await bell.click()
+  await panel.getByRole('link', { name: 'Open Jobs' }).click()
+  await expect(page).toHaveURL(/#\/jobs$/)
+  await expect(panel).toHaveCount(0)
+  expect(unmocked).toEqual([])
+})
+
+test('header bell: loading and a failed read are said, never as an empty list, and opening it again reads again', async ({ page }) => {
+  const unmocked = await guard(page)
+  const empty = 'Nothing new. Finished, failed and waiting jobs show up here.'
+  let answer!: (status: number) => void
+  let asked = 0
+  await page.route((u) => u.pathname === '/api/notifications', async (route) => {
+    asked += 1
+    const status = await new Promise<number>((r) => (answer = r))
+    return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(status === 200 ? { items: [] } : { error: { code: 'internal_error', message: 'Boom.' } }) })
+  })
+  await page.goto('/#/library')
+  const bell = page.getByRole('button', { name: 'Alerts', exact: true })
+  const panel = page.getByRole('region', { name: 'Recent alerts' })
+  await bell.click()
+  await expect(panel.getByText('Loading…')).toBeVisible()
+  await expect(panel.getByText(empty)).toHaveCount(0)
+  answer(500)
+  await expect(panel.getByText('Could not load alerts.')).toBeVisible()
+  await expect(panel.getByText(empty)).toHaveCount(0)
+
+  await bell.click()
+  await expect(panel).toHaveCount(0)
+  const before = asked
+  await bell.click()
+  await expect(panel.getByText('Loading…')).toBeVisible()
+  await expect.poll(() => asked).toBe(before + 1)
+  answer(200)
+  await expect(panel.getByText(empty)).toBeVisible()
+  expect(unmocked).toEqual([])
+})
+
+test('header bell: the count stops at 99+', async ({ page }) => {
+  const unmocked = await guard(page)
+  await mockBell(page, Array.from({ length: 120 }, (_, i) => ({ id: 120 - i, at: NOW() - i, kind: 'job_done', text: `Finished: Export ${i}` })))
+  await page.goto('/#/library')
+  await expect(page.getByRole('button', { name: 'Alerts, 120 new' })).toBeVisible()
+  await expect(page.getByTestId('notify-count')).toHaveText('99+')
+  expect(unmocked).toEqual([])
+})
+
 test('header bell: empty list, and hidden when the list is refused', async ({ page }) => {
   const unmocked = await guard(page)
   await mockBell(page, [])
@@ -343,7 +406,7 @@ test('header bell: empty list, and hidden when the list is refused', async ({ pa
   const button = page.getByRole('button', { name: 'Alerts', exact: true })
   await button.click()
   const panel = page.getByRole('region', { name: 'Recent alerts' })
-  await expect(panel.getByText('Nothing yet. Finished and failed jobs, and runs that are waiting for you, show up here.')).toBeVisible()
+  await expect(panel.getByText('Nothing new. Finished, failed and waiting jobs show up here.')).toBeVisible()
   await expect(panel.getByRole('listitem')).toHaveCount(0)
 
   await page.route((u) => u.pathname === '/api/notifications', (route) =>

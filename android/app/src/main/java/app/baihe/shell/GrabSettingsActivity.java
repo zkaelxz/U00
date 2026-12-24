@@ -467,8 +467,11 @@ public class GrabSettingsActivity extends Activity {
                 line = "The PC did not answer, so nothing was cleared: " + e.getMessage();
             }
             String shown = line;
-            runOnUiThread(() -> new android.app.AlertDialog.Builder(this).setMessage(shown)
-                    .setPositiveButton("OK", null).show());
+            runOnUiThread(() -> {
+                // The PC can take a while to answer, and a dialog on a closed screen crashes the app.
+                if (isFinishing() || isDestroyed()) toast(shown);
+                else new android.app.AlertDialog.Builder(this).setMessage(shown).setPositiveButton("OK", null).show();
+            });
         }).start();
     }
 

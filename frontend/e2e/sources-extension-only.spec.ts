@@ -54,14 +54,12 @@ test('a later passing test shows the hint and does not clear the marker', async 
   expect(posted(s, '/api/sources/alpha/extension-only')[0].body).toEqual({ extension_only: false })
 })
 
-test('a tracked series of a marked source reads "extension only: skipped"', async ({ page }) => {
+test('a tracked series of a marked source reads "Extension only: skipped"', async ({ page }) => {
   const tracked = [{ source: 'alpha', series_id: 'a0', title: 'Heaven Book 1', url: 'https://alpha.example/a',
     drama_id: null, last_checked: null, last_check_error: null, extension_only: true }]
   const s = await mockSources(page, { tracked })
   await mockExtensionOnly(page, s, { on: true })
-  await page.goto('/#/updates')
-  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
-  const news = page.getByRole('main')
-  await expect(news.getByText('extension only: skipped')).toBeVisible()
-  await expect(news.getByText('not checked yet')).toHaveCount(0)
+  await page.goto('/#/following')
+  await page.getByRole('button', { name: 'Options for Heaven Book 1' }).click()
+  await expect(page.getByRole('dialog', { name: 'Heaven Book 1' }).getByText('Extension only: skipped', { exact: true })).toBeVisible()
 })

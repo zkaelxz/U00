@@ -87,7 +87,7 @@ except jobs sent from the browser extension, which are held like a member's.
   after the translation, waits until the transcription has finished before it starts), so the PC works while
   the online engine waits. In an All steps queue of several titles, the next title transcribes while the
   current one translates; the current title's export then waits until that transcription finishes.
-- **Tonight** (a switch beside Add to queue, a tick box on the Library's selection bar, or **Run tonight** on
+- **Tonight** (a switch beside Add to queue, also in the Library's **Add to queue…** window, or **Run tonight** on
   a waiting item, except a step of a run started on a title's page) makes an item wait for the night hours
   (1:00 to 7:00 on the PC's clock by default; an admin or the PC owner changes them under Schedule and rules), and
   on Windows also until no one has used the PC's keyboard or mouse for 10 minutes; the rest of the queue runs
@@ -112,7 +112,7 @@ except jobs sent from the browser extension, which are held like a member's.
   not come back to within 90 seconds is dropped the same way; the page being worked on still finishes and is
   remembered. A page the phone asks for again while the PC is still working on it (after a dropped connection)
   is translated once, not twice. Members see and drop only their own; the PC owner and admins see everyone's.
-- **Activity log and GPU time** (the folded card at the bottom of the Jobs page): every job that ends,
+- **Past runs and GPU time** (the folded card at the bottom of the Jobs page): every job that ends,
   finished, failed or cancelled, with when, how long it ran and a GPU tag, kept for a year even after you
   delete jobs from the list above, plus a bar chart of GPU time per day for the last 30 days. Members see only
   their own jobs; the PC owner and admins see everyone's. Nothing to maintain: old rows drop out by
@@ -234,8 +234,14 @@ except jobs sent from the browser extension, which are held like a member's.
   belong to), Jellyfin, Web search, Watch folder (off by default: audio and video files dropped into one
   folder on the PC become titles, once they have stopped changing (on Windows, one that another program
   still has open for writing goes on waiting, and the card names it), and their Transcribe goes on the Jobs
-  queue, or the series' own auto-run takes over when you pick a series; the originals are never deleted, and
-  only moved into a Done folder if you tick that), Weekly log copy (off by default: once a week the cleaned
+  queue, or the series' own auto-run takes over when you pick a series; one that was still being added when
+  Baihe closed is added again from the start; a file that could not be added
+  stays named on the card (with the reason, until Baihe restarts) and its empty title is removed: one held
+  up by something that passes, such as a full disk, is tried again after 5 minutes, then less often, at
+  most an hour apart (or when you switch the watch folder off and on), and one that is itself the problem,
+  such as a video whose sound can't be read, once you change or rename it; the originals are never deleted,
+  and only moved into a Done folder, after they are added, if you tick that), Weekly log copy (off by
+  default: once a week the cleaned
   Send logs zip is saved into a folder you pick on the PC, and the last 4 are kept), Quick read cache (what the finished Quick read pages take on the PC and how old the oldest is, with **Clear now** and **Clear older pages** for pages older than the days you type; no confirmation, saved titles are not touched), Browser extension. **Updates:** one Updates card with
   everything that updates, the phone app, packages and extension as plain rows under thin lines: App updates or Update Baihe (whichever this copy uses), Phone app ("Get the newest
   phone app"; the phone's app info shows the installed build as "build <number>", and in the phone app the
@@ -260,11 +266,12 @@ except jobs sent from the browser extension, which are held like a member's.
   recorded (a full disk), the card says "Updated to <version>, but the version could not be recorded" and the
   window still opens; the first start of a new version copies the library database aside before changing it
   (the last 3 copies are kept in `backups/pre-upgrade` inside the library folder; a nearly full disk skips the
-  copy and says so), and if the new version never came up, Baihe puts that copy back on its own, so nothing
-  from before the update is lost; a version that did come up is never undone this way, since you may have
-  worked in it; if an app update failed and Baihe went back to the older version after the newer one had
-  already changed the library, the card says so, names when the newest backup from before the update was
-  taken, and links to Library tools > Backup to restore it; if backups made since have replaced that copy, it
+  copy, and the bell says so), and if the new version never came up, Baihe puts that copy back on its own, so
+  nothing from before the update is lost; a version that did come up, even after Baihe had stopped waiting for
+  it, is never undone this way, since you may have worked in it; if an app update failed and Baihe went back to the
+  older version after the newer one had already changed the library, the card says so, names when the newest
+  backup from before the update was taken, and links to Library tools > Backup to restore it; if backups made
+  since have replaced that copy, it
   says none is left; when it can't tell, for example after an update from a version without this check, it
   says so rather than staying silent). Update Baihe (an admin on a copy started with start.bat: Check for
   updates, then Update and restart; works from a phone too, and says why when it can't; if the package install
@@ -299,7 +306,9 @@ except jobs sent from the browser extension, which are held like a member's.
   as soon as you flip the switch, leave a field or press Enter (a value out of range stays as typed and is not
   saved until fixed). GPU memory full (100%) and CPU use start off. A saved change applies at the next check,
   within 30 seconds; the timers start over when Baihe restarts. A waiting entry has an **Open** button that
-  goes to the place: the title's Glossary tab, its Review step, the series page or the Jobs page. With Discord
+  goes to the place: the title's Glossary tab, its Review step, the series page or the Jobs page. A failed job's
+  entry has **See details**, which opens that job on the Jobs page. The list is cleared when Baihe restarts;
+  the Jobs page keeps the record. With Discord
   or ntfy set up in Settings > Notifications, the same "Waiting for you" message goes there too, under **Jobs
   finished, failed or waiting for you**. Those messages never carry a link. A job message names its title and
   series, but leaves out any that not everyone in the household can see, unless you turn on **This channel is
@@ -646,7 +655,10 @@ and Reset library are left out away from the main PC.
 The list of every background job (translate, transcribe, dub, diarize, Live capture, etc.) with progress,
 cancel and delete is the separate **Jobs** page (the menu shows the running count beside Jobs, and in the
 docked menu on the left or right a quiet 0 while nothing runs; a round dot with the count sits on its icon
-when the menu shows icons only). A job that ends as cancelled doesn't ring the bell. Each finished job says how it ended: a force-stopped job says so, a job still
+when the menu shows icons only). The header's Jobs button (the list icon) shows only what is running or waiting
+now, with Cancel. When a job looks stuck, or failed, was cut off or ended partly done in the last 7 days, it
+also says so ("2 jobs need attention"), and that line opens the **Needs attention** card at the top of the Jobs
+page. A job that ends as cancelled doesn't ring the bell. Each finished job says how it ended: a force-stopped job says so, a job still
 running when Baihe was stopped reads "Interrupted: Baihe was stopped while this was running. It was not started
 again: run it again from its page." ("Baihe restarted" after a crash or power cut, even when Windows has given
 the old Baihe process number to another program; after a restart the app log has one line for each job and queue

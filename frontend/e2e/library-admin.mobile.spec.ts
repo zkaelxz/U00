@@ -23,7 +23,8 @@ test('Library select mode: tap-to-select cards, bottom bar, no overflow', async 
   await expect(page).toHaveURL(/\/$|#\/?$/)
 
   await expect(page.locator('.drama-grid li', { hasText: 'Signal' })).toHaveClass(/selected/)
-  for (const { h, text } of await heights(page, '.selection-bar button:not(.link), .bar-menu > summary')) expect(h, text).toBeGreaterThanOrEqual(44)
+  for (const { h, text } of await heights(page, '.selection-bar button')) expect(h, text).toBeGreaterThanOrEqual(44)
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(64)
   await expectNoSidewaysScroll(page)
 
   // The bar is in the flow after the list (sticky only while the list scrolls
@@ -34,38 +35,37 @@ test('Library select mode: tap-to-select cards, bottom bar, no overflow', async 
   const barBox = await bar.boundingBox()
   expect(lastBox && barBox && lastBox.y + lastBox.height <= barBox.y + 1).toBeTruthy()
 
-  // Actions opens upward with 48px rows and stays on screen.
-  await bar.getByText('Actions', { exact: true }).click()
-  for (const { h, text } of await heights(page, '.bar-menu-body button:not(.link), .bar-menu-body select')) {
-    expect(h, text).toBeGreaterThanOrEqual(48)
-  }
-  await expect(bar.getByRole('button', { name: 'Translate 1' })).toBeVisible()
-  await expect(bar.getByRole('button', { name: 'Add to queue' })).toBeVisible()
+  // Every action is in one sheet, Delete… last and fully on screen once scrolled to.
+  const actions = bar.getByRole('button', { name: 'Actions', exact: true })
+  const sheet = page.getByRole('dialog', { name: 'Actions for 2 titles' })
+  await actions.tap()
+  for (const { h, text } of await heights(page, '.bar-sheet .btn, .bar-sheet select')) expect(h, text).toBeGreaterThanOrEqual(44)
+  await expect(sheet.getByRole('button', { name: 'Translate 1' })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Add 2 to queue' })).toBeVisible()
   await expectNoSidewaysScroll(page)
-  const filled = await page.locator('.btn-primary').evaluateAll((els) =>
-    els.filter((e) => (e as HTMLElement).offsetParent !== null).length)
-  expect(filled).toBeLessThanOrEqual(1)
+  const del = sheet.getByRole('button', { name: 'Delete…' })
+  await del.scrollIntoViewIfNeeded()
+  await expect(del).toBeInViewport({ ratio: 1 })
 
-  // The menu stays inside the screen.
-  const menuBox = await page.locator('.bar-menu-body').boundingBox()
-  expect(menuBox && menuBox.x >= 0 && menuBox.x + menuBox.width <= 390).toBeTruthy()
-
-  // Esc closes it and returns focus to Actions.
+  // Esc closes it and returns focus to Actions; a tap outside closes it too.
   await page.keyboard.press('Escape')
-  await expect(page.locator('.bar-menu-body')).toBeHidden()
-  await expect(page.locator('.bar-menu > summary')).toBeFocused()
+  await expect(sheet).toBeHidden()
+  await expect(actions).toBeFocused()
+  await actions.tap()
+  await expect(sheet).toBeVisible()
+  await page.touchscreen.tap(195, 20)
+  await expect(sheet).toBeHidden()
 
-  // Delete… closes the menu and focuses the typed-word input.
-  await bar.getByText('Actions', { exact: true }).click()
-  await bar.getByRole('button', { name: 'Delete…' }).click()
-  await expect(page.locator('.bar-menu-body')).toBeHidden()
+  // The queue fields are in the same sheet, so the reason's link goes to them.
+  await actions.tap()
+  await sheet.getByRole('button', { name: 'Add to queue instead' }).tap()
+  await expect(sheet.getByRole('combobox', { name: 'Step' })).toBeFocused()
+
+  // Delete… closes the sheet and focuses the typed-word input.
+  await del.tap()
+  await expect(sheet).toBeHidden()
   await expect(bar.getByLabel(/Type DELETE to confirm/)).toBeFocused()
   await bar.getByRole('button', { name: 'Cancel' }).click()
-
-  // An outside tap closes the menu.
-  await bar.getByText('Actions', { exact: true }).click()
-  await bar.getByTestId('selected-count').tap()
-  await expect(page.locator('.bar-menu-body')).toBeHidden()
 
   await page.getByRole('button', { name: 'Select all' }).click()
   await expect(bar.getByTestId('selected-count')).toHaveText('3 selected')
@@ -73,19 +73,4 @@ test('Library select mode: tap-to-select cards, bottom bar, no overflow', async 
   await bar.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByRole('region', { name: 'Selection' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Signal', exact: true })).toBeVisible()
-})
-
-test('Escape right after opening still closes the phone Actions menu', async ({ page }) => {
-  await page.goto('/')
-  await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
-  await page.getByRole('button', { name: 'Select', exact: true }).click()
-  await page.locator('.drama-grid li', { hasText: 'Signal' }).click()
-  // Open and press Escape in one task, before the details' toggle event runs
-  // (the CI race: menuOpen was still false, so Escape did nothing).
-  await page.evaluate(() => {
-    const s = document.querySelector('.bar-menu > summary') as HTMLElement
-    s.click()
-    s.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-  })
-  await expect(page.locator('.bar-menu-body')).toBeHidden()
 })

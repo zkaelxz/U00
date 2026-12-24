@@ -54,7 +54,7 @@ if str(APP_DIR) not in sys.path:
 import portable  # noqa: E402 -- needs APP_DIR on sys.path first
 import process_guard  # noqa: E402
 from api.api_config import DEFAULT_PORT  # noqa: E402 -- standard library only, so safe this early
-from lib import storage_errors  # noqa: E402 -- standard library only
+from lib import file_lock, storage_errors  # noqa: E402 -- standard library only
 from lib.pid import pid_alive as _pid_alive  # noqa: E402
 
 APPLY_PENDING_SECONDS = 3600 + 300     # pending_install's own overall limit plus margin
@@ -340,10 +340,22 @@ def apply_pending_install(python_exe: str, env: dict, headless: bool) -> None:
         pass
 
 
+def server_running() -> bool:
+    """Whether a server has this data folder: also one still updating the
+    library, which holds no port yet (api/__main__.py takes the lock first)."""
+    try:
+        with file_lock.hold(portable.server_lock_path(), timeout=0):
+            return False
+    except file_lock.LockTimeout:
+        return True
+    except OSError:
+        return False   # no launcher folder yet, or one this account can't write to
+
+
 def record_pid(proc, port: int = DEFAULT_PORT) -> bool:
     """Records `proc`'s pid (and port) for --stop, but only while it's
-    still running: if it already exited (another server won the port), the
-    pid file keeps pointing at the server that's actually answering."""
+    still running: if it already exited, the pid file keeps pointing at the
+    server that was started before it."""
     if proc is None or proc.poll() is not None:
         return False
     ldir = launcher_dir()
@@ -383,11 +395,11 @@ def release_start_lock() -> None:
         pass
 
 
-def wait_for_health(port: int, proc=None, tries: int = HEALTH_TRIES, sleep=time.sleep) -> bool:
+def wait_for_health(port: int, alive=None, tries: int = HEALTH_TRIES, sleep=time.sleep) -> bool:
     for _ in range(tries):
         if health_ok(port):
             return True
-        if proc is not None and proc.poll() is not None:
+        if alive is not None and not alive():
             return False   # the server already exited; waiting longer won't help
         sleep(1)
     return health_ok(port)
@@ -662,6 +674,12 @@ def finish_app_update(headless: bool, stop=None) -> bool:
     return False
 
 
+STILL_STARTING_MESSAGE = (
+    "Baihe Studio is still starting. The first start of a new version can take a while with a large library, "
+    "so try again in a few minutes. If it never opens, choose \"Stop Baihe Studio\" in the Start menu and start "
+    "it again.")
+
+
 def launch(headless: bool = False) -> int:
     if finish_app_update(headless):
         return 0
@@ -683,30 +701,38 @@ def launch(headless: bool = False) -> int:
         missing = portable.missing_data_dir_message()
         if missing:
             raise LaunchError(missing)
+        # A server that has the library but doesn't answer is still opening it, or was
+        # stopped a moment ago and is ending its jobs: then this click starts the app.
+        if server_running() and not wait_for_health(port, server_running) and server_running():
+            raise LaunchError(STILL_STARTING_MESSAGE)
         # Before the start lock: a long install must not outlast the lock's
         # staleness window and let a second click start a second server.
-        # Never while something holds the port: a server that is up but not yet
-        # healthy has numpy and cv2 loaded, the files pip would replace.
-        if not port_open(port):
+        # Never while something holds the port, or a server is still opening the
+        # library: a server that is up but not yet healthy has numpy and cv2
+        # loaded, the files pip would replace.
+        if not port_open(port) and not server_running():
             apply_pending_install(console_python(), env, headless)
-        if acquire_start_lock():
+        if server_running() or not acquire_start_lock():
+            # Another click or the boot service is already starting it; wait for
+            # that one. A second server would overwrite its shutdown token.
+            print("Baihe Studio is already starting; waiting for it.", flush=True)
+            healthy = wait_for_health(port)
+        else:
             try:
                 if port_open(port):
                     raise LaunchError(_port_busy_message(port, url, stored))
                 proc = start_server(console_python(), env, headless)
-                healthy = wait_for_health(port, proc)
-                if healthy:
-                    record_pid(proc, port)
+                # Before the wait: --stop must reach a server too slow for it.
+                record_pid(proc, port)
+                healthy = wait_for_health(port, lambda: proc.poll() is None)
             finally:
                 release_start_lock()
-        else:
-            # Another click is already starting it; wait for that one.
-            print("Baihe Studio is already starting; waiting for it.", flush=True)
-            healthy = wait_for_health(port)
         if not healthy:
             refusal = take_start_refusal()
             if refusal:
                 raise LaunchError(refusal)
+            if server_running():
+                raise LaunchError(STILL_STARTING_MESSAGE)
             where = (launcher_dir() / SERVER_LOG_NAME) if headless else "the minimized server window"
             raise LaunchError(
                 f"Baihe Studio's server didn't answer at {url}api/health. "

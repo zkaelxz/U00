@@ -73,16 +73,6 @@ ul.source-results > li {
 .sources-rows { list-style: none; margin: 0; padding: 0 !important; display: grid; gap: var(--space-1); }
 .sources-rows > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
 .sources-rows > li > span:first-child { min-width: 0; flex: 1 1 14rem; }
-/* A tracked series: the title (which may be long) on its own lines, then the controls, wrapping as a group. */
-.sources-tracked > li { display: grid; justify-content: stretch; gap: var(--space-2); min-width: 0; padding-block: var(--space-2); border-top: 1px solid var(--border); }
-.sources-tracked-title { min-width: 0; overflow-wrap: anywhere; }
-.sources-tracked-title > p { margin: 0; }
-.sources-tracked-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-width: 0; }
-.sources-tracked-controls > .banner { flex: 1 1 100%; }
-@media (max-width: 640px) {
-  /* Move, Undo move and Untrack share a line; index.css gives a confirm button one of its own. */
-  .sources-tracked-controls .confirm-button { display: inline-flex; flex: 0 1 auto; }
-}
 
 /* Source settings */
 .sources-subsection { display: grid; gap: var(--space-2); min-width: 0; margin-block: var(--space-3); }
@@ -226,26 +216,18 @@ ul.source-cards > li {
   .sources-preview .actions > button { flex: 1 1 100%; }
 }
 
-/* Check now, tracked series' auto-import drama, access tests and sign-in, proxy. */
+/* Check now, access tests and sign-in, proxy. */
 .sources-check { display: grid; gap: var(--space-1); }
 .sources-check details ul { margin: 0; padding-left: 1.2rem; }
-.sources-check p, .sources-auto-help { margin: 0; }
-.sources-autoimport { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); min-width: 0; max-width: 100%; }
-.sources-autoimport span { min-width: 0; overflow-wrap: anywhere; }
-.sources-autoimport input[type='checkbox'] { flex: 0 0 auto; width: auto; }
-.sources-autoimport select { max-width: 14rem; min-width: 0; }
+.sources-check p { margin: 0; }
 .source-access, .source-signin, .sources-proxy { display: grid; gap: var(--space-2); min-width: 0; }
 .source-access > *, .source-signin > *, .sources-proxy > * { margin: 0; }
 .source-access input[type='url'], .sources-proxy input[type='url'] { width: 100%; }
 .source-signin h2 { margin: 0; }
 @media (pointer: coarse), (max-width: 640px) {
-  .sources-autoimport { min-height: 44px; }
   .sources-manage-link a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 @media (max-width: 640px) {
-  .sources-autoimport { flex: 1 1 100%; justify-content: space-between; }
-  .sources-autoimport select { flex: 1 1 auto; max-width: none; }
-  .sources-autoimport:has(input[type='checkbox']) { justify-content: flex-start; }
   .source-access .actions > button, .source-signin .actions > button { flex: 1 1 100%; }
 }
 .sources-find details.section { margin-bottom: 0; }

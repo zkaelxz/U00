@@ -58,7 +58,7 @@ describe('promptSummary', () => {
 })
 
 describe('formFromConfig', () => {
-  const saved = { beam_size: 5, min_silence_ms: 1000, min_pause_sec: 0.35, vad_threshold: 0.5, hallucination_silence_sec: 0, hardsub_interval_sec: 1 } as TranscribeConfig
+  const saved = { beam_size: 5, min_silence_ms: 1000, min_pause_sec: 0.35, vad_threshold: 0.5, hallucination_silence_sec: 0, hardsub_interval_sec: 0.5 } as TranscribeConfig
 
   it('reads a config from before the option as off', () => {
     expect(formFromConfig(saved).difficult_audio).toBe(false)
@@ -103,7 +103,7 @@ describe('the draft of a title that never chose the separate-vocals switch', () 
   const config = {
     whisper_size: 'large-v3', asr_backend_choice: 'whisper', use_groq: false, separate_vocals_first: false,
     separate_vocals_chosen: false, separates_on_breeze_by_default: true,
-    beam_size: 5, min_silence_ms: 1000, min_pause_sec: 0.35, vad_threshold: 0.5, hallucination_silence_sec: 0, hardsub_interval_sec: 1,
+    beam_size: 5, min_silence_ms: 1000, min_pause_sec: 0.35, vad_threshold: 0.5, hallucination_silence_sec: 0, hardsub_interval_sec: 0.5,
   } as TranscribeConfig
   const saved = formFromConfig(config)
   const onBreeze = { ...saved, whisper_size: 'breeze-asr-25' }

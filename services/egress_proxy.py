@@ -103,9 +103,13 @@ class _Refused(Exception):
         self.header = header
 
 
-def _read_head(sock, deadline: float | None = None) -> tuple:
+def _read_head(sock, deadline: float | None = None, watch=None) -> tuple:
     """(header block bytes without the blank line, bytes read past it).
-    deadline: a time.monotonic() value the whole head must arrive by."""
+    deadline: a time.monotonic() value the whole head must arrive by.
+    watch (with a deadline): the client an upstream head is read for. The wait ends
+    (ConnectionAbortedError) once that client closes its end, as _pump's does: a client
+    that stops a request shuts its socket down, which on Windows does not wake its own
+    blocked read, so only this end closing the connection frees it."""
     buf = b""
     while b"\r\n\r\n" not in buf:
         if len(buf) > MAX_HEADER_BYTES:
@@ -115,6 +119,14 @@ def _read_head(sock, deadline: float | None = None) -> tuple:
             if remaining <= 0:
                 raise _Refused("408 Request Timeout")
             sock.settimeout(remaining)
+            if watch is not None:
+                ready = select.select([sock, watch], [], [], remaining)[0]
+                if not ready:
+                    continue  # the deadline check above ends it
+                if sock not in ready:
+                    if not watch.recv(1, socket.MSG_PEEK):
+                        raise ConnectionAbortedError("the client closed its end")
+                    watch = None  # bytes past the request are not an end, and not read here
         try:
             chunk = sock.recv(_CHUNK)
         except socket.timeout:
@@ -231,7 +243,7 @@ def _forward(client, method: str, target: str, version: str, header_lines, rest:
         # The response says Connection: close too, so the client opens a
         # new connection (and gets a fresh check) for its next request.
         try:
-            head, body = _read_head(upstream, time.monotonic() + UPSTREAM_HEAD_TIMEOUT)
+            head, body = _read_head(upstream, time.monotonic() + UPSTREAM_HEAD_TIMEOUT, watch=client)
         except _Refused as refusal:
             raise _Refused("504 Gateway Timeout" if refusal.status.startswith("408")
                            else "502 Bad Gateway") from None

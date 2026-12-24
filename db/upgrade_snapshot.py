@@ -23,6 +23,7 @@ SPARE_BYTES = 512 * 1024 * 1024
 PARTIAL_SUFFIX = ".partial"
 STALE_PARTIAL_SECONDS = 3600
 BUSY_SECONDS = 10.0
+LOCK_SECONDS = 5.0   # for each file, before a step back gives up on another program
 # library.db last: its version stamp is what lets a restore cut short between
 # the two files be tried again.
 FILES = ("sources.db", "library.db")
@@ -38,6 +39,8 @@ _taken: str | None = None
 # Another process had the library open when this one started: it may go on
 # writing after the copy, so the copy must never replace the library.
 _shared = False
+# Why this process made no copy: skipped_note() hands it to the start, once.
+_skipped: str | None = None
 
 
 def folder() -> str:
@@ -98,10 +101,34 @@ def look_for_other_users() -> None:
         pass   # damaged: opening it says so
 
 
-def _copy(source: str, dest: str, live: bool = False) -> None:
+@contextlib.contextmanager
+def _hold_library_alone(files):
+    """{path: connection} for `files` of the library, with every other process
+    kept out of all of them until the end. sqlite3.OperationalError when one is
+    in use, before anything is replaced: one file put back and the other not
+    would be a library neither version made."""
+    held = {}
+    with contextlib.ExitStack() as opened:
+        for name in files:
+            path = os.path.join(db.LIBRARY_DIR, name)
+            conn = opened.enter_context(contextlib.closing(sqlite3.connect(path, timeout=LOCK_SECONDS)))
+            try:
+                _hold_alone(conn)
+            except sqlite3.DatabaseError as e:
+                if name != "sources.db" or isinstance(e, sqlite3.OperationalError):
+                    raise
+                # The app runs with a damaged sources.db, so library.db still goes back.
+                log.warning("sources.db is damaged, so its copy was not put back", exc_info=True)
+                continue
+            held[path] = conn
+        yield held
+
+
+def _copy(source: str, dest: str, held=None) -> None:
     """SQLite's backup API: one transaction on `dest`, so a copy that is cut
     short leaves it as it was, and changes still in a -wal file are included.
-    `live`: `dest` is in the library, so no other process may have it open."""
+    `held`: _hold_library_alone's, for the files no second connection can open."""
+    held = held or {}
     if not os.path.isfile(source):   # connecting would create it, and copy an empty database
         raise FileNotFoundError(f"{os.path.basename(source)} is missing from the copy")
     deadline = time.monotonic() + BUSY_SECONDS
@@ -111,9 +138,9 @@ def _copy(source: str, dest: str, live: bool = False) -> None:
         if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() > deadline:
             raise sqlite3.OperationalError("database is locked")
 
-    with contextlib.closing(sqlite3.connect(source)) as src, contextlib.closing(sqlite3.connect(dest)) as dst:
-        if live:
-            _hold_alone(dst)
+    with contextlib.ExitStack() as opened:
+        src, dst = (held[path] if path in held else opened.enter_context(contextlib.closing(sqlite3.connect(path)))
+                    for path in (source, dest))
         src.backup(dst, progress=give_up)
 
 
@@ -126,9 +153,18 @@ def _size(path: str) -> int:
 
 
 def _skip(reason: str) -> None:
-    message = f"No copy of the library was made before this update: {reason}. The update goes ahead."
-    print(f"NOTE: {message}", file=sys.stderr, flush=True)
-    log.warning(message)
+    global _skipped
+    _skipped = (f"No copy of the library was made before this update: {reason}. The update goes ahead, so only an "
+                "earlier backup can bring back the library as it was before it.")
+    print(f"NOTE: {_skipped}", file=sys.stderr, flush=True)
+    log.warning(_skipped)
+
+
+def skipped_note() -> str | None:
+    """What to tell the person when this start updated the library without a copy."""
+    global _skipped
+    note, _skipped = _skipped, None
+    return note
 
 
 def take(old: str | None, new: str) -> bool:
@@ -191,7 +227,7 @@ def _new_partial(what: str) -> tuple[str, str]:
         time.sleep(0.001)
 
 
-def _copy_databases_to(partial: str) -> bool:
+def _copy_databases_to(partial: str, held=None) -> bool:
     """Whether a proxy sign-in was cut from the sources.db copy."""
     cut = False
     for name in FILES:
@@ -199,7 +235,7 @@ def _copy_databases_to(partial: str) -> bool:
         if name == "sources.db" and not os.path.isfile(source):
             continue
         try:
-            _copy(source, dest)
+            _copy(source, dest, held)
             with contextlib.closing(sqlite3.connect(dest)) as conn:
                 conn.execute("PRAGMA journal_mode = DELETE")   # one file, no -wal beside it
             if name == "sources.db":
@@ -285,11 +321,16 @@ def _remove_copies(names) -> None:
 
 def _drop_repeated_attempts(old, new, taken) -> None:
     """An update that fails every time it is tried would otherwise fill the
-    disk with copies: the newest KEEP and the very first of them stay."""
+    disk with copies: the newest KEEP and the very first of them stay. None of
+    them may be put back any more: the library went on since, and by name alone
+    a clock that was ahead would make one look newer than `taken`."""
     with contextlib.suppress(OSError):   # tidying must not fail an upgrade
-        same = [n for n in _names() if n != taken and (info := _read_info(n))
-                and (info.get("from"), info.get("to")) == (old, new)]
-        _remove_copies(same[KEEP - 1:-1])
+        same = {n: info for n in _names() if n != taken and (info := _read_info(n))
+                and (info.get("from"), info.get("to")) == (old, new)}
+        for name, info in same.items():
+            if info.get("confirmed") is not True:
+                _write_info(os.path.join(folder(), name), info | {"confirmed": True})
+        _remove_copies(list(same)[KEEP - 1:-1])
 
 
 def prune() -> None:
@@ -322,35 +363,44 @@ def _changed_by(path: str) -> str | None:
         return db.library_changed_by(conn)
 
 
+def _holds_library_of(path: str, version) -> bool:
+    """False for a copy that can't be read, too: a start that waited for it
+    could keep the person out for good."""
+    if not os.path.isfile(path) or sqlite_check.damaged(path):
+        return False
+    try:
+        return _changed_by(path) == version
+    except sqlite3.Error:
+        return False
+
+
 def _restore(name: str, info: dict) -> None:
     source = os.path.join(folder(), name)
-    library = os.path.join(source, "library.db")
-    if (not os.path.isfile(library) or sqlite_check.damaged(library)
-            or _changed_by(library) != info.get("from")):
+    if not _holds_library_of(os.path.join(source, "library.db"), info.get("from")):
         raise sqlite3.DatabaseError("the pre-upgrade copy is not usable")
     db.close_this_threads_connections()
-    # The library being replaced held the sign-in whole and the copies keep
-    # the address alone, so it is now nowhere on disk: the start-up message says so.
-    info["proxy_signin_cut"] = _keep_what_is_replaced(info)
-    for file in FILES:
-        if file == "library.db" or os.path.isfile(os.path.join(source, file)):
-            _copy(os.path.join(source, file), os.path.join(db.LIBRARY_DIR, file), live=True)
+    with _hold_library_alone([f for f in FILES if f == "library.db" or os.path.isfile(os.path.join(source, f))]) as held:
+        # The library being replaced held the sign-in whole and the copies keep
+        # the address alone, so it is now nowhere on disk: the start-up message says so.
+        info["proxy_signin_cut"], info["replaced"] = _keep_what_is_replaced(info, held)
+        for path in held:
+            _copy(os.path.join(source, os.path.basename(path)), path, held)
 
 
-def _keep_what_is_replaced(info: dict) -> bool:
+def _keep_what_is_replaced(info: dict, held) -> tuple[bool, str]:
     """The last safety net: if the library was used after all, that work is in
     this copy. Raises when it can't be made, and then nothing is replaced.
-    Returns whether a proxy sign-in was cut from the copy."""
+    Returns whether a proxy sign-in was cut from the copy, and its folder name."""
     partial, name = _new_partial(f"replaced-{_label(info.get('to'))}")
     try:
-        cut = _copy_databases_to(partial)
+        cut = _copy_databases_to(partial, held)
         _finish_partial(partial, name)
     except (OSError, sqlite3.Error):
         shutil.rmtree(partial, ignore_errors=True)
         raise
     with contextlib.suppress(OSError):
         _remove_copies([n for n in _names(_REPLACED_RE) if n != name][KEEP - 1:])
-    return cut
+    return cut, name
 
 
 def restore_taken() -> dict | None:
@@ -365,17 +415,35 @@ def restore_taken() -> dict | None:
 
 
 def restore_latest(running: str | None) -> dict | None:
-    """Puts back the newest copy when another version began to change the
-    library but never came up, and the copy is from `running`. Its info, or
-    None when that isn't so. Raises when the copy can't be put back."""
-    names = _names()
-    info = _read_info(names[0]) if names else None
-    if (not running or info is None or info.get("confirmed") is not False or info.get("from") != running
-            or info.get("to") == running or not os.path.isfile(db.DB_PATH)
-            or info.get("to") != _changed_by(db.DB_PATH)):
+    """Puts back the copy from `running` when another version began to change
+    the library but never came up. Its info, or None when that isn't so.
+    OSError or sqlite3.OperationalError when it can't be done now but a later
+    start still can; another sqlite3.DatabaseError when the copy is no use."""
+    unused = _unused_copies(running) if running and os.path.isfile(db.DB_PATH) else {}
+    if not unused:
         return None
-    _restore(names[0], info)
-    return info
+    changed_by = _changed_by(db.DB_PATH)
+    for name, info in unused.items():
+        if info.get("to") == changed_by:
+            _restore(name, info)
+            return info
+    return None
+
+
+def _unused_copies(running: str) -> dict:
+    """{name: info} of the copies from `running` that the library was never used
+    after. Not only the newest: a clock that was wrong names a copy out of order."""
+    unused = {}
+    try:
+        for name in _names():
+            info = _read_info(name)
+            if (info is not None and info.get("confirmed") is False
+                    and info.get("from") == running and info.get("to") != running):
+                unused[name] = info
+    except OSError:
+        # Nothing says the unread ones are due, so they must not keep the person out.
+        log.warning("Not every pre-upgrade copy could be read", exc_info=True)
+    return unused
 
 
 def copy_for(running: str | None) -> tuple[str, str] | None:

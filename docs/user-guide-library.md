@@ -400,7 +400,10 @@ Raw and translated text side by side, for proofing and language learning.
   bar, like status and lists), delete (typed confirm) and translate (skips dramas without a key, lines, or
   already running). After **Select**, click titles to pick them. **Shift+click** (or Shift+Space on a title)
   picks every title from the last one you clicked to this one, or clears them when that last click un-picked
-  its title, up to 500 at a time. Deleting a title, alone or in bulk, waits for a file still uploading to it,
+  its title, up to 500 at a time. The bar at the bottom has two groups: **Change** (status, lists, series) and
+  **Run** (**Translate**, **Add to queue…**, which asks for the step and Tonight, and **Export .zip**, with the
+  originals if you turn that on). A button that is off says under it what is still needed. On a phone or in a
+  narrow window the bar keeps to the count, **Actions** and **Clear**; **Actions** lists all of this. Deleting a title, alone or in bulk, waits for a file still uploading to it,
   pages still being added, or novel text or an EPUB still being saved (bulk delete skips it as "an upload is
   in progress"); someone else's save or job that lands on a title just deleted says it may have just been
   deleted instead of failing with an error.
@@ -497,8 +500,10 @@ Raw and translated text side by side, for proofing and language learning.
   which version last opened your library and refuses to start if that was a newer version than the one you are
   running, since an older build could misread the newer data. A library a source checkout opened counts as the
   next release, so an installed copy older than that release refuses it too. The exception is a newer version that never came
-  up: Baihe then puts back the copy it made just before that update and starts; otherwise the message names that
-  copy's folder if there is one. Upgrade Baihe, or restore a
+  up: Baihe then puts back the copy it made just before that update and starts, and the bell names the folder
+  that keeps the library it replaced. While another program, such as a database viewer, has the library open,
+  Baihe can't do that: it says so and doesn't start until you close that program. In every other case the
+  message names that copy's folder if there is one. Upgrade Baihe, or restore a
   backup made before you updated (later copies carry the newer version's mark too), from the backups folder in
   your Baihe data folder. Restore refuses a backup made by a newer Baihe in the same way and says so, and so
   do importing titles from a backup and restoring one title from an automatic backup copy. If `library.db`
@@ -564,8 +569,7 @@ Raw and translated text side by side, for proofing and language learning.
   re-transcribe, a shorten, a cleanup, activating a version); restore from Records → Line history (the 20 most
   recent are kept; all but the newest 3 are stored compressed, and they restore the same way).
 - **Drama IDs skip numbers after a deletion, on purpose.** Lines, glossaries and versions reference a drama by
-  id, so reusing one could re-attach stale rows or conflict with an older backup. The Library shows a separate
-  sequential **#** column.
+  id, so reusing one could re-attach stale rows or conflict with an older backup.
 
 ### Discover and titles
 
@@ -640,8 +644,10 @@ Deleting an account deletes its marks.
 Finished, a comic's resume page), your reading history (**Clear reading history**, which is a PC-only button,
 clears only the history of the account you are on, or the PC's), your personal notes on a title, and how you
 set the comic viewer for it (mode, direction, fit) are kept per sign-in account, and at the PC without sign-in
-they are the PC's. Before this, everyone shared one set; it stayed the PC's and each admin account started
-from a copy of it, and other accounts start empty. Deleting an account deletes its reading data. The
+they are the PC's. A comic or novel opened at a page named in its address (a link, a tab left open, a comic's
+chapter list) keeps your earlier place until you go to another page. Before this, everyone shared one set; it
+stayed the PC's and each admin account started from a copy of it, and other accounts start empty. Deleting an
+account deletes its reading data. The
 new-chapter notices (Sources > Notifications) and the Library's "new chapters" badge are yours too: dismissing
 a notice hides it for your account only.
 
@@ -755,7 +761,8 @@ A text box can be fixed on its own: its English, position and size, font size an
 colour (left unset, the typeset text is white on a dark balloon and black otherwise), with undo of the latest
 changes on that page (the last 50). The comic editor is the page `#/comic/<id>/edit?page=N`: pick a text box
 on the page, drag it, drag a corner to resize it, or change its English, font, kind, size and colour in the
-side panel and press **Apply**; each drop or Apply is one change. **Kind** sets how the box is typeset:
+side panel and press **Apply**; each drop or Apply is one change. What you type stays with its box until you
+press **Apply**, also when you move the box or work on another one. **Kind** sets how the box is typeset:
 `bubble` and `thought` fit the text to the balloon's outline, `narration` and `sign` to the box, `caption`
 paints out lettering on the art and re-letters it, and `sfx` is lettered across the box (the automatic run
 leaves sound effects it finds alone; one you set to `sfx` here is translated and typeset). **Draw** (left of
@@ -766,13 +773,15 @@ box); **Mark checked** ticks the page as proofread (the mark stays on the page, 
 **Find and replace** (top right) changes the English in every text box of the title: type the text, press **Preview** to see how many boxes on how many pages would change, then **Replace all**; **Undo last replace** puts back the boxes it changed unless you edited them since (the changed pages are drawn again);
 **Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
 was), **Show Original** shows the page without the typeset text, **Previous** and **Next** change page, and
-**Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page, and asks first if
-a box has text you haven't applied.
+**Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page. Leaving a page while
+a box has text you haven't applied asks first and names the boxes: **Apply** saves them all, **Discard** drops the text.
 With **Text** on, tapping a text box on the Comic page opens a sheet with that line's original (**Copy**
 copies it) and its English; **Save page** saves the change and re-renders the page, without leaving the
 reader. **Show Original** on the Comic page switches the current page between its typeset and original image.
-A change is refused, never saved over, when a job or another edit wrote the page after you opened it; reload
-the page and make it again. Undo is refused the same way when something else changed the page after your edit.
+A change is refused, never saved over, when a job or another edit wrote the page after you opened it. The page
+is then loaded again and the text you typed stays in its box, unless a job replaced that box: check it against
+the page as it is now, then save it again. Undo is refused the same way when something else changed the page
+after your edit.
 Re-render the page to see the change in the typeset image.
 
 The Chapters & pages sheet can also list the source's chapters and import one. On a title saved before
@@ -851,7 +860,7 @@ run (the queue lists it as "to the last chapter"). Keep going stops at, and Save
 chapter this phone already sent in full (every page with English back; a novel chapter once it is saved),
 remembered apart from Queue and history, so Clear history does not make them grab it again. **Read now** (a
 Quick read) reads the page without saving it: the PC translates and redraws the pages and Grab shows them one
-after another, with nothing added to the library. The temporary pages stay after you close the reader, so **More > Open reader** (and a "Last Quick read" line on Grab) open them again, until the next Quick read starts or the app is restarted. In
+after another, with nothing added to the library. The temporary pages stay after you close the reader, so **More > Open reader** (and a "Last Quick read" line on Grab) open them again, until the next Quick read starts or the app is restarted. Turning the phone keeps your place on the page. In
 that reader, pinch or double-tap to zoom (in up to four times, drag sideways while zoomed; out to half size to
 see more of a page at once), the volume keys scroll most of a screen down or up, and the screen stays awake.
 Once you are halfway through a chapter (or three pages from its end, if that is sooner) and the site has a
@@ -895,7 +904,8 @@ save is running asks whether to add it to the queue or open it now; the queue ho
 in one list and each row names its site, and a page added while a save runs starts by itself when that save
 ends. In Grab, Save chapters > Add to queue lines up this chapter (and the ones after it, up to 20) to be saved after
 the grab that is running; the queue runs one after another until you press Cancel or Stop, or until the PC
-refuses a chapter (a spent monthly cap or a refused key), which stops it and keeps its chapters waiting, and
+refuses a chapter (a spent monthly cap or a refused key) or the phone cannot reach the PC or the site, which
+stops it and keeps its chapters waiting, the one that found no connection first, and
 More > Queue and history opens a page of its own (it also lists the Quick reads still working on the PC, each
 with Drop, which stops its pages that have not started): what is waiting (a small cross to remove, Start the queue beside the title, Back as the arrow)
 and the last 50 runs with how each ended (Clear history at the right of the heading, with Undo for five seconds), tap a row to go back to where it started, and Read

@@ -39,8 +39,9 @@ button.notify-bell-btn[aria-expanded='true'] { color: var(--text); }
 }
 .notify-panel.align-start { right: auto; left: 0; }
 .notify-panel-title { margin: 0; font-weight: var(--weight-bold); }
-.notify-empty, .notify-note { margin: 0; }
+.notify-empty, .notify-note, .notify-foot { margin: 0; }
 .notify-note { color: var(--muted); font-size: var(--text-sm); }
+.notify-foot a { display: inline-flex; align-items: center; }
 .notify-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .notify-item { padding: var(--space-2) var(--space-2); border-top: 1px solid var(--border); min-width: 0; }
 .notify-item:first-child { border-top: 0; }
@@ -54,7 +55,7 @@ button.notify-bell-btn[aria-expanded='true'] { color: var(--text); }
 @media (pointer: coarse), (max-width: 640px) {
   button.notify-bell-btn { min-width: 44px; min-height: 44px; padding-inline: 0; }
   /* Start Live and Open: one size, and a full 44px box rather than the dense ::after hit area. */
-  .notify-action .btn.btn-sm { min-height: 44px; }
+  .notify-action .btn.btn-sm, .notify-foot a { min-height: 44px; }
 }
 @media (max-width: 640px) {
   /* Phones: the panel spans the header (the page's 16px gutters) under the bell; the sticky header is its containing block. */

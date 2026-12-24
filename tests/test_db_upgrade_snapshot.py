@@ -18,8 +18,10 @@ OLD, NEW = "2.0.0", "2.1.0"
 
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
-    from services import confidence_backfill_service
+    from services import confidence_backfill_service, notification_service
+    notification_service.reset_for_tests()
     monkeypatch.setattr(snap, "_taken", None)
+    monkeypatch.setattr(snap, "LOCK_SECONDS", 0.1)
     monkeypatch.setattr(snap, "_shared", False)
     # Its thread would outlive the "process" each _start stands for.
     monkeypatch.setattr(confidence_backfill_service, "start_in_background", lambda: None)
@@ -184,10 +186,26 @@ def test_a_full_disk_skips_the_copy_and_still_upgrades(library, monkeypatch, cap
     assert "NOTE: No copy of the library was made" in capsys.readouterr().err
 
 
+def _notices():
+    """What the bell shows the person at the PC."""
+    from services import notification_service
+    return [n["text"] for n in notification_service.list_recent()]
+
+
+def test_the_person_is_told_that_an_update_went_ahead_without_a_copy(library, monkeypatch):
+    monkeypatch.setattr(snap.shutil, "disk_usage", lambda p: shutil._ntuple_diskusage(10**12, 10**12, 0))
+    _start(monkeypatch, NEW)
+    [notice] = _notices()
+    assert "No copy of the library was made" in notice and "disk is too full" in notice
+    _start(monkeypatch, NEW)
+    assert len(_notices()) == 1   # this start changed nothing, so it has nothing to tell
+
+
 def test_a_copy_that_cannot_be_written_leaves_nothing_behind(library, monkeypatch):
     monkeypatch.setattr(snap, "_write_info", lambda *a: (_ for _ in ()).throw(PermissionError("no")))
     _start(monkeypatch, NEW)
     assert _copies() == [] and _stored() == NEW
+    assert "No copy of the library was made" in _notices()[0]
 
 
 def test_a_damaged_sources_db_does_not_stop_the_upgrade(library, monkeypatch):
@@ -438,6 +456,29 @@ def test_a_version_that_answered_is_never_stepped_back_from(library, monkeypatch
     assert _titles() == ["Kept", "Later work"] and _stored() == NEW
 
 
+def test_background_work_counts_as_use_before_anything_is_asked_of_the_server(library, monkeypatch):
+    """A server nobody has opened still fetches followed series and takes the
+    browser extension's saves, which a step back would take out again."""
+    from fastapi.testclient import TestClient
+    from api import background
+    from api.api_config import ApiSettings
+    from api.server import create_app
+    _start(monkeypatch, NEW)
+    [name] = _copies()
+    marked = []
+
+    def fetch(_features_off=frozenset()):
+        marked.append(_info(name)["confirmed"])
+        db.create_drama(title_en="Fetched by itself")
+    monkeypatch.setattr(background, "start_background_services", fetch)
+    with TestClient(create_app(ApiSettings(background_services=True))):
+        pass
+    assert marked == [True]
+    with pytest.raises(SystemExit):
+        _start(monkeypatch, OLD)
+    assert _titles() == ["Kept", "Fetched by itself"]
+
+
 def test_a_version_that_answers_on_its_second_start_counts_too(library, monkeypatch):
     _start(monkeypatch, NEW)
     _start(monkeypatch, NEW)
@@ -625,6 +666,16 @@ def test_what_a_step_back_replaces_is_kept(library, monkeypatch):
                  "SELECT title_en FROM dramas ORDER BY id") == [("Kept",), ("Used after all",)]
 
 
+def test_the_step_back_says_where_the_library_it_replaced_is(library, monkeypatch, capsys):
+    _start(monkeypatch, NEW)
+    db.create_drama(title_en="Used after all")
+    _start(monkeypatch, OLD)
+    [name] = _replaced()
+    [notice] = _notices()
+    for told in (capsys.readouterr().out, notice):
+        assert name in told and f"Baihe {NEW}" in told and db.LIBRARY_DIR not in told
+
+
 def test_nothing_is_replaced_when_the_replaced_library_cannot_be_kept(library, monkeypatch):
     _start(monkeypatch, NEW)
     monkeypatch.setattr(snap, "_finish_partial", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
@@ -732,6 +783,130 @@ def _trial(monkeypatch, version):
     with monkeypatch.context() as m:
         m.setattr(portable, "app_update_version", lambda: version)
         _start(m, OLD)
+
+
+# --- A step back that can't be done now ---
+
+def _failed_trial(monkeypatch):
+    """A new version's trial start that changed both files, then never answered."""
+    _trial(monkeypatch, NEW)
+    db.create_drama(title_en="From the trial")
+    db.close_idle_connections()
+    with contextlib.closing(sqlite3.connect(_live_sources())) as conn:
+        conn.execute("UPDATE marker SET x = 'new'")
+        conn.commit()
+
+
+def _refused(monkeypatch):
+    """The sentence the old version's start refuses with."""
+    with pytest.raises(SystemExit) as err:
+        _start(monkeypatch, OLD)
+    assert db.LIBRARY_DIR not in str(err.value)
+    return str(err.value)
+
+
+def _assert_stepped_back(monkeypatch):
+    _start(monkeypatch, OLD)
+    assert _titles() == ["Kept"] and _sources_marker() == "old"
+
+
+@pytest.mark.parametrize("held", snap.FILES)
+def test_a_file_open_in_another_program_stops_the_whole_step_back(library, monkeypatch, held):
+    """One file put back and the other not would be a library neither version
+    made, and starting on it would mark the copy as used: never tried again."""
+    _failed_trial(monkeypatch)
+    [name] = _copies()
+    with contextlib.closing(sqlite3.connect(os.path.join(db.LIBRARY_DIR, held))) as viewer:
+        viewer.execute("SELECT COUNT(*) FROM sqlite_master").fetchall()
+        assert "open in another program" in _refused(monkeypatch)
+    assert _titles() == ["Kept", "From the trial"] and _sources_marker() == "new"
+    assert _info(name)["confirmed"] is False
+    _assert_stepped_back(monkeypatch)
+
+
+def test_a_step_back_cut_short_between_the_two_files_is_finished_by_the_next_start(library, monkeypatch):
+    _failed_trial(monkeypatch)
+    real = snap._copy
+
+    def fail_into_the_library(source, dest, live=None):
+        if dest == db.DB_PATH:
+            raise sqlite3.OperationalError("database or disk is full")
+        real(source, dest, live)
+    with monkeypatch.context() as m:
+        m.setattr(snap, "_copy", fail_into_the_library)
+        assert "disk is full" in _refused(m)
+    assert _titles() == ["Kept", "From the trial"]
+    _assert_stepped_back(monkeypatch)
+
+
+@pytest.mark.parametrize("error, told", [
+    (OSError(28, "No space left on device"), "disk is full"),
+    (OSError(5, "Input/output error"), "by hand"),
+])
+def test_a_replaced_library_that_cannot_be_kept_is_a_refusal_not_a_start(library, monkeypatch, error, told):
+    _failed_trial(monkeypatch)
+    [name] = _copies()
+    error.filename = os.path.join(snap.folder(), name)
+    with monkeypatch.context() as m:
+        m.setattr(snap, "_finish_partial", lambda *a: (_ for _ in ()).throw(error))
+        refusal = _refused(m)
+    assert told in refusal and (told != "by hand" or name in refusal)
+    assert _titles() == ["Kept", "From the trial"] and _sources_marker() == "new" and _replaced() == []
+    _assert_stepped_back(monkeypatch)
+
+
+@pytest.mark.parametrize("fault", ["damaged", "unreadable"])
+def test_a_copy_that_is_no_use_never_locks_the_old_version_out(library, monkeypatch, fault):
+    """No later start could put it back either, and an app-only update's old
+    version can open the library as it is."""
+    _failed_trial(monkeypatch)
+    path = os.path.join(snap.folder(), _copies()[0], "library.db")
+    if fault == "damaged":
+        with open(path, "wb") as f:
+            f.write(b"not a database" * 100)
+    else:
+        real = snap._changed_by
+        monkeypatch.setattr(snap, "_changed_by", lambda p: real(p) if p != path else (_ for _ in ()).throw(
+            sqlite3.OperationalError("disk I/O error")))
+    _start(monkeypatch, OLD)
+    assert _titles() == ["Kept", "From the trial"] and _sources_marker() == "new"
+
+
+def test_a_damaged_live_sources_db_does_not_stop_the_library_going_back(library, monkeypatch):
+    _failed_trial(monkeypatch)
+    with open(_live_sources(), "wb") as f:
+        f.write(b"not a database" * 100)
+    _start(monkeypatch, OLD)
+    assert _titles() == ["Kept"]
+
+
+# --- A clock that was wrong when a copy was taken ---
+
+def _taken_as_if_in(year, name):
+    os.rename(os.path.join(snap.folder(), name), os.path.join(snap.folder(), year + name[4:]))
+
+
+def test_a_copy_taken_while_the_clock_was_behind_is_still_found(library, monkeypatch):
+    _start(monkeypatch, NEW)
+    assert _first_answer() is True
+    [earlier] = _copies()
+    db.create_drama(title_en="Work in between")
+    _start(monkeypatch, "2.2.0")
+    [taken] = [n for n in _copies() if n != earlier]
+    _taken_as_if_in("2001", taken)
+    _start(monkeypatch, NEW)
+    assert _titles() == ["Kept", "Work in between"] and _stored() == NEW
+
+
+def test_a_copy_from_before_the_latest_work_is_not_put_back_when_the_clock_was_ahead(library, monkeypatch):
+    """An older release never marks the copies it finds, so two of the same
+    upgrade can both look unused; the names say the older one is newer."""
+    _trial(monkeypatch, NEW)
+    _taken_as_if_in("2099", _copies()[0])
+    _run_a_release_without_the_record("Work in between")
+    _trial(monkeypatch, NEW)
+    _start(monkeypatch, OLD)
+    assert _titles() == ["Kept", "Work in between"]
 
 
 def test_a_second_trial_after_an_older_release_ran_gets_its_own_copy(library, monkeypatch):
