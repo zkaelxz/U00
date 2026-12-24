@@ -268,9 +268,8 @@ Raw and translated text side by side, for proofing and language learning.
   words. When a tile is too narrow for its button, and always on a phone, the button sits on its own row under
   the title. A title on that shelf shows **Continue** instead of **Watch**, **Listen** or **Read** on its
   Library card; reading history (clearable); the shelf's heading and tiles line up with even padding.
-- **Quick row** just above the list: **All titles** and **Favorite**, then **No grouping**, **By series**, **By
-  media type** and **By status** (there is no grouping drop-down; each series group's header has **Rename** and
-  **Delete**). The series list is the **Series** tab above the heading, there once you have a series. On Hold and Plan to Translate
+- **Quick row** just above the list: **All titles** and **Favorite**, and **New chapters** while some titles
+  have chapters you have not seen. The series list is the **Series** tab above the heading, there once you have a series. On Hold and Plan to Translate
   are no longer shown. The **Continue** shelf shows up to four titles on a computer and two on a phone.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
   number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
@@ -280,7 +279,14 @@ Raw and translated text side by side, for proofing and language learning.
   chips while any are on. The typed search and the **Show more** count stay until you close the tab.
 - **Search** has its own box on the Library, Browse, Add, History, Jobs and Settings ("/" goes to it). The search
   button at the top, or **Ctrl+K**, searches everything from any page.
-- **Sort** (Library and Series page, the up-down arrows button) offers Date added newest first (the default)
+- **View** (the button beside **Filters**, a menu on a computer and a sheet on a phone) holds the list's
+  **Layout** (Cards, Covers or List; a phone has Cards and Covers), **Show covers**, **Sort by** and **Group by**
+  (None, Series, Media type or Status; each series group's header has **Rename** and **Delete**). All four are
+  remembered in this browser. When the sorting or grouping is not the usual one, a line beside the number of
+  titles says so: **Sorted: Title (A-Z) · Grouped: Series**. **Covers** shows a shelf of big covers, two across
+  on a phone, with the title, type and a progress bar under each, plus Read and Details buttons. **Show covers**
+  turns the cover pictures off in Cards and Covers.
+- **Sort by** (under **View**; a series page has **Sort titles by**) offers Date added newest first (the default)
   or oldest first, Stream / release date oldest or newest first, and Title A-Z.
 - **Cards** show a line-progress bar ("12 left" or "40 translated") and a Translate or Review button for the
   title's next step, beside Open. The quiet button beside Details says **Watch** on a video title, **Listen**
@@ -290,10 +296,6 @@ Raw and translated text side by side, for proofing and language learning.
 - **Title names** use the app's text font, a little bolder. Chinese text in Traditional characters (names,
   Review and Watch lines) is shown in Taiwan fonts, with ， and 。 centred; Simplified text keeps mainland
   fonts. The script is read from the characters themselves, so it needs no setting.
-- **View** (Cards, Covers, List; a phone has Cards and Covers) is remembered in the browser. **Covers** shows
-  a shelf of big covers, two across on a phone, with the title, type and a progress bar under each, plus Read
-  and Details buttons. **Show covers** (beside Cards and Covers, remembered per device) turns the cover
-  pictures off in both views.
 - **Edit details and cover tools from your phone**: members and admins can change a title's details and use Make cover from video and Refresh cover from site from any device, on titles they can edit. Uploading a cover picture still follows the uploads-from-away setting.
 - **Chapters and status from the site**: a Manga or novel title with a source link has **Refresh chapters and status from site** in Edit details. Opening an unfinished title does the same at most once a day; a completed one is not re-read. Sites without a reader (or that show neither value) leave the fields as they are, and a chapter count never goes down.
 - **Manga and links**: saving a new source link on a title with no cover fetches the site's series picture straight away. A Manga or novel title no longer shows video or audio options (Make cover from video, Fill in details from the audio).
@@ -316,7 +318,7 @@ Raw and translated text side by side, for proofing and language learning.
   time estimates.
 - **Stream / release date**: set it in a title's Media > Details (empty = unknown; Baihe never guesses it from
   the date added). The Library can sort by it (titles without a date last) and **Group by** series, media type
-  or status (the quick row's **By series**, **By media type**, **By status**), with each series' titles oldest first so you can watch in order; a series page has its own **Sort
+  or status, both under **View**, with each series' titles oldest first so you can watch in order; a series page has its own **Sort
   titles by**, and both remember your choice in this browser.
 - **Voice actor**: the filter lists titles credited with exactly the picked name ("Li" no longer also
   lists "Lin Yu"). Removing a title's audio or video that another program holds open, or that Baihe's account
