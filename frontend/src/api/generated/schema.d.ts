@@ -3749,6 +3749,11 @@ export interface components {
              */
             chapter_page: number;
             /**
+             * Checked
+             * @default false
+             */
+            checked: boolean;
+            /**
              * Cover
              * @default false
              */
@@ -3777,6 +3782,18 @@ export interface components {
             ordinal: number;
             /** Width */
             width: number;
+        };
+        /** ComicPageChecked */
+        ComicPageChecked: {
+            /** Checked */
+            checked: boolean;
+            /** Page Id */
+            page_id: number;
+        };
+        /** ComicPageCheckedRequest */
+        ComicPageCheckedRequest: {
+            /** Checked */
+            checked: boolean;
         };
         /** ComicPageList */
         ComicPageList: {
@@ -3956,6 +3973,87 @@ export interface components {
         ComicRegionUndoRequest: {
             /** Expected Rev */
             expected_rev: number;
+        };
+        /** ComicReplaceApplied */
+        ComicReplaceApplied: {
+            /** Changed */
+            changed: components["schemas"]["ComicReplaceChange"][];
+            /** Render Started */
+            render_started: boolean;
+            /** Skipped */
+            skipped: number;
+        };
+        /** ComicReplaceApplyRequest */
+        ComicReplaceApplyRequest: {
+            /**
+             * Case Sensitive
+             * @default false
+             */
+            case_sensitive?: boolean;
+            /** Expected Matches */
+            expected_matches: number;
+            /** Find */
+            find: string;
+            /** Replace */
+            replace: string;
+            /**
+             * Whole Word
+             * @default false
+             */
+            whole_word?: boolean;
+        };
+        /** ComicReplaceChange */
+        ComicReplaceChange: {
+            /** After */
+            after: string;
+            /** Before */
+            before: string;
+            /** Page Id */
+            page_id: number;
+            /** Region Id */
+            region_id: number;
+        };
+        /** ComicReplacePreview */
+        ComicReplacePreview: {
+            /** Matches */
+            matches: number;
+            /** Pages */
+            pages: number;
+            /** Samples */
+            samples: components["schemas"]["ComicReplaceChange"][];
+            /** Too Many */
+            too_many: boolean;
+        };
+        /** ComicReplaceRequest */
+        ComicReplaceRequest: {
+            /**
+             * Case Sensitive
+             * @default false
+             */
+            case_sensitive?: boolean;
+            /** Find */
+            find: string;
+            /** Replace */
+            replace: string;
+            /**
+             * Whole Word
+             * @default false
+             */
+            whole_word?: boolean;
+        };
+        /** ComicReplaceUndoRequest */
+        ComicReplaceUndoRequest: {
+            /** Changes */
+            changes: components["schemas"]["ComicReplaceChange"][];
+        };
+        /** ComicReplaceUndone */
+        ComicReplaceUndone: {
+            /** Render Started */
+            render_started: boolean;
+            /** Restored */
+            restored: number;
+            /** Skipped */
+            skipped: number;
         };
         /**
          * ComicResliceRequest
@@ -18342,6 +18440,34 @@ export interface components {
             target_line_count: number;
         };
         /**
+         * SourceChapterMatch
+         * @description Positions in the two lists sent.
+         */
+        SourceChapterMatch: {
+            /** New Only */
+            new_only: number[];
+            /** Old Only */
+            old_only: number[];
+            /**
+             * Pairs
+             * @description (old, new) positions of the same chapter.
+             */
+            pairs: [
+                number,
+                number
+            ][];
+        };
+        /**
+         * SourceChapterMatchRequest
+         * @description Two lists of chapter titles, each in listing order.
+         */
+        SourceChapterMatchRequest: {
+            /** New */
+            new: string[];
+            /** Old */
+            old: string[];
+        };
+        /**
          * SourceConfig
          * @description Source-stage config for one drama -- config
          *     only (language/script/content mode/transcript mode) plus read-only
@@ -18662,6 +18788,37 @@ export interface components {
             /** Unavailable Until */
             unavailable_until: number | null;
         };
+        /**
+         * SourceMigrateSearchRequest
+         * @description Find a tracked or saved series on the other sources. Names and ids only, never URLs.
+         */
+        SourceMigrateSearchRequest: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tracked" | "saved";
+            /**
+             * Query
+             * @description Another name to look for. Left out: the names stored for the series.
+             */
+            query?: string | null;
+            /**
+             * Series Id
+             * @description A series id; for a saved series, its `series`.
+             */
+            series_id: string;
+            /**
+             * Source
+             * @description A source name; for a saved series, its `source` (GET /api/saved-comics/series).
+             */
+            source: string;
+            /**
+             * Sources
+             * @description Ask only these sources. Left out: every enabled one but the series' own.
+             */
+            sources?: string[] | null;
+        };
         /** SourceMigration */
         SourceMigration: {
             /** Can Undo */
@@ -18675,8 +18832,15 @@ export interface components {
             kind: "tracked" | "saved";
             /** Moved At */
             moved_at: number;
+            /** New Series Id */
+            new_series_id: string;
             /** New Source */
             new_source: string;
+            /**
+             * Old Series Id
+             * @description A series id; for a saved series, the name of its folder.
+             */
+            old_series_id: string;
             /**
              * Old Source
              * @description A source name; for a saved series, the name of its source folder.
@@ -19329,10 +19493,13 @@ export interface components {
         /**
          * SourcesJobResult
          * @description `result` (only once done): search {kind, query, cancelled, results,
-         *     errors, per_source_counts} or series {kind, source, series_id, info,
-         *     chapters}. URLs are scheme+host+path only; text is scrubbed. Series
-         *     jobs also carry `source` and `series_id` while queued/running, so a
-         *     page can tell which series the per-source run is for. A job that has not
+         *     errors, per_source_counts}, series {kind, source, series_id, info,
+         *     chapters} or migrate {kind, query, cancelled, asked, candidates, errors}
+         *     with candidates {source, series_id, title, url, cover_url, phone_cover,
+         *     tier (strong, possible, weak), verified, needs_open, error, already_tracked,
+         *     reasons, flags}, best first. URLs are scheme+host+path only; text is scrubbed. Series
+         *     and migrate jobs also carry the `source` and `series_id` they were started for, also
+         *     while queued/running, so a page can tell whether the run is its own. A job that has not
          *     run in this process answers status "idle" (job_id "", progress 0).
          */
         SourcesJobResult: {
@@ -20606,6 +20773,16 @@ export interface components {
             save_cbz: boolean;
             /** Series Id */
             series_id: string;
+            /**
+             * Silent Since
+             * @description When a silent site last answered; null when it never has.
+             */
+            silent_since: number | null;
+            /**
+             * Site Trouble
+             * @description Why the series may need another source. removed: its source is gone; silent: the site doesn't answer; unreadable: the site answers, but the last check could not read this series.
+             */
+            site_trouble: ("removed" | "silent" | "unreadable") | null;
             /** Source */
             source: string;
             /** Title */

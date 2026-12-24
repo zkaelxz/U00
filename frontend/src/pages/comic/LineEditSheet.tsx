@@ -76,9 +76,8 @@ export function LineEditSheet({ dramaId, line: { pageId, number, idx }, onClose,
       const start = { page: detail, error: null }
       const next = again ? await saveThenRedo(start, api, region.id, fields, 'translate') : await applyEdit(start, api, region.id, fields)
       if (next.error) {
+        // What was typed stays, to be checked against the page as it is now and saved again.
         setDetail(next.page)
-        setText(null)
-        setSource(null)
         setError(next.error)
         return
       }

@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { listFollows } from '../api/liveFollows'
-import { CHECK_JOB_ID, dismissNotification, listNotifications, listSources, listTracked, restoreNotification, startCheckNow, untrackSeries } from '../api/sources'
+import { CHECK_JOB_ID, dismissNotification, listMigrations, listNotifications, listSources, listTracked, restoreNotification, startCheckNow, untrackSeries } from '../api/sources'
 import { featureOn } from '../api/features'
 import { Badge } from '../components/Badge'
 import { ButtonLink } from '../components/Button'
@@ -25,7 +25,7 @@ import { usePcOnly } from '../hooks/usePcOnly'
 import { canImportSources, useSession } from '../hooks/useSession'
 import { routeHref } from '../router'
 import type { LiveFollow } from '../types/live'
-import type { CheckResult, SourceNotification, SourceSummary, TrackedSeries } from '../types/sources'
+import type { CheckResult, SourceMigration, SourceNotification, SourceSummary, TrackedSeries } from '../types/sources'
 import { AutoImportLine } from './sources/AutoImportLine'
 import { SearchCover } from './sources/SearchCover'
 import { FollowedSeries } from './sources/FollowedSeries'
@@ -39,7 +39,7 @@ import { OnlineSegment } from './libraryNav/OnlineSegment'
 import { UPDATE_FILTERS, buildUpdates, filterUpdates, groupByDay, type UpdateFilter, type UpdateItem } from './updates/updatesModel'
 import './updates/updates.css'
 
-type Loaded = { notifications: SourceNotification[]; tracked: TrackedSeries[]; sources: SourceSummary[]; follows: LiveFollow[] }
+type Loaded = { notifications: SourceNotification[]; tracked: TrackedSeries[]; moves: SourceMigration[]; sources: SourceSummary[]; follows: LiveFollow[] }
 
 function startsText(at: number | null): string {
   if (at === null) return ''
@@ -107,11 +107,12 @@ export default function UpdatesPage() {
     return Promise.all([
       sourcesOn ? listNotifications().catch(keep([] as SourceNotification[])) : [],
       sourcesOn ? listTracked().catch(keep([] as TrackedSeries[])) : [],
+      sourcesOn ? listMigrations().catch(keep([] as SourceMigration[])) : [],
       sourcesOn ? listSources().catch(keep([] as SourceSummary[])) : [],
       listFollows().then((r) => r.items, keep([] as LiveFollow[])),
-    ]).then(([notifications, tracked, sources, follows]) => {
+    ]).then(([notifications, tracked, moves, sources, follows]) => {
       if (!isLatest()) return
-      setData({ notifications, tracked, sources, follows })
+      setData({ notifications, tracked, moves, sources, follows })
       setError(failure)
     })
   }, [sourcesOn])
@@ -257,11 +258,13 @@ export default function UpdatesPage() {
         <Section title="Checking for new chapters" storageKey="updates.followed" count={tracked.length}>
           <FollowedSeries
             tracked={tracked}
+            moves={data?.moves ?? []}
             sources={data?.sources ?? null}
             display={display}
             canAct={canAct}
             onUntrack={(t) => void untrack(t)}
             onTracked={(next) => setData((d) => d && { ...d, tracked: next })}
+            onUndone={() => void load()}
             untrackBusy={untrackBusy}
             untrackError={untrackError}
             clearUntrackError={() => setUntrackError(null)}

@@ -130,6 +130,10 @@ def test_look_alike_titles_are_never_matched(old, new):
     ("Season 2 Episode 1", "t:season 2 episode 1"), ("第10话(上)", "t:第10话(上)"),
     ("Chapter 3 Part 2", "t:chapter 3 part 2"), ("Prologue", "t:prologue"), ("番外 1", "t:番外 1"),
     ("２０２４ Notice", "t:2024 notice"), ("", None), ("  ", None), (None, None),
+    ("Side  Story\n5", "t:side story 5"), ("Chapter 1234567890123456", "t:chapter 1234567890123456"),
+    ("Chapter 5 " + "x" * 300, "t:chapter 5 " + "x" * 300),
+    # Text over the limit is not normalized, and text that is over it once normalized is kept as listed.
+    ("\u1100\u1161" * 151, "t:" + "\u1100\u1161" * 151), ("\ufdfa" * 300, "t:" + "\ufdfa" * 300),
 ])
 def test_chapter_key(title, key):
     assert chapter_order.chapter_key(title) == key
@@ -378,8 +382,8 @@ def test_undo_puts_every_old_row_back_exactly(client):
         ("a1", "b1"), ("a2", "b2"), ("a5", "b5")]
     assert [t["series_id"] for t in done["tracked"]] == ["n1"]
     (m,) = _migrations(client)
-    assert (m["id"], m["kind"], m["title"], m["old_source"], m["new_source"], m["can_undo"]) == (
-        done["migration_id"], "tracked", "Old title", "old", "new", True)
+    assert (m["id"], m["kind"], m["title"], m["can_undo"]) == (done["migration_id"], "tracked", "Old title", True)
+    assert (m["old_source"], m["old_series_id"], m["new_source"], m["new_series_id"]) == ("old", "o1", "new", "n1")
     r = _undo(client, m["id"])
     assert r.status_code == 200 and [t["series_id"] for t in r.json()] == ["o1"]
     assert _dump(*SERIES_ROWS) == before

@@ -12,10 +12,7 @@ import { RouteErrorBoundary } from './components/ErrorBoundary'
 import { usePersistedState } from './hooks/usePersistedState'
 import { VIEW_MODE_PREF, ViewModeContext, asViewMode } from './nav/viewMode'
 import { useDeveloperMode } from './hooks/developerMode'
-import { AdminSpendBanner } from './components/AdminSpendBanner'
-import { BackupHealthBanner } from './components/BackupHealthBanner'
-import { PaidLimitBanner } from './components/PaidLimitBanner'
-import { RemoteHealthBanner } from './components/RemoteHealthBanner'
+import { NoticeHost } from './components/NoticeHost'
 import LibraryPage from './pages/Library'
 import LoginPage from './pages/Login'
 import './pages/login.css'
@@ -66,6 +63,7 @@ const HelpPage = lazy(() => import('./pages/Help'))
 const HistoryPage = lazy(() => import('./pages/History'))
 const FollowingPage = lazy(() => import('./pages/Following'))
 const OnlineHistoryPage = lazy(() => import('./pages/OnlineHistory'))
+const MoveSeriesPage = lazy(() => import('./pages/MoveSeries'))
 const MakeSubtitlesPage = lazy(() => import('./pages/MakeSubtitlesPage'))
 const SharePage = lazy(() => import('./pages/SharePage'))
 const TranslatePage = lazy(() => import('./pages/Translate'))
@@ -164,7 +162,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
 
   // A link or bookmark to a switched-off area lands on the Library, not a blank page.
-  const sourcesOff = !featureOn('sources', features) && (route.name === 'sources' || route.name === 'sources-manage')
+  const sourcesOff = !featureOn('sources', features) && (route.name === 'sources' || route.name === 'sources-manage' || route.name === 'move-series')
   useEffect(() => {
     if (sourcesOff) window.location.replace(routeHref({ name: 'library' }))
   }, [sourcesOff])
@@ -260,6 +258,7 @@ export default function App() {
       {route.name === 'history' && <HistoryPage />}
       {route.name === 'following' && <FollowingPage />}
       {route.name === 'online-history' && <OnlineHistoryPage />}
+      {route.name === 'move-series' && <MoveSeriesPage key={routeHref(route)} moving={route} />}
       {route.name === 'diagnostics' && <DiagnosticsPage />}
       {route.name === 'help' && <HelpPage section={route.s} title={route.title} query={route.q} context={navContext} />}
       {route.name === 'benchmark' && <BenchmarkPage compare={route.compare} />}
@@ -269,10 +268,7 @@ export default function App() {
   // Header and nav stay outside the boundary so a crashed page can still be left.
   const content = (
     <>
-      <RemoteHealthBanner />
-      <BackupHealthBanner />
-      <AdminSpendBanner />
-      <PaidLimitBanner />
+      <NoticeHost page={routeHref(route)} />
       <RouteErrorBoundary>
         <Suspense fallback={null}>
           {BOUNDED_ROUTES.has(route.name) ? <div className="app-bounded">{routes}</div> : routes}

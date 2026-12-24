@@ -33,6 +33,26 @@ describe('cbzPages', () => {
     })
     expect(cbzPages(bytes).map((f) => f.name)).toEqual(['page2.webp', 'page9.png', 'page10.jpg'])
   })
+  it('skips the thumbnails a NAS or a Mac left in the zip, at any depth, but not a title folder that starts with a dot', () => {
+    const bytes = zipSync({
+      './.hack/01.jpg': new Uint8Array([1]),
+      '.hack/02.jpg': new Uint8Array([2]),
+      '.hack/@eaDir/01.jpg/SYNOPHOTO_THUMB_XL.jpg': new Uint8Array([3]),
+      '#recycle/03.jpg': new Uint8Array([4]),
+      'Book/.@__thumb/default05.jpg': new Uint8Array([7]),
+      'Book/__MACOSX/ch/._01.jpg': new Uint8Array([5]),
+      'Book/__MACOSX/ch/04.jpg': new Uint8Array([6]),
+    })
+    expect(cbzPages(bytes).map((f) => f.name).sort()).toEqual(['01.jpg', '02.jpg'])
+  })
+  it('tells the folders apart in a zip that has "\\" between them, as some Windows tools write it', () => {
+    const bytes = zipSync({
+      'Book\\01.jpg': new Uint8Array([1]),
+      'Book\\@eaDir\\01.jpg\\SYNOPHOTO_THUMB_XL.jpg': new Uint8Array([2]),
+      'Book\\._01.jpg': new Uint8Array([3]),
+    })
+    expect(cbzPages(bytes).map((f) => f.name)).toEqual(['01.jpg'])
+  })
   it('refuses an archive whose images unpack to more than the limit, before unpacking any', () => {
     const bytes = zipSync({ 'a.png': new Uint8Array(600), 'b.png': new Uint8Array(600) })
     expect(() => cbzPages(bytes, 1000)).toThrow(/more than \d+ GB/)
@@ -117,6 +137,20 @@ describe('folderPages', () => {
       inFolder('Book/notes.txt'), inFolder('Book/.hidden/1.png'), inFolder('Book/ch1/.DS_Store.png'),
     ]
     expect(folderPages(picked).map((f) => f.name)).toEqual(['0001.jpg', '0002.jpg', '0003.png'])
+  })
+
+  it('leaves out what a NAS, macOS and Windows keep beside the pictures', () => {
+    const picked = [
+      'Book/01.jpg', 'Book/@eaDir/01.jpg/SYNOPHOTO_THUMB_XL.jpg', 'Book/ch1/@eaDir/01.jpg/SYNOPHOTO_THUMB_M.jpg',
+      'Book/#recycle/01.jpg', 'Book/@Recycle/01.jpg', 'Book/#snapshot/01.jpg', 'Book/.@__thumb/default01.jpg',
+      'Book/@Recently-Snapshot/01.jpg', 'Book/$RECYCLE.BIN/01.jpg', 'Book/._01.jpg',
+    ].map(inFolder)
+    expect(folderPages(picked).map((f) => f.name)).toEqual(['0001.jpg'])
+  })
+
+  it('takes the folder that was picked whatever its name', () => {
+    expect(folderPages(['#recycle/01.jpg', '#recycle/@eaDir/01.jpg'].map(inFolder))).toHaveLength(1)
+    expect(folderPages(['.hack/01.jpg', '.hack/.trash/02.jpg'].map(inFolder))).toHaveLength(1)
   })
 
   it('gives nothing for a folder without images', () => {

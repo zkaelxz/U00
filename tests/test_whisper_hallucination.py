@@ -101,7 +101,13 @@ class TestFilterHallucinatedSegments:
         seg = self._seg(0, 30, "我们走吧，好不好，好不好，好不好，好不好，好不好")
         assert filter_hallucinated_segments([seg]) == [self._seg(0, 30, "我们走吧，好不好")]
 
+    def test_a_loop_holding_the_same_number_is_still_cut(self):
+        seg = self._seg(0, 30, "第3次," * 8)
+        assert filter_hallucinated_segments([seg]) == [self._seg(0, 30, "第3次,")]
+
     @pytest.mark.parametrize("text", [
+        "10 minutes left, 9 minutes left, 8 minutes left, 7 minutes left, 6 minutes left",
+        "第1名第2名第3名第4名第5名第6名第7名第8名", "0" * 30,
         "100,000,000", "$1,000,000,000", "no no no no", "Go! Go! Go! Go!",
         "はい。はい。はい。はい。", "好的好的好的", "哈" * 8, "哈" * 9, "ㅋ" * 9, "啊" * 9])
     def test_real_speech_and_numbers_are_never_cut(self, text):

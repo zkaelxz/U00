@@ -138,3 +138,15 @@ test('the four tools share one row on a phone, and Remove shows its controls wit
   await expectNoSidewaysScroll(page)
   expect(s.comic.unmocked).toEqual([])
 })
+
+test('the proofreading buttons sit on their own row on a phone and nothing scrolls sideways', async ({ page }) => {
+  const s = await mockEditor(page)
+  await page.route(/\/api\/scanlate\/dramas\/7\/pages\/\d+\/checked$/, (route) => route.fulfill({ json: { page_id: 1, checked: true } }))
+  await page.goto('/#/comic/7/edit?page=1')
+  await expect(page.getByTestId('ce-box-12')).toBeVisible()
+  const mark = (await page.getByRole('button', { name: 'Mark checked' }).boundingBox())!
+  const nextPage = (await page.getByRole('button', { name: 'Next', exact: true }).boundingBox())!
+  expect(mark.y).toBeGreaterThan(nextPage.y + nextPage.height - 2)
+  await expectNoSidewaysScroll(page)
+  expect(s.comic.unmocked).toEqual([])
+})
