@@ -62,7 +62,7 @@ def _serialize(name: str, data: dict) -> dict:
     if name == "job":
         return JobRecord(**data).model_dump(mode="json")
     if name == "notifications":
-        # A plain entry keeps its four keys; only a followed channel's carries the rest.
+        # An entry carries only the keys it has a value for.
         return NotificationList(**data).model_dump(mode="json", exclude_none=True)
     if name == "live":
         return LiveSessionStatus(**data).model_dump(mode="json")

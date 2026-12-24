@@ -112,7 +112,7 @@ export function ListenPicker({ dramaId, engines, engine, voices, disabled, onCha
 }
 
 // Starts the narration job through the Listen routes (the engine picked here, the title's language).
-// Only a narrated title shows it (the config route is 404 for any other); once a track exists it is offered again, folded, to replace it.
+// For a narrated title only: the config route is 404 for any other. Once a track exists it is offered again, folded, to replace it.
 export function ListenSection({ dramaId, onReady }: Props) {
   // The server refuses a start without jobs.start; this only hides a button that would lead to that.
   const canStart = holds(useSession(), 'jobs.start')
