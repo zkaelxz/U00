@@ -55,6 +55,9 @@ public class QuickReadActivity extends Activity {
     // True even when the folder was refused, so leaving never clears or detaches a grab it does not own.
     private boolean savedMode;
     private boolean toldNoOriginals;
+    /** The first page on screen and how much of it was above the top, held while the phone turns. */
+    private float[] placeBeforeTurn;
+    private final Runnable afterTurn = this::putBackAfterTurn;
     private final java.util.Set<Integer> showingOriginal = new java.util.HashSet<>();
 
     @Override
@@ -73,10 +76,14 @@ public class QuickReadActivity extends Activity {
             @Override
             protected void onSizeChanged(int w, int h, int oldw, int oldh) {
                 // The rows still have their old heights here, and every page changes height with the width.
-                int position = getFirstVisiblePosition();
-                float share = shareAboveTop();
+                if (oldw > 0 && w != oldw && placeBeforeTurn == null) {
+                    placeBeforeTurn = new float[] {getFirstVisiblePosition(), shareAboveTop()};
+                }
                 super.onSizeChanged(w, h, oldw, oldh);
-                if (oldw > 0 && w != oldw) post(() -> goTo(position, share));
+                if (placeBeforeTurn != null) {
+                    removeCallbacks(afterTurn);
+                    post(afterTurn);
+                }
             }
         };
         list.setDivider(null);
@@ -153,6 +160,17 @@ public class QuickReadActivity extends Activity {
     private float shareAboveTop() {
         View first = list.getChildAt(0);
         return first == null || first.getHeight() == 0 ? 0 : -first.getTop() / (float) first.getHeight();
+    }
+
+    /** One turn can size the list more than once (zoom, system bars), so the place is put back after the last. */
+    private void putBackAfterTurn() {
+        if (list.isLayoutRequested()) {
+            list.post(afterTurn);
+            return;
+        }
+        float[] place = placeBeforeTurn;
+        placeBeforeTurn = null;
+        if (place != null) goTo((int) place[0], place[1]);
     }
 
     /** Puts a page back where it was, measured in the height it has at the list's present width. */
@@ -552,8 +570,9 @@ public class QuickReadActivity extends Activity {
         protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
             // A zoomed list has a height worked out from the old screen.
-            if (oldw > 0 && w != oldw && scale != QuickReadZoom.FIT) {
-                post(() -> zoomTo(QuickReadZoom.FIT, list.getLeft(), list.getTop()));
+            if (oldw > 0 && scale != QuickReadZoom.FIT) {
+                float wanted = w == oldw ? scale : QuickReadZoom.FIT;
+                post(() -> zoomTo(wanted, list.getLeft(), list.getTop()));
             }
         }
 
