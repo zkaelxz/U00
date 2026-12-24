@@ -549,6 +549,8 @@ describe('the account changes outside the overlay', () => {
     vi.useFakeTimers()
     try {
       const t = setup('2', null)
+      // Noted under this same sign-in, so the app shows at once.
+      t.local.set('baihe.accountSignIn', 'off')
       const retried = vi.fn(down)
       await loadSession(retried)
       await signOut(() => Promise.resolve({}))

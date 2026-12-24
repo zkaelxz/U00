@@ -191,16 +191,20 @@ export function claimAccountStorage(owner: string, signIn: string): void {
   writeNote(rawStorage(), SIGN_IN_KEY, signIn === NO_TOKEN && owner !== PC_OWNER ? null : signIn)
 }
 
+/** May localStorage's copies be another sign-in's than `signIn`? Not when they were never noted as anyone's. */
+export function mayBeOthers(signIn: string): boolean {
+  const storage = rawStorage()
+  const noted = readNote(storage, SIGN_IN_KEY)
+  return noted === null ? readOwner(storage) !== null : noted !== signIn
+}
+
 /** May a page /me has not named an account for save to localStorage? Only when the store was last noted under the same
  * sign-in, or is nobody's: then it is noted as this sign-in's, so the next account to sign in doesn't get it. */
 export function takesUnnamedSaves(signIn: string): boolean {
+  if (mayBeOthers(signIn)) return false
   const storage = rawStorage()
-  const noted = readNote(storage, SIGN_IN_KEY)
-  if (noted === null && readOwner(storage) === null) {
-    writeNote(storage, SIGN_IN_KEY, signIn)
-    return true
-  }
-  return noted === signIn
+  if (readNote(storage, SIGN_IN_KEY) === null) writeNote(storage, SIGN_IN_KEY, signIn)
+  return true
 }
 
 function disown(storage: Storage | null): void {
@@ -211,6 +215,15 @@ function disown(storage: Storage | null): void {
 /** Copies nobody was noted for were left by someone unknown: they must not pass to the next account to sign in. */
 export function disownUnnotedStorage(): void {
   for (const [storage] of accountStores()) if (readOwner(storage) === null) disown(storage)
+}
+
+/** The sign-in localStorage was noted under is over. Its token can still be read here, so without its note a page /me does
+ * not answer for no longer takes the copies for its own. They stay with their account, if one was noted. */
+export function endSignIn(): void {
+  const storage = rawStorage()
+  if (readNote(storage, SIGN_IN_KEY) === null) return
+  if (readOwner(storage) === null) disown(storage)
+  else writeNote(storage, SIGN_IN_KEY, null)
 }
 
 /**

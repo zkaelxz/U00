@@ -257,6 +257,48 @@ test('coming back to a tab: signed out elsewhere shows the overlay with the draf
   expect(s.unmocked).toEqual([])
 })
 
+test('a page opened while /me fails after a lapse shows the typed text to nobody, and later only to the person who typed it', async ({ page, context, baseURL }) => {
+  const s = await mockAuth(page, ME.signedIn)
+  let refused: number | null = null
+  await page.route((u) => u.pathname === '/api/auth/me', (route) => {
+    if (refused === null) return route.fallback()
+    refused += 1
+    return route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })
+  })
+  // The server sets a new token at each sign-in.
+  const token = (value: string) => context.addCookies([{ name: 'baihe_csrf', value, url: baseURL! }])
+  const box = page.getByLabel('Text to translate')
+  const sam = { ...ME.signedIn, user: { ...USER, id: 8, email: 'sam@example.com', display_name: 'Sam' } }
+  const you = page.locator('details.you-menu summary')
+  for (const [next, signIn, text] of [[ME.signedIn, 'alex-2', 'Typed by Alex'], [sam, 'sam-1', '']] as const) {
+    s.me = ME.signedIn
+    await token('alex-1')
+    await page.goto('/#/translate')
+    await box.fill('Typed by Alex')
+    s.unauthorizedPaths.add('/api/jobs')
+    s.me = ME.signedOut
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.getByRole('dialog', { name: "You've been signed out" })).toBeVisible()
+    s.unauthorizedPaths.delete('/api/jobs')
+    s.me = next
+    await token(signIn)
+    refused = 0
+    await page.reload()
+    await expect(page.getByRole('status')).toHaveText('Connecting…')
+    // Two quick retries later the app opens all the same, without the text.
+    await expect(box).toHaveValue('')
+    expect(refused).toBeGreaterThanOrEqual(3)
+    refused = null
+    // Shown again, the page asks at once.
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(you).toHaveAttribute('aria-label', `You: ${next.user!.display_name}`)
+    // For the same person the page stays as it is; opened again, it has the text. For anyone else it starts over.
+    await page.goto('/#/library')
+    await page.goto('/#/translate')
+    await expect(box).toHaveValue(text)
+  }
+})
+
 test('another tab signing someone else in starts this page over by itself', async ({ page, context }) => {
   const s = await mockAuth(page, ME.signedIn)
   await page.goto('/#/library')
