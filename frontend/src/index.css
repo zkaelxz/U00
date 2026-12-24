@@ -1177,6 +1177,8 @@ html:not([data-style='soft']) .setting-list > .field-item:not(:first-child), htm
 .list-count { margin: 0; }
 .empty-note { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .empty-note p { margin: 0; }
+.empty-state { display: grid; justify-items: start; gap: var(--space-2); }
+.empty-state p { margin: 0; }
 
 /* Drama grid: cover-style cards; the title link covers the card. */
 .drama-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--space-4); }

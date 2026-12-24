@@ -3,11 +3,13 @@ import { useMemo, useState } from 'react'
 
 import { ButtonLink } from '../components/Button'
 import { ConfirmButton } from '../components/ConfirmButton'
+import { EmptyState } from '../components/EmptyState'
 import { PageShell } from '../components/PageShell'
 import { buttonClass } from '../components/uiClasses'
 import { browserStorage, usePersistedState } from '../hooks/usePersistedState'
 import { historyRows, loadReads, type HistoryRow } from '../phoneReads'
 import { PAGE_NAMES } from '../nav/navItems'
+import { routeHref } from '../router'
 import { OnlineSegment } from './libraryNav/OnlineSegment'
 import { PhoneSeries } from './sources/PhoneSeries'
 import { SearchCover } from './sources/SearchCover'
@@ -38,7 +40,11 @@ export default function OnlineHistoryPage() {
   }
   return (
     <PageShell width="wide" title={PAGE_NAMES.recent} label={PAGE_NAMES.recent} meta="Kept in this browser; chapters read on the web aren't synced to your other devices." back={<OnlineSegment current="history" />}>
-      {rows.length === 0 && <p className="muted" data-testid="online-history-empty">Nothing read yet. Chapters you open from {PAGE_NAMES.tracked} or {PAGE_NAMES.browse} show up here.</p>}
+      {rows.length === 0 && (
+        <EmptyState variant="first-run" testId="online-history-empty" action={<ButtonLink href={routeHref({ name: 'sources' })}>Browse for a series</ButtonLink>}>
+          Nothing read yet: chapters you open from {PAGE_NAMES.tracked} or {PAGE_NAMES.browse} show up here.
+        </EmptyState>
+      )}
       {groups.map((g) => (
         <section key={g.label} aria-label={g.label}>
           <h2 className="subhead online-history-day">{g.label}</h2>

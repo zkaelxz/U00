@@ -10,6 +10,7 @@ import { clearReadingHistory, getHistory } from '../api/library'
 import { Badge } from '../components/Badge'
 import { ButtonLink } from '../components/Button'
 import { ConfirmButton } from '../components/ConfirmButton'
+import { EmptyState } from '../components/EmptyState'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { PageShell } from '../components/PageShell'
 import { RetryBanner } from '../components/RetryBanner'
@@ -19,6 +20,7 @@ import { useLoad } from '../hooks/useLoad'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { groupHistory } from './libraryForm'
 import { PAGE_NAMES } from '../nav/navItems'
+import { routeHref } from '../router'
 import { LibrarySegment } from './libraryNav/LibrarySegment'
 import { dayHeading } from './updates/updatesModel'
 import './history/history.css'
@@ -69,8 +71,14 @@ export default function HistoryPage() {
       {history.data && history.data.items.length > 0 && (
         <input type="search" className="history-search" aria-label="Search history" placeholder="Search history" value={search} maxLength={200} onChange={(e) => setSearch(e.target.value)} />
       )}
-      {history.data && history.data.items.length === 0 && <p className="muted" data-testid="history-empty">Nothing yet. Titles show up here as you read them.</p>}
-      {history.data && history.data.items.length > 0 && rows.length === 0 && <p className="muted">No title in your history matches that.</p>}
+      {history.data && history.data.items.length === 0 && (
+        <EmptyState variant="first-run" testId="history-empty" action={<ButtonLink href={routeHref({ name: 'library' })}>Go to Library</ButtonLink>}>
+          Nothing here yet: titles show up as you read them.
+        </EmptyState>
+      )}
+      {history.data && history.data.items.length > 0 && rows.length === 0 && (
+        <EmptyState variant="filtered" onClear={() => setSearch('')}>No title in your history matches that.</EmptyState>
+      )}
       {rows.length > 0 && (
         <Paged items={days.flatMap((d) => d.rows.map((r) => ({ heading: d.heading, row: r })))} resetKey={needle} testId="history-more">
           {(visible) => {
