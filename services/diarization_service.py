@@ -82,7 +82,7 @@ NO_PYANNOTE_NOTICE = diarize.NO_PYANNOTE_NOTICE
 
 def needs_pyannote() -> bool:
     """Whether runs use pyannote (and so its token): only when it is the chosen model.
-    Nemotron is public and runs even with a typed speaker count, which it ignores."""
+    Nemotron is public and runs even with a typed speaker count, which it can't take."""
     return settings_service.get("speaker_model") != "nemotron"
 
 
@@ -198,9 +198,9 @@ def apply_diarization_result(drama_id: int, result: dict,
         return False
     from diarization import diarize_nemotron
     if result.get("model") == diarize_nemotron.MODEL_LABEL:
-        # Nemotron ignored any typed count; saving it would pre-fill the next run
-        # with a count that was never used.
-        expected_speakers = min_speakers = max_speakers = None
+        # Nemotron ignored any typed range; saving it would pre-fill the next run
+        # with a range that was never used.
+        min_speakers = max_speakers = None
     diarize.save_turns(db.drama_dir(drama_id), turns, num_speakers=expected_speakers or None,
                        model=result.get("model"), embeddings=result.get("embeddings", {}),
                        min_speakers=min_speakers or None, max_speakers=max_speakers or None,

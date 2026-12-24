@@ -839,7 +839,8 @@ them instead of plain Whisper; add `"fixed_decoding": true` to pin Whisper's tem
 only, so the score is the same every time and a later run can be compared with it closely; the app's own
 decoding is unchanged), `diarization` (`audio`, `reference_rttm`, optional `num_speakers`, optional `backend`:
 `nemotron`, which needs no Hugging Face token, or `pyannote`; default your Speaker detection model setting;
-Nemotron ignores `num_speakers`, as the app does) or `translation` (`source_srt` and `reference_srt` with the
+with Nemotron, `num_speakers` merges extra
+speakers afterwards, as the app does) or `translation` (`source_srt` and `reference_srt` with the
 same number of lines, `language`, optional `engine`; add `title_settings` (any of `content_mode`,
 `media_type`, `genre`, `series_note`, `episode_brief`, `previous_episode_summary`, `style_preset`,
 `style_note`, `include_genre_notes`, `default_female_pronouns`, `batch_size`, `context_window`,

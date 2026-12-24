@@ -935,16 +935,32 @@ class TestNemotronBackend:
         assert outcome[0] == "ok"
         assert outcome[1]["model"] == "nemotron-3-diarization" and outcome[1]["segments"] == []
 
-    @pytest.mark.parametrize("options,num", [({"backend": "nemotron"}, 2),
-                                             ({"backend": "nemotron", "min_speakers": 2}, None),
-                                             ({"backend": "nemotron", "max_speakers": 3}, None)])
-    def test_a_typed_count_still_runs_nemotron_and_says_it_was_ignored(self, monkeypatch, options, num):
+    @pytest.mark.parametrize("options", [{"backend": "nemotron", "min_speakers": 2},
+                                         {"backend": "nemotron", "max_speakers": 3}])
+    def test_a_typed_range_still_runs_nemotron_and_says_it_was_ignored(self, monkeypatch, options):
         turns = [{"start": 0.0, "end": 2.0, "speaker": "SPEAKER_03"}]
-        outcome, calls = self._run(monkeypatch, options, num_speakers=num, nemotron=turns)
+        outcome, calls = self._run(monkeypatch, options, nemotron=turns)
         assert calls == ["/fake/audio.wav"]
-        assert outcome[1]["model"] == "nemotron-3-diarization"
+        assert outcome[1]["model"] == "nemotron-3-diarization" and outcome[1]["segments"] == turns
         assert outcome[1]["speaker_count_hint"] == (
-            "Nemotron doesn't use a typed speaker count, so it was ignored; Nemotron found 1 speaker.")
+            "Nemotron doesn't use a speaker range, so it was ignored; Nemotron found 1 speaker.")
+
+    # A talks most, B next, C is the small extra one.
+    THREE = [{"start": 0.0, "end": 10.0, "speaker": "A"}, {"start": 12.0, "end": 18.0, "speaker": "B"},
+             {"start": 18.2, "end": 19.2, "speaker": "C"}]
+
+    @pytest.mark.parametrize("count,labels,hint", [
+        (2, ["A", "B", "B"], "Nemotron found 3 speakers; merged into 2, the count you gave."),
+        (1, ["A", "A", "A"], "Nemotron found 3 speakers; merged into 1, the count you gave."),
+        (3, ["A", "B", "C"], None),
+        (4, ["A", "B", "C"], "Nemotron found 3 speakers, not the 4 you gave; it can't split voices."),
+        (None, ["A", "B", "C"], None),
+    ])
+    def test_a_typed_count_merges_the_extra_speakers(self, monkeypatch, count, labels, hint):
+        outcome, _ = self._run(monkeypatch, {"backend": "nemotron"}, num_speakers=count,
+                               nemotron=[dict(t) for t in self.THREE])
+        assert [t["speaker"] for t in outcome[1]["segments"]] == labels
+        assert outcome[1]["speaker_count_hint"] == hint
 
     def test_without_a_token_nemotron_still_runs(self, monkeypatch):
         turns = [{"start": 0.0, "end": 2.0, "speaker": "SPEAKER_03"}]
@@ -1099,3 +1115,40 @@ class TestNemotronPackages:
         assert "Speaker detection pack" in problem and "Diagnostics" in problem
         with pytest.raises(nemotron.NemotronUnavailable, match="Speaker detection pack"):
             nemotron.diarize("/fake/audio.wav")
+
+
+class TestLimitSpeakers:
+    @staticmethod
+    def _turn(start, end, speaker, *bins):
+        return {"start": start, "end": end, "speaker": speaker, **({"confidence": list(bins)} if bins else {})}
+
+    def test_an_extra_speaker_joins_the_closest_voice_print_over_the_nearest_turn(self):
+        from diarization.diarize_nemotron import limit_speakers
+        turns = [self._turn(0, 10, "A"), self._turn(12, 18, "B"), self._turn(18.1, 19, "C")]
+        merged, prints = limit_speakers(turns, {"A": [1.0, 0.0], "B": [0.0, 1.0], "C": [0.9, 0.1]}, 2)
+        assert [t["speaker"] for t in merged] == ["A", "B", "A"]
+        assert prints == {"A": [1.0, 0.0], "B": [0.0, 1.0]}
+
+    def test_alike_main_speakers_stay_apart(self):
+        from diarization.diarize_nemotron import limit_speakers
+        turns = [self._turn(0, 10, "A"), self._turn(12, 18, "B"), self._turn(20, 21, "C")]
+        merged, _ = limit_speakers(turns, {"A": [1.0, 0.0], "B": [1.0, 0.01], "C": [0.0, 1.0]}, 2)
+        assert {t["speaker"] for t in merged[:2]} == {"A", "B"}
+
+    def test_a_speaker_without_a_print_goes_by_the_nearest_turns(self):
+        from diarization.diarize_nemotron import limit_speakers
+        turns = [self._turn(0, 10, "A"), self._turn(10.1, 10.6, "C"), self._turn(30, 36, "B")]
+        merged, _ = limit_speakers(turns, {"A": [1.0], "B": [1.0]}, 2)
+        assert [t["speaker"] for t in merged] == ["A", "A", "B"]
+
+    def test_overlapping_turns_of_one_speaker_become_one_with_the_surest_bins(self):
+        from diarization.diarize_nemotron import limit_speakers
+        turns = [self._turn(0.0, 0.3, "A", 0.9, 0.6, 0.6), self._turn(0.11, 0.4, "C", 0.95, 0.5, 0.7),
+                 self._turn(5.0, 5.3, "B", 0.9, 0.9, 0.9)]
+        merged, _ = limit_speakers(turns, {}, 2)
+        assert merged == [self._turn(0.0, 0.4, "A", 0.9, 0.95, 0.6, 0.7), turns[2]]
+
+    def test_one_speaker_drops_the_confidence(self):
+        from diarization.diarize_nemotron import limit_speakers
+        merged, _ = limit_speakers([self._turn(0, 1, "A", 0.6), self._turn(2, 2.5, "C", 0.6)], {}, 1)
+        assert all(t["speaker"] == "A" and "confidence" not in t for t in merged)

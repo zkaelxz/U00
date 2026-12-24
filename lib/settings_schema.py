@@ -340,7 +340,7 @@ SETTINGS = (
                "it needs transformers 5.18 or newer and librosa (the Speaker detection pack in Diagnostics) "
                "and downloads about 380 MB the first time. "
                "Pyannote (community-1) is the older choice: pick it to go back. "
-               "Nemotron ignores a typed speaker count; pyannote runs only when Nemotron isn't available on this PC.",
+               "With Nemotron, a typed speaker count merges any extra speakers it finds; pyannote runs only when Nemotron isn't available on this PC.",
           tab="system", section="Speaker detection"),
     _pref("tesseract_cmd", "path", "", max_len=_PATH_MAX, label="Tesseract program", placeholder=r"C:\Program Files\Tesseract-OCR\tesseract.exe",
           help="Full path to tesseract.exe on the Baihe PC. Needed only if OCR says Tesseract is missing after you installed it. Leave blank otherwise.",

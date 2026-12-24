@@ -156,8 +156,8 @@ export default function TranscribeStage({
   const developerMode = useDeveloperFields()
   const pc = usePcOnly()
   const { readiness, refresh: refreshReadiness } = useReadiness()
-  // Nemotron takes no speaker count: its boxes are hidden, and a value typed earlier isn't sent.
-  const speakerCountIgnored = nemotronWillRun(readiness)
+  // Nemotron takes no speaker range: its boxes are hidden, and a value typed earlier isn't sent.
+  const speakerRangeIgnored = nemotronWillRun(readiness)
   const [saved, setSaved] = useState(false)
   // The server does not say whether a title's options were ever saved, so remember a save here; options
   // that already differ from the defaults count as saved too. It only picks which fold opens first.
@@ -368,13 +368,13 @@ export default function TranscribeStage({
 
   // Builds the run body, or reports why it can't (returns null).
   const buildRequest = (): TranscribeRunRequest | null => {
-    const expected = speakerCountIgnored ? undefined : parseExpectedSpeakers(speakers)
+    const expected = parseExpectedSpeakers(speakers)
     if (expected === null) {
       setProblem('Expected speakers must be a whole number from 0 to 20.')
       return null
     }
     // The Min/Max range goes with speaker detection after transcribing too.
-    const hints = runDiarize && !speakerCountIgnored ? parseSpeakerHints(speakers, minSpeakers, maxSpeakers) : null
+    const hints = runDiarize && !speakerRangeIgnored ? parseSpeakerHints(speakers, minSpeakers, maxSpeakers) : null
     if (typeof hints === 'string') {
       setProblem(hints)
       return null
@@ -461,7 +461,7 @@ export default function TranscribeStage({
   })
 
   const diarize = () => {
-    const hints = speakerCountIgnored ? {} : parseSpeakerHints(speakers, minSpeakers, maxSpeakers)
+    const hints = speakerRangeIgnored ? parseSpeakerHints(speakers, '', '') : parseSpeakerHints(speakers, minSpeakers, maxSpeakers)
     if (typeof hints === 'string') {
       setProblem(hints)
       return
@@ -783,7 +783,7 @@ export default function TranscribeStage({
               {'Also: '}
               {runSettingsLine({
                 language, script, titleScript: config.chinese_script, voiceDetection: cf.sensitivity_preset, beamSize: Number(cf.beam_size),
-                separateVocals: cf.separate_vocals_first, useGroq: cf.use_groq, runDiarize, speakers, speakerCountIgnored, extraNames, promptOverride: override,
+                separateVocals: cf.separate_vocals_first, useGroq: cf.use_groq, runDiarize, speakers, speakerRangeIgnored, extraNames, promptOverride: override,
               })}
               {' · '}
               <span data-testid="run-settings-saved">{runSettingsUnsaved ? 'not saved yet (Transcribe saves it)' : 'saved with this title'}</span>
@@ -805,7 +805,7 @@ export default function TranscribeStage({
               haveTranscript={haveTranscript}
               needs={needs}
               speakersExplainedAbove={speakersOff !== null && !runDiarize}
-              speakerCountIgnored={speakerCountIgnored}
+              speakerRangeIgnored={speakerRangeIgnored}
               onNeedInstalled={() => void refreshReadiness()}
               optionsSaved={optionsSaved}
               fieldError={fieldError}

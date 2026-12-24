@@ -361,7 +361,8 @@ def run_app_transcription(clip: dict, opts) -> dict:
 
 
 def run_diarization(clip: dict, opts) -> dict:
-    # As in the app: Nemotron ignores a clip's num_speakers rather than switching to pyannote.
+    # As in the app: a clip's num_speakers doesn't switch Nemotron to pyannote; its turns are
+    # merged down to that count afterwards.
     backend = clip.get("backend") or settings_service.get("speaker_model")
     token = "" if backend == "nemotron" else settings_service.resolve_key("hf_token")
     if token is None or (backend != "nemotron" and not token):
@@ -374,7 +375,8 @@ def run_diarization(clip: dict, opts) -> dict:
     started = time.monotonic()
     if backend == "nemotron":
         from diarization import diarize_nemotron
-        turns, _ = diarize_nemotron.diarize(clip["audio"], use_gpu=opts.use_gpu)
+        turns, prints = diarize_nemotron.diarize(clip["audio"], use_gpu=opts.use_gpu)
+        turns, _ = diarize_nemotron.limit_speakers(turns, prints, clip.get("num_speakers"))
         info["device"] = "cuda" if opts.use_gpu else "cpu"
     else:
         turns = diarize.diarize(clip["audio"], token, clip.get("num_speakers"), use_gpu=opts.use_gpu, run_info=info)

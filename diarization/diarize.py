@@ -431,8 +431,9 @@ def _try_nemotron(audio_path, num_speakers, options, result_queue, run_info):
     """The worker result for a Nemotron run, or None to use pyannote. The owner's rule:
     pyannote runs only when Nemotron isn't available on this PC (a package or the
     model is missing), with the reason in run_info. A typed speaker count or range
-    doesn't switch to pyannote: Nemotron can't take one, so the result says it was
-    not used. Any other Nemotron failure fails the run."""
+    doesn't switch to pyannote: Nemotron can't take one, so an exact count is applied
+    afterwards (limit_speakers) and a range is reported as not used. Any other
+    Nemotron failure fails the run."""
     if options.get("backend") != "nemotron":
         return None
     from engine_backends.shared import redact_secrets
@@ -462,10 +463,16 @@ def _try_nemotron(audio_path, num_speakers, options, result_queue, run_info):
         use_gpu = False
         cpu_fallback = {"fell_back_to_cpu": True, "fallback_kind": "oom", "fallback_reason": oom_reason}
     hint = None
-    if num_speakers or options.get("min_speakers") or options.get("max_speakers"):
-        found = len({t["speaker"] for t in turns})
-        hint = (f"Nemotron doesn't use a typed speaker count, so it was ignored; "
-                f"Nemotron found {found} speaker{'' if found == 1 else 's'}.")
+    found = len({t["speaker"] for t in turns})
+    speakers = f"{found} speaker{'' if found == 1 else 's'}"
+    if num_speakers and turns:
+        turns, prints = diarize_nemotron.limit_speakers(turns, prints, num_speakers)
+        if found > num_speakers:
+            hint = f"Nemotron found {speakers}; merged into {num_speakers}, the count you gave."
+        elif found < num_speakers:
+            hint = f"Nemotron found {speakers}, not the {num_speakers} you gave; it can't split voices."
+    elif options.get("min_speakers") or options.get("max_speakers"):
+        hint = f"Nemotron doesn't use a speaker range, so it was ignored; Nemotron found {speakers}."
     # No turns is passed on as they are: applying them reports "no speech" and
     # leaves the lines' speakers alone.
     return {"segments": turns, "model": diarize_nemotron.MODEL_LABEL, "embeddings": prints,
