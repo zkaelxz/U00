@@ -29,6 +29,16 @@ class TestReplacer:
         fix = word_replacements.build_replacer([("aunt", "Auntie"), ("aunt wang", "Auntie Wang"), ("Auntie", "Aunt")])
         assert fix("Aunt Wang met an aunt") == "Auntie Wang met an Auntie"
 
+    @pytest.mark.parametrize("find, replace, text, fixed", [
+        ("Lin", "Lin Mo", "Lin met lin mo.", "Lin Mo met lin mo."),
+        ("Master", "Young Master", "Master, the Young Master!", "Young Master, the Young Master!"),
+        ("Shen", "Shen Wei (Shen)", "Shen left", "Shen Wei (Shen) left"),
+    ])
+    def test_running_again_never_adds_the_new_words_twice(self, find, replace, text, fixed):
+        fix = word_replacements.build_replacer([(find, replace)])
+        assert fix(text) == fixed
+        assert fix(fix(text)) == fixed
+
     def test_no_pairs_leaves_the_text_alone(self):
         assert word_replacements.build_replacer([])("anything") == "anything"
         assert word_replacements.build_replacer([("", "x")])("anything") == "anything"
@@ -78,6 +88,12 @@ class TestFinishedRun:
         isolated_db.save_word_replacement(isolated_db.get_drama(did)["series_id"], "thee", "you")
         isolated_db.save_lines(did, [Line(idx=0, start=0, end=1, zh="一", en="I saw thee at dawn")])
         assert self._run(isolated_db, did) == "I saw you at dawn"
+
+    def test_a_replacement_holding_its_own_find_text_is_added_once_over_many_runs(self, isolated_db):
+        did = _drama(isolated_db)
+        isolated_db.save_word_replacement(isolated_db.get_drama(did)["series_id"], "Master", "Young Master")
+        isolated_db.save_lines(did, [Line(idx=0, start=0, end=1, zh="一", en="Master is here")])
+        assert [self._run(isolated_db, did) for _ in range(3)] == ["Young Master is here"] * 3
 
     def test_no_replacements_leaves_the_line_alone(self, isolated_db):
         did = _drama(isolated_db)

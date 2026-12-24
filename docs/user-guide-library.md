@@ -935,8 +935,8 @@ in Browse) and **×** (Dismiss, with an Undo line); a channel row has **Open** (
 at the top right, looks for new chapters; the list reloads by itself when a check ends. Under the list, **Update
 settings** holds the check interval and Auto-import, and **Checking for new chapters** lists each tracked series with its last check,
 "Auto-import into", "Save new chapters as CBZ" and "Untrack…". If a list fails to load, Updates says so with
-**Retry** instead of "Nothing new", and an empty Updates page links to **Browse for a series** and **Follow a
-channel**. **History** (the last tab of the Library | Series | History switch at the top of Library) lists the titles you opened under day headings with
+**Retry** instead of "Nothing new", and an empty Updates page links to **Browse for a series** (to **Follow a
+channel** when site search is off). **History** (the last tab of the Library | Series | History switch at the top of Library) lists the titles you opened under day headings with
 a button that opens the title the way its card does (**Watch**, **Listen** or **Read**), a search box and, on the PC, **Clear history…** (it keeps where you left off in each title); it moved
 out of Library tools, which links to it. If a refresh of History fails, the list stays and a banner says "Showing the last results" with **Try again**. A member account can
 track at most 100 series ("You are already tracking 100 series"); the owner has no limit. What you track is

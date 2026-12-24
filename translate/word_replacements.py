@@ -7,8 +7,8 @@ import db
 def build_replacer(pairs):
     """`text -> text` swapping each find text for its replacement, whole words only and
     ignoring case ("Lin" never inside "Berlin"). One pass over the text, longer find texts
-    first, so a replacement is never itself replaced and the swap is idempotent as long as no
-    replacement contains another find text."""
+    first. Runs again over lines it already changed, so a replacement that holds a find text
+    ("Lin" to "Lin Mo") is left as it is where the text already has it."""
     table = {}
     for find, replace in pairs:
         find = (find or "").strip()
@@ -16,9 +16,16 @@ def build_replacer(pairs):
             table.setdefault(find.casefold(), replace or "")
     if not table:
         return lambda text: text
-    alts = "|".join(re.escape(k) for k in sorted(table, key=len, reverse=True))
-    pattern = re.compile(r"(?<!\w)(?:" + alts + r")(?!\w)", re.IGNORECASE)
-    return lambda text: pattern.sub(lambda m: table[m.group(0).casefold()], text) if text else text
+    finds = _whole_words(table)
+    kept = {r.casefold() for r in table.values() if finds.search(r)} - table.keys()
+    pattern = _whole_words([*table, *kept])
+    return lambda text: pattern.sub(
+        lambda m: table.get(m.group(0).casefold(), m.group(0)), text) if text else text
+
+
+def _whole_words(texts):
+    alts = "|".join(re.escape(t) for t in sorted(texts, key=len, reverse=True))
+    return re.compile(r"(?<!\w)(?:" + alts + r")(?!\w)", re.IGNORECASE)
 
 
 def replacer_for(drama: dict):

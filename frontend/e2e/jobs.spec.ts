@@ -128,7 +128,7 @@ test('empty: no jobs ever, with a link to Library', async ({ page }) => {
   await mockJobsApi(page, [], true)
   await page.goto('/#/jobs')
   const empty = page.getByTestId('jobs-empty')
-  await expect(empty).toContainText('No jobs yet. Jobs appear here when you transcribe, translate or export.')
+  await expect(empty).toContainText('No jobs yet: they appear here when you transcribe, translate or export.')
   await expect(empty.getByRole('link', { name: 'Go to Library' })).toHaveAttribute('href', '#/library')
 })
 
@@ -155,14 +155,14 @@ test('error on the first read: a banner, not a blank page', async ({ page }) => 
 test('404: an older server says it does not list jobs, and the header button hides', async ({ page }) => {
   await page.route((u) => u.pathname === '/api/jobs', (route) => route.fulfill(error(404, 'Not found')))
   await page.goto('/#/jobs')
-  await expect(page.getByTestId('jobs-refused')).toHaveText("This server doesn't list jobs.")
+  await expect(page.getByTestId('jobs-refused').getByRole('status')).toHaveText("This server doesn't list jobs.")
   await expect(page.getByRole('button', { name: /^Jobs/ })).toHaveCount(0)
 })
 
 test('403: says the viewer cannot see jobs here', async ({ page }) => {
   await page.route((u) => u.pathname === '/api/jobs', (route) => route.fulfill(error(403, 'No.')))
   await page.goto('/#/jobs')
-  await expect(page.getByTestId('jobs-refused')).toHaveText("You can't see jobs here.")
+  await expect(page.getByTestId('jobs-refused').getByRole('status')).toHaveText("You can't see jobs here.")
 })
 
 test('Cancel stops a running job; a refused cancel shows the server message', async ({ page }) => {

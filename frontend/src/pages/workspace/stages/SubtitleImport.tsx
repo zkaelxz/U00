@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 
 import { applySubtitle, previewSubtitle } from '../../../api/subtitleImport'
 import { startRetime } from '../../../api/workspace'
+import { DisabledReason } from '../../../components/DisabledReason'
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { ButtonLink } from '../../../components/Button'
 import { buttonClass } from '../../../components/uiClasses'
@@ -84,6 +85,8 @@ export function SubtitleImport({ dramaId, busy, onImported, onRealignStarted, dr
     fileInput.current.files = list.files
   }, [dropped])
   const inputId = useId()
+  const needsId = useId()
+  const confirmId = useId()
 
   // Re-checks whenever the file or an option changes, so the counts always match what Import will do.
   useEffect(() => {
@@ -155,6 +158,13 @@ export function SubtitleImport({ dramaId, busy, onImported, onRealignStarted, dr
   }
 
   if (!canUpload) return null
+
+  // A file the preview refuses says why in its report, so only the other blockers are named here.
+  const importNeeds = importing ? null
+    : !file ? { text: 'a subtitle file.', fix: { label: 'Pick a subtitle file', onClick: () => fileInput.current?.click() } }
+      : busy ? { text: 'the running job to finish.', fix: { label: 'See Jobs', href: routeHref({ name: 'jobs' }) } }
+        : !blocked && confirmKind && !confirmed ? { text: 'your OK in the box above.', fix: { label: 'Go to the box', onClick: () => document.getElementById(confirmId)?.focus() } }
+          : null
 
   return (
     <div className="subtitle-import" data-testid="subtitle-import">
@@ -254,7 +264,7 @@ export function SubtitleImport({ dramaId, busy, onImported, onRealignStarted, dr
               )}
               {confirmKind && (
                 <label className="subtitle-import-confirm">
-                  <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+                  <input type="checkbox" id={confirmId} checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
                   {confirmLabel(preview)}
                 </label>
               )}
@@ -268,11 +278,11 @@ export function SubtitleImport({ dramaId, busy, onImported, onRealignStarted, dr
         </div>
       )}
       <div className="actions">
-        <button type="button" className={buttonClass('primary')} disabled={!canImport} onClick={runImport}>
+        <button type="button" className={buttonClass('secondary')} disabled={!canImport} aria-describedby={importNeeds ? needsId : undefined} onClick={runImport}>
           {importing ? 'Importing…' : 'Import'}
         </button>
-        {busy && <span className="muted">Wait for the running job to finish.</span>}
       </div>
+      <DisabledReason id={needsId} fix={importNeeds?.fix}>{importNeeds?.text}</DisabledReason>
       {done && (
         <p role="status">
           {done}{' '}
