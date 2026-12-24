@@ -6,6 +6,7 @@ import { listAllSeries, type SeriesListItem } from '../../api/series'
 import { bulkDelete, bulkSetSeries, bulkSetStatus, bulkSetTag, bulkTranslate, startExport, type BulkSeries } from '../../api/libraryAdmin'
 import type { DramaSummary } from '../../api/types'
 import { ErrorBanner } from '../../components/ErrorBanner'
+import { ShareConfirm } from '../../components/ShareConfirm'
 import { TypedConfirm } from '../../components/TypedConfirm'
 import { routeHref } from '../../router'
 import { useCancellableEffect } from '../../hooks/useCancellableEffect'
@@ -366,7 +367,10 @@ export function SelectionBar({
       <ErrorBanner error={queueError} />
       {local && <AdminJobLine job={exporter} busyText="Exporting…" artifact="export" showLink={exporter.done} />}
       {local && <ErrorBanner error={exporter.startError} describe={PC_ONLY_ERR} />}
-      {pendingSeries && (
+      {pendingSeries?.series.confirm_share && (
+        <ShareConfirm question={pendingSeries.text} busy={busy} onConfirm={confirmSeries} onCancel={() => setPendingSeries(null)} />
+      )}
+      {pendingSeries && !pendingSeries.series.confirm_share && (
         <div role="alertdialog" aria-label="Confirm series change" data-testid="series-confirm">
           <p>{pendingSeries.text}</p>
           <div className="actions">

@@ -43,6 +43,7 @@ async function open(el: Parameters<ReturnType<typeof createRoot>['render']>[0]) 
   return {
     text: () => box.textContent,
     press: (text: string) => act(async () => { propsOf(button(text)).onClick() }),
+    canPress: (text: string) => !(propsOf(button(text)) as unknown as { disabled?: boolean }).disabled,
     // The series picker is the select that offers "+ New series…".
     pick: (value: string) => act(async () => {
       propsOf(box.find((e) => e.tagName === 'SELECT' && e.textContent.includes('+ New series…'))).onChange({ target: { value } } as never)
@@ -81,6 +82,20 @@ describe('the pickers of one title', () => {
     expect(api.setDramaSeries).toHaveBeenLastCalledWith(1, { series_id: 7, confirm_share: true })
     expect(picker.moved).toHaveBeenCalledTimes(1)
     expect(page.text()).not.toContain(QUESTION)
+  })
+
+  // The question can open right under the finger that pressed Save.
+  it.each(PICKERS)('$name does not take the second press of a double click for the answer', async (picker) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      api.setDramaSeries.mockRejectedValue(asksToShare())
+      const page = await choose(picker)
+      expect(page.canPress('Add and share')).toBe(false)
+      await act(async () => { vi.advanceTimersByTime(1000) })
+      expect(page.canPress('Add and share')).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it.each(PICKERS)('$name drops the question when another choice is made', async (picker) => {
@@ -126,7 +141,8 @@ describe('the bulk bar', () => {
     expect(results.at(-1)).toBe('1 updated, 2 private and not moved.')
     expect(page.text()).toContain('2 of these titles are private. Adding them to a shared series lets everyone see them.')
 
-    await page.press('Confirm')
+    expect(page.canPress('Add and share')).toBe(false)   // a double click on Confirm must not answer it
+    await page.press('Add and share')
     expect(api.bulkSetSeries).toHaveBeenLastCalledWith([2, 3], { series_id: 7, confirm_share: true })
     expect(results.at(-1)).toBe('Updated 2.')
     expect(page.text()).not.toContain('private')

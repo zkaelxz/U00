@@ -24,6 +24,10 @@ vi.mock('../../../api/series', async (orig) => ({
   ...(await orig<typeof import('../../../api/series')>()),
   listAllSeries: async () => ({ items: [{ id: 7, name: 'Saga' }, { id: 8, name: 'Other' }] }),
 }))
+const refreshSourceProgress = vi.hoisted(() => vi.fn())
+vi.mock('../../../api/metadata', async (orig) => ({
+  ...(await orig<typeof import('../../../api/metadata')>()), refreshSourceProgress,
+}))
 const kept = vi.hoisted(() => ({ values: null as Record<string, unknown> | null }))
 vi.mock('../../../hooks/useStageDraft', async (orig) => {
   const real = await orig<typeof import('../../../hooks/useStageDraft')>()
@@ -171,6 +175,33 @@ it('a draft kept from an earlier visit still names the value it started from', a
   expect(page.value('Summary')).toBe('Mine')
   await page.save()
   expect(api.updateDramaMetadata).toHaveBeenCalledWith(1, { summary: 'Mine', expected: { summary: 'First' } })
+})
+
+it('warns again when the form is left after a refusal and opened later', async () => {
+  const first = await open()
+  await first.set('Summary', 'Mine')
+  api.updateDramaMetadata.mockRejectedValueOnce(changed('summary'))
+  api.getDrama.mockResolvedValue({ ...drama, summary: 'Theirs' })
+  await first.save()
+  await unmount()
+
+  const page = await open({ ...drama, summary: 'Theirs' })
+  expect(page.value('Summary')).toBe('Mine')
+  api.updateDramaMetadata.mockRejectedValueOnce(changed('summary'))
+  await page.save()
+  expect(api.updateDramaMetadata).toHaveBeenLastCalledWith(1, { summary: 'Mine', expected: { summary: 'First' } })
+  expect(page.text()).toContain('Theirs')
+  await page.save()
+  expect(api.updateDramaMetadata).toHaveBeenLastCalledWith(1, { summary: 'Mine', expected: { summary: 'Theirs' } })
+})
+
+it('answers a site refresh in the Details form, where it was pressed, even after Save credits', async () => {
+  refreshSourceProgress.mockResolvedValue({ outcome: 'unchanged' })
+  const page = await open({ ...drama, media_type: 'manga', source_url: 'https://e.example/m', publication_status: 'completed' } as DramaDetail)
+  await page.set('Author', 'Blair Example')
+  await page.save('Save credits')
+  await page.press('Refresh chapters and status from site')
+  expect(page.formText('Save details')).toContain('Already matches the site.')
 })
 
 it('asks before a private title joins a shared series, saving nothing until then', async () => {

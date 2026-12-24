@@ -100,8 +100,9 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  // The fields the last save was refused for; `read` once `initial` holds what they say now.
-  const [changed, setChanged] = useState<{ fields: (keyof DetailsForm)[]; read: boolean } | null>(null)
+  // The fields the last save was refused for; `read` once `initial` holds what they say now. `from` is what they held
+  // when the edits began.
+  const [changed, setChanged] = useState<{ fields: (keyof DetailsForm)[]; read: boolean; from: Partial<DetailsForm> } | null>(null)
   const [askShare, setAskShare] = useState(false)
   const [pressed, setPressed] = useState<'details' | 'credits'>('details')
   const [seriesReloads, setSeriesReloads] = useState(0)
@@ -149,9 +150,10 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
   const dirty = !isEmptyPayload(payload)
   const unsaved = unsavedTabs(form, initial)
   useEffect(() => {
-    if (dirty) saveDraft({ ...changedKeys(form, initial), startedFrom: changedKeys(initial, form) })
+    // With `from`, a form left after a refusal is refused again when it comes back, since the newer text shown then is gone.
+    if (dirty) saveDraft({ ...changedKeys(form, initial), startedFrom: { ...changedKeys(initial, form), ...changed?.from } })
     else clearDraft()
-  }, [dirty, form, initial, saveDraft, clearDraft])
+  }, [dirty, form, initial, changed, saveDraft, clearDraft])
   useEffect(() => {
     onUnsaved({ details: unsaved.details, credits: unsaved.credits })
   }, [onUnsaved, unsaved.details, unsaved.credits])
@@ -168,6 +170,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
   const [readingProgress, setReadingProgress] = useState(false)
   const readProgress = (manual: boolean) => {
     setReadingProgress(true)
+    if (manual) setPressed('details')
     refreshSourceProgress(dramaId).then(
       (r) => {
         setReadingProgress(false)
@@ -194,7 +197,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
   const showNewer = async (fields: (keyof DetailsForm)[]) => {
     const now = await api.getDrama(dramaId).then(formFromDrama, () => null)
     if (now) setInitial((i) => ({ ...i, ...Object.fromEntries(fields.map((k) => [k, now[k]])) }))
-    setChanged({ fields, read: now !== null })
+    setChanged((c) => ({ fields, read: now !== null, from: { ...Object.fromEntries(fields.map((k) => [k, initial[k]])), ...c?.from } }))
   }
 
   const save = (confirmShare = false) => {
