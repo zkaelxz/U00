@@ -3952,6 +3952,87 @@ export interface components {
             /** Expected Rev */
             expected_rev: number;
         };
+        /** ComicReplaceApplied */
+        ComicReplaceApplied: {
+            /** Changed */
+            changed: components["schemas"]["ComicReplaceChange"][];
+            /** Render Started */
+            render_started: boolean;
+            /** Skipped */
+            skipped: number;
+        };
+        /** ComicReplaceApplyRequest */
+        ComicReplaceApplyRequest: {
+            /**
+             * Case Sensitive
+             * @default false
+             */
+            case_sensitive?: boolean;
+            /** Expected Matches */
+            expected_matches: number;
+            /** Find */
+            find: string;
+            /** Replace */
+            replace: string;
+            /**
+             * Whole Word
+             * @default false
+             */
+            whole_word?: boolean;
+        };
+        /** ComicReplaceChange */
+        ComicReplaceChange: {
+            /** After */
+            after: string;
+            /** Before */
+            before: string;
+            /** Page Id */
+            page_id: number;
+            /** Region Id */
+            region_id: number;
+        };
+        /** ComicReplacePreview */
+        ComicReplacePreview: {
+            /** Matches */
+            matches: number;
+            /** Pages */
+            pages: number;
+            /** Samples */
+            samples: components["schemas"]["ComicReplaceChange"][];
+            /** Too Many */
+            too_many: boolean;
+        };
+        /** ComicReplaceRequest */
+        ComicReplaceRequest: {
+            /**
+             * Case Sensitive
+             * @default false
+             */
+            case_sensitive?: boolean;
+            /** Find */
+            find: string;
+            /** Replace */
+            replace: string;
+            /**
+             * Whole Word
+             * @default false
+             */
+            whole_word?: boolean;
+        };
+        /** ComicReplaceUndoRequest */
+        ComicReplaceUndoRequest: {
+            /** Changes */
+            changes: components["schemas"]["ComicReplaceChange"][];
+        };
+        /** ComicReplaceUndone */
+        ComicReplaceUndone: {
+            /** Render Started */
+            render_started: boolean;
+            /** Restored */
+            restored: number;
+            /** Skipped */
+            skipped: number;
+        };
         /**
          * ComicResliceRequest
          * @description Re-cut the pages a site sliced through a drawing; without `confirm` only says what would change.

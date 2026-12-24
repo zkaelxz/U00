@@ -7,6 +7,7 @@ import { useLoad } from '../../hooks/useLoad'
 import { Breadcrumbs } from '../../nav/BreadcrumbNav'
 import { routeCrumbs } from '../../nav/breadcrumbs'
 import { routeHref } from '../../router'
+import { FindReplace } from './FindReplace'
 
 export function EditorHeader({ id, page, heading, status, onFollow, children }: {
   id: number
@@ -33,6 +34,7 @@ export function EditorHeader({ id, page, heading, status, onFollow, children }: 
         </div>
         <div className="ce-actions">
           <ButtonLink href={reader} onClick={(e) => onFollow(reader, e)}>Back to reader</ButtonLink>
+          <FindReplace id={id} />
           {children}
         </div>
       </header>
