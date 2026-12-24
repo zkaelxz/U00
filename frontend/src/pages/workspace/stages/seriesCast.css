@@ -19,3 +19,35 @@
 .series-bulk p { margin: 0; }
 .series-bulk-failures { border: 1px solid var(--bad); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); overflow-wrap: anywhere; }
 .series-bulk-failures ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
+.series-cast-loading { height: 10rem; }
+/* A person's reference picture, and the empty tile that stands in for one. */
+.cast-picture { flex: none; width: 64px; height: 64px; box-sizing: border-box; object-fit: contain; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.cast-picture-none { display: grid; place-items: center; border-style: dashed; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-tight); text-align: center; }
+/* The dialog that cuts it out of a page. */
+.cast-crop-hint { margin: 0; overflow-wrap: anywhere; }
+.cast-crop-now { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cast-crop-page { display: flex; align-items: end; gap: var(--space-2); }
+.cast-crop-page > button { min-width: 44px; }
+/* Its own scroller: a webtoon page is many screens tall, and the page number and the buttons must stay in reach. */
+.cast-crop-view { max-height: max(14rem, calc(100dvh - 25rem)); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.cast-crop-loading { height: 16rem; }
+.cast-crop-stage { position: relative; overflow: hidden; touch-action: pan-y; user-select: none; cursor: crosshair; }
+.cast-crop-stage img { display: block; width: 100%; height: auto; }
+/* White inside black, so the edge reads on light and on dark art. */
+.cast-crop-box { position: absolute; box-sizing: border-box; border: 2px solid #fff; outline: 1px solid #000; box-shadow: 0 0 0 9999px rgb(0 0 0 / 55%); cursor: move; touch-action: none; }
+.cast-crop-box:focus-visible { outline: 3px solid var(--accent); }
+.cast-crop-corner { position: absolute; width: 14px; height: 14px; box-sizing: border-box; background: #fff; border: 2px solid var(--accent); touch-action: none; }
+/* The 44px touch target reaches outward, so a small box still has a middle to drag it by. */
+.cast-crop-corner::after { content: ''; position: absolute; inset: 0; }
+.cast-crop-nw { left: -2px; top: -2px; cursor: nwse-resize; }
+.cast-crop-nw::after { left: -30px; top: -30px; }
+.cast-crop-ne { right: -2px; top: -2px; cursor: nesw-resize; }
+.cast-crop-ne::after { right: -30px; top: -30px; }
+.cast-crop-sw { left: -2px; bottom: -2px; cursor: nesw-resize; }
+.cast-crop-sw::after { left: -30px; bottom: -30px; }
+.cast-crop-se { right: -2px; bottom: -2px; cursor: nwse-resize; }
+.cast-crop-se::after { right: -30px; bottom: -30px; }
+@media (min-width: 641px) { dialog.cast-crop { width: min(44rem, calc(100vw - 2 * var(--space-4))); } }
+/* A sheet is 85dvh at most on a phone. */
+@media (max-width: 640px) { .cast-crop-view { max-height: max(14rem, calc(85dvh - 25rem)); } }
+@media (pointer: coarse) { .cast-crop-keys { display: none; } }

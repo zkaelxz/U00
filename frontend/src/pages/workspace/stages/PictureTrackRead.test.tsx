@@ -54,10 +54,10 @@ describe('reading a picture track', () => {
     expect(view.text()).not.toContain('Reading picture subtitles')
   })
 
-  it('says notes and tags can be lost for good before it may replace lines', async () => {
+  it('says the lines, notes and tags are saved first, and asks before it may replace lines', async () => {
     stage.drama.line_count = 3
     const view = await mount()
-    expect(view.text()).toMatch(/Replace the 3 current lines.*Notes and emotion tags.*Undo cannot bring them back/)
+    expect(view.text()).toMatch(/Replace the 3 current lines \(saved to history first, with their notes and emotion tags\)/)
     expect(propsOf(view.button()).disabled).toBe(true)
   })
 })

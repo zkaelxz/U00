@@ -165,4 +165,9 @@ describe('reader engine', () => {
     expect(readerEngine([eng('claude', false)], '')).toBe('claude')
     expect(readerEngine([], 'claude')).toBe('')
   })
+  it("stays on Ollama when the owner adds a free server, and uses that server when it is the only free one", () => {
+    const own = eng('openai_compatible', true)
+    expect(readerEngine([eng('claude', false), own, eng('ollama', false)], '')).toBe('ollama')
+    expect(readerEngine([eng('claude', false), own], '')).toBe('openai_compatible')
+  })
 })

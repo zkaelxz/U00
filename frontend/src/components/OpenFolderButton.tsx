@@ -10,13 +10,15 @@ import { usePcOnly } from '../hooks/usePcOnly'
 import { ErrorBanner } from './ErrorBanner'
 import { buttonClass } from './uiClasses'
 
-export function OpenFolderButton({ open, size = 'md', className, title, describedBy, children = 'Open folder' }: {
+export function OpenFolderButton({ open, size = 'md', className, title, describedBy, inside, children = 'Open folder' }: {
   // A background service has no desktop to open a window on: it answers { opened: false, folder } instead.
   open: () => Promise<unknown>
   size?: 'md' | 'sm'
   className?: string
   title?: string
   describedBy?: string
+  // Where in that folder the file is, for the person who has to open it by hand.
+  inside?: string
   children?: ReactNode
 }) {
   const pc = usePcOnly()
@@ -42,6 +44,7 @@ export function OpenFolderButton({ open, size = 'md', className, title, describe
             <div className="muted">Baihe is running as a background service on this PC, so it can't open a window. Paste this path into File Explorer:</div>
             <input type="text" readOnly value={byHand} aria-label="Folder path" style={{ width: '100%' }}
               onFocus={(e) => e.currentTarget.select()} />
+            {inside && <div className="muted">The file is in {inside} inside it.</div>}
             <button type="button" className={buttonClass('secondary', 'sm')} onClick={async () => {
               try {
                 await navigator.clipboard.writeText(byHand)

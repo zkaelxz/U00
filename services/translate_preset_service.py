@@ -85,7 +85,8 @@ def _clean_profile(name, translation_engine, engine_model, style_preset, locale,
         raise InvalidInputError("Unknown style preset.")
     if locale is not None and locale not in settings_service.LOCALE_CHOICES:
         raise InvalidInputError("Unknown English variant.")
-    return dict(name=name, translation_engine=translation_engine, engine_model=engine_model,
+    return dict(name=name, translation_engine=translation_engine,
+                engine_model=engine_registry.model_to_save(translation_engine, engine_model),
                 style_preset=style_preset, locale=locale,
                 default_female_pronouns=bool(default_female_pronouns),
                 include_genre_notes=bool(include_genre_notes),

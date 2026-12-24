@@ -460,13 +460,36 @@ class Services:
     def _start_again(self) -> None:
         """Starts the services Setup stopped before an install that was
         refused, as they were set up: best effort."""
+        started = []
         for name in (APP_SERVICE, CADDY_SERVICE):
             try:
                 if (query_state(name, self.run) == "STOPPED"
                         and query_start_type(name, self.run) == "AUTO_START"):
+                    if name == APP_SERVICE:
+                        # Not layout.root: that can be the folder this install was refused for.
+                        root = read_config(self.layout.config_file).get("install_root")
+                        if root:
+                            self._let_app_read(root)
                     start_service(name, self.run, sleep=self.sleep)
+                    started.append(name)
             except Exception:
                 pass
+        if APP_SERVICE in started:
+            self._wait_for_old_app()
+
+    def _let_app_read(self, root) -> None:
+        """Unlocking the install folder took this right away from the service too."""
+        refuse_reparse_point(root)
+        cmd, timeout = install_folder_grant(root)
+        self.run(cmd, timeout=timeout)
+
+    def _wait_for_old_app(self) -> None:
+        """Best effort. Setup's last page can start Baihe Studio, which is a
+        second server on the same library as long as the service doesn't answer."""
+        try:
+            self._start_and_wait()
+        except Exception:
+            pass
 
     def _check_before_install(self) -> None:
         """Setup stopped the services before calling install, so a refusal
@@ -753,19 +776,12 @@ class Services:
                         # listener answered; it was on before.
                         self.run([SC, "config", name, "start=", "auto"])
                     else:
-                        # Unlocking the install folder took this right away too.
-                        cmd, timeout = install_folder_grant(lay)
-                        self.run(cmd, timeout=timeout)
+                        self._let_app_read(lay.root)
                     start_service(name, self.run, sleep=self.sleep)
                 except Exception:
                     pass
         if APP_SERVICE not in created:
-            # Setup's last page can start Baihe Studio, which is a second server on the same
-            # library as long as the service doesn't answer.
-            try:
-                self._start_and_wait()
-            except Exception:
-                pass
+            self._wait_for_old_app()
 
     def set_port(self, requested) -> str:
         """Moves the installed service to port `requested`: stored in the

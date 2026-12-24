@@ -47,6 +47,7 @@ import zipfile
 
 from lib import clock
 from lib import ids as lib_ids
+from comic import comic_chapters
 import db
 import storage
 from services import auto_backup_files as abf_
@@ -105,13 +106,13 @@ _VOICE_BANK_DIRNAME = "voice_bank"
 # pages' own fields. Not the system tab (GPU, memory, voice detection: this
 # PC's hardware), not App updates (how this PC's install updates), not this
 # PC's spending cap, keys (the Gemini free-tier switch describes this PC's key),
-# pop-up or sharing default, not whether this PC lets pages and default runs go to
-# Ollama's servers, not a card with its own UI or state the app keeps for
+# pop-up or sharing default, not whether this PC lets pages, cast pictures and default runs
+# go to Ollama's servers, not a card with its own UI or state the app keeps for
 # itself (no tab), and never a key, a path or anything a whole-library restore
 # keeps from this library.
 _SETTINGS_TABS = ("translation", "preferences")
 _SETTINGS_SKIPPED_SECTIONS = ("App updates", "Spending", "Keys", "Notifications", "Sharing")
-_SETTINGS_SKIPPED_KEYS = ("scanlate_page_image", "ollama_cloud_default")
+_SETTINGS_SKIPPED_KEYS = ("scanlate_page_image", "scanlate_cast_pictures", "ollama_cloud_default")
 KEYS_NOT_IMPORTED = ("API keys are never in a backup: enter them again in Settings > "
                      "Engines and keys.")
 
@@ -596,8 +597,8 @@ def _usage_key(row) -> tuple:
 
 def _clean_usage_row(row: dict):
     """The row as this library stores it, or None when it can't be a usage
-    row (no usable or a future time stamp, or a cost that isn't a finite
-    non-negative number). Text stays as written (only cut to length) so the
+    row (no usable or a future time stamp, or a cost that is neither missing
+    nor a finite non-negative number). Text stays as written (only cut to length) so the
     row still matches its original when deduplicating."""
     try:
         created = datetime.datetime.fromisoformat(str(row.get("created_at") or ""))
@@ -615,7 +616,8 @@ def _clean_usage_row(row: dict):
     if created > clock.utcnow() + _USAGE_CLOCK_SKEW:
         return None
     text = {k: row[k][:n] if isinstance(row.get(k), str) else None for k, n in _USAGE_TEXT.items()}
-    return {**text, **numbers, "estimated_cost_usd": costs[0],
+    return {**text, **numbers,
+            "estimated_cost_usd": None if row.get("estimated_cost_usd") is None else costs[0],
             "estimated_cost_usd_before_recost": costs[1] if len(costs) > 1 else None,
             "created_at": created.isoformat()}
 
@@ -671,6 +673,9 @@ def _import_from(snap_db, ids, stagings, staging, principal, join=None, bank=(No
                      "is_private": defaults["is_private"], "series": {}, "media_dir": None,
                      "join": join or {}}
         try:
+            for folder in filter(None, stagings.values()):
+                # copy_drama writes the page rows' names with "/".
+                comic_chapters.use_forward_slashes(folder)
             dst.execute("BEGIN IMMEDIATE")
             drs.refuse_newer_copy(src)
             for old_id in ids:

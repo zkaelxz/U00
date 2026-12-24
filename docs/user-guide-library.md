@@ -80,7 +80,8 @@ Raw and translated text side by side, for proofing and language learning.
   signal in any player; it works in a phone's browser, and the Android app hands it to the phone's download
   manager and it lands in Downloads) and **Cast to TV**, which sends the same copy to a Chromecast or smart TV
   through the browser's cast picker; it needs a copy with the subtitles burned in, which **Make the subtitled
-  copy** starts (the same as Export's Generate subtitled episode, and the copy must be an .mp4), and the TV
+  copy** starts (the same as Export's **Burned-in video** under All tools; a file from Export video isn't used,
+  and the copy must be an .mp4), and the TV
   plays it from a link that works for 6 hours and ends when the app restarts. A sound-only title has a **Save
   to phone** card with **Save the sound** and **Save English subtitles** (an .srt), the two files to use with
   no signal. A sound-only title's line is shown in that large card only, without the player's caption strip or
@@ -262,8 +263,8 @@ Raw and translated text side by side, for proofing and language learning.
   opened the page, and when the page reloaded its data while a search or filter was hiding the title;
   otherwise a title keeps its label while a search or filter hides it. The search box finds a title by either
   title, its summary, author, studio, voice actors (also their romanized names), tags or series name; on a
-  phone its hint is shortened to fit, but it searches the same. With **Lines** picked beside the search box,
-  Enter searches every title's lines: the newest titles come first, at
+  phone or in a narrow window its hint is shortened to fit, but it searches the same. With **Lines** picked
+  beside the search box, Enter searches every title's lines: the newest titles come first, at
   most 50 are listed ("First 50 matches" when there are more), and a hit opens Review searched for the same
   words. When a tile is too narrow for its button, and always on a phone, the button sits on its own row under
   the title. A title on that shelf shows **Continue** instead of **Watch**, **Listen** or **Read** on its
@@ -403,7 +404,8 @@ Raw and translated text side by side, for proofing and language learning.
   its title, up to 500 at a time. The bar at the bottom has two groups: **Change** (status, lists, series) and
   **Run** (**Translate**, **Add to queue…**, which asks for the step and Tonight, and **Export .zip**, with the
   originals if you turn that on). A button that is off says under it what is still needed. On a phone or in a
-  narrow window the bar keeps to the count, **Actions** and **Clear**; **Actions** lists all of this. Deleting a title, alone or in bulk, waits for a file still uploading to it,
+  narrow window the bar keeps to the count, **Actions** and **Clear**; **Actions** lists all of this. Status,
+  lists and series ask you to confirm before they change anything. Deleting a title, alone or in bulk, waits for a file still uploading to it,
   pages still being added, or novel text or an EPUB still being saved (bulk delete skips it as "an upload is
   in progress"); someone else's save or job that lands on a title just deleted says it may have just been
   deleted instead of failing with an error.
@@ -534,12 +536,14 @@ Raw and translated text side by side, for proofing and language learning.
   as it is. Two more tick boxes appear when the file has them. One adds the file's voice bank (a full backup
   zip only; an entry whose clip you already have in your bank is skipped, even if you renamed it). The other
   takes the file's translation style and engine defaults. API keys are never in a backup, and the monthly cap,
-  the Gemini free-tier switch, "Show the comic page to the translator", "Allow a hosted Ollama model as the
-  default", the pop-up when a job finishes, the sharing default, folders, App updates and hardware settings
+  the Gemini free-tier switch, "Show the comic page to the translator", "Show the cast's pictures to the
+  translator", "Allow a hosted Ollama model as the default", the pop-up when a job finishes, the sharing default, folders, App updates and hardware settings
   stay as this PC has them; the result says to enter the keys again in Settings > Engines and keys. A title or
   series that was private in the file is imported private, a title's own glossary comes with it, and an
   imported series has auto-run off. Titles
-  imported from a backup made before lines had ids keep their translation notes on the right lines. Imported
+  imported from a backup made before lines had ids keep their translation notes on the right lines, and comics
+  from an older Windows library keep their chapter names, hidden pages and cover pages when the backup
+  includes their pictures. Imported
   titles bring their spend history with them, so the Library's "spent" total includes what they cost in the
   library they came from; a call this library already has is not counted twice, and calls dated this month
   count toward this PC's monthly cap (the month's total in Settings then says "includes $X imported"). The
@@ -589,8 +593,9 @@ Raw and translated text side by side, for proofing and language learning.
 - **Translation versions**: every translation run is saved with its engine and model; compare versions side by
   side and activate one (the current one is snapshotted first).
 - **Undo**: line snapshots are taken before risky edits (a force re-translate, an applied merge, a
-  re-transcribe, a shorten, a cleanup, activating a version); restore from Records → Line history (the 20 most
-  recent are kept; all but the newest 3 are stored compressed, and they restore the same way).
+  re-transcribe, a shorten, a cleanup, new speakers from a detection, activating a version); restore from
+  Records → Line history (the 20 most recent are kept; all but the newest 3 are stored compressed, and they
+  restore the same way).
 - **Drama IDs skip numbers after a deletion, on purpose.** Lines, glossaries and versions reference a drama by
   id, so reusing one could re-attach stale rows or conflict with an older backup.
 
@@ -774,11 +779,26 @@ that unpacks to more than 20 GB is refused.
 4. Read the result with the **Typeset pages** view setting, then Export ZIP or PDF. The export follows that
    setting (off exports the original pages) and says which pages are untranslated.
 
-**Glossary and characters.** Scanlate translates with the title's series glossary and the series characters:
-each character's pronouns (the Gender field, such as she/her) and voice notes are sent with every page, so a
-character keeps one gender and manner of speaking. A title with no series is translated without them. The
-Scanlate panel's Advanced section and the "Comics are translated in Scanlate" page both link to **Glossary and
-characters**, where you edit them.
+**Glossary and cast.** Scanlate translates with the title's series glossary and the series' cast: everyone's
+name and pronouns, and the notes (how they speak) of the first 20 people who have one, go with every page, so a
+character keeps one name, one he or she and one manner of speaking. The Scanlate panel's Engine and options
+section, the comic's **⋯** menu and the page that says comics are translated in the reader link to **Glossary
+and characters** and to **Cast**. A title with no series has neither: the Cast panel offers to create one.
+
+**Cast** lists the people of the series, shared by every title in it. Add a person with their pronouns, a note
+(its first 300 characters are used), and, under Aliases, every way the comic writes their name (the name itself
+first, then nicknames and titles), separated by |, which is how the text on a page is matched to them. **Add picture**
+then opens a page of the comic: put the box over one clear view of the person (drag it, tap the page to move it
+there, drag a corner to size it) and press **Use this picture**. The picture is a small copy kept with the
+series, so it stays when the page or the title is deleted; **Change picture** also offers to remove it, on the
+PC. While Settings > Translation > Translation style > **Show the cast's pictures to the translator** is on (the
+default) and pages are sent as pictures, up to 8 of these go along with each page, the people its text names
+first, so the translator can tell who is on it. They go to the same model as the page's picture. A page that
+could pass your monthly spending cap with them, or that the model refuses with them, is translated without them,
+and an engine that takes no pictures gets the names, pronouns and notes only. When two places disagree, the
+glossary decides the spelling of what it lists, the cast decides who someone is, their pronouns and any other
+spelling of their name, and what earlier pages settled on only fills in what neither says. Pages already
+translated change when you translate them again.
 
 A text box can be fixed on its own: its English, position and size, font size and style, its kind, and its
 colour (left unset, the typeset text is white on a dark balloon and black otherwise), with undo of the latest

@@ -5,6 +5,7 @@ import { chapterCount, isTracked, noteGone, noteSeen, track, untrack, usePhoneTr
 import { applyChapterView, DEFAULT_CHAPTER_VIEW, type ChapterView } from '../../phoneChapters'
 import { chaptersBefore, isMarked, isRead, loadReads, recordOpen, recordRead, resumeTarget, setRead, toggleMark, type SeriesInfo } from '../../phoneReads'
 import { readCachedSeries, writeCachedSeries } from '../../phoneSeriesCache'
+import { syncPhone } from '../../phoneSync'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { Sheet } from '../../components/Sheet'
 import { buttonClass } from '../../components/uiClasses'
@@ -70,6 +71,8 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
     })
     return () => { live = false }
   }, [url, change, openChapter])
+  // Browse and Recently read open this page too, and only Following syncs by itself.
+  useEffect(() => () => { void syncPhone() }, [])
   const open = (i: number) => {
     if (!series) return
     chosen.current = true

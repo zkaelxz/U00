@@ -24,6 +24,7 @@ import db
 import segment_splitting
 import sensitivity_preset
 import storage
+from comic import cast_pictures
 from db import fsync_dir as _fsync_dir
 from db.dramas import EDIT_LOG_TABLES
 from db.migrations import HARDSUB_INTERVAL_MARKER
@@ -77,8 +78,9 @@ _PROFILE_TABLES = ("progress", "personal_notes", "reading_history")
 _ACCOUNT_TABLES = ("chapter_marks", "watch_bookmarks")
 _LINE_JSON = {"translation_versions": "lines_json", "line_history": "snapshot_json"}
 _MAX_LINES_JSON = 64 * 1024 ** 2    # older line_history values are gzip (db.PLAIN_SNAPSHOTS)
-SERIES_CHILDREN = ("glossary_terms", "series_characters", "translation_memory", "word_replacements",
-                   "glossary_dismissals")
+# The pictures come after the characters they belong to, whose live ids they are filed under.
+SERIES_CHILDREN = ("glossary_terms", "series_characters", "series_character_pictures",
+                   "translation_memory", "word_replacements", "glossary_dismissals")
 
 
 def columns(conn, table: str) -> list:
@@ -161,8 +163,24 @@ def _sanitise_file_refs(table: str, row: dict, import_as):
         row["media_hash"] = None  # a backup file must not make a title with no media block a file
 
 
-def _remap_json_lines(value, line_map, import_as=None):
-    """Points the saved lines' ids at the new lines. import_as (see
+def _new_id(ids: dict, old):
+    return ids.get(old) if isinstance(old, int) else None
+
+
+def _remap_attached(attached, new_ids: dict):
+    """Points a history copy's notes and emotion tags (db.attached_by_line) at the copied
+    rows. One that was gone by the time of the backup has no row: its old id may be
+    another's here."""
+    for table in ("translation_notes", "line_emotions"):
+        rows = attached.get(table) if isinstance(attached, dict) else None
+        for row in rows if isinstance(rows, list) else []:
+            if isinstance(row, dict):
+                row["id"] = _new_id(new_ids[table], row.get("id"))
+
+
+def _remap_json_lines(value, new_ids: dict, import_as=None):
+    """Points the saved lines' ids, and their notes' and emotion tags', at the
+    new rows. import_as (see
     _copy_drama): each saved dub_filename is sanitised like lines'
     (restoring the version writes it back into lines), and a value that
     isn't a list of lines becomes an empty list."""
@@ -172,10 +190,15 @@ def _remap_json_lines(value, line_map, import_as=None):
         return value if import_as is None else "[]"
     if not isinstance(items, list):
         return value if import_as is None else "[]"
-    for item in items:
-        if isinstance(item, dict) and "id" in item:
-            item["id"] = line_map.get(item["id"])
-        if import_as is not None and isinstance(item, dict) and "dub_filename" in item:
+    for n, item in enumerate(items, 1):
+        if not isinstance(item, dict):
+            continue
+        if item.get("id") is not None:
+            # An id no line has, for one that was gone by then: without any, core.adopt_ids takes
+            # it for a copy from before lines had ids and gives it whichever line is at its place.
+            item["id"] = _new_id(new_ids["lines"], item["id"]) or -n
+        _remap_attached(item.get("attached"), new_ids)
+        if import_as is not None and "dub_filename" in item:
             item["dub_filename"] = _import_file_ref(import_as.get("media_dir"),
                                                     item["dub_filename"], "dub_clips")
     return json.dumps(items, ensure_ascii=False)
@@ -387,6 +410,7 @@ def _resolve_series(src, dst, series_id, drama_owner, owners, counts, import_as=
 # (each is UNIQUE with series_id): a row whose key the joined series already
 # has is left as it is there.
 _SERIES_CHILD_KEYS = {"glossary_terms": "term_original", "series_characters": "character_name",
+                      "series_character_pictures": "series_character_id",
                       "translation_memory": "source_text", "word_replacements": "find_text",
                       "glossary_dismissals": "term_original"}
 
@@ -446,9 +470,21 @@ def _merge_character(dst, live: dict, incoming: dict):
                     [*updates.values(), live["id"]])
 
 
+def _take_picture(child, char_map) -> bool:
+    """Files a copied reference picture under its character's live id. False for a row to skip:
+    its character wasn't copied, or its bytes aren't a picture (an imported file may be
+    hand-made, and these bytes are shown and sent to engines)."""
+    child["series_character_id"] = char_map.get(child.get("series_character_id"))
+    if child["series_character_id"] is None or not cast_pictures.is_usable(child.get("image")):
+        return False
+    child["version"] = cast_pictures.version_of(child["image"])
+    return True
+
+
 def _merge_into_series(src, dst, series_id, live_id, counts) -> dict:
-    """Adds the snapshot series' glossary, characters, memory, replacements
-    and dismissals to an existing series; {old series_character id: live id}.
+    """Adds the snapshot series' glossary, characters (with their pictures),
+    memory, replacements and dismissals to an existing series;
+    {old series_character id: live id}.
     What the live series already has wins: a character with the same name is
     the same character (its voice print blended), any other row with the
     same key is skipped."""
@@ -465,6 +501,8 @@ def _merge_into_series(src, dst, series_id, live_id, counts) -> dict:
         n = 0
         for child in table_rows(src, table, "series_id = ? ORDER BY id", (series_id,)):
             old = child.pop("id", None)
+            if table == "series_character_pictures" and not _take_picture(child, char_map):
+                continue
             existing = live_rows.get(child.get(key))
             if existing is not None:
                 if table == "series_characters":
@@ -502,6 +540,8 @@ def _insert_series(src, dst, series_id, row, counts) -> tuple:
             if table == "word_replacements" and n >= word_replacement_service.MAX_REPLACEMENTS:
                 break  # the editor refuses more, so a crafted file can't push a series past it
             old = child.pop("id", None)
+            if table == "series_character_pictures" and not _take_picture(child, char_map):
+                continue
             child["series_id"] = live_id
             if table == "series_characters":
                 child["voice_bank_id"] = None  # bank ids are per library; this id may name another voice here
@@ -632,10 +672,10 @@ def _relink_own_glossary(src, dst, old_id: int, live_id: int, owner, owners, cou
                         (live_id, series["id"], series["name"], series["created_at"], owner))
 
 
-def _copy_bubbles(src, dst, page_map: dict) -> int:
+def _copy_bubbles(src, dst, page_ids: dict) -> int:
     live_cols = columns(dst, "bubbles")
     n = 0
-    for old_page, new_page in page_map.items():
+    for old_page, new_page in page_ids.items():
         for bubble in table_rows(src, "bubbles", "page_id = ?", (old_page,)):
             bubble.pop("id", None)
             bubble["page_id"] = new_page
@@ -699,7 +739,8 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
     if not owner_unmatched:
         _relink_own_glossary(src, dst, old_id, live_id, row["owner_user_id"], owners, counts, import_as)
 
-    line_map, page_map, line_by_idx = {}, {}, {}
+    line_by_idx, new_ids = {}, {t: {} for t in ("lines", "pages", "translation_notes", "line_emotions")}
+    line_map = new_ids["lines"]
     for table in CHILD_TABLES:
         if table == "bug_reports" and not has_table(dst, table) and has_table(src, table):
             db.ensure_legacy_bug_reports(dst)
@@ -728,20 +769,20 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
                     continue
             if table in _LINE_JSON:
                 col = _LINE_JSON[table]
-                child[col] = _remap_json_lines(child.get(col), line_map, import_as)
+                child[col] = _remap_json_lines(child.get(col), new_ids, import_as)
             _drop_unstorable_words(table, child)
             new = _insert(dst, table, child, live_cols)
             if table == "lines":
                 _note_copied_line(line_map, line_by_idx, child, old, new)
-            elif table == "pages":
-                page_map[old] = new
+            elif table in new_ids:
+                new_ids[table][old] = new
             n += 1
         counts[table] = n
     db.settle_copied_marks(dst, live_id)
     _renumber_failed_lines(dst, live_id, row.get("last_translate_errors"), line_map)
     renumber_line_files(media_dir if import_as is None else import_as.get("media_dir"), line_map)
-    if page_map and has_table(src, "bubbles"):
-        counts["bubbles"] = _copy_bubbles(src, dst, page_map)
+    if new_ids["pages"] and has_table(src, "bubbles"):
+        counts["bubbles"] = _copy_bubbles(src, dst, new_ids["pages"])
     return live_id, counts, series_outcome
 
 

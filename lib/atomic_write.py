@@ -65,7 +65,7 @@ def flush_to_disk(f) -> None:
 
 
 def atomic_write(path: str, data, binary: bool = False, *, prefix: str = "", suffix: str = ".tmp") -> None:
-    """Writes `data` to a temp file in path's folder, then os.replace()s it
+    """Writes `data` to a temp file in path's folder, then replace_file()s it
     over `path`, so a crash or power cut mid-write never leaves a truncated
     file (the temp file is fsynced before the rename). The temp
     name is unique per call, so two writers never share one, and it is removed
@@ -77,7 +77,7 @@ def atomic_write(path: str, data, binary: bool = False, *, prefix: str = "", suf
         with (os.fdopen(fd, "wb") if binary else os.fdopen(fd, "w", encoding="utf-8")) as f:
             f.write(data)
             flush_to_disk(f)
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except BaseException:
         try:
             os.remove(tmp)

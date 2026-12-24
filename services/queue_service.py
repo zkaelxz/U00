@@ -360,7 +360,7 @@ def _view_item(principal, item: dict, drama: Optional[dict], owner_of, night_wai
     if item["step"] == "translate" and drama:
         engine = _translate_engine(drama)
         out["engine"] = engine
-        out["paid"] = engine not in engine_registry.FREE_ENGINES
+        out["paid"] = not engine_registry.is_free_engine(engine)
     return out
 
 
@@ -971,7 +971,7 @@ def _start_translate(principal, drama: dict, settings: Optional[dict] = None,
     if settings and not _holds(principal, "lines.edit"):
         raise ForbiddenError("This item changes the step's settings, which needs permission to edit lines.")
     saved = _queued_model_and_batch(drama, args["engine"])
-    paid = args["engine"] not in engine_registry.FREE_ENGINES
+    paid = not engine_registry.is_free_engine(args["engine"])
     # Raises when the series switch is off or its ceiling is spent. The run gets what is left as its own
     # per-job cap: 0 would mean "no cap" to the cost resolver, which ceiling_left never returns.
     left = series_auto_service.ceiling_left(auto_series) if auto_series is not None and paid else None
