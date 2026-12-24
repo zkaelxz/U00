@@ -41,6 +41,8 @@ def create_drama(**fields) -> int:
         # The column's own default is 300 in every library, which would pin each new title to the
         # old app default instead of letting it follow _DEFAULT_TUNING.
         fields.setdefault("min_silence_ms", None)
+        # Likewise the column's own default of 1.0 s, the old hard-sub default; NULL follows the current one.
+        fields.setdefault("hardsub_interval_sec", None)
         now = clock.utcnow().isoformat()
         fields["created_at"] = now
         fields["updated_at"] = now

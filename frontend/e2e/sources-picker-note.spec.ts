@@ -2,7 +2,7 @@ import { expect as baseExpect, test, type Page } from '@playwright/test'
 
 import { COMIC_PAGE_PREVIEW } from './sourcesExtractionMocks'
 import { DRAMAS, NOVEL_PREVIEW, mockImports } from './sourcesImportMocks'
-import { mockSources, posted } from './sourcesMocks'
+import { mockSources, openLink, posted } from './sourcesMocks'
 import { installHitArea } from './hitArea'
 import { expectNoSidewaysScroll } from './mockHelpers'
 
@@ -18,10 +18,7 @@ const LIBRARY = [DRAMAS[0], DRAMAS[1]]
 
 async function paste(page: Page, url: string) {
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill(url)
-  await page.getByRole('button', { name: 'Preview' }).click()
-  return page.getByRole('article', { name: 'Link preview' })
+  return openLink(page, url)
 }
 
 test('comic link: only the comic is listed and the note counts the hidden title', async ({ page }) => {

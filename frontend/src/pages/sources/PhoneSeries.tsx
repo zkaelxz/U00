@@ -8,6 +8,7 @@ import { readCachedSeries, writeCachedSeries } from '../../phoneSeriesCache'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { Sheet } from '../../components/Sheet'
 import { buttonClass } from '../../components/uiClasses'
+import { PhoneMoveButton, PhoneMoved } from './PhoneMove'
 import { PhoneReader } from './PhoneReader'
 import './phone-reader.css'
 
@@ -24,8 +25,9 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
   const meta = useRef({ name, site })
   useEffect(() => { meta.current = { name, site } })
   const [series, setSeries] = useState<Series | null>(null)
-  const [reading, setReading] = useState<number | null>(null)
-  const { tracked, change } = usePhoneTracked()
+  // The chapter's link, not its place in the list: the refreshed list can have new chapters above it.
+  const [reading, setReading] = useState<string | null>(null)
+  const { tracked, change, reload } = usePhoneTracked()
   const [reads, setReads] = useState(loadReads)
   const mine = reads[url]
   const [view, setView] = usePersistedState<ChapterView>('phone.chapterView', DEFAULT_CHAPTER_VIEW)
@@ -33,18 +35,19 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
   const [menuFor, setMenuFor] = useState<number | null>(null)
   const infoFor = (s: Series, chapter: string) => seriesInfo(s, name, site, chapter)
   const [stale, setStale] = useState(false)
+  // Set once the hand-off chapter has opened or the reader picked one, so a late list opens nothing over it.
+  const chosen = useRef(false)
   useEffect(() => {
     let live = true
-    let handled = false
-    // The first list known, kept copy or fresh, opens a hand-off chapter and clears the "new" count once.
+    chosen.current = false
+    // The kept list may lack the hand-off chapter, or have nothing left to read: the fresh one is tried too.
     const arrive = (s: Series) => {
-      if (handled) return
-      handled = true
       const resume = openChapter === RESUME ? resumeTarget(s.chapters, listStep(s.chapters), loadReads()[url]) : null
       const at = resume ? resume.index : openChapter ? s.chapters.findIndex((c) => c.url === openChapter) : -1
-      if (at >= 0) {
+      if (at >= 0 && !chosen.current) {
+        chosen.current = true
         setReads(recordOpen(url, s.chapters[at].url, Date.now(), seriesInfo(s, meta.current.name, meta.current.site, s.chapters[at].url)))
-        setReading(at)
+        setReading(s.chapters[at].url)
       }
       const now = Date.now()
       if (s.chapters.length > 0) change((l) => noteSeen(l, url, { known: chapterCount(s), title: s.title, cover: s.cover }, now))
@@ -68,16 +71,17 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
   }, [url, change, openChapter])
   const open = (i: number) => {
     if (!series) return
+    chosen.current = true
     setReads(recordOpen(url, series.chapters[i].url, Date.now(), infoFor(series, series.chapters[i].url)))
-    setReading(i)
+    setReading(series.chapters[i].url)
     const now = Date.now()
     if (isTracked(tracked, url)) change((l) => noteSeen(l, url, { lastRead: series.chapters[i].url }, now))
   }
   const supported = canFetchSeries()
   // Raw Korean, Japanese and Chinese pages are for the PC to translate, not to read as they are.
   const readable = lang === 'en' && canFetchChapter()
-  if (series && reading !== null && series.chapters[reading]) {
-    const at = reading
+  const at = series && reading !== null ? series.chapters.findIndex((c) => c.url === reading) : -1
+  if (series && at >= 0) {
     // Sites list chapters either way round, so the direction is read from the numbers in the first and last titles.
     const step = listStep(series.chapters)
     return (
@@ -87,11 +91,17 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
         title={series.chapters[at].title}
         onBack={() => setReading(null)}
         onRead={() => setReads(recordRead(url, series.chapters[at].url))}
-        onNext={step !== 0 && series.chapters[at + step] ? () => { setReads(recordOpen(url, series.chapters[at + step].url, Date.now(), infoFor(series, series.chapters[at + step].url))); setReading(at + step) } : undefined}
-        onPrev={step !== 0 && series.chapters[at - step] ? () => setReading(at - step) : undefined}
+        onNext={step !== 0 && series.chapters[at + step] ? () => { setReads(recordOpen(url, series.chapters[at + step].url, Date.now(), infoFor(series, series.chapters[at + step].url))); setReading(series.chapters[at + step].url) } : undefined}
+        onPrev={step !== 0 && series.chapters[at - step] ? () => setReading(series.chapters[at - step].url) : undefined}
       />
     )
   }
+  const readStores = () => {
+    reload()
+    setReads(loadReads())
+  }
+  const target = { url, title: series?.title || name, cover: series?.cover ?? '', site, known: series ? chapterCount(series) : 0 }
+  const listed = series !== null && series.chapters.length > 0
   const shown = series ? applyChapterView(series.chapters, mine, view) : []
   const resume = series ? resumeTarget(series.chapters, listStep(series.chapters), mine) : null
   return (
@@ -117,18 +127,24 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
           </button>
         )}
       </div>
+      <PhoneMoved url={url} reads={reads} onUndone={readStores} />
       {!supported && <p className="muted">Update the app to open titles from this list.</p>}
       {supported && series === null && <p className="muted" role="status">Loading the chapters…</p>}
       {stale && series !== null && <p className="muted" role="status">Could not refresh. Showing the saved list.</p>}
       {series !== null && series.chapters.length === 0 && <p className="muted">No chapters found. Open the title in Grab once, then try again.</p>}
-      {series !== null && series.chapters.length > 0 && (
+      {listed && (
+        <p className="muted">
+          {series.total > series.chapters.length ? `${series.chapters.length} of ${series.total} chapters` : `${series.chapters.length} chapters`}
+        </p>
+      )}
+      {(listed || isTracked(tracked, url)) && (
+        <div className="actions">
+          {listed && <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Filter and sort chapters" aria-pressed={view.onlyUnread || view.onlyMarked || view.flip} onClick={() => setFiltering(true)}>☰ Chapters</button>}
+          <PhoneMoveButton target={target} chapters={series?.chapters ?? []} tracked={tracked} onMoved={readStores} />
+        </div>
+      )}
+      {listed && (
         <>
-          <p className="muted">
-            {series.total > series.chapters.length ? `${series.chapters.length} of ${series.total} chapters` : `${series.chapters.length} chapters`}
-          </p>
-          <div className="actions">
-            <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Filter and sort chapters" aria-pressed={view.onlyUnread || view.onlyMarked || view.flip} onClick={() => setFiltering(true)}>☰ Chapters</button>
-          </div>
           {shown.length === 0 && <p className="muted" data-testid="phone-no-chapters">No chapters match the filter.</p>}
           <ul className="browse-sites" data-testid="phone-chapters">
             {shown.map(({ chapter: c, index: i }) => (

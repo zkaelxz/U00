@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { openMenu } from './settingsNav'
 import { mockAccess } from './sourcesAccessMocks'
 import { NOVEL_PREVIEW, mockImports } from './sourcesImportMocks'
-import { SERIES_LINKS, SILENT_SERIES, mockMoves, mockSources, openManage, searchResult } from './sourcesMocks'
+import { SERIES_LINKS, SILENT_SERIES, browseBox, mockMoves, mockSources, openLink, openManage, searchResult } from './sourcesMocks'
 import { hitHeight, installHitArea, expectTargetsAtLeast44 } from './hitArea'
 import { expectNoSidewaysScroll } from './mockHelpers'
 
@@ -38,7 +38,7 @@ async function noInnerScroll(page: Page) {
 test('phone: series replaces results, ‹ Results restores them, no sideways scroll', async ({ page }) => {
   const s = await mockSources(page, { searchBody: { ...searchResult(12), errors: {} } })
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
+  await browseBox(page).fill('Heaven')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page.getByText(/Searching…/)).toBeVisible()
   s.search = 'done'
@@ -72,7 +72,7 @@ test('phone: series replaces results, ‹ Results restores them, no sideways scr
 test('phone: download links are 44 px tall and wrap without sideways scroll', async ({ page }) => {
   const s = await mockSources(page, { searchBody: { ...searchResult(3), errors: {} }, seriesLinks: SERIES_LINKS })
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
+  await browseBox(page).fill('Heaven')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   s.search = 'done'
   await page.getByRole('button', { name: 'Open on Alpha Comics' }).first().click()
@@ -140,7 +140,7 @@ test('phone: every drawer link is inside the viewport at 360 and 390 px', async 
 // checkboxes and the sticky Import bar all fit and have 44 px targets.
 async function tallImportTargets(page: Page) {
   const small = await page.locator('.sources-page').evaluate((root) => {
-    const sel = 'button:not(.link):not(.field-help-btn):not(.toggle), select, input[type="url"], input[type="text"], .sources-pick label, .sources-select-all, .sources-preview a, .sources-outcomes a'
+    const sel = 'button:not(.link):not(.field-help-btn):not(.toggle), select, input[type="search"], input[type="text"], .sources-pick label, .sources-select-all, .sources-preview a, .sources-outcomes a'
     return [...root.querySelectorAll<HTMLElement>(sel)]
       .filter((e) => e.offsetParent !== null)
       .map((e) => ({ h: window.hitHeight(e), text: (e.textContent || e.getAttribute('aria-label') || e.tagName).trim().slice(0, 30) }))
@@ -153,10 +153,7 @@ test('phone: paste a chapter link, open the series, import from the sticky bar',
   const s = await mockSources(page)
   await mockImports(page, s)
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://alpha.example/a/c2')
-  await page.getByRole('button', { name: 'Preview' }).click()
-  const card = page.getByRole('article', { name: 'Link preview' })
+  const card = await openLink(page, 'https://alpha.example/a/c2')
   await expect(card.getByRole('heading', { name: 'Heaven Book 1' })).toBeVisible({ timeout: 15_000 })
   await expectNoSidewaysScroll(page)
   await tallImportTargets(page)
@@ -167,11 +164,14 @@ test('phone: paste a chapter link, open the series, import from the sticky bar',
   await panel.getByRole('combobox', { name: 'Import into' }).selectOption({ label: 'Alpha Comic' })
   await panel.getByRole('checkbox', { name: 'Chapter 5', exact: true }).check()
 
-  // The Import bar stays at the bottom of the screen while scrolling the list.
+  // The Import bar stays at the bottom of the screen while scrolling the list, all of it above the menu bar.
   const bar = panel.getByTestId('import-bar')
   await panel.getByRole('checkbox', { name: 'Chapter 40', exact: true }).scrollIntoViewIfNeeded()
+  const menu = (await page.locator('.phone-bar').boundingBox())!
+  const button = (await bar.getByRole('button', { name: 'Import 2 chapters' }).boundingBox())!
+  expect(button.y + button.height, 'Import is under the menu bar').toBeLessThanOrEqual(menu.y)
   const box = (await bar.boundingBox())!
-  expect(box.y + box.height).toBeLessThanOrEqual(844 + 1)
+  expect(box.y + box.height, 'part of the Import bar is under the menu bar').toBeLessThanOrEqual(menu.y + 1)
   expect(box.y + box.height).toBeGreaterThan(844 - 120)
   await expectNoSidewaysScroll(page)
   await tallImportTargets(page)
@@ -180,6 +180,16 @@ test('phone: paste a chapter link, open the series, import from the sticky bar',
   await expect(panel.getByTestId('import-outcomes').getByText('1 imported · 1 already there · 1 failed')).toBeVisible({ timeout: 15_000 })
   await expectNoSidewaysScroll(page)
   await tallImportTargets(page)
+
+  // With the menu moved to the top, the bar goes down to the edge of the screen.
+  await page.evaluate(() => {
+    localStorage.setItem('baihe.navPosition', 'top')
+    dispatchEvent(new StorageEvent('storage', { key: 'baihe.navPosition' }))
+  })
+  await expect(page.locator('.app-shell')).toHaveClass(/nav-top/)
+  await panel.getByRole('checkbox', { name: 'Chapter 40', exact: true }).scrollIntoViewIfNeeded()
+  const edge = (await bar.boundingBox())!
+  expect(edge.y + edge.height).toBeGreaterThan(844 - 2)
   expect(s.unmocked).toEqual([])
 })
 
@@ -187,10 +197,7 @@ test('phone: novel link preview and import, one column', async ({ page }) => {
   const s = await mockSources(page)
   await mockImports(page, s, { previewBody: NOVEL_PREVIEW })
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://novels.example/book/5')
-  await page.getByRole('button', { name: 'Preview' }).click()
-  const card = page.getByRole('article', { name: 'Link preview' })
+  const card = await openLink(page, 'https://novels.example/book/5')
   await card.getByRole('combobox', { name: 'Import into' }).selectOption({ label: 'New title…' }, { timeout: 15_000 })
   await expect(card.getByRole('group', { name: 'New title' })).toBeVisible()
   await expectNoSidewaysScroll(page)
@@ -206,8 +213,8 @@ test('phone: novel link preview and import, one column', async ({ page }) => {
 test('open series with many rows scrolls with the page, no inner scrollbar', async ({ page }) => {
   const s = await mockSources(page, { searchBody: { ...searchResult(12), errors: {} }, series: 'done' })
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
-  await page.getByRole('searchbox', { name: 'Title' }).press('Enter')
+  await browseBox(page).fill('Heaven')
+  await browseBox(page).press('Enter')
   await expect(page.getByText(/Searching…/)).toBeVisible()
   s.search = 'done'
   await page.getByRole('button', { name: 'Open on Alpha Comics' }).first().click()

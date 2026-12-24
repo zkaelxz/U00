@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { openLibraryView, setLibraryView } from './mockHelpers'
 import { placeholderSpare } from './placeholderFits'
 
 // Data comes from e2e/serve_seeded_api.py -- three dramas.
@@ -68,21 +69,21 @@ test('Details opens a sheet; Esc closes it and returns focus', async ({ page }) 
 
 test('covers view shows a cover per title; the choice is remembered', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('radio', { name: 'Covers' }).check()
+  await setLibraryView(page, { layout: 'Covers' })
   await expect(page.locator('.cover-grid .cover-cell')).toHaveCount(3)
   await expect(page.locator('.drama-grid')).toHaveCount(0)
   await page.getByRole('button', { name: 'Details: Signal' }).click()
   await expect(page.getByRole('dialog', { name: 'Signal' })).toBeVisible()
   await page.keyboard.press('Escape')
   await page.reload()
-  await expect(page.getByRole('radio', { name: 'Covers' })).toBeChecked()
+  await expect((await openLibraryView(page)).getByRole('radio', { name: 'Covers' })).toBeChecked()
   await expect(page.locator('.cover-grid .cover-cell')).toHaveCount(3)
 })
 
 test('grid and list views; the choice is remembered', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('.drama-grid .drama-card')).toHaveCount(3)
-  await page.getByRole('radio', { name: 'List' }).check()
+  await setLibraryView(page, { layout: 'List' })
   await expect(dramas(page).getByRole('row')).toHaveCount(4) // header + 3 dramas
   const row = dramas(page).getByRole('row').filter({ hasText: 'Signal' })
   await expect(row.getByRole('link', { name: 'Signal', exact: true })).toHaveAttribute('href', /#\/drama\/\d+$/)
@@ -91,7 +92,7 @@ test('grid and list views; the choice is remembered', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Signal' })).toBeVisible()
   await page.keyboard.press('Escape')
   await page.reload()
-  await expect(page.getByRole('radio', { name: 'List' })).toBeChecked()
+  await expect((await openLibraryView(page)).getByRole('radio', { name: 'List' })).toBeChecked()
   await expect(page.locator('.drama-grid')).toHaveCount(0)
 })
 
