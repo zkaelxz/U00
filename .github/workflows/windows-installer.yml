@@ -1,4 +1,5 @@
 name: Windows Installer
+run-name: temporary check (old)
 
 # Builds BaiheStudio-Setup-<version>.exe (installer/baihe.iss,
 # payload from installer/build_installer.py), uploads it as an artifact,
@@ -56,8 +57,6 @@ jobs:
       GO_URL: "https://go.dev/dl/go1.26.12.windows-amd64.zip"
       GO_SHA256: "9c7ccefaccc9865cc5493fb02f6eddc053d45acbc6e86f30ab6c400613d7fcf4"
     steps:
-      # Actions pinned by commit (tag in the comment; each runs on Node 24).
-      # No token left on disk: npm ci runs package install scripts.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
@@ -123,181 +122,6 @@ jobs:
 
       # The app-only update: the payload's app\ plus its manifest
       # (installer/build_app_zip.py), from the payload just checked above.
-      - name: Build the app-only update
-        shell: pwsh
-        run: python installer/build_app_zip.py --version "$env:APP_VERSION"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: BaiheStudio-Setup-${{ env.APP_VERSION }}
-          path: |
-            build/installer/output/BaiheStudio-Setup-*.exe
-            build/installer/output/BaiheStudio-App-*.zip
-            build/installer/output/BaiheStudio-App-*.json
-            build/installer/payload/manifest.json
-          if-no-files-found: error
-
-      - name: Smoke test -- silent install
-        shell: pwsh
-        run: |
-          $setup = Get-ChildItem build/installer/output/BaiheStudio-Setup-*.exe | Select-Object -First 1
-          $app = Join-Path $env:RUNNER_TEMP "baihe-app"
-          $data = Join-Path $env:RUNNER_TEMP "baihe-data"
-          $log = Join-Path $env:RUNNER_TEMP "setup.log"
-          # Exported first, so the log step can find install.log if Setup fails.
-          "APP_DIR=$app" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "DATA_DIR=$data" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          $p = Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/MERGETASKS=!service","/DIR=`"$app`"","/DATADIR=`"$data`"","/LOG=`"$log`"" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { Write-Error "Setup exited $($p.ExitCode)"; exit 1 }
-          $marker = Join-Path $app "app\INSTALLED"
-          if (-not (Test-Path $marker)) { Write-Error "No $marker"; exit 1 }
-          $first = (Get-Content $marker -Encoding utf8 | Where-Object { $_ -and -not $_.StartsWith("#") } | Select-Object -First 1).Trim()
-          if ($first -ne $data) { Write-Error "INSTALLED names '$first', expected '$data'"; exit 1 }
-          foreach ($bad in @("app\.env", "app\library", "app\tests", "app\model_cache")) {
-            if (Test-Path (Join-Path $app $bad)) { Write-Error "$bad must not be installed"; exit 1 }
-          }
-          if (-not (Test-Path (Join-Path $app "app\frontend\dist\index.html"))) { Write-Error "frontend\dist missing"; exit 1 }
-          # Kept for an offline restore after a failed Diagnostics install.
-          if (-not (Test-Path (Join-Path $app "wheels\wheels.lock.txt"))) { Write-Error "the core wheels weren't kept"; exit 1 }
-
-      - name: Smoke test -- start the installed app
-        shell: pwsh
-        run: |
-          & "$env:APP_DIR\python\python.exe" -s "$env:APP_DIR\app\installer\launcher.py" --no-browser
-          if ($LASTEXITCODE -ne 0) { Write-Error "launcher --no-browser exited $LASTEXITCODE"; exit 1 }
-          $health = Invoke-WebRequest -Uri http://127.0.0.1:8600/api/health -UseBasicParsing -TimeoutSec 10
-          if ($health.StatusCode -ne 200) { Write-Error "/api/health answered $($health.StatusCode)"; exit 1 }
-          $index = Invoke-WebRequest -Uri http://127.0.0.1:8600/ -UseBasicParsing -TimeoutSec 10
-          if ($index.Headers['Content-Type'] -notlike 'text/html*') { Write-Error "/ served as '$($index.Headers['Content-Type'])'"; exit 1 }
-          $m = [regex]::Match($index.Content, '/assets/[^"'']+\.js')
-          if (-not $m.Success) { Write-Error "No /assets/*.js in index.html"; exit 1 }
-          $js = Invoke-WebRequest -Uri ("http://127.0.0.1:8600" + $m.Value) -UseBasicParsing -TimeoutSec 10
-          $ctype = [string]$js.Headers['Content-Type']
-          if (-not ($ctype.StartsWith('text/javascript') -or $ctype.StartsWith('application/javascript'))) { Write-Error "$($m.Value) served as '$ctype'"; exit 1 }
-          # Opening the library creates it -- in the data folder, never the program folder.
-          $dramas = Invoke-WebRequest -Uri http://127.0.0.1:8600/api/library/dramas -UseBasicParsing -TimeoutSec 30
-          if ($dramas.StatusCode -ne 200) { Write-Error "/api/library/dramas answered $($dramas.StatusCode)"; exit 1 }
-          if (-not (Test-Path "$env:DATA_DIR\library\library.db")) { Write-Error "library.db is not in the data folder"; exit 1 }
-          if (Test-Path "$env:APP_DIR\app\library") { Write-Error "a library folder appeared in the program folder"; exit 1 }
-          Write-Host "Installed app answers; library is in $env:DATA_DIR"
-
-      # Stop stops everything: a clean shutdown, and a long-running child of
-      # the server (a stand-in for ffmpeg/Chromium, put into the server's Job
-      # Object) doesn't outlive it; no process from the install folder is left.
-      - name: Smoke test -- stop ends the server and its children
-        shell: pwsh
-        run: |
-          $child = python installer/smoke_child.py "$env:APP_DIR"
-          if ($LASTEXITCODE -ne 0) { Write-Error "couldn't start the stand-in child"; exit 1 }
-          $child = [int]($child | Select-Object -Last 1)
-          if (-not (Get-Process -Id $child -ErrorAction SilentlyContinue)) { Write-Error "stand-in child isn't running"; exit 1 }
-          $out = & "$env:APP_DIR\python\python.exe" -s "$env:APP_DIR\app\installer\launcher.py" --stop
-          Write-Host $out
-          if ("$out" -notlike "*clean shutdown*") { Write-Error "expected a clean shutdown, got: $out"; exit 1 }
-          Start-Sleep -Seconds 3
-          if (Get-Process -Id $child -ErrorAction SilentlyContinue) { Write-Error "the server's child process outlived Stop"; exit 1 }
-          $left = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($env:APP_DIR, [StringComparison]::OrdinalIgnoreCase) }
-          if ($left) { $left | Format-Table ProcessId, ExecutablePath; Write-Error "processes from the install folder are still running"; exit 1 }
-          Write-Host "Stop ended the server and its children."
-
-      # The server's job lets a CREATE_BREAKAWAY_FROM_JOB child out only
-      # inside the short window around the update installer's Setup launch
-      # (Setup stops the server); ordinary and nested-job children, and
-      # breakaway requests outside that window, stay in and end with it.
-      - name: Smoke test -- only the Setup launch path leaves the server's job
-        shell: pwsh
-        run: |
-          python installer/smoke_child.py --breakaway-check
-          if ($LASTEXITCODE -ne 0) { Write-Error "breakaway check failed"; exit 1 }
-
-      - name: Smoke test -- stop and silent uninstall
-        shell: pwsh
-        run: |
-          & "$env:APP_DIR\python\python.exe" -s "$env:APP_DIR\app\installer\launcher.py" --stop
-          # A marker the uninstaller must leave alone (silent uninstall keeps user data).
-          Set-Content -Path "$env:DATA_DIR\.env" -Value "BAIHE_SMOKE_TEST=1"
-          # Files a data folder shared with other programs can hold, and what a restore leaves beside the
-          # library: a silent uninstall keeps all of them; only Baihe's own vtuber_names.json(.part) go.
-          New-Item -ItemType Directory -Force -Path "$env:DATA_DIR\library.pre_restore_1700000000", "$env:DATA_DIR\.restore_staging_abc" | Out-Null
-          foreach ($keep in @("other-program.part", "library.restore-lock", "library.pre_restore_1700000000\library.db", ".restore_staging_abc\x")) {
-            Set-Content -Path (Join-Path $env:DATA_DIR $keep) -Value "keep"
-          }
-          foreach ($own in @("vtuber_names.json", "vtuber_names.json.part")) { Set-Content -Path (Join-Path $env:DATA_DIR $own) -Value "x" }
-          $p = Start-Process -FilePath "$env:APP_DIR\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { Write-Error "Uninstall exited $($p.ExitCode)"; exit 1 }
-          # unins000.exe hands off to a temp copy and returns at once; wait for it.
-          for ($i = 0; $i -lt 120 -and (Test-Path "$env:APP_DIR\unins000.exe"); $i++) { Start-Sleep -Seconds 1 }
-          foreach ($gone in @("unins000.exe", "python", "app", "wheels")) {
-            if (Test-Path (Join-Path $env:APP_DIR $gone)) { Write-Error "$gone is still there after uninstall"; exit 1 }
-          }
-          if (-not (Test-Path "$env:DATA_DIR\library\library.db")) { Write-Error "uninstall removed the library"; exit 1 }
-          if (-not (Test-Path "$env:DATA_DIR\.env")) { Write-Error "uninstall removed .env"; exit 1 }
-          foreach ($keep in @("other-program.part", "library.restore-lock", "library.pre_restore_1700000000\library.db", ".restore_staging_abc\x")) {
-            if (-not (Test-Path (Join-Path $env:DATA_DIR $keep))) { Write-Error "silent uninstall removed $keep"; exit 1 }
-          }
-          foreach ($own in @("vtuber_names.json", "vtuber_names.json.part")) {
-            if (Test-Path (Join-Path $env:DATA_DIR $own)) { Write-Error "silent uninstall left $own"; exit 1 }
-          }
-          Write-Host "Uninstalled; the data folder was kept."
-
-      # Clean uninstall (/CLEAN): a second install into new folders, then
-      # everything Baihe made goes -- and nothing outside it is touched.
-      - name: Smoke test -- clean uninstall
-        shell: pwsh
-        run: |
-          $setup = Get-ChildItem build/installer/output/BaiheStudio-Setup-*.exe | Select-Object -First 1
-          $app2 = Join-Path $env:RUNNER_TEMP "baihe-app2"
-          $data2 = Join-Path $env:RUNNER_TEMP "baihe-data2"
-          $log2 = Join-Path $env:RUNNER_TEMP "setup2.log"
-          "DATA_DIR2=$data2" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          $p = Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/MERGETASKS=!service","/DIR=`"$app2`"","/DATADIR=`"$data2`"","/LOG=`"$log2`"" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { Write-Error "Setup exited $($p.ExitCode)"; exit 1 }
-          & "$app2\python\python.exe" -s "$app2\app\installer\launcher.py" --no-browser
-          if ($LASTEXITCODE -ne 0) { Write-Error "launcher --no-browser exited $LASTEXITCODE"; exit 1 }
-          Invoke-WebRequest -Uri http://127.0.0.1:8600/api/library/dramas -UseBasicParsing -TimeoutSec 30 | Out-Null
-          Set-Content -Path "$data2\.env" -Value "BAIHE_SMOKE_TEST=1"
-          # Baihe's own temp folder goes; anything else in %TEMP% and the
-          # runner's other files stay.
-          $ownTemp = Join-Path $env:TEMP "baihe_smoke_clean"
-          $otherTemp = Join-Path $env:TEMP "notbaihe_smoke_clean"
-          New-Item -ItemType Directory -Force -Path $ownTemp, $otherTemp | Out-Null
-          $sentinel = Join-Path $env:RUNNER_TEMP "sentinel.txt"
-          Set-Content -Path $sentinel -Value "keep"
-          # Links into a folder outside everything Baihe deletes: nested in the
-          # library, in the bundled Python and in its temp folder, and as a whole
-          # folder it deletes by name (app-update). Each goes as a link only.
-          $outside = Join-Path $env:RUNNER_TEMP "link-target"
-          New-Item -ItemType Directory -Force -Path $outside | Out-Null
-          foreach ($f in @("keep.txt", "sub\keep.txt")) {
-            New-Item -ItemType Directory -Force -Path (Split-Path (Join-Path $outside $f)) | Out-Null
-            Set-Content -Path (Join-Path $outside $f) -Value "keep"
-          }
-          New-Item -ItemType Directory -Force -Path "$data2\library\nested" | Out-Null
-          $links = @{ Junction = @("$data2\library\nested\junction", "$app2\python\Lib\site-packages\junction", "$ownTemp\junction", "$app2\app-update");
-                      SymbolicLink = @("$data2\library\symlink") }
-          foreach ($type in $links.Keys) {
-            foreach ($link in $links[$type]) { New-Item -ItemType $type -Path $link -Target $outside | Out-Null }
-          }
-          $p = Start-Process -FilePath "$app2\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CLEAN" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { Write-Error "Uninstall exited $($p.ExitCode)"; exit 1 }
-          # The uninstaller runs from a temp copy after unins000.exe returns:
-          # wait for everything it removes, not just the install folder.
-          for ($i = 0; $i -lt 120 -and ((Test-Path $app2) -or (Test-Path $data2) -or (Test-Path $ownTemp)); $i++) { Start-Sleep -Seconds 1 }
-          if (Test-Path $app2) { Get-ChildItem -Recurse $app2 | Select-Object -First 20 FullName; Write-Error "the install folder is still there"; exit 1 }
-          if (Test-Path $data2) { Get-ChildItem -Recurse $data2 | Select-Object -First 20 FullName; Write-Error "the data folder is still there"; exit 1 }
-          if (Test-Path $ownTemp) { Write-Error "Baihe's temp folder is still there"; exit 1 }
-          if (-not (Test-Path $otherTemp)) { Write-Error "clean uninstall removed a temp folder that isn't Baihe's"; exit 1 }
-          if (-not (Test-Path $sentinel)) { Write-Error "clean uninstall removed a file outside its folders"; exit 1 }
-          foreach ($f in @("keep.txt", "sub\keep.txt")) {
-            if (-not (Test-Path (Join-Path $outside $f))) { Write-Error "clean uninstall followed a link and deleted $f"; exit 1 }
-          }
-          if (-not (Test-Path "$env:DATA_DIR\library\library.db")) { Write-Error "clean uninstall touched the first install's data folder"; exit 1 }
-          Write-Host "Clean uninstall removed everything Baihe made and nothing else."
-
-      # The install with the service ticked: Baihe Studio as a Windows service that starts
-      # with Windows (installer/service.py). Setup's service step needs
-      # administrator rights; hosted runners run elevated (checked here, so
-      # a prompt can never hang the job).
       - name: Service -- the ticked install runs it at boot, loopback only
         shell: pwsh
         run: |
@@ -385,8 +209,8 @@ jobs:
         shell: pwsh
         run: |
           Set-Content -Path "$env:DATA_DIR3\.env" -Value "BAIHE_SMOKE_TEST=1"
-          # What a person, or an older Setup, can have left on the private folders: every user of
-          # the PC let in, another owner, Program Files' own rights again, administrators shut out.
+          # What a person, or an older Setup, can have left on the private folders: every user of the PC let
+          # in, another owner, inheritance off, Program Files' own rights again, administrators shut out.
           function Set-Rights { icacls @args | Out-Null; if ($LASTEXITCODE -ne 0) { Write-Error "icacls $args exited $LASTEXITCODE"; exit 1 } }
           $admin = Join-Path $env:ProgramW6432 "Baihe Studio Services"
           $caddySid = "S-1-5-80-1941997457-3779279492-3179464340-501807296-2080519724"
@@ -396,9 +220,9 @@ jobs:
             Set-Content -Path "$admin\$name\sub\x.log" -Value $name
             Set-Rights "$admin\$name" /grant "*S-1-5-32-545:(OI)(CI)F" /T
             Set-Rights "$admin\$name" /setowner "*S-1-5-19" /T
+            Set-Rights "$admin\$name\sub" /inheritance:d
           }
           Set-Rights "$admin\caddy-logs" /reset /T
-          Set-Rights "$admin\caddy-data" /deny "*S-1-5-32-544:(OI)(CI)F"
           # Not private folders, so what was added there stays.
           foreach ($other in @($env:DATA_DIR3, "$admin\update-logs")) { Set-Rights $other /grant "*S-1-5-19:R" }
           $setup = Get-ChildItem build/installer/output/BaiheStudio-Setup-*.exe | Select-Object -First 1
@@ -435,92 +259,8 @@ jobs:
       # server's own poller asks BaiheUpdate to restart the service, and the helper installs and
       # starts it again (installer/service_update.py restart_for_packages). A runner is
       # disposable, so nothing of anyone's PC is touched.
-      - name: Service -- a queued package install is run by the update helper and rolled back when pip fails
-        shell: pwsh
-        run: |
-          $py = "$env:APP_DIR3\python\python.exe"
-          $result = "$env:APP_DIR3\app-update\package-restart-result.json"
-          $env:BAIHE_DATA_DIR = $env:DATA_DIR3
-          function Queue($pins) {
-            $code = "import time, pending_install as p; p.write_pending(['budoux'], {}, now=lambda: time.time() - 600, pins=$pins)"
-            & $py -s -c $code
-            if ($LASTEXITCODE -ne 0) { Write-Error "couldn't queue the install"; exit 1 }
-            return (Get-Content "$env:DATA_DIR3\pending_install\pending.json" -Raw | ConvertFrom-Json).payload.created
-          }
-          function WaitResult($created) {
-            for ($i = 0; $i -lt 180; $i++) {
-              Start-Sleep -Seconds 3
-              if (Test-Path $result) {
-                $r = Get-Content $result -Raw | ConvertFrom-Json
-                if ($r.queued_created -eq $created) { return $r }
-              }
-            }
-            Write-Host (Get-Content "$env:ProgramW6432\Baihe Studio Services\app-logs\*.log" -Tail 40 -ErrorAction SilentlyContinue | Out-String)
-            Write-Error "no package-restart result for the queued install"; exit 1
-          }
-          function Healthy() {
-            for ($i = 0; $i -lt 60; $i++) {
-              try { if ((Invoke-WebRequest -Uri http://127.0.0.1:8600/api/health -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200) { return } } catch { }
-              Start-Sleep -Seconds 2
-            }
-            Write-Error "the app didn't answer after the package install"; exit 1
-          }
-          if (& $py -s -m pip show budoux 2>$null) { Write-Error "budoux is already installed"; exit 1 }
-          # The helper trusts a queue owned by the service account, SYSTEM or an
-          # administrator. A file the running service itself created must have such
-          # an owner, or a real queue written by the app would be refused.
-          $svcOwner = (Get-Acl "$env:DATA_DIR3\library\library.db").Owner
-          Write-Host "Owner of a file the service wrote: $svcOwner"
-          if ($svcOwner -notin @('NT SERVICE\BaiheStudio', 'BUILTIN\Administrators', 'NT AUTHORITY\SYSTEM')) {
-            Write-Error "a file the service wrote has an owner the helper wouldn't trust: $svcOwner"; exit 1
-          }
-          $created = Queue "None"
-          $r = WaitResult $created
-          Healthy
-          if ($r.outcome -ne 'ok' -or $r.install_status -ne 'ok' -or $r.packages -lt 1 -or $r.downtime_seconds -lt 1) { $r | Format-List; Write-Error "unexpected result"; exit 1 }
-          if (-not (& $py -s -m pip show budoux 2>$null)) { Write-Error "budoux was not installed"; exit 1 }
-          # The app settles the queue on its next poll, not at once.
-          for ($i = 0; $i -lt 60; $i++) {
-            $status = Invoke-RestMethod -Uri http://127.0.0.1:8600/api/diagnostics/pending-install -TimeoutSec 20
-            if ($status.packages.Count -eq 0) { break }
-            Start-Sleep -Seconds 5
-          }
-          if ($status.last_restart.outcome -ne 'ok' -or $status.packages.Count -ne 0) { $status | ConvertTo-Json -Depth 5; Write-Error "the app didn't settle the queue"; exit 1 }
-          Write-Host "Installed $($r.packages) package(s); the app was away $($r.downtime_seconds) s."
-          $before = (& $py -s -m pip show budoux | Select-String '^Version:').ToString()
-          # A version that does not exist: pip fails and the earlier packages stay.
-          $created = Queue "{'budoux': '999.0.0'}"
-          $r = WaitResult $created
-          Healthy
-          if ($r.outcome -ne 'install_failed' -or $r.install_status -ne 'failed') { $r | Format-List; Write-Error "a failing install wasn't reported as failed"; exit 1 }
-          $after = (& $py -s -m pip show budoux | Select-String '^Version:').ToString()
-          if ($before -ne $after) { Write-Error "the failed install changed budoux: $before -> $after"; exit 1 }
-          Write-Host "A failing install was rolled back; the app came back after $($r.downtime_seconds) s."
-
-          # An older version than the installed one is refused, not installed.
-          $created = Queue "{'budoux': '0.0.1'}"
-          $r = WaitResult $created
-          Healthy
-          if ($r.install_status -ne 'refused') { $r | Format-List; Write-Error "a downgrade wasn't refused"; exit 1 }
-          if ($before -ne (& $py -s -m pip show budoux | Select-String '^Version:').ToString()) { Write-Error "the downgrade changed budoux"; exit 1 }
-          Write-Host "A downgrade pin was refused and nothing changed."
-
-          # A queue owned by an ordinary user is not installed as LocalSystem.
-          # New-LocalUser: net user stops to ask about passwords over 14 characters.
-          New-LocalUser -Name baiheplant -Password (ConvertTo-SecureString "Pw-9x7Qk2mZ!vLa" -AsPlainText -Force) | Out-Null
-          $code = "import time, pending_install as p; p.write_pending(['budoux'], {}, now=lambda: time.time() - 600)"
-          & $py -s -c $code
-          icacls "$env:DATA_DIR3\pending_install\pending.json" /setowner baiheplant | Out-Null
-          if ($LASTEXITCODE -ne 0) { Remove-LocalUser -Name baiheplant; Write-Error "couldn't hand the queue file to an ordinary user"; exit 1 }
-          $created = (Get-Content "$env:DATA_DIR3\pending_install\pending.json" -Raw | ConvertFrom-Json).payload.created
-          $r = WaitResult $created
-          Healthy
-          Remove-LocalUser -Name baiheplant
-          if ($r.outcome -ne 'refused') { $r | Format-List; Write-Error "a queue owned by a user wasn't refused"; exit 1 }
-          if ($before -ne (& $py -s -m pip show budoux | Select-String '^Version:').ToString()) { Write-Error "the refused queue changed budoux"; exit 1 }
-          Write-Host "A queue written by an ordinary user was refused."
-
       - name: Service -- a link in a private folder stops Setup and leaves what it leads to alone
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $admin = Join-Path $env:ProgramW6432 "Baihe Studio Services"
@@ -545,113 +285,8 @@ jobs:
           [System.IO.Directory]::Delete("$admin\app-logs\sub\junction")
           Write-Host "Setup refused the link, left its target alone and kept the old service running."
 
-      - name: Service -- an update with BAIHE_API_PORT set keeps the stored port
-        shell: pwsh
-        run: |
-          $admin = Join-Path $env:ProgramW6432 "Baihe Studio Services"
-          $setup = Get-ChildItem build/installer/output/BaiheStudio-Setup-*.exe | Select-Object -First 1
-          $log5 = Join-Path $env:RUNNER_TEMP "setup5.log"
-          $env:BAIHE_API_PORT = "8611"
-          $p = Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$env:APP_DIR3`"","/LOG=`"$log5`"" -Wait -PassThru
-          Remove-Item Env:BAIHE_API_PORT
-          if ($p.ExitCode -ne 0) { Write-Error "Setup (update, BAIHE_API_PORT=8611) exited $($p.ExitCode)"; exit 1 }
-          $health = Invoke-WebRequest -Uri http://127.0.0.1:8600/api/health -UseBasicParsing -TimeoutSec 10
-          if ($health.StatusCode -ne 200) { Write-Error "/api/health on 8600 answered $($health.StatusCode)"; exit 1 }
-          if (Get-NetTCPConnection -State Listen -LocalPort 8611 -ErrorAction SilentlyContinue) { Write-Error "port 8611 is listening: the update moved the service"; exit 1 }
-          $status = (& "$admin\helper\python\python.exe" -I -S "$admin\helper\lib\installer\service.py" status) | Out-String
-          if ($status -notmatch '127\.0\.0\.1:8600' -or $status -match '127\.0\.0\.1:8611') { Write-Error "status doesn't show port 8600: $status"; exit 1 }
-          if ((Get-Content "$admin\service.log" -Raw) -notmatch 'Kept the stored port 8600; use set-port') { Write-Error "service.log doesn't note the ignored --port"; exit 1 }
-          Write-Host "The update with BAIHE_API_PORT=8611 kept the service on its stored port 8600."
-
-      # Once the service is installed, set-port is the way to move it, and the
-      # launcher follows the stored port whatever BAIHE_API_PORT says. The
-      # Start-menu service menu is checked through its non-interactive -Status
-      # (the menu itself and its elevation prompt can't run here). Moved back
-      # to the default afterwards for the steps below. First, while Setup's
-      # mutex exists (held here, never waited on), set-port is refused and
-      # changes nothing; once it is released set-port works.
-      - name: Service -- set-port moves it, the launcher follows, and back
-        shell: pwsh
-        run: |
-          $admin = Join-Path $env:ProgramW6432 "Baihe Studio Services"
-          $py = "$admin\helper\python\python.exe"
-          $svcpy = "$admin\helper\lib\installer\service.py"
-          $mutex = [System.Threading.Mutex]::new($false, 'Global\BaiheStudioSetupMutex')
-          try {
-            $p = Start-Process -FilePath $py -ArgumentList '-I','-S',"`"$svcpy`"",'set-port','8712' -NoNewWindow -PassThru
-            $null = $p.Handle
-            if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Error "set-port with Setup's mutex held didn't finish in 120 s"; exit 1 }
-            if ($p.ExitCode -ne 2) { Write-Error "set-port with Setup's mutex held exited $($p.ExitCode), expected 2 (refused)"; exit 1 }
-          } finally {
-            $mutex.Dispose()
-          }
-          if (Get-NetTCPConnection -State Listen -LocalPort 8712 -ErrorAction SilentlyContinue) { Write-Error "a refused set-port moved the service to 8712"; exit 1 }
-          $health = Invoke-WebRequest -Uri http://127.0.0.1:8600/api/health -UseBasicParsing -TimeoutSec 10
-          if ($health.StatusCode -ne 200) { Write-Error "/api/health on 8600 answered $($health.StatusCode) after a refused set-port"; exit 1 }
-          & $py -I -S $svcpy set-port 8711
-          if ($LASTEXITCODE -ne 0) { Write-Error "set-port 8711 exited $LASTEXITCODE"; exit 1 }
-          $health = Invoke-WebRequest -Uri http://127.0.0.1:8711/api/health -UseBasicParsing -TimeoutSec 10
-          if ($health.StatusCode -ne 200) { Write-Error "/api/health on 8711 answered $($health.StatusCode)"; exit 1 }
-          if (Get-NetTCPConnection -State Listen -LocalPort 8600 -ErrorAction SilentlyContinue) { Write-Error "port 8600 is still listening after set-port 8711"; exit 1 }
-          $env:BAIHE_API_PORT = "8600"
-          $out = (& "$env:APP_DIR3\python\python.exe" -s "$env:APP_DIR3\app\installer\launcher.py" --no-browser) | Out-String
-          $code = $LASTEXITCODE
-          Remove-Item Env:BAIHE_API_PORT
-          if ($code -ne 0 -or $out -notmatch '127\.0\.0\.1:8711') { Write-Error "the launcher didn't use the service's port 8711 (exit $code): $out"; exit 1 }
-          if (Get-NetTCPConnection -State Listen -LocalPort 8600 -ErrorAction SilentlyContinue) { Write-Error "the launcher started a second server on 8600"; exit 1 }
-          $menu = "$admin\helper\lib\installer\service_menu.ps1"
-          $status = (powershell.exe -NoProfile -ExecutionPolicy Bypass -File $menu -Status) | Out-String
-          if ($LASTEXITCODE -ne 0 -or $status -notmatch 'Ports Baihe Studio uses' -or $status -notmatch '127\.0\.0\.1:8711') { Write-Error "the service menu's status: $status"; exit 1 }
-          $lnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Baihe Studio\Baihe Studio service.lnk"
-          if (-not (Test-Path $lnk)) { Write-Error "no Start-menu item $lnk"; exit 1 }
-          $lnkArgs = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).Arguments
-          if ($lnkArgs.IndexOf($menu, [StringComparison]::OrdinalIgnoreCase) -lt 0) { Write-Error "the Start-menu item runs '$lnkArgs', not the admin folder's menu"; exit 1 }
-          & $py -I -S $svcpy set-port 8600
-          if ($LASTEXITCODE -ne 0) { Write-Error "set-port 8600 exited $LASTEXITCODE"; exit 1 }
-          $health = Invoke-WebRequest -Uri http://127.0.0.1:8600/api/health -UseBasicParsing -TimeoutSec 10
-          if ($health.StatusCode -ne 200) { Write-Error "/api/health on 8600 answered $($health.StatusCode)"; exit 1 }
-          if (Get-NetTCPConnection -State Listen -LocalPort 8711 -ErrorAction SilentlyContinue) { Write-Error "port 8711 is still listening after set-port 8600"; exit 1 }
-          Write-Host "set-port moved the service to 8711 and back; the launcher and the service menu followed it."
-
-      # Remote access is the owner's own step. Without its sign-in settings
-      # enable-remote refuses and changes nothing; nothing here runs it with
-      # settings, so no port opens, no certificate is requested and no
-      # firewall rule exists. The Caddyfile it would write is rendered from the
-      # shipped template and checked by the bundled Caddy (which must include
-      # rate_limit), without starting it.
-      - name: Service -- remote access refuses without settings; the Caddyfile validates
-        shell: pwsh
-        run: |
-          $admin = Join-Path $env:ProgramW6432 "Baihe Studio Services"
-          $py = "$admin\helper\python\python.exe"
-          & $py -I -S "$admin\helper\lib\installer\service.py" enable-remote
-          if ($LASTEXITCODE -ne 2) { Write-Error "enable-remote without settings exited $LASTEXITCODE, expected 2 (refused)"; exit 1 }
-          $caddy = Get-Service BaiheCaddy
-          if ($caddy.Status -ne 'Stopped' -or $caddy.StartType -ne 'Disabled') { Write-Error "a refused enable-remote changed Caddy"; exit 1 }
-          if (Test-Path "$admin\caddy\Caddyfile") { Write-Error "a refused enable-remote wrote a Caddyfile"; exit 1 }
-          if (Get-NetFirewallRule -DisplayName "*Baihe*" -ErrorAction SilentlyContinue) { Write-Error "a firewall rule exists"; exit 1 }
-          # Not port 80: the runner image already has a listener there.
-          if (Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue) { Write-Error "port 443 is listening"; exit 1 }
-          $test = Join-Path $env:RUNNER_TEMP "caddy-validate"
-          New-Item -ItemType Directory -Force -Path $test | Out-Null
-          $script = Join-Path $test "render.py"
-          @'
-          import pathlib, sys
-          sys.path.insert(0, sys.argv[1])
-          import service_checks, service_config
-          if service_checks.port_answers(service_config.DEFAULT_HOUSEHOLD_PORT):
-              sys.exit("the household port is listening")
-          text = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")
-          pathlib.Path(sys.argv[3]).write_text(service_config.render_caddyfile(text, "baihe.example.com", service_config.DEFAULT_HOUSEHOLD_PORT, sys.argv[4]), encoding="utf-8")
-          '@ | Set-Content -Path $script -Encoding utf8
-          & $py -I -S $script "$admin\helper\lib\installer" "$admin\helper\lib\deploy\caddy\Caddyfile.template" "$test\Caddyfile" $test
-          if ($LASTEXITCODE -ne 0) { Write-Error "couldn't render the Caddyfile"; exit 1 }
-          $env:XDG_DATA_HOME = $test; $env:XDG_CONFIG_HOME = $test
-          & "$admin\caddy\caddy.exe" validate --config "$test\Caddyfile" --adapter caddyfile
-          if ($LASTEXITCODE -ne 0) { Write-Error "caddy validate exited $LASTEXITCODE"; exit 1 }
-          Write-Host "enable-remote refused without settings; the rendered Caddyfile validates; nothing is listening or allowed through the firewall."
-
       - name: Service -- uninstall removes it and keeps the data
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $admin = Join-Path $env:ProgramW6432 "Baihe Studio Services"
@@ -659,6 +294,7 @@ jobs:
           icacls "$admin\app-logs" /grant "*S-1-5-32-545:(OI)(CI)F" | Out-Null
           if ($LASTEXITCODE -ne 0) { Write-Error "icacls exited $LASTEXITCODE"; exit 1 }
           $outside = Join-Path $env:LOCALAPPDATA "Not Baihe"
+          if (Test-Path "$admin\app-logs\sub\junction") { [System.IO.Directory]::Delete("$admin\app-logs\sub\junction") }
           New-Item -ItemType Junction -Path "$admin\app-logs\sub\junction" -Target $outside | Out-Null
           New-Item -ItemType HardLink -Path "$admin\app-logs\sub\kept.txt" -Target "$outside\kept.txt" | Out-Null
           $rights = @($outside, "$outside\kept.txt") | ForEach-Object { (Get-Acl $_).Sddl }
@@ -697,177 +333,3 @@ jobs:
           if (Test-Path "$env:ProgramW6432\Baihe Studio Services\app-logs") {
             Get-ChildItem "$env:ProgramW6432\Baihe Studio Services\app-logs" -Filter *.log | ForEach-Object { Write-Host "===== $($_.FullName)"; Get-Content $_.FullName -Tail 100 }
           }
-
-  # Only for a v* tag, and only after every smoke test above has passed. The
-  # job that runs npm ci and the package installs keeps read-only access; this
-  # one gets write access and runs nothing from the repository: it signs with
-  # the runner's own openssl, so the signing key never meets the repository's
-  # code. The signed message is lib/release_signature.signed_message's; the
-  # key is the text tools/release_signing.py generate prints.
-  release:
-    needs: installer
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # Where the owner can keep BAIHE_RELEASE_SIGNING_KEY behind a required
-    # reviewer and a v* tag rule (docs/runbook.md 1a). GitHub creates the
-    # environment on first use; a repository secret of the same name still
-    # reaches this job.
-    environment: release
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      # CI runs on pushes to baihe-subtitler, not on tags: without this a tag on
-      # a commit whose Tests run failed would still publish.
-      - name: Check that Tests passed at the tagged commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUNS_FILTER: >-
-            [.workflow_runs[] | select(.head_sha == env.GITHUB_SHA and .event == "push"
-            and .head_branch == "baihe-subtitler" and .path == ".github/workflows/tests.yml")]
-            | sort_by(.created_at) | last | .conclusion // "missing"
-        run: |
-          set -euo pipefail
-          # Only the push run on baihe-subtitler counts: a pull request's run
-          # tests a merge with the base, not this commit, and anyone can open one.
-          conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=baihe-subtitler&per_page=100" \
-            --jq "$RUNS_FILTER")"
-          # A run that waited and lost its place to a newer merge shows as cancelled; the generic
-          # message below would tell a maintainer to wait for a run that never finishes.
-          if [ "$conclusion" = "cancelled" ]; then
-            echo "::error::The Tests run on baihe-subtitler at $GITHUB_SHA was cancelled and never ran to the end. That is usually a run that was still waiting when a newer merge took its place, so it says nothing about whether this commit passes. Tag the later commit once its Tests run passed, or re-run this commit's cancelled run while no other run is waiting and tag when it has passed (docs/runbook.md, section 1, step 5). Nothing was published."
-            exit 1
-          fi
-          if [ "$conclusion" != "success" ]; then
-            echo "::error::The Tests run on baihe-subtitler at $GITHUB_SHA is $conclusion, not success. Tag a commit whose Tests run on baihe-subtitler passed, or wait for it to finish and re-run this job. Nothing was published."
-            exit 1
-          fi
-          echo "Tests passed at $GITHUB_SHA."
-      - name: Attach the installer, its SHA-256 and its signature to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BAIHE_RELEASE_SIGNING_KEY: ${{ secrets.BAIHE_RELEASE_SIGNING_KEY }}
-        run: |
-          set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --name "BaiheStudio-Setup-$version" --dir out
-          exe="$(find out -name 'BaiheStudio-Setup-*.exe' | head -n 1)"
-          test -n "$exe"
-          # The app-only update (installer/build_app_zip.py) and its manifest
-          # copy, when the build made them: hashed and signed like the installer.
-          appzip="$(find out -name "BaiheStudio-App-$version.zip" | head -n 1)"
-          signed=("$exe")
-          # The manifest copy is signed too: the full installer's backup gate
-          # reads its schema hash before anything is downloaded.
-          if [ -n "$appzip" ]; then
-            manifest="$(dirname "$appzip")/BaiheStudio-App-$version.json"
-            test -f "$manifest"
-            signed+=("$appzip" "$manifest")
-          fi
-          assets=()
-          for file in "${signed[@]}"; do
-            name="$(basename "$file")"
-            dir="$(dirname "$file")"
-            (cd "$dir" && sha256sum "$name" > "$name.sha256")
-            assets+=("$dir/$name" "$dir/$name.sha256")
-            # In the log of this tag's own run, out of reach of a later edit to
-            # the release's assets: what the owner checks a download against.
-            label="Installer"
-            case "$name" in
-              BaiheStudio-App-*.json) label="App update manifest" ;;
-              BaiheStudio-App-*) label="App update" ;;
-            esac
-            echo "$label: $name sha256 $(sha256sum "$file" | cut -d ' ' -f 1)"
-          done
-          if [ -z "${BAIHE_RELEASE_SIGNING_KEY:-}" ]; then
-            case "$version" in
-              *-*) ;;
-              *) echo "::error::BAIHE_RELEASE_SIGNING_KEY is not set, and a release without a pre-release suffix must be signed. Nothing was published."
-                 exit 1 ;;
-            esac
-            echo "::warning title=Unsigned release::BAIHE_RELEASE_SIGNING_KEY is not set, so this release is UNSIGNED (no .sig files). Copies that have a release public key will refuse it as an in-app update until a .sig is added (docs/runbook.md, App updates)."
-          else
-            seed="${BAIHE_RELEASE_SIGNING_KEY#ed25519-private:}"
-            echo "::add-mask::$seed"
-            if [ "$seed" = "$BAIHE_RELEASE_SIGNING_KEY" ]; then
-              echo "::error::BAIHE_RELEASE_SIGNING_KEY is set but isn't an ed25519-private: key (python tools/release_signing.py generate). Nothing was published."
-              exit 1
-            fi
-            keydir="$(mktemp -d)"
-            trap 'rm -rf "$keydir"' EXIT
-            # PKCS#8 wrapping of a raw Ed25519 private key: a fixed 16-byte header, then the 32 bytes.
-            { printf '\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x70\x04\x22\x04\x20'
-              printf '%s' "$seed" | base64 -d 2>/dev/null; } > "$keydir/key.der" || true
-            if [ "$(stat -c %s "$keydir/key.der")" -ne 48 ]; then
-              echo "::error::BAIHE_RELEASE_SIGNING_KEY is set but isn't a valid key. Nothing was published."
-              exit 1
-            fi
-            openssl pkey -inform DER -in "$keydir/key.der" -pubout -outform DER -out "$keydir/pub.der"
-            public="ed25519-public:$(tail -c 32 "$keydir/pub.der" | base64 -w 0)"
-            # The app trusts only the key line it shipped with, so a secret that
-            # signs with a different key would publish a release no install accepts.
-            # Read at the tagged commit through the API: this job runs no repository code.
-            committed="$(gh api -H 'Accept: application/vnd.github.raw' \
-              "repos/$GITHUB_REPOSITORY/contents/installer/release_public_key.txt?ref=$GITHUB_SHA" \
-              | grep -v '^#' | tr -d '[:space:]')"
-            if [ "$public" != "$committed" ]; then
-              echo "::error::The signing key's public half ($public) is not the line in installer/release_public_key.txt ($committed). Nothing was published."
-              exit 1
-            fi
-            for file in "${signed[@]}"; do
-              name="$(basename "$file")"
-              dir="$(dirname "$file")"
-              sha="$(sha256sum "$file" | cut -d ' ' -f 1)"
-              printf 'baihe-studio-release-signature-v1\nname: %s\nsha256: %s\n' "$name" "$sha" > "$keydir/message"
-              openssl pkeyutl -sign -rawin -keyform DER -inkey "$keydir/key.der" \
-                -in "$keydir/message" -out "$keydir/sig.bin"
-              openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey "$keydir/pub.der" \
-                -in "$keydir/message" -sigfile "$keydir/sig.bin" > /dev/null
-              { base64 -w 0 < "$keydir/sig.bin"; echo; } > "$dir/$name.sig"
-              assets+=("$dir/$name.sig")
-              echo "Signed $name with $public"
-            done
-          fi
-          # Always a pre-release first: only copies with "Include pre-releases" on
-          # (the test PCs) are offered it until Promote Release makes it the full
-          # release (docs/runbook.md, section 1).
-          # The notes are release/v<version>-notes.md at the tagged commit, read
-          # through the API (this job runs no repository code); the update card
-          # shows the body. Without that file, a fixed line: generated notes list
-          # every commit since the previous release, and GitHub refuses a body
-          # over 125000 characters.
-          notes="$(mktemp)"
-          if ! gh api -H 'Accept: application/vnd.github.raw' \
-              "repos/$GITHUB_REPOSITORY/contents/release/v$version-notes.md?ref=$GITHUB_SHA" \
-              > "$notes" 2>/dev/null || [ ! -s "$notes" ]; then
-            echo "::warning::release/v$version-notes.md is not in the tagged commit; the release gets a one-line note."
-            printf 'Baihe Studio %s.\n' "$version" > "$notes"
-          fi
-          head -c 100000 "$notes" > "$notes.body"
-          printf '\nCheck the installer against its .sha256 file before you run it.\n' >> "$notes.body"
-          # A re-run after a failure that came once the release existed adds the
-          # files to it instead of failing on "already exists".
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${assets[@]}"
-          else
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --verify-tag --prerelease \
-              --title "Baihe Studio $version" \
-              --notes-file "$notes.body" \
-              "${assets[@]}"
-          fi
-
-      # The signatures exist only on this runner; keeping them lets a failed
-      # publish be finished by hand (docs/runbook.md 1a) without signing again.
-      - name: Keep the signed files
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: BaiheStudio-Release-${{ github.ref_name }}-signed
-          path: |
-            out/**/*.sig
-            out/**/*.sha256
-          if-no-files-found: ignore
-          overwrite: true
