@@ -159,7 +159,7 @@ def _read_file(path: str):
             return empty, False
         with open(path, encoding="utf-8") as f:
             raw = json.load(f)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):   # the last for lists nested thousands deep
         return empty, False
     if not isinstance(raw, dict):
         return empty, False
@@ -337,17 +337,19 @@ def set_covers(drama_id: int, filenames, cover: bool) -> None:
         _save(drama_id, manifest)
 
 
-def use_forward_slashes(drama_id: int) -> None:
+def use_forward_slashes(drama_id: int) -> bool:
     """Turns "pages\\x.png", as an older Windows library stored it, into "pages/x.png". A backup
     import does this to the title's page rows, and an entry only counts for a row with exactly
-    its name."""
+    its name. Returns False, with the file left as it was, when what it holds can't be read or
+    stored again; a write that fails is raised."""
     def slashed(names):
-        return list(dict.fromkeys(f.replace("\\", "/") for f in names))
+        return [f.replace("\\", "/") for f in names]
 
     with _lock(drama_id):
         manifest, readable = _read(drama_id)
-        if not readable:
-            return
+        # A folder of that name can't be replaced by the file.
+        if not readable or os.path.isdir(_path(drama_id)):
+            return False
         chapters = []
         for c in manifest["chapters"]:
             chapters.append({**c, "files": slashed(c["files"])})
@@ -356,7 +358,11 @@ def use_forward_slashes(drama_id: int) -> None:
         fixed = {**manifest, "chapters": chapters, "hidden": slashed(manifest["hidden"]),
                  "covers": slashed(manifest["covers"])}
         if fixed != manifest:
-            _save(drama_id, fixed)
+            try:
+                _save(drama_id, fixed)
+            except (ManifestUnreadable, UnicodeEncodeError):
+                return False
+    return True
 
 
 def load_checked(drama_id: int) -> tuple:

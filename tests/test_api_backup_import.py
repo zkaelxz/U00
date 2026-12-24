@@ -2,6 +2,7 @@
 POST /api/backups/import/list and /import). No network, no models."""
 
 import contextlib
+import errno
 import io
 import json
 import logging
@@ -803,9 +804,10 @@ def test_zip_with_media_keeps_plain_file_names(local_client):
 
 
 def test_a_title_from_an_older_windows_library_keeps_its_chapters_hidden_pages_and_covers(local_client):
-    # Windows used to store "pages\\x.png", in the page rows and in chapters.json alike.
+    # Windows used to store "pages\\x.png", in the page rows and in chapters.json alike. A page
+    # added after that changed has "/", so a title can hold both.
     a, b, g = _world()
-    names = [f"pages\\page_{i:04d}.png" for i in range(5)]
+    names = [f"pages\\page_{i:04d}.png" for i in range(4)] + ["pages/page_0004.png"]
     os.makedirs(os.path.join(db.DRAMAS_DIR, str(g), "pages"))
     with _conn() as c:
         for i, name in enumerate(names):
@@ -818,7 +820,7 @@ def test_a_title_from_an_older_windows_library_keeps_its_chapters_hidden_pages_a
     comic_chapters.record_pages(g, one, names[:2])
     comic_chapters.record_pages(g, comic_chapters.chapter_ref("c2", "Chapter 2", "src"), names[2:])
     comic_chapters.set_covers(g, names[:1], True)
-    comic_chapters.set_hidden(g, names[4:], True)
+    comic_chapters.set_hidden(g, names[3:], True)
 
     def shown(did):
         body = local_client.get(f"/api/scanlate/dramas/{did}/pages").json()
@@ -829,7 +831,7 @@ def test_a_title_from_an_older_windows_library_keeps_its_chapters_hidden_pages_a
     r = _post_import(local_client, _manual_zip(), [g])
     assert r.status_code == 200, r.text
     new = r.json()["imported"][0]["drama_id"]
-    assert shown(new) == shown(g) == ([("Chapter 1", 1, 2), ("Chapter 2", 3, 3)], [1], [5])
+    assert shown(new) == shown(g) == ([("Chapter 1", 1, 2), ("Chapter 2", 3, 3)], [1], [4, 5])
     # The last good copy, read when a crash damages the file, and the record that stops a
     # chapter imported again from adding the pictures it already has.
     os.remove(os.path.join(db.DRAMAS_DIR, str(new), comic_chapters.MANIFEST_NAME))
@@ -839,18 +841,51 @@ def test_a_title_from_an_older_windows_library_keeps_its_chapters_hidden_pages_a
     assert comic_chapters.imported_sources(new, one) == {one["source"]}
 
 
-def test_a_damaged_chapter_file_does_not_stop_the_import(local_client):
+@pytest.mark.parametrize("content", [
+    '{"chapters": [',
+    '{"hidden": ' + "[" * 100_000 + "]" * 100_000 + "}",
+    '{"hidden": ["pages\\\\p1.png", "\\ud83d"]}',
+    json.dumps({"hidden": ["pages\\" + "x" * 200] * 16_000}),
+    None,
+], ids=["cut short", "nested too deep", "half an emoji", "too large to save", "a folder"])
+def test_a_chapter_file_that_cannot_be_rewritten_does_not_stop_the_import(local_client, content):
     a, b, g = _world()
     _legit_media(g)
-    damaged = '{"chapters": ['
-    with open(os.path.join(db.DRAMAS_DIR, str(g), comic_chapters.MANIFEST_NAME), "w", encoding="utf-8") as fh:
-        fh.write(damaged)
+    folder = os.path.join(db.DRAMAS_DIR, str(g))
+    if content is None:
+        os.makedirs(os.path.join(folder, comic_chapters.MANIFEST_NAME, "sub"))
+        in_file, content = os.path.join(comic_chapters.MANIFEST_NAME, "sub", "x.txt"), "x"
+        with open(os.path.join(folder, comic_chapters.BACKUP_NAME), "w", encoding="utf-8") as fh:
+            json.dump({"hidden": ["pages\\p1.png"]}, fh)
+    else:
+        in_file = comic_chapters.MANIFEST_NAME
+    with open(os.path.join(folder, in_file), "w", encoding="utf-8") as fh:
+        fh.write(content)
     r = _post_import(local_client, _manual_zip(), [g])
     assert r.status_code == 200, r.text
     new = r.json()["imported"][0]["drama_id"]
-    assert _refs(new)[("pages", "filename")] == {"pages/p1.png"}
-    with open(os.path.join(db.DRAMAS_DIR, str(new), comic_chapters.MANIFEST_NAME), encoding="utf-8") as fh:
-        assert fh.read() == damaged
+    pages = local_client.get(f"/api/scanlate/dramas/{new}/pages")
+    assert pages.status_code == 200 and len(pages.json()["pages"]) == 1
+    with open(os.path.join(db.DRAMAS_DIR, str(new), in_file), encoding="utf-8") as fh:
+        assert fh.read() == content
+
+
+def test_a_disk_that_fills_up_while_the_chapter_file_is_rewritten_imports_nothing(local_client, monkeypatch):
+    a, b, g = _world()
+    _legit_media(g)
+    comic_chapters.set_hidden(g, ["pages\\p1.png"], True)
+    data, before = _manual_zip(), (_dramas(), sorted(os.listdir(db.DRAMAS_DIR)))
+    write, refused = comic_chapters.core.atomic_write, []
+
+    def full(path, *args, **kw):
+        if os.path.basename(path).startswith(comic_chapters.MANIFEST_NAME):
+            refused.append(path)
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return write(path, *args, **kw)
+    monkeypatch.setattr(comic_chapters.core, "atomic_write", full)
+    r = _post_import(local_client, data, [g])
+    assert r.status_code == 500 and "nothing was changed" in r.text and refused
+    assert (_dramas(), sorted(os.listdir(db.DRAMAS_DIR))) == before
 
 
 def test_database_only_import_clears_file_references(local_client):
