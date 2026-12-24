@@ -7,9 +7,9 @@ hold, ownership and the spending caps apply exactly as for a click. The profile 
 saved preset (profile_service) plus its quick_* options: the source language the title is
 created in, the export it ends with and the language packs.
 
-A "watch once" title is recorded in `RUNS_KEY`. The person can delete it from the Add page
-(`drama_service.delete_drama`); the startup sweep moves one they left to Trash, unless they
-worked on it. Nothing else is ever removed here: the id must be in that list.
+A "watch once" title is recorded in `RUNS_KEY` and can be removed later, by the person or
+by the startup sweep, through `drama_service.delete_drama`. Nothing else is ever deleted
+here: the id must be in that list.
 """
 import logging
 import threading
@@ -18,18 +18,16 @@ import uuid
 from typing import Optional
 
 import db
-import db.dramas
 from engine_backends import engine_registry, shared
 from lib.errors import ForbiddenError, InvalidInputError, NotFoundError
-from services import (drama_service, keep_original_service, language_pack_service, profile_service, title_trash_service,
-                      url_media_service)
+from services import drama_service, language_pack_service, profile_service, url_media_service
 
 _log = logging.getLogger(__name__)
 
 PROFILE_KEY = "quick_video.profile_id"
 RUNS_KEY = "quick_video.runs"
 MAX_RUNS = 30
-# A watch-once title nobody removed (the person closed the page, the PC was off) goes to Trash after this.
+# A watch-once title nobody removed (the person closed the page, the PC was off) goes after this.
 TEMPORARY_MAX_AGE_SECONDS = 48 * 3600
 _lock = threading.Lock()
 
@@ -317,34 +315,18 @@ def delete_temporary(principal, drama_id: int, confirm=False) -> dict:
     return result
 
 
-def _worked_on(drama: dict) -> bool:
-    """Whether the person made the title theirs. A run fills in only the Chinese name, from the link."""
-    return bool(drama.get("series_id") or keep_original_service.is_pinned(drama) or drama.get("title_en")
-                or drama.get("custom_tags") or db.dramas.has_hand_work(drama["id"]))
-
-
-def _make_ordinary(drama_id: int) -> None:
-    with _lock:
-        _write_runs([{**r, "watch_once": False} if r["drama_id"] == drama_id else r for r in _read_runs()])
-
-
 def sweep_temporary(now: float | None = None) -> int:
-    """Moves watch-once titles older than TEMPORARY_MAX_AGE_SECONDS to Trash; returns how many. One the person
-    worked on becomes an ordinary title instead, and a run whose title is already gone is just forgotten.
-    Never raises."""
+    """Removes watch-once titles older than TEMPORARY_MAX_AGE_SECONDS that are not running; returns how
+    many. A run whose title is already gone is just forgotten. Never raises."""
     now = time.time() if now is None else now
     removed = 0
     for run in _read_runs():
         try:
-            drama = db.get_drama(run["drama_id"])
-            if drama is None:
+            if db.get_drama(run["drama_id"]) is None:
                 _forget(run["drama_id"])
             elif run.get("watch_once") and now - float(run.get("created_at") or now) > TEMPORARY_MAX_AGE_SECONDS:
-                if _worked_on(drama):
-                    _make_ordinary(drama["id"])
-                    continue
-                title_trash_service.move_to_trash(drama["id"])
-                _forget(drama["id"])
+                drama_service.delete_drama(run["drama_id"], confirm=True, confirm_text="DELETE")
+                _forget(run["drama_id"])
                 removed += 1
         except Exception as exc:
             _log.warning("A leftover watch-once title was not removed: %s",

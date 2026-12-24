@@ -18,7 +18,7 @@ import stat
 
 import db
 
-from services import keep_original_service, ownership_service
+from services import keep_original_service
 from services.disk_usage_guard import (_Ctx, _is_link_stat, _norm, _protection, _resolve,
                                        _within)
 from services.disk_usage_hold import _changing, _require_confirm, busy_reason
@@ -83,7 +83,6 @@ def trash_list() -> dict:
     ctx = _Ctx()
     items = []
     total = 0
-    guest = ownership_service.guest_view(None)      # lists no private title
     entries = _trash_entries(trash) if trash else []
     for trash_id, entry in entries:
         manifest = _read_manifest(entry)
@@ -100,7 +99,6 @@ def trash_list() -> dict:
         items.append({
             "id": trash_id,
             "original_path_relative": "/".join(manifest["parts"]) if manifest else None,
-            "title": None if guest and (manifest or {}).get("private") else (manifest or {}).get("title"),
             "kind": kind, "size_bytes": size, "file_count": files,
             "trashed_at": manifest["trashed_at"] if manifest else None,
             "restorable": restorable,
@@ -154,9 +152,6 @@ def trash_restore(trash_id, confirm=False) -> dict:
                 raw_video_cleanup_service.reattach_after_restore(manifest["parts"])
             except Exception:
                 pass
-        else:
-            from services import title_trash_service
-            title_trash_service.bring_back(manifest["parts"])
         return {"name": manifest["parts"][-1], "kind": manifest["kind"],
                 "size_bytes": meas["size"], "file_count": meas["files"]}
 

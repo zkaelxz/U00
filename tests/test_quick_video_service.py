@@ -2,16 +2,12 @@
 
 Stage starts are replaced by fakes (see test_queue_service.FakeJobs); the download is a fake
 that records the link, so nothing touches the network."""
-import os
-
 import pytest
 
 import db
 from core import Line
 from lib.errors import ConflictError, ForbiddenError, InvalidInputError
-from services import disk_usage_trash_service as trash
-from services import (drama_service, lines_service, pc_profile_service, profile_service, quick_video_service as qv,
-                      queue_service as q, url_media_service)
+from services import drama_service, profile_service, quick_video_service as qv, queue_service as q, url_media_service
 from tests.test_queue_service import jobs  # noqa: F401  (fixture)
 
 pytestmark = pytest.mark.usefixtures("isolated_db", "free_engine")
@@ -269,59 +265,6 @@ def test_the_sweep_removes_only_old_watch_once_titles(jobs, started_downloads):
     qv._write_runs(runs)
     assert qv.sweep_temporary() == 1
     assert db.get_drama(old) is None and db.get_drama(fresh) and db.get_drama(kept)
-
-
-def _watched(title="The clip"):
-    """A watch-once title whose run is over and whose 48 hours have passed."""
-    did = _start(_profile(), watch_once=True)["drama_id"]
-    with open(os.path.join(db.drama_dir(did), "source.mp4"), "wb") as f:
-        f.write(b"video")
-    db.update_drama(did, title_zh=title, source_video_filename="source.mp4", status="exported")
-    db.save_lines(did, [Line(idx=0, start=0, end=1, zh="你好", en="Hello"), Line(idx=1, start=1, end=2, zh="再见", en="Bye")])
-    qv._write_runs([{**r, "created_at": r["created_at"] - qv.TEMPORARY_MAX_AGE_SECONDS - 10} for r in qv._read_runs()])
-    return did
-
-
-def test_a_swept_title_goes_to_trash_and_comes_back_whole(jobs, started_downloads, monkeypatch):
-    did = _watched()
-    before = db.get_drama(did)
-    assert qv.sweep_temporary() == 1
-    assert db.get_drama(did) is None and not os.path.exists(os.path.join(db.DRAMAS_DIR, str(did)))
-    item = trash.trash_list()["items"][0]
-    assert item["title"] == "The clip" and item["restorable"] is True
-    with monkeypatch.context() as guest:
-        guest.setattr(pc_profile_service, "guest_active", lambda: True)
-        assert trash.trash_list()["items"][0]["title"] is None      # a private title, as One-click makes them
-    trash.trash_restore(item["id"], confirm=True)
-    after = db.get_drama(did)
-    assert {k for k in before if before[k] != after[k]} == {"updated_at"}
-    assert [(ln.zh, ln.en) for ln in db.load_line_objects(did)] == [("你好", "Hello"), ("再见", "Bye")]
-    assert os.listdir(db.drama_dir(did)) == ["source.mp4"]
-    assert qv.sweep_temporary() == 0 and db.get_drama(did) is not None
-
-
-def _correct_a_line(did):
-    lines_service.patch_line(did, db.load_line_objects(did)[0].id, en="Hi there")
-
-
-def _check_a_line(did):
-    lines_service.set_reviewed(did, db.load_line_objects(did)[0].id, True)
-
-
-@pytest.mark.parametrize("work", [
-    _correct_a_line, _check_a_line,
-    lambda did: db.update_drama(did, series_id=db.get_or_create_series("A series")),
-    lambda did: db.update_drama(did, keep_original=1),
-    lambda did: db.update_drama(did, title_en="My own name for it"),
-    lambda did: db.set_custom_tag(did, "Favorite", True),
-], ids=["edited", "checked", "series", "pinned", "named", "tagged"])
-def test_the_sweep_leaves_a_title_the_person_worked_on(jobs, started_downloads, work):
-    did = _watched()
-    work(did)
-    assert qv.sweep_temporary() == 0 and db.get_drama(did) is not None
-    # It is an ordinary title from here on: "Done watching, delete" no longer applies either.
-    with pytest.raises(InvalidInputError):
-        qv.delete_temporary(None, did, confirm=True)
 
 
 def test_settings_summary_shows_the_chosen_profiles_values_and_the_defaults_it_leaves(isolated_db):

@@ -115,7 +115,6 @@ describe('what can be done', () => {
     expect(trashLine(2_400_000_000)).toBe('Trash uses 2.4 GB; nothing is freed until you delete from it.')
     expect(trashLine(5, true)).toMatch(/^Trash uses at least 5 B/)
     expect(trashItemName({ original_path_relative: 'library/tmp' })).toBe('library/tmp')
-    expect(trashItemName({ original_path_relative: 'library/dramas/77', title: 'The clip' })).toBe('The clip (whole title)')
     expect(trashItemName({ original_path_relative: null })).toMatch(/Unknown item/)
     expect(trashedOn({ trashed_at: '2026-10-03T10:00:00+00:00' })).toBe('2026-10-03')
     expect(trashedOn({ trashed_at: null })).toBe('')
