@@ -33,11 +33,12 @@ import numpy as np
 from memory_headroom import HeadroomError
 from image_ocr.ocr import auto_ocr_backend, take_read_confidence
 
+from scanlate import scanlate_censor
 from scanlate.scanlate_box_merge import merge_fragment_boxes
 from scanlate.scanlate_detect import BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv, inset_box_for_ocr
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_panels import split_webtoon_strip
-from scanlate import scanlate_censor, scanlate_tuning
+from scanlate import scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
                               lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
