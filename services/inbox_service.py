@@ -117,9 +117,10 @@ def _check_folder(raw) -> str:
 
 def get_state() -> dict:
     cfg = _read()
-    message = _status["message"]
-    if _status["in_use"]:
-        message = f"\"{_status['in_use']}\" is still open in another program or can't be read. It will be tried again."
+    # Off, nothing is tried again, and a pass that was still running when it was turned off may name a file last.
+    in_use = _status["in_use"] if cfg["on"] else ""
+    message = (f"\"{in_use}\" is still open in another program or can't be read. It will be tried again."
+               if in_use else _status["message"])
     return {"on": cfg["on"], "folder_set": bool(cfg["path"]),
             "folder_name": os.path.basename(cfg["path"].rstrip("\\/")), "source_language": cfg["source_language"],
             "series_id": cfg["series_id"], "move": cfg["move"], "message": message,
@@ -199,11 +200,11 @@ def _eligible(root: str, cfg: dict, now: float) -> Optional[tuple]:
     try:
         entries = sorted(os.scandir(root), key=lambda e: e.name.lower())
     except OSError as exc:
-        _status["message"] = f"The watch folder can't be read: {exc.strerror or 'error'}."
+        _status.update(message=f"The watch folder can't be read: {exc.strerror or 'error'}.", in_use="")
         return None
     seen = set(cfg["seen"])
     names = set()
-    ready = None
+    ready, in_use = None, ""
     for entry in entries:
         name = entry.name
         if folder_junk.is_junk(name) or os.path.splitext(name)[1].lower() not in MEDIA_EXTENSIONS:
@@ -227,7 +228,9 @@ def _eligible(root: str, cfg: dict, now: float) -> Optional[tuple]:
             if _openable(path):
                 ready = (name, path, mark)
             else:
-                _status["in_use"] = _status["in_use"] or name
+                in_use = in_use or name
+    # Only now: a pass over a slow share takes a while, and the card would lose the name for that long.
+    _status["in_use"] = in_use
     for gone in set(_candidates) - names:
         del _candidates[gone]
     return ready
@@ -328,9 +331,8 @@ def scan(now: Optional[float] = None) -> None:
         _finish_extractions(cfg)
         if importing:
             return
-        _status["in_use"] = ""
         if not os.path.isdir(cfg["path"]):
-            _status["message"] = "The watch folder is missing."
+            _status.update(message="The watch folder is missing.", in_use="")
             return
         root = os.path.realpath(cfg["path"])
         found = _eligible(root, cfg, _clock() if now is None else now)

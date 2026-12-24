@@ -243,6 +243,49 @@ def test_the_word_about_a_file_in_use_goes_when_the_file_does(folder, monkeypatc
     assert inbox.get_state()["message"] == 'Added "ep1".'   # the last event again
 
 
+def test_the_card_keeps_naming_a_file_in_use_while_a_pass_is_under_way(folder, monkeypatch):
+    """A pass over a slow share takes a while, and the card can ask at any moment of it."""
+    _on(folder)
+    _drop(folder)
+    shown = []
+
+    def in_use(path):
+        shown.append(inbox.get_state()["message"])
+        return _in_use(path)
+    monkeypatch.setattr(inbox.file_lock, "open_without_writers", in_use)
+    _scan_until_started()
+    _scan(2000.0)
+    assert shown[0] == "" and shown[1].startswith('"ep1.mp3" is still open')
+
+
+def test_a_file_in_use_does_not_hide_that_the_folder_itself_is_out_of_reach(folder, monkeypatch):
+    _on(folder)
+    _drop(folder)
+    monkeypatch.setattr(inbox.file_lock, "open_without_writers", _in_use)
+    _scan_until_started()
+    with monkeypatch.context() as m:
+        m.setattr(inbox.os, "scandir", _in_use)
+        _scan(2000.0)
+    assert inbox.get_state()["message"].startswith("The watch folder can't be read")
+    _scan(3000.0)
+    assert inbox.get_state()["message"].startswith('"ep1.mp3" is still open')
+    folder.rename(folder.with_name("elsewhere"))
+    _scan(4000.0)
+    assert inbox.get_state()["message"] == "The watch folder is missing."
+
+
+def test_a_pass_that_ends_after_the_watch_is_turned_off_leaves_no_word_about_a_file(folder, monkeypatch):
+    _on(folder)
+    _drop(folder)
+
+    def turned_off_meanwhile(path):
+        inbox.configure(False, str(folder), "ja", None, False)
+        return _in_use(path)
+    monkeypatch.setattr(inbox.file_lock, "open_without_writers", turned_off_meanwhile)
+    _scan_until_started()
+    assert inbox.get_state()["message"] == ""
+
+
 def test_a_file_locked_just_before_the_copy_leaves_no_title_and_is_tried_again(folder, monkeypatch, caplog):
     _on(folder)
     _drop(folder, name="moonlit_example_garden_01.mp3")
