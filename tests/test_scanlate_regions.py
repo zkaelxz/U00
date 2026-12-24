@@ -1776,6 +1776,14 @@ def test_erasing_and_lettering_leave_censored_pixels_as_they_were(tmp_path, cv2)
     assert len(xs) and not ((ys.min() < 187) & (ys.max() >= 90) & (xs.min() < 571) & (xs.max() >= 450))
 
 
+def test_a_black_caption_elsewhere_does_not_unprotect_a_bar(cv2):
+    page = _censor_page(cv2)
+    page[300:340, 100:400] = 12
+    cv2.putText(page, "LATER", (110, 330), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
+    caption = {"x": 100, "y": 300, "w": 300, "h": 40}
+    assert scanlate_censor.Protected(page, [caption, BAR]).covers(BAR)
+
+
 def test_a_caption_that_reaches_into_a_censored_area_is_set_beside_it(cv2):
     room = scanlate_censor.Protected(_censor_page(cv2), []).clear_box({"x": 300, "y": 100, "w": 250, "h": 60})
     assert (room["x"], room["w"]) == (300, 150)
