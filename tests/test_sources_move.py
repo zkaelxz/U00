@@ -808,6 +808,19 @@ def test_a_member_cannot_move_an_owner_linked_series_by_saving_it_themselves(cli
         moves.move_tracked("old", "o1", "new", "n1", member)
 
 
+def test_a_member_cannot_turn_import_back_on_after_a_move_by_saving_the_series(client):
+    did = db.create_drama(title_en="Shared", media_type="manhua")
+    member = _member(auth_service.add_user("a@example.com")["id"])
+    store.track_series("old", "o1", "Old title", "", did, follower_id=member["user_id"])
+    tracking.set_tracked_auto_import("old", "o1", False, member)
+    _open_new(client)
+    moves.move_tracked("old", "o1", "new", "n1", member)
+    tracking.set_tracked_save("new", "n1", True, member)
+    for choice in (True, None):
+        with pytest.raises(ConflictError, match="browser sign-in"):
+            tracking.set_tracked_auto_import("new", "n1", choice, member)
+
+
 def test_a_member_still_moves_a_series_whose_title_was_deleted(client):
     did = db.create_drama(title_en="Gone", media_type="manhua")
     member = _member(auth_service.add_user("a@example.com")["id"])

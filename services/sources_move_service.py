@@ -48,12 +48,10 @@ def _refuse_if_others_track(source: str, series_id: str, principal, what: str) -
 def _refuse_with_owner_sign_in(row, principal, what: str) -> None:
     """Whoever moves a series picks what the next check downloads, so a member must not do it
     where that check is signed in as the PC owner. A series that follows the global switch counts
-    even while that is off: turning it on later says nothing about this series. So does one a member saves as CBZ: saving turned off at the PC
-    clears that account, and the import would be signed in as the PC owner again."""
+    even while that is off: turning it on later says nothing about this series."""
     drama_id = row.get("drama_id")
-    if row.get("auto_import") != 0 and drama_id is not None and db.get_drama(drama_id) is not None:
-        refuse_owner_sign_in({**row, "save_cbz_by_user_id": None}, principal, what)
-    elif row.get("save_cbz"):
+    imports = row.get("auto_import") != 0 and drama_id is not None and db.get_drama(drama_id) is not None
+    if imports or (row.get("save_cbz") and row.get("save_cbz_by_user_id") is None):
         refuse_owner_sign_in(row, principal, what)
 
 

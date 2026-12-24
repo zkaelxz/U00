@@ -295,9 +295,10 @@ def may_change_any_tracked(principal) -> bool:
 
 def refuse_owner_sign_in(row, principal, what: str) -> None:
     """409 unless the principal may make a tracked series use the PC owner's browser sign-in.
-    chapter_check_service downloads with it whenever no account linked or saves the series."""
-    if (row.get("linked_by_user_id") is None and row.get("save_cbz_by_user_id") is None
-            and not may_change_any_tracked(principal)):
+    chapter_check_service downloads with it when no account linked or saves the series. An account
+    that only saves it doesn't count here: saving turned off at the PC clears that account, and the
+    import would be signed in as the PC owner again."""
+    if row.get("linked_by_user_id") is None and not may_change_any_tracked(principal):
         raise ConflictError("This series was set up at the PC and downloads with the PC's browser sign-in, "
                             f"so only the PC owner or an admin can {what}.")
 
