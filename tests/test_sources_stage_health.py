@@ -400,7 +400,7 @@ def test_a_check_opens_no_browser(site):
         assert self.allow_browser is False
         raise SourceError("needs a browser", FailureReason.JAVASCRIPT_REQUIRED)
 
-    site.use(get_pages=get_pages, get_series=get_series)
+    site.use(get_pages=get_pages, get_series=get_series, allow_browser=True)
     result = run()
     assert opened == [] and set(result["notes"]) == {"series", "pages"}
     assert lights(result) == {"search": "green", "series": None, "chapters": "green", "pages": None}
