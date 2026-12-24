@@ -9,8 +9,9 @@ const pickerButton = (scope: Page | Locator, bar?: string | RegExp) =>
 export async function pickTab(scope: Page | Locator, name: string | RegExp, bar?: string | RegExp): Promise<void> {
   const tab = scope.getByRole('tab', { name }).first()
   const picker = pickerButton(scope, bar)
-  // A page that lists its sections on a phone (Settings, Library tools) shows a Back row while one is open.
+  // A page that lists its sections on a phone (Settings, Diagnostics, Library tools) shows a Back row while one is open.
   const back = scope.locator('.ui-phone-back-btn')
+  await expect(tab.or(picker).or(back).first()).toBeVisible()
   if (await back.isVisible()) await back.click()
   await expect(tab.or(picker).first()).toBeVisible()
   if (await tab.isVisible()) {
@@ -39,7 +40,7 @@ export async function expectPickedTab(scope: Page | Locator, bar: string, name: 
   await expect(picker).toHaveAccessibleName(new RegExp(`^${bar}: ${wanted}`))
 }
 
-// A phone lists a page's sections (Settings, Library tools) and opens one on its own page: opens `name`, or the first.
+// A phone lists a page's sections (Settings, Diagnostics, Library tools) and opens one on its own page: opens `name`, or the first.
 export async function openSection(page: Page, name?: string | RegExp): Promise<void> {
   const list = page.locator('.ui-phone-list')
   if (!(await list.isVisible().catch(() => false))) {

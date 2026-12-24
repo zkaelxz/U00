@@ -1,4 +1,6 @@
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+import { expectPickedTab, pickTab } from './tabPicker'
 
 export type DiagnosticsTabName =
   | 'Setup' | 'Packages and installs' | 'Speaker detection' | 'Cloud models' | 'On disk' | 'In memory' | 'Test models'
@@ -7,10 +9,11 @@ export type DiagnosticsTabName =
 export const diagTab = (page: Page, name: DiagnosticsTabName) =>
   page.getByRole('tab', { name: new RegExp(`^${name}`) })
 
-/** Selects a Diagnostics pane in the list down the left; only that pane's sections are visible. */
+/** Opens a Diagnostics pane from the list down the left (a phone's own list); only that pane's sections are visible. */
 export async function openDiagTab(page: Page, name: DiagnosticsTabName) {
-  await diagTab(page, name).click()
-  await expect(diagTab(page, name)).toHaveAttribute('aria-selected', 'true')
+  const tab = new RegExp(`^${name}`)
+  await pickTab(page, tab)
+  await expectPickedTab(page, 'Diagnostics', tab)
 }
 
 // The pane that holds each top-level Diagnostics section, by the start of its title. The first match wins, so a
