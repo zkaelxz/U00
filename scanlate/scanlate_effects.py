@@ -10,6 +10,8 @@ _HEX = re.compile(r"^#[0-9a-f]{6}$")
 # A lettering pixel this close to the text colour takes the gradient; the outline keeps its own colour.
 _FILL_MATCH_DISTANCE = 80
 _SHADOW_STRENGTH = 0.6
+# Share of the lettering's ink allowed outside the box or balloon shape after a stretch.
+_OUTSIDE_SHARE = 0.02
 
 
 def canonical(values) -> str | None:
@@ -66,32 +68,27 @@ def _ground_layers(size: tuple, box: dict, font_size: int, mask, render) -> tupl
     return np.clip(1.0 - (white - black).mean(axis=2) / 255.0, 0.0, 1.0), black
 
 
-def draw(target, box: dict, font_size: int, mask, effects: dict, fill, render) -> None:
+def draw(target, box: dict, font_size: int, mask, effects: dict, fill, render, report: dict | None = None) -> None:
     """Letters `box` onto `target` with `effects`. `render(target, box, size, mask)` draws the plain
-    text. A stretch lays the text out in the box shrunk by that factor and scales the lettering back
-    up to the box, so the stretched letters still stay inside it."""
-    import cv2  # optional dependency, so the stored-form helpers above work without it
-    sx, sy = effects.get("stretch_x", 1.0), effects.get("stretch_y", 1.0)
+    text. A stretch keeps the letters' height (or width) and widens (or heightens) them only as far
+    as the box, and the balloon's shape when there is one, allows; `report["limited"]` is set when
+    the box allowed less than was asked."""
     pad = max(2, round(font_size / 4)) if effects.get("shadow") else 0
     x0, y0 = max(0, box["x"] - pad), max(0, box["y"] - pad)
     x1, y1 = min(target.width, box["x"] + box["w"] + pad), min(target.height, box["y"] + box["h"] + pad)
     if x1 <= x0 or y1 <= y0:
         return
-    frame_w, frame_h = x1 - x0, y1 - y0
-    small = (max(1, round(frame_w / sx)), max(1, round(frame_h / sy)))
-    small_box = dict(box, x=round((box["x"] - x0) / sx), y=round((box["y"] - y0) / sy),
-                     w=max(1, round(box["w"] / sx)), h=max(1, round(box["h"] / sy)))
-    small_mask = None
-    if mask is not None:
-        small_mask = cv2.resize(np.asarray(mask).astype(np.uint8), (small_box["w"], small_box["h"]),
-                                interpolation=cv2.INTER_NEAREST) > 0
-    coverage, premult = _ground_layers(small, small_box, font_size, small_mask, render)
-    if small != (frame_w, frame_h):
-        coverage = cv2.resize(coverage, (frame_w, frame_h), interpolation=cv2.INTER_CUBIC).clip(0.0, 1.0)
-        premult = cv2.resize(premult, (frame_w, frame_h), interpolation=cv2.INTER_CUBIC).clip(0.0, 255.0)
-    ink = coverage > 0.02
-    if not ink.any():
+    frame = (x1 - x0, y1 - y0)
+    frame_box = dict(box, x=box["x"] - x0, y=box["y"] - y0)
+    coverage, premult = _ground_layers(frame, frame_box, font_size, mask, render)
+    if not (coverage > 0.02).any():
         return
+    room = _room(frame_box, mask, frame)
+    coverage, premult, limited = _stretched(coverage, premult, effects.get("stretch_x", 1.0),
+                                            effects.get("stretch_y", 1.0), room)
+    if limited and report is not None:
+        report["limited"] = True
+    ink = coverage > 0.02
     colour = np.where(ink[..., None], premult / np.maximum(coverage, 1e-3)[..., None], 0.0).clip(0, 255)
     base_colour = (np.array(fill[:3], np.float32) if isinstance(fill, tuple)
                    else np.median(colour[coverage > 0.9], axis=0) if (coverage > 0.9).any() else np.zeros(3, np.float32))
@@ -103,6 +100,68 @@ def draw(target, box: dict, font_size: int, mask, effects: dict, fill, render) -
     a = coverage[..., None]
     out = out * (1.0 - a) + colour * a
     target.paste(Image.fromarray(out.round().astype(np.uint8)), (x0, y0))
+
+
+def _room(frame_box: dict, mask, frame: tuple) -> np.ndarray:
+    """Where the lettering may go, in frame coordinates: the balloon's shape, or the box."""
+    room = np.zeros((frame[1], frame[0]), bool)
+    top, left = max(0, frame_box["y"]), max(0, frame_box["x"])
+    bottom, right = min(frame[1], frame_box["y"] + frame_box["h"]), min(frame[0], frame_box["x"] + frame_box["w"])
+    if mask is None:
+        room[top:bottom, left:right] = True
+    else:
+        m = np.asarray(mask)[top - frame_box["y"]:bottom - frame_box["y"], left - frame_box["x"]:right - frame_box["x"]]
+        room[top:bottom, left:right] = m
+    return room
+
+
+def _stretched(coverage, premult, want_x: float, want_y: float, room):
+    """The lettering scaled about its centre by up to `want_x` across and `want_y` down: a factor
+    above 1 grows only while the ink stays inside `room`, so the letters keep their size otherwise.
+    Returns (coverage, premult, limited)."""
+    import cv2
+    if abs(want_x - 1.0) < 1e-6 and abs(want_y - 1.0) < 1e-6:
+        return coverage, premult, False
+    rows, cols = np.flatnonzero((coverage > 0.02).any(axis=1)), np.flatnonzero((coverage > 0.02).any(axis=0))
+    top, bottom, left, right = rows[0], rows[-1] + 1, cols[0], cols[-1] + 1
+    ink_h, ink_w = bottom - top, right - left
+    cy, cx = (top + bottom) / 2, (left + right) / 2
+    ys, xs = np.flatnonzero(room.any(axis=1)), np.flatnonzero(room.any(axis=0))
+    grows = want_x > 1.0 or want_y > 1.0
+
+    def scaled(fx: float, fy: float):
+        nh, nw = max(1, round(ink_h * fy)), max(1, round(ink_w * fx))
+        new_top, new_left = round(cy - nh / 2), round(cx - nw / 2)
+        # Kept inside the room's extent; a shape that cannot take the move is caught by the ink test below.
+        new_top = int(min(max(new_top, ys[0]), max(ys[0], ys[-1] + 1 - nh)))
+        new_left = int(min(max(new_left, xs[0]), max(xs[0], xs[-1] + 1 - nw)))
+        cov, pre = np.zeros_like(coverage), np.zeros_like(premult)
+        t0, l0 = max(0, new_top), max(0, new_left)
+        t1, l1 = min(coverage.shape[0], new_top + nh), min(coverage.shape[1], new_left + nw)
+        if t1 <= t0 or l1 <= l0:
+            return cov, pre
+        patch = (slice(top, bottom), slice(left, right))
+        small_cov = cv2.resize(coverage[patch], (nw, nh), interpolation=cv2.INTER_AREA if nw * nh < ink_w * ink_h else cv2.INTER_CUBIC)
+        small_pre = cv2.resize(premult[patch], (nw, nh), interpolation=cv2.INTER_AREA if nw * nh < ink_w * ink_h else cv2.INTER_CUBIC)
+        cov[t0:t1, l0:l1] = small_cov[t0 - new_top:t1 - new_top, l0 - new_left:l1 - new_left].clip(0.0, 1.0)
+        pre[t0:t1, l0:l1] = small_pre[t0 - new_top:t1 - new_top, l0 - new_left:l1 - new_left].clip(0.0, 255.0)
+        return cov, pre
+
+    def fits(cov, fx: float, fy: float) -> bool:
+        # A layer wider than the room is clipped by the frame, which would hide that it did not fit.
+        if round(ink_w * fx) > xs[-1] + 1 - xs[0] or round(ink_h * fy) > ys[-1] + 1 - ys[0]:
+            return False
+        ink = cov > 0.2
+        return ink.sum() == 0 or (ink & ~room).sum() <= _OUTSIDE_SHARE * ink.sum()
+
+    fx, fy = want_x, want_y
+    for _ in range(12):
+        cov, pre = scaled(fx, fy)
+        if not grows or (fx, fy) == (min(1.0, want_x), min(1.0, want_y)) or fits(cov, fx, fy):
+            return cov, pre, (fx, fy) != (want_x, want_y)
+        # Only the growing factors back off; a narrowing is always allowed.
+        fx, fy = max(1.0, fx * 0.93) if fx > 1.0 else fx, max(1.0, fy * 0.93) if fy > 1.0 else fy
+    return coverage, premult, True
 
 
 def _with_gradient(colour, coverage, start, end):

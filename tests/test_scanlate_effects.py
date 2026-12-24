@@ -59,18 +59,42 @@ def test_gradient_runs_from_the_text_colour_to_the_chosen_one():
     assert top[1] > bottom[1] + 60 and bottom[0] > bottom[1] + 60
 
 
-def test_stretch_widens_the_lettering_inside_the_same_box():
-    plain, wide = _page(), _page()
-    scanlate_effects.draw(plain, BOX, 40, None, {}, (250, 250, 250), _plain)
-    scanlate_effects.draw(wide, BOX, 40, None, {"stretch_x": 2.0}, (250, 250, 250), _plain)
+def _extent(img):
+    ink = np.abs(np.asarray(img).astype(int) - 90).sum(axis=2) > 60
+    cols, rows = np.flatnonzero(ink.any(axis=0)), np.flatnonzero(ink.any(axis=1))
+    return cols[0], cols[-1], rows[0], rows[-1]
 
-    def extent(img):
-        ink = np.abs(np.asarray(img).astype(int) - 90).sum(axis=2) > 60
-        cols, rows = np.flatnonzero(ink.any(axis=0)), np.flatnonzero(ink.any(axis=1))
-        return cols[0], cols[-1], rows[-1] - rows[0]
-    (p0, p1, ph), (w0, w1, wh) = extent(plain), extent(wide)
-    assert (w1 - w0) / wh > (p1 - p0) / ph * 1.3
-    assert w0 >= BOX["x"] - 1 and w1 <= BOX["x"] + BOX["w"] + 1
+
+def test_stretch_in_a_roomy_box_widens_the_letters_and_keeps_their_height():
+    plain, wide = _page(), _page()
+    scanlate_effects.draw(plain, BOX, 24, None, {}, (250, 250, 250), _plain)
+    report = {}
+    scanlate_effects.draw(wide, BOX, 24, None, {"stretch_x": 1.6}, (250, 250, 250), _plain, report)
+    p0, p1, pt, pb = _extent(plain)
+    w0, w1, wt, wb = _extent(wide)
+    assert (w1 - w0) == pytest.approx((p1 - p0) * 1.6, rel=0.08)
+    assert abs((wb - wt) - (pb - pt)) <= 2
+    assert not report
+
+
+def test_stretch_in_a_tight_box_stops_at_the_box_and_says_so():
+    tight = dict(BOX, w=60)
+    page, report = _page(), {}
+    scanlate_effects.draw(page, tight, 40, None, {"stretch_x": 2.0}, (250, 250, 250), _plain, report)
+    w0, w1, _t, _b = _extent(page)
+    assert w0 >= tight["x"] - 1 and w1 <= tight["x"] + tight["w"] + 1
+    assert report == {"limited": True}
+
+
+def test_stretch_tall_keeps_the_width_and_grows_in_a_tall_box():
+    tall = dict(BOX, h=120)
+    plain, high = Image.new("RGB", (240, 160), (90, 90, 90)), Image.new("RGB", (240, 160), (90, 90, 90))
+    scanlate_effects.draw(plain, tall, 24, None, {}, (250, 250, 250), _plain)
+    scanlate_effects.draw(high, tall, 24, None, {"stretch_y": 1.8}, (250, 250, 250), _plain)
+    p0, p1, pt, pb = _extent(plain)
+    w0, w1, wt, wb = _extent(high)
+    assert (wb - wt) == pytest.approx((pb - pt) * 1.8, rel=0.1)
+    assert abs((w1 - w0) - (p1 - p0)) <= 2
 
 
 def _lettered(**extra):
@@ -88,6 +112,15 @@ def test_only_the_box_that_sets_effects_is_lettered_differently():
     shaded = _lettered(effects=scanlate_effects.canonical({"shadow": True, "gradient": "#aa0000"}))
     assert not np.array_equal(plain, shaded)
     assert (shaded[..., 0] - shaded[..., 1]).max() > 40
+
+
+def test_an_outlined_effect_keeps_its_outline_unless_the_box_turns_it_off():
+    shadow = scanlate_effects.canonical({"shadow": True, "gradient": "#ffd400"})
+    with_outline = _lettered(effects=shadow, outline="on")
+    none = _lettered(effects=shadow, outline="off")
+    assert not np.array_equal(with_outline, none)
+    # the outline colour (black under light text) is present only when it is on
+    assert (with_outline.sum(axis=2) < 60).sum() > (none.sum(axis=2) < 60).sum()
 
 
 def test_effects_follow_a_box_tilt():

@@ -512,13 +512,21 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         if angle or line or effects:
             fill = _text_fill(pil_img, b, ink)
 
-            def letter(target, shifted, sz, shifted_mask, b=b, fill=fill):
+            # The outline the halo path would give lettering over art stays with the effects, unless
+            # the box turns its outline off: the shadow goes under it and the gradient fills inside it.
+            box_style = style.for_box(b)
+            if effects and b.get("outline") != "off" and not box_style.stroke and style.halo and m is None \
+                    and scanlate_halo.over_art(pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
+                box_style = box_style.outlined()
+
+            def letter(target, shifted, sz, shifted_mask, b=b, fill=fill, box_style=box_style):
                 render_text_in_box(
                     target, shifted, b["translated_text"], font_size=sz, font_path=font_path,
                     font_category=b.get("font_category") or "regular", custom_fonts=custom_fonts,
-                    mask=shifted_mask, rect_layout=rect_layout, style=style.for_box(b), fill=fill)
-            effect_letter = (lambda target, shifted, sz, shifted_mask, fx=effects, fill=fill, letter=letter:
-                             scanlate_effects.draw(target, shifted, sz, shifted_mask, fx, fill, letter)) if effects else letter
+                    mask=shifted_mask, rect_layout=rect_layout, style=box_style, fill=fill)
+            report = {}
+            effect_letter = (lambda target, shifted, sz, shifted_mask, fx=effects, fill=fill, letter=letter, report=report:
+                             scanlate_effects.draw(target, shifted, sz, shifted_mask, fx, fill, letter, report)) if effects else letter
         if angle or line:
             tilted = scanlate_tilt.draw_tilted(
                 pil_img, b, line[0] if line else m, angle, min(size, line[2]) if line else size, effect_letter)
@@ -526,6 +534,9 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             # Effects replace the halo: the shadow does the halo's job of lifting the text off the art.
             effect_letter(pil_img, _lettering_box(gray, b) if m is None else b, size, m)
             tilted = True
+        if effects and report.get("limited") and notes is not None:
+            notes.append(("info", f"Region {b.get('reading_order', '?')}: the box limits the stretch; "
+                                  "widen or heighten the box for more."))
         # A tilted balloon keeps the plain look: the halo is cut from the unrotated lettering.
         if not tilted:
             # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.
