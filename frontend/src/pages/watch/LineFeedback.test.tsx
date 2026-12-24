@@ -9,7 +9,7 @@ const line = { id: 7, en: 'Hello', mark: 'wrong' } as ReviewLine
 
 describe('LineFeedback', () => {
   it('starts as one small button', () => {
-    const html = renderToStaticMarkup(<LineFeedback id={3} line={line} text={null} onText={vi.fn()} onSaved={vi.fn()} />)
+    const html = renderToStaticMarkup(<LineFeedback id={3} line={line} text={null} onText={vi.fn()} onSaved={vi.fn()} onChanged={vi.fn()} />)
     expect(html).toContain('Suggest better wording')
     expect(html).not.toContain('<textarea')
   })

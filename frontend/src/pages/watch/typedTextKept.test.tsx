@@ -11,10 +11,11 @@ const api = vi.hoisted(() => ({
   addNote: vi.fn(async (_id: number, n: LineNoteCreate) => ({ ...n, id: n.line_id === 5 && n.term === 't' ? 77 : 78 })),
   deleteNote: vi.fn(async () => undefined),
   sendLineFeedback: vi.fn(async () => ({ id: 5, en: 'Five', mark: 'wrong' })),
+  listAllLines: vi.fn(async () => [] as ReviewLine[]),
 }))
 vi.mock('../../api/review', async (orig) => ({ ...(await orig<typeof import('../../api/review')>()), ...api }))
 
-const { act, createElement } = await import('react')
+const { act, createElement, useState } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { NotesCard } = await import('./NotesCard')
 const { LineFeedback } = await import('./LineFeedback')
@@ -106,4 +107,25 @@ it('keeps a wording suggestion open on its line until it is sent or cancelled', 
   await page.press('Suggest better wording')
   await page.press('Cancel')
   expect(page.has('Suggest better wording')).toBe(true)
+})
+
+it('reads the lines again when the suggested line had changed, so the next Send is taken', async () => {
+  const { ApiError } = await import('../../api/client')
+  api.sendLineFeedback.mockRejectedValueOnce(new ApiError(409, { code: 'conflict', message: 'changed' }))
+  api.listAllLines.mockResolvedValueOnce([line(5, 'Fifth'), six])
+  function Card() {
+    const [lines, setLines] = useState<ReviewLine[] | null>([five, six])
+    const { boxFor } = useSuggestion(lines ?? [], setLines, vi.fn())
+    const shown = (lines ?? [])[0]
+    return createElement('div', null, `on ${shown.en}`, createElement(LineFeedback, { id: 1, line: shown, ...boxFor(shown) }))
+  }
+  const page = mount()
+  await page.show(createElement(Card))
+  await page.press('Suggest better wording')
+  await page.type('better')
+  await page.press('Send')
+  expect(page.box.textContent).toContain('This line changed.')
+  expect(page.box.textContent).toContain('on Fifth')
+  await page.press('Send')
+  expect(api.sendLineFeedback).toHaveBeenLastCalledWith(1, 5, 'better', 'Fifth')
 })
