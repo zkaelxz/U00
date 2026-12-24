@@ -302,7 +302,8 @@ def _imported(name: str, series_id: str, drama_id: int, listed=None) -> set:
     if listed is None:
         listed = [(c["chapter_id"], c["title"] or "", c["url"] or "")
                   for c in (_opened_series(name, series_id) or {}).get("chapters") or []]
-    return marked - chapter_manifest.not_held(drama_id, listed)
+    by_place = getattr(registry.adapter_classes().get(name), "chapter_ids_are_places", False)
+    return marked - chapter_manifest.not_held(drama_id, listed, by_place)
 
 
 def _fill_cover(adapter, series_id: str, drama_id: int) -> None:

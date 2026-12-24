@@ -312,11 +312,12 @@ def test_an_import_by_hand_goes_by_the_list_it_was_picked_from(env):
     """The site added a chapter since the last check, so the marks were still by the earlier numbers."""
     did = _numbered(env, "Dawn", "Noon", "Dusk")
     with store.connect() as conn:
-        conn.execute("DELETE FROM imported_chapters WHERE chapter_id='3'")
+        conn.execute("DELETE FROM imported_chapters")
+    _now_lists(env, "Dawn", "Noon", "Dusk")
+    _by_hand(did, "1", "2")
     _now_lists(env, "Dawn", "A letter", "Noon", "Dusk")
-    sources_import_service.start_chapter_import("alpha", SERIES, ["3"], did)        # "Noon", which it has
-    wait_for_job(pipeline.import_job_id(did))
-    assert env["alpha"].calls == [] and store.imported_chapter_ids("alpha", SERIES, did) == {"1", "3"}
+    _by_hand(did, "3")        # "Noon", which it has
+    assert env["alpha"].calls == ["1", "2"] and store.imported_chapter_ids("alpha", SERIES, did) == {"1", "3"}
     _cycle_then_wait(did)
     assert _announced() == [("2", "A letter")]
     assert store.imported_chapter_ids("alpha", SERIES, did) == {"1", "3"}
