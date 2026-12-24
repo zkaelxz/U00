@@ -112,7 +112,7 @@ except jobs sent from the browser extension, which are held like a member's.
   not come back to within 90 seconds is dropped the same way; the page being worked on still finishes and is
   remembered. A page the phone asks for again while the PC is still working on it (after a dropped connection)
   is translated once, not twice. Members see and drop only their own; the PC owner and admins see everyone's.
-- **Activity log and GPU time** (the folded card at the bottom of the Jobs page): every job that ends,
+- **Past runs and GPU time** (the folded card at the bottom of the Jobs page): every job that ends,
   finished, failed or cancelled, with when, how long it ran and a GPU tag, kept for a year even after you
   delete jobs from the list above, plus a bar chart of GPU time per day for the last 30 days. Members see only
   their own jobs; the PC owner and admins see everyone's. Nothing to maintain: old rows drop out by
@@ -641,7 +641,10 @@ and Reset library are left out away from the main PC.
 The list of every background job (translate, transcribe, dub, diarize, Live capture, etc.) with progress,
 cancel and delete is the separate **Jobs** page (the menu shows the running count beside Jobs, and in the
 docked menu on the left or right a quiet 0 while nothing runs; a round dot with the count sits on its icon
-when the menu shows icons only). A job that ends as cancelled doesn't ring the bell. Each finished job says how it ended: a force-stopped job says so, a job still
+when the menu shows icons only). The header's Jobs button (the list icon) shows only what is running or waiting
+now, with Cancel. When a job looks stuck, or failed, was cut off or ended partly done in the last 7 days, it
+also says so ("2 jobs need attention"), and that line opens the **Needs attention** card at the top of the Jobs
+page. A job that ends as cancelled doesn't ring the bell. Each finished job says how it ended: a force-stopped job says so, a job still
 running when Baihe was stopped reads "Interrupted: Baihe was stopped while this was running. It was not started
 again: run it again from its page." ("Baihe restarted" after a crash or power cut, even when Windows has given
 the old Baihe process number to another program; after a restart the app log has one line for each job and queue
