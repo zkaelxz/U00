@@ -366,11 +366,17 @@ def _values(cmd, flag):
 class TestExportVideoCommand:
     def test_a_soft_mkv_copies_the_picture_and_sound_and_adds_the_track(self):
         assert _export("out.mkv") == [
-            "ffmpeg", "-y", "-fflags", "+genpts", *ve.local_input(), "-i", "in.mkv",
+            "ffmpeg", "-y", *ve.local_input(), "-i", "in.mkv",
             *ve.local_input("srt"), "-i", "subs0.srt",
             "-map", "0:V:0", "-map", "0:a:0", "-map", "1:s:0",
             "-c:v", "copy", "-c:a:0", "copy",
             "-c:s", "copy", "-metadata:s:s:0", "language=eng", "-disposition:s:0", "default", "out.mkv"]
+
+    @pytest.mark.parametrize("codec,flags", [("mpeg4", ["-fflags", "+genpts"]), ("h264", []), ("hevc", [])])
+    def test_picture_times_an_old_video_leaves_out_are_worked_out(self, codec, flags):
+        # Before the source, which is what they are read from. For H.264 ffmpeg's answer is one picture late.
+        source = [*ve.local_input(), "-i", "in.mkv"]
+        assert _export("out.mkv", video_codec=codec)[2:2 + len(flags) + len(source)] == [*flags, *source]
 
     def test_an_ass_track_stays_ass_in_an_mkv(self):
         cmd = _export("out.mkv", subtitles=[("subs0.ass", "eng")])

@@ -245,9 +245,11 @@ def export_video_cmd(video_path: str, out_path: str, *, video_codec: str | None,
         maps += ["-map_chapters", str(len(files))]
         files.append(("ffmetadata", chapters_path))
     inputs = [arg for formats, path in files for arg in (*local_input(formats), "-i", path)]
-    # genpts is for the source, the first input: old AVI-style videos leave out when some pictures are shown, and an
-    # MKV can't be written without it.
-    return ["ffmpeg", "-y", "-fflags", "+genpts", *inputs, *maps, *picture, *sound, *text, out_path]
+    # Old AVI-style videos leave out when some pictures are shown. An MKV can't be written without those times and an
+    # MP4 gets wrong ones, so ffmpeg works them out as it reads the source, the first input. Not for H.264 and HEVC:
+    # there its answer is one picture late.
+    times = [] if video_codec in ("h264", "hevc") else ["-fflags", "+genpts"]
+    return ["ffmpeg", "-y", *times, *inputs, *maps, *picture, *sound, *text, out_path]
 
 
 def progress_seconds(line: str) -> float | None:
