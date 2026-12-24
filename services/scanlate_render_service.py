@@ -23,6 +23,7 @@ resolver: no `..`, no symlinks, png/jpg only, size-capped). No path reaches
 a response, a note or a job message. No FastAPI import.
 """
 import os
+import threading
 import zipfile
 
 import background_jobs
@@ -32,10 +33,14 @@ import storage
 from lib import cancellable_lock
 from services import artifact_service, comic_view_service, settings_service
 from services import scanlate_pages_service as pages_svc
-from lib.errors import InvalidInputError, NotFoundError, UnsupportedOperationError
+from lib.errors import InvalidInputError, NotFoundError, RateLimitedError, UnsupportedOperationError
 
 EXPORT_FORMATS = ("zip", "pdf", "cbz")
 _KIND = {"zip": "scanlate_zip", "pdf": "scanlate_pdf", "cbz": "scanlate_cbz"}
+# A preview runs in a request thread and holds a few hundred MB at the pixel cap, so a burst of them is
+# answered 429 at once instead of queueing; no comic page or strip slice comes near the cap.
+_PREVIEW_SLOTS = threading.BoundedSemaphore(2)
+_PREVIEW_MAX_PIXELS = 40_000_000
 _FILENAME = {"zip": "typeset_pages.zip", "pdf": "typeset_pages.pdf", "cbz": "typeset_pages.cbz"}
 
 
@@ -109,10 +114,22 @@ def preview_layout(drama_id: int, page_id: int) -> dict:
     """Where typesetting would set each text box's lines, without erasing or saving anything. It answers in the
     request, so it does not wait for the pipeline lock a running job holds."""
     from scanlate import scanlate_render, scanlate_tuning
+    from PIL import Image
     page = pages_svc.require_page(drama_id, page_id)
-    found = scanlate_render.layout_preview(original_path(drama_id, page), db.load_bubbles(page_id),
-                                           erase_marks=db.load_erase_marks(page), **_lettering_options(drama_id))
+    src = original_path(drama_id, page)
+    with Image.open(src) as opened:
+        width, height = opened.size
+    if width * height > _PREVIEW_MAX_PIXELS:
+        raise UnsupportedOperationError("This page is too large to preview.")
+    if not _PREVIEW_SLOTS.acquire(blocking=False):
+        raise RateLimitedError("Other previews are being worked out. Try again in a moment.")
+    try:
+        found = scanlate_render.layout_preview(src, db.load_bubbles(page_id), erase_marks=db.load_erase_marks(page),
+                                               **_lettering_options(drama_id))
+    finally:
+        _PREVIEW_SLOTS.release()
     for region in found["regions"]:
+        region.setdefault("lines", [])      # a text of marks no font has is drawn as nothing
         region["tiny"] = region["size"] <= scanlate_tuning.TYPESET_MIN_READABLE_PX
     return {"page_id": page_id, **found}
 
