@@ -397,6 +397,41 @@ def test_translation_runs_three_times_and_the_gate_needs_three(tmp_path, monkeyp
     assert rc.gate_passed(_run([{**one, "scores": [0.59, 0.6, 0.61]}]))
 
 
+def test_low_ram_stops_the_run_and_still_reports_every_clip(tmp_path, monkeypatch):
+    clips = [{"id": i, "kind": "transcription", "audio": "a.wav", "language": "zh", "reference_text": "x",
+              "baseline": 0.5} for i in ("a", "b", "c")]
+    manifest = rc.load_manifest(_write(tmp_path, clips))
+    ran, waits = [], []
+
+    def wait(step, **kwargs):
+        waits.append(step)
+        if len(waits) == 2:
+            raise rc.memory_headroom.LowRamError("RAM floor: stopping")
+
+    monkeypatch.setattr(rc.memory_headroom, "wait_for_free_ram", wait)
+    monkeypatch.setattr(rc, "run_transcription", lambda c, o: ran.append(c["id"]) or {"score": 0.9, "metric": "cer"})
+    monkeypatch.setattr(rc, "gpu_name", lambda: None)
+    opts = rc.argparse.Namespace(use_gpu=False, max_usd=1.0, whisper_model="large-v3", repeats=1)
+    result = rc.run_all(manifest, opts)
+    assert ran == ["a"] and len(waits) == 2
+    assert [r.get("error", "").endswith("RAM floor: stopping") for r in result["results"]] == [False, True, True]
+    assert not result["passed"]
+
+
+@pytest.mark.parametrize("model,waits", [(None, 0), ("qwen3:8b", 1)])
+def test_only_a_local_translation_clip_waits_and_only_once(tmp_path, monkeypatch, model, waits):
+    calls = []
+    monkeypatch.setattr(rc.benchmark_lab_service.settings_service, "ollama_endpoint_is_loopback", lambda: True)
+    monkeypatch.setattr(rc.memory_headroom, "wait_for_free_ram", lambda step, **kw: calls.append(step))
+    monkeypatch.setattr(rc, "run_translation", lambda c, o, spend: {"score": 0.5, "metric": "chrf"})
+    monkeypatch.setattr(rc, "gpu_name", lambda: None)
+    manifest = {"clips": [{"id": "t", "kind": "translation", "engine": "ollama", "model": model}]}
+    opts = rc.argparse.Namespace(use_gpu=False, max_usd=1.0, whisper_model="large-v3", repeats=1,
+                                 translation_repeats=3, engine=None)
+    rc.run_all(manifest, opts)
+    assert len(calls) == waits
+
+
 def test_golden_lines_ignore_extra_speech_and_punctuation():
     got = scoring.golden_line_score(
         [(0.0, 4.0, "um so Hello, WORLD! and more talk"), (60.0, 61.0, "unsubtitled speech")],
