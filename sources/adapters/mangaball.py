@@ -20,11 +20,12 @@ API approval; shipped by owner decision, recorded in capabilities().
 
 import json
 import re
+from dataclasses import dataclass, field
 from urllib.parse import quote, urlsplit
 
 from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only
 from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, FetchFailed,
-                      PageRef, SearchResult, SeriesInfo)
+                      PageRef, SearchResult, SeriesInfo, SourceError)
 from ..registry import register
 
 BASE_URL = "https://mangaball.com"
@@ -48,11 +49,40 @@ CHAPTER_PAGE_LIMIT = 50
 # size drops back to the 50 the site is known to honour.
 LARGE_CHAPTER_PAGE_LIMIT = 100
 MAX_CHAPTER_PAGES = 400
+# A list that is still loading after this long is handed back as it stands, marked partial, so a
+# very long series gives the person something instead of nothing.
+MAX_LIST_SECONDS = 600.0
 
 _ID = re.compile(r"[0-9a-f]{24}")
 _COVER_HOST = "https://bulbasaur.poke-black-and-white.net/covers"
 
 LayoutChanged = layout_changed_class("MangaBall", "API response")
+
+# How long a list stopped part-way is kept for carrying on; after that it starts over, since the
+# site's list will have moved.
+RESUME_SECONDS = 1800.0
+
+
+@dataclass
+class _ListState:
+    limit: int
+    by_number: dict = field(default_factory=dict)
+    seen: set = field(default_factory=set)
+    page: int = 1                      # the next page to read
+    total: int = 1
+    newest_first: bool | None = None   # read from the numbers on the pages; None when unclear
+    at: float = 0.0
+
+
+_saved_lists: dict[str, _ListState] = {}
+
+
+def _resumable(series_id: str, now: float) -> "_ListState | None":
+    saved = _saved_lists.get(series_id)
+    if saved is None or now - saved.at > RESUME_SECONDS:
+        _saved_lists.pop(series_id, None)
+        return None
+    return saved
 
 
 def _safe_id(value, what: str) -> str:
@@ -101,12 +131,15 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
     languages = ["en"]
     url_patterns = [r"mangaball\.(?:com|net)/title-detail/[0-9a-f]"]
     # The API took about 7 s a request in a 10-request probe; no crawl delay is published.
-    # Both hosts carry the floor: a call made straight to the redirect target is paced the same.
-    host_min_interval = {host: 5.0 for host in SITE_HOSTS}
+    # One clock for both addresses: a call made straight to the redirect target must not come
+    # sooner after one to the first address than the floor allows.
+    host_min_interval = {HOST: 5.0}
+    host_aliases = {host: HOST for host in SITE_HOSTS}
     default_headers = {"Referer": REFERER, "Accept": "application/json"}
     images_only = True
     chapter_ids_change = True
     default_page_ext = ".webp"
+    chapter_notice = ""
     supports_adult_toggle = True
     # Covers sit on a picture server of their own; the API host keeps its 5 s floor above.
     cover_pace = (0.3, 0.9)
@@ -188,52 +221,96 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
 
     def get_chapters(self, series_id: str):
         series_id = _safe_id(series_id, "series id")
-        for limit in (LARGE_CHAPTER_PAGE_LIMIT, CHAPTER_PAGE_LIMIT):
-            try:
-                by_number = self._chapters_at(series_id, limit)
-                break
-            except (FetchFailed, LayoutChanged):
-                # A challenge or an "unavailable" mark must stop the job, so only a refused or
-                # reshaped reply moves on to the smaller size, and the last size raises.
-                if limit == CHAPTER_PAGE_LIMIT:
-                    raise
+        # Read by the caller after the call: the list alone can't say that it is short.
+        self.chapter_notice = ""
+        saved = _resumable(series_id, self.client.clock())
+        try:
+            state, why = self._read_pages(series_id, saved or _ListState(LARGE_CHAPTER_PAGE_LIMIT))
+        except (FetchFailed, LayoutChanged):
+            # A challenge or an "unavailable" mark must stop the job, so only a refused or
+            # reshaped reply moves on to the smaller size. A list carried on keeps its size.
+            if saved is not None:
+                raise
+            state, why = self._read_pages(series_id, _ListState(CHAPTER_PAGE_LIMIT))
+        if why:
+            # Kept for the session, so opening the series again carries on from the next page
+            # instead of starting over.
+            state.at = self.client.clock()
+            _saved_lists[series_id] = state
+            self._mark_partial(state, why)
+        else:
+            _saved_lists.pop(series_id, None)
         # Outside the loop: a series with no English chapters is an answer, not a reason to
         # fetch the whole list again at the smaller size.
-        if not by_number:
+        if not state.by_number:
             raise LayoutChanged("any English chapters in this series")
-        return [ChapterInfo(self.name, series_id, by_number[n], f"Chapter {_label(n)}",
-                            f"{BASE_URL}/chapter-detail/{by_number[n]}")
-                for n in sorted(by_number)]
+        return [ChapterInfo(self.name, series_id, state.by_number[n], f"Chapter {_label(n)}",
+                            f"{BASE_URL}/chapter-detail/{state.by_number[n]}")
+                for n in sorted(state.by_number)]
 
-    def _chapters_at(self, series_id: str, limit: int) -> dict:
-        by_number, seen, page, total = {}, set(), 1, 1
-        while page <= min(total, MAX_CHAPTER_PAGES):
-            data = self._json(f"/title/chapter-listing?title_id={series_id}&limit={limit}&page={page}",
-                              f"Loading the chapter list (page {page})")
+    def _read_pages(self, series_id: str, state: "_ListState"):
+        """Reads pages from `state.page` on and returns (state, why it stopped early or "")."""
+        started = self.client.clock()
+        # Carrying on re-reads the last page read, so rows that shifted between the two loads
+        # are not skipped; the ids already seen drop the repeats.
+        first = max(1, state.page - 1) if state.seen else 1
+        page = first
+        while page <= min(state.total, MAX_CHAPTER_PAGES):
+            try:
+                data = self._json(f"/title/chapter-listing?title_id={series_id}&limit={state.limit}&page={page}",
+                                  f"Loading the chapter list (page {page})")
+            except SourceError:
+                # A cancel is not a SourceError and still stops the job. A call whose first page
+                # fails is a plain failure; a later page keeps what was read, marked partial.
+                if page == first:
+                    raise
+                return state, "the site stopped answering or asked for a check"
             rows = data.get("data")
             pagination = data.get("pagination")
             if not isinstance(rows, list) or not isinstance(pagination, dict):
                 raise LayoutChanged("the chapter list")
-            total = int(pagination.get("total_pages") or 1)
+            state.total = int(pagination.get("total_pages") or 1)
             if self.progress_cb:
-                self.progress_cb(min(page / max(total, 1), 1.0), f"Loading the chapter list (page {page} of {total})...")
+                self.progress_cb(min(page / max(state.total, 1), 1.0),
+                                 f"Loading the chapter list (page {page} of {state.total})...")
             # An empty page, or one made only of rows already seen, means the site ran out or is
-            # repeating itself; the claimed page count must not keep a job asking.
+            # repeating itself; the claimed page count must not keep a job asking. The page
+            # re-read on carrying on is expected to repeat.
             ids = {str(c.get("id")) for c in rows if isinstance(c, dict)}
-            if not ids or ids <= seen:
+            if not ids or (page > first and ids <= state.seen):
+                state.page = state.total + 1
                 break
-            seen |= ids
+            state.seen |= ids
+            numbers = []
             for chapter in rows:
                 if not isinstance(chapter, dict) or chapter.get("lang") != CHAPTER_LANGUAGE:
                     continue
                 number, cid = _number(chapter), chapter.get("id")
+                if number is not None:
+                    numbers.append(number)
                 # The same chapter appears once per scan site; the first copy listed is kept
                 # (chapter_ids_change: which one that is can differ from one read to the next).
-                if number is None or not _ID.fullmatch(str(cid or "")) or number in by_number:
+                if number is None or not _ID.fullmatch(str(cid or "")) or number in state.by_number:
                     continue
-                by_number[number] = cid
+                state.by_number[number] = cid
+            if state.newest_first is None and len(numbers) > 1 and numbers[0] != numbers[-1]:
+                state.newest_first = numbers[0] > numbers[-1]
             page += 1
-        return by_number
+            state.page = page
+            if page <= min(state.total, MAX_CHAPTER_PAGES) and self.client.clock() - started > MAX_LIST_SECONDS:
+                return state, "it was taking too long"
+        return state, ""
+
+    def _mark_partial(self, state: "_ListState", why: str) -> None:
+        # The notice (not the exception text) reaches the person: fixed words, nothing from the
+        # site or the request.
+        read = state.page - 1
+        order = {True: " The newest chapters are listed; older ones are missing.",
+                 False: " The oldest chapters are listed; newer ones are missing.",
+                 None: ""}[state.newest_first]
+        self.chapter_notice = (f"Only the first {read} of {state.total} pages of this chapter list were read "
+                               f"({why}), so some chapters are missing.{order} "
+                               "Open the series again to carry on from where it stopped.")
 
     def get_pages(self, chapter):
         chapter_id = _safe_id(chapter.chapter_id, "chapter id")
