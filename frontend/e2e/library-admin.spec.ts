@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openFold } from './foldHelpers'
+import { setLibraryView } from './mockHelpers'
 import { CONFIRM_REVERT_MS } from '../src/components/confirmButtonState'
 
 // Library admin (selection bar, Backup and Storage tabs, PC-only deletes).
@@ -37,7 +38,7 @@ test.describe('selection bar (real API)', () => {
     await page.getByLabel('Search titles, people, tags and series').fill('Admin E2E')
     await expect(page.getByTestId('drama-count')).toHaveText('2 titles')
     // List view: select mode works there too; a picked row is highlighted.
-    await page.getByRole('radio', { name: 'List' }).check()
+    await setLibraryView(page, { layout: 'List' })
     await expect(page.getByRole('checkbox', { name: 'Select Admin E2E One' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Select', exact: true }).click()
 
@@ -114,7 +115,7 @@ test.describe('selection bar (real API)', () => {
     await expect(count).toHaveText('3 selected')
 
     // The List view's rows work the same way.
-    await page.getByRole('radio', { name: 'List' }).check()
+    await setLibraryView(page, { layout: 'List' })
     const row = (n: number) => page.locator('tbody tr').nth(n - 1)
     await row(2).click()
     await row(4).click({ modifiers: ['Shift'] })

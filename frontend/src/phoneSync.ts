@@ -43,7 +43,19 @@ function toPath(url: string, origin: string): string | null {
   return path.length <= MAX_KEY_PATH && !path.includes('#') && safePath(path) ? path : null
 }
 
-function readsPayload(r: SeriesReads, origin: string, title: string): string {
+/** An address on any saved site, as `<site id>:<path>`. */
+function toSitePath(url: string, sites: PhoneSiteRow[]): string | undefined {
+  const where = locate(url, sites)
+  return where && toPath(url, originOf(url)) ? `${where.site.id}:${where.path}` : undefined
+}
+
+function fromSitePath(value: string, sites: PhoneSiteRow[]): string | undefined {
+  const m = /^(\d+):(\/.*)$/.exec(value)
+  const site = m && sites.find((s) => s.id === Number(m[1]))
+  return site ? originOf(site.url) + m[2] : undefined
+}
+
+function readsPayload(r: SeriesReads, origin: string, title: string, sites: PhoneSiteRow[]): string {
   const entries = Object.entries(r.read).flatMap(([u, at]) => { const p = toPath(u, origin); return p ? [[p, at] as const] : [] })
   entries.sort((a, b) => b[1] - a[1])
   const marked = Object.keys(r.marked ?? {}).flatMap((u) => { const p = toPath(u, origin); return p ? [p] : [] }).slice(0, 500)
@@ -54,6 +66,8 @@ function readsPayload(r: SeriesReads, origin: string, title: string): string {
     lastAt: r.lastAt,
     title,
     chapter: toPath(r.info?.chapter ?? '', origin) ?? '',
+    movedTo: r.movedTo && toSitePath(r.movedTo, sites),
+    known: r.movedTo && r.known,
   })
   let keep = entries.length
   let out = build(keep)
@@ -84,7 +98,7 @@ export function buildRows(tracked: TrackedPhoneSeries[], gone: Record<string, nu
     const where = locate(url, sites)
     if (!where || !toPath(url, originOf(url)) || at <= since) continue
     const title = tracked.find((t) => t.url === url)?.title ?? r.info?.title ?? ''
-    rows.push({ key: keyFor('reads', where.site.id, where.path), kind: 'reads', payload: readsPayload(r, originOf(url), title), updated_ms: at, deleted: false })
+    rows.push({ key: keyFor('reads', where.site.id, where.path), kind: 'reads', payload: readsPayload(r, originOf(url), title, sites), updated_ms: at, deleted: false })
   }
   return rows
 }
@@ -128,9 +142,12 @@ export function applyRows(rows: StoredRow[], tracked: TrackedPhoneSeries[], gone
       const read = Object.fromEntries(Object.entries((p.read as Record<string, number>) ?? {}).map(([path, at]) => [origin + path, Number(at) || 0]))
       const marked = Object.fromEntries(Object.keys((p.marked as Record<string, true>) ?? {}).map((path) => [origin + path, true as const]))
       const last = abs(p.last)
+      // A site this phone does not list leaves the tag off: the series it was moved to is not here either.
+      const movedTo = fromSitePath(text(p.movedTo), sites)
       nextReads[url] = {
         read, marked, last, lastAt: Number(p.lastAt) || 0, at: row.updated_ms,
-        info: last ? { title: text(p.title), cover: nextReads[url]?.info?.cover ?? '', site: { name: site.name, url: site.url, lang: site.lang, popular_url: site.popular_url, latest_url: site.latest_url }, chapter: abs(p.chapter) || last } : nextReads[url]?.info,
+        info: last || movedTo ? { title: text(p.title), cover: nextReads[url]?.info?.cover ?? '', site: { name: site.name, url: site.url, lang: site.lang, popular_url: site.popular_url, latest_url: site.latest_url }, chapter: abs(p.chapter) || last } : nextReads[url]?.info,
+        ...(movedTo && { movedTo, known: Number(p.known) || 0 }),
       }
     }
   }

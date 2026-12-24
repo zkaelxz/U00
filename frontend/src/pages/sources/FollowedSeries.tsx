@@ -2,9 +2,13 @@ import { useState } from 'react'
 
 import { Paged } from '../../components/ShowMore'
 import { setTrackedDrama, setTrackedSave } from '../../api/sources'
+import { ButtonLink } from '../../components/Button'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
-import type { SourceSummary, TrackedSeries } from '../../types/sources'
+import { routeHref } from '../../router'
+import type { SourceMigration, SourceSummary, TrackedSeries } from '../../types/sources'
+import { cameBy, siteTrouble } from '../moveSeries/moveModel'
+import { UndoMove } from '../moveSeries/UndoMove'
 import { ago, isoTime, until } from './sourcesFormat'
 import { trackedDramaChoices } from './sourcesSettings'
 import { dramaLabel } from './urlImportFormat'
@@ -12,12 +16,15 @@ import { useDramaList } from './useDramaList'
 
 type Props = {
   tracked: TrackedSeries[]
+  // The moves made so far: a series that came by one can be put back.
+  moves: SourceMigration[]
   sources: SourceSummary[] | null
   display: (source: string) => string
-  // False from another device while Sources writes are PC only: no drama link.
+  // False from another device while Sources writes are PC only: no drama link, no move.
   canAct: boolean
   onUntrack: (t: TrackedSeries) => void
   onTracked: (t: TrackedSeries[]) => void
+  onUndone: () => void
   untrackBusy: string | null
   untrackError: unknown
   clearUntrackError: () => void
@@ -26,9 +33,9 @@ type Props = {
 const AUTO_HELP =
   'Auto-import into: where a series’ new chapters go when auto-import is on. Otherwise they are only listed here.'
 
-/** The tracked series: where each one's new chapters go, saving as CBZ, and Untrack. */
+/** The tracked series: where each one's new chapters go, saving as CBZ, moving to another site, and Untrack. */
 export function FollowedSeries({
-  tracked, sources, display, canAct, onUntrack, onTracked, untrackBusy, untrackError, clearUntrackError,
+  tracked, moves, sources, display, canAct, onUntrack, onTracked, onUndone, untrackBusy, untrackError, clearUntrackError,
 }: Props) {
   const [error, setError] = useState<unknown>(null)
   const [linking, setLinking] = useState<string | null>(null)
@@ -75,10 +82,13 @@ export function FollowedSeries({
               const source = sources?.find((s) => s.name === t.source)
               const choices = trackedDramaChoices(dramas.items ?? [], source)
               const current = t.drama_id !== null && !choices.some((d) => d.id === t.drama_id)
+              const name = t.title || t.series_id
+              const trouble = siteTrouble(t, display(t.source))
+              const made = canAct ? cameBy(moves, t) : undefined
               return (
                 <li key={key}>
                   <div className="sources-tracked-title">
-                    {t.title || t.series_id} · {display(t.source)}
+                    {name} · {display(t.source)}
                     {t.extension_only ? (
                       <span className="muted"> · extension only: skipped</span>
                     ) : t.last_check_error ? (
@@ -95,6 +105,7 @@ export function FollowedSeries({
                         {' '}· next check <time dateTime={isoTime(t.next_check_at)}>{until(t.next_check_at)}</time>
                       </>
                     ) : null}
+                    {trouble && <p className="warn">{trouble}{canAct && ' Move this series to another site.'}</p>}
                   </div>
                   <div className="sources-tracked-controls">
                     {canAct && (
@@ -126,10 +137,14 @@ export function FollowedSeries({
                         <span>Save new chapters as CBZ</span>
                       </label>
                     )}
+                    {canAct && (
+                      <ButtonLink href={routeHref({ name: 'move-series', kind: 'tracked', source: t.source, series_id: t.series_id })} aria-label={`Move ${name}`}>Move…</ButtonLink>
+                    )}
+                    {made && <UndoMove id={made.id} to={t} name={name} onUndone={onUndone} />}
                     <ConfirmButton
                       label="Untrack…"
                       verb="untrack"
-                      name={t.title || t.series_id}
+                      name={name}
                       busy={untrackBusy === key}
                       onConfirm={() => onUntrack(t)}
                     />

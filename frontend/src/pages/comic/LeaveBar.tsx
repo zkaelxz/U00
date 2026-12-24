@@ -1,17 +1,22 @@
-/* The comic editor's question before leaving a box whose text has not been applied. */
+/* The comic editor's question before leaving a page with text that has not been applied. */
 import { buttonClass } from '../../components/uiClasses'
+import { draftValid } from './editorState'
+import type { NumberedDraft } from './useBoxDrafts'
 
-export function LeaveBar({ canApply, busy, onApply, onDiscard, onStay }: {
-  canApply: boolean
+export function LeaveBar({ boxes, busy, onApply, onDiscard, onStay }: {
+  boxes: NumberedDraft[]
   busy: boolean
   onApply: () => void
   onDiscard: () => void
   onStay: () => void
 }) {
+  const numbers = new Intl.ListFormat('en-GB').format(boxes.map((b) => String(b.number)))
   return (
     <div className="ce-leave" role="group" aria-label="Unapplied text">
-      <span>This box has text you haven&apos;t applied.</span>
-      <button type="button" className={buttonClass('primary', 'sm')} disabled={!canApply} onClick={onApply}>
+      <span>
+        {boxes.length === 1 ? `Text box ${numbers} has` : `Text boxes ${numbers} have`} text you haven&apos;t applied.
+      </span>
+      <button type="button" className={buttonClass('primary', 'sm')} disabled={busy || !boxes.every((b) => draftValid(b.draft))} onClick={onApply}>
         Apply
       </button>
       <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={onDiscard}>

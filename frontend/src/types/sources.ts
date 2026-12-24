@@ -80,8 +80,14 @@ export type TrackedSeries = Schemas['TrackedSeries']
 
 export type SourceMoveChapter = Schemas['SourceMoveChapter']
 
+export type SourceChapterMatch = Schemas['SourceChapterMatch']
+
 export type SourceMoveDone = Schemas['SourceMoveDone']
 export type SourceMovePreview = Schemas['SourceMovePreview']
+export type SourceMigration = Schemas['SourceMigration']
+
+// The series a move starts from: a tracked one, or a saved one by the names of its two folders.
+export type MovingSeries = { kind: 'tracked' | 'saved'; source: string; series_id: string }
 
 export type SourceNotification = Schemas['SourceNotification']
 
@@ -108,6 +114,32 @@ interface SearchMatch {
   key: string
   sources: string[]
   entries: SearchEntry[]
+}
+
+export interface MigrateCandidate {
+  source: string
+  series_id: string
+  title: string
+  url: string
+  cover_url: string
+  phone_cover?: boolean
+  tier: 'strong' | 'possible' | 'weak'
+  // Its page was read, so its author and chapters count too.
+  verified: boolean
+  // Opened by the person it can get further: a browser check, a sign-in, a very long list.
+  needs_open: boolean
+  error: SourceErrorView | null
+  already_tracked: boolean
+  reasons: string[]
+  flags: string[]
+}
+
+export interface MigrateResult {
+  kind: 'migrate'
+  query: string
+  cancelled: boolean
+  candidates: MigrateCandidate[]
+  errors: Record<string, SourceErrorView>
 }
 
 export interface BrowseResult {

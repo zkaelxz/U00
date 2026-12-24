@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockJobsApi } from './jobsMenuMocks'
+import { setLibraryView } from './mockHelpers'
 import { mockQueueApi } from './queueMocks'
 
 // Library selection bar "Add to queue": real API for the Library list (titles this
@@ -27,7 +28,7 @@ test.describe('Library bar: Add to queue', () => {
     await page.goto('/')
     await page.getByLabel('Search titles, people, tags and series').fill('Queue E2E')
     await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
-    await page.getByRole('radio', { name: 'List' }).check()
+    await setLibraryView(page, { layout: 'List' })
     await page.getByRole('button', { name: 'Select', exact: true }).click()
     for (const t of titles) await page.locator('tbody tr', { hasText: t }).click()
     const bar = page.getByRole('region', { name: 'Selection' })

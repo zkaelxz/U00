@@ -551,6 +551,14 @@ test('a Start refused while a finished session is shown switches to the running 
   m.state.sessions = [{ session_id: SID, status: 'done', engine: 'deepseek', cue_count: 1 }]
   m.state.status = 'done'
   m.state.cues = [cue(0)]
+  // The finished session is read once more between the refusal and the list of sessions: the push stream gives up (its
+  // second failure) only after the refusal, and the list then waits for the read that follows.
+  let tries = 0
+  await page.route('**/api/events?*', async (route) => {
+    tries += 1
+    if (tries === 2) await expect.poll(() => m.posts.length, { timeout: 15_000 }).toBe(1)
+    return route.fallback()
+  })
   const live = await openLive(page)
   await expect(live.getByTestId('live-status')).toHaveText('Finished · 1 line')
   const other = `live_${'2'.repeat(32)}`
@@ -560,6 +568,13 @@ test('a Start refused while a finished session is shown switches to the running 
   m.state.startStatus = 409
   m.state.sessions = [{ session_id: SID, status: 'done', engine: 'deepseek', cue_count: 1 },
     { session_id: other, status: 'running', engine: 'deepseek', cue_count: 0 }]
+  let reads: number | null = null
+  await page.route(/\/api\/live\/sessions(\?everyone=true)?$/, async (route) => {
+    const before = reads
+    if (route.request().method() === 'POST') reads = m.polls.length
+    else if (before !== null) await expect.poll(() => m.polls.length).toBeGreaterThan(before)
+    return route.fallback()
+  })
   await live.getByLabel('Stream link', { exact: true }).fill('https://www.youtube.com/watch?v=abc')
   await live.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(live.getByTestId('live-status')).toHaveText('Listening · 0 lines')
