@@ -45,6 +45,14 @@ describe('cbzPages', () => {
     })
     expect(cbzPages(bytes).map((f) => f.name).sort()).toEqual(['01.jpg', '02.jpg'])
   })
+  it('tells the folders apart in a zip that has "\\" between them, as some Windows tools write it', () => {
+    const bytes = zipSync({
+      'Book\\01.jpg': new Uint8Array([1]),
+      'Book\\@eaDir\\01.jpg\\SYNOPHOTO_THUMB_XL.jpg': new Uint8Array([2]),
+      'Book\\._01.jpg': new Uint8Array([3]),
+    })
+    expect(cbzPages(bytes).map((f) => f.name)).toEqual(['01.jpg'])
+  })
   it('refuses an archive whose images unpack to more than the limit, before unpacking any', () => {
     const bytes = zipSync({ 'a.png': new Uint8Array(600), 'b.png': new Uint8Array(600) })
     expect(() => cbzPages(bytes, 1000)).toThrow(/more than \d+ GB/)

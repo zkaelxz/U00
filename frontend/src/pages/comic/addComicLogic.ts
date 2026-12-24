@@ -37,6 +37,9 @@ const JUNK_NAMES = new Set([
 
 const isJunk = (name: string) => JUNK_NAMES.has(name.toLowerCase())
 
+// Some Windows tools, PowerShell 5.1's Compress-Archive among them, put "\" between the folders in a ZIP's names.
+const zipParts = (name: string) => name.split(/[\\/]/)
+
 export function canAdd(i: AddComicInput): boolean {
   if (!i.title.trim()) return false
   if (i.way === 'link') return /^https?:\/\/\S+$/i.test(i.link.trim())
@@ -58,8 +61,9 @@ export function cbzPages(bytes: Uint8Array, maxUnpackedBytes = MAX_CBZ_UNPACKED_
   let declared = 0
   const entries = unzipSync(bytes, {
     filter: (f) => {
+      const parts = zipParts(f.name)
       // Only a file's own dot counts here: a title such as ".hack" can name the folder the pages are in.
-      if (!IMAGE.test(f.name) || f.name.split('/').some(isJunk) || f.name.split('/').pop()!.startsWith('.')) return false
+      if (!IMAGE.test(f.name) || parts.some(isJunk) || parts.pop()!.startsWith('.')) return false
       declared += f.originalSize
       if (declared > maxUnpackedBytes) {
         const gb = Math.round(maxUnpackedBytes / 1024 ** 3)
@@ -73,7 +77,7 @@ export function cbzPages(bytes: Uint8Array, maxUnpackedBytes = MAX_CBZ_UNPACKED_
   })
   return Object.keys(entries)
     .sort(byName)
-    .map((path) => new File([entries[path] as Uint8Array<ArrayBuffer>], path.split('/').pop()!))
+    .map((path) => new File([entries[path] as Uint8Array<ArrayBuffer>], zipParts(path).pop()!))
 }
 
 /**
