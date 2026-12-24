@@ -234,7 +234,8 @@ except jobs sent from the browser extension, which are held like a member's.
   belong to), Jellyfin, Web search, Watch folder (off by default: audio and video files dropped into one
   folder on the PC become titles, once they have stopped changing (on Windows, one that another program
   still has open for writing goes on waiting, and the card names it), and their Transcribe goes on the Jobs
-  queue, or the series' own auto-run takes over when you pick a series; a file that could not be added
+  queue, or the series' own auto-run takes over when you pick a series; one that was still being added when
+  Baihe closed is added again from the start; a file that could not be added
   stays named on the card (with the reason, until Baihe restarts) and its empty title is removed: one held
   up by something that passes, such as a full disk, is tried again after 5 minutes, then less often, at
   most an hour apart (or when you switch the watch folder off and on), and one that is itself the problem,
