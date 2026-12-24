@@ -12,7 +12,7 @@ import { humanize } from '../../../components/labels'
 import { Section } from '../../../components/Section'
 import { buttonClass } from '../../../components/uiClasses'
 import { MEDIA_TYPES } from '../../libraryForm'
-import { usePersistedState, writePref } from '../../../hooks/usePersistedState'
+import { browserStorage, usePersistedState, writePref } from '../../../hooks/usePersistedState'
 import { writeSectionOpen } from '../../../components/sectionStorage'
 import { wantsAutofill, withoutAutofill } from '../../libraryParity/libraryParity'
 import type { KnownPlatform, MediaAnalysis } from '../../../types/workspace'
@@ -414,8 +414,8 @@ export function FillInPanel({ hasMedia, onNeedMedia }: { hasMedia: boolean; onNe
     const want = wantsAutofill(window.location.hash)
     if (want) {
       try {
-        writeSectionOpen(window.localStorage, 'source.fillin', true)
-        writePref(window.localStorage, 'source.fillin.mode', 'page')
+        writeSectionOpen(browserStorage(), 'source.fillin', true)
+        writePref(browserStorage(), 'source.fillin.mode', 'page')
       } catch {
         // storage unavailable: defaultOpen still opens the fold
       }

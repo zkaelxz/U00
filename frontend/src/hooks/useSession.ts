@@ -27,9 +27,9 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { logout as apiLogout, me as apiMe, type AuthMe } from '../api/auth'
 import type { PcMode } from '../api/pcOnly'
 import { onUnauthorized, hasStatus, keepaliveFetch, readCsrfToken } from '../api/client'
-import { browserStorage, PREF_KEY_PREFIX, readPref, writePref, type PrefParser } from './usePersistedState'
+import { PREF_KEY_PREFIX, rawStorage, readPref, writePref, type PrefParser } from './usePersistedState'
 import {
-  claimAccountStorage, clearAccountStorage, clearStoredRuns, disownUnnotedStorage, holdsOthersCopies, notedOwner, OWNER_KEY, PC_OWNER, signInMark, takesUnnamedSaves, unnamedStamp,
+  claimAccountStorage, clearAccountStorage, clearStoredRuns, disownUnnotedStorage, holdsOthersCopies, localCopiesOf, notedOwner, OWNER_KEY, PC_OWNER, signInMark, takesUnnamedSaves, unnamedStamp,
 } from './useStoredRun'
 
 export type SessionState =
@@ -261,7 +261,7 @@ const held = new Map<string, HeldSave>()
 
 function readRaw(key: string): string | null {
   try {
-    return browserStorage()?.getItem(key) ?? null
+    return rawStorage()?.getItem(key) ?? null
   } catch {
     return null
   }
@@ -295,6 +295,8 @@ export function copiesInDoubt(): boolean {
 export const accountStorage = {
   getItem(key: string): string | null {
     for (const { shown } of held.values()) if (shown.has(key)) return shown.get(key) ?? null
+    // Another tab has handed the store to someone else.
+    if (pageOwner !== null && localCopiesOf(pageOwner) === false) return null
     return readRaw(key)
   },
 }
@@ -308,7 +310,7 @@ export function writeForAccount(
   const before = kind === 'step' ? held.get(key) : undefined
   const save = () => {
     before?.save()
-    write(browserStorage())
+    write(rawStorage())
   }
   if (saveWhenAllowed(key, save, readUnsure, kind) || readUnsure || leftUnknown) return
   const shown = before?.shown ?? new Map<string, string | null>()
@@ -357,7 +359,15 @@ function settleHeld(): void {
   for (const [key, { save, was, kind }] of saves) {
     // Written since by the same person in another tab: that is the newer one.
     const now = readRaw(key)
-    if (kind !== 'copy' || now === null || now === was) save()
+    if (kind !== 'copy' || now === null || now === was) runHeld(save)
+  }
+}
+
+function runHeld(save: () => void): void {
+  try {
+    save()
+  } catch {
+    // Storage full or blocked: the others must still run.
   }
 }
 
@@ -376,7 +386,7 @@ function keepOwnSaves(id: string, token: string | null): void {
   const own = [...held.values()].filter((h) => h.kind !== 'copy')
   if (own.length === 0) return
   claimAccountStorage(id, signInMark(token))
-  own.forEach((h) => h.save())
+  own.forEach((h) => runHeld(h.save))
 }
 
 /** Take a /me answer, asked for under the sign-in `token`. Every answer goes through here, so none can put another

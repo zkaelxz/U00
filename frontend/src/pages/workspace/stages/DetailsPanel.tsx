@@ -41,7 +41,7 @@ import { ContentModeField } from './SourceModes'
 import { SERIES_HELP } from '../../../helpText'
 import { useCancellableEffect } from '../../../hooks/useCancellableEffect'
 import { useHolds } from '../../../hooks/useHolds'
-import { readPref, writePref } from '../../../hooks/usePersistedState'
+import { browserStorage, readPref, writePref } from '../../../hooks/usePersistedState'
 import { changedKeys, useStageDraft } from '../../../hooks/useStageDraft'
 import { buttonClass } from '../../../components/uiClasses'
 
@@ -155,9 +155,9 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
   useEffect(() => {
     if (!canReadProgress || drama.publication_status === 'completed') return
     const key = `progress-checked-${dramaId}`
-    const last = readPref<number>(window.localStorage, key, 0)
+    const last = readPref<number>(browserStorage(), key, 0)
     if (Date.now() - last < PROGRESS_RECHECK_MS) return
-    writePref(window.localStorage, key, Date.now())
+    writePref(browserStorage(), key, Date.now())
     refreshSourceProgress(dramaId).then((r) => { if (r.outcome === 'updated') refetchDrama() }, () => undefined)
   }, [dramaId, canReadProgress, drama.publication_status, refetchDrama])
 
