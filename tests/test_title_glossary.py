@@ -231,7 +231,7 @@ def test_the_new_private_series_keeps_the_titles_own_glossary_and_its_edits_coun
     assert [(r["find_text"], r["replace_text"]) for r in db.list_word_replacements(own)] == [("colour", "color")]
     assert set(db.list_dismissed_glossary_terms(own, ["路人"])) == {"路人"}
     # The old series' copy no longer stands in for the term edited here.
-    _add(d, "小明", "Ming")
+    _add(d, "小明", "Ming", id=rows["小明"]["id"])
     assert "小明 / 明明 -> Ming" in _run_terms(d, "小明和大白")
     # Leaving again brings it back to this series, not to a third one.
     ownership_service.unassign_drama_series(alex, d)

@@ -3,7 +3,8 @@
 
 # --- alternative translation engines ---
 openai>=3.66.0            # DeepSeek (OpenAI-compatible API)
-transformers>=5.18        # Nemotron speaker detection (5.18 is the first with its model type), Qwen3-ASR
+transformers>=5.27        # Nemotron speaker detection (5.18 is the first with its model type), Review's second
+                         # speech engine (Cohere Transcribe 2.0; its processor first ships in 5.27), Qwen3-ASR
                          # and Qwen3-ForcedAligner (the Qwen/*-hf checkpoints run on
                          # transformers' own classes; 5.13/5.14 lack `prompt=` and the
                          # language prefill, so Qwen3 needs 5.15), Scanlate's ML

@@ -30,6 +30,24 @@ test('add items, with the engine and cost shown for a paid Translate', async ({ 
   expect(mock.calls).toEqual(['/items', '/items'])
 })
 
+test("the note before a Translate step calls Gemini's free tier free, with no cap set", async ({ page }) => {
+  await mockJobsApi(page, [], true)
+  await mockQueueApi(page)
+  await page.route('**/api/translate-run/dramas/*/config', (route) => route.fulfill({
+    json: {
+      drama_id: 3, translation_engine: 'gemini', monthly_cap_usd: 0, month_spend: 0, cap_applies_by_engine: { claude: true, gemini: false },
+      engines: [{ name: 'gemini', label: 'Gemini', free: false, models: null, key_configured: true }],
+    },
+  }))
+  await page.goto('/#/jobs')
+  await page.getByRole('button', { name: '+ Add to queue' }).click()
+  const card = page.getByRole('region', { name: 'Queue' })
+  await card.getByLabel('Title').selectOption({ label: 'Signal' })
+  await card.getByLabel('Step').selectOption('translate')
+  await expect(card.getByTestId('queue-step-help')).toContainText('which is free.')
+  await expect(card.getByTestId('queue-step-help')).not.toContainText('costs money')
+})
+
 test('a step added for tonight shows it, Run now clears it, and the night hours save', async ({ page }) => {
   await mockJobsApi(page, [], true)
   const mock = await mockQueueApi(page)

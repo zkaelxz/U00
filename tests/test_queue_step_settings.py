@@ -61,6 +61,19 @@ def test_translate_panel_reads_the_title_engine_the_run_uses(isolated_db, seen_r
     assert rows["Cost"].startswith(("About $", "No estimate yet")) and rows["Cost"].endswith("costs money")
 
 
+def test_geminis_free_tier_is_free_in_the_panel_and_on_the_waiting_row(isolated_db):
+    did = _drama(engine="gemini")
+    q.add_item(None, did, "translate", True, at_pc=True)
+
+    def shown():
+        return _rows(q.step_settings(None, did, "translate"))["Cost"], q.get_queue(None)["items"][0]["paid"]
+
+    cost, paid = shown()
+    assert cost.startswith("About $") and paid is True
+    settings_service.set_settings({"gemini_free_tier": True})
+    assert shown() == ("Free", False)
+
+
 def test_translate_panel_lists_each_toggle_the_run_applies(isolated_db, seen_run):
     did = _drama()
     rows = _rows(q.step_settings(None, did, "translate"))

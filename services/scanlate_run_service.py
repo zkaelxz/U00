@@ -920,9 +920,15 @@ def _with_locked_regions(existing: list, bubbles: list) -> list:
         under = [_box_iou(box, keep) for _, keep in locked if _contained_share(box, keep) >= _LOCKED_COVER_SHARE]
         return bool(under) and max(under) >= max((_box_iou(box, b) for b in loose), default=0)
 
+    def read_again(box: dict) -> bool:
+        return box.get("locked") or any(_box_iou(box, b) >= _LOCKED_COVER_SHARE for b in found)
+
     merged = [b for b in bubbles if not covered(b)]
+    found = list(merged)
     for i, keep in locked:
-        merged.insert(min(i, len(merged)), keep)
+        # Its old place counts only the boxes before it that this read found too: a picture or a stamp
+        # that is no longer read as text would otherwise push it down the page's order.
+        merged.insert(min(sum(map(read_again, existing[:i])), len(merged)), keep)
     return merged
 
 

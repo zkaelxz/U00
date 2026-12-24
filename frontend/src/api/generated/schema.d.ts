@@ -597,6 +597,11 @@ export interface components {
              * @description "" = the library's own backups folder.
              */
             folder: string;
+            /**
+             * Folder Problem
+             * @description Why the chosen folder can't be used now (it still is the setting); no copy is made until it is fixed.
+             */
+            folder_problem: string | null;
             /** Frequencies */
             frequencies: string[];
             /**
@@ -611,19 +616,29 @@ export interface components {
             /** Last Error */
             last_error: string | null;
             /**
+             * Last Media Run At
+             * @description The last run with media that reached all of the library's folders.
+             */
+            last_media_run_at: string | null;
+            /**
              * Last Note
-             * @description A note on the last successful run (a damaged sources.db left out).
+             * @description A note on the last successful run (a damaged sources.db left out, novel text that could not be read).
              */
             last_note: string | null;
             /** Last Run At */
             last_run_at: string | null;
+            /**
+             * Media Note
+             * @description What the last copy with media lacks; it may name titles.
+             */
+            media_note: string | null;
             /** Next Run At */
             next_run_at: string | null;
             /**
              * Problem
-             * @description Why the owner should look: the last run failed, no success for a long while, or (until dismissed, once the library has a few titles) the copies share the library's drive. Never set while backups are off.
+             * @description Why the owner should look: the chosen folder can't be used (folder_problem), the last run failed, no run that counts for a long while, the last copies lack many of the library's files (media_note, last_note), or (until dismissed, once the library has a few titles) the copies share the library's drive. Never set while backups are off.
              */
-            problem: ("failing" | "stale" | "same_drive") | null;
+            problem: ("folder" | "failing" | "stale" | "files_missing" | "same_drive") | null;
             /** Running */
             running: boolean;
             /**
@@ -4574,7 +4589,7 @@ export interface components {
             line_count: number;
             /**
              * Line Ids
-             * @description Empty unless the rendering is flagged; capped.
+             * @description The lines a redo takes: empty unless the rendering is flagged, without the ones marked Checked; capped.
              */
             line_ids: number[];
         };
@@ -7726,6 +7741,8 @@ export interface components {
         };
         /** GlossaryAffectedLine */
         GlossaryAffectedLine: {
+            /** Checked */
+            checked: boolean;
             /** En */
             en: string;
             /** End */
@@ -8209,7 +8226,8 @@ export interface components {
         /**
          * GlossaryTermUpsert
          * @description With `id` the term is updated in place (omitted fields keep their
-         *     stored value); without it the term is keyed on term_original.
+         *     stored value); without it the term is new, and a 409 names the one that
+         *     already has that term_original (details: reason term_exists, term_id).
          *     term_original/term_translation are required for a new term (the
          *     service enforces that).
          */
@@ -9395,6 +9413,8 @@ export interface components {
             library_titles: number;
             /** Made At */
             made_at: string | null;
+            /** People Missing */
+            people_missing: string[];
             /** Refusal */
             refusal: string | null;
             /** Titles */
@@ -9823,6 +9843,11 @@ export interface components {
         };
         /** LinesFindReplaceApplyRequest */
         LinesFindReplaceApplyRequest: {
+            /**
+             * History Id
+             * @description When a replace is sent in parts: the history_id the part before answered with.
+             */
+            history_id?: number | null;
             /** Matches */
             matches: components["schemas"]["LinesMatchIn"][];
         };
@@ -9832,6 +9857,11 @@ export interface components {
             applied: number;
             /** Applied Ids */
             applied_ids: number[];
+            /**
+             * History Id
+             * @description The line-history copy of the lines as they were before; null when nothing was written.
+             */
+            history_id: number | null;
             /** Stale */
             stale: number;
             /** Stale Ids */
@@ -12141,8 +12171,8 @@ export interface components {
         };
         /**
          * NovelChapterRetranslatePreview
-         * @description One chapter's lines before translating it again; estimate is None when
-         *     every line was edited by hand.
+         * @description One chapter's lines before translating it again; hand_edited_count also
+         *     counts lines marked Checked. estimate is None when it counts every line.
          */
         NovelChapterRetranslatePreview: {
             /** Drama Id */
@@ -15516,6 +15546,12 @@ export interface components {
          */
         RetranscribeManyRequest: {
             /**
+             * Engine
+             * @default whisper
+             * @enum {string}
+             */
+            engine?: "whisper" | "second";
+            /**
              * Extra Names
              * @default
              */
@@ -15536,6 +15572,12 @@ export interface components {
         RetranscribeManyResult: {
             /** Device Notice */
             device_notice: string | null;
+            /**
+             * Engine
+             * @default whisper
+             * @enum {string}
+             */
+            engine: "whisper" | "second";
             /** Failures */
             failures: components["schemas"]["RetranscribeManyFailure"][];
             /** Job Id */
@@ -15811,6 +15853,12 @@ export interface components {
              * @default false
              */
             use_regex?: boolean;
+            /**
+             * Whole Word
+             * @description Leave out matches inside a longer word.
+             * @default false
+             */
+            whole_word?: boolean;
         };
         /** ReviewLinesLine */
         ReviewLinesLine: {
@@ -16262,6 +16310,11 @@ export interface components {
          * @description Lines whose source text changed after they were translated, in line order.
          */
         ReviewSourceChanged: {
+            /**
+             * Checked Count
+             * @description Those of them marked Checked, which Retranslate leaves as they are.
+             */
+            checked_count: number;
             /** Count */
             count: number;
             /** Line Ids */
@@ -17018,6 +17071,8 @@ export interface components {
             title_count: number;
             /** Translation Memory Count */
             translation_memory_count: number;
+            /** Word Replacement Count */
+            word_replacement_count: number;
         };
         /** SeriesDeleteRequest */
         SeriesDeleteRequest: {
@@ -18411,9 +18466,9 @@ export interface components {
             drama_count: number | null;
             /**
              * Kept As
-             * @description Which rotation slot keeps this copy (the 2 newest are daily, then the first copy of each of the 2 most recent older weeks); "sources": kept because later copies left a damaged sources.db out, until the owner deletes it.
+             * @description Why the rotation keeps this copy: its daily or weekly slot; "sources": later copies left a damaged sources.db out, so it stays until the owner deletes it; "files": it holds media or novel text that newer copies lack.
              */
-            kept_as: ("daily" | "weekly" | "sources") | null;
+            kept_as: ("daily" | "weekly" | "sources" | "files") | null;
             /** Kind */
             kind: ("db-only" | "full") | null;
             /**
@@ -18981,12 +19036,37 @@ export interface components {
             /** Technical Protection */
             technical_protection: string | null;
         };
+        /**
+         * SourceFailedChapter
+         * @description A chapter an import or a save could not get.
+         */
+        SourceFailedChapter: {
+            /**
+             * Attempts
+             * @description How many times in a row the site failed to give this chapter.
+             */
+            attempts: number;
+            /** Chapter Id */
+            chapter_id: string;
+            /** Error */
+            error: string;
+            /**
+             * Error Category
+             * @description As in SourceHealth; null when the last failure was not the site's.
+             */
+            error_category: string | null;
+            /**
+             * Last Attempt
+             * @description When it last did; null when it never has.
+             */
+            last_attempt: number | null;
+            /** Title */
+            title: string;
+        };
         /** SourceHealth */
         SourceHealth: {
             /** Consecutive Failures */
             consecutive_failures: number;
-            /** Last Error */
-            last_error: string | null;
             /**
              * Last Error Category
              * @description blocked, site_down, page_missing, layout_changed, slow, needs_sign_in or other; null when there is no error.
@@ -19004,6 +19084,11 @@ export interface components {
             light: string;
             /** Retry After */
             retry_after: number | null;
+            /**
+             * Stages
+             * @description The stages this source has, in the order a fetch takes them.
+             */
+            stages: components["schemas"]["SourceStageHealth"][];
             /** Unavailable Until */
             unavailable_until: number | null;
         };
@@ -19266,6 +19351,32 @@ export interface components {
              * @default
              */
             url?: string;
+        };
+        /**
+         * SourceStageHealth
+         * @description How one stage of a fetch last went, from real use. `last_error_category` is the last failure's,
+         *     also after a success since.
+         */
+        SourceStageHealth: {
+            /**
+             * Last Error Category
+             * @description As in SourceHealth.
+             */
+            last_error_category: string | null;
+            /** Last Failure */
+            last_failure: number | null;
+            /** Last Success */
+            last_success: number | null;
+            /**
+             * Light
+             * @description green when the last try worked, yellow after a failure, red once it keeps failing; null while the stage has not been used.
+             */
+            light: ("green" | "yellow" | "red") | null;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "search" | "series" | "chapters" | "pages";
         };
         /** SourceSummary */
         SourceSummary: {
@@ -19675,10 +19786,30 @@ export interface components {
         };
         /** SourcesImportRetryRow */
         SourcesImportRetryRow: {
+            /**
+             * Attempts
+             * @description How many times in a row the site failed to give this chapter.
+             */
+            attempts: number;
             /** Chapter Id */
             chapter_id: string;
             /** Error */
             error: string;
+            /**
+             * Error Category
+             * @description As in SourceHealth; null when the last failure was not the site's.
+             */
+            error_category: string | null;
+            /**
+             * Keeps Failing
+             * @description The site failed to give it so often that it is retried only on its own.
+             */
+            keeps_failing: boolean;
+            /**
+             * Last Attempt
+             * @description When it last did; null when it never has.
+             */
+            last_attempt: number | null;
             /**
              * Status
              * @enum {string}
@@ -19693,7 +19824,7 @@ export interface components {
          *     ones the last imports left failed or not attempted. `retry` also lists
          *     "partial" chapters (interrupted mid-write: check before re-importing)
          *     and "needs_ai" ones (layout changed: waiting for an AI-recovery confirm);
-         *     `retry_count` counts only the retryable ones.
+         *     `retry_count` counts only the ones to retry together, so not those that keep failing.
          */
         SourcesImportState: {
             /** Drama Id */
@@ -20986,6 +21117,11 @@ export interface components {
              * @default false
              */
             extension_only: boolean;
+            /**
+             * Failing Saves
+             * @description Chapters those saves keep failing to get, so they are tried less and less often. Shown to the account that saves the series.
+             */
+            failing_saves: components["schemas"]["SourceFailedChapter"][];
             /** Last Check Error */
             last_check_error: string | null;
             /** Last Checked */

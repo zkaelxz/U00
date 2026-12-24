@@ -38,13 +38,22 @@ export const unappliedIn = (typed: Typed, regions: ScanlateRegion[]): NumberedDr
 
 export function useBoxDrafts(regions: ScanlateRegion[], selectedId: number | null) {
   const [typed, setTyped] = useState<Typed>(new Map())
+  // The kind a box's English was made for, by box id, kept from the first change of it until the box is translated again.
+  const [translatedAs, setTranslatedAs] = useState<ReadonlyMap<number, string>>(new Map())
   const selected = regions.find((r) => r.id === selectedId)
+  const current = numbered(typed, regions).find((b) => b.id === selectedId) ?? null
+  const madeFor = current && translatedAs.get(current.id)
   return {
-    current: numbered(typed, regions).find((b) => b.id === selectedId) ?? null,
+    current,
+    // A box with no original has nothing to translate again.
+    kindChanged: !!current && !!madeFor && madeFor !== current.draft.kind && current.draft.source.trim() !== '',
     unapplied: unappliedIn(typed, regions),
     setDraft: (patch: Partial<Draft>) => {
-      if (selected) setTyped((t) => typeInto(t, selected, patch))
+      if (!selected) return
+      setTyped((t) => typeInto(t, selected, patch))
+      if (patch.kind) setTranslatedAs((m) => (m.has(selected.id) ? m : new Map(m).set(selected.id, selected.kind)))
     },
     forget: (boxes: BoxDraft[]) => setTyped((t) => boxes.reduce(forgetSent, t)),
+    retranslated: (id: number) => setTranslatedAs((m) => new Map([...m].filter(([box]) => box !== id))),
   }
 }

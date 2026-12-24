@@ -13,7 +13,7 @@ import {
 } from './glossaryRetranslateModel'
 
 const line = (id: number, hand_edited: boolean): GlossaryAffectedLine => ({
-  id, idx: id - 1, start: 0, end: 1, zh: '林晚', en: 'Lin', hand_edited,
+  id, idx: id - 1, start: 0, end: 1, zh: '林晚', en: 'Lin', hand_edited, checked: false,
   matched_terms: [{ term_id: 1, term_original: '林晚', term_translation: 'Lin Wan', reason: 'source' }],
 })
 const est = (usd: number | null, n: number): TranslateRunEstimate => ({

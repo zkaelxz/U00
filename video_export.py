@@ -61,6 +61,14 @@ def burn_video_codec_args(ext: str) -> list:
     return args + ["-movflags", "+faststart"] if ext in (".mp4", ".mov") else args
 
 
+def burn_video_fps(fps: float | None) -> float:
+    """The frame rate to draw a burned-in export at, for a source whose own is `fps` (None when it names none).
+    A line can only be drawn on a picture that is there, and a still-picture video or a screen recording has few of
+    them, so short lines would never show. A browser recording also counts as 1000 a second, which most phones
+    and TVs refuse."""
+    return 60 if not fps or fps > 60 else 25 if fps < 20 else fps
+
+
 PREVIEW_CLIP_TIMEOUT_SECONDS = 120.0
 # ffmpeg stops writing the preview clip at this size (-fs), so a
 # pathological source can't fill the disk within the timeout.
@@ -68,11 +76,12 @@ PREVIEW_CLIP_MAX_BYTES = 200 * 1024 * 1024
 
 
 def render_preview_clip(video_path: str, ass_text: str, out_path: str, start: float, end: float,
-                        timeout: float = PREVIEW_CLIP_TIMEOUT_SECONDS):
+                        timeout: float = PREVIEW_CLIP_TIMEOUT_SECONDS, *, fps: float | None = None):
     """A short [start, end) cut of the source with `ass_text`
     burned in -- for checking the current subtitle style over real video
     before a full export. `ass_text` must already be timed to the clip
-    (subtitle_formats.lines_for_clip). Re-encoded at a fast
+    (subtitle_formats.lines_for_clip). `fps` is the source's own frame rate
+    (see burn_video_fps). Re-encoded at a fast
     preset since it's thrown away after viewing. ffmpeg is killed after
     `timeout` seconds and TimeoutError (fixed text, no paths) is raised, so
     a hung ffmpeg can't keep a preview job running forever. The input is
@@ -86,7 +95,9 @@ def render_preview_clip(video_path: str, ass_text: str, out_path: str, start: fl
         cmd = ["ffmpeg", "-y", *local_input(),
                "-ss", str(max(start, 0.0)), "-i", video_path,
                "-t", str(max(end - start, 0.1)),
-               "-vf", f"subtitles='{_escape_filter_path(ass_path)}'",
+               # start_time holds the first picture from the start of the cut: a still-picture video can have none
+               # there for seconds, and the lines before it would be missing.
+               "-vf", f"fps={burn_video_fps(fps)}:start_time=0,subtitles='{_escape_filter_path(ass_path)}'",
                "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
                "-c:a", "aac",
                "-fs", str(PREVIEW_CLIP_MAX_BYTES), out_path]
@@ -220,12 +231,8 @@ def export_video_cmd(video_path: str, out_path: str, *, video_codec: str | None,
                       f"-metadata:s:a:{i}", "handler_name=Dub" if mp4 else "title=Dub"]
 
     if burn:
-        # A line can only be drawn on a picture that is there, and a still-picture video or a screen recording has few of
-        # them, so short lines would never show. A browser recording also counts as 1000 a second, which most phones
-        # and TVs refuse.
-        rate = 60 if not fps or fps > 60 else 25 if fps < 20 else fps
         # The crop only acts on an odd width or height, which H.264 refuses; padding it instead leaves a black line.
-        picture = ["-vf", f"fps={rate},subtitles={subtitles[0][0]},crop=trunc(iw/2)*2:trunc(ih/2)*2",
+        picture = ["-vf", f"fps={burn_video_fps(fps)},subtitles={subtitles[0][0]},crop=trunc(iw/2)*2:trunc(ih/2)*2",
                    *burn_video_codec_args(ext)]
         text = []
     else:

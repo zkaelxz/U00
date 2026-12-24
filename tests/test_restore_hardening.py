@@ -109,6 +109,22 @@ def test_restoring_an_older_sources_db_scrubs_its_url_tokens(isolated_db):
     assert src_store.list_tracked_series()[0]["url"] == "https://old.example/s1"
 
 
+def test_a_sources_db_from_before_failures_were_counted_restores_with_none(isolated_db):
+    _new("A")
+    src_store.record_import_retry("site", "s1", 1, [("c1", "One", "failed", "down")], failures={"c1": "TIMEOUT"})
+    data = _tampered(_backup_bytes(), [
+        "DROP TABLE source_stage_health",
+        *(f"ALTER TABLE import_retry DROP COLUMN {c}" for c in ("attempts", "error_kind", "last_attempt"))],
+        name="sources.db")
+    _restore(data)
+    [row] = src_store.import_retry_rows("site", "s1", 1)
+    assert (row["error"], row["attempts"], row["error_kind"], row["last_attempt"]) == ("down", 0, None, None)
+    from sources import health
+    assert health.stages("site") == {}
+    health.record_stage("site", health.SEARCH)
+    assert list(health.stages("site")) == ["search"]
+
+
 @pytest.mark.parametrize("member", ["./backups/exports/planted.zip",
                                     "extension_token.txt.", "backups/ /x", "a//b",
                                     "NUL", "media/con.txt", "CONIN$", "lpt1/x.wav"])

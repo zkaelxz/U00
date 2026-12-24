@@ -822,3 +822,39 @@ def test_the_real_aligner_decoding_returns_seconds():
         logits, input_ids, [["你", "好"]], timestamp_token_id=marker)
     assert [(w["text"], w["start_time"], w["end_time"]) for w in words] == [
         ("你", 0.4, 0.48), ("好", 0.8, 0.96)]
+
+
+def test_models_load_through_the_tensor_reader_not_from_pretrained(monkeypatch):
+    """from_pretrained maps the whole checkpoint file, which exhausted free RAM on the owner's
+    server; both models are built on the target device and filled by weights_loader."""
+    import sys
+    import types
+    import weights_loader
+    seen = []
+
+    class Auto:
+        @staticmethod
+        def from_pretrained(model_id, **kw):
+            return object()
+
+    class Built:
+        def to(self, dtype):
+            seen.append(("buffers cast", dtype))
+            return self
+
+    def fake_load(auto_class, repo, revision, offline, device, dtype, label):
+        seen.append((auto_class, repo, device, dtype))
+        return Built()
+
+    fake_tf = types.SimpleNamespace(AutoModelForMultimodalLM=Auto, AutoModelForTokenClassification=Auto,
+                                    AutoProcessor=Auto)
+    monkeypatch.setitem(sys.modules, "transformers", fake_tf)
+    monkeypatch.setattr(qwen3_native, "require_transformers", lambda feature="": None)
+    monkeypatch.setattr(weights_loader, "load_model", fake_load)
+    qwen3_native.NativeQwen3ASR.from_pretrained(qwen3_native.asr_repo_id("1.7B"), "cuda", "float16")
+    qwen3_native.NativeQwen3Aligner.from_pretrained(qwen3_native.ALIGNER_REPO, "cuda", "float16")
+    # float32 buffers are rounded to the model dtype as the earlier load did
+    assert [e for e in seen if e[0] == "buffers cast"] == [("buffers cast", "float16")] * 2
+    assert [e[1:] for e in seen if e[0] != "buffers cast"] == [
+        (qwen3_native.asr_repo_id("1.7B"), "cuda", "float16"),
+        (qwen3_native.ALIGNER_REPO, "cuda", "float16")]

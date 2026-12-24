@@ -213,6 +213,20 @@ def hold_restored(conn) -> None:
             conn.execute("UPDATE series SET auto_pipeline = ? WHERE id = ?", (json.dumps(state), series_id))
 
 
+def match_accounts(conn, owners: dict) -> None:
+    """On a library a restore is preparing for a PC that keeps its own accounts: whoever switched
+    auto-run on becomes the account `owners` names ({id in the backup: id here}). It is switched off
+    for someone with none here, as without an account it would run as the PC's owner. The caller commits."""
+    for series_id, text in conn.execute(
+            "SELECT id, auto_pipeline FROM series WHERE auto_pipeline IS NOT NULL").fetchall():
+        state = _parse(text)
+        uid = state["by"].get("user_id")
+        if uid is not None:
+            state["by"]["user_id"] = owners.get(uid)
+            state["on"] = state["on"] and uid in owners
+            conn.execute("UPDATE series SET auto_pipeline = ? WHERE id = ?", (json.dumps(state), series_id))
+
+
 # --- the queue's side --------------------------------------------------------------
 
 def require_on(series_id: int) -> None:

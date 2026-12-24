@@ -5,8 +5,9 @@ import type { AutoBackupSettings, RestoreDramaDone, SnapshotCopy, SnapshotDrama,
 import type { LibraryRestoreCheck, LibraryRestoreDone } from '../types/libraryAdmin'
 import {
   BACKUP_PROBLEM_TEXT, CHOOSE_COPY_TEXT, FOLDER_RULES, changedSettings, chooseCopyCandidates, describeBackupFile, describeCopy,
-  describeLibraryBeside, describeLibraryRestore, describeRestore, describeSnapshot, filterSnapshotDramas, folderChange, formatWhen,
-  initialRestoreCopy, isManaged, isoDay, libraryRestoreNotes, nextRunText, serverSentence,
+  describeLibraryBeside, describeLibraryRestore, describeRestore, describeSnapshot, filterSnapshotDramas, folderChange,
+  folderProblemText, formatWhen, initialRestoreCopy, isManaged, isoDay, libraryRestoreNotes, mediaBackupLines, nextRunText,
+  serverSentence,
   snapshotFacts, snapshotKindLabel, splitCopies, restoreNotes,
 } from './backupsFormat'
 
@@ -20,6 +21,7 @@ const snap = (o: Partial<SnapshotInfo>): SnapshotInfo => ({
 const SETTINGS: AutoBackupSettings = {
   copies: [], last_note: null, enabled: false, frequency: 'weekly', include_media: false, folder: '', frequencies: ['daily', 'weekly', 'monthly'], same_drive_as_library: true, problem: null,
   last_run_at: null, last_attempt_at: null, last_error: null, next_run_at: null, running: false,
+  folder_problem: null, last_media_run_at: null, media_note: null,
 }
 
 const SNAP: SnapshotInfo = snap({
@@ -77,6 +79,8 @@ describe('the copies list', () => {
   it('a copy without sources.db, and the copy kept for its sources.db, say so', () => {
     expect(describeCopy({ ...COPY, sources_left_out: true }, UTC))
       .toBe('30 Sept 2026, 08:00 · Database only · 12.3 MB · no sources.db · daily')
+    expect(describeCopy({ ...COPY, kept_as: 'files' }, UTC))
+      .toBe('30 Sept 2026, 08:00 · Database only · 12.3 MB · kept for its files')
     expect(describeCopy({ ...COPY, kept_as: 'sources' }, UTC))
       .toBe('30 Sept 2026, 08:00 · Database only · 12.3 MB · kept for its sources.db')
   })
@@ -194,7 +198,7 @@ describe('restore one title', () => {
       skipped_tables: ['bulk_jobs', 'usage_log', 'other'],
     }
     expect(describeRestore(r)).toBe(
-      "Restored 'Signal (restored 2026-09-30)' as a new title. 120 lines. No files were in the snapshot. " +
+      "Restored 'Signal (restored 2026-09-30)' as a new title. 120 lines. No audio, video or pages were in the snapshot. " +
         'Not restored: provider batch jobs and spending history.',
     )
     expect(describeRestore({ ...r, restored_as_new: false, title: 'Signal', media_restored: true, counts: { lines: 1 }, skipped_tables: [] }))
@@ -220,7 +224,7 @@ describe('restore one title', () => {
 describe('restoring the whole library', () => {
   const check: LibraryRestoreCheck = {
     kind: 'db-only', made_at: '2026-09-30T14:05:00+00:00', titles: 12, library_titles: 15, titles_missing: 3,
-    titles_missing_names: ['Saga', 'Signal', 'Tide'], refusal: null,
+    titles_missing_names: ['Saga', 'Signal', 'Tide'], people_missing: [], refusal: null,
   }
 
   it('puts the backup beside this library before the confirm', () => {
@@ -241,6 +245,9 @@ describe('restoring the whole library', () => {
     expect(notes).toContain('Auto-run waits until you press Continue')
     expect(notes).toContain('keep the ones they have now')
     expect(notes).toContain('stay in the previous library')
+    expect(notes).not.toContain('Not added on this PC')
+    expect(libraryRestoreNotes({ ...check, people_missing: ['ann@example.com', 'ben@example.com'] }).join('\n'))
+      .toContain('Not added on this PC: ann@example.com, ben@example.com. Their notes, bookmarks and reading places will not be restored')
     const empty = libraryRestoreNotes({ ...check, kind: 'full', library_titles: 0 }).join('\n')
     expect(empty).not.toContain('previous library')
     expect(empty).not.toContain('no media files')
@@ -270,6 +277,37 @@ describe('restoring the whole library', () => {
 
 describe('backup problem text', () => {
   it('has a sentence for every problem the server can report', () => {
-    expect(Object.keys(BACKUP_PROBLEM_TEXT).sort()).toEqual(['failing', 'same_drive', 'stale'])
+    expect(Object.keys(BACKUP_PROBLEM_TEXT).sort()).toEqual(['failing', 'files_missing', 'folder', 'same_drive', 'stale'])
+  })
+})
+
+describe('mediaBackupLines', () => {
+  const at = '2026-09-30T08:00:00+00:00'
+  const lines = (over: Partial<AutoBackupSettings>) => mediaBackupLines({ ...SETTINGS, include_media: true, ...over }, UTC)
+
+  it('says when media was last backed up, and nothing while it is not wanted', () => {
+    expect(lines({ last_media_run_at: at })).toEqual(['Last backup with media: 30 Sept 2026, 08:00.'])
+    expect(lines({ last_media_run_at: null })).toEqual(['No backup with media yet.'])
+    expect(lines({ include_media: false, last_media_run_at: null })).toEqual([])
+    // Turned off later: how old the one media copy is still matters.
+    expect(lines({ include_media: false, last_media_run_at: at, media_note: 'Old note.' })).toEqual([
+      'Last backup with media: 30 Sept 2026, 08:00.',
+    ])
+  })
+
+  it('says what the newest copy with media lacks', () => {
+    expect(lines({ last_media_run_at: at, media_note: '3 of 5 titles have no audio, video or pages in this backup: A, B, C.' })).toEqual([
+      'Last backup with media: 30 Sept 2026, 08:00.',
+      'The newest copy with media is not complete: 3 of 5 titles have no audio, video or pages in this backup: A, B, C.',
+    ])
+  })
+})
+
+describe('folderProblemText', () => {
+  it('says that no copy is made, and why, until another folder is typed', () => {
+    const refused = { ...SETTINGS, folder: 'D:\\Backups', folder_problem: 'There is a library.db in the backup folder.' }
+    expect(folderProblemText(refused, 'D:\\Backups')).toBe('No backups are made for now. There is a library.db in the backup folder.')
+    expect(folderProblemText(refused, 'E:\\Backups')).toBeNull()
+    expect(folderProblemText(SETTINGS, '')).toBeNull()
   })
 })

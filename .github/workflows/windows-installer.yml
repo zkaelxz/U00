@@ -141,8 +141,8 @@ jobs:
         shell: pwsh
         run: |
           $setup = Get-ChildItem build/installer/output/BaiheStudio-Setup-*.exe | Select-Object -First 1
-          $app = Join-Path $env:RUNNER_TEMP "baihe-app"
-          $data = Join-Path $env:RUNNER_TEMP "baihe-data"
+          $app = Join-Path $env:RUNNER_TEMP "baihe app"
+          $data = Join-Path $env:RUNNER_TEMP "baihe data"
           $log = Join-Path $env:RUNNER_TEMP "setup.log"
           # Exported first, so the log step can find install.log if Setup fails.
           "APP_DIR=$app" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -209,6 +209,58 @@ jobs:
         run: |
           python installer/smoke_child.py --breakaway-check
           if ($LASTEXITCODE -ne 0) { Write-Error "breakaway check failed"; exit 1 }
+
+      # A data folder that was renamed, or is on a drive that isn't connected: neither the app nor a
+      # silent Setup makes a new, empty library there. Nor does the app guess the folder when its marker
+      # can't be read; Setup, which remembers the folder, repairs that.
+      - name: Smoke test -- a data folder that is gone is not made again
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem build/installer/output/BaiheStudio-Setup-*.exe | Select-Object -First 1).FullName
+          $log = Join-Path $env:RUNNER_TEMP "setup-refused.log"
+          $folders = @("/DIR=$env:APP_DIR", "/DATADIR=$env:DATA_DIR")
+          # Through Python's subprocess, as the app's own update starts it: that decides how the folders are quoted.
+          function Start-Setup {
+            python -c "import subprocess, sys; sys.exit(subprocess.run(sys.argv[1:], timeout=600).returncode)" $setup /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/LOG=$log" @args
+          }
+          function Assert-AppRefuses($why) {
+            $said = (& "$env:APP_DIR\python\python.exe" -s "$env:APP_DIR\app\installer\launcher.py" --no-browser 2>&1 | ForEach-Object { "$_" }) -join " "
+            if ($LASTEXITCODE -ne 1 -or -not $said.Contains($why)) { Write-Error "the app exited $LASTEXITCODE, expected 1 and '$why': $said"; exit 1 }
+          }
+          function Assert-SetupRefuses {
+            foreach ($given in @(@(), $folders)) {
+              Start-Setup @given
+              if ($LASTEXITCODE -ne 7) { Write-Error "Setup $given exited $LASTEXITCODE, expected 7 (refused)"; exit 1 }
+              if (-not (Select-String -Path $log -SimpleMatch "can't be found, so nothing was changed" -Quiet)) { Write-Error "Setup's log doesn't say the data folder is missing"; exit 1 }
+            }
+          }
+          $away = "$env:DATA_DIR away"
+          Move-Item -LiteralPath $env:DATA_DIR -Destination $away
+          Assert-AppRefuses "can't be found"
+          Assert-SetupRefuses
+          if (Test-Path -LiteralPath $env:DATA_DIR) { Write-Error "the missing data folder was made again"; exit 1 }
+          # What a service from before its log moved out of the data folder makes there on its own.
+          New-Item -ItemType Directory -Path "$env:DATA_DIR\library\logs\service" | Out-Null
+          Set-Content -Path "$env:DATA_DIR\library\logs\service\BaiheStudio.out.log" -Value "x"
+          Assert-AppRefuses "only the background service's log"
+          Assert-SetupRefuses
+          $made = @(Get-ChildItem -Recurse -LiteralPath $env:DATA_DIR).Count
+          if ($made -ne 4) { Write-Error "something was added to the folder with only the service's log ($made items)"; exit 1 }
+          Remove-Item -Recurse -LiteralPath $env:DATA_DIR
+          Move-Item -LiteralPath $away -Destination $env:DATA_DIR
+          $marker = "$env:APP_DIR\app\INSTALLED"
+          Set-Content -Path $marker -Value "" -NoNewline
+          Assert-AppRefuses "can't tell where your library is"
+          if (Test-Path "$env:LOCALAPPDATA\Baihe Studio") { Write-Error "a library folder appeared in the default place"; exit 1 }
+          # What a power cut in the middle of a key save leaves: Setup must not take it for someone else's file.
+          Set-Content -Path "$env:DATA_DIR\.env.ab12cd_9.tmp" -Value "x"
+          Start-Setup
+          if ($LASTEXITCODE -ne 0) { Write-Error "Setup exited $LASTEXITCODE over a damaged marker"; exit 1 }
+          $first = (Get-Content $marker -Encoding utf8 | Where-Object { $_ -and -not $_.StartsWith("#") } | Select-Object -First 1).Trim()
+          if ($first -ne $env:DATA_DIR) { Write-Error "the repaired marker names '$first', expected '$env:DATA_DIR'"; exit 1 }
+          if (Test-Path "$env:DATA_DIR\.env.ab12cd_9.tmp") { Write-Error "the half-written key file is still there"; exit 1 }
+          if (-not (Test-Path "$env:DATA_DIR\library\library.db")) { Write-Error "library.db is gone"; exit 1 }
+          Write-Host "Neither the app nor Setup made a new library, and Setup repaired the marker."
 
       - name: Smoke test -- stop and silent uninstall
         shell: pwsh
@@ -692,7 +744,7 @@ jobs:
         if: failure() || cancelled()
         shell: pwsh
         run: |
-          foreach ($f in @("$env:RUNNER_TEMP\setup.log", "$env:DATA_DIR\launcher\install.log", "$env:DATA_DIR\launcher\server.log", "$env:DATA_DIR\library\logs\app.log", "$env:RUNNER_TEMP\setup2.log", "$env:DATA_DIR2\launcher\install.log", "$env:DATA_DIR2\launcher\server.log", "$env:RUNNER_TEMP\setup3.log", "$env:RUNNER_TEMP\setup4.log", "$env:RUNNER_TEMP\setup5.log", "$env:RUNNER_TEMP\setup6.log","$env:DATA_DIR3\launcher\install.log", "$env:DATA_DIR3\library\logs\app.log", "$env:ProgramW6432\Baihe Studio Services\service.log")) {
+          foreach ($f in @("$env:RUNNER_TEMP\setup.log", "$env:DATA_DIR\launcher\install.log", "$env:DATA_DIR\launcher\server.log", "$env:DATA_DIR\library\logs\app.log", "$env:RUNNER_TEMP\setup2.log", "$env:DATA_DIR2\launcher\install.log", "$env:DATA_DIR2\launcher\server.log", "$env:RUNNER_TEMP\setup3.log", "$env:RUNNER_TEMP\setup4.log", "$env:RUNNER_TEMP\setup5.log", "$env:RUNNER_TEMP\setup6.log", "$env:RUNNER_TEMP\setup-refused.log", "$env:DATA_DIR3\launcher\install.log", "$env:DATA_DIR3\library\logs\app.log", "$env:ProgramW6432\Baihe Studio Services\service.log")) {
             if ($f -and (Test-Path $f)) { Write-Host "===== $f"; Get-Content $f -Tail 200 }
           }
           if (Test-Path "$env:ProgramW6432\Baihe Studio Services\app-logs") {

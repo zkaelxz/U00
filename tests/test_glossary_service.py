@@ -47,24 +47,21 @@ class TestCrud:
             assert saved[k] == v
         assert gs.list_glossary_terms(did) == [saved]
 
-    def test_upsert_by_original_updates(self, isolated_db):
+    def test_adding_a_term_the_glossary_has_changes_nothing_and_names_it(self, isolated_db):
         did, _ = _drama(isolated_db)
         a = gs.upsert_glossary_term(did, FULL)
-        b = gs.upsert_glossary_term(did, {**FULL, "term_translation": "Shen Q."})
-        assert a["id"] == b["id"] and b["term_translation"] == "Shen Q."
-        assert len(gs.list_glossary_terms(did)) == 1
+        with pytest.raises(ConflictError) as refused:
+            gs.upsert_glossary_term(did, {"term_original": f" {FULL['term_original']} ", "term_translation": "Shen Q.",
+                                          "notes": "", "aliases": [], "banned_translations": [], "enforce_exact": False})
+        assert refused.value.details == {"reason": "term_exists", "term_id": a["id"]}
+        assert gs.list_glossary_terms(did) == [a]
 
-    def test_create_path_preserves_omitted_fields(self, isolated_db):
+    def test_update_by_id_keeps_omitted_fields_and_a_new_term_starts_blank(self, isolated_db):
         did, _ = _drama(isolated_db)
-        gs.upsert_glossary_term(did, FULL)
-        b = gs.upsert_glossary_term(did, {"term_original": FULL["term_original"],
-                                          "term_translation": "Shen Q."})
-        assert b["term_translation"] == "Shen Q."
-        for k in ("notes", "aliases", "banned_translations", "enforce_exact",
-                  "category", "policy"):
-            assert b[k] == FULL[k]
-        c = gs.upsert_glossary_term(did, {"term_original": FULL["term_original"],
-                                          "term_translation": "Shen Q.", "notes": ""})
+        a = gs.upsert_glossary_term(did, FULL)
+        b = gs.upsert_glossary_term(did, {"id": a["id"], "term_translation": "Shen Q."})
+        assert b == {**a, "term_translation": "Shen Q."}
+        c = gs.upsert_glossary_term(did, {"id": a["id"], "notes": ""})
         assert c["notes"] == "" and c["aliases"] == FULL["aliases"]
         new = gs.upsert_glossary_term(did, {"term_original": "别人", "term_translation": "X"})
         assert new["aliases"] == [] and new["enforce_exact"] is False and new["notes"] == ""
@@ -86,8 +83,8 @@ class TestCrud:
 
     def test_clear_lists(self, isolated_db):
         did, _ = _drama(isolated_db)
-        gs.upsert_glossary_term(did, FULL)
-        out = gs.upsert_glossary_term(did, {**FULL, "aliases": [], "banned_translations": []})
+        a = gs.upsert_glossary_term(did, FULL)
+        out = gs.upsert_glossary_term(did, {**FULL, "id": a["id"], "aliases": [], "banned_translations": []})
         assert out["aliases"] == [] and out["banned_translations"] == []
 
     def test_delete_requires_confirm(self, isolated_db):

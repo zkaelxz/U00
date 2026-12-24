@@ -49,7 +49,7 @@ export function FailedBatchesNotice({ config, form, busy, onStarted, onDismissed
         {total > 0 && <>; {failedLinesText(empty, kept)}</>}.
         {canRetry ? null : ' This record is from an older version, so the lines cannot be retried from here.'}
         {canRetry && empty.length > 0 && kept.length === 0 && ' Translate again to retry only the missing lines; lines already translated are skipped.'}
-        {canRetry && kept.length > 0 && ' Retrying replaces the earlier English on those lines with the engine chosen below.'}
+        {canRetry && kept.length > 0 && ' Retrying replaces the earlier English on those lines, Checked or not, with the engine chosen below.'}
       </p>
       {failed.reasons.length > 0 && (
         <ul className="muted translate-failed-reasons">

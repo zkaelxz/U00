@@ -5,7 +5,7 @@ import { usePersistedState } from '../../hooks/usePersistedState'
 import { isMember, useSession } from '../../hooks/useSession'
 import type { SeriesChapter } from '../../types/sources'
 import type { ChapterImportResult, UrlImportResult } from '../../types/sourcesImport'
-import { MAX_CHAPTERS, chapterImportDramas, hiddenDramaCount, importIds, importReason, retryIds } from './urlImportFormat'
+import { MAX_CHAPTERS, chapterImportDramas, failingIds, hiddenDramaCount, importIds, importReason, retryIds } from './urlImportFormat'
 import { useDramaList } from './useDramaList'
 import { useImportState } from './useImportState'
 import { useSourcesJob } from './useSourcesJob'
@@ -69,9 +69,11 @@ export function useChapterImport(source: string, seriesId: string, comic: boolea
   // exactly the retry ids (the server re-reads the list), at most 200 a run.
   const importState = useImportState(source, seriesId, dramaId, enabled && listed, running)
   const retry = retryIds(importState.state, shownResult)
-  const startRetry = () => {
-    if (!dramaId || running || !retry.length) return
-    const ids = retry.slice(0, MAX_CHAPTERS)
+  // The ones that keep failing: never part of that, retried only when asked for by name.
+  const failing = failingIds(importState.state)
+  const startRetry = (which: string[]) => {
+    if (!dramaId || running || !which.length) return
+    const ids = which.slice(0, MAX_CHAPTERS)
     job.start(() => withTranslateAfter(dramaId, () => startChapterImport(source, { series_id: seriesId, chapter_ids: ids, drama_id: dramaId })))
   }
   // One AI call on a chapter whose layout changed; its job ends in a Review extraction.
@@ -85,7 +87,7 @@ export function useChapterImport(source: string, seriesId: string, comic: boolea
   return {
     recover, recoveryReview,
     dramas, choices, hiddenCount, dramaId, setDramaId: (id: number | null) => setStored(id ?? 0), job, running, shownResult, start,
-    importState, retry, startRetry,
+    importState, retry, failing, startRetry,
     translateAfter, setTranslateAfter: (on: boolean) => setStoredAfter(on), afterQueued, afterError,
     clearAfterError: () => setAfterError(null),
   }

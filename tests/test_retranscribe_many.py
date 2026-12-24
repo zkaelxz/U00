@@ -708,7 +708,7 @@ class TestRoutes:
         assert got.status_code == 200, got.text
         body = got.json()
         assert set(body) == {"job_id", "line_count", "proposals", "failures", "unchanged_count",
-                             "truncated", "device_notice"}
+                             "truncated", "device_notice", "engine"}
         assert "audio.wav" not in got.text and isolated_db.drama_dir(did) not in got.text
         assert "Old" not in got.text            # the English never leaves
         items = [{"line_id": p["line_id"], "expected_zh": p["base_zh"],

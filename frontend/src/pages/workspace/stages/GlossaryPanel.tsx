@@ -6,7 +6,7 @@ import {
   getGlossaryTerms,
   getInstructions,
   getSpellingSuggestions,
-  saveGlossaryTerm,
+  saveOrFindGlossaryTerm,
 } from '../../../api/translateStage'
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { Field } from '../../../components/Field'
@@ -15,7 +15,8 @@ import { Tabs } from '../../../components/Tabs'
 import { tabButtonId, tabPanelId } from '../../../components/tabIds'
 import { Toggle } from '../../../components/Toggle'
 import { buttonClass } from '../../../components/uiClasses'
-import type { GlossaryCatalogues, GlossaryTerm } from '../../../types/translateStage'
+import { useAction } from '../../../hooks/useAction'
+import type { GlossaryCatalogues, GlossaryTerm, GlossaryTermUpsert } from '../../../types/translateStage'
 import { splitLines, type RunForm } from '../translateForm'
 import { pruneSelection, selectedInOrder, toggleAll, toggleId } from './glossarySelection'
 import { useStage, useStageFocus } from '../StageContext'
@@ -73,14 +74,29 @@ const toForm = (t: GlossaryTerm): TermForm => ({
   banned: t.banned_translations.join('\n'),
 })
 
-function TermEditor({ initial, catalogues, onSave, onCancel }: {
+const toBody = (f: TermForm): GlossaryTermUpsert => ({
+  ...(f.id ? { id: f.id } : {}),
+  term_original: f.term_original.trim(),
+  term_translation: f.term_translation.trim(),
+  notes: f.notes,
+  category: noneAsNull(f.category),
+  policy: noneAsNull(f.policy),
+  enforce_exact: f.enforce_exact,
+  aliases: splitLines(f.aliases),
+  banned_translations: splitLines(f.banned),
+})
+
+function TermEditor({ initial, catalogues, onSave, onEditExisting, onCancel }: {
   initial: TermForm
   catalogues: GlossaryCatalogues | null
-  onSave: (f: TermForm) => void
+  onSave: (f: TermForm) => Promise<GlossaryTerm | null>
+  onEditExisting?: (t: GlossaryTerm, translation: string) => void
   onCancel: () => void
 }) {
   const [f, setF] = useState(initial)
   const [problem, setProblem] = useState<string | null>(null)
+  const [existing, setExisting] = useState<GlossaryTerm | null>(null)
+  const save = useAction(async () => setExisting(await onSave(f)))
   const formRef = useRef<HTMLFieldSetElement>(null)
   // The form renders below the whole term table, so on a long glossary clicking Edit changed
   // nothing the user could see; bring it into view and focus it.
@@ -91,7 +107,8 @@ function TermEditor({ initial, catalogues, onSave, onCancel }: {
       return setProblem('Both the original and the translation are required.')
     }
     setProblem(null)
-    onSave(f)
+    setExisting(null)
+    void save.run()
   }
   return (
     <fieldset className="term-form" ref={formRef}>
@@ -127,8 +144,17 @@ function TermEditor({ initial, catalogues, onSave, onCancel }: {
         </Field>
       </div>
       {problem && <p className="error" role="alert">{problem}</p>}
+      <ErrorBanner error={save.error} onDismiss={save.clearError} />
+      {existing && (
+        <div className="actions">
+          <span role="alert">“{existing.term_original}” is already in the glossary as “{existing.term_translation}”.</span>
+          <button type="button" className={buttonClass('secondary')} onClick={() => onEditExisting?.(existing, f.term_translation)}>
+            Edit the existing term
+          </button>
+        </div>
+      )}
       <div className="actions">
-        <button type="button" className={buttonClass('primary')} onClick={submit}>Save term</button>
+        <button type="button" className={buttonClass('primary')} disabled={save.busy} onClick={submit}>Save term</button>
         <button type="button" className={buttonClass('secondary')} onClick={onCancel}>Cancel</button>
       </div>
     </fieldset>
@@ -143,7 +169,7 @@ function TermRow({ t, checked, editing, catalogues, onToggle, onEdit, onSave, on
   catalogues: GlossaryCatalogues | null
   onToggle: () => void
   onEdit: () => void
-  onSave: (f: TermForm) => void
+  onSave: (f: TermForm) => Promise<GlossaryTerm | null>
   onCancel: () => void
   onSimilar: () => void
   onSuggest: () => void
@@ -214,7 +240,6 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
   const [instructions, setInstructions] = useState<{ project: string; series: string; seriesId: number | null } | null>(null)
   const [editing, setEditing] = useState<TermForm | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const [saveError, setSaveError] = useState<unknown>(null)
   const [reloads, setReloads] = useState(0)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [query, setQuery] = useState('')
@@ -304,22 +329,14 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
     }
   }, [dramaId, seriesId])
 
-  const save = (f: TermForm) =>
-    saveGlossaryTerm(dramaId, {
-      ...(f.id ? { id: f.id } : {}),
-      term_original: f.term_original.trim(),
-      term_translation: f.term_translation.trim(),
-      notes: f.notes,
-      category: noneAsNull(f.category),
-      policy: noneAsNull(f.policy),
-      enforce_exact: f.enforce_exact,
-      aliases: splitLines(f.aliases),
-      banned_translations: splitLines(f.banned),
-    }).then(() => {
-      setSaveError(null)
+  const save = async (f: TermForm) => {
+    const existing = await saveOrFindGlossaryTerm(dramaId, toBody(f))
+    if (!existing) {
       setEditing(null)
       setReloads((n) => n + 1)
-    }, setSaveError)
+    }
+    return existing
+  }
 
   const shown = terms ? sortTerms(filterTerms(terms, query), sort) : []
   const ids = shown.map((t) => t.id)
@@ -429,6 +446,12 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
           initial={editing}
           catalogues={catalogues}
           onSave={save}
+          onEditExisting={(t, translation) => {
+            // Its form opens under its row, which the search may hide and the list may not have yet.
+            setQuery('')
+            setReloads((n) => n + 1)
+            setEditing({ ...toForm(t), term_translation: translation })
+          }}
           onCancel={() => setEditing(null)}
         />
       ) : !editing && !showStart && (
@@ -509,7 +532,6 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
           <ErrorBanner error={deleteFailure} onDismiss={() => setDeleteFailure(null)} />
         </div>
       )}
-      <ErrorBanner error={saveError} onDismiss={() => setSaveError(null)} />
         </>
       ))}
       {panel('find', (
