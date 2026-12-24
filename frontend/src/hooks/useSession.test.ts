@@ -249,7 +249,7 @@ describe('someone else signs in', () => {
   const setup = () => {
     const localStorage = fakeStorage([
       'baihe.run.a', 'baihe.draft.1.dub', 'baihe.pref.glossary.ui.1', 'baihe.pref.makeSubtitles.run', 'baihe.pref.live.startedLink',
-      'baihe.pref.sources.lastSeries', 'baihe.pref.sources.lastRead.a', 'baihe.pref.manga.last.a', 'baihe.pref.review.at.1', 'baihe.pref.watch.at.1', 'baihe.pref.watch.atTime.1', 'baihe.pref.watch.serverSeen.1',
+      'baihe.pref.sources.lastSeries', 'baihe.pref.sources.lastRead.a', 'baihe.pref.sources.moveUndo.1', 'baihe.pref.manga.last.a', 'baihe.pref.review.at.1', 'baihe.pref.watch.at.1', 'baihe.pref.watch.atTime.1', 'baihe.pref.watch.serverSeen.1',
       'baihe.pref.browse.phoneTracked', 'baihe.pref.browse.phoneTrackedGone', 'baihe.pref.browse.phoneReads', 'baihe.pref.browse.phoneSync', ...LOCAL_KEPT,
     ])
     const parked = ['baihe.review.draft.1.2', 'baihe.review.tmDismissed.1', 'baihe.watch.draft.1', 'baihe.characters.mergeUndo.1', 'baihe.characters.renameUndo.1']

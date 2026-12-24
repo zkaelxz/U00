@@ -5,7 +5,9 @@ import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 import { buttonClass } from '../../components/uiClasses'
+import { browserStorage } from '../../hooks/usePersistedState'
 import type { SourceMovePreview, TrackedSeries } from '../../types/sources'
+import { moveLastRead } from './sourceReadLogic'
 
 type Props = {
   source: string
@@ -53,7 +55,9 @@ export function MoveHere({ source, seriesId, title, candidates, onMoved }: Props
     setError(null)
     setBusy(true)
     try {
-      onMoved(await moveTracked(from, source, seriesId))
+      const done = await moveTracked(from, source, seriesId)
+      moveLastRead(browserStorage(), from, { source, series_id: seriesId }, done)
+      onMoved(done.tracked)
     } catch (e) {
       setError(e)
       setBusy(false)

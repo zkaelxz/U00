@@ -16,6 +16,7 @@ import type {
   SourceDetail,
   ExtensionOnlyMark,
   SourceHealth,
+  SourceMoveDone,
   SourceMovePreview,
   SourceNotification,
   SourceProfileDomain,
@@ -81,7 +82,7 @@ export const previewTrackedMove = (from: TrackedSeries, source: string, series_i
   postJson<SourceMovePreview>(`${BASE}/tracked/move/preview`, moveBody(from, source, series_id), f)
 // Keeps the title, its saved chapters and translated pages; only the link to the site changes.
 export const moveTracked = (from: TrackedSeries, source: string, series_id: string, f?: Fetch) =>
-  postJson<TrackedSeries[]>(`${BASE}/tracked/move`, moveBody(from, source, series_id), f)
+  postJson<SourceMoveDone>(`${BASE}/tracked/move`, moveBody(from, source, series_id), f)
 const moveBody = (from: TrackedSeries, new_source: string, new_series_id: string) => ({
   source: from.source, series_id: from.series_id, new_source, new_series_id,
 })

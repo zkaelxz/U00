@@ -19,6 +19,7 @@ import background_jobs
 import db
 from services import auth_service, drama_service, sources_registry_service
 from services import ownership_service as own
+from services import sources_move_service as moves
 from services import sources_tracking_service as tracking
 from sources import pipeline, registry, store
 from services import chapter_check_service
@@ -635,8 +636,8 @@ def test_another_members_series_cannot_be_changed(two_members, monkeypatch):
         lambda: sources_registry_service.set_tracked("alpha", "a1", False, principal=_p(b)),
         lambda: tracking.set_tracked_drama("alpha", "a1", None, principal=_p(b)),
         lambda: tracking.set_tracked_save("alpha", "a1", True, principal=_p(b)),
-        lambda: tracking.preview_move("alpha", "a1", "alpha", "new", principal=_p(b)),
-        lambda: tracking.move_tracked("alpha", "a1", "alpha", "new", principal=_p(b)),
+        lambda: moves.preview_move("alpha", "a1", "alpha", "new", principal=_p(b)),
+        lambda: moves.move_tracked("alpha", "a1", "alpha", "new", principal=_p(b)),
     ]
     for call in calls:
         with pytest.raises(NotFoundError, match="isn't tracked"):
@@ -670,7 +671,7 @@ def test_tracking_a_series_someone_else_tracks_follows_it_and_stopping_leaves_th
     assert _seen(_p(b)) == {"a1", "b1"}
     from lib.errors import ConflictError
     with pytest.raises(ConflictError, match="Other people track"):
-        tracking.preview_move("alpha", "a1", "alpha", "new", principal=_p(b))
+        moves.preview_move("alpha", "a1", "alpha", "new", principal=_p(b))
     sources_registry_service.set_tracked("alpha", "a1", False, principal=_p(b))
     assert _seen(_p(b)) == {"b1"} and _seen(_p(a)) == {"a1"}
     sources_registry_service.set_tracked("alpha", "a1", False, principal=_p(a))

@@ -80,6 +80,7 @@ export type TrackedSeries = Schemas['TrackedSeries']
 
 export type SourceMoveChapter = Schemas['SourceMoveChapter']
 
+export type SourceMoveDone = Schemas['SourceMoveDone']
 export type SourceMovePreview = Schemas['SourceMovePreview']
 
 export type SourceNotification = Schemas['SourceNotification']
