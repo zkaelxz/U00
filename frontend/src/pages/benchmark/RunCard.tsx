@@ -82,8 +82,12 @@ export function RunCard({ options, sets, pcRemote, job, running, onStarted, onSt
   const tierValue = (options.tiers as string[]).includes(tier) ? (tier as BenchmarkTier) : ''
   const setChoices = setOptions(sets, st, tierValue)
   const setValue = setChoices.includes(setName) ? setName : ''
-  // A remembered judge only counts while its engine is still offered, and only for translation.
-  const judge = st === 'translation' && savedJudge && options.translation_engines.some((e) => e.name === savedJudge.engine) ? savedJudge : null
+  // A remembered judge only counts while its engine is still offered, and only for translation; a model
+  // that is no longer offered falls back to the engine's default.
+  const judgeEngine = st === 'translation' ? options.translation_engines.find((e) => e.name === savedJudge?.engine) : undefined
+  const judge = savedJudge && judgeEngine
+    ? { ...savedJudge, model: judgeEngine.models?.includes(savedJudge.model) ? savedJudge.model : '' }
+    : null
   // What the closed fold still says: the judge, the label and the tag, so a set choice is never hidden.
   const moreSummary = [
     st === 'translation' ? (judge ? `judge ${configLabel(st, judge.engine, judge.model)}` : 'no judge') : null,

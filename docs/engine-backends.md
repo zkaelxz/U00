@@ -82,22 +82,25 @@ engines, and why:
 - **Free or paid follows from that** (`compatible_server.runs_free`), so ask `engine_registry.is_free_engine`,
   never `name in FREE_ENGINES`. A home Ollama serving a `-cloud` tag through its compatible endpoint is paid.
   A home proxy that forwards to a paid service can't be told apart; the card says so.
-- **The price is not known** on a public server (`engine_registry.price_unknown`, `pricing.UNPRICED_ENGINES`):
-  tokens are logged at $0. An estimate is then `None` with `price_unknown: true`, never 0, which the UI shows
-  as "free"; Benchmark Lab's totals stay numbers with the flag beside them. No cap can hold such a run back, so
-  `require_cap_for_unattended` always refuses it. A run a person starts goes ahead, as on any paid engine with
-  no cap set, also when its steps pass through the queue (`page_run_service.start_step`: only the chain after an
-  import is unattended).
+- **The price is not known** on a public server (`engine_registry.price_unknown`, `pricing.UNPRICED_ENGINES`).
+  An estimate is then `None` with `price_unknown: true`, never 0, which the UI shows as "free"; Benchmark Lab's
+  totals stay numbers with the flag beside them. A finished call is logged with its tokens and no cost (NULL),
+  and every spend figure carries the count it leaves out (`unpriced_calls`). No cap can hold such a run back, so
+  unattended work refuses it (`paid_job_service.refuse_unknown_price`) and a Library batch skips those titles.
+  A run a person starts goes ahead, as on any paid engine with no cap set, also when its steps pass through the
+  queue (`page_run_service.start_step`: only the chain after an import is unattended).
 - **Who may use it is checked twice**: in `require_engines_allowed`, and again in `get_engine`, because a home
   server can become a public one while a run waits. An account needs `engines.paid` (`paid_limits.may_use_paid`)
   and no monthly limit of its own (`beyond_own_limit`), which could never fill up.
 - **One model**, the one saved in Settings (`openai_compatible_model`). A request naming another is refused:
-  with no prices to go by, only the owner chooses what a run costs. A restored backup keeps this PC's model.
+  with no prices to go by, only the owner chooses what a run costs. Saved choices (a profile, a title's last run,
+  a followed channel) therefore keep no copy of the name (`engine_registry.model_to_save`), which would be
+  refused after the next change. A restored backup keeps this PC's model.
 - **Its errors and refusals can say anything**, and both are stored where a member can read them, so
   `compatible_server.quoted` takes out the key that was sent, by value (`redact_sent_credentials`), addresses
   (URLs, IP addresses, `name:port`, `host='name'`) and file paths.
 - Replies go through `shared.request_checked_translations`, as Ollama's do: a small model may answer in Chinese
-  or be cut off.
+  or be cut off. A reasoning model's thoughts are dropped first, also when only their closing tag arrives.
 
 ### What `shared.py` provides
 

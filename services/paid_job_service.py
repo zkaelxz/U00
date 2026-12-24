@@ -14,8 +14,8 @@ import threading
 import background_jobs
 from bulk import bulk_providers
 import db
-from engine_backends import engine_registry, llm_tasks, paid_calls
-from lib.errors import ConflictError, UnsupportedOperationError
+from engine_backends import compatible_server, engine_registry, llm_tasks, paid_calls
+from lib.errors import ConflictError, MissingKeyError, ServiceError, UnsupportedOperationError
 import paid_limits
 
 NO_CAP_MESSAGE = bulk_providers.NO_CAP_MESSAGE
@@ -55,13 +55,22 @@ def _stop_job_over_member_limit(user_id, job_id) -> None:
 db.on_member_spend(_stop_job_over_member_limit)
 
 
+def refuse_unknown_price(engine_name: str, refusal: ServiceError | None = None) -> None:
+    """Refuses work nobody watches on an engine whose price is not known: its spend never
+    reaches the cap. A price is also unknown while there is no server, which is then the
+    thing to say."""
+    if engine_registry.price_unknown(engine_name):
+        if not compatible_server.is_set_up():
+            raise MissingKeyError(engine_name)
+        raise refusal or UnsupportedOperationError(NO_PRICE_MESSAGE)
+
+
 def require_cap_for_unattended(engine_name: str, gemini_free_tier: bool, model) -> None:
     """Refuses paid work started with nobody watching (a batch submit, an
     off-peak run, a bulk series) while no monthly cap is set, and always on an
-    engine whose price is not known: its spend never reaches the cap."""
+    engine whose price is not known."""
     from services import translate_run_service
-    if engine_registry.price_unknown(engine_name):
-        raise UnsupportedOperationError(NO_PRICE_MESSAGE)
+    refuse_unknown_price(engine_name)
     if (translate_run_service.engine_cap_applies(engine_name, gemini_free_tier, model)
             and translate_run_service.month_cap_usd() <= 0):
         raise UnsupportedOperationError(NO_CAP_MESSAGE)

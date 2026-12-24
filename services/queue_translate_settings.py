@@ -8,7 +8,7 @@ import db
 from engine_backends import engine_registry, local, pricing
 from translate import translation_guide
 from lib.errors import ForbiddenError, InvalidInputError, ServiceError, UnsupportedOperationError
-from services import profile_service, settings_service, translate_run_service, translate_service
+from services import paid_job_service, profile_service, settings_service, translate_run_service, translate_service
 
 TRANSLATE_KEYS = ("model", "style_preset", "locale", "batch_size")
 _LABELS = {"model": "Engine and model", "style_preset": "Tone and character voice",
@@ -131,6 +131,8 @@ def check_translate_settings(drama: dict, engine: str, overrides, holds_paid: bo
         # A hosted Ollama model sends the text off this PC on the owner's quota, as a paid engine does.
         if _cloud_needs_paid(engine, given["model"]) and not holds_paid:
             raise ForbiddenError("Hosted Ollama models need paid-engine permission.")
+        if engine_registry.model_to_save(engine, given["model"]) is None:
+            del given["model"]
     return given
 
 
@@ -157,8 +159,7 @@ def _check_translate_spend(drama_id: int, model=None, batch_size=None, series_le
         drama_id, model=model, batch_size=batch_size, style_preset=style_preset)
     if not est["cap_applies"]:
         return
-    if est["price_unknown"]:
-        raise UnsupportedOperationError(_NO_PRICE)
+    paid_job_service.refuse_unknown_price(est["engine"], UnsupportedOperationError(_NO_PRICE))
     # Like the scheduled model re-evaluation: unattended paid work needs a ceiling.
     if series_left is None and settings_service.get_monthly_cap_usd() <= 0:
         raise UnsupportedOperationError(_NO_CAP)

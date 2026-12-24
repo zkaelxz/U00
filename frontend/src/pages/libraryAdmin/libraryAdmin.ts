@@ -118,6 +118,8 @@ const ERROR_WORDS: Record<string, string> = {
   not_translated: 'not translated yet',
   not_aligned: 'not aligned',
   engine_changed: 'its engine changed',
+  price_unknown: "its engine's price isn't known, so it must be started by hand",
+  no_server: "its engine's server isn't set up",
   not_allowed: 'not yours to move',
   conflict: 'refused by that series',
 }

@@ -236,6 +236,11 @@ export interface components {
              * @default 0
              */
             month_paid_spend_usd: number;
+            /**
+             * Month Unpriced Calls
+             * @default 0
+             */
+            month_unpriced_calls: number;
             /** Monthly Paid Cap Usd */
             monthly_paid_cap_usd: number | null;
             /** Permissions */
@@ -1523,7 +1528,7 @@ export interface components {
              * Cost Usd
              * @default 0
              */
-            cost_usd: number;
+            cost_usd: number | null;
             /** Engine */
             engine: string | null;
             /** Model */
@@ -9117,6 +9122,11 @@ export interface components {
             title_zh: string | null;
             /** Translation Engine */
             translation_engine: string | null;
+            /**
+             * Unpriced Calls
+             * @default 0
+             */
+            unpriced_calls: number;
         };
         /** LibraryDashboard */
         LibraryDashboard: {
@@ -9461,6 +9471,11 @@ export interface components {
             input_tokens: number;
             /** Output Tokens */
             output_tokens: number;
+            /**
+             * Unpriced Calls
+             * @default 0
+             */
+            unpriced_calls: number;
         };
         /**
          * LibraryUserBackupRequest
@@ -11506,6 +11521,11 @@ export interface components {
             month_spend_reset_at: string | null;
             /** Month Spend Usd */
             month_spend_usd: number;
+            /**
+             * Month Unpriced Calls
+             * @default 0
+             */
+            month_unpriced_calls: number;
         };
         /** NameConsistency */
         NameConsistency: {
@@ -13486,7 +13506,7 @@ export interface components {
              * Cost Usd
              * @default 0
              */
-            cost_usd: number;
+            cost_usd: number | null;
             /** Ended Seconds Ago */
             ended_seconds_ago: number;
             /**
@@ -17216,6 +17236,11 @@ export interface components {
              */
             month_spend_usd: number;
             /**
+             * Month Unpriced Calls
+             * @default 0
+             */
+            month_unpriced_calls: number;
+            /**
              * Monthly Cap Env Usd
              * @default 0
              */
@@ -17227,6 +17252,11 @@ export interface components {
              * @default false
              */
             offer_provider_models: boolean;
+            /**
+             * Openai Compatible At Home
+             * @default false
+             */
+            openai_compatible_at_home: boolean;
             /** Openai Compatible Free */
             openai_compatible_free: boolean | null;
             preferences: components["schemas"]["SettingsPreferences"];
@@ -19975,6 +20005,11 @@ export interface components {
             label: string;
             /** Output Tokens */
             output_tokens: number;
+            /**
+             * Unpriced Calls
+             * @default 0
+             */
+            unpriced_calls: number;
         };
         /** SpendHistory */
         SpendHistory: {
@@ -20013,6 +20048,11 @@ export interface components {
             output_tokens: number;
             /** Overlaps Reset */
             overlaps_reset: boolean;
+            /**
+             * Unpriced Calls
+             * @default 0
+             */
+            unpriced_calls: number;
         };
         /** StrongerEngineSuggestions */
         StrongerEngineSuggestions: {

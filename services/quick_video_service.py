@@ -20,7 +20,7 @@ from typing import Optional
 import db
 from engine_backends import engine_registry, shared
 from lib.errors import ForbiddenError, InvalidInputError, NotFoundError
-from services import drama_service, language_pack_service, profile_service, url_media_service
+from services import drama_service, language_pack_service, paid_job_service, profile_service, url_media_service
 
 _log = logging.getLogger(__name__)
 
@@ -245,8 +245,7 @@ def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bo
         raise ForbiddenError(_PAID)
     if cap_needed(preset):
         raise InvalidInputError(_NO_CAP)
-    if engine_registry.price_unknown(_run_engine(preset)):
-        raise InvalidInputError(_NO_PRICE)
+    paid_job_service.refuse_unknown_price(_run_engine(preset), InvalidInputError(_NO_PRICE))
     drama_service.check_title_room(principal)
 
     created = drama_service.create_drama(source_language=language, media_type=KIND_MEDIA_TYPES[kind or "drama"],

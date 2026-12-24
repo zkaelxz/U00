@@ -125,6 +125,9 @@ describe('result lines', () => {
     expect(describeTranslateSkips([], names)).toBeNull()
     expect(describeTranslateSkips([{ drama_id: 4, reason: 'not_aligned' }], names))
       .toBe('1 skipped: not aligned (T4)')
+    const unpriced = [{ drama_id: 1, reason: 'price_unknown' }, { drama_id: 2, reason: 'no_server' }]
+    expect(describeTranslateSkips(unpriced, names)).toBe(
+      "2 skipped: its engine's price isn't known, so it must be started by hand (T1), its engine's server isn't set up (T2)")
   })
 
   it('no-key skips of a finished bulk translate', () => {

@@ -39,7 +39,7 @@ from lib import ids as lib_ids
 import db
 from jobs import job_store
 import storage
-from engine_backends import engine_registry
+from engine_backends import compatible_server, engine_registry
 from services import (drama_service, keep_original_service, ownership_service, paid_job_service, profile_service,
                       settings_service, translate_run_service, translate_service)
 from services import library_translated_guard
@@ -301,14 +301,22 @@ def _bulk_translate_plan(ids, principal=None):
         elif drama_service.job_running_for_drama(did):
             skipped.append({"drama_id": did, "reason": "job_running"})
         else:
+            engine = drama.get("translation_engine") or settings_service.get("default_engine")
+            if engine_registry.price_unknown(engine):
+                # Refused for the whole batch, this one title would keep the others from running.
+                skipped.append({"drama_id": did,
+                                "reason": "price_unknown" if compatible_server.is_set_up() else "no_server"})
+                continue
             queued.append(did)
-            engines[did] = drama.get("translation_engine") or settings_service.get("default_engine")
+            engines[did] = engine
     return queued, skipped, engines
 
 
 # The words the Library's selection bar uses for the same reasons (libraryAdmin.ts).
 _SKIP_WORDS = {"not_found": "not found", "job_running": "a job is running",
-               "engine_changed": "its engine changed", "not_aligned": "not aligned"}
+               "engine_changed": "its engine changed", "not_aligned": "not aligned",
+               "price_unknown": "its engine's price isn't known, so it must be started by hand",
+               "no_server": "its engine's server isn't set up"}
 
 
 def _nothing_to_translate(skipped) -> str:

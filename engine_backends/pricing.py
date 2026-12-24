@@ -241,7 +241,7 @@ def _tables() -> dict:
 
 
 # Engines whose server sets its own price: a model name that matches a row above says
-# nothing about what it costs there, so their runs log tokens at $0.
+# nothing about what it costs there, so their calls are logged with tokens and no cost.
 UNPRICED_ENGINES = frozenset({"openai_compatible"})
 
 

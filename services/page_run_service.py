@@ -393,9 +393,9 @@ def start_step(principal, drama: dict, step: str, settings: dict) -> Optional[st
         _require_free_or_paid(principal, engine, model, "finds names")
         # Only the run after an import stores an engine, and nobody watches that run: the server
         # may have become a paid one since it was added.
-        if settings.get("engine") and engine_registry.price_unknown(engine):
+        if settings.get("engine"):
             from services import paid_job_service
-            raise UnsupportedOperationError(paid_job_service.NO_PRICE_MESSAGE)
+            paid_job_service.refuse_unknown_price(engine)
         start = (glossary_extract_service.start_novel_glossary_run if settings.get("source") == _NOVEL
                  else glossary_extract_service.start_lines_glossary_run)
         return start(drama_id, engine_name=engine, model=model)["job_id"]

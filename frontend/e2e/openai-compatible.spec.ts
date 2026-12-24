@@ -25,6 +25,7 @@ async function mockServer(page: Page, start: { address?: string; model?: string 
       endpoints: { ...real.endpoints, openai_compatible_url: server.address },
       preferences: { ...real.preferences, openai_compatible_model: server.model },
       openai_compatible_free: server.address === null ? null : server.address === HOME,
+      openai_compatible_at_home: server.address === HOME,
     }
   }
   const answer = (path: string | RegExp, reply: (path: string, body: Record<string, unknown>) => unknown) =>
@@ -97,10 +98,16 @@ test('set up a server at home, test it, then move to one on the internet', async
   await c.getByRole('button', { name: 'Test connection' }).click()
   await expect(c.getByText('Connected: the model answered.')).toBeVisible()
 
+  // What the server said to the last key says nothing about this one; a half-typed name is the person's own.
+  await c.getByRole('textbox', { name: 'Model name' }).fill('gemma')
   await c.getByRole('button', { name: 'Set a key' }).click()
   await c.getByLabel('OpenAI-compatible server key', { exact: true }).fill('not-a-real-key')
   await c.getByRole('button', { name: 'Save key' }).click()
   await expect(c.getByTestId('compatible-key')).toHaveText('Set')
+  await expect(c.getByText('Connected: the model answered.')).toHaveCount(0)
+  await expect(c.getByLabel('Models on this server')).toHaveCount(0)
+  await expect(c.getByText('The server lists 2 models.')).toHaveCount(0)
+  await expect(c.getByRole('textbox', { name: 'Model name' })).toHaveValue('gemma')
 
   // The key belongs to the server it was typed for, and a public one is paid.
   await address.fill(PUBLIC)

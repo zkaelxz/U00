@@ -6,7 +6,7 @@ import type { JobRecord } from '../../types/jobs'
 import {
   arenaGroups, arenaRunNames, casesInSelection, compareParam, comparePrefill, compareProblem, configLabel, defaultConfig, deltaTone, enginesMissingKey, engineBlockReason, estimateKey,
   formatCost, formatDelta, formatLatency, formatScore, formatWhen, metricName, metricNote, mixedMetricNote, mixedScorerNote, parseCompareParam, plainError, restoreConfigs,
-  formatJudgeScore, leftOutLine, judgeOverlap, judgeRunLine, runRequestBody, runningStatus, selectionProblems, setOptions, startState, benchmarkTierLabel,
+  formatJudgeScore, leftOutLine, judgeCost, judgeOverlap, judgeRunLine, runRequestBody, runningStatus, selectionProblems, setOptions, startState, benchmarkTierLabel,
   caseTimingLine, optionValue, runChangesLabel, runConfigLabel, runExtraLabel, runTextChecksLine, resultTextChecksLine, scriptCountsLine, timingLine, toggleCompare, whisperChoiceGroups, withOption, type RunSelection,
 } from './benchmarkForm'
 import { BENCH_INTRO, BENCH_PAGE_HELP, BENCH_SECTIONS } from './benchmarkHelp'
@@ -391,10 +391,14 @@ describe('judge', () => {
   it('shows scores and cost in plain words', () => {
     expect(formatJudgeScore(null)).toBe('')
     expect(formatJudgeScore({ accuracy: 0.9, tone: 0.8, naturalness: 0.7, overall: 0.8 })).toBe('80.0% (accuracy 90 · tone 80 · natural 70)')
-    const line = judgeRunLine({
+    const judged = {
       engine: 'deepseek', model: null, status: 'done', same_as_tested: false, cost_usd: 0.0123, scored: 5, average: { overall: 0.8 }, note: null,
-    })
-    expect(line).toBe('Judge 80.0% · 5 scored · judge cost $0.01')
+    }
+    expect(judgeRunLine(judged)).toBe('Judge 80.0% · 5 scored · judge cost $0.01')
+    expect(judgeCost(judged)).toBe('$0.01 judge')
+    const unpriced = { ...judged, engine: 'openai_compatible', cost_usd: null }
+    expect(judgeRunLine(unpriced)).toBe('Judge 80.0% · 5 scored · judge cost not known')
+    expect(judgeCost(unpriced)).toBe('judge, price not known')
     expect(judgeRunLine({ engine: null, model: null, status: 'stopped_cap', same_as_tested: false, cost_usd: 0, scored: 0, average: {}, note: null })).toBe(
       'Judge — · 0 scored · judge cost $0.00 · stopped at cap',
     )

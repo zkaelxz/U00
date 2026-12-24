@@ -17,6 +17,8 @@ export interface CompatibleServer {
   model: string
   /** null: no server saved. */
   free: boolean | null
+  /** On this PC or the home network, even if it passes text on to a paid cloud. */
+  atHome: boolean
 }
 
 export function compatibleServer(s: SettingsOverview): CompatibleServer {
@@ -27,6 +29,7 @@ export function compatibleServer(s: SettingsOverview): CompatibleServer {
     hasKey: Boolean(s.engine_keys[COMPATIBLE_ENGINE]),
     model: s.preferences[`${COMPATIBLE_ENGINE}_model`] ?? '',
     free: address ? s.openai_compatible_free : null,
+    atHome: s.openai_compatible_at_home,
   }
 }
 
@@ -48,7 +51,7 @@ export function costNote(free: boolean): string {
     : "Paid: the provider bills you, at prices Baihe doesn't know. Baihe counts tokens here, not dollars, so the monthly cap can't stop this engine's own spending: set a limit with the provider. The queue and other unattended work won't use it."
 }
 
-export const isUnencrypted = (s: CompatibleServer): boolean => s.free === false && /^http:/i.test(s.address ?? '')
+export const isUnencrypted = (s: CompatibleServer): boolean => !s.atHome && /^http:/i.test(s.address ?? '')
 
 export function addressSavedNote(keyRemoved: boolean): string {
   return keyRemoved ? "Saved. The old server's key was removed, so add this server's key if it needs one." : 'Saved.'

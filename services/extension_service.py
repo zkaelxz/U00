@@ -179,6 +179,15 @@ def reveal_token(confirm=False) -> dict:
 
 
 def _saved_engine() -> tuple:
+    engine, model = _chosen_engine()
+    if engine == compatible_server.NAME:
+        # By name, because a remembered page or text is found by its model: the last model's
+        # translation must not come back for the one now in Settings.
+        model = compatible_server.saved_model()
+    return engine, model
+
+
+def _chosen_engine() -> tuple:
     """(engine, model) from app settings. Never saved: Scanlate's default
     engine, so a first page is translated without a trip to Settings. Saved as
     "no engine" (OCR only), unknown to this build, or unreadable: (None, None).
@@ -198,8 +207,6 @@ def _saved_engine() -> tuple:
     engine = saved.get("engine")
     if engine not in engine_registry.ENGINES:
         return None, None
-    if engine == compatible_server.NAME:
-        return engine, None     # it only runs the model saved with its server, which may have changed since
     model = engine_registry.drop_saved_local_model(engine, saved.get("model"))
     return engine, (model if isinstance(model, str) and model else None)
 
@@ -298,6 +305,7 @@ def set_translation_settings(engine, model=None) -> dict:
         # Kept as a saved choice, so "no engine" is not mistaken for "never chosen".
         db.set_app_setting(ENGINE_SETTING, {"engine": None, "model": None})
     else:
-        db.set_app_setting(ENGINE_SETTING, {"engine": engine, "model": model})
+        db.set_app_setting(ENGINE_SETTING, {"engine": engine,
+                                            "model": engine_registry.model_to_save(engine, model)})
     push_translation_config()
     return get_translation_settings()

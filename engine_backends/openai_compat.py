@@ -1,6 +1,7 @@
 """DeepSeek, OpenAI and OpenAI-compatible engines (OpenAI-style chat APIs)."""
 
 import json
+import re
 
 from lib import http
 from lib.errors import InvalidInputError, MissingKeyError
@@ -8,7 +9,7 @@ from lib.errors import InvalidInputError, MissingKeyError
 from . import compatible_server
 from .pricing import OPENAI_CHAT_URL, OPENAI_MODELS, openai_model_or_default, openai_listed_extra_models
 from .prompts import build_batch_user_message, build_stable_system_text
-from .local import strip_ollama_thinking
+from .local import _THINK_OPEN_RE, strip_ollama_thinking
 from .temperature import temperature_of
 from .thinking import deepseek_extra_body, openai_reasoning_params
 from .shared import (
@@ -186,11 +187,20 @@ def _object(value) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+# Everything up to the last closing tag. The opening one can be missing: a chat template that
+# writes it into the prompt leaves only the closing one in the reply.
+_THOUGHTS_RE = re.compile(r"\A.*</(?:think|thinking|reasoning)>", re.DOTALL | re.IGNORECASE)
+
+
 def _reply_text(content) -> str:
     if isinstance(content, list):  # parts, with a reasoning model's thoughts among them
         content = "".join(str(p.get("text") or "") for p in content
                           if isinstance(p, dict) and p.get("type") == "text")
-    return strip_ollama_thinking(content) if isinstance(content, str) else ""
+    if not isinstance(content, str):
+        return ""
+    # An opening tag left now starts thoughts that were cut off. strip_ollama_thinking looks for the
+    # end of each one, which would hold up the whole app on a reply that repeats the tag.
+    return strip_ollama_thinking(_THINK_OPEN_RE.sub("", _THOUGHTS_RE.sub("", content)))
 
 
 def _in_openai_shape(data, sent_headers: dict) -> dict:

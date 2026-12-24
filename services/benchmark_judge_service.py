@@ -266,7 +266,8 @@ def run_pass(job_id: str, plan: list, judge: dict) -> None:
     sessions = [sid for sid, _cfg, _key in plan]
     state = {sid: {"engine": judge["engine"], "model": judge.get("model") or _effective(judge)[1],
                    "status": "running", "same_as_tested": bool(judge.get("same_as_tested")),
-                   "cost_usd": 0.0, "input_tokens": 0, "output_tokens": 0,
+                   "cost_usd": 0.0, "price_unknown": engine_registry.price_unknown(judge["engine"]),
+                   "input_tokens": 0, "output_tokens": 0,
                    "note": None, "scores": {}} for sid in sessions}
     try:
         _run_pass(job_id, sessions, judge, state)
@@ -421,7 +422,8 @@ def _note_unreadable(state, unreadable):
 def _summary_out(s: dict) -> dict:
     return {"engine": s.get("engine"), "model": s.get("model"), "status": s.get("status"),
             "same_as_tested": bool(s.get("same_as_tested")),
-            "cost_usd": round(s.get("cost_usd") or 0.0, 6), "scored": s.get("scored") or 0,
+            "cost_usd": None if s.get("price_unknown") else round(s.get("cost_usd") or 0.0, 6),
+            "scored": s.get("scored") or 0,
             "average": s.get("summary") or {}, "note": lab.redact(s.get("note"))}
 
 

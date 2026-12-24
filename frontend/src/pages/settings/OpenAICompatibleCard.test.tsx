@@ -4,13 +4,16 @@ import { describe, expect, it } from 'vitest'
 import type { SettingsOverview } from '../../types/settings'
 import { OpenAICompatibleCard } from './OpenAICompatibleCard'
 
-const card = (over: { address?: string | null; urlSet?: boolean; key?: boolean; model?: string; free?: boolean | null } = {}) => {
-  const { address = null, urlSet = address !== null, key = false, model = '', free = null } = over
+const card = (over: {
+  address?: string | null; urlSet?: boolean; key?: boolean; model?: string; free?: boolean | null; atHome?: boolean
+} = {}) => {
+  const { address = null, urlSet = address !== null, key = false, model = '', free = null, atHome = free === true } = over
   const settings = {
     engine_keys: { openai_compatible: key, openai_compatible_url: urlSet },
     endpoints: { ollama_url: null, openai_compatible_url: address },
     preferences: { openai_compatible_model: model },
     openai_compatible_free: free,
+    openai_compatible_at_home: atHome,
   } as unknown as SettingsOverview
   return renderToStaticMarkup(<OpenAICompatibleCard settings={settings} onSettings={() => undefined} />)
     .replaceAll('&#x27;', "'").replaceAll('&quot;', '"')
@@ -46,6 +49,12 @@ describe('OpenAI-compatible server card', () => {
     expect(paid).toMatch(/prices Baihe doesn't know.*the monthly cap can't stop this engine's own spending/)
     expect(paid).not.toContain('unencrypted')
     expect(card({ address: 'http://llm.example.com/v1', free: false })).toContain('unencrypted')
+  })
+
+  it("does not call the way to Ollama on this PC unencrypted because the model runs in Ollama's paid cloud", () => {
+    const cloud = card({ address: 'http://localhost:11434/v1', model: 'gemma4:31b-cloud', free: false, atHome: true })
+    expect(cloud).toContain('Paid · gemma4:31b-cloud')
+    expect(cloud).not.toContain('unencrypted')
   })
 
   it("says so when .env holds an address that can't be used, without repeating it", () => {

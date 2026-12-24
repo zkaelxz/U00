@@ -40,7 +40,7 @@ import threading
 import background_jobs
 from jobs import job_launch
 import db
-from engine_backends import engine_registry
+from engine_backends import compatible_server, engine_registry
 from services import benchmark_lab_service, paid_job_service, settings_service
 from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
                                      ServiceError, UnsupportedOperationError)
@@ -85,9 +85,10 @@ def get_production(capability: str = "translation") -> dict:
     _check_capability(capability)
     engine = str(settings_service.get("default_engine"))
     saved = _json_setting(_PRODUCTION_KEY, {}).get(capability)
-    # The promoted record counts only while Settings still uses its engine: a
-    # later change of the default engine in Settings wins.
-    if isinstance(saved, dict) and saved.get("engine") == engine:
+    # The promoted record counts only while Settings still uses its engine, and for the
+    # OpenAI-compatible server its model: a later change in Settings wins.
+    if isinstance(saved, dict) and saved.get("engine") == engine and (
+            engine != compatible_server.NAME or saved.get("model") == compatible_server.saved_model()):
         return {"engine": saved["engine"], "model": saved.get("model"), "source": "promoted",
                 "promoted_at": saved.get("promoted_at")}
     return {"engine": engine, "model": engine_registry.effective_default_model(engine),
@@ -345,7 +346,8 @@ def run_if_due() -> bool:
         s = get_settings()
         est = estimate_run()
         if est["price_unknown"]:
-            raise UnsupportedOperationError(paid_job_service.NO_PRICE_MESSAGE)
+            for cfg in est["configs"]:
+                paid_job_service.refuse_unknown_price(cfg["engine"])
         if not _spend_limit_set(s["max_cost_usd"]):
             # Settings refuse this combination, but the monthly cap can be
             # cleared afterwards: an unbounded scheduled run never starts.

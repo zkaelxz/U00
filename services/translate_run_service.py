@@ -787,7 +787,8 @@ def _record_started_run(drama_id, drama, opts, include_genre_notes, default_fema
         return
     save_style_toggles(drama_id, include_genre_notes, default_female_pronouns)
     profile_service.remember_run(
-        drama_id, drama, on_title_engine=opts.engine_name == opts.title_engine, model=opts.model,
+        drama_id, drama, on_title_engine=opts.engine_name == opts.title_engine,
+        model=engine_registry.model_to_save(opts.engine_name, opts.model),
         style_preset=opts.style_preset, style_note=opts.style_note, locale=opts.locale,
         batch_size=opts.chosen_batch_size, context_window=opts.context_window,
         context_window_ahead=opts.context_window_ahead)

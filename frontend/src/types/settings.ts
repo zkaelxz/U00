@@ -138,6 +138,8 @@ export interface SettingsOverview extends Record<SettingsToggleKey, boolean> {
   preferences: SettingsPreferences
   endpoints: Record<EndpointName, string | null>
   openai_compatible_free: boolean | null // null: no server saved
+  // On this PC or the home network. Not the same as free: Ollama there can pass a model on to its paid cloud.
+  openai_compatible_at_home: boolean
   upload_max_mb_from_env: boolean // true: the environment sets the limit, the saved one is ignored
   effective_upload_max_mb: number
   monthly_cap_env_usd: number
@@ -146,6 +148,7 @@ export interface SettingsOverview extends Record<SettingsToggleKey, boolean> {
   month_spend_usd: number
   // The part of month_spend_usd imported with titles from another library; it still counts toward the cap.
   month_spend_imported_usd?: number
+  month_unpriced_calls?: number // in no dollar figure: their engine's price isn't known
   month_spend_counted_usd: number
   month_spend_reset_at: string | null
   choices: SettingsChoices

@@ -3,6 +3,7 @@
 import inspect
 import re
 from pathlib import Path
+import db
 from lib.errors import DependencyUnavailableError, ForbiddenError, MissingPackageError, UnsupportedOperationError
 from lib import settings_schema
 from . import compatible_server, pricing
@@ -129,14 +130,17 @@ def is_free_engine(engine_name) -> bool:
 
 def price_unknown(engine_name) -> bool:
     """Whether runs on this engine cost money Baihe can't count, because its server sets the
-    price. Its estimates and logged costs are $0 then, so they must not be shown as the
-    price, and no spending limit can hold it back."""
+    price. An estimate's $0 must then not be shown as the price, its calls are logged
+    without a cost, and no spending limit can hold it back."""
     return engine_name in pricing.UNPRICED_ENGINES and not is_free_engine(engine_name)
+
+
+db.set_price_unknown_lookup(price_unknown)
 
 
 def beyond_own_limit(engine_name, user_id) -> bool:
     """Whether this account has a monthly limit of its own that could not hold this engine
-    back: calls whose price is unknown are logged at $0, so the limit would never fill up."""
+    back: calls whose price is unknown are logged without a cost, so the limit would never fill up."""
     if not price_unknown(engine_name):
         return False
     import paid_limits
@@ -210,7 +214,6 @@ MODEL_ID_RE = re.compile(settings_schema.MODEL_ID)
 
 def _read_overrides(setting_key: str, valid_keys) -> dict:
     try:
-        import db
         raw = db.get_app_setting(setting_key)
     except Exception:
         return {}
@@ -237,7 +240,6 @@ def hosted_default_allowed(model=None) -> bool:
     is refused a hosted default, so the owner's choice never
     sends a restricted account's text off the PC on a model they may not use."""
     try:
-        import db
         if not settings_schema.coerce(
                 "ollama_cloud_default", db.get_app_setting("pref.ollama_cloud_default")):
             return False
@@ -273,6 +275,13 @@ def drop_saved_local_model(engine_name: "str | None", model):
     if engine_name == "ollama" and isinstance(model, str) and not is_ollama_cloud_model(model):
         return None
     return model
+
+
+def model_to_save(engine_name: "str | None", model):
+    """The model name a saved choice keeps (a profile, a title's last run, a followed
+    channel). None for the OpenAI-compatible server: it runs the one in Settings, so
+    a copy of the name would be refused as soon as that setting changes."""
+    return None if engine_name == compatible_server.NAME else model
 
 
 def model_override_for_default(engine_name: str):
@@ -452,7 +461,6 @@ def get_engine(engine_name: str, api_key: str | None = None, model: str | None =
                free_tier: bool = False, base_url: str | None = None):
     cls = ENGINES[engine_name]
     if price_unknown(engine_name):
-        import db
         import paid_limits
         # Here because no run can start without its engine, and the server may have become a
         # paid one since the run was let through.

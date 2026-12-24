@@ -7,7 +7,7 @@ import {
   gpuLine, wantsAutofill, withoutAutofill,
 } from './libraryParity'
 
-const usage = { input_tokens: 812000, output_tokens: 301000, cache_read_tokens: 243600, estimated_cost_usd: 3.47, call_count: 318 }
+const usage = { input_tokens: 812000, output_tokens: 301000, cache_read_tokens: 243600, estimated_cost_usd: 3.47, call_count: 318, unpriced_calls: 0 }
 
 describe('dashboard numbers (parity L01)', () => {
   it('cache-hit share is cache reads over input tokens, 0 with none logged', () => {
@@ -30,6 +30,7 @@ describe('dashboard numbers (parity L01)', () => {
     expect(usageSpent(usage)).toBe('$3.47 spent')
     expect(usageSpent({ ...usage, call_count: 0, estimated_cost_usd: 0 })).toBeNull()
     expect(usageSpent({ ...usage, call_count: 4, estimated_cost_usd: 0 })).toBe('$0.00 spent')
+    expect(usageSpent({ ...usage, unpriced_calls: 1200 })).toBe('$3.47 spent, plus 1,200 calls with no known price')
     expect(usageSpent(undefined)).toBeNull()
   })
   it('counts by status and type use the humanized labels', () => {
@@ -45,7 +46,10 @@ describe('cost rows (parity L04)', () => {
     expect(costLabel(3.471)).toBe('$3.47')
     expect(costLabel(0, { translation_engine: 'ollama' })).toBe('$0.00 (on this PC)')
     expect(costLabel(0, { translation_engine: 'ollama', cloud_call_count: 3 })).toBe('$0.00 (cloud, logged as free)')
-    expect(costLabel(0, { translation_engine: 'openai_compatible' })).toBe('$0.00 (only tokens counted)')
+    // A server at home bills nobody; a public one bills at prices Baihe is not told.
+    expect(costLabel(0, { translation_engine: 'openai_compatible', unpriced_calls: 0 })).toBe('$0.00 (free)')
+    expect(costLabel(0, { translation_engine: 'openai_compatible', unpriced_calls: 5 })).toBe('5 calls with no known price')
+    expect(costLabel(0.5, { translation_engine: 'claude', unpriced_calls: 1 })).toBe('$0.50, plus 1 call with no known price')
   })
   it('compact token counts', () => {
     expect(compactCount(950)).toBe('950')

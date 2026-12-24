@@ -408,6 +408,8 @@ class SettingsOverview(BaseModel):
     endpoints: Dict[str, Optional[str]]
     # Whether the saved OpenAI-compatible server counts as free; None without one.
     openai_compatible_free: Optional[bool] = None
+    # On this PC or the home network. Not the same as free: Ollama there can pass a model on to its paid cloud.
+    openai_compatible_at_home: bool = False
     # BAIHE_MAX_UPLOAD_MB set: it wins over preferences.max_upload_mb.
     upload_max_mb_from_env: bool = False
     effective_upload_max_mb: int = 20480
@@ -415,6 +417,7 @@ class SettingsOverview(BaseModel):
     effective_monthly_cap_usd: float = 0.0
     # Full month vs what the cap counts since an active reset (UTC ISO time).
     month_spend_usd: float = 0.0
+    month_unpriced_calls: int = 0  # price unknown, so not in month_spend_usd
     # The part of month_spend_usd that came with titles imported from a backup.
     month_spend_imported_usd: float = 0.0
     month_spend_counted_usd: float = 0.0
@@ -424,6 +427,7 @@ class SettingsOverview(BaseModel):
 
 class MonthSpendStatus(BaseModel):
     month_spend_usd: float
+    month_unpriced_calls: int = 0
     month_spend_imported_usd: float = 0.0
     month_spend_counted_usd: float
     month_spend_reset_at: Optional[str] = None
@@ -530,7 +534,7 @@ class QuickReadRecent(BaseModel):
     pages_stopped: int
     pages_cached: int = 0
     paid_calls: int = 0
-    cost_usd: float = 0.0
+    cost_usd: Optional[float] = 0.0  # None: price unknown
     status: Literal["done", "stopped"]
     reason: str
     ended_seconds_ago: int

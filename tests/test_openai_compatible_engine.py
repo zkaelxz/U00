@@ -3,6 +3,7 @@ text may go, and what an error may say. lib.http's one connection call and DNS a
 import contextlib
 import json
 import socket
+import time
 
 import pytest
 import requests
@@ -154,13 +155,29 @@ def test_an_error_reported_inside_a_200_reply_is_an_error(server):
         _engine().chat([])
 
 
-@pytest.mark.parametrize("content", [
-    '<think>{"1": "a thought"}</think>{"1": "Hello"}',
-    [{"type": "thinking", "text": '{"1": "a thought"}'}, {"type": "text", "text": '{"1": "Hello"}'}],
+@pytest.mark.parametrize("thoughts, answer", [
+    ("<think>%s</think>", "%s"),
+    ("%s</think>", "%s"),       # the server's chat template put the opening tag in the prompt
+    ("so </think>, no: %s</think>", "%s"),
+    ([{"type": "thinking", "text": "%s"}], [{"type": "text", "text": "%s"}]),
 ])
-def test_a_reasoning_models_thoughts_are_not_taken_for_the_answer(server, content):
-    server.replies.append(_says(content))
-    assert _engine().translate_batch(["你好"], ZH_EN) == ["Hello"]
+def test_a_reasoning_models_thoughts_are_not_taken_for_the_answer(server, thoughts, answer):
+    def filled(part, text):
+        return part % text if isinstance(part, str) else [{**p, "text": p["text"] % text} for p in part]
+    # A reply that ends with its thoughts has no answer, so the line is asked for again.
+    thought = filled(thoughts, '{"1": "a thought"}')
+    server.replies += [_says(thought), _says(thought + filled(answer, '{"1": "Hello"}'))]
+    assert _engine().translate_batch(["你好"], ZH_EN) == ["Hello"] and len(server.calls) == 2
+    # Plain text, as for a summary, is shown as it comes.
+    server.replies.append(_says(filled(thoughts, "a thought") + filled(answer, "\n\nHello")))
+    assert _engine().chat([]) == "Hello"
+
+
+def test_thoughts_that_were_cut_off_are_no_answer_and_a_repeated_tag_does_not_hold_the_app_up(server):
+    server.replies += [_says("<think>It says", finish="length"), _says("<think>" * 16_000)]
+    assert _engine().chat([]) == ""
+    began = time.monotonic()
+    assert _engine().chat([]) == "" and time.monotonic() - began < 2
 
 
 @pytest.mark.parametrize("body", [b"<html>hi</html>", {"models": []}, ["x"], {"choices": "none"}])
@@ -171,7 +188,10 @@ def test_a_reply_in_another_format_says_to_check_the_address(server, body):
     assert str(err.value) == compatible_server.NOT_COMPATIBLE
 
 
-def test_a_run_flags_a_line_that_stays_untranslated_and_logs_its_tokens_at_no_price(server):
+@pytest.mark.parametrize("address, cost", [(HOME, 0.0), (PUBLIC, None)])
+def test_a_run_flags_a_line_that_stays_untranslated_and_logs_its_tokens_at_no_price(server, dns, address, cost):
+    dns["llm.example.com"] = "93.184.216.34"
+    server.save(address)
     did = db.create_drama(title_zh="D", source_language="zh")
     db.save_lines(did, [core.Line(idx=i, start=i, end=i + 1, zh=zh, en="")
                         for i, zh in enumerate(("他昨天没有来学校", "你好"))])
@@ -185,7 +205,7 @@ def test_a_run_flags_a_line_that_stays_untranslated_and_logs_its_tokens_at_no_pr
     assert not kept_chinese["en"] and kept_chinese["flag"]
     with contextlib.closing(db.get_conn()) as conn:
         rows = conn.execute("SELECT engine, model, input_tokens, estimated_cost_usd FROM usage_log").fetchall()
-    assert {(r[0], r[1], r[3]) for r in rows} == {("openai_compatible", MODEL, 0.0)}
+    assert {(r[0], r[1], r[3]) for r in rows} == {("openai_compatible", MODEL, cost)}
     assert sum(r[2] for r in rows) == 100 * len(server.calls)
 
 

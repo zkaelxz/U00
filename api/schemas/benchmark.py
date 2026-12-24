@@ -138,7 +138,7 @@ class BenchmarkJudgeSummary(BaseModel):
     model: Optional[str] = None
     status: Optional[str] = None
     same_as_tested: bool = False
-    cost_usd: float = 0.0
+    cost_usd: Optional[float] = 0.0  # None: price unknown
     scored: int = 0
     average: Dict[str, Optional[float]] = Field(default_factory=dict)
     note: Optional[str] = None

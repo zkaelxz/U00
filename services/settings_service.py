@@ -173,6 +173,7 @@ def get_settings_overview(env_path: str | None = None) -> dict:
     so neither can carry a secret."""
     from services import media_upload_service  # imports this module at load
     switch_on = remote_uploads_on()
+    server = compatible_server.saved_server(env_path)
     return {
         "engine_keys": key_status(env_path),
         "gpu_limit_enabled": job_settings.get_gpu_limit_enabled(),
@@ -188,8 +189,8 @@ def get_settings_overview(env_path: str | None = None) -> dict:
         "remote_uploads_auto_off": _auto_off_shown(switch_on),
         "preferences": get_preferences(),
         "endpoints": endpoint_values(env_path),
-        "openai_compatible_free": (compatible_server.runs_free(env_path)
-                                   if compatible_server.saved_server(env_path) else None),
+        "openai_compatible_free": compatible_server.runs_free(env_path) if server else None,
+        "openai_compatible_at_home": bool(server and server.at_home),
         "upload_max_mb_from_env": media_upload_service.upload_limit_from_env(),
         "effective_upload_max_mb": media_upload_service.max_upload_bytes() // (1024 * 1024),
         "monthly_cap_env_usd": _parse_cap(resolve_key("monthly_cap_usd", env_path)),
@@ -603,6 +604,7 @@ def month_spend_status() -> dict:
     (since an active reset), and when that reset was made."""
     import db
     return {"month_spend_usd": db.get_month_spend(since_reset=False),
+            "month_unpriced_calls": sum(db.get_month_unpriced_calls(since_reset=False).values()),
             "month_spend_imported_usd": db.get_imported_month_spend(),
             "month_spend_counted_usd": db.get_month_spend(),
             "month_spend_reset_at": db.get_month_spend_reset_at()}

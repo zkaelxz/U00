@@ -49,6 +49,7 @@ function useCall() {
 
 export function OpenAICompatibleCard({ settings, onSettings }: { settings: SettingsOverview; onSettings: OnSettings }) {
   const server = compatibleServer(settings)
+  const [keySaves, setKeySaves] = useState(0)
   return (
     <Card title={TITLE} meta={serverSummary(server)} aria-label={TITLE}>
       <p className="settings-note">
@@ -58,10 +59,12 @@ export function OpenAICompatibleCard({ settings, onSettings }: { settings: Setti
       <ul className="status-list" aria-label={`${TITLE} setup`}>
         <AddressRow server={server} onSettings={onSettings} />
         {/* Another address is another server, so what was saved, listed or tested for the last one is dropped. */}
-        {server.address && <KeyRow key={`key ${server.address}`} server={server} onSettings={onSettings} />}
-        {server.address && <ModelRow key={`model ${server.address}`} server={server} onSettings={onSettings} />}
+        {server.address && (
+          <KeyRow key={`key ${server.address}`} server={server} onSettings={onSettings} onSaved={() => setKeySaves((n) => n + 1)} />
+        )}
+        {server.address && <ModelRow key={`model ${server.address}`} server={server} keySaves={keySaves} onSettings={onSettings} />}
       </ul>
-      {server.address && <TestRow key={`${server.address} ${server.model} ${server.hasKey}`} server={server} onTested={() => onSettings((cur) => cur)} />}
+      {server.address && <TestRow key={`${server.address} ${server.model} ${keySaves}`} server={server} onTested={() => onSettings((cur) => cur)} />}
     </Card>
   )
 }
@@ -148,7 +151,7 @@ function AddressRow({ server, onSettings }: PartProps) {
   )
 }
 
-function KeyRow({ server, onSettings }: PartProps) {
+function KeyRow({ server, onSettings, onSaved }: PartProps & { onSaved: () => void }) {
   const [open, setOpen] = useState(false)
   return (
     <li>
@@ -162,18 +165,18 @@ function KeyRow({ server, onSettings }: PartProps) {
       </div>
       {open && (
         <SettingsKeyForm engine={COMPATIBLE_ENGINE} label={TITLE} configured={server.hasKey}
-          onResult={(r) => onSettings((cur) => ({ ...cur, engine_keys: { ...cur.engine_keys, [r.engine]: r.configured } }))} />
+          onResult={(r) => {
+            onSettings((cur) => ({ ...cur, engine_keys: { ...cur.engine_keys, [r.engine]: r.configured } }))
+            onSaved()
+          }} />
       )}
     </li>
   )
 }
 
-function ModelRow({ server, onSettings }: PartProps) {
+function ModelRow({ server, keySaves, onSettings }: PartProps & { keySaves: number }) {
   const [draft, setDraft] = useState(server.model)
-  const [list, setList] = useState<CompatibleModelList | null>(null)
   const saving = useCall()
-  const listing = useCall()
-  const noteId = useId()
 
   const save = (name: string) =>
     void saving.run(async () => {
@@ -181,12 +184,6 @@ function ModelRow({ server, onSettings }: PartProps) {
       onSettings(next)
       setDraft(compatibleServer(next).model)
       return name ? 'Saved.' : 'Removed.'
-    })
-  const load = () =>
-    void listing.run(async () => {
-      const found = await listCompatibleModels()
-      setList({ ...found, models: [...found.models].sort((a, b) => a.localeCompare(b)) })
-      return modelListNote(found)
     })
 
   return (
@@ -196,15 +193,6 @@ function ModelRow({ server, onSettings }: PartProps) {
         <Badge tone={server.model ? 'ok' : 'neutral'}>{server.model ? 'Set' : 'Not set'}</Badge>
       </div>
       <form className="status-form" onSubmit={(e) => { e.preventDefault(); save(draft.trim()) }}>
-        {list && list.models.length > 0 && (
-          <Field label="Models on this server">
-            <select value={list.models.includes(server.model) ? server.model : ''} disabled={saving.busy} aria-describedby={noteId}
-              onChange={(e) => e.target.value && save(e.target.value)}>
-              <option value="">Pick a model…</option>
-              {list.models.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-          </Field>
-        )}
         <Field label="Model name" error={saving.error} help="Exactly as the server names it. Every run on this engine uses this model.">
           <input type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} value={draft} maxLength={100}
             placeholder="qwen/qwen3-8b" disabled={saving.busy}
@@ -213,18 +201,48 @@ function ModelRow({ server, onSettings }: PartProps) {
         <div className="settings-actions">
           <button type="submit" className={buttonClass(server.model ? 'secondary' : 'primary')}
             disabled={saving.busy || draft.trim() === server.model}>Save model</button>
-          <button type="button" className={buttonClass('secondary')} disabled={listing.busy} onClick={load}>
-            {listing.busy ? 'Asking the server…' : 'List models'}
-          </button>
           <span className="muted" role="status">{saving.note}</span>
         </div>
-        <p className="settings-note" id={noteId} role="status">{listing.note}</p>
-        {listing.error && <p className="error" role="alert">{listing.error}</p>}
-        {isUnlisted(list, server.model) && (
-          <Warning>“{server.model}” isn't in the server's list. Pick one from the list, or check the name.</Warning>
-        )}
       </form>
+      {/* Another key may see other models, or be the one that is let in. */}
+      <ModelList key={keySaves} model={server.model} disabled={saving.busy} onPick={save} />
     </li>
+  )
+}
+
+function ModelList({ model, disabled, onPick }: { model: string; disabled: boolean; onPick: (name: string) => void }) {
+  const [list, setList] = useState<CompatibleModelList | null>(null)
+  const call = useCall()
+  const noteId = useId()
+  const load = () =>
+    void call.run(async () => {
+      const found = await listCompatibleModels()
+      setList({ ...found, models: [...found.models].sort((a, b) => a.localeCompare(b)) })
+      return modelListNote(found)
+    })
+
+  return (
+    <div className="status-form">
+      <div className="settings-actions">
+        <button type="button" className={buttonClass('secondary')} disabled={call.busy} onClick={load}>
+          {call.busy ? 'Asking the server…' : 'List models'}
+        </button>
+        <span className="muted" id={noteId} role="status">{call.note}</span>
+      </div>
+      {call.error && <p className="error" role="alert">{call.error}</p>}
+      {list && list.models.length > 0 && (
+        <Field label="Models on this server">
+          <select value={list.models.includes(model) ? model : ''} disabled={disabled} aria-describedby={noteId}
+            onChange={(e) => e.target.value && onPick(e.target.value)}>
+            <option value="">Pick a model…</option>
+            {list.models.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </Field>
+      )}
+      {isUnlisted(list, model) && (
+        <Warning>“{model}” isn't in the server's list. Pick one from the list, or check the name.</Warning>
+      )}
+    </div>
   )
 }
 

@@ -182,7 +182,10 @@ def is_home_server(url: str) -> bool:
 def referer_origin(url: str) -> str:
     """`url` cut to scheme, host and port (no credentials, path, query or
     fragment), or "" when it has no http(s) host."""
-    parts = urlsplit(url or "")
+    try:
+        parts = urlsplit(url or "")
+    except ValueError:                              # a malformed host
+        return ""
     try:
         port = parts.port
     except ValueError:                              # a malformed port

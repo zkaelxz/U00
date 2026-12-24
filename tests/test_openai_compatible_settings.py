@@ -2,6 +2,7 @@
 how its unknown price is treated by estimates, caps, member limits and unattended work."""
 import contextlib
 import json
+import sqlite3
 
 import pytest
 
@@ -17,14 +18,17 @@ import paid_limits
 from api import auth as api_auth
 from api.api_config import ApiSettings
 from api.server import create_app
-from engine_backends import compatible_server, engine_registry
+from engine_backends import compatible_server, engine_registry, paid_calls
 from lib import http
-from lib.errors import ForbiddenError, InvalidInputError, UnsupportedOperationError
-from services import (auth_service, benchmark_judge_service, benchmark_lab_service, compare_transcription_service,
-                      diagnostics_gaps_service, engine_routing_service, glossary_extract_service,
-                      live_follow_poller, live_spend_service, model_reeval_service, page_run_service,
-                      paid_job_service, queue_night, queue_service, quick_video_service, scanlate_pages_service,
-                      settings_service, translate_run_service, translate_service)
+from lib.errors import ForbiddenError, InvalidInputError, MissingKeyError, UnsupportedOperationError
+from services import (auth_service, benchmark_judge_service, benchmark_lab_service,
+                      benchmark_translate_sweep_service, compare_transcription_service, diagnostics_gaps_service,
+                      engine_routing_service, extension_bridge_service, extension_service, glossary_extract_service,
+                      library_admin_service, library_service, live_follow_poller, live_follow_service,
+                      live_spend_service, model_reeval_service, page_run_service, page_server, paid_job_service,
+                      queue_night, queue_service, queue_translate_settings, quick_read_runs, quick_video_service,
+                      scanlate_pages_service, settings_service, spend_history_service, stronger_engine_service,
+                      translate_preset_service, translate_run_service, translate_service, workspace_job_service)
 from tests.job_helpers import wait_for_job
 from tests.test_openai_compatible_engine import Reply
 
@@ -136,15 +140,31 @@ def test_an_unusable_address_is_refused_without_repeating_it(env, address):
     assert not env.exists() and compatible_server.saved_server() is None
 
 
+def _free_and_at_home():
+    overview = settings_service.get_settings_overview()
+    return overview["openai_compatible_free"], overview["openai_compatible_at_home"]
+
+
 def test_the_overview_says_neither_free_nor_paid_until_there_is_a_server(env):
-    assert settings_service.get_settings_overview()["openai_compatible_free"] is None
+    assert _free_and_at_home() == (None, False)
 
 
 def test_an_ollama_model_that_runs_in_ollamas_cloud_is_not_free_on_a_home_server(env):
     _save("http://localhost:11434/v1", model="gpt-oss:120b-cloud")
-    assert not engine_registry.is_free_engine(NAME)
+    assert not engine_registry.is_free_engine(NAME) and _free_and_at_home() == (False, True)
     settings_service.set_settings({"openai_compatible_model": "qwen3:8b"})
-    assert engine_registry.is_free_engine(NAME)
+    assert engine_registry.is_free_engine(NAME) and _free_and_at_home() == (True, True)
+    settings_service.set_endpoint_url(URL_NAME, PUBLIC)
+    assert _free_and_at_home() == (False, False)
+
+
+def test_an_address_env_holds_badly_can_be_replaced_or_removed(env):
+    for change in (lambda: settings_service.set_endpoint_url(URL_NAME, HOME),
+                   lambda: settings_service.clear_endpoint_url(URL_NAME)):
+        env.write_text(f"BAIHE_OPENAI_COMPATIBLE_URL=http://[::1:8080/v1\nBAIHE_OPENAI_COMPATIBLE_KEY={KEY}\n")
+        assert compatible_server.saved_server() is None
+        assert change()["key_removed"] is True      # it was typed for an address nobody can read
+        assert KEY not in env.read_text()
 
 
 # --- the key ---------------------------------------------------------------------
@@ -229,6 +249,51 @@ def test_the_engine_is_listed_with_the_saved_model_once_it_is_set_up(env):
     assert (listed()["free"], listed()["price_unknown"]) == (True, False)
     settings_service.set_endpoint_url(URL_NAME, PUBLIC)
     assert (listed()["free"], listed()["price_unknown"]) == (False, True)
+
+
+@pytest.mark.parametrize("picked", [True, False])
+def test_the_browser_extension_uses_the_model_in_settings_and_never_an_older_models_pages(env, picked):
+    _save()
+    if picked:
+        assert extension_service.set_translation_settings(NAME, MODEL)["model"] == MODEL
+    else:
+        settings_service.set_settings({"default_engine": NAME})
+    page_server.set_config_provider(extension_service.resolved_translation_config)
+    before = page_server.get_translation_config()
+    settings_service.set_settings({"openai_compatible_model": "another"})
+    after = page_server.get_translation_config()
+    # Remembered pages are found by these two.
+    assert [(c["engine"], c["model"]) for c in (before, after)] == [(NAME, MODEL), (NAME, "another")]
+    assert page_server._build_engine(after).model == "another"
+    assert extension_service.get_translation_settings()["model"] == "another"
+
+
+def test_a_saved_choice_keeps_no_copy_of_the_models_name(env, requests_sent):
+    """The copy would be refused as soon as another model is saved in Settings."""
+    _save()
+    assert live_follow_service.clean_options({"engine": NAME, "model": MODEL})["model"] is None
+    assert live_follow_service.clean_options({"engine": "claude", "model": "m"})["model"] == "m"
+    assert translate_preset_service.save_translate_preset("Home", NAME, MODEL)["preset"]["engine_model"] is None
+    did = _title()
+    assert queue_translate_settings.check_translate_settings(
+        db.get_drama(did), NAME, {"model": MODEL, "batch_size": 5}) == {"batch_size": 5}
+    requests_sent[1].append(Reply(200, {"choices": [{"message": {"content": '{"1": "Hello"}'}}]}))
+    run = translate_run_service.start_translate_run(did, model=MODEL)
+    assert wait_for_job(run["job_id"], timeout=20)["status"] == "done"
+    settings_service.set_settings({"openai_compatible_model": "another"})
+    names = glossary_extract_service.start_lines_glossary_run(did)     # on the model of the title's last run
+    assert wait_for_job(names["job_id"], timeout=20)["status"] == "done"
+
+
+def test_a_model_promoted_in_a_check_counts_only_while_it_is_the_one_in_settings(env):
+    _save()
+    settings_service.set_settings({"default_engine": NAME})
+    db.set_app_setting(model_reeval_service._PRODUCTION_KEY,
+                       json.dumps({"translation": {"engine": NAME, "model": MODEL}}))
+    assert model_reeval_service.get_production()["source"] == "promoted"
+    settings_service.set_settings({"openai_compatible_model": "another"})
+    now = model_reeval_service.get_production()
+    assert (now["source"], now["engine"], now["model"]) == ("settings", NAME, "another")
 
 
 # --- who may change it, from where -------------------------------------------------
@@ -463,6 +528,57 @@ def test_unattended_work_is_refused_on_a_public_server_even_with_a_cap(env, no_r
     assert queue_night._paid_check() is None and requests_sent[0] == []
 
 
+def test_unattended_work_says_so_when_the_server_was_removed(env, no_real_starts):
+    # No server has no known price either, but a sentence about prices would send people the wrong way.
+    did = _title()
+    settings_service.set_settings({"monthly_cap_usd": 50, "default_engine": NAME})
+    drama = db.get_drama(did)
+    preset = db.save_preset("Quick", translation_engine=NAME,
+                            options_json=json.dumps({"quick_source_language": "ja"}))
+    for start in (
+            lambda: paid_job_service.require_cap_for_unattended(NAME, False, None),
+            lambda: queue_service._check_translate_spend(did),
+            lambda: quick_video_service.start(None, "https://example.com/v", preset, False,
+                                              holds_paid=True, at_pc=True),
+            lambda: page_run_service.start_step(None, drama, queue_service.NAMES,
+                                                {"source": "novel", "engine": NAME})):
+        with pytest.raises(MissingKeyError, match="server is not set up"):
+            start()
+    assert live_follow_poller._gate_refusal(NAME, None) == "not started: that engine's server is not set up"
+    assert no_real_starts == []
+
+
+@pytest.mark.parametrize("address, reason, words", [
+    (PUBLIC, "price_unknown", "its engine's price isn't known, so it must be started by hand"),
+    (None, "no_server", "its engine's server isn't set up")])
+def test_a_library_batch_leaves_such_titles_out_and_runs_the_others(env, monkeypatch, address, reason, words):
+    settings_service.set_settings({"monthly_cap_usd": 50})
+    if address:
+        _save(address)
+    ours, other = _title(), _title("claude")
+    for did in (ours, other):
+        db.update_drama(did, status="aligned")
+    started = []
+    monkeypatch.setattr(library_admin_service.job_launch, "start_job", lambda *a, **kw: started.append(a[3]) or True)
+    assert library_admin_service.bulk_translate_engines([ours, other])["engines"] == ["claude"]
+    result = library_admin_service.start_bulk_translate([ours, other])
+    assert (result["queued"], result["skipped"]) == ([other], [{"drama_id": ours, "reason": reason}])
+    with pytest.raises(InvalidInputError) as err:
+        library_admin_service.start_bulk_translate([ours])
+    assert str(err.value) == f"Nothing was started. Skipped: D ({words})." and started == [[other]]
+
+
+def test_a_batch_already_running_leaves_a_title_out_once_its_server_is_a_public_one(env, monkeypatch, requests_sent):
+    _save(HOME)
+    did = _title()
+    settings_service.set_settings({"monthly_cap_usd": 50})
+    result = {}
+    monkeypatch.setattr(workspace_job_service.background_jobs, "set_result", lambda job_id, r: result.update(r))
+    settings_service.set_endpoint_url(URL_NAME, PUBLIC)
+    workspace_job_service.run_bulk_series_translate_job("series", [did], {NAME: "set up"}, monthly_cap=50)
+    assert result["skipped_cap"] == [did] and requests_sent[0] == []
+
+
 def test_unattended_work_runs_on_a_home_server_without_a_cap(env, no_real_starts):
     did = _title()
     settings_service.set_settings({"monthly_cap_usd": 0, "default_engine": NAME})
@@ -479,6 +595,72 @@ def test_a_run_a_person_starts_goes_ahead_on_a_public_server_as_on_any_paid_engi
     page_run_service.start_step(None, drama, queue_service.NAMES, {})
     page_run_service.start_step(None, drama, queue_service.RUN_TRANSLATE, {"engine": NAME})
     assert no_real_starts == [("start_lines_glossary_run", NAME), ("start_translate_run", NAME)]
+
+
+# --- what is shown after a run --------------------------------------------------------
+
+def test_spend_leaves_out_calls_with_no_known_price_and_says_how_many(env):
+    did, member = _title(), _member("engines.paid")
+    _save(PUBLIC)
+    with db.spending_for(member["id"]):
+        db.log_usage(did, NAME, MODEL, "translate", 100, 20, 0.0)
+    db.log_usage(did, NAME, MODEL, "translate", 100, 20, 0.0)
+    db.log_usage(did, "claude", "m", "translate", 1, 1, 0.5)
+    settings_service.set_endpoint_url(URL_NAME, HOME)
+    db.log_usage(did, NAME, MODEL, "translate", 100, 20, 0.0)     # at home it is free, which is a price
+
+    assert db.get_month_spend() == 0.5
+    month = settings_service.month_spend_status()
+    assert (month["month_spend_usd"], month["month_unpriced_calls"]) == (0.5, 2)
+    usage = library_service.get_library_dashboard()["usage"]
+    assert (usage["estimated_cost_usd"], usage["call_count"], usage["unpriced_calls"]) == (0.5, 4, 2)
+    title, = library_service.list_cost_by_drama()
+    assert (title["estimated_cost_usd"], title["call_count"], title["unpriced_calls"]) == (0.5, 4, 2)
+    row = next(u for u in auth_service.admin_list_users() if u["id"] == member["id"])
+    assert (row["month_paid_spend_usd"], row["month_unpriced_calls"]) == (0.0, 1)
+    history = spend_history_service.get_spend_history()
+    assert (history["months"][0]["cost_usd"], history["months"][0]["unpriced_calls"]) == (0.5, 2)
+    by_engine = {r["label"]: r for r in history["by_engine_model"]}
+    assert sum(r["unpriced_calls"] for r in by_engine.values()) == 2
+    assert [r["unpriced_calls"] for r in history["by_title"]] == [2]
+
+
+def test_an_unknown_price_is_still_counted_while_the_database_is_busy(env, monkeypatch):
+    _save(PUBLIC)
+    def locked(rows):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(db.usage, "_save_rows", locked)
+    db.log_usage(None, NAME, MODEL, "translate", 100, 20, 0.0)
+    db.log_usage(None, "claude", "m", "translate", 1, 1, 0.5)
+    assert db.get_month_spend() == 0.5 and db.get_month_unpriced_calls() == {None: 1}
+    assert db.get_month_spend_by_user() == {}
+
+
+def test_a_quick_reads_cost_is_not_known_once_one_of_its_calls_has_no_price(env):
+    _save(PUBLIC)
+    quick_read_runs.begin("run-aaaaaaaa", None, "https://site.example/a/ch-1", 1, extension_bridge_service.mark_cancelled)
+    with paid_calls.metering(quick_read_runs.meter("run-aaaaaaaa")):
+        for name in ("claude", NAME):
+            engine = type("E", (), {"model": "claude-sonnet-4-5"})()
+            paid_calls.usage_logger(None, name, engine, "extension_translate")(900, 400)
+    quick_read_runs.page_finished("run-aaaaaaaa")
+    run, = quick_read_runs.recent_runs({"is_local_owner": True})
+    assert (run["paid_calls"], run["cost_usd"]) == (2, None)
+
+
+def test_a_stronger_engine_suggestion_shows_no_price(env, monkeypatch, requests_sent):
+    monkeypatch.setattr(http, "check_public", lambda url: "93.184.216.34")
+    _save(PUBLIC)
+    did = _title("claude")
+    line, = db.load_line_objects(did)
+    engine_routing_service.set_capability_engine("translation.high_quality", NAME)
+    assert stronger_engine_service._estimate(NAME, "你好", 100) is None
+    requests_sent[1].append(Reply(200, {"choices": [{"message": {"content": '{"1": "Hello"}'}}]}))
+    tried = stronger_engine_service.try_line(did, line.id, NAME)
+    assert (tried["text"], tried["cost_usd"]) == ("Hello", None)
+    settings_service.set_endpoint_url(URL_NAME, HOME)
+    assert stronger_engine_service._estimate(NAME, "你好", 100) == 0
+    assert stronger_engine_service.try_line(did, line.id, NAME)["cost_usd"] == 0
 
 
 def test_a_live_spend_limit_is_not_promised_for_an_engine_it_cannot_count(env):
@@ -517,6 +699,33 @@ def test_a_lab_run_records_no_cost_for_an_unknown_price(lab_set, requests_sent, 
     started = benchmark_lab_service.start_run("translation", [{"engine": NAME}], tier="public", set_name="g")
     assert wait_for_job(benchmark_lab_service.JOB_ID, timeout=20)["status"] == "done"
     assert db.get_benchmark_session(started["session_ids"][0])["total_cost_usd"] == cost
+
+
+@pytest.mark.parametrize("address, cost", [(PUBLIC, None), (HOME, 0)])
+def test_a_judges_cost_is_not_shown_as_nothing_when_its_price_is_not_known(lab_set, requests_sent, monkeypatch,
+                                                                           address, cost):
+    monkeypatch.setattr(http, "check_public", lambda url: "93.184.216.34")
+    _save(address)
+    scores = '{"1": {"accuracy": 1, "tone": 1, "naturalness": 1}}'
+    requests_sent[1].append(Reply(200, {"choices": [{"message": {"content": scores}}]}))
+    started = benchmark_judge_service.start_run("translation", [{"engine": "fake"}], tier="public", set_name="g",
+                                                judge={"engine": NAME})
+    assert wait_for_job(benchmark_lab_service.JOB_ID, timeout=20)["status"] == "done"
+    run = benchmark_lab_service.get_run(started["session_ids"][0])["run"]
+    judge = benchmark_judge_service.annotate_runs([run])[0]["judge"]
+    assert (judge["scored"], judge["cost_usd"]) == (2, cost)
+
+
+def test_a_settings_sweep_says_its_price_is_not_known(env):
+    _save(PUBLIC)
+    db.create_benchmark_clip_cases([
+        {"label": f"{title}{i}", "stage": "translation", "content_type": "audio_drama", "source_language": "zh",
+         "source_text": f"{title}{i}", "reference_text": f"EN {title}{i}", "tier": "application", "set_name": "s",
+         "title": title, "scene_order": i, "tags": "[]"} for title in "ABCD" for i in range(1, 7)])
+    est = benchmark_translate_sweep_service.estimate("s", "zh", NAME)
+    assert (est["price_unknown"], est["cap_applies"], est["model"]) == (True, True, MODEL)
+    settings_service.set_endpoint_url(URL_NAME, HOME)
+    assert benchmark_translate_sweep_service.estimate("s", "zh", NAME)["price_unknown"] is False
 
 
 def test_a_scheduled_model_check_never_starts_on_an_unknown_price(lab_set, monkeypatch):
