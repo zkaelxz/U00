@@ -323,6 +323,19 @@ def tracked_row(source: str, series_id: str, principal, writing: bool = True):
     return row
 
 
+def _site_trouble(row, light: str | None) -> dict:
+    """Why a tracked series may need another source (`light` None: checks skip it on purpose)."""
+    trouble = since = None
+    if row["source"] in registry.REMOVED_SOURCES:
+        trouble = "removed"
+    elif light == health.RED or (light == health.YELLOW and row["check_failures"]):
+        trouble, since = "silent", health.get(row["source"])["last_success"]
+    elif light and row["check_failures"]:
+        # Health counts what the site didn't answer; a page that is gone from it doesn't count there.
+        trouble = "unreadable"
+    return {"site_trouble": trouble, "silent_since": since}
+
+
 def list_tracked(principal=None) -> list:
     """The tracked series the principal may see: their own for a member, every one for the
     owner and admins. A linked drama the principal can't see is reported as `drama_id: None`,
@@ -335,6 +348,8 @@ def list_tracked(principal=None) -> list:
         return None
     marks = extension_marker.marked_sources()
     checks_on = store.get_setting("check_interval_hours")
+    rows = [r for r in store.list_tracked_series() if keys is None or (r["source"], r["series_id"]) in keys]
+    lights = {source: health.light(source) for source in {r["source"] for r in rows} - marks.keys()}
 
     def next_check(row):
         skipped = row["source"] in marks or not registry.is_enabled(row["source"])
@@ -347,9 +362,9 @@ def list_tracked(principal=None) -> list:
              "last_check_error": (registry.SOURCE_REMOVED if r["source"] in registry.REMOVED_SOURCES
                                   else scrub(r.get("last_check_error"))),
              "save_cbz": bool(r.get("save_cbz")),
-             "auto_import": None if r.get("auto_import") is None else bool(r["auto_import"])}
-            for r in store.list_tracked_series()
-            if keys is None or (r["source"], r["series_id"]) in keys]
+             "auto_import": None if r.get("auto_import") is None else bool(r["auto_import"]),
+             **_site_trouble(r, lights.get(r["source"]))}
+            for r in rows]
 
 
 def notice_follower_filter(principal):
@@ -774,6 +789,7 @@ def set_tracked(source: str, series_id: str, tracked: bool, title: str = "", url
                                     linked_by_user_id=(principal or {}).get("user_id"))
         store.follow_series(source, series_id, fid)
         return list_tracked(principal)
+    search.refuse_short_list(result, "Not followed yet")
     ids = search.known_chapter_ids(result)
     titles = {str(c.get("chapter_id")): c.get("title") or "" for c in result["chapters"]}
     info = result.get("info") or {}
