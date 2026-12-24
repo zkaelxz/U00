@@ -824,34 +824,30 @@ def test_the_real_aligner_decoding_returns_seconds():
         ("你", 0.4, 0.48), ("好", 0.8, 0.96)]
 
 
-def test_models_load_in_the_stored_dtype_and_are_cast_when_moved(monkeypatch):
-    """float16 handed to from_pretrained (a V100) converted the whole checkpoint in RAM first:
-    4.2 GB private for Qwen3-ASR 1.7B and 2.0 GB for the aligner, against 0.3 GB when loaded as
-    stored. The cast now happens parameter by parameter in .to()."""
+def test_models_load_through_the_tensor_reader_not_from_pretrained(monkeypatch):
+    """from_pretrained maps the whole checkpoint file, which exhausted free RAM on the owner's
+    server; both models are built on the target device and filled by weights_loader."""
     import sys
     import types
+    import weights_loader
     seen = []
-
-    class FakeModel:
-        def to(self, device, dtype=None):
-            seen.append(("to", device, dtype))
-            return self
-
-        def eval(self):
-            return self
 
     class Auto:
         @staticmethod
         def from_pretrained(model_id, **kw):
-            seen.append(("load", model_id, kw.get("dtype")))
-            return FakeModel() if "dtype" in kw else object()
+            return object()
+
+    def fake_load(auto_class, repo, revision, offline, device, dtype, label):
+        seen.append((auto_class, repo, device, dtype))
+        return object()
 
     fake_tf = types.SimpleNamespace(AutoModelForMultimodalLM=Auto, AutoModelForTokenClassification=Auto,
                                     AutoProcessor=Auto)
     monkeypatch.setitem(sys.modules, "transformers", fake_tf)
     monkeypatch.setattr(qwen3_native, "require_transformers", lambda feature="": None)
+    monkeypatch.setattr(weights_loader, "load_model", fake_load)
     qwen3_native.NativeQwen3ASR.from_pretrained(qwen3_native.asr_repo_id("1.7B"), "cuda", "float16")
     qwen3_native.NativeQwen3Aligner.from_pretrained(qwen3_native.ALIGNER_REPO, "cuda", "float16")
-    assert [e for e in seen if e[0] == "load" and e[2] is not None] == [
-        ("load", qwen3_native.asr_repo_id("1.7B"), "auto"), ("load", qwen3_native.ALIGNER_REPO, "auto")]
-    assert [e for e in seen if e[0] == "to"] == [("to", "cuda", "float16")] * 2
+    assert [e[1:] for e in seen] == [
+        (qwen3_native.asr_repo_id("1.7B"), "cuda", "float16"),
+        (qwen3_native.ALIGNER_REPO, "cuda", "float16")]
