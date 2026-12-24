@@ -1,5 +1,6 @@
 import { humanize } from '../../components/labels'
 import { countDramas, workspaceHref } from '../../components/libraryView'
+import { plusUnpriced, unpricedCalls } from '../../helpText'
 import type { ResourceReadings } from '../../types/diagnostics'
 import type { LibraryDashboard, LibraryUsage } from '../../types/library'
 
@@ -35,7 +36,7 @@ export function libraryHeadline(s: Pick<LibraryDashboard, 'total_dramas' | 'tota
 // called (an older payload may omit the usage object entirely).
 export function usageSpent(u: LibraryUsage | undefined): string | null {
   if (!u || (!u.call_count && !u.estimated_cost_usd)) return null
-  return `$${(u.estimated_cost_usd ?? 0).toFixed(2)} spent`
+  return `$${(u.estimated_cost_usd ?? 0).toFixed(2)} spent${plusUnpriced(u.unpriced_calls)}`
 }
 
 // "GPU memory 62% · 71 °C" from the resource monitor's last readings, or null when this PC has no
@@ -68,8 +69,11 @@ export function compactCount(n: number): string {
 // Parity L04: a free engine (or free tier) shows "$0.00 (free)", not a blank.
 // A $0 title that used a hosted Ollama model was logged before those were billed,
 // so it must not read as "free"; a plain Ollama title ran on this PC.
-export function costLabel(usd: number, c?: { translation_engine?: string | null; cloud_call_count?: number }): string {
-  if (usd !== 0) return `$${usd.toFixed(2)}`
+export function costLabel(
+  usd: number, c?: { translation_engine?: string | null; cloud_call_count?: number; unpriced_calls?: number },
+): string {
+  if (usd !== 0) return `$${usd.toFixed(2)}${plusUnpriced(c?.unpriced_calls)}`
+  if (c?.unpriced_calls) return unpricedCalls(c.unpriced_calls)
   if (c?.cloud_call_count) return '$0.00 (cloud, logged as free)'
   if (c?.translation_engine === 'ollama') return '$0.00 (on this PC)'
   return '$0.00 (free)'

@@ -6,8 +6,8 @@ import numpy as np
 from PIL import ImageDraw, ImageFont
 
 from scanlate import scanlate_tuning
-from scanlate.scanlate_fonts import (_CJK_CHARS, draw_safe_text, _CJK_PUNCTUATION, _PLAIN, TypesetStyle, _find_font, find_cjk_font,
-                            has_cjk)
+from scanlate.scanlate_fonts import (BALLOON_FONTS, _CJK_CHARS, draw_safe_text, _CJK_PUNCTUATION, _PLAIN, TypesetStyle,
+                                     _find_font, find_cjk_font, has_cjk)
 
 
 def _mask_band_span(mask, top: int, bottom: int):
@@ -162,7 +162,7 @@ def _layout_in_mask(draw, text: str, mask, font_size: int, load_font, style=_PLA
             if laid_out is not None and (split_twice_ok
                                          or not _split_twice([ln[0] for ln in laid_out[1]])):
                 laid_out = _prefer_whole_words(draw, words, mask, mh, load_font, laid_out, hyphenate, pad_em, style)
-                laid_out = _not_edge_to_edge(draw, words, mask, mh, load_font, laid_out, comfort, style)
+                laid_out = _not_edge_to_edge(draw, words, mask, mh, load_font, laid_out, style.scaled(comfort), style)
                 return _balanced(draw, words, laid_out) if balance else laid_out
     return None
 
@@ -173,7 +173,8 @@ def _prefer_whole_words(draw, words, mask, mh, load_font, laid_out, hyphenated: 
     if not hyphenated or not any(ln[0].endswith("-") for ln in laid_out[1]):
         return laid_out
     cut = laid_out[0].size
-    for size in range(cut, max(scanlate_tuning.TYPESET_SMALLEST_PX, int(cut / scanlate_tuning.TYPESET_HYPHEN_GAIN)) - 1, -1):
+    smallest = max(scanlate_tuning.TYPESET_SMALLEST_PX, int(style.unscaled(cut) / scanlate_tuning.TYPESET_HYPHEN_GAIN))
+    for size in range(cut, style.scaled(smallest) - 1, -1):
         for pad in (pad_em, 0.0):
             whole = _layout_at_size(draw, words, mask, mh, load_font(size), False, pad, style)
             if whole is not None:
@@ -558,6 +559,16 @@ def _face_and_text(text: str, font_path, font_category, custom_fonts) -> tuple:
     return draw_safe_text(text, resolved_font_path), resolved_font_path
 
 
+def as_large_as_speech(style: TypesetStyle, box: dict, text: str, face, font_path, font_category,
+                       custom_fonts) -> TypesetStyle:
+    """`style` for `text` drawn in `face`, set larger when that is a thought in its own lighter face: the
+    capitals of that face are shorter than the speech face's at the same font size, and a thought should
+    read as large as the speech beside it."""
+    if box.get("kind") != "thought" or font_category != BALLOON_FONTS["thought"]:
+        return style
+    return style.as_tall_as(_face_and_text(text, font_path, BALLOON_FONTS["bubble"], custom_fonts)[1], face)
+
+
 def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
                         font_path: str | None = None, font_category: str = "regular",
                         custom_fonts: dict | None = None, fill=(0, 0, 0), align="center",
@@ -566,7 +577,8 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
                         fonts: dict | None = None, cut_bottom: bool = False, squeeze: bool = False):
     """
     image: PIL Image (already inpainted/cleaned) -- mutated in place.
-    report: when given, receives {"size": the font size that was drawn}.
+    report: when given, receives {"size": the font size that was drawn}, in the sizes speech is set
+    in (as_large_as_speech).
     balance: balance the wrapped lines so the last one is not a stub; a pass that only wants
     the size can turn it off, since balancing never changes the size or the line count.
     cut_bottom: the page's bottom edge cuts the balloon (_lowered_in_cut_balloon).
@@ -593,6 +605,8 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
     text = text.translate(_CJK_PUNCTUATION)
     draw = ImageDraw.Draw(image)
     text, resolved_font_path = _face_and_text(text, font_path, font_category, custom_fonts)
+    style = as_large_as_speech(style, box, text, resolved_font_path, font_path, font_category, custom_fonts)
+    font_size = style.scaled(font_size)
     load_font = _font_loader(resolved_font_path, {} if fonts is None else fonts)
     if mask is not None:
         laid_out = _layout_balloon_text(draw, text, mask, font_size, load_font, rect_layout, style, dark,
@@ -602,7 +616,7 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
             return image
         if laid_out is not None:
             if report is not None:
-                report["size"] = laid_out[0].size
+                report["size"] = style.unscaled(laid_out[0].size)
             laid_out = _lowered_in_cut_balloon(laid_out, mask) if cut_bottom else laid_out
             _draw_laid_out(draw, box, laid_out, align, fill, style)
             return image
@@ -650,7 +664,7 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
         lines = wrap_lines(font, hyphenate, True)
 
     if report is not None:
-        report["size"] = size
+        report["size"] = style.unscaled(size)
     _draw_box_lines(draw, box, lines, font, line_height, align, fill, style)
     return image
 

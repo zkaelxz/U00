@@ -3,7 +3,7 @@
  *
  * useRemoteHealthNotice: for the app shell, only on the main PC (usePcOnly()
  * 'local'; never on the household listener, which also refuses the route),
- * only while the last check says warn or critical. Dismissing hides it until
+ * only while the last check says warn or critical. Dismissing moves it to the bell until
  * the state changes (remoteHealthModel.ts stateKey), not for good.
  * useRemoteHealth: the read behind it, shared with Diagnostics' RemoteHealthLine.
  *
@@ -55,7 +55,7 @@ export function useRemoteHealthNotice(): Notice | null {
   const pc = usePcOnly()
   const health = useRemoteHealth(pc === 'local')
   const [dismissed, setDismissed] = useState(readDismissed)
-  if (!health || !showBanner(health, dismissed)) return null
+  if (!health || !showBanner(health, null)) return null
   const critical = health.state === 'critical'
   return {
     id: 'remote',
@@ -64,7 +64,8 @@ export function useRemoteHealthNotice(): Notice | null {
     role: critical ? 'alert' : 'status',
     testId: 'remote-health-banner',
     text: <><strong>{bannerTitle(health)}:</strong> {health.message} <span className="muted">{checkedLine(health)}</span></>,
-    action: <a href={routeHref({ name: 'diagnostics' })}>Diagnostics</a>,
+    action: { href: routeHref({ name: 'diagnostics' }), label: 'Diagnostics' },
+    dismissed: !showBanner(health, dismissed),
     onDismiss: () => {
       const key = stateKey(health)
       writeDismissed(key)

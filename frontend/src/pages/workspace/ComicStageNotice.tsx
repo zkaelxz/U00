@@ -12,6 +12,9 @@ export function ComicStageNotice({ id }: { id: number }) {
       <ButtonLink href={routeHref({ name: 'drama', id, stage: 'translate', tab: 'glossary' })} data-testid="open-comic-glossary">
         Glossary and characters
       </ButtonLink>
+      <ButtonLink href={routeHref({ name: 'drama', id, stage: 'translate', tab: 'characters' })} data-testid="open-comic-cast">
+        Cast
+      </ButtonLink>
     </Card>
   )
 }

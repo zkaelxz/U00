@@ -42,6 +42,7 @@ returned.
 No FastAPI import: takes a binary file-like object.
 """
 import contextlib
+import errno
 import hashlib
 import json
 import math
@@ -371,6 +372,11 @@ def _move_no_clobber(src, candidates) -> str:
             os.rename(src, dst)
         except FileExistsError:
             continue
+        except OSError as exc:
+            if exc.errno != errno.EXDEV:
+                raise
+            # `library/dramas` can be a link to another drive, and a download starts on the library's own.
+            storage.move_into_place(src, dst)
         return dst
     raise OSError("no free file name")
 
@@ -520,8 +526,8 @@ def install_media(drama_id, new_files, transcribe_new_audio=False, origin_link=N
     new files were downloaded from, recorded beside them (ORIGIN_NAME); any
     other install forgets the record. discard_replaced: a replaced file that
     the record says came from origin_link, and is still that very file, is
-    deleted instead of kept, because it can be fetched again; one that
-    can't be deleted is kept."""
+    deleted instead of kept when the new download has that kind of file too;
+    one that can't be deleted is kept."""
     # Ear marks may be reading the old file (a Watch visit); on Windows an open file can't be
     # moved. A new one can't start meanwhile: the caller's job or title hold refuses it.
     if not background_jobs.stop_side_jobs(drama_id):
@@ -570,6 +576,10 @@ def install_media(drama_id, new_files, transcribe_new_audio=False, origin_link=N
         db.clear_media_hash(drama_id)
     named = {fields[f] for f in _MEDIA_FIELDS}
     refetchable = _downloaded_from(ddir, origin_link) if discard_replaced and origin_link else {}
+    # An audio-only download brings no video, so the old video is not replaced by it.
+    for field in _MEDIA_FIELDS:
+        if field not in new_files:
+            refetchable.pop(old.get(field) or "", None)
     for name in {old.get(f) for f in _MEDIA_FIELDS} - named:
         try:
             if not (name in refetchable and _still_that_file(ddir, name, refetchable[name])
@@ -654,7 +664,8 @@ def recover_stale_uploads(drama_id, now=None) -> int:
     left in the drama folder into kept_media/: staged uploads
     (`.upload_*<ext>`, only once older than EXTRACT_TIMEOUT_SECONDS) as
     failed-upload-*, and in-place media files the drama doesn't name (only
-    once untouched for UNNAMED_MIN_AGE_SECONDS) as unreferenced-*. Nothing
+    once untouched for UNNAMED_MIN_AGE_SECONDS) as unreferenced-*. An upload
+    of that age that was cut off (`.upload_*.part`) is deleted. Nothing
     while a job runs for the drama, so a live extraction's input or a job's
     not-yet-recorded file is never moved; the caller holds the drama's
     upload claim for the same reason. The claim only covers this process
@@ -673,10 +684,14 @@ def recover_stale_uploads(drama_id, now=None) -> int:
     for name in names:
         ext = os.path.splitext(name)[1].lower()
         path = os.path.join(ddir, name)
-        if not _is_staged_upload(name):
+        cut_off = name.startswith(".upload_") and ext == ".part"
+        if not cut_off and not _is_staged_upload(name):
             continue
         try:
             if os.path.islink(path) or now - os.lstat(path).st_mtime < EXTRACT_TIMEOUT_SECONDS:
+                continue
+            if cut_off:
+                os.remove(path)
                 continue
         except OSError:
             continue

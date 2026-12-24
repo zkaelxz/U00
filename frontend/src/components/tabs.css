@@ -59,6 +59,15 @@ a.ui-tab { text-decoration: none; }
   .ui-tabs.ui-tabs-scroll { position: relative; flex-wrap: nowrap; overflow-x: auto; }
   .ui-tabs.ui-tabs-scroll .ui-tab { flex: none; min-width: 0; white-space: nowrap; }
 }
+/* A menu docked at the side with its labels, and this list, leave a small window's content too narrow to read (one
+   letter a line with Larger text), so the sections go above it as rows. */
+@media (min-width: 641px) and (max-width: 900px) {
+  .app-shell.is-docked:not(.is-minimized, .nav-top, .nav-bottom) .ui-sidepane { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .app-shell.is-docked:not(.is-minimized, .nav-top, .nav-bottom) .ui-sidepane-nav { position: static; }
+  .app-shell.is-docked:not(.is-minimized, .nav-top, .nav-bottom) .ui-sidepane .ui-tabs-side { flex-flow: row wrap; }
+  .app-shell.is-docked:not(.is-minimized, .nav-top, .nav-bottom) .ui-sidepane .ui-tab-group { flex: 1 0 100%; }
+  .app-shell.is-docked:not(.is-minimized, .nav-top, .nav-bottom) .ui-sidepane .ui-tab-danger { margin-top: 0; border-top: 0; border-radius: var(--radius-sm); }
+}
 
 /* SidePane with phoneList: on a phone the list is the page until a row is tapped, then the section shows under a Back row. */
 @media (max-width: 640px) {

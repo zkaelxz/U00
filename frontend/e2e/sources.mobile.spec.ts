@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { openMenu } from './settingsNav'
 import { mockAccess } from './sourcesAccessMocks'
 import { NOVEL_PREVIEW, mockImports } from './sourcesImportMocks'
-import { SERIES_LINKS, SILENT_SERIES, browseBox, mockMoves, mockSources, openLink, openManage, searchResult } from './sourcesMocks'
+import { SERIES_LINKS, SILENT_SERIES, browseBox, mockMoves, mockSources, openLink, openManage, openReadableSeries, searchResult } from './sourcesMocks'
 import { hitHeight, installHitArea, expectTargetsAtLeast44 } from './hitArea'
 import { expectNoSidewaysScroll } from './mockHelpers'
 
@@ -190,6 +190,29 @@ test('phone: paste a chapter link, open the series, import from the sticky bar',
   await panel.getByRole('checkbox', { name: 'Chapter 40', exact: true }).scrollIntoViewIfNeeded()
   const edge = (await bar.boundingBox())!
   expect(edge.y + edge.height).toBeGreaterThan(844 - 2)
+  expect(s.unmocked).toEqual([])
+})
+
+test('phone: the floating Start button keeps off the menu bar and the Import bar', async ({ page }) => {
+  const s = await mockSources(page)
+  const m = await mockImports(page, s, { importHold: true })
+  await openReadableSeries(page)
+  const start = page.getByRole('link', { name: 'Start reading' })
+  await expect(start).toBeVisible()
+  const menu = page.locator('.phone-bar')
+  const box = (await start.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual((await menu.boundingBox())!.y)
+  await menu.getByRole('button', { name: 'More' }).click()
+  await expect(page.getByRole('dialog', { name: 'Main menu' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // An import still running when the page is opened again: nothing is ticked, but the bar with its Cancel is there.
+  const panel = page.getByRole('region', { name: 'Series' })
+  await panel.getByRole('combobox', { name: 'Import into' }).selectOption({ label: 'Alpha Comic' })
+  m.importJob = 'running'
+  await page.reload()
+  await expect(panel.getByTestId('import-bar').getByRole('button', { name: 'Cancel' })).toBeVisible({ timeout: 15_000 })
+  await expect(start).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
 

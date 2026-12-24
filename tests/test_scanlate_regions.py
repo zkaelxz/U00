@@ -1042,10 +1042,10 @@ def test_only_a_guessed_area_with_no_lettering_is_left_out_before_it_is_read(
 
 
 @pytest.mark.parametrize("kind, face", [
-    ("bubble", "bold"), ("thought", "bold"), ("narration", "bold"),
+    ("bubble", "bold"), ("thought", "regular"), ("narration", "bold"),
     ("sign", "handwritten"), ("sfx", "handwritten"),
 ])
-def test_balloons_share_one_face_and_art_lettering_keeps_its_guess(tmp_path, monkeypatch, kind, face):
+def test_a_balloons_kind_sets_its_face_and_art_lettering_keeps_its_guess(tmp_path, monkeypatch, kind, face):
     """Furigana makes a balloon's glyph heights vary, which the style guess reads as handwriting;
     a page's balloons then swapped between two faces."""
     cv2 = pytest.importorskip("cv2")

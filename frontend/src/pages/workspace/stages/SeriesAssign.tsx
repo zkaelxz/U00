@@ -13,11 +13,12 @@ import { titleKind } from '../titleKind'
 import './seriesAssign.css'
 import { useCancellableEffect } from '../../../hooks/useCancellableEffect'
 
-// The series picker inside the glossary box. Glossary terms
-// belong to a series, so a drama with none gets a one-tap "Create series"
-// (named after the drama) plus the same picker Edit details uses; both
-// write through POST /api/dramas/{id}/series.
-export function SeriesAssign() {
+// The series picker inside the glossary box, and in place of a comic's cast
+// until it has a series. Glossary terms and the cast belong to a series, so a
+// drama with none gets a one-tap "Create series" (named after the drama) plus
+// the same picker Edit details uses; both write through POST
+// /api/dramas/{id}/series.
+export function SeriesAssign({ holds = 'terms' }: { holds?: 'terms' | 'cast' }) {
   const { dramaId, drama, refetchDrama } = useStage()
   const current = drama.series_id == null ? '' : String(drama.series_id)
   const [series, setSeries] = useState<SeriesListItem[] | null>(null)
@@ -76,7 +77,9 @@ export function SeriesAssign() {
         <div className="series-assign-empty" role="note">
           <p>
             <strong>This title isn't in a series.</strong>{' '}
-            Terms belong to a series and are shared by every title in it. Saving the first term gives this title a series of its own.
+            {holds === 'cast'
+              ? 'A cast belongs to a series and is shared by every title in it, so this title needs a series first.'
+              : 'Terms belong to a series and are shared by every title in it. Saving the first term gives this title a series of its own.'}
           </p>
           {title && (
             <button type="button" className={buttonClass('primary', 'sm')} disabled={busy} onClick={() => save(NEW_SERIES, title)}>

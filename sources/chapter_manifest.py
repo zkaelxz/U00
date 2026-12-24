@@ -14,7 +14,8 @@ the file's real size, so an upload, a paste or a hand edit (which change
 the size, and also drop the manifest) can never make it point into the
 wrong text. Old titles have no manifest and are read as one unsplit block.
 Nothing here ever raises into the import: a manifest that can't be
-written just leaves the chapters unlisted.
+written or read just then stays as it is, and the next chapter lists what
+was added meanwhile as one unsplit entry.
 
 The text helpers read byte ranges with the same decoding the other
 raw-novel readers use (UTF-8, replacement characters, universal
@@ -27,12 +28,12 @@ import json
 import logging
 import os
 import stat
-import tempfile
 import time
 from typing import Optional
 
 import db
 from engine_backends.shared import display_url
+from lib.atomic_write import atomic_write
 
 log = logging.getLogger(__name__)
 
@@ -191,7 +192,16 @@ def tail_text(f, start: int, length: int, n: int = _TAIL_CHARS) -> str:
 
 def load(drama_id: int) -> Optional[dict]:
     """The manifest as {"size": int, "chapters": [entry, ...]}, or None
-    when it is missing or not shaped as expected."""
+    when it is missing, can't be read or isn't shaped as expected."""
+    try:
+        return _read(drama_id)
+    except OSError:
+        return None
+
+
+def _read(drama_id: int) -> Optional[dict]:
+    """`load`, but an OSError is raised: the list is there and must not be
+    taken for a missing one."""
     try:
         found = safe_file(drama_id, MANIFEST_FILENAME)
         if found is None:
@@ -215,7 +225,7 @@ def load(drama_id: int) -> Optional[dict]:
                 "start": start, "length": length, "chars": chars,
                 "url": _url(row.get("url")), "unsplit": bool(row.get("unsplit"))})
         return {"size": data["size"], "chapters": chapters}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (ValueError, KeyError, TypeError, AttributeError):
         return None
 
 
@@ -232,6 +242,16 @@ def drop(drama_id: int) -> bool:
     return True
 
 
+def put_back(drama_id: int, known: Optional[dict]) -> None:
+    """The list `load` gave before `drop`, for a raw novel that then could
+    not be replaced or removed: it still describes the text."""
+    try:
+        if known:
+            _save(drama_id, known["size"], known["chapters"])
+    except OSError:
+        log.warning("Could not put back the chapter manifest for drama %s", drama_id)
+
+
 def serialise(size: int, chapters: list) -> str:
     """The manifest text for a raw-novel file of `size` bytes."""
     return json.dumps({"version": _VERSION, "size": size, "chapters": chapters},
@@ -239,16 +259,7 @@ def serialise(size: int, chapters: list) -> str:
 
 
 def _save(drama_id: int, size: int, chapters: list) -> None:
-    folder = os.path.dirname(manifest_path(drama_id))
-    fd, tmp = tempfile.mkstemp(prefix=".chapters_", suffix=".part", dir=folder)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(serialise(size, chapters))
-        os.replace(tmp, manifest_path(drama_id))
-    except BaseException:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise
+    atomic_write(manifest_path(drama_id), serialise(size, chapters), prefix=".chapters_", suffix=".part")
 
 
 def chars_of(text: str) -> int:
@@ -307,23 +318,40 @@ def _as_written(text: str) -> bytes:
     return text.replace("\n", os.linesep).encode("utf-8")
 
 
+def _still_there(f, chapters: list) -> bool:
+    """Whether the last titled chapter still starts with its title. A text made
+    longer by hand can have a blank line where the list ends by chance."""
+    last = next((c for c in reversed(chapters) if c["title"]), None)
+    if last is None:
+        return True
+    title = "".join(last["title"].split())
+    head = slice_text(f, last["start"], last["length"], 0, 2 * _MAX_TITLE)
+    return "".join(head.split()).startswith(title)
+
+
 def _record(drama_id, pre_size, post_size, content_start, content_length, content_chars,
             title, source, url):
-    known = load(drama_id)
-    chapters = known["chapters"] if known and known["size"] == pre_size else None
-    if chapters is None:
+    known = _read(drama_id)
+    chapters, listed = (known["chapters"], known["size"]) if known else ([], 0)
+    if listed != pre_size:
         # A retried chapter that an earlier attempt already recorded. Matched by
         # range alone: the pipeline's retry path can run after later writes
         # changed the file's size, and size-mismatch must not discard the list.
-        if known and any(c["start"] == content_start and c["length"] == content_length
-                         for c in known["chapters"]):
+        if any(c["start"] == content_start and c["length"] == content_length for c in chapters):
             return
-        chapters = []
-        if pre_size > 0:
-            with open(raw_path(drama_id), "rb") as f:
-                chars = count_chars(f, 0, pre_size)
-            chapters.append({"title": "", "source": "", "imported_at": "", "url": "", "start": 0,
-                             "length": pre_size, "chars": chars, "unsplit": True})
+        gap = _as_written("\n\n")
+        with open(raw_path(drama_id), "rb") as f:
+            f.seek(listed)
+            # The list is only behind when the text goes on where it ends, as an append writes it. That
+            # happens when the list could not be saved for a chapter: another program had it open.
+            if chapters and listed < pre_size and f.read(len(gap)) == gap and _still_there(f, chapters):
+                start = listed + len(gap)
+            else:
+                chapters, start = [], 0
+            if pre_size > start:
+                chapters.append({"title": "", "source": "", "imported_at": "", "url": "", "start": start,
+                                 "length": pre_size - start, "chars": count_chars(f, start, pre_size - start),
+                                 "unsplit": True})
     chapters.append({
         "title": (title or "")[:_MAX_TITLE], "source": (source or "")[:60], "url": _url(url),
         "imported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),

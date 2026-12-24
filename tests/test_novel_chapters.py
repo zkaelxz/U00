@@ -374,6 +374,141 @@ def test_retry_of_an_already_recorded_chapter_keeps_the_list(isolated_db):
     assert after == known
 
 
+def _titles(did):
+    return [c["title"] for c in svc.list_chapters(did)["chapters"]]
+
+
+@pytest.mark.parametrize("held", ["writing", "reading"])
+def test_a_chapter_list_in_use_for_a_moment_does_not_collapse(isolated_db, monkeypatch, held):
+    """An antivirus or a backup holds the list during one chapter of a long import."""
+    did = _drama()
+    for n in (1, 2, 3):
+        _import(did, n)
+    listed = chapter_manifest.manifest_path(did)
+    real_open, real_replace = open, os.replace
+
+    def refuse(*_args, **_kwargs):
+        raise PermissionError(13, "in use")
+    with monkeypatch.context() as m:
+        if held == "writing":
+            m.setattr(os, "replace", lambda src, dst: refuse() if dst == listed else real_replace(src, dst))
+        else:
+            m.setattr(chapter_manifest, "open", lambda path, *a, **k: refuse() if str(path) == os.path.realpath(
+                listed) else real_open(path, *a, **k), raising=False)
+        _import(did, 4)
+    _import(did, 5)
+    assert _titles(did) == ["第1章 标题", "第2章 标题", "第3章 标题", "Earlier text (not split)", "第5章 标题"]
+    assert svc.read_chapter(did, 4)["text"].startswith("第4章 标题")
+
+
+def test_a_list_that_does_not_fit_the_text_is_not_carried_on(isolated_db):
+    """The text was edited by hand, so the offsets in the list may point anywhere."""
+    did = _drama()
+    for n in (1, 2):
+        _import(did, n)
+    with open(_raw(did), "w", encoding="utf-8") as f:
+        f.write("a longer text typed by hand " * 20)
+    _import(did, 3)
+    assert _titles(did) == ["Earlier text (not split)", "第3章 标题"]
+
+
+def test_a_paragraph_added_by_hand_does_not_shift_the_chapters(isolated_db):
+    """A blank line of the longer text can sit exactly where the list ends."""
+    did = _drama()
+    for n in (1, 2, 3):
+        _import(did, n)
+    size = os.path.getsize(_raw(did))
+    with open(_raw(did), "rb") as f:
+        text = f.read()
+    last = text.rindex(b"\n\n")
+    added = "字".encode() * ((size - last) // 3) + b"x" * ((size - last) % 3)
+    with open(_raw(did), "wb") as f:
+        f.write(added + text)
+    _import(did, 4)
+    assert _titles(did) == ["Earlier text (not split)", "第4章 标题"]
+
+
+def _full_disk(monkeypatch, module, path, after):
+    """Writing `path` through `module` stops with a full disk once `after` bytes or characters are in."""
+    real_open = open
+
+    class Full:
+        def __init__(self, f):
+            self.f = f
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.f.close()
+
+        def write(self, data):
+            self.f.write(data[:after])
+            raise OSError(28, "No space left on device")
+
+        def __getattr__(self, name):
+            return getattr(self.f, name)
+    monkeypatch.setattr(module, "open", lambda p, mode="r", *a, **k: Full(real_open(p, mode, *a, **k)) if (
+        str(p) == path and mode != "r") else real_open(p, mode, *a, **k), raising=False)
+
+
+@pytest.mark.parametrize("first", [False, True])
+def test_half_a_chapter_from_a_full_disk_is_taken_out_again(isolated_db, monkeypatch, first):
+    did = _drama()
+    if not first:
+        pipeline.save_novel_text(did, "Body one", append=True, heading="Heading 1")
+    before = None if first else open(_raw(did), "rb").read()
+    with monkeypatch.context() as m:
+        _full_disk(m, pipeline, _raw(did), after=1)
+        with pytest.raises(OSError):
+            pipeline.save_novel_text(did, "Body two", append=True, heading="Heading 2")
+    assert (open(_raw(did), "rb").read() if os.path.exists(_raw(did)) else None) == before
+    pipeline.save_novel_text(did, "Body two", append=True, heading="Heading 2")
+    assert _titles(did) == (["Heading 2"] if first else ["Heading 1", "Heading 2"])
+
+
+def test_a_failed_replace_or_removal_keeps_the_chapter_list(isolated_db, monkeypatch):
+    from lib.errors import ConflictError
+    from services import delete_service, novel_files_service
+    did = _drama()
+    for n in (1, 2):
+        _import(did, n)
+    before = chapter_manifest.load(did)
+
+    def full(*_args, **_kwargs):
+        raise OSError(28, "No space left on device")
+    with monkeypatch.context() as m:
+        m.setattr(novel_files_service, "atomic_write", full)
+        with pytest.raises(OSError):
+            novel_files_service.save_raw_novel_text(did, "fresh paste")
+    assert chapter_manifest.load(did) == before
+    real_remove = os.remove
+
+    def text_is_open(path, *a, **k):
+        if os.path.basename(path) == "raw_novel_context.txt":
+            raise PermissionError(13, "in use", path, 32)
+        return real_remove(path, *a, **k)
+    monkeypatch.setattr(os, "remove", text_is_open)
+    with pytest.raises((ConflictError, OSError)):
+        delete_service.remove_raw_novel(did, confirm=True)
+    assert chapter_manifest.load(did) == before
+
+
+def test_half_a_page_from_a_full_disk_is_taken_out_again(isolated_db, monkeypatch):
+    """Left there, it would keep its number and the same page would be added again after it."""
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4), "white").save(buf, "PNG")
+    did = db.create_drama(title_en="Comic", media_type="comic")
+    pages = os.path.join(db.drama_dir(did), "pages")
+    with monkeypatch.context() as m:
+        _full_disk(m, pipeline, os.path.join(pages, "page_0000.png"), after=9)
+        with pytest.raises(OSError):
+            pipeline.add_page_images(did, [(buf.getvalue(), ".png")])
+    assert os.listdir(pages) == [] and db.list_pages(did) == []
+
+
 class _CountingFile:
     """Binary file that adds the bytes read through it to `tally`."""
 
