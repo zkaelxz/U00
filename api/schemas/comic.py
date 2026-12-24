@@ -29,6 +29,8 @@ class ComicPage(BaseModel):
     hidden: bool = False
     cover: bool = False
     cover_guess: bool = False
+    # The proofreader marked this page done in the comic editor.
+    checked: bool = False
 
 
 class ComicChapter(BaseModel):
