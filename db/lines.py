@@ -320,8 +320,8 @@ def save_lines(drama_id: int, lines, fields=None, only_if_unchanged=False, guard
 
     Full sync (fields=None) -- the list IS the drama's lines now:
       - a line whose id exists for this drama is updated in place;
-      - a line with no id (or an id that isn't this drama's) is inserted,
-        and its new id is written back onto the object;
+      - a line with no id (or an id that isn't this drama's) is inserted, and
+        its id written back onto it (one from a saved copy: see _insert_line);
       - an existing row whose id isn't in the list is deleted (its notes
         and emotions with it), except that a line's `merged_ids` are
         re-pointed onto that line first, so a note on a merged-away line
@@ -492,13 +492,16 @@ def _unchanged_where(drama_id: int, ln, changed, orig: dict, guard_cols, guard_n
 
 
 def _insert_line(conn, drama_id: int, ln) -> int:
-    """Inserts a full sync's new line and writes its id back onto it."""
+    """Inserts a full sync's new line and writes its id back onto it. A line from a saved
+    copy (`restored_from`) gets its old id back while that is free: the title's saved
+    translation versions and other records name lines by it."""
     _refuse_checked_and_marked({f: db.line_value(ln, f) for f in ("reviewed", "mark")})
+    recorded = (getattr(ln, "restored_from", None) or {}).get("id")
     cur = conn.execute(
-        f"INSERT INTO lines (drama_id, {', '.join(_LINE_COLUMNS)}, word_timings) "
-        f"VALUES (?, {', '.join('?' for _ in _LINE_COLUMNS)}, ?)",
-        [drama_id] + [db.line_value(ln, f) for f in _LINE_COLUMNS]
-        + [getattr(ln, "word_timings", None)])
+        f"INSERT INTO lines (id, drama_id, {', '.join(_LINE_COLUMNS)}, word_timings) "
+        f"VALUES (?, ?, {', '.join('?' for _ in _LINE_COLUMNS)}, ?)",
+        [db.id_if_free(conn, "lines", recorded), drama_id]
+        + [db.line_value(ln, f) for f in _LINE_COLUMNS] + [getattr(ln, "word_timings", None)])
     ln.id = cur.lastrowid
     return ln.id
 
@@ -506,7 +509,9 @@ def _insert_line(conn, drama_id: int, ln) -> int:
 def _delete_dropped_lines(conn, drama_id: int, lines, existing: set, kept: set, known_note_ids,
                           known_emotion_ids):
     """A full sync's deletes: rows not in the list go, after their merged-away lines' notes and
-    emotions are moved onto the line they were merged into."""
+    emotions are moved onto the line they were merged into, and what a restore of a saved copy
+    puts back is on its line (a merge may have moved it to a line that goes now)."""
+    db.put_back_attached(conn, drama_id, lines, kept - existing)
     for ln in lines:
         for mid in getattr(ln, "merged_ids", None) or []:
             if mid in existing and mid not in kept:
@@ -561,6 +566,7 @@ def _rebase_saved_lines(lines, cols, full_sync: bool, words: dict):
             ln.orig.pop("word_timings", None)
         if full_sync:
             ln.merged_ids = []
+            ln.restored_from = None
 
 
 def _guard_values(ln, cols) -> list:
@@ -607,10 +613,12 @@ _LINE_REF_TABLES = {"translation_notes": "delete", "line_emotions": "delete",
 def _repoint_line_refs(conn, drama_id, from_id, to_id):
     """Moves notes/emotions/reading history from a merged-away line onto
     the line it was merged into. Where the target already has an emotion
-    (one per line) or a note on the same term, the target's own wins."""
+    (one per line), its own wins; where it has a note on the same term, both
+    are kept (db.move_clashing_notes)."""
     for table in _LINE_REF_TABLES:
         conn.execute(f"UPDATE OR IGNORE {table} SET line_id = ? WHERE line_id = ? AND drama_id = ?",
                      (to_id, from_id, drama_id))
+    db.move_clashing_notes(conn, drama_id, from_id, to_id)
 
 
 def line_ids_with_refs(drama_id: int, line_ids) -> set:

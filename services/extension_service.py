@@ -29,6 +29,7 @@ process at once (`page_server.stop_server`, safe from an API request
 thread), so `restart_needed` stays False unless it could not be stopped.
 """
 
+import functools
 import io
 import os
 import threading
@@ -36,7 +37,7 @@ import zipfile
 
 import db
 from services import page_server
-from engine_backends import engine_registry
+from engine_backends import compatible_server, engine_registry
 from services import settings_service, translate_service
 from lib import file_manager
 from lib.errors import InvalidInputError, NotFoundError, UnsupportedOperationError
@@ -179,6 +180,15 @@ def reveal_token(confirm=False) -> dict:
 
 
 def _saved_engine() -> tuple:
+    engine, model = _chosen_engine()
+    if engine == compatible_server.NAME:
+        # By name, because a remembered page or text is found by its model: the last model's
+        # translation must not come back for the one now in Settings.
+        model = compatible_server.saved_model()
+    return engine, model
+
+
+def _chosen_engine() -> tuple:
     """(engine, model) from app settings. Never saved: Scanlate's default
     engine, so a first page is translated without a trip to Settings. Saved as
     "no engine" (OCR only), unknown to this build, or unreadable: (None, None).
@@ -240,12 +250,16 @@ def resolved_translation_config() -> dict:
 
 def page_extras(drama, config: dict, engine, image: bytes | None) -> dict:
     """What a Scanlate run sends with a page besides its text, for the same
-    quality: the series cast's pronouns and voice notes, and the page's
-    picture (when the setting is on and a reader can take it: run.picture_readers).
-    Keys are the `translate_page_bubbles` arguments."""
+    quality: the series cast with its pronouns and voice notes, and the page's
+    picture (when the setting is on and a reader can take it: run.picture_readers)
+    with the cast's reference pictures. Keys are the `translate_page_bubbles` arguments."""
     from engine_backends import paid_calls
+    from services import cast_picture_service
     from services import scanlate_run_service as run
-    extras = {"character_notes": run.load_translation_guide(drama or {})[1]}
+    glossary, character_notes = run.load_translation_guide(drama or {})
+    series_id = (drama or {}).get("series_id")
+    extras = {"character_notes": character_notes,
+              "series_cast": db.list_series_characters(series_id) if series_id else []}
     name = config.get("engine") or ""
     readers = (run.picture_readers(engine, name)
                if image and settings_service.get("scanlate_page_image") else [])
@@ -256,6 +270,8 @@ def page_extras(drama, config: dict, engine, image: bytes | None) -> dict:
             "data": data, "mime": mime, "scale": scale,
             "readers": [{"engine": reader, "usage_cb": paid_calls.usage_logger(
                 (drama or {}).get("id"), reader_name, reader, "extension_translate"),
+                "cast_pictures": functools.partial(
+                    cast_picture_service.for_page, drama, glossary, reader, reader_name),
                 **({"on_failure": run._note_ollama_reader_failed}
                    if getattr(reader, "model", None) == run.PAGE_IMAGE_OLLAMA_MODEL else {})}
                 for reader, reader_name in readers]}
@@ -296,6 +312,7 @@ def set_translation_settings(engine, model=None) -> dict:
         # Kept as a saved choice, so "no engine" is not mistaken for "never chosen".
         db.set_app_setting(ENGINE_SETTING, {"engine": None, "model": None})
     else:
-        db.set_app_setting(ENGINE_SETTING, {"engine": engine, "model": model})
+        db.set_app_setting(ENGINE_SETTING, {"engine": engine,
+                                            "model": engine_registry.model_to_save(engine, model)})
     push_translation_config()
     return get_translation_settings()

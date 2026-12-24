@@ -27,6 +27,7 @@ const eng = (name: string, key_configured = true, models: string[] | null = null
   model_labels: {},
   cloud_models: [],
   package_installed: true,
+  price_unknown: false,
 })
 
 describe('engine picker', () => {

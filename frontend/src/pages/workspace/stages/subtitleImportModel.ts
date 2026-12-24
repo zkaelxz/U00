@@ -52,7 +52,7 @@ export function impactLine(p: SubtitleImportPreview): string {
   if (p.blocked_reason) return p.blocked_reason
   if (p.mode === 'source') {
     const lost = p.notes_removed > 0
-      ? ` ${p.notes_removed} line${p.notes_removed === 1 ? ' has' : 's have'} notes or emotion tags that nothing in the file matches; they are deleted and Undo cannot bring them back.`
+      ? ` ${p.notes_removed} line${p.notes_removed === 1 ? ' has' : 's have'} notes or emotion tags that nothing in the file matches; they go with the line, and Undo brings them back.`
       : ''
     const kept = p.kept_lines > 0 ? ` ${p.kept_lines} with the same text and time keep their notes, tags, speaker and other settings (and their English text, unless the file has a translation); a dub clip keeps its old timing.` : ''
     return p.replaces_lines > 0

@@ -12,7 +12,7 @@ describe('showGetStarted', () => {
   })
 })
 
-const NONE = { faster_whisper: false, ffmpeg: true, ollama_reachable: false, ollama_model_pulled: false, key_claude: false, key_deepseek: false, key_gemini: false, key_openai: false, key_groq: false }
+const NONE = { faster_whisper: false, ffmpeg: true, ollama_reachable: false, ollama_model_pulled: false, key_claude: false, key_deepseek: false, key_gemini: false, key_openai: false, key_groq: false, openai_compatible_set_up: false }
 const ids = (steps: { id: string }[]) => steps.map((s) => s.id)
 
 describe('firstRunSteps', () => {
@@ -22,8 +22,8 @@ describe('firstRunSteps', () => {
     expect(steps.map((s) => s.href)).toEqual(['#/settings', '#/diagnostics?card=recommended', '#/make-subtitles'])
   })
 
-  it('drops the key step when a keyed engine or a running Ollama with its model exists', () => {
-    for (const patch of [{ key_gemini: true }, { ollama_reachable: true, ollama_model_pulled: true }]) {
+  it('drops the key step when a keyed engine, an OpenAI-compatible server or a running Ollama with its model exists', () => {
+    for (const patch of [{ key_gemini: true }, { openai_compatible_set_up: true }, { ollama_reachable: true, ollama_model_pulled: true }]) {
       expect(ids(firstRunSteps({ canSetUp: true, canCreate: true, readiness: { ...NONE, ...patch }, totalDramas: 0 }))).toEqual(['transcription', 'subtitles'])
     }
   })

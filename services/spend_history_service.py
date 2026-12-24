@@ -45,7 +45,9 @@ _MIN_YEAR, _MAX_YEAR = 2000, 9998
 _SUMS = ("COALESCE(SUM(u.estimated_cost_usd), 0) AS cost, COUNT(*) AS calls, "
          "COALESCE(SUM(u.input_tokens), 0) AS input_tokens, "
          "COALESCE(SUM(u.output_tokens), 0) AS output_tokens, "
-         "COALESCE(SUM(u.cache_read_tokens), 0) AS cache_read_tokens")
+         "COALESCE(SUM(u.cache_read_tokens), 0) AS cache_read_tokens, "
+         # Calls whose price is unknown: the cost leaves them out.
+         "COUNT(*) - COUNT(u.estimated_cost_usd) AS unpriced_calls")
 
 # Order matters: the first match wins. A Grab call is made for a comic title,
 # so it has to be checked before the media type.
@@ -136,7 +138,8 @@ def _rows(conn, group, start, end, scope):
 
 def _entry(label, row, key=None, other=False):
     return {"key": key, "label": label, "is_other": other, "cost_usd": _money(row["cost"]),
-            "calls": int(row["calls"]), "input_tokens": int(row["input_tokens"]),
+            "calls": int(row["calls"]), "unpriced_calls": int(row["unpriced_calls"]),
+            "input_tokens": int(row["input_tokens"]),
             "output_tokens": int(row["output_tokens"]),
             "cache_read_tokens": int(row["cache_read_tokens"])}
 
@@ -146,7 +149,7 @@ def _with_other(entries: list) -> list:
         return entries
     keep, rest = entries[:MAX_BREAKDOWN_ROWS], entries[MAX_BREAKDOWN_ROWS:]
     other: dict[str, object] = {f: sum(e[f] for e in rest) for f in
-             ("calls", "input_tokens", "output_tokens", "cache_read_tokens")}
+             ("calls", "unpriced_calls", "input_tokens", "output_tokens", "cache_read_tokens")}
     other.update(key=None, label="Other", is_other=True,
                  cost_usd=round(sum(e["cost_usd"] for e in rest), 6))
     return [*keep, other]
@@ -172,7 +175,8 @@ def _breakdown(conn, group, start, end, scope) -> list:
         for e in entries:
             if e["label"] in merged:
                 m = merged[e["label"]]
-                for f in ("cost_usd", "calls", "input_tokens", "output_tokens", "cache_read_tokens"):
+                for f in ("cost_usd", "calls", "unpriced_calls", "input_tokens", "output_tokens",
+                          "cache_read_tokens"):
                     m[f] += e[f]
             else:
                 merged[e["label"]] = e
@@ -197,6 +201,7 @@ def _months(conn, now, scope, reset_at):
             continue
         overlaps = bool(reset_at) and r["month"] == current
         out.append({"month": r["month"], "cost_usd": _money(r["cost"]), "calls": int(r["calls"]),
+                    "unpriced_calls": int(r["unpriced_calls"]),
                     "input_tokens": int(r["input_tokens"]), "output_tokens": int(r["output_tokens"]),
                     "cache_read_tokens": int(r["cache_read_tokens"]),
                     "overlaps_reset": overlaps,
@@ -246,9 +251,10 @@ def export_months_csv(principal=None, now: datetime.datetime | None = None) -> s
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(["month", "estimated_cost_usd", "calls", "input_tokens", "output_tokens",
-                     "cache_read_tokens", "cap_counted_usd"])
+                     "cache_read_tokens", "cap_counted_usd", "unpriced_calls"])
     for m in get_spend_history(None, principal, now)["months"]:
         writer.writerow([m["month"], f"{m['cost_usd']:.6f}", m["calls"], m["input_tokens"],
                          m["output_tokens"], m["cache_read_tokens"],
-                         "" if m["cap_counted_usd"] is None else f"{m['cap_counted_usd']:.6f}"])
+                         "" if m["cap_counted_usd"] is None else f"{m['cap_counted_usd']:.6f}",
+                         m["unpriced_calls"]])
     return out.getvalue()

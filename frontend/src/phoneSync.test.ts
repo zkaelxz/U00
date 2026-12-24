@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getSession, markSignedOut, resetSessionForTests, type SessionState } from './hooks/useSession'
 import { movePhoneSeries, movedFrom, undoPhoneMove } from './phoneMigrate'
 import { applyRows, buildRows, locate, syncPhone } from './phoneSync'
 import type { TrackedPhoneSeries } from './phoneTracked'
-import { historyRows, loadReads, recordOpen, type PhoneReads } from './phoneReads'
+import { historyRows, isMarked, isRead, loadReads, readCount, recordOpen, recordRead, setRead, toggleMark, type PhoneReads } from './phoneReads'
 
 const SITES = [{ id: 4, name: 'Site A', url: 'https://a.example/list', popular_url: 'https://a.example/list', latest_url: '', lang: 'en' }]
 const SITE = { name: 'Site A', url: 'https://a.example/list', lang: 'en' }
@@ -24,11 +24,11 @@ describe('buildRows', () => {
     const gone = { 'https://a.example/s/fox': 300 }
     const rows = buildRows([owl], gone, reads, SITES, 0)
     expect(rows.map((r) => [r.key, r.kind, r.deleted])).toEqual([
-      ['t:4:/s/owl', 'tracked', false], ['t:4:/s/fox', 'tracked', true], ['r:4:/s/owl', 'reads', false]])
+      ['t:4:/s/owl', 'tracked', false], ['r:4:/s/owl', 'reads', false], ['t:4:/s/fox', 'tracked', true]])
     const all = rows.map((r) => r.payload).join('')
     expect(all).not.toContain('a.example')
     expect(all).not.toContain('c.jpg')
-    expect(JSON.parse(rows[2].payload).read).toEqual({ '/s/owl/1': 5 })
+    expect(JSON.parse(rows[1].payload).read).toEqual({ '/s/owl/1': 5 })
   })
 
   it('skips what was already sent and series from a site that is not saved', () => {
@@ -37,11 +37,14 @@ describe('buildRows', () => {
     expect(buildRows([other], {}, {}, SITES, 0)).toEqual([])
   })
 
-  it('keeps a long read list under the size limit', () => {
-    const read = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`https://a.example/s/owl/${i}`, i + 1]))
-    const [row] = buildRows([], {}, { [owl.url]: { read, last: '', lastAt: 1, at: 5 } }, SITES, 0)
-    expect(new TextEncoder().encode(row.payload).length).toBeLessThanOrEqual(30_000)
-    expect(Object.keys(JSON.parse(row.payload).read).length).toBeGreaterThan(0)
+  it('sends every mark of a long series, and the newest ones of a list over the size limit', () => {
+    const sent = (length: number) => {
+      const read = Object.fromEntries(Array.from({ length }, (_, i) => [`https://a.example/s/owl/${i}`, i + 1]))
+      return buildRows([], {}, { [owl.url]: { read, last: '', lastAt: 1, at: 5 } }, SITES, 0)[0].payload
+    }
+    expect(Object.keys(JSON.parse(sent(3000)).read)).toHaveLength(3000)
+    expect(new TextEncoder().encode(sent(20_000)).length).toBeLessThanOrEqual(250_000)
+    expect(JSON.parse(sent(20_000)).read).toHaveProperty('/s/owl/19999')
   })
 })
 
@@ -51,9 +54,9 @@ describe('buildRows limits', () => {
     expect(buildRows([spaced], {}, {}, SITES, 0)).toEqual([])
     const long = { ...owl, url: `https://a.example/${'a'.repeat(600)}` }
     expect(buildRows([long], {}, {}, SITES, 0)).toEqual([])
-    const read = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`https://a.example/s/owl/${i}`, i + 1]))
+    const read = Object.fromEntries(Array.from({ length: 20_000 }, (_, i) => [`https://a.example/s/owl/${i}`, i + 1]))
     const [row] = buildRows([], {}, { [owl.url]: { read, last: '', lastAt: 1, at: 5, info: { title: '日本語'.repeat(50), cover: '', site: SITE, chapter: '' } } }, SITES, 0)
-    expect(new TextEncoder().encode(row.payload).length).toBeLessThanOrEqual(30_000)
+    expect(new TextEncoder().encode(row.payload).length).toBeLessThanOrEqual(250_000)
   })
 })
 
@@ -66,7 +69,8 @@ describe('applyRows', () => {
       stored('r:4:/s/owl', 'reads', { read: { '/s/owl/1': 5 }, marked: { '/s/owl/2': true }, last: '/s/owl/1', lastAt: 5, title: 'Owl Tales', chapter: '/s/owl/1' }, 200),
     ], [], {}, {}, SITES)
     expect(out.tracked[0]).toMatchObject({ url: owl.url, title: 'Owl Tales', known: 12, lastRead: 'https://a.example/s/owl/3', cover: '' })
-    expect(out.reads[owl.url]).toMatchObject({ read: { 'https://a.example/s/owl/1': 5 }, marked: { 'https://a.example/s/owl/2': true } })
+    // A bookmark sent as `true` has no known time.
+    expect(out.reads[owl.url]).toMatchObject({ read: { 'https://a.example/s/owl/1': 5 }, marked: { 'https://a.example/s/owl/2': 1 } })
     expect(out.reads[owl.url].info?.site).toEqual({ ...SITE, popular_url: SITE.url, latest_url: '' })
   })
 
@@ -140,29 +144,123 @@ describe('a series moved to another site', () => {
     expect(history(other.reads)).toEqual([owl.url])
     vi.unstubAllGlobals()
   })
+
+  it('is listed once after an undo, also when the chapter last read was not found on the new site', () => {
+    const m = new Map([['baihe.pref.browse.phoneTracked', JSON.stringify([owl])]])
+    vi.stubGlobal('window', { localStorage: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } })
+    recordOpen(owl.url, 'https://a.example/s/owl/3', 150, { title: owl.title, cover: '', site: SITE, chapter: 'https://a.example/s/owl/3' })
+    let pc: PhoneReads = {}
+    const synced = () => { pc = applyRows(relayed(buildRows([], {}, loadReads(), both, 0)), [], {}, pc, both).reads }
+    movePhoneSeries(owl, { url: there, title: owl.title, cover: '', site: { name: 'Site B', url: 'https://b.example/top', lang: 'en' }, known: 12 }, { pairs: new Map() }, 1000)
+    synced()
+    undoPhoneMove(owl.url, there, 2000)
+    synced()
+    const back = applyRows(relayed(buildRows([], {}, pc, both, 0)), [], {}, loadReads(), both).reads
+    expect(historyRows(back).map((r) => r.url)).toEqual([owl.url])
+    vi.unstubAllGlobals()
+  })
+})
+
+const signedIn: SessionState = {
+  status: 'ready',
+  me: { auth_enabled: true, signed_in: true, sign_in_configured: true, zone: 'internet', user: { id: 1, email: 'alex@example.com', display_name: 'Alex', is_admin: false, is_local_owner: false }, permissions: [] },
+}
+
+describe('phones of one account', () => {
+  const chapter = (n: number) => `${owl.url}/${n}`
+  const info = { title: owl.title, cover: '', site: SITE, chapter: chapter(1) }
+  const mine = () => loadReads()[owl.url]
+  // Time passes around a sync, as what is sent is what changed since the last one.
+  const sync = async () => {
+    vi.setSystemTime(Date.now() + 1000)
+    await syncPhone()
+    vi.setSystemTime(Date.now() + 1000)
+  }
+  /** Each call is another phone, with its own empty storage. Returns what makes it the one in use. */
+  const phone = () => {
+    const m = new Map<string, string>()
+    return () => void vi.stubGlobal('window', { localStorage: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } })
+  }
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    resetSessionForTests(signedIn)
+    // Stands in for the PC, which merges by the same rules (merge_reads, tests/test_api_phone_sync.py).
+    let pc = applyRows([], [], {}, {}, SITES)
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return new Response(JSON.stringify(SITES))
+      pc = applyRows((JSON.parse(String(init.body)) as { rows: Parameters<typeof applyRows>[0] }).rows, pc.tracked, pc.gone, pc.reads, SITES)
+      return new Response(JSON.stringify({ rows: buildRows(pc.tracked, pc.gone, pc.reads, SITES, 0).map((r) => ({ ...r, seq: 1 })), seq: 1, reset: false }))
+    })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    resetSessionForTests()
+  })
+
+  it('add up what each of them read, also when one of them was cleared', async () => {
+    const [first, cleared] = [phone(), phone()]
+    first()
+    for (let n = 1; n <= 60; n += 1) recordRead(owl.url, chapter(n))
+    await sync()
+    cleared()
+    const opened = Date.now()
+    recordOpen(owl.url, chapter(61), opened, { ...info, chapter: chapter(61) })
+    recordRead(owl.url, chapter(61), opened)
+    await sync()
+    expect(readCount(mine())).toBe(61)
+    first()
+    await sync()
+    expect(readCount(mine())).toBe(61)
+    expect(historyRows(loadReads())).toMatchObject([{ url: owl.url, title: 'Owl Tales', chapter: chapter(61), at: opened }])
+  })
+
+  it('agree on a chapter marked unread and a bookmark taken off, and on one set again', async () => {
+    const [first, second] = [phone(), phone()]
+    const marks = () => [isRead(mine(), chapter(1)), isMarked(mine(), chapter(1)), isRead(mine(), chapter(2))]
+    first()
+    // From a phone whose clock is ahead.
+    recordRead(owl.url, chapter(1), Date.now() + 60_000)
+    recordRead(owl.url, chapter(2))
+    toggleMark(owl.url, chapter(1))
+    await sync()
+    second()
+    await sync()
+    expect(marks()).toEqual([true, true, true])
+    setRead(owl.url, [chapter(1)], false)
+    toggleMark(owl.url, chapter(1))
+    await sync()
+    expect(marks()).toEqual([false, false, true])
+    first()
+    await sync()
+    expect(marks()).toEqual([false, false, true])
+    setRead(owl.url, [chapter(1)], true)
+    toggleMark(owl.url, chapter(1))
+    await sync()
+    second()
+    await sync()
+    expect(marks()).toEqual([true, true, true])
+  })
 })
 
 describe('syncPhone', () => {
-  const signedIn: SessionState = {
-    status: 'ready',
-    me: { auth_enabled: true, signed_in: true, sign_in_configured: true, zone: 'internet', user: { id: 1, email: 'alex@example.com', display_name: 'Alex', is_admin: false, is_local_owner: false }, permissions: [] },
-  }
   const CURSOR = 'baihe.pref.browse.phoneSync'
   const setup = () => {
     const m = new Map([['baihe.pref.browse.phoneTracked', JSON.stringify([owl])]])
     vi.stubGlobal('window', { localStorage: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } })
-    const posts: { rows: { key: string }[] }[] = []
+    const posts: { since: number; now: number; rows: { key: string }[] }[] = []
     // Runs while the site list is on its way.
     const during = { sites: () => {} }
+    const pc = { sites: SITES }
     vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
       if (init?.method !== 'POST') {
         during.sites()
-        return new Response(JSON.stringify(SITES))
+        return new Response(JSON.stringify(pc.sites))
       }
       posts.push(JSON.parse(String(init.body)))
       return new Response(JSON.stringify({ rows: [], seq: 3, reset: false }))
     })
-    return { m, posts, during }
+    return { m, posts, during, pc }
   }
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -175,6 +273,24 @@ describe('syncPhone', () => {
     await syncPhone()
     expect(t.posts.map((p) => p.rows.map((r) => r.key))).toEqual([['t:4:/s/owl']])
     expect(JSON.parse(t.m.get(CURSOR)!).seq).toBe(3)
+  })
+
+  it('starts over when the PC lists a site it did not list before', async () => {
+    const t = setup()
+    resetSessionForTests(signedIn)
+    await syncPhone()
+    t.pc.sites = [{ ...SITES[0], id: 9 }]
+    await syncPhone()
+    await syncPhone()
+    expect(t.posts.map((p) => [p.since, p.rows.map((r) => r.key)])).toEqual([[0, ['t:4:/s/owl']], [0, ['t:9:/s/owl']], [3, []]])
+  })
+
+  it('says what time it is here, as the PC keeps every time by its own clock', async () => {
+    const { posts } = setup()
+    resetSessionForTests(signedIn)
+    const before = Date.now()
+    await syncPhone()
+    expect(posts[0].now).toBeGreaterThanOrEqual(before)
   })
 
   it('sends nothing and leaves its cursor alone while the account is not known or has signed out', async () => {

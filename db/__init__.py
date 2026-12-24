@@ -579,6 +579,7 @@ def init_db():
         # ones create (the ownership step needs users and app_settings).
         _create_library_tables(conn)
         _create_series_tables(conn)
+        _create_series_character_picture_table(conn)
         _create_word_replacement_table(conn)
         _create_shared_glossary_tables(conn)
         _create_title_glossary_table(conn)
@@ -628,6 +629,7 @@ def init_db():
     _init_benchmark_lab_schema()
     _migrate_gpu_lock_slots()
     _migrate_line_refs_to_ids()
+    _add_typed_note_column()
     _create_line_ref_indexes()
     _migrate_step26e_profiles()
     _migrate_chapter_marks_per_account()
@@ -641,7 +643,7 @@ from db.schema import (  # noqa: E402,F401
     CHAPTER_MARKS_DDL, _create_bulk_job_tables, _create_core_indexes, _create_library_tables,
     _create_library_tool_tables, _create_line_annotation_tables, _create_misheard_table,
     _create_metadata_research_tables, _create_reading_tables, _create_review_tables,
-    ensure_legacy_bug_reports,
+    ensure_legacy_bug_reports, _create_series_character_picture_table,
     _create_series_tables, _create_shared_glossary_tables, _create_title_glossary_table,
     _create_word_replacement_table)
 
@@ -653,7 +655,7 @@ from db.schema_system import (  # noqa: E402,F401
 from db.migrations import (  # noqa: E402,F401
     _grant_library_create_to_members, _grant_live_delayed_player_to_members, _grant_lines_read_for_reader_page, _migrate_auth_session_columns, _migrate_bulk_job_columns,
     _add_topic_chapters_column, _add_glossary_inbox_column, _add_media_hash_column, _add_run_summary_column, _migrate_chapter_marks_per_account, _migrate_profiles_per_account, _migrate_drama_columns, _migrate_gpu_lock_slots, _migrate_job_records_columns,
-    _create_account_reading_indexes, _create_line_ref_indexes, _migrate_line_columns, _migrate_line_refs_to_ids, _migrate_off_removed_test_engine, _migrate_min_silence_to_new_default, _migrate_hardsub_interval_to_new_default, _migrate_clear_reading_speed_and_glossary_flags,
+    _add_typed_note_column, _create_account_reading_indexes, _create_line_ref_indexes, _migrate_line_columns, _migrate_line_refs_to_ids, _migrate_off_removed_test_engine, _migrate_min_silence_to_new_default, _migrate_hardsub_interval_to_new_default, _migrate_clear_reading_speed_and_glossary_flags,
     _migrate_ownership_columns, _migrate_progress_view_prefs, _migrate_scanlate_columns,
     _migrate_series_and_character_columns, _migrate_step26e_profiles,
     _migrate_vocab_and_style_columns)
@@ -802,6 +804,10 @@ from db.speakers import (  # noqa: F401
     update_series_character,
     list_series_characters,
     delete_series_character,
+    save_series_character_picture,
+    series_character_picture_versions,
+    get_series_character_picture,
+    delete_series_character_picture,
     update_series_character_voice_fingerprint,
     list_series_character_links,
     set_series_character_voice_fingerprint,
@@ -898,8 +904,8 @@ from db.shared_glossary import (  # noqa: E402,F401
 # ---------------------------------------------------------------------------
 
 from db.line_annotations import (  # noqa: E402,F401
-    delete_translation_note, line_emotion_ids, list_translation_notes, load_consistency_issues,
-    load_emotions,
+    attached_by_line, delete_translation_note, id_if_free, line_emotion_ids, list_translation_notes,
+    load_consistency_issues, load_emotions, move_clashing_notes, put_back_attached,
     save_consistency_issues, save_emotions, save_translation_notes)
 
 
@@ -983,6 +989,7 @@ from db.usage import (  # noqa: F401
     log_usage,
     on_spend,
     on_member_spend,
+    set_price_unknown_lookup,
     set_spender_lookup,
     spending_for,
     run_spending_for,
@@ -993,6 +1000,7 @@ from db.usage import (  # noqa: F401
     get_imported_month_spend,
     get_month_spend,
     get_month_spend_by_user,
+    get_month_unpriced_calls,
     get_logged_user_month_spend,
     get_user_month_spend,
     usage_recost_candidates,
