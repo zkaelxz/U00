@@ -19,6 +19,7 @@ import type { MemberKeyStatus } from '../../types/memberKey'
 import {
   MAX_KEY_CHARS, OLLAMA_KEY_NOTE, OLLAMA_KEY_TITLE, OLLAMA_KEYS_URL, keyProblem, keyStateText, showOllamaKey,
 } from './ollamaKeyModel'
+import { useCardAttention } from './settingsAttention'
 
 export function OllamaKeyCard() {
   const session = useSession()
@@ -46,6 +47,7 @@ function OllamaKeyBody() {
     }, setError)
   }, [])
   useEffect(load, [load])
+  useCardAttention('ollama-key', status?.unreadable ? 1 : 0)
 
   const problem = keyProblem(value)
   const save = async () => {

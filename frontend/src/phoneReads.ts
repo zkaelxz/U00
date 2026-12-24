@@ -15,6 +15,10 @@ export interface SeriesReads {
   marked?: Record<string, true>
   /** What History needs to reopen the series; set when a chapter is opened. */
   info?: SeriesInfo
+  /** Where the series was moved to (phoneMigrate.ts). Its marks went along, so History lists it there only. */
+  movedTo?: string
+  /** With movedTo: the chapters it was known to have, for tracking it again. */
+  known?: number
 }
 
 export interface SeriesInfo {
@@ -32,7 +36,8 @@ const MAX_SERIES = 300
 
 const isSeriesReads = (v: unknown): v is SeriesReads =>
   isRecord(v) && isRecord(v.read) && typeof v.last === 'string' && typeof v.lastAt === 'number' &&
-  (v.at === undefined || typeof v.at === 'number') && (v.marked === undefined || isRecord(v.marked))
+  (v.at === undefined || typeof v.at === 'number') && (v.marked === undefined || isRecord(v.marked)) &&
+  (v.movedTo === undefined || typeof v.movedTo === 'string') && (v.known === undefined || typeof v.known === 'number')
 
 const isInfo = (v: unknown): boolean =>
   isRecord(v) && typeof v.title === 'string' && typeof v.cover === 'string' && typeof v.chapter === 'string' && isSite(v.site)
@@ -58,15 +63,19 @@ function capSeries(all: PhoneReads): PhoneReads {
   return Object.fromEntries(newest.map((u) => [u, all[u]]))
 }
 
-const entry = (all: PhoneReads, url: string): SeriesReads => all[url] ?? { read: {}, last: '', lastAt: 0 }
+/** One series' marks, empty when it was never opened here. */
+export const readsOf = (all: PhoneReads, url: string): SeriesReads => all[url] ?? { read: {}, last: '', lastAt: 0 }
 
-/** Changes one series' marks in what is stored now, so a tap made while a page loaded is not undone. */
+/** Changes the marks in what is stored now, so a tap made while a page loaded is not undone. */
+export const changeReads = (to: (all: PhoneReads) => PhoneReads): PhoneReads =>
+  changeAccountPref<PhoneReads>(READS_KEY, {}, parseReads, (all) => capSeries(to(all)))
+
 const change = (url: string, to: (mine: SeriesReads) => SeriesReads): PhoneReads =>
-  changeAccountPref<PhoneReads>(READS_KEY, {}, parseReads, (all) => capSeries({ ...all, [url]: to(entry(all, url)) }))
+  changeReads((all) => ({ ...all, [url]: to(readsOf(all, url)) }))
 
-/** Notes that a chapter was opened. */
+/** Notes that a chapter was opened. A series read here again after a move is back in History. */
 export function recordOpen(url: string, chapter: string, now = Date.now(), info?: SeriesInfo): PhoneReads {
-  return change(url, (mine) => ({ ...mine, last: chapter, lastAt: now, at: now, info: info ?? mine.info }))
+  return change(url, (mine) => ({ ...mine, last: chapter, lastAt: now, at: now, info: info ?? mine.info, movedTo: undefined }))
 }
 
 /** Notes that a chapter was read to its end. */
@@ -111,7 +120,7 @@ export interface HistoryRow extends SeriesInfo { url: string; at: number }
 /** Series opened on this phone, newest first; ones opened before History existed have no details and are left out. */
 export function historyRows(all: PhoneReads): HistoryRow[] {
   return Object.entries(all)
-    .filter(([, r]) => r.info && r.lastAt > 0)
+    .filter(([, r]) => r.info && r.lastAt > 0 && !r.movedTo)
     .map(([url, r]) => ({ ...(r.info as SeriesInfo), url, at: r.lastAt }))
     .sort((a, b) => b.at - a.at)
 }
