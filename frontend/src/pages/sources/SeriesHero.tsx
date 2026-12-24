@@ -1,11 +1,15 @@
 import { useEffect, useRef } from 'react'
 
 import { PAGE_NAMES } from '../../nav/navItems'
+import { ButtonLink } from '../../components/Button'
 import { buttonClass } from '../../components/uiClasses'
-import type { OpenSeries, SourceSummary } from '../../types/sources'
+import { routeHref } from '../../router'
+import type { OpenSeries, SourceSummary, TrackedSeries } from '../../types/sources'
+import { isEnglishSource } from '../following/followingModel'
 import { browserStorage } from '../../hooks/usePersistedState'
 import { SearchCover } from './SearchCover'
 import { canReadInApp, loadLastRead, sourceReadHref } from './sourceReadLogic'
+import { TrackButton } from './TrackSheet'
 import { useAddToLibrary, type SeriesAbout } from './useAddToLibrary'
 
 type Chapters = { chapter_id: string; title: string }[]
@@ -30,8 +34,10 @@ function readTarget(open: OpenSeries, chapters: Chapters): { href: string; label
  * The top of an open series: its cover, then the actions. With `readHere` (a wide screen) reading starts from here
  * and Track or Add to Library steps down to secondary; elsewhere the floating ReadFab does the reading.
  * `onReadInView` hears whether that Start/Resume is on screen, so the ReadFab can take over once it scrolls away.
+ * A series on an English site is read in place and only tracked, so its Track sits here; `canTrack` says the viewer
+ * may track it now (not yet tracked, and holding the import right).
  */
-export function SeriesHero({ open, title, siteUrl, sourceInfo, about, chapters = [], readHere = false, onReadInView }: {
+export function SeriesHero({ open, title, siteUrl, sourceInfo, about, chapters = [], readHere = false, onReadInView, tracked = false, canTrack = false, onTracked }: {
   open: OpenSeries
   title: string
   siteUrl: string | null
@@ -40,13 +46,17 @@ export function SeriesHero({ open, title, siteUrl, sourceInfo, about, chapters =
   chapters?: Chapters
   readHere?: boolean
   onReadInView?: (inView: boolean) => void
+  tracked?: boolean
+  canTrack?: boolean
+  onTracked?: (list: TrackedSeries[]) => void
 }) {
   const library = useAddToLibrary(sourceInfo ? [sourceInfo] : [])
   const entry = { source: open.source, series_id: open.series_id, url: siteUrl ?? '' }
   const st = library.stateOf(entry)
   const add = library.action(entry, title)
   const read = readHere ? readTarget(open, chapters) : null
-  const addable = !!add && st.dramaId == null && !st.followed
+  const english = isEnglishSource(sourceInfo ?? undefined)
+  const addable = !english && !!add && st.dramaId == null && !st.followed
   const readRef = useRef<HTMLAnchorElement>(null)
   const hasRead = !!read
   useEffect(() => {
@@ -73,9 +83,18 @@ export function SeriesHero({ open, title, siteUrl, sourceInfo, about, chapters =
             <span aria-hidden="true">▶</span> {read.resume ? 'Resume' : 'Start'}
           </a>
         )}
-        {add && (addable ? (
+        {english && tracked && (
+          <ButtonLink variant="secondary" href={routeHref({ name: 'following' })}>In {PAGE_NAMES.tracked}: Open</ButtonLink>
+        )}
+        {english && !tracked && canTrack && onTracked && (
+          <TrackButton
+            source={open.source} seriesId={open.series_id} dramaId={null} title={title} primary={!read}
+            saveable={!!sourceInfo?.supports.get_pages} onTracked={onTracked}
+          />
+        )}
+        {!english && add && (addable ? (
           <button type="button" className={buttonClass(read ? 'secondary' : 'primary')} disabled={st.busy} onClick={() => library.add(entry, title, about)}>
-            {st.adding ? 'Adding…' : st.target === PAGE_NAMES.tracked ? '♡ Track' : `♡ Add to ${st.target}`}
+            {st.adding ? 'Adding…' : `♡ Add to ${st.target}`}
           </button>
         ) : add)}
         {addable && st.target === PAGE_NAMES.library && (
