@@ -3,7 +3,7 @@ api/schemas/notification.py -- request/response models for the
 notification routes added after the first version (the category switches and
 the in-app list). The channel models live in api/schemas/extension_access.py and the shared
 NotificationStatus/NotificationTarget in api/schemas/common.py. No
-model carries a webhook URL, host, topic, path or job id.
+model carries a webhook URL, host, topic or path.
 """
 
 from typing import List, Literal, Optional
@@ -57,6 +57,8 @@ class NotificationEvent(BaseModel):
     starts_at: Optional[float] = None
     # A "waiting" entry: the page its Open link goes to.
     target: Optional[NotificationTarget] = None
+    # A finished or failed job's entry, for a viewer who may see that job.
+    job_id: Optional[str] = None
 
 
 class NotificationList(BaseModel):

@@ -131,3 +131,11 @@ def test_following_a_series_someone_else_tracks_makes_the_caller_a_follower(site
     assert svc.follow_from_page("https://fake.example/night-owl",
                                 principal={"user_id": 7}) == {"title": "Night Owl", "already": True}
     assert store.followers()[("fakesite", "night-owl")] == {7, 8}
+
+
+def test_a_short_list_tracks_nothing(site):
+    # Recorded as known, the chapters it left out would later be announced as new.
+    site.chapter_notice = "Only the first 2 of 5 pages of this chapter list were read."
+    with pytest.raises(InvalidInputError, match="Not followed yet"):
+        svc.follow_from_page("https://fake.example/night-owl")
+    assert store.list_tracked_series() == []

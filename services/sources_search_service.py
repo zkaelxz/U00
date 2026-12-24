@@ -410,7 +410,9 @@ def read_series(adapter, series_id: str, on_progress=lambda frac, text: None) ->
         adapter.progress_cb = lambda frac, text: on_progress(0.6 + 0.35 * frac, text)
         chapters = chapter_order.reading_order(adapter, adapter.get_chapters(series_id))
         kept = info, chapters, getattr(adapter, "chapter_notice", "")
-        sources_list_cache.put(key, kept, _SERIES_KEEP_SECONDS)
+        # A short list is not kept: opening the series again should try for the full one.
+        if not kept[2]:
+            sources_list_cache.put(key, kept, _SERIES_KEEP_SECONDS)
     info, chapters, notice = kept
     return {
         "kind": "series",

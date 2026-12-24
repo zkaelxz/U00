@@ -67,8 +67,9 @@ In-app list: every job that finishes or fails is
 also kept in a short in-memory list (RECENT_KEEP events, at most RECENT_MAX
 shown to one viewer, lost on a restart), whether or not a channel is configured, for the header bell
 (`GET /api/notifications`). `list_recent(principal)` shows a job event only
-to someone who can see that job (`ownership_service.can_see_job`); a new-
-chapter event goes to a member only with the count for the series they track.
+to someone who can see that job (`ownership_service.can_see_job`), with its
+job id; a new-chapter event goes to a member only with the count for the
+series they track, and without one.
 
 A followed Live channel (services/live_follow_poller.py) adds a "live"
 entry once per stream, for the follow's owner; it goes to Discord/ntfy only
@@ -782,6 +783,9 @@ RETRY_QUEUE_ACTION = "retry_queue"
 _ACTIONS = (RETRY_QUEUE_ACTION,)
 _RESTART_NAMED = 5
 _WAITING_MAX = 300
+# The kinds that carry their job's id to the viewer. The id can hold a title's id, so a kind belongs here
+# only while list_recent shows it by can_see_job: "chapters" also reaches members who can't see the check.
+_JOB_KINDS = ("job_done", "job_failed")
 
 
 def clean_target(target):
@@ -888,9 +892,9 @@ def _sees_target(principal, event, admin_ids=None) -> bool:
 
 
 def list_recent(principal=None, limit=RECENT_MAX) -> list:
-    """Newest first: {id, at, kind, text}. Job events only for a caller who
-    can see that job; a new-chapter event for the owner and admins, and for a member
-    with their own count when it names a series they track."""
+    """Newest first: {id, at, kind, text}. Job events, with their job_id, only
+    for a caller who can see that job; a new-chapter event for the owner and admins,
+    and for a member with their own count when it names a series they track."""
     from services import ownership_service
     with _recent_lock:
         events = list(_recent)
@@ -922,7 +926,8 @@ def list_recent(principal=None, limit=RECENT_MAX) -> list:
                 visible = False
             if not visible:
                 continue
-        out.append({k: e[k] for k in ("id", "at", "kind", "text", *_EXTRA_KEYS) if k in e})
+        out.append({**{k: e[k] for k in ("id", "at", "kind", "text", *_EXTRA_KEYS) if k in e},
+                    **({"job_id": e["job_id"]} if e["kind"] in _JOB_KINDS and e["job_id"] else {})})
         if len(out) >= limit:
             break
     return out
