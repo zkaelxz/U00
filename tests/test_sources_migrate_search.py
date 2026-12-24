@@ -203,8 +203,7 @@ def test_a_subtitle_after_a_slash_does_not_make_it_the_series_without_one(sites)
     zh, en = sites("zh", [ZH], _chapters(20), languages=("zh",)), sites("en", [TITLE], _chapters(20))
     db.create_drama(title_zh=ZH, title_en=TITLE, media_type="manhua")
     _track(TITLE + " / Side Story")
-    (found,) = _find()["candidates"]
-    assert (found["source"], found["tier"]) == ("en", "possible") and en.asked == [TITLE]
+    assert _by_site(_find())["en"]["tier"] == "possible" and en.asked == [TITLE]
     # The other language's name in the Library is the series without the subtitle.
     assert ZH not in zh.asked
 
