@@ -98,7 +98,13 @@ export interface ImportMockState {
   // POST download-url answers 403 (for example, the viewer lacks Import from a link).
   downloadForbidden: boolean
   // GET /api/sources/{name}/import-state, for any series and drama.
-  importState: { imported_chapter_ids: string[]; retry: { chapter_id: string; title: string; status: string; error: string }[] }
+  importState: {
+    imported_chapter_ids: string[]
+    retry: {
+      chapter_id: string; title: string; status: string; error: string
+      attempts?: number; last_attempt?: number; error_category?: string; keeps_failing?: boolean
+    }[]
+  }
   // Save as CBZ (job sources_save): none -> 404, running -> done on the next poll.
   saveJob: 'none' | 'running' | 'done'
   saveBody: unknown
@@ -252,7 +258,8 @@ export async function mockImports(page: Page, s: MockState, over: Partial<Import
     const { imported_chapter_ids, retry } = m.importState
     return json(route, {
       source: url.pathname.split('/')[3], series_id: url.searchParams.get('series_id'),
-      drama_id: Number(url.searchParams.get('drama_id')), imported_chapter_ids, retry, retry_count: retry.length,
+      drama_id: Number(url.searchParams.get('drama_id')), imported_chapter_ids, retry,
+      retry_count: retry.filter((r) => !r.keeps_failing).length,
     })
   })
 

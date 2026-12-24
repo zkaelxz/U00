@@ -3,6 +3,7 @@ every table classified, and the round trip -- two users' dramas (private
 and in shared series) exported for user A, restored into an empty
 library -- keeps A's rows and media and nothing of B's, of the PC's or of
 any auth data, checked across every table and every file in the zip."""
+import builtins
 import hashlib
 import io
 import itertools
@@ -53,11 +54,12 @@ def test_every_table_is_classified(isolated_db):
             rule = lub.USER_BACKUP_TABLES[t][0]
             cols = set(_cols(conn, t))
             if "drama_id" in cols:
-                assert rule in ("drama", "drama_spend", "profile_drama", "user_drama", "series_character", "empty"), t
+                assert rule in ("drama", "drama_spend", "profile_drama", "user_drama", "series_character",
+                            "drama_series", "empty"), t
             if "profile_id" in cols:
                 assert rule in ("profile_drama", "empty"), t
             if "series_id" in cols and t != "dramas":
-                assert rule in ("series", "empty"), t
+                assert rule in ("series", "drama_series", "empty"), t
             if "page_id" in cols:
                 assert rule in ("page", "empty"), t
             if cols & {"user_id", "owner_user_id"} and t not in ("dramas", "series"):
@@ -171,6 +173,8 @@ def _build_library():
                 _seed_row(conn, t, {"series_id": sid}, marker)
             chars[sid] = conn.execute("SELECT id FROM series_characters WHERE series_id = ?",
                                       (sid,)).fetchone()[0]
+            _seed_row(conn, "series_character_pictures",
+                      {"series_id": sid, "series_character_id": chars[sid]}, marker)
         series_of = {did: sid for did, sid in conn.execute("SELECT id, series_id FROM dramas")}
         drama_tables = [t for t in _tables(conn)
                         if t != "dramas" and "drama_id" in _cols(conn, t)]
@@ -178,6 +182,8 @@ def _build_library():
             marker = MINE if did in mine else OTHER
             for t in drama_tables:
                 fixed = {"drama_id": did}
+                if t == "pages":
+                    fixed["filename"] = "pages/p1.png"        # written below
                 if "series_character_id" in _cols(conn, t):
                     fixed["series_character_id"] = chars[series_of[did] or sb]
                 _seed_row(conn, t, fixed, marker)
@@ -201,7 +207,7 @@ def _build_library():
             for t in ("progress", "personal_notes", "reading_history"):
                 _seed_row(conn, t, {"drama_id": did, "profile_id": other_profile}, OTHER)
             _seed_row(conn, "chapter_marks", {"drama_id": did, "user_id": b}, OTHER)  # B's marks on A's dramas
-        seeded = set(drama_tables) | {"series_characters", "glossary_terms", "bubbles",
+        seeded = set(drama_tables) | {"series_characters", "series_character_pictures", "glossary_terms", "bubbles",
                                       "translation_memory", "glossary_dismissals", "word_replacements", "translate_history",
                                       "style_profile", "profiles", "dramas", "series", "users",
                                       "user_permissions", "auth_sessions", "audit_log"}
@@ -367,7 +373,7 @@ def test_user_backup_round_trip(isolated_db, tmp_path):
         # data-migration markers (the line rescoring's included), no carried-over setting.
         assert sorted(r[0] for r in conn.execute("SELECT key FROM app_settings")) == \
             [db.APP_VERSION_SETTING, "backfills.per_line_confidence", db.CHANGED_BY_SETTING,
-             "migrations.hardsub_interval_half_second", "migrations.members_library_create",
+             db.SCHEMA_SETTING, "migrations.hardsub_interval_half_second", "migrations.members_library_create",
              "migrations.members_live_delayed_player",
              "migrations.min_silence_unset", "migrations.reading_speed_glossary_flags_cleared",
              "migrations.separate_vocals_unset"]
@@ -500,8 +506,8 @@ def test_cancel_leaves_no_artifact(isolated_db, monkeypatch):
 
 def test_only_the_newest_user_backup_is_kept(isolated_db):
     db.create_drama(title_en="PC drama")
-    old = "baihe_my_items_backup_20200101_000000.zip"
-    unrelated = ("notes.zip", "baihe_my_items_backup_x.zip", "baihe_library_backup_20200101_000000.zip")
+    old = "baihe_my_items_backup_20200101_000000_pc.zip"
+    unrelated = ("notes.zip", "baihe_my_items_backup_x_pc.zip", "baihe_library_backup_20200101_000000.zip")
     for name in (old,) + unrelated:
         _write(f"backups/user_backups/{name}", b"x")
     st = wait_for_job(lub.start_user_backup(None)["job_id"], timeout=20)
@@ -510,3 +516,26 @@ def test_only_the_newest_user_backup_is_kept(isolated_db):
     assert new != old
     assert _user_backup_names() == sorted((new,) + unrelated)
     assert las.latest_admin_artifact("user_backup")["name"] == new
+
+
+def test_one_bad_file_is_left_out_and_named(isolated_db, monkeypatch):
+    complete = "baihe_my_items_backup_20200101_000000.zip"
+    _write(f"backups/user_backups/{complete}", b"x")
+    did = db.create_drama(title_en="Mine")
+    for name in ("locked.wav", "old.wav"):
+        with open(os.path.join(db.drama_dir(did), name), "wb") as fh:
+            fh.write(b"x")
+    os.utime(os.path.join(db.drama_dir(did), "old.wav"), (0, 0))   # a zip can't hold 1970
+    real = builtins.open
+
+    def refuse(file, *a, **k):
+        if str(file).endswith("locked.wav"):
+            raise PermissionError(13, "in use")
+        return real(file, *a, **k)
+    monkeypatch.setattr(builtins, "open", refuse)
+    st = wait_for_job(lub.start_user_backup()["job_id"], timeout=20)
+    assert st["status"] == "done", st.get("error")
+    assert "locked.wav (Mine)" in st["result"]["note"] and "old.wav" not in st["result"]["note"]
+    assert complete in _user_backup_names()         # it may be the only one with the locked file
+    with zipfile.ZipFile(las.admin_artifact_path("user_backup")["path"]) as zf:
+        assert set(zf.namelist()) == {"library.db", f"dramas/{did}/old.wav"}

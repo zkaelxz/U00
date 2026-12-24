@@ -17,6 +17,7 @@ def _ch(cid):
 
 
 def test_record_new_chapters_is_idempotent(isolated_db):
+    store.track_series("src", "s1", "Series")
     first = store.record_new_chapters("src", "s1", [_ch("c1"), _ch("c2"), _ch("c1")])
     assert [c.chapter_id for c in first] == ["c1", "c2"]
     assert store.record_new_chapters("src", "s1", [_ch("c1"), _ch("c2")]) == []
@@ -24,7 +25,7 @@ def test_record_new_chapters_is_idempotent(isolated_db):
 
 
 def test_concurrent_recorders_notify_once(isolated_db):
-    store.connect().close()    # create the schema before the race
+    store.track_series("src", "s1", "Series")
     barrier = threading.Barrier(4)
     results = []
 

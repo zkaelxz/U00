@@ -7,7 +7,7 @@ import { gotoTranslate } from './translateTabs'
 // drama 2, served as stubbed copies; the metadata save is mocked so the
 // seeded library is never changed.
 
-async function stubDrama(page: Page, patch: Record<string, unknown>) {
+async function stubTitle(page: Page, patch: Record<string, unknown>, asksToShare = false) {
   const drama = await (await page.request.get('/api/library/dramas/2')).json()
   const state = { current: { ...drama, ...patch } as Record<string, unknown> }
   await page.route('**/api/library/dramas/2', (r) => r.fulfill({ json: state.current }))
@@ -16,7 +16,16 @@ async function stubDrama(page: Page, patch: Record<string, unknown>) {
   await page.route(/\/api\/dramas\/2\/(metadata|series)$/, (r) => {
     const body = r.request().postDataJSON() as Record<string, unknown>
     bodies.push(body)
-    const next = { ...state.current, ...body }
+    const { expected = {}, confirm_share, ...fields } = body
+    const refuse = (status: number, code: string, message: string, details: unknown) =>
+      r.fulfill({ status, json: { error: { code, message, details } } })
+    const changed = Object.entries(expected as Record<string, unknown>)
+      .filter(([k, v]) => (state.current[k] || (typeof v === 'number' ? 0 : '')) !== v).map(([k]) => k)
+    if (changed.length) return refuse(409, 'conflict', "This title's details changed since you opened them.", { fields: changed })
+    if (asksToShare && fields.series_id === 7 && !confirm_share) {
+      return refuse(422, 'invalid_input', 'This title is private.', { reason: 'confirm_share' })
+    }
+    const next: Record<string, unknown> = { ...state.current, ...fields }
     if ('new_series_name' in body) {
       delete next.new_series_name
       next.series_id = 41
@@ -32,8 +41,9 @@ async function stubDrama(page: Page, patch: Record<string, unknown>) {
       json: { items: [item(7, 'Seven'), ...(state.current.series_id === 41 ? [item(41, 'Saga')] : [])] },
     }),
   )
-  return bodies
+  return { bodies, state }
 }
+const stubDrama = async (page: Page, patch: Record<string, unknown>) => (await stubTitle(page, patch)).bodies
 
 test('Edit details shows and saves genre, status, counts, source URL and episode summary', async ({ page }) => {
   const bodies = await stubDrama(page, {
@@ -69,6 +79,10 @@ test('Edit details shows and saves genre, status, counts, source URL and episode
   await expect.poll(() => bodies).toEqual([{
     genre: 'romance', source_url: 'https://example.org/d/2', episode_summary: 'After.',
     chapter_count: 0, episode_number: 3, publication_status: 'completed',
+    expected: {
+      genre: 'xianxia', source_url: 'https://example.com/d/2', episode_summary: 'Before.',
+      chapter_count: 120, episode_number: 2, publication_status: 'ongoing',
+    },
   }])
   await expect(page.getByRole('status').filter({ hasText: 'Details saved.' })).toBeVisible()
 })
@@ -83,10 +97,57 @@ test('Details has the stream / release date and the source link outside the fold
   await expect(page.locator('.field-help-text', { hasText: 'The full link is kept for the PC owner' })).toHaveCount(1)
   await date.fill('2025-04-05')
   await page.getByRole('button', { name: 'Save details' }).click()
-  await expect.poll(() => bodies).toEqual([{ release_date: '2025-04-05' }])
+  await expect.poll(() => bodies).toEqual([{ release_date: '2025-04-05', expected: { release_date: '2025-03-04' } }])
   await date.fill('')
   await page.getByRole('button', { name: 'Save details' }).click()
-  await expect.poll(() => bodies.at(-1)).toEqual({ release_date: '' })
+  await expect.poll(() => bodies.at(-1)).toEqual({ release_date: '', expected: { release_date: '2025-04-05' } })
+})
+
+test('Edit details never saves over newer text unseen: it shows both, and either one can win', async ({ page }) => {
+  const { bodies, state } = await stubTitle(page, { summary: 'First', author: 'Alex Example' })
+  await page.goto('/#/drama/2/source')
+  await openDetailsTab(page)
+  const summary = page.getByLabel('Summary', { exact: true })
+  const save = page.getByRole('button', { name: 'Save details' })
+  await summary.fill('Mine')
+  await page.getByLabel('English title', { exact: true }).fill('My title')
+  state.current = { ...state.current, summary: 'Theirs', title_en: 'Their title' }
+  await save.click()
+  await expect(page.getByRole('alert')).toContainText('These details changed after you started editing.')
+  await expect(page.getByTestId('details-changed-summary')).toContainText('Theirs')
+  await expect(summary).toHaveValue('Mine')
+  // The newer title is taken over; the summary typed here replaces the other one on the second Save.
+  await page.getByRole('button', { name: 'Use this instead: English title' }).click()
+  await expect(page.getByLabel('English title', { exact: true })).toHaveValue('Their title')
+  await save.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Details saved.' })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(bodies.at(-1)).toEqual({ summary: 'Mine', expected: { summary: 'Theirs' } })
+  expect(bodies).toHaveLength(2)
+})
+
+test('Edit details asks before a private title joins a shared series, and Cancel changes nothing', async ({ page }) => {
+  const { bodies } = await stubTitle(page, { series_id: null, summary: 'First' }, true)
+  await page.goto('/#/drama/2/source')
+  await openDetailsTab(page)
+  const series = page.getByLabel('Series', { exact: true })
+  await series.selectOption('7')
+  await page.getByLabel('Summary', { exact: true }).fill('Second')
+  await page.getByRole('button', { name: 'Save details' }).click()
+  const question = page.getByTestId('share-confirm')
+  await expect(question.getByRole('alert')).toHaveText('This title is private. Adding it to a shared series lets everyone see it.')
+  await question.getByRole('button', { name: 'Cancel' }).click()
+  await expect(question).toHaveCount(0)
+  await expect(series).toHaveValue('7')
+  expect(bodies.every((b) => !('confirm_share' in b))).toBe(true)
+
+  await page.getByRole('button', { name: 'Save details' }).click()
+  await question.getByRole('button', { name: 'Add and share' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Details saved.' })).toBeVisible()
+  expect(bodies.at(-1)).toEqual({
+    summary: 'Second', series_id: 7, expected: { summary: 'First', series_id: 0 }, confirm_share: true,
+  })
+  await expect(page.getByRole('button', { name: 'Save details' })).toBeDisabled()
 })
 
 test('Edit details "+ New series…" sends the name and then shows the new series', async ({ page }) => {
@@ -99,7 +160,7 @@ test('Edit details "+ New series…" sends the name and then shows the new serie
   await expect(page.getByText('Enter a name for the new series.')).toBeVisible()
   await page.getByLabel('New series name', { exact: true }).fill(' Saga ')
   await page.getByRole('button', { name: 'Save details' }).click()
-  await expect.poll(() => bodies).toEqual([{ new_series_name: 'Saga' }])
+  await expect.poll(() => bodies).toEqual([{ new_series_name: 'Saga', expected: { series_id: 0 } }])
   await expect(series).toHaveValue('41')
   await expect(page.getByLabel('New series name', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Save details' })).toBeDisabled()
@@ -153,7 +214,7 @@ test('without lines.edit the details are read-only, but the series still saves',
   await expect(page.getByLabel('Publication status', { exact: true })).toBeDisabled()
   await page.getByLabel('Series', { exact: true }).selectOption('7')
   await page.getByRole('button', { name: 'Save details' }).click()
-  await expect.poll(() => bodies).toEqual([{ series_id: 7 }])
+  await expect.poll(() => bodies).toEqual([{ series_id: 7, expected: { series_id: 0 } }])
   await openCreditsTab(page)
   await expect(page.getByLabel('Genre', { exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Save credits' })).toHaveCount(0)

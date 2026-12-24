@@ -9,7 +9,7 @@ const row = (over: Partial<NotificationItem>) =>
     <ul>
       <NotificationRow
         isNew={false}
-        item={{ id: 1, at: Date.now() / 1000, kind: 'waiting', text: 'Waiting for you: 3 glossary names to review - Signal', action: null, follow_id: null, starts_at: null, target: null, ...over }}
+        item={{ id: 1, at: Date.now() / 1000, kind: 'waiting', text: 'Waiting for you: 3 glossary names to review - Signal', action: null, follow_id: null, starts_at: null, target: null, job_id: null, ...over }}
       />
     </ul>,
   )
@@ -48,7 +48,10 @@ describe('NotificationRow', () => {
     expect(row({ kind: 'job_done', text: 'Finished: Translation', target: { page: 'title', drama_id: 7, series_id: null, follow_id: null } })).toContain('href="#/drama/7"')
   })
 
-  it('links a failed entry to Jobs and new chapters to Updates', () => {
+  it('links a failed entry to that job, or to Jobs without an id, and new chapters to Updates', () => {
+    const failed = row({ kind: 'job_failed', text: 'Failed: Translation', job_id: 'translate_7' })
+    expect(failed).toContain('href="#/jobs?job=translate_7"')
+    expect(failed).toContain('>See details</a>')
     expect(row({ kind: 'job_failed', text: 'Failed: Translation', target: { page: 'watch', drama_id: 7, series_id: null, follow_id: null } })).toContain('href="#/jobs"')
     expect(row({ kind: 'job_failed', text: 'Failed: Translation' })).toContain('href="#/jobs"')
     expect(row({ kind: 'job_done', text: 'Finished with errors: Translation' })).toContain('href="#/jobs"')

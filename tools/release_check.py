@@ -416,7 +416,7 @@ class Spend:
 def _translation_engine(clip: dict, opts):
     """(engine name, engine, paid) for a translation clip, refusing a paid engine without --allow-paid."""
     engine_name = clip.get("engine") or opts.engine or translate_service.default_hosted_engine()
-    paid = engine_name not in engine_registry.FREE_ENGINES
+    paid = not engine_registry.is_free_engine(engine_name)
     if paid and not opts.allow_paid:
         raise RuntimeError(f"{engine_name} is a paid engine; add --allow-paid to use it.")
     key = translate_service.resolve_api_key(engine_name)

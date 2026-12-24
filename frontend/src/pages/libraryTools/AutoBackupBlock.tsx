@@ -26,7 +26,7 @@ import {
 import { jobFailed, jobSucceeded } from '../../types/jobs'
 import {
   DEFAULT_FOLDER_TEXT, FOLDER_RULES, FREQUENCY_OPTIONS, ROTATION_NOTE, SAME_DRIVE_NOTE, UNMANAGED_LABEL, UNMANAGED_NOTE, changedSettings,
-  describeCopy, describeSnapshot, folderChange, formatWhen, nextRunText, serverSentence, splitCopies,
+  describeCopy, describeSnapshot, folderChange, folderProblemText, formatWhen, mediaBackupLines, nextRunText, serverSentence, splitCopies,
 } from '../backupsFormat'
 import { adminPercent } from '../libraryAdmin/libraryAdmin'
 import '../backups.css'
@@ -187,7 +187,7 @@ export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () =>
             </div>
             <Field
               label="Include media (audio, video, pages)"
-              help="Off: text, translations and settings only (small, fast). On: also all audio, video and page images (can be large)."
+              help="Off: text (with each novel's own text), translations and settings only (small, fast). On: also all audio, video and page images (can be large)."
             >
               <Toggle checked={settings.include_media} onChange={(v) => save({ include_media: v })} />
             </Field>
@@ -203,7 +203,7 @@ export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () =>
             <Field
               label="Backup folder"
               help="Empty keeps automatic copies in backups\auto inside your library. Manual backups and exports are in backups\. Otherwise a full path to an existing folder outside the library."
-              error={folderError}
+              error={folderError ?? folderProblemText(settings, folderDraft)}
             >
               <input
                 value={folderDraft}
@@ -237,6 +237,7 @@ export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () =>
               {lastRun ? `Last backup: ${lastRun}.` : 'No backup has run yet.'}
               {lastRun && settings.last_note ? ` ${settings.last_note}` : ''}
             </p>
+            {mediaBackupLines(settings).map((line) => <p key={line}>{line}</p>)}
             {next && <p>{next}</p>}
             {settings.last_error && (
               <p className="error">

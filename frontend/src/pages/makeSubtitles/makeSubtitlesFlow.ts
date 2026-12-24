@@ -145,7 +145,7 @@ function clipToWidth(text: string, width: number): string {
 const BLOCKER: Record<string, (engine: string) => string> = {
   whisper: () => 'install Whisper',
   ffmpeg: () => 'install FFmpeg',
-  key: (engine) => `add a ${engineShortName({ name: engine })} key`,
+  key: (engine) => engine === 'openai_compatible' ? 'set up the OpenAI-compatible server' : `add a ${engineShortName({ name: engine })} key`,
 }
 
 /** The one-line reason the primary is disabled, or null when it can run. */

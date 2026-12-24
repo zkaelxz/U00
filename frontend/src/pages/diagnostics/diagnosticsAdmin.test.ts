@@ -273,6 +273,8 @@ describe('browser extension', () => {
       'No engine: pages come back with their original text only.')
     expect(extensionEngineNote({ ...base, engine: 'claude', ready: false })).toBe(
       'No Claude key is saved on this PC, so pages come back untranslated.')
+    expect(extensionEngineNote({ ...base, engine: 'openai_compatible', ready: false })).toBe(
+      "The OpenAI-compatible server isn't set up on this PC, so pages come back untranslated.")
     expect(extensionEngineNote({ ...base, engine: 'claude', ready: true })).toBe(
       'Pages are translated with Claude. The key stays on this PC.')
   })

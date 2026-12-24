@@ -13,8 +13,37 @@ Part of the [user guide](user-guide.md).
 | `gemini` | Paid, cheap (Flash-Lite tier); key from aistudio.google.com | Strong on Chinese/Japanese. Translation only: transcription still uses Whisper. Lineup changes often; see `GEMINI_MODELS`. |
 | `openai` | Paid per token; `BAIHE_OPENAI_KEY` | GPT models (default `gpt-6-luna`; also `gpt-6.1-terra` and `gpt-6.1-sol`) over Chat Completions; a saved `gpt-5`, `gpt-5-mini` or `gpt-5-nano` runs as `gpt-6-luna`. Newer GPT-6+ models appear in the picker after Diagnostics > Model status with "Also offer models … that this app doesn't know yet" ticked, costed at a high ceiling ($5 in / $40 out per 1M tokens) because their real price is unknown; see `OPENAI_MODELS`. |
 | `ollama` | Hosted by Ollama, billed per token | Starts on Ollama's hosted Gemma 4 31B (`gemma4:31b-cloud`), which sends the text to Ollama's servers (sign in with `ollama signin`), is billed per token and counts toward your monthly cap. TranslateGemma 27B and 12B are no longer offered; the model pickers (Translate and Live) list every chat model you have pulled in Ollama (embedding models are left out), and a saved title, preset or default that names a removed model runs on Gemma 4 31B instead, as does a saved default or browser-extension model that names any local model (a tag not ending in -cloud). The first start of 0.2.0 clears every saved local model once (in titles, presets, the default and tier models, the browser extension, queued items, the assistant and the re-evaluation baseline), so each follows the default Ollama model; hosted models are kept, and the log says how many were cleared. Settings > Translation > "Allow a hosted Ollama model as the default" (on by default) carries a title's own hosted model into re-runs, queued runs and Library batches; off, those run on Gemma 4 31B, and a hosted default saved earlier in Diagnostics > Model status is ignored. Any account may use gemma4:31b-cloud (on the PC's Ollama account, counted toward the monthly cap); an account without paid-engine permission cannot pick any other hosted model. |
+| `openai_compatible` | Free on your PC or home network; anywhere else paid, at the provider's own prices | One server of your choice with OpenAI's API, such as OpenRouter, LM Studio, vLLM or a llama.cpp server, set up in Settings; see "Another provider, or a server of your own" below. |
 
-Claude, DeepSeek, Gemini, OpenAI and Ollama can tag speakers for novel-narration mode and take the novel
+**Another provider, or a server of your own.** On the PC, open Settings > Engines and keys > **OpenAI-compatible
+server**. Enter the base address from the service's or program's own page (most end in `/v1`) and add a key if
+the server asks for one. Then press **List models** and pick one, or type its name exactly as the server spells
+it. **Test connection** sends one short request; the first answer can take a few minutes while a server loads
+its model. "OpenAI-compatible" is then in the engine lists, and every run on it uses that one model. The key is
+sent only to the server it was saved for: saving another server's address, or removing the address, removes the
+key too.
+
+- **Free or paid.** A server on this PC or your home network is free and open to every account. Enter it as
+  `localhost` or by its IP address, such as `http://192.168.1.20:8000/v1`. An address with any other name counts
+  as a paid service on the internet, needs the paid-engine permission, and is refused if the name leads to your
+  home network.
+- **The price isn't known.** Baihe can't see what a provider charges, so for a paid server it shows "price not
+  known" and counts the tokens only. Amounts spent leave those calls out and say so beside the figure, such as
+  "plus 5 calls with no known price". The monthly cap therefore can't stop this engine's own spending (it does
+  stop the engine once your other engines have used the cap up), so set a limit with the provider. For the same
+  reason work that runs with nobody watching refuses a paid server: Translate on the Jobs queue, Quick video
+  translate, followed live channels, translating after a chapter import, reading ahead in a comic and the
+  scheduled re-evaluation, for example. A Library batch leaves such titles out, names them and runs the rest. A
+  run you start yourself goes ahead, **Make English subtitles** included. An account with a monthly limit of its
+  own can't use one at all.
+- **Not used for** reading pictures, tagging speakers in a novel, the episode summary after a run, half-price
+  batches or translating chapters side by side. Baihe never picks it for you as the cheapest engine.
+- **Model names and memory.** If a server names its model by a file path, give the model a short alias on the
+  server first. A server on this PC shares the graphics card with Baihe, whose limit on GPU jobs doesn't count
+  it.
+
+Claude, DeepSeek, Gemini, OpenAI and Ollama can tag speakers for novel-narration mode and, like the
+OpenAI-compatible engine, take the novel
 reference; an engine that can't follow instructions tags everything "Narrator". **Split and name speakers**
 with no AI key set still cuts the pasted text into lines of up to 200 characters and marks every one
 "Narrator" without any AI call, and says so; add a key in Settings and run it again to tag speakers. Its
@@ -264,7 +293,8 @@ them all** and **Mark the rest as checked…**; **Read them all** (or **In conte
 the check** in the steps panel (only while lines need a look) goes back to the queue; once a
 line is marked, **Marked** is among All's filters there. The player is folded away there too, with its
 **Player** button in the header's **More** panel, and the Review tools are behind one **Checks and tools**
-button (a running job still shows above it; a link to a tools group or a button that needs a tool opens it).
+button, as in any Review on a phone (a running job still shows above it; a link to a tools group or a button
+that needs a tool opens it).
 The header's **More** button, at the right of the title, opens **Add media**, **Redo transcription**,
 **Glossary**, **Search**, Open folder, the source link and **Player**; the steps, the main button (on the
 Review step while something may need a look; under All **Back to the check** takes its place) and the Guided / All tools switch are behind the **Step 4 of 5 ·
@@ -315,8 +345,8 @@ chapter row also shows how far it is translated (Not translated, a count such as
 Translated) and a **Read** link that opens the Reader at that chapter's first page. A chapter that has some
 English also has **Translate again**: it shows how many lines will be translated and the most it can cost,
 then runs the normal translation on just that chapter with the title's saved engine, glossary and style. Lines
-you edited by hand are left alone unless you tick **Include the N hand-edited lines**, and the old English
-stays in the line history. When the glossary scan has finished, a **Cast found in the text** card lists the
+you edited by hand or marked Checked are left alone unless you tick the box that includes them, and the old
+English stays in the line history. When the glossary scan has finished, a **Cast found in the text** card lists the
 people it found, with the pronouns it read from the text and a short note on who each is: tick the right ones,
 change any pronouns, and press **Apply to characters**. Nothing is saved before that, no model call is made
 for it, and pronouns that are already set (on the title's character or the series character) are never
@@ -393,10 +423,10 @@ subtitle file and Keep original files (a subtitle file dropped on the file box s
 file with it); Translate says its engine, style and English variant in one line with a **Change** button that
 opens the four choices, Estimate cost and Re-translate, and leaves out More options and the Characters and
 Reference novel tabs (a link that names one of those tabs, such as the Reader's **Edit in Translate** under
-Characters, still opens it); Export offers only Video with a subtitle track and Subtitle file (where the title
+Characters, still opens it); Export offers only Export video and Subtitle file (where the title
 has a source video); on a phone only the first is open and Subtitle file is a folded row under it. All tools shows everything, with Subtitle file second for a video title. Novels and comics have the switch too: a novel opens on its
 novel page (Guided) and All tools is the stage workspace; a comic's Guided page is its series page: the cover, title, details and **Start reading**, with a **⋯** button
-for **Add pages**, **Glossary and characters**, **Export…**, **Edit details** and Open folder. Below are its
+for **Add pages**, **Glossary and characters**, **Cast**, **Export…**, **Edit details** and Open folder. Below are its
 **Chapters** (an unread dot, page count and how many pages have text; **All / Unread / Bookmarked** and
 **Oldest first / Newest first** change the list; one opens the reader on that chapter) and the **Titles in this
 series**, and All tools is the workspace; a comic's Media tab shows its **Pages** (how many pages and chapters, with **Start reading**)
@@ -436,10 +466,11 @@ profiles in groups; tap one to choose it.
   are categorized (name, sect, title, honorific, place, artifact, concept...) and grouped by policy in the
   prompt.
 - **The Glossary panel has seven tabs**, and it remembers the last one per title: **Terms** (the table with a
-  search box, a sort choice and a count of matching terms, Add term), **Find terms** (Suggest terms from the
-  transcript or the novel; on a title with saved chapters a chooser next to it scans one chapter instead of
-  the whole title, and the button then reads **Scan this chapter**, and **Scan all chapters** scans each
-  chapter in turn and adds the terms it finds without overwriting yours (a term must appear at least twice in
+  search box, a sort choice and a count of matching terms, and Add term, which never replaces a term: when the
+  glossary already has that original it offers **Edit the existing term**, as the Reader's **Add as term**
+  does), **Find terms** (Suggest terms from the transcript or the novel; on a title with saved chapters a
+  chooser next to it scans one chapter instead of the whole title, and the button then reads **Scan this
+  chapter**, and **Scan all chapters** scans each chapter in turn and adds the terms it finds without overwriting yours (a term must appear at least twice in
   a chapter; ones you ignored stay out; one call per chapter, so a paid engine is billed per chapter; it runs
   on the server and carries on if you leave the page), Import or export; every scan, Suggest spellings and the
   drafted instruction use the model the title last translated with (such as Gemma 31b cloud), or the engine's
@@ -479,7 +510,8 @@ profiles in groups; tap one to choose it.
   text (or the rest of their sentence, with Translate by sentence) holds the term or one of its aliases, so
   "Sister" listed for 师姐 stays "sister" on a line that says 姐姐.
 - **Translation notes** flag what didn't survive the crossing (set phrases, puns, allusions, honorifics); they
-  are stored per line and export as a Markdown appendix.
+  are stored per line and export as a Markdown appendix. **Generate notes** and a translation run never replace
+  a note you typed on the same line and term.
 - **Language packs** (Glossary > Packs) are built-in lists of honorifics, address terms, family words and set
   phrases for Chinese, Japanese and Korean, plus shared drama terms. Each title turns packs on or off; "View
   entries" lists a pack and can add one entry to the title's glossary. Settings > Language packs shows every
@@ -526,7 +558,7 @@ profiles in groups; tap one to choose it.
   way round; a one-character term must match exactly), must have the term's English
   in its translation. A line that misses goes back once to the same engine, with the missed names listed
   first, and only a reply that now has the name replaces it. A line still wrong keeps its English and is
-  not flagged in Review. An older "Glossary: <term> missing" flag clears when the line is translated again, and the Translate stage's **Redo these with <stronger engine>** only lists lines that still carry one. A local Ollama model also gets the batch's names next to
+  not flagged in Review. An older "Glossary: <term> missing" flag clears when the line is translated again, and the Translate stage's **Redo these with <stronger engine>** only lists lines that still carry one and aren't marked Checked. A local Ollama model also gets the batch's names next to
   its lines, where it pays attention to them. The re-ask costs one extra request only for the lines that
   missed. A Gemma 4 stream run with the plain stream prompt checks only the names and terms that prompt lists,
   so an ordinary word in the glossary (a food, clothing or custom entry) is not demanded or flagged.
@@ -549,8 +581,8 @@ profiles in groups; tap one to choose it.
 - **Retry these N lines**: when a run has failed batches, the notice on the Translate stage lists the failed
   lines and says whether they are still empty ("still untranslated") or kept an earlier engine's English
   ("kept their earlier translation"). The button translates exactly those lines with the engine and model in
-  the form, replacing the earlier English on them (a line-history snapshot is taken first). If the failed
-  reply was cut off, it uses half the batch size.
+  the form, replacing the earlier English on them, Checked or not (a line-history snapshot is taken first). If
+  the failed reply was cut off, it uses half the batch size.
 - **Episode brief** (Media > Details tab > More details, under Running episode summary): before a translate
   run over the whole title, one extra request reads the whole episode and writes a short brief (who is who,
   register, recurring terms, ambiguous lines) that every batch of the run carries; it applies to subtitle and
@@ -577,8 +609,8 @@ profiles in groups; tap one to choose it.
   start time and a short English title, and saves them at once; it costs one request on a cloud engine, **Make
   chapters again** replaces them and **Clear** removes them. Each chapter opens the Watch page at that time,
   where the same list sits above the lines and a click plays from there. **Timestamp list** downloads them as
-  a YouTube-style list (`0:00 Intro`) for a video description, and a soft-subtitle video export (Export)
-  writes them into the .mkv or .mp4 as chapter markers, replacing any the source had.
+  a YouTube-style list (`0:00 Intro`) for a video description, and Export video or a soft-subtitle video export
+  (both in Export) writes them into the .mkv or .mp4 as chapter markers, replacing any the source had.
 
 ### Adaptive translation style
 
@@ -709,9 +741,14 @@ time**, **Seek to line #N** and **Subtitles**. Under it, and scrolling away with
 your choice; its row has ‹ › − + and a ⋯ with **Centre on line**, **Find shot changes** and **Split at
 word**, with a strip above the loudness for the line's word marks. On a phone the pinned row is a filter
 button ("All 120 ▾", which opens the filters as a list), a search button that opens the box in its place, the
-pager when there is more than one page, and **More**, a sheet with Player, Jump to and Tools sections
-(**Find and replace…** is the first of the tools). A translation that stops on its engine's errors before writing
-any English ends as Failed with the first problem, not Done, and pressing Translate again right after Cancel
+pager when there is more than one page, and **More**, a sheet with **Checks and tools** at the top, then Player,
+Jump to and Tools sections (**Find and replace…** is the first of the tools). The bar at the bottom plays the
+open line, steps to the one before or after it, goes to the next line of the kind Jump to is set to, on any page
+(**Next flagged ›**, **Next unchecked ›** or **Next no speaker ›**), and opens the line's editor; messages such
+as "No more flagged lines." show in it, above the buttons. The tools under the lines start folded behind their
+**Checks and tools** button, which also says how many coverage notes there are; while they are open,
+**↑ Back to lines** beside it goes back to the open line. A translation that stops on its engine's errors
+before writing any English ends as Failed with the first problem, not Done, and pressing Translate again right after Cancel
 says the previous AI request is still finishing until the engine's own answer comes back or times out. The
 stage's Next link drops to its own line on tablet-width windows instead of covering the Export tab. With the
 keyboard, the second Tab stop on Review is **Skip to lines**, which jumps past the menu, header and toolbar to
@@ -733,7 +770,10 @@ Each translated line can be marked **checked** (the row's "Mark checked" button,
 Checked badge sits on the line, the **Not checked** chip lists the translated lines still waiting, and editing
 the English clears the mark. A mark is refused (409) if the English changed since you read it, so a translate
 job finishing under your cursor never leaves a Checked badge on text you did not see. **Re-translate
-existing** in the Translate stage leaves Checked lines alone unless you turn **Keep Checked lines** off.
+existing** in the Translate stage leaves Checked lines alone unless you turn **Keep Checked lines** off. Fix
+flagged lines and the redos of some lines (Redo these with the stronger engine, Retranslate these, the lines
+the glossary affects, a chapter's Translate again) leave them alone too, also when you tick them while the job
+runs; the last two can include them if you say so.
 The glossary corrections Baihe makes after a run never change Checked lines unless you replace them that way.
 Importing a subtitle file that fills every line marks the title translated, as Translate does, and once
 every line is translated the Translate stage's primary button is **Next: Review**.
@@ -770,8 +810,11 @@ If a line you are editing was changed elsewhere (another tab, another person, a 
 **Reload** shows the other change, says which field it replaced your typing in, and keeps what you typed in
 the other fields, so you can save again (also when the line is outside the current filter or search). **Find
 and replace** changes a word or phrase in every translation of the title at once, after a **Preview** that lists
-each line it would change; if you had searched the lines, it opens with those words in **Find**. It saves an
-open edit of a matched line before applying. It applies any number of matches (a name across
+each line it would change; if you had searched the lines, it opens with those words in **Find**. It also
+matches inside longer words (replacing "he" with "she" makes "Tshe" of "The") unless you turn on **Whole
+words**. It saves an open edit of a matched line before applying, and keeps the lines as they were in Line
+history first: going back to "before find and replace" also brings back the Checked marks, and what the
+replace changed in the series' translation memory. It applies any number of matches (a name across
 a whole novel), sent 1,000 at a time; if a later part fails, it says how many lines were changed and how many
 were not, and **Apply the rest** sends only the lines not changed yet (Find and replace, the Reader's Replace
 everywhere and Same fix all offer it). Lines the failed part had already saved count as changed, not as edited since. Review's search shows 200 matches at a time, says so when there may be
@@ -780,7 +823,10 @@ leaving Review never overwrites a change made elsewhere to a field you typed in:
 first. Splitting a line together with its translation is refused when the translation changed since you opened
 the split. A Line history restore's preview counts lines whose flag or SFX mark alone would change, and the
 restore is refused when a line it would remove got a note after its warning was shown (the warning then counts
-it). Ticked lines are cleared after re-segmenting, re-splitting, an AI merge or a restore.
+it). Ticked lines are cleared after re-segmenting, re-splitting, an AI merge or a restore. Line history keeps
+each line's notes and emotion tag too, so a restore, or Undo after a delete, a merge or an import, brings them
+back with their lines, also after Redo transcription; versions saved before this update hold the lines only.
+Merged lines keep all their notes: a second note on the same word becomes "word (2)".
 
 When a saved edit changes a word or phrase in a line's English and the same wording, as a whole word with the
 same capitals, is in other lines of the title, a notice asks **Same fix in N other lines?** with the old and
@@ -792,11 +838,12 @@ small grammar word such as he, she, is or the is not offered.
 
 A line marked "Source changed" had its source text changed (by an edit, a re-transcription or Fix flagged)
 after it was translated: its English is kept but may no longer match, and Translate and Export show how many
-such lines remain. In Review checks, "Retranslate these" translates exactly those lines again with the
-Translate stage's starting options, and "Keep English for all" (or "Keep English" on one line) keeps the
+such lines remain. In Review checks, "Retranslate these" translates those lines again, except the ones marked
+Checked, with the Translate stage's starting options, and "Keep English for all" (or "Keep English" on one line) keeps the
 English as it is and removes the mark.
 
-**Fix flagged** leaves timing flags alone (rewording can't fix them). It hears each other flagged line again
+**Fix flagged** leaves timing flags alone (rewording can't fix them), and lines you marked Checked; the result
+says how many of each. It hears each other flagged line again
 when the title has audio, then re-translates them in batches and, on an AI engine, tells it why each line was flagged and shows the English it has now. A line
 marked "Source changed", or whose source changed while a bulk translation was pending, is not heard again, so a
 source you corrected by hand stays as you typed it and only its English is redone. The lines as they were are saved to history first ("before Fix flagged"). If the GPU crashes while Fix flagged or Compare transcription is
@@ -806,7 +853,7 @@ that engine (Settings; by default it is off only for Claude and Gemini Pro model
 reasoning, a refusal ("I'm sorry, but I can't translate this"), still has source text in it or is far too long
 is not used: the line keeps its English and flag and the result lists it. This is stricter than a Translate
 run on a cloud engine, which asks again and flags such a line instead. A line whose source text, English, flag or timing
-you changed while it ran keeps your change and takes nothing from the run. Fix flagged, Compare transcription's Also translate and Try with
+you changed, or that you marked Checked, while it ran keeps your change and takes nothing from the run. Fix flagged, Compare transcription's Also translate and Try with
 the stronger engine use the English variant, style note and Style of the title's last Translate run, like
 Re-translate selected (the line AI's Improve uses that Style too); a title that was never translated uses the
 Settings defaults (a historical novel gets its genre style note). On a stream title with the plain stream
@@ -938,7 +985,7 @@ title): **Add media** (**Lines come from**, **Add audio or video by** upload (wi
 or URL, import a subtitle file, Keep original files; while **Upload** or **Import** is waiting on you, a **Still needed** line under it says for what and takes you there; the media file box also takes a dropped file, and a
 dropped `.srt`, `.vtt`, `.ass` or `.lrc` lands in Import subtitle file), **Run** (the language and the
 Transcribe button come first, with the time estimate, any Still needed line and the last run; the model,
-Chinese script, transcript text and Detect speakers sit under **More options** (so does **Start at**, in Guided too: type 12:30 or seconds to skip a long intro; the run hears the audio only from there, lines before it are not made, it is not saved with the title, and a supplied transcript ignores it), whose closed line names the
+Chinese script, transcript text and Detect speakers sit under **More options** (so does **Start at**, in Guided too: type 12:30 or seconds to skip a long intro; the run hears the audio only from there and makes no lines before it, lines you already have before it stay (Detect speakers still goes over the whole title), it is not saved with the title, and a supplied transcript ignores it), whose closed line names the
 current choices; Advanced options, Auto-tune and Speech coverage sit under **Tools**; both folds remember how
 you left them) and **Details** (titles, language, media type, series, status, episode, summary, link and tags,
 then the credits (folded until you open them, or press Add credits): author, studio, director, cast, genre, the cover and romanized names, Fill in details; an
@@ -962,7 +1009,7 @@ subtitle file). A picture track (PGS, DVD) has a **Read ... track** button inste
 black and reads it with the same OCR as hard-sub captions in a background job (**Reading picture subtitles**
 on the Jobs page), then writes the lines the same way, so the old lines are saved to history; caption times
 are accurate to about half a second and OCR can misread a character, so check the result in Review. Notes and
-emotion tags on lines the track doesn't match are deleted, and Undo can't bring them back. It needs the right to
+emotion tags on lines the track doesn't match go with those lines, and Undo brings them back. It needs the right to
 edit lines, and works from a phone.
 If you save an edit in Review at the very moment **Import now** or Import subtitle file replaces the lines (or
 add a note or tag to a line the file doesn't match), the import stops with "This title's lines changed while
@@ -1118,7 +1165,11 @@ they are; each fold remembers how you left it. "Extra names to expect" sits with
   again" brings them back); it needs the pypinyin and jieba packages and says so when they are missing.
 - **Re-transcribe selected lines** can hear the ticked lines with another already-downloaded Whisper model
   and/or a chosen language for this run only (the title keeps its own); applying the new text ticks those lines so
-  **Retranslate selected** can redo their English.
+  **Retranslate selected** can redo their English. **Use the second engine** (Cohere Transcribe 2.0, Chinese,
+  Japanese and Korean) hears blank lines added by **Transcribe this gap** when Whisper found nothing there; it
+  catches more quiet speech but can repeat or invent words, so it only fills blank lines, lists what it heard for
+  you to tick, and the lines stay flagged "check the text". It needs transformers 5.27 or newer and a one-time
+  download of about 4.5 GB, and the page says so when either is missing.
 - A translation that failed in the background shows as a banner in the Workspace until dismissed; press
   Translate again and already-translated lines are skipped.
 - **Raw transcripts.** Every transcription run's untouched output is kept in the title's folder
@@ -1241,7 +1292,11 @@ speaker's turns (so someone with several short turns in a line beats a single lo
 line Nemotron is unsure about (its confidence below 0.8) gets no speaker rather than a guess, so expect a few
 more blank speakers to fill in by hand and fewer wrong ones; pyannote runs and solo series are unaffected, and
 lines whose speaker you set by hand are kept unless you choose to replace them. Titles detected before this
-change keep their labels until you run Detect speakers again.
+change keep their labels until you run Detect speakers again. Running it again keeps each name and voice with
+the right person: every voice it finds takes back the speaker its lines had (after a new transcription, the
+speaker they had before it), and a voice heard for the first time gets a new SPEAKER number. If the speaker of
+any line changes, the lines as they were go into Records → Line history first (also for Reassign speakers and
+for speakers read from on-screen captions).
 
 ### Live (experimental)
 

@@ -8,7 +8,7 @@ import type { SourcesJob } from './useSourcesJob'
 
 const tracked: TrackedSeries = {
   source: 'old', series_id: 'o1', title: 'Owl Tales', url: '', drama_id: null, last_checked: 1, next_check_at: null, last_check_error: null,
-  save_cbz: false, auto_import: null, extension_only: false, site_trouble: null, silent_since: null,
+  save_cbz: false, failing_saves: [], auto_import: null, extension_only: false, site_trouble: null, silent_since: null,
 }
 const refused = { status: 503, code: 'dependency_unavailable', message: 'x', details: { reason: 'UNAVAILABLE' } }
 

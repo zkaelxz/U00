@@ -11,6 +11,7 @@ body:has(> #root > .app-shell.has-rail) { max-width: none; padding: 0; }
 
 .app-rail {
   position: fixed;
+  margin-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   left: 18px;
   top: 50%;
   transform: translateY(-50%);

@@ -57,18 +57,42 @@ def create_drama(**fields) -> int:
     return new_id
 
 
+# Joining a series cleared a title's own private flag, so a title that leaves a private series
+# takes the flag back: without it, leaving would show the title to everyone.
+PRIVATE_ON_LEAVING_SQL = (
+    "is_private = CASE WHEN EXISTS (SELECT 1 FROM series s WHERE s.id = dramas.series_id "
+    "AND COALESCE(s.is_private, 0) = 1) THEN 1 ELSE COALESCE(is_private, 0) END")
+
+
 def update_drama(drama_id: int, **fields):
-    if not fields:
-        return
+    if fields:
+        db.update_drama_if(drama_id, fields, {})
+
+
+def update_drama_if(drama_id: int, fields: dict, was: dict, only_if: str = "", params=()) -> bool:
+    """update_drama, only while every `was` column still holds the value the
+    caller read, in one statement, so a change saved in between is never
+    overwritten. `only_if` is a further condition on the row, SQL fixed by the
+    caller, with its `params`. False when one of them fails, or the title is
+    gone."""
+    fields = dict(fields)
     if fields.get("series_id") is not None:
         fields["is_private"] = 0    # as in create_drama
     fields["updated_at"] = clock.utcnow().isoformat()
     with contextlib.closing(db.get_conn()) as conn:
         _check_columns(conn, fields, _UPDATE_REFUSED)
-        set_clause = ", ".join(f"{k} = ?" for k in fields)
-        conn.execute(f"UPDATE dramas SET {set_clause} WHERE id = ?",
-                     list(fields.values()) + [drama_id])
+        _check_columns(conn, was)
+        sets = [f"{k} = ?" for k in fields]
+        if "series_id" in fields and "is_private" not in fields:
+            sets.append(db.PRIVATE_ON_LEAVING_SQL)
+        unchanged = "".join(f" AND {k} IS ?" for k in was)
+        also = f" AND ({only_if})" if only_if else ""
+        cur = conn.execute(f"UPDATE dramas SET {', '.join(sets)} WHERE id = ?{unchanged}{also}",
+                           [*fields.values(), drama_id, *was.values(), *params])
+        if cur.rowcount and "series_id" in fields:
+            db.unlink_speakers_of_other_series(conn, drama_id)
         conn.commit()
+        return cur.rowcount > 0
 
 
 # Fixed literal columns: the names are interpolated into the statement.
@@ -143,13 +167,17 @@ def save_run_summary(drama_id: int, summary: str, *, replacing: str | None) -> N
 
 def assign_series_if_none(drama_id: int, series_id: int) -> bool:
     """Puts a drama in a series only while it is in none, in one statement,
-    so a series chosen meanwhile elsewhere is never replaced. Clears the
-    drama's own private flag, as every series assignment does."""
+    so a series chosen meanwhile elsewhere is never replaced. Nobody picked
+    this series by hand, so it must have the drama's own owner and privacy:
+    joining it then shows the drama to no one new and hides it from no one.
+    Clears the drama's own private flag, as every series assignment does."""
     with contextlib.closing(db.get_conn()) as conn:
         cur = conn.execute(
             "UPDATE dramas SET series_id = ?, is_private = 0, updated_at = ? "
-            "WHERE id = ? AND series_id IS NULL",
-            (series_id, clock.utcnow().isoformat(), drama_id))
+            "WHERE id = ? AND series_id IS NULL AND EXISTS (SELECT 1 FROM series s "
+            "WHERE s.id = ? AND s.owner_user_id IS dramas.owner_user_id "
+            "AND COALESCE(s.is_private, 0) = COALESCE(dramas.is_private, 0))",
+            (series_id, clock.utcnow().isoformat(), drama_id, series_id))
         conn.commit()
         return cur.rowcount > 0
 
@@ -544,13 +572,15 @@ def set_custom_tag(drama_id: int, tag: str, present: bool):
     db.update_drama(drama_id, custom_tags=", ".join(tags))
 
 
-def series_cover_title_id(series_id: int, visible_to=None):
-    """The id of the oldest title in the series that has cover art and that
-    `visible_to` may see (same filter as series_content_counts), or None."""
+def series_title_stats(visible_to=None) -> dict:
+    """{series_id: (number of its titles `visible_to` may see, id of the oldest of those with cover
+    art or None)}, for every series that has such a title."""
     vis_sql, vis_params = ("1", []) if visible_to is None \
         else db.drama_visible_sql("d", visible_to)
     with contextlib.closing(db.get_conn()) as conn:
-        row = conn.execute(
-            "SELECT d.id FROM dramas d WHERE d.series_id = ? AND COALESCE(d.cover_art_filename, '') != '' "
-            f"AND {vis_sql} ORDER BY d.id LIMIT 1", (series_id, *vis_params)).fetchone()
-    return row["id"] if row else None
+        rows = conn.execute(
+            "SELECT d.series_id, COUNT(*), "
+            "MIN(CASE WHEN COALESCE(d.cover_art_filename, '') != '' THEN d.id END) "
+            f"FROM dramas d WHERE d.series_id IS NOT NULL AND {vis_sql} GROUP BY d.series_id",
+            vis_params).fetchall()
+    return {r[0]: (r[1], r[2]) for r in rows}

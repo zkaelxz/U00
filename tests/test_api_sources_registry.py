@@ -124,10 +124,13 @@ def test_attempt_urls_have_no_query_and_text_is_scrubbed(client, seeded):
     assert "[REDACTED]" in a[0]["lines"][0] and "[path]" in a[0]["lines"][0]
 
 
-def test_health_error_scrubbed(client, seeded):
-    d = client.get("/api/sources/manhuagui").json()
-    err = d["health_detail"]["last_error"]
-    assert SECRET not in err and seeded not in err
+def test_the_text_of_the_last_error_is_not_served(client, seeded):
+    """It can name the page of a series someone else follows; its type and category say what went wrong."""
+    health.record_failure("manhuagui", "BOT_CHALLENGE", "Challenge at https://fake.invalid/comic/777/")
+    r = client.get("/api/sources/manhuagui")
+    assert r.json()["health_detail"]["last_error_category"] == "blocked"
+    assert "last_error" not in r.json()["health_detail"] and "/comic/777" not in r.text
+    assert SECRET not in r.text and seeded not in r.text
 
 
 def test_health_detail_has_a_plain_category(client, seeded):
@@ -144,6 +147,7 @@ def test_tracked_url_has_no_query(client, seeded):
 
 
 def test_notifications_and_profiles(client, isolated_db):
+    store.track_series("manhuagui", "1", "Series")
     store.record_new_chapters("manhuagui", "1", [SimpleNamespace(chapter_id="c1", title="Ch 1")])
     n = client.get("/api/sources/notifications").json()
     assert n[0]["chapter_id"] == "c1" and n[0]["dismissed"] is False
@@ -311,3 +315,20 @@ def test_a_tracked_series_says_why_it_may_need_another_site(client, isolated_db)
     for _ in range(3):
         health.record_failure("read_by_extension", "TIMEOUT", "slow")
     assert trouble("read_by_extension") == (None, None)
+
+
+@pytest.mark.parametrize("failure,trouble", [
+    ("TIMEOUT", "silent"), ("SERVER_ERROR", "silent"), ("HTTP_ERROR", "silent"), ("ALL_DOMAINS_UNREACHABLE", "silent"),
+    ("ACCESS_DENIED", "unreadable"), ("CLOUDFLARE_CHALLENGE", "unreadable"), ("AUTHENTICATION_REQUIRED", "unreadable"),
+    ("RATE_LIMIT", "unreadable"), ("LAYOUT_CHANGED", "unreadable"),
+])
+def test_only_a_site_that_gives_no_answer_is_called_silent(client, isolated_db, failure, trouble):
+    store.track_series("demo", "1", "Series")
+    health.record_success("demo", 0.1, now=1000.0)
+    store.mark_checked("demo", "1", error="failed", failed=True)
+    for _ in range(3):
+        health.record_failure("demo", failure, "x")
+        assert client.get("/api/sources/tracked").json()[0]["site_trouble"] == trouble
+    # "Try again now" clears the count of failures, which is no answer from the site.
+    health.reset("demo")
+    assert client.get("/api/sources/tracked").json()[0]["site_trouble"] == trouble

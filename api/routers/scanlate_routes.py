@@ -7,6 +7,7 @@ list and the original/typeset images.
 
 - GET  /dramas/{id}/config                  library.read
 - GET  /dramas/{id}/pages/{pid}             lines.read   (regions carry text)
+- GET  /dramas/{id}/pages/{pid}/layout-preview  lines.read   (where the English would sit)
 - PATCH /dramas/{id}/pages/{pid}/regions/{rid}  lines.edit + lines.read (one text box, compare-and-set
                                               on the page rev; 409 when stale)
 - POST /dramas/{id}/pages/{pid}/regions     lines.edit + lines.read (a new text box, same check)
@@ -39,7 +40,7 @@ from api.auth import engine_for_caller, is_at_pc, require_engines_allowed, requi
 from api.schemas.scanlate import (ScanlateRegionRedoRequest, ScanlateConfig, ScanlateExportRequest, ScanlateJobStarted,
                                   ScanlatePageDetail, ScanlateRenderRequest, ScanlateRunNotes,
                                   ScanlateRunRequest, ScanlateUploadResult)
-from api.schemas import (ComicEraseRequest, ComicPageChecked, ComicPageCheckedRequest, ComicReplaceApplied, ComicReplaceApplyRequest,
+from api.schemas import (ComicEraseRequest, ComicPageChecked, ComicPageCheckedRequest, ComicReplaceApplied, ComicReplaceApplyRequest, ComicLayoutPreview,
                          ComicReplacePreview, ComicReplaceRequest, ComicReplaceUndone, ComicReplaceUndoRequest,
                          ComicRegionCreateRequest, ComicRegionEditRequest,
                          ComicRegionUndoRequest, error_responses)
@@ -68,6 +69,13 @@ def get_config(drama_id: int = Path(ge=1, le=2**31 - 1)):
             summary="One page: its regions by stable id, rev and last run notes (no paths)")
 def get_page(drama_id: int = Path(ge=1, le=2**31 - 1), page_id: int = Path(ge=1, le=2**31 - 1)):
     return scanlate_pages_service.get_page_detail(drama_id, page_id)
+
+
+@router.get("/dramas/{drama_id}/pages/{page_id}/layout-preview", dependencies=[require_permission("lines.read")],
+            response_model=ComicLayoutPreview, responses=error_responses(400, 404, 422, 429),
+            summary="Where typesetting would set each text box's lines, without drawing the page (no paths)")
+def get_layout_preview(drama_id: int = Path(ge=1, le=2**31 - 1), page_id: int = Path(ge=1, le=2**31 - 1)):
+    return scanlate_render_service.preview_layout(drama_id, page_id)
 
 
 _EDIT_ERRS = error_responses(404, 409, 422)

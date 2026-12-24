@@ -21,7 +21,7 @@ JOB = "sources_save"
 @pytest.fixture
 def root(tmp_path, monkeypatch):
     path = str(tmp_path / "saved")
-    monkeypatch.setattr(save, "save_root", lambda: path)
+    monkeypatch.setattr(save, "default_root", lambda: path)
     return path
 
 
@@ -103,6 +103,29 @@ def test_a_chapter_over_the_total_size_cap_is_not_saved(client, fakes, root, mon
     row = body["result"]["chapters"][0]
     assert row["outcome"] == "failed" and "too large to save" in row["error"]
     assert _files(root) == []
+
+
+def test_a_chapter_that_never_reached_the_disk_is_not_saved(client, fakes, root, monkeypatch):
+    """Renamed anyway, a power cut leaves an empty file under the chapter's name."""
+    import errno
+    fakes["comicx"] = _make("comicx", comic=True)
+    fsync, flushed = os.fsync, []
+
+    def failing(fd):
+        flushed.append(os.fstat(fd).st_size)
+        raise OSError(errno.EIO, "Input/output error")
+
+    monkeypatch.setattr(os, "fsync", failing)
+    _start(client, "comicx", ["c1"])
+    _, body = _result(client, JOB)
+    monkeypatch.setattr(os, "fsync", fsync)
+    assert body["result"]["chapters"][0]["outcome"] == "failed"
+    assert _files(root) == []
+    _start(client, "comicx", ["c1"])
+    _, body = _result(client, JOB)
+    assert body["result"]["chapters"][0]["outcome"] == "saved"
+    # The whole file was flushed, not a part of it.
+    assert flushed == [os.path.getsize(_cbz_path(root))]
 
 
 def test_failed_chapter_leaves_no_partial_file(client, fakes, root):

@@ -33,7 +33,9 @@ MAX_REASON_CHARS = 200
 _URL = re.compile(r"https?://[^\s\"'<>)\]]+", re.IGNORECASE)
 _SHORTENED_PATH = re.compile(r"\.\.\./\S+")
 _KEY_LABELS = {"claude": "Claude", "deepseek": "DeepSeek", "gemini": "Gemini", "openai": "OpenAI",
-               "groq": "Groq", "hf_token": "Hugging Face token", "ollama_url": "Ollama address"}
+               "openai_compatible": "OpenAI-compatible server key", "groq": "Groq",
+               "hf_token": "Hugging Face token", "ollama_url": "Ollama address",
+               "openai_compatible_url": "OpenAI-compatible server address"}
 
 
 def _strip_locations(text: str) -> str:

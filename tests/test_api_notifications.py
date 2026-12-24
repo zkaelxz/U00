@@ -976,7 +976,8 @@ def test_event_reaches_the_in_app_list_with_no_channel_configured(env, posts, no
     items = ns.list_recent(None)
     assert [(e["kind"], e["text"]) for e in items] == [("job_failed", "Failed: Dub generation"),
                                                       ("job_done", "Finished: Translation")]
-    assert items[0]["id"] > items[1]["id"] and set(items[0]) == {"id", "at", "kind", "text"}
+    assert items[0]["id"] > items[1]["id"]
+    assert set(items[0]) == {"id", "at", "kind", "text", "job_id"}
     assert no_timer == [] and ns._pending == [] and posts.calls == []
 
 
@@ -1021,6 +1022,45 @@ def test_in_app_list_follows_job_visibility(env, no_timer, monkeypatch):
     assert ns.list_recent(None)[0]["text"] == "5 new chapters found"
     assert len(ns.list_recent(None)) == 5
     assert len(ns.list_recent({"user_id": 1, "is_admin": True})) == 5
+
+
+def test_a_job_id_reaches_only_a_viewer_who_can_see_that_job(env, no_timer):
+    # A job id can hold a title's id, so it must never reach someone who can't see the title.
+    shared = db.create_drama(title_en="Moonlit Garden", media_type="audio_drama")
+    private = db.create_drama(title_en="Secret Garden", media_type="audio_drama", owner_user_id=8,
+                              is_private=1)
+    ids = {f"translate_{shared}": 8, f"translate_{private}": 8, "library_backup": 8, "discover_x": 7}
+    for job_id, starter in ids.items():
+        ns.notify_job_finished("A job", "error", job_id=job_id, owner_user_id=starter)
+    ns.notify_job_finished("Another job", "done", job_id=f"dub_{private}", owner_user_id=8)
+
+    def seen(user_id, is_admin=False):
+        principal = {"user_id": user_id, "is_admin": is_admin, "is_local_owner": False}
+        return {e["job_id"] for e in ns.list_recent(principal)}
+
+    assert seen(7) == {f"translate_{shared}", "discover_x"}
+    assert seen(8) == {f"translate_{shared}", f"translate_{private}", f"dub_{private}", "library_backup"}
+    assert seen(1, is_admin=True) == {*ids, f"dub_{private}"}
+    # Made private after the job ended: the id goes with the entry.
+    db.update_drama(shared, is_private=1, owner_user_id=8)
+    assert seen(7) == {"discover_x"}
+
+
+def test_only_a_jobs_own_entry_carries_its_id(env, no_timer, monkeypatch):
+    """The chapter check's entry reaches members who follow a series but can't see that job."""
+    from services import ownership_service
+    from sources import store as sources_store
+    kid = {"user_id": 7, "is_admin": False, "is_local_owner": False}
+    monkeypatch.setattr(sources_store, "followers", lambda: {("a", "s1"): {7}})
+    _chapter_check({"new": 2, "by_series": [["a", "s1", 2]]})
+    assert not ownership_service.can_see_job(kid, ns.CHAPTER_CHECK_JOB_ID, None)
+    assert [e["kind"] for e in ns.list_recent(kid)] == ["chapters"]
+    ns.notify_waiting("Names to review", push_text="Names to review", job_id="lines_glossary_1")
+    ns.notify_live_follow("Live now", 7, 3)
+    ns.record_event("resource", "GPU hot")
+    ns.notify_job_finished("No id kept", "error")
+    for principal in (None, kid):
+        assert all("job_id" not in e for e in ns.list_recent(principal))
 
 
 def _chapter_check(result, status="done"):
@@ -1106,13 +1146,14 @@ def test_categories_route_is_pc_only(env):
     assert ns.get_categories() == {"jobs": True, "chapters": False, "remote": True, "installs": True}
 
 
-def test_recent_route_lists_events_without_job_ids(env, no_timer):
+def test_recent_route_lists_events_with_their_job(env, no_timer):
     ns.notify_job_finished("Translation", "done", job_id="translate_1")
+    ns.record_event("resource", "GPU hot")
     r = _client().get("/api/notifications")
     assert r.status_code == 200
     items = r.json()["items"]
-    assert [i["text"] for i in items] == ["Finished: Translation"]
-    assert "translate_1" not in r.text
+    assert [(i["text"], i.get("job_id")) for i in items] == [("GPU hot", None),
+                                                             ("Finished: Translation", "translate_1")]
 
 
 def test_auth_on_recent_route_needs_library_read_and_filters(env, no_timer):
@@ -1126,7 +1167,9 @@ def test_auth_on_recent_route_needs_library_read_and_filters(env, no_timer):
                            owner_user_id=kid_id)
     r = c.get("/api/notifications", headers=session_headers(kid))
     assert r.status_code == 200
-    assert [i["text"] for i in r.json()["items"]] == ["Finished: Discover extract"]
+    assert [(i["text"], i["job_id"]) for i in r.json()["items"]] == [
+        ("Finished: Discover extract", "discover_x")]
+    assert "library_backup" not in r.text
     for p in ("library.read",):
         auth_service.revoke_permission(kid_id, p)
     assert c.get("/api/notifications", headers=session_headers(kid)).status_code == 403

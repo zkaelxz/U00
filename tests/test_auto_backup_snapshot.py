@@ -1,8 +1,11 @@
 """Writing, reading, listing and deleting the automatic backup snapshot, including its failure and disk-space behaviour."""
 
+import builtins
 import collections
 import contextlib
 import datetime
+import errno
+import io
 import json
 import os
 import sqlite3
@@ -26,7 +29,8 @@ from services import library_backup_service as lbs
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 from tests.auto_backup_helpers import (
     UTC, _conn, _copy_names, _ddir, _default_dir, _default_path, _delete_drama, _dump_all,
-    _enable, _insert, _newest, _patch_now, _put_job, _read, _restore, _snap, _wait_job,
+    _enable, _insert, _newest, _patch_now, _put_file, _put_job, _read, _restore, _snap, _wait_job,
+    _with_audio,
 )
 
 
@@ -363,6 +367,7 @@ class TestSnapshotInfoAndDelete:
         with pytest.raises(InvalidInputError):
             abs_.list_snapshot_dramas(name)
 
+    @pytest.mark.symlinks
     def test_symlink_snapshot_ignored(self, isolated_db, tmp_path):
         db.create_drama(title_en="A")
         real = _snap()
@@ -671,3 +676,236 @@ def test_backups_store_compressed_media_and_deflate_the_rest(isolated_db, which)
     assert kinds["clip.mp4"] == kinds["cover.JPG"] == zipfile.ZIP_STORED
     assert kinds["notes.txt"] == kinds["dub.wav"] == kinds["library.db"] == zipfile.ZIP_DEFLATED
     lbs._check_backup_zip(dest)
+
+
+def _names(path):
+    with zipfile.ZipFile(path) as zf:
+        assert zf.testzip() is None
+        return set(zf.namelist())
+
+
+def _refuse_open(monkeypatch, path, make=None):
+    """open() of `path` fails as Windows does for a file another program holds
+    (or returns make()); every other file opens as usual."""
+    real = builtins.open
+
+    def fake(file, *a, **k):
+        if isinstance(file, str) and os.path.normpath(file) == os.path.normpath(path):
+            if make is None:
+                raise PermissionError(errno.EACCES, "in use by another program", file)
+            return make()
+        return real(file, *a, **k)
+    monkeypatch.setattr(builtins, "open", fake)
+
+
+class _StopsHalfway(io.BytesIO):
+    """A file whose drive gives a read error after the first part."""
+
+    def read(self, *a):
+        if self.tell():
+            raise OSError(errno.EIO, "read error")
+        return super().read(4)
+
+
+class TestMediaTheCopyDoesNotHold:
+    """A copy made with media says so when the media the library names is not in it."""
+
+    @pytest.mark.skipif(os.name != "posix", reason="tests/test_windows_real.py makes the Windows links")
+    @pytest.mark.parametrize("name,rel", [("dramas", "audio.wav"), ("voice_bank", None)])
+    def test_a_media_folder_behind_a_link_is_copied(self, isolated_db, tmp_path, name, rel):
+        a = _with_audio()
+        folder = os.path.join(db.LIBRARY_DIR, name)
+        os.makedirs(folder, exist_ok=True)
+        if rel is None:
+            with open(os.path.join(folder, "clip.wav"), "wb") as fh:
+                fh.write(b"clip")
+        elsewhere = tmp_path / "other-drive" / name
+        elsewhere.parent.mkdir()
+        os.rename(folder, elsewhere)
+        os.symlink(elsewhere, folder)
+        wanted = f"dramas/{a}/audio.wav" if rel else "voice_bank/clip.wav"
+        assert wanted in _names(_snap(include_media=True))
+        ov = abs_.settings_overview()
+        assert ov["media_note"] is None
+
+    def test_titles_whose_media_is_missing_are_counted_and_named(self, isolated_db):
+        _enable(include_media=True)
+        abs_.dismiss_same_drive_note()
+        gone = [_with_audio(f"Gone {n}") for n in range(3)]
+        _with_audio("Here")
+        comic = db.create_drama(title_en="Comic", media_type="comic")
+        with contextlib.closing(_conn()) as c:
+            _insert(c, "pages", drama_id=comic, idx=0, filename="p1.png")
+            _insert(c, "pages", drama_id=comic, idx=1, filename="pages\\p2.png")
+            c.commit()
+        _put_file(comic, "pages/p2.png")
+        db.create_drama(title_en="Text only")
+        for did in gone:
+            os.remove(os.path.join(_ddir(did), "audio.wav"))
+        path = _snap(include_media=True)
+        with zipfile.ZipFile(path) as zf:
+            assert json.loads(zf.read("manifest.json"))["media"] == {
+                "titles": 5, "missing": 3, "lacking": gone, "whole": False}
+        ov = abs_.settings_overview()
+        assert ov["problem"] == "files_missing"
+        assert "3 of 5 titles" in ov["media_note"]
+        for name in ("Gone 0", "Gone 1", "Gone 2"):
+            assert name in ov["media_note"]
+        assert "Here" not in ov["media_note"] and "Comic" not in ov["media_note"]
+        # Turning media off is the owner's choice, so it is not nagged about.
+        abs_.set_settings(include_media=False)
+        assert abs_.settings_overview()["problem"] is None
+
+    def test_one_stale_title_among_many_is_noted_but_is_no_problem(self, isolated_db):
+        _enable(include_media=True)
+        abs_.dismiss_same_drive_note()
+        for n in range(4):
+            _with_audio(f"T{n}")
+        stale = _with_audio("Stale")
+        os.remove(os.path.join(_ddir(stale), "audio.wav"))
+        path = _snap(include_media=True)
+        with zipfile.ZipFile(path) as zf:
+            assert json.loads(zf.read("manifest.json"))["media"] == {
+                "titles": 5, "missing": 1, "lacking": [stale], "whole": True}
+        ov = abs_.settings_overview()
+        assert ov["problem"] is None and "Stale" in ov["media_note"]
+
+    def test_media_that_goes_away_during_the_copy_is_a_problem(self, isolated_db, monkeypatch):
+        """The drive behind the media drops out: every file is then "not found"."""
+        _enable(include_media=True)
+        for n in range(3):
+            _with_audio(f"T{n}")
+        real, tried = lbs.add_file, []
+
+        def drops_after_one(zf, full, arcname):
+            if tried and os.path.isdir(db.DRAMAS_DIR):
+                os.rename(db.DRAMAS_DIR, db.DRAMAS_DIR + "-away")
+            tried.append(arcname)
+            return real(zf, full, arcname)
+        monkeypatch.setattr(lbs, "add_file", drops_after_one)
+        path = _snap(include_media=True)
+        assert [n for n in _names(path) if n.startswith("dramas/")] == tried[:1]
+        # The third file is not tried: on a dead network drive each one would wait for its own timeout.
+        assert len(tried) == 2
+        ov = abs_.settings_overview()
+        assert ov["problem"] == "files_missing" and "2 of 3 titles" in ov["media_note"]
+        assert "dramas folder could not be read" in ov["media_note"]
+        # Not that period's run: it is tried again a day later, not at the next hourly check.
+        assert ov["last_media_run_at"] is None and ov["last_run_at"] is not None
+        now = abt_._parse(ov["last_run_at"])
+        assert not abt_.is_due(now=now + datetime.timedelta(hours=23))
+        assert abt_.is_due(now=now + datetime.timedelta(hours=25))
+
+    def test_a_media_folder_that_cannot_be_listed_is_a_problem(self, isolated_db, monkeypatch):
+        """Also with only novels, whose text no column names."""
+        _enable(include_media=True)
+        db.create_drama(title_en="Novel", media_type="novel")
+        real = os.scandir
+
+        def refused(path="."):
+            if isinstance(path, str) and os.path.normpath(path) == os.path.normpath(db.DRAMAS_DIR):
+                raise PermissionError(errno.EACCES, "denied", path)
+            return real(path)
+        monkeypatch.setattr(os, "scandir", refused)
+        _snap(include_media=True)
+        ov = abs_.settings_overview()
+        assert ov["problem"] == "files_missing" and "dramas" in ov["media_note"]
+        assert db.LIBRARY_DIR not in ov["media_note"]
+
+    def test_a_database_only_copy_leaves_the_media_note_alone(self, isolated_db):
+        _enable(include_media=True)
+        os.remove(os.path.join(_ddir(_with_audio()), "audio.wav"))
+        _snap(include_media=True)
+        before = abs_.settings_overview()
+        _snap()                               # an update's own backup
+        after = abs_.settings_overview()
+        assert after["problem"] == before["problem"] == "files_missing"
+        assert after["media_note"] == before["media_note"]
+        assert after["last_media_run_at"] == before["last_media_run_at"] is not None
+
+
+class TestOneBadFile:
+    """One file that can't be copied is left out and named; the rest is backed up."""
+
+    def test_a_locked_file_is_left_out_and_named(self, isolated_db, monkeypatch):
+        _enable(include_media=True)
+        a, b = _with_audio("Locked"), _with_audio("Fine")
+        _refuse_open(monkeypatch, os.path.join(_ddir(a), "audio.wav"))
+        names = _names(_snap(include_media=True))
+        assert f"dramas/{b}/audio.wav" in names and f"dramas/{a}/audio.wav" not in names
+        ov = abs_.settings_overview()
+        assert ov["last_error"] is None
+        assert "1 file could not be read" in ov["media_note"]
+        assert "audio.wav (Locked)" in ov["media_note"] and "Fine" not in ov["media_note"]
+
+    def test_a_file_that_fails_halfway_leaves_no_half_file(self, isolated_db, monkeypatch):
+        a, b = _with_audio("Broken"), _with_audio("Fine")
+        _refuse_open(monkeypatch, os.path.join(_ddir(a), "audio.wav"),
+                     make=lambda: _StopsHalfway(b"0123456789"))
+        path = _snap(include_media=True)
+        names = _names(path)
+        assert f"dramas/{b}/audio.wav" in names and f"dramas/{a}/audio.wav" not in names
+        assert "audio.wav (Broken)" in abs_.settings_overview()["media_note"]
+
+    def test_one_locked_novel_text_is_the_only_one_left_out(self, isolated_db, monkeypatch):
+        """The text has a folder of its own in the zip that the library doesn't have."""
+        for n in range(3):
+            _put_file(db.create_drama(title_en=f"Novel {n}", media_type="novel"), "raw_novel_context.txt")
+        locked, *others = os.listdir(db.DRAMAS_DIR)      # the first one the copy comes to
+        _refuse_open(monkeypatch, os.path.join(_ddir(locked), "raw_novel_context.txt"))
+        names = _names(_snap())
+        assert {n for n in names if n.startswith("novel_text/")} == {
+            f"novel_text/{did}/raw_novel_context.txt" for did in others}
+        ov = abs_.settings_overview()
+        assert ov["problem"] is None
+        title = db.get_drama(int(locked))["title_en"]
+        assert ov["last_note"] == ("1 file could not be read and is not in this backup: "
+                                   f"raw_novel_context.txt ({title}).")
+
+    @pytest.mark.parametrize("year", [1970, 2120])
+    def test_a_date_a_zip_cannot_hold_is_no_reason_to_leave_a_file_out(self, isolated_db, year):
+        a = _with_audio()
+        when = datetime.datetime(year, 1, 2, tzinfo=UTC).timestamp()
+        os.utime(os.path.join(_ddir(a), "audio.wav"), (when, when))
+        with zipfile.ZipFile(_snap(include_media=True)) as zf:
+            assert zf.read(f"dramas/{a}/audio.wav") == b"RIFF"
+
+    def test_a_full_backup_drive_still_fails_the_backup(self, isolated_db, monkeypatch):
+        """An error writing the zip is not the file's fault: no short copy is kept."""
+        _with_audio()
+
+        def full(self, data):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        monkeypatch.setattr(zipfile._ZipWriteFile, "write", full)
+        with pytest.raises(RuntimeError):
+            abs_._backup_job(abs_.JOB_ID, True)
+        assert os.listdir(_default_dir()) == []
+        assert abt_._get_state()["last_error"]
+
+
+class TestSpaceForWhatTheCopyHolds:
+    def _free(self, monkeypatch, free):
+        from services import backup_space_check
+        monkeypatch.setattr(backup_space_check.shutil, "disk_usage",
+                            lambda path: collections.namedtuple("U", "total used free")(
+                                10 ** 12, 0, free))
+
+    @pytest.mark.skipif(os.name != "posix", reason="symlinks")
+    def test_media_behind_a_link_is_counted(self, isolated_db, tmp_path, monkeypatch):
+        _with_audio(data=b"x" * 2_000_000)
+        os.rename(db.DRAMAS_DIR, tmp_path / "dramas")
+        os.symlink(tmp_path / "dramas", db.DRAMAS_DIR)
+        self._free(monkeypatch, 2_000_000)
+        with pytest.raises(RuntimeError):
+            abs_._backup_job(abs_.JOB_ID, True)
+        assert _copy_names() == []
+
+    def test_a_copy_that_lacked_its_media_is_no_measure_for_the_next(self, isolated_db, monkeypatch):
+        did = _with_audio(data=b"x" * 2_000_000)
+        os.rename(_ddir(did), _ddir(did) + "-away")
+        _snap(include_media=True)
+        os.rename(_ddir(did) + "-away", _ddir(did))
+        self._free(monkeypatch, 2_000_000)
+        with pytest.raises(RuntimeError):
+            abs_._backup_job(abs_.JOB_ID, True)
+        assert len(_copy_names()) == 1

@@ -89,4 +89,16 @@ describe('setRead and toggleMark', () => {
     toggleMark('s', 'c2')
     expect(isMarked(loadReads().s, 'c2')).toBe(false)
   })
+
+  it('dates a change after what it takes back, also when that came from a clock ahead of this one', () => {
+    stubStorage()
+    setRead('s', ['c1'], true, 1000)
+    setRead('s', ['c1'], false, 400)
+    expect(loadReads().s.unread).toEqual({ c1: 1001 })
+    recordRead('s', 'c1', 500)
+    expect(loadReads().s.read).toEqual({ c1: 1002 })
+    recordRead('s', 'c1', 600)
+    setRead('s', ['c1'], false, 700)
+    expect(loadReads().s.unread).toEqual({ c1: 1003 })
+  })
 })

@@ -57,7 +57,7 @@ export function ApplyForm({ group, onDone }: { group: NameReportGroup; onDone: (
           results.push({ id: t.drama_id, title: t.title, text: plan.kind === 'create' ? 'Term added.' : 'Aliases added.', failed: false })
         }
       } catch (e) {
-        results.push({ id: t.drama_id, title: t.title, text: `Not added: ${describeError(e).title}`, failed: true })
+        results.push({ id: t.drama_id, title: t.title, text: `Not added: ${describeError(e, { conflictAsTitle: true }).title}`, failed: true })
       }
     }
     setOutcomes(results)

@@ -191,7 +191,7 @@ def apply_retranscribe_line(drama_id: int, line_id: int, job_id, expected_zh,
             base, unchanged["start"], unchanged["end"]):
         raise ConflictError("This line changed since it was re-transcribed; your edit was kept.")
     db.save_line_history_snapshot(drama_id, db.load_line_objects(drama_id),
-                                  f"before re-transcribing line {line.idx + 1}")
+                                  f"before re-transcribing line {line.idx + 1}", small_change=True)
     values = {"zh": proposed, **source_change.flag_values(base, proposed, line.en)}
     # The flag was decided from this English, so it must still be there.
     if not db.update_line_fields_if(drama_id, line_id, values, {**unchanged, "en": line.en or ""}):

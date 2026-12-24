@@ -450,6 +450,17 @@ class TestPagesAndBubbles:
         bubbles = isolated_db.load_bubbles(pid)
         assert bubbles[0]["font_category"] == "regular"
 
+    def test_page_filenames_by_drama_is_in_reading_order(self, isolated_db):
+        a = isolated_db.create_drama(title_en="A")
+        b = isolated_db.create_drama(title_en="B")
+        isolated_db.create_drama(title_en="No pages")
+        # Inserted out of order: reading order is idx, not the order the rows were written.
+        for drama_id, idx in ((a, 2), (b, 1), (a, 0), (b, 0), (a, 1)):
+            isolated_db.create_page(drama_id, idx, f"{drama_id}-{idx}.png", 10, 10)
+        assert isolated_db.page_filenames_by_drama() == {
+            a: [f"{a}-0.png", f"{a}-1.png", f"{a}-2.png"],
+            b: [f"{b}-0.png", f"{b}-1.png"]}
+
 
 class TestBenchmarkCasesAndRuns:
     def test_configure_library_dir_redirects_benchmark_dir_too(self, isolated_db):
@@ -992,6 +1003,7 @@ _INIT_DB_MIGRATED_COLUMNS = {
         "translate_start_json", "transcribe_start_json", "ass_styles", "episode_brief",
         "created_by_user_id", "topic_chapters", "glossary_inbox", "media_hash", "added_via",
         "episode_summary_by_run"),
+    "line_history": ("small_change", "memory_changes"),
     "presets": ("options_json", "is_default"),
     "series": ("instructions", "owner_user_id", "is_private", "default_settings", "speaker_colours",
                "speaker_mode", "shared_group_id", "auto_pipeline", "streamer"),
@@ -1006,7 +1018,8 @@ _INIT_DB_MIGRATED_COLUMNS = {
     "bubbles": ("font_category", "kind", "kind_confidence", "confidence", "language",
                 "orientation", "panel_id", "include_sfx", "text_color", "locked", "align", "outline",
                 "line_spacing"),
-    "pages": ("rev", "context_summary", "run_notes", "edit_history", "erase_marks", "checked"),
+    "pages": ("rev", "context_summary", "run_notes", "edit_history", "erase_marks", "checked",
+              "rendered_rev"),
     "bulk_jobs": ("kind", "stage", "pipeline_id", "estimated_usd", "user_id"),
     "bulk_job_lines": ("result_text", "state_at_submit"),
     "vocab_lookups": ("export_rich", "first_seen_line_id"),
@@ -1018,6 +1031,7 @@ _INIT_DB_MIGRATED_COLUMNS = {
     "known_titles": ("created_by_user_id",),
     "progress": ("view_prefs", "page_at_ms", "audio_at_ms"),
     "translate_history": ("user_id",),
+    "translation_notes": ("typed",),
     "auth_sessions": ("device_label", "signed_in_at"),
     "benchmark_results": ("scorer", "ref_version", "timing", "judge_scores", "recognised_text",
                           "read_score"),
