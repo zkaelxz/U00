@@ -87,17 +87,18 @@ def list_series(principal=None) -> list:
     two or more titles)."""
     uid = ownership_service.user_id(principal)
     visible_to = ownership_service.visible_to_filter(principal)
+    # Read before the series, so one deleted in between is left out rather than listed as empty.
+    title_stats = db.series_title_stats(visible_to=visible_to)
+    term_counts = db.count_glossary_terms_by_series()
     out = []
     for s in db.list_series(visible_to=visible_to):
-        counts = db.series_content_counts(s["id"], visible_to=visible_to)
-        if counts is None:
-            continue
+        title_count, cover_title_id = title_stats.get(s["id"], (0, None))
         out.append({"id": s["id"], "name": s["name"], "is_private": bool(s.get("is_private")),
                     "owned_by_me": uid is not None and s.get("owner_user_id") == uid,
-                    "title_count": counts["visible_titles"],
-                    "glossary_term_count": counts["glossary_terms"],
+                    "title_count": title_count,
+                    "glossary_term_count": term_counts.get(s["id"], 0),
                     "streamer": s.get("streamer") or None,
-                    "cover_title_id": db.series_cover_title_id(s["id"], visible_to=visible_to)})
+                    "cover_title_id": cover_title_id})
     return out
 
 
