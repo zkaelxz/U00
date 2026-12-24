@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-import { animationsSettled, openLibraryFilters } from './mockHelpers'
+import { animationsSettled, openLibraryFilters, openLibraryView } from './mockHelpers'
 import { mockQueueApi, queueItem } from './queueMocks'
 import { pickTab } from './tabPicker'
 
@@ -42,45 +42,47 @@ for (const width of WIDTHS) {
 
     test('Library: segmented chips sit inside their own labels and selects keep a natural width', async ({ page }) => {
       await page.goto('/#/library')
-      // At phone width the controls live in the Filters sheet.
       const phone = width <= 640
-      if (phone) await page.getByRole('button', { name: 'Filters' }).click()
-      const toolbar = phone ? page.getByRole('dialog', { name: 'Filters' }) : page.getByRole('search')
-      await expect(toolbar.getByRole('group', { name: 'Search in' })).toBeVisible()
-      for (const group of await toolbar.locator('.segmented').all()) {
-        await expectNoClippedLabels(group)
-        const checked = group.locator('label:has(input:checked)')
-        await expectInside(checked, group)
-        // Equal padding: the chip's text is centred in its label.
-        const box = await checked.boundingBox()
-        const text = await checked.evaluate((l) => {
-          // The text node only: the label's radio input is absolutely positioned over the whole label.
-          const node = document.createTreeWalker(l, NodeFilter.SHOW_TEXT).nextNode()!
-          const r = document.createRange()
-          r.selectNodeContents(node)
-          const t = r.getBoundingClientRect()
-          const b = l.getBoundingClientRect()
-          return { left: t.left - b.left, right: b.right - t.right }
-        })
-        expect(box).toBeTruthy()
-        expect(Math.abs(text.left - text.right)).toBeLessThanOrEqual(2)
-        // A one-word label never breaks inside the word.
-        for (const label of await group.locator('label').all()) {
-          const lineHeight = await label.evaluate((l) => parseFloat(getComputedStyle(l).lineHeight))
-          const textHeight = await label.evaluate((l) => {
+      // Filters and View: menus on a PC, sheets on a phone, where Search in is in the Filters sheet.
+      for (const [open, widest] of [[openLibraryFilters, 320], [openLibraryView, 360]] as const) {
+        const panel = await open(page)
+        if (open === openLibraryFilters) await expect(page.getByRole('group', { name: 'Search in' })).toBeVisible()
+        const groups = phone ? panel.locator('.segmented') : page.getByRole('search').locator('.segmented').filter({ visible: true })
+        expect(await groups.count()).toBeGreaterThan(0)
+        for (const group of await groups.all()) {
+          await expectNoClippedLabels(group)
+          const checked = group.locator('label:has(input:checked)')
+          await expectInside(checked, group)
+          // Equal padding: the chip's text is centred in its label.
+          const box = await checked.boundingBox()
+          const text = await checked.evaluate((l) => {
+            // The text node only: the label's radio input is absolutely positioned over the whole label.
+            const node = document.createTreeWalker(l, NodeFilter.SHOW_TEXT).nextNode()!
             const r = document.createRange()
-            r.selectNodeContents(document.createTreeWalker(l, NodeFilter.SHOW_TEXT).nextNode()!)
-            return r.getBoundingClientRect().height
+            r.selectNodeContents(node)
+            const t = r.getBoundingClientRect()
+            const b = l.getBoundingClientRect()
+            return { left: t.left - b.left, right: b.right - t.right }
           })
-          expect(textHeight).toBeLessThanOrEqual(lineHeight * 1.5)
+          expect(box).toBeTruthy()
+          expect(Math.abs(text.left - text.right)).toBeLessThanOrEqual(2)
+          // A one-word label never breaks inside the word.
+          for (const label of await group.locator('label').all()) {
+            const lineHeight = await label.evaluate((l) => parseFloat(getComputedStyle(l).lineHeight))
+            const textHeight = await label.evaluate((l) => {
+              const r = document.createRange()
+              r.selectNodeContents(document.createTreeWalker(l, NodeFilter.SHOW_TEXT).nextNode()!)
+              return r.getBoundingClientRect().height
+            })
+            expect(textHeight).toBeLessThanOrEqual(lineHeight * 1.5)
+          }
+          expect(text.left).toBeGreaterThanOrEqual(8)
         }
-        expect(text.left).toBeGreaterThanOrEqual(8)
-      }
-      // On a PC the status and other filter selects are in the Filters menu.
-      if (!phone) await openLibraryFilters(page)
-      for (const select of await toolbar.locator('.toolbar-row select, .filter-sheet select').all()) {
-        const box = await select.boundingBox()
-        expect(box!.width).toBeLessThanOrEqual(width >= 1000 ? 320 : width)
+        for (const select of await panel.locator('select').all()) {
+          const box = await select.boundingBox()
+          expect(box!.width).toBeLessThanOrEqual(width >= 1000 ? widest : width)
+        }
+        await page.keyboard.press('Escape')
       }
       await noPageScroll(page)
     })
