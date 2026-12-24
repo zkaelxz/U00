@@ -10,7 +10,7 @@ import type { AdminJob } from './useAdminJob'
 import type { LibraryBulkItem } from '../../types/libraryAdmin'
 import { SelectionBar } from './SelectionBar'
 import {
-  MAX_SELECTION, TRANSLATE_NEEDS, anyJobActive, describeBulkResult, describeClean, describeDeleteResult,
+  EXPORT_NEEDS, MAX_SELECTION, TRANSLATE_NEEDS, actionsTitle, anyJobActive, changeQuestion, describeBulkResult, describeClean, describeDeleteResult,
   describeNoKeySkips, describeQueueAdd, describeScan, describeTranslateSkips, exportableCount, exportableIds, formatDecimalBytes, adminPercent,
   pruneSelection, selectAllVisible, selectRange, shareQuestion, toggleLibraryId, translatableIds, allSelected, selectIds, visibleTitles,
 } from './libraryAdmin'
@@ -172,7 +172,7 @@ const idleJob = (over: Partial<AdminJob> = {}): AdminJob => ({
 
 const bar = (pc: 'local' | 'remote', selected: DramaSummary[], phone = false, exporter = idleJob()) =>
   renderToStaticMarkup(createElement(SelectionBar, {
-    selected, items: selected, pc, phone, exporter,
+    selected, items: selected, pc, phone, compact: phone, exporter,
     onClear: () => {}, onDone: () => {}, onChanged: () => {}, onDeleted: () => {}, onResult: () => {},
   }))
 
@@ -188,7 +188,12 @@ describe('SelectionBar', () => {
   it('disables Translate with the reason when nothing selected is aligned', () => {
     const out = bar('local', [d(2, 'translated')])
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Translate 0<\/button>/)
-    expect(out).toContain(TRANSLATE_NEEDS.replace(/'/g, '&#x27;'))
+    expect(out).toContain(`Still needed: ${TRANSLATE_NEEDS}`)
+  })
+
+  it('the reasons name each status as the Status menu does', () => {
+    expect(TRANSLATE_NEEDS).toBe('a selected title with status Transcribed.')
+    expect(EXPORT_NEEDS).toBe('a selected title with status Translated, Dubbed or Exported.')
   })
 
   it('disabled Export .zip explains itself', () => {
@@ -223,14 +228,13 @@ describe('SelectionBar', () => {
     holds.missing.add('jobs.start')
     for (const pc of ['local', 'remote'] as const) {
       expect(bar(pc, [d(1, 'aligned')])).not.toContain('Translate 1')
-      expect(bar(pc, [d(2, 'translated')])).not.toContain(TRANSLATE_NEEDS.replace(/'/g, '&#x27;'))
+      expect(bar(pc, [d(2, 'translated')])).not.toContain(TRANSLATE_NEEDS)
     }
   })
 
-  it('Queue step choice lists the four steps and Add to queue is disabled with nothing selected', () => {
-    const out = bar('local', [d(1)])
-    for (const l of ['>Transcribe<', '>Translate<', '>Export subtitles<', '>All steps<', '>Add to queue<']) expect(out).toContain(l)
-    expect(bar('local', [])).toMatch(/<button[^>]*disabled=""[^>]*>Add to queue<\/button>/)
+  it('Add to queue… is off with nothing selected', () => {
+    expect(bar('local', [d(1)])).toMatch(/<button(?![^>]*disabled)[^>]*>Add to queue…<\/button>/)
+    expect(bar('local', [])).toMatch(/<button[^>]*disabled=""[^>]*>Add to queue…<\/button>/)
   })
 
   it('without jobs.start: no Add to queue', () => {
@@ -238,14 +242,20 @@ describe('SelectionBar', () => {
     expect(bar('local', [d(1)])).not.toContain('Add to queue')
   })
 
-  it('phone: Add to queue sits in the Actions menu', () => {
-    expect(bar('local', [d(1)], true)).toContain('>Add to queue<')
+  it('phone: only the count, Actions, Clear and Done', () => {
+    const out = bar('local', [d(1)], true)
+    expect(out).toContain('1 selected')
+    expect([...out.matchAll(/>([^<>]+)<\/button>/g)].map((m) => m[1])).toEqual(['Actions', 'Clear', 'Done'])
   })
 
-  it('phone: count, an Actions menu and Done', () => {
-    const out = bar('local', [d(1)], true)
-    expect(out).toContain('<summary>Actions</summary>')
-    expect(out).toContain('>Done</button>')
+  it('a pick in Status… or Lists… is asked about first, with the number of titles', () => {
+    expect(changeQuestion('status', 'aligned', 1)).toBe('Set 1 title to Transcribed?')
+    expect(changeQuestion('lists', 'add:Favorite', 3)).toBe('Add 3 titles to Favorite?')
+    expect(changeQuestion('lists', 'remove:Favorite', 3)).toBe('Remove 3 titles from Favorite?')
+  })
+
+  it('the Actions sheet counts the titles', () => {
+    expect([1, 3].map(actionsTitle)).toEqual(['Actions for 1 title', 'Actions for 3 titles'])
   })
 })
 

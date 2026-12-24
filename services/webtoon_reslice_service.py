@@ -1,13 +1,18 @@
 """Re-cuts the stored pages of a title that a site sliced through a balloon, joining them and cutting again only in gutters."""
 import contextlib
 import io
+import json
 import os
+import time
 
 from comic import comic_chapters
 import db
 from services import comic_view_service, ownership_service, quick_read_stitch
+from services import disk_usage_hold as hold
+from services import disk_usage_service as disk_usage
+from services import disk_usage_trash_store as trash
 from services import scanlate_pages_service as pages_svc
-from lib.errors import InvalidInputError
+from lib.errors import ConflictError, InvalidInputError
 
 # A row is a gutter when it is nearly one flat grey; the strip slicer uses the same test.
 GUTTER_ROW_STD = 6
@@ -65,7 +70,7 @@ def _joined_runs(drama_id: int, pages: list, skipped: set) -> list:
 
 
 def _plan_run(drama_id: int, run: list):
-    """The pieces the run is cut into (and the regions each keeps), or None when they are the pages it already is."""
+    """The pieces the run is cut into, or None when they are the pages it already is."""
     from scanlate import scanlate_panels
     import numpy as np
     empty, ink, calm = [], [], []
@@ -87,8 +92,9 @@ def _plan_run(drama_id: int, run: list):
         edges.append(total)
     if [end for _start, end in cuts] == edges:
         return None
-    kept, lost = _carry_regions(run, heights, cuts)
-    return {"cuts": cuts, "forced": forced, "heights": heights, "kept": kept, "lost": lost}
+    kept, trimmed = _carry_regions([db.load_bubbles(page["id"]) for page in run], heights, cuts)
+    return {"cuts": cuts, "forced": forced, "heights": heights, "kept": sum(len(piece) for piece in kept),
+            "trimmed": trimmed}
 
 
 def _known_regions(run: list, heights: list):
@@ -115,23 +121,38 @@ def _known_regions(run: list, heights: list):
     return mask
 
 
-def _carry_regions(run: list, heights: list, cuts: list):
-    """([regions for each piece], count lost): a region lying wholly inside one new page keeps its
-    text and settings, moved to the page's own coordinates; one a cut runs through was a fragment
-    of a split balloon and is read again from the joined picture."""
-    pieces, lost, top = [[] for _ in cuts], 0, 0
-    for page, height in zip(run, heights):
-        for region in db.load_bubbles(page["id"]):
+def _carry_regions(regions: list, heights: list, cuts: list):
+    """([regions for each piece], count trimmed) of `regions`, a list for each old page: every region
+    moves to the new page's own coordinates. One a cut runs through goes, trimmed, to the page that holds
+    most of it: a page with text is not read again, so a region left out would be text lost."""
+    pieces, trimmed, top = [[] for _ in cuts], 0, 0
+    for page_regions, height in zip(regions, heights):
+        for region in page_regions:
             first, last = top + region["y"], top + region["y"] + region["h"]
-            home = next((n for n, (start, end) in enumerate(cuts) if start <= first and last <= end), None)
-            if home is None:
-                lost += 1
-                continue
-            carried = {k: v for k, v in region.items() if k not in ("id", "page_id", "idx", "panel_id")}
-            carried["y"] = first - cuts[home][0]
-            pieces[home].append(carried)
+            held = [min(last, end) - max(first, start) for start, end in cuts]
+            home = held.index(max(held))
+            start, end = cuts[home]
+            y = max(first, start)
+            trimmed += first < start or last > end
+            pieces[home].append({**region, "y": y - start, "h": max(1, min(last, end) - y)})
         top += height
-    return pieces, lost
+    return pieces, trimmed
+
+
+def _carry_strokes(strokes: list, heights: list, cuts: list) -> list:
+    """[Remove brush strokes for each piece] of `strokes`, a list for each old page, in the new page's own
+    coordinates. A stroke goes whole to every page its brush reaches, since the part off the page paints
+    nothing: split at the cut, a wide one would leave uncovered what it covered on the other side."""
+    pieces: list = [[] for _ in cuts]
+    top = 0
+    for page_strokes, height in zip(strokes, heights):
+        for stroke in page_strokes:
+            rows = [top + y for _x, y in stroke["p"]]
+            for piece, (start, end) in zip(pieces, cuts):
+                if min(rows) - stroke["r"] < end and max(rows) + stroke["r"] >= start:
+                    piece.append({**stroke, "p": [[x, top + y - start] for x, y in stroke["p"]]})
+        top += height
+    return pieces
 
 
 def _plan(drama_id: int, chapter_id) -> list:
@@ -178,25 +199,36 @@ def _summary(plan: list) -> dict:
             "pages_before": sum(len(i["pages"]) for i in plan),
             "pages_after": sum(len(i["cuts"]) for i in plan),
             "pages_with_text": sum(1 for item in plan for p in item["pages"] if db.load_bubbles(p["id"])),
-            "regions_kept": sum(len(r) for item in plan for r in item["kept"]),
-            "regions_lost": sum(i["lost"] for i in plan),
+            "regions_kept": sum(i["kept"] for i in plan),
+            "regions_trimmed": sum(i["trimmed"] for i in plan),
             "forced_cuts": sum(i["forced"] for i in plan)}
 
 
 def reslice(drama_id: int, chapter_id=None, confirm: bool = False) -> dict:
     """Without `confirm`, what a re-cut would change (nothing is written). With it, joins each run
     of pages whose seams cut through one drawing and cuts it again in gutters; the new pages take the
-    old ones' place and chapter, with no translation yet."""
+    old ones' place, chapter, regions and brushed strokes, and the old pictures go to the Trash."""
+    from sources import pipeline
     ownership_service.require_drama(drama_id)
-    with pages_svc.upload_claim(drama_id):
+    with pages_svc.upload_claim(drama_id, replacing=confirm):
         plan = _plan(drama_id, chapter_id)
         summary = _summary(plan)
         if not confirm or not plan:
             return {**summary, "applied": False}
         before = [p["id"] for p in db.list_pages(drama_id)]
-        for item in reversed(plan):
-            item["new_ids"] = _swap(drama_id, item)
-        _keep_reading_place(drama_id, before, plan)
+        try:
+            for item in reversed(plan):
+                _swap(drama_id, item)
+        finally:
+            # A run that fails stops the re-cut, and the runs already swapped stay swapped. Their pages
+            # are saved by now, so a step that fails here must not make the answer "try again".
+            done = [item for item in plan if "new_ids" in item]
+            if done:
+                try:
+                    _keep_reading_place(drama_id, before, done)
+                except Exception:
+                    pipeline._warn("Could not move the reading place after a re-cut")
+                _trash_scans(drama_id, [name for item in done for name in item["scans"]])
     return {**summary, "applied": True}
 
 
@@ -219,7 +251,9 @@ def _keep_reading_place(drama_id: int, before: list, plan: list) -> None:
     db.remap_last_pages(drama_id, new_page)
 
 
-def _swap(drama_id: int, item: dict) -> list:
+def _swap(drama_id: int, item: dict) -> None:
+    """Puts the run's new pages in its place, as item["new_ids"]; item["scans"] is the old pictures
+    nothing shows any more."""
     from sources import pipeline
     run, heights = item["pages"], item["heights"]
     new_ids: list = []
@@ -228,38 +262,72 @@ def _swap(drama_id: int, item: dict) -> list:
             drama_id,
             ((_piece(drama_id, run, heights, start, end), ".png") for start, end in item["cuts"]),
             ids_out=new_ids)
-        for pid, regions in zip(new_ids, item["kept"]):
-            if regions:
-                db.save_bubbles(pid, regions)
-        _commit_swap(drama_id, [p["id"] for p in run], new_ids)
+        _commit_swap(drama_id, item, new_ids)
     except BaseException:
         pipeline._discard_pages(drama_id, new_ids)
         raise
+    item["new_ids"], item["scans"] = new_ids, []
     fresh = [p["filename"] for p in (db.get_page(pid, drama_id) for pid in new_ids) if p]
+    scans = [p["filename"] for p in run]
     # The old rendered pictures belong to the old cuts and are unreachable once the rows go.
-    old_names = [n for p in run for n in (p["filename"], p.get("rendered_filename")) if n]
+    rendered = [p["rendered_filename"] for p in run if p.get("rendered_filename")]
     try:
-        comic_chapters.replace_pages(drama_id, old_names, fresh)
+        comic_chapters.replace_pages(drama_id, scans + rendered, fresh)
     except Exception:
         # The old pictures stay on disk: without them the new pages would have no chapter and
         # nothing to say where they came from.
         pipeline._warn("Could not move a re-cut chapter's label")
-        return new_ids
-    for name in old_names:
-        with contextlib.suppress(OSError):
-            os.remove(os.path.join(db.drama_dir(drama_id), name))
-    return new_ids
+        return
+    item["scans"] = scans
+    originals = {p["filename"] for p in db.list_pages(drama_id)}.union(scans)
+    for name in rendered:
+        # The name can come from an imported library, so it is checked before anything is deleted by it.
+        found = comic_view_service.safe_file(drama_id, name)
+        if found and name not in originals:
+            with contextlib.suppress(OSError):
+                os.remove(found[0])
 
 
-def _commit_swap(drama_id: int, old_ids: list, new_ids: list) -> None:
+def _trash_scans(drama_id: int, names: list) -> None:
+    """Moves the pictures the new pages were cut from to the Trash as one folder, in reading order: they
+    are the only copy of the pages as downloaded. When the Trash can't take it (another job is running,
+    say), the folder stays with the title, where Disk usage lists it."""
+    if not names:
+        return
+    from sources import pipeline
+    title_dir = os.path.abspath(db.drama_dir(drama_id))
+    folder = os.path.join(title_dir, time.strftime("pages_before_recut_%Y%m%d-%H%M%S"))
+    try:
+        os.mkdir(folder)
+        for n, name in enumerate(names, start=1):
+            found = comic_view_service.safe_file(drama_id, name)
+            if found is None:
+                continue
+            # Windows refuses to move a picture someone has open: it stays where it is, unused.
+            with contextlib.suppress(OSError):
+                os.rename(found[0], os.path.join(folder, f"{n:04d}{os.path.splitext(name)[1]}"))
+        with hold._changing("Comic re-cut"):
+            data_dir = os.path.dirname(os.path.abspath(db.LIBRARY_DIR))
+            parts, real, described = disk_usage._inspect_for_change(os.path.relpath(folder, data_dir), "moving it")
+            trash._move_to_trash(parts, real, described)
+    except Exception:
+        pipeline._warn("The pictures from before a re-cut stay in the title's folder")
+
+
+def _commit_swap(drama_id: int, item: dict, new_ids: list) -> None:
     """One transaction: the new pages take the old run's place in reading order (the pages after
-    move down to make room) and the old rows, with their regions, go."""
+    move down to make room), the regions and brushed strokes move onto them and the old rows go. Both are
+    read here and not with the plan, so one saved while the pictures were being cut moves as it is now."""
+    old_ids = [p["id"] for p in item["pages"]]
     conn = db.get_conn()
     try:
         conn.execute("BEGIN IMMEDIATE")
         marks = ",".join("?" * len(old_ids))
-        first, last = conn.execute(
-            f"SELECT MIN(idx), MAX(idx) FROM pages WHERE id IN ({marks})", old_ids).fetchone()
+        first, last, still_here = conn.execute(
+            f"SELECT MIN(idx), MAX(idx), COUNT(*) FROM pages WHERE drama_id = ? AND id IN ({marks})",
+            [drama_id, *old_ids]).fetchone()
+        if still_here != len(old_ids):
+            raise ConflictError("These pages were moved while they were being re-cut. Check the chapter again.")
         shift = max(0, len(new_ids) - (last - first + 1))
         if shift:
             exclude = ",".join("?" * len(new_ids))
@@ -268,6 +336,20 @@ def _commit_swap(drama_id: int, old_ids: list, new_ids: list) -> None:
                 [shift, drama_id, last, *new_ids])
         for offset, pid in enumerate(new_ids):
             conn.execute("UPDATE pages SET idx = ? WHERE id = ?", (first + offset, pid))
+        regions = [[dict(row) for row in conn.execute(
+            "SELECT id, y, h FROM bubbles WHERE page_id = ? ORDER BY idx", (pid,))] for pid in old_ids]
+        kept, _trimmed = _carry_regions(regions, item["heights"], item["cuts"])
+        for pid, page_regions in zip(new_ids, kept):
+            # Panels are numbered within a page, so the old page's number means nothing on the new one.
+            conn.executemany(
+                "UPDATE bubbles SET page_id = ?, idx = ?, y = ?, h = ?, panel_id = NULL WHERE id = ?",
+                [(pid, n, r["y"], r["h"], r["id"]) for n, r in enumerate(page_regions)])
+        strokes = [db.load_erase_marks(dict(conn.execute(
+            "SELECT erase_marks FROM pages WHERE id = ?", (pid,)).fetchone())) for pid in old_ids]
+        for pid, page_strokes in zip(new_ids, _carry_strokes(strokes, item["heights"], item["cuts"])):
+            if page_strokes:
+                conn.execute("UPDATE pages SET erase_marks = ? WHERE id = ?",
+                             (json.dumps(page_strokes, separators=(",", ":")), pid))
         conn.execute(f"DELETE FROM pages WHERE drama_id = ? AND id IN ({marks})", [drama_id, *old_ids])
         conn.commit()
     except BaseException:

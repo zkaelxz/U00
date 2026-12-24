@@ -6,6 +6,7 @@ import type {
   ClearReadingSpeedFlagsResult,
   DubbedVideoRequest,
   ExportReadiness,
+  ExportVideoRequest,
   FlagActionResult,
   MarkExportedResult,
   MediaExportStarted,
@@ -126,6 +127,8 @@ export const startSoftsubVideo = (id: number, req: SoftsubVideoRequest, f?: Fetc
   postJson<MediaExportStarted>(`${dramaPath(id)}/softsub-video`, req, f)
 export const startDubbedVideo = (id: number, req: DubbedVideoRequest, f?: Fetch) =>
   postJson<MediaExportStarted>(`${dramaPath(id)}/dubbed-video`, req, f)
+export const startExportVideo = (id: number, req: ExportVideoRequest, f?: Fetch) =>
+  postJson<MediaExportStarted>(`${dramaPath(id)}/export-video`, req, f)
 export const markExported = (id: number, f?: Fetch) =>
   postJson<MarkExportedResult>(`${dramaPath(id)}/mark-exported`, undefined, f)
 export const getArtifactInfo = (id: number, kind: ExportMediaKind, f?: Fetch) =>

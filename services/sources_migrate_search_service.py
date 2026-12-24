@@ -66,7 +66,7 @@ def _tracked(source: str, series_id: str, principal) -> _Moving:
     return _Moving(source, series_id,
                    (row["title"] if row["title"] != series_id else "", shown.get("title_zh"), shown.get("title_en")),
                    (shown.get("author"), shown.get("author_romanized")),
-                   tuple(c["title"] for c in store.known_chapters(source, series_id)), drama,
+                   tuple(c["title"] for c in moves.one_per_chapter(source, store.known_chapters(source, series_id))), drama,
                    # Only those the principal may see: that someone else tracks a series is not theirs to learn.
                    taken=frozenset((r["source"], r["series_id"]) for r in list_tracked(principal)))
 

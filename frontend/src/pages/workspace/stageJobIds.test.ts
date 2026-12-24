@@ -13,6 +13,7 @@ describe('stage job ids', () => {
     expect(mediaExportJobId(3, 'video')).toBe('burned_video_3')
     expect(mediaExportJobId(3, 'softsub_video')).toBe('softsub_video_3')
     expect(mediaExportJobId(3, 'dubbed_video')).toBe('dubbed_video_3')
+    expect(mediaExportJobId(3, 'export_video')).toBe('export_video_3')
     expect(voiceCloneJobId(3)).toBe('voiceref_3')
     expect(resegmentJobIds(3)).toEqual(['resegment_3', 'resegpreview_3'])
     expect(isResegmentPreviewJob('resegpreview_3')).toBe(true)

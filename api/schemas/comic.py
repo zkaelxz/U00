@@ -167,7 +167,7 @@ class ComicResliceResult(BaseModel):
     pages_after: int
     pages_with_text: int
     regions_kept: int
-    regions_lost: int
+    regions_trimmed: int
     forced_cuts: int
     applied: bool
 

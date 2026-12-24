@@ -16,6 +16,8 @@ vi.mock('../api/series', async (orig) => ({
 const idle = vi.hoisted(() => ({ active: false, done: false, job: null, startError: null }))
 vi.mock('../pages/libraryAdmin/useAdminJob', () => ({ useAdminJob: () => idle }))
 vi.mock('../pages/libraryAdmin/AdminJobLine', () => ({ AdminJobLine: () => null }))
+// The fake DOM has no layout to measure.
+vi.mock('../hooks/usePublishedHeight', () => ({ usePublishedHeight: () => () => {} }))
 
 const { act, createElement } = await import('react')
 const { createRoot } = await import('react-dom/client')
@@ -124,7 +126,7 @@ describe('the bulk bar', () => {
   const titles = [1, 2, 3].map((id) => ({ id, title_en: `T${id}`, status: 'aligned', custom_tags: [] }) as unknown as DramaSummary)
   const results: (string | null)[] = []
   const bar = () => createElement(SelectionBar, {
-    selected: titles, items: titles, pc: 'pc' as never, phone: false, exporter: idle as unknown as AdminJob,
+    selected: titles, items: titles, pc: 'pc' as never, phone: false, compact: false, exporter: idle as unknown as AdminJob,
     onClear: () => {}, onDone: () => {}, onChanged: () => {}, onDeleted: () => {}, onResult: (t: string | null) => { results.push(t) },
   })
 

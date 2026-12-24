@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 
+from lib.atomic_write import replace_file
 
 # transcribe_pipeline writes the separated vocals under this name beside the
 # title's audio.
@@ -748,12 +749,12 @@ def playwright_start(sync_playwright):
 
 
 def move_into_place(src, dst):
-    """Moves src over dst so a reader never sees a partial dst: os.replace
+    """Moves src over dst so a reader never sees a partial dst: a replace
     on one volume (shutil.move would copy then delete when dst exists on
     Windows). Across volumes, copies next to dst first and replaces from
     there."""
     try:
-        os.replace(src, dst)
+        replace_file(src, dst)
         return
     except OSError as exc:
         if exc.errno != errno.EXDEV:
@@ -763,7 +764,7 @@ def move_into_place(src, dst):
     os.close(fd)
     try:
         shutil.copyfile(src, tmp)
-        os.replace(tmp, dst)
+        replace_file(tmp, dst)
     except BaseException:
         with contextlib.suppress(OSError):
             os.remove(tmp)

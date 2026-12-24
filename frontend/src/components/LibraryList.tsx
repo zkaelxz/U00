@@ -343,7 +343,7 @@ export function LibraryList({
       options={[['titles', 'Titles'], ['lines', 'Lines']]}
     />
   )
-  const searchBox = <SearchBox lines={scope === 'lines'} phone={phone} value={search} onChange={setSearch} />
+  const searchBox = <SearchBox lines={scope === 'lines'} value={search} onChange={setSearch} />
   const viewFields = (
     <>
       <Segmented<View>
@@ -581,10 +581,12 @@ function CoversSwitch({ on, onChange }: { on: boolean; onChange: (next: boolean)
   )
 }
 
-function SearchBox({ lines, phone, value, onChange }: { lines: boolean; phone: boolean; value: string; onChange: (next: string) => void }) {
+function SearchBox({ lines, value, onChange }: { lines: boolean; value: string; onChange: (next: string) => void }) {
+  // Past the phone layout too: with Larger text, the docked menu leaves the box narrower than the full hint until about 700px.
+  const narrow = useMediaQuery('(max-width: 720px)')
   const label = lines ? 'Search all lines' : 'Search titles, people, tags and series'
-  // A phone-width box cuts the longer text, so it shows a shorter one; the accessible name stays full.
-  const placeholder = lines ? (phone ? 'Search every line' : 'Search every line, then press Enter') : phone ? 'Search titles, people, tags' : label
+  // A narrow box cuts the longer text, so it shows a shorter one; the accessible name stays full.
+  const placeholder = lines ? 'Search every line' : narrow ? 'Search titles, people, tags' : label
   return (
     <div className="toolbar-search">
       <input

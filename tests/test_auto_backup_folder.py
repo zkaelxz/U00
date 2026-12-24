@@ -31,6 +31,7 @@ class TestTombstoneSweep:
         os.utime(path, (t, t))
         return path
 
+    @pytest.mark.symlinks
     def test_removes_only_old_matching_dirs(self, isolated_db, tmp_path):
         os.makedirs(db.DRAMAS_DIR, exist_ok=True)
         day = 24 * 3600
@@ -221,7 +222,7 @@ class TestFolderMove:
         assert os.listdir(tmp_path) == [name]    # no partial left behind
         assert not os.path.exists(src)
 
-    @pytest.mark.parametrize("alias", ["symlink", "same_path"])
+    @pytest.mark.parametrize("alias", [pytest.param("symlink", marks=pytest.mark.symlinks), "same_path"])
     def test_same_folder_under_another_path_keeps_every_copy(
             self, isolated_db, tmp_path, monkeypatch, alias):
         """The new folder is the current one under a different path string
@@ -267,6 +268,7 @@ class TestFolderMove:
         assert _read(_default_path()) == data
         assert os.listdir(tmp_path) == []
 
+    @pytest.mark.symlinks
     def test_symlink_at_destination_refused(self, isolated_db, tmp_path):
         db.create_drama(title_en="A")
         _snap()
@@ -394,6 +396,7 @@ class TestMoveFileNeverLosesTheCopy:
         assert _read(src) == b"the only copy"
         assert list(dest_dir.iterdir()) == []
 
+    @pytest.mark.symlinks
     def test_dest_that_is_src_under_another_path_is_left_alone(self, tmp_path, monkeypatch):
         src, _dest, _dest_dir = self._setup(tmp_path, monkeypatch)
         alias = tmp_path / "alias"
@@ -430,6 +433,7 @@ class TestCleanupStaleLeftovers:
         t = time.time() - seconds
         os.utime(path, (t, t), follow_symlinks=False)
 
+    @pytest.mark.symlinks
     def test_removes_only_old_partials_and_staging(self, isolated_db, tmp_path):
         day = 24 * 3600
         bdir = _default_dir()

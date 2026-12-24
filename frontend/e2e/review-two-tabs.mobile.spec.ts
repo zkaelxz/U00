@@ -32,7 +32,7 @@ test('phone: a line changed elsewhere is refused on save, and the notice and Rel
   await expect(rows(page)).toHaveCount(2)
   const row = rows(page).nth(1)
   await row.getByTestId('line-en').tap()
-  await page.getByRole('button', { name: 'Edit #2' }).tap()
+  await page.getByRole('button', { name: 'Edit line 2' }).tap()
   await row.getByLabel('Translation').fill('Thanks from the phone')
   changeElsewhere()
   await page.getByRole('toolbar', { name: 'Line actions' }).getByRole('button', { name: 'Save', exact: true }).tap()

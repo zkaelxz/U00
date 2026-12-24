@@ -5,6 +5,7 @@ are faked; export/backup jobs run for real on the temp library (no network,
 no models).
 """
 
+import contextlib
 import io
 import os
 import shutil
@@ -599,7 +600,8 @@ class TestRestore:
         auth_service.add_user("b@example.com")
         _new("Kept")
         data = _db_only_zip()
-        with db.get_conn() as conn:
+        # Closed, not only committed: Windows can't rename the library folder while it is open.
+        with contextlib.closing(db.get_conn()) as conn, conn:
             conn.execute("DELETE FROM user_permissions")
             conn.execute("DELETE FROM users")
         os.makedirs(os.path.join(db.LIBRARY_DIR, "my_notes"))

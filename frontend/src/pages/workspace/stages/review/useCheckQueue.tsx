@@ -283,14 +283,12 @@ export function useQueueMedia(audio: boolean, isPhone: boolean, sectionRef: RefO
 }
 
 /**
- * Reports the queue to the stage, and whether its open card gets the This line tab (the tools beside the lines);
+ * Reports to the stage whether the queue's open card gets the This line tab (the tools beside the lines);
  * true once the stage hands over the tab's dock, which it does only while that tab is the one showing.
  */
-export function useLineTab(queue: { on: boolean; ready: boolean }, cardOpen: boolean, dock: HTMLElement | null,
-  onQueue?: (on: boolean) => void, onLineTab?: (shown: boolean) => void): boolean {
+export function useLineTab(queue: { ready: boolean }, cardOpen: boolean, dock: HTMLElement | null, onLineTab?: (shown: boolean) => void): boolean {
   const beside = useMediaQuery(TOOLS_BESIDE_LINES)
   const tab = queue.ready && beside && cardOpen
-  useEffect(() => onQueue?.(queue.on), [queue.on, onQueue])
   useEffect(() => onLineTab?.(tab), [tab, onLineTab])
   return tab && dock !== null
 }

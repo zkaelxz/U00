@@ -233,6 +233,7 @@ class TestPinnedDownload:
             wm._fetch_anime_whisper(None)
         assert hub.downloads == []
 
+    @pytest.mark.symlinks
     def test_a_link_among_the_downloaded_files_is_refused(self, monkeypatch, model_home):
         FakeHub(monkeypatch, extra_files=["tokenizer_alias.json"])
         with pytest.raises(wm.ModelDownloadError, match="outside"):

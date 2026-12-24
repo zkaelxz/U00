@@ -1,4 +1,4 @@
-/* noticeModel: which of the app shell's notices show, and in what order. */
+/* noticeModel: the app shell's notices: which show above the page, in what order, and which the bell keeps. */
 import type { ReactNode } from 'react'
 
 export type NoticeId = 'remote' | 'paidLimit' | 'backup' | 'spend'
@@ -20,16 +20,25 @@ export interface Notice {
   tone: 'warn' | 'bad'
   role: 'status' | 'alert'
   text: ReactNode
-  action?: ReactNode
+  action?: { href: string; label: string }
   onDismiss?: () => void
+  /** Closed by the person while its cause lasts, by the notice's own rule. */
+  dismissed?: boolean
   testId: string
 }
 
-/** Most urgent first. `held` is the notice on top when the focus came in: it stays there, so a new one never moves the controls being used. */
-export function orderNotices(notices: readonly (Notice | null)[], held: NoticeId | null = null): Notice[] {
-  const byRank = notices.filter((n) => n !== null).sort((a, b) => a.rank - b.rank)
+const byUrgency = (a: Notice, b: Notice) => a.rank - b.rank
+
+/** What shows above the page, most urgent first. `held` is the notice on top when the focus came in: it stays there, so a new one never moves the controls being used. */
+export function orderNotices(found: readonly (Notice | null)[], held: NoticeId | null = null): Notice[] {
+  const byRank = found.filter((n) => n !== null).filter((n) => !n.dismissed).sort(byUrgency)
   const top = byRank.find((n) => n.id === held)
   return top ? [top, ...byRank.filter((n) => n !== top)] : byRank
+}
+
+/** What the person closed and still applies, most urgent first: the bell lists it. */
+export function dismissedNotices(found: readonly (Notice | null)[]): Notice[] {
+  return found.filter((n) => n !== null).filter((n) => n.dismissed).sort(byUrgency)
 }
 
 /** What shows until "+2 more" is pressed: the first notice, and every other red one. */
