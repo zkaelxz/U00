@@ -130,6 +130,8 @@ def test_look_alike_titles_are_never_matched(old, new):
     ("Season 2 Episode 1", "t:season 2 episode 1"), ("第10话(上)", "t:第10话(上)"),
     ("Chapter 3 Part 2", "t:chapter 3 part 2"), ("Prologue", "t:prologue"), ("番外 1", "t:番外 1"),
     ("２０２４ Notice", "t:2024 notice"), ("", None), ("  ", None), (None, None),
+    ("Side  Story\n5", "t:side story 5"), ("Chapter 1234567890123456", "t:chapter 1234567890123456"),
+    ("Chapter 5 " + "x" * 300, "t:chapter 5 " + "x" * 300),
 ])
 def test_chapter_key(title, key):
     assert chapter_order.chapter_key(title) == key
