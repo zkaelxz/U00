@@ -10,14 +10,12 @@ from xml.etree import ElementTree as ET
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "installer"))
 
-import service  # noqa: E402
 from installer import (  # noqa: E402
-    service, service_cli, service_config, service_control, service_layout, service_update, setup_lock,
+    service_cli, service_config, service_control, service_layout, service_update, setup_lock,
 )
 from tests.test_installer_service import (  # noqa: F401  (layout and source are fixtures)
-    SIGN_IN, TEMPLATE, FakeWindows, _services, _xml_env, layout, source,
+    PERSON, SIGN_IN, TEMPLATE, FakeWindows, _only, _services, _xml_env, layout, source,
 )
 
 
@@ -80,10 +78,8 @@ class TestCaddyInstalledOff:
         win = FakeWindows()
         _services(layout, win, source).install()
         sid = "*" + service_control.service_sid("BaiheCaddy")
+        assert win.access(layout.caddy_storage) == win.access(layout.caddy_logs) == _only("BaiheCaddy")
         grants = {c[1]: c[2:] for c in win.commands("icacls.exe")}
-        assert grants[str(layout.caddy_storage)][0] == "/inheritance:r"
-        assert f"{sid}:(OI)(CI)M" in grants[str(layout.caddy_storage)]
-        assert f"{sid}:(OI)(CI)M" in grants[str(layout.caddy_logs)]
         assert grants[str(layout.caddy_dir)][:2] == ["/grant", f"{sid}:(OI)(CI)RX"]
         # No write access to Caddy's binary or the template.
         assert str(layout.helper) not in grants
@@ -186,10 +182,28 @@ class TestEnableRemote:
 
     def test_enable_grants_only_the_caddy_folders(self, on, layout):
         svc, win = on
-        before = len(win.commands("icacls.exe"))
+        others = [layout.root, layout.data, layout.app_logs, layout.update_logs]
+        for folder in [*others, layout.caddy_storage, layout.caddy_logs]:
+            win.take_over(folder)
+        before, kept = len(win.commands("icacls.exe")), [win.state(folder) for folder in others]
         svc.enable_remote(8610)
-        touched = {c[1] for c in win.commands("icacls.exe")[before:]}
-        assert touched == {str(layout.caddy_dir), str(layout.caddy_storage), str(layout.caddy_logs)}
+        assert {c[1] for c in win.commands("icacls.exe")[before:]} == {str(layout.caddy_dir)}
+        assert win.access(layout.caddy_storage) == win.access(layout.caddy_logs) == _only("BaiheCaddy")
+        assert [win.state(folder) for folder in others] == kept
+
+    def test_enable_refuses_a_link_before_it_touches_a_running_caddy(self, on, layout, tmp_path):
+        svc, win = on
+        svc.enable_remote(8610)
+        own, before = tmp_path / "own-sites.caddy", layout.caddyfile.read_text(encoding="utf-8")
+        shutil.move(layout.sites_file, own)
+        layout.sites_file.symlink_to(own)
+        calls = len(win.commands("sc.exe"))
+        with pytest.raises(service_layout.ServiceError, match="net stop BaiheCaddy"):
+            svc.enable_remote(8611)
+        assert svc.remote_state()["household_port"] == 8610
+        assert layout.caddyfile.read_text(encoding="utf-8") == before
+        assert win.services["BaiheCaddy"] == {**win.services["BaiheCaddy"], "state": "RUNNING", "start": "AUTO_START"}
+        assert {c[1] for c in win.commands("sc.exe")[calls:]} <= {"query", "qc"}
 
     def test_enable_never_adds_a_firewall_rule_and_tells_the_owner_how(self, on, layout):
         svc, win = on
@@ -957,6 +971,7 @@ class TestPortsMatchTheApp:
 
 
 class TestUninstallNeverFollowsCaddysFolders:
+    @pytest.mark.symlinks
     def test_a_link_caddy_made_in_its_folder_is_removed_not_followed(self, layout, source, tmp_path):
         win = FakeWindows()
         svc = _services(layout, win, source)
@@ -968,20 +983,24 @@ class TestUninstallNeverFollowsCaddysFolders:
         svc.uninstall()
         assert (outside / "keep.txt").is_file() and not layout.admin.exists()
 
-    def test_a_caddy_folder_that_stays_leaves_the_admin_folder(self, layout, source, monkeypatch):
+    def test_a_caddy_folder_that_stays_leaves_the_admin_folder(self, layout, source):
         win = FakeWindows()
         svc = _services(layout, win, source)
         svc.install()
-        real_rmtree = service.shutil.rmtree
+        log = layout.caddy_logs / "baihe-access.log"
+        log.write_text("x", encoding="utf-8")
 
-        def rmtree(path, *a, **k):
-            if Path(path) == layout.caddy_logs:
-                return None
-            return real_rmtree(path, *a, **k)
-        monkeypatch.setattr(service.shutil, "rmtree", rmtree)
+        def in_use(path, delete):
+            if delete and path == log:
+                raise PermissionError(13, "The process cannot access the file", str(path))
+        win.opening = in_use
         with pytest.raises(service_layout.ServiceError, match="run uninstall again"):
             svc.uninstall()
-        assert win.services == {} and layout.admin.exists()
+        assert win.services == {} and log.is_file() and layout.helper.exists()
+        # Closed since, so the next run finishes.
+        win.opening = lambda path, delete: None
+        svc.uninstall()
+        assert not layout.admin.exists()
 
 
 class TestRenderCaddyfile:
@@ -1095,6 +1114,17 @@ class TestUpdateKeepsCaddyRunning:
         # The caddy folder was not swapped, so the running binary's folder is as it was.
         assert marker.read_text(encoding="utf-8") == "kept"
         assert layout.caddyfile.is_file()
+
+    def test_a_running_caddys_folders_are_reset_without_ever_shutting_it_out(self, live, layout):
+        svc, win, source = live
+        folders, let_in = [layout.caddy_storage, layout.caddy_logs], []
+        for folder in folders:
+            win.take_over(folder)
+        sid = service_control.service_sid("BaiheCaddy")
+        win.resetting = lambda path: path in folders and let_in.append(sid in win.access(path))
+        self._update(svc, win, source, layout)
+        assert [win.access(folder) for folder in folders] == [_only("BaiheCaddy")] * 2
+        assert let_in and all(let_in)
 
     def test_a_new_caddy_binary_restarts_only_caddy_and_installs_it(self, live, layout):
         svc, win, source = live
@@ -1213,7 +1243,9 @@ class TestUpdateKeepsCaddyRunning:
     @pytest.mark.parametrize("changed_binary", [False, True])
     def test_certificates_and_the_sites_file_are_never_touched(self, live, layout, changed_binary):
         svc, win, source = live
-        cert = layout.caddy_storage / "caddy" / "certificates" / "site.crt"
+        # As deep as Caddy keeps them.
+        cert = layout.caddy_storage.joinpath("caddy", "certificates", "acme-v02.api.letsencrypt.org-directory",
+                                             "baihe.example.com", "baihe.example.com.crt")
         cert.parent.mkdir(parents=True)
         cert.write_text("cert", encoding="utf-8")
         layout.sites_file.write_text("other.example.com {\n\trespond ok\n}\n", encoding="utf-8")
@@ -1326,6 +1358,6 @@ def fail_caddy_start_run(win, fn):
         def __call__(self, cmd, timeout=120):
             return fn(cmd, timeout)
 
-        def log(self, text):
-            win.log(text)
+        def __getattr__(self, name):
+            return getattr(win, name)
     return Wrapped()
