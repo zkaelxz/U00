@@ -971,11 +971,11 @@ def ask_about_drama(drama_id: int, question: str, chat_history: list | None = No
     history = [{"role": m["role"], "content": m["content"]} for m in history]
     lines = _require_lines(drama_id)
     engine = llm_engine(engine_name, model)
-    from services import line_ai_service
+    from services import translate_run_service
     name = getattr(engine, "name", None) or type(engine).__name__
     # qa.ask_about_drama is a plain chat call, outside call_llm_json, so neither
     # the monthly cap nor the usage log sees it unless it is done here.
-    line_ai_service.refuse_if_over_monthly_cap(
+    translate_run_service.refuse_when_cap_spent(
         name, bool(settings_service.get("gemini_free_tier")), getattr(engine, "model", None))
     logged = []
     try:
