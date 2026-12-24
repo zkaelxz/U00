@@ -37,7 +37,7 @@ from scanlate.scanlate_box_merge import merge_fragment_boxes
 from scanlate.scanlate_detect import BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv, inset_box_for_ocr
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_panels import split_webtoon_strip
-from scanlate import scanlate_tuning
+from scanlate import scanlate_text_gate, scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
                               lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
@@ -454,10 +454,13 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
             return [], notes
 
     bubbles = []
-    ocr_failed = 0
+    ocr_failed = left_out = 0
     for region in analyze_page_regions(image_path, boxes, source_language, page_id=page_id,
                                        image=page, right_to_left=right_to_left):
         b = region.to_bubble()
+        if gray is not None and scanlate_text_gate.is_wrong_guess(gray, b):
+            left_out += 1
+            continue
         # ocr_box_region() pads or insets the box as the reader needs.
         try:
             b["source_text"] = _ocr_scored(
@@ -488,6 +491,9 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         bubbles.append(b)
     for order, b in enumerate(bubbles):
         b["reading_order"] = order
+    if left_out:
+        notes.append(("info", "Left out 1 area that does not look like text." if left_out == 1
+                      else f"Left out {left_out} areas that do not look like text."))
     _post_classify_flags(bubbles, source_language, notes, gray)
     if art_captions and _within_caption_limit(_balloons_with_lines(bubbles), art_captions_max_regions):
         if captions is None:
