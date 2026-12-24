@@ -3,7 +3,7 @@ import { useCallback, useEffect, type MutableRefObject } from 'react'
 import { listAllLines } from '../../../../api/restructure'
 import type { ReviewLine } from '../../../../types/review'
 import type { EditState } from './LineRow'
-import { accountKnown, accountWritesBlocked, useAccountKnown } from '../../../../hooks/useSession'
+import { accountKnown, accountWritesBlocked, editStamp, isOwnEdit, useAccountKnown } from '../../../../hooks/useSession'
 import { registerLinesWriter, type LinesController, type LinesState } from './linesController'
 import { clashingFields, isDirty, rebaseDraft, type LineDraft } from './reviewDraft'
 import { browserSession } from '../../../../api/sessionStore'
@@ -20,7 +20,7 @@ const parkKey = (dramaId: number, lineId: number) => `${PREFIX}${dramaId}.${line
 
 export function parkDraft(dramaId: number, edit: EditState, store: Store | null = browserSession()): void {
   try {
-    store?.setItem(parkKey(dramaId, edit.lineId), JSON.stringify({ base: edit.base, draft: edit.draft }))
+    store?.setItem(parkKey(dramaId, edit.lineId), JSON.stringify({ base: edit.base, draft: edit.draft, by: editStamp() }))
   } catch {
     // Storage full or blocked: the unmount save is the only copy.
   }
@@ -39,16 +39,17 @@ function isParked(x: unknown): x is ParkedDraft {
   return Boolean(p?.base && p.draft) && typeof p.base.id === 'number' && typeof p.draft.en === 'string'
 }
 
-/** The first draft parked for this drama, or null. */
+/** The first draft parked for this drama, or null. Another account's is dropped. */
 export function readParkedDraft(dramaId: number, store: Store | null = browserSession()): ParkedDraft | null {
   if (!store) return null
   try {
     const prefix = `${PREFIX}${dramaId}.`
-    for (let i = 0; i < store.length; i += 1) {
-      const k = store.key(i)
+    // Listed first, because dropping one moves those after it.
+    const keys = Array.from({ length: store.length }, (_, i) => store.key(i))
+    for (const k of keys) {
       if (!k?.startsWith(prefix)) continue
       const p: unknown = JSON.parse(store.getItem(k) ?? 'null')
-      if (isParked(p)) return p
+      if (isParked(p) && isOwnEdit((p as { by?: unknown }).by)) return p
       store.removeItem(k)
     }
   } catch {

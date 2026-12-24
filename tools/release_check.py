@@ -10,7 +10,9 @@ the app's own translate path: id-keyed batches with retry, the reply guard, cont
 and the style block; one without calls the bare engine. Each translation clip runs 3 times
 (--translation-repeats) and scores the median, and its row counts the lines that came back blank.
 Each transcription clip runs 5 times (--repeats) and scores the median, because Whisper's
-default decoding differs from run to run (one title has scored 0.23 and 0.72 on the same audio). Scores: 1 - CER (1 - WER for spaced languages), diarization error rate,
+default decoding differs from run to run (one title has scored 0.23 and 0.72 on the same audio). A clip with
+a "reference_srt" also gets a golden-line score: the share of the subtitle characters found near their times,
+whatever else was transcribed. --save-transcripts DIR keeps every run's lines for a line-by-line look. Scores: 1 - CER (1 - WER for spaced languages), diarization error rate,
 translation chrF against a reference, speed as a multiple of real time, and peak GPU memory.
 With --previous it flags every score that got worse than the last run. A clip's "baseline" is the
 score it must keep (within REGRESSION_MARGIN); the run passes the release gate only when no clip
@@ -28,6 +30,7 @@ import multiprocessing
 import os
 import platform
 import queue
+import re
 import shutil
 import statistics
 import sys
@@ -47,12 +50,13 @@ portable.activate_portable_mode()
 from diarization import diarize
 from jobs import job_process_kill
 import media_inspect
+import memory_headroom
 import subtitle_parse
 import whisper_models
 from engine_backends import engine_registry, pricing
 from engine_backends import shared as engine_shared
 from lib.errors import ServiceError
-from services import (benchmark_scoring_service, quality_check_service, settings_service, transcribe_service,
+from services import (benchmark_lab_service, benchmark_scoring_service, quality_check_service, settings_service, transcribe_service,
                       translate_service)
 from tools import release_check_worker, self_test
 from tools.asr_bench import Refusal, gpu_guard
@@ -283,8 +287,24 @@ def peak_vram_mb():
 
 
 # ---------------------------------------------------------------------------
-# Runners: each returns {"score", "metric", "speed_x", "vram_mb", "detail"}
+# Runners: each returns {"score", "metric", "speed_x", "vram_mb", "detail"}; a transcription one
+# adds "transcript" and, against timed subtitles, "golden"
 # ---------------------------------------------------------------------------
+
+def _transcription_scores(clip: dict, lines: list) -> dict:
+    """The scores of one transcription run's (start, end, text) lines."""
+    language = clip["language"]
+    cues = read_timed_cues(clip["reference_srt"], language) if clip.get("reference_srt") else []
+    reference = clip.get("reference_text") or "".join(c.text.strip() for c in cues)
+    score, metric, _ = benchmark_scoring_service.score_output(
+        "transcription", "".join(text for _, _, text in lines), reference, language)
+    out = {"score": score, "metric": metric,
+           "transcript": [{"start": s, "end": e, "text": t} for s, e, t in lines]}
+    golden = benchmark_scoring_service.golden_line_score(
+        lines, [(c.start, c.end, c.text) for c in cues], language)
+    if golden:
+        out["golden"] = golden
+    return out
 
 def run_transcription(clip: dict, opts) -> dict:
     if clip.get("title_settings") is not None:
@@ -300,10 +320,8 @@ def run_transcription(clip: dict, opts) -> dict:
     wall = time.monotonic() - started
     vram = peak_vram_mb()
     whisper_models.release_gpu_models()
-    reference = clip.get("reference_text") or "".join(read_cues(clip["reference_srt"], language))
-    score, metric, _ = benchmark_scoring_service.score_output(
-        "transcription", "".join(s["text"] for s in segments), reference, language)
-    return {"score": score, "metric": metric, "speed_x": audio_s / wall if wall and audio_s else None,
+    scores = _transcription_scores(clip, [(s["start"], s["end"], s["text"]) for s in segments])
+    return {**scores, "speed_x": audio_s / wall if wall and audio_s else None,
             "vram_mb": vram, "detail": f"{len(segments)} lines, model {opts.whisper_model}"}
 
 
@@ -351,10 +369,8 @@ def run_app_transcription(clip: dict, opts) -> dict:
     if outcome.get("failed_reason"):
         raise RuntimeError(f"The transcription stopped: {outcome['failed_reason']}")
     lines = outcome.get("lines") or []
-    reference = clip.get("reference_text") or "".join(read_cues(clip["reference_srt"], language))
-    score, metric, _ = benchmark_scoring_service.score_output(
-        "transcription", "".join(line.zh for line in lines), reference, language)
-    return {"score": score, "metric": metric, "speed_x": audio_s / wall if wall and audio_s else None,
+    scores = _transcription_scores(clip, [(line.start, line.end, line.zh) for line in lines])
+    return {**scores, "speed_x": audio_s / wall if wall and audio_s else None,
             "vram_mb": None,
             "detail": (f"{len(lines)} lines, app pipeline ({outcome.get('raw_backend')} {outcome.get('raw_model')}); "
                        "VRAM not measured, it ran in its own process")}
@@ -543,6 +559,11 @@ def _fmt(value, digits=3) -> str:
     return "-" if value is None else f"{value:.{digits}f}"
 
 
+def _golden_text(golden: dict) -> str:
+    return (f"golden lines {golden['matched']:.3f} matched, {golden['exact']} of {golden['lines']} exact, "
+            f"{golden['missed']} missed")
+
+
 def _cell(text) -> str:
     return _clean(text).replace("|", "/").replace("\n", " ")[:MAX_CELL_CHARS]
 
@@ -589,6 +610,15 @@ def format_report(run: dict, previous: dict | None) -> str:
         lines += ["Release gate: not passed (a clip failed or fell below its baseline, no clip has a baseline, "
                   f"a transcription clip without fixed decoding ran fewer than {GATE_MIN_REPEATS} times, "
                   f"or a translation clip fewer than {TRANSLATION_GATE_MIN_REPEATS}).", ""]
+    golden = [r for r in run["results"] if r.get("golden")]
+    if golden:
+        lines += ["Golden lines: the share of the reference subtitles' characters found near their times; "
+                  "extra speech is not counted against it.", "",
+                  "| Clip | Whole-file score | Golden matched | Lines | Exact | Missed |",
+                  "|---|---|---|---|---|---|"]
+        lines += [f"| {_cell(r['id'])} | {_fmt(r.get('score'))} | {_fmt(r['golden']['matched'])} | "
+                  f"{r['golden']['lines']} | {r['golden']['exact']} | {r['golden']['missed']} |" for r in golden]
+        lines.append("")
     notes = [f"- {_cell(r['id'])}: {_cell(r['detail'])}" for r in run["results"] if r.get("detail")]
     return "\n".join(lines + (["Details", ""] + notes + [""] if notes else []))
 
@@ -601,10 +631,14 @@ def default_out_dir() -> str:
     return portable.data_dir()
 
 
-def run_repeated(run, clip: dict, opts, times: int) -> dict:
+def run_repeated(run, clip: dict, opts, times: int, ram_checks: int | None = None) -> dict:
     """run(clip, opts) `times` times: the median score and speed, every score in "scores", the
-    highest VRAM."""
-    rows = [run(clip, opts) for _ in range(times)]
+    highest VRAM. ram_checks: how many of the first runs wait for free RAM (None = all)."""
+    rows = []
+    for n in range(times):
+        if ram_checks is None or n < ram_checks:
+            _wait_for_ram(f"run {n + 1} of {times}")
+        rows.append(run(clip, opts))
     if times == 1:
         return rows[0]
     scores = [r["score"] for r in rows]
@@ -620,13 +654,41 @@ def run_repeated(run, clip: dict, opts, times: int) -> dict:
         # The worst run: one run that drops lines is the slip the gate is for.
         out["blank_lines"] = max(blanks)
         out["detail"] += f"; most blank lines in one run {max(blanks)}"
+    golden = sorted((r["golden"] for r in rows if r.get("golden")), key=lambda g: g["matched"])
+    if golden:
+        # One run's figures, so the line counts belong to the score shown with them.
+        out["golden"] = golden[(len(golden) - 1) // 2]
+    transcripts = [r["transcript"] for r in rows if "transcript" in r]
+    if transcripts:
+        out["transcripts"] = transcripts
     return out
+
+
+def _wait_for_ram(step: str) -> None:
+    memory_headroom.wait_for_free_ram(step, say=lambda line: print(line, flush=True),
+                                      release=whisper_models.release_gpu_models)
+
+
+def _translation_ram_checks(clip: dict, opts) -> int:
+    """A hosted engine uses none of this PC's RAM; a local model loads once and Ollama keeps it."""
+    # Unnamed means the hosted default; asking which one that is would probe Ollama.
+    engine = clip.get("engine") or getattr(opts, "engine", None) or "ollama"
+    return int(benchmark_lab_service.loads_locally(engine, clip.get("model")))
+
+
+def save_transcripts(folder: str, stamp: str, number: int, clip_id: str, runs: list) -> None:
+    """One clip's lines, a list per run. Not named like a result file, so Diagnostics never reads it
+    as one; numbered because two ids can come out the same once made safe for a file name."""
+    safe = re.sub(r"[^\w.-]", "_", clip_id)[:80]
+    path = Path(folder) / f"transcript-{stamp}-{number}-{safe}.json"
+    path.write_text(json.dumps({"id": clip_id, "runs": runs}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def run_all(manifest: dict, opts) -> dict:
     spend = Spend(opts.max_usd)
     results = []
     repeats = getattr(opts, "repeats", DEFAULT_REPEATS)
+    stopped = None
     with gpu_guard(opts.use_gpu, "Release check"):
         for n, clip in enumerate(manifest["clips"]):
             print(f"[{n + 1}/{len(manifest['clips'])}] {clip['id']} ({clip['kind']}) ...", flush=True)
@@ -634,18 +696,39 @@ def run_all(manifest: dict, opts) -> dict:
             row = {"id": clip["id"], "kind": clip["kind"], "baseline": clip.get("baseline"),
                    "language": clip.get("language"), "fixed_decoding": bool(clip.get("fixed_decoding"))}
             try:
+                if stopped:
+                    raise stopped
                 if clip["kind"] == "transcription":
                     row.update(run_repeated(run_transcription, clip, opts, repeats))
                 elif clip["kind"] == "diarization":
+                    _wait_for_ram(f"clip {n + 1}")
                     row.update(run_diarization(clip, opts))
                 else:
                     row.update(run_repeated(lambda c, o: run_translation(c, o, spend), clip, opts,
-                                            getattr(opts, "translation_repeats", TRANSLATION_GATE_MIN_REPEATS)))
+                                            getattr(opts, "translation_repeats", TRANSLATION_GATE_MIN_REPEATS),
+                                            _translation_ram_checks(clip, opts)))
+            except memory_headroom.LowRamError as exc:
+                # The remaining clips are listed as not run, so the report is still written
+                # and the release gate can't pass on a partial run.
+                stopped = exc
+                row.update({"score": None, "metric": None, "error": _clean(exc)})
             except Exception as exc:
                 # One broken clip must not cost the rest of a long GPU run.
                 row.update({"score": None, "metric": None, "error": _clean(f"{type(exc).__name__}: {exc}")})
-            print("    " + (f"failed: {row['error']}" if row.get("error") else f"score {_fmt(row['score'])}"),
-                  flush=True)
+            # Kept out of the results JSON, which holds scores only.
+            runs = row.pop("transcripts", None)
+            one = row.pop("transcript", None)
+            runs = runs or ([one] if one is not None else [])
+            folder = getattr(opts, "save_transcripts", None)
+            if folder and runs:
+                try:
+                    save_transcripts(folder, opts.stamp, n + 1, clip["id"], runs)
+                except OSError as exc:
+                    print(f"    transcript not saved: {type(exc).__name__}", flush=True)
+            if row.get("golden"):
+                row["detail"] = f"{_golden_text(row['golden'])}; {row.get('detail') or ''}"
+            print("    " + (f"failed: {row['error']}" if row.get("error") else f"score {_fmt(row['score'])}")
+                  + (f", {_golden_text(row['golden'])}" if row.get("golden") else ""), flush=True)
             row["status"] = baseline_status(row)
             results.append(row)
     run = {"when": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "machine": platform.node() or "unknown",
@@ -671,6 +754,8 @@ def main(argv=None) -> int:
     parser.add_argument("--max-usd", type=float, default=1.0, help="stop paid translation past this spend, across every run of every clip (default 1.00; translation clips run 3 times)")
     parser.add_argument("--yes", action="store_true", help="run the clips (default: dry run)")
     parser.add_argument("--out", metavar="DIR", help="folder for the report and JSON (default: the data folder)")
+    parser.add_argument("--save-transcripts", metavar="DIR",
+                        help="also write each transcription clip's lines (start, end, text) to DIR, per run")
     opts = parser.parse_args(argv)
     opts.use_gpu = not opts.cpu
     if opts.repeats < 1:
@@ -697,6 +782,13 @@ def main(argv=None) -> int:
         report_path = os.path.join(out_dir, f"{RESULT_PREFIX}{stamp}.md")
         if self_test._refuse_to_overwrite(report_path, REPORT_TITLE):
             raise Refusal("Refusing to write the report: that file exists and is not a release check report.")
+        opts.stamp = stamp
+        if opts.save_transcripts:
+            # Before the run, so a bad folder doesn't cost hours of GPU time.
+            try:
+                os.makedirs(opts.save_transcripts, exist_ok=True)
+            except OSError:
+                raise Refusal("Can't create the --save-transcripts folder.") from None
         run = run_all(manifest, opts)
         run["stamp"] = stamp
         report = format_report(run, previous)

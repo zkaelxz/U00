@@ -15,7 +15,7 @@ from services import saved_comics_service as library
 from services import sources_save_service as saves
 from sources import registry, store
 from services import chapter_check_service
-from sources.models import FailureReason, SourceError
+from sources.models import ChapterInfo, FailureReason, SourceError
 from tests.sources_helpers import png
 from tests.test_api_sources_import import _chapters, _make, client, fakes  # noqa: F401
 
@@ -391,6 +391,44 @@ def test_a_save_records_who_it_was_for_once_a_chapter_is_there(fakes, root, monk
     saves.save_series_chapters(fakes["comicx"](), "comicx", "s1", ["c10"], root=root)
     with store.connect() as conn:
         assert conn.execute("SELECT COUNT(*) FROM saved_series_owners").fetchone()[0] == 2
+
+
+def _save_listing(fakes, root, titles):
+    """Saves every chapter of a site whose list is `titles`; the outcomes by title."""
+    fake = fakes["comicx"] = _make("comicx", comic=True)
+    fake.get_chapters = lambda self, sid: [
+        ChapterInfo("comicx", sid, f"id{i}", t, f"https://fake.invalid/{i}")
+        for i, t in enumerate(titles)]
+    rows, _ = saves.save_series_chapters(fake(), "comicx", "s1",
+                                         [f"id{i}" for i in range(len(titles))], root=root)
+    return [r["outcome"] for r in rows]
+
+
+def _saved_files(root):
+    return sorted(os.listdir(os.path.join(root, "Comicx", "Series T [s1]")))
+
+
+def test_a_chapter_inserted_mid_list_does_not_save_the_later_ones_again(fakes, root):
+    # "?" can't be in a file name, so the saved name differs from the site's title.
+    assert _save_listing(fakes, root, ["Chapter 10", "Chapter 11", "Epilogue?"]) == ["saved"] * 3
+    assert _save_listing(fakes, root, ["Chapter 10", "Chapter 10.5", "第11话", "Epilogue?"]) == [
+        "skipped", "saved", "skipped", "skipped"]
+    assert _saved_files(root) == ["0001 Chapter 10.cbz", "0002 Chapter 10.5.cbz",
+                                  "0002 Chapter 11.cbz", "0003 Epilogue.cbz"]
+
+
+def test_a_chapter_number_listed_twice_is_still_saved_twice(fakes, root):
+    assert _save_listing(fakes, root, ["Chapter 1"]) == ["saved"]
+    # A second season's Chapter 1 arrives first in the list: neither can be told from the file.
+    assert _save_listing(fakes, root, ["Season 2", "Chapter 1", "Chapter 1"]) == ["saved"] * 3
+    # Twice in the folder: the one the site still lists goes by its exact file name.
+    assert _save_listing(fakes, root, ["A", "B", "C", "Chapter 1"]) == ["saved"] * 4
+    assert _save_listing(fakes, root, ["A", "B", "C", "Chapter 1"]) == ["skipped"] * 4
+
+
+def test_a_saved_file_without_pictures_does_not_count_as_the_chapter(fakes, root):
+    _cbz(os.path.join(root, "Comicx", "Series T [s1]", "0009 Chapter 1.cbz"), ["ComicInfo.xml"])
+    assert _save_listing(fakes, root, ["Chapter 1"]) == ["saved"]
 
 
 def test_the_chapter_check_saves_for_whoever_turned_saving_on(fakes, root, monkeypatch):

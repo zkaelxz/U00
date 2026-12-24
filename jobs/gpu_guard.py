@@ -219,15 +219,25 @@ def restart_pending(job_id: str) -> bool:
 
 # (job_id, restart) offered by the `restartable` block this code runs in.
 _offer: contextvars.ContextVar = contextvars.ContextVar("gpu_guard_restart_offer", default=None)
-# How many times the guard has started this job again, while it does so: the
-# new run registers inside that call and can be refused (and moved to
-# _pending) before the call returns, so the count can't be added afterwards.
-_restarts_so_far: contextvars.ContextVar = contextvars.ContextVar("gpu_guard_restarts", default=0)
+# The _pending entry the guard is starting again, while it does so. The new run
+# registers inside that call and can be refused (and moved to _pending) before
+# the call returns, so its restart count can't be added afterwards.
+_restarting: contextvars.ContextVar = contextvars.ContextVar("gpu_guard_restarting", default=None)
 
 
 def is_restart() -> bool:
     """True while the guard is starting a run again, which no one pressed anything for."""
-    return _restarts_so_far.get() > 0
+    return _restarting.get() is not None
+
+
+def refuse_cancelled_restart_locked() -> None:
+    """Caller holds job_table._lock, before admitting a start. A Cancel that lands
+    while the guard prepares a restart has already been answered "cancelled", so the
+    start it leads to must not happen."""
+    entry = _restarting.get()
+    if entry is not None and entry.get("cancelled"):
+        from lib.errors import ConflictError
+        raise ConflictError("This job was cancelled, so it was not started again.")
 
 
 @contextlib.contextmanager
@@ -266,8 +276,10 @@ def _register(job_id, run, restart) -> None:
     from lib import acting
     if run is None or run.get("status") not in ("queued", "running"):
         return
+    restarting = _restarting.get()
+    restarts = restarting["restarts"] + 1 if restarting else 0
     with _guard_lock:
-        _restartable[job_id] = {"run": run, "restart": restart, "restarts": _restarts_so_far.get(),
+        _restartable[job_id] = {"run": run, "restart": restart, "restarts": restarts,
                                 "principal": acting.acting_principal()}
 
 
@@ -294,11 +306,16 @@ def wait_for_room_locked(job_id: str, run: dict, need_mb, error: str) -> bool:
     """Caller holds job_table._lock, as `run` ends refused by memory_headroom
     for `need_mb` MB of GPU memory. A registered run then goes back to
     "queued", saying it waits for room, instead of ending Failed: True, and
-    the caller records nothing more and sends no notification. False (it
-    ends as usual) when the guard isn't reading the card, the run didn't
-    register or it already used its restarts."""
+    the caller records nothing more and sends no notification. A run already
+    asked to stop ends cancelled instead, also True. False (it ends as usual)
+    when the guard isn't reading the card, the run didn't register or it
+    already used its restarts."""
     if not need_mb:
         return False
+    if run.get("cancel_requested"):
+        from jobs import job_runner
+        job_runner._mark_cancelled_locked(job_id, run)
+        return True
     now = time.time()
     with _guard_lock:
         entry = _restartable.get(job_id)
@@ -319,27 +336,42 @@ def wait_for_room_locked(job_id: str, run: dict, need_mb, error: str) -> bool:
 def cancel_restart(job_id: str) -> bool:
     """Ends job_id's pending restart because the user cancelled it. A run the guard
     stopped reads "cancelled" already; one waiting for room is still queued, with no
-    thread and no place in the GPU queue to end it, so it is ended here. False if none
-    is pending, the start is already under way or a newer run took its place."""
+    thread and no place in the GPU queue to end it, so it is ended here. False when a
+    run is left for the caller to cancel (end_restart_locked)."""
     import background_jobs
+    hooks = []
     # Both steps under one hold of _lock: a tick already past reading _pending
     # would otherwise find the run still queued and start it.
     with _lock:
-        with _guard_lock:
-            entry = _pending.get(job_id)
-            if entry is None or entry.get("restarting"):
-                return False
-            del _pending[job_id]
-        run = entry["run"]
-        if _jobs.get(job_id) is not run:
-            return False   # run again by hand since: the Cancel is for that run
-        run["message"] = f"Stopped: {entry['why']}. Cancelled, so it was not started again."
-        if entry.get("room_mb") and _waiting_locked(job_id, run):
-            hooks = background_jobs._cancel_queued_locked(job_id, run)
-        else:
-            hooks = []
-            _mirror_locked(job_id)
+        if not end_restart_locked(job_id):
+            return False
+        if _jobs[job_id].get("status") == "queued":
+            hooks = background_jobs._cancel_queued_locked(job_id, _jobs[job_id])
     background_jobs._run_finish_hooks(hooks)
+    return True
+
+
+def end_restart_locked(job_id: str) -> bool:
+    """Caller holds job_table._lock and cancels job_id for the user. Drops its pending
+    restart, refusing one already under way (refuse_cancelled_restart_locked), and says
+    so on the run; a run still waiting for room is left queued for the caller to end.
+    False when none was pending, the stopped run is still running or finished first,
+    or a newer run took its place."""
+    with _guard_lock:
+        entry = _pending.pop(job_id, None)
+        if entry is None:
+            return False
+        entry["cancelled"] = True
+    run = entry["run"]
+    if _jobs.get(job_id) is not run:
+        return False   # run again by hand since: the Cancel is for that run
+    text = f"Stopped: {entry['why']}. Cancelled, so it was not started again."
+    if run.get("status") not in ("queued", "cancelled"):
+        run["stop_message"] = text   # what it says if it does stop, rather than finish
+        return False
+    run["message"] = text
+    if run.get("status") == "cancelled":
+        _mirror_locked(job_id)
     return True
 
 
@@ -361,18 +393,31 @@ def _pending_other_than_restart(job_id) -> bool:
 
 
 def _start_again(entry) -> None:
-    """entry's restart(), as its starter, with the restart count the new run registers with."""
-    def counted():
-        _restarts_so_far.set(entry["restarts"] + 1)
+    """entry's restart(), as its starter, marked as the guard's restart of entry."""
+    def marked():
+        _restarting.set(entry)
         return entry["restart"]()
-    _call_as(entry["principal"], counted)
+    _call_as(entry["principal"], marked)
 
 
-def _drop_pending(job_id, entry) -> None:
-    """Drops entry from _pending unless a new run of job_id waits there in its place."""
+def _drop_pending(job_id, entry) -> bool:
+    """Drops entry from _pending. False if it had already left: the user cancelled it
+    (its run then keeps what the cancel wrote), or a new run of job_id waits in its place."""
     with _guard_lock:
-        if _pending.get(job_id) is entry:
-            del _pending[job_id]
+        if _pending.get(job_id) is not entry:
+            return False
+        del _pending[job_id]
+        return True
+
+
+def _claim_restart(job_id, entry) -> bool:
+    """Marks entry as being started again. False if a Cancel took it out of _pending
+    since the tick read it."""
+    with _guard_lock:
+        if _pending.get(job_id) is not entry:
+            return False
+        entry["restarting"] = True
+        return True
 
 
 def _call_as(principal, fn):
@@ -431,7 +476,7 @@ def _stop_running(state: dict, now: float, stop_minutes: int) -> None:
     import background_jobs
     if not _stop_due(state, now, stop_minutes):
         return
-    stop = []
+    stop = {}
     with _lock, _guard_lock:
         _forget_ended_locked()
         for job_id, entry in list(_restartable.items()):
@@ -439,30 +484,40 @@ def _stop_running(state: dict, now: float, stop_minutes: int) -> None:
             if run.get("status") != "running" or not run.get("gpu_touching") \
                     or run.get("cancel_requested") or job_id in _pending:
                 continue
-            stop.append(job_id)
-            _pending[job_id] = {**entry, "why": _why(state), "stopped_at": now}
+            stop[job_id] = _pending[job_id] = {**entry, "why": _why(state), "stopped_at": now}
             # The message the run keeps once it is cancelled (job_runner._mark_cancelled_locked),
             # so a guard stop doesn't read like the user's own Cancel.
             run["stop_message"] = _stopped_text(_why(state))
             del _restartable[job_id]
-    for job_id in stop:
-        _log(f"GPU guard: stopping job {job_id}: {_why(state)}")
-        background_jobs.request_cancel(job_id)
-        run = _pending[job_id]["run"]
+    for job_id, entry in stop.items():
+        _log(f"GPU guard: stopping job {job_id}: {entry['why']}")
         with _lock:
+            with _guard_lock:
+                pending = _pending.get(job_id) is entry
+            run = entry["run"]
+            if not pending or _jobs.get(job_id) is not run:
+                continue   # the user cancelled it since; that Cancel stops this run
+            background_jobs.request_cancel(job_id)
             # Replaces "Cancelling..." only while it is still stopping.
             if run.get("status") == "running":
-                run["message"] = f"Stopping: {_pending[job_id]['why']}."
+                run["message"] = f"Stopping: {entry['why']}."
                 _mirror_locked(job_id)
 
 
-def _set_message(run, text) -> None:
+def _set_message(job_id, run, text) -> None:
     with _lock:
-        for job_id, job in _jobs.items():
-            if job is run:
-                job["message"] = text
-                _mirror_locked(job_id)
-                return
+        if _jobs.get(job_id) is run:
+            run["message"] = text
+            _mirror_locked(job_id)
+
+
+def _set_pending_message(job_id, entry, text) -> None:
+    """What the job says while entry waits; nothing once a Cancel ended the wait."""
+    with _lock:
+        with _guard_lock:
+            pending = _pending.get(job_id) is entry
+        if pending:
+            _set_message(job_id, entry["run"], text)
 
 
 def _waiting_locked(job_id, run) -> bool:
@@ -476,8 +531,7 @@ def _end_waiting(job_id: str, entry: dict, note: str) -> None:
     the wait: Failed with its own sentence, and the failure notification."""
     from jobs.job_settings import _notify_job_finished
     run = entry["run"]
-    with _guard_lock:
-        _pending.pop(job_id, None)
+    _drop_pending(job_id, entry)
     with _lock:
         if not _waiting_locked(job_id, run):
             return
@@ -495,15 +549,16 @@ def _room_step(job_id: str, entry: dict, state: dict, now: float) -> None:
     with _lock:
         waiting = _waiting_locked(job_id, run)
     if not waiting or job_launch.is_stopping():
-        with _guard_lock:
-            _pending.pop(job_id, None)
+        _drop_pending(job_id, entry)
         return
     free, floor = state["free_mb"], state["min_free_mb"]
     if free is None or state["short"] or state["hot"] or free < floor + room:
         if now - entry["stopped_at"] >= ROOM_WAIT_SECONDS:
             _end_waiting(job_id, entry, "The GPU did not have room for its model within an hour.")
         else:
-            _set_message(run, _room_text(room, floor, free))
+            with _lock:
+                if _waiting_locked(job_id, run):
+                    _set_message(job_id, run, _room_text(room, floor, free))
         return
     with _lock:
         if not _waiting_locked(job_id, run):
@@ -520,7 +575,8 @@ def _room_step(job_id: str, entry: dict, state: dict, now: float) -> None:
     except Exception as exc:
         from engine_backends.redaction import redact_secrets
         from jobs.job_settings import _notify_job_finished
-        _drop_pending(job_id, entry)
+        if not _drop_pending(job_id, entry):
+            return
         _warn(f"GPU guard: job {job_id} could not be started again", exc)
         with _lock:
             run.update(status="error", error=entry["error"],
@@ -553,43 +609,41 @@ def _restart_pending(state: dict, now: float) -> None:
             continue   # still stopping; a run stopped this tick starts again on the next
         if run.get("status") != "cancelled":
             # It finished (or failed) before the stop took: nothing to start again.
-            with _guard_lock:
-                _pending.pop(job_id, None)
+            _drop_pending(job_id, entry)
             continue
         if job_launch.is_stopping():
-            with _guard_lock:
-                _pending.pop(job_id, None)
+            _drop_pending(job_id, entry)
             continue
         if entry["restarts"] >= MAX_RESTARTS:
-            with _guard_lock:
-                _pending.pop(job_id, None)
-            _set_message(run, f"Stopped: {entry['why']}. Stopped {entry['restarts'] + 1} times, "
-                              "so it was not started again.")
+            if _drop_pending(job_id, entry):
+                _set_message(job_id, run, f"Stopped: {entry['why']}. Stopped {entry['restarts'] + 1} times, "
+                                          "so it was not started again.")
             continue
         # With the GPU limit off a start is never queued, so it would load at
         # once on a card that is still short: wait for the card to clear.
         if (state["short"] or state["hot"]) and not get_gpu_limit_enabled():
-            _set_message(run, _stopped_text(entry["why"]))
+            _set_pending_message(job_id, entry, _stopped_text(entry["why"]))
             continue
-        with _guard_lock:
-            entry["restarting"] = True
+        if not _claim_restart(job_id, entry):
+            continue
         try:
             _start_again(entry)
         except ConflictError:
             with _guard_lock:
                 entry["restarting"] = False
             if now - entry["stopped_at"] < RESTART_RETRY_SECONDS:
-                _set_message(run, _stopped_text(entry["why"]))
-                continue
-            _drop_pending(job_id, entry)
-            _set_message(run, f"Stopped: {entry['why']}. It could not start again: it was still busy.")
+                _set_pending_message(job_id, entry, _stopped_text(entry["why"]))
+            elif _drop_pending(job_id, entry):
+                _set_message(job_id, run,
+                             f"Stopped: {entry['why']}. It could not start again: it was still busy.")
             continue
         except Exception as exc:
             from engine_backends.redaction import redact_secrets
-            _drop_pending(job_id, entry)
+            if not _drop_pending(job_id, entry):
+                continue
             _warn(f"GPU guard: job {job_id} could not be started again", exc)
-            _set_message(run, f"Stopped: {entry['why']}. It did not start again: "
-                              + redact_secrets(str(exc))[:200])
+            _set_message(job_id, run, f"Stopped: {entry['why']}. It did not start again: "
+                                      + redact_secrets(str(exc))[:200])
             continue
         _drop_pending(job_id, entry)
         _log(f"GPU guard: job {job_id} started again")
