@@ -80,7 +80,8 @@ Raw and translated text side by side, for proofing and language learning.
   signal in any player; it works in a phone's browser, and the Android app hands it to the phone's download
   manager and it lands in Downloads) and **Cast to TV**, which sends the same copy to a Chromecast or smart TV
   through the browser's cast picker; it needs a copy with the subtitles burned in, which **Make the subtitled
-  copy** starts (the same as Export's Generate subtitled episode, and the copy must be an .mp4), and the TV
+  copy** starts (the same as Export's **Burned-in video** under All tools; a file from Export video isn't used,
+  and the copy must be an .mp4), and the TV
   plays it from a link that works for 6 hours and ends when the app restarts. A sound-only title has a **Save
   to phone** card with **Save the sound** and **Save English subtitles** (an .srt), the two files to use with
   no signal. A sound-only title's line is shown in that large card only, without the player's caption strip or
@@ -262,8 +263,8 @@ Raw and translated text side by side, for proofing and language learning.
   opened the page, and when the page reloaded its data while a search or filter was hiding the title;
   otherwise a title keeps its label while a search or filter hides it. The search box finds a title by either
   title, its summary, author, studio, voice actors (also their romanized names), tags or series name; on a
-  phone its hint is shortened to fit, but it searches the same. With **Lines** picked beside the search box,
-  Enter searches every title's lines: the newest titles come first, at
+  phone or in a narrow window its hint is shortened to fit, but it searches the same. With **Lines** picked
+  beside the search box, Enter searches every title's lines: the newest titles come first, at
   most 50 are listed ("First 50 matches" when there are more), and a hit opens Review searched for the same
   words. When a tile is too narrow for its button, and always on a phone, the button sits on its own row under
   the title. A title on that shelf shows **Continue** instead of **Watch**, **Listen** or **Read** on its
@@ -500,8 +501,10 @@ Raw and translated text side by side, for proofing and language learning.
   which version last opened your library and refuses to start if that was a newer version than the one you are
   running, since an older build could misread the newer data. A library a source checkout opened counts as the
   next release, so an installed copy older than that release refuses it too. The exception is a newer version that never came
-  up: Baihe then puts back the copy it made just before that update and starts; otherwise the message names that
-  copy's folder if there is one. Upgrade Baihe, or restore a
+  up: Baihe then puts back the copy it made just before that update and starts, and the bell names the folder
+  that keeps the library it replaced. While another program, such as a database viewer, has the library open,
+  Baihe can't do that: it says so and doesn't start until you close that program. In every other case the
+  message names that copy's folder if there is one. Upgrade Baihe, or restore a
   backup made before you updated (later copies carry the newer version's mark too), from the backups folder in
   your Baihe data folder. Restore refuses a backup made by a newer Baihe in the same way and says so, and so
   do importing titles from a backup and restoring one title from an automatic backup copy. If `library.db`
@@ -567,8 +570,7 @@ Raw and translated text side by side, for proofing and language learning.
   re-transcribe, a shorten, a cleanup, activating a version); restore from Records → Line history (the 20 most
   recent are kept; all but the newest 3 are stored compressed, and they restore the same way).
 - **Drama IDs skip numbers after a deletion, on purpose.** Lines, glossaries and versions reference a drama by
-  id, so reusing one could re-attach stale rows or conflict with an older backup. The Library shows a separate
-  sequential **#** column.
+  id, so reusing one could re-attach stale rows or conflict with an older backup.
 
 ### Discover and titles
 

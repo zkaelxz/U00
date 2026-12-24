@@ -237,6 +237,10 @@ async def _lifespan(app: FastAPI):
     applog.enable_crash_dump("app")
     applog.get_logger().info(f"Baihe {portable.installed_app_version() or portable.SOURCE_VERSION} started, pid {os.getpid()}")
     started_at = time.time()
+    # Before anything below writes: followed series, the watch folder and the extension
+    # save things with no window open, which a step back would take out again.
+    import db
+    db.confirm_upgrade(tries=5)
     cut_off = _startup_sweeps()
     from services import cover_backfill_service
     cover_backfill_service.start_backfill_once()

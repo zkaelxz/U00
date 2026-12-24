@@ -106,8 +106,13 @@ _ASS_CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 _ASS_BACKSLASH_CODES = re.compile(r"\\(?=[Nnh])")
 
 
+def plain_backslashes(text: str) -> str:
+    """`text` with every backslash one that libass, and ffmpeg's subtitle converter, show as it is."""
+    return _ASS_BACKSLASH_CODES.sub("\\\\\u2060", text)
+
+
 def _ass_escape(text: str) -> str:
-    text = _ASS_BACKSLASH_CODES.sub("\\\\\u2060", text).replace("{", "\\{").replace("}", "\\}")
+    text = plain_backslashes(text).replace("{", "\\{").replace("}", "\\}")
     # Other control characters have no meaning in dialogue text and a parser
     # may mishandle them, so they become spaces as in _ass_clean.
     return _ASS_CONTROLS.sub(" ", _ASS_LINE_BREAKS.sub(r"\\N", text))
