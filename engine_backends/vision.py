@@ -91,8 +91,9 @@ def note_references_refused(engine) -> None:
 
 def may_refuse_references(exc: BaseException) -> bool:
     """Whether a failed request could be about the reference pictures (too many, too big), so it is
-    worth one more try without them. Ollama reports a model's own limit on pictures as a 500; a
-    refused key or a rate limit would fail the same way again."""
+    worth one more try without them. A 500 that names images counts, since a server running the
+    model itself may break on them rather than refuse them; a refused key or a rate limit would
+    fail the same way again."""
     status = _status(exc)
     return status in (400, 413, 422) or (status == 500 and "image" in str(exc).lower())
 

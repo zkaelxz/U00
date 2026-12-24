@@ -167,22 +167,6 @@ def _create_series_tables(conn):
             UNIQUE(series_id, character_name)
         );
 
-        -- One reference picture per series character, cut from a comic page, so
-        -- the page translator can recognise who is drawn. Not a column on
-        -- series_characters: every list of people reads whole rows, and the comic
-        -- page cache hashes them, so a new column would bill each saved page again.
-        -- Holds no link to the title it came from: it outlives that page.
-        CREATE TABLE IF NOT EXISTS series_character_pictures (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            series_id INTEGER NOT NULL,
-            series_character_id INTEGER NOT NULL UNIQUE,
-            image BLOB NOT NULL,      -- JPEG
-            version TEXT NOT NULL,    -- start of the image's SHA-256
-            updated_at TEXT,
-            FOREIGN KEY (series_id) REFERENCES series(id) ON DELETE CASCADE,
-            FOREIGN KEY (series_character_id) REFERENCES series_characters(id) ON DELETE CASCADE
-        );
-
         CREATE TABLE IF NOT EXISTS glossary_terms (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             series_id INTEGER NOT NULL,
@@ -260,6 +244,25 @@ def _create_series_tables(conn):
             created_at REAL NOT NULL,
             expires_at REAL NOT NULL,
             FOREIGN KEY (drama_id) REFERENCES dramas(id) ON DELETE CASCADE
+        );
+    """)
+
+
+def _create_series_character_picture_table(conn):
+    # One reference picture per series character, cut from a comic page, so the page translator
+    # can recognise who is drawn. Not a column on series_characters: every list of people reads
+    # whole rows, and the comic page cache hashes them, so a new column would bill each saved
+    # page again. Holds no link to the title it came from: it outlives that page.
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS series_character_pictures (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            series_id INTEGER NOT NULL,
+            series_character_id INTEGER NOT NULL UNIQUE,
+            image BLOB NOT NULL,      -- JPEG
+            version TEXT NOT NULL,    -- start of the image's SHA-256
+            updated_at TEXT,
+            FOREIGN KEY (series_id) REFERENCES series(id) ON DELETE CASCADE,
+            FOREIGN KEY (series_character_id) REFERENCES series_characters(id) ON DELETE CASCADE
         );
     """)
 

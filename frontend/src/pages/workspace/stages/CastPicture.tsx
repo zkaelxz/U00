@@ -7,8 +7,10 @@ import { useEffect, useId, useRef, useState } from 'react'
 
 import { comicApi, comicImageUrl, probeImage, type ImageProblem } from '../../../api/comic'
 import { removeSeriesPersonPicture, seriesPersonPictureUrl, setSeriesPersonPicture } from '../../../api/seriesPeople'
+import { ButtonLink } from '../../../components/Button'
 import { ConfirmButton } from '../../../components/ConfirmButton'
 import { DisabledReason } from '../../../components/DisabledReason'
+import { EmptyState } from '../../../components/EmptyState'
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { Field } from '../../../components/Field'
 import { RetryBanner } from '../../../components/RetryBanner'
@@ -19,7 +21,7 @@ import { routeHref } from '../../../router'
 import type { SeriesCharacter } from '../../../types/autotuneGlossary'
 import type { ComicPageInfo } from '../../../types/comic'
 import { moveBox, resizeBox, screenToPage, type Box, type Corner, type PageSize } from '../../comic/editorGeometry'
-import { boxAfterKey, boxProblem, centredBox, firstBox } from './castPicture'
+import { boxAfterKey, boxProblem, centredBox, firstBox } from './castCrop'
 
 /** An empty tile stands in for a picture that is not there or can't be shown (no media playback permission), never a broken image. */
 export function CastPicture({ seriesId, person }: { seriesId: number; person: SeriesCharacter }) {
@@ -106,10 +108,9 @@ function PictureForm({ seriesId, person, dramaId, pageNumber, onPage, onSaved, o
       <RetryBanner error={loadError} what="the pages" onRetry={() => { setLoadError(null); setReloads((n) => n + 1) }} />
       {!pages && !loadError && <div className="skeleton-block cast-crop-view cast-crop-loading" role="status" aria-busy="true" aria-label="Loading the pages" />}
       {pages && !page && (
-        <p>
-          This comic has no pages yet.{' '}
-          <a href={routeHref({ name: 'drama', id: dramaId, stage: 'source', tab: 'add' })}>Add pages</a>
-        </p>
+        <EmptyState variant="first-run" action={<ButtonLink href={routeHref({ name: 'drama', id: dramaId, stage: 'source', tab: 'add' })}>Add pages</ButtonLink>}>
+          This comic has no pages to cut a picture from yet.
+        </EmptyState>
       )}
       {pages && page && (
         <>

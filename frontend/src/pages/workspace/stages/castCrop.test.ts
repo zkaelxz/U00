@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { boxAfterKey, boxProblem, centredBox, firstBox } from './castPicture'
+import { boxAfterKey, boxProblem, centredBox, firstBox } from './castCrop'
 
 const page = { width: 800, height: 1200 }
 const strip = { width: 800, height: 12000 }

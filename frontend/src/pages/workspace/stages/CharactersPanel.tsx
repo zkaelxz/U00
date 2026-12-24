@@ -614,7 +614,7 @@ export function CharactersPanel({ focusReady, defaultOpen }: { focusReady?: bool
   const cast = drama.series_id ? (
     <SeriesCast key={drama.series_id} seriesId={drama.series_id} refresh={castRefresh} comicId={comic ? dramaId : undefined} />
   ) : comic ? (
-    <Section storageKey="translate.characters.cast" title="Cast" defaultOpen summary="needs a series">
+    <Section storageKey="translate.characters.cast" title="Cast" defaultOpen summary="Needs a series">
       <SeriesAssign holds="cast" />
     </Section>
   ) : null

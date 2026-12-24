@@ -53,7 +53,7 @@ class TestList:
         assert a["character_name"] == "Mei" and a["series_character_id"] == scid
         assert cs.list_series_characters(sid) == [{
             "id": scid, "character_name": "Mei", "aliases": "", "notes": "",
-            "pronouns": "she/her"}]
+            "pronouns": "she/her", "picture_version": ""}]
 
 
 class TestUpdate:

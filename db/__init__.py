@@ -552,6 +552,7 @@ def init_db():
         # ones create (the ownership step needs users and app_settings).
         _create_library_tables(conn)
         _create_series_tables(conn)
+        _create_series_character_picture_table(conn)
         _create_word_replacement_table(conn)
         _create_shared_glossary_tables(conn)
         _create_title_glossary_table(conn)
@@ -612,7 +613,7 @@ from db.schema import (  # noqa: E402,F401
     CHAPTER_MARKS_DDL, _create_bulk_job_tables, _create_core_indexes, _create_library_tables,
     _create_library_tool_tables, _create_line_annotation_tables, _create_misheard_table,
     _create_metadata_research_tables, _create_reading_tables, _create_review_tables,
-    ensure_legacy_bug_reports,
+    ensure_legacy_bug_reports, _create_series_character_picture_table,
     _create_series_tables, _create_shared_glossary_tables, _create_title_glossary_table,
     _create_word_replacement_table)
 
