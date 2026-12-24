@@ -1,5 +1,7 @@
 """B-26: every provider key format the app resolves is redacted by both
 shared.redact_secrets and diagnostics_report.redact_for_support."""
+import time
+
 import pytest
 
 import diagnostics_report
@@ -171,3 +173,50 @@ def test_unclosed_quoted_password_value_stops_at_the_line_end():
     out = shared.redact_secrets('{"password": "hunter2\nnext line stays')
     assert "hunter2" not in out
     assert "next line stays" in out
+
+
+QUERY_NAMES = ["token", "access_token", "auth_key", "key", "api_key", "apikey", "secret",
+               "sign", "sig", "sid", "uid", "session", "X-Amz-Signature", "x-auth-token"]
+
+
+@pytest.mark.parametrize("sep", ["?", "&", "#", ";"])
+@pytest.mark.parametrize("name", QUERY_NAMES)
+def test_url_scrub_keeps_the_prose_after_a_query_value(name, sep):
+    url = f"https://x.invalid/p{sep}{name}="
+    assert (shared.scrub_url_credentials(url + "abcdefgh123，今天更新！")
+            == url + "[REDACTED]，今天更新！")
+
+
+@pytest.mark.parametrize("tail", ["。下一话", "、其他", "」と言った", "）。", "！！新章", "”他说", "……待续"])
+def test_url_scrub_stops_at_cjk_punctuation(tail):
+    assert (shared.scrub_url_credentials("?token=abcdefgh123" + tail)
+            == "?token=[REDACTED]" + tail)
+
+
+# Punctuation with ASCII right after it can be part of the value, and non-ASCII
+# letters always are.
+@pytest.mark.parametrize("value", ["abc，def123", "abc！！x9", "abc。-_~", "密码abc", "abc?d=e", "abc;def"])
+def test_url_scrub_still_blanks_the_whole_value(value):
+    assert shared.scrub_url_credentials(f"?token={value}&page=2") == "?token=[REDACTED]&page=2"
+
+
+# The kept tail is still scanned.
+@pytest.mark.parametrize("tail", ["，内容token=abcdefgh123", "，内容password=hunter2",
+                                  "，见?key=abcdefgh123", "，见;sig=abcdefgh123"])
+def test_url_scrub_redacts_a_credential_in_the_kept_tail(tail):
+    out = shared.scrub_url_credentials("?key=first12345" + tail)
+    assert "abcdefgh123" not in out and "hunter2" not in out and "first12345" not in out
+
+
+def test_url_scrub_finds_a_credential_inside_an_ordinary_value():
+    assert shared.scrub_url_credentials("?a=b?token=abc") == "?a=b?token=[REDACTED]"
+    assert shared.scrub_url_credentials("?page=1;sid=abc") == "?page=1;sid=[REDACTED]"
+
+
+@pytest.mark.parametrize("unit", ["key", "token", "-secret", "sign."])
+def test_url_scrub_is_linear_on_a_long_parameter_name(unit):
+    text = "?" + unit * (60_000 // len(unit))
+    started = time.perf_counter()
+    assert shared.scrub_url_credentials(text) == text
+    # The backtracking pattern took seconds here.
+    assert time.perf_counter() - started < 1.0

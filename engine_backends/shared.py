@@ -15,7 +15,7 @@ from memory_headroom import HeadroomError
 from translate.sentence_groups import render_grouped
 
 from .line_text import build_numbered_lines
-from .redaction import redact_secrets
+from .redaction import CJK_PUNCTUATION, redact_secrets
 from .run_limits import charge_rate_limit_wait
 from .translation_guard import RejectedReason, unusable_reply
 
@@ -394,10 +394,14 @@ def _marked_secret(path: str) -> bool:
 # A URL's own credential-shaped parameters (a signed image token, auth_key=,
 # access_token=, an S3 signature) and `sid`/`uid` session ids. The pages a
 # signed-in browser renders carry these in ordinary links.
+# The lookahead finds the keyword once per name. A name pattern with the
+# keyword in its middle retries from every keyword, which is quadratic on a
+# long run with no "=".
 SENSITIVE_QUERY_PARAM = re.compile(
-    r"([?&#;])((?:[\w.\-]*(?:token|sign|auth|session|sess|secret|credential|ticket|jwt|"
-    r"access|policy|expires|hmac|nonce|cookie|passport|key)[\w.\-]*|sid|uid|sig|x-amz-[\w.\-]+)"
-    r"=)[^&#\s\"'<>\\]*", re.I)
+    r"([?&#;])((?:(?=[\w.\-]*?(?:token|sign|auth|session|sess|secret|credential|ticket|jwt|"
+    r"access|policy|expires|hmac|nonce|cookie|passport|key))[\w.\-]+|sid|uid|sig|x-amz-[\w.\-]+)"
+    r"=)"
+    rf"(?:[^&#\s\"'<>\\{CJK_PUNCTUATION}]+|[{CJK_PUNCTUATION}]+(?=[!-~]))*", re.I)
 
 # A query after a relative request path (requests' "url: /book/7?sig=..."),
 # which _URL_IN_TEXT (absolute URLs only) doesn't see. A "?" followed by a
