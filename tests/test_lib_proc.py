@@ -152,6 +152,28 @@ def test_stream_tree_can_keep_the_child_in_the_callers_group():
     assert int(shared[0]["line"]) == os.getpgid(0)
 
 
+@posix
+def test_stream_tree_can_run_the_child_at_a_lower_priority():
+    mine = os.nice(0)
+    # The priority is set just after the child starts, so it waits to see the change.
+    script = ("import os, time\n"
+              "end = time.monotonic() + 5\n"
+              f"while os.nice(0) == {mine} and time.monotonic() < end: time.sleep(0.01)\n"
+              "print(os.nice(0))\n")
+    low = list(proc_run.stream_tree([sys.executable, "-c", script], 30.0, low_priority=True))
+    usual = list(proc_run.stream_tree([sys.executable, "-c", "import os; print(os.nice(0))"], 30.0))
+    assert int(low[0]["line"]) == proc_run.LOW_PRIORITY_NICE > mine
+    assert int(usual[0]["line"]) == mine
+
+
+def test_a_lower_priority_is_a_creation_flag_on_windows(monkeypatch):
+    monkeypatch.setattr(proc_run.os, "name", "nt")
+    monkeypatch.setattr(proc_run.subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200, raising=False)
+    monkeypatch.setattr(proc_run.subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x4000, raising=False)
+    assert proc_run.group_kwargs(low_priority=True)["creationflags"] & 0x4200 == 0x4200
+    assert proc_run.group_kwargs()["creationflags"] & 0x4200 == 0x200
+
+
 def test_run_captured_gives_the_child_no_stdin():
     out = proc_run.run_captured(
         [sys.executable, "-c", "import sys; print(repr(sys.stdin.read()))"], 30.0)

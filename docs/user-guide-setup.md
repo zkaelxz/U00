@@ -63,8 +63,10 @@ also add `BAIHE_API_ALLOW_KEY_WRITES=1` to the `.env` in the data folder (defaul
 `%LOCALAPPDATA%\Baihe Studio\`) and run Setup again, or put the keys in that `.env` yourself. A backup never
 contains `.env`, so after a restore on a new PC re-enter your keys, endpoint addresses and monthly spending
 cap. To move the library to another drive, stop Baihe, move the data folder (`library\`, `.env`,
-`model_cache\`) to the new drive, and run Setup from a command prompt with `/DATADIR="D:\Baihe Studio"` (your
-new folder); a plain Setup run keeps the old data folder. The Android app in `android/` is a sideloaded shell
+`model_cache\`) to the new drive, run Setup and enter the new folder on its "Where to keep your library" page
+(or start Setup with `/DATADIR="D:\Baihe Studio"`, your new folder). If Setup says your data folder can't be
+found, choose No and enter the folder it is in now: Yes starts with a new, empty library. The Android app in
+`android/` is a sideloaded shell
 that opens your Baihe address; links to other sites open in Baihe Grab (sign-in pages such as Google open in
 the phone's browser). Tapping Sign in in the app opens Chrome: sign in with Google there if asked, tap **Sign
 in the app**, and Chrome hands you back to the app signed in. The app then shows in your signed-in devices as
@@ -111,9 +113,9 @@ shortcut, virtual environment and Baihe's scratch items in your Windows Temp fol
 Baihe copy is using is left), asks (default no) before touching your user PATH entries for ffmpeg/Tesseract,
 and deletes your library (backups included) only if you type `DELETE` in capitals; anything else keeps it. It
 ends by listing, never deleting, what it leaves behind (voice engines, the downloaded browser, saved comics,
-items moved to Trash, the Android update file, a queued Diagnostics install, Hugging Face, torch, pip, Ollama,
-vocal separator, ModelScope and PaddleOCR caches, winget-installed Python/Git/ffmpeg/Node), and prints the
-real library location if `BAIHE_DATA_DIR` is set.
+items moved to Trash, the Android update file, a queued Diagnostics install, the server's lock file, Hugging
+Face, torch, pip, Ollama, vocal separator, ModelScope and PaddleOCR caches, winget-installed
+Python/Git/ffmpeg/Node), and prints the real library location if `BAIHE_DATA_DIR` is set.
 
 - **`setup.bat`.** Optional and never run by `start.bat`; it only points to it when something is missing. Run
   it again at any time to re-check the prerequisites.
@@ -233,8 +235,16 @@ again after, and the Diagnostics page says when Baihe goes down for the install 
 - **The service won't start.** Its log says why, for example that the drive with your library isn't connected:
   Start menu > "Baihe Studio service" > "Show where the service logs are" prints its last lines. The files are in
   `%ProgramFiles%\Baihe Studio Services\app-logs`; don't press Continue on that folder in File Explorer, because
-  that gives your normal account lasting access to a folder meant for administrators only. An older
-  version kept it in the data folder, in `library\logs\service`; those files stay there and can be deleted.
+  that gives your normal account lasting access to a folder meant for administrators only. If you already did,
+  restart Windows, then run Setup again: that takes the access away (without the restart, a program that still has
+  one of those files open can go on using it). An older version kept the log in the data folder, in
+  `library\logs\service`; those files stay there and can be deleted.
+- **Setup says the background service couldn't be set up, and `service.log` names a link.** Setup doesn't follow
+  links inside the service's private folders (`app-logs`, `caddy-data` and `caddy-logs` in
+  `%ProgramFiles%\Baihe Studio Services`): it stops at one and starts the old service again. In an administrator
+  prompt, run the `net stop` command the message gives, delete the link (`rmdir` for a folder, `del` for a file),
+  then run Setup again. If the link is `extra-sites.caddy`, put a copy of the file it leads to in its place first, or
+  the other sites Caddy serves for you stop working.
 - **Service commands** (what the menu runs; `service.py --help` lists them): from an administrator prompt, run
   `"%ProgramFiles%\Baihe Studio Services\helper\python\python.exe" -I -S "%ProgramFiles%\Baihe Studio Services\helper\lib\installer\service.py" COMMAND`
   with `status` (no admin needed), `set-port N`, `enable-remote [--household-port N]`, `disable-remote`,
@@ -247,10 +257,11 @@ again after, and the Diagnostics page says when Baihe goes down for the install 
 
 ## Resetting for testing
 
-Diagnostics > **Reset library** deletes every drama, translation, glossary, series, progress record and file,
-and also every account, sign-in session and the audit log, then reinitializes an empty database. You confirm
-by typing RESET. A copy of the old library is kept on the PC (Library tools > Storage > Previous library)
-until you delete it there or reset again (only the newest copy is kept), so most of the space is freed only
-then. Tracked series stay tracked but are unlinked from their titles, so new chapters are not
-imported into a new title that happens to get the old id; link them again. Restoring a backup that has no
-sources.db unlinks them the same way. To remove one drama, use its delete button.
+Diagnostics > **Reset library** deletes every drama, translation, glossary, series, progress record and
+file, and also every account, sign-in session and the audit log, then reinitializes an empty database.
+You confirm by typing RESET. A copy of the old library is kept on the PC (Library tools > Storage >
+Previous library) until you delete it there or reset again (only the newest copy is kept), so most of the
+space is freed only then. Restoring a database-only backup afterwards takes the media from that copy.
+Tracked series stay tracked but are unlinked from their titles; link them again. The ones a person
+followed pass to the PC, with saving new chapters as CBZ and automatic checks of live channels off. Restoring a backup that has no sources.db unlinks them the same way. To remove
+one drama, use its delete button.

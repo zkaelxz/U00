@@ -9,16 +9,18 @@ interface Props {
   form: AssForm
   setForm: (f: AssForm) => void
   options: AssStyleOptions
+  /** An export that uses this form has source-language text in it, which is what a reading line and karaoke are for. */
+  sourceText: boolean
   /** The title has lines heard mostly in one ear (a stereo title). */
   earMarks?: boolean
   /** The title's source language, which picks pinyin or furigana for the reading row. */
   sourceLanguage?: string | null
 }
 
-// The style form is owned by ExportStage so the ASS file and the burned-in video share it.
-export function ExportAss({ form, setForm, options, earMarks = false, sourceLanguage = null }: Props) {
+// The style form is owned by ExportStage so the ASS file and the videos that use it share it.
+export function ExportAss({ form, setForm, options, sourceText, earMarks = false, sourceLanguage = null }: Props) {
   const set = <K extends keyof AssForm>(k: K, v: AssForm[K]) => setForm({ ...form, [k]: v })
-  const reading = form.field !== 'en' ? readingLanguage(sourceLanguage) : null
+  const reading = sourceText ? readingLanguage(sourceLanguage) : null
 
   const align = (key: 'alignment' | 'sfxAlignment' | 'notesAlignment', label: string) => (
     <Field label={label}>
@@ -54,7 +56,7 @@ export function ExportAss({ form, setForm, options, earMarks = false, sourceLang
   const summary = `${form.preset ? humanizeValue(form.preset) : 'Default'} · ${form.font || 'preset font'} · ${form.size ? `${form.size} pt` : 'preset size'}`
   return (
     <Section title="ASS style" summary={summary}>
-      <p className="muted">Used for the ASS file and the burned-in video.</p>
+      <p className="muted">Used for the ASS file, Burned-in video and Export video.</p>
       <div
         className={`ass-preview ass-preview-${look.alignment.split('-')[1] ?? 'center'}`}
         data-testid="ass-preview"
@@ -128,14 +130,14 @@ export function ExportAss({ form, setForm, options, earMarks = false, sourceLang
             <Toggle checked={form.readingLine} onChange={(v) => set('readingLine', v)} />
           </Field>
         )}
-        {form.field !== 'en' && (
+        {sourceText && (
           <Field label="Karaoke" help="Each word of the original fills in as it is spoken, from the word times Whisper kept. Lines without word times, or edited since, show as usual.">
             <Toggle checked={form.karaoke} onChange={(v) => set('karaoke', v)} />
           </Field>
         )}
       </div>
       {!form.includeNotes && (
-        <p className="muted" data-testid="ass-notes-reason">Turn on Include notes under Advanced to place notes.</p>
+        <p className="muted" data-testid="ass-notes-reason">Turn on Include notes under Advanced in Subtitle file to place notes.</p>
       )}
       <Field
         label="Speaker colours"

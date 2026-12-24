@@ -20,6 +20,7 @@ const STORAGE_KEY = 'baihe.review.lineAiPick'
 export const NEEDS_PAID_REASON = 'needs paid-engine permission'
 export const CLOUD_NEEDS_REASON = 'needs paid-engine permission or your own Ollama key (Settings)'
 export const NO_KEY_REASON = 'no key, add one in Settings'
+export const NO_SERVER_REASON = 'not set up, add its server in Settings'
 
 // A convenience pick for this browser; storage can be blocked, so every access is guarded.
 export function loadPick(): LinePick {
@@ -45,7 +46,7 @@ export function savePick(pick: LinePick): void {
 
 // Why an engine can't be picked, or null.
 export function engineBlockReason(engine: TranslateEngine, holdsPaid: boolean): string | null {
-  if (!engine.key_configured) return NO_KEY_REASON
+  if (!engine.key_configured) return engine.name === 'openai_compatible' ? NO_SERVER_REASON : NO_KEY_REASON
   if (!holdsPaid && !engine.free && engine.name !== 'ollama') return NEEDS_PAID_REASON
   return null
 }

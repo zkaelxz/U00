@@ -113,7 +113,8 @@ class TranslateEstimate(BaseModel):
     model: Optional[str] = None
     chunks: int
     requests: int
-    estimated_usd: float
+    estimated_usd: Optional[float] = None  # None: price_unknown
+    price_unknown: bool = False
     cap_applies: bool
     monthly_cap_usd: Optional[float] = None
     cap_left_usd: Optional[float] = None  # None: not capped, or no cap set
@@ -239,6 +240,8 @@ class TranslateRunEstimate(BaseModel):
     alignment_check_usd: Optional[float] = None
     target_line_count: int
     free: bool
+    # The engine's server sets the price: every dollar figure here is None.
+    price_unknown: bool = False
     cap_applies: bool
     effective_cap_usd: Optional[float] = None
     monthly_refusal: bool
@@ -331,8 +334,10 @@ class GlossaryAffectedLine(BaseModel):
     zh: str
     en: str
     # True unless the English is exactly what the last recorded translate
-    # run produced (unknown provenance counts as hand-edited).
+    # run produced (unknown provenance counts as hand-edited) and the line is
+    # not marked Checked: the lines a run leaves out unless they are included.
     hand_edited: bool
+    checked: bool
     matched_terms: List[GlossaryAffectedMatch]
 
 
@@ -366,8 +371,8 @@ class GlossaryAffectedRunStarted(TranslateRunStarted):
 
 
 class NovelChapterRetranslatePreview(BaseModel):
-    """One chapter's lines before translating it again; estimate is None when
-    every line was edited by hand."""
+    """One chapter's lines before translating it again; hand_edited_count also
+    counts lines marked Checked. estimate is None when it counts every line."""
     drama_id: int
     number: int
     line_count: int

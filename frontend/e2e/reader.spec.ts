@@ -243,6 +243,25 @@ test('an old tab whose address names a page saves nothing until a page is turned
   await expect.poll(() => posts, { timeout: 5000 }).toEqual([2])
 })
 
+test('a phone that sleeps just after a page shows does not put back the place read elsewhere since', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/#/read/2')
+  await expect(label(page)).toHaveText('Page 1 of 3')
+  await page.clock.runFor(1500)
+  // Held from here, so the save for page 2 is still waiting when the phone goes to sleep.
+  await page.clock.pauseAt(new Date(Date.now() + 60_000))
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(label(page)).toHaveText('Page 2 of 3')
+  const shown = await page.evaluate(() => Date.now())
+  python('db.save_progress(2, last_line_idx=89, last_page=3, percent_complete=100)')
+  const saved = page.waitForResponse((r) => r.url().endsWith('/api/reader/dramas/2/progress') && r.request().method() === 'POST')
+  // As a closed lid: eight hours pass and the waiting save runs on waking.
+  await page.clock.fastForward('08:00:00')
+  expect((await saved).request().postDataJSON()).toMatchObject({ page: 2, at_ms: shown })
+  const overview = await page.request.get('/api/reader/dramas/2/overview')
+  expect(await overview.json()).toMatchObject({ last_page: 3 })
+})
+
 test('an empty title says so and links to Source', async ({ page }) => {
   await page.goto('/#/read/1')
   await expect(page.getByText('No lines to read yet.')).toBeVisible()
@@ -670,6 +689,21 @@ test('an open draft is kept when another pencil is clicked', async ({ page }) =>
   await expect(page.getByTestId('reader-edit-box')).toHaveValue('My draft')
 })
 
+test('Replace everywhere changes the selected words, not a longer one that starts the same', async ({ page }) => {
+  await page.goto('/#/read/2')
+  const frame = await turnOnEdit(page)
+  await frame.locator('#ln1 .en-text').selectText()
+  await frame.locator('body').dispatchEvent('mouseup')
+  const panel = page.getByRole('form', { name: 'Replace everywhere' })
+  await panel.getByLabel('With').fill('First words')
+  await panel.getByRole('button', { name: 'Preview' }).click()
+  // "Line 10" to "Line 19" hold the text "Line 1" too.
+  await panel.getByRole('button', { name: 'Replace in 1 lines' }).click()
+  await expect(panel).toContainText('Replaced in 1 lines.')
+  await expect(frame.locator('#ln1 .en-text')).toHaveText('First words')
+  await expect(frame.locator('#ln10 .en-text')).toHaveText('Line 10')
+})
+
 test('a save over text that changed meanwhile is refused and the typed text is kept', async ({ page }) => {
   let body: { en?: string; expected?: { en?: string } } | null = null
   await page.route(/\/lines\/\d+$/, (route) => {
@@ -690,6 +724,13 @@ test('a save over text that changed meanwhile is refused and the typed text is k
   expect(body).toEqual({ en: 'Mine', expected: { en: 'Line 2' } })
 })
 
+// The seeded novel, marked as one that is read aloud.
+const narratedTitle = (page: Page) =>
+  page.route('**/api/library/dramas/2', async (route) => {
+    const response = await route.fetch()
+    return route.fulfill({ response, json: { ...(await response.json()), content_mode: 'novel_narration' } })
+  })
+
 test('Listen starts the narration job on a narrated title and the player appears when it finishes', async ({ page }) => {
   const config = (track: boolean) => ({
     drama_id: 2, narration_language: 'en', narration_language_options: ['en'],
@@ -698,6 +739,7 @@ test('Listen starts the narration job on a narrated title and the player appears
   })
   let started = false
   let finished = false
+  await narratedTitle(page)
   await page.route('**/api/listen/dramas/2/config', (route) => route.fulfill({ json: config(finished) }))
   await page.route('**/api/listen/dramas/2/run', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ tts_engine: 'omnivoice', narration_language: 'en' })
@@ -735,6 +777,7 @@ for (const [name, config, reason] of [
     'The F5-TTS engine was removed.'],
 ] as const) {
   test(`Listen is disabled with the reason when ${name}`, async ({ page }) => {
+    await narratedTitle(page)
     await page.route('**/api/listen/dramas/2/config', (route) => route.fulfill({
       json: {
         drama_id: 2, narration_language: 'en', narration_language_options: ['en'], default_engine: 'omnivoice',
@@ -749,3 +792,31 @@ for (const [name, config, reason] of [
     await expect(page.getByRole('status').filter({ hasText: reason })).toBeVisible()
   })
 }
+
+test('Add as term opens the term the glossary already has instead of replacing it', async ({ page }) => {
+  const saved = { id: 5, term_original: '姑姑', term_translation: 'Aunt', notes: 'Gugu', category: 'honorific', policy: null, enforce_exact: false, aliases: ['姑'], banned_translations: [] }
+  const posts: { id?: number }[] = []
+  await page.route('**/api/glossary/dramas/2/terms', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [saved] })
+    const body = route.request().postDataJSON() as { id?: number }
+    posts.push(body)
+    return body.id
+      ? route.fulfill({ json: { ...saved, ...body } })
+      : route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'The glossary already has that term.', details: { reason: 'term_exists', term_id: saved.id } } } })
+  })
+  await page.goto('/#/read/2?page=1')
+  const frame = await turnOnEdit(page)
+  await frame.locator('body').evaluate(() => window.parent.postMessage({ baiheReader: 'select', text: 'Auntie' }, '*'))
+  await page.getByRole('button', { name: 'Add as term' }).click()
+  const editor = page.getByRole('form', { name: 'Edit term' })
+  await editor.getByRole('textbox', { name: 'Original' }).fill('姑姑')
+  await editor.getByRole('button', { name: 'Save changes' }).click()
+  await expect(editor.getByRole('alert')).toContainText('“姑姑” is already in the glossary as “Aunt”.')
+
+  await editor.getByRole('button', { name: 'Edit the existing term' }).click()
+  await expect(editor.getByRole('textbox', { name: 'Translated name' })).toHaveValue('Auntie')
+  await expect(editor.getByRole('textbox', { name: 'Notes' })).toHaveValue('Gugu')
+  await editor.getByRole('button', { name: 'Save changes' }).click()
+  await expect(editor).toHaveCount(0)
+  expect(posts[1]).toEqual({ id: 5, term_original: '姑姑', term_translation: 'Auntie', category: 'honorific', notes: 'Gugu' })
+})

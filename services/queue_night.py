@@ -161,8 +161,9 @@ def maybe_start_self_check(night: dict, now: float) -> bool:
 def _paid_check() -> Optional[dict]:
     """The night's one translation call, to the default translation engine, so a refused key, an
     empty balance or a stopped Ollama shows up before a night's run. It is metered like any paid
-    request, so it counts in the monthly cap; skipped for an engine whose key is missing, and for a
-    capped engine with no cap set or the cap spent (unattended paid work always has a ceiling)."""
+    request, so it counts in the monthly cap; skipped for an engine that is not set up, and for a
+    capped engine with no cap set, the cap spent, or a price no cap can count (unattended paid work
+    always has a ceiling)."""
     from engine_backends import engine_registry
     from lib.errors import UnsupportedOperationError
     from services import (engine_routing_service, settings_service, translate_run_service,
@@ -171,7 +172,7 @@ def _paid_check() -> Optional[dict]:
     free_tier = engine == "gemini" and bool(settings_service.resolve_gemini_free_tier(None))
     try:
         status = engine_routing_service.engine_status(engine)
-        if status["needs_key"] and not status["key_configured"]:
+        if not status["key_configured"] or engine_registry.price_unknown(engine):
             return None
         if translate_run_service.engine_cap_applies(engine, free_tier, None) \
                 and not translate_run_service.month_cap_usd():

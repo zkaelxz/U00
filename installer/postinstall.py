@@ -45,6 +45,11 @@ import tempfile
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent.parent
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
+
+import env_reader  # noqa: E402 -- needs APP_DIR on sys.path first; standard library only
+
 MARKER_NAME = "INSTALLED"
 LOG_NAME = "install.log"
 # The imports that prove requirements-core.txt landed (start.bat checks
@@ -267,6 +272,25 @@ def restrict_new_data_dir(data_dir: Path, new: bool, log, run=subprocess.run,
     return result.returncode == 0
 
 
+def make_missing_library(data_dir: Path, log) -> None:
+    """On a first install, not an update: an empty library folder in a data
+    folder Baihe Studio has used before (it has the extension's folder).
+    Without one the app refuses to start there, taking the library for lost
+    (db/library_folder.py), but removing Baihe Studio with its library
+    leaves the data folder in just that state. Beside a copy a restore kept,
+    which goes with a removed library, the library is lost: the app puts the
+    copy back."""
+    library = data_dir / "library"
+    if (os.path.lexists(library) or not (data_dir / "browser-extension").is_dir()
+            or any(data_dir.glob("library.pre_restore_*"))):
+        return
+    try:
+        library.mkdir()
+        log.write("Made an empty library folder.\n")
+    except OSError as e:
+        log.write(f"Couldn't make the library folder: {e}\n")
+
+
 KEY_WRITES_VAR = "BAIHE_API_ALLOW_KEY_WRITES"
 
 
@@ -374,7 +398,7 @@ def _run(cmd, log, env, cwd):
 
 def run(wheels_dir, data_dir, python_exe=None, app_dir=None, runner=_run,
         created: bool = False, new: bool = False, restrict=restrict_new_data_dir,
-        key_writes=None) -> int:
+        key_writes=None, first_install: bool = False) -> int:
     python_exe = python_exe or sys.executable
     app_dir = app_dir or APP_DIR
     wheels_dir = Path(wheels_dir)
@@ -392,6 +416,12 @@ def run(wheels_dir, data_dir, python_exe=None, app_dir=None, runner=_run,
         log.write(f"\n=== Baihe Studio install step, {datetime.datetime.now().isoformat(timespec='seconds')} ===\n")
         log.write(f"app: {app_dir}\ndata: {data}\npython: {python_exe}\n")
         restrict(data, new, log)
+        if first_install:
+            make_missing_library(data, log)
+        try:
+            env_reader.remove_cut_off_saves(str(data / ".env"))
+        except OSError as e:
+            log.write(f"WARNING: couldn't remove a half-written copy of .env ({type(e).__name__}).\n")
         if key_writes is not None:
             try:
                 set_key_writes(data, key_writes)
@@ -441,13 +471,15 @@ def main(argv=None) -> int:
                         help="Setup created the data folder (it's Baihe Studio's own)")
     parser.add_argument("--data-dir-new", action="store_true",
                         help="Setup created it just now: limit it to this account")
+    parser.add_argument("--first-install", action="store_true",
+                        help="no Baihe Studio was in the install folder before")
     parser.add_argument("--key-writes", choices=("on", "off"),
                         help="set or remove BAIHE_API_ALLOW_KEY_WRITES=1 in the data folder's .env")
     args = parser.parse_args(argv)
     key_writes = None if args.key_writes is None else args.key_writes == "on"
     try:
         return run(args.wheels, args.data_dir, created=args.data_dir_created,
-                   new=args.data_dir_new, key_writes=key_writes)
+                   new=args.data_dir_new, key_writes=key_writes, first_install=args.first_install)
     except OSError as e:
         _report_failure(args.data_dir, f"ERROR: {e}")
         return 2

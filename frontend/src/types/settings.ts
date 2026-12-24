@@ -71,6 +71,7 @@ export interface SettingsPreferences extends TimingPreferences {
   episode_brief: boolean // read the whole episode once before translating it in batches
   scanlate_chapter_brief: boolean // read the whole comic chapter once before translating its pages
   scanlate_page_image: boolean // send each comic page's picture with its OCR text when translating
+  scanlate_cast_pictures: boolean // send the series cast's reference pictures along with that picture
   scanlate_sfx_gloss: boolean // translate sound effects into a small gloss beside the art
   quick_read_cover_pages: string // pages Quick read leaves as drawn, e.g. "1-3"
   scanlate_match_text_color: boolean // letter comic balloons in the original lettering's colour
@@ -91,6 +92,7 @@ export interface SettingsPreferences extends TimingPreferences {
   max_upload_mb: number // media/backup upload cap; BAIHE_MAX_UPLOAD_MB wins when set
   member_upload_mb: number // the smaller cap for a member's upload from their phone
   ollama_num_ctx_override: number // 0: sized from the prompt
+  openai_compatible_model: string // '': none chosen
   keep_free_vram_gb: number // 0: off
   keep_free_ram_gb: number // 0: off
   second_hearing: boolean // hear the least sure lines a second time after a transcription
@@ -125,7 +127,7 @@ interface SettingsChoices {
   cookie_browsers: string[]
 }
 
-export type EndpointName = 'ollama_url'
+export type EndpointName = 'ollama_url' | 'openai_compatible_url'
 
 // engine_keys maps a setting name to "is a key/endpoint configured"; the
 // API never returns a key, and neither does this type. endpoints carries a
@@ -137,6 +139,9 @@ export interface SettingsOverview extends Record<SettingsToggleKey, boolean> {
   desktop_popups?: boolean // false: Baihe runs as the boot service, so a pop-up has nowhere to show
   preferences: SettingsPreferences
   endpoints: Record<EndpointName, string | null>
+  openai_compatible_free: boolean | null // null: no server saved
+  // On this PC or the home network. Not the same as free: Ollama there can pass a model on to its paid cloud.
+  openai_compatible_at_home: boolean
   upload_max_mb_from_env: boolean // true: the environment sets the limit, the saved one is ignored
   effective_upload_max_mb: number
   monthly_cap_env_usd: number
@@ -145,6 +150,7 @@ export interface SettingsOverview extends Record<SettingsToggleKey, boolean> {
   month_spend_usd: number
   // The part of month_spend_usd imported with titles from another library; it still counts toward the cap.
   month_spend_imported_usd?: number
+  month_unpriced_calls?: number // in no dollar figure: their engine's price isn't known
   month_spend_counted_usd: number
   month_spend_reset_at: string | null
   choices: SettingsChoices

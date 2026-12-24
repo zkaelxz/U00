@@ -338,6 +338,16 @@ def test_url_tokens_are_not_stored(world):
     health.record_failure("credtest", "BOT_CHALLENGE",
                           f"BOT_CHALLENGE at {BASE}/priv/{path_token} -- automated requests stopped.")
     health.record_failure("credtest", "HTTP_ERROR", f"url: /token/eyJhb.{URL_TOKEN}.sig?x=1 (Caused by)")
+    # a chapter that failed, for a title and for the CBZ auto-save
+    failed = f"BOT_CHALLENGE at {BASE}/priv/{path_token}/1.jpg -- automated requests stopped."
+    store.record_import_retry("credtest", "s2", 5, [("c1", "One", "failed", failed)])
+    store.set_tracked_save("credtest", "s2", True)
+    with store.connect() as conn:
+        store.put_save_pending(conn, "credtest", "s2", ["c1"])
+    store.settle_saves("credtest", "s2", None, [], [("c1", failed, "BOT_CHALLENGE")])
+    for owner in (5, store.CBZ_SAVES):
+        assert [r["error"] for r in store.import_retry_rows("credtest", "s2", owner)] == [
+            f"BOT_CHALLENGE at {BASE}/priv/[REDACTED]/1.jpg -- automated requests stopped."]
     store.save_poll_validators("credtest", "s2", (f"{BASE}/list?id=5&token={URL_TOKEN}", '"e1"', ""))
     store.save_poll_validators("credtest", "s3", (f"{BASE}/list?id=6&sig={URL_TOKEN}", '"e2"', ""))
     store.remember_images("src.example", f"{BASE}/read.php?id=5&sign={URL_TOKEN}", ["h1"])

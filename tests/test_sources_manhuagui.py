@@ -4,7 +4,6 @@ against recorded-shape fixtures only (tests/manhuagui_fixtures.py). No
 request ever reaches the real site.
 """
 
-import os
 import time
 
 import pytest
@@ -315,8 +314,8 @@ class TestEndToEnd:
         assert result["chapters"] == [{"chapter_id": "244506", "title": "第01话", "ok": True,
                                        "pages": 2}]
         pages = isolated_db.list_pages(drama_id)
-        assert [p["filename"] for p in pages] == [os.path.join("pages", "page_0000.png"),
-                                                   os.path.join("pages", "page_0001.png")]
+        assert [p["filename"] for p in pages] == ["pages/page_0000.png",
+                                                   "pages/page_0001.png"]
         assert (pages[0]["width"], pages[0]["height"]) == (720, 1080)
 
 

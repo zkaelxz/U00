@@ -13,6 +13,7 @@ import { usePersistedState } from './hooks/usePersistedState'
 import { VIEW_MODE_PREF, ViewModeContext, asViewMode } from './nav/viewMode'
 import { useDeveloperMode } from './hooks/developerMode'
 import { NoticeHost } from './components/NoticeHost'
+import { NoticesProvider } from './components/NoticesProvider'
 import LibraryPage from './pages/Library'
 import LoginPage from './pages/Login'
 import './pages/login.css'
@@ -134,7 +135,7 @@ function skipToLines(e: React.MouseEvent) {
 
 // Routes that render inside PageShell; the rest (a title's workspace, the readers) manage their own layout and
 // are held to the 1200px column by .app-bounded.
-const BOUNDED_ROUTES: ReadonlySet<string> = new Set(['drama', 'read', 'comic', 'comic-edit', 'manga-read'])
+const BOUNDED_ROUTES: ReadonlySet<string> = new Set(['drama', 'read', 'comic', 'comic-edit', 'manga-read', 'source-read'])
 
 export default function App() {
   const route = useRoute()
@@ -281,6 +282,7 @@ export default function App() {
   return (
     <ViewModeContext.Provider value={viewMode}>
     <JobsProvider>
+    <NoticesProvider>
       {signedOut && <SignInOverlay configured={signInConfigured} />}
       <a className="skip-link" href="#main-content" onClick={skipToContent}>Skip to content</a>
       {route.name === 'drama' && route.stage === 'review' && <a className="skip-link" href="#main-content" onClick={skipToLines}>Skip to lines</a>}
@@ -316,6 +318,7 @@ export default function App() {
         <GlobalShortcuts route={route} />
         {phoneBar && <PhoneBar route={route} context={navContext} moreOpen={menuOpen} onMore={() => setMenuOpen(true)} words={BOUNDED_ROUTES.has(route.name)} />}
       </div>
+    </NoticesProvider>
     </JobsProvider>
     </ViewModeContext.Provider>
   )

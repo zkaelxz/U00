@@ -18,6 +18,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCar
     label: 'Engines and keys',
     cards: [
       { id: 'engine-routing' },
+      { id: 'openai-compatible' },
       { id: 'server-addresses' },
       { id: 'defaults' },
       { id: 'language-packs' },
@@ -94,7 +95,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCar
 // Cards whose every action is a PC-only call (the settings POSTs are local_only): away from the PC
 // the page leaves them out instead of showing a "Run this on the main PC." note.
 export const PC_ONLY_CARDS: ReadonlySet<string> = new Set([
-  'server-addresses', 'defaults', 'quick-video', 'spending', 'spend-history', 'past-costs',
+  'openai-compatible', 'server-addresses', 'defaults', 'quick-video', 'spending', 'spend-history', 'past-costs',
   'notifications', 'pc-alerts',
   'jellyfin', 'web-search', 'inbox', 'log-copy', 'quick-read-cache', 'extension',
   'performance', 'advanced', 'keys-file', 'timing-splitting', 'blocked-phrases', 'speaker-detection', 'transcription-experiments', 'developer-mode',
@@ -116,6 +117,7 @@ const e = (cardId: string, label: string, keywords = ''): SettingsEntry => ({ ca
 
 export const SETTINGS_INDEX: SettingsEntry[] = [
   e('engine-routing', 'Which engine does what', 'engines keys api key test gemini openai routing'),
+  e('openai-compatible', 'OpenAI-compatible server', 'openrouter together lm studio vllm llama.cpp local model base url address endpoint api key custom provider engine'),
   e('server-addresses', 'Server addresses', 'ollama url server address endpoint local model'),
   e('defaults', 'Translation style', 'english variant locale style note default novel chapters parallel at once lanes faster comic glossary honorifics sound effects cultivation ranks quick read scanlate'),
   e('language-packs', 'Language packs', 'honorifics address terms kinship set phrases glossary built-in defaults'),

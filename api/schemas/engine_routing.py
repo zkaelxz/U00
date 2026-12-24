@@ -9,7 +9,7 @@ from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = ["CapabilityRoute", "EngineTestOutcome", "EngineRouteStatus", "EngineRouting", "CapabilityEngineRequest",
-           "EngineTestRequest"]
+           "EngineTestRequest", "CompatibleModelList"]
 
 
 class CapabilityRoute(BaseModel):
@@ -55,3 +55,9 @@ class CapabilityEngineRequest(BaseModel):
 class EngineTestRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     model: Optional[str] = Field(None, max_length=120)
+
+
+class CompatibleModelList(BaseModel):
+    """What the saved OpenAI-compatible server lists; `hidden` counts the names Baihe can't use."""
+    models: List[str]
+    hidden: int = 0

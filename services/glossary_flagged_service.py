@@ -31,9 +31,11 @@ DOUBTFUL_FLAGS = frozenset({ALIGNMENT_FLAG, *FLAG_REASONS})
 
 def _flagged_rows(drama_id: int) -> list:
     """Flagged lines whose CURRENT English still lacks a glossary name: a line the
-    person fixed by hand keeps its flag but is no longer a miss."""
+    person fixed by hand keeps its flag but is no longer a miss, and one they
+    marked Checked is right as it is."""
     flagged = [r for r in db.load_line_texts(drama_id)
-               if r.flag == GLOSSARY_FLAG and (r.zh or "").strip() and (r.en or "").strip()]
+               if r.flag == GLOSSARY_FLAG and not r.reviewed
+               and (r.zh or "").strip() and (r.en or "").strip()]
     if not flagged:
         return []
     drama = db.get_drama(drama_id) or {}
@@ -91,11 +93,16 @@ def engine_name(drama_id: int) -> str:
 
 
 def _rows_for_ids(drama_id: int, line_ids: list) -> list:
+    """The named lines that aren't marked Checked."""
     wanted = set(line_ids)
     rows = [r for r in db.load_line_texts(drama_id)
             if r.id in wanted and (r.zh or "").strip() and (r.en or "").strip()]
     if len(rows) != len(wanted):
         raise InvalidInputError("line_ids must be translated lines of this title.")
+    rows = [r for r in rows if not r.reviewed]
+    if not rows:
+        raise UnsupportedOperationError(
+            "These lines are Checked, so they stay as they are. Untick Checked on the ones to redo.")
     return [r._asdict() for r in rows]
 
 
@@ -106,7 +113,8 @@ def start_redo(drama_id: int, engine: str, allow_paid_summary: bool = True,
     caller was checked for; a Settings change since is refused rather than run
     on an engine nobody checked. Lines that no longer miss a name are left out;
     a line edited between reading it here and the run's own read is dropped
-    (expected_en), so the run never overwrites English it did not see.
+    (expected_en), so the run never overwrites English it did not see. Lines
+    marked Checked are left out, also when ticked while the run works.
     `line_ids` (the series consistency report's per-flag redo) replaces the flagged
     set with those lines of this title. `kind` "doubtful" redoes the lines flagged
     source_mismatch or uncertain instead of the glossary ones, and replaces those flags."""
@@ -131,6 +139,6 @@ def start_redo(drama_id: int, engine: str, allow_paid_summary: bool = True,
         drama_id, engine_name=name, force_retranslate=True, line_ids=[r["id"] for r in rows],
         own_lines_only=True, expected_en={r["id"]: r["en"] for r in rows},
         locale=locale, style_note=style_note,
-        allow_paid_summary=allow_paid_summary,
+        allow_paid_summary=allow_paid_summary, keep_checked=True,
         replace_flags=DOUBTFUL_FLAGS if doubtful else frozenset())
     return {**started, "line_ids": started.get("line_ids", [r["id"] for r in rows])}

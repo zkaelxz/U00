@@ -307,8 +307,8 @@ def admin_list_users(actor_id=None, now: float | None = None) -> list:
     user agent)."""
     now = time.time() if now is None else now
     with_key = _users_with_own_key()
-    spend = db.get_month_spend_by_user()
-    return [_admin_view(u, actor_id, now, with_key, spend) for u in list_users()]
+    spend, unpriced = db.get_month_spend_by_user(), db.get_month_unpriced_calls()
+    return [_admin_view(u, actor_id, now, with_key, spend, unpriced) for u in list_users()]
 
 
 def at_pc_month_spend() -> float:
@@ -324,11 +324,13 @@ def _users_with_own_key() -> set:
 
 
 def _admin_view(user: dict, actor_id, now: float, with_key: set | None = None,
-                spend: dict | None = None) -> dict:
+                spend: dict | None = None, unpriced: dict | None = None) -> dict:
     if with_key is None:
         with_key = _users_with_own_key()
     if spend is None:
         spend = db.get_month_spend_by_user()
+    if unpriced is None:
+        unpriced = db.get_month_unpriced_calls()
     cap = (db.auth_get_user(user["id"]) or {}).get("monthly_paid_cap_usd")
     return dict(user, active_sessions=_live_session_count(user["id"], now),
                 is_self=actor_id is not None and user["id"] == actor_id,
@@ -337,6 +339,7 @@ def _admin_view(user: dict, actor_id, now: float, with_key: set | None = None,
                 daily_job_limit=None if user["is_admin"] else user_caps.jobs_per_day(user["id"]),
                 jobs_today=user_caps.jobs_today(user["id"]),
                 month_paid_spend_usd=round(spend.get(user["id"], 0.0), 6),
+                month_unpriced_calls=unpriced.get(user["id"], 0),
                 monthly_paid_cap_usd=None if user["is_admin"] or cap is None else float(cap))
 
 

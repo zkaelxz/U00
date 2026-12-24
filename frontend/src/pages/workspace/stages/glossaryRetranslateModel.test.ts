@@ -13,13 +13,13 @@ import {
 } from './glossaryRetranslateModel'
 
 const line = (id: number, hand_edited: boolean): GlossaryAffectedLine => ({
-  id, idx: id - 1, start: 0, end: 1, zh: '林晚', en: 'Lin', hand_edited,
+  id, idx: id - 1, start: 0, end: 1, zh: '林晚', en: 'Lin', hand_edited, checked: false,
   matched_terms: [{ term_id: 1, term_original: '林晚', term_translation: 'Lin Wan', reason: 'source' }],
 })
 const est = (usd: number | null, n: number): TranslateRunEstimate => ({
   engine: 'claude', model: null, estimated_usd: usd, alignment_check_usd: null, target_line_count: n, free: false,
   cap_applies: true, effective_cap_usd: null, monthly_refusal: false, estimate_above_cap: false,
-  balance_too_low: false, confirm_above_usd: null,
+  balance_too_low: false, price_unknown: false, confirm_above_usd: null,
 })
 const lines = [line(1, false), line(2, true), line(3, false)]
 const preview: GlossaryAffectedPreview = {
@@ -51,6 +51,7 @@ describe('glossary re-translate selection', () => {
     expect(costText(est(0.2, 2), true)).toBe('about $0.20')
     expect(costText(est(0.2, 2), false)).toBe('at most $0.20')
     expect(costText({ ...est(null, 0), free: true }, true)).toBe('free')
+    expect(costText({ ...est(null, 2), price_unknown: true }, true)).toBe('price not known')
   })
 })
 

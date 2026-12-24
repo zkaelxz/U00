@@ -93,6 +93,12 @@ export const SERIES_LINKS = [
   { label: '蓝奏云 (Lanzou)', url: 'https://wwasa.lanzoue.com/b0188mxnyb', password: '' },
 ]
 
+// One entry per part of a site the app uses; pages is the one that fails.
+export function stageHealth(pages: Record<string, unknown> = {}) {
+  const works = { light: 'green', last_success: Date.now() / 1000 - 7200, last_failure: null, last_error_category: null }
+  return [...['search', 'series', 'chapters'].map((stage) => ({ stage, ...works })), { stage: 'pages', ...works, ...pages }]
+}
+
 function sourceDetail(summary: (typeof SOURCES)[number]) {
   const tier = { tested: false, ok: false, reason: null, detail: '', at: null }
   return {
@@ -110,6 +116,8 @@ function sourceDetail(summary: (typeof SOURCES)[number]) {
         ? { consecutive_failures: 1, last_failure: 1_700_000_000, last_error_type: 'SERVER_ERROR', last_error_category: 'site_down' }
         : { consecutive_failures: 0, last_failure: null, last_error_type: null, last_error_category: null }),
       retry_after: summary.health === 'red' ? 240 : null,
+      stages: !summary.supports.get_series ? [] : stageHealth(summary.health === 'yellow'
+        ? { light: 'yellow', last_failure: Date.now() / 1000 - 300, last_error_category: 'site_down' } : {}),
     },
   }
 }
@@ -213,6 +221,8 @@ export async function mockSources(page: Page, over: Partial<MockState> = {}): Pr
     const name = url.pathname.split('/').pop()
     return json(route, sourceDetail(SOURCES.find((x) => x.name === name)!))
   })
+  // Details looks for an earlier "Check now" of the site; nothing has run (sourcesAccessMocks.ts runs one).
+  await page.route(/\/api\/sources\/jobs\/sources_stagecheck_[^/]+\/result$/, idle)
   await page.route(/\/api\/sources\/(alpha|beta|gamma)\/attempts(\?.*)?$/, (route) => {
     record(route)
     return json(route, [])
@@ -372,6 +382,18 @@ export const posted = (s: MockState, path: string) => s.calls.filter((c) => c.me
 export async function openManage(page: Page, area?: ManageTabName) {
   await page.goto(area ? `/#/sources/manage?tab=${area}` : '/#/sources?tab=manage')
   return page.locator('.sources-manage-panel')
+}
+
+/** Opens a long series on a site the app reads itself, so its page has the floating Start button. */
+export async function openReadableSeries(page: Page) {
+  const site = { ...SOURCES[0], name: 'mangak', display_name: 'MangaK' }
+  await page.route(/\/api\/sources(\?.*)?$/, (route) => json(route, [...SOURCES, site]))
+  await page.route(/\/api\/sources\/mangak\/import-state\?.*$/, (route) => json(route, { source: 'mangak', series_id: 'a0', drama_id: 12, imported_chapter_ids: [], retry: [], retry_count: 0 }))
+  await page.route(/\/api\/sources\/mangak\/series$/, (route) => json(route, { job_id: 'sources_series_mangak' }))
+  await page.route(/\/api\/sources\/jobs\/sources_series_mangak\/result$/, (route) => json(route, {
+    job_id: 'sources_series_mangak', status: 'done', progress: 1, message: null, source: 'mangak', series_id: 'a0', result: { ...seriesResult(), source: 'mangak' },
+  }))
+  await page.goto('/#/sources?source=mangak&series=a0&title=Heaven%20Book%201')
 }
 
 /** Browse's one box: a title to search, or a link to open. */

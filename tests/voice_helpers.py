@@ -1,8 +1,20 @@
 """Test stand-in for the voice engines: routes narration through a per-line fake instead of a voice venv."""
 
+import wave
+
 from voice import dub_narration
 from voice.dub import VENV_LINE_FAILED
 from memory_headroom import HeadroomError
+
+
+def write_clip(path, ms=100):
+    """A silent WAV, as an engine leaves it. A saved clip without a WAV header counts as damaged
+    and is spoken again, so a test about reused clips needs a real one."""
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(bytes(2 * 16 * ms))
 
 
 def speak_with(monkeypatch, synth):

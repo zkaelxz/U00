@@ -286,7 +286,7 @@ export const URL_DRAFT_SHAPE = { url: '', audioOnly: false, videoHeight: DEFAULT
 export const KEEP_LINES_NOTE =
   "Only the audio and video are replaced; the title's transcription and translation stay. Leave the link empty to use the title's own link. If the new file's length doesn't match the current one, nothing is changed."
 export const SAME_LINK_REPLACE_NOTE =
-  'A video or audio file that was downloaded from this same link before is deleted, not kept, because it can be downloaded again. Anything else you replace is kept in the title\'s folder.'
+  'A video or audio file that was downloaded from this same link before is deleted, not kept, when this download replaces it, because it can be downloaded again. Anything else is kept in the title\'s folder.'
 export const videoQualityLabel = (height: number) => (height === 2160 ? '4K (2160p)' : `${height}p`)
 
 // What the Transcribe form keeps with the title (language, speaker detection, names, prompt),

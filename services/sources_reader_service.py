@@ -6,11 +6,11 @@ import threading
 import time
 from collections import OrderedDict
 
-from lib.errors import DependencyUnavailableError, InvalidInputError, NotFoundError, UnsupportedOperationError
+from lib.errors import DependencyUnavailableError, NotFoundError, UnsupportedOperationError
 from services import sources_search_service as search
 from services.sources_extension_service import require_not_extension_only
-from sources import ladder, registry, store
-from sources.models import ChapterInfo
+from sources import health, ladder, registry, store
+from sources.models import ChapterInfo, FailureReason, SourceError
 
 # Only sites whose picture host answers a plain GET with the site's Referer; a source joins this list once it has been checked to.
 READER_SOURCES = ("mangak", "rawkuma")
@@ -153,11 +153,17 @@ def _download(adapter, ref, owner: str, source: str, series_id: str, chapter_id:
     client.max_image_bytes = MAX_PAGE_BYTES
     # A block page answered with 200 is otherwise read up to the larger page cap before it is refused.
     client.max_page_bytes = MAX_PAGE_BYTES
-    data = client.get(ref.url, classify_body=False, headers=ref.headers, action=f"Loading page {index + 1}",
-                      image_pace=READER_IMAGE_PACE).content
-    kind = _sniff(data or b"")
-    if kind is None or len(data) > MAX_PAGE_BYTES:
-        raise InvalidInputError("The page did not come back as a picture.")
+    try:
+        data = client.get(ref.url, classify_body=False, headers=ref.headers, action=f"Loading page {index + 1}",
+                          image_pace=READER_IMAGE_PACE).content
+        kind = _sniff(data or b"")
+        if kind is None or len(data) > MAX_PAGE_BYTES:
+            raise SourceError("The page did not come back as a picture.", FailureReason.HTTP_ERROR)
+    except SourceError as e:
+        health.record_stage_error(source, health.IMAGES, e)
+        raise
+    # Not through the adapter's download_page, which would note this itself.
+    health.record_stage(source, health.IMAGES)
     ext, media_type = kind
     folder = reader_dir()
     os.makedirs(folder, exist_ok=True)

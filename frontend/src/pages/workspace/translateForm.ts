@@ -417,8 +417,8 @@ export function buildEstimateParams(f: RunForm): EstimateParams | null {
   }
 }
 
-// Added by the Translate stage alone: the other runs built from this form redo lines the person picked,
-// where replacing a Checked line is the point.
+// Added by the Translate stage alone. Of the other runs built from this form, the server decides about
+// Checked lines for the glossary re-translate, and a retry of failed lines replaces them.
 export function withKeepChecked<T extends { force_retranslate?: boolean }>(request: T, keep: boolean): T & { keep_checked?: boolean } {
   return request.force_retranslate && keep ? { ...request, keep_checked: true } : request
 }

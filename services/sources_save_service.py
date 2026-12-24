@@ -13,8 +13,8 @@ A series moved from another source keeps saving into its old folder
 (`moved_folder`); nothing there is renamed.
 
 The save folder is `<data dir>/saved_comics` unless the owner picked another
-one on the PC (`set_save_folder`, e.g. a folder a comic server watches); a
-picked folder that has since gone missing falls back to the default.
+one on the PC (`set_save_folder`, e.g. a folder a comic server watches). While a
+picked folder is missing nothing is saved, and the reader shows the default's.
 
 NNNN is the chapter's place in the series' reading order, so files sort in
 reading order. Names come from the site, so they are reduced to safe file
@@ -37,26 +37,29 @@ check (services/chapter_check_service.py), which saves new chapters of a series 
 each write their own `.part`, and the rename keeps one whole file.
 """
 
+import logging
 import os
 import re
 import threading
 import zipfile
-from collections import Counter
 from xml.sax.saxutils import escape
 
 import background_jobs
 import db
 import portable
+from lib.atomic_write import flush_to_disk
 from lib.file_manager import NoDesktopError, open_folder as _launch
 from lib.safe_paths import contained, is_device_name, plain_name
-from lib.errors import InvalidInputError, UnsupportedOperationError
+from lib.errors import ConflictError, InvalidInputError, UnsupportedOperationError
 from services.sources_import_service import parse_chapter_ids
 from services.sources_registry_service import scrub, safe_url
 from services.sources_search_service import (SAVE_JOB_ID, enabled_source, error_view,
                                              JobFailed, clean_series_id, start_job)
-from sources import base, chapter_order, ladder, registry, store
+from sources import base, chapter_order, health, ladder, registry, store
 from sources.http_transport import Cancelled
 from sources.models import ChallengeDetected, FailureReason, SourceError, TermsProhibited
+
+log = logging.getLogger(__name__)
 
 # The reader refuses a chapter with more pages than this, so saving one would
 # only produce a file that never opens.
@@ -74,6 +77,8 @@ MAX_NAME_LEN = 255   # any existing folder or file name; MAX_NAME is what a save
 _UNSAFE_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 _SAVED_FILE = re.compile(r"\d{4,} (.+)\.cbz", re.I)
 _NOT_ATTEMPTED = "Not attempted: the save stopped before this chapter."
+_FOLDER_MISSING = ("The save folder on the PC is missing (its drive may be unplugged). Nothing is saved until it is "
+                   "back or another folder is picked.")
 
 
 def default_root() -> str:
@@ -87,15 +92,26 @@ def _picked_folder():
 
 
 def save_root() -> str:
+    """The folder saved chapters are read from."""
     folder = _picked_folder()
     return folder if folder and os.path.isdir(folder) else default_root()
+
+
+def _save_into(root: str | None = None) -> str:
+    """The folder chapters are saved into (`root`, or the current one). Refused while a picked one
+    is missing: a chapter put in the default instead counts as saved, and nobody finds it there
+    once the drive is back."""
+    root = root or _picked_folder() or default_root()
+    if root != default_root() and not os.path.isdir(root):
+        raise ConflictError(_FOLDER_MISSING)
+    return root
 
 
 def get_save_folder() -> dict:
     """PC only (it is a path on this PC): the folder saves go to, whether
     the owner picked it, and whether a picked folder is missing."""
     picked = _picked_folder()
-    return {"folder": save_root(), "custom": bool(picked and os.path.isdir(picked)),
+    return {"folder": picked or default_root(), "custom": bool(picked),
             "picked_missing": bool(picked and not os.path.isdir(picked))}
 
 
@@ -118,8 +134,8 @@ def set_save_folder(folder) -> dict:
 
 
 def open_save_folder() -> dict:
-    """Opens the save folder in the PC's file manager (created if needed)."""
-    folder = save_root()
+    """Opens the save folder in the PC's file manager (the default is created if needed)."""
+    folder = _save_into()
     os.makedirs(folder, exist_ok=True)
     try:
         _launch(folder)
@@ -260,12 +276,14 @@ def write_cbz(path: str, images, series: str, title: str, number: int, language:
     part = f"{path}.{os.getpid()}-{threading.get_ident()}.part"
     width = max(3, len(str(len(images))))
     try:
-        with zipfile.ZipFile(part, "w", zipfile.ZIP_STORED) as zf:
-            for i, (data, ext) in enumerate(images, start=1):
-                ext = str(ext or "").lower()
-                zf.writestr(f"{i:0{width}d}{ext if ext in IMAGE_EXTS else '.jpg'}", data)
-            zf.writestr("ComicInfo.xml", comic_info(series, title, number, language, note),
-                        compress_type=zipfile.ZIP_DEFLATED)
+        with open(part, "wb") as f:
+            with zipfile.ZipFile(f, "w", zipfile.ZIP_STORED) as zf:
+                for i, (data, ext) in enumerate(images, start=1):
+                    ext = str(ext or "").lower()
+                    zf.writestr(f"{i:0{width}d}{ext if ext in IMAGE_EXTS else '.jpg'}", data)
+                zf.writestr("ComicInfo.xml", comic_info(series, title, number, language, note),
+                            compress_type=zipfile.ZIP_DEFLATED)
+            flush_to_disk(f)
         os.replace(part, path)
     except BaseException:
         try:
@@ -308,36 +326,44 @@ class _SavedChapters:
     """Which file in a series folder already holds a listed chapter."""
 
     def __init__(self, listed):
-        self._listed = Counter(chapter_order.chapter_key(_file_title(ch)) for ch in listed)
+        self._listed = self._by_key((_file_title(ch), None) for ch in listed)
         self._files = None
 
     def find(self, ch, path: str) -> str | None:
-        """`path` (the chapter's own file name) or the one file with its key. A key listed or
-        saved twice (Chapter 1 of two seasons) can't say which chapter a file is, so then only
-        the exact name counts."""
+        """`path` (the chapter's own file name), or the one file with its title, or the one with its
+        key. A key listed or saved twice (Chapter 1 of two seasons, the parts of one chapter) can't
+        say which chapter a file is."""
         if os.path.exists(path) and _has_images(path):
             return path
         if self._files is None:
-            self._files = self._by_key(os.path.dirname(path))
-        key = chapter_order.chapter_key(_file_title(ch))
-        files = self._files.get(key, ())
-        if self._listed[key] == 1 and len(files) == 1 and _has_images(files[0]):
-            return files[0]
+            self._files = self._by_key(self._saved_in(os.path.dirname(path)))
+        title = _file_title(ch)
+        key = chapter_order.chapter_key(title)
+        listed, files = self._listed.get(key, []), self._files.get(key, [])
+        for ours, theirs in (([x for x in listed if x[0] == title], [x for x in files if x[0] == title]),
+                             (listed, files)):
+            if (len(ours) == 1 and len(theirs) == 1 and _has_images(theirs[0][1])
+                    and not chapter_order.other_part(title, theirs[0][0])):
+                return theirs[0][1]
         return None
 
     @staticmethod
-    def _by_key(folder: str) -> dict:
+    def _by_key(titles) -> dict:
+        found: dict = {}
+        for title, file in titles:
+            key = chapter_order.chapter_key(title)
+            if key is not None:
+                found.setdefault(key, []).append((title, file))
+        return found
+
+    @staticmethod
+    def _saved_in(folder: str) -> list:
         try:
             names = os.listdir(folder)
         except OSError:
-            return {}
-        found = {}
-        for name in names:
-            m = _SAVED_FILE.fullmatch(name)
-            key = chapter_order.chapter_key(m.group(1)) if m else None
-            if key is not None:
-                found.setdefault(key, []).append(os.path.join(folder, name))
-        return found
+            return []
+        return [(m.group(1), os.path.join(folder, name)) for name in names
+                if (m := _SAVED_FILE.fullmatch(name))]
 
 
 def _row(ch, outcome: str, **extra) -> dict:
@@ -388,13 +414,14 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
     """Saves the chapters of one series whose ids are in `chapter_ids`.
     Returns (rows, cancelled): one outcome row per id (reading order, then
     ids the list doesn't have as "not_found"). `progress(fraction, message)`
-    is told as it goes. Errors before any chapter (terms, the chapter list,
-    a cancel) raise; a chapter's own error is its row. A browser check, the
-    terms or a cancel stop the run: the chapters after it are
-    "not_attempted", and a browser check's row carries `handoff`.
+    is told as it goes. Errors before any chapter (a missing save folder, terms, the chapter
+    list, a cancel) raise; a chapter's own error is its row. A browser check, the
+    terms, a save folder gone missing or a cancel stop the run: the chapters after it are
+    "not_attempted", and a browser check's row carries `handoff`. A chapter the site itself
+    failed to give carries `error_kind` (health.error_kind).
     `owner_user_id` is who the series is saved for (None: the PC owner);
     they get to read it once one of their chapters is saved or found saved."""
-    root = root or save_root()
+    root = _save_into(root)
     progress = progress or (lambda fraction, message: None)
     ladder.check_terms(name, adapter.capabilities())
     series_title, language = series_id, ""
@@ -436,26 +463,32 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
             images = _download_pages(adapter, ch, lambda j, n: progress(
                 ((i - 1) + j / n) / total, f"Chapter {i} / {total} -- page {j} / {n}"))
             images = _without_site_stamp(images, language, remove_watermark, name)
+            _save_into(root)
             write_cbz(path, images, series_title, ch.title or ch.chapter_id, number, language,
                       note=f"{label} series {series_id}")
             rows.append(_row(ch, "saved", pages=len(images)))
             mark_saved(path)
         except ChallengeDetected as e:
-            rows.append(_row(ch, "failed", error=scrub(str(e)),
+            rows.append(_row(ch, "failed", error=scrub(str(e)), error_kind=health.error_kind(e),
                              handoff={"reason": e.reason.value, "handoff": True,
                                       "open_url": safe_url(e.url),
                                       "chapter_id": str(ch.chapter_id)}))
             stopped = True
             break
         except TermsProhibited as e:
-            rows.append(_row(ch, "failed", error=scrub(str(e))))
+            rows.append(_row(ch, "failed", error=scrub(str(e)), error_kind=health.error_kind(e)))
             stopped = True
             break
         except Cancelled:
             stopped = cancelled = True
             break
+        except ConflictError as e:
+            rows.append(_row(ch, "failed", error=e.message))
+            stopped = True
+            break
         except SourceError as e:
-            rows.append(_row(ch, "failed", error=scrub(str(e)) or "Save failed."))
+            rows.append(_row(ch, "failed", error=scrub(str(e)) or "Save failed.",
+                             error_kind=health.error_kind(e, adapter.allow_browser)))
         except OSError as e:
             # str(e) carries the full file path; only the OS reason is safe to show.
             rows.append(_row(ch, "failed", error=scrub(e.strerror or "") or "Save failed."))
@@ -466,6 +499,18 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
     rows += [{"chapter_id": c, "title": "", "outcome": "not_found"}
              for c in chapter_ids if str(c) not in by_id]
     return rows, cancelled
+
+
+def settle_owed(name: str, series_id: str, owner_user_id, rows, asked_for: bool = False) -> None:
+    """Tells a tracked series' auto-save what became of these chapters. Best effort: a chapter it
+    still owes by mistake is found saved the next time it is tried."""
+    try:
+        store.settle_saves(name, series_id, owner_user_id,
+                           [r["chapter_id"] for r in rows if r["outcome"] in ("saved", "skipped", "not_found")],
+                           [(r["chapter_id"], r["error"], r["error_kind"]) for r in rows if r.get("error_kind")],
+                           asked_for)
+    except Exception:
+        log.warning("Could not record what a CBZ save came to", exc_info=True)
 
 
 def _chapter_save_job(job_id: str, name: str, series_id: str, chapter_ids: list,
@@ -492,6 +537,9 @@ def _chapter_save_job(job_id: str, name: str, series_id: str, chapter_ids: list,
         err = error_view(e, name)
         background_jobs.set_result(job_id, {"kind": "chapter_save", "error": err})
         raise JobFailed(err["message"]) from None
+    settle_owed(name, series_id, owner_user_id, rows, asked_for=True)
+    for r in rows:
+        r.pop("error_kind", None)
     handoff = next((r.pop("handoff") for r in rows if "handoff" in r), None)
     background_jobs.set_result(job_id, _save_result(rows, cancelled, handoff))
 
@@ -501,7 +549,7 @@ def start_chapter_save(name, series_id, chapter_ids, principal=None, local: bool
     """Starts `sources_save`, saving for `principal` (the reader shows a
     member only what they saved); `local` False (not from this PC) means
     the adapter may not open a browser. 404 unknown source; 400 source off or not
-    a comic source; 422 bad ids; 409 while another save runs."""
+    a comic source; 422 bad ids; 409 while another save runs or the save folder is missing."""
     name = str(name or "")
     cls = enabled_source(name)
     series_id = clean_series_id(series_id)
@@ -510,6 +558,7 @@ def start_chapter_save(name, series_id, chapter_ids, principal=None, local: bool
     if not adapter.supports("get_pages") or not adapter.supports("get_chapters"):
         raise UnsupportedOperationError("Only comic sources can save chapters as CBZ files.",
                                         details={"reason": "NOT_SUPPORTED"})
+    _save_into()
     return start_job(SAVE_JOB_ID, _chapter_save_job, SAVE_JOB_ID, name, series_id, ids,
                      (principal or {}).get("user_id"), None, bool(local), remove_watermark,
                   description=f"Save {len(ids)} chapter(s) from {name} as CBZ")

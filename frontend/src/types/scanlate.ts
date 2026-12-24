@@ -24,6 +24,7 @@ export type ScanlateJobStarted = Schemas['ScanlateJobStarted']
 export type ScanlateRegion = Schemas['ScanlateRegion']
 
 export type ScanlatePageDetail = Schemas['ScanlatePageDetail']
+export type ScanlateLayoutPreview = Schemas['ComicLayoutPreview']
 export type ScanlateReplaceChange = Schemas['ComicReplaceChange']
 export type ScanlateReplacePreview = Schemas['ComicReplacePreview']
 export type ScanlateReplaceApplied = Schemas['ComicReplaceApplied']

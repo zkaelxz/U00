@@ -326,6 +326,7 @@ class SettingsPreferences(TimingPreferences):
     comic_glossary_custom: str = ""
     scanlate_chapter_brief: bool = True
     scanlate_page_image: bool = True
+    scanlate_cast_pictures: bool = True
     scanlate_sfx_gloss: bool = False
     quick_read_cover_pages: str = ""
     scanlate_match_text_color: bool = True
@@ -349,6 +350,7 @@ class SettingsPreferences(TimingPreferences):
     max_upload_mb: int = 20480
     member_upload_mb: int = 1024
     ollama_num_ctx_override: int
+    openai_compatible_model: str = ""
     keep_free_vram_gb: float = 0.0
     keep_free_ram_gb: float = 0.0
     gpu_guard: bool = True
@@ -386,7 +388,7 @@ class SettingsChoices(BaseModel):
 class SettingsOverview(BaseModel):
     """Non-secret settings snapshot -- engine_keys
     reports only whether a key/endpoint is configured, never its value
-    (keys are server-side only). endpoints carries the Ollama
+    (keys are server-side only). endpoints carries a server's
     URL only when it has no userinfo,
     query or fragment (settings_service.validate_endpoint_url)."""
     engine_keys: dict[str, bool]
@@ -406,6 +408,10 @@ class SettingsOverview(BaseModel):
     remote_uploads_auto_off: bool = False
     preferences: SettingsPreferences
     endpoints: Dict[str, Optional[str]]
+    # Whether the saved OpenAI-compatible server counts as free; None without one.
+    openai_compatible_free: Optional[bool] = None
+    # On this PC or the home network. Not the same as free: Ollama there can pass a model on to its paid cloud.
+    openai_compatible_at_home: bool = False
     # BAIHE_MAX_UPLOAD_MB set: it wins over preferences.max_upload_mb.
     upload_max_mb_from_env: bool = False
     effective_upload_max_mb: int = 20480
@@ -413,6 +419,7 @@ class SettingsOverview(BaseModel):
     effective_monthly_cap_usd: float = 0.0
     # Full month vs what the cap counts since an active reset (UTC ISO time).
     month_spend_usd: float = 0.0
+    month_unpriced_calls: int = 0  # price unknown, so not in month_spend_usd
     # The part of month_spend_usd that came with titles imported from a backup.
     month_spend_imported_usd: float = 0.0
     month_spend_counted_usd: float = 0.0
@@ -422,6 +429,7 @@ class SettingsOverview(BaseModel):
 
 class MonthSpendStatus(BaseModel):
     month_spend_usd: float
+    month_unpriced_calls: int = 0
     month_spend_imported_usd: float = 0.0
     month_spend_counted_usd: float
     month_spend_reset_at: Optional[str] = None
@@ -457,6 +465,7 @@ class SettingsUpdateRequest(TimingPreferencesUpdate):
     comic_glossary_custom: Optional[StrictStr] = Field(None, max_length=12000)
     scanlate_chapter_brief: Optional[StrictBool] = None
     scanlate_page_image: Optional[StrictBool] = None
+    scanlate_cast_pictures: Optional[StrictBool] = None
     scanlate_sfx_gloss: Optional[StrictBool] = None
     quick_read_cover_pages: Optional[StrictStr] = Field(None, max_length=60)
     scanlate_match_text_color: Optional[StrictBool] = None
@@ -480,6 +489,7 @@ class SettingsUpdateRequest(TimingPreferencesUpdate):
     max_upload_mb: Optional[StrictInt] = None
     member_upload_mb: Optional[StrictInt] = None
     ollama_num_ctx_override: Optional[StrictInt] = None
+    openai_compatible_model: Optional[StrictStr] = Field(None, max_length=100)
     keep_free_vram_gb: Optional[Union[StrictInt, StrictFloat]] = None
     keep_free_ram_gb: Optional[Union[StrictInt, StrictFloat]] = None
     gpu_guard: Optional[StrictBool] = None
@@ -528,7 +538,7 @@ class QuickReadRecent(BaseModel):
     pages_stopped: int
     pages_cached: int = 0
     paid_calls: int = 0
-    cost_usd: float = 0.0
+    cost_usd: Optional[float] = 0.0  # None: price unknown
     status: Literal["done", "stopped"]
     reason: str
     ended_seconds_ago: int
@@ -593,7 +603,7 @@ class EngineKeyResult(BaseModel):
 
 
 class EndpointUrlSetRequest(BaseModel):
-    """Ollama URL. An
+    """The Ollama URL or the OpenAI-compatible server's address. An
     http(s) URL with no userinfo, query or fragment."""
     model_config = ConfigDict(extra="forbid")
     url: str = Field(..., max_length=300)
@@ -604,3 +614,5 @@ class EndpointUrlResult(BaseModel):
     name: str
     url: Optional[str] = None
     configured: bool
+    # The key belonged to the server that was replaced or cleared.
+    key_removed: bool = False

@@ -112,6 +112,8 @@ class SyosetuSource(SourceAdapter):
     content_types = [ContentType.NOVEL.value]
     languages = ["ja"]
     url_patterns = [r"ncode\.syosetu\.com/" + _NCODE + r"(?:[/?#]|$)"]
+    # The site numbers episodes by place: one an author puts between two others moves the later ones up.
+    chapter_ids_are_places = True
     # robots.txt asks for Crawl-delay: 1; two seconds keeps well inside it.
     host_min_interval = {HOST: 2.0, SEARCH_HOST: 2.0}
     default_headers = {"Referer": BASE_URL + "/"}

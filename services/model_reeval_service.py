@@ -40,8 +40,8 @@ import threading
 import background_jobs
 from jobs import job_launch
 import db
-from engine_backends import engine_registry
-from services import benchmark_lab_service, settings_service
+from engine_backends import compatible_server, engine_registry
+from services import benchmark_lab_service, paid_job_service, settings_service
 from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
                                      ServiceError, UnsupportedOperationError)
 
@@ -85,9 +85,10 @@ def get_production(capability: str = "translation") -> dict:
     _check_capability(capability)
     engine = str(settings_service.get("default_engine"))
     saved = _json_setting(_PRODUCTION_KEY, {}).get(capability)
-    # The promoted record counts only while Settings still uses its engine: a
-    # later change of the default engine in Settings wins.
-    if isinstance(saved, dict) and saved.get("engine") == engine:
+    # The promoted record counts only while Settings still uses its engine, and for the
+    # OpenAI-compatible server its model: a later change in Settings wins.
+    if isinstance(saved, dict) and saved.get("engine") == engine and (
+            engine != compatible_server.NAME or saved.get("model") == compatible_server.saved_model()):
         return {"engine": saved["engine"], "model": saved.get("model"), "source": "promoted",
                 "promoted_at": saved.get("promoted_at")}
     return {"engine": engine, "model": engine_registry.effective_default_model(engine),
@@ -334,20 +335,25 @@ def run_if_due() -> bool:
     Refusals (cap used up, no cases, over the per-run limit) are recorded as
     the last attempt so the loop doesn't retry every tick. Nothing is
     recorded when the PC is busy (try again next tick) or when no spending
-    limit is set and the run would cost anything (fail closed)."""
+    limit is set and the run would cost anything (fail closed). An engine
+    whose price is not known is refused whatever the limits: its spend counts
+    toward none of them."""
     if _system_busy():
         return False
     if not is_due():
         return False
     try:
         s = get_settings()
+        est = estimate_run()
+        if est["price_unknown"]:
+            for cfg in est["configs"]:
+                paid_job_service.refuse_unknown_price(cfg["engine"])
         if not _spend_limit_set(s["max_cost_usd"]):
             # Settings refuse this combination, but the monthly cap can be
             # cleared afterwards: an unbounded scheduled run never starts.
-            if estimate_run()["estimated_cost_usd"] > 0:
+            if est["estimated_cost_usd"] > 0:
                 return False
         elif s["max_cost_usd"] is not None:
-            est = estimate_run()
             if est["estimated_cost_usd"] > s["max_cost_usd"]:
                 raise UnsupportedOperationError(
                     f"Skipped: estimated ${est['estimated_cost_usd']:.4f}, above the "

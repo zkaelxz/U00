@@ -39,6 +39,10 @@ _BLOCKED_PHRASES_DEFAULT = "\n".join((
     "頻道的臉書", "频道的脸书"))
 
 
+# A model id as a provider or server lists it, such as "qwen/qwen3-8b@4bit".
+MODEL_ID = r"[A-Za-z0-9@][A-Za-z0-9._:/@-]{0,99}"
+
+
 @dataclass(frozen=True)
 class Setting:
     key: str
@@ -66,6 +70,8 @@ class Setting:
     min: Optional[float] = None
     max: Optional[float] = None
     max_len: Optional[int] = None
+    # A regular expression the whole of a text must match; an empty text is unset.
+    pattern: Optional[str] = None
     multiline: bool = False
     dev_only: bool = False
     # Some readers pull an out-of-range number into range instead of rejecting it
@@ -166,6 +172,9 @@ SETTINGS = (
     _pref("scanlate_page_image", "bool", True, label="Show the comic page to the translator",
           help="A comic run sends each page's picture along with its OCR text, so the model can correct OCR mistakes, tell who is speaking, read the tone and ignore a site's watermark. When the run's engine is a paid cloud engine (Claude, Gemini, OpenAI or DeepSeek) or an Ollama hosted model, the picture is read by Gemma 4 31B on Ollama's servers (gemma4:31b-cloud), which won the most pages in a blind test of six models at about 0.03 cents a page; that needs Ollama running and signed in (ollama signin), and sends the page to Ollama's servers. When Ollama can't serve it, the picture is read by the run's own engine (Claude reads it with Haiku 5.5; DeepSeek takes no pictures), and when that fails too the page is translated from its text alone. Every Ollama model runs on Ollama's servers, so the page goes there too. Turn off to translate from the OCR text only.",
           tab="translation", section="Translation style"),
+    _pref("scanlate_cast_pictures", "bool", True, label="Show the cast's pictures to the translator",
+          help="When people in a comic series' cast have a reference picture, a page that is sent as a picture takes up to 8 of them along, the characters named on the page first, so a character keeps one name and one he or she from page to page. They go to the model that reads the page's picture, so they need the setting above, and each adds a few hundred tokens to every page's request, about a thousand with a Gemini or Ollama model. A page that could pass your monthly spending cap with them is sent without them. Turn off to send only the cast's names, pronouns and notes.",
+          tab="translation", section="Translation style"),
     _pref("scanlate_sfx_gloss", "bool", False, label="Translate comic sound effects beside the art",
           help="A comic run leaves sound effects (like 털썩) and art lettering it is unsure about exactly as the artist drew them. Turn on to translate each one into a short English word set small beside it; the original lettering is never painted out. It adds the effects to the page's translation request, and the word is only as good as the OCR read of the effect.",
           tab="translation", section="Translation style"),
@@ -218,6 +227,12 @@ SETTINGS = (
           label="GPT-6 Luna reasoning",
           help="Less (the default) asks Luna for low reasoning: about 9 minutes per 2,000 lines and under half the cost on a 90-line stream chunk, with about the same quality (one slang line was lost). Default is Luna's full reasoning, which read slang best but took about 25 minutes per 2,000 lines. Applies to Translate runs on Luna only; Terra and Sol are unchanged.",
           tab="translation", section="Translation style"),
+    # Some servers name a model by its file, so nothing shaped like a path on their disk
+    # (which can hold a person's name) reaches a picker or the usage log.
+    _pref("openai_compatible_model", "text", "", pattern=r"(?!.*(\.\.|//))(?![A-Za-z]:/)" + MODEL_ID,
+          custom=True, label="Model of the OpenAI-compatible server",
+          help="A model name has only letters, digits and . _ : / @ - and is not a file path.",
+          tab="translation", section="OpenAI-compatible server"),
     _pref("translate_alignment_check", "bool", True, label="Flag translations that don't match their source",
           help="After a translation, compares each line's English with its source using the bge-m3 model on your Ollama server and flags lines that look shifted, skipped or about something else. With an AI translation engine, the few lines it doubts are also shown to that engine, billed like the translation. Needs `ollama pull bge-m3`; without it the check is skipped. No text is changed. On by default.",
           tab="translation", section="Translation style"),
@@ -247,8 +262,11 @@ SETTINGS = (
     _env("openai", "BAIHE_OPENAI_KEY", label="OpenAI key"),
     _env("groq", "BAIHE_GROQ_KEY", label="Groq key"),
     _env("hf_token", "BAIHE_HF_TOKEN", label="Hugging Face token"),
-    # The address can carry credentials, so it is reported as a boolean like a key.
+    _env("openai_compatible", "BAIHE_OPENAI_COMPATIBLE_KEY", label="OpenAI-compatible server key"),
+    # An address can carry credentials, so it is reported as a boolean like a key.
     _env("ollama_url", "BAIHE_OLLAMA_URL", label="Ollama URL"),
+    _env("openai_compatible_url", "BAIHE_OPENAI_COMPATIBLE_URL",
+         label="OpenAI-compatible server address"),
     _own("model_overrides.defaults", "json", {}),
     _own("model_overrides.tiers", "json", {}),
     _own("model_registry_provider_check", "json", None),
@@ -586,6 +604,8 @@ def _check_text(s: Setting, raw):
     allowed = "\n\t" if s.multiline else ""
     if any((ord(c) < 32 and c not in allowed) or ord(c) == 127 for c in value):
         raise ValueError("control characters")
+    if value and s.pattern and not re.fullmatch(s.pattern, value):
+        raise ValueError("not the expected form")
     return value
 
 

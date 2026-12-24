@@ -216,8 +216,8 @@ counts as passed for branch protection. `guards` runs on every PR.
 The table has two columns; a third output, `run_windows_scripts` (the `windows-scripts` job), is true for every row that says
 "everything" (a non-PR event, the `full-ci` label, a change under `.github/` or to the dependency files, an empty file list, a
 classifier error), and otherwise only when a changed file is under `installer/`, is a `*.bat` or `*.ps1` file, is `check_setup.py`,
-is `tools/windows_script_checks.py` or is the restore code (`services/library_restore_service.py`, `services/library_restore_sql.py`,
-`db/library_folder.py`, `db/upgrade_snapshot.py`).
+is `tools/windows_script_checks.py` or is the backup and restore code (`services/library_backup_service.py`, `services/library_restore_service.py`, `services/library_restore_sql.py`,
+`services/library_copy_media.py`, `db/library_folder.py`, `db/upgrade_snapshot.py`).
 
 | Rule | `run_e2e` (7 `e2e` jobs) | `run_full_pytest` (`test-shard`) |
 |---|---|---|
@@ -225,7 +225,7 @@ is `tools/windows_script_checks.py` or is the restore code (`services/library_re
 | PR labelled `full-ci` | true | true |
 | PR without auto-merge on (applied after every other row) | false, with `e2e_deferred` true when another row said true | unchanged |
 | PR touches `.github/`, `tools/ci_changes.py`, `tests/conftest.py`, `run_tests.py`, `requirements*.txt` (top level), `constraints.txt`, `pytest.ini`, `frontend/package.json`, `frontend/package-lock.json`, `frontend/playwright.config.ts` or `frontend/vite.config.ts` | true | true |
-| No changed file under `frontend/`, `api/`, `services/` or `db/` (adapters, root modules, installer, scripts, tools, tests, docs..., and the restore code the Windows script checks run) | false | true |
+| No changed file under `frontend/`, `api/`, `services/` or `db/` (adapters, root modules, installer, scripts, tools, tests, docs..., and the backup and restore code the Windows script checks run) | false | true |
 | Every changed file is under `frontend/` or `docs/` | true if any is under `frontend/` | false: `test-shard` runs only the tests that mention `frontend` (found by `ci_changes.py --frontend-tests`) or read `docs/` (`--docs-tests`) plus `TestHostedCloningRemoved` |
 | Anything else | true | true |
 | The file list is empty or the classifier errors | true | true |
@@ -287,10 +287,11 @@ workflow step each:
   server is ever started; the run is killed with `taskkill /T` after a timeout). Then the app's own `init_db` creates the library
   and a drama with a line is saved. Upgrade: the files are copied over the install, `start.bat --ci` runs again (it keeps the venv
   and installs nothing) and again with `BAIHE_FORCE_DEPS=1` (it reinstalls over the venv); after each the drama and line are read back.
-  Last, a restore round trip in the installed copy: a full backup zip of that library, a title added afterwards, then the app's own
+  Last, a restore round trip in the installed copy: a full backup zip of that library, then the app's own
   restore (`library_backup_restore_service.restore_backup`), which on Windows takes the `msvcrt` restore lock, fsyncs the staged databases
-  opened `r+b` and renames the folders. The added title is gone, the drama, line and a media file are back, and no
-  `.pre_restore_*`, staging folder or `.restore-lock` file is left.
+  opened `r+b` and renames the folders. The drama, line and a media file are back, and no
+  `.pre_restore_*`, staging folder or `.restore-lock` file is left. Then again with a title added since: the title is gone and the
+  library that has it is kept. `icacls` shows the restored folder inherits its permissions, as the service account needs.
 - `uninstall`: in a throwaway user profile, so the runner's own shortcuts and caches are never touched. Answering `n` to the first
   prompt removes nothing. Otherwise the venv, `model_cache\` and both shortcuts go, and the library prompt follows the typed-DELETE
   rule: `DELETE` removes `library\`; `y`, `yes`, `delete` and Enter keep it. Each with and without `BAIHE_DATA_DIR` set (its library
@@ -303,7 +304,7 @@ workflow step each:
   copy is removed as a link and what it points to survives. Restore copies with no library folder are never deleted, and a `!` in the
   folder path works.
 
-The job's last step runs `tests/test_windows_real.py`: Setup's real named mutexes, a real job object ended by name, and the real process-identity and file-lock calls, which the rest of the suite fakes.
+The job's last step runs `tests/test_windows_real.py`: Setup's real named mutexes, a real job object ended by name, the reset and removal of the service's private folders on a real disk (their exact rights, links, files in use), a library backup through a junction, a directory symlink, a locked file and a file dated before 1970, and the real process-identity and file-lock calls, which the rest of the suite fakes. It also restores a library whose title folder is a junction.
 
 Needs the network only for the pip install that `windows-bootstrap.yml` already does. Not covered, still for a person on a real PC:
 a real GPU or driver, winget actually installing Git, Python, ffmpeg or Node.js (the `y` path of `setup.bat`), the desktop window and
@@ -443,7 +444,8 @@ A folder path runs every test under it. Add `tests/test_api_permissions.py` when
   `paddleocr`, ...) should `pytest.importorskip` it, not hard-import it,
   so a core-only install still gets a clean run.
   Shards leave these libraries out, so a file that needs one at import is listed in the `optional-tests`
-  command in `.github/workflows/tests.yml` (a guard test checks), and a single test that needs it skips on its own.
+  command in `.github/workflows/tests.yml` (a guard test checks), and a single test that needs it skips on its own:
+  list that file there too, or the test runs in no CI job (the guard test sees only a skip at import).
 - **Diarization (pyannote) needs a real, gated-access-accepted Hugging
   Face token to run outside the mocked test suite.**
   `pyannote/speaker-diarization-community-1` is a gated model — an
