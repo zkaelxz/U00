@@ -1,7 +1,7 @@
 import { expect as baseExpect, test, type Page } from '@playwright/test'
 
 import { mockImports } from './sourcesImportMocks'
-import { mockSources } from './sourcesMocks'
+import { browseBox, mockSources } from './sourcesMocks'
 import { VIDEO_PREVIEW, mockTools } from './sourcesToolsMocks'
 import { installHitArea } from './hitArea'
 import { expectNoSidewaysScroll } from './mockHelpers'
@@ -30,14 +30,13 @@ test('phone: site check, pasted source and identify media', async ({ page }) => 
   const m = await mockImports(page, s, { previewHold: true })
   await mockTools(page, s, m, { pastedPreview: { ...VIDEO_PREVIEW, pasted: true } })
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://video.example/watch?v=1&' + 'x'.repeat(200))
+  await browseBox(page).fill('https://video.example/watch?v=1&' + 'x'.repeat(200))
   await page.getByRole('button', { name: 'Will this site work?' }).click()
   await expect(page.getByTestId('site-check')).toBeVisible()
   await expectNoSidewaysScroll(page)
   await tallButtons(page, '.sources-sitecheck')
 
-  await page.getByRole('button', { name: 'Preview' }).click()
+  await page.getByRole('button', { name: 'Open link' }).click()
   m.preview = 'handoff'
   const paste = page.getByRole('group', { name: 'Continue from pasted page' })
   await paste.getByRole('textbox').fill('<html><video src="https://cdn.example/a.mp4"></video></html>')

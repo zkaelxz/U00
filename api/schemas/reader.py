@@ -49,6 +49,7 @@ __all__ = [
     "ReaderScopedLlmRequest",
     "ReaderWikiUpdateRequest",
     "ReaderAnswer",
+    "ReaderAskAnswer",
     "ReaderRecap",
     "ReaderRelationshipMap",
     "ReaderWikiEntry",
@@ -333,6 +334,10 @@ class ReaderAnswer(BaseModel):
     answer: Optional[str] = None
 
 
+class ReaderAskAnswer(ReaderAnswer):
+    first_lines_only: Optional[int] = None   # set when the title is longer than the lines read, from its start
+
+
 class ReaderRecap(BaseModel):
     drama_id: int
     summary: Optional[str] = None
@@ -344,6 +349,7 @@ class ReaderRelationshipMap(BaseModel):
     characters: List[Dict[str, Any]]
     relationships: List[Dict[str, Any]]
     mermaid: str
+    first_lines_only: Optional[int] = None   # as in ReaderAskAnswer
 
 
 class ReaderWikiEntry(BaseModel):
