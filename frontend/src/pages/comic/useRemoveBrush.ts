@@ -4,6 +4,11 @@ import { useRef, useState } from 'react'
 import type { ScanlateEraseStroke } from '../../types/scanlate'
 import { strokePoints } from './editorGeometry'
 
+// Leftover marks are thin; a wide default made one stroke wipe a neighbouring balloon and the art round it.
+export const MIN_BRUSH_RADIUS = 4
+export const MAX_BRUSH_RADIUS = 40
+export const DEFAULT_BRUSH_RADIUS = 6
+
 type Point = { x: number; y: number }
 
 /** `send` saves the strokes and says whether it did; they stay painted when it did not. */
@@ -11,7 +16,7 @@ export function useRemoveBrush(pagePoint: (e: React.PointerEvent) => Point | nul
   const [painted, setPainted] = useState<ScanlateEraseStroke[]>([])
   const [inking, setInking] = useState<Point[] | null>(null)
   const inkRef = useRef<Point[] | null>(null)
-  const [radius, setRadius] = useState(14)
+  const [radius, setRadius] = useState(DEFAULT_BRUSH_RADIUS)
   const cancel = () => {
     inkRef.current = null
     setInking(null)

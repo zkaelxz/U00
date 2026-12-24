@@ -1,14 +1,14 @@
 // The editor's Remove brush controls and the strokes drawn over the page.
 import { buttonClass } from '../../components/uiClasses'
 import { strokePoints } from './editorGeometry'
-import type { RemoveBrush } from './useRemoveBrush'
+import { MAX_BRUSH_RADIUS, MIN_BRUSH_RADIUS, type RemoveBrush } from './useRemoveBrush'
 
 export function RemoveControls({ brush, busy, allowed }: { brush: RemoveBrush; busy: boolean; allowed: boolean }) {
   return (
     <div className="ce-remove" data-testid="ce-remove">
       <label>
         Brush size
-        <input type="range" min={4} max={80} value={brush.radius} onChange={(e) => brush.setRadius(Number(e.target.value))} />
+        <input type="range" min={MIN_BRUSH_RADIUS} max={MAX_BRUSH_RADIUS} value={brush.radius} onChange={(e) => brush.setRadius(Number(e.target.value))} />
       </label>
       <button type="button" className={buttonClass('primary', 'sm')} disabled={busy || !allowed || brush.painted.length === 0} title={allowed ? undefined : 'Cleaning redraws the page, which needs the right to start jobs.'} onClick={brush.clean}>
         Clean painted area
