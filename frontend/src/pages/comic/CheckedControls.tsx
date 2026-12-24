@@ -16,15 +16,19 @@ export function CheckedControls({ id, pages, ordinal, busy, go, onChanged }: {
 }) {
   const canEdit = useHolds('lines.edit')
   const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
   const page = pages[ordinal - 1]
   const next = nextUnchecked(pages, ordinal)
   const toggle = async () => {
     if (!page) return
     setSaving(true)
+    setFailed(false)
     try {
       await scanlateApi.setChecked(id, page.id, !page.checked)
-      onChanged()
+    } catch {
+      setFailed(true)
     } finally {
+      onChanged()
       setSaving(false)
     }
   }
@@ -41,6 +45,7 @@ export function CheckedControls({ id, pages, ordinal, busy, go, onChanged }: {
           Next unchecked
         </button>
       )}
+      {failed && <span role="alert">Could not save the mark. Try again.</span>}
     </div>
   )
 }

@@ -447,3 +447,10 @@ test('Mark checked sends the proofreader mark for this page and needs no page re
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).toEqual({ checked: true })
 })
+
+test('a failed Mark checked says so instead of doing nothing', async ({ page }) => {
+  await open(page)
+  await page.route(/\/api\/scanlate\/dramas\/7\/pages\/\d+\/checked$/, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'no' } } }))
+  await page.getByRole('button', { name: 'Mark checked' }).click()
+  await expect(page.getByText('Could not save the mark. Try again.')).toBeVisible()
+})
