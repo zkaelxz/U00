@@ -49,6 +49,7 @@ public class NovelReadActivity extends Activity {
     private int highlightColor;
     private String speechNote = "";
     private static final String KEY_READ_FROM = "readFrom";
+    private static final String KEY_TOP_TEXT = "topText";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -123,6 +124,12 @@ public class NovelReadActivity extends Activity {
         else readFrom = 0;
         // Parts arrive while the reader is open, so the text grows as the grab translates them.
         NovelReadSession.listen(() -> runOnUiThread(this::refresh));
+        int topText = state == null ? 0 : state.getInt(KEY_TOP_TEXT, 0);
+        // Posted, because the lines break differently at each width and are only known once laid out.
+        if (topText > 0 && topText < body.length()) scroll.post(() -> {
+            android.text.Layout lines = body.getLayout();
+            if (lines != null) scroll.scrollTo(0, body.getTotalPaddingTop() + lines.getLineTop(lines.getLineForOffset(topText)));
+        });
     }
 
     private void refresh() {
@@ -356,6 +363,10 @@ public class NovelReadActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt(KEY_READ_FROM, readFrom);
+        android.text.Layout lines = body.getLayout();
+        if (lines != null) {
+            out.putInt(KEY_TOP_TEXT, lines.getLineStart(lines.getLineForVertical(scroll.getScrollY() - body.getTotalPaddingTop())));
+        }
     }
 
     @Override

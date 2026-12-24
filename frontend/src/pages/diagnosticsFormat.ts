@@ -7,12 +7,6 @@ export const isActive = isActiveStatus
 
 export const isFinished = isTerminalStatus
 
-// Queued/running jobs first (they are what the viewer is waiting on), then
-// the rest, each group keeping the server's newest-first order.
-export function orderJobs(jobs: JobRecord[]): JobRecord[] {
-  return [...jobs.filter((j) => isActive(j.status)), ...jobs.filter((j) => !isActive(j.status))]
-}
-
 export const hasActiveJobs = (jobs: JobRecord[]) => jobs.some((j) => isActive(j.status))
 
 export function splitDependencies(deps: Record<string, DependencyStatus>) {
