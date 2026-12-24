@@ -41,6 +41,9 @@ if str(REPO_ROOT) not in sys.path:
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+import memory_headroom
+import whisper_models
+
 PAGE_W, PAGE_H = 1100, 1600
 REPORT_NAME = "scanlate-bench-report.md"
 JSON_NAME = "scanlate-bench.json"
@@ -1047,6 +1050,8 @@ def _run_pages(langs, kinds, fonts, args) -> list:
     results = []
     with tempfile.TemporaryDirectory() as tmp:
         for i, lang, kind in _page_plan(langs, kinds, args):
+            memory_headroom.wait_for_free_ram(f"page {len(results) + 1}", release=whisper_models.release_gpu_models,
+                                              say=lambda line: print(line, file=sys.stderr))
             page = make_page(i, lang, fonts, args.seed, ruby=args.ruby, kind=kind)
             path = os.path.join(tmp, f"{page.name}.png")
             page.image.save(path)
@@ -1114,7 +1119,11 @@ def main(argv=None) -> int:
             return 2
         if args.skip_ocr:
             scanlate.ocr_box_region = lambda *a, **k: ""
-        results = _run_pages(langs, kinds, fonts, args)
+        try:
+            results = _run_pages(langs, kinds, fonts, args)
+        except memory_headroom.LowRamError as exc:
+            print(f"scanlate_bench: {exc}", file=sys.stderr)
+            return 2
     finally:
         # The tests call main() in-process: overrides and the OCR stub must not outlive the run.
         vars(scanlate_tuning).update(saved_tuning)
