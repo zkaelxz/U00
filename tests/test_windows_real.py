@@ -392,7 +392,7 @@ class TestPrivateFolders:
         service_lock.reset_private_folder(tree[0], self.SERVICE)
         assert meanwhile == [before] == [rights()]
 
-    def test_a_file_in_use_is_reset_and_goes_once_it_is_closed(self, tree):
+    def test_a_file_in_use_is_reset_and_goes_once_it_is_shared_or_closed(self, tree):
         folder, sub, log = tree
         with self._held(log, share=0):
             assert service_lock.reset_private_folder(folder, self.SERVICE) == []
@@ -400,8 +400,10 @@ class TestPrivateFolders:
             with pytest.raises(PermissionError, match="x.log"):
                 service_lock.remove_private_folder(folder)
             assert log.exists()
-        service_lock.remove_private_folder(folder)
-        assert not folder.exists()
+        # Virus scanners share what they read, and keep neither the file nor its folder.
+        with self._held(log):
+            service_lock.remove_private_folder(folder)
+            assert not folder.exists()
 
     def test_a_deleted_file_that_is_still_open_somewhere_is_waited_for(self, tree):
         folder, sub, log = tree
