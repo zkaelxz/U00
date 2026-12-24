@@ -9,7 +9,7 @@ import db
 from lib.errors import ConflictError
 from engine_backends.shared import redact_for_storage
 
-from sources import chapter_check, chapter_order, extension_marker, registry, store
+from sources import chapter_check, chapter_order, extension_marker, pipeline, registry, store
 from sources.models import FailureReason, SourceError
 
 CHECK_JOB_ID = "sources_chapter_check"
@@ -154,6 +154,10 @@ def _check_one(row, factory, allow_browser: bool, summary: dict) -> None:
     try:
         adapter = factory(source)
         adapter.allow_browser = allow_browser
+        if (getattr(adapter, "chapter_ids_are_places", False)
+                and background_jobs.is_running(pipeline.import_job_id(row["drama_id"] or 0))):
+            # The import marks its chapters by the numbers it started with, and a check can change those.
+            return
         # The title gets the chapters in this order, and a site may list the newest first.
         new = chapter_order.reading_order(adapter, chapter_check.check_series(adapter, row, import_into))
     except SourceError as e:
@@ -198,7 +202,6 @@ def _import_new(adapter, row, new, waiting_in, summary, withheld) -> None:
     """Starts importing a series' new chapters. They have been in the retry list of the title
     `waiting_in` since they were found (None: the series imported nothing then), and leave it one by one
     as they are imported; whatever stops that, they still wait there."""
-    from sources.pipeline import start_import
     source, series_id = row["source"], row["series_id"]
     title = _import_target(row)
     if waiting_in is not None and title != waiting_in:
@@ -227,8 +230,8 @@ def _import_new(adapter, row, new, waiting_in, summary, withheld) -> None:
     error = f"Auto-import skipped: {withheld}" if withheld else ""
     if not error:
         try:
-            if not start_import(source, series_id, ready, title, series_url=row["url"] or "",
-                                allow_browser=adapter.allow_browser):
+            if not pipeline.start_import(source, series_id, ready, title, series_url=row["url"] or "",
+                                         allow_browser=adapter.allow_browser):
                 error = BUSY_IMPORT
         except ConflictError as e:
             # The drama is being deleted or cleaned up right now.

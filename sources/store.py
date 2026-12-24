@@ -949,7 +949,7 @@ from sources.store_tracking import (  # noqa: E402,F401
     import_retry_rows, hide_retry_rows, show_retry_rows, move_waiting, set_tracked_drama, forget_drama_links, unlink_all_dramas, begin_unlink_all_dramas, set_tracked_save, set_tracked_auto_import, MAX_SAVE_PENDING, save_pending_ids,
     put_save_pending, untrack_series, known_chapters, chapters_waiting, poll_validators,
     save_poll_validators, list_tracked_series, tracked_series_row, follow_series, unfollow_series, followers,
-    known_chapter_ids, record_new_chapters, record_other_copies, CHECK_CYCLE_LEASE_KEY, _setting_float,
+    known_chapter_ids, record_new_chapters, record_other_copies, follow_places, CHECK_CYCLE_LEASE_KEY, _setting_float,
     claim_check_cycle, release_check_cycle, mark_checked, chapter_arrivals, set_next_check,
     clear_check_schedule, check_running, delete_series_rows, forget_earlier_arrivals, list_notifications,
     dismiss_notification, restore_notification, new_chapter_counts_by_drama, followed_dramas)

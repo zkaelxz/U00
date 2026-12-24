@@ -339,6 +339,8 @@ def _chapter_import_job(job_id: str, name: str, series_id: str, chapter_ids: lis
         err = error_view(e, name)
         background_jobs.set_result(job_id, {"kind": "chapter_import", "error": err})
         raise JobFailed(err["message"]) from None
+    if adapter.chapter_ids_are_places:
+        store.follow_places(name, series_id, listed)
     by_id = {}
     for ch in listed:
         by_id.setdefault(str(ch.chapter_id), ch)

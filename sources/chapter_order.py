@@ -233,10 +233,10 @@ _LEADING_NUM = re.compile(r"^\W*[0-9]+(?:\.[0-9]+)?(?:\s*[章话話回集卷部�
 def follow_renumbering(old_titles, new_titles):
     """Which chapter of an earlier listing each one listed now is, for a site whose chapter ids are only
     places in its list. Takes titles in listing order and returns ([old index or None per new title],
-    {new indexes standing where a chapter that is no longer listed stood}). Such a chapter can be that
-    same one renamed, which the titles don't settle, so it must not be treated as surely new. None when
-    too little of the list still reads the same: a site that renamed everything would otherwise look
-    like one full of new chapters."""
+    {indexes of those without one that may not be new}): only what comes after everything listed before is
+    surely new. One in the middle can have been taken down and put back, and one where another stood can be
+    that one renamed. None when too little of the list still reads the same: a site that renamed
+    everything would otherwise look like one full of new chapters."""
     old, new = [_folded(t) for t in old_titles], [_folded(t) for t in new_titles]
     shortest = min(len(old), len(new))
     head = next((i for i in range(shortest) if old[i] != new[i]), shortest)
@@ -246,9 +246,9 @@ def follow_renumbering(old_titles, new_titles):
     was[len(new) - tail:] = range(len(old) - tail, len(old))
 
     old_end, new_end = len(old) - tail, len(new) - tail
-    # One whose number alone changed, because a chapter was added or removed before it, keeps its name.
-    for o, n in match_chapters(old_titles[head:old_end], new_titles[head:new_end], _name)[0]:
-        old[head + o] = new[head + n]
+    # Between those by name: a number in a title changes when a chapter is added or removed before it.
+    old[head:old_end] = map(_name, old_titles[head:old_end])
+    new[head:new_end] = map(_name, new_titles[head:new_end])
     counts = Counter(new[head:new_end])
     if sum(counts[t] for t in old[head:old_end]) > _MAX_EQUAL_PAIRS:
         return None
@@ -284,7 +284,8 @@ def follow_renumbering(old_titles, new_titles):
         return None
     for j, i in renamed:
         was[j] = i
-    return was, unsure
+    last = max((j for j, i in enumerate(was) if i is not None), default=0)
+    return was, unsure | {j for j in range(last) if was[j] is None}
 
 
 def _folded(title: str) -> str | None:
@@ -292,13 +293,12 @@ def _folded(title: str) -> str | None:
 
 
 def _name(title: str) -> str | None:
-    """A title without its chapter number. None when nothing else is in it, or only what many
-    chapters are called (a prologue, an extra, the second half)."""
+    """A title without its chapter number, or all of it when nothing else is in it."""
     t = unicodedata.normalize("NFKC", (title or "")[:_MAX_TITLE])
-    if len(t) > _MAX_TITLE or any(kind.search(t) for kind in (_TOO_MANY_DIGITS, _SPLIT, _BEFORE, _AFTER_MAIN,
-                                                              _EXTRA)):
-        return None
-    return _folded(re.sub(r"^[\W_]+|[\W_]+$", "", _LEADING_NUM.sub(" ", _MARKER_NUM.sub(" ", t), count=1)))
+    if len(t) > _MAX_TITLE or _TOO_MANY_DIGITS.search(t):
+        return _folded(title)
+    bare = _LEADING_NUM.sub(" ", _MARKER_NUM.sub(" ", t), count=1)
+    return _folded(re.sub(r"^[\W_]+|[\W_]+$", "", bare)) or _folded(title)
 
 
 def _renamed(old: str, new: str) -> bool:

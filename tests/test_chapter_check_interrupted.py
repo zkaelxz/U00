@@ -4,8 +4,9 @@ adapters only, no network."""
 
 import pytest
 
+import background_jobs
 import db
-from services import chapter_check_service, sources_save_service
+from services import chapter_check_service, sources_import_service, sources_save_service
 from services import sources_tracking_service as tracking
 from sources import pipeline, store
 from sources.models import ChapterInfo
@@ -288,15 +289,48 @@ def _announced():
     return [(n["chapter_id"], n["title"]) for n in reversed(store.list_notifications())]
 
 
-def test_a_chapter_put_between_others_is_the_one_announced_and_imported(env):
+def test_a_chapter_put_between_others_is_the_one_announced(env):
     did = _numbered(env, "Dawn", "Noon", "Dusk")
     _now_lists(env, "Dawn", "A letter", "Noon", "Dusk")
     _cycle_then_wait(did)
     assert _announced() == [("2", "A letter")]
-    assert env["alpha"].calls == ["2"]
-    assert store.imported_chapter_ids("alpha", SERIES, did) == {"1", "2", "3", "4"}
+    assert _waiting(did) == [("2", "partial")] and env["alpha"].calls == []
+    assert store.imported_chapter_ids("alpha", SERIES, did) == {"1", "3", "4"}
     assert _known() == {"1": "Dawn", "2": "A letter", "3": "Noon", "4": "Dusk"}
     assert chapter_check_service.run_check_cycle()["new"] == 0
+
+
+def test_a_chapter_taken_down_and_put_back_is_not_imported_twice(env):
+    did = _numbered(env, "Dawn", "Noon", "Dusk")
+    for titles in (["Dawn", "Dusk"], ["Dawn", "Noon", "Dusk"]):
+        _now_lists(env, *titles)
+        _cycle_then_wait(did)
+    assert _waiting(did) == [("2", "partial")] and env["alpha"].calls == []
+
+
+def test_an_import_by_hand_goes_by_the_list_it_was_picked_from(env):
+    """The site added a chapter since the last check, so the marks were still by the earlier numbers."""
+    did = _numbered(env, "Dawn", "Noon", "Dusk")
+    with store.connect() as conn:
+        conn.execute("DELETE FROM imported_chapters WHERE chapter_id='3'")
+    _now_lists(env, "Dawn", "A letter", "Noon", "Dusk")
+    sources_import_service.start_chapter_import("alpha", SERIES, ["3"], did)        # "Noon", which it has
+    wait_for_job(pipeline.import_job_id(did))
+    assert env["alpha"].calls == [] and store.imported_chapter_ids("alpha", SERIES, did) == {"1", "3"}
+    _cycle_then_wait(did)
+    assert _announced() == [("2", "A letter")]
+    assert store.imported_chapter_ids("alpha", SERIES, did) == {"1", "3"}
+
+
+def test_no_chapter_gets_another_number_while_an_import_runs(env, monkeypatch):
+    did = _numbered(env, "Dawn", "Noon", "Dusk")
+    _now_lists(env, "Dawn", "A letter", "Noon", "Dusk")
+    with monkeypatch.context() as m:
+        m.setattr(background_jobs, "is_running", lambda job_id: job_id == pipeline.import_job_id(did))
+        assert chapter_check_service.run_check_cycle()["checked"] == 0
+    assert _known() == {"1": "Dawn", "2": "Noon", "3": "Dusk"}
+    _cycle_then_wait(did)
+    assert _announced() == [("2", "A letter")]
 
 
 def test_a_new_chapter_is_found_after_an_older_one_was_removed(env):
@@ -334,8 +368,9 @@ def test_a_chapter_still_waiting_follows_to_its_new_number(env):
     store.record_import_retry("alpha", SERIES, did, [("3", "Dusk", "failed", "down")])
     _now_lists(env, "Dawn", "A letter", "Noon", "Dusk")
     _cycle_then_wait(did)
-    assert [(r["chapter_id"], r["title"]) for r in store.import_retry_rows("alpha", SERIES, did)] == [("4", "Dusk")]
-    assert store.imported_chapter_ids("alpha", SERIES, did) == {"1", "2", "3"}
+    assert [(r["chapter_id"], r["title"]) for r in store.import_retry_rows("alpha", SERIES, did)] == [
+        ("4", "Dusk"), ("2", "A letter")]
+    assert store.imported_chapter_ids("alpha", SERIES, did) == {"1", "3"}
 
 
 def test_a_chapter_imported_by_hand_before_the_list_changed_is_not_imported_twice(env):

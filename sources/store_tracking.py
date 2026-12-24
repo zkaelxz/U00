@@ -218,11 +218,12 @@ def move_waiting(source: str, series_id: str, chapter_ids, drama_id: int, new_dr
         if new_drama_id is not None:
             conn.executemany(
                 "INSERT OR IGNORE INTO import_retry(source, series_id, drama_id, chapter_id, title, status, error, "
-                "updated_at) SELECT source, series_id, ?, chapter_id, title, status, error, updated_at "
+                "updated_at) SELECT source, series_id, ?, chapter_id, title, status, error, ? "
                 "FROM import_retry r WHERE source=? AND series_id=? AND drama_id=? AND chapter_id=? AND text_offset "
                 "IS NULL AND NOT EXISTS (SELECT 1 FROM imported_chapters i WHERE i.source=r.source AND "
                 "i.series_id=r.series_id AND i.chapter_id=r.chapter_id AND i.drama_id=?)",
-                [(new_drama_id, source, series_id, drama_id, c, new_drama_id) for c in chapter_ids])
+                # A title's list leaves out what is older than the title.
+                [(new_drama_id, time.time(), source, series_id, drama_id, c, new_drama_id) for c in chapter_ids])
         conn.executemany("DELETE FROM import_retry WHERE source=? AND series_id=? AND drama_id=? AND chapter_id=? "
                          "AND text_offset IS NULL", [(source, series_id, drama_id, c) for c in chapter_ids])
 
@@ -506,8 +507,8 @@ def known_chapter_ids(source: str, series_id: str) -> set:
 
 
 # Shown with a chapter that may be one the title already has under another name.
-CHECK_FIRST_TEXT = ("On the site, this chapter is where another one was. Check that the title doesn't have "
-                    "it already, then import it.")
+CHECK_FIRST_TEXT = ("This chapter isn't simply the next one in the site's list. Check that the title doesn't "
+                    "have it already, then import it.")
 
 
 def record_new_chapters(source: str, series_id: str, chapters, ids_are_places: bool = False,
@@ -517,8 +518,8 @@ def record_new_chapters(source: str, series_id: str, chapters, ids_are_places: b
 
     A known chapter is never offered again, so what is still to be done with a new one is
     written with it, for an app that closes before it is done: a CBZ save it owes, and its place in the
-    retry list of the title `import_into(tracked row)` names (None: no import). One that may be an
-    earlier chapter renamed is listed there as "partial", to be looked at first.
+    retry list of the title `import_into(tracked row)` names (None: no import). One that may be a
+    chapter the title has already is listed there as "partial", to be looked at first.
 
     `ids_are_places`: see SourceAdapter.chapter_ids_are_places.
 
@@ -588,6 +589,14 @@ def _mark_imported_elsewhere(conn, row: dict, listed, new) -> None:
     conn.executemany("INSERT OR IGNORE INTO imported_chapters(source, series_id, chapter_id, drama_id, imported_at) "
                      "VALUES(?, ?, ?, ?, ?)", [(source, series_id, listed[j].chapter_id, drama_id, time.time())
                                                for _, j in pairs if listed[j].chapter_id in ids])
+
+
+def follow_places(source: str, series_id: str, chapters) -> None:
+    """For an import by hand on a site whose ids are places: brings what is recorded of the series' chapters
+    in line with the list the import goes by. Its marks would otherwise be taken for the earlier list's."""
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        _follow_places(conn, source, series_id, chapters)
 
 
 def _follow_places(conn, source: str, series_id: str, chapters) -> set:
