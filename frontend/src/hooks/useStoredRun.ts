@@ -114,7 +114,27 @@ export function signInMark(token: string | null): string {
   if (token === null) return NO_TOKEN
   let hash = 0x811c9dc5
   for (let i = 0; i < token.length; i += 1) hash = Math.imul(hash ^ token.charCodeAt(i), 0x01000193)
-  return (hash >>> 0).toString(16)
+  // One width, so no mark is the start of another.
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+/** The stamp of an edit made under a sign-in no account is known for yet. */
+export const unnamedStamp = (signIn: string): string => `signin:${signIn}`
+
+/** The account behind a sign-in is known: its edits in this tab carry the account from here on, because the same person
+ * may sign in again before they are offered back. */
+function nameEdits(signIn: string, owner: string): void {
+  const storage = browserSession()
+  if (!storage || signIn === NO_TOKEN) return
+  try {
+    const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i))
+    for (const key of keys) {
+      const text = key && ACCOUNT_SESSION.some((p) => key.startsWith(p)) ? storage.getItem(key) : null
+      if (key && text?.includes(unnamedStamp(signIn))) storage.setItem(key, text.replaceAll(unnamedStamp(signIn), owner))
+    }
+  } catch {
+    // Storage full or blocked: they keep the sign-in's stamp, which still holds until the next one.
+  }
 }
 
 const accountStores = (): [Storage | null, readonly string[]][] => [
@@ -149,6 +169,9 @@ const heldByOther = (storage: Storage | null, owner: string, signIn: string): bo
   return unnamed !== null && unnamed !== signIn
 }
 
+/** Whose localStorage's copies were last noted to be. */
+export const notedOwner = (): string | null => readOwner(browserStorage())
+
 /** Does this browser hold copies left by someone other than `owner`, signed in as `signIn`? False when it never noted
  * whose they are. */
 export function holdsOthersCopies(owner: string, signIn: string): boolean {
@@ -161,6 +184,7 @@ export function claimAccountStorage(owner: string, signIn: string): void {
     if (heldByOther(storage, owner, signIn)) removeByPrefix(storage, prefixes)
     writeOwner(storage, owner)
   }
+  nameEdits(signIn, owner)
   // An account without a token cannot be told from a visitor who is not signed in.
   writeNote(browserStorage(), SIGN_IN_KEY, signIn === NO_TOKEN && owner !== PC_OWNER ? null : signIn)
 }

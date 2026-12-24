@@ -26,10 +26,10 @@ import { useEffect, useSyncExternalStore } from 'react'
 
 import { logout as apiLogout, me as apiMe, type AuthMe } from '../api/auth'
 import type { PcMode } from '../api/pcOnly'
-import { onUnauthorized, hasStatus, readCsrfToken } from '../api/client'
+import { onUnauthorized, hasStatus, keepaliveFetch, readCsrfToken } from '../api/client'
 import { browserStorage, PREF_KEY_PREFIX, readPref, writePref, type PrefParser } from './usePersistedState'
 import {
-  claimAccountStorage, clearAccountStorage, clearStoredRuns, disownUnnotedStorage, holdsOthersCopies, OWNER_KEY, PC_OWNER, signInMark, takesUnnamedSaves,
+  claimAccountStorage, clearAccountStorage, clearStoredRuns, disownUnnotedStorage, holdsOthersCopies, notedOwner, OWNER_KEY, PC_OWNER, signInMark, takesUnnamedSaves, unnamedStamp,
 } from './useStoredRun'
 
 export type SessionState =
@@ -177,6 +177,9 @@ let pageOwner: string | null = null
 let identityInDoubt = false
 // The app was on screen for someone /me never named, so whoever signs in next cannot be matched to it.
 let leftUnknown = false
+// Whose the browser's copies were when the app was shown without an answer from /me: what the page read then. Another tab
+// may have cleared them and noted its own person by the time /me answers here.
+let ownerRead: string | null = null
 // The sign-in this page belongs to. The server sets a new token at every sign-in and all tabs can read it, so a
 // different one means someone signed in since, before any tab has said who.
 let signInSeen: string | null = null
@@ -213,18 +216,16 @@ export function accountUnsure(): boolean {
 
 // An edit kept in the tab carries this stamp, because the tab's own note says whose the copies already in it are, not
 // who is using a page /me has not answered for yet.
-const UNNAMED = 'signin:'
-
 /** Who an edit parked now was made by: the account, or before /me names it, this sign-in. Undefined before the app shows. */
 export function editStamp(): string | undefined {
   if (state.status === 'loading') return undefined
-  return pageOwner ?? UNNAMED + signInMark(signInSeen)
+  return pageOwner ?? unnamedStamp(signInMark(signInSeen))
 }
 
 /** Was an edit with this stamp made by the person /me confirmed? One without a stamp is from before stamps, when only
  * the tab's note told. */
 export function isOwnEdit(stamp: unknown): boolean {
-  return stamp === undefined || (pageOwner !== null && stamp === pageOwner) || stamp === UNNAMED + signInMark(signInSeen)
+  return stamp === undefined || (pageOwner !== null && stamp === pageOwner) || stamp === unnamedStamp(signInMark(signInSeen))
 }
 
 // Pages react to leaving by asking to stay or by parking the open edit again; neither may happen when starting over.
@@ -270,6 +271,8 @@ function readRaw(key: string): string | null {
  * it ran. While /me fails it runs only in a store that is this sign-in's.
  * `readUnsure`: the value started from what was read while accountUnsure(), so it is not put off either. */
 export function saveWhenAllowed(key: string, save: () => void, readUnsure = false, kind: SaveKind = 'copy'): boolean {
+  // The pages close after the sign-out, and nothing can say whose this was.
+  if (leftUnknown) return false
   if (accountWritesBlocked()) {
     if (!readUnsure) held.set(key, { save, was: readRaw(key), kind, shown: new Map() })
     return false
@@ -281,6 +284,11 @@ export function saveWhenAllowed(key: string, save: () => void, readUnsure = fals
   held.delete(key)
   save()
   return true
+}
+
+/** May what the browser holds be another account's? A page /me has not answered for can only go by the sign-in. */
+export function copiesInDoubt(): boolean {
+  return accountUnsure() || (state.status === 'unavailable' && !takesUnnamedSaves(signInMark(signInSeen)))
 }
 
 /** The browser's copies as this page should see them: with its own held saves in place. */
@@ -302,7 +310,7 @@ export function writeForAccount(
     before?.save()
     write(browserStorage())
   }
-  if (saveWhenAllowed(key, save, readUnsure, kind) || readUnsure) return
+  if (saveWhenAllowed(key, save, readUnsure, kind) || readUnsure || leftUnknown) return
   const shown = before?.shown ?? new Map<string, string | null>()
   held.get(key)!.shown = shown
   write({
@@ -324,11 +332,12 @@ export function changeAccountPref<T>(key: string, fallback: T, parse: PrefParser
 }
 
 /** Send a save that runs on its own to the server now, or once /me confirms the person; for anyone else it is dropped.
- * True when it was sent. Only the last one put off under `name` counts. */
-export function sendWhenKnown(name: string, send: () => void): boolean {
+ * True when it was sent. Only the last one put off under `name` counts. `send` gets a fetch to use when it was put off:
+ * the page may start over as soon as the account is confirmed, and the request must outlive it. */
+export function sendWhenKnown(name: string, send: (f?: typeof keepaliveFetch) => void): boolean {
   const key = `send:${name}`
   if (!accountKnown()) {
-    held.set(key, { save: send, was: null, kind: 'own', shown: new Map() })
+    held.set(key, { save: () => send(keepaliveFetch), was: null, kind: 'own', shown: new Map() })
     return false
   }
   held.delete(key)
@@ -362,6 +371,14 @@ function startOver(keepFor?: string, keepUnnoted = false): void {
   window.location.reload()
 }
 
+/** Before starting over for the person who used this page all along: what they did here goes in under their name. */
+function keepOwnSaves(id: string, token: string | null): void {
+  const own = [...held.values()].filter((h) => h.kind !== 'copy')
+  if (own.length === 0) return
+  claimAccountStorage(id, signInMark(token))
+  own.forEach((h) => h.save())
+}
+
 /** Take a /me answer, asked for under the sign-in `token`. Every answer goes through here, so none can put another
  * account on the current page. */
 function applyMe(me: AuthMe, token: string | null): void {
@@ -375,17 +392,16 @@ function applyMe(me: AuthMe, token: string | null): void {
     const strict = expired || identityInDoubt || leftUnknown || (gateView(state) === 'app' && token !== signInSeen)
     const otherPerson = strict ? !bothKnown || id !== pageOwner : bothKnown && id !== pageOwner
     if (otherPerson) {
+      // A page that has only ever had this one sign-in is still its person's, whatever another tab noted since.
+      if (pageOwner === null && id !== null && !leftUnknown && token !== null && token === signInSeen) keepOwnSaves(id, token)
       // Another tab may already have made a store the new person's own.
       startOver(id ?? undefined)
       return
     }
     // The app also shows while /me is unavailable, so it may already have read another person's copies.
-    if (gateView(state) === 'app' && pageOwner === null && id !== null && holdsOthersCopies(id, signInMark(token))) {
-      const own = [...held.values()].filter((h) => h.kind !== 'copy')
-      if (own.length > 0) {
-        claimAccountStorage(id, signInMark(token))
-        own.forEach((h) => h.save())
-      }
+    if (gateView(state) === 'app' && pageOwner === null && id !== null &&
+      (holdsOthersCopies(id, signInMark(token)) || (ownerRead !== null && ownerRead !== id))) {
+      keepOwnSaves(id, token)
       startOver(id, true)
       return
     }
@@ -431,6 +447,7 @@ function fetchSession(fetchMe: () => Promise<AuthMe>, attempt: number): Promise<
       if (state.status !== 'loading' && state.status !== 'unavailable' && !doubted) return
       if (state.status === 'loading') {
         signInSeen = token
+        ownerRead = notedOwner()
         set({ status: 'unavailable' })
       }
       const delay = ME_RETRY_MS[Math.min(attempt, ME_RETRY_MS.length - 1)]
@@ -537,6 +554,7 @@ export function resetSessionForTests(next: SessionState = { status: 'loading' })
   pageOwner = next.status === 'ready' ? identityOf(next.me) : null
   identityInDoubt = false
   leftUnknown = false
+  ownerRead = null
   signInSeen = readCsrfToken()
   generation += 1
   startingOver = false

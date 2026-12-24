@@ -337,10 +337,10 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   )
   useDelayedSave(pageToSave, PROGRESS_DELAY_MS, (p, leaving) => {
     const at = Date.now()
-    sendWhenKnown(`comic.progress.${p.id}`, () => {
+    sendWhenKnown(`comic.progress.${p.id}`, (f) => {
       // Asked when it is sent: a page put off and then turned back from must not be saved.
       if (lastSaved.current === p.page) return
-      comicApi.saveProgress(p.id, p.page, at, leaving ? keepaliveFetch : undefined).then(
+      comicApi.saveProgress(p.id, p.page, at, leaving ? keepaliveFetch : f).then(
         (r) => {
           lastSaved.current = r.last_page
         },

@@ -1,5 +1,4 @@
 // Where the viewer is in each title: kept in this browser and on the server, under the account it was reached by.
-import { keepaliveFetch } from '../../api/client'
 import { readerApi } from '../../api/reader'
 import { browserStorage, PREF_KEY_PREFIX, readPref, writePref } from '../../hooks/usePersistedState'
 import { accountKnown, accountStorage, sendWhenKnown, writeForAccount } from '../../hooks/useSession'
@@ -49,13 +48,11 @@ export function savePlace(id: number, seconds: number, toServer = true): boolean
   else if (!accountKnown() || keptAt(id, accountStorage) > at) return false
   keep(id, seconds, at)
   if (!toServer) return false
-  const known = accountKnown()
-  return sendWhenKnown(`watch.place.${id}`, () => {
+  return sendWhenKnown(`watch.place.${id}`, (f) => {
     const store = browserStorage()
     if (keptAt(id, store) > at) return
     writePref(store, serverSeenKey(id), seconds)
-    // The page may start over as soon as the account is confirmed; a save put off until then must outlive it.
-    void readerApi.saveWatchPosition(id, seconds, at, known ? undefined : keepaliveFetch).catch(() => undefined)
+    void readerApi.saveWatchPosition(id, seconds, at, f).catch(() => undefined)
   })
 }
 

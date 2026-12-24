@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AuthMe } from './api/auth'
-import { ApiError } from './api/client'
+import { ApiError, keepaliveFetch } from './api/client'
 import { draftFromLine } from './pages/workspace/stages/review/reviewDraft'
 import type { EditState } from './pages/workspace/stages/review/LineRow'
 import { parkDraft, readParkedDraft } from './pages/workspace/stages/review/useDraftGuard'
 import { browserStorage } from './hooks/usePersistedState'
 import { writeDraft } from './hooks/useStageDraft'
 import {
-  accountKnown, accountStorage, getSession, loadSession, markSignedOut, ownerChanged, recheckSession, resetSessionForTests, sendWhenKnown, signOut, writeForAccount,
+  accountKnown, accountStorage, copiesInDoubt, getSession, loadSession, markSignedOut, ownerChanged, recheckSession, resetSessionForTests, sendWhenKnown, signOut, writeForAccount,
 } from './hooks/useSession'
-import { openFix, parkFix, readParkedFix, setParkedAside } from './pages/watch/watchLogic'
+import { openFix, parkFix, readParkedFix, setParkedAside, takeParked } from './pages/watch/watchLogic'
 import { forgetPlace, savePlace, startWatchAt } from './pages/watch/watchPlace'
 import { loadReads, recordOpen, recordRead, toggleMark } from './phoneReads'
 import { changeTracked, noteGone, noteSeen, track, type TrackedPhoneSeries } from './phoneTracked'
@@ -139,6 +139,19 @@ describe('an edit parked while /me fails', () => {
     await recheckSession(says(alex))
     expect(offered()).toEqual(['typed by Alex', 'typed by Alex'])
   })
+  it('is still theirs when they sign in again before it is offered, one set aside included', async () => {
+    await openInOutage()
+    park()
+    setParkedAside(1, session as unknown as Storage)
+    parkFix(1, { ...fix, draft: 'typed later' }, session as unknown as Storage)
+    await recheckSession(says(alex))
+    markSignedOut(true)
+    signInAs('alex-2')
+    await recheckSession(says(alex))
+    expect(offered()).toEqual(['typed by Alex', 'typed later'])
+    takeParked(1, session as unknown as Storage)
+    expect(offered()[1]).toBe('typed by Alex')
+  })
   it('gives way to the account’s own fix set aside beside it', async () => {
     await openAs(sam)
     parkFix(1, { ...fix, draft: 'typed by Sam' }, session as unknown as Storage)
@@ -204,6 +217,16 @@ describe('places and phone lists written while /me fails', () => {
     expect(json(READS)[owl.url]).toMatchObject({ read: { c1: 1_000_000 }, last: 'c2' })
     expect(local.m.has('baihe.draft.1.dub')).toBe(false)
   })
+  it('go in when another tab of the same sign-in is answered first', async () => {
+    local.m.set(OWNER, '2')
+    await openInOutage()
+    write()
+    local.m.set(OWNER, '1')
+    await ownerChanged('1', '2', says(alex))
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect([json(PLACE), json(TRACKED).length]).toEqual([42, 1])
+    expect(posts.map((p) => p.body.seconds)).toEqual([42])
+  })
   it('show on the page meanwhile', async () => {
     local.m.set(OWNER, '2')
     await openInOutage()
@@ -268,6 +291,42 @@ describe('places and phone lists written while /me fails', () => {
   })
 })
 
+describe('a page left before /me named anyone', () => {
+  it('writes nothing more after Sign out, or when /me says signed out', async () => {
+    const out: AuthMe = { ...alex, signed_in: false, user: null }
+    for (const leave of [() => signOut(() => Promise.resolve({})), () => recheckSession(says(out))]) {
+      local.m.clear()
+      local.m.set(OWNER, '2')
+      local.m.set(PLACE, '7')
+      signInAs('alex-1')
+      await openInOutage()
+      const before = [...local.m]
+      await leave()
+      savePlace(1, 42)
+      recordRead(owl.url, 'c1')
+      expect([...local.m]).toEqual(before)
+    }
+  })
+  it('starts over when it read another account’s copies, though another tab has cleared them since', async () => {
+    local.m.set(OWNER, '2')
+    await openInOutage()
+    writeForAccount('baihe.draft.1.dub', (s) => writeDraft(s, 1, 'dub', { voice: 'Sam’s' }))
+    local.m.set(OWNER, '1')
+    await recheckSession(says(alex))
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(local.m.has('baihe.draft.1.dub')).toBe(false)
+  })
+  it('tells its own copies from those that may be someone else’s', async () => {
+    await openAs(alex)
+    expect(copiesInDoubt()).toBe(false)
+    await openInOutage()
+    expect(copiesInDoubt()).toBe(false)
+    signInAs('sam-1')
+    await openInOutage()
+    expect(copiesInDoubt()).toBe(true)
+  })
+})
+
 describe('progress put off during the account check', () => {
   it('a watch place is kept and sent once the same person is confirmed, as of when it was reached', async () => {
     await openAs(alex)
@@ -289,6 +348,15 @@ describe('progress put off during the account check', () => {
     expect(posts).toEqual([])
     await recheckSession(says(alex))
     expect(posts.map((p) => p.body.seconds)).toEqual([30])
+  })
+  it('a save put off outlives the page starting over', async () => {
+    const send = vi.fn()
+    await openInOutage()
+    sendWhenKnown('a', send)
+    await recheckSession(says(alex))
+    expect(send).toHaveBeenCalledWith(keepaliveFetch)
+    sendWhenKnown('a', send)
+    expect(send).toHaveBeenLastCalledWith()
   })
   it('a place another tab moved on from since is neither kept nor sent', async () => {
     await openAs(alex)

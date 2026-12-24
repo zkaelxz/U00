@@ -24,7 +24,7 @@ import { buttonClass } from '../../components/uiClasses'
 import { useDetailsMenu } from '../../hooks/useDetailsMenu'
 import { scrollBehavior, useMediaQuery } from '../../hooks/useMediaQuery'
 import { readPref } from '../../hooks/usePersistedState'
-import { accountKnown, accountStorage, accountWritesBlocked, sessionExpired, useAccountKnown, useSession } from '../../hooks/useSession'
+import { accountKnown, accountStorage, accountWritesBlocked, copiesInDoubt, sessionExpired, useAccountKnown, useSession } from '../../hooks/useSession'
 import { useShortcut } from '../../hooks/useShortcut'
 import { formatClock } from '../../labels'
 import { Breadcrumbs } from '../../nav/BreadcrumbNav'
@@ -533,7 +533,9 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
       if (settled || gone) return
       settled = true
       const seen = readPref<number | null>(accountStorage, serverSeenKey(id), null)
-      const from = newerPlace(keptPlace(id), freshServerPlace(server, typeof seen === 'number' ? seen : null))
+      // Resuming at another account's place would then save it as this one's.
+      const kept = copiesInDoubt() ? { seconds: 0, at: null } : keptPlace(id)
+      const from = newerPlace(kept, freshServerPlace(server, typeof seen === 'number' ? seen : null))
       const at = resumePoint(from.seconds, el.duration)
       openedAt(id, { seconds: at ?? el.currentTime, at: from.at })
       if (server) noteServerPlace(id, server.seconds)
