@@ -12,7 +12,7 @@ chapter-list fetch would.
 
 import statistics
 
-from . import http, ladder, store
+from . import chapter_order, http, ladder, store
 from .models import FailureReason, FetchFailed
 
 # Saved chapter-list validators older than this are ignored and the list
@@ -41,6 +41,20 @@ def next_check_at(last_checked: float, arrivals: list, failures: int, floor_s: f
     if failures:
         due = max(due, last_checked + min(cap_s, floor_s * 2 ** min(failures, MAX_BACKOFF_DOUBLINGS)))
     return min(due, last_checked + cap_s)
+
+
+def _mark_imported_elsewhere(source: str, series_id: str, drama_id: int | None, chapters: list,
+                             new: list) -> None:
+    """Records as imported the new chapters the title already got from the site the series was
+    moved to before that move was undone. They are still announced and saved like any new one."""
+    if drama_id is None:
+        return
+    had = store.imported_before_undo(source, series_id, drama_id)
+    new_ids = {c.chapter_id for c in new}
+    pairs, _, _ = chapter_order.match_chapters(had, [c.title or "" for c in chapters])
+    for _, j in pairs:
+        if chapters[j].chapter_id in new_ids:
+            store.record_imported(source, series_id, chapters[j].chapter_id, drama_id)
 
 
 def check_series(adapter, row: dict) -> list:
@@ -87,7 +101,10 @@ def check_series(adapter, row: dict) -> list:
         raise FetchFailed("The site returned no chapters for a series that had some.",
                           FailureReason.LAYOUT_CHANGED)
     new = [c for c in chapters if c.chapter_id not in known]
+    if new and getattr(adapter, "chapter_ids_change", False):
+        new = store.record_other_copies(source, series_id, new)
     if new:
+        _mark_imported_elsewhere(source, series_id, row.get("drama_id"), chapters, new)
         # Only what this call actually recorded: another process checking
         # the same series at the same moment gets the rest.
         new = store.record_new_chapters(source, series_id, new)

@@ -12,3 +12,5 @@
 .online-history-row > a { flex: 1; display: flex; align-items: center; gap: var(--space-3); color: inherit; text-decoration: none; }
 .online-history-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .online-history-row .source-cover { width: 40px; height: 56px; object-fit: cover; border-radius: var(--radius-sm, 4px); }
+/* A page holds a page's height until its picture arrives; without it every page is on screen at once. */
+.phone-page { display: block; width: 100%; height: auto; aspect-ratio: auto 2 / 3; }
