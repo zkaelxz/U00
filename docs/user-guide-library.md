@@ -900,7 +900,8 @@ save is running asks whether to add it to the queue or open it now; the queue ho
 in one list and each row names its site, and a page added while a save runs starts by itself when that save
 ends. In Grab, Save chapters > Add to queue lines up this chapter (and the ones after it, up to 20) to be saved after
 the grab that is running; the queue runs one after another until you press Cancel or Stop, or until the PC
-refuses a chapter (a spent monthly cap or a refused key), which stops it and keeps its chapters waiting, and
+refuses a chapter (a spent monthly cap or a refused key) or cannot be reached (it is off, or the phone is
+offline), which stops it and keeps its chapters waiting, the one that found no connection first, and
 More > Queue and history opens a page of its own (it also lists the Quick reads still working on the PC, each
 with Drop, which stops its pages that have not started): what is waiting (a small cross to remove, Start the queue beside the title, Back as the arrow)
 and the last 50 runs with how each ended (Clear history at the right of the heading, with Undo for five seconds), tap a row to go back to where it started, and Read
