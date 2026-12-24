@@ -31,6 +31,14 @@ def test_transparent_pixels_decode_as_white(tmp_path):
     assert scanlate_page_decode.decode_page(path).min() == 255
 
 
+def test_a_16_bit_grey_page_keeps_its_drawing(tmp_path):
+    path = str(tmp_path / "g.png")
+    grey = np.array([[0, 40, 200, 255]], np.uint8)
+    cv2.imwrite(path, grey.astype(np.uint16) * 257)
+    page = scanlate_page_decode.decode_page(path)
+    assert page.shape == (1, 4, 3) and page.dtype == np.uint8 and page[:, :, 0].tolist() == grey.tolist()
+
+
 def test_cjk_punctuation_is_replaced_before_typesetting():
     assert "「".translate(scanlate_fonts._CJK_PUNCTUATION) == '"'
     assert "～".translate(scanlate_fonts._CJK_PUNCTUATION) == "~"
