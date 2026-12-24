@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { useInterval } from '../../hooks/useInterval'
 import { useHolds } from '../../hooks/useHolds'
 import { browserStorage } from '../../hooks/usePersistedState'
-import { useAccountKnown } from '../../hooks/useSession'
+import { accountKnown, useAccountKnown } from '../../hooks/useSession'
 
 import { ApiError } from '../../api/client'
 import { cancelJob, getJob } from '../../api/jobs'
@@ -78,6 +78,8 @@ export function useReadAhead({ titleId, pages, visible, position, count, canType
   useEffect(() => {
     if (!enabled || pageId === undefined || stopped.current || !needsReadAhead(ahead, tried.current)) return
     const timer = window.setTimeout(() => {
+      // Another tab may have signed someone else in since the last render.
+      if (!accountKnown()) return
       for (const p of ahead) tried.current.add(p.id)
       const sentIn = epoch.current
       scanlateApi.run(titleId, { mode: 'missing', read_ahead_from: pageId }).then(

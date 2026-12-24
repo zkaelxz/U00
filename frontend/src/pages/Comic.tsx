@@ -23,7 +23,7 @@ import { useJob } from '../hooks/useJob'
 import { useDelayedSave } from '../hooks/useDelayedSave'
 import { useHolds } from '../hooks/useHolds'
 import { useMediaQuery } from '../hooks/useMediaQuery'
-import { copiesInDoubt, sendWhenKnown } from '../hooks/useSession'
+import { accountKnown, sendWhenKnown } from '../hooks/useSession'
 import { routeHref } from '../router'
 import { jobFailed } from '../types/jobs'
 import type { ComicPageInfo, ComicPagesResponse } from '../types/comic'
@@ -196,7 +196,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
         } else {
           const local = savedComicPrefs(browserStorage(), id)
           // What this browser holds may be another account's until /me answers; the next visit sends it then.
-          if (local && !copiesInDoubt()) comicApi.saveViewPrefs(id, local).catch(() => {})
+          if (local && accountKnown()) comicApi.saveViewPrefs(id, local).catch(() => {})
         }
       },
       () => {},
