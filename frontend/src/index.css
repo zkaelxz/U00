@@ -814,6 +814,8 @@ html:has(.selection-bar.wide) { scroll-padding-bottom: 9rem; }
 .rename-form .field-item { flex: 1 1 12rem; min-width: 0; }
 .rename-form .error { flex-basis: 100%; margin: 0; }
 .confirm-button { display: inline-flex; align-items: center; gap: var(--space-2); }
+/* Cancel keeps its width beside a long name: the page's overflow-wrap: anywhere would squeeze it to one letter a line. */
+.confirm-button > button + button { flex: none; }
 .voice-play { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
 .voice-play-error { white-space: normal; font-size: var(--text-sm); }
 .admin-block { display: grid; gap: var(--space-2); }

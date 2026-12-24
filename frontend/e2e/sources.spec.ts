@@ -340,7 +340,7 @@ test('a tracked series whose site went silent: find it on another site, compare,
   await review.getByRole('radio', { name: 'Mark them as already seen' }).check()
   const move = async () => {
     await review.getByRole('button', { name: 'Move Heaven Book 1' }).click()
-    await review.getByRole('button', { name: 'Confirm move Heaven Book 1' }).click()
+    await review.getByRole('button', { name: 'Confirm move' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Moved to Beta Novels.' })).toBeFocused()
   }
   await move()
