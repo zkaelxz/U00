@@ -754,8 +754,8 @@ section, the comic's **⋯** menu and the page that says comics are translated i
 and characters** and to **Cast**. A title with no series has neither: the Cast panel offers to create one.
 
 **Cast** lists the people of the series, shared by every title in it. Add a person with their pronouns, a note
-(its first 300 characters are used), and, under Aliases, every way the comic writes their name (the whole name,
-the first name, nicknames), separated by |, which is how the text on a page is matched to them. **Add picture**
+(its first 300 characters are used), and, under Aliases, every way the comic writes their name (the name itself
+first, then nicknames and titles), separated by |, which is how the text on a page is matched to them. **Add picture**
 then opens a page of the comic: put the box over one clear view of the person (drag it, tap the page to move it
 there, drag a corner to size it) and press **Use this picture**. The picture is a small copy kept with the
 series, so it stays when the page or the title is deleted; **Change picture** also offers to remove it, on the

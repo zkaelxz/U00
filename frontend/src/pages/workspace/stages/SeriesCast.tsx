@@ -40,7 +40,7 @@ const PRONOUNS_HELP =
 // A comic has no Characters table and no Auto QC; its pages are matched to a person by name.
 const COMIC_HELP = {
   pronouns: 'Used on every page of every title in the series.',
-  aliases: 'Every way the comic writes this person\'s name, separated by |: the whole name, the first name, nicknames. The text on a page is matched to them by these.',
+  aliases: 'Every way the comic writes this person\'s name, separated by |: the name itself first, then nicknames and titles. The text on a page is matched to them by these.',
   notes: 'Speaking style, relationships, anything worth remembering. A page is sent the first 300 characters.',
 }
 
