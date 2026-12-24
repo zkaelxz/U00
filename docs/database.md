@@ -117,7 +117,8 @@ Things to know:
   `init_db` first copies `library.db` and `sources.db` to
   `<library>/backups/pre-upgrade/<utc>-from-<old>-to-<new>/` with an
   `info.json`. A fresh library, a same-version start and a staged restore get
-  none; too little disk space skips it with a note. The newest 3 are kept, and
+  none; too little disk space skips it, with a note on the console and in the
+  bell. The newest 3 are kept, and
   a failed upgrade prunes nothing except the in-between copies of the same
   failing update. The copy is exact, so it holds what `library.db` holds; the
   one cut is the source proxy's sign-in, which the copied `sources.db` leaves
@@ -130,17 +131,28 @@ Things to know:
     and the row then no longer counts.
   - Only the server's start (`api/__main__.py` `_open_library`) puts one back:
     when its own upgrade fails (not when that was a locked database), or when
-    a version finds a library another one changed, whose newest copy is from
-    this version and still `confirmed: false`.
+    a version finds a library another one changed and its own copy from before
+    that is still `confirmed: false`. It looks through all copies: a clock that
+    was wrong names one out of order.
+  - Both files are locked before either is replaced. When a copy is due but
+    can't go back now (another program has a file open, the disk is full), the
+    server refuses to start, since a start would mark the copy as used. A copy
+    that is itself damaged doesn't stop it.
   - What it replaces is first kept as `<utc>-replaced-<version>/` in the same
     folder (the newest 3); when that can't be written, nothing is replaced.
     Nor is anything when another process has the library open, then or when the
     upgrade began: a process that has used the library keeps a pooled connection
     open for this.
   - `confirmed` means "the library may have been used since": the server sets
-    it on every copy just before its first answer, and any other process that
-    opens the library sets it at once. A confirmed copy is only ever put back
-    by hand.
+    it on every copy before its start-up sweeps and background services (one
+    that runs without them, just before its first answer), and any other
+    process that opens the library sets it at once. A confirmed copy is only
+    ever put back by hand.
+- **One server per data folder.** The server holds
+  `<data>/launcher/server.lock` (`portable.server_lock_path`) from before it
+  opens the library until it exits, and a second one refuses to start: its
+  start-up sweeps would close the first one's running jobs. Tools and job
+  processes don't take the lock.
 - **`_safe_alter`** swallows only `duplicate column name`. `init_db` has no
   cross-process lock, so the API server and a second process can both reach
   the same missing-column check; the second `ALTER` then fails even though the

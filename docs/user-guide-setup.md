@@ -111,9 +111,9 @@ shortcut, virtual environment and Baihe's scratch items in your Windows Temp fol
 Baihe copy is using is left), asks (default no) before touching your user PATH entries for ffmpeg/Tesseract,
 and deletes your library (backups included) only if you type `DELETE` in capitals; anything else keeps it. It
 ends by listing, never deleting, what it leaves behind (voice engines, the downloaded browser, saved comics,
-items moved to Trash, the Android update file, a queued Diagnostics install, Hugging Face, torch, pip, Ollama,
-vocal separator, ModelScope and PaddleOCR caches, winget-installed Python/Git/ffmpeg/Node), and prints the
-real library location if `BAIHE_DATA_DIR` is set.
+items moved to Trash, the Android update file, a queued Diagnostics install, the server's lock file, Hugging
+Face, torch, pip, Ollama, vocal separator, ModelScope and PaddleOCR caches, winget-installed
+Python/Git/ffmpeg/Node), and prints the real library location if `BAIHE_DATA_DIR` is set.
 
 - **`setup.bat`.** Optional and never run by `start.bat`; it only points to it when something is missing. Run
   it again at any time to re-check the prerequisites.
