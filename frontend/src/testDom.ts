@@ -58,6 +58,7 @@ export class FakeElement extends FakeNode {
   getAttribute(k: string) { return this.attributes.get(k) ?? null }
   hasAttribute(k: string) { return this.attributes.has(k) }
   removeAttribute(k: string) { this.attributes.delete(k) }
+  focus() {}
   find(test: (e: FakeElement) => boolean): FakeElement | null {
     for (const c of this.childNodes) {
       if (!(c instanceof FakeElement)) continue
