@@ -3744,6 +3744,11 @@ export interface components {
              */
             chapter_page: number;
             /**
+             * Checked
+             * @default false
+             */
+            checked: boolean;
+            /**
              * Cover
              * @default false
              */
@@ -3772,6 +3777,18 @@ export interface components {
             ordinal: number;
             /** Width */
             width: number;
+        };
+        /** ComicPageChecked */
+        ComicPageChecked: {
+            /** Checked */
+            checked: boolean;
+            /** Page Id */
+            page_id: number;
+        };
+        /** ComicPageCheckedRequest */
+        ComicPageCheckedRequest: {
+            /** Checked */
+            checked: boolean;
         };
         /** ComicPageList */
         ComicPageList: {

@@ -27,6 +27,19 @@ export interface AddComicInput {
 
 const IMAGE = /\.(png|jpe?g|webp)$/i
 
+// What a NAS, macOS and Windows keep beside a person's files, lower case. A NAS's thumbnail folder holds small
+// copies of every picture, which would come in as extra pages. The PC's own scans skip the same names (JUNK_NAMES
+// in lib/folder_junk.py); a test holds the two equal.
+const JUNK_NAMES = new Set([
+  '@eadir', '#recycle', '#snapshot', '.@__thumb', '@recycle', '@recently-snapshot', '$recycle.bin',
+  'system volume information', 'thumbs.db', 'desktop.ini', '__macosx',
+])
+
+const isJunk = (name: string) => JUNK_NAMES.has(name.toLowerCase())
+
+// Some Windows tools, PowerShell 5.1's Compress-Archive among them, put "\" between the folders in a ZIP's names.
+const zipParts = (name: string) => name.split(/[\\/]/)
+
 export function canAdd(i: AddComicInput): boolean {
   if (!i.title.trim()) return false
   if (i.way === 'link') return /^https?:\/\/\S+$/i.test(i.link.trim())
@@ -48,7 +61,9 @@ export function cbzPages(bytes: Uint8Array, maxUnpackedBytes = MAX_CBZ_UNPACKED_
   let declared = 0
   const entries = unzipSync(bytes, {
     filter: (f) => {
-      if (!IMAGE.test(f.name) || f.name.startsWith('__MACOSX/') || f.name.split('/').pop()!.startsWith('.')) return false
+      const parts = zipParts(f.name)
+      // Only a file's own dot counts here: a title such as ".hack" can name the folder the pages are in.
+      if (!IMAGE.test(f.name) || parts.some(isJunk) || parts.pop()!.startsWith('.')) return false
       declared += f.originalSize
       if (declared > maxUnpackedBytes) {
         const gb = Math.round(maxUnpackedBytes / 1024 ** 3)
@@ -62,7 +77,7 @@ export function cbzPages(bytes: Uint8Array, maxUnpackedBytes = MAX_CBZ_UNPACKED_
   })
   return Object.keys(entries)
     .sort(byName)
-    .map((path) => new File([entries[path] as Uint8Array<ArrayBuffer>], path.split('/').pop()!))
+    .map((path) => new File([entries[path] as Uint8Array<ArrayBuffer>], zipParts(path).pop()!))
 }
 
 /**
@@ -71,8 +86,10 @@ export function cbzPages(bytes: Uint8Array, maxUnpackedBytes = MAX_CBZ_UNPACKED_
  */
 export function folderPages(files: File[]): File[] {
   const path = (f: File) => f.webkitRelativePath || f.name
+  // The picked folder itself counts whatever its name, because the person chose it.
+  const below = (f: File) => path(f).split('/').slice(f.webkitRelativePath ? 1 : 0)
   return files
-    .filter((f) => IMAGE.test(f.name) && !path(f).split('/').some((part) => part.startsWith('.')))
+    .filter((f) => IMAGE.test(f.name) && !below(f).some((part) => part.startsWith('.') || isJunk(part)))
     .sort((a, b) => byName(path(a), path(b)))
     .map((f, i) => new File([f], `${String(i + 1).padStart(4, '0')}${f.name.slice(f.name.lastIndexOf('.')).toLowerCase()}`))
 }

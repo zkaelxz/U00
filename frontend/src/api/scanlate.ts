@@ -42,6 +42,9 @@ export const scanlateApi = {
   // Paints out the brushed strokes and re-renders the page (lines.edit), compare-and-set on expectedRev.
   erase: (id: number, pageId: number, expectedRev: number, strokes: ScanlateEraseStroke[], f?: Fetch) =>
     postJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}/erase`, { expected_rev: expectedRev, strokes }, f),
+  // The proofreader's "page checked" mark (lines.edit); not an edit, so no rev.
+  setChecked: (id: number, pageId: number, checked: boolean, f?: Fetch) =>
+    postJson<{ page_id: number; checked: boolean }>(`${root(id)}/pages/${pageId}/checked`, { checked }, f),
   undo: (id: number, pageId: number, expectedRev: number, f?: Fetch) =>
     postJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}/undo`, { expected_rev: expectedRev }, f),
   // Reads the box's pixels again and translates the result ('both'), or translates its stored original
