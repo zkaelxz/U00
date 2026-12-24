@@ -7,6 +7,11 @@ import { CONFIRM_REVERT_MS } from '../src/components/confirmButtonState'
 // (the seeded three stay untouched); page.route mocks for job states,
 // restore errors, remote mode and presets.
 
+const BACKUP_CHECK = {
+  kind: 'db-only', made_at: '2026-09-30T14:05:00+00:00', titles: 12, library_titles: 15, titles_missing: 3,
+  titles_missing_names: ['Saga', 'Signal', 'Tide'], refusal: null,
+}
+
 // A Library tools fold's summary ("Profiles" plus its count badge).
 const presetsSummary = (page: Page) => page.locator('summary', { hasText: 'Profiles' })
 
@@ -126,6 +131,7 @@ test.describe('Backup and Storage tabs (mocked)', () => {
         error: null, description: null, gpu_touching: false, started_at: 1, finished_at: null, updated_at: 1 }],
     } }))
     let restoreHeaders: Record<string, string> = {}
+    await page.route('**/api/library/admin/restore/check', (r) => r.fulfill({ json: BACKUP_CHECK }))
     await page.route('**/api/library/admin/restore', (r) => {
       restoreHeaders = r.request().headers()
       return r.fulfill({ status: 422, json: { error: { code: 'validation_error',
@@ -147,6 +153,33 @@ test.describe('Backup and Storage tabs (mocked)', () => {
     await restore.click()
     await expect(page.getByText('That file is not a Baihe library backup.')).toBeVisible()
     expect(restoreHeaders['x-baihe-local']).toBe('1')
+  })
+
+  test('a chosen backup is shown beside this library first; one person\'s backup gets no Restore button', async ({ page }) => {
+    const restoreFold = page.locator('summary', { has: page.locator('.section-title', { hasText: /^Restore$/ }) })
+    const file = page.getByLabel('Backup file', { exact: true })
+    let answer: object = { ...BACKUP_CHECK, kind: 'one-person', titles: 1, refusal: 'This backup holds one person\'s items only.' }
+    await page.route('**/api/library/admin/restore/check', (r) => r.fulfill({ json: answer }))
+    await page.route('**/api/library/admin/restore', (r) => r.fulfill({ json: {
+      restored: true, sessions_revoked: 0, media_kept: false, previous_library_kept: true, titles_left_behind: 2,
+      files_left_behind: 5, source_settings_reset: false, accounts_restored: 0, titles_reassigned: 0,
+      backup_has_accounts: true, folders_left_behind: [] } }))
+    await openSection(page)
+    await restoreFold.click()
+    await file.setInputFiles({ name: 'person.zip', mimeType: 'application/zip', buffer: Buffer.from('PK') })
+    await expect(page.getByText('This backup holds one person\'s items only.')).toBeVisible()
+    await expect(page.getByLabel(/Type RESTORE to confirm/)).toHaveCount(0)
+
+    answer = BACKUP_CHECK
+    await file.setInputFiles({ name: 'library.db', mimeType: 'application/octet-stream', buffer: Buffer.from('db') })
+    const facts = page.getByTestId('restore-check')
+    await expect(facts).toContainText('Database only')
+    await expect(facts).toContainText('12 titles')
+    await expect(facts).toContainText('15 titles, 3 not in this backup: “Saga”, “Signal”, “Tide”')
+    await expect(page.getByText(/Spending limits and this month's spending go back/)).toBeVisible()
+    await page.getByLabel(/Type RESTORE to confirm/).fill('RESTORE')
+    await page.getByRole('button', { name: 'Restore', exact: true }).click()
+    await expect(page.getByText(/2 titles and 5 files that this backup does not have are in the previous library/)).toBeVisible()
   })
 
   test('scan then clean needs CLEAN; changing the preset clears the scan', async ({ page }) => {

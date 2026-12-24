@@ -534,7 +534,8 @@ def test_restore_round_trip_keeps_backups_and_kept_entries(isolated_db):
         assert f.read() == b"signin"
     with open(os.path.join(db.LIBRARY_DIR, page_server.TOKEN_FILENAME), "rb") as f:
         assert f.read() == b"current-token"
-    assert not _leftovers()
+    # "Added later" is in no backup: the library set aside is the only place left that has it.
+    assert r["titles_left_behind"] == 1 and len(_leftovers()) == 1
 
 
 def test_backup_excludes_source_cache(isolated_db):

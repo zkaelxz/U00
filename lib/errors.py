@@ -58,6 +58,14 @@ class UnfinishedRestoreError(ServiceError):
     code = "unfinished_restore"
 
 
+class LibraryMissingError(ServiceError):
+    """The library folder or its library.db is gone from a data folder Baihe
+    has used, and opening it would put a new, empty library in its place.
+    Raised by the first use of the library; the message has no path."""
+
+    code = "library_missing"
+
+
 class UnsupportedOperationError(ServiceError):
     """Well-formed, but not something this record/engine can do (e.g.
     a manga project asked to transcribe audio). HTTP 400

@@ -430,6 +430,13 @@ class TestUninstall:
         post = _func(iss, "RunPostInstall")
         assert "if DataDirIsNew then" in post and "--data-dir-new" in post
 
+    def test_a_first_install_is_told_from_an_update_before_the_old_marker_goes(self, iss):
+        # [InstallDelete] removes {app}\\app, marker included, before the install step runs.
+        prepare = _func(iss, "PrepareToInstall")
+        assert prepare.index("OldDir := ReadMarker(") < prepare.index("FirstInstall := OldDir = '';")
+        post = _func(iss, "RunPostInstall")
+        assert re.search(r"if FirstInstall then\s*Params := Params \+ ' --first-install';", post)
+
     def test_an_empty_data_folder_left_by_a_stopped_setup_is_removed(self, iss):
         # A rerun that found it would treat it as existing: no lockdown, and
         # not recorded as Setup's for a clean uninstall.

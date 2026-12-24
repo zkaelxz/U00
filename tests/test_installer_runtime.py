@@ -702,6 +702,32 @@ class TestRun:
         log = (data / "launcher" / "install.log").read_text(encoding="utf-8")
         assert "did not finish" in log and "Install finished OK." in log
 
+    @pytest.mark.parametrize("used_before,library_there,first_install,made", [
+        (True, False, True, True),      # installed again after an uninstall that deleted the library
+        (True, False, False, False),    # an update: the library is lost, and the app has to say so
+        (False, False, True, False),    # a new data folder: the app makes its own library
+        (True, True, True, False)])
+    def test_an_empty_library_only_for_a_first_install_into_a_used_data_folder(
+            self, tmp_path, monkeypatch, used_before, library_there, first_install, made):
+        from db import library_folder
+        from services import extension_service
+        app, wheels, data = self._layout(tmp_path)
+        # The extension's folder is the sign the app goes by, wherever it is put.
+        monkeypatch.setattr(portable, "data_dir", lambda: str(data))
+        used = Path(extension_service.synced_folder())
+        assert used == data / library_folder.USED_BEFORE_DIRNAME
+        data.mkdir()
+        if used_before:
+            used.mkdir()
+        if library_there:
+            (data / "library").mkdir()
+            (data / "library" / "library.db").write_bytes(b"titles")
+        postinstall.run(wheels, str(data), python_exe="py", app_dir=app, runner=lambda *a: 0,
+                        restrict=lambda *a: False, first_install=first_install)
+        assert (data / "library").is_dir() is (made or library_there)
+        if library_there:
+            assert (data / "library" / "library.db").read_bytes() == b"titles"
+
     def test_key_writes_on_sets_one_line_and_keeps_the_rest(self, tmp_path):
         app, wheels, data = self._layout(tmp_path)
         data.mkdir()
@@ -1069,13 +1095,12 @@ class TestCreatedFlag:
 
     def test_main_passes_the_flag(self, monkeypatch, tmp_path):
         seen = {}
-        monkeypatch.setattr(postinstall, "run", lambda w, d, created=False, new=False, key_writes=None:
-                            seen.update(created=created, new=new) or 0)
+        monkeypatch.setattr(postinstall, "run", lambda w, d, **flags: seen.update(flags) or 0)
         assert postinstall.main(["--wheels", "w", "--data-dir", str(tmp_path), "--data-dir-created"]) == 0
-        assert seen == {"created": True, "new": False}
+        assert (seen["created"], seen["new"], seen["first_install"]) == (True, False, False)
         assert postinstall.main(["--wheels", "w", "--data-dir", str(tmp_path), "--data-dir-created",
-                                 "--data-dir-new"]) == 0
-        assert seen == {"created": True, "new": True}
+                                 "--data-dir-new", "--first-install"]) == 0
+        assert (seen["created"], seen["new"], seen["first_install"]) == (True, True, True)
 
 
 class TestDefaultPortIsDefinedOnce:

@@ -1,7 +1,8 @@
 """
-services/library_backup_restore_service.py -- restore of a library backup zip:
-the checks run before anything is touched (validate_backup_zip /
-validate_backup_file) and restore_backup, which replaces the whole library.
+services/library_backup_restore_service.py -- restore of a library backup:
+what a chosen file holds (check_backup), the checks run before anything is
+touched (validate_backup_zip / validate_backup_file) and restore_backup,
+which replaces the whole library.
 
 Routes: api/routers/library_admin_routes.py. Rules this module keeps:
   - Restore refuses while ANY job runs, in this process or (via fresh
@@ -15,17 +16,24 @@ Routes: api/routers/library_admin_routes.py. Rules this module keeps:
 No FastAPI import.
 """
 
+import contextlib
+import datetime
 import io
+import json
 import logging
 import os
+import shutil
+import sqlite3
 import zipfile
 import zlib
 
 from jobs import job_launch, job_runner
 import db
+import storage
 from engine_backends import echo
 from services import (developer_mode_service, auth_service, confidence_backfill_service,
                       pc_profile_service)
+from services import library_copy_media
 from services import library_restore_service as lrs
 from services.library_admin_service import (RESTORE_CONFIRM_TEXT, any_job_running, has_disk_room,
                                             require_confirm)
@@ -44,12 +52,13 @@ _CRC_CHUNK = 1024 * 1024
 _BUSY = ("A background job is running -- wait for it to finish or cancel it before "
          "restoring.")
 
-# Restore-specific limits for an uploaded (network) zip, tighter than
+# Restore-specific limits for an uploaded (network) zip, on top of
 # library_restore_service's generous guardrails: expanded total at
-# most max(factor x upload size, 2 x current library size, 1 GiB), a
-# member-count cap, and enough free disk for the expanded total plus a
-# margin before anything is extracted.
-RESTORE_MAX_MEMBERS = 100_000
+# most max(factor x upload size, 2 x current library size, 1 GiB)
+# and enough free disk for the expanded total plus a margin before
+# anything is extracted. The member count is the restore's own: a lower
+# one here refused the backups this app makes of a large library.
+RESTORE_MAX_MEMBERS = lrs.MAX_RESTORE_MEMBERS
 _RESTORE_EXPANSION_FACTOR = 10
 _RESTORE_MIN_TOTAL_BYTES = 1024 ** 3
 
@@ -72,27 +81,26 @@ def _library_size() -> int:
     return total
 
 
-# A restore holds the whole zip in memory (bytes, then BytesIO), so it is
-# capped below the general upload limit, which can be set to 1 TB.
-RESTORE_MAX_UPLOAD_BYTES = 2 * 1024 ** 3
-
-
 def _restore_total_cap(upload_size: int) -> int:
     return max(_RESTORE_EXPANSION_FACTOR * upload_size, 2 * _library_size(),
                _RESTORE_MIN_TOTAL_BYTES)
 
 
-def validate_backup_zip(zip_bytes) -> None:
-    """Every check restore runs before touching the library: a real zip,
-    library.db present, no absolute/traversal/symlink/encrypted member,
-    within the upload limits and the tighter restore limits above
-    (member count, expanded total, free disk), no corrupt member.
-    Fixed-text InvalidInputError on failure (no member names or paths
-    echoed). The library.db itself is checked with SQLite after extraction
-    (library_restore_service.validate_staged_library_db)."""
-    if not isinstance(zip_bytes, (bytes, bytearray)) or not zip_bytes:
-        raise InvalidInputError("Upload a backup .zip file.")
-    _validate_zip(io.BytesIO(zip_bytes), len(zip_bytes), check_disk=True)
+def validate_backup_zip(source, read_all: bool = True) -> None:
+    """Every check restore runs before touching the library, on bytes or an
+    open file: a real zip, library.db present, no
+    absolute/traversal/symlink/encrypted member, within the upload limits
+    and the tighter restore limits above (member count, expanded total,
+    free disk), no corrupt member. Fixed-text InvalidInputError on failure
+    (no member names or paths echoed). The library.db itself is checked with
+    SQLite after extraction
+    (library_restore_service.validate_staged_library_db). read_all=False
+    skips the last check, which reads every byte."""
+    fh = io.BytesIO(source) if isinstance(source, (bytes, bytearray)) else source
+    size = fh.seek(0, os.SEEK_END)
+    if not size:
+        raise InvalidInputError("Choose a backup file: a .zip, or the .db file Database only makes.")
+    _validate_zip(fh, size, check_disk=True, read_all=read_all)
 
 
 def validate_backup_file(path: str, check_disk: bool = True, check_limits: bool = True,
@@ -131,7 +139,7 @@ def _read_every_member(zf: zipfile.ZipFile, infos, on_read) -> None:
 
 
 def _validate_zip(source, size: int, check_disk: bool, check_limits: bool = True,
-                  on_read=None) -> None:
+                  on_read=None, read_all: bool = True) -> None:
     try:
         with zipfile.ZipFile(source) as zf:
             infos = zf.infolist()
@@ -164,19 +172,77 @@ def _validate_zip(source, size: int, check_disk: bool, check_limits: bool = True
                 raise InvalidInputError("Not enough free disk space to restore this backup.")
             if on_read is not None:
                 _read_every_member(zf, infos, on_read)
-            elif zf.testzip() is not None:
+            elif read_all and zf.testzip() is not None:
                 raise InvalidInputError("The backup zip is corrupted.")
     except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, ValueError, NotImplementedError,
             RuntimeError, zlib.error):
         raise InvalidInputError(_BAD_ZIP) from None
 
 
+@contextlib.contextmanager
+def _plain_refusals():
+    """What an unusable file raises, as an InvalidInputError that names no
+    path or member."""
+    try:
+        yield
+    except ServiceError:
+        raise
+    except (ValueError, zipfile.BadZipFile, RuntimeError, zlib.error) as e:
+        raise InvalidInputError(str(e) if str(e) in lrs.RESTORE_DB_ERRORS else _BAD_ZIP) from None
+
+
+_MAX_MANIFEST_BYTES = 16 * 1024 * 1024
+
+
+def _made_at(zf: zipfile.ZipFile, db_path: str) -> str | None:
+    """When a backup was made, as ISO text: its manifest says (automatic
+    copies), or the date on its library.db (Back up library). A bare database
+    has neither; its newest job is the one that saved it."""
+    with contextlib.suppress(KeyError, ValueError, TypeError, AttributeError, RecursionError):
+        if zf.getinfo("manifest.json").file_size <= _MAX_MANIFEST_BYTES:
+            return datetime.datetime.fromisoformat(json.loads(zf.read("manifest.json"))["created_at"]).isoformat()
+    stamp = zf.getinfo("library.db").date_time
+    with contextlib.suppress(ValueError):
+        if stamp[0] > 1980:   # what zipfile writes when there is no date
+            return datetime.datetime(*stamp).isoformat()
+    with contextlib.suppress(sqlite3.Error, ValueError, TypeError, OverflowError, OSError), \
+            contextlib.closing(sqlite3.connect(lrs._ro_uri(db_path) + "&immutable=1", uri=True)) as conn:
+        [newest] = conn.execute("SELECT MAX(updated_at) FROM job_records").fetchone()
+        return datetime.datetime.fromtimestamp(newest, datetime.timezone.utc).isoformat()
+    return None
+
+
+_NAMED_TITLES = 5
+
+
+def check_backup(source) -> dict:
+    """What an uploaded backup (as restore_backup takes it) holds beside what
+    this library holds, for the confirm: a restore replaces everything, and
+    the wrong file looks like any other. Changes nothing, and refuses a file
+    restore_backup would refuse, short of reading all of it."""
+    with _plain_refusals(), lrs.as_backup_zip(source) as fh, storage.job_workdir("restore_check") as tmp:
+        validate_backup_zip(fh, read_all=False)
+        path = os.path.join(tmp, "library.db")
+        with zipfile.ZipFile(fh) as zf:
+            with zf.open("library.db") as member, open(path, "wb") as out:
+                shutil.copyfileobj(member, out, _CRC_CHUNK)
+            lrs.validate_staged_library_db(path)
+            names, made_at = zf.namelist(), _made_at(zf, path)
+        missing = library_copy_media.titles_lacked_by(path, db.LIBRARY_DIR)
+        return {"kind": lrs.backup_kind(names, path), "made_at": made_at,
+                "titles": library_copy_media.count_titles(path),
+                "library_titles": library_copy_media.count_titles(db.DB_PATH, live=True),
+                "titles_missing": len(missing), "titles_missing_names": missing[:_NAMED_TITLES],
+                "refusal": lrs.one_person_refusal(names, path, db.LIBRARY_DIR)}
+
+
 def _count_sessions() -> int:
     return sum(len(db.auth_list_sessions(u["id"])) for u in db.auth_list_users())
 
 
-def restore_backup(zip_bytes, confirm=False, confirm_text="", actor_id=None) -> dict:
-    """Replaces the whole library with an uploaded backup. Order: confirm
+def restore_backup(source, confirm=False, confirm_text="", actor_id=None) -> dict:
+    """Replaces the whole library with an uploaded backup (bytes, or an open
+    file, which is never read whole). Order: confirm
     (confirm=True, confirm_text "RESTORE") -> take background_jobs'
     exclusive hold (refused if any job runs here; no job can start until
     the restore ends) -> refuse if another process has a fresh running
@@ -188,15 +254,13 @@ def restore_backup(zip_bytes, confirm=False, confirm_text="", actor_id=None) -> 
     kept entries carried across). Nothing is touched unless every check
     passes. Afterwards every sign-in session is revoked and an audit entry
     is written (attributed to actor_id, the signed-in user, if given).
-    Returns {restored, sessions_revoked, media_kept, previous_library_kept}."""
+    Returns {restored, sessions_revoked} and restore_library_backup's answer."""
     require_confirm(confirm, confirm_text, RESTORE_CONFIRM_TEXT, "Restoring a backup")
     if not job_launch.acquire_exclusive("Library restore"):
         raise ConflictError(_BUSY)
     try:
         if any_job_running():
             raise ConflictError(_BUSY)
-        validate_backup_zip(zip_bytes)
-        revoked = _count_sessions()
 
         def _recheck():
             if any_job_running():
@@ -207,13 +271,10 @@ def restore_backup(zip_bytes, confirm=False, confirm_text="", actor_id=None) -> 
                 raise ConflictError("A background job is still finishing; try again in a moment.")
 
         try:
-            outcome = lrs.restore_library_backup(bytes(zip_bytes), db.LIBRARY_DIR,
-                                                 before_swap=_recheck)
-        except ServiceError:
-            raise
-        except (ValueError, zipfile.BadZipFile, RuntimeError, zlib.error) as e:
-            msg = str(e) if str(e) in lrs.RESTORE_DB_ERRORS else _BAD_ZIP
-            raise InvalidInputError(msg) from None
+            with _plain_refusals(), lrs.as_backup_zip(source) as fh:
+                validate_backup_zip(fh)
+                revoked = _count_sessions()
+                outcome = lrs.restore_library_backup(fh, db.LIBRARY_DIR, before_swap=_recheck)
         except OSError as e:
             log.exception("Library restore failed")
             raise ServiceError("The restore could not be completed; the current library was "

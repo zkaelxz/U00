@@ -281,7 +281,7 @@ def _ensure_ready():
             return
         _db_initializing = True
         try:
-            recover_interrupted_restore(LIBRARY_DIR)
+            settle_library_folder(LIBRARY_DIR)
             os.makedirs(DRAMAS_DIR, exist_ok=True)
             # Left unset on failure, so a refused (newer) database is refused
             # again by the next caller instead of being used unmigrated.
@@ -720,8 +720,8 @@ from db.line_provenance import carry_line_provenance, provenance_hash  # noqa: E
 
 
 from db.library_folder import (  # noqa: E402,F401
-    PRE_RESTORE_MARKER, fsync_dir, hold_restore_lock, is_kept_copy_name, library_startup_notes,
-    recover_interrupted_restore, release_restore_lock)
+    PRE_RESTORE_MARKER, fsync_dir, hold_restore_lock, is_kept_copy_name, library_is_away, library_is_missing,
+    library_startup_notes, recover_interrupted_restore, release_restore_lock, settle_library_folder)
 
 from db.upgrade_snapshot import (  # noqa: E402,F401
     confirm_upgrade, prune as prune_upgrade_snapshots, take as take_upgrade_snapshot)

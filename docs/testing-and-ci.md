@@ -287,10 +287,11 @@ workflow step each:
   server is ever started; the run is killed with `taskkill /T` after a timeout). Then the app's own `init_db` creates the library
   and a drama with a line is saved. Upgrade: the files are copied over the install, `start.bat --ci` runs again (it keeps the venv
   and installs nothing) and again with `BAIHE_FORCE_DEPS=1` (it reinstalls over the venv); after each the drama and line are read back.
-  Last, a restore round trip in the installed copy: a full backup zip of that library, a title added afterwards, then the app's own
+  Last, a restore round trip in the installed copy: a full backup zip of that library, then the app's own
   restore (`library_backup_restore_service.restore_backup`), which on Windows takes the `msvcrt` restore lock, fsyncs the staged databases
-  opened `r+b` and renames the folders. The added title is gone, the drama, line and a media file are back, and no
-  `.pre_restore_*`, staging folder or `.restore-lock` file is left.
+  opened `r+b` and renames the folders. The drama, line and a media file are back, and no
+  `.pre_restore_*`, staging folder or `.restore-lock` file is left. Then again with a title added since: the title is gone and the
+  library that has it is kept. `icacls` shows the restored folder inherits its permissions, as the service account needs.
 - `uninstall`: in a throwaway user profile, so the runner's own shortcuts and caches are never touched. Answering `n` to the first
   prompt removes nothing. Otherwise the venv, `model_cache\` and both shortcuts go, and the library prompt follows the typed-DELETE
   rule: `DELETE` removes `library\`; `y`, `yes`, `delete` and Enter keep it. Each with and without `BAIHE_DATA_DIR` set (its library

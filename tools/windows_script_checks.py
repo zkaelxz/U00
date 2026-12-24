@@ -431,10 +431,11 @@ def library_verify_code():
 
 
 def restore_round_trip_code():
-    """A full backup zip of the seeded library, a title added afterwards, then the app's own restore: the
-    Windows paths are the r+b fsync of the staged databases, the msvcrt restore lock and the folder renames."""
+    """A full backup zip of the seeded library, restored by the app itself: once with nothing added since, so no
+    copy is left, and once with a title added, so the library that has it is kept. The Windows paths are the r+b
+    fsync of the staged databases, the msvcrt restore lock, the folder renames and the new folder's permissions."""
     return (
-        "import os, db\n"
+        "import os, subprocess, db\n"
         "from services import library_backup_restore_service as lbr\n"
         "from services import library_backup_service as lbs\n"
         "db.init_db()\n"
@@ -444,18 +445,25 @@ def restore_round_trip_code():
         "parent = os.path.dirname(os.path.abspath(db.LIBRARY_DIR))\n"
         "zip_path = os.path.join(parent, 'round_trip_backup.zip')\n"
         "lbs.write_backup_zip(zip_path)\n"
-        "db.create_drama(title_en='added after the backup')\n"
-        "data = open(zip_path, 'rb').read()\n"
-        "os.remove(zip_path)\n"
-        "result = lbr.restore_backup(data, confirm=True, confirm_text='RESTORE')\n"
-        "assert result['restored'] and not result['previous_library_kept'], result\n"
-        "titles = sorted(d['title_en'] for d in db.list_dramas())\n"
-        f"assert titles == [{LIBRARY_DRAMA!r}], titles\n"
-        "assert open(media, 'rb').read() == b'RIFF'\n"
         "base = os.path.basename(os.path.abspath(db.LIBRARY_DIR))\n"
-        "left = [n for n in os.listdir(parent) if n.startswith((base + '.pre_restore_', '.restore_staging_'))]\n"
-        "assert not left, left\n"
-        "assert not os.path.exists(os.path.abspath(db.LIBRARY_DIR) + '.restore-lock')\n"
+        "def restore():\n"
+        "    with open(zip_path, 'rb') as backup:\n"
+        "        result = lbr.restore_backup(backup, confirm=True, confirm_text='RESTORE')\n"
+        "    titles = sorted(d['title_en'] for d in db.list_dramas())\n"
+        f"    assert titles == [{LIBRARY_DRAMA!r}], titles\n"
+        "    assert open(media, 'rb').read() == b'RIFF'\n"
+        "    assert not os.path.exists(os.path.abspath(db.LIBRARY_DIR) + '.restore-lock')\n"
+        "    left = [n for n in os.listdir(parent) if n.startswith((base + '.pre_restore_', '.restore_staging_'))]\n"
+        "    return result, left\n"
+        "result, left = restore()\n"
+        "assert result['restored'] and not result['previous_library_kept'] and not left, (result, left)\n"
+        "db.create_drama(title_en='added after the backup')\n"
+        "result, left = restore()\n"
+        "assert result['previous_library_kept'] and result['titles_left_behind'] == 1 and len(left) == 1, (result, left)\n"
+        "os.remove(zip_path)\n"
+        "if os.name == 'nt':\n"
+        "    rights = subprocess.run(['icacls', db.LIBRARY_DIR], capture_output=True, text=True, errors='replace', timeout=60)\n"
+        "    assert '(I)' in rights.stdout, rights.stdout\n"
         "print('restore round trip ok')\n")
 
 

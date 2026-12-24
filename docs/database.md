@@ -390,11 +390,22 @@ What they skip or keep:
   NULL (the PC owner) when there is none or the copy has no `users` table;
   never the copy's id alone. Private flags are unchanged; the result
   (`owners_reassigned`, `copy_has_accounts`) and the audit entry give the count.
-- **The previous library** (`<library>.pre_restore_<time>`) is deleted once
-  everything was carried across. It stays when something couldn't be: the
-  media of titles added since a database-only backup, and any folder the zip
-  lacks other than media and the folders the app rebuilds (named in the
-  restore result as `folders_left_behind`). Disk usage lists it, an unfinished
+- **One person's zip** (Back up just these items) carries no mark of its own:
+  it is the one whose `users`, `app_settings` and `job_records` are all empty
+  (`library_restore_service.backup_kind`). A restore refuses it while the
+  library has titles it lacks.
+- **Media a backup leaves out** is matched title by title
+  (`services/library_copy_media.py`): the previous library first, then the
+  copies earlier restores and resets kept. A title is the same one when its id
+  and `created_at` both match. Where a copy's database doesn't know the id (an
+  empty one replaced a lost one), the recorded file hashes decide, or, without
+  any, whether the folder holds every file the title was made from.
+- **The previous library** (`<library>.pre_restore_<time>`) is deleted only when
+  the restored one lacks nothing it holds. It stays when it has a title or a
+  file the restored library doesn't (`titles_left_behind`, `files_left_behind`:
+  missing, or another size), a folder the zip lacks other than media and what
+  the app rebuilds (`folders_left_behind`), something that couldn't be moved, or
+  a damaged `sources.db`. Disk usage lists it, an unfinished
   `.restore_staging_*` folder and the copy kept before a Reset library
   (`<library>.pre_reset_<time>`, the last one only) as one entry, "Previous
   library kept after a restore or reset", deleted after typing `DELETE`
@@ -402,12 +413,24 @@ What they skip or keep:
   `library.db` is missing, fails `quick_check`, or holds no titles while a
   `.pre_restore_*` copy does (a start during a restore can create a fresh, empty
   library while the real one is set aside); the previous library may then be the
-  only good copy. A `.restore_staging_*` folder is taken only once nothing has
+  only good copy. It is refused too while a live title's row names a file that
+  only a kept copy has. A `.restore_staging_*` folder is taken only once nothing has
   written to it for 6 hours, since a restore in another process stages without
   the restore lock. Only the names Baihe gives these copies count (digits after
-  the marker; `tempfile.mkdtemp`'s suffix after `.restore_staging_`): a folder
+  the marker; letters, digits and `_` after `.restore_staging_`): a folder
   someone else named `<library>.pre_restore_...` is never put back, listed or
   deleted, and Setup still treats it as foreign (`db.is_kept_copy_name`).
+- **The library folder is never made again while it is away.** Between a
+  restore's two renames there is no library folder, and a read of `sources.db`
+  or a log line that recreated it would block the second one. Both ask
+  `db.library_is_away` first, and a second process waits for the restore
+  (`db.settle_library_folder`).
+- **A missing library is refused, not replaced** (`LibraryMissingError`, on the
+  first use of the database): no library folder in a data folder that has
+  `browser-extension/` (every server start writes it), or no `library.db` beside
+  numbered title folders with files. A first install into a data folder an
+  uninstall emptied makes an empty library folder itself
+  (`installer/postinstall.py --first-install`).
 - **`<library>.restore-lock`** (beside the library folder) is an OS lock a
   restore holds across its renames and the start-up recovery takes before
   putting a set-aside library back. The holder removes the file when it lets

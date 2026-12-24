@@ -194,7 +194,12 @@ of the diff.
       without it, so even a failed install never puts the library in the
       program folder.
    2. Limits a new data folder outside the profile to this account (§2); this
-      runs right after the log header, before the wheel check.
+      runs right after the log header, before the wheel check. On a first
+      install (`--first-install`: no older marker was in the install folder)
+      into a data folder that has `browser-extension\` but no `library\`, it
+      makes an empty `library\`: an uninstall that deleted the library leaves
+      that state, and the app otherwise takes it for a lost library and refuses
+      to start.
    3. Re-checks every bundled wheel against the shipped copy of the lock
       (`<wheels>\wheels.lock.txt`; exit code 6 on a mismatch, an extra wheel or
       a missing one) before anything is installed.

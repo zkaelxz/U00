@@ -9145,6 +9145,29 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * LibraryRestoreCheck
+         * @description What an uploaded backup holds, beside this library, before a restore replaces it.
+         */
+        LibraryRestoreCheck: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "full" | "db-only" | "one-person";
+            /** Library Titles */
+            library_titles: number;
+            /** Made At */
+            made_at: string | null;
+            /** Refusal */
+            refusal: string | null;
+            /** Titles */
+            titles: number;
+            /** Titles Missing */
+            titles_missing: number;
+            /** Titles Missing Names */
+            titles_missing_names: string[];
+        };
         /** LibraryRestoreDone */
         LibraryRestoreDone: {
             /**
@@ -9157,6 +9180,11 @@ export interface components {
              * @default true
              */
             backup_has_accounts: boolean;
+            /**
+             * Files Left Behind
+             * @default 0
+             */
+            files_left_behind: number;
             /**
              * Folders Left Behind
              * @default []
@@ -9176,6 +9204,16 @@ export interface components {
             restored: boolean;
             /** Sessions Revoked */
             sessions_revoked: number;
+            /**
+             * Source Settings Reset
+             * @default false
+             */
+            source_settings_reset: boolean;
+            /**
+             * Titles Left Behind
+             * @default 0
+             */
+            titles_left_behind: number;
             /**
              * Titles Reassigned
              * @default 0

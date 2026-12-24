@@ -1,17 +1,27 @@
-"""The library folder on disk: durable renames, and putting back a library
-an interrupted restore left renamed aside."""
+"""The library folder on disk: durable renames, putting back a library an
+interrupted restore left renamed aside, and refusing to start an empty
+library where a used one is missing."""
 
 import contextlib
 import os
 import re
 import shutil
+import time
 
 import db
-from lib.errors import UnfinishedRestoreError
+from lib.errors import LibraryMissingError, UnfinishedRestoreError
 
 # A restore renames the live library to <library><marker><time> before
 # moving the restored one in, and deletes it only once that one checks out.
 PRE_RESTORE_MARKER = ".pre_restore_"
+# Every start of the server writes the browser extension here, beside the library
+# (extension_service.synced_folder), so without a library it shows that one is missing
+# and not that this data folder is new.
+USED_BEFORE_DIRNAME = "browser-extension"
+# How long to wait for another process's restore to put the library back in place. The two
+# renames take a moment, but Windows can hold them up while a virus scanner reads the files.
+SWAP_WAIT_SECONDS = 30.0
+_SWAP_POLL_SECONDS = 0.1
 
 
 def is_kept_copy_name(base: str, name: str, marker: str) -> bool:
@@ -96,7 +106,7 @@ def _set_aside(library_dir: str) -> list:
         return []
 
 
-def _is_missing(library_dir: str) -> bool:
+def library_is_missing(library_dir: str) -> bool:
     """No library: no folder, or one without library.db holding only what
     a start writes before its first database call (logs/, empty folders)."""
     if not os.path.isdir(library_dir) or os.path.islink(library_dir):
@@ -109,12 +119,19 @@ def _is_missing(library_dir: str) -> bool:
                    for e in entries)
 
 
+def library_is_away(library_dir: str) -> bool:
+    """No library folder, and one a restore set aside beside it: the restore
+    is between its two renames, or died there. Making the folder again would
+    put an empty library in the restored one's place, so nothing may."""
+    return not os.path.lexists(library_dir) and bool(_set_aside(library_dir))
+
+
 def recover_interrupted_restore(library_dir: str):
     """A crash between a restore's renames leaves no library and the
     previous one aside: renames that one back (returns its name) rather
     than starting on a new, empty library. Several aside: refuses, since
     which one is current can't be told from here."""
-    if not _is_missing(library_dir):
+    if not library_is_missing(library_dir):
         return None
     aside = _set_aside(library_dir)
     base = os.path.basename(os.path.abspath(library_dir))
@@ -129,8 +146,12 @@ def recover_interrupted_restore(library_dir: str):
     if holder is None:
         return None   # a restore in another process is between its renames
     try:
+        # Looked at again under the lock: the restore that held it a moment ago
+        # may have finished, and what is there now is the restored library.
+        if not library_is_missing(library_dir) or _set_aside(library_dir) != aside:
+            return None
         if os.path.lexists(library_dir):
-            shutil.rmtree(library_dir)   # only logs and empty folders (_is_missing)
+            shutil.rmtree(library_dir)   # only logs and empty folders (library_is_missing)
         os.rename(os.path.join(os.path.dirname(os.path.abspath(library_dir)), aside[0]),
                   library_dir)
     finally:
@@ -138,12 +159,74 @@ def recover_interrupted_restore(library_dir: str):
     return aside[0]
 
 
+def _has_database(library_dir: str) -> bool:
+    """An empty file doesn't count: SQLite leaves one where a program only
+    connected, and every library has its schema in the first page."""
+    try:
+        return os.path.getsize(os.path.join(library_dir, "library.db")) > 0
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True   # there, but can't be looked at: opening it says why
+
+
+def _title_folders_with_files(library_dir: str) -> int:
+    dramas = os.path.join(library_dir, "dramas")
+    try:
+        names = [n for n in os.listdir(dramas) if n.isascii() and n.isdigit()]
+    except OSError:
+        return 0
+    return sum(1 for n in names if any(files for _root, _dirs, files in os.walk(os.path.join(dramas, n))))
+
+
+def _refuse_missing_library(library_dir: str) -> None:
+    base = os.path.basename(os.path.abspath(library_dir))
+    if not os.path.isdir(library_dir):
+        used = os.path.join(os.path.dirname(os.path.abspath(library_dir)), USED_BEFORE_DIRNAME)
+        if os.path.lexists(library_dir) or os.path.isdir(used):   # a link whose target is gone also counts
+            raise LibraryMissingError(
+                f"The '{base}' folder, which holds all your titles, can't be found in Baihe's data folder. If you "
+                "moved or renamed it, put it back; if it is on another drive, connect that drive. Then start "
+                f"Baihe again. To start with an empty library instead, make an empty folder named '{base}' there "
+                "first. Nothing was created or changed.")
+        return
+    if _has_database(library_dir):
+        return
+    left = _title_folders_with_files(library_dir)
+    if left:
+        raise LibraryMissingError(
+            f"library.db, the database with all your titles and translations, is missing from the '{base}' folder, "
+            f"but the files of {left} {'title' if left == 1 else 'titles'} are still there. Put library.db back where "
+            "it was. If it is lost or damaged, take the library.db out of your newest backup (automatic ones are zip "
+            "files in the library folder, under backups, then auto) and put it there. Then start Baihe again. To start "
+            "with an empty library instead, first move the 'dramas' folder out of the library folder. Nothing was "
+            "created or changed.")
+
+
+def settle_library_folder(library_dir: str):
+    """Before the library is opened, or made for the first time: runs the
+    recovery (returns what it put back), waits while another process's restore
+    has the folder renamed aside, and refuses to make an empty library where a
+    used one is missing. Raises UnfinishedRestoreError or LibraryMissingError."""
+    deadline = time.monotonic() + SWAP_WAIT_SECONDS
+    while True:
+        back = db.recover_interrupted_restore(library_dir)
+        if not library_is_away(library_dir):
+            break
+        if time.monotonic() >= deadline:
+            raise LibraryMissingError("A library restore is still running in another Baihe window. Wait until it is "
+                                      "done, then start Baihe again. Nothing was created or changed.")
+        time.sleep(_SWAP_POLL_SECONDS)
+    _refuse_missing_library(library_dir)
+    return back
+
+
 def library_startup_notes(library_dir: str) -> list:
-    """Runs the recovery; console lines for the owner. Call before anything
-    writes into the library folder (the log lives there). Raises
-    UnfinishedRestoreError."""
+    """Settles the folder (settle_library_folder, and its errors); console
+    lines for the owner. Call before anything writes into the library folder
+    (the log lives there)."""
     notes = []
-    back = db.recover_interrupted_restore(library_dir)
+    back = settle_library_folder(library_dir)
     if back:
         notes.append(f"Put back the library an interrupted restore had set aside in '{back}'.")
     holder = db.hold_restore_lock(library_dir)
