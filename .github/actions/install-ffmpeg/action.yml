@@ -2,8 +2,8 @@ name: Install ffmpeg
 description: ffmpeg and ffprobe from the runner's Ubuntu, with the packages cached per runner image
 
 # Tests guarded by shutil.which("ffmpeg") / ("ffprobe") skip without the binaries, and the runner image
-# does not reliably ship them. The packages are cached because the Ubuntu mirror sometimes serves them at
-# under 100 kB/s: 5 of 25 runs in December 2026 waited 5 to 14 minutes here instead of 15 seconds.
+# does not reliably ship them. The packages are cached because the runner's Ubuntu mirror sometimes serves
+# them at under 100 kB/s: in December 2026 one run in five waited 5 to 14 minutes here instead of 15 seconds.
 runs:
   using: composite
   steps:
@@ -24,15 +24,21 @@ runs:
         CACHED: ${{ steps.debs.outputs.cache-hit }}
       run: |
         debs="$HOME/ffmpeg-debs"
-        from_mirror() {
-          mkdir -p "$debs/partial"
-          sudo apt-get install -y --no-install-recommends -o Dir::Cache::archives="$debs" \
-            -o APT::Keep-Downloaded-Packages=true ffmpeg
-        }
+        apt=(apt-get install -y --no-install-recommends -o "Dir::Cache::archives=$debs" \
+          -o APT::Keep-Downloaded-Packages=true ffmpeg)
+        # A slow mirror trickles instead of failing, so apt never gives up on it by itself. A normal download
+        # takes a few seconds; apt resumes what a stopped one left behind.
+        download() { mkdir -p "$debs/partial" && sudo timeout "$1" "${apt[@]}" --download-only; }
         if [ "$CACHED" != true ] || ! sudo dpkg -i "$debs"/*.deb; then
-          from_mirror || { sudo apt-get update && from_mirror; }
+          if ! download 60; then
+            echo "::warning::The runner's Ubuntu mirror failed or was too slow; using archive.ubuntu.com."
+            echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt
+            sudo timeout 120 apt-get update
+            download 300
+          fi
+          sudo "${apt[@]}"
         fi
-        # apt leaves root-only files here, which the cache step could not read.
+        # Left by apt and readable by root only, which the cache step could not store.
         sudo rm -rf "$debs/partial" "$debs/lock"
         ffmpeg -version | head -n 1
         ffprobe -version | head -n 1
