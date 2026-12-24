@@ -1,34 +1,36 @@
-"""The raw statuses behind "gone", and whether an old service can run after a rollback's unlock and grant."""
-import ctypes, os, sys, tempfile
+"""On a real Windows: breaks one part of the Windows code at a time and says which test notices."""
+import re, subprocess, sys
 from pathlib import Path
-sys.path.insert(0, os.getcwd())
-from installer import service_lock as lock
-k = ctypes.WinDLL("kernel32", use_last_error=True); k.CreateFileW.restype = ctypes.c_void_p
-root = Path(tempfile.mkdtemp()).resolve(); nt = lock._windows()[2]
-real, seen = nt.RtlNtStatusToDosError, []
-def handle(path, access=0x80000000):
-    return ctypes.c_void_p(k.CreateFileW(str(path), access, 7, None, 3, 0x02000000, None))
-def pending(path):
-    keep, mark = handle(path), handle(path, 0x10000)
-    assert k.SetFileInformationByHandle(mark, 4, ctypes.byref(ctypes.c_ubyte(1)), 1); k.CloseHandle(mark); return keep
-class Spy:
-    def __getattr__(self, name): return getattr(nt, name)
-    def NtOpenFile(self, *a):
-        status = nt.NtOpenFile(*a); seen.append(hex(status & 0xffffffff)); return status
-lock_windows = lock._windows; spy = Spy(); lock._windows = lambda: (*lock_windows()[:2], spy)
-def say(label, action):
-    seen.clear()
-    try: result = action()
-    except OSError as e: result = f"{type(e).__name__} winerror={e.winerror}"
-    print(f"{label}: {result} {seen}", flush=True)
-with lock.open_admin_folder(root) as r:
-    f = root / "b"; f.write_text("x"); keep = pending(f); say("open a file on its way out", lambda: r.open("b")); k.CloseHandle(keep)
-    d = root / "d"; d.mkdir(); item = r.open("d"); os.rmdir(d)
-    say("open in a folder deleted while held", lambda: item.open("x")); say("list it", lambda: list(item.names())); item.__exit__()
-    d = root / "e"; d.mkdir(); item = r.open("e"); keep = pending(d)
-    say("open in a held folder on its way out", lambda: item.open("x")); item.__exit__(); k.CloseHandle(keep)
-    d = root / "g"; d.mkdir(); item = r.open("g"); os.rmdir(d); d.mkdir(); (d / "x").write_text("x")
-    say("open in a folder deleted and made again", lambda: item.open("x")); item.__exit__()
-    d = root / "h"; d.mkdir(); (d / "x").write_text("x"); item = r.open("h"); d.rename(root / "i")
-    say("open in a folder that was renamed", lambda: item.open("x").links); item.__exit__()
-print("probe done", flush=True); os._exit(0)
+path = Path("installer/service_lock.py"); text = path.read_text(encoding="utf-8")
+M = [
+ ("nothing broken", "", ""),
+ ("asking for the right to open any file", '("SeBackupPrivilege", "SeRestorePrivilege")', "()"),
+ ("asking for it on this thread only", '''            if advapi32.OpenThreadToken(ctypes.c_void_p(kernel32.GetCurrentThread()), 0x8 | 0x20,
+                                        True, ctypes.byref(token)):''', '''            kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+            if advapi32.OpenProcessToken(ctypes.c_void_p(kernel32.GetCurrentProcess()), 0x8 | 0x20, ctypes.byref(token)):'''),
+ ("opening a link itself", "0x200000 | 0x4000 | 0x100 | 0x20", "0x4000 | 0x100 | 0x20"),
+ ("opening from the held folder, not by path", "        return HeldObject(name, self, delete)\n", "        return HeldObject(os.path.join(self.path, name), None, delete)\n"),
+ ("ending a wait that never ends", "            kernel32.CancelSynchronousIo(thread)\n", ""),
+ ("not waiting when opening", "0x200000 | 0x4000 | 0x100 | 0x20", "0x200000 | 0x4000 | 0x20"),
+ ("listing past the first page", "                kind = 14                       # FileFullDirectoryInfo: on from there\n", "                return\n"),
+ ("a file on its way out counts as gone", "2 if status & 0xffffffff == 0xc0000056\n                              else ", ""),
+ ("AR, so that Windows keeps AI", 'sddl.replace("AI(", "ARAI(", 1)', "sddl"),
+ ("setting the owner too", "NtSetSecurityObject(self._handle, 0x1 | 0x4, descriptor)", "NtSetSecurityObject(self._handle, 0x4, descriptor)"),
+ ("deleting a read-only file", "0x1 | 0x2 | 0x10", "0x1 | 0x2"),
+ ("deleting at once with a reader left", "0x1 | 0x2 | 0x10", "0x1 | 0x10"),
+ ("hard links count as leading elsewhere", "                or item.links > 1 and not item.attributes & stat.FILE_ATTRIBUTE_DIRECTORY)", "                )"),
+ ("going over it again when a name had gone", "                    if item is None:\n                        settled = False\n", "                    if item is None:\n                        pass\n"),
+ ("sharing with programs that have it open", "result, 7, 0x200000", "result, 0, 0x200000"),
+]
+for name, old, new in M:
+    assert not old or text.count(old) == 1, (name, text.count(old))
+    # Broken code may only stop at the time limit, so that is short here.
+    broken = (text.replace(old, new) if old else text).replace("_DEEPEST = 100\n", "_DEEPEST = 100\nCOMMAND_TIMEOUT = 8\n", 1)
+    path.write_text(broken, encoding="utf-8", newline="\n")
+    try:
+        out = subprocess.run([sys.executable, "-m", "pytest", "-q", "-o", "addopts=", "-p", "no:cacheprovider", "tests/test_windows_real.py", "-k", "TestPrivateFolders"], capture_output=True, text=True, timeout=100)
+        failed = re.findall(r"^FAILED \S+::(\S+)", out.stdout, re.M) + re.findall(r"^ERROR \S+::(\S+)", out.stdout, re.M)
+        said = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else out.stderr[-300:]
+    except subprocess.TimeoutExpired: failed, said = ["(hangs)"], "no end after 100 s"
+    print(f"{'ok      ' if name == 'nothing broken' and not failed else 'caught  ' if failed else 'SURVIVED'} {name}: {failed[:4]} | {said}", flush=True)
+path.write_text(text, encoding="utf-8", newline="\n"); print("probe done")
