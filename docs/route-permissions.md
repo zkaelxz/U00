@@ -9,6 +9,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/activity` | library.read |
 | `GET /api/activity/gpu-daily` | library.read |
 | `GET /api/admin/audit` | admin.users.read |
+| `GET /api/admin/household-link` | admin.users |
 | `GET /api/admin/users` | admin.users.read |
 | `POST /api/admin/users` | admin.users |
 | `DELETE /api/admin/users/{user_id}` | admin.users |

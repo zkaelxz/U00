@@ -33,6 +33,7 @@ __all__ = [
     "MemberPaidLimitRequest",
     "MemberJobLimitRequest",
     "AdminAddUserRequest",
+    "AdminHouseholdLink",
     "AdminDisplayNameRequest",
     "NotificationChannel",
     "NotificationOutcome",
@@ -184,11 +185,20 @@ class MemberJobLimitRequest(BaseModel):
 
 
 class AdminAddUserRequest(BaseModel):
-    """People > Add a person. The service checks the email's shape."""
+    """People > Add a person. The service checks the email, and that only `paid` has a limit (it needs one)."""
     model_config = ConfigDict(extra="forbid")
     email: StrictStr = Field(..., min_length=3, max_length=254)
     display_name: StrictStr = Field("", max_length=100)
     extension_send: StrictBool = False
+    preset: Literal["member", "paid", "admin"] = "member"
+    monthly_paid_cap_usd: Optional[float] = Field(None, gt=0, le=100000, strict=True)
+
+
+class AdminHouseholdLink(BaseModel):
+    """The address a new person opens on their phone; "" when Baihe has no public name yet.
+    `restart_needed`: it was saved in Remote access but Baihe has not loaded it yet."""
+    public_url: str
+    restart_needed: bool
 
 class AdminDisplayNameRequest(BaseModel):
     """People > Edit name; empty clears it."""

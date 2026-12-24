@@ -3,7 +3,8 @@ api/routers/admin_users_routes.py -- user administration and the read-only
 audit log view. Thin: the rules live in `services/auth_service.py`.
 
     GET  /api/admin/users                            list users
-    POST /api/admin/users                            add a person (PC only)
+    POST /api/admin/users                            add a person (PC only), as a member, paid member or admin
+    GET  /api/admin/household-link                   the address to send a new person (PC only)
     DELETE /api/admin/users/{user_id}                delete a deactivated member
     POST /api/admin/users/{user_id}/deactivate       block + end their sessions
     POST /api/admin/users/{user_id}/activate         unblock
@@ -34,7 +35,10 @@ which holds every right through the flag, and so on the caller's own), and
 only the member permissions the list returns as `member_permissions`; they
 never make or unmake an admin. Unknown user: 404. The service audits every
 write. Adding a person is PC-only on every listener (403 from away): the
-new account can sign in from the internet. It never makes an admin.
+new account can sign in from the internet. Its "admin" preset makes the new
+account an admin (auth_service.grant_admin: PC-only and audited, like
+`python -m api grant-admin`). The household link is read on the PC only, by
+those who may add people, so the card after Add can show it.
 Deleting a person works from away too (owner decision 2026-11-25), only on a
 deactivated member (409 otherwise): it can't be undone. Setting a name works
 on any account, an admin's too.
@@ -46,10 +50,10 @@ from typing import Optional
 from fastapi import APIRouter, Path, Query, Request, Response
 
 from api.schemas import AdminDeviceList, AdminSessionsRevoked, AdminUser, AdminUserDeleted, AdminUserList, AuditPage
-from api.schemas import AdminAddUserRequest, AdminDisplayNameRequest, MemberJobLimitRequest, MemberKeyRemoved, MemberPaidLimitRequest
+from api.schemas import AdminAddUserRequest, AdminHouseholdLink, AdminDisplayNameRequest, MemberJobLimitRequest, MemberKeyRemoved, MemberPaidLimitRequest
 from api.auth import is_local_request, principal_user_id, require_permission
 from api.no_store import mark_no_store
-from services import auth_service, member_key_service
+from services import auth_service, member_key_service, remote_setup_service
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -69,13 +73,22 @@ def list_users(request: Request, response: Response):
 
 
 @router.post("/users", dependencies=_ADMIN, response_model=AdminUser,
-             summary="Add a person with the household rights (PC only)")
+             summary="Add a person as a household member, paid member or admin (PC only)")
 def add_user(body: AdminAddUserRequest, request: Request, response: Response):
     mark_no_store(response)
     return auth_service.admin_add_user(body.email, body.display_name,
                                        extension_send=body.extension_send,
                                        actor_id=principal_user_id(request),
-                                       at_pc=is_local_request(request))
+                                       at_pc=is_local_request(request),
+                                       preset=body.preset,
+                                       monthly_paid_cap_usd=body.monthly_paid_cap_usd)
+
+
+@router.get("/household-link", dependencies=_ADMIN, response_model=AdminHouseholdLink,
+            summary="The address to send a person just added (PC only)")
+def household_link(request: Request, response: Response):
+    mark_no_store(response)
+    return remote_setup_service.household_link(request.app.state.settings, is_local_request(request))
 
 
 @router.delete("/users/{user_id}", dependencies=_ADMIN, response_model=AdminUserDeleted,

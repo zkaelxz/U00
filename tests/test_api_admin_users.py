@@ -38,7 +38,8 @@ ROUTES = [("GET", "/api/admin/users"), ("GET", "/api/admin/audit"), ("POST", "/a
           ("POST", "/api/admin/users/{id}/display-name"),
           ("GET", "/api/admin/users/{id}/devices"),
           ("POST", "/api/admin/users/{id}/devices/{device_session_id}/revoke"),
-          ("DELETE", "/api/admin/users/{id}")]
+          ("DELETE", "/api/admin/users/{id}"),
+          ("GET", "/api/admin/household-link")]
 
 
 def _app(auth="on"):
@@ -130,8 +131,10 @@ def test_reads_are_admin_users_read_and_writes_admin_users(isolated_db):
     decls = {(m, p): d for _r, p, ms, d in api_auth.iter_route_declarations(_app())
              for m in ms if p.startswith("/api/admin/")}
     assert {(m, p.replace("{id}", "{user_id}")) for m, p in ROUTES} == set(decls)
+    # The household link is only for those who may add people, so it is a read held to the write right.
+    writes_only = {("GET", "/api/admin/household-link")}
     for (method, path), d in decls.items():
-        want = "admin.users.read" if method == "GET" else "admin.users"
+        want = "admin.users.read" if method == "GET" and (method, path) not in writes_only else "admin.users"
         assert d == [("permission", want)], (method, path)
 
 
@@ -1091,12 +1094,14 @@ def test_adding_a_person_is_refused_away_from_the_pc(isolated_db):
     _a, s = _admin()
     auth_service.add_user("taken@example.com")
     for email in ("new@example.com", "taken@example.com"):
-        r = _remote(_app()).post("/api/admin/users", headers=_h(s), json={"email": email})
-        assert r.status_code == 403
-        assert r.json()["error"]["message"] == auth_service.ADD_AT_PC_ONLY
-        r = _household_client().post("/api/admin/users", headers=_household_h(s), json={"email": email})
-        assert r.status_code == 403
-        assert r.json()["error"]["message"] == auth_service.ADD_AT_PC_ONLY
+        for preset in ("member", "admin"):
+            body = {"email": email, "preset": preset}
+            r = _remote(_app()).post("/api/admin/users", headers=_h(s), json=body)
+            assert r.status_code == 403
+            assert r.json()["error"]["message"] == auth_service.ADD_AT_PC_ONLY
+            r = _household_client().post("/api/admin/users", headers=_household_h(s), json=body)
+            assert r.status_code == 403
+            assert r.json()["error"]["message"] == auth_service.ADD_AT_PC_ONLY
     assert auth_service.find_user_by_email("new@example.com") is None
     assert len(_audit("user.add")) == 1
 
@@ -1113,11 +1118,113 @@ def test_adding_a_person_checks_the_email_and_refuses_a_duplicate(isolated_db):
     assert [u["email"] for u in auth_service.list_users()] == ["kid@example.com"]
 
 
-def test_adding_a_person_never_makes_an_admin(isolated_db):
+def test_the_default_member_preset_never_makes_an_admin(isolated_db):
     r = loopback_client(_app("off")).post("/api/admin/users", headers=LOCAL_POST,
                                           json={"email": "kid@example.com"})
     assert not db.auth_get_user(r.json()["id"])["is_admin"]
     assert not any(p.startswith("admin.") for p in r.json()["permissions"])
+
+
+def test_adding_a_paid_member_gives_paid_engines_with_their_own_limit(isolated_db):
+    a, s = _admin()
+    r = loopback_client(_app()).post("/api/admin/users", headers=_h(s),
+                                     json={"email": "kim@example.com", "preset": "paid", "monthly_paid_cap_usd": 5})
+    assert r.status_code == 200
+    body = r.json()
+    assert not body["is_admin"] and body["monthly_paid_cap_usd"] == 5.0
+    assert sorted(body["permissions"]) == sorted(auth_service.HOUSEHOLD_DEFAULT_PERMISSIONS + ("engines.paid",))
+    assert [e["detail_redacted"] for e in _audit("permission.grant")] == [f"user {body['id']}: engines.paid"]
+    assert [e["detail_redacted"] for e in _audit("user.paid_limit")] == [f"user {body['id']}: $5.00"]
+
+
+def test_adding_a_person_checks_the_preset_and_its_limit_before_writing(isolated_db):
+    c = loopback_client(_app("off"))
+    for bad in ({"email": "kim@example.com", "preset": "paid"},
+                {"email": "kim@example.com", "preset": "paid", "monthly_paid_cap_usd": 0},
+                {"email": "kim@example.com", "preset": "paid", "monthly_paid_cap_usd": 100001},
+                {"email": "kim@example.com", "preset": "paid", "monthly_paid_cap_usd": "5"},
+                {"email": "kim@example.com", "monthly_paid_cap_usd": 5},
+                {"email": "kim@example.com", "preset": "admin", "monthly_paid_cap_usd": 5},
+                {"email": "kim@example.com", "preset": "owner"}):
+        assert c.post("/api/admin/users", headers=LOCAL_POST, json=bad).status_code in (400, 422), bad
+    assert auth_service.list_users() == []
+    assert _audit("user.add") == []
+
+
+def test_admin_at_the_pc_adds_an_admin(isolated_db):
+    a, s = _admin()
+    r = loopback_client(_app()).post("/api/admin/users", headers=_h(s),
+                                     json={"email": "second@example.com", "display_name": "Second",
+                                           "preset": "admin", "extension_send": True})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["is_admin"] and body["is_active"] and body["monthly_paid_cap_usd"] is None
+    assert sorted(body["permissions"]) == sorted(auth_service.PERMISSIONS)
+    assert db.auth_get_user(a["id"])["is_admin"]   # adding an admin never touches the others
+    assert [(e["user_id"], e["detail_redacted"]) for e in _audit("user.grant_admin")] == \
+        [(a["id"], f"user {body['id']}")]
+    # No member right is stored beyond the household defaults, so a later demotion leaves nothing extra.
+    assert "extension.send" not in db.auth_get_permissions(body["id"])
+
+
+def test_grant_admin_has_the_safety_of_the_pc_command(isolated_db):
+    from services import device_token_service
+    m, ms = _member()
+    auth_service.grant_permission(m["id"], "extension.send")
+    device_token_service.create_token({"user_id": m["id"], "permissions": ["extension.send"]}, "Laptop")
+    with pytest.raises(ForbiddenError):
+        auth_service.grant_admin(m["id"], at_pc=False)
+    assert not db.auth_get_user(m["id"])["is_admin"] and _audit("user.grant_admin") == []
+    with pytest.raises(NotFoundError):
+        auth_service.grant_admin(999, at_pc=True)
+    auth_service.grant_admin(m["id"], at_pc=True)
+    assert db.auth_get_user(m["id"])["is_admin"]
+    # A device added away from the PC as a member never becomes an admin's device, and each device signs in again.
+    assert [t["status"] for t in device_token_service.list_own(m["id"])] == ["revoked"]
+    assert db.auth_list_sessions(m["id"]) == []
+    with pytest.raises(ConflictError):
+        auth_service.grant_admin(m["id"], at_pc=True)
+    other, _ = _member("other@example.com")
+    auth_service.deactivate_user(other["id"])
+    with pytest.raises(ConflictError):
+        auth_service.grant_admin(other["id"], at_pc=True)
+    assert len(_audit("user.grant_admin")) == 1
+
+
+def _settings_app(public_url, auth="on"):
+    return create_app(ApiSettings(auth_mode=auth, serve_frontend=False, public_url=public_url), frontend_dist=None)
+
+
+def test_household_link_is_read_at_the_pc_by_those_who_may_add_people(isolated_db, tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    monkeypatch.setattr(env_reader, "default_env_path", lambda: str(env))
+    _a, s = _admin()
+    r = loopback_client(_settings_app("https://baihe-home.example.net")).get("/api/admin/household-link", headers=_h(s))
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    assert r.json() == {"public_url": "https://baihe-home.example.net", "restart_needed": False}
+    assert loopback_client(_settings_app("")).get("/api/admin/household-link",
+                                                  headers=_h(s)).json() == {"public_url": "", "restart_needed": False}
+    r = _remote(_settings_app("https://baihe-home.example.net")).get("/api/admin/household-link", headers=_h(s))
+    assert r.status_code == 403 and r.json()["error"]["message"] == auth_service.ADD_AT_PC_ONLY
+    _m, ms = _member()
+    r = loopback_client(_settings_app("https://baihe-home.example.net")).get("/api/admin/household-link", headers=_h(ms))
+    assert r.status_code == 403 and "baihe-home" not in r.text
+
+
+def test_household_link_is_the_saved_name_even_before_a_restart(isolated_db, tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    monkeypatch.setattr(env_reader, "default_env_path", lambda: str(env))
+    _a, s = _admin()
+    env.write_text("BAIHE_PUBLIC_URL=https://baihe-new.example.net\n", encoding="utf-8")
+    assert loopback_client(_settings_app("")).get("/api/admin/household-link", headers=_h(s)).json() == \
+        {"public_url": "https://baihe-new.example.net", "restart_needed": True}
+    # Saved and loaded agree: nothing to restart.
+    assert loopback_client(_settings_app("https://baihe-new.example.net")).get(
+        "/api/admin/household-link", headers=_h(s)).json() == {"public_url": "https://baihe-new.example.net", "restart_needed": False}
+    # A hand-edited name start-up would refuse is never sent; the loaded one is.
+    env.write_text("BAIHE_PUBLIC_URL=http://203.0.113.10\n", encoding="utf-8")
+    assert loopback_client(_settings_app("https://baihe-home.example.net")).get(
+        "/api/admin/household-link", headers=_h(s)).json() == {"public_url": "https://baihe-home.example.net", "restart_needed": False}
 
 
 # --- delete a person ------------------------------------------------------------
