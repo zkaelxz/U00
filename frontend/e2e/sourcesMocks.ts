@@ -137,6 +137,8 @@ export interface MockState {
   // Moves of a series to another site, as GET tracked/migrations lists them.
   migrations: unknown[]
   local: boolean
+  // Library titles Browse's search finds (GET /api/library/dramas?search=...), so the seeded Library never leaks in.
+  library: unknown[]
   // Calls that nothing mocks: aborted, and must stay empty.
   unmocked: string[]
 }
@@ -146,7 +148,7 @@ export interface MockState {
 export async function mockSources(page: Page, over: Partial<MockState> = {}): Promise<MockState> {
   const s: MockState = {
     calls: [], search: 'none', searchBody: searchResult(), series: 'none', seriesId: 'a0', seriesTitle: 'Heaven Book 1',
-    seriesHold: false, tracked: [], notifications: [], migrations: [], local: true, unmocked: [], ...over,
+    seriesHold: false, tracked: [], notifications: [], migrations: [], local: true, library: [], unmocked: [], ...over,
   }
   const record = (route: Route) => {
     const req = route.request()
@@ -176,6 +178,13 @@ export async function mockSources(page: Page, over: Partial<MockState> = {}): Pr
     return route.fulfill({ status: 200, contentType: 'image/png', body: COVER_PNG })
   })
 
+  await page.route(/\/api\/library\/dramas\?(.*&)?search=/, (route) => {
+    record(route)
+    // As the server does: progress=false skips the reading marks, so every title reads 0%.
+    const bare = new URL(route.request().url()).searchParams.get('progress') === 'false'
+    const items = bare ? s.library.map((d) => ({ ...(d as object), read_percent: 0 })) : s.library
+    return json(route, { items, count: items.length })
+  })
   await page.route(/\/api\/meta$/, (route) => json(route, { app: 'Baihe Studio', api_version: '0.1', environment: 'test', local: s.local }))
   await page.route(/\/api\/sources(\?.*)?$/, (route) => {
     record(route)

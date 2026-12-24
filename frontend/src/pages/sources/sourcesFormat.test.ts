@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ApiError } from '../../api/client'
 import type { SourcesSettings, SourceSummary } from '../../types/sources'
-import { browserHeldSources, excludedAfterBulkPick, ago, describeSourceError, paceHelp, errorCategoryLabel, healthLine, healthTooltip, healthText, healthTone, looksLikeUrl, FAST_NOTE, paceOptionLabel, PACE_LABELS, pageSummary, pausedFor, sourceProgressPercent, resultsHeader, searchAction, searchDisabledReason, searchInSummary, searchSourcesParam, until, groupSourcesByKindAndLanguage, searchableSources, selectedSources, sortSourcesByKindAndLanguage, accessMethodLabel, isoDay, sourceStatusLabel, tierLines } from './sourcesFormat'
+import { browserHeldSources, excludedAfterBulkPick, ago, libraryMatchMeta, siteResultMeta, siteStatus, describeSourceError, paceHelp, errorCategoryLabel, healthLine, healthTooltip, healthText, healthTone, looksLikeUrl, FAST_NOTE, paceOptionLabel, PACE_LABELS, pageSummary, pausedFor, sourceProgressPercent, resultsHeader, searchAction, searchDisabledReason, searchInSummary, searchSourcesParam, until, groupSourcesByKindAndLanguage, searchableSources, selectedSources, sortSourcesByKindAndLanguage, accessMethodLabel, isoDay, sourceStatusLabel, tierLines } from './sourcesFormat'
 import { groupChapters, limitGroups, seriesSafeHref, seriesView, type SeriesJobLike, seriesLinks, seriesMeta } from './sourcesSeries'
 import { cacheLabel, draftFrom, fieldProblem, CHECK_FIELD, pacingErrors, pacingSummary, profileLine, settingsChanges, settingsSummary } from './sourcesSettings'
 
@@ -106,10 +106,35 @@ describe('search form', () => {
     expect(searchInSummary(4, 4)).toBe('All 4 searchable sources')
     expect(searchInSummary(2, 4)).toBe('2 of 4 searchable sources')
     expect(searchInSummary(1, 1)).toBe('All 1 searchable source')
-    expect(resultsHeader(12, 2)).toBe('12 results · 2 sources had problems')
-    expect(resultsHeader(1, 0)).toBe('1 result')
+    // The box also looks in the Library, and the summary says so.
+    expect(searchInSummary(12, 12, true)).toBe('Your Library and all 12 searchable sources')
+    expect(searchInSummary(2, 4, true)).toBe('Your Library and 2 of 4 searchable sources')
+    // With no site ticked nothing is searched, so the Library isn't claimed either.
+    expect(searchInSummary(0, 4, true)).toBe('0 of 4 searchable sources')
+    expect(resultsHeader('Heaven', 2)).toBe('Results for "Heaven" · 2 sources had problems')
+    expect(resultsHeader('lotus', 0)).toBe('Results for "lotus"')
     expect(sourceProgressPercent(0.1)).toBe(' 10%')
     expect(sourceProgressPercent(null)).toBe('')
+  })
+
+  it('gives each site result its site, language and one status phrase', () => {
+    expect(siteResultMeta('Site A', src('a', { languages: ['en'] }))).toBe('Site A · English')
+    expect(siteResultMeta('Site C', src('c', { languages: ['zh', 'ko'] }))).toBe('Site C · Chinese / Korean')
+    expect(siteResultMeta('Gone', undefined)).toBe('Gone')
+    expect(siteStatus(src('a'))).toEqual({ text: 'works well', tone: 'ok' })
+    expect(siteStatus(src('a', { health: 'yellow' }))).toEqual({ text: 'slow right now', tone: 'warn' })
+    expect(siteStatus(src('a', { slowed_down: true }))).toEqual({ text: 'slow right now', tone: 'warn' })
+    expect(siteStatus(src('a', { extension_only: true }))).toEqual({ text: 'works through the extension', tone: 'info' })
+    // Paused wins: even an extension-only site is not being asked right now.
+    expect(siteStatus(src('a', { health: 'red', extension_only: true }))).toEqual({ text: 'paused after failures', tone: 'bad' })
+    expect(siteStatus(undefined)).toBeNull()
+  })
+
+  it('says how far a Library match is read', () => {
+    expect(libraryMatchMeta('Manhua', 0)).toBe('Manhua · not started')
+    expect(libraryMatchMeta('Manhua', 20.4)).toBe('Manhua · 20% read')
+    expect(libraryMatchMeta('Novel', 100)).toBe('Novel · finished')
+    expect(libraryMatchMeta('', undefined)).toBe('not started')
   })
 })
 

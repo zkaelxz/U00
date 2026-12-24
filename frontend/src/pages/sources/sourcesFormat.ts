@@ -127,10 +127,12 @@ export function searchSourcesParam(searchable: string[], selected: string[]): st
   return selected.length === searchable.length ? undefined : selected
 }
 
-export function searchInSummary(selected: number, total: number): string {
+export function searchInSummary(selected: number, total: number, library = false): string {
+  // The Library is searched alongside the sites, so with no site ticked nothing is searched at all.
+  const withLibrary = library && selected > 0
   const noun = `searchable source${total === 1 ? '' : 's'}`
-  if (selected === total) return `All ${total} ${noun}`
-  return `${selected} of ${total} ${noun}`
+  const sites = selected === total ? `${withLibrary ? 'all' : 'All'} ${total} ${noun}` : `${selected} of ${total} ${noun}`
+  return withLibrary ? `Your Library and ${sites}` : sites
 }
 
 /** Why a title can't be searched, or null when it can. */
@@ -142,10 +144,32 @@ export function searchDisabledReason(searchable: number, selected: number, remot
   return null
 }
 
-export function resultsHeader(results: number, problems: number): string {
-  const r = `${results} result${results === 1 ? '' : 's'}`
+export function resultsHeader(query: string, problems: number): string {
+  const r = `Results for "${query}"`
   if (!problems) return r
   return `${r} · ${problems} source${problems === 1 ? '' : 's'} had problems`
+}
+
+/** A site result's second line: "Alpha Comics · Chinese". */
+export function siteResultMeta(display: string, source: SourceSummary | undefined): string {
+  const langs = (source?.languages ?? []).map((l) => LANGUAGE_LABELS[l] ?? l.toUpperCase())
+  return langs.length ? `${display} · ${langs.join(' / ')}` : display
+}
+
+/** One phrase on how the site is doing now, from the health the app already keeps for it. */
+export function siteStatus(source: SourceSummary | undefined): { text: string; tone: 'ok' | 'warn' | 'bad' | 'info' } | null {
+  if (!source) return null
+  if (source.health === 'red') return { text: 'paused after failures', tone: 'bad' }
+  if (source.extension_only) return { text: 'works through the extension', tone: 'info' }
+  if (source.health === 'yellow' || source.slowed_down) return { text: 'slow right now', tone: 'warn' }
+  return { text: 'works well', tone: 'ok' }
+}
+
+/** A Library match's second line: its type and how far the household has read. */
+export function libraryMatchMeta(mediaType: string, readPercent: number | undefined): string {
+  const pct = Math.round(readPercent ?? 0)
+  const read = pct >= 100 ? 'finished' : pct > 0 ? `${pct}% read` : 'not started'
+  return mediaType ? `${mediaType} · ${read}` : read
 }
 
 export function sourceProgressPercent(progress: number | null | undefined): string {
