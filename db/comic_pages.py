@@ -662,16 +662,38 @@ def list_bubbles_for_drama(drama_id: int):
     return [dict(r) for r in rows]
 
 
+def _page_order(conn, drama_id: int) -> list:
+    return [r[0] for r in conn.execute("SELECT id FROM pages WHERE drama_id = ? ORDER BY idx",
+                                       (drama_id,)).fetchall()]
+
+
+def _keep_reading_places(conn, drama_id: int, before: list) -> None:
+    """Resume pages are ordinals, so pages that leave a drama (`before`: its page ids until then)
+    shift them. Each reader stays on their page; one whose page left goes to the next page that
+    stays, or to the last. A drama left empty keeps its places, for when its pages come back."""
+    after = _page_order(conn, drama_id)
+    if not after:
+        return
+    ordinal = {pid: n for n, pid in enumerate(after, start=1)}
+
+    def new_page(old_ordinal: int):
+        stays = (ordinal[pid] for pid in before[max(old_ordinal, 1) - 1:] if pid in ordinal)
+        return next(stays, len(after)), len(after)
+    db.remap_last_pages(drama_id, new_page, conn=conn)
+
+
 def move_pages(source_id: int, target_id: int, moves) -> bool:
     """Re-points pages from one drama to another in ONE transaction: each of
     `moves` is {page_id, filename (as the caller saw it), idx, new_filename,
     rendered_filename}. Bubbles follow on their own (they hang off the page
-    id). False, and nothing written, if any page is no longer on the source
-    drama under the filename the caller copied."""
+    id), and the source's readers keep their place. False, and nothing
+    written, if any page is no longer on the source drama under the filename
+    the caller copied."""
     conn = db.get_conn()
     try:
         # IMMEDIATE, not a deferred BEGIN: see the WAL note in get_conn.
         conn.execute("BEGIN IMMEDIATE")
+        before = _page_order(conn, source_id)
         for m in moves:
             cur = conn.execute(
                 "UPDATE pages SET drama_id = ?, idx = ?, filename = ?, rendered_filename = ? "
@@ -681,6 +703,7 @@ def move_pages(source_id: int, target_id: int, moves) -> bool:
             if cur.rowcount != 1:
                 conn.rollback()
                 return False
+        _keep_reading_places(conn, source_id, before)
         conn.commit()
         return True
     except Exception:
