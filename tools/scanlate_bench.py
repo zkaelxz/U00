@@ -1015,9 +1015,11 @@ def run_typeset(page: Page, path: str, detected: list) -> dict:
 
 
 def _protected_areas(path: str) -> tuple:
-    """(mask, boxes) of what the app leaves alone on this page as censored. It looks for nothing yet, so
-    nothing is protected and nothing is protected by mistake."""
-    return np.zeros((PAGE_H, PAGE_W), bool), []
+    """(mask, boxes) of what the app leaves alone on this page as censored."""
+    from scanlate.scanlate_censor import Protected
+    from scanlate.scanlate_page_decode import decode_page
+    found = Protected(decode_page(path), [])
+    return found.mask, found.boxes
 
 
 def run_censor(page: Page, path: str, detected: list) -> dict:
@@ -1210,7 +1212,7 @@ PAGE_MEASURES = {
     "cer_detected": ("lower", 0.02),
     # Regions sent to OCR that hold no balloon: against the plain count, finding one more balloon would be worse.
     "ocr_wasted": ("lower", 0),
-    "censor_kept": ("higher", 0.01),
+    "censor_kept": ("higher", 0.0),
     "censor_false_alarms": ("lower", 0),
 }
 BALLOON_MEASURES = {

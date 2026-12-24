@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 from lib.atomic_write import replace_file
 
 from scanlate import scanlate_art_text
+from scanlate import scanlate_censor
 from scanlate import scanlate_halo
 from scanlate import scanlate_hand_erase
 from scanlate import scanlate_mopup
@@ -233,21 +234,17 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
 
     font_path = font_path or look.font_file()
 
-    def in_auto_pass(b):
-        return not b.get("skip") and not region_excluded_from_auto(b)
-
-    def has_real_text(b):
-        return in_auto_pass(b) and (b.get("translated_text") or "").strip()
-
-    skipped_blank = [b for b in bubbles
-                     if in_auto_pass(b) and not (b.get("translated_text") or "").strip()]
-    to_render = [b for b in bubbles if has_real_text(b)]
+    in_auto_pass = [b for b in bubbles if not b.get("skip") and not region_excluded_from_auto(b)]
+    skipped_blank = [b for b in in_auto_pass if not (b.get("translated_text") or "").strip()]
+    to_render = [b for b in in_auto_pass if (b.get("translated_text") or "").strip()]
 
     out_dir = os.path.dirname(os.path.abspath(out_path))
     fd, result_path = tempfile.mkstemp(prefix=".typeset_", suffix=".out.png", dir=out_dir)
     os.close(fd)
     try:
         page = decode_page(image_path)
+        censored = scanlate_censor.Protected(page, bubbles, erase_marks)
+        to_render = [b for b in to_render if not censored.covers(b)]
         # Shape masks follow the original lettering, so they are taken before
         # any bubble is erased.
         gray = (page_gray(image_path, page) if any(
@@ -274,13 +271,15 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
                                           "were painted out with plain OpenCV, which leaves faint ghosts.")
         if erase_marks and not scanlate_hand_erase.paint_out(page, erase_marks):
             _note_inpaint_fallback(notes, "The brushed areas were painted out with plain OpenCV, which leaves faint ghosts.")
+        censored.put_back(page)
         pil_img = Image.fromarray(np.ascontiguousarray(page[:, :, ::-1]))
         _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path)
         _note_missing_cjk_font(notes, to_render)
         _letter_balloons(pil_img, image_path, _in_rooms(to_render, letter_rooms), gray,
                          font_path, custom_fonts, inks, rect_layout, look, angles, fades, lines,
-                         notes=notes, glows=glows)
+                         notes=notes, glows=glows, censored=censored)
         _draw_glosses(pil_img, page, bubbles, art_signs if gloss_art else [], font_path)
+        censored.put_back_image(pil_img)
         pil_img.save(result_path, "PNG", compress_level=png_compress_level)
         replace_file(result_path, out_path)
     finally:
@@ -453,7 +452,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                      fades: "list[tuple | None] | None" = None,
                      lines: "list[tuple | None] | None" = None,
                      notes: list | None = None,
-                     glows: "list[tuple | None] | None" = None) -> None:
+                     glows: "list[tuple | None] | None" = None,
+                     censored: "scanlate_censor.Protected | None" = None) -> None:
     """Draws each balloon's text: a scratch pass finds the size each one fits at,
     then the real pass draws with sibling balloons held to a shared ratio. A balloon
     whose original lettering was tilted (`angles`, degrees) is set at that angle."""
@@ -461,6 +461,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
              else None for b in to_render]
 
     to_render, masks = _clear_of_neighbouring_balloons(to_render, masks)
+    if censored is not None:
+        masks = [censored.room(b, m) for b, m in zip(to_render, masks)]
     fonts: dict = {}
 
     def draw(target, b, shape_mask, size, ink, report=None, balance=True, forced=None, outlined=False):

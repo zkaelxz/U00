@@ -37,7 +37,7 @@ from scanlate.scanlate_box_merge import merge_fragment_boxes
 from scanlate.scanlate_detect import BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv, inset_box_for_ocr
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_panels import split_webtoon_strip
-from scanlate import scanlate_tuning
+from scanlate import scanlate_censor, scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
                               lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
@@ -442,6 +442,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
     gray = page_gray(image_path, page) if page is not None else None
     boxes = merge_fragment_boxes(_detected_boxes(image_path, detect_backend, hf_token, page, notes), gray)
     boxes, split_parts = _split_frames(boxes, gray)
+    boxes = _without_censored(page, boxes, notes)
 
     captions = None
     if not boxes:
@@ -641,6 +642,18 @@ def _split_frames(boxes: list, gray) -> tuple:
             split_parts.update((p["x"], p["y"], p["w"], p["h"]) for p in parts)
         pieces.extend(parts)
     return pieces, split_parts
+
+
+def _without_censored(page, boxes: list, notes: list) -> list:
+    """`boxes` less those on a censor bar or a mosaic, which the detector takes for lettering."""
+    if page is None or not boxes:
+        return boxes
+    censored = scanlate_censor.Protected(page, boxes)
+    kept = [b for b in boxes if not censored.covers(b)]
+    left = len(boxes) - len(kept)
+    if left:
+        notes.append(("info", "Left 1 censored area alone." if left == 1 else f"Left {left} censored areas alone."))
+    return kept
 
 
 def _is_thought_dots(text: str, source_language: str) -> bool:
