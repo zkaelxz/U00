@@ -234,6 +234,7 @@ _SERIES_COUNTS_SQL = (
     "(SELECT COUNT(*) FROM series_characters WHERE series_id = s.id) AS characters, "
     "(SELECT COUNT(*) FROM translation_memory WHERE series_id = s.id) AS translation_memory, "
     "(SELECT COUNT(*) FROM glossary_dismissals WHERE series_id = s.id) AS dismissals, "
+    "(SELECT COUNT(*) FROM word_replacements WHERE series_id = s.id) AS word_replacements, "
     "(SELECT COUNT(*) FROM style_profile WHERE scope = 'series:' || s.id) AS style_profiles, "
     "TRIM(COALESCE(s.instructions, '')) != '' AS has_instructions "
     "FROM series s WHERE s.id = ?")
@@ -302,7 +303,7 @@ def delete_series(series_id: int, expected=None):
             conn.execute(f"DELETE FROM voice_suggestion_dismissals WHERE "
                          f"series_character_id IN {sc_ids}", (series_id,))
             for table in ("glossary_terms", "series_characters", "translation_memory",
-                          "glossary_dismissals"):
+                          "glossary_dismissals", "word_replacements"):
                 conn.execute(f"DELETE FROM {table} WHERE series_id = ?", (series_id,))
             conn.execute("DELETE FROM style_profile WHERE scope = ?", (f"series:{series_id}",))
             conn.execute("DELETE FROM series WHERE id = ?", (series_id,))

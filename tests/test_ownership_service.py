@@ -610,6 +610,48 @@ def test_drama_private_flag_cleared_when_it_gets_a_series(people):
     assert other not in _visible_sql(people["a_id"])
 
 
+def _titles_with_linked_speakers(series_id, count=1, **fields):
+    """Titles whose speakers are linked to two people of the series, renamed and given pronouns since."""
+    lan, wei = db.insert_series_character(series_id, "Lan"), db.insert_series_character(series_id, "Wei")
+    titles = [db.create_drama(title_en=f"T{n}", series_id=series_id, **fields) for n in range(count)]
+    for d in titles:
+        db.upsert_character(d, "S1", character_name="Lan", series_character_id=lan)
+        db.upsert_character(d, "S2", character_name="Wei", series_character_id=wei, pronouns="they/them")
+    db.update_series_character(lan, character_name="Lan Wei", gender="she/her")
+    db.update_series_character(wei, gender="he/him")
+    return [lan, wei], titles
+
+
+def _links(drama_id):
+    return [c["series_character_id"] for c in db.list_characters(drama_id)]
+
+
+@pytest.mark.parametrize("to_another", [True, False])
+def test_a_title_that_changes_series_lets_go_of_the_old_series_people(people, to_another):
+    linked, (moved, stays) = _titles_with_linked_speakers(db.create_series("Old"), count=2)
+    if to_another:
+        own.assign_drama_series(LOCAL, moved, db.create_series("New"))
+    else:
+        own.unassign_drama_series(LOCAL, moved)
+    # Still linked, picking a voice here would change the voice of the old series' other titles.
+    assert _links(moved) == [None, None] and _links(stays) == linked
+    # What the speakers showed through the link stays on them.
+    assert [(c["character_name"], c["pronouns"]) for c in db.list_characters_with_series_names(moved)] == [
+        ("Lan Wei", "she/her"), ("Wei", "they/them")]
+
+
+def test_speakers_stay_linked_when_the_series_does_not_change(people):
+    private = db.create_series("Mine", owner_user_id=people["a_id"], is_private=True)
+    shared = db.create_series("Shared")
+    linked, [title] = _titles_with_linked_speakers(private, owner_user_id=people["a_id"])
+    with pytest.raises(InvalidInputError):   # asks before sharing a private title
+        own.assign_drama_series(people["a"], title, shared)
+    assert own.assign_drama_series(people["a"], title, shared, confirm_share=True, was={"series_id": shared}) is False
+    db.update_drama(title, summary="New text")
+    own.assign_drama_series(people["a"], title, private)
+    assert _links(title) == linked
+
+
 def test_the_job_list_reads_ownership_once_and_agrees_with_the_per_job_rule(people, monkeypatch):
     """The Jobs list used to read each job's drama ownership up to three
     times per job. It now reads every drama's once, and who sees which job

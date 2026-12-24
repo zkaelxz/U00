@@ -749,3 +749,32 @@ for (const [name, config, reason] of [
     await expect(page.getByRole('status').filter({ hasText: reason })).toBeVisible()
   })
 }
+
+test('Add as term opens the term the glossary already has instead of replacing it', async ({ page }) => {
+  const saved = { id: 5, term_original: '姑姑', term_translation: 'Aunt', notes: 'Gugu', category: 'honorific', policy: null, enforce_exact: false, aliases: ['姑'], banned_translations: [] }
+  const posts: { id?: number }[] = []
+  await page.route('**/api/glossary/dramas/2/terms', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [saved] })
+    const body = route.request().postDataJSON() as { id?: number }
+    posts.push(body)
+    return body.id
+      ? route.fulfill({ json: { ...saved, ...body } })
+      : route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'The glossary already has that term.', details: { reason: 'term_exists', term_id: saved.id } } } })
+  })
+  await page.goto('/#/read/2?page=1')
+  const frame = await turnOnEdit(page)
+  await frame.locator('body').evaluate(() => window.parent.postMessage({ baiheReader: 'select', text: 'Auntie' }, '*'))
+  await page.getByRole('button', { name: 'Add as term' }).click()
+  const editor = page.getByRole('form', { name: 'Edit term' })
+  await editor.getByRole('textbox', { name: 'Original' }).fill('姑姑')
+  await editor.getByRole('button', { name: 'Save changes' }).click()
+  await expect(editor.getByRole('alert')).toContainText('“姑姑” is already in the glossary as “Aunt”.')
+
+  await editor.getByRole('button', { name: 'Edit the existing term' }).click()
+  await expect(editor.getByRole('textbox', { name: 'Translated name' })).toHaveValue('Aunt')
+  await expect(editor.getByRole('textbox', { name: 'Notes' })).toHaveValue('Gugu')
+  await editor.getByRole('textbox', { name: 'Translated name' }).fill('Auntie')
+  await editor.getByRole('button', { name: 'Save changes' }).click()
+  await expect(editor).toHaveCount(0)
+  expect(posts[1]).toEqual({ id: 5, term_original: '姑姑', term_translation: 'Auntie', category: 'honorific', notes: 'Gugu' })
+})

@@ -436,10 +436,11 @@ profiles in groups; tap one to choose it.
   are categorized (name, sect, title, honorific, place, artifact, concept...) and grouped by policy in the
   prompt.
 - **The Glossary panel has seven tabs**, and it remembers the last one per title: **Terms** (the table with a
-  search box, a sort choice and a count of matching terms, Add term), **Find terms** (Suggest terms from the
-  transcript or the novel; on a title with saved chapters a chooser next to it scans one chapter instead of
-  the whole title, and the button then reads **Scan this chapter**, and **Scan all chapters** scans each
-  chapter in turn and adds the terms it finds without overwriting yours (a term must appear at least twice in
+  search box, a sort choice and a count of matching terms, and Add term, which never replaces a term: when the
+  glossary already has that original it offers **Edit the existing term**, as the Reader's **Add as term**
+  does), **Find terms** (Suggest terms from the transcript or the novel; on a title with saved chapters a
+  chooser next to it scans one chapter instead of the whole title, and the button then reads **Scan this
+  chapter**, and **Scan all chapters** scans each chapter in turn and adds the terms it finds without overwriting yours (a term must appear at least twice in
   a chapter; ones you ignored stay out; one call per chapter, so a paid engine is billed per chapter; it runs
   on the server and carries on if you leave the page), Import or export; every scan, Suggest spellings and the
   drafted instruction use the model the title last translated with (such as Gemma 31b cloud), or the engine's

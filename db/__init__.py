@@ -758,7 +758,7 @@ from db.speakers import (  # noqa: F401
     upsert_character,
     name_unnamed_speakers,
     list_characters,
-    clear_character_series_link,
+    clear_character_series_link, unlink_speakers_of_other_series,
     prune_unused_speaker_rows,
     rename_speaker_atomic,
     set_line_speakers_atomic,

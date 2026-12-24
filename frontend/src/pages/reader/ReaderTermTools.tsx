@@ -7,7 +7,7 @@
 import { useEffect, useState, type RefObject } from 'react'
 
 import { applyFindReplace, previewFindReplace, unsentNote } from '../../api/review'
-import { getGlossaryCatalogues, getGlossaryTerms, saveGlossaryTerm, deleteGlossaryTerms } from '../../api/translateStage'
+import { getGlossaryCatalogues, getGlossaryTerms, saveOrFindGlossaryTerm, deleteGlossaryTerms } from '../../api/translateStage'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { Field } from '../../components/Field'
 import { Sheet } from '../../components/Sheet'
@@ -23,10 +23,16 @@ const MAX_NOTES = 1000
 /** The term a tap on highlighted text opens, or a new one made from a selection. */
 export type TermDraft = Pick<GlossaryTerm, 'term_original' | 'term_translation' | 'category' | 'notes'> & { id?: number }
 
-export function TermEditor({ dramaId, draft, onClose, onChanged }: {
+const toDraft = (t: GlossaryTerm): TermDraft => ({
+  id: t.id, term_original: t.term_original, term_translation: t.term_translation, category: t.category, notes: t.notes,
+})
+
+export function TermEditor({ dramaId, draft, onClose, onEditExisting, onChanged }: {
   dramaId: number
   draft: TermDraft
   onClose: () => void
+  /** The glossary already has a term with the original typed here. */
+  onEditExisting: (t: GlossaryTerm) => void
   /** A term was saved or deleted: the page and the term list need reloading. */
   onChanged: () => void
 }) {
@@ -43,14 +49,17 @@ export function TermEditor({ dramaId, draft, onClose, onChanged }: {
       live = false
     }
   }, [])
+  const [existing, setExisting] = useState<GlossaryTerm | null>(null)
   const save = useAction(async () => {
-    await saveGlossaryTerm(dramaId, {
+    setExisting(null)
+    const found = await saveOrFindGlossaryTerm(dramaId, {
       ...(draft.id !== undefined ? { id: draft.id } : {}),
       term_original: original.trim(),
       term_translation: translation.trim(),
       category,
       notes: notes.trim(),
     })
+    if (found) return setExisting(found)
     onChanged()
     onClose()
   })
@@ -99,6 +108,12 @@ export function TermEditor({ dramaId, draft, onClose, onChanged }: {
         <textarea value={notes} rows={2} maxLength={MAX_NOTES} placeholder="Optional" onChange={(e) => setNotes(e.target.value)} />
       </Field>
       <p className="muted reader-term-count" aria-live="off">{notes.length}/{MAX_NOTES}</p>
+      {existing && (
+        <p role="alert">
+          “{existing.term_original}” is already in the glossary as “{existing.term_translation}”.{' '}
+          <button type="button" className={buttonClass()} onClick={() => onEditExisting(existing)}>Edit the existing term</button>
+        </p>
+      )}
       <button type="submit" className={buttonClass()} disabled={busy || !translation.trim() || !original.trim()}>
         Save changes
       </button>
@@ -201,7 +216,7 @@ export function ReaderTermPanels({ dramaId, editMode, frameRef, terms, onTermsLo
       const m = e.data as { baiheReader?: string; termId?: unknown; text?: unknown }
       if (m?.baiheReader === 'term' && typeof m.termId === 'number') {
         const t = termsRef.current.find((x) => x.id === m.termId)
-        if (t) setDraft({ id: t.id, term_original: t.term_original, term_translation: t.term_translation, category: t.category, notes: t.notes })
+        if (t) setDraft(toDraft(t))
       } else if (m?.baiheReader === 'select' && typeof m.text === 'string' && m.text.length <= 200) {
         setSelected(m.text)
       }
@@ -216,6 +231,7 @@ export function ReaderTermPanels({ dramaId, editMode, frameRef, terms, onTermsLo
         {draft && (
           <TermEditor key={draft.id ?? `new-${draft.term_translation}`} dramaId={dramaId} draft={draft}
             onClose={() => setDraft(null)}
+            onEditExisting={(t) => setDraft(toDraft(t))}
             onChanged={() => {
               getGlossaryTerms(dramaId).then(onTermsLoaded, () => {})
               onPageChanged()
