@@ -61,7 +61,16 @@ test('Library select mode: tap-to-select cards, bottom bar, no overflow', async 
   await sheet.getByRole('button', { name: 'Add to queue instead' }).tap()
   await expect(sheet.getByRole('combobox', { name: 'Step' })).toBeFocused()
 
+  // A status pick closes the sheet and is asked about in the bar.
+  await sheet.getByRole('combobox', { name: 'Set status' }).selectOption('exported')
+  await expect(sheet).toBeHidden()
+  const question = bar.getByRole('alertdialog', { name: 'Confirm status change' })
+  await expect(question).toContainText('Set 2 titles to Exported?')
+  await question.getByRole('button', { name: 'Cancel' }).tap()
+  await expect(question).toHaveCount(0)
+
   // Delete… closes the sheet and focuses the typed-word input.
+  await actions.tap()
   await del.tap()
   await expect(sheet).toBeHidden()
   await expect(bar.getByLabel(/Type DELETE to confirm/)).toBeFocused()
