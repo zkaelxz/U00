@@ -13,7 +13,7 @@ import { routeHref } from '../router'
 import { OnlineSegment } from './libraryNav/OnlineSegment'
 import { PhoneSeries } from './sources/PhoneSeries'
 import { SearchCover } from './sources/SearchCover'
-import { listWebReads, loadReadList, neighbours, sourceReadHref, type WebRead } from './sources/sourceReadLogic'
+import { canReadInApp, listWebReads, loadReadList, neighbours, sourceReadHref, type WebRead } from './sources/sourceReadLogic'
 import './sources/phone-reader.css'
 
 const day = (at: number) => new Date(at).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
@@ -80,15 +80,18 @@ function PhoneRow({ row, onOpen }: { row: HistoryRow; onOpen: () => void }) {
 }
 
 function WebRow({ row }: { row: WebRead }) {
-  const href = sourceReadHref(row.source, row.series, row.chapter, row.page)
+  // A moved series can be on a site whose chapters aren't read in the app: its page is as close as this gets.
+  const [action, href] = canReadInApp(row.source)
+    ? ['Continue', sourceReadHref(row.source, row.series, row.chapter, row.page)]
+    : ['Open', routeHref({ name: 'sources', open: { source: row.source, series_id: row.series, title: row.title } })]
   const chapter = neighbours(loadReadList(browserStorage(), row.source, row.series), row.chapter).title
   return (
     <li className="online-history-row">
-      <a href={href} aria-label={`Continue ${row.title}`}>
+      <a href={href} aria-label={`${action} ${row.title}`}>
         <SearchCover entry={{ source: row.source, series_id: row.series, cover_url: '' }} />
         <span className="online-history-name"><strong>{row.title}</strong><span className="muted">{row.site} · {chapter}, page {row.page}</span></span>
       </a>
-      <ButtonLink variant="secondary" size="sm" href={href} aria-label={`Continue ${row.title}`}>Continue</ButtonLink>
+      <ButtonLink variant="secondary" size="sm" href={href} aria-label={`${action} ${row.title}`}>{action}</ButtonLink>
     </li>
   )
 }

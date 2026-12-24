@@ -9,8 +9,8 @@ const SITE = { id: 4, name: 'Site A', url: 'https://a.example/list', popular_url
 const chapter = (n: number) => ({ url: `https://a.example/s/owl/${n}`, title: `Ch. ${n}` })
 const PAGE = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="900"><rect width="400" height="900" fill="#888"/></svg>'
 
-/** The kept list has chapters 1 and 2, both read; the site now has a third. */
-async function openOwl(page: Page) {
+/** The kept list has chapters 1 and 2, both read; the site now has more. */
+async function openOwl(page: Page, count = 3) {
   await mockAppShell(page)
   await page.route((u) => u.pathname === '/api/sources/phone-sites', (route) => route.fulfill({ json: [SITE] }))
   await page.route((u) => u.pathname === '/api/sources/phone-sync', (route) => route.fulfill({ json: { rows: [], seq: 1, reset: false } }))
@@ -35,7 +35,7 @@ async function openOwl(page: Page) {
     if (localStorage.getItem('baihe.pref.browse.phoneTracked')) return
     localStorage.setItem('baihe.pref.browse.phoneTracked', JSON.stringify([{ url: series, title: 'Owl Tales', cover: '', known: 2, lastRead: old[1].url, at: 5, site }]))
     localStorage.setItem('baihe.pref.browse.phoneReads', JSON.stringify({ [series]: { read: Object.fromEntries(old.map((c) => [c.url, 5])), last: old[1].url, lastAt: 5 } }))
-  }, { series: SERIES, site: SITE, old: [chapter(2), chapter(1)], now: [chapter(3), chapter(2), chapter(1)] })
+  }, { series: SERIES, site: SITE, old: [chapter(2), chapter(1)], now: Array.from({ length: count }, (_, i) => chapter(count - i)) })
   await page.goto('/#/following')
   await page.evaluate(({ url, chapters }) => new Promise<void>((done) => {
     const req = indexedDB.open('baihe.phoneSeries', 1)
@@ -84,4 +84,30 @@ test('A chapter opened from the kept list stays open when the refreshed list has
   await listNow()
   await expect(page.getByRole('button', { name: 'Next chapter' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Ch. 1' })).toBeVisible()
+})
+
+test('Resume floats above the menu bar while the list is long', async ({ page }) => {
+  const { listNow } = await openOwl(page, 40)
+  await page.getByText('Owl Tales').first().click()
+  await listNow()
+  await expect(page.getByTestId('phone-chapters').getByRole('listitem')).toHaveCount(40)
+  const resume = page.getByRole('button', { name: 'Resume' })
+  const box = (await resume.boundingBox())!
+  const menu = (await page.locator('.phone-bar').boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(menu.y)
+  expect(box.y + box.height).toBeGreaterThan(menu.y - 40)
+  await resume.click()
+  await expect(page.getByRole('heading', { name: 'Ch. 3', exact: true })).toBeVisible()
+})
+
+test('The chapter menu stays on its chapter when the refreshed list arrives', async ({ page }) => {
+  const { listNow } = await openOwl(page)
+  await page.getByText('Owl Tales').first().click()
+  await page.getByRole('button', { name: 'More for Ch. 2' }).click()
+  await expect(page.getByRole('dialog', { name: 'Ch. 2' })).toBeVisible()
+  await listNow()
+  await expect(page.getByText('Ch. 3')).toBeAttached()
+  await page.getByRole('dialog', { name: 'Ch. 2' }).getByRole('button', { name: 'Mark as unread' }).click()
+  expect(await isRead(page, 2)).toBe(false)
+  expect(await isRead(page, 1)).toBe(true)
 })

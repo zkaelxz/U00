@@ -11,6 +11,7 @@ export function useSuggestion(lines: ReviewLine[], setLines: Dispatch<SetStateAc
   const boxFor = (line: ReviewLine) => ({
     text: draft?.lineId === line.id ? draft.text : null,
     onText: (text: string | null) => setDraft(text === null ? null : { lineId: line.id, text }),
+    onChanged: (rows: ReviewLine[]) => setLines(rows),
     onSaved: (saved: ReviewLine) => {
       setLines((ls) => ls?.map((l) => (l.id === saved.id ? saved : l)) ?? ls)
       // Said by the card, which may be on another line by now.

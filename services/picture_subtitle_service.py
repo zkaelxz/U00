@@ -52,7 +52,7 @@ def start_read(drama_id: int, track_index: int, *, confirm_replace_lines: bool =
         # Which lines the track matches is known only after the read, so this is the most it can cost.
         noted = len(db.line_ids_with_refs(drama_id, line_ids))
         warning = (f" {noted} line(s) have notes or emotion tags; those on lines the track doesn't match "
-                   "are deleted and can't be restored by undo." if noted else "")
+                   "go with them; undo brings them back." if noted else "")
         raise InvalidInputError(
             f"This title already has {len(line_ids)} line(s); reading the track replaces them.{warning} "
             "Confirm to continue (the old lines are saved to history first).",

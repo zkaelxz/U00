@@ -59,21 +59,35 @@ test.describe('selection bar (real API)', () => {
     // Opening details does not change the selection.
     await expect(page.getByRole('dialog', { name: 'Admin E2E One' })).toHaveCount(0)
 
-    await bar.getByRole('combobox', { name: 'Set status' }).selectOption('translated')
-    await expect(page.getByTestId('bulk-result')).toContainText('Updated 2.')
-    await expect(page.locator('tbody tr', { hasText: 'Admin E2E' }).filter({ hasText: 'translated' })).toHaveCount(2)
+    // Status… and Lists… ask first: Cancel changes nothing and the menu goes back to blank.
+    const rows = page.locator('tbody tr', { hasText: 'Admin E2E' })
+    const status = bar.getByRole('combobox', { name: 'Set status' })
+    const statusQuestion = bar.getByRole('alertdialog', { name: 'Confirm status change' })
+    await status.selectOption('aligned')
+    await expect(statusQuestion).toContainText('Set 2 titles to Transcribed?')
+    await statusQuestion.getByRole('button', { name: 'Cancel' }).click()
+    await expect(status).toHaveValue('')
+    await expect(rows.filter({ hasText: 'Transcribed' })).toHaveCount(0)
+    for (const [value, label] of [['aligned', 'Transcribed'], ['translated', 'Translated']] as const) {
+      await status.selectOption(value)
+      await statusQuestion.getByRole('button', { name: 'Confirm' }).click()
+      await expect(page.getByTestId('bulk-result')).toContainText('Updated 2.')
+      await expect(rows.filter({ hasText: label })).toHaveCount(2)
+      await expect(statusQuestion).toHaveCount(0)
+    }
 
-    // The Lists dropdown applies a pick at once and goes back to blank.
     const lists = bar.getByRole('combobox', { name: 'Lists' })
-    await expect(lists).toHaveValue('')
-    await lists.selectOption('add:Favorite')
-    await expect(page.getByTestId('bulk-result')).toContainText('Updated 2.')
-    await expect(lists).toHaveValue('')
-    await lists.selectOption('remove:Favorite')
-    await expect(lists).toHaveValue('')
+    const listQuestion = bar.getByRole('alertdialog', { name: 'Confirm list change' })
+    for (const [pick, text, favorites] of [['add', 'Add 2 titles to Favorite?', 2], ['remove', 'Remove 2 titles from Favorite?', 0]] as const) {
+      await lists.selectOption(`${pick}:Favorite`)
+      await expect(listQuestion).toContainText(text)
+      await listQuestion.getByRole('button', { name: 'Confirm' }).click()
+      await expect(rows.filter({ hasText: 'Favorite' })).toHaveCount(favorites)
+      await expect(lists).toHaveValue('')
+    }
 
     await expect(bar.getByRole('button', { name: 'Translate 0' })).toBeDisabled()
-    await expect(bar).toContainText("Translate is off. Still needed: a selected title with status 'aligned'.")
+    await expect(bar).toContainText('Still needed: a selected title with status Transcribed.')
 
     await bar.getByRole('button', { name: 'Delete…' }).click()
     await expect(bar).toContainText('Delete 2 titles with lines and files. Can’t be undone.')
@@ -249,7 +263,7 @@ test.describe('Backup and Storage tabs (mocked)', () => {
     await expect(bar.getByRole('button', { name: /Export \.zip/ })).toHaveCount(0)
     // Members may bulk translate from their own device; Signal is not aligned yet.
     await expect(bar.getByRole('button', { name: 'Translate 0' })).toBeDisabled()
-    await expect(bar).toContainText("Translate is off. Still needed: a selected title with status 'aligned'.")
+    await expect(bar).toContainText('Still needed: a selected title with status Transcribed.')
     await expect(bar).not.toContainText('PC only')
     await page.getByRole('button', { name: 'Done selecting' }).click()
     await expect(page.getByRole('region', { name: 'Selection' })).toHaveCount(0)
@@ -258,6 +272,37 @@ test.describe('Backup and Storage tabs (mocked)', () => {
     await expect(detail).not.toContainText('PC only')
     await expect(detail.getByRole('button', { name: 'Delete title…' })).toHaveCount(0)
   })
+})
+
+test('selection bar: two groups, 120px at most, and a reason under each button that is off leads to the queue', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/#/library')
+  await page.getByRole('button', { name: 'Select', exact: true }).click()
+  // Not started, so both Translate and Export are off: the tallest the bar gets.
+  await page.locator('.drama-grid li', { hasText: 'Signal' }).click()
+  const bar = page.getByRole('region', { name: 'Selection' })
+  await expect(bar.getByRole('group', { name: 'Change' }).getByRole('combobox')).toHaveCount(3)
+  const run = bar.getByRole('group', { name: 'Run' })
+  await expect(run).toContainText('Still needed: a selected title with status Transcribed.')
+  await expect(run).toContainText('Still needed: a selected title with status Translated, Dubbed or Exported.')
+  await expect(run.getByRole('switch', { name: 'With originals' })).toBeVisible()
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(120)
+
+  const instead = run.getByRole('button', { name: 'Add to queue instead' })
+  await expect(instead).toHaveCount(2)
+  await instead.last().click()
+  const sheet = page.getByRole('dialog', { name: 'Add to queue' })
+  await expect(sheet.getByRole('switch', { name: 'Tonight' })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Add 1 to queue' })).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+
+  // Under 1024px the actions move into a sheet.
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await expect(bar.getByRole('combobox')).toHaveCount(0)
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(64)
+  await bar.getByRole('button', { name: 'Actions' }).click()
+  await expect(page.getByRole('dialog', { name: 'Actions for 1 title' }).getByRole('combobox', { name: 'Set status' })).toBeVisible()
 })
 
 test('preset delete is two-step: first press makes no call, second sends confirm', async ({ page }) => {

@@ -9,28 +9,31 @@ test.beforeEach(async ({ page }) => {
   await installHitArea(page)
 })
 
-// Phone project (390x844, touch): New chapters with Check now and the
-// auto-import drama, a source's sign-in and tier tests, and the proxy field.
+// Phone project (390x844, touch): Check now, a tracked series' options, a source's sign-in and tier tests, and the
+// proxy field.
 
 async function tallTargets(page: Page, root: string) {
   await expectTargetsAtLeast44(
     page.locator(root),
-    'button:not(.field-help-btn), select, input[type="url"], .sources-autoimport',
+    'button:not(.field-help-btn), .btn, select, input[type="url"], .toggle-list .field-item',
   )
 }
 
-test('phone: check now and the auto-import title fit, 44 px targets', async ({ page }) => {
+test('phone: check now and a tracked series’ options fit, 44 px targets', async ({ page }) => {
   const s = await mockSources(page, { tracked: TRACKED })
   await mockAccess(page, s)
   await page.goto('/#/updates')
   const news = page.getByRole('main')
   await news.getByRole('button', { name: 'Check now' }).click()
   await expect(news.getByText('Checked 1 series · 1 new chapter.')).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
-  await expect(news.getByRole('combobox', { name: 'Auto-import into' })).toBeEnabled()
   await expectNoSidewaysScroll(page)
-  await tallTargets(page, '.sources-tracked, .sources-check')
-  await page.screenshot({ path: 'test-results/sources-new-chapters-phone.png', fullPage: true })
+  await tallTargets(page, '.page-shell-body')
+  await page.getByRole('link', { name: '1 tracked series', exact: true }).click()
+  await tallTargets(page, '.following-group')
+  await page.getByRole('button', { name: 'Options for Heaven Book 1' }).click()
+  await expect(page.getByRole('combobox', { name: 'Auto-import into' })).toBeEnabled()
+  await expectNoSidewaysScroll(page)
+  await tallTargets(page, 'dialog.sheet[open]')
   expect(s.unmocked).toEqual([])
 })
 
