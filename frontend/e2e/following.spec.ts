@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { hitHeight, installHitArea } from './hitArea'
 import { json } from './mockHelpers'
 import { mockAccess } from './sourcesAccessMocks'
 import { mockSources, posted, SOURCES } from './sourcesMocks'
@@ -177,4 +178,23 @@ test('Following has Search and a Filter / Sort / Display sheet that is remembere
   await expect(cards).toHaveText([/Salt Road/])
   await page.getByRole('searchbox', { name: 'Search tracked series' }).fill('zzz')
   await expect(page.getByTestId('following-nothing')).toBeVisible()
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('Untrack with a 60-character title keeps Cancel on one line beside the long confirm button', async ({ page }) => {
+    const title = 'The Exceedingly Long Adventures of the Moonlit Garden Keeper'
+    await installHitArea(page)
+    const s = await mockSources(page, { tracked: [series('alpha', 'a0', title)] })
+    await mockAccess(page, s)
+    await page.goto('/#/following')
+    await page.getByRole('button', { name: `Options for ${title}` }).click()
+    await page.getByRole('button', { name: `Untrack ${title}` }).click()
+    const cancel = page.getByRole('button', { name: 'Cancel', exact: true })
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+    expect((await cancel.boundingBox())!.height).toBe(32)
+    for (const button of [page.getByRole('button', { name: `Confirm untrack ${title}` }), cancel]) expect(await hitHeight(button)).toBeGreaterThanOrEqual(44)
+    expect(s.unmocked).toEqual([])
+  })
 })

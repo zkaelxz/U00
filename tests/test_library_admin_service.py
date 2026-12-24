@@ -102,6 +102,19 @@ def test_bulk_set_series_existing_new_and_remove(isolated_db):
     assert db.get_drama(a)["series_id"] is None and db.get_drama(b)["series_id"] is None
 
 
+def test_bulk_set_series_shares_private_titles_only_once_confirmed(isolated_db):
+    seen, private = _new("A"), _new("B")
+    db.set_item_private("drama", private, True)
+    sid = db.get_or_create_series("Saga")
+    r = las.bulk_set_series([seen, private], series_id=sid)
+    assert r["updated"] == 1
+    assert r["results"][1]["ok"] is False and r["results"][1]["error"] == "confirm_share"
+    assert db.get_drama(seen)["series_id"] == sid and db.get_drama(private)["series_id"] is None
+    assert db.get_item_ownership("drama", private)["is_private"] == 1
+    assert las.bulk_set_series([private], series_id=sid, confirm_share=True)["updated"] == 1
+    assert db.get_drama(private)["series_id"] == sid
+
+
 def test_bulk_set_series_rejects_bad_input_and_unknown_series(isolated_db):
     a = _new("A")
     with pytest.raises(InvalidInputError):
@@ -576,7 +589,8 @@ def test_restore_round_trip_keeps_backups_and_kept_entries(isolated_db):
         assert f.read() == b"signin"
     with open(os.path.join(db.LIBRARY_DIR, page_server.TOKEN_FILENAME), "rb") as f:
         assert f.read() == b"current-token"
-    assert not _leftovers()
+    # "Added later" is in no backup: the library set aside is the only place left that has it.
+    assert r["titles_left_behind"] == 1 and len(_leftovers()) == 1
 
 
 def test_backup_excludes_source_cache(isolated_db):

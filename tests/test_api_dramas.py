@@ -302,6 +302,78 @@ def test_metadata_new_series_name_and_unassign(client):
     assert [s["name"] for s in db.list_series()] == ["Saga"]
 
 
+@pytest.mark.parametrize("route", ["metadata", "series"])
+def test_a_private_title_joins_a_shared_series_only_with_confirm_share(client, route):
+    did = _make(client)
+    db.set_item_private("drama", did, True)
+    sid = db.get_or_create_series("Saga")
+    url = f"/api/dramas/{did}/{route}"
+    refused = client.post(url, json={"series_id": sid})
+    assert refused.status_code == 422 and _error(refused)["details"] == {"reason": "confirm_share"}
+    assert db.get_drama(did)["series_id"] is None
+    assert client.post(url, json={"series_id": sid, "confirm_share": "yes"}).status_code == 422
+    joined = client.post(url, json={"series_id": sid, "confirm_share": True})
+    assert joined.status_code == 200 and joined.json()["series_id"] == sid
+
+
+@pytest.mark.parametrize("route", ["metadata", "series"])
+def test_a_series_change_from_an_old_page_is_refused(client, route):
+    did = _make(client)
+    one, two = db.get_or_create_series("One"), db.get_or_create_series("Two")
+    db.update_drama(did, series_id=one)
+    url = f"/api/dramas/{did}/{route}"
+    refused = client.post(url, json={"series_id": two, "expected": {"series_id": 0}})
+    assert refused.status_code == 409 and _error(refused)["details"] == {"fields": ["series_id"]}
+    assert db.get_drama(did)["series_id"] == one
+    assert client.post(url, json={"series_id": two, "expected": {"series_id": one}}).status_code == 200
+
+
+# What the page shows for each stored value (`seen`) must be accepted back as "unchanged": a value
+# the check could never match would refuse every save of that field.
+@pytest.mark.parametrize("field,stored,seen,new", [
+    ("summary", None, "", "n"),
+    ("summary", "", "", "n"),
+    ("author", " A ", " A ", "B"),
+    ("custom_tags", "a,,b , c", "a, b, c", "a"),
+    ("custom_tags", None, "", "a"),
+    ("source_url", "https://e.example/a?token=1", "https://e.example/a", "https://e.example/b"),
+    ("source_url", "e.example/old", "", "https://e.example/b"),
+    ("source_url", "https://e.example/a ?token=1", "https://e.example/a ", "https://e.example/b"),
+    ("chapter_count", None, 0, 4),
+    ("episode_number", 3, 3, 0),
+    ("media_type", None, "audio_drama", "anime"),
+    ("release_date", None, "", "2026-01-02"),
+    ("publication_status", None, "", "ongoing"),
+    ("summary", "x" * 6000, "x" * 6000, "short"),
+])
+def test_a_field_sent_back_as_it_was_shown_is_not_a_clash(client, field, stored, seen, new):
+    did = _make(client)
+    db.update_drama(did, **{field: stored})
+    shown = client.get(f"/api/library/dramas/{did}").json()[field]
+    assert (", ".join(shown) if field == "custom_tags" else shown or seen) == seen
+    saved = client.post(f"/api/dramas/{did}/metadata", json={field: new, "expected": {field: seen}})
+    assert saved.status_code == 200, saved.text
+
+
+@pytest.mark.parametrize("field,stored,seen,new", [
+    ("summary", "newer", "", "mine"),
+    ("custom_tags", "a, b", "a", "a, c"),
+    ("source_url", "https://e.example/b", "https://e.example/a", "https://e.example/c"),
+    ("chapter_count", 5, 4, 0),
+    ("episode_number", 5, 0, 6),
+    ("media_type", "anime", "audio_drama", "novel"),
+    ("release_date", "2026-01-02", "", "2026-01-03"),
+    ("publication_status", "completed", "ongoing", "hiatus"),
+    ("include_genre_notes", 0, True, True),
+])
+def test_a_field_changed_since_it_was_shown_is_refused_and_kept(client, field, stored, seen, new):
+    did = _make(client)
+    db.update_drama(did, **{field: stored})
+    refused = client.post(f"/api/dramas/{did}/metadata", json={field: new, "expected": {field: seen}})
+    assert refused.status_code == 409 and _error(refused)["details"] == {"fields": [field]}
+    assert db.get_drama(did)[field] == stored
+
+
 def test_metadata_p10_fields_round_trip_through_the_detail(client):
     # Parity P10: the Workspace's Edit details reads these back to show them.
     did = client.post("/api/dramas", json={"source_language": "zh", "title_en": "T"}).json()["id"]
