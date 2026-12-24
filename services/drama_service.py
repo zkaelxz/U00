@@ -282,11 +282,13 @@ def _as_shown(name, value):
     the same, tags are a list and a link is its cleaned form."""
     if name in _INT_FIELDS or name in _BOOL_FIELDS or name == "series_id":
         return value or 0
+    if name == "custom_tags" and isinstance(value, list):
+        return value
     text = str(value or "").strip()
     if name == "custom_tags":
         return library_service.split_custom_tags({"custom_tags": text})
     if name == "source_url":
-        return source_link_service.split_source_url(text)[0]
+        return source_link_service.split_source_url(text)[0].strip()   # a space before the ? is left at the end
     return text or ("audio_drama" if name == "media_type" else "")
 
 
@@ -296,8 +298,14 @@ def _changed_since(drama: dict, expected: dict, wanted: dict) -> list:
     sent again after its answer was lost."""
     def differs(name, value):
         return _as_shown(name, drama.get(name)) != _as_shown(name, value)
+
+    def holds(name, value):
+        if name == "source_url":   # its ?query is never shown, but may be all that differs
+            return source_link_service.split_source_url(value) == (
+                drama["source_url"] or "", drama["source_url_full"] or "")
+        return not differs(name, value)
     return sorted(k for k, seen in expected.items()
-                  if differs(k, seen) and (k not in wanted or differs(k, wanted[k])))
+                  if differs(k, seen) and not (k in wanted and holds(k, wanted[k])))
 
 
 def _refuse_stale(fields: list) -> None:
@@ -331,7 +339,8 @@ def update_drama_metadata(drama_id, *, principal=None, expected=None, confirm_sh
     ownership_service.require_share_confirmed."""
     if isinstance(drama_id, int) and not isinstance(drama_id, bool) and drama_id > lib_ids.MAX_ID:
         raise InvalidInputError("drama_id is out of range.")
-    drama = library_service.get_library_drama(drama_id)  # id check + existence
+    library_service.get_library_drama(drama_id)  # id check + existence
+    drama = ownership_service.require_drama(drama_id)   # with the full link, which that one leaves out
     for key in partial:
         if key not in _UPDATABLE:
             raise InvalidInputError("That field cannot be updated here.")
@@ -376,7 +385,7 @@ def update_drama_metadata(drama_id, *, principal=None, expected=None, confirm_sh
     else:
         written = not fields or db.update_drama_if(drama_id, fields, was)
     if not written:
-        now = library_service.get_library_drama(drama_id)   # 404 when it was deleted meanwhile
+        now = ownership_service.require_drama(drama_id)   # 404 when it was deleted meanwhile
         _refuse_stale(_changed_since(now, expected, wanted) or sorted(was))
     if moved is not None:
         _inherit_series_defaults("inherit_moved", drama_id, moved)

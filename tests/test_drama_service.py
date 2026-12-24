@@ -784,6 +784,43 @@ def test_a_series_change_is_refused_when_the_series_changed_meanwhile(isolated_d
     assert ds.set_drama_series(did, series_id=three, expected={"series_id": 0})["series_id"] == three
 
 
+@pytest.mark.parametrize("private_series", [False, True])
+def test_a_series_deleted_during_the_save_takes_no_title(isolated_db, monkeypatch, private_series):
+    """Pointing at a series that is gone, with its own flag cleared, a private title would be there for everyone."""
+    a_id, a = _user("a@example.com")
+    did = _a_private_title(a_id)
+    sid = db.create_series("Saga", owner_user_id=a_id, is_private=private_series)
+    write = db.update_drama_if
+
+    def after_the_series_went(*args, **kw):
+        db.delete_series(sid)
+        return write(*args, **kw)
+    monkeypatch.setattr(db, "update_drama_if", after_the_series_went)
+    with pytest.raises(NotFoundError, match="Series not found"):
+        ds.update_drama_metadata(did, principal=a, author="B", series_id=sid, confirm_share=True)
+    row = db.get_drama(did)
+    assert (row["series_id"], row["is_private"], row["author"]) == (None, 1, None)
+
+
+def test_a_newer_link_that_differs_only_after_its_question_mark_is_not_replaced(isolated_db):
+    """The title's page never shows that part, but on some sites it is the whole address."""
+    did = db.create_drama(title_en="T")
+    first = {"source_url": "https://video.example/watch?v=AAA", "expected": {"source_url": ""}}
+    ds.update_drama_metadata(did, **first)
+    ds.update_drama_metadata(did, **first)      # the same save sent again
+    with pytest.raises(ConflictError) as refused:
+        ds.update_drama_metadata(did, source_url="https://video.example/watch?v=BBB", expected={"source_url": ""})
+    assert refused.value.details == {"fields": ["source_url"]}
+    assert db.get_drama(did)["source_url_full"] == "https://video.example/watch?v=AAA"
+
+
+def test_tags_may_be_expected_as_the_list_the_title_shows(isolated_db):
+    did = db.create_drama(title_en="T", custom_tags="a, b")
+    with pytest.raises(ConflictError):
+        ds.update_drama_metadata(did, custom_tags="c", expected={"custom_tags": ["a"]})
+    assert ds.update_drama_metadata(did, custom_tags="c", expected={"custom_tags": ["a", "b"]})["custom_tags"] == "c"
+
+
 def test_the_same_save_sent_twice_is_not_a_clash(isolated_db):
     # The first answer was lost on the way, so the form sends it again.
     did = db.create_drama(title_en="T")

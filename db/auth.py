@@ -90,11 +90,11 @@ def assign_drama_series(drama_id: int, series_id: int, allow_others_dramas: bool
     the series is private and the drama belongs to someone other than the
     series owner, and when a private drama would join a shared series, where
     everyone sees it. Also clears the drama's own private flag (user decision
-    4). False also for an unknown drama. `allow_others_dramas` (an admin)
-    skips the first refusal, `share_private` (the person agreed) the second.
-    `fields` are saved with the move or not at all, and only while `was`
-    holds (db.update_drama_if)."""
-    refusals, params = [], []
+    4). False also for an unknown drama or series. `allow_others_dramas` (an
+    admin) skips the first refusal, `share_private` (the person agreed) the
+    second. `fields` are saved with the move or not at all, and only while
+    `was` holds (db.update_drama_if)."""
+    refusals, params = ["EXISTS (SELECT 1 FROM series s WHERE s.id = ?)"], [series_id]
     if not allow_others_dramas:
         refusals.append("NOT EXISTS (SELECT 1 FROM series s, dramas d WHERE s.id = ? AND d.id = ? "
                         f"AND COALESCE(s.is_private, 0) = 1 AND {_OTHERS_DRAMA_SQL})")

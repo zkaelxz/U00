@@ -338,6 +338,7 @@ def test_a_series_change_from_an_old_page_is_refused(client, route):
     ("custom_tags", None, "", "a"),
     ("source_url", "https://e.example/a?token=1", "https://e.example/a", "https://e.example/b"),
     ("source_url", "e.example/old", "", "https://e.example/b"),
+    ("source_url", "https://e.example/a ?token=1", "https://e.example/a ", "https://e.example/b"),
     ("chapter_count", None, 0, 4),
     ("episode_number", 3, 3, 0),
     ("media_type", None, "audio_drama", "anime"),

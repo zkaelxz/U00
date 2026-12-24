@@ -526,7 +526,9 @@ def assign_drama_series(principal, drama_id, series_id, confirm_share: bool = Fa
     if _changed(drama["id"], was):
         return False
     now = db.get_item_ownership("series", series_id)
-    if now and not confirm_share:
+    if not now:
+        raise NotFoundError("Series not found.")
+    if not confirm_share:
         require_share_confirmed(drama["id"], now)
     raise ConflictError(_PRIVATE_SERIES_MESSAGE)   # the series went private meanwhile
 
