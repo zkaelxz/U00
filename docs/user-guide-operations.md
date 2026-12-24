@@ -295,7 +295,9 @@ except jobs sent from the browser extension, which are held like a member's.
   as soon as you flip the switch, leave a field or press Enter (a value out of range stays as typed and is not
   saved until fixed). GPU memory full (100%) and CPU use start off. A saved change applies at the next check,
   within 30 seconds; the timers start over when Baihe restarts. A waiting entry has an **Open** button that
-  goes to the place: the title's Glossary tab, its Review step, the series page or the Jobs page. With Discord
+  goes to the place: the title's Glossary tab, its Review step, the series page or the Jobs page. A failed job's
+  entry has **See details**, which opens that job on the Jobs page. The list is cleared when Baihe restarts;
+  the Jobs page keeps the record. With Discord
   or ntfy set up in Settings > Notifications, the same "Waiting for you" message goes there too, under **Jobs
   finished, failed or waiting for you**. Those messages never carry a link. A job message names its title and
   series, but leaves out any that not everyone in the household can see, unless you turn on **This channel is
