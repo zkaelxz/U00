@@ -1417,6 +1417,9 @@ class TestRunServers:
         monkeypatch.setattr(shutdown_service, "_background_stopper", None)
         cleaned, ran, single = [], [], []
         monkeypatch.setattr(shutdown_service, "clean_shutdown", lambda *a: cleaned.append(1))
+        # The real one ends the test process (os._exit).
+        self.left = []
+        monkeypatch.setattr(shutdown_service, "leave_without_teardown", self.left.append)
 
         class Single:
             def __init__(self, config):
@@ -1521,6 +1524,11 @@ class TestRunServers:
         printed, logged = self._warned(capsys)
         assert printed and len(logged) == 1 and "WARNING" in logged[0]
         assert "two-port setup" in logged[0]
+
+    def test_the_server_leaves_without_teardown_after_a_clean_stop(self, isolated_db, monkeypatch):
+        self._serve(monkeypatch, {"BAIHE_API_AUTH": "off"})
+        assert self.left == [0]
+        assert self.left == [0]
 
     def test_no_warning_with_auth_off(self, isolated_db, monkeypatch, capsys):
         self._serve(monkeypatch, {"BAIHE_API_AUTH": "off"})

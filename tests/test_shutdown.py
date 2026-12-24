@@ -185,21 +185,30 @@ class TestCleanShutdown:
         assert order == ["scheduler", "poller", "browsers", ("cancel", "a"),
                          ("wait", ("a",), 2.5), "page_server"]
 
-    def test_a_clean_stop_releases_the_cached_models_after_the_job_rows_are_saved(self, monkeypatch):
+    def test_a_clean_stop_leaves_the_cached_models_alone_after_the_job_rows_are_saved(self, monkeypatch):
+        # Freeing a cached CTranslate2 CUDA model here crashed the live app with an
+        # access violation (gc.collect inside the release); the process ends right
+        # after the stop (leave_without_teardown), so nothing needs freeing.
         import whisper_models
         from jobs import job_store
         order = self._record(monkeypatch)
         monkeypatch.setattr(job_store, "flush_at_exit", lambda: order.append("flush"))
-        monkeypatch.setitem(whisper_models._whisper_model_cache, "tiny_gpu", object())
-        real_release = whisper_models.release_whisper_models
-
-        def release():
-            order.append("release")
-            real_release()
-        monkeypatch.setattr(whisper_models, "release_whisper_models", release)
+        model = object()
+        monkeypatch.setitem(whisper_models._whisper_model_cache, "tiny_gpu", model)
+        monkeypatch.setattr(whisper_models, "release_whisper_models",
+                            lambda: order.append("release"))
         shutdown_service.clean_shutdown()
-        assert not whisper_models._whisper_model_cache
-        assert order[-3:] == ["page_server", "flush", "release"]
+        assert whisper_models._whisper_model_cache["tiny_gpu"] is model
+        assert order[-2:] == ["page_server", "flush"]
+        assert "release" not in order
+
+    def test_leaving_runs_the_exit_handlers_then_exits_with_the_code(self, monkeypatch):
+        import atexit
+        order = []
+        monkeypatch.setattr(atexit, "_run_exitfuncs", lambda: order.append("atexit"))
+        monkeypatch.setattr(shutdown_service.os, "_exit", lambda code: order.append(("exit", code)))
+        shutdown_service.leave_without_teardown(1)
+        assert order == ["atexit", ("exit", 1)]
 
     def test_only_the_first_stop_waits(self, monkeypatch):
         # After the route's stop, `python -m api`'s own call doesn't cancel
@@ -537,6 +546,9 @@ def _fake_uvicorn(monkeypatch, run):
     monkeypatch.setattr(steady_listener, "SteadyServer", FakeServer)
     monkeypatch.setenv("BAIHE_API_HOST", "127.0.0.1")
     monkeypatch.delenv("BAIHE_API_ENV", raising=False)
+    # The real one ends the test process (os._exit).
+    seen["left"] = []
+    monkeypatch.setattr(shutdown_service, "leave_without_teardown", seen["left"].append)
     return seen
 
 
@@ -563,8 +575,9 @@ def test_python_m_api_registers_the_stopper_the_job_and_the_close_handler(monkey
     assert shutdown_service._stopper is not None
     assert shutdown_service._background_stopper is background.stop_gpu_queue_poller
     shutdown_service._stopper()   # sets should_exit on the real server object
-    # After uvicorn returns, the clean stop runs.
+    # After uvicorn returns, the clean stop runs and then the process leaves without teardown.
     assert cleaned == [shutdown_service.JOB_GRACE_SECONDS]
+    assert seen["left"] == [0]
     # Closing the console window runs it within Windows' ~5 s.
     handlers[0]()
     assert cleaned[-1] == shutdown_service.CONSOLE_GRACE_SECONDS
