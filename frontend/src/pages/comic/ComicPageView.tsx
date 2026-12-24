@@ -21,6 +21,9 @@ const PROBLEM_TEXT: Record<ImageProblem, string> = {
   failed: "This page's image could not be loaded.",
 }
 
+// Long enough between them, and in total, for a full queue of page requests on the PC to drain.
+const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 8000]
+
 type Props = {
   page: ComicPageInfo
   number: number
@@ -45,6 +48,8 @@ type Props = {
   // The original picture, set while the page shows its translation: holding a finger on the page shows it until release.
   peekSrc?: string
   onProblem: (problem: ImageProblem) => void
+  // Ask again for a picture that failed, where the PC may only have been too busy to give it.
+  retry?: boolean
   figureRef?: Ref<HTMLElement>
   // Trim the page's blank margin (measured once the picture is in).
   cropBorders?: boolean
@@ -52,7 +57,7 @@ type Props = {
   adStrips?: { key: string; srcs: string[]; series: string }
 }
 
-export function ComicPageView({ page, number, count, src, fit, eager, mounted = true, regions, described = null, boxText, onLineTap, flashBoxes, menu, peekSrc, onProblem, figureRef, cropBorders = false, adStrips }: Props) {
+export function ComicPageView({ page, number, count, src, fit, eager, mounted = true, regions, described = null, boxText, onLineTap, flashBoxes, menu, peekSrc, onProblem, figureRef, retry = false, cropBorders = false, adStrips }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [peeking, setPeeking] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -75,6 +80,13 @@ export function ComicPageView({ page, number, count, src, fit, eager, mounted = 
   }
   const [problem, setProblem] = useState<{ src: string; kind: ImageProblem } | null>(null)
   const shownProblem = problem && problem.src === shownSrc ? problem.kind : null
+  const [retries, setRetries] = useState({ src: '', done: 0, pending: false })
+  const retried = retries.src === shownSrc ? retries.done : 0
+  useEffect(() => {
+    if (!retries.pending) return undefined
+    const t = setTimeout(() => setRetries((r) => ({ ...r, done: r.done + 1, pending: false })), RETRY_DELAYS_MS[retries.done])
+    return () => clearTimeout(t)
+  }, [retries])
   const w = page.width && page.width > 0 ? page.width : null
   const h = page.height && page.height > 0 ? page.height : null
 
@@ -107,7 +119,10 @@ export function ComicPageView({ page, number, count, src, fit, eager, mounted = 
   }, [sized, src])
 
   const onError = () => {
-    probeImage(shownSrc).then((kind) => setProblem({ src: shownSrc, kind }))
+    probeImage(shownSrc).then((kind) => {
+      if (retry && kind === 'failed' && retried < RETRY_DELAYS_MS.length) setRetries({ src: shownSrc, done: retried, pending: true })
+      else setProblem({ src: shownSrc, kind })
+    })
   }
 
   // Only a page with stored dimensions is trimmed: its box can then be sized without waiting for the picture.
@@ -164,6 +179,8 @@ export function ComicPageView({ page, number, count, src, fit, eager, mounted = 
           </p>
         ) : mounted ? (
           <img
+            // A new element is what makes the browser ask for the same address again.
+            key={retried}
             src={shownSrc}
             alt={pageAlt(number, described)}
             width={w ?? undefined}

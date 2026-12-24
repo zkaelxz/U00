@@ -182,6 +182,7 @@ export default function SourceReader({ source, series, chapter, page: routePage 
                   regions={null}
                   boxText={false}
                   onProblem={onProblem}
+                  retry
                   figureRef={figureRef(n)}
                 />
               ))}
