@@ -88,11 +88,11 @@ function SourceFromSwitch({ dramaId, fromUrl, onChange }: { dramaId: number; fro
 }
 
 // What keeps Upload off, and the way to it; null while the button works or says so itself.
-function uploadBlocker({ ready, file, unconfirmed, busy, pick, dramaId }: {
-  ready: boolean; file: File | null; unconfirmed: boolean; busy: boolean; pick: () => void; dramaId: number
+function uploadBlocker({ ready, attached, file, unconfirmed, busy, pick, dramaId }: {
+  ready: boolean; attached: boolean; file: File | null; unconfirmed: boolean; busy: boolean; pick: () => void; dramaId: number
 }) {
   if (!ready) return null
-  if (!file) return { text: 'an audio or video file.', fix: { label: 'Pick a file', onClick: pick } }
+  if (!file) return { text: attached ? 'a file to replace the current one with.' : 'an audio or video file.', fix: { label: 'Pick a file', onClick: pick } }
   if (unconfirmed) return { text: 'your OK to replace the current file.', fix: { label: 'Go to the tick box', onClick: () => document.getElementById(replaceBoxId(dramaId))?.focus() } }
   if (busy) return { text: 'the running job to finish.', fix: { label: 'See Jobs', href: routeHref({ name: 'jobs' }) } }
   return null
@@ -258,7 +258,7 @@ export default function SourceStage() {
 
   // The title's kind decides, not just its media type: a narrated novel keeps whatever type it was made with.
   const kind = kindOfTitle === 'novel' ? 'novel' : mediaKind(drama.media_type)
-  const uploadNeeds = uploadBlocker({ ready: !!media && !uploading, file, unconfirmed: mustConfirm && !replace, busy, pick: () => mediaInput.current?.click(), dramaId })
+  const uploadNeeds = uploadBlocker({ ready: !!media && !uploading, attached: hasMedia, file, unconfirmed: mustConfirm && !replace, busy, pick: () => mediaInput.current?.click(), dramaId })
 
   const mediaSlot = (
     <>
