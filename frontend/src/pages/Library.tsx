@@ -403,6 +403,7 @@ export default function LibraryPage() {
   const canLinkRun = useHolds('media.import_url')
   const [startedDismissed, setStartedDismissed] = usePersistedState(GET_STARTED_PREF, false)
   const phone = useMediaQuery('(max-width: 640px)')
+  const narrow = useMediaQuery('(max-width: 1023px)')
   const newTitleIds = useNewTitleIds(featureOn('sources', useFeatures()))
   const stats = useLoad(getStats, reloadKey)
   const getStarted = showGetStarted(stats.data?.total_dramas, startedDismissed)
@@ -475,6 +476,7 @@ export default function LibraryPage() {
       items={items}
       pc={pc}
       phone={phone}
+      compact={narrow}
       exporter={exporter}
       result={phone ? bulkResult : null}
       onResult={setBulkResult}

@@ -87,7 +87,7 @@ except jobs sent from the browser extension, which are held like a member's.
   after the translation, waits until the transcription has finished before it starts), so the PC works while
   the online engine waits. In an All steps queue of several titles, the next title transcribes while the
   current one translates; the current title's export then waits until that transcription finishes.
-- **Tonight** (a switch beside Add to queue, a tick box on the Library's selection bar, or **Run tonight** on
+- **Tonight** (a switch beside Add to queue, also in the Library's **Add to queue…** window, or **Run tonight** on
   a waiting item, except a step of a run started on a title's page) makes an item wait for the night hours
   (1:00 to 7:00 on the PC's clock by default; an admin or the PC owner changes them under Schedule and rules), and
   on Windows also until no one has used the PC's keyboard or mouse for 10 minutes; the rest of the queue runs
@@ -306,7 +306,9 @@ except jobs sent from the browser extension, which are held like a member's.
   as soon as you flip the switch, leave a field or press Enter (a value out of range stays as typed and is not
   saved until fixed). GPU memory full (100%) and CPU use start off. A saved change applies at the next check,
   within 30 seconds; the timers start over when Baihe restarts. A waiting entry has an **Open** button that
-  goes to the place: the title's Glossary tab, its Review step, the series page or the Jobs page. With Discord
+  goes to the place: the title's Glossary tab, its Review step, the series page or the Jobs page. A failed job's
+  entry has **See details**, which opens that job on the Jobs page. The list is cleared when Baihe restarts;
+  the Jobs page keeps the record. With Discord
   or ntfy set up in Settings > Notifications, the same "Waiting for you" message goes there too, under **Jobs
   finished, failed or waiting for you**. Those messages never carry a link. A job message names its title and
   series, but leaves out any that not everyone in the household can see, unless you turn on **This channel is
