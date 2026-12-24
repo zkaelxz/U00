@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { defaultSeriesSort, groupTitles, mediaMix, sortTitles, type GroupableTitle } from './titleOrder'
+import { defaultSeriesSort, groupTitles, mediaMix, sortTitles, viewSummary, type GroupableTitle } from './titleOrder'
 
 let n = 0
 const t = (title: string, release_date: string | null, extra: Partial<GroupableTitle> = {}): GroupableTitle => ({
@@ -94,5 +94,16 @@ describe('mediaMix', () => {
   it('counts per type, most first', () => {
     expect(mediaMix([{ media_type: 'manga' }, { media_type: 'anime' }, { media_type: 'anime' }, { media_type: null }]))
       .toBe('Anime ×2 · Manga ×1 · Unknown type ×1')
+  })
+})
+
+describe('viewSummary', () => {
+  it('says nothing about the usual order and no grouping', () => {
+    expect(viewSummary('added', 'none')).toBeNull()
+  })
+  it('names only what differs, as View names it', () => {
+    expect(viewSummary('title', 'none')).toBe('Sorted: Title (A-Z)')
+    expect(viewSummary('added', 'media')).toBe('Grouped: Media type')
+    expect(viewSummary('date-asc', 'series')).toBe('Sorted: Stream / release date (oldest first) · Grouped: Series')
   })
 })
