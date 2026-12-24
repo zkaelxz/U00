@@ -282,9 +282,10 @@ def problem(settings: dict, state: dict, now=None):
     """Why the owner should look at the backups, or None: "folder" (the
     chosen folder breaks a rule, so no copy can be made), "failing" (the last
     run failed), "stale" (no run that counts for a long while) or
-    "media_missing" (the last copy with media lacks much of the media).
-    Backups turned off are not a problem: the default is on, so off is the
-    owner's own choice."""
+    "files_missing" (a folder of the library was out of reach in the last
+    run, or the last copy with media lacks much of the media). Backups
+    turned off are not a problem: the default is on, so off is the owner's
+    own choice."""
     if not settings["enabled"]:
         return None
     if folder_refusal(settings["folder"]):
@@ -298,8 +299,9 @@ def problem(settings: dict, state: dict, now=None):
                                    * STALE_AFTER_INTERVALS) + STALE_GRACE
         if now - last > limit:
             return "stale"
-    if settings["include_media"] and state.get("last_media_whole") is False:
-        return "media_missing"
+    if state.get("last_out_of_reach") or (
+            settings["include_media"] and state.get("last_media_whole") is False):
+        return "files_missing"
     return None
 
 

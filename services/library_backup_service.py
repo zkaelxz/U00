@@ -30,7 +30,7 @@ import storage
 import subtitle_formats
 from lib import sqlite_check
 from core import Line, lines_to_bilingual_srt, lines_to_srt
-from services import export_service, keep_original_service, vdb_names_service
+from services import backup_novel_text, export_service, keep_original_service, vdb_names_service
 from services import library_translated_guard
 from services import library_restore_service as lrs
 from services.library_admin_service import (BACKUP_JOB_ID, DATABASE_BACKUP_JOB_ID, EXPORT_JOB_ID,
@@ -230,25 +230,35 @@ def media_backup_size() -> int:
                _backup_files(db.LIBRARY_DIR, set(), _backup_excluded_top_level()))
 
 
-def _chapter_manifests(library_dir: str) -> list:
-    """(full path, archive name) of each comic title's chapters.json. They hold the
-    chapter grouping that the pages alone can't give back, so a database-only backup
-    keeps them: they are a few KB each and the media is what that backup leaves out."""
-    found = []
+# {file in a title's folder: its folder in the zip}, for a database-only backup.
+_TEXT_FILES = {comic_chapters.MANIFEST_NAME: "dramas",
+               **dict.fromkeys(backup_novel_text.FILES, backup_novel_text.ZIP_DIR)}
+
+
+def _title_text_files(library_dir: str, refused: list) -> list:
+    """(full path, archive name) of the small files a database-only backup
+    keeps although the media is what it leaves out: each comic's chapters.json
+    (the chapter grouping its pages alone can't give back) and each novel's
+    text (see backup_novel_text). `refused` as for _backup_files."""
+    found: list = []
     dramas = os.path.join(library_dir, "dramas")
     try:
         names = os.listdir(dramas)
     except OSError:
+        if os.path.lexists(dramas):
+            refused.append("dramas")
         return found
     for name in names:
         # Only a real title folder: a folder mid-deletion or a hand-made copy is not one.
         if not (name.isascii() and name.isdigit() and str(int(name)) == name):
             continue
-        if os.path.islink(os.path.join(dramas, name)):
+        folder = os.path.join(dramas, name)
+        if os.path.islink(folder):
             continue
-        full = os.path.join(dramas, name, comic_chapters.MANIFEST_NAME)
-        if os.path.isfile(full) and not os.path.islink(full):
-            found.append((full, _archive_name(full, library_dir)))
+        for fname, top in _TEXT_FILES.items():
+            full = os.path.join(folder, fname)
+            if os.path.isfile(full) and not os.path.islink(full):
+                found.append((full, f"{top}/{name}/{fname}"))
     return found
 
 
@@ -402,7 +412,7 @@ def _some(names: list) -> str:
 def _shown_name(arcname: str, titles: dict) -> str:
     """A file or folder of the library as a person knows it, never as a path."""
     top, *rest = arcname.split("/")
-    title = titles.get(rest[0]) if rest and top == "dramas" else None
+    title = titles.get(rest[0]) if rest and top in ("dramas", backup_novel_text.ZIP_DIR) else None
     if title and len(rest) == 1:
         return title
     return f"{rest[-1]} ({title or top})" if rest else top
@@ -461,7 +471,8 @@ def write_backup_zip(dest: str, include_media: bool = True, manifest=None,
     with include_media, every other library file except the excluded
     top-level entries (backups/, logs/, sign-ins, source profiles, extension
     token, source_cache/), the live database files, links (see _backup_files)
-    and any `.env`. `manifest`,
+    and any `.env`. Without media it still has the small text files the
+    databases don't hold (_title_text_files). `manifest`,
     if given, is called with the snapshot's path and returns bytes stored
     as manifest.json (so it describes exactly the database in the zip).
     `progress(fraction, message)`, if given, is called at most a few times a
@@ -509,8 +520,9 @@ def write_backup_zip(dest: str, include_media: bool = True, manifest=None,
                         progress(frac * _BACKUP_FILES_SHARE,
                                  f"Backing up ({n} of {len(files)} files)")
             else:
+                texts = _title_text_files(library_dir, refused)
                 missed = MissedFiles(library_dir, refused)
-                for full, arcname in _chapter_manifests(library_dir):
+                for full, arcname in texts:
                     missed.add(zf, full, arcname)
             check_cancel()
             if missed.unreadable or missed.unreachable:

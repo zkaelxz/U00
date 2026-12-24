@@ -1,0 +1,106 @@
+"""services/backup_novel_text.py -- the novel text a database-only backup carries: which files, where they sit in the zip, and how a whole-library restore puts them back.
+
+A novel's text is only in its title folder, which a database-only backup
+leaves out with the media, while its chapters stay marked as imported: a
+library restored without the text would call them done and never fetch them
+again. In the zip the files have a folder of their own instead of dramas/,
+because a restore takes any file under dramas/ for the library's media and
+then leaves the current media behind.
+"""
+
+import logging
+import os
+import shutil
+import sqlite3
+
+from lib.atomic_write import atomic_write, remove_file
+from services import library_restore_sql
+from sources.chapter_manifest import MANIFEST_FILENAME, RAW_NOVEL_FILENAME
+
+log = logging.getLogger(__name__)
+
+ZIP_DIR = "novel_text"
+REFERENCE_FILENAME = "novel_reference.txt"
+# The chapter list says where each chapter sits in the text, so the two go together.
+FILES = (RAW_NOVEL_FILENAME, MANIFEST_FILENAME, REFERENCE_FILENAME)
+
+
+def titles_in(zf) -> set:
+    """Ids of the titles whose text is in the zip's own folder for it."""
+    found = set()
+    for name in zf.namelist():
+        parts = name.replace("\\", "/").split("/")
+        if (len(parts) == 3 and parts[0] == ZIP_DIR and parts[2] in FILES
+                and parts[1].isascii() and parts[1].isdigit() and str(int(parts[1])) == parts[1]):
+            found.add(int(parts[1]))
+    return found
+
+
+def put_back(library_dir: str) -> bool:
+    """Moves the text a restore extracted to <library>/novel_text into the
+    folders of the titles the restored database holds, and drops the rest.
+    False when some could not be put back: it then stays where it is."""
+    brought = os.path.join(library_dir, ZIP_DIR)
+    if not os.path.isdir(brought):
+        return True
+    try:
+        titles = library_restore_sql.titles_in(os.path.join(library_dir, "library.db"))
+        names = os.listdir(brought)
+    except (OSError, sqlite3.Error):
+        log.warning("Restore: the novel text could not be put back; it is in the library's %s folder.", ZIP_DIR)
+        return False
+    done = True
+    for name in names:
+        src = os.path.join(brought, name)
+        try:
+            if name in titles:
+                _put_title(src, os.path.join(library_dir, "dramas", name))
+            shutil.rmtree(src, ignore_errors=True)
+        except OSError:
+            log.warning("Restore: the novel text of title %s could not be put back; it is in the "
+                        "library's %s folder.", name, ZIP_DIR)
+            done = False
+    if done:
+        shutil.rmtree(brought, ignore_errors=True)
+    return done
+
+
+def _put_title(src: str, folder: str):
+    os.makedirs(folder, exist_ok=True)
+    text = _read(os.path.join(src, RAW_NOVEL_FILENAME))
+    if text is not None:
+        replaced = _replace(folder, RAW_NOVEL_FILENAME, text)
+        chapters = _read(os.path.join(src, MANIFEST_FILENAME))
+        live_chapters = os.path.join(folder, MANIFEST_FILENAME)
+        if chapters is not None:
+            atomic_write(live_chapters, chapters, binary=True)
+        elif replaced and os.path.lexists(live_chapters):
+            remove_file(live_chapters)      # it describes the text that was replaced
+    reference = _read(os.path.join(src, REFERENCE_FILENAME))
+    if reference is not None:
+        _replace(folder, REFERENCE_FILENAME, reference)
+
+
+def _read(path: str):
+    try:
+        with open(path, "rb") as fh:
+            return fh.read()
+    except FileNotFoundError:
+        return None
+
+
+def _replace(folder: str, name: str, data: bytes) -> bool:
+    """Puts the backup's file over the current one; whether they differed.
+    The backup's text wins, as its database does, but text from after the
+    backup is in no database any more, so it is kept in kept_media."""
+    from services import media_upload_service  # imports the restore's own callers
+    path = os.path.join(folder, name)
+    current = _read(path)
+    if current == data:
+        return False
+    if current is not None:
+        stem, ext = os.path.splitext(name)
+        free = next(p for p in media_upload_service._kept_names(folder, stem, ext) if not os.path.lexists(p))
+        atomic_write(free, current, binary=True)
+    atomic_write(path, data, binary=True)
+    return True

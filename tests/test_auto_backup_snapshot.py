@@ -746,7 +746,7 @@ class TestMediaTheCopyDoesNotHold:
             assert json.loads(zf.read("manifest.json"))["media"] == {
                 "titles": 5, "missing": 3, "whole": False}
         ov = abs_.settings_overview()
-        assert ov["problem"] == "media_missing"
+        assert ov["problem"] == "files_missing"
         assert "3 of 5 titles" in ov["media_note"]
         for name in ("Gone 0", "Gone 1", "Gone 2"):
             assert name in ov["media_note"]
@@ -786,7 +786,7 @@ class TestMediaTheCopyDoesNotHold:
         # The third file is not tried: on a dead network drive each one would wait for its own timeout.
         assert len(tried) == 2
         ov = abs_.settings_overview()
-        assert ov["problem"] == "media_missing" and "2 of 3 titles" in ov["media_note"]
+        assert ov["problem"] == "files_missing" and "2 of 3 titles" in ov["media_note"]
         assert "dramas folder could not be read" in ov["media_note"]
         # Not that period's run: it is tried again a day later, not at the next hourly check.
         assert ov["last_media_run_at"] is None and ov["last_run_at"] is not None
@@ -807,7 +807,7 @@ class TestMediaTheCopyDoesNotHold:
         monkeypatch.setattr(os, "scandir", refused)
         _snap(include_media=True)
         ov = abs_.settings_overview()
-        assert ov["problem"] == "media_missing" and "dramas" in ov["media_note"]
+        assert ov["problem"] == "files_missing" and "dramas" in ov["media_note"]
         assert db.LIBRARY_DIR not in ov["media_note"]
 
     def test_a_database_only_copy_leaves_the_media_note_alone(self, isolated_db):
@@ -817,7 +817,7 @@ class TestMediaTheCopyDoesNotHold:
         before = abs_.settings_overview()
         _snap()                               # an update's own backup
         after = abs_.settings_overview()
-        assert after["problem"] == before["problem"] == "media_missing"
+        assert after["problem"] == before["problem"] == "files_missing"
         assert after["media_note"] == before["media_note"]
         assert after["last_media_run_at"] == before["last_media_run_at"] is not None
 

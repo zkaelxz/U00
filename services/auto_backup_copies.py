@@ -34,11 +34,13 @@ that keeps a few, and picking one to restore from.
   runs on one day replace that day's earlier copy, never yesterday's);
   "weekly" = among the remaining copies, the FIRST (oldest) copy of each ISO
   week (UTC), keeping the 4 most recent such weeks. Every other such copy
-  is deleted, so at most 11 remain, plus the ones kept for their media: the
-  newest copy that has any, however many database-only copies follow it, and,
-  while the newest run with media lacks much of the media its database names
-  (a folder link whose drive is gone), every copy that had it, since the
-  files may only be in those. The copy just written is always kept and
+  is deleted, so at most 11 remain, plus the ones kept for their files: the
+  newest copy that has any media, however many database-only copies follow
+  it; and, while the newest copy with media lacks much of the media its
+  database names, every copy that has it; and, while the newest copy was
+  made with a folder of the library out of reach (`dramas` is a link and its
+  drive is gone), every copy that wasn't. The missing files may only be in
+  those. The copy just written is always kept and
   is the anchor: a copy dated after it (a future-dated name, a legacy file
   with a future time, a clock set back) takes no slot and is never deleted.
   Two runs within one second get names one second apart. A copy's date is
@@ -467,14 +469,16 @@ def _media_held(manifest: dict):
     return "part" if type(titles) is int and type(missing) is int and missing < titles else "none"
 
 
-def _kept_for_media(pool: list) -> set:
+def _kept_for_files(pool: list) -> set:
     """Names of the copies in _rotation_pool's list (newest first) that the
-    rotation keeps for their media (see the module docstring)."""
+    rotation keeps for their files (see the module docstring)."""
     held = [(copy["name"], _media_held(copy["manifest"])) for copy in pool]
     with_media = [(name, media) for name, media in held if media]
     keep = [name for name, media in with_media if media != "none"][:1]
     if with_media and with_media[0][1] != "whole":
         keep += [name for name, media in with_media if media == "whole"]
+    if pool and pool[0]["manifest"].get("out_of_reach"):
+        keep += [copy["name"] for copy in pool if not copy["manifest"].get("out_of_reach")]
     return set(keep)
 
 
@@ -521,7 +525,7 @@ def _prune(folder: str, new_name: str) -> int:
     `new_name` in place (and recorded it); it is always kept and anchors
     the rule. Only managed copies in _rotation_pool are ever deleted: never
     another library's or a clone's, never one that can't be read or proves
-    no owner, never one kept for its media (_kept_for_media) or its
+    no owner, never one kept for its files (_kept_for_files) or its
     sources.db (_keep_last_sources_copy).
     Nothing is deleted unless the new copy reads back as this library's."""
     ident = _identity_info()
@@ -530,7 +534,7 @@ def _prune(folder: str, new_name: str) -> int:
     if new is None or new["owner"] != _THIS:
         return 0
     pool = _rotation_pool(entries, new)
-    kept = {*_retention(pool), *_kept_for_media(pool), *ident["sources_keep"]}
+    kept = {*_retention(pool), *_kept_for_files(pool), *ident["sources_keep"]}
     removed = 0
     for copy in pool:
         if copy["name"] in kept:
@@ -602,9 +606,9 @@ def snapshot_info() -> dict:
     default_copy: None, copies}. copies lists every copy newest first (by
     name date) as {name, created_at, size, kind, drama_count, readable,
     kept_as, managed, sequence, sources_left_out}: names only, never paths
-    (kept_as "sources" or "media": kept only for its sources.db or its
-    media). When copies exist but none can be read: {exists: True,
-    readable: False, copies}."""
+    (kept_as "sources" or "files": kept only for its sources.db or for its
+    media or novel text). When copies exist but none can be read:
+    {exists: True, readable: False, copies}."""
     with _snapshot_lock:
         ident = _identity_info()
         entries = _classify(_target_dir(create=False), ident)
@@ -615,7 +619,7 @@ def snapshot_info() -> dict:
     anchor = max(own, key=lambda e: e["sequence"]) if own else None
     pool = _rotation_pool(entries, anchor) if anchor else []
     kept = {**dict.fromkeys(ident["sources_keep"], "sources"),
-            **dict.fromkeys(_kept_for_media(pool), "media"), **_retention(pool)}
+            **dict.fromkeys(_kept_for_files(pool), "files"), **_retention(pool)}
     copies = []
     for e in entries:
         manifest = e["manifest"]

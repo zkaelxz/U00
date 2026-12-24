@@ -172,12 +172,12 @@ def _app_version() -> str:
 
 
 def _manifest_bytes(snap_path: str, include_media: bool, owner: tuple,
-                    sources_left_out: bool = False, media: dict | None = None) -> bytes:
+                    sources_left_out: bool = False, report: dict | None = None) -> bytes:
     """owner = (library id, sequence) from _identity: what makes the copy
     this library's (see _classify). sources_left_out: the copy has no
-    sources.db because it was damaged (see _keep_last_sources_copy). media:
-    how much of the library's media a copy with media really has (see
-    library_backup_service.backup_report), which the rotation goes by."""
+    sources.db because it was damaged (see _keep_last_sources_copy). report:
+    what the copy lacks (library_backup_service.backup_report); the rotation
+    goes by it (_kept_for_files)."""
     with contextlib.closing(sqlite3.connect(ro_uri(snap_path), uri=True)) as conn:
         rows = conn.execute("SELECT id, title_en, title_zh, media_type FROM dramas "
                             "ORDER BY id").fetchall()
@@ -191,8 +191,10 @@ def _manifest_bytes(snap_path: str, include_media: bool, owner: tuple,
                 "library_id": owner[0], "sequence": owner[1], "dramas": dramas}
     if sources_left_out:
         manifest["sources_left_out"] = True
-    if media is not None:
-        manifest["media"] = media
+    if report and report["media"] is not None:
+        manifest["media"] = report["media"]
+    if report and not report["reached"]:
+        manifest["out_of_reach"] = True
     return json.dumps(manifest, ensure_ascii=False).encode("utf-8")
 
 

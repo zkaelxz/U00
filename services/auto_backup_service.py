@@ -201,8 +201,7 @@ def _backup_job(job_id, include_media: bool, scheduled: bool = False):
         report: dict = {}
         skipped = lbs.write_backup_zip(tmp, include_media=include_media,
                                        manifest=lambda snap: _manifest_bytes(
-                                           snap, include_media, owner, bool(left_out),
-                                           report.get("media")),
+                                           snap, include_media, owner, bool(left_out), report),
                                        should_cancel=lambda: background_jobs.is_cancel_requested(
                                            job_id),
                                        left_out=left_out, report=report)
@@ -256,15 +255,16 @@ def _backup_job(job_id, include_media: bool, scheduled: bool = False):
                 os.remove(tmp)
     kind = space.copy_kind(include_media)
     sources_left_out = bool(left_out)
-    note = report.get("note")
+    note = report["note"]
     # Written by every run, so an older app's state gets its own date for media too.
-    counted = now if include_media and report.get("reached") else last_media_at(_get_state())
+    counted = now if include_media and report["reached"] else last_media_at(_get_state())
     media = {"last_media_success_at": _iso(counted) if counted else None}
     if include_media:
         media.update(last_media_attempt_at=started, last_media_note=note,
-                     last_media_whole=bool((report.get("media") or {}).get("whole")))
+                     last_media_whole=report["media"]["whole"])
     _update_state(last_success_at=started, last_error=None, last_copy_size=size,
                   last_copy_kind=kind, last_sources_left_out=sources_left_out,
+                  last_out_of_reach=not report["reached"],
                   last_text_note=None if include_media else note, **media)
     background_jobs.set_result(job_id, {"size": size, "kind": kind,
                                         "skipped_count": len(skipped),

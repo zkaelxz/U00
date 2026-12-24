@@ -19,7 +19,7 @@ from lib.atomic_write import atomic_write
 from lib.errors import NewerDatabaseError
 from services.library_restore_sql import (_current_state_marker, _fsync_dir, _open_carry_conn,
                                           _ro_uri, _schema_sql_allowed, _table_names)
-from services import auth_service, library_restore_sql
+from services import auth_service, backup_novel_text, library_restore_sql
 
 
 # Restore-a-backup guardrails -- generous, not tight, since a
@@ -665,6 +665,9 @@ def _extract_to_staging(zf, infos, staging_dir: str, kept) -> tuple:
         zf.extract(info, staging_dir)
     if not media_under_dramas:
         zipped.discard("dramas")
+    # Never a folder of the library: one in the previous library is text an earlier
+    # restore could not put back, which must not be deleted with it.
+    zipped.discard(backup_novel_text.ZIP_DIR)
     # Whatever the filesystem maps to a kept name (./backups, BACKUPS,
     # "extension_token.txt." on Windows) is removed from staging.
     for name in kept + _RESTORE_SKIPPED_SIDECARS:
@@ -710,13 +713,19 @@ def _carry_from_previous(old_dir, library_dir: str, zipped: set, kept, manifests
     library into the restored one, and deletes the previous library once nothing is left in it.
     Returns (media kept, everything carried, folders left behind)."""
     import shutil
+    # A full backup has its text in the title folders; put_back would lay older text over it.
+    text_apart = "dramas" not in zipped
     if old_dir is None:
         _put_chapter_manifests(library_dir, manifests)
+        if text_apart:
+            backup_novel_text.put_back(library_dir)
         return False, False, []
     # A backup without media must not delete the current media.
     media = tuple(n for n in _RESTORE_MEDIA_DIRS if n not in zipped)
     media_kept, carried = library_restore_sql.carry_across(old_dir, library_dir, kept + media, media)
     _put_chapter_manifests(library_dir, manifests)
+    if text_apart:
+        carried = backup_novel_text.put_back(library_dir) and carried
     left = library_restore_sql.folders_left_behind(
         old_dir, zipped | set(_RESTORE_MEDIA_DIRS + _REBUILDABLE_DIRS))
     carried = carried and not left

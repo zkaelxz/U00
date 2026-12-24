@@ -608,7 +608,7 @@ class TestTheMediaSchedule:
         did = db.create_drama(title_en="Gone")
         db.update_drama(did, audio_filename="audio.wav")
         _run_at(monkeypatch, _at(2), include_media=True)
-        assert abs_.settings_overview()["problem"] == "media_missing"
+        assert abs_.settings_overview()["problem"] == "files_missing"
         assert not abt_.is_due(now=_at(20))
 
 

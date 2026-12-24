@@ -19,7 +19,7 @@ from services import library_backup_service as lbs
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 from tests.auto_backup_helpers import (
     UTC, _at, _conn, _copy_names, _ddir, _default_dir, _delete_drama, _dump_all, _make_legacy, _newest,
-    _patch_now, _read, _restore, _run_at, _snap, _wait_job, _with_audio,
+    _patch_now, _put_file, _read, _restore, _run_at, _snap, _wait_job, _with_audio,
 )
 
 
@@ -525,8 +525,8 @@ class TestTheMediaCopyIsKept:
             _run_at(monkeypatch, _at(day))
         assert os.path.isfile(media) and not os.path.exists(older)
         kept = {c["name"]: c["kept_as"] for c in abc_.snapshot_info()["copies"]}
-        assert kept[os.path.basename(media)] == "media"
-        assert sorted(v for v in kept.values() if v != "media") == ["daily", "daily", "weekly", "weekly"]
+        assert kept[os.path.basename(media)] == "files"
+        assert sorted(v for v in kept.values() if v != "files") == ["daily", "daily", "weekly", "weekly"]
 
     def test_a_newer_whole_media_copy_takes_over(self, isolated_db, monkeypatch):
         _with_audio()
@@ -563,6 +563,28 @@ class TestTheMediaCopyIsKept:
         for day in range(3, 31):
             _run_at(monkeypatch, _at(day))
         assert os.path.isfile(short)
+
+    @pytest.mark.skipif(os.name != "posix", reason="symlinks")
+    def test_novel_text_is_kept_while_the_titles_are_out_of_reach(self, isolated_db, monkeypatch):
+        """Database-only copies: `dramas` is a link to a drive that is unplugged
+        for a month, or died, and then these copies have the only text left."""
+        did = db.create_drama(title_en="Novel", media_type="novel")
+        _put_file(did, "raw_novel_context.txt", b"text")
+        good = [_run_at(monkeypatch, _at(day)) for day in (2, 3)]
+        os.rename(db.DRAMAS_DIR, db.DRAMAS_DIR + "-away")
+        os.symlink(db.DRAMAS_DIR + "-unplugged", db.DRAMAS_DIR)
+        for day in range(4, 31):
+            _run_at(monkeypatch, _at(day))
+        assert all(os.path.isfile(p) for p in good) and len(_copy_names()) <= len(good) + 4
+        ov = abs_.settings_overview()
+        assert ov["problem"] == "files_missing" and "dramas folder could not be read" in ov["last_note"]
+        os.remove(db.DRAMAS_DIR)
+        os.rename(db.DRAMAS_DIR + "-away", db.DRAMAS_DIR)
+        newest = _run_at(monkeypatch, _at(31))
+        with zipfile.ZipFile(newest) as zf:
+            assert zf.read(f"novel_text/{did}/raw_novel_context.txt") == b"text"
+        assert abs_.settings_overview()["problem"] is None
+        assert not all(os.path.isfile(p) for p in good)
 
     def test_a_copy_from_before_the_counts_is_judged_by_what_is_in_it(self, isolated_db, monkeypatch):
         a = _with_audio()
