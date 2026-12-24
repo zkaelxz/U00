@@ -31,7 +31,8 @@ speakers is refused with "Wait for the running translation to finish, or stop it
 instead of stopping it. On a title that already has a narration, lines whose text didn't change keep their
 times and audio when you split again or add chapters; new or changed lines have none until you choose **Make
 the narration again** in the Reader's Listen section. So does a line you moved in the text if its audio no longer
-fits where it now sits.
+fits where it now sits. A character name you typed for a speaker stays when you split again or add chapters, and new
+lines the AI marks with that name go to that speaker, so they get its voice.
 
 **Prompt wording by content type.** The translator's prompt follows the title's content mode: audio dramas and
 ASMR get spoken-line rules (one breath, delivery cues kept), novels get prose rules (English a native novelist
