@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { expect, test } from './fixtures'
 import { openTab } from './reviewFolds'
-import { openReviewFilters } from './reviewToolbar'
+import { openReviewFilters, openReviewMore } from './reviewToolbar'
 import { clearDrama3Lines, clearReviewResults, seedReviewResults } from './reviewResultsSeed'
 import { seedVideo } from './playerMocks'
 import { e2eLibraryDir } from './e2eLibrary'
@@ -93,4 +93,21 @@ test('phone: a tap on the (i) above the filters explains each count, and a secon
   await expect(help).toBeVisible()
   await button.tap()
   await expect(help).toBeHidden()
+})
+
+test('phone: Find and replace… leads More\'s tools; it opens with the cursor in Find, and closing goes back to More', async ({ page }) => {
+  seedReviewResults()
+  await page.goto('/#/drama/3/review')
+  const sheet = await openReviewMore(page)
+  const tools = sheet.getByRole('region', { name: 'Tools' })
+  await expect(tools.getByRole('button').first()).toHaveText('Find and replace…')
+  await tools.getByRole('button', { name: 'Find and replace…' }).tap()
+  await expect(sheet).toBeHidden()
+  const panel = page.getByRole('region', { name: 'Find and replace' })
+  await expect(panel.getByLabel('Find', { exact: true })).toBeFocused()
+  await expect(panel.getByLabel('Find', { exact: true })).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await panel.getByRole('button', { name: 'Close' }).tap()
+  await expect(panel).toHaveCount(0)
+  await expect(page.locator('.review-toolbar').getByRole('button', { name: 'More', exact: true })).toBeFocused()
 })
