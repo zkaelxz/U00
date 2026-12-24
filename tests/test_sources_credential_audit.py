@@ -411,6 +411,23 @@ def test_the_startup_move_leaves_the_old_proxy_signin_nowhere_on_disk(isolated_d
             '"http://proxy.example:8080"',)
 
 
+def test_a_failed_vacuum_after_the_move_does_not_lose_the_signin(isolated_db, tmp_path, monkeypatch):
+    """The row is replaced before the checkpoint and VACUUM run; a failure
+    there must not count as a failed write, or the .env pair is put back to
+    empty and the password is nowhere."""
+    import env_reader
+    from services import sources_registry_service
+    monkeypatch.setattr(env_reader, "default_env_path", lambda: str(tmp_path / ".env"))
+    store.set_setting("http_proxy_url", "http://alex:hunter2@proxy.example:8080")
+
+    def broken(conn):
+        raise sqlite3.OperationalError("disk I/O error")
+    monkeypatch.setattr(store, "_vacuum_after_scrub", broken)
+    assert sources_registry_service.move_proxy_signin_to_env() is True
+    assert store.get_setting("http_proxy_url") == "http://proxy.example:8080"
+    assert "hunter2" in (tmp_path / ".env").read_text()
+
+
 def _user_version():
     with store.connect() as conn:
         return conn.execute("PRAGMA user_version").fetchone()[0]

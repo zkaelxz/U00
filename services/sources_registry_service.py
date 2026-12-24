@@ -617,7 +617,9 @@ def set_proxy_url(url, env_path=None, write_env=True) -> dict:
     the value. A loopback or private address is allowed here (a local proxy
     is the usual case)."""
     address, user, password = _proxy_parts(url)
-    _store_proxy(address, user, password, env_path, write_env)
+    # A row still whole after a failed startup move is being replaced: its bytes must go too.
+    _store_proxy(address, user, password, env_path, write_env,
+                 scrub_old_value=proxy_url_has_signin(store.get_setting("http_proxy_url")))
     return get_settings()
 
 

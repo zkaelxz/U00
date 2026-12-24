@@ -256,6 +256,28 @@ def test_a_copy_without_a_proxy_is_left_as_it_is(library, monkeypatch):
     assert _read(os.path.join(snap.folder(), name, "sources.db"), "PRAGMA journal_mode") == [("delete",)]
 
 
+def test_a_proxy_cleared_by_the_old_version_leaves_no_trace_in_the_copy(library, monkeypatch):
+    """The cleared row held the sign-in, and the old version freed it
+    without secure_delete: the copy's pages carry the text until a VACUUM.
+    The short new cell lands at the tail of the freed one, so with a short
+    host:port it would overwrite the password by luck of the layout."""
+    _plant_proxy(_live_sources(), "http://alex:hunter2@proxy.example.internal:8080")
+    _plant_proxy(_live_sources(), "")
+    _start(monkeypatch, NEW)
+    [name] = _copies()
+    copy = os.path.join(snap.folder(), name, "sources.db")
+    assert _proxy_setting(copy) == "" and b"hunter2" not in _file_bytes(copy)
+
+
+def test_a_proxy_value_the_url_parser_refuses_is_blanked_in_the_copy(library, monkeypatch):
+    _plant_proxy(_live_sources(), "http://alex:hunter2@[::1")
+    _start(monkeypatch, NEW)
+    [name] = _copies()
+    copy = os.path.join(snap.folder(), name, "sources.db")
+    assert _proxy_setting(copy) == "" and b"hunter2" not in _file_bytes(copy)
+    assert _stored() == NEW
+
+
 def test_copies_already_kept_lose_the_proxy_signin_at_the_next_snapshot(library, monkeypatch):
     """Copies an older version took hold the whole row; the next snapshot
     gives them, and the copies a step back kept, the same cut."""
@@ -287,11 +309,20 @@ def test_a_failed_upgrade_puts_back_the_proxy_address_without_its_signin(library
     version, which reads the row whole, has no .env to join it from."""
     _plant_proxy(_live_sources())
     _fail_migration(monkeypatch)
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as err:
         _start(monkeypatch, NEW)
     assert _proxy_setting(_live_sources()) == PROXY_ADDRESS and _sources_marker() == "old"
     [replaced] = _replaced()
     assert _proxy_setting(os.path.join(snap.folder(), replaced, "sources.db")) == PROXY_ADDRESS
+    assert "enter the proxy with its sign-in again" in str(err.value) and "hunter2" not in str(err.value)
+
+
+def test_the_message_says_nothing_of_a_proxy_when_none_was_cut(library, monkeypatch):
+    _plant_proxy(_live_sources(), PROXY_ADDRESS)
+    _fail_migration(monkeypatch)
+    with pytest.raises(SystemExit) as err:
+        _start(monkeypatch, NEW)
+    assert "proxy" not in str(err.value)
 
 
 def test_an_unfinished_copy_is_never_used_and_goes_once_stale(library, monkeypatch):

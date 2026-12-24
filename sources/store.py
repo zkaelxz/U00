@@ -12,6 +12,7 @@ redirects it along with everything else.
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -23,6 +24,8 @@ import db
 from lib import sqlite_check
 from engine_backends.shared import (RELATIVE_QUERY, SENSITIVE_PATH_SEGMENT, redact_for_storage,
                                     safe_url, scrub_url_credentials)
+
+log = logging.getLogger(__name__)
 
 # Concrete starting defaults, plus the cache mode
 # and the chapter-check schedule. All user-editable in Settings.
@@ -618,8 +621,10 @@ def cache_key(url: str) -> str:
 
 # PRAGMA user_version of a sources.db whose rows written before the helpers
 # above existed have been rewritten through them. Bumped only for a scrub,
-# never for a column (those are _ADDED_COLUMNS).
-SCRUBBED_VERSION = 1
+# never for a column (those are _ADDED_COLUMNS). 2: one more VACUUM for a
+# file whose proxy sign-in the first startup move overwrote without
+# secure_delete, so its text could still sit in a free block.
+SCRUBBED_VERSION = 2
 
 
 def _scrub_stored_secrets(conn) -> None:
@@ -761,7 +766,14 @@ def set_setting(key: str, value, scrub_old_value: bool = False):
         conn.execute("BEGIN IMMEDIATE")
         conn.execute(sql, (key, json.dumps(value)))
         conn.commit()
-        _vacuum_after_scrub(conn)
+        try:
+            _vacuum_after_scrub(conn)
+        except sqlite3.Error:
+            # The row is written: a caller that undoes its other writes on a
+            # failure here (the .env pair of the proxy move) would lose the
+            # value for good, since the row no longer holds it.
+            log.warning("sources.db could not be checkpointed or vacuumed after a setting was replaced",
+                        exc_info=True)
     finally:
         conn.close()
 
