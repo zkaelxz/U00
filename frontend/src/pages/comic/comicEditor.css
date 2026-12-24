@@ -44,8 +44,9 @@
   .ce { padding-inline: 16px; }
   .ce-body { grid-template-columns: minmax(0, 1fr); }
   .ce-canvas { padding: var(--space-2); }
-  /* The tool button sits above the page on a phone, not over it. */
-  .ce-tools { position: static; align-self: start; }
+  /* The tool buttons sit in one row above the page on a phone, not over it; stacked, a fourth one pushed the page's lower half off the first screen. */
+  .ce-tools { position: static; align-self: start; display: flex; flex-wrap: wrap; }
+  .ce-remove { flex: 1 0 100%; }
   .ce-canvas { flex-direction: column; align-items: center; gap: var(--space-2); }
   .ce-swatch { width: 44px; height: 44px; }
   .ce-actions .btn, .ce-panel .btn, .ce-tools .btn, .ce-leave .btn { min-height: 44px; }
