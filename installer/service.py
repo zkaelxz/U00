@@ -463,6 +463,7 @@ class Services:
         in it, and Windows refuses to start it without."""
         if name == APP_SERVICE:
             try:
+                refuse_reparse_point(self.layout.root)
                 cmd, timeout = install_folder_grant(self.layout)
                 self.run(cmd, timeout=timeout)
             except Exception as e:
