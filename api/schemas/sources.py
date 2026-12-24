@@ -5,7 +5,7 @@ from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 
-from api.schemas.common import ConfirmRequest, JobStarted
+from api.schemas.common import ConfirmRequest, JobStarted, SourceFailedChapter
 
 __all__ = [
     "ComicOptionsUpdate",
@@ -42,7 +42,6 @@ __all__ = [
     "SourcesSettings",
     "SourceProfileVersion",
     "SourceProfileDomain",
-    "SourceFailedChapter",
     "TrackedSeries",
     "SourceTrackedMoveRequest",
     "SourceMoveChapter",
@@ -340,16 +339,6 @@ class SourceProfileVersion(BaseModel):
 class SourceProfileDomain(BaseModel):
     domain: str
     versions: List[SourceProfileVersion]
-
-
-class SourceFailedChapter(BaseModel):
-    """A chapter an import or a save could not get."""
-    chapter_id: str
-    title: str
-    error: str
-    attempts: int = Field(description="How many times in a row the site failed to give this chapter.")
-    last_attempt: Optional[float] = Field(description="When it last did; null when it never has.")
-    error_category: Optional[str] = Field(description="As in SourceHealth; null when the last failure was not the site's.")
 
 
 class TrackedSeries(BaseModel):

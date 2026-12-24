@@ -26,6 +26,7 @@ __all__ = [
     "NotificationStatus",
     "NotificationTarget",
     "SourcesUrlImportRequest",
+    "SourceFailedChapter",
     "DiagnosticsInstallResult",
     "DiagnosticsTorchVerify",
     "AssStyleOverrides",
@@ -232,6 +233,16 @@ class SourcesUrlImportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     url: StrictStr = Field(min_length=1, max_length=2000)
     drama_id: int = Field(ge=1)
+
+
+class SourceFailedChapter(BaseModel):
+    """A chapter an import or a save could not get."""
+    chapter_id: str
+    title: str
+    error: str
+    attempts: int = Field(description="How many times in a row the site failed to give this chapter.")
+    last_attempt: Optional[float] = Field(description="When it last did; null when it never has.")
+    error_category: Optional[str] = Field(description="As in SourceHealth; null when the last failure was not the site's.")
 
 
 class DiagnosticsInstallResult(BaseModel):

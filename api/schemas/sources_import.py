@@ -8,7 +8,7 @@ from typing import List, Literal
 
 from pydantic import BaseModel, Field
 
-from api.schemas.sources import SourceFailedChapter
+from api.schemas.common import SourceFailedChapter
 
 __all__ = ["SourcesImportRetryRow", "SourcesImportState"]
 
