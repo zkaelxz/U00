@@ -14,6 +14,7 @@ def _versions(monkeypatch, **installed):
 
 
 def test_ytdlp_old_and_fresh(monkeypatch):
+    monkeypatch.setattr("dependency_updates.required_min_versions", lambda *a, **k: {})
     _versions(monkeypatch, **{"yt-dlp": "2026.1.1"})
     assert diagnostics._warn_ytdlp_old(datetime.date(2026, 4, 2))  # 91 days
     assert diagnostics._warn_ytdlp_old(datetime.date(2026, 3, 31)) is None
@@ -21,6 +22,16 @@ def test_ytdlp_old_and_fresh(monkeypatch):
     assert diagnostics._warn_ytdlp_old(datetime.date(2026, 6, 1))
     _versions(monkeypatch)
     assert diagnostics._warn_ytdlp_old() is None
+
+
+def test_ytdlp_below_the_apps_floor_warns_even_when_recent(monkeypatch):
+    monkeypatch.setattr("dependency_updates.required_min_versions",
+                        lambda *a, **k: {"yt-dlp": "2026.12.6"})
+    _versions(monkeypatch, **{"yt-dlp": "2026.10.26"})
+    msg = diagnostics._warn_ytdlp_old(datetime.date(2026, 12, 24))  # 59 days, under the age limit
+    assert msg and "2026.12.6" in msg and "Update these" in msg
+    _versions(monkeypatch, **{"yt-dlp": "2026.12.12"})
+    assert diagnostics._warn_ytdlp_old(datetime.date(2026, 12, 24)) is None
 
 
 @pytest.mark.parametrize("out,warn", [("deno 2.1.4 (stable)\nv8 13", True),
@@ -72,6 +83,7 @@ def test_startup_warnings_collects(monkeypatch):
 def test_warnings_quote_the_limits_they_check(monkeypatch):
     """Each message names the limit its check uses, so moving a limit can't leave stale text."""
     _versions(monkeypatch, **{"yt-dlp": "2026.1.1", "pyannote.audio": "4.0.1"})
+    monkeypatch.setattr("dependency_updates.required_min_versions", lambda *a, **k: {})
     monkeypatch.setattr(diagnostics, "YTDLP_STALE_DAYS", 180)
     assert "6 months" in diagnostics._warn_ytdlp_old(datetime.date(2026, 12, 1))
     monkeypatch.setattr(diagnostics, "DENO_MIN_VERSION", (2, 5))

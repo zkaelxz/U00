@@ -74,6 +74,8 @@ OPTIONAL_DEPENDENCIES = {
     "sentencepiece": ("sentencepiece", "PaddleOCR-VL-For-Manga (tokenizer)", "feature"),
     "yt-dlp": ("yt_dlp", "downloading video from YouTube and other sites, live translation, "
                          "Bilibili source adapter", "feature"),
+    "yt-dlp-ejs": ("yt_dlp_ejs", "YouTube downloads and Live (yt-dlp's JavaScript solver scripts)",
+                   "feature"),
     "opencc-python-reimplemented": ("opencc", "Traditional Chinese segmentation (Reader; "
                                               "converts to Simplified for jieba) and glossary "
                                               "terms matching lines in either script", "required"),
@@ -186,7 +188,7 @@ APPROX_DOWNLOAD_MB = {
     "rapidocr": 26, "shapely": 2, "pyclipper": 1, "omegaconf": 1, "colorlog": 1, "six": 1, "tqdm": 1, "pyyaml": 1,
     "jieba": 20, "pypinyin": 1, "sudachipy": 5, "pykakasi": 3, "budoux": 1,
     "kiwipiepy": 90, "transformers": 20, "librosa": 60, "torch": 2500, "torchaudio": 10, "uroman": 1,
-    "sentencepiece": 2, "yt-dlp": 3, "opencc-python-reimplemented": 1,
+    "sentencepiece": 2, "yt-dlp": 3, "yt-dlp-ejs": 1, "opencc-python-reimplemented": 1,
     "sudachidict-core": 70, "safetensors": 1, "huggingface-hub": 1, "pypdf": 1,
     "genanki": 1, "ebooklib": 1, "plyer": 1,
     "lightnovel-crawler": 30,
@@ -274,7 +276,7 @@ INSTALL_TASKS = [
      "optional": ["paddleocr", "paddlepaddle"]},
     {"id": "url_import", "group": "Video", "label": "Import from a URL",
      "help": "Download video from YouTube, Bilibili and other sites.",
-     "packages": ["yt-dlp"]},
+     "packages": ["yt-dlp", "yt-dlp-ejs"]},
     {"id": "reader_zh", "group": "Novels & reader", "label": "Chinese reader tools",
      "help": "Word splitting, pinyin and Traditional Chinese support.",
      "packages": ["jieba", "pypinyin"],
@@ -389,9 +391,17 @@ def _ints(text: str | None, n: int):
 
 def _warn_ytdlp_old(today=None):
     import datetime
-    parts = _ints(get_installed_version("yt-dlp"), 3)
+    installed = get_installed_version("yt-dlp")
+    parts = _ints(installed, 3)
     if not parts:
         return None
+    import dependency_updates
+    floor = dependency_updates.required_min_versions().get("yt-dlp")
+    # An app update does not touch optional packages, so a yt-dlp older than the app asks for
+    # stays until someone presses Update these; YouTube changes faster than the 90-day check.
+    if below_min_version(installed, floor):
+        return (f"yt-dlp {installed} is older than the {floor} this version of Baihe needs, so "
+                "YouTube downloads and Live may be refused. Press Update these in the Packages list.")
     age = ((today or datetime.date.today()) - datetime.date(*parts)).days
     if age > YTDLP_STALE_DAYS:
         return (f"yt-dlp is more than {YTDLP_STALE_DAYS // 30} months old, so video downloads "
