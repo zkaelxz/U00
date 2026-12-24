@@ -178,6 +178,21 @@ test('Show Original swaps the picture; Save page starts the render', async ({ pa
   expect(s.renders[0]).toEqual({ page_id: 701 })
 })
 
+test('Compare shows the original left of a divider without moving the stage', async ({ page }) => {
+  await open(page)
+  const stage = page.getByTestId('ce-stage')
+  // Focusing the slider may scroll the page; the stage's place in the document is what must hold.
+  const top = async () => (await stage.boundingBox())!.y + (await page.evaluate(() => window.scrollY))
+  const before = await top()
+  await page.getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(stage.locator('img').nth(1)).toHaveAttribute('src', /variant=original/)
+  await page.getByLabel('Compare position').fill('20')
+  await expect(stage.locator('img').nth(1)).toHaveCSS('clip-path', /inset\(0px 80/)
+  expect(await top()).toBe(before)
+  await page.getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(page.getByLabel('Compare position')).toHaveCount(0)
+})
+
 test('Previous and Next move between pages', async ({ page }) => {
   const s = await open(page)
   await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled()

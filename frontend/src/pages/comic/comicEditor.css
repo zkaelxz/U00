@@ -72,3 +72,5 @@
 .ce-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
 .ce-find { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
 @media (max-width: 640px) { .ce-find { min-height: 44px; } }
+.ce-compare-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px #000; pointer-events: none; }
+.ce-compare-range { position: absolute; left: 0; right: 0; bottom: var(--space-2); width: 100%; margin: 0; z-index: 3; accent-color: var(--accent); }
