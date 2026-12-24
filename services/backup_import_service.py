@@ -47,6 +47,7 @@ import zipfile
 
 from lib import clock
 from lib import ids as lib_ids
+from comic import comic_chapters
 import db
 import storage
 from services import auto_backup_files as abf_
@@ -691,6 +692,9 @@ def _import_from(snap_db, ids, stagings, staging, principal, join=None, bank=(No
             bank_added = _import_voice_bank(dst, bank[0], bank[1], clips)
             if folders:
                 drs.move_media_in(staging, folders, _FOLDER_EXISTS)
+                for did in folders:
+                    # copy_drama wrote the page rows' names with "/".
+                    comic_chapters.use_forward_slashes(did)
             dst.commit()
         except BaseException as exc:
             dst.rollback()

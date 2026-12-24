@@ -337,6 +337,28 @@ def set_covers(drama_id: int, filenames, cover: bool) -> None:
         _save(drama_id, manifest)
 
 
+def use_forward_slashes(drama_id: int) -> None:
+    """Turns "pages\\x.png", as an older Windows library stored it, into "pages/x.png". A backup
+    import does this to the title's page rows, and an entry only counts for a row with exactly
+    its name."""
+    def slashed(names):
+        return list(dict.fromkeys(f.replace("\\", "/") for f in names))
+
+    with _lock(drama_id):
+        manifest, readable = _read(drama_id)
+        if not readable:
+            return
+        chapters = []
+        for c in manifest["chapters"]:
+            chapters.append({**c, "files": slashed(c["files"])})
+            if "sources" in c:
+                chapters[-1]["sources"] = {k: f.replace("\\", "/") for k, f in c["sources"].items()}
+        fixed = {**manifest, "chapters": chapters, "hidden": slashed(manifest["hidden"]),
+                 "covers": slashed(manifest["covers"])}
+        if fixed != manifest:
+            _save(drama_id, fixed)
+
+
 def load_checked(drama_id: int) -> tuple:
     """(manifest, readable), so a caller about to move pages can refuse up
     front instead of finding out halfway."""

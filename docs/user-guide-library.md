@@ -517,7 +517,8 @@ Raw and translated text side by side, for proofing and language learning.
   the Gemini free-tier switch, "Show the comic page to the translator", "Allow a hosted Ollama model as the
   default", the pop-up when a job finishes, the sharing default, folders, App updates and hardware settings
   stay as this PC has them; the result says to enter the keys again in Settings > Engines and keys. Titles
-  imported from a backup made before lines had ids keep their translation notes on the right lines. Imported
+  imported from a backup made before lines had ids keep their translation notes on the right lines, and comics
+  from an older Windows library keep their chapter names, hidden pages and cover pages. Imported
   titles bring their spend history with them, so the Library's "spent" total includes what they cost in the
   library they came from; a call this library already has is not counted twice, and calls dated this month
   count toward this PC's monthly cap (the month's total in Settings then says "includes $X imported"). The
