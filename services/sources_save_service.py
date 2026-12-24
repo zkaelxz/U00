@@ -326,32 +326,52 @@ class _SavedChapters:
     """Which file in a series folder already holds a listed chapter."""
 
     def __init__(self, listed):
-        self._listed = self._by_key((_file_title(ch), None) for ch in listed)
-        self._files = None
+        titles = [(_file_title(ch), None) for ch in listed]
+        self._listed = self._index(titles, chapter_order.chapter_key)
+        self._named = self._index(titles, chapter_order.own_name)
+        self._files: dict | None = None
+        self._files_named: dict = {}
 
     def find(self, ch, path: str) -> str | None:
         """`path` (the chapter's own file name), or the one file with its title, or the one with its
         key. A key listed or saved twice (Chapter 1 of two seasons, the parts of one chapter) can't
-        say which chapter a file is."""
+        say which chapter a file is. On a site that gave its chapters other numbers, the file with
+        its name."""
         if os.path.exists(path) and _has_images(path):
             return path
         if self._files is None:
-            self._files = self._by_key(self._saved_in(os.path.dirname(path)))
+            saved = self._saved_in(os.path.dirname(path))
+            self._files = self._index(saved, chapter_order.chapter_key)
+            self._files_named = self._index(saved, chapter_order.own_name)
         title = _file_title(ch)
         key = chapter_order.chapter_key(title)
         listed, files = self._listed.get(key, []), self._files.get(key, [])
         for ours, theirs in (([x for x in listed if x[0] == title], [x for x in files if x[0] == title]),
                              (listed, files)):
             if (len(ours) == 1 and len(theirs) == 1 and _has_images(theirs[0][1])
-                    and not chapter_order.other_part(title, theirs[0][0])):
+                    and not chapter_order.other_part(title, theirs[0][0])
+                    and self._renumbered(theirs[0][0]) in (None, title)):
                 return theirs[0][1]
+        named = self._files_named.get(chapter_order.own_name(title), [])
+        if len(named) == 1 and self._renumbered(named[0][0]) == title and _has_images(named[0][1]):
+            return named[0][1]
         return None
 
+    def _renumbered(self, saved: str) -> str | None:
+        """The listed title a saved one goes by now, when the site gave its number to a chapter with
+        another name: the only one with its name. None when nothing says so."""
+        name = chapter_order.own_name(saved)
+        namesakes = self._named.get(name, [])
+        holders = [chapter_order.own_name(t) for t, _ in self._listed.get(chapter_order.chapter_key(saved), [])]
+        if len(namesakes) != 1 or not holders or any(h in (None, name) for h in holders):
+            return None
+        return namesakes[0][0]
+
     @staticmethod
-    def _by_key(titles) -> dict:
+    def _index(titles, key_of) -> dict:
         found: dict = {}
         for title, file in titles:
-            key = chapter_order.chapter_key(title)
+            key = key_of(title)
             if key is not None:
                 found.setdefault(key, []).append((title, file))
         return found

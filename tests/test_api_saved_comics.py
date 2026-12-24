@@ -499,6 +499,33 @@ def test_a_chapter_inserted_mid_list_does_not_save_the_later_ones_again(fakes, r
                                   "0002 Chapter 11.cbz", "0003 Epilogue.cbz"]
 
 
+def test_a_new_chapter_with_a_saved_ones_number_is_saved(fakes, root):
+    # The site put one in the middle and gave every later chapter the next number.
+    assert _save_listing(fakes, root, ["Chapter 4", "Chapter 5: Rain", "Chapter 6: Sun"]) == ["saved"] * 3
+    assert _save_listing(fakes, root, ["Chapter 4", "Chapter 5: Snow", "Chapter 6: Rain", "Chapter 7: Sun"]) == [
+        "skipped", "saved", "skipped", "skipped"]
+    assert _saved_files(root) == ["0001 Chapter 4.cbz", "0002 Chapter 5 Rain.cbz", "0002 Chapter 5 Snow.cbz",
+                                  "0003 Chapter 6 Sun.cbz"]
+
+
+@pytest.mark.parametrize("saved, listed, outcomes", [
+    # Another name for the same chapter: translated, corrected or left out.
+    (["Chapter 5: Rain"], ["第5话 雨"], ["skipped"]),
+    (["Chapter 5: Rain"], ["Chapter 5", "Chapter 6: Sun"], ["skipped", "saved"]),
+    # The last chapter so far lost its "End", and the real last one has it now.
+    (["Chapter 40 End"], ["Chapter 40", "Chapter 80 End"], ["skipped", "saved"]),
+    # A name two chapters share says nothing.
+    (["Chapter 5: Rain"], ["Chapter 5: Snow", "Chapter 6: Rain", "Chapter 7: Rain"], ["skipped", "saved", "saved"]),
+    # Both are listed with their own number.
+    (["Chapter 5: Rain"], ["Chapter 5: Rain", "Chapter 5: Snow"], ["skipped", "saved"]),
+    # No name at all to go by.
+    (["Chapter 5", "Chapter 6"], ["Chapter 5", "Chapter 6", "Chapter 7"], ["skipped", "skipped", "saved"]),
+])
+def test_a_saved_chapter_with_another_name_now(fakes, root, saved, listed, outcomes):
+    _save_listing(fakes, root, saved)
+    assert _save_listing(fakes, root, listed) == outcomes
+
+
 def test_a_chapter_number_listed_twice_is_still_saved_twice(fakes, root):
     assert _save_listing(fakes, root, ["Chapter 1"]) == ["saved"]
     # A second season's Chapter 1 arrives first in the list: neither can be told from the file.
