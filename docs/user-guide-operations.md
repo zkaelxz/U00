@@ -164,7 +164,7 @@ except jobs sent from the browser extension, which are held like a member's.
 - Translation saves after every batch and skips already-translated lines on re-run; turn on **Re-translate
   existing** in the Translate stage for a full redo. It then shows **Keep Checked lines**, on by default:
   lines you marked Checked keep their English and their tick, also when you tick them while the run works.
-  Turn it off to replace those too.
+  Turn it off to replace those too; on a chapter range, only Checked lines in those chapters change.
 - A **Simple / Advanced** switch (in the **You** menu at the top right on a wide screen, the Menu on a phone)
   decides what the menu lists. Simple, the default, leaves out Library tools, People and access, Diagnostics,
   and Benchmark Lab; Advanced lists them. In Advanced they sit together under System, between Jobs
