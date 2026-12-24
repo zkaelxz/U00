@@ -404,6 +404,19 @@ def record_new_chapters(source: str, series_id: str, chapters) -> list:
     return recorded
 
 
+def record_other_copies(source: str, series_id: str, chapters) -> list:
+    """Records as known, with no notice, the chapters whose title the series already has under
+    another id. Returns the rest."""
+    titles = {c["title"] for c in known_chapters(source, series_id) if c["title"]}
+    copies = [c for c in chapters if c.title in titles]
+    now = time.time()
+    with connect() as conn:
+        conn.executemany("INSERT OR IGNORE INTO known_chapters(source, series_id, chapter_id, title, "
+                         "first_seen) VALUES(?, ?, ?, ?, ?)",
+                         [(source, series_id, c.chapter_id, c.title, now) for c in copies])
+    return [c for c in chapters if c.title not in titles]
+
+
 CHECK_CYCLE_LEASE_KEY = "check_cycle_started_at"
 
 
