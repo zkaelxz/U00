@@ -56,7 +56,7 @@ export function BackupBlock() {
           Database only
         </button>
       </div>
-      <p className="muted">Database only is fast and small. API keys, members' own keys and sign-in sessions are never included, nor are site sign-ins: enter the keys again after a restore.</p>
+      <p className="muted">Database only is fast and small: it has all text, with each novel's own text, but no audio, video or pages. API keys, members' own keys and sign-in sessions are never included, nor are site sign-ins: enter the keys again after a restore.</p>
       <AdminJobLine job={full} busyText="Backing up…" artifact="backup" />
       <ErrorBanner error={full.startError} describe={SERVER} />
       <AdminJobLine job={database} busyText="Backing up the database…" artifact="database" />
@@ -204,7 +204,8 @@ export function RestoreBlock() {
                 need to sign in again.
               </p>
               <p className="muted">
-                A database-only backup keeps your current media for the titles it holds. Media of titles
+                A database-only backup keeps your current media for the titles it holds and brings back the
+                novel text it has; a different current text is kept in the title's kept_media folder. Media of titles
                 added since that backup, and folders the backup does not have, stay in the previous library
                 beside this one (Storage &gt; Previous library) until you delete it. Accounts come from the
                 backup only when this library has none; otherwise the current accounts stay.

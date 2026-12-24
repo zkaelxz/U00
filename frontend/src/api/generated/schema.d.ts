@@ -592,6 +592,11 @@ export interface components {
              * @description "" = the library's own backups folder.
              */
             folder: string;
+            /**
+             * Folder Problem
+             * @description Why the chosen folder can't be used now (it still is the setting); no copy is made until it is fixed.
+             */
+            folder_problem: string | null;
             /** Frequencies */
             frequencies: string[];
             /**
@@ -606,19 +611,29 @@ export interface components {
             /** Last Error */
             last_error: string | null;
             /**
+             * Last Media Run At
+             * @description The last run with media that reached all of the library's folders.
+             */
+            last_media_run_at: string | null;
+            /**
              * Last Note
-             * @description A note on the last successful run (a damaged sources.db left out).
+             * @description A note on the last successful run (a damaged sources.db left out, novel text that could not be read).
              */
             last_note: string | null;
             /** Last Run At */
             last_run_at: string | null;
+            /**
+             * Media Note
+             * @description What the last copy with media lacks; it may name titles.
+             */
+            media_note: string | null;
             /** Next Run At */
             next_run_at: string | null;
             /**
              * Problem
-             * @description Why the owner should look: the last run failed, no success for a long while, or (until dismissed, once the library has a few titles) the copies share the library's drive. Never set while backups are off.
+             * @description Why the owner should look: the chosen folder can't be used (folder_problem), the last run failed, no run that counts for a long while, the last copies lack many of the library's files (media_note, last_note), or (until dismissed, once the library has a few titles) the copies share the library's drive. Never set while backups are off.
              */
-            problem: ("failing" | "stale" | "same_drive") | null;
+            problem: ("folder" | "failing" | "stale" | "files_missing" | "same_drive") | null;
             /** Running */
             running: boolean;
             /**
@@ -18161,9 +18176,9 @@ export interface components {
             drama_count: number | null;
             /**
              * Kept As
-             * @description Which rotation slot keeps this copy (the 2 newest are daily, then the first copy of each of the 2 most recent older weeks); "sources": kept because later copies left a damaged sources.db out, until the owner deletes it.
+             * @description Why the rotation keeps this copy: its daily or weekly slot; "sources": later copies left a damaged sources.db out, so it stays until the owner deletes it; "files": it holds media or novel text that newer copies lack.
              */
-            kept_as: ("daily" | "weekly" | "sources") | null;
+            kept_as: ("daily" | "weekly" | "sources" | "files") | null;
             /** Kind */
             kind: ("db-only" | "full") | null;
             /**

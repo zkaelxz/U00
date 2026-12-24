@@ -31,14 +31,14 @@ describe('backup file import model', () => {
 
   it('describes the result', () => {
     expect(describeImport({ imported: [{ source_id: 1, drama_id: 5, title: 'A', media_imported: false }], series_created: 0, series_joined: 0, media_imported: 0, voice_bank_imported: 0, settings_imported: 0, notes: [], counts: { lines: 1 } }))
-      .toBe('Imported 1 title. 1 line. No files were imported.')
+      .toBe('Imported 1 title. 1 line. No audio, video or pages were imported.')
     expect(describeImport({ imported: [{ source_id: 1, drama_id: 5, title: 'A', media_imported: false }], series_created: 1, series_joined: 2, media_imported: 0, voice_bank_imported: 0, settings_imported: 0, notes: [], counts: {} }))
-      .toBe('Imported 1 title. 1 new series. Added to 2 existing series. No files were imported.')
+      .toBe('Imported 1 title. 1 new series. Added to 2 existing series. No audio, video or pages were imported.')
   })
 
   it('says what came in from the voice bank and settings, and that keys did not', () => {
     expect(describeImport({ imported: [], series_created: 0, series_joined: 0, media_imported: 0, voice_bank_imported: 2, settings_imported: 1, notes: ['API keys are never in a backup.'], counts: {} }))
-      .toBe('Imported 0 titles. 2 voices added to the voice bank. 1 setting taken from the file. No files were imported. API keys are never in a backup.')
+      .toBe('Imported 0 titles. 2 voices added to the voice bank. 1 setting taken from the file. No audio, video or pages were imported. API keys are never in a backup.')
     const notes = importNotes(list(), [A], '2026-09-30', { voiceBank: true, settings: true }).join(' ')
     expect(notes).toContain("voice bank entries are added")
     expect(notes).toContain('API keys, the monthly cap, the Gemini free-tier switch, the comic page picture switch, the hosted Ollama default, the job pop-up, the sharing default, folders, app updates and hardware settings stay as they are here')

@@ -54,6 +54,6 @@ export function describeImport(r: ImportDramasDone): string {
   if (r.series_joined) parts.push(`Added to ${r.series_joined} existing series.`)
   if (r.voice_bank_imported) parts.push(`${pluralLocale(r.voice_bank_imported, 'voice')} added to the voice bank.`)
   if (r.settings_imported) parts.push(`${pluralLocale(r.settings_imported, 'setting')} taken from the file.`)
-  parts.push(r.media_imported ? `Files for ${pluralLocale(r.media_imported, 'title')}.` : 'No files were imported.')
+  parts.push(r.media_imported ? `Files for ${pluralLocale(r.media_imported, 'title')}.` : 'No audio, video or pages were imported.')
   return [...parts, ...(r.notes ?? [])].join(' ')
 }

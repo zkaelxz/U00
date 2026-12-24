@@ -23,13 +23,15 @@ export const FREQUENCY_OPTIONS: readonly [BackupFrequency, string][] = [
 ]
 
 export const ROTATION_NOTE =
-  'Keeps up to 11 copies: the newest from each of the 7 most recent days with a backup, plus the first copy of each of 4 more weeks. Older copies this library made are deleted after each backup.'
+  'Keeps up to 11 copies: the newest from each of the 7 most recent days with a backup, plus the first copy of each of 4 more weeks. Older copies this library made are deleted after each backup, except the newest with media and any that hold files the newer ones lack.'
 export const SAME_DRIVE_NOTE =
   'These copies are on the same drive as your library, so one failing drive loses both. Pick a backup folder on another drive.'
 
 export const BACKUP_PROBLEM_TEXT: Record<NonNullable<AutoBackupSettings['problem']>, string> = {
+  folder: "No automatic backups are made: the backup folder can't be used. Backups says why.",
   failing: 'The last automatic backup failed, so the newest copy is older than it should be.',
-  stale: 'No automatic backup has succeeded for a while.',
+  stale: 'No automatic backup of the kind you chose has succeeded for a while.',
+  files_missing: "The last automatic backup lacks many of your library's files. Backups says what is missing.",
   same_drive: 'Your automatic backups are on the same drive as your library, so if that drive fails you lose both. Choose a folder on another drive in Backups.',
 }
 export const DEFAULT_FOLDER_TEXT = 'Default: backups\\auto in your library'
@@ -69,6 +71,8 @@ export function describeSnapshot(s: SnapshotInfo | null, opts: DateOpts = {}): s
   return `${when ? `${when} · ` : ''}${snapshotFacts(s)}`
 }
 
+const KEPT_FOR: Partial<Record<string, string>> = { sources: 'kept for its sources.db', files: 'kept for its files' }
+
 /**
  * One copy in the copies list: "30 Sept 2026, 08:00 · Database only · 12.3 MB · daily".
  * A copy that can't be read says so instead of its kind and size; one this
@@ -80,7 +84,7 @@ export function describeCopy(c: SnapshotCopy, opts: DateOpts = {}): string {
   if (!c.readable) return [when, "can't be read", ...tail].join(' · ')
   const parts = [when, snapshotKindLabel(c.kind), formatDecimalBytes(c.size)]
   if (c.sources_left_out) parts.push('no sources.db')
-  if (c.kept_as) parts.push(c.kept_as === 'sources' ? 'kept for its sources.db' : c.kept_as)
+  if (c.kept_as) parts.push(KEPT_FOR[c.kept_as] ?? c.kept_as)
   return [...parts, ...tail].join(' · ')
 }
 
@@ -132,6 +136,22 @@ export function nextRunText(s: AutoBackupSettings, now: Date = new Date(), opts:
   if (Number.isNaN(at.getTime())) return null
   if (at.getTime() <= now.getTime()) return 'Next backup: due now (within the hour while Baihe is running).'
   return `Next backup: ${formatWhen(s.next_run_at, opts)}.`
+}
+
+/** When media was last backed up, and what the newest copy with media lacks. */
+export function mediaBackupLines(s: AutoBackupSettings, opts: DateOpts = {}): string[] {
+  const when = formatWhen(s.last_media_run_at, opts)
+  const out: string[] = []
+  if (when) out.push(`Last backup with media: ${when}.`)
+  else if (s.include_media) out.push('No backup with media yet.')
+  if (s.include_media && s.media_note) out.push(`The newest copy with media is not complete: ${s.media_note}`)
+  return out
+}
+
+/** Why the saved folder can't be used, until another one is typed; null when it is fine. */
+export function folderProblemText(s: AutoBackupSettings, draft: string): string | null {
+  if (!s.folder_problem || folderChange(draft, s.folder) !== null) return null
+  return `No backups are made for now. ${s.folder_problem}`
 }
 
 /**
@@ -212,7 +232,7 @@ export function describeRestore(r: RestoreDramaDone): string {
   ]
   if (typeof lines === 'number') parts.push(`${pluralLocale(lines, 'line')}.`)
   if (!r.media_restored) {
-    parts.push(r.snapshot_kind === 'db-only' ? 'No files were in the snapshot.' : 'No files were restored.')
+    parts.push(r.snapshot_kind === 'db-only' ? 'No audio, video or pages were in the snapshot.' : 'No files were restored.')
   }
   if (r.series === 'recreated') parts.push('Its series was gone, so it was restored from the snapshot too.')
   if (r.series === 'dropped_private') {
