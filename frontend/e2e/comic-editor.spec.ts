@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { pageIdOf } from './comicMocks'
 import { mockEditor } from './comicEditorMocks'
 
 // Comic text-box editor (#/comic/7/edit) at the desktop viewport, against the
@@ -433,4 +434,16 @@ test('a drawn box starts as a bubble and takes the Kind chosen after it', async 
   expect(s.patches[0].path).toMatch(/\/regions\/32$/)
   expect(s.patches[0].body).toEqual({ expected_rev: 2, expected: { kind: 'bubble' }, changes: { kind: 'sfx' } })
   expect(s.posts.map((p) => p.method)).toEqual(['POST'])
+})
+
+test('Mark checked sends the proofreader mark for this page and needs no page rev', async ({ page }) => {
+  const sent: unknown[] = []
+  await open(page)
+  await page.route(/\/api\/scanlate\/dramas\/7\/pages\/\d+\/checked$/, (route) => {
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({ json: { page_id: pageIdOf(7, 0), checked: true } })
+  })
+  await page.getByRole('button', { name: 'Mark checked' }).click()
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toEqual({ checked: true })
 })

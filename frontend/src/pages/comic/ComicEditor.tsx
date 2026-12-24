@@ -29,6 +29,7 @@ import { EditorHeader } from './EditorHeader'
 import { EditorPanel } from './EditorPanel'
 import { LeaveBar } from './LeaveBar'
 import { PictureStatusLine } from './PictureStatusLine'
+import { CheckedControls } from './CheckedControls'
 import { InkLayer, RemoveControls } from './RemoveBrush'
 import { useRemoveBrush } from './useRemoveBrush'
 import { useStageTouchLock } from './useStageTouchLock'
@@ -333,6 +334,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
           <button type="button" className={buttonClass()} aria-pressed={showOriginal} onClick={() => setShowOriginal((v) => !v)}>
             Show Original
           </button>
+          {pages && <CheckedControls id={id} pages={pages.pages} ordinal={ordinal} busy={busy} go={go} onChanged={loadPages} />}
           <button type="button" className={buttonClass()} disabled={ordinal <= 1} onClick={() => go(ordinal - 1)}>
             Previous
           </button>
