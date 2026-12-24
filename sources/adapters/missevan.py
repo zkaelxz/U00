@@ -83,7 +83,7 @@ import re
 from urllib.parse import quote, urljoin
 
 from .. import auth_browser
-from ..base import SourceAdapter, layout_changed_class
+from ..base import SourceAdapter, blocks, layout_changed_class
 from ..models import (AccessTier, AudioRef, AutomationPermission, CapabilityStatus, ChapterInfo,
                       ContentAccess, ContentHidden, ContentType, FailureReason, Requirement,
                       SearchResult, SeriesInfo, TechnicalStatus, TierResult)
@@ -102,12 +102,16 @@ def _json(text: str) -> dict:
         raise LayoutChanged("valid JSON in the API response") from e
 
 
+_PRE = re.compile(r"<pre[^<>]*>")
+_PRE_END = re.compile(r"</pre>")
+
+
 def _from_rendered(html: str) -> dict:
     """Best-effort extraction of a JSON body a browser rendered as a
     plain page (module docstring's authenticated-path hedge) -- a bare
     `<pre>` if present, otherwise every tag stripped."""
-    m = re.search(r"<pre[^>]*>(.*?)</pre>", html or "", re.S)
-    body = m.group(1) if m else re.sub(r"<[^>]+>", "", html or "")
+    pre = next((body for _, body in blocks(_PRE, _PRE_END, html or "")), None)
+    body = pre if pre is not None else re.sub(r"<[^<>]+>", "", html or "")
     import html as html_mod
     return _json(html_mod.unescape(body).strip())
 
