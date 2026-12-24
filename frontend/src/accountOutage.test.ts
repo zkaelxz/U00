@@ -308,13 +308,18 @@ describe('a page left before /me named anyone', () => {
     }
   })
   it('starts over when it read another account’s copies, though another tab has cleared them since', async () => {
-    local.m.set(OWNER, '2')
-    await openInOutage()
-    writeForAccount('baihe.draft.1.dub', (s) => writeDraft(s, 1, 'dub', { voice: 'Sam’s' }))
-    local.m.set(OWNER, '1')
-    await recheckSession(says(alex))
-    expect(reload).toHaveBeenCalledTimes(1)
-    expect(local.m.has('baihe.draft.1.dub')).toBe(false)
+    for (const [i, note] of [OWNER, 'baihe.accountSignIn'].entries()) {
+      local.m.clear()
+      session.m.clear()
+      local.m.set(note, '2')
+      await openInOutage()
+      writeForAccount('baihe.draft.1.dub', (s) => writeDraft(s, 1, 'dub', { voice: 'Sam’s' }))
+      local.m.delete(note)
+      local.m.set(OWNER, '1')
+      await recheckSession(says(alex))
+      expect(reload).toHaveBeenCalledTimes(i + 1)
+      expect(local.m.has('baihe.draft.1.dub')).toBe(false)
+    }
   })
   it('tells its own copies from those that may be someone else’s', async () => {
     await openAs(alex)

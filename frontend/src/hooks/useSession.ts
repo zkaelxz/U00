@@ -447,7 +447,7 @@ function fetchSession(fetchMe: () => Promise<AuthMe>, attempt: number): Promise<
       if (state.status !== 'loading' && state.status !== 'unavailable' && !doubted) return
       if (state.status === 'loading') {
         signInSeen = token
-        ownerRead = notedOwner()
+        ownerRead = notedOwner(signInMark(token))
         set({ status: 'unavailable' })
       }
       const delay = ME_RETRY_MS[Math.min(attempt, ME_RETRY_MS.length - 1)]

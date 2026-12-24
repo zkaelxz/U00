@@ -169,8 +169,12 @@ const heldByOther = (storage: Storage | null, owner: string, signIn: string): bo
   return unnamed !== null && unnamed !== signIn
 }
 
-/** Whose localStorage's copies were last noted to be. */
-export const notedOwner = (): string | null => readOwner(browserStorage())
+/** Whose localStorage's copies were last noted to be; under another sign-in that no account was known for, no one's here. */
+export function notedOwner(signIn: string): string | null {
+  const storage = browserStorage()
+  const unnamed = readNote(storage, SIGN_IN_KEY)
+  return readOwner(storage) ?? (unnamed !== null && unnamed !== signIn ? NO_OWNER : null)
+}
 
 /** Does this browser hold copies left by someone other than `owner`, signed in as `signIn`? False when it never noted
  * whose they are. */
