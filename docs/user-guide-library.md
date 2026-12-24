@@ -263,8 +263,8 @@ Raw and translated text side by side, for proofing and language learning.
   opened the page, and when the page reloaded its data while a search or filter was hiding the title;
   otherwise a title keeps its label while a search or filter hides it. The search box finds a title by either
   title, its summary, author, studio, voice actors (also their romanized names), tags or series name; on a
-  phone its hint is shortened to fit, but it searches the same. With **Lines** picked beside the search box,
-  Enter searches every title's lines: the newest titles come first, at
+  phone or in a narrow window its hint is shortened to fit, but it searches the same. With **Lines** picked
+  beside the search box, Enter searches every title's lines: the newest titles come first, at
   most 50 are listed ("First 50 matches" when there are more), and a hit opens Review searched for the same
   words. When a tile is too narrow for its button, and always on a phone, the button sits on its own row under
   the title. A title on that shelf shows **Continue** instead of **Watch**, **Listen** or **Read** on its
