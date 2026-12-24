@@ -234,7 +234,7 @@ export default function UpdatesPage() {
         <EmptyState variant="first-run" testId="updates-empty" action={sourcesOn
           ? <ButtonLink href={sourcesHref()}>Browse for a series</ButtonLink>
           : canFollow && <ButtonLink href={routeHref({ name: 'live' })}>Follow a channel</ButtonLink>}>
-          Nothing new yet: chapters of tracked series and your followed channels show up here once a check finds them.
+          Nothing new yet: chapters of tracked series show up here after a check, and followed channels after Check now on the Live page (or every hour, if you turned that on).
         </EmptyState>
       ))}
       {items.length > 0 && (
