@@ -238,8 +238,7 @@ export const adminPercent = (p: number | null | undefined) =>
 
 /** Asked before a bulk move; an empty target takes the titles out of their series. */
 export function seriesQuestion(target: string, n: number): string {
-  const titles = `${n} title${n === 1 ? '' : 's'}`
   return target === ''
-    ? `Take ${titles} out of their series? Their glossaries stop being shared with it.`
-    : `Move ${titles} into ${target}? They take the series' defaults for settings left blank, and moving them out again does not undo that.`
+    ? `Take ${titles(n)} out of their series? Their glossaries stop being shared with it.`
+    : `Move ${titles(n)} into ${target}? They take the series' defaults for settings left blank, and moving them out again does not undo that.`
 }

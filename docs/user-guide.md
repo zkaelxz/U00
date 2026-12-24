@@ -106,8 +106,10 @@ the floating menu's round mark is a **Menu** button: from 900 pixels up it opens
 
 **Help** (in the **You** menu, in the phone menu, and the **?** at the top of Settings) is this guide inside
 the app. It is kept with the app, so it opens with no internet and no AI. It lists the guide's chapters and
-has a search box that takes a question ("how do I back up", "where is the job queue"); Ctrl+K searches the
-guide too, and lists what it finds as **Guide** rows under the pages, settings and titles. Where a part of the
+has a search box that takes a question ("how do I back up", "where is the job queue"). Parts with your whole
+phrase, or with your words in their title, come first; a part that lacks some of the words is still listed,
+further down. Ctrl+K searches the guide too, and lists the best matches as **Guide** rows under the pages,
+settings and titles. Where a part of the
 guide is about a screen you can open on this device, an **Open** button takes you there (a page you hid from
 your own menu still opens, and says so); where you can't, it says why instead: **Only at the PC**, **Ask the
 owner**, **Shown in the Advanced view**, **Needs Developer Mode**, or **Open a title first** for the parts
@@ -270,8 +272,9 @@ matches stay below; if no engine is available it says so and search still works.
   ticked, the files the earlier download of that same link left are deleted, not kept, because they can be
   downloaded again. Baihe records which files it downloaded from which link, and deletes only those: a file
   you uploaded since, a file from another link, an earlier download of only a part, a downloaded file that has
-  been changed since, and anything in a title with Keep original files on are still kept in the title's folder
-  as before. To keep the title's transcription and translation, tick **Download the same video again (keeps
+  been changed since, the video when you download **Audio only**, and anything in a title with Keep original
+  files on are still kept in the title's folder as before. To keep the title's transcription and translation,
+  tick **Download the same video again (keeps
   the lines)** instead: only the audio and video are replaced and the lines stay as they are. Leave the link
   empty to use the title's own link; a part can't be chosen. Baihe compares the new file's length with the
   current one first, and if they clearly differ ("This looks like a different video (25:00 vs 23:40)…") the
