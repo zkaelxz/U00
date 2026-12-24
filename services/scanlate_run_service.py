@@ -821,26 +821,37 @@ def _is_translated_caption(region: dict) -> bool:
             and bool((region.get("translated_text") or "").strip()))
 
 
+def _unlocked(regions: list) -> list:
+    """What a redo replaces. The run puts a locked region back as it was, so that one is neither
+    lost by a redo nor something its read found."""
+    return [b for b in regions if not b.get("locked")]
+
+
+def _read_would_lose_work(existing: list, bubbles: list, notes: list | tuple) -> bool:
+    """The part of _redo_would_lose_work the read alone settles, so that no AI call is paid for a
+    page that keeps what it has."""
+    existing, bubbles = _unlocked(existing), _unlocked(bubbles)
+    if not bubbles or _ocr_lost_text(existing, notes):
+        return True
+    # Captions on the art come from a separate detector: when it fails, or the
+    # run has the option off, their earlier translations are not replaced by nothing.
+    return (any(_is_translated_caption(b) for b in existing)
+            and not any(b.get("kind") == "caption" and _has_text(b) for b in bubbles))
+
+
 def _redo_would_lose_work(existing: list, bubbles: list, translated_ok: bool,
                           notes: list | tuple = ()) -> bool:
     """A redo replaces the page's regions. It must not swap translated
     regions for nothing (detection found none), for OCR-only text (the
     translation failed or was partial), for a page where OCR lost some
     regions, or for one where no region ended up translated; the page then
-    keeps what it has. A locked region is put back by the run, so it never counts as what
-    the read found."""
-    bubbles = [b for b in bubbles if not b.get("locked")]
-    if not bubbles or _ocr_lost_text(existing, notes):
+    keeps what it has."""
+    if _read_would_lose_work(existing, bubbles, notes):
         return True
-    # Captions on the art come from a separate detector: when it fails, or the
-    # run has the option off, their earlier translations are not replaced by nothing.
-    if (any(_is_translated_caption(b) for b in existing)
-            and not any(b.get("kind") == "caption" and _has_text(b) for b in bubbles)):
-        return True
-    if not any((b.get("translated_text") or "").strip() for b in existing):
+    if not any((b.get("translated_text") or "").strip() for b in _unlocked(existing)):
         return False
     return not translated_ok or not any((b.get("translated_text") or "").strip()
-                                        for b in bubbles)
+                                        for b in _unlocked(bubbles))
 
 
 def _detect_stage(drama_id: int, drama: dict, page_id: int, mode: str, detect_kwargs: dict,
@@ -906,19 +917,16 @@ _LOCKED_COVER_SHARE = 0.3
 
 def _with_locked_regions(existing: list, bubbles: list) -> list:
     """A fresh read with the page's locked regions put back as they are. A detected box that
-    mostly sits on a locked one is that same text read again, so it is dropped, not doubled."""
-    locked = [(i, dict(b)) for i, b in enumerate(existing) if b.get("locked")]
+    mostly sits on a locked one is that same text read again, so it is dropped, not doubled,
+    unless it is closer to an unlocked box: a balloon drawn inside a locked caption."""
+    from scanlate.scanlate_box_merge import _box_iou, _contained_share
+    locked, loose = [(i, dict(b)) for i, b in enumerate(existing) if b.get("locked")], _unlocked(existing)
     if not locked:
         return bubbles
 
     def covered(box: dict) -> bool:
-        for _, keep in locked:
-            w = min(box["x"] + box["w"], keep["x"] + keep["w"]) - max(box["x"], keep["x"])
-            h = min(box["y"] + box["h"], keep["y"] + keep["h"]) - max(box["y"], keep["y"])
-            smaller = min(box["w"] * box["h"], keep["w"] * keep["h"])
-            if w > 0 and h > 0 and smaller > 0 and w * h / smaller >= _LOCKED_COVER_SHARE:
-                return True
-        return False
+        under = [_box_iou(box, keep) for _, keep in locked if _contained_share(box, keep) >= _LOCKED_COVER_SHARE]
+        return bool(under) and max(under) >= max((_box_iou(box, b) for b in loose), default=0)
 
     merged = [b for b in bubbles if not covered(b)]
     for i, keep in locked:
@@ -976,9 +984,9 @@ def _join_page_break_caption(drama_id: int, drama: dict, previous_id: int, page_
                              typeset=None) -> None:
     """A caption the page break cut between `previous_id` and `page_id` (both
     translated and typeset earlier in this run) is translated as one line and
-    its English split between them (scanlate.join_caption_across_pages). Each
-    half is written only if that region still holds the text read here, the
-    previous page's only after this page's, so a caption edited meanwhile is
+    its English split between them (scanlate.join_caption_across_pages). The
+    halves are written together, and only if each region still holds the text
+    read here and is not locked, so a caption edited or locked meanwhile is
     never left half joined; a page whose half was written is typeset again."""
     from scanlate import scanlate
     previous = db.get_page(previous_id, drama_id=drama_id)
@@ -991,15 +999,16 @@ def _join_page_break_caption(drama_id: int, drama: dict, previous_id: int, page_
         engine, drama, _predecessor_context(drama_id, page_id), guide[0],
         paid_calls.usage_logger(drama_id, engine_name, engine, "scanlate_translate"),
         character_notes=guide[1])
-    for pid, regions in ((page_id, lower), (previous_id, upper)):
-        changed = [b for b in regions if (b.get("translated_text") or "") != before[b["id"]]]
-        if not changed:
-            continue
-        _swap_words(drama, changed)
-        if not all(db.update_bubble_fields(b["id"], {"translated_text": b["translated_text"]},
-                                           expected={"translated_text": before[b["id"]]},
-                                           page_id=pid) for b in changed):
-            return
+    changed = [(pid, b) for pid, regions in ((page_id, lower), (previous_id, upper)) for b in regions
+               if (b.get("translated_text") or "") != before[b["id"]]]
+    if not changed:
+        return
+    _swap_words(drama, [b for _, b in changed])
+    if not db.update_bubbles_together([
+            {"bubble_id": b["id"], "page_id": pid, "fields": {"translated_text": b["translated_text"]},
+             "expected": {"translated_text": before[b["id"]], "locked": False}} for pid, b in changed]):
+        return
+    for pid in dict.fromkeys(pid for pid, _ in changed):
         (typeset or (lambda fn: fn()))(lambda pid=pid: _rerender(drama_id, pid, jid))
 
 
@@ -1045,7 +1054,7 @@ def _translate_stage(drama_id: int, drama: dict, page_id: int, mode: str, engine
     # A result that will be thrown away is not worth a paid translation call.
     ai_started = time.monotonic()
     english_before = [b.get("translated_text") for b in bubbles]
-    if bubbles and not _ocr_lost_text(existing, detect_notes):
+    if bubbles and not (existing and _read_would_lose_work(existing, bubbles, detect_notes)):
         previous = _predecessor_page(drama_id, page_id) if unsaved else None
         context = (_side_by_side_context(summary, stored_page_id, unsaved[previous["id"]])
                    if previous is not None and previous["id"] in unsaved
