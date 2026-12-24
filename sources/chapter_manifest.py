@@ -33,6 +33,7 @@ from typing import Optional
 
 import db
 from engine_backends.shared import display_url
+from sources.chapter_order import chapter_key
 
 log = logging.getLogger(__name__)
 
@@ -216,6 +217,23 @@ def load(drama_id: int) -> Optional[dict]:
         return {"size": data["size"], "chapters": chapters}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
+
+
+def not_held(drama_id: int, chapters) -> set:
+    """Ids of the `chapters` [(id, title, link)] of one series that the raw
+    novel lacks, going by the links and titles in the manifest. Empty while
+    that doesn't split all of the text: a chapter wrongly taken for missing
+    would be saved twice."""
+    found, known = safe_file(drama_id, RAW_NOVEL_FILENAME), load(drama_id)
+    if (found is None or known is None or known["size"] != found[1].st_size
+            or any(r["unsplit"] for r in known["chapters"])):
+        return set()
+    links = {cid: _url(link) for cid, _title, link in chapters}
+    saved = {r["url"] for r in known["chapters"] if r["url"]}
+    # A row with a listed chapter's link is that chapter only: numbering can start again in each volume.
+    titles = {chapter_key(r["title"]) for r in known["chapters"] if r["url"] not in links.values()}
+    return {cid for cid, title, _link in chapters
+            if links[cid] not in saved and chapter_key(title) not in titles}
 
 
 def drop(drama_id: int) -> bool:
