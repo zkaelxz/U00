@@ -765,7 +765,7 @@ from db.upgrade_snapshot import (  # noqa: E402,F401
 
 from db.dramas import (  # noqa: E402,F401
     count_dramas_owned_by, create_drama, delete_drama, drama_has_translated_lines, drama_visible_sql, earlier_episode_summaries,
-    get_drama, has_at_least_dramas, series_cover_title_id,
+    get_drama, has_at_least_dramas, series_title_stats,
     get_library_stats, line_progress_by_drama, list_dramas, list_dramas_by_series, list_dramas_by_series_ids,
     list_dramas_recently_active,
     search_lines_globally, set_status_if, set_status_unless, promote_to_translated, LATER_THAN_TRANSLATED, set_media_hash_if_unchanged, clear_media_hash, restore_source_video, clear_source_video, save_run_summary, update_drama, update_drama_if, ORGANIZATIONAL_TAGS, MERGED_TAG, PRIVATE_ON_LEAVING_SQL,

@@ -663,11 +663,21 @@ def move_item(principal, item_id: int, direction: str) -> dict:
     return _mutate_item(principal, item_id, change)
 
 
+def _drop_items(doc: dict, dropped: list) -> None:
+    """Takes items off the list. A done one's step also leaves the `needs` of the rest of its chain:
+    its row was the only record that the step had finished (see _require_chain_finished)."""
+    ids = {i["id"] for i in dropped}
+    finished = {(i["chain"], i["step"]) for i in dropped if i["chain"] and i["status"] == DONE}
+    doc["items"] = [i for i in doc["items"] if i["id"] not in ids]
+    for item in doc["items"]:
+        item["needs"] = [step for step in item["needs"] if (item["chain"], step) not in finished]
+
+
 def remove_item(principal, item_id: int) -> dict:
     def change(doc, item):
         if item["status"] == RUNNING:
             raise ConflictError("This item is running. Cancel it first.")
-        doc["items"].remove(item)
+        _drop_items(doc, [item])
     return _mutate_item(principal, item_id, change)
 
 
@@ -828,8 +838,8 @@ def retry_interrupted(principal, *, holds_paid: bool, at_pc: bool) -> dict:
 def clear_finished(principal) -> dict:
     with _lock:
         doc = _load()
-        doc["items"] = [i for i in doc["items"] if not (
-            i["status"] in FINISHED and _sees(principal, i) and _may_change(principal, i))]
+        _drop_items(doc, [i for i in doc["items"]
+                          if i["status"] in FINISHED and _sees(principal, i) and _may_change(principal, i)])
         _save(doc)
     return get_queue(principal)
 

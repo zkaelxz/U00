@@ -450,6 +450,17 @@ class TestPagesAndBubbles:
         bubbles = isolated_db.load_bubbles(pid)
         assert bubbles[0]["font_category"] == "regular"
 
+    def test_page_filenames_by_drama_is_in_reading_order(self, isolated_db):
+        a = isolated_db.create_drama(title_en="A")
+        b = isolated_db.create_drama(title_en="B")
+        isolated_db.create_drama(title_en="No pages")
+        # Inserted out of order: reading order is idx, not the order the rows were written.
+        for drama_id, idx in ((a, 2), (b, 1), (a, 0), (b, 0), (a, 1)):
+            isolated_db.create_page(drama_id, idx, f"{drama_id}-{idx}.png", 10, 10)
+        assert isolated_db.page_filenames_by_drama() == {
+            a: [f"{a}-0.png", f"{a}-1.png", f"{a}-2.png"],
+            b: [f"{b}-0.png", f"{b}-1.png"]}
+
 
 class TestBenchmarkCasesAndRuns:
     def test_configure_library_dir_redirects_benchmark_dir_too(self, isolated_db):
