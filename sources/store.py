@@ -560,7 +560,8 @@ _ADDED_COLUMNS = (("tracked_series", "linked_by_user_id", "INTEGER"),
                   ("followed_channels", "nickname", "TEXT NOT NULL DEFAULT ''"),
                   ("followed_channels", "avatar_url", "TEXT NOT NULL DEFAULT ''"),
                   ("phone_sites", "popular_url", "TEXT NOT NULL DEFAULT ''"),
-                  ("phone_sites", "latest_url", "TEXT NOT NULL DEFAULT ''"))
+                  ("phone_sites", "latest_url", "TEXT NOT NULL DEFAULT ''"),
+                  ("phone_sites", "removed_at", "REAL"))
 
 
 def _add_missing_columns(conn) -> None:
