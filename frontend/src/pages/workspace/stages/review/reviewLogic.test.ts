@@ -5,7 +5,7 @@ import type { ReviewLine } from '../../../../types/review'
 import type { ResplitResult } from '../../../../types/restructure'
 import { TRANSLATION_ONLY } from '../../translateForm'
 import { buildPatch, timingPatch, draftFromLine, isDirty, languageSetText, LINE_LANGUAGES, lineLangChip, titleDefaultLabel, sourceTextLang } from './reviewDraft'
-import { adjacentRun, findSeed, jumpKindLabel, pickJumpKind, speakerTimeFooter, speakerTimeLines, chipLabel, codePointOffset, countsHelp, emptyMessage, cutBoundaries, estimateSplitTime, proportionalCut, snapCut, stepToBoundary, formatDuration, formatStamp, inFilter, lineCps, gapForNewLine, initialActiveId, jobRunsOnDrama, keptNote, lineRange, LINES_CHANGED_MESSAGE, mergedText, flaggedStep, nextFlaggedId, nextUnreviewedId, pageForPosition, parseJump, pageStillMatches, splitPieces, splitTranslationPieces, stepFrom, formatTenths, formatTime, structureErrorText, undoDoneMessage, undoHandleOf, undoRefusal, restoreLossText, unsurePieces, unsureLevel, UNDO_CHANGED_MESSAGE, UNDO_GONE_MESSAGE, UNDO_NOTES_MESSAGE } from './reviewLogic'
+import { adjacentRun, findSeed, jumpKindLabel, phoneStepKind, pickJumpKind, speakerTimeFooter, speakerTimeLines, chipLabel, codePointOffset, countsHelp, emptyMessage, cutBoundaries, estimateSplitTime, proportionalCut, snapCut, stepToBoundary, formatDuration, formatStamp, inFilter, lineCps, gapForNewLine, initialActiveId, jobRunsOnDrama, keptNote, lineRange, LINES_CHANGED_MESSAGE, mergedText, flaggedStep, nextFlaggedId, nextUnreviewedId, pageForPosition, parseJump, pageStillMatches, splitPieces, splitTranslationPieces, stepFrom, formatTenths, formatTime, structureErrorText, undoDoneMessage, undoHandleOf, undoRefusal, restoreLossText, unsurePieces, unsureLevel, UNDO_CHANGED_MESSAGE, UNDO_GONE_MESSAGE, UNDO_NOTES_MESSAGE } from './reviewLogic'
 import { resplitNeedsConfirm, resplitPreviewSummary, resplitSummary, canResegmentWith, droppedText, llmApplyProblem, llmApplyProblemText, llmPreviewSummary, resegmentCostNote, resegmentEngines, JOB_RUNNING_MESSAGE, resegmentSummary, wordSplitterPackages } from './reviewResegment'
 
 const mk = (id: number, over: Partial<ReviewLine> = {}): ReviewLine => ({
@@ -174,6 +174,17 @@ describe('Jump to', () => {
     expect(pickJumpKind('nonsense', counts)).toBe('unreviewed')
     expect(pickJumpKind('gap', { flagged: 0, unreviewed: 0, no_speaker: 0, gap: 0 })).toBe('gap')
   })
+  it("the phone's line bar steps through the remembered kind, else the first with lines, else nothing", () => {
+    const counts = { flagged: 2, unreviewed: 5, no_speaker: 1 }
+    for (const kind of ['flagged', 'unreviewed', 'no_speaker'] as const) expect(phoneStepKind(kind, counts)).toBe(kind)
+    expect(phoneStepKind('flagged', { ...counts, flagged: 0 })).toBe('unreviewed')
+    expect(phoneStepKind('unreviewed', { flagged: 0, unreviewed: 0, no_speaker: 3 })).toBe('no_speaker')
+    // A gap is a kind of Jump to with no line to open.
+    expect(phoneStepKind('gap', counts)).toBe('flagged')
+    expect(phoneStepKind('nonsense', counts)).toBe('flagged')
+    expect(phoneStepKind('flagged', { flagged: 0, unreviewed: 0, no_speaker: 0 })).toBeNull()
+  })
+
   it('names the unchecked kind the way the chips do', () => {
     expect(jumpKindLabel('unreviewed', 4)).toEqual({ text: 'Not checked 4', label: 'Not checked, 4' })
   })

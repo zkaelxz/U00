@@ -32,11 +32,19 @@ const TAB_OF: Record<string, string> = {
   'Burned subtitle preview': 'Finish',
 }
 
-/** Shows the named group (tab) of the Review tools. */
+/** Shows the named group (tab) of the Review tools, unfolding them first on a phone. */
 export async function openTab(page: Page, tab: string) {
+  await expect(page.locator('.review-toolbox')).toBeVisible()
+  await unfoldTools(page)
   const button = page.getByRole('tablist', { name: 'Review tools' }).getByRole('tab', { name: new RegExp(`^${tab}`) })
   if ((await button.getAttribute('aria-selected')) !== 'true') await button.click()
   await expect(button).toHaveAttribute('aria-selected', 'true')
+}
+
+/** A phone's Checks and tools button, opened; nothing to do on a computer, where the tools are not folded. */
+export async function unfoldTools(page: Page) {
+  const fold = page.locator('.review-toolbox-fold')
+  if ((await fold.count()) && (await fold.getAttribute('aria-expanded')) === 'false') await fold.click()
 }
 
 /** Opens the group that holds the named review section, then the section itself (a no-op for other titles). */
