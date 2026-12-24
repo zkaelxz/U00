@@ -234,7 +234,8 @@ except jobs sent from the browser extension, which are held like a member's.
   belong to), Jellyfin, Web search, Watch folder (off by default: audio and video files dropped into one
   folder on the PC become titles, once they have stopped changing (on Windows, one that another program
   still has open for writing goes on waiting, and the card names it), and their Transcribe goes on the Jobs
-  queue, or the series' own auto-run takes over when you pick a series; a file that could not be added
+  queue, or the series' own auto-run takes over when you pick a series; one that was still being added when
+  Baihe closed is added again from the start; a file that could not be added
   stays named on the card (with the reason, until Baihe restarts) and its empty title is removed: one held
   up by something that passes, such as a full disk, is tried again after 5 minutes, then less often, at
   most an hour apart (or when you switch the watch folder off and on), and one that is itself the problem,
@@ -265,11 +266,12 @@ except jobs sent from the browser extension, which are held like a member's.
   recorded (a full disk), the card says "Updated to <version>, but the version could not be recorded" and the
   window still opens; the first start of a new version copies the library database aside before changing it
   (the last 3 copies are kept in `backups/pre-upgrade` inside the library folder; a nearly full disk skips the
-  copy and says so), and if the new version never came up, Baihe puts that copy back on its own, so nothing
-  from before the update is lost; a version that did come up is never undone this way, since you may have
-  worked in it; if an app update failed and Baihe went back to the older version after the newer one had
-  already changed the library, the card says so, names when the newest backup from before the update was
-  taken, and links to Library tools > Backup to restore it; if backups made since have replaced that copy, it
+  copy, and the bell says so), and if the new version never came up, Baihe puts that copy back on its own, so
+  nothing from before the update is lost; a version that did come up, even after Baihe had stopped waiting for
+  it, is never undone this way, since you may have worked in it; if an app update failed and Baihe went back to the
+  older version after the newer one had already changed the library, the card says so, names when the newest
+  backup from before the update was taken, and links to Library tools > Backup to restore it; if backups made
+  since have replaced that copy, it
   says none is left; when it can't tell, for example after an update from a version without this check, it
   says so rather than staying silent). Update Baihe (an admin on a copy started with start.bat: Check for
   updates, then Update and restart; works from a phone too, and says why when it can't; if the package install

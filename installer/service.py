@@ -83,7 +83,8 @@ import sys
 import time
 from pathlib import Path
 
-from installer.service_checks import health_ok, household_is_baihe, port_answers, wait_until
+from installer.service_checks import (HEALTH_WAIT_SECONDS, health_ok, household_is_baihe, port_answers,
+                                      wait_until)
 from installer.service_config import (
     ADMIN_PORT,
     DEFAULT_HOUSEHOLD_PORT,
@@ -147,7 +148,6 @@ CADDY_WAIT_SECONDS = 30
 # The household listener starts after the PC one; a bad setting only skips it
 # (the PC listener still starts), so it is checked on its own.
 HOUSEHOLD_WAIT_SECONDS = 30
-HEALTH_WAIT_SECONDS = 180      # a first start compiles every .pyc
 
 
 class Services:
