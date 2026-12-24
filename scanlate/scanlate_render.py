@@ -359,6 +359,13 @@ def _placing(placed: list | None, b: dict) -> dict | None:
     return placed[-1]
 
 
+def _note_tiny_text(notes: list | None, regions: list, sizes: list) -> None:
+    for b, size in zip(regions, sizes):
+        if notes is not None and size <= scanlate_tuning.TYPESET_MIN_READABLE_PX:
+            notes.append(("warning", f"Region {b.get('reading_order', '?')} text fits only "
+                                     f"at {size}px — may be illegible. Review manually."))
+
+
 def _off_the_tilted_layer(report: dict, b: dict, layer_box: dict, angle: float) -> None:
     """Moves the reported lines from the layer that tilted text is set level on to the page, where the layer
     is turned by `angle` about the middle of the box."""
@@ -563,11 +570,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         # Only the size is kept from this pass, and balancing never changes it.
         draw(scratch, b, m, start, ink, rep, balance=False)
         fitted.append(rep.get("size", start))
-    if notes is not None:
-        for b, sz in zip(to_render, fitted):
-            if sz <= scanlate_tuning.TYPESET_MIN_READABLE_PX:
-                notes.append(("warning", f"Region {b.get('reading_order', '?')} text fits only "
-                                         f"at {sz}px — may be illegible. Review manually."))
+    _note_tiny_text(notes, to_render, fitted)
     if style.bubble_fill:
         for b, m in zip(to_render, masks):
             if m is not None:
