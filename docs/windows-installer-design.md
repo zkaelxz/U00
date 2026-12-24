@@ -232,8 +232,8 @@ This is the same behaviour as `start.bat` for a source checkout, minus the setup
 - Otherwise it starts `python.exe -s -m api` in its own minimized console
   window (closing it stops the app; the window keeps the title Windows gives
   it), records the pid in `<data>\launcher\server.pid` at once, so that
-  `--stop` also reaches a server too slow for the wait, and waits up to 300 s
-  for `/api/health`. If the server exits early, it stops waiting at once. A
+  `--stop` also reaches a server too slow for the wait, and asks
+  `/api/health` up to 300 times, a second apart. If the server exits early, it stops waiting at once. A
   start lock (`starting.lock`) makes a second click during that wait join it
   instead of starting another server. The server itself holds
   `<data>\launcher\server.lock` from before it opens the library until it

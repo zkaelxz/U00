@@ -257,8 +257,8 @@ except jobs sent from the browser extension, which are held like a member's.
   window still opens; the first start of a new version copies the library database aside before changing it
   (the last 3 copies are kept in `backups/pre-upgrade` inside the library folder; a nearly full disk skips the
   copy, and the bell says so), and if the new version never came up, Baihe puts that copy back on its own, so
-  nothing from before the update is lost; a version that did come up, however long its first start took, is
-  never undone this way, since you may have worked in it; if an app update failed and Baihe went back to the
+  nothing from before the update is lost; a version that did come up, even after Baihe had stopped waiting for
+  it, is never undone this way, since you may have worked in it; if an app update failed and Baihe went back to the
   older version after the newer one had already changed the library, the card says so, names when the newest
   backup from before the update was taken, and links to Library tools > Backup to restore it; if backups made
   since have replaced that copy, it
