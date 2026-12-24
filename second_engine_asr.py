@@ -13,11 +13,13 @@ measured worse than Whisper alone, so there is no such mode.
 import importlib.metadata
 from typing import Optional
 
+import memory_headroom
 import model_pins
 import qwen3_native
 from lib import model_offline
 
 REPO = "CohereLabs/cohere-transcribe-2.0"
+NAME = "cohere-transcribe-2.0"
 # Its processor class (apply_transcription_request) first ships in this release.
 MIN_TRANSFORMERS = (5, 27, 0)
 # Weights only (model.safetensors); the repo's fp8 copy and test audio are not fetched.
@@ -53,14 +55,20 @@ class SecondEngine:
             raise qwen3_native.TransformersUnavailableError(problem)
         import torch
         from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+        memory_headroom.before_load("second_engine", NAME, use_gpu, False)
         offline = {"local_files_only": True} if model_offline.active() else {}
         with model_pins.fetching(REPO):
             processor = AutoProcessor.from_pretrained(
                 REPO, revision=model_pins.revision(REPO), **offline)
+            # Loaded in the stored dtype (bfloat16), so the weights stay memory-mapped
+            # from the file. Asking for float16 here made transformers convert the whole
+            # model in RAM first: measured 4.4 GB private plus 4.2 GB of file pages, against
+            # 0.4 GB private when left as stored, and the owner's server ran out of RAM.
             model = AutoModelForSpeechSeq2Seq.from_pretrained(
-                REPO, revision=model_pins.revision(REPO),
-                dtype=qwen3_native.pick_dtype(torch, use_gpu), **offline)
-        return cls(model.to("cuda" if use_gpu else "cpu").eval(), processor)
+                REPO, revision=model_pins.revision(REPO), dtype="auto", **offline)
+        # One parameter at a time (the largest is 73 MB), so no full second copy exists in RAM.
+        target = qwen3_native.pick_dtype(torch, use_gpu)
+        return cls(model.to("cuda" if use_gpu else "cpu", dtype=target).eval(), processor)
 
     def hear(self, wav_path: str, language: str) -> str:
         """The text of one short wav window, "" when the model wrote nothing."""

@@ -96,3 +96,45 @@ def test_transformers_problem_names_the_minimum(monkeypatch):
     assert "5.27.0 or newer (this is 5.18.0)" in second_engine_asr.transformers_problem()
     monkeypatch.setattr(importlib.metadata, "version", lambda name: "5.27.0")
     assert second_engine_asr.transformers_problem() is None
+
+
+def test_load_keeps_the_stored_dtype_in_ram_and_converts_on_the_move(monkeypatch):
+    """float16 passed to from_pretrained converted the whole 4.3 GB checkpoint in RAM (measured
+    4.4 GB private + 4.2 GB file pages) and took the owner's server down; the stored dtype stays
+    memory-mapped and the cast happens parameter by parameter in .to()."""
+    import sys
+    import types
+
+    seen = {}
+
+    class FakeModel:
+        def to(self, device, dtype=None):
+            seen["to"] = (device, dtype)
+            return self
+
+        def eval(self):
+            return self
+
+    class FakeAuto:
+        @staticmethod
+        def from_pretrained(repo, **kw):
+            seen.setdefault("calls", []).append(kw)
+            return FakeModel() if "dtype" in kw else object()
+
+    fake_torch = types.SimpleNamespace(
+        float16="fp16", bfloat16="bf16",
+        cuda=types.SimpleNamespace(is_bf16_supported=lambda including_emulation=False: False))
+    fake_tf = types.SimpleNamespace(AutoModelForSpeechSeq2Seq=FakeAuto, AutoProcessor=FakeAuto)
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    monkeypatch.setitem(sys.modules, "transformers", fake_tf)
+    monkeypatch.setattr(second_engine_asr, "transformers_problem", lambda: None)
+    second_engine_asr.SecondEngine.load(use_gpu=True)
+    model_call = next(c for c in seen["calls"] if "dtype" in c)
+    assert model_call["dtype"] == "auto"
+    assert seen["to"] == ("cuda", "fp16")   # no native bfloat16 on a V100: float16 on the GPU
+
+
+def test_the_keep_free_check_knows_the_second_engine():
+    import memory_headroom
+    vram, ram = memory_headroom.estimate_mb("second_engine", second_engine_asr.NAME)
+    assert vram >= 5500 and ram >= 4300
