@@ -363,6 +363,7 @@ class TestSnapshotInfoAndDelete:
         with pytest.raises(InvalidInputError):
             abs_.list_snapshot_dramas(name)
 
+    @pytest.mark.symlinks
     def test_symlink_snapshot_ignored(self, isolated_db, tmp_path):
         db.create_drama(title_en="A")
         real = _snap()

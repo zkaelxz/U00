@@ -4,6 +4,7 @@
  * explicit "Use this"; an empty field gets a checkbox, ticked by default.
  */
 import type { LinkDetailFields, MediaLinkProbe } from '../api/linkDetails'
+import { PRICE_NOT_KNOWN } from '../helpText'
 
 export type LinkField = keyof LinkDetailFields
 
@@ -62,8 +63,9 @@ export function createdFromLinkNote(how: 'link' | 'placeholder' | null | undefin
 /** The line shown before "Suggest English title" sends anything to a paid engine. */
 export function englishTitleCost(
   engineName: string,
-  est: { estimated_usd: number; cap_left_usd: number | null; fits_cap: boolean },
+  est: { estimated_usd: number | null; cap_left_usd: number | null; fits_cap: boolean },
 ): string {
+  if (est.estimated_usd === null) return `Uses ${engineName}: ${PRICE_NOT_KNOWN}${est.fits_cap ? '' : '; the monthly cap is used up, so it will not run'}.`
   const price = est.estimated_usd < 0.01 ? 'under $0.01' : `about $${est.estimated_usd.toFixed(2)}`
   const cap = est.cap_left_usd === null ? '' : est.fits_cap ? `; cap left $${est.cap_left_usd.toFixed(2)}` : '; over the monthly cap, so it will not run'
   return `Uses ${engineName}: ${price}${cap}.`

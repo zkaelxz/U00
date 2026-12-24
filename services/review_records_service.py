@@ -94,7 +94,8 @@ def marks_changed(rows, current) -> list:
 def lines_losing_notes(drama_id: int, rows, current) -> set:
     """Ids of `current` lines that restoring snapshot `rows` would remove
     while they have a translation note or emotion tag (the full sync deletes
-    those with the line)."""
+    those with the line, except ones a merge moved there, which go back to
+    the line the snapshot has them on)."""
     kept = {ln.id for ln in core_module.restore_saved_lines(rows, current) if ln.id is not None}
     return db.line_ids_with_refs(drama_id, {ln.id for ln in current} - kept)
 

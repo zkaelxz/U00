@@ -61,7 +61,7 @@ def test_preference_defaults(isolated_db, env_file):
         "keep_free_ram_gb": 0.0, "gpu_guard": True, "second_hearing": False, "gpu_guard_temp_c": 85, "gpu_guard_stop_minutes": 2,
         "whisper_model_path": "", "ocr_backend": "auto", "speaker_model": "nemotron",
         "tesseract_cmd": "", "lncrawl_cmd": "",
-        "cookies_browser": None, "cookies_file": ""}
+        "cookies_browser": None, "cookies_file": "", "openai_compatible_model": ""}
 
 
 def test_preferences_round_trip_and_persist(isolated_db, env_file):
@@ -172,11 +172,12 @@ def test_bad_endpoint_url_rejected(env_file, url):
 def test_endpoint_url_set_clear_and_read(env_file):
     env_file.write_text("OTHER=1\n")
     out = settings_service.set_endpoint_url("ollama_url", " http://192.168.1.5:11434/ ")
-    assert out == {"name": "ollama_url", "url": "http://192.168.1.5:11434", "configured": True}
+    assert out == {"name": "ollama_url", "url": "http://192.168.1.5:11434", "configured": True,
+                   "key_removed": False}
     assert env_file.read_text() == "OTHER=1\nBAIHE_OLLAMA_URL=http://192.168.1.5:11434\n"
     assert settings_service.resolve_key("ollama_url") == "http://192.168.1.5:11434"
     out = settings_service.clear_endpoint_url("ollama_url")
-    assert out == {"name": "ollama_url", "url": None, "configured": False}
+    assert out == {"name": "ollama_url", "url": None, "configured": False, "key_removed": False}
     assert env_file.read_text() == "OTHER=1\n"
     with pytest.raises(InvalidInputError):
         settings_service.set_endpoint_url("claude", "http://h")
@@ -240,7 +241,7 @@ def test_api_get_and_post_preferences(client):
     assert body["preferences"]["default_engine"] == "claude"
     assert "manga_ocr" in body["choices"]["ocr_backends"]
     assert "firefox" in body["choices"]["cookie_browsers"]
-    assert set(body["endpoints"]) == {"ollama_url"}
+    assert set(body["endpoints"]) == {"ollama_url", "openai_compatible_url"}
     assert "gpt_sovits_url" not in body["engine_keys"]
     r = client.post("/api/settings", json={"default_locale": "en-AU", "monthly_cap_usd": 3,
                                            "tesseract_cmd": "/usr/bin/tesseract"})

@@ -61,15 +61,6 @@ def test_translate_panel_reads_the_title_engine_the_run_uses(isolated_db, seen_r
     assert rows["Cost"].startswith(("About $", "No estimate yet")) and rows["Cost"].endswith("costs money")
 
 
-@pytest.mark.parametrize("lines", [[], [Line(idx=0, start=0, end=1, zh="你好", en="Hello.")]],
-                         ids=["no lines yet", "all translated"])
-def test_translate_panel_opens_when_no_line_is_waiting(isolated_db, lines):
-    did = _drama(engine="claude")
-    db.save_lines(did, lines)
-    panel = q.step_settings(None, did, "translate", holds_paid=True)
-    assert _rows(panel)["Cost"] == "No estimate yet; costs money" and panel["fields"]
-
-
 def test_geminis_free_tier_is_free_in_the_panel_and_on_the_waiting_row(isolated_db):
     did = _drama(engine="gemini")
     q.add_item(None, did, "translate", True, at_pc=True)

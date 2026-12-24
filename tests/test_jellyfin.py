@@ -361,6 +361,7 @@ def test_item_is_matched_by_id_not_position(setup):
     assert not (lib / "Show" / "S01E01.eng.srt").exists()
 
 
+@pytest.mark.symlinks
 def test_planted_temp_link_is_never_followed(setup, tmp_path):
     drama, lib = setup
     outside = tmp_path / "outside.txt"
@@ -373,6 +374,7 @@ def test_planted_temp_link_is_never_followed(setup, tmp_path):
     assert dest.is_file() and not dest.is_symlink()
 
 
+@pytest.mark.symlinks
 def test_symlinked_title_folder_is_refused(setup, tmp_path):
     drama, lib = setup
     elsewhere = tmp_path / "elsewhere"

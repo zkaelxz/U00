@@ -354,7 +354,7 @@ def _create_line_annotation_tables(conn):
             operation TEXT,           -- 'translate', 'consistency_check', 'qa', etc.
             input_tokens INTEGER,
             output_tokens INTEGER,
-            estimated_cost_usd REAL,
+            estimated_cost_usd REAL,  -- NULL: the price is unknown
             created_at TEXT,
             FOREIGN KEY (drama_id) REFERENCES dramas(id) ON DELETE SET NULL
         );

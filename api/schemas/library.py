@@ -6,7 +6,8 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, model_validator
 
-from api.schemas.common import AssStyleOverrides, ConfirmRequest, DramaDetail, DramaSummary, LibraryPreset
+from api.schemas.common import (AssExportRequest, AssStyleOverrides, ConfirmRequest, DramaDetail, DramaSummary,
+                                LibraryPreset)
 
 __all__ = [
     "LibraryRecap",
@@ -64,6 +65,7 @@ __all__ = [
     "MediaExportStarted",
     "SoftsubVideoRequest",
     "DubbedVideoRequest",
+    "ExportVideoRequest",
     "MarkExportedResult",
     "WorkflowStageState",
     "WorkflowProgress",
@@ -83,6 +85,7 @@ __all__ = [
     "SiteCoverResult",
     "SourceProgressResult",
     "DramaSourceLink",
+    "DramaFolderOpen",
     "DramaFolderOpened",
     "BurnPreviewStart",
     "BurnPreviewStarted",
@@ -353,6 +356,7 @@ class LibraryUsage(BaseModel):
     cache_read_tokens: int
     estimated_cost_usd: float
     call_count: int
+    unpriced_calls: int = 0  # price unknown, so not in estimated_cost_usd
 
 
 class LibraryDashboard(BaseModel):
@@ -387,6 +391,7 @@ class LibraryCostRow(BaseModel):
     cache_read_tokens: int
     estimated_cost_usd: float
     call_count: int
+    unpriced_calls: int = 0
     cloud_call_count: int = 0
 
 
@@ -566,6 +571,24 @@ class DubbedVideoRequest(BaseModel):
     keep_original: StrictBool = False
 
 
+class ExportVideoRequest(BaseModel):
+    """What "Export video" puts in the MP4 or MKV it makes."""
+    model_config = ConfigDict(extra="forbid")
+    container: Literal["mp4", "mkv"] = "mp4"
+    # "soft" is a track the player can turn off; "burned" draws the text into the picture.
+    subtitles: Literal["soft", "burned"] = "soft"
+    # "both" is a track for each language, so soft only.
+    field: Literal["en", "zh", "both"] = "en"
+    # Soft tracks only, and "ass" needs an MKV; burned-in subtitles are always ASS.
+    subtitle_format: Literal["srt", "ass"] = "srt"
+    # The title's dub: left out, another audio track, or instead of the video's own sound.
+    dub: Literal["none", "add", "replace"] = "none"
+    # Which audio track plays first; only read when dub is "add".
+    default_audio: Literal["original", "dub"] = "original"
+    # Only read where ASS is written; its own `field` is ignored in favour of the one above.
+    ass: Optional[AssExportRequest] = None
+
+
 class MarkExportedResult(BaseModel):
     """The drama's status after "Mark as exported"."""
     drama_id: int
@@ -718,6 +741,12 @@ class RomanizeCreditsResult(BaseModel):
     drama_id: int
     romanized: Dict[str, str]
     updated: bool
+
+
+class DramaFolderOpen(BaseModel):
+    """Which of the title's folders to open: its own, or the one an export's file is in."""
+    model_config = ConfigDict(extra="forbid")
+    export: Optional[Literal["export_video"]] = None
 
 
 class DramaFolderOpened(BaseModel):

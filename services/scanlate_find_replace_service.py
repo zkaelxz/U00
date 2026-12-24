@@ -75,6 +75,7 @@ def apply(drama_id: int, find: str, replace: str, case_sensitive: bool, whole_wo
     previewed one (the text changed since), 422 over MAX_CHANGES. Returns the changes made (what
     `undo` takes back) and whether the pages were sent to be redrawn."""
     pages_svc.require_drama(drama_id)
+    pages_svc.refuse_while_replaced(drama_id)
     found = _matches(drama_id, find, replace, case_sensitive, whole_word)
     if len(found) != expected_matches:
         raise ConflictError("The text changed since the preview. Preview again.",
@@ -91,6 +92,7 @@ def undo(drama_id: int, changes: list[dict]) -> dict:
     """Puts back the English of each change made by `apply`, except boxes edited since (their text is
     no longer what the replace wrote) or no longer on this title's pages."""
     pages_svc.require_drama(drama_id)
+    pages_svc.refuse_while_replaced(drama_id)
     owned = {p["id"] for p in db.list_pages(drama_id)}
     restored, touched = 0, set()
     for c in changes[:MAX_CHANGES]:

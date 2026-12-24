@@ -3,13 +3,14 @@
 import inspect
 import re
 from pathlib import Path
-from lib.errors import DependencyUnavailableError, MissingPackageError
+import db
+from lib.errors import DependencyUnavailableError, ForbiddenError, MissingPackageError, UnsupportedOperationError
 from lib import settings_schema
-from . import pricing
+from . import compatible_server, pricing
 from .claude import ClaudeEngine
 from .gemini import GeminiEngine
 from .local import REMOVED_LOCAL_MODELS, OllamaEngine, OllamaUnavailableError, cloud_model_needs_paid, is_ollama_cloud_model
-from .openai_compat import DeepSeekEngine, OpenAIEngine
+from .openai_compat import DeepSeekEngine, OpenAICompatibleEngine, OpenAIEngine
 
 
 # Draft / Standard / Release starting tiers -- sensible starting
@@ -47,6 +48,7 @@ ENGINES = {
     "deepseek": DeepSeekEngine,
     "gemini": GeminiEngine,
     "openai": OpenAIEngine,
+    "openai_compatible": OpenAICompatibleEngine,
     "ollama": OllamaEngine,
 }
 
@@ -92,6 +94,8 @@ ENGINE_CAPABILITIES = {
     "gemini": frozenset({CAP_TRANSLATE, CAP_INSTRUCTIONS, CAP_LONG_CONTEXT, CAP_CHEAP,
                          CAP_GROUNDED_SEARCH}),
     "openai": frozenset({CAP_TRANSLATE, CAP_INSTRUCTIONS, CAP_LONG_CONTEXT}),
+    # Its context size, price and whether it is on this PC are the server's, not known here.
+    "openai_compatible": frozenset({CAP_TRANSLATE, CAP_INSTRUCTIONS}),
     "ollama": frozenset({CAP_TRANSLATE, CAP_INSTRUCTIONS, CAP_CHEAP}),
 }
 
@@ -112,8 +116,35 @@ def engines_with_capability(tag: str) -> list:
 # keys, so whether a given run is "free" depends on the saved
 # "My Gemini key is free-tier" setting (services/settings_service.py
 # get("gemini_free_tier")), not on which engine was picked. See
-# engine_picker_label / estimate_cost_for_engine.
+# engine_picker_label / estimate_cost_for_engine. The OpenAI-compatible engine
+# isn't here either: ask is_free_engine, which looks at the saved server.
 FREE_ENGINES: set = set()
+
+
+def is_free_engine(engine_name) -> bool:
+    """Whether every run on this engine costs nothing, so neither the spending caps
+    nor the engines.paid permission apply to it."""
+    return engine_name in FREE_ENGINES or (
+        engine_name == compatible_server.NAME and compatible_server.runs_free())
+
+
+def price_unknown(engine_name) -> bool:
+    """Whether runs on this engine cost money Baihe can't count, because its server sets the
+    price. An estimate's $0 must then not be shown as the price, its calls are logged
+    without a cost, and no spending limit can hold it back."""
+    return engine_name in pricing.UNPRICED_ENGINES and not is_free_engine(engine_name)
+
+
+db.set_price_unknown_lookup(price_unknown)
+
+
+def beyond_own_limit(engine_name, user_id) -> bool:
+    """Whether this account has a monthly limit of its own that could not hold this engine
+    back: calls whose price is unknown are logged without a cost, so the limit would never fill up."""
+    if not price_unknown(engine_name):
+        return False
+    import paid_limits
+    return paid_limits.paid_limit_usd(user_id) is not None
 
 
 def open_to_all_accounts(engine_name) -> bool:
@@ -121,7 +152,7 @@ def open_to_all_accounts(engine_name) -> bool:
     billed but stays open because its default hosted tag is one every account may
     use (owner decision 2026-11-24); any other hosted tag is still held back by
     api.auth.require_cloud_model_allowed."""
-    return engine_name in FREE_ENGINES or engine_name == "ollama"
+    return is_free_engine(engine_name) or engine_name == "ollama"
 
 # Engines that run without an API key: a local model or a local server.
 KEYLESS_ENGINES = {"ollama"}
@@ -144,6 +175,7 @@ ENGINE_NOTES = {
     "deepseek": "Paid, cloud, very cheap; strong on Chinese.",
     "gemini": "Paid, cloud, cheap; strong on Chinese/Japanese.",
     "openai": "Paid, cloud; GPT-6 models, billed per token.",
+    "openai_compatible": "Paid, cloud; the server you added in Settings, price not known.",
     "ollama": "Hosted Gemma 4 31B through Ollama; paid, billed per token.",
 }
 
@@ -152,6 +184,8 @@ ENGINE_NOTES = {
 # FREE_ENGINES since this only applies conditionally. See
 # engine_picker_label, the one place that decides which note to show.
 GEMINI_FREE_TIER_NOTE = "Free tier, rate-limited; Google may use your text."
+# The same for a compatible server on this PC or the home network.
+HOME_SERVER_NOTE = "Free; the server you added in Settings, on your own network."
 
 
 def engine_picker_label(engine_name: str, gemini_free_tier: bool = False) -> str:
@@ -159,9 +193,12 @@ def engine_picker_label(engine_name: str, gemini_free_tier: bool = False) -> str
     (services/translate_service.list_engines puts it on every entry).
     A plain lookup except for Gemini, whose free-vs-paid status isn't a
     property of the engine itself but of the saved "My Gemini key is
-    free-tier" setting."""
+    free-tier" setting, and the OpenAI-compatible engine, where it depends
+    on the saved server."""
     if engine_name == "gemini" and gemini_free_tier:
         return GEMINI_FREE_TIER_NOTE
+    if engine_name == compatible_server.NAME and compatible_server.runs_free():
+        return HOME_SERVER_NOTE
     return ENGINE_NOTES[engine_name]
 
 
@@ -172,12 +209,11 @@ def engine_picker_label(engine_name: str, gemini_free_tier: bool = False) -> str
 # built-in value for anything missing or odd-shaped.
 MODEL_OVERRIDE_DEFAULTS_KEY = "model_overrides.defaults"
 MODEL_OVERRIDE_TIERS_KEY = "model_overrides.tiers"
-MODEL_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}")
+MODEL_ID_RE = re.compile(settings_schema.MODEL_ID)
 
 
 def _read_overrides(setting_key: str, valid_keys) -> dict:
     try:
-        import db
         raw = db.get_app_setting(setting_key)
     except Exception:
         return {}
@@ -204,7 +240,6 @@ def hosted_default_allowed(model=None) -> bool:
     is refused a hosted default, so the owner's choice never
     sends a restricted account's text off the PC on a model they may not use."""
     try:
-        import db
         if not settings_schema.coerce(
                 "ollama_cloud_default", db.get_app_setting("pref.ollama_cloud_default")):
             return False
@@ -242,9 +277,20 @@ def drop_saved_local_model(engine_name: "str | None", model):
     return model
 
 
+def model_to_save(engine_name: "str | None", model):
+    """The model name a saved choice keeps (a profile, a title's last run, a followed
+    channel, a batch that is still running). None for the OpenAI-compatible server: it
+    runs the one in Settings, so a copy of the name would be refused as soon as that
+    setting changes."""
+    return None if engine_name == compatible_server.NAME else model
+
+
 def model_override_for_default(engine_name: str):
     """The user's chosen model for `engine_name`'s built-in default, or None.
-    An override for an engine this build no longer has is ignored."""
+    An override for an engine this build no longer has is ignored. The
+    OpenAI-compatible engine has no built-in one: its model is a setting."""
+    if engine_name == compatible_server.NAME:
+        return compatible_server.saved_model()
     model = drop_saved_local_model(
         engine_name, _read_overrides(MODEL_OVERRIDE_DEFAULTS_KEY, ENGINES).get(engine_name))
     # Re-checked on read: a restored backup bypasses the write-time check, and
@@ -354,6 +400,8 @@ _NOVEL_BATCH_CHARS = (
     ("deepseek", (), 6_000),
     # The context is whatever num_ctx the user loaded, usually small.
     ("ollama", (), 4_000),
+    # Unknown too: LM Studio and the like often load a model with a few thousand tokens.
+    ("openai_compatible", (), 4_000),
 )
 
 
@@ -413,6 +461,15 @@ def effective_tier(tier_key: str):
 def get_engine(engine_name: str, api_key: str | None = None, model: str | None = None,
                free_tier: bool = False, base_url: str | None = None):
     cls = ENGINES[engine_name]
+    if price_unknown(engine_name):
+        import paid_limits
+        # Here because no run can start without its engine, and the server may have become a
+        # paid one since the run was let through.
+        spender = db.current_spender()
+        if not paid_limits.may_use_paid(spender):
+            raise ForbiddenError(paid_limits.NOT_ALLOWED_MESSAGE)
+        if beyond_own_limit(engine_name, spender):
+            raise UnsupportedOperationError(paid_limits.PRICE_UNKNOWN_MESSAGE)
     model = drop_removed_model(engine_name, model) or model_override_for_default(engine_name)
     kwargs = {}
     if engine_name == "gemini":

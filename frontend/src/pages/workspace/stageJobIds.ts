@@ -36,6 +36,7 @@ const MEDIA_PREFIXES: Record<ExportMediaKind, string> = {
   video: 'burned_video_',
   softsub_video: 'softsub_video_',
   dubbed_video: 'dubbed_video_',
+  export_video: 'export_video_',
 }
 export const mediaExportJobId = (dramaId: number, kind: ExportMediaKind) => `${MEDIA_PREFIXES[kind]}${dramaId}`
 

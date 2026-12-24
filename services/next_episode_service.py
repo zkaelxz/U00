@@ -52,7 +52,7 @@ def _state(principal, drama: dict) -> str:
 
 def _is_free(drama: dict) -> bool:
     """Free the way the queue prices a run."""
-    return queue_service._translate_engine(drama) in engine_registry.FREE_ENGINES
+    return engine_registry.is_free_engine(queue_service._translate_engine(drama))
 
 
 def get_next(principal, drama_id: int) -> dict:

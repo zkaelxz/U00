@@ -47,7 +47,7 @@ import db
 import storage
 from jobs import job_store
 from core import SOURCE_LANGUAGES
-from services import (language_pack_service, library_service, ownership_service, settings_service,
+from services import (artifact_service, language_pack_service, library_service, ownership_service, settings_service,
                       source_link_service, vdb_names_service)
 from lib import file_manager
 from lib.errors import (ConflictError, ForbiddenError, InvalidInputError, NotFoundError,
@@ -598,11 +598,12 @@ def job_running_for_drama(drama_id, exclude_job_id=None) -> bool:
         exclude=exclude_job_id)
 
 
-def open_drama_folder(drama_id: int, principal) -> dict:
+def open_drama_folder(drama_id: int, principal, export: str | None = None) -> dict:
     """Opens the title's own folder in the PC's file manager, creating it
     when nothing has been stored yet. The folder comes from the id alone; one
     whose real path leaves the library's dramas folder (a link someone put
-    there) is refused rather than opened."""
+    there) is refused rather than opened. With `export` (an artifact kind) it
+    is the folder that export's file is in, NotFoundError when there is none."""
     ownership_service.require_visible(principal, "drama", drama_id)
     root = os.path.realpath(db.DRAMAS_DIR)
     folder = os.path.realpath(os.path.join(root, str(int(drama_id))))
@@ -613,8 +614,11 @@ def open_drama_folder(drama_id: int, principal) -> dict:
     except OSError as e:
         raise ConflictError("The title's folder could not be made: something else has its name, "
                             "or the library folder can't be written to.") from e
+    # get_artifact refuses an unknown kind and a file or folder that is a link out of the title.
+    shown = (os.path.realpath(os.path.dirname(artifact_service.get_artifact(drama_id, export)["path"]))
+             if export else folder)
     try:
-        file_manager.open_folder(folder)
+        file_manager.open_folder(shown)
     except file_manager.NoDesktopError:
         # An error sentence is capped and path-filtered by the UI, so the folder rides in the body
         # for the PC owner to copy. Comics keep their pages in this same per-title folder.

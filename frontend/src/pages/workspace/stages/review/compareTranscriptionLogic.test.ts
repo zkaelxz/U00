@@ -12,6 +12,7 @@ import {
   isSameText,
   promptProblem,
   textDiff,
+  translationCost,
   unavailableBackendNotes,
 } from './compareTranscriptionLogic'
 
@@ -166,6 +167,17 @@ describe('returning to a comparison', () => {
 
   it('keeps a separate cleared marker per title', () => {
     expect(clearedKey(3)).not.toBe(clearedKey(4))
+  })
+})
+
+describe('translationCost', () => {
+  const est = { free: false, price_unknown: false, estimated_usd: 0.25, effective_cap_usd: null }
+  it('names the price, the cap, a free engine and a price that is not known', () => {
+    expect(translationCost(est)).toBe(' · translation about $0.25')
+    expect(translationCost({ ...est, effective_cap_usd: 2 })).toBe(' · translation about $0.25 (cap $2.00)')
+    expect(translationCost({ ...est, free: true, estimated_usd: 0 })).toBe(' · translation is free for this engine')
+    expect(translationCost({ ...est, estimated_usd: null, price_unknown: true })).toBe(' · translation price not known')
+    expect(translationCost({ ...est, estimated_usd: null })).toBe('')
   })
 })
 
