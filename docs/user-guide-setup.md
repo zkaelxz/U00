@@ -63,8 +63,10 @@ also add `BAIHE_API_ALLOW_KEY_WRITES=1` to the `.env` in the data folder (defaul
 `%LOCALAPPDATA%\Baihe Studio\`) and run Setup again, or put the keys in that `.env` yourself. A backup never
 contains `.env`, so after a restore on a new PC re-enter your keys, endpoint addresses and monthly spending
 cap. To move the library to another drive, stop Baihe, move the data folder (`library\`, `.env`,
-`model_cache\`) to the new drive, and run Setup from a command prompt with `/DATADIR="D:\Baihe Studio"` (your
-new folder); a plain Setup run keeps the old data folder. The Android app in `android/` is a sideloaded shell
+`model_cache\`) to the new drive, run Setup and enter the new folder on its "Where to keep your library" page
+(or start Setup with `/DATADIR="D:\Baihe Studio"`, your new folder). If Setup says your data folder can't be
+found, choose No and enter the folder it is in now: Yes starts with a new, empty library. The Android app in
+`android/` is a sideloaded shell
 that opens your Baihe address; links to other sites open in Baihe Grab (sign-in pages such as Google open in
 the phone's browser). Tapping Sign in in the app opens Chrome: sign in with Google there if asked, tap **Sign
 in the app**, and Chrome hands you back to the app signed in. The app then shows in your signed-in devices as

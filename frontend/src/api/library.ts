@@ -90,7 +90,7 @@ export const updateDramaMetadata = (id: number, body: DramaMetadataUpdate, f?: F
 
 // Series only, so an admin can use it from away (library.create); the metadata
 // update above needs admin.library, which the remote listener drops.
-export const setDramaSeries = (id: number, body: Pick<DramaMetadataUpdate, 'series_id' | 'new_series_name'>, f?: Fetch) =>
+export const setDramaSeries = (id: number, body: Pick<DramaMetadataUpdate, 'series_id' | 'new_series_name' | 'expected' | 'confirm_share'>, f?: Fetch) =>
   postJson<DramaDetail>(`/api/dramas/${id}/series`, body, f)
 
 // Makes an independent test copy of a title (library.create, so it works from away).

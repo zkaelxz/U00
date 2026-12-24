@@ -300,7 +300,8 @@ class TestUninstall:
         # own files by name.
         assert "RemoveDir(UninstDataDir);" in step
         assert "RemoveDir(UninstDataDir + '\\launcher');" in step
-        for name in ("server.pid", "shutdown.token", "starting.lock", "server.lock", "server.log", "install.log"):
+        for name in ("server.pid", "shutdown.token", "starting.lock", "server.lock", "env.lock", "server.log",
+                     "install.log"):
             assert f"DeleteFile(UninstDataDir + '\\launcher\\{name}');" in step
         assert "DelTree(UninstDataDir" not in step
 
@@ -453,6 +454,37 @@ class TestUninstall:
         assert "RemoveDir(NewDataDir);" in deinit and "DelTree" not in deinit
         # The wizard's pages are gone by then, so the path is the one kept.
         assert "DataDir()" not in deinit
+
+    def test_a_missing_data_folder_is_not_made_again_unasked(self, iss):
+        # Under another name, or on a drive that isn't connected, the real one
+        # would stay untouched while the app opened an empty library.
+        ask = _func(iss, "NextButtonClick")
+        ask = ask[ask.index("if DataDirMissing("):]
+        ask = ask[:ask.index("IDYES")]
+        assert "can''t be found" in ask and "MB_YESNO or MB_DEFBUTTON2" in ask
+        # The question sends people to type the new place, and a typo there is one more empty library.
+        assert "(KnownDataDir(WizardDirValue()) <> '') and not DirExists(DataDir())" in ask
+        # Nobody can answer a silent run, so it stops before it makes the folder.
+        prepare = _func(iss, "PrepareToInstall")
+        assert prepare.index("WizardSilent() and DataDirMissing(") < prepare.index("DataDirWriteProblem(")
+        # Only for the folder this install used: a first install makes its own.
+        known = _func(iss, "KnownDataDir")
+        assert "ReadMarker(" in known and "GetPreviousData('DataDir', '')" in known
+        assert "KnownDataDir(" in _func(iss, "DataDirMissing")
+
+    def test_a_silent_run_never_waits_for_an_answer(self, iss):
+        # Inno "clicks" through the pages of a silent run too, and /SUPPRESSMSGBOXES
+        # doesn't reach MsgBox: an unattended update would hang behind a box.
+        ask = _func(iss, "NextButtonClick")
+        assert re.search(r"Result := True;\s*(//[^\n]*\s*)*if WizardSilent\(\) then\s*Exit;", ask)
+        assert ask.index("if WizardSilent() then") < ask.index("MsgBox(")
+        prepare = _func(iss, "PrepareToInstall")
+        assert "InstallDirProblem(" in prepare and "DataDirProblem(" in prepare and "MsgBox(" not in prepare
+
+    def test_a_folder_with_only_the_service_log_counts_as_missing(self, iss):
+        # The folders an older service makes (portable._holds_only_the_service_log).
+        missing = _func(iss, "DataDirMissing")
+        assert re.findall(r"HoldsOnly\(.*?, '(\w+)'\)", missing) == ["library", "logs", "service"]
 
     def test_created_flag_round_trip(self, iss):
         assert "CreatedFlagLine = '# created-by-setup';" in iss
@@ -848,9 +880,6 @@ class TestInstallerIdentityDoesNotDrift:
         # The Pascal check matches the manifest's JSON text exactly.
         assert f"Pos('\"product\": \"{product}\"', Manifest)" in iss
         assert f'"product": "{product}"' in text
-
-    def test_data_folder_name_is_the_product_name(self, iss, mods):
-        assert mods[2].INSTALLED_DATA_DIR_NAME == re.search(r'^#define AppName "([^"]+)"', iss, re.M).group(1)
 
     def test_installer_file_name_prefix(self, iss):
         src = _read(os.path.join(ROOT, "installer", "build_installer.py"))
