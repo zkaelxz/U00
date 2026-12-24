@@ -479,12 +479,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
             continue
         b["source_text"] = strip_stray_sfx_mark(b["source_text"], b.get("kind"))
         b["language"] = detect_script_language(b["source_text"], b["language"])
-        # Classical-CV style guess (see sample_text_style()), reviewable
-        # per bubble before render.
-        style = sample_text_style(image_path, b, image=gray)
-        b["font_category"] = _font_category(b, style)
-        b["ink_ratio"] = style.get("ink_ratio")
-        b["irregular"] = style.get("irregular")
+        _guess_style(image_path, b, gray)
         b.update(translated_text="", font_size=suggest_font_size(gray, b), skip=bool(b.get("skip")),
                  include_sfx=False)
         bubbles.append(b)
@@ -650,6 +645,14 @@ def _without_censored(page, boxes: list, notes: list) -> list:
     if left:
         notes.append(("info", "Left 1 censored area alone." if left == 1 else f"Left {left} censored areas alone."))
     return kept
+
+
+def _guess_style(image_path: str, b: dict, gray) -> None:
+    """Classical-CV style guess (see sample_text_style()), reviewable per bubble before render."""
+    style = sample_text_style(image_path, b, image=gray)
+    b["font_category"] = _font_category(b, style)
+    b["ink_ratio"] = style.get("ink_ratio")
+    b["irregular"] = style.get("irregular")
 
 
 def _is_thought_dots(text: str, source_language: str) -> bool:
