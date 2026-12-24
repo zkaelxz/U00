@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 import { expectNoSidewaysScroll } from './mockHelpers'
 import { bars, host, mockNotices, TEXT } from './shellNoticesMocks'
 
-// The app shell's notices (components/NoticeHost.tsx): one in full, the rest behind "+2 more".
+// The app shell's notices (components/NoticeHost.tsx): one in full, the rest behind "+2 more", and those closed in the bell.
 
 test.use({ viewport: { width: 1280, height: 800 } })
 
@@ -81,5 +81,43 @@ test('every red notice shows without opening the rest', async ({ page }) => {
   await page.goto('/')
   await expect(host(page).getByRole('button', { name: 'Show 1 more notice', exact: true })).toBeVisible()
   await expect(bars(page)).toContainText([TEXT.remoteCritical, TEXT.spendReached])
+  expect(unmocked).toEqual([])
+})
+
+test('closed notices are listed in the bell while they apply', async ({ page }) => {
+  const { state, unmocked } = await mockNotices(page, { remote: 'warn', backup: 'failing', spend: 17 })
+  await page.clock.install()
+  await page.goto('/')
+  const bell = page.getByRole('button', { name: 'Alerts', exact: true })
+  const closed = page.getByRole('list', { name: 'Dismissed notices' })
+  await bell.click()
+  await expect(page.getByRole('region', { name: 'Recent alerts' })).toBeVisible()
+  await expect(closed).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  await host(page).getByRole('button', { name: 'Show 2 more notices' }).click()
+  await host(page).getByRole('button', { name: 'Dismiss remote access notice' }).click()
+  await host(page).getByRole('button', { name: 'Dismiss backup notice' }).click()
+  await expect(bars(page)).toContainText([TEXT.spendNear])
+  // They were seen, so the bell counts nothing new.
+  await expect(bell).toBeVisible()
+  await bell.click()
+  await expect(closed.getByRole('listitem')).toContainText([TEXT.backup, TEXT.remoteWarn])
+  await closed.getByRole('link', { name: 'Backups' }).click()
+  await expect(page).toHaveURL(/#\/library-tools\?tab=backup$/)
+  await expect(closed).toHaveCount(0)
+
+  // The remote access problem ends, and its line goes with it.
+  state.remote = 'off'
+  await page.clock.fastForward(5 * 60_000)
+  await bell.click()
+  await expect(closed.getByRole('listitem')).toContainText([TEXT.backup])
+
+  // A reload brings a lasting backup problem back above the page, as before.
+  await page.reload()
+  await expect(bars(page)).toContainText([TEXT.backup])
+  await bell.click()
+  await expect(page.getByRole('region', { name: 'Recent alerts' })).toBeVisible()
+  await expect(closed).toHaveCount(0)
   expect(unmocked).toEqual([])
 })

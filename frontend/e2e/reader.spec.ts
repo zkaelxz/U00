@@ -243,6 +243,25 @@ test('an old tab whose address names a page saves nothing until a page is turned
   await expect.poll(() => posts, { timeout: 5000 }).toEqual([2])
 })
 
+test('a phone that sleeps just after a page shows does not put back the place read elsewhere since', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/#/read/2')
+  await expect(label(page)).toHaveText('Page 1 of 3')
+  await page.clock.runFor(1500)
+  // Held from here, so the save for page 2 is still waiting when the phone goes to sleep.
+  await page.clock.pauseAt(new Date(Date.now() + 60_000))
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(label(page)).toHaveText('Page 2 of 3')
+  const shown = await page.evaluate(() => Date.now())
+  python('db.save_progress(2, last_line_idx=89, last_page=3, percent_complete=100)')
+  const saved = page.waitForResponse((r) => r.url().endsWith('/api/reader/dramas/2/progress') && r.request().method() === 'POST')
+  // As a closed lid: eight hours pass and the waiting save runs on waking.
+  await page.clock.fastForward('08:00:00')
+  expect((await saved).request().postDataJSON()).toMatchObject({ page: 2, at_ms: shown })
+  const overview = await page.request.get('/api/reader/dramas/2/overview')
+  expect(await overview.json()).toMatchObject({ last_page: 3 })
+})
+
 test('an empty title says so and links to Source', async ({ page }) => {
   await page.goto('/#/read/1')
   await expect(page.getByText('No lines to read yet.')).toBeVisible()
