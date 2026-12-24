@@ -27,6 +27,7 @@ from typing import NamedTuple, Optional
 import background_jobs
 import db
 from engine_backends import shared as engine_shared
+from jobs import job_launch
 from lib import file_lock, folder_junk
 from lib.errors import InvalidInputError, ServiceError
 from lib.safe_paths import plain_file_in
@@ -46,6 +47,8 @@ MEDIA_EXTENSIONS = media_upload_service.AUDIO_EXTENSIONS + media_upload_service.
 LANGUAGES = ("zh", "ja", "ko")
 _AGAIN = "It will be tried again."
 _NOT_SAVED = "Baihe could not put it in the library."
+# Endings of what an upload or extraction that was cut off can leave in a title's folder: never a whole file.
+_PARTS = (".part", ".extract.flac")
 
 
 class _Taken(NamedTuple):
@@ -245,7 +248,8 @@ def _eligible(root: str, cfg: dict, now: float) -> Optional[tuple]:
     except OSError as exc:
         _status.update(message=f"The watch folder can't be read: {exc.strerror or 'error'}.", in_use="")
         return None
-    seen = set(cfg["seen"])
+    stored = set(cfg["seen"])
+    seen = set(stored)
     # A file whose title isn't settled yet, or whose next try isn't due, costs a pass no more than one already added.
     seen.update(_fingerprint(taken.name, taken.mark[0]) for taken in (*_awaiting.values(), *_unwanted.values()))
     seen.update(_fingerprint(name, *f.mark) for name, f in list(_failed.items()) if not f.wait or now < f.next_try)
@@ -283,6 +287,11 @@ def _eligible(root: str, cfg: dict, now: float) -> Optional[tuple]:
     for name, failed in list(_failed.items()):
         if marks.get(name) != failed.mark:
             _failed.pop(name, None)
+    for name, mark in marks.items():
+        # Refused before a restart or a change of the settings: why is not known any more, but it still isn't added.
+        if name not in _failed and _fingerprint(name, *mark) in stored:
+            _failed[name] = _Failed(
+                mark, f"\"{name}\" was not added when it was last tried, and it has not changed since.", 0.0, 0.0)
     return ready
 
 
@@ -334,6 +343,8 @@ def _added(cfg: dict, taken: _Taken) -> None:
             if _mark(taken.path) == taken.mark:  # else it is another version by now, not the one that was added
                 _move_to_done(os.path.dirname(taken.path), name, taken.path)
         except OSError as exc:
+            with _lock:
+                _status["message"] += f" Its file could not be moved to {DONE_FOLDER}."
             _log.warning("Inbox: could not move a %s file (%d bytes) to Done: %s",
                          os.path.splitext(name)[1] or "no-extension", taken.mark[0], _log_text(exc))
 
@@ -351,22 +362,22 @@ def _not_added(name: str, mark: tuple[int, int], why: str, can_pass: bool) -> No
 def _drop_title(taken: _Taken) -> None:
     """Deletes the title made for a file that was not added, since an empty one looks like a success, unless
     something would be lost with it."""
-    drama_id, created = taken.title["id"], taken.title
+    drama_id = taken.title["id"]
     first_try = _unwanted.pop(drama_id, None) is None
     try:
-        row = db.get_drama(drama_id)
-        if row is None:
+        if db.get_drama(drama_id) is None:
             return
-        # Also true of another title that a restored library has under this id.
-        if row["updated_at"] != created["updated_at"] or _has_additions(drama_id):
+        if _edited(taken):
             kept = "it has been edited"
         elif not _still_there(taken) and any(files for _dir, _dirs, files in os.walk(db.drama_dir(drama_id))):
             kept = "its folder has the only copy of the file"
         else:
-            drama_service.delete_drama(drama_id, confirm=True, confirm_text="DELETE")
+            # Asked again once nothing else can use the title: something may have been put into it just now.
+            drama_service.delete_drama(drama_id, confirm=True, confirm_text="DELETE",
+                                       still_allowed=lambda: not _edited(taken))
             return
         with _lock:
-            _status["message"] = (f"\"{taken.name}\" was not added, but the title \"{created['title_en']}\" "
+            _status["message"] = (f"\"{taken.name}\" was not added, but the title \"{taken.title['title_en']}\" "
                                   f"was kept: {kept}.")
     except Exception as exc:
         # A backup is reading the library, or Windows has one of its files open: the next pass tries again.
@@ -375,23 +386,30 @@ def _drop_title(taken: _Taken) -> None:
             _log.warning("Inbox: title %d could not be deleted yet: %s", drama_id, _log_text(exc))
 
 
-def _has_additions(drama_id: int) -> bool:
-    """Whether something was put into the title, which can be opened and edited from the moment it is made. Lines,
-    notes and a pasted novel text leave the title's own row as it was."""
+def _edited(taken: _Taken) -> bool:
+    """Whether something was put into the title, which can be opened from the moment it is made. Lines, notes, a
+    pasted novel text and an upload by hand that failed leave the title's own row as it was."""
+    drama_id = taken.title["id"]
+    row = db.get_drama(drama_id)
+    # Also true of another title that a restored library has under this id.
+    if row is None or row["updated_at"] != taken.title["updated_at"]:
+        return True
     with contextlib.closing(db.get_conn()) as conn:
         for table, column in conn.execute(
                 "SELECT t.name, k.\"from\" FROM sqlite_master t JOIN pragma_foreign_key_list(t.name) k "
                 "WHERE t.type = 'table' AND k.\"table\" = 'dramas'").fetchall():
             if conn.execute(f"SELECT 1 FROM {table} WHERE {column} = ? LIMIT 1", (drama_id,)).fetchone():
                 return True
-    # A failed upload itself leaves only its kept copy, or a hidden name when that could not be moved aside.
-    return any(name != media_upload_service.KEPT_DIRNAME and not name.startswith(".")
-               for name in os.listdir(db.drama_dir(drama_id)))
+    sizes = [os.path.getsize(os.path.join(folder, name)) for folder, _dirs, names in os.walk(db.drama_dir(drama_id))
+             for name in names if not name.endswith(_PARTS)]
+    return sizes not in ([], [taken.mark[0]])  # a failed try leaves one copy of the dropped file at most
 
 
 def _still_there(taken: _Taken) -> bool:
     try:
-        return _mark(taken.path) == taken.mark
+        # Opened, because Windows can go on showing a file on a network share for some seconds after it is gone.
+        with open(taken.path, "rb"):
+            return _mark(taken.path) == taken.mark
     except OSError:
         return False
 
@@ -402,6 +420,10 @@ def _queue_transcribe(drama_id: int) -> None:
         queue_service.add_item(None, drama_id, "transcribe", True, at_pc=True)
     except ServiceError as exc:
         _status["message"] = f"Title {drama_id} was added but could not be queued: {exc.message}"
+    except Exception as exc:
+        # Not raised: the file is added by now, whatever becomes of its place in the queue.
+        _log.warning("Inbox: title %d could not be queued: %s", drama_id, _log_text(exc))
+        _status["message"] = f"Title {drama_id} was added but could not be queued: Baihe could not save the queue."
 
 
 def _why_no_audio(job: dict) -> tuple[str, bool]:
@@ -454,8 +476,7 @@ def _run(cfg: dict, name: str, path: str, mark: tuple[int, int]) -> None:
         _not_added(name, mark, _NOT_SAVED if not_saved else exc.message, _can_pass(exc))
     except Exception as exc:
         _log.warning("Inbox import of a dropped file failed: %s", _log_text(exc))
-        with _lock:
-            _status["message"] = f"\"{name}\" could not be read. {_AGAIN}"
+        _not_added(name, mark, "It could not be read or saved.", True)
 
 
 def scan(now: Optional[float] = None) -> None:
@@ -469,7 +490,8 @@ def scan(now: Optional[float] = None) -> None:
         cfg = _read()
         # Also once it is turned off: a title made before that still has to end up added or gone.
         _finish_extractions(cfg)
-        if importing or not cfg["on"] or not cfg["path"]:
+        # A copy that starts during a stop is cut off by the end of the process, and its title stays.
+        if importing or not cfg["on"] or not cfg["path"] or job_launch.is_stopping():
             return
         if not os.path.isdir(cfg["path"]):
             _status.update(message="The watch folder is missing.", in_use="")

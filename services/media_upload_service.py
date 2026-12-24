@@ -765,6 +765,14 @@ def _save_upload(drama_id, client_filename, fileobj, confirm_replace_audio=False
 _STDERR_TAIL_CHARS = 1500
 
 
+def _ffmpeg_gave_up(exc) -> bool:
+    """Whether ffmpeg ended by itself with an error, which is a verdict on the file. Being killed, a crash or the
+    time limit is none: 255 is its own answer to a signal, a negative code is a signal, and 0xC... is a crash on
+    Windows, where its errors are negative numbers read as unsigned ones (0xFFFFFFEA)."""
+    return (isinstance(exc, subprocess.CalledProcessError) and exc.returncode > 0
+            and exc.returncode != 255 and exc.returncode >> 28 != 0xC)
+
+
 def ffmpeg_missing(exc, cmd) -> bool:
     """True when running `cmd` failed because its program (ffmpeg) is not
     there, rather than because it could not read the file. Windows'
@@ -920,7 +928,7 @@ def _extract_audio(job_id, drama_id, ext, staged, transcribe_options, media_hash
             if failed == _EXTRACT_FAILED and ffmpeg_missing(exc, cmd):
                 background_jobs.set_result(job_id, {"failed_reason": "dependency_missing"})
                 raise RuntimeError(f"{FFMPEG_MISSING} {_KEPT_VIDEO}") from None
-            if failed == _EXTRACT_FAILED and had_room and isinstance(exc, subprocess.SubprocessError):
+            if failed == _EXTRACT_FAILED and had_room and _ffmpeg_gave_up(exc):
                 background_jobs.set_result(job_id, {"failed_reason": "not_audio"})
             raise RuntimeError(failed) from None
         raise

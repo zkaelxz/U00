@@ -1,5 +1,7 @@
 """services/inbox_service.py: the watch folder. Uploads are real (a tiny .mp3 body); the queue is
 checked through its saved document, and time is passed in so no test sleeps."""
+import errno
+import io
 import os
 import sqlite3
 import subprocess
@@ -17,14 +19,18 @@ from services import inbox_service as inbox, queue_service as q
 from tests.job_helpers import wait_for_job
 
 
+def _restart(monkeypatch):
+    """What the module keeps in memory goes, as when Baihe is started again; what is stored stays."""
+    for name in ("_candidates", "_awaiting", "_unwanted", "_failed"):
+        monkeypatch.setattr(inbox, name, {})
+    monkeypatch.setattr(inbox, "_status", {"message": "", "in_use": "", "last_title_id": None, "imported": 0})
+
+
 @pytest.fixture
 def folder(isolated_db, tmp_path, monkeypatch):
     root = tmp_path / "drop"
     root.mkdir()
-    # Title ids start at 1 again in every test, so nothing may be left over from the one before.
-    for name in ("_candidates", "_awaiting", "_unwanted", "_failed"):
-        monkeypatch.setattr(inbox, name, {})
-    monkeypatch.setattr(inbox, "_status", {"message": "", "in_use": "", "last_title_id": None, "imported": 0})
+    _restart(monkeypatch)  # title ids start at 1 again in every test, so nothing may be left over from the last one
     return root
 
 
@@ -473,7 +479,17 @@ def test_an_original_that_cannot_be_renamed_into_done_is_not_copied_there(folder
     monkeypatch.setattr(inbox.os, "rename", refuse)
     _scan_until_started()
     assert path.exists() and os.listdir(folder / inbox.DONE_FOLDER) == []
-    assert _message() == 'Added "ep1".'
+    assert _message() == 'Added "ep1". Its file could not be moved to Done.'
+
+
+def test_a_file_that_could_not_be_queued_still_counts_as_added(folder, made, monkeypatch):
+    monkeypatch.setattr(q, "add_item", _database_locked)
+    _on(folder)
+    _drop(folder)
+    for now in (1000.0, 5000.0):
+        _scan_until_started(now)
+    assert made == ["ep1"] and inbox.get_state()["imported"] == 1
+    assert _message() == "Title 1 was added but could not be queued: Baihe could not save the queue."
 
 
 def test_series_mode_adds_to_the_series_and_queues_nothing_itself(folder):
@@ -554,6 +570,60 @@ def test_a_file_that_goes_on_failing_is_tried_less_and_less_often(folder, made, 
     assert _titles() == []
 
 
+def test_a_waiting_file_is_not_taken_for_a_refused_one_when_the_settings_are_saved_during_a_pass(
+        folder, made, monkeypatch):
+    _on(folder)
+    _drop(folder, "a.mp3")
+    with monkeypatch.context() as m:
+        _free_space(m, 0)
+        _scan_until_started()
+    _drop(folder, "b.mp3", b"xyz" * 100)
+    _scan(1030.0)
+    openable = inbox._openable
+
+    def saved_meanwhile(path):
+        monkeypatch.setattr(inbox, "_openable", openable)   # once: the copy asks this too
+        _on(folder)
+        return True
+    monkeypatch.setattr(inbox, "_openable", saved_meanwhile)
+    _scan(1055.0)
+    assert _message() == 'Added "b".'
+    for now in (1060.0, 1085.0):   # "a" at once, since the settings were saved
+        _scan(now)
+    assert made == ["a", "b", "a"] and _message() == 'Added "a".'
+
+
+@pytest.mark.parametrize("part_stays", [False, True])
+def test_a_copy_that_breaks_off_waits_like_any_other_failure(folder, made, monkeypatch, part_stays):
+    """Every try copies the file up to there again."""
+    def connection_lost(self, size=-1):
+        raise OSError(errno.EIO, "The network connection was lost")
+    _on(folder)
+    _drop(folder)
+    with monkeypatch.context() as m:
+        m.setattr(inbox._SettledFile, "read", connection_lost)
+        if part_stays:
+            m.setattr(inbox.media_upload_service.os, "remove", _held_by_a_virus_scanner)
+        for now in (1000.0, 1050.0, 1100.0):
+            _scan_until_started(now)
+    assert made == ["ep1"] and _titles() == []
+    assert _message() == '"ep1.mp3" was not added: It could not be read or saved. It will be tried again.'
+    _scan_until_started(1021.0 + inbox.RETRY_SECONDS)
+    assert made == ["ep1", "ep1"] and _message() == 'Added "ep1".'
+
+
+def test_no_copy_starts_during_a_stop(folder, made, monkeypatch):
+    """The end of the process would cut it off, and its title would stay."""
+    _on(folder)
+    _drop(folder)
+    with monkeypatch.context() as m:
+        m.setattr(job_launch, "_stopping", True)
+        _scan_until_started()
+    assert made == []
+    _scan_until_started(2000.0)
+    assert made == ["ep1"]
+
+
 def test_the_wait_starts_when_a_try_ends_however_long_it_took(folder, made, monkeypatch):
     copied = threading.Event()
 
@@ -611,6 +681,22 @@ def test_a_file_dropped_during_a_restore_is_added_after_it_and_leaves_no_second_
     _scan_until_started(20030.0)
     _scan_after_extraction(20060.0)
     assert [t["title_en"] for t in _titles()] == ["ep1"] and _message() == 'Added "ep1".'
+
+
+def test_a_refused_file_is_still_named_after_a_restart(folder, made, monkeypatch):
+    _ffmpeg(monkeypatch, _no_sound)
+    _on(folder)
+    _drop(folder, "a.mp3")
+    _drop(folder, "b.mkv", b"xyz" * 100)
+    for now in (1000.0, 1021.0, 1026.0):   # one file per pass
+        _scan(now)
+    _scan_after_extraction(1030.0)
+    assert _message() == '"b.mkv" was not added: Could not read audio from that video file. Added "a".'
+    _restart(monkeypatch)
+    for now in (2000.0, 5000.0):
+        _scan_until_started(now)
+    assert made == ["a", "b"]
+    assert _message() == '"b.mkv" was not added when it was last tried, and it has not changed since.'
 
 
 @pytest.mark.parametrize("name, body, why", [
@@ -740,6 +826,28 @@ def test_a_video_held_up_by_something_that_passes_is_tried_again(folder, made, m
     assert [t["title_en"] for t in _titles()] == ["ep1"] and _message() == 'Added "ep1".'
 
 
+@pytest.mark.parametrize("ended, can_pass", [
+    (1, False),
+    (183, False),           # invalid data
+    (234, False),           # no sound in it
+    (0xFFFFFFEA, False),    # the same on Windows
+    (255, True),            # told to stop
+    (-9, True),             # killed
+    (0xC0000005, True),     # crashed, on Windows
+    (None, True),           # took too long: the PC may have slept meanwhile
+])
+def test_only_an_error_of_ffmpegs_own_is_held_against_the_video(folder, monkeypatch, ended, can_pass):
+    _ffmpeg(monkeypatch, lambda cmd: subprocess.TimeoutExpired(cmd, 1) if ended is None
+            else subprocess.CalledProcessError(ended, cmd))
+    _on(folder)
+    _drop(folder, "ep1.mkv")
+    _scan_until_started()
+    _scan_after_extraction(1030.0)
+    assert _titles() == []
+    assert _message().endswith("It will be tried again.") is can_pass
+    assert ("Could not read audio" in _message()) is not can_pass
+
+
 @pytest.mark.parametrize("stopping", [False, True])
 def test_an_extraction_someone_cancelled_stays_cancelled_but_not_one_the_stop_cut_off(
         folder, made, monkeypatch, stopping):
@@ -762,11 +870,26 @@ def test_an_extraction_someone_cancelled_stays_cancelled_but_not_one_the_stop_cu
     assert made == ["ep1"] * (2 if stopping else 1)
 
 
-@pytest.mark.parametrize("since", [os.unlink, lambda path: path.write_bytes(b"a newer version")])
+def _deleted(path, monkeypatch):
+    path.unlink()
+
+
+def _deleted_but_still_shown(path, monkeypatch):
+    """As Windows does for some seconds with a file on a network share."""
+    mark = inbox._mark(path)
+    path.unlink()
+    monkeypatch.setattr(inbox, "_mark", lambda _path: mark)
+
+
+def _replaced(path, monkeypatch):
+    path.write_bytes(b"a newer version")
+
+
+@pytest.mark.parametrize("since", [_deleted, _deleted_but_still_shown, _replaced])
 def test_a_title_that_holds_the_only_copy_of_a_video_is_kept(folder, monkeypatch, since):
     _on(folder)
     path = _drop(folder, "ep1.mkv")
-    _ffmpeg(monkeypatch, _no_sound, first=lambda: since(path))
+    _ffmpeg(monkeypatch, _no_sound, first=lambda: since(path, monkeypatch))
     _scan_until_started()
     _scan_after_extraction(1030.0)
     [title] = _titles()
@@ -800,6 +923,37 @@ def test_a_title_someone_has_worked_on_is_kept(folder, monkeypatch, edit):
     _scan_after_extraction(1030.0)
     assert len(_titles()) == 1
     assert _message().endswith('but the title "ep1" was kept: it has been edited.')
+
+
+def test_a_title_someone_uploads_into_while_it_waits_to_be_deleted_is_kept(folder, monkeypatch):
+    _ffmpeg(monkeypatch, _no_sound)
+    _on(folder)
+    _drop(folder, "ep1.mkv")
+    _scan_until_started()
+    wait_for_job("extract_audio_1")
+    assert job_launch.acquire_exclusive("backup")   # the title can't be deleted yet
+    _scan(1030.0)
+    job_launch.release_exclusive()
+    [title] = _titles()
+    inbox.media_upload_service.upload_media(title["id"], "mine.mkv", io.BytesIO(b"my own cut"))
+    _scan_after_extraction(1040.0)
+    assert len(_titles()) == 1 and _message().endswith('but the title "ep1" was kept: it has been edited.')
+    kept = os.path.join(db.drama_dir(title["id"]), "kept_media")
+    assert sorted(os.path.getsize(os.path.join(kept, name)) for name in os.listdir(kept)) == [10, 300]
+
+
+def test_something_put_into_the_title_just_before_it_is_deleted_keeps_it(folder, monkeypatch):
+    def edited_meanwhile(taken):
+        db.save_personal_notes(taken.title["id"], "Recommended by Alex Example.")
+        return True
+    _ffmpeg(monkeypatch, _no_sound)
+    monkeypatch.setattr(inbox, "_still_there", edited_meanwhile)
+    _on(folder)
+    _drop(folder, "ep1.mkv")
+    _scan_until_started()
+    for now in (1030.0, 1035.0):
+        _scan_after_extraction(now)
+    assert len(_titles()) == 1 and _message().endswith('but the title "ep1" was kept: it has been edited.')
 
 
 def test_a_video_is_settled_although_the_watch_was_turned_off_meanwhile(folder, monkeypatch):
