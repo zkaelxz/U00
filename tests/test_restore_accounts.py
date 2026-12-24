@@ -734,7 +734,7 @@ def _failing_save(series_id, uid):
     src_store.set_tracked_save("site", series_id, True, by_user_id=uid)
     src_store.set_save_pending("site", series_id, ["c1"])
     for _ in range(src_store.KEEPS_FAILING_AFTER):
-        src_store.settle_saves("site", series_id, uid, [], [("c1", "failed", "The site is down.", "SERVER_ERROR")])
+        src_store.settle_saves("site", series_id, uid, [], [("c1", "The site is down.", "SERVER_ERROR")])
 
 
 def _shown_failing(principal):

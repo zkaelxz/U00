@@ -72,7 +72,7 @@ def _check_stages(job_id: str, adapter, series_id: str | None) -> dict:
         # Nothing is retried here, so a site that is down for a moment fails every stage: counted each
         # time, one check would pause it for everyone.
         site = health.get(adapter.name)
-        adapter.client.counts_failures = not (site["consecutive_failures"] and site["last_failure"] >= began)
+        adapter.client.counts_failures = not (site["consecutive_failures"] and (site["last_failure"] or 0) >= began)
         try:
             with base.parse_errors_as_layout_change():
                 if not _ask(adapter, stage, opened):

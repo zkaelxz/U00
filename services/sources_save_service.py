@@ -473,22 +473,13 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
     return rows, cancelled
 
 
-def failed_rows(exc, adapter, chapter_ids) -> list:
-    """save_series_chapters' rows for a run that raised before any chapter, if the site is why; none
-    otherwise."""
-    kind = health.error_kind(exc, adapter.allow_browser)
-    return [{"chapter_id": str(c), "outcome": "not_attempted", "error": scrub(str(exc)), "error_kind": kind}
-            for c in chapter_ids] if kind else []
-
-
 def settle_owed(name: str, series_id: str, owner_user_id, rows, asked_for: bool = False) -> None:
     """Tells a tracked series' auto-save what became of these chapters. Best effort: a chapter it
     still owes by mistake is found saved at the next check."""
     try:
         store.settle_saves(name, series_id, owner_user_id,
                            [r["chapter_id"] for r in rows if r["outcome"] in ("saved", "skipped", "not_found")],
-                           [(r["chapter_id"], r["outcome"], r["error"], r["error_kind"]) for r in rows
-                            if r.get("error_kind")],
+                           [(r["chapter_id"], r["error"], r["error_kind"]) for r in rows if r.get("error_kind")],
                            asked_for)
     except Exception:
         log.warning("Could not record what a CBZ save came to", exc_info=True)
@@ -515,7 +506,6 @@ def _chapter_save_job(job_id: str, name: str, series_id: str, chapter_ids: list,
              for c in chapter_ids], True, None))
         return
     except Exception as e:
-        settle_owed(name, series_id, owner_user_id, failed_rows(e, adapter, chapter_ids), asked_for=True)
         err = error_view(e, name)
         background_jobs.set_result(job_id, {"kind": "chapter_save", "error": err})
         raise JobFailed(err["message"]) from None

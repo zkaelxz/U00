@@ -258,9 +258,12 @@ def test_retry_by_the_person_starts_the_count_again(saver, client):
     assert saver.calls == []
 
 
-def test_a_chapter_nobody_got_to_open_is_listed_but_does_not_rest(saver, fakes):
-    """When the series page is what fails, the chapters may be fine: they are saved as soon as it is back."""
+def test_a_run_that_fails_before_any_chapter_counts_against_none_of_them(saver, fakes, client):
+    """The chapters may be fine: they are tried at every check, and saved as soon as the series page is back."""
     saver.follow()
+    saver.fail["c2"] = DOWN
+    for _ in range(store.KEEPS_FAILING_AFTER):
+        saver.check()
     real = fakes["comicx"].get_series
 
     def broken(self, series_id):
@@ -268,19 +271,18 @@ def test_a_chapter_nobody_got_to_open_is_listed_but_does_not_rest(saver, fakes):
         raise SourceError("The site's page has changed.", FailureReason.LAYOUT_CHANGED)
 
     fakes["comicx"].get_series = broken
-    for _ in range(store.KEEPS_FAILING_AFTER + 3):
-        saver.check()
-        assert saver.calls == ["series page"]
-    assert {(c["chapter_id"], c["error_category"]) for c in saver.shown()} == {
-        ("c2", "layout_changed"), ("c10", "layout_changed")}
+    saver.later(DAY)
+    for _ in range(store.KEEPS_FAILING_AFTER + 1):
+        summary = saver.check()
+        assert saver.calls == ["series page"] and "page has changed" in summary["errors"]["Series T"]
+    assert saver.retry(client, ["c2"])["error"]
+    # A Retry that never got to it does not take it off the list either.
+    [shown] = saver.shown()
+    assert (shown["attempts"], shown["error_category"]) == (store.KEEPS_FAILING_AFTER, "site_down")
     fakes["comicx"].get_series = real
-    saver.fail["c2"] = DOWN
+    saver.fail.clear()
     saver.check()
-    assert saver.calls == ["c2", "c10"] and saver.owed() == ["c2"]
-    # c2 has now failed by itself, and all the runs that never opened it do not make its first wait the longest.
-    saver.later(2 * DAY)
-    saver.check()
-    assert saver.calls == ["c2"]
+    assert saver.owed() == [] and saver.shown() == []
 
 
 def test_a_full_list_drops_the_oldest_chapter_and_not_the_resting_one(saver, monkeypatch):
@@ -346,7 +348,7 @@ def test_someone_elses_save_or_one_nobody_owes_leaves_the_record_alone(saver, cl
         saver.check()
     saver.retry(client, ["c1", "c2"])       # the PC owner's own save
     assert saver.row()["attempts"] == 3 and saver.owed() == ["c2"]
-    store.settle_saves("comicx", "s1", member, [], [("c1", "failed", "down", "TIMEOUT")])
+    store.settle_saves("comicx", "s1", member, [], [("c1", "down", "TIMEOUT")])
     assert [r["chapter_id"] for r in store.import_retry_rows("comicx", "s1", store.CBZ_SAVES)] == ["c2"]
 
 
