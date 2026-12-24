@@ -8,8 +8,8 @@
  *   unavailable  /me failed (API down or restarting): the app renders, routes
  *                still enforce, and /me is retried with capped backoff until
  *                it answers, so one blip doesn't last the whole page load.
- *                Where the browser's copies may be someone else's, /me gets two
- *                quick retries first, and the app then opens without them.
+ *                Where the browser's copies may be someone else's, /me gets a
+ *                few seconds first, and the app then opens without them.
  *
  * Any 401 from any call (api/client.ts onUnauthorized) marks the session
  * signed out. App shows the Login page, or, if the app was already on screen,
@@ -447,17 +447,18 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined
 
 /** Delays between /me retries while it is unavailable; the last one repeats. */
 export const ME_RETRY_MS = [1000, 2000, 5000, 10000, 30000]
-// Enough for a blip, so the person whose copies they are still opens the page with them.
-const RETRIES_IN_DOUBT = 2
+// How long /me may fail before a page that cannot tell whose the copies are shows the app. Enough for a blip, so the
+// person whose copies they are still opens the page with them.
+const WAIT_IN_DOUBT_MS = 2500
 
-function fetchSession(fetchMe: () => Promise<AuthMe>, attempt: number): Promise<void> {
+function fetchSession(fetchMe: () => Promise<AuthMe>, attempt: number, since = Date.now()): Promise<void> {
   const asked = generation
   const token = readCsrfToken()
   return fetchMe().then(
     (me) => {
       if (asked !== generation) return
       // Someone signed in while the answer was on its way, so it may be about the last person.
-      if (readCsrfToken() !== token) return fetchSession(fetchMe, attempt)
+      if (readCsrfToken() !== token) return fetchSession(fetchMe, attempt, since)
       applyMe(me, token)
     },
     (e: unknown) => {
@@ -466,7 +467,7 @@ function fetchSession(fetchMe: () => Promise<AuthMe>, attempt: number): Promise<
       const doubted = identityInDoubt && gateView(state) === 'app'
       if (state.status !== 'loading' && state.status !== 'unavailable' && !doubted) return
       const others = mayBeOthers(signInMark(token))
-      if (state.status === 'loading' && (!others || attempt >= RETRIES_IN_DOUBT)) {
+      if (state.status === 'loading' && (!others || Date.now() - since >= WAIT_IN_DOUBT_MS)) {
         signInSeen = token
         ownerRead = notedOwner(signInMark(token))
         copiesHidden = others
@@ -474,7 +475,7 @@ function fetchSession(fetchMe: () => Promise<AuthMe>, attempt: number): Promise<
       }
       const delay = ME_RETRY_MS[Math.min(attempt, ME_RETRY_MS.length - 1)]
       clearTimeout(retryTimer)
-      retryTimer = setTimeout(() => void fetchSession(fetchMe, attempt + 1), delay)
+      retryTimer = setTimeout(() => void fetchSession(fetchMe, attempt + 1, since), delay)
     },
   )
 }

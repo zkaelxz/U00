@@ -372,7 +372,7 @@ describe('a session that lapses', () => {
       }
     }
   })
-  it('keeps a page on Connecting until /me names someone or two quick retries are spent', async () => {
+  it('keeps a page on Connecting until /me names someone or has failed for a few seconds', async () => {
     const view = () => gateView(getSession())
     for (const [next, seen] of [[alex, ['typed by Alex', 'typed by Alex']], [sam, [null, null]], [null, [null, null]]] as const) {
       local.m.clear()
@@ -393,6 +393,19 @@ describe('a session that lapses', () => {
       expect(shown()).toEqual(seen)
       expect(reload).not.toHaveBeenCalled()
     }
+  })
+  it('does not ask again before showing the app when /me took long to fail', async () => {
+    await openAs(alex)
+    keep()
+    await lapse()
+    resetSessionForTests()
+    const hangs = () => new Promise<AuthMe>((_, reject) => setTimeout(() => reject(new Error('timed out')), 120_000))
+    void loadSession(hangs)
+    await vi.advanceTimersByTimeAsync(119_999)
+    expect(getSession().status).toBe('loading')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(getSession().status).toBe('unavailable')
+    expect(shown()).toEqual([null, null])
   })
   it('gives it back once /me names the same person, whatever a page that could not show it saved meanwhile', async () => {
     for (const otherTabFirst of [false, true]) {
