@@ -97,7 +97,7 @@ export const MIN_PAUSE_SEC_MAX = 2.0
 // Defaults of the other tuning knobs (same _DEFAULT_TUNING), shown in their hints and the summary.
 export const BEAM_SIZE_DEFAULT = 5
 export const VAD_THRESHOLD_DEFAULT = 0.5
-export const HARDSUB_INTERVAL_DEFAULT = 1
+export const HARDSUB_INTERVAL_DEFAULT = 0.5
 
 // Labels match the Transcribe stage's fields.
 export const RANGES = {
