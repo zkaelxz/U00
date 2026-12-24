@@ -117,9 +117,10 @@ def _placed_regions(bubbles: list) -> list:
 
 
 def _pages_with_work(drama_id: int) -> set:
-    """Pages a render has something to draw on: those with text boxes, or with brushed strokes."""
+    """Pages a render has something to do on: those with text boxes or brushed strokes, and those
+    still holding a typeset picture (a render drops it once its boxes are gone, B19)."""
     return ({b["page_id"] for b in db.list_bubbles_for_drama(drama_id)}
-            | {p["id"] for p in db.list_pages(drama_id) if db.load_erase_marks(p)})
+            | {p["id"] for p in db.list_pages(drama_id) if db.load_erase_marks(p) or p.get("rendered_filename")})
 
 
 def _drop_stale_typeset(drama_id: int, page: dict):
@@ -300,7 +301,7 @@ def _write_pdf(dest: str, files: list):
 
 def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
     pages = db.list_pages(drama_id)
-    with_regions = {b["page_id"] for b in db.list_bubbles_for_drama(drama_id)}
+    with_regions = _pages_with_work(drama_id)
     hidden = set(comic_chapters.load(drama_id)["hidden"])
     pages = [p for p in pages if p["filename"] not in hidden]
     if not pages:
@@ -313,7 +314,7 @@ def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
                                         f"Preparing page {n} of {total}")
         try:
             path = _rendered_path(drama_id, page) if typeset else None
-            if path and not _placed_regions(db.load_bubbles(page["id"])):
+            if path and not _placed_regions(db.load_bubbles(page["id"])) and not db.load_erase_marks(page):
                 path = None
             if typeset and path is None and page["id"] in with_regions:
                 notes = []

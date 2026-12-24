@@ -1,6 +1,7 @@
 """Re-cuts the stored pages of a title that a site sliced through a balloon, joining them and cutting again only in gutters."""
 import contextlib
 import io
+import json
 import os
 
 from comic import comic_chapters
@@ -88,7 +89,8 @@ def _plan_run(drama_id: int, run: list):
     if [end for _start, end in cuts] == edges:
         return None
     kept, lost = _carry_regions(run, heights, cuts)
-    return {"cuts": cuts, "forced": forced, "heights": heights, "kept": kept, "lost": lost}
+    return {"cuts": cuts, "forced": forced, "heights": heights, "kept": kept, "lost": lost,
+            "strokes": _carry_strokes(run, heights, cuts)}
 
 
 def _known_regions(run: list, heights: list):
@@ -132,6 +134,29 @@ def _carry_regions(run: list, heights: list, cuts: list):
             pieces[home].append(carried)
         top += height
     return pieces, lost
+
+
+def _carry_strokes(run: list, heights: list, cuts: list) -> list:
+    """[Remove brush strokes for each piece], moved to the piece's own coordinates. A stroke a cut
+    runs through is split at the cut (each part keeps its brush size and mode), since every render
+    starts from the page's own picture and would otherwise lose what the person brushed."""
+    pieces: list = [[] for _ in cuts]
+    top = 0
+    for page, height in zip(run, heights):
+        for stroke in db.load_erase_marks(page):
+            part, home = [], None
+            for point in stroke["p"] + [None]:
+                at = None if point is None else next(
+                    (n for n, (start, end) in enumerate(cuts) if start <= top + point[1] < end), None)
+                if at != home:
+                    if part and home is not None:
+                        pieces[home].append({**stroke, "p": part})
+                    part = []
+                if at is not None:
+                    part.append([point[0], top + point[1] - cuts[at][0]])
+                home = at
+        top += height
+    return pieces
 
 
 def _plan(drama_id: int, chapter_id) -> list:
@@ -231,6 +256,9 @@ def _swap(drama_id: int, item: dict) -> list:
         for pid, regions in zip(new_ids, item["kept"]):
             if regions:
                 db.save_bubbles(pid, regions)
+        for pid, strokes in zip(new_ids, item["strokes"]):
+            if strokes:
+                db.update_page(pid, erase_marks=json.dumps(strokes))
         _commit_swap(drama_id, [p["id"] for p in run], new_ids)
     except BaseException:
         pipeline._discard_pages(drama_id, new_ids)

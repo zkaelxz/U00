@@ -151,3 +151,39 @@ def test_restore_puts_the_original_back_and_order_decides(monkeypatch):
     page = original.copy()
     scanlate_hand_erase.apply_strokes(page, [restore], None)           # nothing to restore from: left alone
     assert (page == original).all()
+
+
+def test_a_clean_while_the_title_job_runs_says_no_render_started(client, monkeypatch):
+    from jobs import job_launch
+    did, pid, _ids = _page()
+    monkeypatch.setattr(job_launch, "start_job", lambda *a, **k: False)
+    r = _erase(client, did, pid, _rev(pid), [STROKE])
+    assert r.status_code == 200 and r.json()["render_started"] is False
+    assert db.load_erase_marks(db.get_page(pid)) == [STROKE]
+
+
+def test_a_page_whose_last_box_was_deleted_is_rendered_back_to_the_original(client):
+    did, pid, ids = _page()
+    db.update_page(pid, rendered_filename="pages/gone.png")
+    db.save_bubbles(pid, [])
+    assert pid in render_svc._pages_with_work(did)
+
+
+def test_export_draws_a_page_that_has_only_brush_strokes_and_drops_a_stale_picture(client, monkeypatch):
+    import zipfile
+    from PIL import Image
+    from scanlate import scanlate_inpaint
+    from services import artifact_service
+    monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda backend: "cv")
+    did, pid, _ids = _page()
+    db.save_bubbles(pid, [])
+    path = db.get_page(pid)["filename"]
+    src = Image.open(f"{db.drama_dir(did)}/{path}").convert("RGB")
+    src.paste((0, 0, 0), (50, 50, 70, 70))
+    src.save(f"{db.drama_dir(did)}/{path}")
+    db.add_erase_marks(pid, [{"r": 20, "p": [[60, 60]]}], _rev(pid), 300)
+    render_svc._export_job("scanlate_%d" % did, did, ["zip"], True)
+    z = zipfile.ZipFile(artifact_service.output_path(did, "scanlate_zip", "typeset_pages.zip"))
+    import io
+    exported = Image.open(io.BytesIO(z.read(z.namelist()[0]))).convert("L")
+    assert exported.getpixel((60, 60)) > 200   # the brushed mark is gone from the export too

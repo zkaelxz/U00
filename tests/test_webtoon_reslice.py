@@ -284,3 +284,19 @@ def test_a_recut_removes_the_old_rendered_pictures(title):
         rendered.append(name)
     assert svc.reslice(title, confirm=True)["applied"] is True
     assert not any(os.path.exists(os.path.join(folder, n)) for n in rendered)
+
+
+def test_a_recut_carries_remove_brush_strokes_and_splits_one_a_cut_runs_through(title):
+    import db
+    import services.webtoon_reslice_service as svc
+    old = db.list_pages(title)
+    db.add_erase_marks(old[0]["id"], [{"r": 6, "p": [[50, 100]]}], 0, 300)
+    db.add_erase_marks(old[3]["id"], [{"r": 4, "p": [[10, 150], [10, 250]], "m": "restore"}], 0, 300)
+    assert svc.reslice(title, confirm=True)["applied"] is True
+    pages = db.list_pages(title)
+    carried = [db.load_erase_marks(p) for p in pages]
+    assert len(pages) == 3 and carried[0] == [{"r": 6, "p": [[50, 100]]}]
+    # Old page 4 starts at 2100: the stroke ran from 2250 to 2350, across the cut at 2315.
+    top2 = pages[0]["height"]
+    assert carried[1] == [{"r": 4, "p": [[10, 2250 - top2]], "m": "restore"}]
+    assert carried[2] == [{"r": 4, "p": [[10, 2350 - top2 - pages[1]["height"]]], "m": "restore"}]

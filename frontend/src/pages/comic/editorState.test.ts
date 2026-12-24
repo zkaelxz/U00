@@ -27,7 +27,7 @@ const region = (over: Partial<ScanlateRegion> = {}): ScanlateRegion => ({
   font_size: 18, font_category: 'regular', kind: 'bubble', text_color: null, include_sfx: false, language: null, orientation: null, skip: false, locked: false, align: null, outline: null, line_spacing: null, ...over,
 })
 const detail = (over: Partial<ScanlatePageDetail> = {}): ScanlatePageDetail => ({
-  id: 1, drama_id: 7, ordinal: 1, width: 800, height: 1200, rev: 3, undo_depth: 0, has_rendered: false,
+  id: 1, drama_id: 7, ordinal: 1, width: 800, height: 1200, rev: 3, undo_depth: 0, has_rendered: false, render_started: null,
   regions: [region()], run_notes: [], ...over,
 })
 const conflict = (reason: string) => new ApiError(409, { code: 'conflict', message: 'Changed.', details: { reason, rev: 9 } }, 'PATCH')

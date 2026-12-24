@@ -35,10 +35,11 @@ def add_strokes(drama_id: int, page_id: int, strokes: list[dict], expected_rev: 
             f"A page can hold at most {scanlate_hand_erase.MAX_STROKES_PER_PAGE} brush strokes. "
             "Undo some, or save and start from a fresh page.")
     pages_svc._raise_for_write(status, rev)
+    started = True
     try:
         render_svc.start_render(drama_id, page_id)
     except ConflictError:
-        # A job claimed the title after the check above; the strokes are saved and the page
-        # shows the old image until the next render.
-        pass
-    return pages_svc.get_page_detail(drama_id, page_id)
+        # A job claimed the title after the check above; the strokes are saved but nothing will draw
+        # them, so the editor must not count the page as drawn (render_started False).
+        started = False
+    return {**pages_svc.get_page_detail(drama_id, page_id), "render_started": started}

@@ -16240,6 +16240,8 @@ export interface components {
             ordinal: number;
             /** Regions */
             regions: components["schemas"]["ScanlateRegion"][];
+            /** Render Started */
+            render_started: boolean | null;
             /** Rev */
             rev: number;
             /** Run Notes */

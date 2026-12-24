@@ -67,7 +67,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const brush = useRemoveBrush((e) => pagePoint(e), busy, async (strokes) => {
     const next = await run((state, a) => eraseStrokes(state, a, strokes))
     if (!next?.page || next.error || pageId === null) return false
-    watchRender(pageId, next.page.rev)
+    if (next.page.render_started !== false) watchRender(pageId, next.page.rev)
     return true
   })
   const [showOriginal, setShowOriginal] = useState(false)
