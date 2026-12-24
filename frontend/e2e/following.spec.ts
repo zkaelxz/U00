@@ -33,6 +33,23 @@ test('Following lists followed English series with where you stopped and how man
   expect(s.unmocked).toEqual([])
 })
 
+test('Untrack on a long title stacks its two buttons instead of squeezing them', async ({ page }) => {
+  const title = 'The Exceedingly Long Adventures of the Moonlit Garden Keeper'
+  await mockSources(page, { tracked: [title, 'Salt Road', 'Paper Lanterns', 'Owl Tales'].map((name, i) => ({ source: 'eng', series_id: `e${i}`, title: name, url: '', drama_id: null, last_checked: 1, last_check_error: null, save_cbz: false })) })
+  await page.route('**/api/sources', (route) => (route.request().method() === 'GET' ? json(route, [ENGLISH, ...SOURCES]) : route.fallback()))
+  for (const width of [1280, 700, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/#/following')
+    await page.reload()
+    await page.getByRole('button', { name: `Untrack ${title}` }).click()
+    const confirm = await page.getByRole('button', { name: `Confirm untrack ${title}` }).boundingBox()
+    const cancel = await page.getByRole('button', { name: 'Cancel', exact: true }).boundingBox()
+    expect(cancel!.y, `${width}: Cancel sits under the long label`).toBeGreaterThanOrEqual(confirm!.y + confirm!.height)
+    expect(cancel!.width, `${width}: Cancel keeps its label on one line`).toBeGreaterThan(cancel!.height)
+    expect(confirm!.height, `${width}: the label wraps by word, not by letter`).toBeLessThan(300)
+  }
+})
+
 test('Online holds Browse, Tracked series, Updates and Recently read behind one switch, in that order, and the old links still land on them', async ({ page }) => {
   const s = await mockSources(page)
   await page.goto('/#/following')

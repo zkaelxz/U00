@@ -2,9 +2,11 @@
 .following-card { display: grid; gap: var(--space-1); position: relative; }
 .following-card > a { color: inherit; text-decoration: none; display: grid; gap: var(--space-1); }
 .following-card .source-cover { width: 100%; height: auto; aspect-ratio: 5 / 7; }
+/* A card is too narrow for a long title beside Cancel: on one line the label shrinks to a letter per row. */
+.following-card .confirm-button { flex-wrap: wrap; }
 @media (max-width: 640px) {
   /* A card is too narrow for the line of its own that index.css gives a confirm button. */
-  .following-card .confirm-button { display: inline-flex; flex: 0 1 auto; }
+  .following-card .confirm-button { display: inline-flex; flex: 0 1 auto; justify-content: flex-start; }
 }
 .following-unread {
   position: absolute; top: var(--space-1); left: var(--space-1); min-width: 1.5rem; padding: 0 var(--space-1); border-radius: var(--radius-pill);
