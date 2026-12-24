@@ -53,10 +53,13 @@ def _translate_cost(drama_id: int, engine: str, model=None, batch_size=None, sty
     if engine_registry.is_free_engine(engine) or engine_registry.price_unknown(engine):
         return cost_word(engine)
     try:
-        usd = translate_run_service.estimate_translate_cost(
-            drama_id, model=model, batch_size=batch_size, style_preset=style_preset)["estimated_usd"]
+        est = translate_run_service.estimate_translate_cost(
+            drama_id, model=model, batch_size=batch_size, style_preset=style_preset)
     except ServiceError:
-        usd = None
+        est = {}
+    if est.get("free"):
+        return "Free"    # Gemini's free tier
+    usd = est.get("estimated_usd")
     # Also None when there is nothing to translate, as when all steps are queued before transcription.
     if usd is None:
         return "No estimate yet; costs money"
