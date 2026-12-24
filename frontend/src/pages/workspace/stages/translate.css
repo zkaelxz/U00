@@ -88,8 +88,6 @@
   .stage-translate { gap: var(--space-5); }
   .stage-translate > .panel > * { margin: 0; }
   .stage-translate > .panel > * + * { margin-top: var(--space-4); }
-  .stage-translate > .panel > h2:first-child { margin-bottom: var(--space-3); }
-  .stage-translate > .panel > h2:first-child + * { margin-top: 0; }
   .stage-translate > .panel > .translate-go { margin-top: var(--space-5); }
   .stage-translate > .panel > details.section:not(:first-child) { margin-top: var(--space-5); }
   .stage-translate .translate-basics { gap: var(--space-4); margin-bottom: 0; }

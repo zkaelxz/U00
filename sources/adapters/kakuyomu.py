@@ -31,7 +31,7 @@ import json
 import re
 from urllib.parse import quote, urlsplit
 
-from ..base import SourceAdapter, layout_changed_class, soup as _soup
+from ..base import SourceAdapter, first_block, layout_changed_class, soup as _soup
 from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, FailureReason,
                       FetchFailed, SearchResult, SeriesInfo, SourceError)
 from ..registry import register
@@ -41,7 +41,8 @@ BASE_URL = "https://" + HOST
 
 _ID = r"\d{10,25}"
 _WORK_HREF = re.compile(r'href="/works/(' + _ID + r')"')
-_NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
+_NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^<>]*>')
+_SCRIPT_END = re.compile(r"</script>")
 
 LayoutChanged = layout_changed_class("Kakuyomu")
 
@@ -64,11 +65,11 @@ def _lines(node) -> str:
 
 
 def _apollo_state(html: str) -> dict:
-    m = _NEXT_DATA.search(html or "")
-    if m is None:
+    data = first_block(_NEXT_DATA, _SCRIPT_END, html or "")
+    if not data:
         raise LayoutChanged("the page data")
     try:
-        state = json.loads(m.group(1))["props"]["pageProps"]["__APOLLO_STATE__"]
+        state = json.loads(data)["props"]["pageProps"]["__APOLLO_STATE__"]
     except (ValueError, KeyError, TypeError):
         raise LayoutChanged("the page data") from None
     if not isinstance(state, dict):
