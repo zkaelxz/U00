@@ -87,7 +87,7 @@ except jobs sent from the browser extension, which are held like a member's.
   after the translation, waits until the transcription has finished before it starts), so the PC works while
   the online engine waits. In an All steps queue of several titles, the next title transcribes while the
   current one translates; the current title's export then waits until that transcription finishes.
-- **Tonight** (a switch beside Add to queue, a tick box on the Library's selection bar, or **Run tonight** on
+- **Tonight** (a switch beside Add to queue, also in the Library's **Add to queue…** window, or **Run tonight** on
   a waiting item, except a step of a run started on a title's page) makes an item wait for the night hours
   (1:00 to 7:00 on the PC's clock by default; an admin or the PC owner changes them under Schedule and rules), and
   on Windows also until no one has used the PC's keyboard or mouse for 10 minutes; the rest of the queue runs

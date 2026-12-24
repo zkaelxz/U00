@@ -400,7 +400,10 @@ Raw and translated text side by side, for proofing and language learning.
   bar, like status and lists), delete (typed confirm) and translate (skips dramas without a key, lines, or
   already running). After **Select**, click titles to pick them. **Shift+click** (or Shift+Space on a title)
   picks every title from the last one you clicked to this one, or clears them when that last click un-picked
-  its title, up to 500 at a time. Deleting a title, alone or in bulk, waits for a file still uploading to it,
+  its title, up to 500 at a time. The bar at the bottom has two groups: **Change** (status, lists, series) and
+  **Run** (**Translate**, **Add to queue…**, which asks for the step and Tonight, and **Export .zip**, with the
+  originals if you turn that on). A button that is off says under it what is still needed. On a phone or in a
+  narrow window the bar keeps to the count, **Actions** and **Clear**; **Actions** lists all of this. Deleting a title, alone or in bulk, waits for a file still uploading to it,
   pages still being added, or novel text or an EPUB still being saved (bulk delete skips it as "an upload is
   in progress"); someone else's save or job that lands on a title just deleted says it may have just been
   deleted instead of failing with an error.
