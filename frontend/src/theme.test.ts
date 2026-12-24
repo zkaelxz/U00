@@ -112,7 +112,10 @@ describe('shared theme state', () => {
     const s = memory()
     const { attrs, root } = fakeRoot()
     vi.stubGlobal('window', { localStorage: s })
-    vi.stubGlobal('document', { documentElement: root })
+    const bar = vi.fn()
+    vi.stubGlobal('document', { documentElement: root, querySelector: () => ({ setAttribute: bar }) })
+    // The stylesheet's answer: sepia's page background, and none for the rest, as when it did not load.
+    vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => (attrs.get('data-theme') === 'sepia' ? ' #efe4cb' : '') }))
     resetThemeState()
     expect(getThemePref()).toBe('system')
     setThemePref('sepia')
@@ -123,6 +126,7 @@ describe('shared theme state', () => {
     expect(getThemePref()).toBe('system')
     expect(s.data.has(THEME_KEY)).toBe(false)
     expect(attrs.has('data-theme')).toBe(false)
+    expect(bar.mock.calls).toEqual([['content', '#efe4cb']])
   })
 
   it('reads the saved choice on first use (a reload)', () => {
