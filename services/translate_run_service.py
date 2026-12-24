@@ -742,7 +742,7 @@ def _build_engine_chain(engine_name, model, fallback_chain, gemini_free_tier, jo
         _require_offered_model(c["engine"], c["model"])
     monthly_cap = month_cap_usd()
     month_spend = db.get_month_spend() if monthly_cap else 0.0
-    member_room = _member_room_usd()
+    member_room = member_room_usd()
     built, caps = [], []
     for c in chain:
         name = c["engine"]
@@ -768,7 +768,7 @@ def _build_engine_chain(engine_name, model, fallback_chain, gemini_free_tier, jo
     return chain, built, caps
 
 
-def _member_room_usd() -> float | None:
+def member_room_usd() -> float | None:
     """What is left of the spending member's own monthly limit, or None when
     none applies. Part of the run's budget, because the limit is otherwise
     enforced only after a spend, and parallel lanes would each land one

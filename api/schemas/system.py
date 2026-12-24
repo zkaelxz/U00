@@ -326,6 +326,7 @@ class SettingsPreferences(TimingPreferences):
     comic_glossary_custom: str = ""
     scanlate_chapter_brief: bool = True
     scanlate_page_image: bool = True
+    scanlate_cast_pictures: bool = True
     scanlate_sfx_gloss: bool = False
     quick_read_cover_pages: str = ""
     scanlate_match_text_color: bool = True
@@ -463,6 +464,7 @@ class SettingsUpdateRequest(TimingPreferencesUpdate):
     comic_glossary_custom: Optional[StrictStr] = Field(None, max_length=12000)
     scanlate_chapter_brief: Optional[StrictBool] = None
     scanlate_page_image: Optional[StrictBool] = None
+    scanlate_cast_pictures: Optional[StrictBool] = None
     scanlate_sfx_gloss: Optional[StrictBool] = None
     quick_read_cover_pages: Optional[StrictStr] = Field(None, max_length=60)
     scanlate_match_text_color: Optional[StrictBool] = None

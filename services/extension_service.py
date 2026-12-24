@@ -29,6 +29,7 @@ process at once (`page_server.stop_server`, safe from an API request
 thread), so `restart_needed` stays False unless it could not be stopped.
 """
 
+import functools
 import io
 import os
 import threading
@@ -249,12 +250,16 @@ def resolved_translation_config() -> dict:
 
 def page_extras(drama, config: dict, engine, image: bytes | None) -> dict:
     """What a Scanlate run sends with a page besides its text, for the same
-    quality: the series cast's pronouns and voice notes, and the page's
-    picture (when the setting is on and a reader can take it: run.picture_readers).
-    Keys are the `translate_page_bubbles` arguments."""
+    quality: the series cast with its pronouns and voice notes, and the page's
+    picture (when the setting is on and a reader can take it: run.picture_readers)
+    with the cast's reference pictures. Keys are the `translate_page_bubbles` arguments."""
     from engine_backends import paid_calls
+    from services import cast_picture_service
     from services import scanlate_run_service as run
-    extras = {"character_notes": run.load_translation_guide(drama or {})[1]}
+    glossary, character_notes = run.load_translation_guide(drama or {})
+    series_id = (drama or {}).get("series_id")
+    extras = {"character_notes": character_notes,
+              "series_cast": db.list_series_characters(series_id) if series_id else []}
     name = config.get("engine") or ""
     readers = (run.picture_readers(engine, name)
                if image and settings_service.get("scanlate_page_image") else [])
@@ -265,6 +270,8 @@ def page_extras(drama, config: dict, engine, image: bytes | None) -> dict:
             "data": data, "mime": mime, "scale": scale,
             "readers": [{"engine": reader, "usage_cb": paid_calls.usage_logger(
                 (drama or {}).get("id"), reader_name, reader, "extension_translate"),
+                "cast_pictures": functools.partial(
+                    cast_picture_service.for_page, drama, glossary, reader, reader_name),
                 **({"on_failure": run._note_ollama_reader_failed}
                    if getattr(reader, "model", None) == run.PAGE_IMAGE_OLLAMA_MODEL else {})}
                 for reader, reader_name in readers]}

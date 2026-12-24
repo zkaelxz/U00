@@ -30,6 +30,7 @@ from services import drama_restore_service as drs
 from services import library_admin_service as las
 from services import library_backup_restore_service as lbr
 from services import library_backup_service as lbs
+from tests.auto_backup_helpers import _face
 
 OK = {"confirm": "true", "confirm_text": "RESTORE"}
 REMOTE = "https://baihe.example.com"
@@ -366,6 +367,60 @@ def test_join_series_keeps_this_print_when_the_file_s_cannot_be_blended(local_cl
         row = c.execute("SELECT voice_fingerprint, voice_fingerprint_samples FROM series_characters "
                         "WHERE series_id = ?", (sid,)).fetchone()
     assert json.loads(row[0]) == [4.0, 0.0] and row[1] == 1
+
+
+def _add_picture(c, sid, name, image):
+    character = c.execute("SELECT id FROM series_characters WHERE series_id = ? AND character_name = ?",
+                          (sid, name)).fetchone()[0]
+    _ins(c, "series_character_pictures", series_id=sid, series_character_id=character, image=image,
+         version="as the file says", updated_at="x")
+
+
+def _pictures(c, sid):
+    return {name: (image, version) for name, image, version in c.execute(
+        "SELECT s.character_name, p.image, p.version FROM series_character_pictures p "
+        "JOIN series_characters s ON s.id = p.series_character_id "
+        "WHERE p.series_id = ? AND s.series_id = p.series_id", (sid,))}
+
+
+def test_join_series_keeps_this_library_s_pictures_and_adds_a_new_person_s(local_client):
+    a, b, g = _world()
+    with _conn() as c:
+        sid = c.execute("SELECT series_id FROM dramas WHERE id = ?", (a,)).fetchone()[0]
+        mei = _ins(c, "series_characters", series_id=sid, character_name="Mei", created_at="x")
+        _add_picture(c, sid, "Lin", _face(10))
+        _add_picture(c, sid, "Mei", _face(20))
+        c.commit()
+    data = _manual_zip()
+    with _conn() as c:   # this library moves on after the backup
+        c.execute("DELETE FROM series_character_pictures")
+        c.execute("DELETE FROM series_characters WHERE id = ?", (mei,))
+        _add_picture(c, sid, "Lin", _face(30))
+        c.commit()
+    r = _post_import(local_client, data, [a], join_series="true")
+    assert r.status_code == 200, r.text
+    with _conn() as c:
+        got = _pictures(c, sid)
+    assert {name: image for name, (image, _) in got.items()} == {"Lin": _face(30), "Mei": _face(20)}
+
+
+def test_an_imported_picture_is_a_picture_or_left_out(local_client):
+    a, b, g = _world()
+    with _conn() as c:
+        sid = c.execute("SELECT series_id FROM dramas WHERE id = ?", (a,)).fetchone()[0]
+        _ins(c, "series_characters", series_id=sid, character_name="Mei", created_at="x")
+        _add_picture(c, sid, "Lin", b"<svg onload=alert(1)>")
+        _add_picture(c, sid, "Mei", _face(20))
+        c.commit()
+    r = _post_import(local_client, _manual_zip(), [a])
+    assert r.status_code == 200, r.text
+    with _conn() as c:
+        new = c.execute("SELECT series_id FROM dramas WHERE id = ?",
+                        (r.json()["imported"][0]["drama_id"],)).fetchone()[0]
+        got = _pictures(c, new)
+    assert new != sid and set(got) == {"Mei"}
+    image, version = got["Mei"]
+    assert image == _face(20) and version != "as the file says"
 
 
 def test_join_series_never_joins_someone_else_s_private_series(isolated_db):
@@ -1675,12 +1730,14 @@ def test_settings_come_in_when_asked_without_system_update_or_kept_settings(loca
     a, b, g = _world()
     settings_service.set_settings({"default_locale": "en-GB", "monthly_cap_usd": 25.0,
                                    "gemini_free_tier": True, "scanlate_page_image": False,
+                                   "scanlate_cast_pictures": False,
                                    "ollama_cloud_default": False,
                                    "notify_on_completion": True, "use_gpu": False})
     db.set_app_setting("update.auto_check", True)
     data = _manual_zip()
     settings_service.set_settings({"default_locale": "en-US", "monthly_cap_usd": 5.0,
                                    "gemini_free_tier": False, "scanlate_page_image": True,
+                                   "scanlate_cast_pictures": True,
                                    "ollama_cloud_default": True,
                                    "notify_on_completion": False, "use_gpu": True})
     db.set_app_setting("update.auto_check", False)
@@ -1697,6 +1754,7 @@ def test_settings_come_in_when_asked_without_system_update_or_kept_settings(loca
     assert settings_service.get("monthly_cap_usd") == 5.0          # this PC's spending limit
     assert settings_service.get("gemini_free_tier") is False       # describes this PC's key
     assert settings_service.get("scanlate_page_image") is True     # what this PC sends to Ollama
+    assert settings_service.get("scanlate_cast_pictures") is True  # and what goes with it
     assert settings_service.get("ollama_cloud_default") is True
     assert settings_service.get("use_gpu") is True              # System page: this PC's
     assert db.get_app_setting("update.auto_check") is False   # how this PC updates
@@ -1712,7 +1770,7 @@ def test_importable_settings_are_never_secret_path_kept_or_system(isolated_db):
         assert s.store == "db" and not s.secret and s.type != "path" and not s.dev_only
         assert s.tab in ("translation", "preferences")
         assert s.section not in ("App updates", "Spending", "Keys", "Notifications", "Sharing")
-        assert key not in ("scanlate_page_image", "ollama_cloud_default")
+        assert key not in ("scanlate_page_image", "scanlate_cast_pictures", "ollama_cloud_default")
         assert store_key not in lrs._RESTORE_KEPT_APP_SETTINGS
 
 

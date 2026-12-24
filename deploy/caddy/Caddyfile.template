@@ -220,7 +220,7 @@
 	}
 	@pc_only_delete {
 		method DELETE
-		path /api/dramas/* /api/translate/history /api/vdb-names
+		path /api/dramas/* /api/translate/history /api/vdb-names /api/characters/series/*/characters/*/picture
 	}
 
 	route {

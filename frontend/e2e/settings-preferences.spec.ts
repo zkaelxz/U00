@@ -15,6 +15,7 @@ const PREFS = {
   scene_aware_batches: true,
   scanlate_chapter_brief: true,
   scanlate_page_image: true,
+  scanlate_cast_pictures: true,
   scanlate_sfx_gloss: true,
   quick_read_cover_pages: "",
   scanlate_match_text_color: false,
