@@ -1,10 +1,12 @@
 /* Chapters already read are dimmed; Resume floats at the bottom right like Mihon's. */
 .browse-site.chapter-read { opacity: 0.55; }
 .phone-resume {
-  position: sticky; bottom: var(--space-4); margin-inline-start: auto; display: flex; align-items: center; gap: var(--space-2);
+  position: sticky; bottom: calc(var(--page-inset-bottom, var(--phone-bar-h, 0px)) + var(--space-4)); margin-inline-start: auto; display: flex; align-items: center; gap: var(--space-2);
   min-height: 48px; padding: 0 var(--space-5); border: 0; border-radius: var(--radius-pill);
   background: var(--accent); color: var(--on-accent); font: inherit; font-weight: var(--weight-bold); box-shadow: var(--shadow-2, 0 2px 8px rgb(0 0 0 / 0.3)); cursor: pointer;
 }
+/* --phone-bar-h is set with the phone's menu at the top too. */
+.nav-top .phone-resume { bottom: var(--space-4); }
 .chapter-more { min-width: 44px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 1.3em; cursor: pointer; }
 .chapter-menu { display: grid; gap: var(--space-2); }
 /* Empty, it takes no row of the page; it stays there so a screen reader hears what is put in it. */

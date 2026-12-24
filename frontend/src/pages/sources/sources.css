@@ -207,6 +207,8 @@ ul.source-cards > li {
 /* With the menu at the top this bar is at the screen's edge, so it keeps clear of the safe area itself. */
 .nav-top .sources-import-bar { bottom: 0; }
 .nav-top .sources-import-bar.phone { padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); }
+/* A docked menu is a little taller than --page-inset-bottom, which alone leaves Import touching it. */
+.nav-bottom .sources-import-bar { bottom: calc(var(--page-inset-bottom) + var(--space-3)); }
 .sources-import-bar.phone button { flex: 1 1 100%; }
 .sources-outcomes { display: grid; gap: var(--space-1); }
 .sources-outcomes p { margin: 0; }
@@ -309,10 +311,11 @@ ul.source-cards > li {
 .series-hero-actions { display: grid; gap: var(--space-2); align-content: start; flex: 1 1 auto; min-width: 0; }
 .series-hero-actions > * { min-height: 44px; }
 .read-fab {
-  position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 5; display: inline-flex; align-items: center; gap: var(--space-2);
+  position: fixed; right: var(--space-4); bottom: calc(var(--page-inset-bottom, var(--phone-bar-h, 0px)) + var(--space-4)); z-index: 5; display: inline-flex; align-items: center; gap: var(--space-2);
   min-height: 48px; padding: 0 var(--space-4); border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent);
   font-weight: 600; text-decoration: none; box-shadow: var(--shadow-pop);
 }
+.nav-top .read-fab { bottom: var(--space-4); }
 .browse-site-row { display: flex; align-items: stretch; gap: var(--space-2); }
 .browse-site-row .browse-site { flex: 1 1 auto; gap: var(--space-2); }
 .browse-pin { min-width: 44px; min-height: 56px; font-size: var(--text-xl); }

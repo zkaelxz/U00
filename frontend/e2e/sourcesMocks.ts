@@ -126,6 +126,8 @@ export interface MockState {
   // Which series the job holds; its result is seriesResult(124, seriesId, seriesTitle).
   seriesId: string
   seriesTitle: string
+  // The site that series is on. The app reads only some sites in place (READABLE_SOURCES), 'mangak' among them.
+  seriesSource: string
   // Download links the series posts (info.links), if any.
   seriesLinks?: unknown[]
   // Keep a running series job running (no auto-finish on the next poll).
@@ -145,7 +147,7 @@ export interface MockState {
 // to the real server (a mocked POST must never reach it).
 export async function mockSources(page: Page, over: Partial<MockState> = {}): Promise<MockState> {
   const s: MockState = {
-    calls: [], search: 'none', searchBody: searchResult(), series: 'none', seriesId: 'a0', seriesTitle: 'Heaven Book 1',
+    calls: [], search: 'none', searchBody: searchResult(), series: 'none', seriesId: 'a0', seriesTitle: 'Heaven Book 1', seriesSource: 'alpha',
     seriesHold: false, tracked: [], notifications: [], migrations: [], local: true, unmocked: [], ...over,
   }
   const record = (route: Route) => {
@@ -255,8 +257,8 @@ export async function mockSources(page: Page, over: Partial<MockState> = {}): Pr
     }
     return json(route, {
       job_id: 'sources_series_alpha', status: 'done', progress: 1, message: null,
-      source: 'alpha', series_id: s.seriesId,
-      result: seriesResult(124, s.seriesId, s.seriesTitle, s.seriesLinks),
+      source: s.seriesSource, series_id: s.seriesId,
+      result: { ...seriesResult(124, s.seriesId, s.seriesTitle, s.seriesLinks), source: s.seriesSource },
     })
   })
   // The paste-a-link box looks for an earlier preview on load: none here

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { mockAppShell } from './mockHelpers'
+import { expectClearOfMenu, mockAppShell } from './mockHelpers'
 
 // A title on a phone-only site, read on the phone: the app's bridge is faked, so the lists and pictures are made up.
 
@@ -9,8 +9,8 @@ const SITE = { id: 4, name: 'Site A', url: 'https://a.example/list', popular_url
 const chapter = (n: number) => ({ url: `https://a.example/s/owl/${n}`, title: `Ch. ${n}` })
 const PAGE = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="900"><rect width="400" height="900" fill="#888"/></svg>'
 
-/** The kept list has chapters 1 and 2, both read; the site now has a third. */
-async function openOwl(page: Page) {
+/** The kept list has chapters 1 and 2, both read; the site now has a third, or as many as `total`. */
+async function openOwl(page: Page, total = 3) {
   await mockAppShell(page)
   await page.route((u) => u.pathname === '/api/sources/phone-sites', (route) => route.fulfill({ json: [SITE] }))
   await page.route((u) => u.pathname === '/api/sources/phone-sync', (route) => route.fulfill({ json: { rows: [], seq: 1, reset: false } }))
@@ -35,7 +35,7 @@ async function openOwl(page: Page) {
     if (localStorage.getItem('baihe.pref.browse.phoneTracked')) return
     localStorage.setItem('baihe.pref.browse.phoneTracked', JSON.stringify([{ url: series, title: 'Owl Tales', cover: '', known: 2, lastRead: old[1].url, at: 5, site }]))
     localStorage.setItem('baihe.pref.browse.phoneReads', JSON.stringify({ [series]: { read: Object.fromEntries(old.map((c) => [c.url, 5])), last: old[1].url, lastAt: 5 } }))
-  }, { series: SERIES, site: SITE, old: [chapter(2), chapter(1)], now: [chapter(3), chapter(2), chapter(1)] })
+  }, { series: SERIES, site: SITE, old: [chapter(2), chapter(1)], now: Array.from({ length: total }, (_, i) => chapter(total - i)) })
   await page.goto('/#/following')
   await page.evaluate(({ url, chapters }) => new Promise<void>((done) => {
     const req = indexedDB.open('baihe.phoneSeries', 1)
@@ -84,4 +84,14 @@ test('A chapter opened from the kept list stays open when the refreshed list has
   await listNow()
   await expect(page.getByRole('button', { name: 'Next chapter' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Ch. 1' })).toBeVisible()
+})
+
+test('Resume stays in reach above the menu while a long chapter list scrolls', async ({ page }) => {
+  const { listNow } = await openOwl(page, 40)
+  await page.getByText('Owl Tales').first().click()
+  const chapters = page.getByTestId('phone-chapters').getByRole('listitem')
+  await expect(chapters).toHaveCount(2)
+  await listNow()
+  await expect(chapters).toHaveCount(40)
+  await expectClearOfMenu(page, page.getByRole('button', { name: '▶ Resume' }), 16)
 })

@@ -1,4 +1,4 @@
-import { expect, type Page, type Route } from '@playwright/test'
+import { expect, type Locator, type Page, type Route } from '@playwright/test'
 
 import { ME } from './authMocks'
 import { answeredSameTitle } from './sameTitle'
@@ -52,6 +52,37 @@ export async function expectNoSidewaysScroll(page: Page) {
     client: document.documentElement.clientWidth,
   }))
   expect(scroll, 'page scrolls sideways').toBeLessThanOrEqual(client)
+}
+
+/**
+ * Something a page keeps at the bottom of the screen stops just above the app's menu there, on a phone and in a mid-width window with
+ * the menu docked, and is `edge` px from the screen's edge with the menu at the top. The page must be longer than the screen.
+ */
+export async function expectClearOfMenu(page: Page, kept: Locator, edge: number) {
+  // Measured half way down the page: at its end a sticky element rests in its own place, clear of the menu either way.
+  const roomBelow = (to: 'menu' | 'edge') => kept.evaluate((el, end) => {
+    scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 2)
+    const y = end === 'menu' ? document.querySelector('.phone-bar, .app-rail')!.getBoundingClientRect().top : innerHeight
+    return y - el.getBoundingClientRect().bottom
+  }, to)
+  for (const [width, height] of [[390, 844], [800, 900]]) {
+    await page.setViewportSize({ width, height })
+    for (const position of ['bottom', 'top']) {
+      await page.evaluate((saved) => {
+        for (const [key, value] of Object.entries(saved)) {
+          localStorage.setItem(key, value)
+          dispatchEvent(new StorageEvent('storage', { key }))
+        }
+      }, { 'baihe.navPosition': position, 'baihe.navDock': 'docked' })
+      const at = `${width} px wide, menu at the ${position}`
+      if (position === 'top') {
+        await expect.poll(() => roomBelow('edge'), `${at}: distance from the edge`).toBeCloseTo(edge, 0)
+      } else {
+        await expect.poll(() => roomBelow('menu'), `${at}: under the menu`).toBeGreaterThan(-1)
+        expect(await roomBelow('menu'), `${at}: too far above the menu`).toBeLessThan(24)
+      }
+    }
+  }
 }
 
 // The Library's Filters or View, a menu each on a computer and a sheet each on a phone: opens it unless it is already

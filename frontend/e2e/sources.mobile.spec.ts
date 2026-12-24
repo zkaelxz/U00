@@ -5,7 +5,7 @@ import { mockAccess } from './sourcesAccessMocks'
 import { NOVEL_PREVIEW, mockImports } from './sourcesImportMocks'
 import { SERIES_LINKS, SILENT_SERIES, browseBox, mockMoves, mockSources, openLink, openManage, searchResult } from './sourcesMocks'
 import { hitHeight, installHitArea, expectTargetsAtLeast44 } from './hitArea'
-import { expectNoSidewaysScroll } from './mockHelpers'
+import { expectClearOfMenu, expectNoSidewaysScroll } from './mockHelpers'
 
 test.beforeEach(async ({ page }) => {
   await installHitArea(page)
@@ -181,15 +181,15 @@ test('phone: paste a chapter link, open the series, import from the sticky bar',
   await expectNoSidewaysScroll(page)
   await tallImportTargets(page)
 
-  // With the menu moved to the top, the bar goes down to the edge of the screen.
-  await page.evaluate(() => {
-    localStorage.setItem('baihe.navPosition', 'top')
-    dispatchEvent(new StorageEvent('storage', { key: 'baihe.navPosition' }))
-  })
-  await expect(page.locator('.app-shell')).toHaveClass(/nav-top/)
-  await panel.getByRole('checkbox', { name: 'Chapter 40', exact: true }).scrollIntoViewIfNeeded()
-  const edge = (await bar.boundingBox())!
-  expect(edge.y + edge.height).toBeGreaterThan(844 - 2)
+  // Above the menu in a mid-width window too, and down at the edge of the screen with the menu at the top.
+  await expectClearOfMenu(page, bar, 0)
+  expect(s.unmocked).toEqual([])
+})
+
+test('phone: the floating Start keeps off the menu, so its More tab can be tapped', async ({ page }) => {
+  const s = await mockSources(page, { seriesSource: 'mangak' })
+  await page.goto('/#/sources?source=mangak&series=a0')
+  await expectClearOfMenu(page, page.getByRole('link', { name: 'Start reading' }), 16)
   expect(s.unmocked).toEqual([])
 })
 
