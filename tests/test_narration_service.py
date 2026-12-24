@@ -870,6 +870,24 @@ def test_rerunning_split_keeps_a_fully_translated_title_translated(isolated_db, 
     assert isolated_db.get_drama(did)["status"] == "translated"
 
 
+def test_history_gives_back_the_noted_lines_a_resplit_removed(isolated_db, monkeypatch):
+    from services import lines_service, restructure_service
+    did = _drama(isolated_db)
+    _fake_tagger(monkeypatch)
+    _split(did, NOVEL)
+    before = isolated_db.load_line_objects(did)
+    for ln in before:
+        lines_service.add_note(did, ln.id, "词", "idiom", f"on {ln.zh}")
+    isolated_db.save_emotions(did, {before[-1].idx: {"emotion": "sad", "intensity": 0.5, "note": ""}})
+    noted = isolated_db.list_translation_notes(did), isolated_db.load_emotions(did)
+    _split(did, "全新的一章。\n\n没有一句相同。")
+    assert isolated_db.list_translation_notes(did) == []
+    [history] = isolated_db.list_line_history(did)
+    restructure_service.restore_version(did, history["id"], [r["id"] for r in isolated_db.load_lines(did)])
+    assert [ln.id for ln in isolated_db.load_line_objects(did)] == [ln.id for ln in before]
+    assert (isolated_db.list_translation_notes(did), isolated_db.load_emotions(did)) == noted
+
+
 def test_a_repeated_line_added_by_a_resplit_does_not_take_the_old_ones_clip(isolated_db, monkeypatch):
     text = "甲。\n\n乙。\n\n嗯。\n\n丁。"
     did = _drama(isolated_db, novel=text)

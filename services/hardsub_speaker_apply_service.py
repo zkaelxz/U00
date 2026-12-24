@@ -5,13 +5,14 @@ reading's own timing is too coarse to become lines. UI-free.
 """
 import db
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
-from services import drama_service, hardsub_speaker_read_service as reading, ownership_service
+from services import characters_service, drama_service, hardsub_speaker_read_service as reading, ownership_service
 
 # A group labels a line only when its captions cover this share of the line: a caption that merely
 # brushes the line's edge belongs to the neighbouring line.
 MIN_COVERAGE = 0.4
 MAX_PERSON_CHARS = 60
 MAX_COLOUR_NAMES = 24
+HISTORY_LABEL = "before speakers from captions"
 
 
 def colour_names(drama_id: int) -> dict:
@@ -104,6 +105,5 @@ def apply(principal, drama_id: int, names=None) -> dict:
         labelled += 1
     for label in sorted(speakers):
         db.upsert_character(drama_id, label)
-    # Only where the database still holds what was loaded, so a speaker set meanwhile is kept.
-    db.save_lines(drama_id, lines, fields=("speaker", "speaker_manual"), only_if_unchanged=True)
+    characters_service.save_detected_speakers(drama_id, lines, HISTORY_LABEL)
     return {"labelled": labelled, "kept_manual": kept_manual, "unplaced": unplaced, "speakers": sorted(speakers)}

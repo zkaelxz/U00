@@ -13,6 +13,7 @@ import { usePersistedState } from './hooks/usePersistedState'
 import { VIEW_MODE_PREF, ViewModeContext, asViewMode } from './nav/viewMode'
 import { useDeveloperMode } from './hooks/developerMode'
 import { NoticeHost } from './components/NoticeHost'
+import { NoticesProvider } from './components/NoticesProvider'
 import LibraryPage from './pages/Library'
 import LoginPage from './pages/Login'
 import './pages/login.css'
@@ -281,6 +282,7 @@ export default function App() {
   return (
     <ViewModeContext.Provider value={viewMode}>
     <JobsProvider>
+    <NoticesProvider>
       {signedOut && <SignInOverlay configured={signInConfigured} />}
       <a className="skip-link" href="#main-content" onClick={skipToContent}>Skip to content</a>
       {route.name === 'drama' && route.stage === 'review' && <a className="skip-link" href="#main-content" onClick={skipToLines}>Skip to lines</a>}
@@ -316,6 +318,7 @@ export default function App() {
         <GlobalShortcuts route={route} />
         {phoneBar && <PhoneBar route={route} context={navContext} moreOpen={menuOpen} onMore={() => setMenuOpen(true)} words={BOUNDED_ROUTES.has(route.name)} />}
       </div>
+    </NoticesProvider>
     </JobsProvider>
     </ViewModeContext.Provider>
   )

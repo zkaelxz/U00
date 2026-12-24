@@ -15,7 +15,8 @@ Correctness rules:
   a kept line keeps its id, so its flag/flag_note/speaker/notes/emotion
   stay on it; a merged-away line's notes/emotion are re-pointed onto the
   line it merged into (`merged_ids`); a deleted/split-away line's notes
-  and emotion are deleted with its row (never left orphaned).
+  and emotion are deleted with its row (never left orphaned). The history
+  snapshot holds them, so a restore of it gives all of these back.
 - Refused (409) while any job is running on the drama, so a job's
   field-scoped result can't land on a line whose text just changed shape.
 
@@ -207,8 +208,8 @@ def add_line(drama_id: int, expected_line_ids, *, after_line_id: Optional[int] =
 
 
 def delete_line(drama_id: int, line_id: int, expected_line_ids, confirm: bool = False) -> dict:
-    """Deletes one line (its notes and emotion tag with it). Needs
-    confirm=True, like the other destructive deletes."""
+    """Deletes one line (its notes and emotion tag with it, until undone).
+    Needs confirm=True, like the other destructive deletes."""
     if confirm is not True:
         raise InvalidInputError("Deleting a line needs confirm=true.")
 
@@ -226,8 +227,8 @@ def merge_lines(drama_id: int, line_ids, expected_line_ids) -> dict:
     """Merges 2+ ADJACENT lines (given in order) into the first: text joined
     as line_alignment.merge_adjacent_short_lines joins it, end = last line's end, the
     first line keeps its id/speaker; its flag, else the first merged line's
-    flag, is kept. Its lang stays only when every merged line shares it. The others' notes/emotions move onto it (the first
-    line's own win on a conflict)."""
+    flag, is kept. Its lang stays only when every merged line shares it. The others' notes/emotions move onto it (its own
+    emotion tag wins; db.move_clashing_notes keeps both notes on one term)."""
     line_ids = _id_list("line_ids", line_ids)
     if not 2 <= len(line_ids) <= MAX_MERGE_LINES:
         raise InvalidInputError(f"line_ids must name 2 to {MAX_MERGE_LINES} lines.")
@@ -331,8 +332,9 @@ def restore_version(drama_id: int, history_id: int, expected_line_ids,
     a line whose id still exists keeps its notes/emotion; flag,
     flag note and SFX mark come from the snapshot (or, for a snapshot saved
     before those were recorded, stay as the line has them now); a line
-    merged/deleted since gets a fresh id and nothing is reattached by
-    position. Refused while a job
+    merged/deleted since comes back under its own id, with the notes and
+    emotion tag the snapshot has for it (db.put_back_attached), and nothing
+    is reattached by position. Refused while a job
     runs on the drama. No confirm field.
 
     `expected_fingerprint` (an undo of the write that returned it) makes the
@@ -340,7 +342,8 @@ def restore_version(drama_id: int, history_id: int, expected_line_ids,
     current lines differs from what that write left: ids alone would let a
     restore overwrite a text edit saved since. It also refuses when a line the
     restore would remove has a note or emotion tag, which the full sync would
-    delete (a reading position is only unlinked, so it doesn't block).
+    leave only in the "before restore" snapshot (a reading position is only
+    unlinked, so it doesn't block).
 
     `expected_notes_removed` (a Records restore) is how many lines with a
     note or emotion tag the user was warned the restore removes: more than
@@ -359,7 +362,7 @@ def restore_version(drama_id: int, history_id: int, expected_line_ids,
                                 "Records, Line history instead.")
         # The fingerprint covers line fields only; a line the restore removes
         # takes its notes and emotion tag with it. `reason` lets a client tell
-        # this apart from an edit, since a Records restore would delete them.
+        # this apart from an edit, since a Records restore would remove them too.
         if expected_fingerprint is not None and lines_losing_notes(drama_id, rows, lines):
             raise ConflictError("A line this undo would remove has a note or emotion tag "
                                 "saved since -- nothing was changed.",
