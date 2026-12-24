@@ -50,3 +50,21 @@ test('with Developer Mode on the rail lists Benchmark Lab and a deep link opens 
   await page.goto('/#/benchmark?compare=claude:claude-sonnet-4-6,claude:claude-sonnet-5')
   await expect(page.getByRole('region', { name: 'Run a benchmark' })).toBeVisible()
 })
+
+// The page reads the address when it renders and subscribes to changes just after, so a change in between has no event.
+test('an address that changes as the page mounts is still followed', async ({ page }) => {
+  await enableDeveloperMode(page)
+  await page.addInitScript(() => {
+    const add = window.addEventListener.bind(window)
+    let done = false
+    window.addEventListener = ((type: string, ...rest: [EventListenerOrEventListenerObject, boolean?]) => {
+      if (type === 'hashchange' && !done && document.querySelector('.bench-page')) {
+        done = true
+        history.replaceState(null, '', '#/benchmark?tab=runs')
+      }
+      add(type, ...rest)
+    }) as typeof window.addEventListener
+  })
+  await page.goto('/#/benchmark')
+  await expect(page.getByRole('tab', { name: 'Runs and averages' })).toHaveAttribute('aria-selected', 'true')
+})

@@ -171,12 +171,16 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     from scanlate.scanlate_lama import _run_ml_inpaint, lama_ml_weights_cached
 
     local = region_erase_mask(page_mask, box)
-    if inside is not None and np.shape(inside) == local.shape:
-        local = local & np.asarray(inside, bool)
-    if int(local.sum()) < _MIN_MASK_PX:
-        return False
     h, w = page.shape[:2]
     x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
+    own = page_mask[y0:y0 + local.shape[0], x0:x0 + local.shape[1]]
+    if inside is not None and np.shape(inside) == local.shape:
+        local = local & np.asarray(inside, bool)
+        own = own & np.asarray(inside, bool)
+    # The model misses very small lettering ("..."). The grown edge of a neighbour's lettering
+    # must not pass for this box's own, or the caller skips the erase that would remove it.
+    if not own.any() or int(local.sum()) < _MIN_MASK_PX:
+        return False
     ax0, ay0 = max(0, x0 - _CONTEXT_PX), max(0, y0 - _CONTEXT_PX)
     ax1, ay1 = min(w, x0 + local.shape[1] + _CONTEXT_PX), min(h, y0 + local.shape[0] + _CONTEXT_PX)
     roi = page[ay0:ay1, ax0:ax1]

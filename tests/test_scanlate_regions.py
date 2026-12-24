@@ -1629,3 +1629,52 @@ def test_a_corner_mark_found_as_an_art_caption_is_left_as_drawn(monkeypatch):
     page = np.full((1100, 800, 3), 255, np.uint8)
     regions = scanlate._art_caption_regions("", "ja", [], page, [], "rapidocr", False)
     assert [(r["skip"], r["kind"]) for r in regions] == [(True, "sign"), (False, "caption")]
+
+
+class TestPageGlossaryIsTrimmed:
+    TERMS = [{"term_original": "ジョー", "term_translation": "Joe"},
+             {"term_original": "ミラ", "term_translation": "Mira"}]
+
+    def _prompts(self, monkeypatch, texts):
+        prompts = []
+
+        def fake_call(engine, prompt, max_tokens=2000, fallback="[]", usage_cb=None):
+            prompts.append(prompt)
+            sent = json.loads(prompt[prompt.index("(JSON):\n") + 8:prompt.index("\n\nReturn ONLY")])
+            return json.dumps({"translations": {i["id"]: "x" for i in sent}, "context_summary": "s"})
+        monkeypatch.setattr(llm_tasks, "call_llm_json", fake_call)
+        scanlate_translate.translate_regions_by_id(
+            {str(n): t for n, t in enumerate(texts)}, _FakeLLM(), {"source_language": "ja"},
+            glossary_terms=self.TERMS)
+        return prompts
+
+    def test_only_the_pages_terms_are_sent(self, monkeypatch):
+        prompt, = self._prompts(monkeypatch, ["ミラ、待って"])
+        assert "ミラ → Mira" in prompt and "Joe" not in prompt
+
+    def test_an_ocr_variant_still_carries_its_term(self, monkeypatch):
+        prompt, = self._prompts(monkeypatch, ["ジヨ一じゃなくてジヨ-"])
+        assert "ジョー → Joe" in prompt
+
+    def test_no_term_on_the_page_sends_no_glossary(self, monkeypatch):
+        prompt, = self._prompts(monkeypatch, ["おはよう"])
+        assert "TERM GLOSSARY" not in prompt
+
+    def test_each_chunk_gets_its_own_terms(self, monkeypatch):
+        texts = ["ミラ"] + ["はい"] * (scanlate_translate.REGIONS_PER_CALL - 1) + ["ジョー"]
+        first, second = self._prompts(monkeypatch, texts)
+        assert "Mira" in first and "Joe" not in first
+        assert "Joe" in second and "Mira" not in second
+
+    def test_the_picture_request_is_trimmed_too(self, monkeypatch):
+        from engine_backends import vision
+        prompts = []
+
+        def fake_ask(engine, prompt, image, mime, usage_cb=None, **kw):
+            prompts.append(prompt)
+            return json.dumps({"translations": {"0": "x"}, "context_summary": "s"}), None
+        monkeypatch.setattr(vision, "ask_about_image_logged", fake_ask)
+        scanlate_translate.translate_regions_with_image(
+            [{"id": "0", "text": "ミラ！", "box": {"x": 0, "y": 0, "w": 1, "h": 1}}], b"jpg", "image/jpeg",
+            _FakeLLM(), {"source_language": "ja"}, glossary_terms=self.TERMS)
+        assert "ミラ → Mira" in prompts[0] and "Joe" not in prompts[0]

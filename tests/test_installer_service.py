@@ -195,11 +195,18 @@ class TestWinswXml:
         assert root.findtext("workingdirectory") == str(layout.app)
         assert root.findtext("startmode") == "Automatic"
         assert root.findtext("stopparentprocessfirst") == "true"
-        assert root.findtext("logpath") == str(layout.data / "library" / "logs" / "service")
+        assert root.findtext("logpath") == str(layout.admin / "app-logs")
         log = root.find("log")
         assert log.get("mode") == "roll-by-size" and int(log.findtext("keepFiles")) >= 1
         # The account is set by sc.exe, never a password in the XML.
         assert root.find("serviceaccount") is None
+
+    @pytest.mark.parametrize("xml", ["app_service_xml", "update_service_xml", "caddy_service_xml"])
+    def test_no_service_logs_into_the_data_folder(self, layout, xml):
+        # WinSW makes its log folder before it starts the program, which would bring part of
+        # a missing data folder back before the app can refuse to start without it.
+        logpath = Path(ET.fromstring(getattr(service_config, xml)(layout)).findtext("logpath"))
+        assert layout.admin in logpath.parents and layout.data not in logpath.parents
 
     def test_only_loopback_on_the_default_port_whatever_the_machine_sets(self, layout):
         env = _xml_env_from(service_config.app_service_xml(layout))
@@ -639,6 +646,44 @@ class TestStopAndUninstall:
         assert [str(layout.data), "/remove:g", sid, "/L"] in removed
         assert not layout.admin.exists()
         assert (layout.data / "library" / "library.db").is_file()
+
+    def test_the_apps_log_folder_is_private_and_uninstall_never_follows_a_link_in_it(
+            self, layout, source, tmp_path, monkeypatch):
+        win = FakeWindows()
+        svc = _services(layout, win, source)
+        svc.install()
+        assert layout.app_logs.is_dir()
+        [grant] = [c[2:] for c in win.commands("icacls.exe") if c[1] == str(layout.app_logs)]
+        sid = "*" + service_control.service_sid("BaiheStudio")
+        # Raw server output: other accounts on this PC may not read it.
+        assert grant[0] == "/inheritance:r" and f"{sid}:(OI)(CI)M" in grant
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("x", encoding="utf-8")
+        (layout.app_logs / "link").symlink_to(outside, target_is_directory=True)
+        # On Windows the walk of the admin folder could follow a junction, which no link here
+        # shows, so the folder must be gone before that walk starts.
+        walk, there = service.remove_admin_folder, []
+        monkeypatch.setattr(service, "remove_admin_folder",
+                            lambda folder: (there.append(os.path.lexists(layout.app_logs)), walk(folder)))
+        svc.uninstall()
+        assert there == [False]
+        assert (outside / "keep.txt").is_file() and not layout.admin.exists()
+
+    def test_an_update_leaves_the_old_logs_in_the_data_folder(self, layout, source):
+        old = layout.data / "library" / "logs" / "service" / "BaiheStudio.out.log"
+        old.parent.mkdir(parents=True)
+        old.write_text("old", encoding="utf-8")
+        svc = _services(layout, FakeWindows(), source)
+        svc.install()
+        svc.install()
+        svc.uninstall()
+        assert old.read_text(encoding="utf-8") == "old"
+
+    def test_no_message_names_the_old_log_folder(self):
+        for path in sorted((ROOT / "installer").glob("*.p*")):
+            text = path.read_text(encoding="utf-8").replace("\\\\", "\\")
+            assert "logs\\service" not in text and "logs/service" not in text, path.name
 
     def test_uninstall_by_another_install_leaves_the_owners_service(self, layout, source, tmp_path):
         win = FakeWindows()
@@ -1082,6 +1127,14 @@ class TestServiceMenuScript:
         # explorer.exe with administrator rights.
         assert ps1.count("Start-Process") == 1 and "-Verb RunAs" in ps1
         assert "explorer.exe" not in ps1.lower() and "Invoke-Item" not in ps1
+
+    def test_prints_the_private_log_and_never_sends_anyone_to_open_the_folder(self, ps1):
+        # Explorer's Continue prompt would add the user's normal account to the folder for good.
+        printed = "\n".join(re.findall(r"Write-Host (.*)", ps1))
+        assert "File Explorer" not in printed
+        assert 'Join-Path $Admin "app-logs"' in ps1
+        [shown] = [line for line in ps1.splitlines() if "Get-Content -LiteralPath $file" in line]
+        assert "-Tail 40" in shown and r"-replace '[\x00-\x1F\x7F-\x9F]', ''" in shown
 
 
 class TestTreeProblem:

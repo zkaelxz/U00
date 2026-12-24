@@ -119,7 +119,9 @@ Things to know:
   `info.json`. A fresh library, a same-version start and a staged restore get
   none; too little disk space skips it with a note. The newest 3 are kept, and
   a failed upgrade prunes nothing except the in-between copies of the same
-  failing update. The copy is exact, so it holds what `library.db` holds.
+  failing update. The copy is exact, so it holds what `library.db` holds; the
+  one cut is the source proxy's sign-in, which the copied `sources.db` leaves
+  out (`docs/sources-credential-audit.md`, "Proxy sign-in").
   - The row is written before the first change, and separately from the stamp:
     an app-only update's trial start still stamps the old version, so that the
     old one can open the library again (`portable.app_update_version` tells the

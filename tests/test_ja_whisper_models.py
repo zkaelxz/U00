@@ -54,7 +54,7 @@ class TestAllowlist:
         monkeypatch.setattr(jw, "list_repo_files", lambda repo, rev: [("model.bin", 1), ("evil.py", 1)])
         calls = []
         monkeypatch.setattr(jw, "download_files", lambda *a: calls.append(a))
-        code = jw.main(["fetch", "kotoba", "--out", str(tmp_path / "out")])
+        code = jw.main(["fetch", "ja-1.5b", "--out", str(tmp_path / "out")])
         assert code != 0 and calls == []
         assert "evil.py" in capsys.readouterr().err
 
@@ -100,14 +100,6 @@ class FakeRepo:
 
 
 class TestFetchCommand:
-    def test_kotoba_with_the_stock_config_is_patched_and_succeeds(self, monkeypatch, tmp_path, capsys):
-        FakeRepo(monkeypatch)
-        out = tmp_path / "kotoba"
-        assert jw.main(["fetch", "kotoba", "--out", str(out)]) == 0
-        assert json.loads((out / "config.json").read_text())["alignment_heads"] == [[1, h] for h in range(20)]
-        assert json.loads((out / "config.json.orig").read_text())["alignment_heads"] == [[7, 0]]
-        assert "alignment_heads" in capsys.readouterr().out
-
     def test_ja_1_5b_with_bad_heads_is_not_silently_patched(self, monkeypatch, tmp_path):
         FakeRepo(monkeypatch)
         out = tmp_path / "ja"
@@ -115,13 +107,13 @@ class TestFetchCommand:
         assert not (out / "config.json.orig").exists()
 
     def test_a_model_bin_that_does_not_match_the_listing_is_refused(self, monkeypatch, tmp_path, capsys):
-        FakeRepo(monkeypatch, model_sha="0" * 64)
-        assert jw.main(["fetch", "kotoba", "--out", str(tmp_path / "k")]) == 1
+        FakeRepo(monkeypatch, model_sha="0" * 64, heads=jw.ALIGNMENT_HEADS)
+        assert jw.main(["fetch", "ja-1.5b", "--out", str(tmp_path / "k")]) == 1
         assert "sha256" in capsys.readouterr().err
 
     def test_a_listing_without_a_checksum_still_downloads(self, monkeypatch, tmp_path):
-        FakeRepo(monkeypatch, model_sha=None)
-        assert jw.main(["fetch", "kotoba", "--out", str(tmp_path / "k")]) == 0
+        FakeRepo(monkeypatch, model_sha=None, heads=jw.ALIGNMENT_HEADS)
+        assert jw.main(["fetch", "ja-1.5b", "--out", str(tmp_path / "k")]) == 0
 
 
 class TestConvertCommand:
@@ -202,7 +194,7 @@ class TestManifest:
 
 
 class TestPinnedRevisions:
-    @pytest.mark.parametrize("revision", [jw.JA_1_5B_REVISION, jw.KOTOBA_REVISION, jw.ANIME_REVISION])
+    @pytest.mark.parametrize("revision", [jw.JA_1_5B_REVISION, jw.ANIME_REVISION])
     def test_is_a_full_sha(self, revision):
         assert re.fullmatch(r"[0-9a-f]{40}", revision)
 

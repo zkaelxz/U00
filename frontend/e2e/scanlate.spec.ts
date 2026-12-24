@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { ME } from './authMocks'
 import { SHOTS_DIR } from './comicMocks'
 import { mockScanlate } from './scanlateMocks'
 
@@ -228,5 +229,68 @@ test('the panel shows how many pages are in English, and Add pages is a closed f
   await add.click()
   await expect(panel.getByRole('button', { name: 'Choose pages' })).toBeVisible()
   await expect(panel.getByText('Engine and options', { exact: true })).toBeVisible()
+  expect(s.unmocked).toEqual([])
+})
+
+for (const [whose, owner, sends] of [['another account', '2', false], ['the same account', String(ME.signedIn.user?.id), true]] as const) {
+  test(`view and read-ahead choices kept by ${whose} wait for the account check`, async ({ page }) => {
+    const s = await mockScanlate(page, { pageCount: 3, lastPage: 1 })
+    let up = false
+    await page.route('**/api/auth/me', (r) => (up ? r.fulfill({ json: { ...ME.signedIn, permissions: ['library.read', 'jobs.start'] } }) : r.fulfill({ status: 503, json: {} })))
+    await page.addInitScript((id) => {
+      if (localStorage.getItem('baihe.accountOwner')) return
+      localStorage.setItem('baihe.accountOwner', id)
+      localStorage.setItem('baihe.pref.comic.englishAsIRead.7', '"on"')
+      localStorage.setItem('baihe.pref.comic.view.7', JSON.stringify({ mode: 'vertical', rtl: true }))
+    }, owner)
+    const pushed: string[] = []
+    page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/view-prefs')) pushed.push(r.url()) })
+    await page.goto('/#/comic/7?page=1')
+    await expect(page.getByTestId('comic-page-label')).toHaveText('Page 1 of 3')
+    await page.waitForTimeout(2600)
+    expect(s.runs).toEqual([])
+    expect(pushed).toEqual([])
+    up = true
+    // A /me retry may answer first and start the page over without its address.
+    await page.goto('/#/comic/7?page=1')
+    await page.reload()
+    await expect(page.getByTestId('comic-page-label')).toHaveText('Page 1 of 3')
+    if (sends) {
+      await expect.poll(() => s.runs.length, { timeout: 8000 }).toBe(1)
+      expect(pushed).toHaveLength(1)
+    } else {
+      await page.waitForTimeout(2600)
+      expect(s.runs).toEqual([])
+      expect(pushed).toEqual([])
+    }
+  })
+}
+
+test('view choices are not sent once another tab has signed someone else in', async ({ page, context, baseURL }) => {
+  const s = await mockScanlate(page, { pageCount: 3, lastPage: 1 })
+  await context.addCookies([{ name: 'baihe_csrf', value: 'csrf-first', url: baseURL! }])
+  let up = true
+  await page.route('**/api/auth/me', (r) => (up ? r.fulfill({ json: ME.signedIn }) : r.fulfill({ status: 503, json: {} })))
+  await page.addInitScript((id) => {
+    localStorage.setItem('baihe.accountOwner', id)
+    localStorage.setItem('baihe.pref.comic.view.7', JSON.stringify({ mode: 'vertical', rtl: true }))
+  }, String(ME.signedIn.user?.id))
+  const pushed: string[] = []
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/view-prefs')) pushed.push(r.url()) })
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  await page.route(/\/view-prefs$/, async (r) => {
+    if (r.request().method() === 'GET') await held
+    return r.fallback()
+  })
+  await page.goto('/#/comic/7?page=1')
+  await expect(page.getByTestId('comic-page-label')).toHaveText('Page 1 of 3')
+  up = false
+  await context.addCookies([{ name: 'baihe_csrf', value: 'csrf-second', url: baseURL! }])
+  const answered = page.waitForResponse((r) => r.url().endsWith('/view-prefs'))
+  answer()
+  await answered
+  await page.waitForTimeout(500)
+  expect(pushed).toEqual([])
   expect(s.unmocked).toEqual([])
 })

@@ -413,6 +413,21 @@ class TestResolveStreamUrl:
         assert result == "https://cdn.example.com/live.m3u8"
         assert attempts[-1] == ("best", live_resolve._YOUTUBE_CLIENT_FALLBACKS[1])
 
+    def test_sign_in_check_stops_after_the_first_refusal_with_a_plain_message(self, monkeypatch):
+        """YouTube's "confirm you're not a bot" refuses the whole PC, so trying more
+        player clients only adds requests; Live stops at once and says what to do."""
+        def refuse(_last_attempt):
+            raise RuntimeError("[youtube] abc: Sign in to confirm you\u2019re not a bot. Use --cookies")
+
+        attempts = self._install_fake_yt_dlp_with_attempt_log(monkeypatch, refuse)
+
+        with pytest.raises(lt.LiveCaptureError) as exc:
+            lt.resolve_stream_url("https://example.com/live")
+
+        assert attempts == [("bestaudio/best", None)]
+        assert str(exc.value).startswith(live_resolve.SIGN_IN_CHECK_MESSAGE)
+        assert "Sign in to confirm" in str(exc.value)
+
     def test_page_needs_reloaded_triggers_the_full_retry_loop(self, monkeypatch):
         """Regression test for a real reported failure: yt-dlp's
         DownloadError "The page needs to be reloaded" doesn't contain the

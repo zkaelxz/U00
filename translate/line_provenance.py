@@ -90,8 +90,8 @@ def record(drama_id, lines_by_id: dict, engine, model, prompt_version, glossary_
 
 def get(drama_id, line_id, current_en=None):
     """The line's record, or None. With `current_en`, a record whose
-    translation has since changed (an edit, an activated version, an
-    off-peak run, which don't record one) is treated as no record."""
+    translation has since changed (an edit, an activated version, a
+    Bulk batch run, which don't record one) is treated as no record."""
     with _conn() as conn:
         conn.row_factory = None
         row = conn.execute(
@@ -132,7 +132,7 @@ def describe(prov) -> str:
     if not prov:
         return ("No per-line record for this translation: it was made before Baihe "
                 "started recording them, or changed since by an edit, an activated "
-                "version or a run that doesn't record one (such as an off-peak run).")
+                "version or a run that doesn't record one (such as a Bulk batch run).")
     when = time.strftime("%Y-%m-%d %H:%M", time.localtime(prov["created_at"]))
     glossary = (f"glossary version {prov['glossary_hash']}" if prov.get("glossary_hash")
                 else "no glossary")

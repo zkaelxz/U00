@@ -187,7 +187,7 @@ SETTINGS = (
           tab="translation", section="Translation style"),
     _pref("scanlate_ja_reader", "choice", "auto", choices="ja_readers",
           label="Japanese comic text reader",
-          help="Which reader reads the text of Japanese comic pages. Auto uses Hayai OCR when it is installed and manga-ocr otherwise. Pick one to force it; a reader that is not installed is reported when a run starts. manga-ocr-ar is an experimental reader under a non-commercial licence (personal use only): Auto never picks it, and its model (Packages and installs, about 0.5 GB) is downloaded only when you ask. Chinese and Korean pages always use RapidOCR, and a default backend you set under OCR still applies to every language. Applies to pages read after you change it.",
+          help="Which reader reads the text of Japanese comic pages. Auto uses Hayai OCR when it is installed and its download passes its check, and manga-ocr otherwise. Pick one to force it; a reader that is not installed is reported when a run starts. manga-ocr-ar is an experimental reader under a non-commercial licence (personal use only): Auto never picks it, and its model (Packages and installs, about 0.5 GB) is downloaded only when you ask. Chinese and Korean pages always use RapidOCR, and a default backend you set under OCR still applies to every language. Applies to pages read after you change it.",
           tab="translation", section="Translation style"),
     _pref("scanlate_detector", "choice", "auto", choices="comic_detectors",
           label="Comic balloon and text detector",
@@ -333,14 +333,14 @@ SETTINGS = (
           help="For a PC that can't reach Hugging Face: a folder on the Baihe PC with a downloaded faster-whisper model. Blank downloads it on first use.",
           tab="system", section="Advanced"),
     _pref("ocr_backend", "choice", "auto", choices="ocr_backends", label="Default backend",
-          help="Auto uses Hayai OCR for Japanese if it is installed, else manga_ocr. For Chinese and Korean it uses RapidOCR, then PaddleOCR, then Tesseract.",
+          help="Auto uses Hayai OCR for Japanese if it is installed and its download passes its check, else manga_ocr. For Chinese and Korean it uses RapidOCR, then PaddleOCR, then Tesseract.",
           tab="system", section="Advanced"),
     _pref("speaker_model", "choice", "nemotron", choices="speaker_models", label="Speaker detection model",
           help="Nemotron-3 is NVIDIA's newer model and mixed up fewer lines than pyannote on the titles we scored; "
                "it needs transformers 5.18 or newer and librosa (the Speaker detection pack in Diagnostics) "
                "and downloads about 380 MB the first time. "
                "Pyannote (community-1) is the older choice: pick it to go back. "
-               "Nemotron ignores a typed speaker count; pyannote runs only when Nemotron isn't available on this PC.",
+               "With Nemotron, a typed speaker count merges any extra speakers it finds; pyannote runs only when Nemotron isn't available on this PC.",
           tab="system", section="Speaker detection"),
     _pref("tesseract_cmd", "path", "", max_len=_PATH_MAX, label="Tesseract program", placeholder=r"C:\Program Files\Tesseract-OCR\tesseract.exe",
           help="Full path to tesseract.exe on the Baihe PC. Needed only if OCR says Tesseract is missing after you installed it. Leave blank otherwise.",

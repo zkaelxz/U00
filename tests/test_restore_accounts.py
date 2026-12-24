@@ -728,6 +728,38 @@ def _series_powers():
     return {r["series_id"]: (r["auto_import"], r["save_cbz"]) for r in src_store.list_tracked_series()}
 
 
+@pytest.mark.parametrize("accounts_kept,sources_db", [(True, True), (False, True), (False, False)])
+def test_a_restore_ends_undo_for_recorded_moves_and_matches_who_made_them(isolated_db, accounts_kept, sources_db):
+    """An undo writes the snapshot's accounts, title link and download switches, none of which mean
+    the same thing after a restore; an uploaded backup could hold any of them."""
+    import io
+    import zipfile
+    auth_service.add_user("gone@example.com")
+    mei = auth_service.add_user("mei@example.com")["id"]
+    src_store.track_series("site", "s1", "Series", linked_by_user_id=mei)
+    assert isinstance(src_store.move_tracked_series("site", "s1", "other", "s2", "Series", "", [], None, 60,
+                                                    by_user_id=mei), int)
+    src_store.record_saved_move(("Site", "S [s9]"), "other", "s9", "S", mei)
+    with src_store.connect() as conn:
+        conn.execute("INSERT INTO series_migrations(kind, old_source, old_series_id, new_source, new_series_id, "
+                     "title, moved_at, snapshot) VALUES('odd', 'a', 'b', 'c', 'd', 't', 'never', '{}')")
+    data = _backup_bytes()
+    if not sources_db:
+        with zipfile.ZipFile(io.BytesIO(data)) as src:
+            data = _zip({n: src.read(n) for n in src.namelist() if n != "sources.db"})
+    _fresh_pc()
+    live_mei = auth_service.add_user("mei@example.com")["id"] if accounts_kept else None
+    _restore(data)
+    moves = src_store.list_moves()
+    assert [m["undo_refused"] for m in moves] == ["expired", "expired"]
+    expected = live_mei if accounts_kept else mei if sources_db else None
+    assert {m["moved_by_user_id"] for m in moves} == {expected}
+    # Whoever chose a folder keeps it, and nobody else gets it.
+    kept = src_store.save_folder("other", "s9", expected) if expected else None
+    assert kept == (("Site", "S [s9]") if expected else None)
+    assert src_store.save_folder("other", "s9") is None
+
+
 @pytest.mark.parametrize("live_accounts_kept", [False, True])
 def test_restored_series_that_would_use_the_owners_login_stop_importing_and_saving(isolated_db, live_accounts_kept):
     member = auth_service.add_user("member@example.com")["id"]

@@ -115,14 +115,19 @@ def _failed_outcome_error(result, job_id=""):
     return job_results.scrub_text(f"{text} {detail}" if detail else text)
 
 
-def _soft_failure_text(result):
-    """The reason text for a job that ended `done` but whose result says it
-    failed (a reason not in FAILED_REASON_MESSAGES keeps the status for
-    the stage panels), else None. Only the notifications read it: the bell
-    and the desktop toast must say Failed where the Jobs list does."""
+def _soft_ending(result):
+    """(notification status, reason) for a job that ended `done` but whose
+    result says it failed or was cancelled (a reason not in
+    FAILED_REASON_MESSAGES keeps the status for the stage panels), else None.
+    Only the notifications read it: the bell and the desktop toast must not
+    say Finished for either, and say nothing for a cancel."""
     from jobs import job_results
     outcome, message = job_results.derive_outcome("done", None, result)
-    return job_results.scrub_text(message) if outcome == "failed" else None
+    if outcome == "failed":
+        return "error", job_results.scrub_text(message)
+    if outcome == "cancelled":
+        return "cancelled", None
+    return None
 
 
 def _done_note(result):
@@ -153,7 +158,7 @@ def _waits_for_room_locked(job_id, need_mb, error) -> bool:
 
 
 def _judge_result(result, job_id):
-    """(failure error, soft-failure reason, done note, waiting note) for a
+    """(failure error, soft ending, done note, waiting note) for a
     returned result; the waiting note (job_results.waiting_note) only for
     a job that did not fail. Never raises: it runs after the work is done,
     and a result shape it cannot read must not leave the job "running" in
@@ -162,7 +167,7 @@ def _judge_result(result, job_id):
         failed = _failed_outcome_error(result, job_id)
         if failed:
             return failed, None, None, None
-        soft = _soft_failure_text(result)
+        soft = _soft_ending(result)
         if soft:
             return None, soft, None, None
         from jobs import job_results
@@ -217,8 +222,9 @@ def _spawn(job_id, target, args, kwargs, gpu_touching=False, run=None):
                         _jobs[job_id]["progress"] = 1.0
                         _finish_message_locked(_jobs[job_id])
                         if _soft:
-                            _outcome = "error"
-                        _reason = _soft or _note
+                            _outcome, _reason = _soft
+                        else:
+                            _reason = _note
                     _jobs[job_id]["finished_at"] = time.time()
                     _description = _jobs[job_id].get("description")
                     _owner = _jobs[job_id].get("owner_user_id")
@@ -957,8 +963,7 @@ def _record_final_status(job_id, run, proc, outcome, result, hook_error, logger)
     """Records how the run ended, if it is still this run and "running".
     Returns (description, status to notify, owner, reason, waiting note)
     for the finish notification, or None when nothing was recorded."""
-    _jobs_reason = _waiting = None
-    _notify_failed = False
+    _jobs_reason = _waiting = _notify_status = None
     with _lock:
         if not _still_running_locked(job_id, run):
             return None
@@ -971,7 +976,7 @@ def _record_final_status(job_id, run, proc, outcome, result, hook_error, logger)
                 job_id, _refused_need_mb(result), _failed_outcome_error(result, job_id)):
             return None
         elif outcome and outcome[0] == "ok":
-            _jobs_reason, _notify_failed, _waiting = _record_ok_locked(job_id, job, result, logger)
+            _jobs_reason, _notify_status, _waiting = _record_ok_locked(job_id, job, result, logger)
         elif outcome and outcome[0] == "error":
             # process_worker.error_item adds the worker's traceback; older
             # three-item workers have none.
@@ -998,14 +1003,14 @@ def _record_final_status(job_id, run, proc, outcome, result, hook_error, logger)
                         f"(exit code {proc.exitcode})")
         _mirror_locked(job_id)
         _final_status = job["status"]
-        return (job.get("description"), "error" if _notify_failed else _final_status,
+        return (job.get("description"), _notify_status or _final_status,
                 job.get("owner_user_id"), _jobs_reason, _waiting)
 
 
 def _record_ok_locked(job_id, job, result, logger):
     """Caller holds _lock. The worker returned a result: `error` when it
     reports a failure, else `done`. Returns (notification reason,
-    whether the notification says failed, waiting note)."""
+    notification status when it differs from the job's, waiting note)."""
     job["result"] = result
     job["finished_at"] = time.time()
     _failed, _soft, _note, _waiting = _judge_result(result, job_id)
@@ -1014,12 +1019,14 @@ def _record_ok_locked(job_id, job, result, logger):
         job["error"] = _failed
         job["message"] = ""
         logger.error(f"job {job_id} failed: {_failed}")
-        return _failed, False, None
+        return _failed, None, None
     job["status"] = "done"
     job["progress"] = 1.0
     _finish_message_locked(job)
     logger.info(f"job {job_id} finished")
-    return _soft or _note, bool(_soft), _waiting
+    if _soft:
+        return _soft[1], _soft[0], _waiting
+    return _note, None, _waiting
 
 
 def _record_watcher_failure(job_id, proc, run, exc, logger):

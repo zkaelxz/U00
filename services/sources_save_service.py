@@ -9,6 +9,9 @@ the requested ids, matched by id. Each chapter becomes one file:
 
     <save folder>/<source>/<series title>/<NNNN> <chapter title>.cbz
 
+A series moved from another source keeps saving into its old folder
+(`moved_folder`); nothing there is renamed.
+
 The save folder is `<data dir>/saved_comics` unless the owner picked another
 one on the PC (`set_save_folder`, e.g. a folder a comic server watches); a
 picked folder that has since gone missing falls back to the default.
@@ -16,8 +19,10 @@ picked folder that has since gone missing falls back to the default.
 NNNN is the chapter's place in the series' reading order, so files sort in
 reading order. Names come from the site, so they are reduced to safe file
 names (no separators, reserved characters or Windows device names) and the
-final path is checked to stay inside the save folder. A chapter whose file
-already exists (with at least one image) is skipped, so saving again only adds what's missing. A file
+final path is checked to stay inside the save folder. A chapter the folder
+already holds (with at least one image) is skipped, so saving again only adds
+what's missing. It is recognised by its chapter key, not by NNNN: a chapter
+the site inserts mid-list moves every later one's place. A file
 is written to a `.part` beside it and renamed into place only when complete,
 so a cancelled or failed chapter never leaves a half CBZ behind.
 
@@ -36,13 +41,14 @@ import os
 import re
 import threading
 import zipfile
+from collections import Counter
 from xml.sax.saxutils import escape
 
 import background_jobs
 import db
 import portable
 from lib.file_manager import NoDesktopError, open_folder as _launch
-from lib.safe_paths import is_device_name
+from lib.safe_paths import contained, is_device_name, plain_name
 from lib.errors import InvalidInputError, UnsupportedOperationError
 from services.sources_import_service import parse_chapter_ids
 from services.sources_registry_service import scrub, safe_url
@@ -64,7 +70,9 @@ SETTING = "comic_save"
 MAX_FOLDER_LEN = 1000
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif")
 MAX_NAME = 120
+MAX_NAME_LEN = 255   # any existing folder or file name; MAX_NAME is what a save writes
 _UNSAFE_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
+_SAVED_FILE = re.compile(r"\d{4,} (.+)\.cbz", re.I)
 _NOT_ATTEMPTED = "Not attempted: the save stopped before this chapter."
 
 
@@ -165,10 +173,45 @@ def series_saved_by(owner_user_id) -> set:
             (owner_user_id,))}
 
 
+def saved_component(value, what: str) -> str:
+    """`value` when it can be one saved source, series or chapter name; 422 otherwise."""
+    text = value if isinstance(value, str) else ""
+    if (not text or len(text) > MAX_NAME_LEN or text in (".", "..") or text.startswith(".")
+            or any(c in text for c in "/\\:\0") or any(ord(c) < 32 for c in text)):
+        raise InvalidInputError(f"{what} is not a saved {what}.")
+    return text
+
+
+def checked_folder(root: str, folder) -> tuple | None:
+    """(source folder, series folder) when both names are safe to join onto the save folder and
+    stay inside it, else None. A restored database can hold any string."""
+    try:
+        source_dir, series_dir = (saved_component(folder[0], "source"),
+                                  saved_component(folder[1], "series"))
+    except InvalidInputError:
+        return None
+    if not plain_name(source_dir) or not plain_name(series_dir):
+        return None
+    return (source_dir, series_dir) if contained(root, os.path.join(root, source_dir, series_dir)) else None
+
+
+def moved_folder(root: str, source: str, series_id, owner_user_id) -> tuple | None:
+    """The folder a moved series keeps saving into for this account (None: the PC owner), or None
+    for its own. A choice made at the PC also holds for a member who can read that folder already;
+    nobody gets to read a folder because a series was pointed at it."""
+    folder = store.save_folder(source, series_id, owner_user_id)
+    if folder is None and owner_user_id is not None:
+        folder = store.save_folder(source, series_id)
+    if folder is None or (owner_user_id is not None and folder not in series_saved_by(owner_user_id)):
+        return None
+    return checked_folder(root, folder)
+
+
 def chapter_path(root: str, source_label: str, series_title: str, series_id, number: int,
-                 chapter_title: str) -> str:
-    folder = os.path.join(root, safe_name(source_label, "source"),
-                          series_folder_name(series_title, series_id))
+                 chapter_title: str, folder_names: tuple | None = None) -> str:
+    """`folder_names`: moved_folder's, in place of the folder named after the series."""
+    folder = os.path.join(root, *(folder_names or (safe_name(source_label, "source"),
+                                                   series_folder_name(series_title, series_id))))
     path = os.path.join(folder, f"{number:04d} {safe_name(chapter_title, 'chapter')}.cbz")
     real_root = os.path.realpath(root)
     if os.path.commonpath([real_root, os.path.realpath(path)]) != real_root:
@@ -257,6 +300,46 @@ def _has_images(path: str) -> bool:
         return False
 
 
+def _file_title(ch) -> str:
+    return safe_name(ch.title or ch.chapter_id, "chapter")
+
+
+class _SavedChapters:
+    """Which file in a series folder already holds a listed chapter."""
+
+    def __init__(self, listed):
+        self._listed = Counter(chapter_order.chapter_key(_file_title(ch)) for ch in listed)
+        self._files = None
+
+    def find(self, ch, path: str) -> str | None:
+        """`path` (the chapter's own file name) or the one file with its key. A key listed or
+        saved twice (Chapter 1 of two seasons) can't say which chapter a file is, so then only
+        the exact name counts."""
+        if os.path.exists(path) and _has_images(path):
+            return path
+        if self._files is None:
+            self._files = self._by_key(os.path.dirname(path))
+        key = chapter_order.chapter_key(_file_title(ch))
+        files = self._files.get(key, ())
+        if self._listed[key] == 1 and len(files) == 1 and _has_images(files[0]):
+            return files[0]
+        return None
+
+    @staticmethod
+    def _by_key(folder: str) -> dict:
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            return {}
+        found = {}
+        for name in names:
+            m = _SAVED_FILE.fullmatch(name)
+            key = chapter_order.chapter_key(m.group(1)) if m else None
+            if key is not None:
+                found.setdefault(key, []).append(os.path.join(folder, name))
+        return found
+
+
 def _row(ch, outcome: str, **extra) -> dict:
     return {"chapter_id": str(ch.chapter_id), "title": scrub(ch.title or ""),
             "outcome": outcome, **extra}
@@ -271,6 +354,33 @@ def _save_result(chapters: list, cancelled: bool, handoff) -> dict:
             "not_found_count": counts["not_found"],
             "partial": bool(counts["failed"] or counts["not_attempted"] or counts["not_found"]),
             "cancelled": bool(cancelled), "handoff": handoff}
+
+
+def _download_pages(adapter, ch, on_page) -> list:
+    """A chapter's pages as (bytes, ext) in reading order; `on_page(number, count)` is told
+    before each one."""
+    with base.parse_errors_as_layout_change():
+        pages = adapter.get_pages(ch)
+    if not pages:
+        raise SourceError("The site returned no pages for this chapter.",
+                          FailureReason.LAYOUT_CHANGED)
+    if len(pages) > MAX_CHAPTER_PAGES:
+        raise SourceError("This chapter has too many pages to save.")
+    images, total_bytes = [], 0
+    for j, page in enumerate(pages, start=1):
+        on_page(j, len(pages))
+        data, _ = adapter.download_page(page)
+        ext = image_ext(data)
+        if not ext:
+            # Checked before writing: a saved chapter is never re-fetched.
+            raise SourceError(f"Page {j} isn't an image (the site sent something else, "
+                              "such as an error page).", FailureReason.HTTP_ERROR)
+        total_bytes += len(data)
+        if total_bytes > MAX_CHAPTER_BYTES:
+            raise SourceError("This chapter is too large to save (its pages come to "
+                              f"over {MAX_CHAPTER_BYTES // (1024 ** 3)} GB).")
+        images.append((data, ext))
+    return images
 
 
 def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: str | None = None,
@@ -298,7 +408,9 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
         by_id.setdefault(str(ch.chapter_id), ch)
     requested = {str(c) for c in chapter_ids}
     wanted = [ch for ch in by_id.values() if str(ch.chapter_id) in requested]
+    saved_chapters = _SavedChapters(by_id.values())
     label = adapter.display_name or name
+    folder_names = moved_folder(root, name, series_id, owner_user_id)
     rows, total = [], len(wanted)
     stopped = cancelled = recorded = False
 
@@ -313,35 +425,16 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
     for i, ch in enumerate(wanted, start=1):
         number = numbers[str(ch.chapter_id)]
         try:
-            path = chapter_path(root, label, series_title, series_id, number, ch.title or ch.chapter_id)
-            if os.path.exists(path) and _has_images(path):
+            path = chapter_path(root, label, series_title, series_id, number,
+                                ch.title or ch.chapter_id, folder_names)
+            if saved := saved_chapters.find(ch, path):
                 rows.append(_row(ch, "skipped"))
-                mark_saved(path)
+                mark_saved(saved)
                 continue
             ladder.check_terms(name, adapter.capabilities())
             progress((i - 1) / total, f"Chapter {i} / {total} -- loading pages")
-            with base.parse_errors_as_layout_change():
-                pages = adapter.get_pages(ch)
-            if not pages:
-                raise SourceError("The site returned no pages for this chapter.",
-                                  FailureReason.LAYOUT_CHANGED)
-            if len(pages) > MAX_CHAPTER_PAGES:
-                raise SourceError("This chapter has too many pages to save.")
-            images, total_bytes = [], 0
-            for j, page in enumerate(pages, start=1):
-                progress(((i - 1) + j / max(len(pages), 1)) / total,
-                         f"Chapter {i} / {total} -- page {j} / {len(pages)}")
-                data, _ = adapter.download_page(page)
-                ext = image_ext(data)
-                if not ext:
-                    # Checked before writing: a saved chapter is never re-fetched.
-                    raise SourceError(f"Page {j} isn't an image (the site sent something else, "
-                                      "such as an error page).", FailureReason.HTTP_ERROR)
-                total_bytes += len(data)
-                if total_bytes > MAX_CHAPTER_BYTES:
-                    raise SourceError("This chapter is too large to save (its pages come to "
-                                      f"over {MAX_CHAPTER_BYTES // (1024 ** 3)} GB).")
-                images.append((data, ext))
+            images = _download_pages(adapter, ch, lambda j, n: progress(
+                ((i - 1) + j / n) / total, f"Chapter {i} / {total} -- page {j} / {n}"))
             images = _without_site_stamp(images, language, remove_watermark, name)
             write_cbz(path, images, series_title, ch.title or ch.chapter_id, number, language,
                       note=f"{label} series {series_id}")

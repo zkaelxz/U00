@@ -12,6 +12,7 @@ redirects it along with everything else.
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -23,6 +24,8 @@ import db
 from lib import sqlite_check
 from engine_backends.shared import (RELATIVE_QUERY, SENSITIVE_PATH_SEGMENT, redact_for_storage,
                                     safe_url, scrub_url_credentials)
+
+log = logging.getLogger(__name__)
 
 # Concrete starting defaults, plus the cache mode
 # and the chapter-check schedule. All user-editable in Settings.
@@ -312,6 +315,33 @@ CREATE TABLE IF NOT EXISTS saved_series_owners (
     source_dir TEXT NOT NULL,
     series_dir TEXT NOT NULL,
     owner_user_id INTEGER
+);
+-- A series moved to another source (sources/store_moves.py). kind 'tracked': old_* and new_* are source
+-- and series ids; 'saved': old_* are the save folder's two names. moved_by_user_id NULL is the PC owner.
+-- snapshot is what undo needs, '{}' once undo is impossible.
+CREATE TABLE IF NOT EXISTS series_migrations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    old_source TEXT NOT NULL,
+    old_series_id TEXT NOT NULL,
+    new_source TEXT NOT NULL,
+    new_series_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    moved_at REAL NOT NULL,
+    moved_by_user_id INTEGER,
+    snapshot TEXT NOT NULL,
+    undone_at REAL
+);
+-- The folder a moved series keeps saving into: folder names under the save folder, never paths.
+-- A series with no row saves into the folder named after its own source, title and id.
+-- Per account (user_id 0 is the PC): one person's choice must not redirect another's saves.
+CREATE TABLE IF NOT EXISTS series_save_folders (
+    source TEXT NOT NULL,
+    series_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    source_dir TEXT NOT NULL,
+    series_dir TEXT NOT NULL,
+    PRIMARY KEY (source, series_id, user_id)
 );
 CREATE TABLE IF NOT EXISTS extraction_cache (
     kind TEXT NOT NULL,
@@ -618,8 +648,10 @@ def cache_key(url: str) -> str:
 
 # PRAGMA user_version of a sources.db whose rows written before the helpers
 # above existed have been rewritten through them. Bumped only for a scrub,
-# never for a column (those are _ADDED_COLUMNS).
-SCRUBBED_VERSION = 1
+# never for a column (those are _ADDED_COLUMNS). 2: one more VACUUM for a
+# file whose proxy sign-in the first startup move overwrote without
+# secure_delete, so its text could still sit in a free block.
+SCRUBBED_VERSION = 2
 
 
 def _scrub_stored_secrets(conn) -> None:
@@ -661,15 +693,22 @@ def _scrub_stored_secrets(conn) -> None:
             conn.execute("DELETE FROM seen_images WHERE rowid=?", (row["rid"],))
     conn.execute(f"PRAGMA user_version = {SCRUBBED_VERSION}")
     conn.commit()
+    _vacuum_after_scrub(conn)
+
+
+def _vacuum_after_scrub(conn) -> None:
+    """After a committed write with secure_delete on. Rows older versions
+    deleted (an import's temporary cache rows, full URL and all) or wrote
+    without secure_delete can still sit in free pages, which the backup API
+    copies; the -wal file holds the old page images until it is truncated.
+    VACUUM is best effort: a reader holding the file open makes it fail,
+    and the rows the caller rewrote are already clean."""
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    # Rows older versions deleted (an import's temporary cache rows, full URL
-    # and all) can still sit in free pages, which the backup API copies.
-    # Best effort: a reader holding the file open makes VACUUM fail, and the
-    # rows above are already rewritten.
     try:
         conn.execute("VACUUM")
     except sqlite3.DatabaseError:   # a reader holds the file, or a damaged page it reads whole
-        pass
+        return
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
 
 def _rewrite_column(conn, table: str, column: str, scrub) -> None:
@@ -736,11 +775,34 @@ def get_setting(key: str):
     return json.loads(row["value"])
 
 
-def set_setting(key: str, value):
-    with connect() as conn:
-        conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
-                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                     (key, json.dumps(value)))
+def set_setting(key: str, value, scrub_old_value: bool = False):
+    """`scrub_old_value`: the row being replaced holds a secret (the proxy
+    URL an older version stored with its sign-in), so the write runs with
+    secure_delete on, in one transaction, and the file is then checkpointed
+    and vacuumed (best effort, as in _scrub_stored_secrets): the old text
+    stays in neither a free page nor the -wal file."""
+    sql = ("INSERT INTO settings(key, value) VALUES(?, ?) "
+           "ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+    if not scrub_old_value:
+        with connect() as conn:
+            conn.execute(sql, (key, json.dumps(value)))
+        return
+    conn = connect()
+    try:
+        conn.execute("PRAGMA secure_delete = ON")
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(sql, (key, json.dumps(value)))
+        conn.commit()
+        try:
+            _vacuum_after_scrub(conn)
+        except sqlite3.Error:
+            # The row is written: a caller that undoes its other writes on a
+            # failure here (the .env pair of the proxy move) would lose the
+            # value for good, since the row no longer holds it.
+            log.warning("sources.db could not be checkpointed or vacuumed after a setting was replaced",
+                        exc_info=True)
+    finally:
+        conn.close()
 
 
 def all_settings() -> dict:
@@ -870,18 +932,20 @@ def recent_attempts(source: str | None = None, limit: int = 50) -> list:
              **json.loads(r["data"])} for r in rows]
 
 
-# Defined in sources/store_tracking.py and sources/store_domains.py; re-exported so
+# Defined in sources/store_tracking.py, store_moves.py and store_domains.py; re-exported so
 # `store.<name>` keeps working for every caller.
 from sources.store_tracking import (  # noqa: E402,F401
     _KEEP_LINK_OWNER, track_series, record_imported, imported_chapter_ids, RETRY_STATUSES,
     MANIFEST_STATUSES, record_import_retry, mark_text_in_flight, import_text_offset, has_text_retry_marker,
     import_retry_rows, set_tracked_drama, forget_drama_links, unlink_all_dramas, begin_unlink_all_dramas, set_tracked_save, set_tracked_auto_import, MAX_SAVE_PENDING, save_pending_ids,
-    set_save_pending, untrack_series, known_chapters, move_tracked_series, chapters_waiting, poll_validators,
+    set_save_pending, untrack_series, known_chapters, chapters_waiting, poll_validators,
     save_poll_validators, list_tracked_series, follow_series, unfollow_series, followers,
     known_chapter_ids, record_new_chapters, CHECK_CYCLE_LEASE_KEY, _setting_float,
     claim_check_cycle, release_check_cycle, mark_checked, chapter_arrivals, set_next_check,
-    clear_check_schedule, list_notifications,
+    clear_check_schedule, check_running, delete_series_rows, forget_earlier_arrivals, list_notifications,
     dismiss_notification, restore_notification, new_chapter_counts_by_drama, followed_dramas)
+from sources.store_moves import (  # noqa: E402,F401
+    move_tracked_series, record_saved_move, undo_move, list_moves, save_folder, forget_move_undo, MAX_MOVES)
 from sources.store_domains import (  # noqa: E402,F401
     remember_images, hashes_seen_elsewhere, get_extraction, put_extraction, delete_extraction,
     _domains_key, _last_good_key, domain_list, set_domain_list, last_good_domain,

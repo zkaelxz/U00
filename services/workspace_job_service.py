@@ -285,10 +285,10 @@ def run_translate_job(job_id, drama_id, lines, engine, drama_meta, style_note,
     # status only once nothing is left untranslated.
     if not translation_finish.finish_translation_run(
             drama_id, lines, engine, engine_choice, style_preset, glossary_terms, errors,
-            cancelled=cancelled, keep_checked=keep_checked,
+            cancelled=cancelled, keep_checked=keep_checked, force_retranslate=force_retranslate,
             summary_engine=summary_engine, summary_engine_choice=summary_engine_choice,
             summary_monthly_cap_usd=summary_monthly_cap_usd, character_names=character_names,
-            line_scoped=target_ids is not None,
+            line_scoped=target_ids is not None, replace_checked_ids=target_ids,
             enforce_ids=_own_ids(lines, target_ids if own_lines_only else None) - checked,
             flags_needing_recheck=recheck, **_alignment_args(drama_id, engine, engine_choice, job_id, cap_reached, check, cost_cap_usd, judge_budget, drama_meta),
             sentence_parts=sentence_parts, stage_cb=lambda stage: job_timing.mark_stage(job_id, stage),

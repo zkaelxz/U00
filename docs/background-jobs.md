@@ -79,7 +79,11 @@ reach a client (`jobs_service._redact`).
   in one `BEGIN IMMEDIATE` transaction, so a sweep keyed on the old owner never closes
   a new run. Meanwhile the row keeps its last written status and the
   job's message in the Jobs API ends with "Job state could not be saved (...); showing
-  the in-memory state".
+  the in-memory state". When the row is still an earlier run's (or missing), or says the run
+  is active after it finished, the API answers
+  from this process's run instead (`jobs_service._unsaved_run`), so a new run never shows the
+  old one's result or owner. A finished run whose last write failed can be deleted (its leftover
+  row goes with it), and the queue counts read such a run from this process too.
 - **Closing someone else's row** is only ever one conditional `UPDATE ... WHERE status
   IN ('queued', 'running') AND owner_instance = ?` (or `owner_pid = ?` for a row from
   before `owner_instance`), so a live owner's write, heartbeat or new run always wins.
@@ -307,7 +311,10 @@ While held:
   it end Failed with its own sentence and the usual failure notification: after an hour
   (`ROOM_WAIT_SECONDS`), when the guard is turned off, or when the guard has no fresh
   reading or the job used its restarts (it fails at once, as before). Cancel ends it as any
-  queued job.
+  queued job, and a run already cancelled when it is refused ends cancelled without waiting.
+- A Cancel ends the pending restart at any point (`gpu_guard.cancel_restart`). If the guard is
+  already preparing the start, that start is refused at admission
+  (`refuse_cancelled_restart_locked`); once the new run exists, the Cancel goes to that run.
 
 Which jobs register (checked per type, 2026-11-15):
 

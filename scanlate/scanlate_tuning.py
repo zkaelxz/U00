@@ -109,6 +109,22 @@ SFX_BOX_INSET = 0.1
 # A balloon interior covering this share of its box means the box lies within
 # the balloon (there is no outline in it to spare).
 BALLOON_FILLS_BOX = 0.9
+# Gaps (px) tried when closing a shout balloon's spikes into one band, and the least share of the box the
+# paper inside that band must cover; spike spacing scales with the page.
+BALLOON_SPIKE_CLOSE_PX = (9, 13, 17, 21, 25)
+BALLOON_SPIKE_MIN_AREA = 0.3
+# Separate marks that must lie outside the spike ring: a burst has a spike each, while a plain box's
+# border (with any lettering fused into it) is one or two.
+BALLOON_SPIKE_MIN_STROKES = 12
+# A spike is at least this many px, this much longer than wide, within this angle of pointing away
+# from the centre; this share of the marks outside the ring must be such spikes.
+BALLOON_SPIKE_MIN_PX = 6
+BALLOON_SPIKE_ELONGATION = 2.5
+BALLOON_SPIKE_MAX_TILT_DEG = 30
+BALLOON_SPIKE_RADIAL_SHARE = 0.7
+# A mark outside the ring that is no spike and at least this long (px) may be lettering, so the ring is
+# rejected; shorter ones are erased along with the inside.
+BALLOON_SPIKE_LETTER_PX = 12
 # Below this share of a box, outside paper is a speck, not a measurable surround.
 BALLOON_OUTSIDE_MIN_SHARE = 0.01
 # Tone this much darker than a balloon's paper, joined to it through a neck under this share of its own
@@ -197,6 +213,14 @@ DARK_BALLOON_GLOW_PX = 6
 DARK_BALLOON_RETRY_INSET = 0.12
 # Text in a near-black balloon keeps this far from its outline.
 DARK_BALLOON_TEXT_MARGIN_PX = 14
+# A light balloon on a black panel: one light area fills at least this share of the box's middle half
+# (real ones read 0.72 and 0.93), is at least this much paper rather than ink (0.90 and 0.96), and holds
+# at least this many separate ink marks (15 and 15). The marks keep out a dark balloon with one heavy
+# glyph, whose own holes number a few, so a white balloon with only a character or two is not caught.
+PAPER_BALLOON_MIN_CENTRE = 0.6
+PAPER_BALLOON_MIN_SOLID = 0.8
+PAPER_BALLOON_MIN_MARKS = 8
+PAPER_BALLOON_MARK_PX = 4
 # A dark balloon's outline is often less convex (a tail, a bump); the erase stays inside the inset.
 DARK_BALLOON_SOLIDITY = 0.80
 # Lettering on dark, busy art is first guessed to be a sound effect. Once it

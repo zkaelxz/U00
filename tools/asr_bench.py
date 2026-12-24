@@ -640,6 +640,13 @@ def run(args) -> int:
         try:
             for n, recipe in enumerate(plan.recipes):
                 print(f"[{n + 1}/{len(plan.recipes)}] {recipe.label} ...", flush=True)
+                try:
+                    memory_headroom.wait_for_free_ram(f"recipe {n + 1}", say=lambda line: print(line, flush=True),
+                                                      release=whisper_models.release_gpu_models)
+                except memory_headroom.LowRamError as exc:
+                    # What already ran is still worth a report.
+                    results += [Result(r, error=str(exc)) for r in plan.recipes[n:]]
+                    break
                 results.append(run_recipe(plan, recipe, wav, holder))
                 done = results[-1]
                 print("    " + (f"failed: {done.error}" if done.error else f"{done.wall_s:.1f} s, "

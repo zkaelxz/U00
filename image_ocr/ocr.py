@@ -32,6 +32,7 @@ from typing import Any, NamedTuple, Optional
 
 import model_activity
 import model_pins
+import whisper_hallucination
 from image_ocr import ocr_layout
 from lib import device_use, proc
 
@@ -77,7 +78,7 @@ def auto_ocr_backend(source_language: str) -> str:
     scanlate.ocr_box_region()'s own `backend` parameter.
     """
     if source_language == "ja":
-        return "hayai_ocr" if backend_problem("hayai_ocr") is None else "manga_ocr"
+        return "hayai_ocr" if backend_problem("hayai_ocr") is None and not hayai_code_refused() else "manga_ocr"
     if source_language in ("zh", "ko"):
         # Callers don't pass an installed-check, so a PC without RapidOCR must not be sent to it.
         if backend_problem("rapidocr") is None:
@@ -456,16 +457,17 @@ def take_read_confidence():
 
 
 def extract_text_rapidocr(image_path: str, source_language: str = "zh", medium: bool = False,
-                         vertical: bool = False) -> str:
+                         vertical: bool = False, result=None) -> str:
     """Chinese and Japanese text through RapidOCR's PP-OCRv6 models: the small pair inside its
     wheel, or with `medium` the larger pair (RAPIDOCR_MEDIUM_*). Korean always uses its own
     recognizer. One engine is kept per model set, since the models are fixed when it is built.
 
     RapidOCR lists lines in detection order, which scrambles vertical columns
     and mixes in furigana, so the lines are filtered and re-ordered by their
-    boxes (ocr_layout); without boxes its own order is kept."""
+    boxes (ocr_layout); without boxes its own order is kept. `result` is a read already made
+    (ocr_worker.read_many), laid out instead of reading again."""
     key = "ko" if source_language == "ko" else ("medium" if medium else "small")
-    result = _run_rapidocr(key, image_path)
+    result = result or _run_rapidocr(key, image_path)
     texts = result.txts or ()
     scores = [float(s) for s in (getattr(result, "scores", None) or ())]
     _read_state.confidence = sum(scores) / len(scores) if scores else None
@@ -475,10 +477,12 @@ def extract_text_rapidocr(image_path: str, source_language: str = "zh", medium: 
     return ocr_layout.layout_text(lines, vertical)
 
 
-def extract_columns_rapidocr(image_path: str, source_language: str, width: int) -> tuple:
+def extract_columns_rapidocr(image_path: str, source_language: str, width: int, medium: bool = False,
+                             result=None) -> tuple:
     """(left text, right text) of one RapidOCR pass over a picture `width` pixels wide, each line going
-    to the half its centre is in. One pass over the whole picture, so no line is cut at the middle."""
-    result = _run_rapidocr("ko" if source_language == "ko" else "small", image_path)
+    to the half its centre is in. One pass over the whole picture, so no line is cut at the middle.
+    `medium` picks the larger pair and `result` is a read already made, as in extract_text_rapidocr."""
+    result = result or _run_rapidocr("ko" if source_language == "ko" else ("medium" if medium else "small"), image_path)
     lines = ocr_layout.lines_from_boxes(result.txts or (), getattr(result, "boxes", None))
     if lines is None:  # no boxes to place the lines by: kept together rather than dropped
         return "\n".join(result.txts or ()), ""
@@ -583,6 +587,9 @@ def paddle_vl_manga_problem():
     return None
 
 
+_PADDLE_VL_MANGA_MAX_NEW_TOKENS = 256
+
+
 def extract_text_paddle_vl_manga(image_path: str) -> str:
     """Opt-in second Japanese OCR backend: jzhang533/PaddleOCR-VL-For-Manga
     (Hugging Face, Apache-2.0) -- a manga-specific fine-tune of
@@ -653,11 +660,17 @@ def extract_text_paddle_vl_manga(image_path: str) -> str:
         inputs = processor.apply_chat_template(
             messages, add_generation_prompt=True, tokenize=True, return_dict=True,
             return_tensors="pt").to(model.device, dtype=model.dtype)
-        output_ids = model.generate(**inputs, max_new_tokens=256)
+        output_ids = model.generate(**inputs, max_new_tokens=_PADDLE_VL_MANGA_MAX_NEW_TOKENS)
         # generate() returns prompt + answer; decoding the prompt too would put
         # the "OCR:" instruction in the extracted text.
         generated = output_ids[:, inputs["input_ids"].shape[1]:]
-        return processor.batch_decode(generated, skip_special_tokens=True)[0].strip()
+        text = processor.batch_decode(generated, skip_special_tokens=True)[0].strip()
+        # Only a read that ran out of tokens was stuck; one that stopped on its own may be a
+        # sound effect lettered as one long run.
+        if generated.shape[1] >= _PADDLE_VL_MANGA_MAX_NEW_TOKENS:
+            # The line trim catches a repeated unit too long for the phrase collapse.
+            return trim_repeated_lines(whisper_hallucination.collapse_phrase_loop(text))
+        return text
 
 
 _QWEN3_VL_MIN_TRANSFORMERS = (4, 57)
@@ -971,7 +984,8 @@ HAYAI_OCR_CODE = {
     "tokenizer_config.json": "6fb6c69afaedf1275872d3e62e276fd4467bd00da7a84cbbb5566a2cd28f58f6",
 }
 HAYAI_OCR_CODE_CHANGED = ("The Hayai OCR download on this PC is not the copy Baihe was tested with, "
-                          "so it is not used. Set Japanese comic text reader in Settings to manga-ocr.")
+                          "so it is not used. In Settings, set Japanese comic text reader (and Default "
+                          "backend under OCR, if it names Hayai OCR) to Auto.")
 
 
 def extract_text_hayai_ocr(image_path: str) -> str:
@@ -1008,6 +1022,44 @@ def hayai_ocr_on_disk() -> bool:
         return False
     return _snapshot_complete(
         model_offline.hf_snapshot(HAYAI_OCR_REPO, model_pins.revision(HAYAI_OCR_REPO)), HAYAI_OCR_FILES)
+
+
+_hayai_code_seen: tuple = (None, False)   # (what was hashed, whether it was refused), replaced whole
+
+
+def hayai_code_refused() -> bool:
+    """Whether the Hayai copy on disk has every file but one of the checked ones differs, so Auto and
+    warm-up pick manga-ocr rather than failing every page. Downloading at a pinned revision keeps a file
+    that is already there, so such a copy is never mended by itself. A missing file is not a refusal:
+    it is downloaded at the pin as before. Neither is a file that can't be read right now (it is not
+    remembered, so a lock that passes changes nothing). Hashed again only when a checked file's size or
+    time changes, because Auto is asked for every page."""
+    global _hayai_code_seen
+    from lib import model_offline
+    folder = model_offline.hf_snapshot(HAYAI_OCR_REPO, model_pins.revision(HAYAI_OCR_REPO))
+    if folder is None:
+        return False
+    stamps = []
+    for name in sorted(set(HAYAI_OCR_FILES) | set(HAYAI_OCR_CODE)):
+        try:
+            st = os.stat(os.path.join(folder, name))
+        except OSError:
+            return False
+        stamps.append((name, st.st_mtime_ns, st.st_size))
+    key = (folder, tuple(stamps))
+    seen_key, refused = _hayai_code_seen
+    if seen_key != key:
+        matches = _code_matches(folder, HAYAI_OCR_CODE)
+        if matches is None:
+            return False
+        refused = not matches
+        if refused:
+            import logging
+            logging.getLogger(__name__).warning(
+                "Hayai OCR's download is not the copy Baihe was tested with; Auto reads Japanese pages "
+                "with manga-ocr instead.")
+        _hayai_code_seen = (key, refused)
+    return refused
 
 
 def _hayai_ocr_on_gpu() -> bool:
@@ -1133,19 +1185,28 @@ def _pinned_snapshot(repo: str, required: dict | None = None, **download_kwargs)
     raise RuntimeError(model_offline.NOT_DOWNLOADED_MESSAGE)
 
 
-def _require_checked_code(folder: str, fingerprints: dict, refusal: str) -> None:
-    """Refuses a model folder whose Python differs from the copy read and checked when its reader was
-    added. Those files are run as code, so a changed hub copy or a damaged or edited cache must never be
-    imported; the pinned revision and file sizes alone would not notice."""
+def _code_matches(folder: str, fingerprints: dict) -> Optional[bool]:
+    """True when every listed file matches its fingerprint, False when one differs, None when one
+    can't be read (missing, or locked for a moment)."""
     for name, expected in fingerprints.items():
         try:
             with open(os.path.join(folder, name), "rb") as fh:
                 digest = hashlib.sha256(fh.read()).hexdigest()
         except OSError:
-            digest = None
+            return None
         if digest != expected:
-            from lib.errors import DependencyUnavailableError
-            raise DependencyUnavailableError(refusal)
+            return False
+    return True
+
+
+def _require_checked_code(folder: str, fingerprints: dict, refusal: str) -> None:
+    """Refuses a model folder whose Python differs from the copy read and checked when its reader was
+    added. Those files are run as code, so a changed hub copy or a damaged or edited cache must never be
+    imported; the pinned revision and file sizes alone would not notice. A file that can't be read is
+    refused too: nothing unchecked is imported."""
+    if _code_matches(folder, fingerprints) is not True:
+        from lib.errors import DependencyUnavailableError
+        raise DependencyUnavailableError(refusal)
 
 
 def _manga_ocr_source() -> tuple:

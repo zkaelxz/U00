@@ -145,6 +145,32 @@ def balloon_shape(gray, roi, x: int, y: int, w: int, h: int):
     return None
 
 
+def paper_balloon_in(box) -> bool:
+    """True when the gray `box` holds a light balloon with lettering in it. On a black panel framed by
+    the page's gutter the panel passes for a dark balloon and the light balloon for its lettering, and
+    the erase painted the whole balloon black. A dark balloon must not match: its light rim and the
+    page round it leave the middle dark, and a heavy light glyph has only a few holes."""
+    import cv2
+
+    t = scanlate_tuning
+    if box.size == 0:
+        return False
+    n, labels, stats, _ = cv2.connectedComponentsWithStats((box > t.CLASSIFY_LIGHT_LEVEL).astype(np.uint8),
+                                                           connectivity=8)
+    if n < 2:
+        return False
+    paper = (labels == 1 + int(stats[1:, cv2.CC_STAT_AREA].argmax())).astype(np.uint8)
+    h, w = paper.shape
+    if paper[h // 4:h - h // 4, w // 4:w - w // 4].mean() < t.PAPER_BALLOON_MIN_CENTRE:
+        return False
+    contours, _ = cv2.findContours(paper, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    filled = cv2.drawContours(np.zeros_like(paper), contours, -1, 1, thickness=-1)
+    if paper.sum() < t.PAPER_BALLOON_MIN_SOLID * filled.sum():
+        return False
+    marks = cv2.connectedComponentsWithStats(filled & (1 - paper), connectivity=8)[2][1:, cv2.CC_STAT_AREA]
+    return int((marks >= t.PAPER_BALLOON_MARK_PX).sum()) >= t.PAPER_BALLOON_MIN_MARKS
+
+
 def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
     """(mask, x0, y0) of the dark inside of the balloon that holds the box (x, y, w, h) of `gray`,
     the mask in the coordinates of the area starting at (x0, y0); None when the box lies in no such
@@ -161,7 +187,7 @@ def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
     x1 = min(pw, x + w + int(w * t.CLASSIFY_OUTLINE_SEARCH_PAD))
     y1 = min(ph, y + h + int(h * t.CLASSIFY_OUTLINE_SEARCH_PAD))
     roi = gray[y0:y1, x0:x1]
-    if roi.size == 0:
+    if roi.size == 0 or paper_balloon_in(gray[max(0, y):y + h, max(0, x):x + w]):
         return None
     # A thin outline has small gaps where the dark inside would run out into a dark page, so the
     # light pixels are grown to seal them before the inside is traced, and the inside grown back.
@@ -449,6 +475,78 @@ def balloon_outside_mask(image_path: str, box: dict, image=None):
     return _to_box_mask(box, area, found[1])
 
 
+def _spikes_only(ink, interior):
+    """None unless the ink outside `interior` is a burst: at least BALLOON_SPIKE_MIN_STROKES separate
+    marks, mostly elongated strokes pointing away from the centre (spikes), and none of the others
+    big enough to be lettering. Otherwise the mask of those other, small marks (punctuation, specks),
+    which an erase limited to `interior` still has to take."""
+    import cv2
+
+    t = scanlate_tuning
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    ys, xs = np.nonzero(interior)
+    cx, cy = xs.mean(), ys.mean()
+    strokes = radial = 0
+    others = np.zeros(ink.shape, np.uint8)
+    # Each mark is read whole, from its own box: a letter cut at the interior's rim would leave a
+    # sliver that passes for a stroke, and scanning the whole box per mark takes seconds on screentone.
+    for i in np.unique(labels[ink & (interior == 0)]):
+        x, y, w, h, area = stats[i]
+        if area < t.BALLOON_SPIKE_MIN_PX:
+            continue
+        part = labels[y:y + h, x:x + w] == i
+        strokes += 1
+        py, px = np.nonzero(part)
+        px, py = px + x, py + y
+        points = np.stack([px - px.mean(), py - py.mean()])
+        values, vectors = np.linalg.eigh(np.cov(points))
+        if values[1] >= t.BALLOON_SPIKE_ELONGATION ** 2 * max(values[0], 1e-6):
+            outward = np.array([px.mean() - cx, py.mean() - cy])
+            norm = np.linalg.norm(outward)
+            if norm and abs(float(vectors[:, 1] @ outward)) / norm >= np.cos(np.radians(t.BALLOON_SPIKE_MAX_TILT_DEG)):
+                radial += 1
+                continue
+        if max(w, h) >= t.BALLOON_SPIKE_LETTER_PX:
+            return None
+        others[y:y + h, x:x + w] |= part.astype(np.uint8)
+    if strokes < t.BALLOON_SPIKE_MIN_STROKES or radial < t.BALLOON_SPIKE_RADIAL_SHARE * strokes:
+        return None
+    return others
+
+
+def _spike_ring_interior(roi):
+    """uint8 mask of the paper a ring of thin spikes (a shout balloon) encloses, or None.
+    The paper between spikes joins the page's, so the interior search takes the whole box
+    and an erase over it wiped the spikes into a rectangle. Closing the ink fuses the spikes
+    into a band; the region that band encloses, holes filled, is the balloon."""
+    import cv2
+
+    t = scanlate_tuning
+    ink = (roi < t.CV_LIGHT_FLOOR).astype(np.uint8)
+    rh, rw = ink.shape
+    for gap in t.BALLOON_SPIKE_CLOSE_PX:
+        closed = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (gap, gap)))
+        n, labels, stats, _ = cv2.connectedComponentsWithStats((1 - closed).astype(np.uint8), connectivity=4)
+        on_edge = set(np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]])))
+        enclosed = [i for i in range(1, n) if i not in on_edge
+                    and stats[i, cv2.CC_STAT_AREA] >= t.BALLOON_SPIKE_MIN_AREA * rh * rw]
+        if not enclosed:
+            continue
+        best = max(enclosed, key=lambda i: stats[i, cv2.CC_STAT_AREA])
+        contours, _ = cv2.findContours((labels == best).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        interior = np.zeros((rh, rw), np.uint8)
+        cv2.drawContours(interior, contours, -1, 1, thickness=-1)
+        if not (interior[rh // 2, rw // 2] and interior.mean() < t.BALLOON_FILLS_BOX):
+            continue
+        # A caption's border, or lettering the closing fused into the spikes, is not a spike: erasing
+        # only the region would leave that lettering on the page. Losing the spikes is the lesser harm.
+        interior = np.asarray(cv2.erode(interior, np.ones((3, 3), np.uint8)), np.uint8)
+        others = _spikes_only(ink > 0, interior)
+        if others is not None:
+            return interior | np.asarray(cv2.dilate(others, np.ones((3, 3), np.uint8)), np.uint8)
+    return None
+
+
 def _tone_from_edge(roi, filled):
     """uint8 mask of `roi`'s flat grey areas (lighter than an outline, darker than
     paper, at least ERASE_FLAT_TONE_PX across) outside `filled` that connect to
@@ -617,6 +715,7 @@ def bubble_erase_mask(image_path: str, box: dict, image=None):
     # as the distance to that speck, so no lettering is deep enough to count as joined to it.
     speck = (filled.mean() >= scanlate_tuning.BALLOON_FILLS_BOX
              and outside.mean() < scanlate_tuning.BALLOON_OUTSIDE_MIN_SHARE)
+    ring = None
     if outside.any() and not speck:
         depth = cv2.distanceTransform((1 - outside).astype(np.uint8), cv2.DIST_L2, 3)
         edge = filled - cv2.erode(filled, np.ones((3, 3), np.uint8))
@@ -647,9 +746,15 @@ def bubble_erase_mask(image_path: str, box: dict, image=None):
         # than any stroke at the box's corner is the art outside the outline; filling it made
         # square white notches on the outline.
         filled = _without_thick_dark_patches(filled, gray, area)
+        ring = _spike_ring_interior(roi)
+        if ring is not None:
+            filled = filled & ring
     reach = 2 * scanlate_tuning.BALLOON_HALO_REACH_PX + 1
     glow = cv2.dilate(filled, np.ones((reach, reach), np.uint8)) > 0
     filled = filled | haloed_lettering(roi, glow).astype(np.uint8)
+    if ring is not None:
+        # The halo search reads a spike's white edges as lettering.
+        filled = filled & ring
     # Otherwise the balloon sits on dark art or tone, so no paper surrounds
     # it, yet part of the box is not balloon: only its interior is cleared.
     # Clearing the whole box wiped the outline and the art along it into a

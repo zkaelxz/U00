@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import type { OpenSeries } from './types/sources'
 import { isSharedLink } from './shareTarget'
@@ -362,9 +362,15 @@ function readRoute(): Route {
 
 export function useRoute(): Route {
   const [route, setRoute] = useState(readRoute)
+  const seenHash = useRef(window.location.hash)
   useEffect(() => {
-    const on = () => setRoute(readRoute())
+    const on = () => {
+      seenHash.current = window.location.hash
+      setRoute(readRoute())
+    }
     window.addEventListener('hashchange', on)
+    // The address can change between the render above and this subscription, with no event left to hear.
+    if (window.location.hash !== seenHash.current) on()
     return () => window.removeEventListener('hashchange', on)
   }, [])
   return route

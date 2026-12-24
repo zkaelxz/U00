@@ -28,7 +28,9 @@ A short line under the options gives the estimated cost for the chosen chapters;
 cap set asks you to tick a box accepting the estimate first. If Review merged or split lines, a chapter run is
 refused (run all chapters instead). While a translation or narration is running on the title, Split and name
 speakers is refused with "Wait for the running translation to finish, or stop it first." (or "narration")
-instead of stopping it.
+instead of stopping it. On a title that already has a narration, lines whose text didn't change keep their
+times and audio when you split again or add chapters; new or changed lines have none until you choose **Make
+the narration again** in the Reader's Listen section.
 
 **Prompt wording by content type.** The translator's prompt follows the title's content mode: audio dramas and
 ASMR get spoken-line rules (one breath, delivery cues kept), novels get prose rules (English a native novelist
@@ -272,8 +274,8 @@ above the list, and the line lights up for a moment); a glance at a filter or a 
 card no longer listed opens the first card.
 In Guided, the Run tab leaves out its **Advanced options** (the tuning); the basic choices, Transcribe and the
 estimate stay, and the **Tools** tab keeps a **Speakers** group (expected, min and max speakers, re-detect). With
-Nemotron the typed count is ignored: the note says so and links to Settings to switch the speaker model to Pyannote,
-and the line under Transcribe says "speakers on, auto". All tools shows everything.
+Nemotron, Min and Max speakers are hidden, and the line under Transcribe says "speakers on, auto" until you type
+a count. All tools shows everything.
 While an audio or video title has no lines yet, its Guided page shows a title panel under the steps with tabs:
 **Video** (only when the title has a source video; a plain player), **Glossary** (**Open glossary**),
 **Details** (**Open details**, which opens Media > Details, and **Where settings come from**) and, for a title
@@ -722,6 +724,7 @@ Checked badge sits on the line, the **Not checked** chip lists the translated li
 the English clears the mark. A mark is refused (409) if the English changed since you read it, so a translate
 job finishing under your cursor never leaves a Checked badge on text you did not see. **Re-translate
 existing** in the Translate stage leaves Checked lines alone unless you turn **Keep Checked lines** off.
+The glossary corrections Baihe makes after a run never change Checked lines unless you replace them that way.
 Importing a subtitle file that fills every line marks the title translated, as Translate does, and once
 every line is translated the Translate stage's primary button is **Next: Review**.
 
@@ -781,15 +784,17 @@ such lines remain. In Review checks, "Retranslate these" translates exactly thos
 Translate stage's starting options, and "Keep English for all" (or "Keep English" on one line) keeps the
 English as it is and removes the mark.
 
-**Fix flagged** re-translates the flagged lines in batches and, on an AI engine, tells it why each line was
-flagged and shows the English it has now. If the GPU crashes while Fix flagged or Compare transcription is
+**Fix flagged** leaves timing flags alone (rewording can't fix them). It hears each other flagged line again
+when the title has audio, then re-translates them in batches and, on an AI engine, tells it why each line was flagged and shows the English it has now. A line
+marked "Source changed", or whose source changed while a bulk translation was pending, is not heard again, so a
+source you corrected by hand stays as you typed it and only its English is redone. The lines as they were are saved to history first ("before Fix flagged"). If the GPU crashes while Fix flagged or Compare transcription is
 hearing lines, the lines not yet heard are heard again on the CPU. A line whose new English is the same as
 before stays flagged (nothing was fixed), and the result counts those lines. Unless the reply check is off for
 that engine (Settings; by default it is off only for Claude and Gemini Pro models), a reply that is JSON,
 reasoning, a refusal ("I'm sorry, but I can't translate this"), still has source text in it or is far too long
 is not used: the line keeps its English and flag and the result lists it. This is stricter than a Translate
-run on a cloud engine, which asks again and flags such a line instead. A line whose source text you changed
-while it ran keeps your text and its English. Fix flagged, Compare transcription's Also translate and Try with
+run on a cloud engine, which asks again and flags such a line instead. A line whose source text, English, flag or timing
+you changed while it ran keeps your change and takes nothing from the run. Fix flagged, Compare transcription's Also translate and Try with
 the stronger engine use the English variant, style note and Style of the title's last Translate run, like
 Re-translate selected (the line AI's Improve uses that Style too); a title that was never translated uses the
 Settings defaults (a historical novel gets its genre style note). On a stream title with the plain stream
@@ -896,15 +901,13 @@ Whisper often mishears proper nouns in Chinese without it showing. In order of v
    two tests on whispered speech it gave steadier results than large-v3, but it still misses short fillers and
    can write a credit line over a quiet stretch, so compare it with large-v3 on your title before relying on
    it.
-6. **Japanese-only models** (Japanese titles only; the picker shows them disabled, with the reason, for
-   Chinese and Korean): `ja-1.5b` (anime and games, about 3 GB, needs a GPU, licence not declared) and
-   `kotoba-v2` (kotoba-whisper v2.0, about 1.5 GB, much faster than large-v3). kotoba gives line timing only:
-   install the Qwen3 forced aligner (Diagnostics) and Baihe refines the times; without it the Whisper line
-   times are kept and the job reports that timing was not refined. If a transcription is interrupted (a crash,
+6. **Japanese-only model** (Japanese titles only; the picker shows it disabled, with the reason, for
+   Chinese and Korean): `ja-1.5b` (anime and games, about 3 GB, needs a GPU, licence not declared). If a transcription is interrupted (a crash,
    a power cut, Cancel), starting Transcribe again on the same title with the same file and settings continues
    after the last finished two minutes of audio instead of starting over; any changed setting or a different
    file starts from the beginning, and fast mode, Groq, Mixed languages and the Qwen3 speech-detection
-   backends always start over. Groq takes audio up to 25 MB on its free plan and 100 MB on a paid plan: a file
+   backends always start over. Cancel pressed just after the new lines are saved keeps them, and starts no speaker
+   detection or follow-up check. Groq takes audio up to 25 MB on its free plan and 100 MB on a paid plan: a file
    over 100 MB is refused before anything is uploaded, with a message to use local Whisper.
 7. **Indonesian and Thai** (source languages, Whisper only: the Qwen3 backends and the forced aligner do not
    cover them). Indonesian uses large-v3 with the speech detector off, for titles and Live, because on a test
@@ -946,8 +949,13 @@ track keeps its styling; the old lines are saved to history first and need the r
 subtitle file). A picture track (PGS, DVD) has a **Read ... track** button instead: Baihe draws the track over
 black and reads it with the same OCR as hard-sub captions in a background job (**Reading picture subtitles**
 on the Jobs page), then writes the lines the same way, so the old lines are saved to history; caption times
-are accurate to about half a second and OCR can misread a character, so check the result in Review. It needs
-the right to edit lines, and works from a phone.
+are accurate to about half a second and OCR can misread a character, so check the result in Review. Notes and
+emotion tags on lines the track doesn't match are deleted, and Undo can't bring them back. It needs the right to
+edit lines, and works from a phone.
+If you save an edit in Review at the very moment **Import now** or Import subtitle file replaces the lines (or
+add a note or tag to a line the file doesn't match), the import stops with "This title's lines changed while
+saving" and changes nothing: import again. A picture track read and a transcription save the edit to history and
+carry on.
 
 On the Run tab, the language, Chinese script, Detect speakers, speaker counts, extra names and replacement
 prompt are saved with the title when you press Transcribe or Save options, so another browser and the Queue
@@ -1120,7 +1128,10 @@ translating.
   Advanced > Offline, paths and limits > Program locations > "Tesseract program" to `tesseract.exe`.
 - **RapidOCR** (install from Diagnostics): Chinese, Japanese and Korean, the Auto pick for Chinese and Korean
   pages and burned-in captions. Pages use its larger models, downloaded once on first use (about 135 MB,
-  Korean about 13 MB); captions use the small built-in ones so a long video stays fast. With GPU PyTorch
+  Korean about 13 MB); Chinese and Japanese captions use the larger models while they can run on the GPU
+  (more accurate and faster there; captions never start their download, pages do), otherwise the small
+  built-in ones so a long video stays fast. On the GPU two copies of the reader work through the captions side
+  by side when the card has about 3.3 GB free, otherwise one. With GPU PyTorch
   installed, pages are read on the GPU when Settings allows GPU use, the card has about 2.5 GB free and the
   GPU guard isn't holding jobs (one more download of about 140 MB on first use), otherwise on the CPU; Models
   in memory lists it while it holds GPU memory. Korean pages are read on the GPU only after you install
@@ -1199,9 +1210,12 @@ about 380 MB the first time you detect speakers. To go back, pick pyannote commu
 Nemotron is used whenever it can run: pyannote takes over only when Nemotron isn't available on the PC (a
 missing or too old package, or a model that is missing, unreadable or can't be downloaded), and the finished
 job says why. Any other Nemotron failure ends the run with its reason instead of switching. Nemotron can't
-take a speaker count, so when Nemotron will run, Advanced options > Speakers hides Expected, Min and Max
-speakers and says "Nemotron finds the number of speakers itself."; a count typed from another device is
-ignored, and the finished job says so and how many speakers it found. After a Nemotron run the voice-match
+be told how many speakers there are and sometimes finds extra ones. If you know the number, type it in
+Advanced options > Speakers > **Expected speakers**: the speakers who talk most are kept, each extra one is
+merged into the one with the closest voice (without voice prints, the one speaking right around it), and the
+finished job says what it merged. Speakers are never split, so fewer than you typed stays as found, and a series set to one speaker ignores the count. Running
+Detect speakers again with the box blank brings back everything Nemotron finds. Nemotron takes no range, so
+Min and Max speakers are hidden when it will run. After a Nemotron run the voice-match
 suggestions still work, because the voice prints are made from the downloaded pyannote model (if that model
 isn't on the PC, a Nemotron run has no suggestions). A Nemotron run doesn't need the Hugging Face token. When
 Nemotron's packages are missing and pyannote can't take over (no token, or pyannote isn't installed), the

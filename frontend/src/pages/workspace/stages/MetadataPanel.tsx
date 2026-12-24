@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { updateDramaMetadata } from '../../../api/library'
 import { applyTrack, previewTrack, readPictureTrack } from '../../../api/subtitleImport'
-import { useJob } from '../../../hooks/useJob'
+import { useJob, useJobRun } from '../../../hooks/useJob'
 import { useHolds } from '../../../hooks/useHolds'
 import { isComicType } from '../../comic/comicLogic'
 import { analyzeMedia, applyMetadata, listPlatforms, suggestMetadata } from '../../../api/metadata'
@@ -12,7 +12,7 @@ import { humanize } from '../../../components/labels'
 import { Section } from '../../../components/Section'
 import { buttonClass } from '../../../components/uiClasses'
 import { MEDIA_TYPES } from '../../libraryForm'
-import { usePersistedState, writePref } from '../../../hooks/usePersistedState'
+import { browserStorage, usePersistedState, writePref } from '../../../hooks/usePersistedState'
 import { writeSectionOpen } from '../../../components/sectionStorage'
 import { wantsAutofill, withoutAutofill } from '../../libraryParity/libraryParity'
 import type { KnownPlatform, MediaAnalysis } from '../../../types/workspace'
@@ -177,15 +177,15 @@ function AutofillBody({ arrived }: { arrived: boolean }) {
 }
 
 // A picture track (PGS, DVD) is read with OCR in a background job, which can take a while on a long video.
-function PictureTrackRead({ index, track }: { index: number; track: { codec: string; language: string | null } }) {
+export function PictureTrackRead({ index, track }: { index: number; track: { codec: string; language: string | null } }) {
   const { dramaId, drama, refetchDrama } = useStage()
-  const [jobId, setJobId] = useState<string | null>(null)
+  const [jobId, setJobId, runKey] = useJobRun()
   const [confirmed, setConfirmed] = useState(false)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const { job, done } = useJob(jobId, { onDone: () => refetchDrama() })
+  const { job, done, error: pollError } = useJob(jobId, { runKey, onDone: () => refetchDrama() })
   const hasLines = (drama.line_count ?? 0) > 0
-  const running = starting || (jobId !== null && !done)
+  const running = starting || (jobId !== null && !done && !pollError)
   const start = () => {
     setStarting(true)
     readPictureTrack(dramaId, index, confirmed).then(
@@ -202,7 +202,8 @@ function PictureTrackRead({ index, track }: { index: number; track: { codec: str
       {hasLines && (
         <label className="check">
           <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-          Replace the {drama.line_count} current lines (saved to history first)
+          Replace the {drama.line_count} current lines (saved to history first). Notes and emotion tags on lines the
+          track doesn't match are deleted, and Undo cannot bring them back.
         </label>
       )}
       <button
@@ -213,9 +214,9 @@ function PictureTrackRead({ index, track }: { index: number; track: { codec: str
       >
         Read {trackName(track)} track
       </button>
-      {job && !done && <p role="status">{job.message || 'Reading picture subtitles…'}</p>}
+      {job && !done && !pollError && <p role="status">{job.message || 'Reading picture subtitles…'}</p>}
       {job && done && <p role="status">{job.outcome_message || 'Picture subtitles read. The previous text is saved to history.'}</p>}
-      <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ serverText: true }} />
+      <ErrorBanner error={error ?? pollError} onDismiss={() => { setError(null); if (pollError) setJobId(null) }} describe={{ serverText: true }} />
     </div>
   )
 }
@@ -413,8 +414,8 @@ export function FillInPanel({ hasMedia, onNeedMedia }: { hasMedia: boolean; onNe
     const want = wantsAutofill(window.location.hash)
     if (want) {
       try {
-        writeSectionOpen(window.localStorage, 'source.fillin', true)
-        writePref(window.localStorage, 'source.fillin.mode', 'page')
+        writeSectionOpen(browserStorage(), 'source.fillin', true)
+        writePref(browserStorage(), 'source.fillin.mode', 'page')
       } catch {
         // storage unavailable: defaultOpen still opens the fold
       }

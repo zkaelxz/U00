@@ -35,12 +35,57 @@ from lib.errors import ConflictError, InvalidInputError, NotFoundError
 STALE_JOB_SECONDS = job_table.STALE_JOB_SECONDS
 
 
+def _unsaved_run(job_id, record: Optional[dict], live: Optional[dict]) -> Optional[dict]:
+    """This process's run of job_id in the shape of its row, when that row is still an
+    earlier run's or missing, or says the run is active after it finished: a write failed
+    (retried only by the next heartbeat, up to a minute later) or landed after `record`
+    was read. None when the
+    row can stand: another process's row does unless this run is newer, and an active one
+    also stands over a finished run here."""
+    if not live:
+        return None
+    started = live.get("started_at") or 0
+    finished = live.get("status") not in job_store.ACTIVE
+    row_active = record is not None and record.get("status") in job_store.ACTIVE
+    if record is None:
+        if finished and not live.get("sync_error"):
+            return None     # its row was deleted
+    elif record.get("owner_instance") == job_store.INSTANCE_ID:
+        # Not "older than": the clock may have been set back between the two runs.
+        if started == (record.get("started_at") or 0) and not (finished and row_active):
+            return None
+    elif started <= (record.get("started_at") or 0) or (finished and row_active):
+        return None
+    return {**{key: live.get(key) for key in (
+                "status", "progress", "message", "error", "description", "gpu_touching", "started_at",
+                "finished_at", "owner_user_id", "detail_state", "kind")},
+            "job_id": job_id, "updated_at": live.get("progress_at") or started,
+            "result_json": job_store.row_result_json(job_id, live)}
+
+
+def _record(job_id: str) -> Optional[dict]:
+    """job_id's row, or its _unsaved_run here. Visibility must be judged on this one: a
+    shared id's stale row names the earlier run's owner."""
+    record = db.get_job_record(job_id)
+    return _unsaved_run(job_id, record, background_jobs.get_status(job_id)) or record
+
+
+def _with_unsaved_runs(records: list) -> list:
+    """The listed rows, with each _unsaved_run here in place of its stale row or added."""
+    rows = {r.get("job_id"): r for r in records}
+    unsaved = {job_id: run for job_id, live in background_jobs.list_all_jobs().items()
+               if (run := _unsaved_run(job_id, rows.get(job_id), live))}
+    if not unsaved:
+        return records
+    return sorted({**rows, **unsaved}.values(), key=lambda r: r.get("started_at") or 0, reverse=True)
+
+
 def _with_live_progress(record: dict) -> dict:
     """job_records is written on status changes only, so while a job this
     process runs is running, its progress and message come from
     background_jobs' in-memory state (what update_progress set), so polls
     and the event stream both see the bar move. A job whose last write
-    failed keeps its last written status, with a message saying so."""
+    failed has a message saying so."""
     try:
         live = job_stage_service.annotate(background_jobs.get_status(record.get("job_id")))
     except Exception:
@@ -51,7 +96,7 @@ def _with_live_progress(record: dict) -> dict:
     if record.get("status") == "running" and live.get("status") not in (None, "running", "queued"):
         # The job finished between the caller's read of its row and this read of
         # the live state; the row's message is still the one written at start.
-        record = db.get_job_record(str(record.get("job_id") or "")) or record
+        record = _record(str(record.get("job_id") or "")) or record
     out = dict(record)
     if record.get("status") == "running" and live.get("status") == "running":
         out["can_force_stop"] = job_force_stop.can_force_stop(live)
@@ -227,6 +272,7 @@ def list_jobs(principal=None) -> list:
         _quiet_sweep = (seen, time.monotonic()) if not closed else (None, 0.0)
         if not all(_still_active_here(r.get("job_id")) for r in active):
             records = db.list_job_records(_LISTED_FINISHED_JOBS)
+    records = _with_unsaved_runs(records)
     rows = ownership_service.job_drama_ownership(principal, [r.get("job_id") for r in records])
     with diagnostics_report.reusing_account_names():
         return [_for_caller(principal, r, rows) for r in records if _visible(principal, r, rows)]
@@ -237,7 +283,7 @@ def get_job(job_id: str, principal=None) -> dict:
     been mirrored -- a plain KeyError-shaped miss, not a soft None, same
     vocabulary every other service in this migration uses -- and, the
     same way, for a job `principal` may not see."""
-    record = db.get_job_record(job_id)
+    record = _record(job_id)
     if record is None or not _visible(principal, record):
         raise NotFoundError(f"No job with id {job_id!r}.")
     return _for_caller(principal, record)
@@ -246,7 +292,7 @@ def get_job(job_id: str, principal=None) -> dict:
 def get_job_stages(job_id: str, principal=None) -> dict:
     """The job's per-stage timing and spend for its latest
     runs (job_timing). Same visibility as get_job."""
-    record = db.get_job_record(job_id)
+    record = _record(job_id)
     if record is None or not _visible(principal, record):
         raise NotFoundError(f"No job with id {job_id!r}.")
     import job_timing
@@ -272,7 +318,7 @@ def cancel_job(job_id: str, principal=None) -> dict:
     `principal` may not see is a 404; one they see but may not stop
     (ownership_service.may_cancel_job: another member's job on a shared
     title, say) is a 403."""
-    record = db.get_job_record(job_id)
+    record = _record(job_id)
     if record is None or not _visible(principal, record):
         raise NotFoundError(f"No job with id {job_id!r}.")
     owner = record.get("owner_user_id")
@@ -280,12 +326,17 @@ def cancel_job(job_id: str, principal=None) -> dict:
     if gpu_guard.cancel_restart(job_id):
         return {"job_id": job_id, "cancel_requested": True, "status": "cancelled"}
     if record.get("status") not in ("queued", "running"):
+        # The GPU guard may have started the run it had stopped again since that read.
+        fresh = _record(job_id)
+        if fresh is not None and fresh.get("owner_user_id") == owner:
+            record = fresh
+    if record.get("status") not in ("queued", "running"):
         raise ConflictError(f"Job {job_id!r} already finished ({record.get('status')}).")
     # Only the run just checked: a shared id (sources_search,
     # bulk_series_translate...) may have been restarted by someone else.
     # A finished run of this id here says nothing about another process's
     # run, which job_store's owner check covers.
-    if not background_jobs.request_cancel(job_id, owner_user_id=owner) or (
+    if not background_jobs.request_cancel(job_id, owner_user_id=owner, end_restart=True) or (
             not job_store.request_cancel(job_id, owner_user_id=owner)
             and _restarted_by_someone_else(job_id, owner)):
         raise ConflictError(_RESTARTED)
@@ -308,7 +359,7 @@ _RESTARTED = "That job finished and a new one started. Refresh the list."
 
 
 def _restarted_by_someone_else(job_id: str, owner) -> bool:
-    fresh = db.get_job_record(job_id)
+    fresh = _record(job_id)
     return bool(fresh) and fresh.get("status") in ("queued", "running") \
         and fresh.get("owner_user_id") != owner
 
@@ -318,7 +369,7 @@ def force_stop_job(job_id: str, principal=None) -> dict:
     minute; same visibility and ownership rules as cancel_job. Unknown/invisible -> NotFoundError; not eligible ->
     ConflictError. The worker thread itself cannot be killed (see
     job_force_stop), so `worker_still_running` says whether it is still alive."""
-    record = db.get_job_record(job_id)
+    record = _record(job_id)
     if record is None or not _visible(principal, record):
         raise NotFoundError(f"No job with id {job_id!r}.")
     ownership_service.require_job_changeable(principal, record.get("job_id"),
@@ -334,13 +385,21 @@ def queue_summary(principal=None) -> dict:
     wait in. Names, titles, ids and owners of anyone else's jobs never
     appear, only the counts. A stale row of a dead process counts until
     GET /api/jobs sweeps it, which the Jobs page does on every load."""
-    counts = db.count_active_job_records()
+    active = {r["job_id"]: r for r in db.list_job_records(finished_limit=0)}
+    statuses = {job_id: row["status"] for job_id, row in active.items()}
+    for job_id, live in background_jobs.list_all_jobs().items():
+        row = active.get(job_id)
+        # A row that could not be saved is missing here or says what the job was before.
+        if live.get("sync_error") and (row is None or row.get("owner_instance") == job_store.INSTANCE_ID
+                                       or _unsaved_run(job_id, row, live)):
+            statuses[job_id] = live.get("status")
+    counted = list(statuses.values())
     order = gpu_queue.gpu_queue_order()
     rows = ownership_service.job_drama_ownership(principal, [jid for jid, _o in order])
     mine = [{"job_id": jid, "position": n}
             for n, (jid, owner) in enumerate(order, start=1)
             if ownership_service.owns_job(principal, jid, owner, drama_rows=rows)]
-    return {"lane": "gpu", "running": counts["running"], "waiting": counts["queued"],
+    return {"lane": "gpu", "running": counted.count("running"), "waiting": counted.count("queued"),
             "mine": mine}
 
 
@@ -363,7 +422,7 @@ def delete_job(job_id: str, confirm: bool = False, principal=None) -> dict:
     Unknown id -> NotFoundError; queued/running -> ConflictError (409)."""
     if confirm is not True:
         raise InvalidInputError("Deleting a job needs confirm=true.")
-    record = db.get_job_record(job_id)
+    record = _record(job_id)
     if record is None or not _visible(principal, record):
         raise NotFoundError(f"No job with id {job_id!r}.")
     if not _is_finished(record):
@@ -379,7 +438,7 @@ def clear_finished_jobs(confirm: bool = False) -> dict:
     if confirm is not True:
         raise InvalidInputError("Deleting job history needs confirm=true.")
     deleted = 0
-    for rec in db.list_job_records():
+    for rec in _with_unsaved_runs(db.list_job_records()):
         if _is_finished(rec) and background_jobs.clear_finished_job(
                 rec["job_id"], started_at=rec.get("started_at")):
             deleted += 1

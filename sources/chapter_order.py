@@ -14,6 +14,7 @@ adapter's (the site's) order and sorts only for adapters that opt out.
 
 import re
 import unicodedata
+from collections import Counter
 
 _CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "兩": 2, "三": 3, "四": 4,
               "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
@@ -157,37 +158,40 @@ def sort_chapters_grouped(chapters):
 _SPLIT = re.compile(r"season|第\s*\S{1,4}\s*[季期]|\bs\d+\s*e\d+|[(（\[]\s*[上中下前后後]|part\s*\d|[上中下前后後]篇|[上中下]\s*$", re.I)
 
 
-def match_key(title: str):
-    """What two sources' listings of the same chapter share: its volume and number when the
-    title names a chapter with a chapter marker (or is just a number), else its exact
-    normalized text. None for an empty title. Anything that can't be told apart safely
-    (seasons, split chapters, prologues, extras, a stray number) is matched as exact text,
-    because a false match would mark a chapter as already saved when it is not."""
+def chapter_key(title: str) -> str | None:
+    """What two listings of the same chapter share: "n:<volume>:<number>" when the title names
+    a chapter with a chapter marker (or is just a number), else "t:" and its normalized text.
+    None for an empty title. Anything that can't be told apart safely (seasons, split chapters,
+    prologues, extras, a stray number) stays exact text, because a false match would mark a
+    chapter as already saved when it is not."""
     t = unicodedata.normalize("NFKC", title or "").strip()
     if not t:
         return None
-    text_key = ("title", t.casefold())
+    text_key = f"t:{t.casefold()}"
     if _SPLIT.search(t) or _BEFORE.search(t) or _AFTER_MAIN.search(t) or _EXTRA.search(t):
         return text_key
-    vol = volume_number(t)
     stripped = _VOLUME.sub(" ", t)
     marked = _MARKER_NUM.search(stripped)
     bare = re.fullmatch(r"\s*[0-9]+(?:\.[0-9]+)?\s*", stripped)
     number = chapter_number(t) if (marked or bare) else None
     if number is None:
         return text_key
-    return ("n", vol if vol is not None else 0.0, number)
+    return f"n:{_plain_number(volume_number(t) or 0.0)}:{_plain_number(number)}"
+
+
+def _plain_number(value: float) -> str:
+    return str(int(value)) if value.is_integer() else repr(value)
 
 
 def match_chapters(old_titles, new_titles):
-    """Pairs two chapter lists by match_key. Takes titles in listing order and returns
+    """Pairs two chapter lists by chapter_key. Takes titles in listing order and returns
     (pairs, old_only, new_only) as index lists into them. A key that appears more than once
     on either side pairs nothing: the two sites list in different orders, so guessing which
     is which could mark an unsaved chapter as saved."""
     def index(titles):
         by_key = {}
         for i, t in enumerate(titles):
-            k = match_key(t)
+            k = chapter_key(t)
             if k is not None:
                 by_key.setdefault(k, []).append(i)
         return by_key
@@ -198,3 +202,11 @@ def match_chapters(old_titles, new_titles):
     paired_new = {j for _, j in pairs}
     return (pairs, [i for i in range(len(old_titles)) if i not in paired_old],
             [j for j in range(len(new_titles)) if j not in paired_new])
+
+
+def ambiguous_count(old_titles, new_titles) -> int:
+    """How many of the new list's chapters match_chapters left out only because their key is
+    listed more than once on either side."""
+    old = Counter(chapter_key(t) for t in old_titles)
+    new = Counter(chapter_key(t) for t in new_titles)
+    return sum(n for k, n in new.items() if k is not None and old[k] and (n > 1 or old[k] > 1))

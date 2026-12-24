@@ -113,7 +113,10 @@ def _notify_job_finished(description, status, job_id=None, owner_user_id=None,
     the send happens on a timer thread -- and never raises. It also keeps
     the event for the in-app list, shown by `job_id`/`owner_user_id`
     visibility. `waiting`: the result's waiting note (job_results.waiting_note),
-    which turns the bell entry and the push into "Waiting for you"."""
+    which turns the bell entry and the push into "Waiting for you".
+    A "cancelled" status says nothing: the person who cancelled knows."""
+    if status == "cancelled":
+        return
     quiet = False
     try:
         from services import notification_service

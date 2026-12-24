@@ -575,6 +575,30 @@ class TestHardsubBackendRouting:
             frame_path, (0.8, 1.0), "kor", "tesseract", tesseract_cmd="/t") == "b"
         assert seen == [("paddle", "korean"), ("tesseract", "kor", "/t")]
 
+    def test_rapidocr_frames_use_the_larger_pair_only_while_its_gpu_engine_is_ready(
+            self, monkeypatch, tmp_path):
+        import cv2
+        from image_ocr import ocr_worker
+        frame_path = str(tmp_path / "frame.png")
+        cv2.imwrite(frame_path, np.zeros((300, 500, 3), dtype=np.uint8))
+        seen, asked, ready = [], [], [False]
+        monkeypatch.setattr(ocr_module, "extract_text_rapidocr",
+                            lambda p, lang="zh", medium=False: seen.append((lang, medium)) or " a ")
+        monkeypatch.setattr(ocr_worker, "start_gpu_load", lambda key="medium", wait=0.0: asked.append(key) or ready[0])
+        assert hardsub_ocr._ocr_frame_region(frame_path, (0.8, 1.0), "zh", "rapidocr") == "a"
+        ready[0] = True
+        hardsub_ocr._ocr_frame_region(frame_path, (0.8, 1.0), "ja", "rapidocr")
+        hardsub_ocr._ocr_frame_region(frame_path, (0.8, 1.0), "ko", "rapidocr")
+        assert seen == [("zh", False), ("ja", True), ("ko", False)]
+        assert asked == ["medium", "medium"], "Korean keeps its own recognizer and never loads the medium pair"
+        columns = []
+        monkeypatch.setattr(ocr_module, "extract_columns_rapidocr",
+                            lambda p, lang, width, medium=False: columns.append((lang, medium)) or (" l ", " r "))
+        assert hardsub_ocr._ocr_frame_region(frame_path, (0.8, 1.0), "zh", "rapidocr", split=True) == ("l", "r")
+        ready[0] = False
+        hardsub_ocr._ocr_frame_region(frame_path, (0.8, 1.0), "zh", "rapidocr", split=True)
+        assert columns == [("zh", True), ("zh", False)], "side-by-side captions follow the same reader choice"
+
     def test_one_paddle_instance_is_cached_per_language(self, monkeypatch):
         try:
             paddleocr = pytest.importorskip("paddleocr")
@@ -1204,3 +1228,78 @@ class TestSeveralAreasAreReadAndMerged:
         monkeypatch.setattr(ocr_module, "_run_rapidocr", lambda *a, **k: Result())
         assert ocr_module.extract_columns_rapidocr("f.png", "zh", 200) == (
             "left, reaching past the middle", "right")
+
+
+class TestHardsubReadAhead:
+    """Caption crops batched to the GPU reader: the same cues as reading frame by frame."""
+
+    # Each frame's picture stands for its caption; equal neighbours are one unchanged band.
+    CAPTIONS = [1, 1, 2, 2, 2, 3, 0, 4, 4, 5, 5, 5]
+
+    def _run(self, monkeypatch, tmp_path, batch, unread=None, cancel_check=None):
+        import types
+
+        import cv2
+        import numpy as np
+        from image_ocr import ocr_worker
+        frames = []
+        for i, caption in enumerate(self.CAPTIONS):
+            path = str(tmp_path / f"f{i}.png")
+            cv2.imwrite(path, np.full((200, 100, 3), caption * 40, dtype=np.uint8))
+            frames.append((float(i), path))
+        unread = unread or {}
+        seen = {"batches": [], "single": []}
+
+        def text_of(crop):
+            value = int(crop[0, 0, 0]) // 40
+            return types.SimpleNamespace(txts=(chr(ord("甲") + value) * 8,) if value else (), scores=None, boxes=None)
+
+        def read_many(key, crops):
+            seen["batches"].append([text_of(c).txts for c in crops])
+            return [unread.get(n, text_of(c)) for n, c in enumerate(crops)]
+
+        def read(key, source, allow_download=True):
+            seen["single"].append(key)
+            return text_of(cv2.imread(source) if isinstance(source, str) else source)
+        monkeypatch.setattr(hardsub_ocr, "extract_frames",
+                            lambda video_path, out_dir, interval_sec, job_id=None: frames)
+        monkeypatch.setattr(hardsub_ocr, "_detect_zones",
+                            lambda frames, language="zh": ([], [hardsub_ocr.Area(0.75, 1.0)], []))
+        monkeypatch.setattr(ocr_worker, "read_ahead_size", lambda: batch)
+        monkeypatch.setattr(ocr_worker, "read_many", read_many)
+        monkeypatch.setattr(ocr_worker, "read", read)
+        monkeypatch.setattr(ocr_worker, "start_gpu_load", lambda key="medium", wait=0.0: True)
+        cues = hardsub_ocr.extract_hardsub_subtitles(
+            "v.mp4", ocr_backend="rapidocr", tmp_dir=str(tmp_path), min_consecutive_samples=1,
+            cancel_check=cancel_check)
+        return cues, seen
+
+    def test_reads_each_changed_band_once_in_batches_with_the_same_cues(self, monkeypatch, tmp_path):
+        serial, one = self._run(monkeypatch, tmp_path, batch=0)
+        assert not one["batches"] and len(one["single"]) == 6
+        cues, seen = self._run(monkeypatch, tmp_path, batch=4)
+        assert cues == serial and len(cues) == 5
+        assert [len(b) for b in seen["batches"]] == [4, 2] and not seen["single"]
+
+    def test_a_crop_the_gpu_did_not_read_goes_the_frame_by_frame_way(self, monkeypatch, tmp_path):
+        from image_ocr import ocr_worker
+        serial, _ = self._run(monkeypatch, tmp_path, batch=0)
+        asked = []
+        monkeypatch.setattr(hardsub_ocr, "_medium_reader_ready", lambda lang: asked.append(1) or len(asked) != 2)
+        cues, seen = self._run(monkeypatch, tmp_path, batch=4, unread={0: None})
+        assert cues == serial and seen["single"] == ["small", "medium"], "readiness is asked again for each"
+        monkeypatch.setattr(hardsub_ocr, "_medium_reader_ready", lambda lang: True)
+        cues, seen = self._run(monkeypatch, tmp_path, batch=4, unread={0: ocr_worker.FAULTED})
+        assert cues == serial and seen["single"] == ["medium"] * 2, "a failed read keeps the larger pair"
+
+    def test_cancel_stops_the_look_ahead_before_it_reads(self, monkeypatch, tmp_path):
+        import background_jobs
+        calls = []
+
+        def cancel():
+            calls.append(1)
+            if len(calls) > 3:
+                raise background_jobs.JobCancelled("j")
+        with pytest.raises(background_jobs.JobCancelled):
+            self._run(monkeypatch, tmp_path, batch=4, cancel_check=cancel)
+        assert len(calls) == 4

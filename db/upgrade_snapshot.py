@@ -12,7 +12,7 @@ import time
 from datetime import datetime, timezone
 
 import db
-from lib import sqlite_check
+from lib import sqlite_check, url_guard
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +26,7 @@ BUSY_SECONDS = 10.0
 # library.db last: its version stamp is what lets a restore cut short between
 # the two files be tried again.
 FILES = ("sources.db", "library.db")
+PROXY_SETTING = "http_proxy_url"
 RENAME_TRIES = 20
 RENAME_WAIT_SECONDS = 0.5
 _STAMP = r"\d{8}T\d{6}\.\d{3}Z"
@@ -157,6 +158,7 @@ def take(old: str | None, new: str) -> bool:
             shutil.rmtree(partial, ignore_errors=True)
         _skip(f"it could not be written ({type(e).__name__})")
         return False
+    _keep_proxy_address_only_in_kept_copies(name)
     _taken = name
     return True
 
@@ -189,7 +191,9 @@ def _new_partial(what: str) -> tuple[str, str]:
         time.sleep(0.001)
 
 
-def _copy_databases_to(partial: str) -> None:
+def _copy_databases_to(partial: str) -> bool:
+    """Whether a proxy sign-in was cut from the sources.db copy."""
+    cut = False
     for name in FILES:
         source, dest = os.path.join(db.LIBRARY_DIR, name), os.path.join(partial, name)
         if name == "sources.db" and not os.path.isfile(source):
@@ -198,6 +202,8 @@ def _copy_databases_to(partial: str) -> None:
             _copy(source, dest)
             with contextlib.closing(sqlite3.connect(dest)) as conn:
                 conn.execute("PRAGMA journal_mode = DELETE")   # one file, no -wal beside it
+            if name == "sources.db":
+                cut = _keep_proxy_address_only(dest)
         except sqlite3.DatabaseError:
             if name != "sources.db":
                 raise
@@ -205,6 +211,61 @@ def _copy_databases_to(partial: str) -> None:
             log.warning("sources.db could not be copied before the update", exc_info=True)
             with contextlib.suppress(OSError):
                 os.remove(dest)
+    return cut
+
+
+def _keep_proxy_address_only(path: str) -> bool:
+    """A sources.db copy holds the source proxy's address without its
+    sign-in. An older version kept `http://user:password@host:port` whole in
+    the setting; the running version moves the sign-in to .env at its start,
+    after this copy is taken, so without this the copy would hold the
+    password until it rotates, and putting the copy back would bring it
+    into the library again. The address alone is kept, so a library put
+    back still points at the proxy. secure_delete for the cut, and a VACUUM
+    whatever the row holds now: a value the old version overwrote or cleared
+    without secure_delete is still in the page's free space, which the
+    backup API copies whole. A value urlsplit refuses is blanked, since its
+    text cannot be told apart from a sign-in. Returns whether the row was
+    cut."""
+    cut = False
+    with contextlib.closing(sqlite3.connect(path, isolation_level=None)) as conn:
+        conn.execute("PRAGMA secure_delete = ON")
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'").fetchone():
+            return cut
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (PROXY_SETTING,)).fetchone()
+        try:
+            url = json.loads(row[0]) if row else None
+        except ValueError:
+            url = None
+        if isinstance(url, str):
+            try:
+                address, user, password = url_guard.split_proxy_signin(url)
+            except ValueError:
+                address, user, password = "", url, None
+            if user is not None or password is not None:
+                conn.execute("UPDATE settings SET value = ? WHERE key = ?", (json.dumps(address), PROXY_SETTING))
+                cut = True
+        try:
+            conn.execute("VACUUM")
+        except sqlite3.DatabaseError:   # the row itself is cut; a full disk must not cost the copy
+            log.warning("The copied sources.db could not be vacuumed after its proxy sign-in was cut",
+                        exc_info=True)
+    return cut
+
+
+def _keep_proxy_address_only_in_kept_copies(taken: str) -> None:
+    """Copies made before copies were written this way get the same cut, at
+    the next snapshot. Best effort: tidying must not fail an upgrade."""
+    with contextlib.suppress(OSError):
+        for name in _names() + _names(_REPLACED_RE):
+            path = os.path.join(folder(), name, "sources.db")
+            if name == taken or not os.path.isfile(path):
+                continue
+            try:
+                _keep_proxy_address_only(path)
+            except (OSError, sqlite3.DatabaseError):
+                log.warning("A pre-upgrade copy of sources.db could not be checked for a proxy sign-in",
+                            exc_info=True)
 
 
 def _remove_stale_partials() -> None:
@@ -268,24 +329,28 @@ def _restore(name: str, info: dict) -> None:
             or _changed_by(library) != info.get("from")):
         raise sqlite3.DatabaseError("the pre-upgrade copy is not usable")
     db.close_this_threads_connections()
-    _keep_what_is_replaced(info)
+    # The library being replaced held the sign-in whole and the copies keep
+    # the address alone, so it is now nowhere on disk: the start-up message says so.
+    info["proxy_signin_cut"] = _keep_what_is_replaced(info)
     for file in FILES:
         if file == "library.db" or os.path.isfile(os.path.join(source, file)):
             _copy(os.path.join(source, file), os.path.join(db.LIBRARY_DIR, file), live=True)
 
 
-def _keep_what_is_replaced(info: dict) -> None:
+def _keep_what_is_replaced(info: dict) -> bool:
     """The last safety net: if the library was used after all, that work is in
-    this copy. Raises when it can't be made, and then nothing is replaced."""
+    this copy. Raises when it can't be made, and then nothing is replaced.
+    Returns whether a proxy sign-in was cut from the copy."""
     partial, name = _new_partial(f"replaced-{_label(info.get('to'))}")
     try:
-        _copy_databases_to(partial)
+        cut = _copy_databases_to(partial)
         _finish_partial(partial, name)
     except (OSError, sqlite3.Error):
         shutil.rmtree(partial, ignore_errors=True)
         raise
     with contextlib.suppress(OSError):
         _remove_copies([n for n in _names(_REPLACED_RE) if n != name][KEEP - 1:])
+    return cut
 
 
 def restore_taken() -> dict | None:

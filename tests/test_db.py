@@ -5,6 +5,7 @@ nothing here ever touches your real library.
 
 import ast
 import contextlib
+import datetime
 import shutil
 import sqlite3
 import subprocess
@@ -18,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import db
 from core import Line
+from lib import clock
 from tests.conftest import rmtree_retrying
 
 
@@ -155,9 +157,12 @@ class TestDramaColumnCheck:
                 isolated_db.create_drama(**{key: "v", "title_en": "Row"})
         assert len(isolated_db.list_dramas()) == count
 
-    def test_valid_update_advances_updated_at(self, isolated_db):
+    def test_valid_update_advances_updated_at(self, isolated_db, monkeypatch):
         did = isolated_db.create_drama(title_en="A")
         before = isolated_db.get_drama(did)["updated_at"]
+        # Windows' clock moves in ~16 ms steps, so create and update can read the same instant.
+        later = datetime.datetime.fromisoformat(before) + datetime.timedelta(seconds=1)
+        monkeypatch.setattr(clock, "utcnow", lambda: later)
         isolated_db.update_drama(did, title_en="B")
         drama = isolated_db.get_drama(did)
         assert drama["title_en"] == "B"
@@ -212,7 +217,6 @@ class TestCacheReadsAndMonthSpend:
         assert row["cache_read_tokens"] == 800
 
     def test_month_spend_counts_only_the_current_month(self, isolated_db):
-        import datetime
         import pytest
         did = isolated_db.create_drama(title_en="Test")
         isolated_db.log_usage(did, "claude", "m", "translate", 1, 1, 1.50)

@@ -20,6 +20,7 @@ speakers" history snapshot of whatever lines existed.
 No FastAPI import.
 """
 import copy
+import difflib
 import logging
 import os
 import re
@@ -410,26 +411,68 @@ def _finish(job_id, drama_id, lines, append, chapters, whole_text, notice=None):
         (_append_lines if append else _save_lines)(job_id, drama_id, lines, notice=notice)
 
 
-def _carry_over_existing(lines, existing):
-    """Gives each new line the id, translation and review state of the saved
+def _carry_over_existing(lines, existing) -> list:
+    """Gives each new line the id, translation, review state and narration clip of the saved
     line with the same source text. Chunking is deterministic per paragraph, so
     after chapters are added the old text re-chunks identically and keeps its
     English, notes and checked marks; only text that changed or is new starts
-    empty. Matching is by text in order (duplicate lines pair off one by one),
-    never by position, since appended chapters shift every later index."""
+    empty. The two texts are aligned as sequences first, so a short line repeated
+    by the new text does not take the old one's place; lines that moved are then
+    paired by text. Only aligned lines also keep their time (a moved line's would
+    put starts out of order); they are returned."""
+    matcher = difflib.SequenceMatcher(None, [o.zh for o in existing], [ln.zh for ln in lines],
+                                      autojunk=False)
+    aligned = {b + k: existing[a + k] for a, b, size in matcher.get_matching_blocks() for k in range(size)}
+    taken = {id(old) for old in aligned.values()}
     pool = {}
     for old in existing:
-        pool.setdefault(old.zh, []).append(old)
-    for ln in lines:
-        queue = pool.get(ln.zh)
-        if not queue:
+        if id(old) not in taken:
+            pool.setdefault(old.zh, []).append(old)
+    timed = []
+    for n, ln in enumerate(lines):
+        old = aligned.get(n)
+        if old is not None:
+            ln.start, ln.end = old.start, old.end
+            timed.append(ln)
+        elif pool.get(ln.zh):
+            old = pool[ln.zh].pop(0)
+        else:
             continue
-        old = queue.pop(0)
         ln.id, ln.en, ln.reviewed, ln.mark = old.id, old.en, old.reviewed, old.mark
         ln.flag, ln.flag_note = old.flag, old.flag_note
         ln.sfx, ln.lang = old.sfx, old.lang
+        ln.dub_filename = old.dub_filename
         if old.speaker_manual:
             ln.speaker, ln.speaker_manual = old.speaker, True
+    return timed
+
+
+def _place_times(lines, existing, timed) -> None:
+    """Sets the times of `lines`, already numbered, that are about to be saved over `existing`.
+    A never-narrated title keeps position times. Its clips are the evidence, not the times:
+    a line deleted in Review leaves times that no longer match positions. On a narrated one
+    the `timed` lines keep theirs and each run of others goes after the line before it: one
+    second each at the end, else sharing the room up to the next timed line (none: zero
+    length), because the players follow start times and a new line must not cover another's
+    audio."""
+    if not any(ln.dub_filename for ln in existing):
+        for ln in lines:
+            ln.start, ln.end = float(ln.idx), float(ln.idx) + 1.0
+        return
+    keep = {id(ln) for ln in timed}
+    cursor, pos = 0.0, 0
+    while pos < len(lines):
+        if id(lines[pos]) in keep:
+            cursor = max(cursor, lines[pos].end)
+            pos += 1
+            continue
+        stop = next((i for i in range(pos, len(lines)) if id(lines[i]) in keep), len(lines))
+        limit = max(cursor, lines[stop].start) if stop < len(lines) else float("inf")
+        step = min(1.0, (limit - cursor) / (stop - pos))
+        for ln in lines[pos:stop]:
+            ln.start, ln.end = cursor, min(cursor + step, limit)
+            cursor = ln.end
+        pos = stop
 
 
 def _is_translated(drama_id) -> bool:
@@ -455,7 +498,7 @@ def _append_lines(job_id, drama_id, lines, notice=None):
     first = max((ln.idx for ln in existing), default=-1) + 1
     for n, ln in enumerate(lines):
         ln.idx = first + n
-        ln.start, ln.end = float(ln.idx), float(ln.idx) + 1.0
+    _place_times(existing + lines, existing, existing)
     for label in sorted({ln.speaker or "Narrator" for ln in lines}):
         db.upsert_character(drama_id, label, character_name=label)
     db.save_line_history_snapshot(drama_id, existing, "before adding chapters")
@@ -479,8 +522,8 @@ def _append_lines(job_id, drama_id, lines, notice=None):
 
 def _save_chapters(job_id, drama_id, lines, chapters, whole_text, notice=None):
     """Puts the freshly tagged lines of the chosen chapters in their place among the saved
-    lines: other chapters' lines are written back exactly as read, a chosen chapter that had
-    lines keeps each line's English and review state, and the lines are renumbered in order."""
+    lines: other chapters' lines are written back as read, a chosen chapter that had lines
+    keeps each line's English, review state, time and clip, and the lines are renumbered in order."""
     job_timing.mark_stage(job_id, "Save")
     background_jobs.update_progress(job_id, 0.9, notice or "Saving lines...")
     _refuse_while_lines_are_used(drama_id)
@@ -489,17 +532,20 @@ def _save_chapters(job_id, drama_id, lines, chapters, whole_text, notice=None):
     chunks_by_chapter = _chapter_chunks(whole_text)
     saved_by_chapter = _align_chapters(chunks_by_chapter, existing)
     fresh = iter(lines)
-    result_lines = []
+    result_lines, timed = [], []
     for number, (chunks, saved) in enumerate(zip(chunks_by_chapter, saved_by_chapter), start=1):
         if chapters[0] <= number <= chapters[1]:
             mine = [next(fresh) for _ in chunks]
-            _carry_over_existing(mine, saved)
+            timed.extend(_carry_over_existing(mine, saved))
             result_lines.extend(mine)
         else:
             # Copies: the unchanged check below compares against the lines as read.
-            result_lines.extend(copy.copy(ln) for ln in saved)
+            others = [copy.copy(ln) for ln in saved]
+            timed.extend(others)
+            result_lines.extend(others)
     for idx, ln in enumerate(result_lines):
-        ln.idx, ln.start, ln.end = idx, float(idx), float(idx) + 1.0
+        ln.idx = idx
+    _place_times(result_lines, existing, timed)
     for label in sorted({ln.speaker or "Narrator" for ln in lines}):
         db.upsert_character(drama_id, label, character_name=label)
     if existing:
@@ -524,7 +570,7 @@ def _save_lines(job_id, drama_id, lines, notice=None):
     existing = db.load_line_objects(drama_id)
     if existing:
         db.save_line_history_snapshot(drama_id, existing, "before split and name speakers")
-    _carry_over_existing(lines, existing)
+    _place_times(lines, existing, _carry_over_existing(lines, existing))
     # Full sync on purpose: the list is the drama's lines now; text that is
     # gone loses its row, unchanged text keeps its row through the carry-over.
     # expect_unchanged: cancel_line_jobs doesn't wait, and a Review edit saved

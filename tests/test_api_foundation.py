@@ -883,7 +883,7 @@ class TestTranscribeConfigEndpoints:
             "asr_backend_choice": "whisper", "asr_backend_notice": None,
             "whisper_size": whisper_models.DEFAULT_WHISPER_SIZE,
             "whisper_size_notice": None, "whisper_exclusions": whisper_models.whisper_language_exclusions(),
-            "selectable_whisper_sizes": ["large-v3", "large-v3-turbo", "ja-1.5b", "kotoba-v2", "breeze-asr-25",
+            "selectable_whisper_sizes": ["large-v3", "large-v3-turbo", "ja-1.5b", "breeze-asr-25",
                                          "thonburian-large-v3"],
             "whisper_model_cached": body["whisper_model_cached"], "measured_speed": None, "measured_speed_runs": 0,
             "measured_stage_seconds": {}, "measured_diarize_speed": None, "measured_diarize_runs": 0,
@@ -998,7 +998,7 @@ def test_auth_module_imports_no_router():
 
 
 def test_only_the_facades_import_their_split_modules():
-    """api.auth_gates, sources.store_tracking and sources.store_domains need their
+    """api.auth_gates, sources.store_tracking, store_moves and store_domains need their
     facade (api.auth, sources.store) fully defined, and the facade re-exports
     them at its end, so importing one of them first raises a circular
     ImportError. Everything else imports the names from the facade. Retired if
@@ -1007,7 +1007,7 @@ def test_only_the_facades_import_their_split_modules():
     import os
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     allowed = {"api.auth_gates": "api/auth.py", "sources.store_tracking": "sources/store.py",
-               "sources.store_domains": "sources/store.py",
+               "sources.store_domains": "sources/store.py", "sources.store_moves": "sources/store.py",
                "services.translate_bulk_run_service": "services/translate_run_service.py"}
     split_files = {m.replace(".", "/") + ".py" for m in allowed}
     offenders = []

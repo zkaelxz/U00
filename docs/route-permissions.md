@@ -798,6 +798,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/sources/phone-sync` | library.read |
 | `GET /api/sources/profiles` | admin.settings |
 | `POST /api/sources/profiles/{domain}/{kind}/rollback` | admin.settings |
+| `POST /api/sources/saved/move` | sources.import |
+| `POST /api/sources/saved/move/preview` | sources.import |
 | `POST /api/sources/search` | library.read |
 | `GET /api/sources/settings` | admin.settings |
 | `POST /api/sources/settings` | local_only() |
@@ -806,6 +808,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/sources/tracked` | sources.import |
 | `POST /api/sources/tracked/auto-import` | sources.import |
 | `POST /api/sources/tracked/drama` | sources.import |
+| `GET /api/sources/tracked/migrations` | library.read |
+| `POST /api/sources/tracked/migrations/{migration_id}/undo` | sources.import |
 | `POST /api/sources/tracked/move` | sources.import |
 | `POST /api/sources/tracked/move/preview` | sources.import |
 | `POST /api/sources/tracked/save-cbz` | sources.import |

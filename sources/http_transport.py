@@ -16,8 +16,9 @@ import time
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
+import env_reader
 from lib import http as lib_http
 from lib import url_guard
 
@@ -338,6 +339,44 @@ def ascii_url(url: str) -> str:
     return parts._replace(netloc=netloc).geturl()
 
 
+# The proxy's sign-in lives in .env, not in the sources.db setting: that file
+# is backed up and copied around, .env is excluded from every backup.
+PROXY_USER_ENV = "BAIHE_SOURCES_PROXY_USER"
+PROXY_PASSWORD_ENV = "BAIHE_SOURCES_PROXY_PASSWORD"
+
+
+# What a sign-in half may hold raw in a URL: its own percent-escapes and the
+# sub-delims. Everything else (/ ? # @ : and quotes) is escaped, so a value
+# written by hand into .env can neither move the proxy host nor be cut by the
+# .env reader; requests unescapes it before sending the credentials.
+_USERINFO_SAFE = "%!$&()*+,;="
+
+
+def userinfo_form(value: str) -> str:
+    return quote(value, safe=_USERINFO_SAFE)
+
+
+def proxy_url_for_requests() -> str | None:
+    """The proxy every source request goes through, its sign-in put back from
+    .env for this one request (it is never written anywhere else). A setting
+    an older version stored with the sign-in still in it is used whole, so a
+    failed move to .env never leaves the proxy running without its password.
+    The join is always `user:password@`: requests sends no credentials at
+    all for a user name without a colon."""
+    url = store.get_setting("http_proxy_url")
+    if not url:
+        return None
+    parts = urlsplit(url)
+    if "@" in parts.netloc:
+        return url
+    user = env_reader.resolve_env_names((PROXY_USER_ENV,)) or ""
+    password = env_reader.resolve_env_names((PROXY_PASSWORD_ENV,)) or ""
+    if not user and not password:
+        return url
+    userinfo = f"{userinfo_form(user)}:{userinfo_form(password)}"
+    return f"{parts.scheme}://{userinfo}@{parts.netloc}{parts.path}"
+
+
 def _requests_transport(method, url, headers, data, timeout, limits: FetchLimits | None = None):
     """One request, following redirects by hand: every hop -- the
     first included -- must be http(s) with a host whose every resolved
@@ -358,7 +397,7 @@ def _requests_transport(method, url, headers, data, timeout, limits: FetchLimits
     # here rather than baked into the session (session.proxies would
     # persist across a settings change within the same thread/process
     # lifetime) so a change takes effect on the very next request.
-    proxy_url = store.get_setting("http_proxy_url")
+    proxy_url = proxy_url_for_requests()
     proxies = {"http": proxy_url, "https": proxy_url} if proxy_url else None
     hops = []
     current, cur_method, cur_data, cur_headers = url, method, data, dict(headers or {})

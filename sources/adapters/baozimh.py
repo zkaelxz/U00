@@ -79,6 +79,7 @@ from urllib.parse import quote, urljoin
 
 from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, soup as _soup
 from ..models import ChapterInfo, ContentAccess, ContentType, SearchResult, SeriesInfo
+from ..pacing import PaceLevel, PacingProfile
 from ..registry import register
 
 MIRRORS = ["https://baozimh.org", "https://godamh.com", "https://m.baozimh.one",
@@ -168,6 +169,15 @@ class BaozimhSource(PlainImageDownload, SourceAdapter):
     homepage = "https://baozimh.org"
     content_types = [ContentType.MANHUA.value]
     languages = ["zh"]
+    pacing_profile = PacingProfile(
+        # Serial, with no session breaks: nothing in robots.txt or the site asks for a slower
+        # pace, and the 30-90 s breaks were most of a chapter-list-plus-pages run. A 429 or a
+        # challenge still triggers the automatic slowdown in sources/pacing.py.
+        fast=PaceLevel(min_delay=1.0, max_delay=2.0, max_concurrent=1, session_breaks=False),
+        evidence=("robots.txt fetched 2026-12-23: User-agent * with only /admin/ disallowed, no "
+                  "Crawl-delay; the footer links only a privacy page and a DMCA page, with no "
+                  "automated-access or rate clause; no terms page."),
+        fast_allowed=True)
     url_patterns = [r"(?:baozimh\.org|godamh\.com|baozimh\.one|bzmh\.org|g-mh\.org)/manga/[^/?#]+"]
 
     def __init__(self, client=None, mirrors=None, **client_kwargs):

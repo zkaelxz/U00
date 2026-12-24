@@ -1,8 +1,10 @@
 """NVIDIA Nemotron-3-Diarization inference: audio file -> speaker turns and voice prints (opt-in alternative to pyannote)."""
+import math
 from typing import Callable
 
 from diarization.diarize import CONFIDENCE_BIN_SECONDS
 from lib import model_offline
+from voice.voice_id import cosine_similarity
 
 MODEL_ID = "nvidia/Nemotron-3-Diarization"
 MODEL_LABEL = "nemotron-3-diarization"
@@ -78,6 +80,83 @@ def confidence_bins(probs, start: float, end: float, speaker: int, frame_seconds
     per_bin = max(1, round(CONFIDENCE_BIN_SECONDS / frame_seconds))
     own = probs[first:last, speaker]
     return [round(float(own[i:i + per_bin].mean()), 2) for i in range(0, len(own), per_bin)]
+
+
+def limit_speakers(turns: list, prints: dict, count) -> tuple[list, dict]:
+    """(turns, prints) with at most `count` speakers: the model can't be told the count and
+    tends to invent extra ones. The `count` speakers with the most talk time keep their
+    labels and prints, and each other label joins one of them, so two main speakers who
+    sound alike are never merged with each other. It joins the closest voice print; with no
+    prints for it and every kept speaker, the one whose turns are nearest in time to its own (a split-off voice
+    sits right against the speech it was cut from), then the one who talks most. No count,
+    or no more speakers than it, changes nothing: speakers are never split."""
+    spoken: dict = {}
+    for t in turns:
+        spoken[t["speaker"]] = spoken.get(t["speaker"], 0.0) + t["end"] - t["start"]
+    if count == 1:
+        # The confidence says which of several voices this is; with one speaker there is
+        # no such doubt, and the cutoff would only leave their lines blank.
+        turns = [{k: v for k, v in t.items() if k != "confidence"} for t in turns]
+    if not count or len(spoken) <= count:
+        return turns, prints
+    ranked = sorted(spoken, key=lambda s: (-spoken[s], s))
+    keep, extras = ranked[:count], ranked[count:]
+    target = {s: s for s in keep}
+    for extra in extras:
+        if prints.get(extra) and all(prints.get(k) for k in keep):
+            target[extra] = max(keep, key=lambda k: cosine_similarity(prints[extra], prints[k]))
+        else:
+            target[extra] = _nearest_in_time(turns, extra, keep)
+    # "merged" keeps a moved turn's doubt from blanking a line the kept speaker's own turns settle.
+    moved = [t if t["speaker"] in keep else {**t, "speaker": target[t["speaker"]], "merged": True}
+             for t in turns]
+    return _join_overlaps(moved), {k: v for k, v in prints.items() if k in keep}
+
+
+def _nearest_in_time(turns: list, extra: str, keep: list) -> str:
+    """Each of the extra speaker's turns votes, with its length, for the kept speaker
+    with the smallest silence to it. `keep` is ordered by talk time, which breaks ties."""
+    kept = [t for t in turns if t["speaker"] in keep]
+    votes = dict.fromkeys(keep, 0.0)
+    for t in (t for t in turns if t["speaker"] == extra):
+        nearest = min(kept, key=lambda k: (max(0.0, k["start"] - t["end"], t["start"] - k["end"]),
+                                           keep.index(k["speaker"])))
+        votes[nearest["speaker"]] += t["end"] - t["start"]
+    return max(keep, key=lambda k: votes[k])
+
+
+def _join_overlaps(turns: list) -> list:
+    """Turns of one speaker that overlap become one, or the shared time would be counted
+    twice when lines are matched and in each speaker's share."""
+    groups: list[list] = []
+    open_group: dict = {}
+    for t in sorted(turns, key=lambda t: (t["start"], t["end"])):
+        group = open_group.get(t["speaker"])
+        if group and t["start"] < max(g["end"] for g in group):
+            group.append(t)
+        else:
+            open_group[t["speaker"]] = group = [t]
+            groups.append(group)
+    return [_join(group) for group in groups]
+
+
+def _join(group: list) -> dict:
+    if len(group) == 1:
+        return group[0]
+    start, end = group[0]["start"], max(t["end"] for t in group)
+    joined = {"start": start, "end": end, "speaker": group[0]["speaker"]}
+    if all(t.get("merged") for t in group):
+        joined["merged"] = True
+    if all(t.get("confidence") for t in group):
+        bins = []
+        for i in range(math.ceil((end - start) / CONFIDENCE_BIN_SECONDS - 1e-6)):
+            at = min(start + (i + 0.5) * CONFIDENCE_BIN_SECONDS, end - 1e-6)
+            heard = [t["confidence"][min(int((at - t["start"]) / CONFIDENCE_BIN_SECONDS),
+                                         len(t["confidence"]) - 1)]
+                     for t in group if t["start"] <= at < t["end"]]
+            bins.append(max(heard, default=0.0))
+        joined["confidence"] = bins
+    return joined
 
 
 def embeddings_from_turns(audio, sample_rate: int, turns, embed: Callable) -> dict:

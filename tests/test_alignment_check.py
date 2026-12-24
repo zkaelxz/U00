@@ -134,6 +134,29 @@ def _finish(db, embed_texts):
     return {r["idx"]: r for r in db.load_lines(did)}
 
 
+def test_a_normal_run_still_checks_the_checked_lines_it_does_not_correct(isolated_db):
+    from types import SimpleNamespace as NS
+    from translate import translation_finish
+    did = isolated_db.create_drama(title_en="T", status="aligned")
+    isolated_db.save_lines(did, [Line(idx=0, start=0, end=2, zh="苏杉笑了", en="Su Xian smiled", reviewed=True),
+                                 Line(idx=1, start=2, end=4, zh="苏杉哭了", en="Su Xian cried")])
+    lines = isolated_db.load_line_objects(did)
+    seen = []
+
+    def embed(texts):
+        seen.extend(texts)
+        return [[1.0, 0.0] for _ in texts]
+    translation_finish.finish_translation_run(
+        did, lines, NS(model="fake"), "claude", "audio_drama", errors=[],
+        glossary_terms=[{"term_original": "苏杉", "term_translation": "Su Shan", "notes": "Su Xian",
+                         "enforce_exact": True}],
+        enforce_ids={ln.id for ln in lines}, embed_texts=embed, force_retranslate=False)
+    # Left out, its neighbours would be compared with the wrong lines.
+    assert "Su Xian smiled" in seen and "Su Shan cried" in seen
+    assert [(r["en"], bool(r["reviewed"])) for r in isolated_db.load_lines(did)] == [
+        ("Su Xian smiled", True), ("Su Shan cried", False)]
+
+
 def test_finish_run_saves_the_flag_only_when_the_check_is_given(isolated_db):
     rows = _finish(isolated_db, _embed)
     assert rows[0]["flag"] is None
