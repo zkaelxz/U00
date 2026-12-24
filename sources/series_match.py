@@ -57,6 +57,10 @@ _LEADING_NOISE = re.compile(
     rf"|(?:{_NOISE_HAN_KANA})(?![^\W_]))", re.I)
 _TRAILING_NOISE = re.compile(
     rf"(?:[\s:|/~–—-]*(?<![^\W_])(?:{_NOISE_LATIN}|{_NOISE_CJK})|(?<=[^\W_]{{3}})(?:{_NOISE_CJK}))[\W_]*$", re.I)
+# Says that a listing is not the series itself, in whatever script and whether in brackets or after a slash.
+_SPIN_OFF = re.compile(
+    r"\W*(?:(?:side|after|bonus)[ -]?stor(?:y|ies)|spin[ -]?offs?|gaiden|extras|prequel|sequel"
+    r"|[外前后後][传傳伝]|番外[篇編编]?|续集|續集|スピンオフ|외전|번외편?|스핀오프)\W*", re.I)
 _SPACED_SLASH, _SLASH = re.compile(r"\s+[/|／｜]\s+"), re.compile(r"[/|／｜]")
 _LETTER = re.compile(r"[^\W\d_]")
 
@@ -108,7 +112,8 @@ def _bare(text: str) -> str:
     """Normalized `text` without season markers and decorations; "" when it is nothing else."""
     unmarked = _SEASON.sub(" ", text)
     # Some titles are written inside brackets.
-    return next((c for c in (_strip_noise(_BRACKETED.sub(" ", unmarked)), _strip_noise(_BRACKETS.sub(" ", unmarked)))
+    named = _BRACKETED.sub(lambda m: m[0] if _SPIN_OFF.fullmatch(m[0]) else " ", unmarked)
+    return next((c for c in (_strip_noise(named), _strip_noise(_BRACKETS.sub(" ", unmarked)))
                  if registry.normalize_title(c)), "")
 
 
@@ -228,7 +233,9 @@ def _titles_score(ours: list, theirs: list) -> float:
     for names, others in ((ours, theirs), (theirs, ours)):
         for name in names:
             same_script = {o.folded for o in others if o.script == name.script}
-            if name not in matched and same_script and name.folded not in same_script:
+            if name in matched or name.folded in same_script:
+                continue
+            if same_script or _SPIN_OFF.fullmatch(name.clean):
                 return min(score, ADDED_TO)
     return score
 
@@ -250,13 +257,22 @@ def title_score(wanted, names) -> float:
 def _authors(texts) -> list:
     texts = [unicodedata.normalize("NFKC", t[:MAX_NAME_CHARS]) for t in texts[:MAX_NAMES] if t]
     # A comma may part two people or one person's names, so the whole text is compared too.
-    return [_name(n) for t in texts for n in (t, *_AUTHOR_SEPARATORS.split(t)) if n.strip()][:MAX_NAMES]
+    names = [n for t in texts for n in (t, *_AUTHOR_SEPARATORS.split(t)) if n.strip()]
+    # Family name first or last: "Li Wei" and "Wei Li".
+    names += [" ".join(reversed(words)) for n in names if len(words := n.split()) == 2]
+    return [_name(n) for n in names[:MAX_NAMES]]
+
+
+def _author_pair(a: _Name, b: _Name) -> float | None:
+    score = _name_score(a, b)
+    # A reading rarely comes out letter for letter: 张三 and "Zhang San" score 0.83.
+    return max(score, SAME_AUTHOR) if a.script != b.script and (score or 0) >= SOUNDS_ALIKE else score
 
 
 def author_score(wanted, authors) -> float | None:
     """title_score for author names; None when either side names nobody, or nobody comparable."""
     ours, theirs = _authors(wanted), _authors(authors)
-    return max((s for a in ours for b in theirs if (s := _name_score(a, b)) is not None), default=None)
+    return max((s for a in ours for b in theirs if (s := _author_pair(a, b)) is not None), default=None)
 
 
 # ---------------------------------------------------------------------------
