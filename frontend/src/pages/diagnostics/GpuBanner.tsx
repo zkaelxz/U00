@@ -48,19 +48,17 @@ export function GpuBanner({ status, onTurnedOn }: {
       setSaving(false)
     }
   }
-  const text = `${GPU_BANNER_TEXT}${state === 'ask_pc' ? ` ${GPU_BANNER_REMOTE}` : ''}`
   return (
     <div className="diag-stack">
       <WarnBar
         testId="gpu-banner"
-        title={text}
         action={state === 'turn_on' && (
           <button type="button" className="link" disabled={saving} onClick={() => void turnOn()}>
             {saving ? 'Turning on…' : 'Turn on GPU'}
           </button>
         )}
       >
-        {text}
+        {GPU_BANNER_TEXT}{state === 'ask_pc' && ` ${GPU_BANNER_REMOTE}`}
       </WarnBar>
       <ErrorBanner error={error} describe={{ pcOnly: true, serverText: true }} onDismiss={() => setError(null)} />
     </div>
