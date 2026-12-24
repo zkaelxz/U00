@@ -816,6 +816,12 @@ setting change actually helps on your own content. No test data ships with the a
   after installing `sacrebleu`), and a run that stops on an error keeps that error as its note. An Ollama
   translation sweep tries only models pulled on this PC, never a cloud model.
 
+**Free RAM while benchmarks run.** A Lab run that loads a model on this PC, and the release check, ASR bench
+and Scanlate bench scripts, keep 4 GB of RAM free for other programs. Before the next step they drop their
+own cached models; if that is not enough they wait up to 10 minutes, then stop (the Lab keeps the finished
+cases). Each wait or stop is a "RAM floor" line in the log. Developers change it with the
+`BAIHE_MIN_FREE_RAM_GB` (0 = off) and `BAIHE_RAM_WAIT_MINUTES` environment variables.
+
 **Comparing transcription recipes on your own audio.** The Benchmark Lab needs a golden set;
 `python -m tools.asr_bench TITLE_ID --config RECIPE --config RECIPE ...` instead runs one stretch of a title's
 stored audio (`--from`/`--to` in seconds, default the first 300) through several recipes and writes

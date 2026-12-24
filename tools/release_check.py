@@ -47,6 +47,7 @@ portable.activate_portable_mode()
 from diarization import diarize
 from jobs import job_process_kill
 import media_inspect
+import memory_headroom
 import subtitle_parse
 import whisper_models
 from engine_backends import engine_registry, pricing
@@ -604,7 +605,10 @@ def default_out_dir() -> str:
 def run_repeated(run, clip: dict, opts, times: int) -> dict:
     """run(clip, opts) `times` times: the median score and speed, every score in "scores", the
     highest VRAM."""
-    rows = [run(clip, opts) for _ in range(times)]
+    rows = []
+    for n in range(times):
+        _wait_for_ram(f"run {n + 1} of {times}")
+        rows.append(run(clip, opts))
     if times == 1:
         return rows[0]
     scores = [r["score"] for r in rows]
@@ -623,10 +627,16 @@ def run_repeated(run, clip: dict, opts, times: int) -> dict:
     return out
 
 
+def _wait_for_ram(step: str) -> None:
+    memory_headroom.wait_for_free_ram(step, say=lambda line: print(line, flush=True),
+                                      release=whisper_models.release_gpu_models)
+
+
 def run_all(manifest: dict, opts) -> dict:
     spend = Spend(opts.max_usd)
     results = []
     repeats = getattr(opts, "repeats", DEFAULT_REPEATS)
+    stopped = None
     with gpu_guard(opts.use_gpu, "Release check"):
         for n, clip in enumerate(manifest["clips"]):
             print(f"[{n + 1}/{len(manifest['clips'])}] {clip['id']} ({clip['kind']}) ...", flush=True)
@@ -634,13 +644,21 @@ def run_all(manifest: dict, opts) -> dict:
             row = {"id": clip["id"], "kind": clip["kind"], "baseline": clip.get("baseline"),
                    "language": clip.get("language"), "fixed_decoding": bool(clip.get("fixed_decoding"))}
             try:
+                if stopped:
+                    raise stopped
                 if clip["kind"] == "transcription":
                     row.update(run_repeated(run_transcription, clip, opts, repeats))
                 elif clip["kind"] == "diarization":
+                    _wait_for_ram(f"clip {n + 1}")
                     row.update(run_diarization(clip, opts))
                 else:
                     row.update(run_repeated(lambda c, o: run_translation(c, o, spend), clip, opts,
                                             getattr(opts, "translation_repeats", TRANSLATION_GATE_MIN_REPEATS)))
+            except memory_headroom.LowRamError as exc:
+                # The remaining clips are listed as not run, so the report is still written
+                # and the release gate can't pass on a partial run.
+                stopped = exc
+                row.update({"score": None, "metric": None, "error": _clean(exc)})
             except Exception as exc:
                 # One broken clip must not cost the rest of a long GPU run.
                 row.update({"score": None, "metric": None, "error": _clean(f"{type(exc).__name__}: {exc}")})

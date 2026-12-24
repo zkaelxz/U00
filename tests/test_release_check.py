@@ -394,3 +394,24 @@ def test_translation_runs_three_times_and_the_gate_needs_three(tmp_path, monkeyp
     one = {"id": "t", "kind": "translation", "metric": "chrf", "score": 0.6, "baseline": 0.6}
     assert not rc.gate_passed(_run([one]))
     assert rc.gate_passed(_run([{**one, "scores": [0.59, 0.6, 0.61]}]))
+
+
+def test_low_ram_stops_the_run_and_still_reports_every_clip(tmp_path, monkeypatch):
+    clips = [{"id": i, "kind": "transcription", "audio": "a.wav", "language": "zh", "reference_text": "x",
+              "baseline": 0.5} for i in ("a", "b", "c")]
+    manifest = rc.load_manifest(_write(tmp_path, clips))
+    ran, waits = [], []
+
+    def wait(step, **kwargs):
+        waits.append(step)
+        if len(waits) == 2:
+            raise rc.memory_headroom.LowRamError("RAM floor: stopping")
+
+    monkeypatch.setattr(rc.memory_headroom, "wait_for_free_ram", wait)
+    monkeypatch.setattr(rc, "run_transcription", lambda c, o: ran.append(c["id"]) or {"score": 0.9, "metric": "cer"})
+    monkeypatch.setattr(rc, "gpu_name", lambda: None)
+    opts = rc.argparse.Namespace(use_gpu=False, max_usd=1.0, whisper_model="large-v3", repeats=1)
+    result = rc.run_all(manifest, opts)
+    assert ran == ["a"] and len(waits) == 2
+    assert [r.get("error", "").endswith("RAM floor: stopping") for r in result["results"]] == [False, True, True]
+    assert not result["passed"]

@@ -879,3 +879,35 @@ def test_a_whisper_arm_is_refused_when_faster_whisper_is_not_installed(isolated_
     monkeypatch.setattr(diagnostics, "check_dependency", lambda name, *a, **k: False)
     with pytest.raises(DependencyUnavailableError, match="Diagnostics"):
         svc.check_config("transcription", {"engine": "whisper", "model": "large-v3"})
+
+
+class TestRamFloor:
+    def _low(self, monkeypatch):
+        def stop(step, **kwargs):
+            raise svc.memory_headroom.LowRamError("RAM floor: stopping")
+        monkeypatch.setattr(svc.memory_headroom, "wait_for_free_ram", stop)
+
+    def test_a_cloud_arm_does_not_wait(self, isolated_db, monkeypatch, paid_engine):
+        self._low(monkeypatch)
+        svc.create_case("one", "你好", "hello")
+        _run()
+        assert svc.list_runs()["runs"][0]["status"] == "done"
+
+    def test_a_local_model_run_stops_with_every_later_config(self, isolated_db, monkeypatch, paid_engine):
+        self._low(monkeypatch)
+        monkeypatch.setattr(svc, "_loads_here", lambda stage, cfg: True)
+        svc.create_case("one", "你好", "hello")
+        _run(configs=[{"engine": "claude"}, {"engine": "gemini"}])
+        runs = svc.list_runs()["runs"]
+        assert [(r["status"], r["note"]) for r in runs] == [("failed", "RAM floor: stopping")] * 2
+
+
+@pytest.mark.parametrize("cfg,loopback,local", [
+    ({"engine": "ollama", "model": "qwen3:8b"}, True, True),
+    ({"engine": "ollama", "model": "gemma4:31b-cloud"}, True, False),
+    ({"engine": "ollama", "model": "qwen3:8b"}, False, False),
+    ({"engine": "claude", "model": None}, True, False),
+])
+def test_only_models_in_this_pcs_memory_count(monkeypatch, cfg, loopback, local):
+    monkeypatch.setattr(svc.settings_service, "ollama_endpoint_is_loopback", lambda: loopback)
+    assert svc._loads_here("translation", cfg) is local

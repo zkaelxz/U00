@@ -44,6 +44,7 @@ Not built here: scoped translation-memory saves,
 the auto-derived Translation Profile and a COMET scorer.
 """
 import whisper_models
+import memory_headroom
 from lib import clock
 import json
 from image_ocr import ocr
@@ -59,6 +60,7 @@ import diagnostics
 from engine_backends import engine_registry, pricing
 from core import SOURCE_LANGUAGES
 from engine_backends import llm_tasks, paid_calls
+from engine_backends import local as engine_local
 from engine_backends.run_limits import FailureStreak, RateLimitWaitBudget, _rate_limit_budget_var
 from services import settings_service, transcribe_options_service, translate_run_service, translate_service
 from services.benchmark_case_service import (LAB_BACKENDS, app_version, ignored_options, model_identity, redact,
@@ -603,6 +605,36 @@ def _reset_vram():
         pass
 
 
+def loads_locally(engine: str | None, model) -> bool:
+    """Whether an Ollama arm runs its model in this PC's memory, not in the cloud or on another machine."""
+    return (engine == "ollama" and not engine_local.is_ollama_cloud_model(model or "")
+            and settings_service.ollama_endpoint_is_loopback())
+
+
+def _loads_here(stage, cfg) -> bool:
+    if stage == "transcription" or cfg.get("transcribe") or (stage == "ocr" and not vision.is_vision_arm(stage, cfg)):
+        return True
+    translator = cfg.get("translate") or {}
+    return (loads_locally(cfg["engine"], cfg.get("model"))
+            or loads_locally(translator.get("engine"), translator.get("model")))
+
+
+def _start_case(job_id, stage, cfg, case, step, total_steps, report):
+    """Holds a case that loads a model until there is RAM for it, then shows it as running.
+    Returns why the run must end for lack of RAM, else None."""
+    if _loads_here(stage, cfg):
+        try:
+            memory_headroom.wait_for_free_ram(
+                f"case {step + 1} of {total_steps}", say=lambda line: report(step / total_steps, line),
+                cancelled=lambda: background_jobs.is_cancel_requested(job_id),
+                release=whisper_models.release_gpu_models)
+        except memory_headroom.LowRamError as exc:
+            return str(exc)
+    report(step / total_steps,
+           f"{cfg['engine']}{' ' + cfg['model'] if cfg.get('model') else ''}: {case.get('label') or case['id']}")
+    return None
+
+
 def _run_job(job_id, stage, plan, case_ids, use_gpu, job_cap=None, judge=None):
     note = "The run stopped unexpectedly."
     try:
@@ -671,7 +703,7 @@ def _run_plan(job_id, stage, plan, case_ids, use_gpu, job_cap=None, progress=Non
         _reset_vram()
         spent, scores, passed, errors, durations, counts = 0.0, [], 0, 0, [], {"unreadable": 0, "one_mix": 0}
         status = "done"
-        streak, stop_note = FailureStreak(), None
+        streak, stop_note, low_ram = FailureStreak(), None, None
         # Per engine: one engine's waits must not use up the next one's budget.
         budget_token = _rate_limit_budget_var.set(RateLimitWaitBudget())
         for case in ordered:
@@ -681,10 +713,10 @@ def _run_plan(job_id, stage, plan, case_ids, use_gpu, job_cap=None, progress=Non
             if cap is not None and spent >= cap:
                 status, capped = "stopped_cap", True
                 break
-            report(
-                step / total_steps,
-                f"{cfg['engine']}{' ' + cfg['model'] if cfg.get('model') else ''}: "
-                f"{case.get('label') or case['id']}")
+            low_ram = _start_case(job_id, stage, cfg, case, step, total_steps, report)
+            if low_ram or background_jobs.is_cancel_requested(job_id):
+                status = "failed" if low_ram else "cancelled"
+                break
             if stage == "translation":
                 # Scope only for the cancel check: it lets call_with_backoff
                 # stop at its next retry instead of sleeping out a cancelled run.
@@ -764,11 +796,11 @@ def _run_plan(job_id, stage, plan, case_ids, use_gpu, job_cap=None, progress=Non
             aggregate_score=(sum(scores) / len(scores)) if scores else None,
             avg_latency_seconds=(sum(durations) / len(durations)) if durations else None,
             total_cost_usd=round(spent, 6), peak_vram_mb=_peak_vram_mb(),
-            note="Stopped at the spending cap." if capped else stop_note or _counts_note(counts),
+            note="Stopped at the spending cap." if capped else low_ram or stop_note or _counts_note(counts),
             finished_at=_now())
-        if status == "cancelled":
+        if status == "cancelled" or low_ram:
             for sid, _cfg, _k in plan[plan.index((session_id, cfg, api_key)) + 1:]:
-                db.update_benchmark_session(sid, status="cancelled", finished_at=_now())
+                db.update_benchmark_session(sid, status=status, finished_at=_now(), note=low_ram)
             break
     if progress is None:
         background_jobs.set_result(job_id, _plan_result([p[0] for p in plan]))
