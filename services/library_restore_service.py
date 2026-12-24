@@ -713,7 +713,7 @@ def restore_library_backup(source, library_dir: str, before_swap=None) -> dict:
             library_restore_sql.flush_tree(library_dir)
             answer = _nothing_brought(old_dir)
             try:
-                answer = _carry_from_previous(old_dir, library_dir, zipped, kept, manifests,
+                answer = _carry_from_previous(old_dir, library_dir, infos, zipped, kept, manifests,
                                               outcome["source_settings_reset"])
             except (OSError, sqlite3.Error):
                 # The backup is in place, so "nothing was changed" would be wrong by now.
@@ -838,7 +838,7 @@ def _nothing_brought(old_dir) -> dict:
             "files_left_behind": 0, "folders_left_behind": []}
 
 
-def _carry_from_previous(old_dir, library_dir: str, zipped: set, kept, manifests, keep: bool) -> dict:
+def _carry_from_previous(old_dir, library_dir: str, infos, zipped: set, kept, manifests, keep: bool) -> dict:
     """Moves what this PC keeps, and the media the backup left out, into the
     restored library: from the previous one, and media also from the copies
     earlier restores and resets kept. Then deletes the previous library,
@@ -864,7 +864,8 @@ def _carry_from_previous(old_dir, library_dir: str, zipped: set, kept, manifests
     library_restore_sql.raise_drama_sequence(os.path.join(library_dir, "library.db"), os.path.join(old_dir, "dramas"))
     left = library_restore_sql.folders_left_behind(old_dir, zipped | set(_RESTORE_MEDIA_DIRS + _REBUILDABLE))
     titles, files = library_copy_media.only_in(
-        old_dir, library_dir, {*_DATABASES, *_RESTORE_SKIPPED_SIDECARS, *_REBUILDABLE, *kept})
+        old_dir, library_dir, {*_DATABASES, *_RESTORE_SKIPPED_SIDECARS, *_REBUILDABLE, *kept},
+        {info.filename.replace("\\", "/"): info for info in infos})
     if keep or left or titles or files or titles is None or not carried:
         return {**answer, "previous_library_kept": True, "titles_left_behind": titles or 0,
                 "files_left_behind": files, "folders_left_behind": left}

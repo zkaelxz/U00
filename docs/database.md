@@ -403,7 +403,7 @@ What they skip or keep:
 - **The previous library** (`<library>.pre_restore_<time>`) is deleted only when
   the restored one lacks nothing it holds. It stays when it has a title or a
   file the restored library doesn't (`titles_left_behind`, `files_left_behind`:
-  missing, or another size), a folder the zip lacks other than media and what
+  missing, or changed since the backup), a folder the zip lacks other than media and what
   the app rebuilds (`folders_left_behind`), something that couldn't be moved, or
   a damaged `sources.db`. Disk usage lists it, an unfinished
   `.restore_staging_*` folder and the copy kept before a Reset library

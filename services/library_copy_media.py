@@ -6,9 +6,12 @@ counts from 1. Where a copy's database is lost or empty, see _own_folders.
 """
 
 import contextlib
+import filecmp
 import logging
 import os
 import sqlite3
+import time
+import zlib
 
 from lib.folder_junk import is_junk
 from lib.safe_paths import stored_file_ref
@@ -76,7 +79,11 @@ class _Library:
 
 
 def _has_files(folder: str) -> bool:
-    return any(files for _root, _dirs, files in os.walk(folder))
+    for _root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if d != _VIEW_CACHE and not is_junk(d)]
+        if any(not is_junk(name) for name in files):
+            return True
+    return False
 
 
 def _lacking(live: _Library, copy: _Library, title: str, whole: bool) -> tuple:
@@ -239,10 +246,36 @@ def in_words(titles) -> str:
     return f"“{first}”" + (f" and {more} more title{'' if more == 1 else 's'}" if more else "")
 
 
-def only_in(copy_dir: str, library_dir: str, skip) -> tuple:
-    """(titles, files) that `copy_dir` holds and the library at `library_dir` lacks. titles is None when the copy's
-    database can't be read. A file counts when it is missing or has another size; `skip` names the entries at the top
-    of the folder that say nothing (databases, what the app fetches again)."""
+def _crc(path: str) -> int:
+    crc = 0
+    with open(path, "rb") as fh:
+        while chunk := fh.read(1024 * 1024):
+            crc = zlib.crc32(chunk, crc)
+    return crc
+
+
+def _unchanged(path: str, twin: str, entry) -> bool:
+    """Whether `twin`, a file of the restored library, is `path`. `entry`: the backup's zip entry it came from, None
+    for one that came another way. The size alone doesn't say: a dub made again is as long as the first. A file that
+    is as old as the backup's isn't read; the zip rounds times to 2 seconds."""
+    try:
+        if not os.path.isfile(twin) or os.path.getsize(twin) != os.path.getsize(path):
+            return False
+        if entry is None:
+            return filecmp.cmp(path, twin, shallow=False)
+        with contextlib.suppress(ValueError, OverflowError):
+            if abs(os.path.getmtime(path) - time.mktime((*entry.date_time, 0, 0, -1))) <= 2:
+                return True
+        return _crc(path) == entry.CRC
+    except OSError:
+        return False
+
+
+def only_in(copy_dir: str, library_dir: str, skip, entries) -> tuple:
+    """(titles, files) that `copy_dir` holds and the library at `library_dir`, just restored from a backup, lacks.
+    titles is None when the copy's database can't be read. A file counts when it is missing or differs. `skip` names
+    the entries at the top of the folder that say nothing (databases, what the app fetches again), and `entries` maps
+    the backup's file names to their zip entries."""
     live, copy = _Library(library_dir, live=True), _Library(copy_dir)
     titles = None if copy.titles is None else sum(
         1 for title, made in copy.titles.items() if (live.titles or {}).get(title) != made)
@@ -254,10 +287,6 @@ def only_in(copy_dir: str, library_dir: str, skip) -> tuple:
             path = os.path.join(root, name)
             if name in skipped or is_junk(name) or os.path.islink(path):
                 continue
-            twin = os.path.join(library_dir, os.path.relpath(path, copy_dir))
-            try:
-                same = os.path.isfile(twin) and os.path.getsize(twin) == os.path.getsize(path)
-            except OSError:
-                same = False
-            files += not same
+            name = os.path.relpath(path, copy_dir)
+            files += not _unchanged(path, os.path.join(library_dir, name), entries.get(name.replace("\\", "/")))
     return titles, files

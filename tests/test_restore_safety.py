@@ -138,6 +138,29 @@ class TestABackupThatLacksWhatIsHere:
         assert _restore(data)["previous_library_kept"] is False
         assert not _leftovers()
 
+    def test_a_file_made_again_since_keeps_its_copy(self, isolated_db):
+        """A dub made again is as long as the first, so its size says nothing."""
+        did = _new("Backed up")
+        _audio(did)
+        dub = _write(os.path.join("dramas", str(did), "dub_track.wav"), b"first dub")
+        os.utime(dub, (time.time() - 3600,) * 2)
+        data = _backup_bytes()
+        _write(os.path.join("dramas", str(did), "dub_track.wav"), b"other dub")
+        result = _restore(data)
+        assert _read(_media(did, "dub_track.wav")) == b"first dub"
+        assert (result["previous_library_kept"], result["files_left_behind"]) == (True, 1)
+        [kept] = _kept()
+        assert _read(os.path.join(kept, "dramas", str(did), "dub_track.wav")) == b"other dub"
+
+    def test_the_same_files_with_other_dates_are_no_reason_to_keep_a_copy(self, isolated_db):
+        """A restored library's files are as new as the restore, older backups' are not."""
+        did = _new("Backed up")
+        _audio(did)
+        data = _backup_bytes()
+        os.utime(_media(did), (time.time() + 86400,) * 2)
+        assert _restore(data)["previous_library_kept"] is False
+        assert not _leftovers()
+
     def test_two_copies_set_aside_in_one_second_are_both_kept(self, isolated_db):
         _new("Backed up")
         data = _backup_bytes()
@@ -331,6 +354,15 @@ class TestDeletingTheCopyThatHoldsTheMedia:
         shutil.copyfile(os.path.join(aside, "dramas", str(did), "source.wav"), _media(did))
         assert _delete_previous()["deleted"] == 1
         assert not os.path.exists(aside)
+
+    def test_a_copy_with_only_pictures_made_by_viewing_does_not_block_it(self, isolated_db):
+        did = _new("Text only")
+        aside = db.LIBRARY_DIR + ".pre_restore_100"
+        os.makedirs(os.path.join(aside, "dramas", str(did), "reader_cache"))
+        db.snapshot_database(os.path.join(aside, "library.db"))
+        with open(os.path.join(aside, "dramas", str(did), "reader_cache", "cover_320.webp"), "wb") as f:
+            f.write(b"thumb")
+        assert _delete_previous()["deleted"] == 1
 
     def test_media_of_a_title_deleted_since_does_not_block_it(self, isolated_db):
         did, aside = self._stranded()
