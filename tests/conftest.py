@@ -7,6 +7,7 @@ writes, or deletes anything in your actual library.
 """
 
 import contextlib
+import functools
 import sys
 import os
 import atexit
@@ -194,6 +195,28 @@ def pytest_report_header(config):
 
 def pytest_configure(config):
     config._baihe_real_library_hits = _REAL_LIBRARY_HITS
+    config.addinivalue_line(
+        "markers", "symlinks: makes symlinks; skipped where this account can't create one")
+
+
+@functools.cache
+def _can_symlink() -> bool:
+    """Whether this account may create a symlink. Windows needs Developer Mode
+    or SeCreateSymbolicLinkPrivilege (else WinError 1314), so it is tried, not
+    assumed from the platform: a Windows PC that allows links runs these tests."""
+    folder = tempfile.mkdtemp(prefix="baihe_symlink_probe_")
+    try:
+        os.symlink(folder, os.path.join(folder, "link"), target_is_directory=True)
+        return True
+    except OSError:
+        return False
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def pytest_runtest_setup(item):
+    if item.get_closest_marker("symlinks") and not _can_symlink():
+        pytest.skip("this account can't create symlinks (Windows without Developer Mode)")
 
 
 def pytest_unconfigure(config):

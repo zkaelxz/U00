@@ -327,6 +327,7 @@ class TestFolders:
             assert name in service_layout.data_folder_contents_problem(layout.data)
             (layout.data / name).rmdir()
 
+    @pytest.mark.symlinks
     def test_links_are_refused(self, tmp_path):
         (tmp_path / "real").mkdir()
         (tmp_path / "link").symlink_to(tmp_path / "real", target_is_directory=True)
@@ -647,6 +648,7 @@ class TestStopAndUninstall:
         assert not layout.admin.exists()
         assert (layout.data / "library" / "library.db").is_file()
 
+    @pytest.mark.symlinks
     def test_the_apps_log_folder_is_private_and_uninstall_never_follows_a_link_in_it(
             self, layout, source, tmp_path, monkeypatch):
         win = FakeWindows()
@@ -721,6 +723,7 @@ class TestStopAndUninstall:
                                 services=_services(layout, win), admin=True) == 0
         assert "BaiheStudio" in win.services
 
+    @pytest.mark.symlinks
     def test_a_junction_data_folder_is_refused_before_anything_changes(self, layout, source, tmp_path):
         win = FakeWindows()
         _services(layout, win, source).install()
@@ -806,6 +809,7 @@ class TestRemoveAdminFolder:
         assert len(park) == 1 and len(park[0].name) == len(".baihe-removing-") + 16
         assert scheduled == [park[0] / "0-python.exe", park[0]]
 
+    @pytest.mark.symlinks
     def test_a_park_name_that_already_exists_is_refused(self, tmp_path, monkeypatch):
         folder = self._folder(tmp_path)
         (tmp_path / "evil").mkdir()

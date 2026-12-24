@@ -66,6 +66,7 @@ def test_traversal_kind_rejected(client, did):
     assert r.status_code in (404, 422)
 
 
+@pytest.mark.symlinks
 def test_symlink_escape_ignored(client, did, tmp_path):
     secret = tmp_path / "secret.txt"
     secret.write_text("TOP")
@@ -76,6 +77,7 @@ def test_symlink_escape_ignored(client, did, tmp_path):
     assert "TOP" not in r.text and str(tmp_path) not in r.text
 
 
+@pytest.mark.symlinks
 def test_symlink_dir_escape_ignored(client, did, tmp_path, isolated_db):
     (tmp_path / "out").mkdir()
     (tmp_path / "out" / "f.txt").write_text("TOP")
@@ -157,6 +159,7 @@ def test_stale_language_label_is_ignored(isolated_db):
     assert art["name"] == "new.mp4" and art["language"] == ""
 
 
+@pytest.mark.symlinks
 def test_label_write_refuses_a_planted_symlink(isolated_db, did, tmp_path):
     _write(did, "video", "v.mp4")
     victim = tmp_path / "victim.txt"

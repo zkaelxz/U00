@@ -424,6 +424,7 @@ class TestStaleSweep:
         os.utime(path, (old, old))
         return path
 
+    @pytest.mark.symlinks
     def test_removes_only_old_unowned_work_folders(self, isolated_db, tmp_path):
         did = db.create_drama(title_en="D")
         stale = self._folder(did, ".lncrawl_old", svc.STALE_WORKDIR_SECONDS + 60)

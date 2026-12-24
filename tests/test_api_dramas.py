@@ -430,6 +430,7 @@ def test_open_folder_unknown_title_is_404_and_opens_nothing(client, opened):
     assert opened == []
 
 
+@pytest.mark.symlinks
 def test_open_folder_refuses_a_folder_that_leaves_the_library(client, opened, tmp_path):
     import os
     drama_id = db.create_drama(title_en="A")

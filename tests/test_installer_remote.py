@@ -957,6 +957,7 @@ class TestPortsMatchTheApp:
 
 
 class TestUninstallNeverFollowsCaddysFolders:
+    @pytest.mark.symlinks
     def test_a_link_caddy_made_in_its_folder_is_removed_not_followed(self, layout, source, tmp_path):
         win = FakeWindows()
         svc = _services(layout, win, source)
