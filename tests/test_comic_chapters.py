@@ -216,7 +216,7 @@ def test_rolled_back_pages_leave_no_label(drama, isolated_db):
     ids = [p["id"] for p in isolated_db.list_pages(drama)]
     pipeline._discard_pages(drama, ids[1:])
     assert comic_chapters.load(drama)["chapters"][0]["files"] == [
-        os.path.join("pages", "page_0000.png")]
+        "pages/page_0000.png"]
     _add(drama, ("c2", "Two", "src"), 1)
     groups = comic_chapters.group_pages(isolated_db.list_pages(drama), comic_chapters.load(drama))
     assert [(g["title"], g["page_count"]) for g in groups] == [("One", 1), ("Two", 1)]
