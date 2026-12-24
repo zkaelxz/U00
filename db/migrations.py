@@ -443,6 +443,10 @@ def _migrate_scanlate_columns(conn):
         # The proofreader's "this page is done" mark; it is not content, so it never bumps rev or
         # enters the editor's undo list, and no render or job rewrites it.
         db._safe_alter(conn, "ALTER TABLE pages ADD COLUMN checked INTEGER NOT NULL DEFAULT 0")
+    if "rendered_rev" not in page_cols:
+        # The rev the typeset picture was drawn from. An edit bumps rev and leaves the picture, so a
+        # difference means the picture shows older text; NULL is a picture from before this was kept.
+        db._safe_alter(conn, "ALTER TABLE pages ADD COLUMN rendered_rev INTEGER")
 
 
 def _migrate_bulk_job_columns(conn):

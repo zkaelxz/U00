@@ -2,6 +2,7 @@
 (a member needs media.import_url and jobs.start). yt_dlp is a fake module in sys.modules, ffmpeg is a fake
 run_cancellable and DNS is patched: no network, no real yt-dlp or ffmpeg."""
 from lib import http
+import errno
 import importlib.machinery
 import os
 import sys
@@ -1685,6 +1686,37 @@ def test_the_same_link_again_replaces_its_earlier_download_without_keeping_it(cl
     # And a third time: the record follows the files now in place.
     _again(client, did)
     assert _kept_media(did) == []
+
+
+def test_audio_only_from_the_same_link_keeps_the_video(client, env):
+    did = _drama()
+    assert _run(client, did, audio_only=False)["status"] == "done"
+    first = db.get_drama(did)
+    with open(os.path.join(db.drama_dir(did), first["source_video_filename"]), "rb") as f:
+        video = f.read()
+    after = _again(client, did, audio_only=True)
+    assert after["source_video_filename"] is None and after["audio_filename"] != first["audio_filename"]
+    kept = os.path.join(db.drama_dir(did), "kept_media")
+    assert [open(os.path.join(kept, n), "rb").read() for n in _kept_media(did)] == [video]
+
+
+def test_a_download_reaches_a_title_folder_on_another_drive(client, env, monkeypatch):
+    """`library/dramas` can be a link to another drive, and a file can't be renamed across drives."""
+    did = _drama()
+
+    def same_drive_only(move):
+        def moved(src, dst, *args, **kwargs):
+            if len({os.path.realpath(p).startswith(os.path.realpath(db.DRAMAS_DIR)) for p in (src, dst)}) > 1:
+                raise OSError(errno.EXDEV, "Invalid cross-device link")
+            return move(src, dst, *args, **kwargs)
+        return moved
+    for name in ("link", "rename", "replace"):
+        monkeypatch.setattr(os, name, same_drive_only(getattr(os, name)))
+    st = _run(client, did, audio_only=False)
+    assert st["status"] == "done", st
+    drama, folder = db.get_drama(did), db.drama_dir(did)
+    assert all(os.path.getsize(os.path.join(folder, drama[f])) for f in ("source_video_filename", "audio_filename"))
+    assert not [n for n in os.listdir(folder) if n.startswith(".part-")]
 
 
 def test_the_download_record_never_holds_the_link_itself(client, env):

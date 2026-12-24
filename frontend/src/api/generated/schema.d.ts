@@ -4077,8 +4077,8 @@ export interface components {
             pages_with_text: number;
             /** Regions Kept */
             regions_kept: number;
-            /** Regions Lost */
-            regions_lost: number;
+            /** Regions Trimmed */
+            regions_trimmed: number;
             /** Runs */
             runs: number;
         };
