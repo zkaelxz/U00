@@ -132,13 +132,16 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
     else document.querySelector<HTMLButtonElement>(`[data-queue-focus^="${key.split(':')[0]}:"]:not(:disabled)`)?.focus()
   }, [queue])
 
-  async function act(action: () => Promise<QueueState>) {
+  /** True when the server took the change; what was typed for a refused one stays. */
+  async function act(action: () => Promise<QueueState>): Promise<boolean> {
     setBusy(true)
     try {
       setQueue(await action())
       setError(null)
+      return true
     } catch (e) {
       setError(e)
+      return false
     } finally {
       setBusy(false)
     }
@@ -164,7 +167,7 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
     const request = step === 'all'
       ? () => addQueueAllSteps(id, tonight)
       : () => addQueueItem(id, step, changedEdits(fields, edits), tonight)
-    void act(request).then(() => setEdits({}))
+    void act(request).then((ok) => { if (ok) setEdits({}) })
   }
   const move = (item: QueueItem, dir: 'up' | 'down') => {
     refocus.current = `${item.id}:${dir}`
@@ -320,7 +323,7 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
                   type="button"
                   className={buttonClass('secondary')}
                   disabled={busy || !HHMM.test(night.start) || !HHMM.test(night.end) || night.start === night.end}
-                  onClick={() => void act(() => setQueueNight({ ...night, self_check: queue.night.self_check })).then(() => setNight(null))}
+                  onClick={() => void act(() => setQueueNight({ ...night, self_check: queue.night.self_check })).then((ok) => { if (ok) setNight(null) })}
                 >
                   Save night hours
                 </button>
