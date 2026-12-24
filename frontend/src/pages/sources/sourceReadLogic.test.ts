@@ -84,11 +84,12 @@ describe('a moved series', () => {
   const from = { source: 'old', series_id: 'o1' }
   const to = { source: 'new', series_id: 'n1' }
   const done = { migration_id: 7, pairs: [{ old_chapter_id: 'a1', new_chapter_id: 'b1' }, { old_chapter_id: 'a2', new_chapter_id: 'b2' }] }
+  const info = { title: 'Owl Tales', site: 'New Site' }
 
   it('takes the reading place to the matching chapter at the same page and keeps the old one for undo', () => {
     const s = memory()
     saveLastRead(s, 'old', 'o1', { chapter: 'a2', page: 4 }, 500)
-    moveLastRead(s, from, to, done)
+    moveLastRead(s, from, to, done, info)
     expect(loadLastRead(s, 'new', 'n1')).toEqual({ chapter: 'b2', page: 4 })
     expect(loadLastRead(s, 'old', 'o1')).toBeNull()
     undoMoveLastRead(s, to, 7)
@@ -98,10 +99,34 @@ describe('a moved series', () => {
     expect(listWebReads(s).map((r) => [r.source, r.at])).toEqual([['old', 500]])
   })
 
+  it('names the series and its chapters on the new site, which may never have been opened here', () => {
+    const s = memory()
+    saveReadList(s, 'old', 'o1', [{ id: 'a1', title: 'Ch. 1' }, { id: 'a2', title: 'Ch. 2' }, { id: 'a9', title: 'Ch. 9' }])
+    saveLastRead(s, 'old', 'o1', { chapter: 'a2', page: 4 }, 500)
+    moveLastRead(s, from, to, done, info)
+    expect(listWebReads(s)).toEqual([{ chapter: 'b2', page: 4, source: 'new', series: 'n1', at: 500, title: 'Owl Tales', site: 'New Site' }])
+    expect(loadReadList(s, 'new', 'n1')).toEqual([{ id: 'b1', title: 'Ch. 1' }, { id: 'b2', title: 'Ch. 2' }])
+  })
+
+  it('keeps the place and the chapter list of someone who already read on at the new site', () => {
+    const s = memory()
+    saveReadList(s, 'old', 'o1', [{ id: 'a2', title: 'Ch. 2' }])
+    saveLastRead(s, 'old', 'o1', { chapter: 'a2', page: 4 }, 500)
+    saveReadList(s, 'new', 'n1', [{ id: 'b2', title: 'Ch. 2' }, { id: 'b3', title: 'Ch. 3' }])
+    saveLastRead(s, 'new', 'n1', { chapter: 'b3', page: 1 }, 900)
+    moveLastRead(s, from, to, done, info)
+    expect(loadLastRead(s, 'new', 'n1')).toEqual({ chapter: 'b3', page: 1 })
+    expect(loadReadList(s, 'new', 'n1')).toHaveLength(2)
+    expect(loadLastRead(s, 'old', 'o1')).toBeNull()
+    undoMoveLastRead(s, to, 7)
+    expect(loadLastRead(s, 'old', 'o1')).toEqual({ chapter: 'a2', page: 4 })
+    expect(loadLastRead(s, 'new', 'n1')).toEqual({ chapter: 'b3', page: 1 })
+  })
+
   it('leaves a place reached since the move alone when the move is undone', () => {
     const s = memory()
     saveLastRead(s, 'old', 'o1', { chapter: 'a2', page: 4 }, 500)
-    moveLastRead(s, from, to, done)
+    moveLastRead(s, from, to, done, info)
     saveLastRead(s, 'new', 'n1', { chapter: 'b9', page: 1 }, 900)
     undoMoveLastRead(s, to, 7)
     expect(loadLastRead(s, 'old', 'o1')).toEqual({ chapter: 'a2', page: 4 })
@@ -115,7 +140,7 @@ describe('a moved series', () => {
   it('puts back the place of a chapter the new site did not have', () => {
     const s = memory()
     saveLastRead(s, 'old', 'o1', { chapter: 'a9', page: 2 })
-    moveLastRead(s, from, to, done)
+    moveLastRead(s, from, to, done, info)
     undoMoveLastRead(s, to, 7)
     expect(loadLastRead(s, 'old', 'o1')).toEqual({ chapter: 'a9', page: 2 })
   })
@@ -131,14 +156,14 @@ describe('a moved series', () => {
   it('leaves the new series without a place when the chapter has no match', () => {
     const s = memory()
     saveLastRead(s, 'old', 'o1', { chapter: 'a9', page: 2 })
-    moveLastRead(s, from, to, done)
+    moveLastRead(s, from, to, done, info)
     expect(loadLastRead(s, 'new', 'n1')).toBeNull()
     expect(s.getItem('baihe.pref.sources.moveUndo.7')).toContain('a9')
   })
 
   it('writes nothing for a series never read here', () => {
     const s = memory()
-    moveLastRead(s, from, to, done)
+    moveLastRead(s, from, to, done, info)
     expect(s.getItem('baihe.pref.sources.moveUndo.7')).toBeNull()
     expect(s.getItem('baihe.pref.sources.lastRead.old/o1')).toBeNull()
   })
