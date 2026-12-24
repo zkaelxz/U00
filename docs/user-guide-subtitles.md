@@ -923,8 +923,8 @@ Whisper often mishears proper nouns in Chinese without it showing. In order of v
    stay Chinese, Japanese and Korean.
 
 The Transcribe stage (Media on a comic or novel) has three sub-tabs (the last one you used is remembered per
-title): **Add media** (where the lines come from, upload (with a **Choose a file** button, like the Add box's)
-or URL, import a subtitle file, Keep original files; the media file box also takes a dropped file, and a
+title): **Add media** (**Lines come from**, **Add audio or video by** upload (with a **Choose a file** button, like the Add box's)
+or URL, import a subtitle file, Keep original files; while **Upload** or **Import** is greyed out, a **Still needed** line under it says what is missing and takes you there; the media file box also takes a dropped file, and a
 dropped `.srt`, `.vtt`, `.ass` or `.lrc` lands in Import subtitle file), **Run** (the language and the
 Transcribe button come first, with the time estimate, any Still needed line and the last run; the model,
 Chinese script, transcript text and Detect speakers sit under **More options** (so does **Start at**, in Guided too: type 12:30 or seconds to skip a long intro; the run hears the audio only from there, lines before it are not made, it is not saved with the title, and a supplied transcript ignores it), whose closed line names the

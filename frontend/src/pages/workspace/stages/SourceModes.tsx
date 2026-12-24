@@ -58,19 +58,21 @@ export function TranscriptModePicker({ onChanged }: { onChanged: (mode: string) 
     : [config.transcript_mode, ...config.transcript_mode_options]
   return (
     <>
-      <div className="segmented source-from" role="radiogroup" aria-label="Where the lines come from">
-        {options.map((m) => (
-          <label key={m} className={m === config.transcript_mode ? 'segmented-on' : undefined}>
-            <input
-              type="radio"
-              name={`transcript-mode-${dramaId}`}
-              checked={m === config.transcript_mode}
-              onChange={() => void save({ transcript_mode: m })}
-            />
-            {TRANSCRIPT_CHOICES[m] ?? modeLabel(m)}
-          </label>
-        ))}
-      </div>
+      <Field label="Lines come from">
+        <div className="segmented source-from" role="radiogroup" aria-label="Lines come from">
+          {options.map((m) => (
+            <label key={m} className={m === config.transcript_mode ? 'segmented-on' : undefined}>
+              <input
+                type="radio"
+                name={`transcript-mode-${dramaId}`}
+                checked={m === config.transcript_mode}
+                onChange={() => void save({ transcript_mode: m })}
+              />
+              {TRANSCRIPT_CHOICES[m] ?? modeLabel(m)}
+            </label>
+          ))}
+        </div>
+      </Field>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
     </>
   )
