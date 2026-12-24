@@ -300,7 +300,7 @@ ul.source-cards > li {
 .read-fab {
   position: fixed; right: var(--page-inset-right, var(--space-4)); bottom: calc(var(--page-inset-bottom, 0px) + var(--space-4)); z-index: 5; display: inline-flex; align-items: center; gap: var(--space-2);
   min-height: 48px; padding: 0 var(--space-4); border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent);
-  font-weight: 600; text-decoration: none; box-shadow: var(--shadow-pop);
+  font-weight: 600; text-decoration: none; box-shadow: var(--shadow-pop); margin-right: env(safe-area-inset-right, 0px);
 }
 .browse-site-row { display: flex; align-items: stretch; gap: var(--space-2); }
 .browse-site-row .browse-site { flex: 1 1 auto; gap: var(--space-2); }
