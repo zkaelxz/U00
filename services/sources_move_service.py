@@ -16,8 +16,8 @@ from services import sources_save_service as saves
 from services import sources_search_service as search
 from services.sources_extension_service import require_not_extension_only
 from services.sources_registry_service import (follower_id, list_tracked, may_change_any_tracked,
-                                               require_link_editable, require_source, scrub, scrub_any,
-                                               tracked_row, visible_tracked_keys)
+                                               refuse_owner_sign_in, require_link_editable, require_source, scrub,
+                                               scrub_any, tracked_row, visible_tracked_keys)
 from services.sources_search_service import clean_series_id
 from services.sources_tracking_service import CHECK_JOB_ID, check_media
 from sources import chapter_order, registry, store
@@ -43,6 +43,15 @@ def _refuse_if_others_track(source: str, series_id: str, principal, what: str) -
     if not may_change_any_tracked(principal) and store.followers().get((source, series_id), set()) - {
             follower_id(principal)}:
         raise ConflictError(f"Other people track this series too, so only an admin can {what}.")
+
+
+def _refuse_with_owner_sign_in(row, principal, what: str) -> None:
+    """Whoever moves a series picks what the next check downloads, so a member must not do it
+    where that check is signed in as the PC owner. A series that follows the global switch counts
+    even while that is off: turning it on later says nothing about this series."""
+    imports = row.get("drama_id") is not None and row.get("auto_import") != 0
+    if imports or row.get("save_cbz"):
+        refuse_owner_sign_in(row, principal, what)
 
 
 def _open_series(new_source: str, new_series_id: str) -> tuple:
@@ -126,6 +135,7 @@ def _move_plan(source: str, series_id: str, new_source: str, new_series_id: str,
     row = tracked_row(source, series_id, principal)
     require_link_editable(source, series_id, principal)
     _refuse_if_others_track(source, series_id, principal, "move it")
+    _refuse_with_owner_sign_in(row, principal, "move it")
     require_source(new_source)
     require_not_extension_only(new_source)
     if (source, series_id) == (new_source, new_series_id):
@@ -309,6 +319,10 @@ def _refuse_undo(move, principal) -> None:
         key = (move["new_source"], move["new_series_id"])
         require_link_editable(*key, principal)
         _refuse_if_others_track(*key, principal, "undo its move")
+        # The undone series keeps today's link and switches, so today's row decides.
+        row = next((r for r in store.list_tracked_series() if (r["source"], r["series_id"]) == key), None)
+        if row is not None:
+            _refuse_with_owner_sign_in(row, principal, "undo its move")
     if move["undo_refused"]:
         raise ConflictError(_UNDO_REFUSED[move["undo_refused"]],
                             details={"reason": move["undo_refused"].upper()})
