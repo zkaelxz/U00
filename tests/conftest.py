@@ -828,6 +828,51 @@ def _isolated_page_server_config():
             page_server._config_provider = saved[1]
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _compiled_routes_shared_between_apps():
+    """FastAPI compiles every included route (its dependency tree and pydantic validators) again for
+    each app, about a second on the app's first request, and most API tests build their own app. The
+    compiled parts depend only on the module-level route and on how the router was included, so apps
+    share them. The handler is still built per app, because it holds that app's dependency overrides;
+    settings, middleware and `app.state` are never shared.
+
+    This wraps a FastAPI private: a release that renames it makes the lookup below fail, and deleting
+    this fixture is then a safe fix that only costs time."""
+    import copy
+    import dataclasses
+    from fastapi import routing
+
+    context_class = routing._EffectiveRouteContext
+    original = context_class.__dict__["from_api_route"]
+    compiled = {}
+
+    def included_as(include_context):
+        return {f.name: getattr(include_context, f.name) for f in dataclasses.fields(include_context)
+                if f.name != "dependency_overrides_provider"}
+
+    def from_api_route(cls, *, original_route, include_context):
+        how = included_as(include_context)
+        # The entry holds the route, so its id can't be reused by another one.
+        entry = compiled.get(id(original_route))
+        if entry is None or entry[1] != how:
+            context = original.__func__(cls, original_route=original_route, include_context=include_context)
+            compiled[id(original_route)] = (context, how)
+            return context
+        context = copy.copy(entry[0])
+        context.dependency_overrides_provider = include_context.dependency_overrides_provider
+        token = routing._effective_route_context_var.set(context)
+        try:
+            context.app = routing.wrap_app_with_body_limit(
+                routing.request_response(original_route.get_route_handler()), context.max_body_size)
+        finally:
+            routing._effective_route_context_var.reset(token)
+        return context
+
+    context_class.from_api_route = classmethod(from_api_route)
+    yield
+    context_class.from_api_route = original
+
+
 @pytest.fixture(scope="session")
 def _default_app():
     """One app with default settings for every `client` and `local_client`: a new app's first request
