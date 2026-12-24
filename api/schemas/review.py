@@ -204,6 +204,7 @@ class ReviewLinesFindReplaceRequest(BaseModel):
     replace: str = Field(default="", max_length=500)
     case_sensitive: bool = False
     use_regex: bool = False
+    whole_word: bool = Field(default=False, description="Leave out matches inside a longer word.")
 
 
 class ReviewLinesMatch(BaseModel):
@@ -503,6 +504,8 @@ class LinesMatchIn(BaseModel):
 class LinesFindReplaceApplyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     matches: List[LinesMatchIn] = Field(max_length=1000)
+    history_id: Optional[int] = Field(default=None, ge=1, description=(
+        "When a replace is sent in parts: the history_id the part before answered with."))
 
 
 class LinesFindReplaceApplyResult(BaseModel):
@@ -510,6 +513,8 @@ class LinesFindReplaceApplyResult(BaseModel):
     stale: int
     applied_ids: List[int]
     stale_ids: List[int]
+    history_id: Optional[int] = Field(description=(
+        "The line-history copy of the lines as they were before; null when nothing was written."))
 
 
 class LinesSetLangRequest(BaseModel):
@@ -554,6 +559,7 @@ class ReviewSourceChanged(BaseModel):
     """Lines whose source text changed after they were translated, in line order."""
     count: int
     line_ids: List[int]
+    checked_count: int = Field(description="Those of them marked Checked, which Retranslate leaves as they are.")
 
 
 class LinesAcceptTmRequest(BaseModel):

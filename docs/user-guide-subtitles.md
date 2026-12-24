@@ -345,8 +345,8 @@ chapter row also shows how far it is translated (Not translated, a count such as
 Translated) and a **Read** link that opens the Reader at that chapter's first page. A chapter that has some
 English also has **Translate again**: it shows how many lines will be translated and the most it can cost,
 then runs the normal translation on just that chapter with the title's saved engine, glossary and style. Lines
-you edited by hand are left alone unless you tick **Include the N hand-edited lines**, and the old English
-stays in the line history. When the glossary scan has finished, a **Cast found in the text** card lists the
+you edited by hand or marked Checked are left alone unless you tick the box that includes them, and the old
+English stays in the line history. When the glossary scan has finished, a **Cast found in the text** card lists the
 people it found, with the pronouns it read from the text and a short note on who each is: tick the right ones,
 change any pronouns, and press **Apply to characters**. Nothing is saved before that, no model call is made
 for it, and pronouns that are already set (on the title's character or the series character) are never
@@ -558,7 +558,7 @@ profiles in groups; tap one to choose it.
   way round; a one-character term must match exactly), must have the term's English
   in its translation. A line that misses goes back once to the same engine, with the missed names listed
   first, and only a reply that now has the name replaces it. A line still wrong keeps its English and is
-  not flagged in Review. An older "Glossary: <term> missing" flag clears when the line is translated again, and the Translate stage's **Redo these with <stronger engine>** only lists lines that still carry one. A local Ollama model also gets the batch's names next to
+  not flagged in Review. An older "Glossary: <term> missing" flag clears when the line is translated again, and the Translate stage's **Redo these with <stronger engine>** only lists lines that still carry one and aren't marked Checked. A local Ollama model also gets the batch's names next to
   its lines, where it pays attention to them. The re-ask costs one extra request only for the lines that
   missed. A Gemma 4 stream run with the plain stream prompt checks only the names and terms that prompt lists,
   so an ordinary word in the glossary (a food, clothing or custom entry) is not demanded or flagged.
@@ -581,8 +581,8 @@ profiles in groups; tap one to choose it.
 - **Retry these N lines**: when a run has failed batches, the notice on the Translate stage lists the failed
   lines and says whether they are still empty ("still untranslated") or kept an earlier engine's English
   ("kept their earlier translation"). The button translates exactly those lines with the engine and model in
-  the form, replacing the earlier English on them (a line-history snapshot is taken first). If the failed
-  reply was cut off, it uses half the batch size.
+  the form, replacing the earlier English on them, Checked or not (a line-history snapshot is taken first). If
+  the failed reply was cut off, it uses half the batch size.
 - **Episode brief** (Media > Details tab > More details, under Running episode summary): before a translate
   run over the whole title, one extra request reads the whole episode and writes a short brief (who is who,
   register, recurring terms, ambiguous lines) that every batch of the run carries; it applies to subtitle and
@@ -770,7 +770,10 @@ Each translated line can be marked **checked** (the row's "Mark checked" button,
 Checked badge sits on the line, the **Not checked** chip lists the translated lines still waiting, and editing
 the English clears the mark. A mark is refused (409) if the English changed since you read it, so a translate
 job finishing under your cursor never leaves a Checked badge on text you did not see. **Re-translate
-existing** in the Translate stage leaves Checked lines alone unless you turn **Keep Checked lines** off.
+existing** in the Translate stage leaves Checked lines alone unless you turn **Keep Checked lines** off. Fix
+flagged lines and the redos of some lines (Redo these with the stronger engine, Retranslate these, the lines
+the glossary affects, a chapter's Translate again) leave them alone too, also when you tick them while the job
+runs; the last two can include them if you say so.
 The glossary corrections Baihe makes after a run never change Checked lines unless you replace them that way.
 Importing a subtitle file that fills every line marks the title translated, as Translate does, and once
 every line is translated the Translate stage's primary button is **Next: Review**.
@@ -807,8 +810,11 @@ If a line you are editing was changed elsewhere (another tab, another person, a 
 **Reload** shows the other change, says which field it replaced your typing in, and keeps what you typed in
 the other fields, so you can save again (also when the line is outside the current filter or search). **Find
 and replace** changes a word or phrase in every translation of the title at once, after a **Preview** that lists
-each line it would change; if you had searched the lines, it opens with those words in **Find**. It saves an
-open edit of a matched line before applying. It applies any number of matches (a name across
+each line it would change; if you had searched the lines, it opens with those words in **Find**. It also
+matches inside longer words (replacing "he" with "she" makes "Tshe" of "The") unless you turn on **Whole
+words**. It saves an open edit of a matched line before applying, and keeps the lines as they were in Line
+history first: going back to "before find and replace" also brings back the Checked marks, and what the
+replace changed in the series' translation memory. It applies any number of matches (a name across
 a whole novel), sent 1,000 at a time; if a later part fails, it says how many lines were changed and how many
 were not, and **Apply the rest** sends only the lines not changed yet (Find and replace, the Reader's Replace
 everywhere and Same fix all offer it). Lines the failed part had already saved count as changed, not as edited since. Review's search shows 200 matches at a time, says so when there may be
@@ -832,11 +838,12 @@ small grammar word such as he, she, is or the is not offered.
 
 A line marked "Source changed" had its source text changed (by an edit, a re-transcription or Fix flagged)
 after it was translated: its English is kept but may no longer match, and Translate and Export show how many
-such lines remain. In Review checks, "Retranslate these" translates exactly those lines again with the
-Translate stage's starting options, and "Keep English for all" (or "Keep English" on one line) keeps the
+such lines remain. In Review checks, "Retranslate these" translates those lines again, except the ones marked
+Checked, with the Translate stage's starting options, and "Keep English for all" (or "Keep English" on one line) keeps the
 English as it is and removes the mark.
 
-**Fix flagged** leaves timing flags alone (rewording can't fix them). It hears each other flagged line again
+**Fix flagged** leaves timing flags alone (rewording can't fix them), and lines you marked Checked; the result
+says how many of each. It hears each other flagged line again
 when the title has audio, then re-translates them in batches and, on an AI engine, tells it why each line was flagged and shows the English it has now. A line
 marked "Source changed", or whose source changed while a bulk translation was pending, is not heard again, so a
 source you corrected by hand stays as you typed it and only its English is redone. The lines as they were are saved to history first ("before Fix flagged"). If the GPU crashes while Fix flagged or Compare transcription is
@@ -846,7 +853,7 @@ that engine (Settings; by default it is off only for Claude and Gemini Pro model
 reasoning, a refusal ("I'm sorry, but I can't translate this"), still has source text in it or is far too long
 is not used: the line keeps its English and flag and the result lists it. This is stricter than a Translate
 run on a cloud engine, which asks again and flags such a line instead. A line whose source text, English, flag or timing
-you changed while it ran keeps your change and takes nothing from the run. Fix flagged, Compare transcription's Also translate and Try with
+you changed, or that you marked Checked, while it ran keeps your change and takes nothing from the run. Fix flagged, Compare transcription's Also translate and Try with
 the stronger engine use the English variant, style note and Style of the title's last Translate run, like
 Re-translate selected (the line AI's Improve uses that Style too); a title that was never translated uses the
 Settings defaults (a historical novel gets its genre style note). On a stream title with the plain stream

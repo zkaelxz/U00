@@ -255,7 +255,9 @@ class SeriesAutoRunCeiling(BaseModel):
 class ConsistencyTitleLines(BaseModel):
     drama_id: int
     line_count: int
-    line_ids: List[int] = Field(description="Empty unless the rendering is flagged; capped.")
+    line_ids: List[int] = Field(description=(
+        "The lines a redo takes: empty unless the rendering is flagged, without the ones marked "
+        "Checked; capped."))
 
 
 class ConsistencyExample(BaseModel):

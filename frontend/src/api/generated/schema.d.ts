@@ -4589,7 +4589,7 @@ export interface components {
             line_count: number;
             /**
              * Line Ids
-             * @description Empty unless the rendering is flagged; capped.
+             * @description The lines a redo takes: empty unless the rendering is flagged, without the ones marked Checked; capped.
              */
             line_ids: number[];
         };
@@ -7741,6 +7741,8 @@ export interface components {
         };
         /** GlossaryAffectedLine */
         GlossaryAffectedLine: {
+            /** Checked */
+            checked: boolean;
             /** En */
             en: string;
             /** End */
@@ -9841,6 +9843,11 @@ export interface components {
         };
         /** LinesFindReplaceApplyRequest */
         LinesFindReplaceApplyRequest: {
+            /**
+             * History Id
+             * @description When a replace is sent in parts: the history_id the part before answered with.
+             */
+            history_id?: number | null;
             /** Matches */
             matches: components["schemas"]["LinesMatchIn"][];
         };
@@ -9850,6 +9857,11 @@ export interface components {
             applied: number;
             /** Applied Ids */
             applied_ids: number[];
+            /**
+             * History Id
+             * @description The line-history copy of the lines as they were before; null when nothing was written.
+             */
+            history_id: number | null;
             /** Stale */
             stale: number;
             /** Stale Ids */
@@ -12159,8 +12171,8 @@ export interface components {
         };
         /**
          * NovelChapterRetranslatePreview
-         * @description One chapter's lines before translating it again; estimate is None when
-         *     every line was edited by hand.
+         * @description One chapter's lines before translating it again; hand_edited_count also
+         *     counts lines marked Checked. estimate is None when it counts every line.
          */
         NovelChapterRetranslatePreview: {
             /** Drama Id */
@@ -15829,6 +15841,12 @@ export interface components {
              * @default false
              */
             use_regex?: boolean;
+            /**
+             * Whole Word
+             * @description Leave out matches inside a longer word.
+             * @default false
+             */
+            whole_word?: boolean;
         };
         /** ReviewLinesLine */
         ReviewLinesLine: {
@@ -16280,6 +16298,11 @@ export interface components {
          * @description Lines whose source text changed after they were translated, in line order.
          */
         ReviewSourceChanged: {
+            /**
+             * Checked Count
+             * @description Those of them marked Checked, which Retranslate leaves as they are.
+             */
+            checked_count: number;
             /** Count */
             count: number;
             /** Line Ids */

@@ -208,8 +208,8 @@ Raw and translated text side by side, for proofing and language learning.
   "Re-translate selected" to redo just those lines with the title's glossary, style, characters and context
   settings. Each chosen line is shown the few lines just before and after it (as translated now), even when
   the chosen lines are far apart, so a request costs a little more input but makes no extra calls. It replaces
-  their English, hand edits included; the estimate shows before you start. The engine, model and settings you
-  pick here apply to these lines only: the title's later runs, the Queue and Library batches keep the title's
+  their English, hand edits and Checked lines included; the estimate shows before you start. The engine, model
+  and settings you pick here apply to these lines only: the title's later runs, the Queue and Library batches keep the title's
   own (Run 3 times and retrying failed lines work the same way). **Redo lines N to M** boxes tick a whole
   stretch for you. When the run ends, a before/after list shows each changed line with **Put back**.
 - **Names waiting for you** (Glossary > Names): after each whole-title translation the app looks for names the
@@ -225,8 +225,8 @@ Raw and translated text side by side, for proofing and language learning.
   1, 2, 3 (J and K move, Z undoes the last pick), or press "Keep run N for the rest". Lines all three agree on
   keep the last run's English. The runs follow each other from the open page: if the page was closed or a run
   failed, the tool shows how many runs were recorded and **Run the remaining** finishes them. It replaces
-  their English, hand edits included; "Restore earlier English" restores only the English of those lines (a
-  line you edited since is left alone). A pick on a line whose source text changed after that run is skipped.
+  their English, hand edits and Checked lines included; "Restore earlier English" restores only the English of
+  those lines (a line you edited since is left alone). A pick on a line whose source text changed after that run is skipped.
 - **Vocabulary export**: looked-up words export as Anki-importable CSV or a `.apkg` deck (the `.apkg` needs
   `genanki`; card text shows exactly as looked up, never as HTML). Importing a title's `.apkg` again adds to
   the same deck and note type in Anki instead of creating new ones.
@@ -359,8 +359,8 @@ Raw and translated text side by side, for proofing and language learning.
   renderings that are not the glossary's English (for example "Yasoch" where the glossary says "Yaso"), and
   shows plain numbers you can compare before and after a fix: names with more than one rendering, off-glossary
   lines and lines still flagged for a missing glossary name. Nothing changes until you press **Redo … lines…**
-  on a flag and confirm: that sends those lines, title by title, to the stronger engine picked in Settings, so
-  it costs like any run) and **Settings** (**Rename series**, refused when another series you can see has the
+  on a flag and confirm: that sends those lines (without the ones marked Checked), title by title, to the
+  stronger engine picked in Settings, so it costs like any run) and **Settings** (**Rename series**, refused when another series you can see has the
   same name ignoring case; **Delete series…**, PC only, first lists what goes and what stays: the titles are
   kept and become "No series", while the series glossary, word replacements, series characters, instructions,
   translation memory, dismissed suggestions and learned style profile are deleted with it. A series holding
@@ -609,6 +609,9 @@ Raw and translated text side by side, for proofing and language learning.
   on and fades a moment later (PC and phone).
 - **Translation versions**: every translation run is saved with its engine and model; compare versions side by
   side and activate one (the current one is snapshotted first).
+- **What Line history keeps**: a find and replace takes a copy too. Beside the 20 most recent copies, the newest
+  of each kind always stays, and copies from before a change to a single line (a split, a delete, a line heard
+  again) have 20 places of their own, so small fixes never push out the copy from before a re-transcribe.
 - **Undo**: line snapshots are taken before risky edits (a force re-translate, an applied merge, a
   re-transcribe, a shorten, a cleanup, new speakers from a detection, activating a version); restore from
   Records → Line history (the 20 most recent are kept; all but the newest 3 are stored compressed, and they

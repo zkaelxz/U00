@@ -127,7 +127,7 @@ export function TermEditor({ dramaId, draft, onClose, onEditExisting, onChanged 
   )
 }
 
-/** Replace `selected` in every English line. Previewed first; a line edited since is skipped, not overwritten. */
+/** Replace `selected` in every English line, except inside a longer word. Previewed first; a line edited since is skipped, not overwritten. */
 export function ReplaceEverywhere({ dramaId, selected, onClose, onApplied, onAddTerm }: {
   dramaId: number
   selected: string
@@ -142,7 +142,7 @@ export function ReplaceEverywhere({ dramaId, selected, onClose, onApplied, onAdd
   const preview = useAction(async () => {
     setRest([])
     setDone(null)
-    setMatches(await previewFindReplace(dramaId, { find: selected, replace: replacement, case_sensitive: true, use_regex: false }))
+    setMatches(await previewFindReplace(dramaId, { find: selected, replace: replacement, case_sensitive: true, whole_word: true, use_regex: false }))
   })
   const apply = useAction(async (sent: ReviewMatch[] | null) => {
     if (!sent?.length) return
@@ -173,7 +173,7 @@ export function ReplaceEverywhere({ dramaId, selected, onClose, onApplied, onAdd
       </div>
       {matches && (
         <p role="status">
-          {matches.length === 0 ? 'No lines contain it.' : `${matches.length} lines will change.`}{' '}
+          {matches.length === 0 ? 'No lines contain it as a whole word.' : `${matches.length} lines will change.`}{' '}
           {matches.length > 0 && (
             <button type="button" className={buttonClass()} disabled={busy} onClick={() => void apply.run(matches)}>
               Replace in {matches.length} lines
