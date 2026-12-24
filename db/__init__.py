@@ -281,7 +281,7 @@ def _ensure_ready():
             return
         _db_initializing = True
         try:
-            recover_interrupted_restore(LIBRARY_DIR)
+            settle_library_folder(LIBRARY_DIR)
             os.makedirs(DRAMAS_DIR, exist_ok=True)
             # Left unset on failure, so a refused (newer) database is refused
             # again by the next caller instead of being used unmigrated.
@@ -552,6 +552,7 @@ def init_db():
         # ones create (the ownership step needs users and app_settings).
         _create_library_tables(conn)
         _create_series_tables(conn)
+        _create_series_character_picture_table(conn)
         _create_word_replacement_table(conn)
         _create_shared_glossary_tables(conn)
         _create_title_glossary_table(conn)
@@ -616,7 +617,7 @@ from db.schema import (  # noqa: E402,F401
     CHAPTER_MARKS_DDL, _create_bulk_job_tables, _create_core_indexes, _create_library_tables,
     _create_library_tool_tables, _create_line_annotation_tables, _create_misheard_table,
     _create_metadata_research_tables, _create_reading_tables, _create_review_tables,
-    ensure_legacy_bug_reports,
+    ensure_legacy_bug_reports, _create_series_character_picture_table,
     _create_series_tables, _create_shared_glossary_tables, _create_title_glossary_table,
     _create_word_replacement_table)
 
@@ -724,8 +725,8 @@ from db.line_provenance import carry_line_provenance, provenance_hash  # noqa: E
 
 
 from db.library_folder import (  # noqa: E402,F401
-    PRE_RESTORE_MARKER, fsync_dir, hold_restore_lock, is_kept_copy_name, library_startup_notes,
-    recover_interrupted_restore, release_restore_lock)
+    PRE_RESTORE_MARKER, fsync_dir, hold_restore_lock, is_kept_copy_name, library_is_away, library_is_missing,
+    library_startup_notes, recover_interrupted_restore, release_restore_lock, settle_library_folder)
 
 from db.upgrade_snapshot import (  # noqa: E402,F401
     confirm_upgrade, prune as prune_upgrade_snapshots, take as take_upgrade_snapshot)
@@ -777,6 +778,10 @@ from db.speakers import (  # noqa: F401
     update_series_character,
     list_series_characters,
     delete_series_character,
+    save_series_character_picture,
+    series_character_picture_versions,
+    get_series_character_picture,
+    delete_series_character_picture,
     update_series_character_voice_fingerprint,
     list_series_character_links,
     set_series_character_voice_fingerprint,
@@ -958,6 +963,7 @@ from db.usage import (  # noqa: F401
     log_usage,
     on_spend,
     on_member_spend,
+    set_price_unknown_lookup,
     set_spender_lookup,
     spending_for,
     run_spending_for,
@@ -968,6 +974,7 @@ from db.usage import (  # noqa: F401
     get_imported_month_spend,
     get_month_spend,
     get_month_spend_by_user,
+    get_month_unpriced_calls,
     get_logged_user_month_spend,
     get_user_month_spend,
     usage_recost_candidates,

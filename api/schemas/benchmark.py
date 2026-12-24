@@ -138,7 +138,7 @@ class BenchmarkJudgeSummary(BaseModel):
     model: Optional[str] = None
     status: Optional[str] = None
     same_as_tested: bool = False
-    cost_usd: float = 0.0
+    cost_usd: Optional[float] = 0.0  # None: price unknown
     scored: int = 0
     average: Dict[str, Optional[float]] = Field(default_factory=dict)
     note: Optional[str] = None
@@ -827,6 +827,7 @@ class BenchmarkTranslateSweepEstimate(BaseModel):
     passes_done: int
     passes_to_run: int
     estimated_cost_usd: float
+    price_unknown: bool = False
     cap_applies: bool
     monthly_cap_usd: float = 0.0
     month_spend_usd: float = 0.0

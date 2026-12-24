@@ -8,6 +8,7 @@ export interface SpendBreakdownRow {
   is_other: boolean
   cost_usd: number
   calls: number
+  unpriced_calls: number
   input_tokens: number
   output_tokens: number
   cache_read_tokens: number
@@ -17,6 +18,7 @@ interface SpendMonthRow {
   month: string
   cost_usd: number
   calls: number
+  unpriced_calls: number
   input_tokens: number
   output_tokens: number
   cache_read_tokens: number

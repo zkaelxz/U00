@@ -113,7 +113,8 @@ class TranslateEstimate(BaseModel):
     model: Optional[str] = None
     chunks: int
     requests: int
-    estimated_usd: float
+    estimated_usd: Optional[float] = None  # None: price_unknown
+    price_unknown: bool = False
     cap_applies: bool
     monthly_cap_usd: Optional[float] = None
     cap_left_usd: Optional[float] = None  # None: not capped, or no cap set
@@ -237,6 +238,8 @@ class TranslateRunEstimate(BaseModel):
     alignment_check_usd: Optional[float] = None
     target_line_count: int
     free: bool
+    # The engine's server sets the price: every dollar figure here is None.
+    price_unknown: bool = False
     cap_applies: bool
     effective_cap_usd: Optional[float] = None
     monthly_refusal: bool

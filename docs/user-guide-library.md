@@ -486,8 +486,19 @@ Raw and translated text side by side, for proofing and language learning.
   PC, **Check files** reads every older title's media once, in the background, so those titles can be matched
   by file too; links to titles added from a watched folder or a download are matched after the next Check
   files.
-- **Backup and restore**: a line at the top says whether automatic backups are on and when the last one ran. A database-only snapshot or a full zip with media, streamed to disk; restore
-  validates the zip first and needs a typed confirm. Signed-in browser sessions from Sources are not included,
+- **Backup and restore**: a line at the top says whether automatic backups are on and when the last one ran. A
+  database-only snapshot or a full zip with media, streamed to disk. **Restore** takes either file, up to the
+  upload limit (Settings > Advanced > Uploads). It reads the file first and shows its kind, date and number of
+  titles beside this library's, with the titles the file does not have; only then can you type the confirm. It
+  replaces the whole library: edits made since the backup are lost also in titles it holds, spending limits
+  and this month's spending go back to the backup's values, everyone signs in again, and auto-run waits until
+  you press Continue. Titles and files the backup does not have stay in the previous library beside the
+  library folder, and media a backup leaves out is brought back for the titles it holds, also from a copy an
+  earlier restore or Reset library kept. A backup of one person's items is refused while this library has
+  titles it lacks; add its titles with "From a backup file…" instead. If `sources.db` (tracked series and
+  source settings) is damaged, a backup is made without it and says so, and restoring a backup that has one
+  replaces it, with the source settings back at their defaults. Signed-in browser sessions from Sources are
+  not included,
   nor are API keys, members' own keys and sign-in sessions: enter the keys again after a restore. A full
   backup is read back and checked once written (the job shows the check's progress, and Cancel stops it); one
   that fails the check is removed and the job says "The backup failed its check", leaving earlier backups as
@@ -513,7 +524,9 @@ Raw and translated text side by side, for proofing and language learning.
   backup; it never tries to repair the file. If your data folder can't be found, for example because the USB,
   external or network drive it is on isn't connected, Baihe doesn't start and names the folder, so it never
   makes a second, empty library in its place: connect the drive and start again. If you deleted the folder and
-  want to start empty, create it again first. Importing titles with "From a backup file…" (Library tools >
+  want to start empty, create it again first. It is the same when the `library` folder is gone from a data folder
+  Baihe has used, or `library.db` is gone from a library that still has title files: Baihe says what to put
+  back, or how to start empty. Importing titles with "From a backup file…" (Library tools >
   Backup) adds each series as a new "… (imported <date>)" series, unless you tick "Add each series to the one
   of the same name here": then a series whose name matches one you may add titles to joins it, its new
   characters and glossary terms are added, a character with the same name stays yours with the two voice
@@ -521,10 +534,12 @@ Raw and translated text side by side, for proofing and language learning.
   as it is. Two more tick boxes appear when the file has them. One adds the file's voice bank (a full backup
   zip only; an entry whose clip you already have in your bank is skipped, even if you renamed it). The other
   takes the file's translation style and engine defaults. API keys are never in a backup, and the monthly cap,
-  the Gemini free-tier switch, "Show the comic page to the translator", "Allow a hosted Ollama model as the
-  default", the pop-up when a job finishes, the sharing default, folders, App updates and hardware settings
+  the Gemini free-tier switch, "Show the comic page to the translator", "Show the cast's pictures to the
+  translator", "Allow a hosted Ollama model as the default", the pop-up when a job finishes, the sharing default, folders, App updates and hardware settings
   stay as this PC has them; the result says to enter the keys again in Settings > Engines and keys. Titles
-  imported from a backup made before lines had ids keep their translation notes on the right lines. Imported
+  imported from a backup made before lines had ids keep their translation notes on the right lines, and comics
+  from an older Windows library keep their chapter names, hidden pages and cover pages when the backup
+  includes their pictures. Imported
   titles bring their spend history with them, so the Library's "spent" total includes what they cost in the
   library they came from; a call this library already has is not counted twice, and calls dated this month
   count toward this PC's monthly cap (the month's total in Settings then says "includes $X imported"). The
@@ -549,10 +564,10 @@ Raw and translated text side by side, for proofing and language learning.
   none), private titles stay private, the restore summary says how many titles changed owner, and the backup's
   followed live channels pass to the PC owner with automatic checks off. Restoring one title from an automatic
   backup copy matches its owner the same way (by email, or the PC owner when there is no match or the copy
-  holds no accounts), keeps a private title private, and the result says how many owners changed. Media of
-  titles added since a database-only backup, and folders that backup lacks, stay in the previous library
-  beside the library folder; Storage > Previous library shows its size and deletes it. Reset library keeps a
-  copy of the last library there too.
+  holds no accounts), keeps a private title private, and the result says how many owners changed. Storage >
+  Previous library shows the size of the previous libraries a restore kept and deletes them, but not while a
+  title in your library still needs a file that is only there. Reset library keeps a copy of the last library
+  there too.
 - **Keep original files** (a title's Media > Add media tab): when on, the storage scan presets never remove
   that title's source audio and video, uploaded files, raw novel text, raw transcripts or page scans; the
   export zip puts them in the title's `originals/` folder; and deleting an item from Trash that came from the
@@ -571,8 +586,9 @@ Raw and translated text side by side, for proofing and language learning.
   of each kind always stays, and copies from before a change to a single line (a split, a delete, a line heard
   again) have 20 places of their own, so small fixes never push out the copy from before a re-transcribe.
 - **Undo**: line snapshots are taken before risky edits (a force re-translate, an applied merge, a
-  re-transcribe, a shorten, a cleanup, activating a version); restore from Records → Line history (the 20 most
-  recent are kept; all but the newest 3 are stored compressed, and they restore the same way).
+  re-transcribe, a shorten, a cleanup, new speakers from a detection, activating a version); restore from
+  Records → Line history (the 20 most recent are kept; all but the newest 3 are stored compressed, and they
+  restore the same way).
 - **Drama IDs skip numbers after a deletion, on purpose.** Lines, glossaries and versions reference a drama by
   id, so reusing one could re-attach stale rows or conflict with an older backup.
 
@@ -756,11 +772,26 @@ that unpacks to more than 20 GB is refused.
 4. Read the result with the **Typeset pages** view setting, then Export ZIP or PDF. The export follows that
    setting (off exports the original pages) and says which pages are untranslated.
 
-**Glossary and characters.** Scanlate translates with the title's series glossary and the series characters:
-each character's pronouns (the Gender field, such as she/her) and voice notes are sent with every page, so a
-character keeps one gender and manner of speaking. A title with no series is translated without them. The
-Scanlate panel's Advanced section and the "Comics are translated in Scanlate" page both link to **Glossary and
-characters**, where you edit them.
+**Glossary and cast.** Scanlate translates with the title's series glossary and the series' cast: everyone's
+name and pronouns, and the notes (how they speak) of the first 20 people who have one, go with every page, so a
+character keeps one name, one he or she and one manner of speaking. The Scanlate panel's Engine and options
+section, the comic's **⋯** menu and the page that says comics are translated in the reader link to **Glossary
+and characters** and to **Cast**. A title with no series has neither: the Cast panel offers to create one.
+
+**Cast** lists the people of the series, shared by every title in it. Add a person with their pronouns, a note
+(its first 300 characters are used), and, under Aliases, every way the comic writes their name (the name itself
+first, then nicknames and titles), separated by |, which is how the text on a page is matched to them. **Add picture**
+then opens a page of the comic: put the box over one clear view of the person (drag it, tap the page to move it
+there, drag a corner to size it) and press **Use this picture**. The picture is a small copy kept with the
+series, so it stays when the page or the title is deleted; **Change picture** also offers to remove it, on the
+PC. While Settings > Translation > Translation style > **Show the cast's pictures to the translator** is on (the
+default) and pages are sent as pictures, up to 8 of these go along with each page, the people its text names
+first, so the translator can tell who is on it. They go to the same model as the page's picture. A page that
+could pass your monthly spending cap with them, or that the model refuses with them, is translated without them,
+and an engine that takes no pictures gets the names, pronouns and notes only. When two places disagree, the
+glossary decides the spelling of what it lists, the cast decides who someone is, their pronouns and any other
+spelling of their name, and what earlier pages settled on only fills in what neither says. Pages already
+translated change when you translate them again.
 
 A text box can be fixed on its own: its English, position and size, font size and style, its kind, and its
 colour (left unset, the typeset text is white on a dark balloon and black otherwise), with undo of the latest

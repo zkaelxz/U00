@@ -10,6 +10,7 @@ import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { Section } from '../../../../components/Section'
 import { CHANGE_FOLDS } from './reviewToolsTabs'
 import { buttonClass } from '../../../../components/uiClasses'
+import { PRICE_NOT_KNOWN } from '../../../../helpText'
 import { useJob, useJobRun } from '../../../../hooks/useJob'
 import { useCancelsAnyJob } from '../../../../hooks/useSession'
 import { cancelHint, isTerminalStatus, jobFailed, jobOutcomeText, offersCancel } from '../../../../types/jobs'
@@ -153,6 +154,7 @@ export function RetranslateSelected({ dramaId, jobRunning, onChanged }: { dramaI
         <p data-testid="retranslate-selected-count" aria-live="polite">
           {selectedIds.length} line{selectedIds.length === 1 ? '' : 's'} ticked
           {estimate?.estimated_usd != null && ` · estimate ${formatUsd(estimate.estimated_usd + (estimate.alignment_check_usd ?? 0))}`}
+          {estimate?.price_unknown && ` · ${PRICE_NOT_KNOWN}`}
         </p>
         <div className="review-actions">
           {confirming && !busy ? (

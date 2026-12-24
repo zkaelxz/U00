@@ -61,6 +61,7 @@ def _entry(row: dict) -> dict:
         "aliases": row.get("aliases") or "",
         "notes": row.get("notes") or "",
         "pronouns": row.get("gender") or "",
+        "picture_version": db.series_character_picture_versions(row["series_id"]).get(row["id"], ""),
     }
 
 
@@ -72,6 +73,17 @@ def _require_series(series_id) -> None:
 
 def _find(series_id: int, character_id: int):
     return next((c for c in db.list_series_characters(series_id) if c["id"] == character_id), None)
+
+
+def get_person(series_id: int, character_id: int) -> dict:
+    """One person's entry; NotFoundError for an unknown series or a person
+    not in it."""
+    _require_series(series_id)
+    lib_ids.check_id_field("character_id", character_id)
+    row = _find(series_id, character_id)
+    if row is None:
+        raise NotFoundError(f"No person {character_id} in series {series_id}.")
+    return _entry(row)
 
 
 def add_person(series_id: int, character_name: str, *, pronouns: str = "", aliases: str = "",
@@ -105,10 +117,7 @@ def update_person(series_id: int, character_id: int, *, character_name: str | No
     picks up the new name. NotFoundError (unknown series, or a person not
     in this series), InvalidInputError, ConflictError (name taken).
     Returns the updated entry."""
-    _require_series(series_id)
-    lib_ids.check_id_field("character_id", character_id)
-    if _find(series_id, character_id) is None:
-        raise NotFoundError(f"No person {character_id} in series {series_id}.")
+    get_person(series_id, character_id)
 
     fields = {}
     if character_name is not None:
@@ -128,7 +137,4 @@ def update_person(series_id: int, character_id: int, *, character_name: str | No
             db.update_series_character(character_id, **fields)
         except sqlite3.IntegrityError:
             raise ConflictError("This series already has someone with that name.") from None
-    row = _find(series_id, character_id)
-    if row is None:
-        raise NotFoundError(f"No person {character_id} in series {series_id}.")
-    return _entry(row)
+    return get_person(series_id, character_id)

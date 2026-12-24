@@ -1,3 +1,4 @@
+import { PRICE_NOT_KNOWN } from '../../../helpText'
 import type {
   GlossaryAffectedLine,
   GlossaryAffectedParams,
@@ -66,6 +67,7 @@ export function selectionEstimate(
 
 export function costText(e: TranslateRunEstimate, exact: boolean): string {
   if (e.free) return 'free'
+  if (e.price_unknown) return PRICE_NOT_KNOWN
   if (e.estimated_usd === null) return 'no cost'
   return `${exact ? 'about' : 'at most'} $${e.estimated_usd.toFixed(2)}`
 }

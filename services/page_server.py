@@ -295,7 +295,8 @@ def _no_engine_note(config, captured: str) -> list:
         return ["warning", f"the extension's translation engine ({name}) couldn't be started, "
                            f"so only the original text was {captured}"]
     if name:
-        return ["warning", f"the extension's translation engine ({name}) has no key saved in "
+        lacks = "is not set up" if name == "openai_compatible" else "has no key saved"
+        return ["warning", f"the extension's translation engine ({name}) {lacks} in "
                            f"Settings, so only the original text was {captured}"]
     return ["warning", "no translation engine is configured in Settings, so "
                        f"only the original text was {captured}"]

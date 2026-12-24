@@ -136,6 +136,9 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/characters/series/{series_id}/characters` | lines.edit |
 | `POST /api/characters/series/{series_id}/characters/{character_id}` | lines.edit |
 | `POST /api/characters/series/{series_id}/characters/{character_id}/delete` | local_only() |
+| `DELETE /api/characters/series/{series_id}/characters/{character_id}/picture` | local_only() |
+| `GET /api/characters/series/{series_id}/characters/{character_id}/picture` | media.stream |
+| `POST /api/characters/series/{series_id}/characters/{character_id}/picture` | lines.edit |
 | `GET /api/characters/voice-bank` | library.read |
 | `GET /api/data-usage` | local_only() |
 | `POST /api/data-usage/clean-temp` | local_only() |
@@ -404,6 +407,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/library/admin/bulk/translate` | jobs.start |
 | `POST /api/library/admin/export` | local_only() |
 | `POST /api/library/admin/restore` | local_only() |
+| `POST /api/library/admin/restore/check` | local_only() |
 | `GET /api/library/admin/storage` | admin.library |
 | `POST /api/library/admin/storage/clean` | local_only() |
 | `POST /api/library/admin/typeset-comics` | local_only() |
@@ -733,6 +737,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/settings/endpoints/{name}/clear` | local_only() |
 | `GET /api/settings/engine-routing` | admin.settings |
 | `POST /api/settings/engine-routing/capabilities/{capability}` | local_only() |
+| `POST /api/settings/engine-routing/compatible-models` | local_only() |
 | `POST /api/settings/engine-routing/engines/{engine}/test` | local_only() |
 | `GET /api/settings/keys-file` | local_only() |
 | `POST /api/settings/keys/{engine}` | local_only() |
