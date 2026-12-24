@@ -52,5 +52,7 @@ describe('Fill from link preview', () => {
     expect(englishTitleCost('GPT', { estimated_usd: 0.25, cap_left_usd: 0.1, fits_cap: false }))
       .toBe('Uses GPT: about $0.25; over the monthly cap, so it will not run.')
     expect(englishTitleCost('GPT', { estimated_usd: 0.25, cap_left_usd: null, fits_cap: true })).toBe('Uses GPT: about $0.25.')
+    expect(englishTitleCost('OpenAI-compatible', { estimated_usd: null, cap_left_usd: 4, fits_cap: true })).toBe('Uses OpenAI-compatible: price not known.')
+    expect(englishTitleCost('OpenAI-compatible', { estimated_usd: null, cap_left_usd: 0, fits_cap: false })).toMatch(/cap is used up, so it will not run/)
   })
 })

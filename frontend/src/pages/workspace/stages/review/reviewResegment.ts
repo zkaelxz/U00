@@ -120,6 +120,7 @@ export function resegmentCostNote(
 ): string {
   const info = config?.engines.find((e) => e.name === engine)
   if (info?.free) return `${info.label} is free to run.`
+  if (info?.price_unknown) return "A paid AI call. Baihe doesn't know this server's prices, so it isn't counted toward the monthly cap."
   if (!config) return 'A paid AI call, counted toward the monthly spending cap.'
   const spent = spendText(config.month_spend, config.monthly_cap_usd)
   return config.cap_applies_by_engine[engine] === false

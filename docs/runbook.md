@@ -170,7 +170,7 @@ Never delete these when cleaning up branches; they are the only record of the wo
 
 ## Environment variables (not set by Settings)
 Keys and URLs saved in Settings go to the data folder's `.env`; the full `BAIHE_API_*` list is in `api/api_config.py`. These are the other ones that change behaviour:
-- `BAIHE_<ENGINE>_KEY` (`CLAUDE`, `DEEPSEEK`, `GEMINI`, `OPENAI`, `GROQ`), `BAIHE_HF_TOKEN`, `BAIHE_OLLAMA_URL`, `BAIHE_MONTHLY_CAP_USD`: the same values Settings writes; `.env` wins over the real environment (`settings_service.ENV_NAMES`).
+- `BAIHE_<ENGINE>_KEY` (`CLAUDE`, `DEEPSEEK`, `GEMINI`, `OPENAI`, `OPENAI_COMPATIBLE`, `GROQ`), `BAIHE_HF_TOKEN`, `BAIHE_OLLAMA_URL`, `BAIHE_OPENAI_COMPATIBLE_URL`, `BAIHE_MONTHLY_CAP_USD`: the same values Settings writes; `.env` wins over the real environment (`settings_service.ENV_NAMES`). The OpenAI-compatible server's address and key are both taken from the same one of the two.
 - `BAIHE_DISCORD_WEBHOOK_URL`, `BAIHE_NTFY_TOPIC_URL`: where job notifications go. A self-hosted ntfy on this PC or the LAN is refused unless `BAIHE_NTFY_ALLOW_LOCAL=1` is set by hand in `.env`. `BAIHE_NOTIFY_DISABLED=1` stops automatic sends (tests set it).
 - `BAIHE_MEMBER_KEY_SECRET`: encrypts the household members' own saved Ollama keys; created in `.env` when the first one is saved.
 - `BAIHE_SOURCES_PROXY_USER`, `BAIHE_SOURCES_PROXY_PASSWORD`: the sign-in of the Sources proxy, written when the proxy is saved with `user:password@` in its address (the address itself stays in the Sources settings) and removed when it is cleared.

@@ -1,5 +1,6 @@
 import { safeDetail } from '../../../../components/errorMessages'
-import type { CompareSelection } from '../../../../types/workspace'
+import { PRICE_NOT_KNOWN } from '../../../../helpText'
+import type { CompareEstimate, CompareSelection } from '../../../../types/workspace'
 
 export type SelectionMode = 'selected' | 'line' | 'range' | 'flagged' | 'speaker' | 'time'
 
@@ -187,6 +188,14 @@ export const compareJobId = (dramaId: number) => `comparetx_${dramaId}`
 // Review's "Which lines" choices a draft can restore.
 export function restoredMode(saved: string | undefined): SelectionMode {
   return saved === 'line' || saved === 'range' || saved === 'flagged' || saved === 'speaker' || saved === 'time' ? saved : EMPTY_SELECTION_FORM.mode
+}
+
+/** The translation part of the estimate line; empty when there is nothing to say. */
+export function translationCost(e: Pick<CompareEstimate, 'free' | 'price_unknown' | 'estimated_usd' | 'effective_cap_usd'>): string {
+  if (e.price_unknown) return ` · translation ${PRICE_NOT_KNOWN}`
+  if (e.estimated_usd === null) return ''
+  if (e.free) return ' · translation is free for this engine'
+  return ` · translation about $${e.estimated_usd.toFixed(2)}${e.effective_cap_usd !== null ? ` (cap $${e.effective_cap_usd.toFixed(2)})` : ''}`
 }
 
 // "Last comparison: 3:41 PM, 183 lines, whisper · large-v3".

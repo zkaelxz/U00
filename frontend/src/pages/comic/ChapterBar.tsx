@@ -333,7 +333,8 @@ export function ChapterBar({ dramaId, pages, chapters, current, visible, prefs, 
                         {recut.pages_before} pages would become {recut.pages_after}.
                         {recut.pages_with_text > 0 &&
                           ` Text on ${recut.regions_kept} regions is kept, but those pages show the original until typeset again.${
-                            recut.regions_lost > 0 ? ` ${recut.regions_lost} regions cut by a seam are read again.` : ''}`}
+                            recut.regions_trimmed > 0 ? ` ${recut.regions_trimmed} of them lie across a new cut and are trimmed to one page: check the boxes that end at a page's edge.` : ''}`}
+                        {' '}The old pictures are kept: in Trash, or in this title&apos;s folder if they can&apos;t be moved there.
                       </p>
                       <div className="actions">
                         <button type="button" disabled={busy} onClick={() => void reslice(sheetChapter.id, true)}>

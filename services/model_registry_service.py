@@ -145,8 +145,8 @@ def configured_models() -> list:
         if e["name"] not in _PROVIDER_LISTS and e["models"] is None:
             continue
         model = engine_registry.effective_default_model(e["name"])
-        if model:
-            builtin = engine_registry.builtin_default_model(e["name"])
+        builtin = engine_registry.builtin_default_model(e["name"])
+        if model and builtin:   # without one, the model is the owner's own setting, not a default to vet
             out.append({"engine": e["name"], "model": model, "kind": "default",
                         "where": f"{e['name']} built-in default", "key": e["name"],
                         "builtin_model": builtin, "is_override": model != builtin})
