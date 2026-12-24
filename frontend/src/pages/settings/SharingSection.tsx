@@ -92,6 +92,7 @@ function SharingItems({ owners }: { owners: boolean }) {
   const [listError, setListError] = useState<string | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [rowError, setRowError] = useState<{ key: string; text: string } | null>(null)
+  const [moved, setMoved] = useState<string | null>(null)
   const [order, setOrder] = useState<SharingOrder>('status')
   const [show, setShow] = useState<SharingShow>('all')
   const [owner, setOwner] = useState('')
@@ -134,9 +135,12 @@ function SharingItems({ owners }: { owners: boolean }) {
     const key = itemKey(item)
     setBusyKey(key)
     setRowError(null)
+    setMoved(null)
     setItemOwner(item.kind, item.id, value === 'pc' ? null : Number(value)).then(
       (r) => {
         setItems((cur) => (cur ? applyOwner(cur, r) : cur))
+        const n = r.titles_moved.length
+        if (n) setMoved(`“${itemTitle(item)}” is private, so ${n === 1 ? 'the title' : `the ${n} titles`} ${item.owner_name} had in it went to ${r.owner_name} too.`)
         setBusyKey(null)
       },
       (e: unknown) => {
@@ -223,7 +227,7 @@ function SharingItems({ owners }: { owners: boolean }) {
     <div className="settings-group">
       <p className="settings-note">
         Shared: everyone in the household can see it. Private: only its owner and admins can. A series decides for
-        all of its titles.
+        all of its titles. Giving a private series to someone else also gives them the titles its owner had in it.
       </p>
       <p className="settings-note" data-testid="sharing-pc-note">
         {PC_ITEMS_NOTE}
@@ -253,6 +257,7 @@ function SharingItems({ owners }: { owners: boolean }) {
           )}
         </div>
       )}
+      <p className="settings-note" role="status" hidden={!moved}>{moved}</p>
       {items === null ? (
         !listError && <p className="muted">Loading…</p>
       ) : items.length === 0 ? (

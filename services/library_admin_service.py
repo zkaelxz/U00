@@ -226,12 +226,14 @@ def bulk_set_tags(drama_ids, tag: str, present: bool) -> dict:
     return _bulk_apply(drama_ids, lambda did: db.set_custom_tag(did, tag, present))
 
 
-def bulk_set_series(drama_ids, *, principal=None, series_id=None, new_series_name=None) -> dict:
+def bulk_set_series(drama_ids, *, principal=None, series_id=None, new_series_name=None,
+                    confirm_share=False) -> dict:
     """Puts each drama in one series (`series_id`; 0 takes it out) or in the
     series named `new_series_name`, created on the first drama and reused by
     the rest. Each drama goes through drama_service.set_drama_series, so the
     ownership and private-series rules apply per drama; a refused drama gets
-    its own error and the others still move."""
+    its own error and the others still move. A private drama a shared series
+    would show to everyone gets "confirm_share", to be sent again with that."""
     ids = _check_ids(drama_ids)
     if (series_id is None) == (new_series_name is None):
         raise InvalidInputError("Pass series_id or new_series_name.")
@@ -243,9 +245,10 @@ def bulk_set_series(drama_ids, *, principal=None, series_id=None, new_series_nam
     for did in ids:
         try:
             drama_service.set_drama_series(did, principal=principal, series_id=series_id,
-                                           new_series_name=new_series_name)
+                                           new_series_name=new_series_name, confirm_share=confirm_share)
         except ServiceError as e:
-            code = next(c for cls, c in errors if isinstance(e, cls))
+            asks = isinstance(e.details, dict) and e.details.get("reason") == ownership_service.CONFIRM_SHARE
+            code = ownership_service.CONFIRM_SHARE if asks else next(c for cls, c in errors if isinstance(e, cls))
             results.append({"drama_id": did, "ok": False, "error": code, "message": str(e)})
         else:
             results.append({"drama_id": did, "ok": True})

@@ -740,7 +740,7 @@ from db.dramas import (  # noqa: E402,F401
     get_drama, has_at_least_dramas, series_cover_title_id,
     get_library_stats, line_progress_by_drama, list_dramas, list_dramas_by_series, list_dramas_by_series_ids,
     list_dramas_recently_active,
-    search_lines_globally, set_status_if, set_status_unless, promote_to_translated, LATER_THAN_TRANSLATED, set_media_hash_if_unchanged, clear_media_hash, restore_source_video, clear_source_video, save_run_summary, update_drama, ORGANIZATIONAL_TAGS, MERGED_TAG,
+    search_lines_globally, set_status_if, set_status_unless, promote_to_translated, LATER_THAN_TRANSLATED, set_media_hash_if_unchanged, clear_media_hash, restore_source_video, clear_source_video, save_run_summary, update_drama, update_drama_if, ORGANIZATIONAL_TAGS, MERGED_TAG, PRIVATE_ON_LEAVING_SQL,
     has_custom_tag, set_custom_tag)
 
 
@@ -859,8 +859,8 @@ from db.glossary import (  # noqa: E402,F401
 from db.misheard import add_misheard_keep, clear_misheard_keeps, list_misheard_keeps  # noqa: E402,F401
 
 from db.title_glossary import (  # noqa: E402,F401
-    get_title_glossary_series, link_existing_private_series, link_title_glossary,
-    list_run_glossary_terms, title_only_terms)
+    get_title_glossary_series, link_existing_private_series, list_run_glossary_terms,
+    make_title_series, title_only_terms)
 
 from db.shared_glossary import (  # noqa: E402,F401
     term_key as glossary_term_key,
@@ -1101,7 +1101,7 @@ from db.auth import (  # noqa: F401
     set_item_private,
     set_item_owner,
     series_has_unowned_drama,
-    rename_series, series_content_counts, delete_series, copy_series_terms,
+    rename_series, series_content_counts, delete_series, copy_series_terms, TERM_COLUMNS,
     update_series_instructions, set_series_defaults,
     get_series_auto_pipeline, set_series_auto_pipeline, list_series_auto_pipelines, set_series_speaker_mode, get_series_speaker_mode,
     set_series_streamer,
