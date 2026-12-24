@@ -647,7 +647,7 @@ def test_add_page_images_never_overwrites_an_existing_file(fakes):
     assert pipeline.add_page_images(did, [(png(20, 30, seed=1), ".png")]) == 1
     assert open(foreign, "rb").read() == before
     assert [(p["idx"], p["filename"]) for p in db.list_pages(did)] == [
-        (1, os.path.join("pages", "page_0001.png"))]
+        (1, "pages/page_0001.png")]
 
 
 def test_add_page_images_concurrent_writers_get_distinct_pages(fakes):
@@ -754,7 +754,7 @@ def test_add_page_images_claims_the_index_whatever_the_extension(fakes, monkeypa
     monkeypatch.setattr(pipeline, "_next_page_index", lambda drama_id, d: 0)   # stale scan
     assert pipeline.add_page_images(did, [(png(20, 30, seed=1), ".png")]) == 1
     assert [(p["idx"], p["filename"]) for p in db.list_pages(did)] == [
-        (2, os.path.join("pages", "page_0002.png"))]
+        (2, "pages/page_0002.png")]
     assert sorted(os.listdir(pages_dir)) == ["page_0000.jpg", "page_0001.claim", "page_0002.png"]
 
 
