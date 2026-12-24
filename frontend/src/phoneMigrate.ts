@@ -125,7 +125,8 @@ export function undoPhoneMove(from: string, to: string, now = Date.now()): void 
       ...all,
       [from]: { ...old, movedTo: undefined, at: now },
       // With nothing opened there since the move, Recently read goes back to the old one alone. `at` is as in a move.
-      [to]: { ...here, lastAt: here.lastAt === old.lastAt ? 0 : here.lastAt, at: now + 1 },
+      // A place without a time is what a sync takes for an undone move, so there has to be a place.
+      [to]: { ...here, last: here.last || to, lastAt: here.lastAt === old.lastAt ? 0 : here.lastAt, at: now + 1 },
     }
   })
 }

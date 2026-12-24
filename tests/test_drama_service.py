@@ -415,7 +415,7 @@ def test_move_clears_the_dramas_own_private_flag(isolated_db):
     b_id, b = _user("b@example.com")
     sid = db.get_or_create_series("Open", owner_user_id=b_id)
     did = db.create_drama(title_zh="x", owner_user_id=b_id, is_private=1)
-    ds.update_drama_metadata(did, principal=b, series_id=sid)
+    ds.update_drama_metadata(did, principal=b, series_id=sid, confirm_share=True)
     assert db.get_item_ownership("drama", did)["is_private"] == 0
 
 
@@ -620,3 +620,220 @@ def test_find_same_titles_ignores_a_link_cut_down_to_the_host(isolated_db):
     other = ds.create_drama(source_language="zh", title_en="Other")["id"]
     assert ds.set_source_url_once(other, "https://video.example/watch/BV9xY8zW7vU6")
     assert ds.find_same_titles(title_en="New", source_url="https://video.example/watch/BV1aB2cD3eF4") == []
+
+
+# --- A private title joins a shared series only once the person says so ---
+
+def _a_private_title(a_id):
+    return db.create_drama(title_en="Old", owner_user_id=a_id, is_private=1)
+
+
+@pytest.mark.parametrize("who", ["its owner", "an admin at the PC", "the PC", "sign-in off"])
+def test_a_private_title_joins_a_shared_series_only_once_confirmed(isolated_db, who):
+    a_id, a = _user("a@example.com")
+    principal = {"its owner": a, "sign-in off": None,
+                 "an admin at the PC": {"user_id": db.auth_create_user("c@example.com"), "is_admin": True,
+                                        "is_local_owner": False, "admin_override": True},
+                 "the PC": {"user_id": None, "is_admin": True, "is_local_owner": True}}[who]
+    shared = db.get_or_create_series("Open", owner_user_id=a_id)
+    did = _a_private_title(a_id)
+    with pytest.raises(InvalidInputError) as refused:
+        ds.update_drama_metadata(did, principal=principal, series_id=shared, title_en="New")
+    assert str(refused.value) == "This title is private. Adding it to a shared series lets everyone see it."
+    assert refused.value.details == {"reason": "confirm_share"}
+    row = db.get_drama(did)
+    assert (row["series_id"], row["is_private"], row["title_en"]) == (None, 1, "Old")
+    ds.update_drama_metadata(did, principal=principal, series_id=shared, title_en="New", confirm_share=True)
+    row = db.get_drama(did)
+    assert (row["series_id"], row["title_en"]) == (shared, "New")
+
+
+def test_a_title_in_a_private_series_counts_as_private(isolated_db):
+    a_id, a = _user("a@example.com")
+    hidden = db.get_or_create_series("Hidden", owner_user_id=a_id, is_private=True)
+    shared = db.get_or_create_series("Open", owner_user_id=a_id)
+    did = db.create_drama(title_en="T", owner_user_id=a_id, series_id=hidden)
+    with pytest.raises(InvalidInputError) as refused:
+        ds.set_drama_series(did, principal=a, series_id=shared)
+    assert refused.value.details == {"reason": "confirm_share"}
+    assert db.get_drama(did)["series_id"] == hidden
+    assert ds.set_drama_series(did, principal=a, series_id=shared, confirm_share=True)["series_id"] == shared
+
+
+def test_a_new_series_that_would_start_shared_asks_before_it_is_made(isolated_db):
+    from services import ownership_service
+    a_id, a = _user("a@example.com")
+    ownership_service.set_share_by_default(a, True)
+    did = _a_private_title(a_id)
+    with pytest.raises(InvalidInputError) as refused:
+        ds.set_drama_series(did, principal=a, new_series_name="Saga")
+    assert refused.value.details == {"reason": "confirm_share"}
+    assert db.list_series() == [] and db.get_drama(did)["series_id"] is None
+    saga = ds.set_drama_series(did, principal=a, new_series_name="Saga", confirm_share=True)["series_id"]
+    assert [s["id"] for s in db.list_series()] == [saga]
+    # The name of a shared series that is already there is the same question.
+    other = _a_private_title(a_id)
+    with pytest.raises(InvalidInputError):
+        ds.set_drama_series(other, principal=a, new_series_name="Saga")
+    assert db.get_drama(other)["series_id"] is None
+
+
+def test_a_move_that_shows_the_title_to_nobody_new_does_not_ask(isolated_db):
+    a_id, a = _user("a@example.com")
+    hidden = db.get_or_create_series("Hidden", owner_user_id=a_id, is_private=True)
+    shared = db.get_or_create_series("Open", owner_user_id=a_id)
+    did = _a_private_title(a_id)
+    ds.set_drama_series(did, principal=a, series_id=hidden)
+    ds.set_drama_series(did, principal=a, new_series_name="Mine")     # a new series starts private
+    ds.set_drama_series(did, principal=a, series_id=0)
+    assert db.get_drama(did)["is_private"] == 1
+    seen = db.create_drama(title_en="Seen", owner_user_id=a_id)
+    assert ds.set_drama_series(seen, principal=a, series_id=shared)["series_id"] == shared
+
+
+def test_a_new_title_still_goes_straight_into_a_shared_series(isolated_db):
+    # It was never private to anyone, so there is nothing to ask.
+    a_id, a = _user("a@example.com")
+    shared = db.get_or_create_series("Open", owner_user_id=a_id)
+    made = ds.create_drama(source_language="zh", title_en="T", new_series_name="Open", principal=a)
+    assert made["series_id"] == shared
+
+
+# --- A form opened before a change made elsewhere does not save over it ---
+
+def test_a_save_over_newer_text_is_refused_whole_and_names_the_field(isolated_db):
+    did = db.create_drama(title_en="T", summary="first", author="A")
+    db.update_drama(did, summary="newer")
+    with pytest.raises(ConflictError, match="changed since you opened them") as refused:
+        ds.update_drama_metadata(did, summary="mine", author="B", expected={"summary": "first", "author": "A"})
+    assert refused.value.details == {"fields": ["summary"]}
+    assert (db.get_drama(did)["summary"], db.get_drama(did)["author"]) == ("newer", "A")
+    # Sent again by someone who has seen the newer text: theirs to replace.
+    ds.update_drama_metadata(did, summary="mine", author="B", expected={"summary": "newer", "author": "A"})
+    assert (db.get_drama(did)["summary"], db.get_drama(did)["author"]) == ("mine", "B")
+
+
+def test_a_change_to_a_field_the_save_leaves_alone_does_not_refuse_it(isolated_db):
+    did = db.create_drama(title_en="T", summary="first", author="A")
+    db.update_drama(did, summary="newer")
+    ds.update_drama_metadata(did, author="B", expected={"author": "A"})
+    assert (db.get_drama(did)["summary"], db.get_drama(did)["author"]) == ("newer", "B")
+    db.update_drama(did, summary="")
+    with pytest.raises(ConflictError):   # unless the caller asks about it
+        ds.update_drama_metadata(did, author="C", expected={"author": "B", "summary": "newer"})
+
+
+def _meanwhile(monkeypatch, did, **newer):
+    """Someone else saves `newer` after a save has read the title and before it writes."""
+    write = db.update_drama_if
+
+    def after_someone_else(*a, **kw):
+        write(did, newer, {})
+        return write(*a, **kw)
+    monkeypatch.setattr(db, "update_drama_if", after_someone_else)
+
+
+def test_a_change_that_lands_during_the_save_is_not_overwritten(isolated_db, monkeypatch):
+    did = db.create_drama(title_en="T", summary="first")
+    _meanwhile(monkeypatch, did, summary="newer")
+    with pytest.raises(ConflictError) as refused:
+        ds.update_drama_metadata(did, summary="mine", expected={"summary": "first"})
+    assert refused.value.details == {"fields": ["summary"]}
+    assert db.get_drama(did)["summary"] == "newer"
+
+
+@pytest.mark.parametrize("to", [{"series_id": 1}, {"new_series_name": "Shared"}])
+def test_a_save_refused_for_newer_text_does_not_move_the_title_either(isolated_db, monkeypatch, to):
+    """The answer is "nothing was saved": the title must not be in a shared series by then."""
+    assert db.create_series("Shared") == 1
+    did = db.create_drama(title_en="T", summary="first", is_private=1)
+    _meanwhile(monkeypatch, did, summary="newer")
+    with pytest.raises(ConflictError) as refused:
+        ds.update_drama_metadata(did, summary="mine", author="B", confirm_share=True,
+                                 expected={"summary": "first", "series_id": 0}, **to)
+    assert refused.value.details == {"fields": ["summary"]}
+    row = db.get_drama(did)
+    assert (row["summary"], row["author"], row["series_id"], row["is_private"]) == ("newer", None, None, 1)
+
+
+@pytest.mark.parametrize("to", [{"series_id": 2}, {"series_id": 0}, {"new_series_name": "Two"},
+                                {"new_series_name": "Four"}])
+def test_a_series_change_that_lands_during_the_save_is_not_overwritten(isolated_db, monkeypatch, to):
+    assert [db.create_series(n) for n in ("One", "Two", "Three")] == [1, 2, 3]
+    did = db.create_drama(title_en="T", series_id=1)
+    _meanwhile(monkeypatch, did, series_id=3)
+    with pytest.raises(ConflictError) as refused:
+        ds.update_drama_metadata(did, author="B", expected={"author": "", "series_id": 1}, **to)
+    assert refused.value.details == {"fields": ["series_id"]}
+    row = db.get_drama(did)
+    assert (row["series_id"], row["author"]) == (3, None)
+
+
+def test_a_series_change_is_refused_when_the_series_changed_meanwhile(isolated_db):
+    one, two, three = (db.get_or_create_series(n) for n in ("One", "Two", "Three"))
+    did = db.create_drama(title_en="T", series_id=two)
+    for change in ({"series_id": three}, {"series_id": 0}, {"new_series_name": "Four"}):
+        with pytest.raises(ConflictError) as refused:
+            ds.set_drama_series(did, expected={"series_id": one}, **change)
+        assert refused.value.details == {"fields": ["series_id"]}
+    assert db.get_drama(did)["series_id"] == two and len(db.list_series()) == 3
+    left = db.create_drama(title_en="Left its series")
+    with pytest.raises(ConflictError):
+        ds.set_drama_series(left, new_series_name="Four", expected={"series_id": one})
+    assert ds.set_drama_series(did, series_id=0, expected={"series_id": two})["series_id"] is None
+    assert ds.set_drama_series(did, series_id=three, expected={"series_id": 0})["series_id"] == three
+
+
+@pytest.mark.parametrize("private_series", [False, True])
+def test_a_series_deleted_during_the_save_takes_no_title(isolated_db, monkeypatch, private_series):
+    """Pointing at a series that is gone, with its own flag cleared, a private title would be there for everyone."""
+    a_id, a = _user("a@example.com")
+    did = _a_private_title(a_id)
+    sid = db.create_series("Saga", owner_user_id=a_id, is_private=private_series)
+    write = db.update_drama_if
+
+    def after_the_series_went(*args, **kw):
+        db.delete_series(sid)
+        return write(*args, **kw)
+    monkeypatch.setattr(db, "update_drama_if", after_the_series_went)
+    with pytest.raises(NotFoundError, match="Series not found"):
+        ds.update_drama_metadata(did, principal=a, author="B", series_id=sid, confirm_share=True)
+    row = db.get_drama(did)
+    assert (row["series_id"], row["is_private"], row["author"]) == (None, 1, None)
+
+
+def test_a_newer_link_that_differs_only_after_its_question_mark_is_not_replaced(isolated_db):
+    """The title's page never shows that part, but on some sites it is the whole address."""
+    did = db.create_drama(title_en="T")
+    first = {"source_url": "https://video.example/watch?v=AAA", "expected": {"source_url": ""}}
+    ds.update_drama_metadata(did, **first)
+    ds.update_drama_metadata(did, **first)      # the same save sent again
+    with pytest.raises(ConflictError) as refused:
+        ds.update_drama_metadata(did, source_url="https://video.example/watch?v=BBB", expected={"source_url": ""})
+    assert refused.value.details == {"fields": ["source_url"]}
+    assert db.get_drama(did)["source_url_full"] == "https://video.example/watch?v=AAA"
+
+
+def test_tags_may_be_expected_as_the_list_the_title_shows(isolated_db):
+    did = db.create_drama(title_en="T", custom_tags="a, b")
+    with pytest.raises(ConflictError):
+        ds.update_drama_metadata(did, custom_tags="c", expected={"custom_tags": ["a"]})
+    assert ds.update_drama_metadata(did, custom_tags="c", expected={"custom_tags": ["a", "b"]})["custom_tags"] == "c"
+
+
+def test_the_same_save_sent_twice_is_not_a_clash(isolated_db):
+    # The first answer was lost on the way, so the form sends it again.
+    did = db.create_drama(title_en="T")
+    body = {"summary": "mine", "custom_tags": "a, b", "new_series_name": "Saga",
+            "expected": {"summary": "", "custom_tags": "", "series_id": 0}}
+    first = ds.update_drama_metadata(did, **body)
+    again = ds.update_drama_metadata(did, **body)
+    assert again["summary"] == "mine" and again["series_id"] == first["series_id"] is not None
+
+
+@pytest.mark.parametrize("expected", [{"status": "aligned"}, {"new_series_name": "x"}, ["summary"], "summary"])
+def test_expected_names_only_fields_a_save_can_change(isolated_db, expected):
+    did = db.create_drama(title_en="T", summary="first")
+    with pytest.raises(InvalidInputError):
+        ds.update_drama_metadata(did, summary="mine", expected=expected)
+    assert db.get_drama(did)["summary"] == "first"

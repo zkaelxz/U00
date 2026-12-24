@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { listAdminUsers } from '../../api/adminUsers'
 import {
-  cleanStorage, restoreBackup, scanStorage, startBackup, startExport, startUserBackup,
+  checkBackup, cleanStorage, restoreBackup, scanStorage, startBackup, startExport, startUserBackup,
 } from '../../api/libraryAdmin'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
@@ -11,8 +11,11 @@ import { TypedConfirm } from '../../components/TypedConfirm'
 import { useJobs } from '../../hooks/useJobs'
 import type { AdminUser } from '../../types/adminUsers'
 import {
-  ADMIN_JOB_IDS, STORAGE_PRESETS, type LibraryStorageScan, type StoragePreset,
+  ADMIN_JOB_IDS, STORAGE_PRESETS, type LibraryRestoreCheck, type LibraryRestoreDone, type LibraryStorageScan,
+  type StoragePreset,
 } from '../../types/libraryAdmin'
+import { describeBackupFile, describeLibraryBeside, describeLibraryRestore, libraryRestoreNotes } from '../backupsFormat'
+import '../backups.css'
 import { AdminJobLine } from './AdminJobLine'
 import { ORIGINALS_HELP, ORIGINALS_LABEL, anyJobActive, describeClean, describeScan, formatDecimalBytes } from './libraryAdmin'
 import { useAdminJob, type AdminJob } from './useAdminJob'
@@ -80,7 +83,7 @@ export function UserBackup() {
     <div className="admin-block">
       <Field
         label="Whose items"
-        help="Only these titles and series, with their media. No other person's items and no sign-in data. Restore it into a new install."
+        help="Only these titles and series, with their media. No other person's items and no sign-in data. Restore it only into an empty library, such as a new install; to add its titles to a library that has others, use Saved automatic copies > From a backup file."
       >
         <select value={owner} onChange={(e) => setOwner(e.target.value)}>
           <option value="">Items owned at this PC</option>
@@ -104,16 +107,13 @@ export function UserBackup() {
   )
 }
 
+/** Replace the whole library with a backup file: read the file first, so the confirm can say what it holds. */
 export function RestoreBlock() {
   const [file, setFile] = useState<File | null>(null)
   const [inputKey, setInputKey] = useState(0)
+  const [check, setCheck] = useState<LibraryRestoreCheck | null>(null)
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState(false)
-  const [mediaKept, setMediaKept] = useState(false)
-  const [previousKept, setPreviousKept] = useState(false)
-  const [accountsRestored, setAccountsRestored] = useState(0)
-  const [titlesReassigned, setTitlesReassigned] = useState(0)
-  const [leftBehind, setLeftBehind] = useState<string[]>([])
+  const [done, setDone] = useState<LibraryRestoreDone | null>(null)
   const [error, setError] = useState<unknown>(null)
 
   // Reads the shared jobs list, refreshed when a file is picked, so the list is not stale when Restore is offered.
@@ -123,6 +123,24 @@ export function RestoreBlock() {
   }, [file, reloadJobs])
   const jobsBusy = !!file && !done && anyJobActive(jobs ?? [])
 
+  const pick = (f: File | null) => {
+    setFile(f)
+    setCheck(null)
+    setError(null)
+    if (!f) return
+    setBusy(true)
+    checkBackup(f).then(
+      (c) => {
+        setBusy(false)
+        setCheck(c)
+      },
+      (e: unknown) => {
+        setBusy(false)
+        setError(e)
+      },
+    )
+  }
+
   const restore = () => {
     if (!file) return
     setBusy(true)
@@ -130,12 +148,7 @@ export function RestoreBlock() {
     restoreBackup(file).then(
       (r) => {
         setBusy(false)
-        setMediaKept(Boolean(r.media_kept))
-        setPreviousKept(Boolean(r.previous_library_kept))
-        setAccountsRestored(r.accounts_restored ?? 0)
-        setTitlesReassigned(r.titles_reassigned ?? 0)
-        setLeftBehind(r.folders_left_behind ?? [])
-        setDone(true)
+        setDone(r)
         setFile(null)
       },
       (e: unknown) => {
@@ -146,8 +159,7 @@ export function RestoreBlock() {
   }
 
   const cancel = () => {
-    setFile(null)
-    setError(null)
+    pick(null)
     setInputKey((k) => k + 1)
   }
 
@@ -155,40 +167,39 @@ export function RestoreBlock() {
     <div className="admin-block">
       {done ? (
         <div className="actions" role="status">
-          <span>
-            Restored.
-            {mediaKept && ' Your media files were kept: this backup holds only the database.'}
-            {previousKept &&
-              ' Some files could not be moved into the restored library, so the previous library' +
-                ' was kept in the folder ending in .pre_restore_ beside it. Check the library' +
-                ' before deleting that folder (Storage > Previous library).'}
-            {leftBehind.length > 0 &&
-              ` Folders this backup does not have stayed in the previous library: ${leftBehind.join(', ')}.`}
-            {accountsRestored > 0 &&
-              ` This library had no accounts, so the ${accountsRestored} account${accountsRestored === 1 ? '' : 's'} in` +
-                ` the backup ${accountsRestored === 1 ? 'was' : 'were'} restored as members. Make yourself an admin again with python -m api grant-admin <email> at the PC, and give extra rights back on the People page. A followed live channel set to "Captions start automatically" for one of these accounts turns to "Notify me" at its next check; set it back on the Live page once you are an admin again.`}
-            {titlesReassigned > 0 &&
-              ` This library kept its own accounts, so ${titlesReassigned} title${titlesReassigned === 1 ? '' : 's'}` +
-                ` went to the account with the same email, or to the PC owner where there was none.`}
-          </span>
+          <span>{describeLibraryRestore(done)}</span>
           <button type="button" className={buttonClass('primary')} onClick={() => window.location.reload()}>
             Reload
           </button>
         </div>
       ) : (
         <>
-          <Field label="Backup file" help="A .zip made by Back up library.">
+          <Field
+            label="Backup file"
+            help="A .zip made by Back up library, or the .db file Database only makes. Nothing changes until you confirm."
+          >
             <input
               key={inputKey}
               type="file"
-              accept=".zip"
-              onChange={(e) => {
-                setFile(e.target.files?.[0] ?? null)
-                setError(null)
-              }}
+              accept=".zip,.db"
+              disabled={busy}
+              onChange={(e) => pick(e.target.files?.[0] ?? null)}
             />
           </Field>
-          {file && (
+          {check && (
+            <dl data-testid="restore-check">
+              <div>
+                <dt>This backup</dt>
+                <dd>{describeBackupFile(check)}</dd>
+              </div>
+              <div>
+                <dt>This library</dt>
+                <dd>{describeLibraryBeside(check)}</dd>
+              </div>
+            </dl>
+          )}
+          {check?.refusal && <p className="error" role="alert">{check.refusal}</p>}
+          {check && !check.refusal && (
             <TypedConfirm
               word="RESTORE"
               exact
@@ -199,19 +210,16 @@ export function RestoreBlock() {
               onConfirm={restore}
               onCancel={cancel}
             >
-              <p>
-                Replaces the whole library with this backup. Back up first if unsure. Everyone will
-                need to sign in again.
-              </p>
-              <p className="muted">
-                A database-only backup keeps your current media for the titles it holds. Media of titles
-                added since that backup, and folders the backup does not have, stay in the previous library
-                beside this one (Storage &gt; Previous library) until you delete it. Accounts come from the
-                backup only when this library has none; otherwise the current accounts stay.
-              </p>
+              <ul className="restore-notes">
+                {libraryRestoreNotes(check).map((n) => <li key={n}>{n}</li>)}
+              </ul>
             </TypedConfirm>
           )}
-          {busy && <p className="muted" role="status">Uploading and restoring… keep this tab open.</p>}
+          {busy && (
+            <p className="muted" role="status">
+              {check ? 'Uploading and restoring… keep this tab open.' : 'Reading the file…'}
+            </p>
+          )}
           <ErrorBanner error={error} describe={SERVER} />
         </>
       )}

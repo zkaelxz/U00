@@ -4,9 +4,10 @@ import { setDramaSeries } from '../../../api/library'
 import { listAllSeries, type SeriesListItem } from '../../../api/series'
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { Field } from '../../../components/Field'
+import { ShareConfirm } from '../../../components/ShareConfirm'
 import { buttonClass } from '../../../components/uiClasses'
 import { routeHref } from '../../../router'
-import { NEW_SERIES, newSeriesProblem, seriesUpdate } from '../detailsForm'
+import { needsShareConfirm, NEW_SERIES, newSeriesProblem, seriesUpdate } from '../detailsForm'
 import { useStage } from '../StageContext'
 import { stageLabel } from '../stages'
 import { titleKind } from '../titleKind'
@@ -27,6 +28,8 @@ export function SeriesAssign({ holds = 'terms' }: { holds?: 'terms' | 'cast' }) 
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)
+  // The choice waiting for the go-ahead to share a private title.
+  const [askShare, setAskShare] = useState<[choice: string, newName: string] | null>(null)
   const [reloads, setReloads] = useState(0)
 
   // Follow the drama when its series changes elsewhere (Edit details).
@@ -34,6 +37,7 @@ export function SeriesAssign({ holds = 'terms' }: { holds?: 'terms' | 'cast' }) 
   if (seenCurrent !== current) {
     setSeenCurrent(current)
     setChoice(current)
+    setAskShare(null)
   }
 
   useCancellableEffect((cancelled) => {
@@ -46,12 +50,13 @@ export function SeriesAssign({ holds = 'terms' }: { holds?: 'terms' | 'cast' }) 
   const title = (drama.title_en || drama.title_zh || '').trim()
   const name = series?.find((s) => String(s.id) === current)?.name ?? (current ? `Series #${current}` : '')
 
-  const save = (c: string, n: string) => {
+  const save = (c: string, n: string, confirmShare = false) => {
     const bad = newSeriesProblem(c, n)
     setProblem(bad)
     if (bad) return
     setBusy(true)
-    setDramaSeries(dramaId, seriesUpdate(c, n)).then(
+    setAskShare(null)
+    setDramaSeries(dramaId, { ...seriesUpdate(c, n), ...(confirmShare && { confirm_share: true }) }).then(
       () => {
         setBusy(false)
         setError(null)
@@ -61,7 +66,9 @@ export function SeriesAssign({ holds = 'terms' }: { holds?: 'terms' | 'cast' }) 
       },
       (e: unknown) => {
         setBusy(false)
-        setError(e)
+        const asks = needsShareConfirm(e)
+        setAskShare(asks ? [c, n] : null)
+        setError(asks ? null : e)
       },
     )
   }
@@ -95,7 +102,7 @@ export function SeriesAssign({ holds = 'terms' }: { holds?: 'terms' | 'cast' }) 
       )}
       <div className="series-assign-row">
         <Field label="Series" help={`Changing it here is the same as Series in Edit details (${stageLabel('source', titleKind(drama.media_type, drama.content_mode))} stage).`}>
-          <select value={choice} disabled={busy} onChange={(e) => { setProblem(null); setChoice(e.target.value) }}>
+          <select value={choice} disabled={busy} onChange={(e) => { setProblem(null); setAskShare(null); setChoice(e.target.value) }}>
             <option value="">No series</option>
             {!listed && <option value={current}>{name}</option>}
             {options.map((s) => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
@@ -104,7 +111,7 @@ export function SeriesAssign({ holds = 'terms' }: { holds?: 'terms' | 'cast' }) 
         </Field>
         {choice === NEW_SERIES && (
           <Field label="New series name" error={problem ?? undefined}>
-            <input value={newName} maxLength={300} placeholder={title} onChange={(e) => { setProblem(null); setNewName(e.target.value) }} />
+            <input value={newName} maxLength={300} placeholder={title} onChange={(e) => { setProblem(null); setAskShare(null); setNewName(e.target.value) }} />
           </Field>
         )}
       </div>
@@ -116,6 +123,7 @@ export function SeriesAssign({ holds = 'terms' }: { holds?: 'terms' | 'cast' }) 
           {reason && <span className="muted">{reason}</span>}
         </div>
       )}
+      {askShare && <ShareConfirm busy={busy} onConfirm={() => save(...askShare, true)} onCancel={() => setAskShare(null)} />}
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
     </div>
   )
