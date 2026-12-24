@@ -21,6 +21,8 @@ test('phone: tick 3 lines, press the action, Run sends those ids', async ({ page
   expect(Math.round(b!.height)).toBeGreaterThanOrEqual(44)
   await action.tap()
 
+  // The tools were folded, a page of lines away.
+  await expect(page.locator('#review-compare summary').first()).toBeInViewport({ ratio: 1 })
   const panel = page.getByTestId('compare-transcription')
   await expect(panel).toBeVisible()
   await expect(panel.getByRole('option', { name: 'Selected lines (3)' })).toBeAttached()

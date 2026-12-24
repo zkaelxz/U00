@@ -880,6 +880,7 @@ class TestBurnPreview:
         assert client.get(f"{BASE}/{did}/burn-preview/info").json()["clip"] is None
         _error(client.get(f"{BASE}/{did}/burn-preview/clip"), 404, "not_found")
 
+    @pytest.mark.symlinks
     def test_symlinked_clip_is_not_served(self, client, tmp_path):
         did, _ = _video_drama()
         secret = tmp_path / "secret.mp4"

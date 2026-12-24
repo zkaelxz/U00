@@ -134,7 +134,7 @@ function skipToLines(e: React.MouseEvent) {
 
 // Routes that render inside PageShell; the rest (a title's workspace, the readers) manage their own layout and
 // are held to the 1200px column by .app-bounded.
-const BOUNDED_ROUTES: ReadonlySet<string> = new Set(['drama', 'read', 'comic', 'comic-edit', 'manga-read'])
+const BOUNDED_ROUTES: ReadonlySet<string> = new Set(['drama', 'read', 'comic', 'comic-edit', 'manga-read', 'source-read'])
 
 export default function App() {
   const route = useRoute()

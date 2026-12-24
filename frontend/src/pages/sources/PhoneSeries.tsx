@@ -32,7 +32,8 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
   const mine = reads[url]
   const [view, setView] = usePersistedState<ChapterView>('phone.chapterView', DEFAULT_CHAPTER_VIEW)
   const [filtering, setFiltering] = useState(false)
-  const [menuFor, setMenuFor] = useState<number | null>(null)
+  // By address, because the fresh list can arrive while the menu is open and move every chapter.
+  const [menuFor, setMenuFor] = useState<string | null>(null)
   const infoFor = (s: Series, chapter: string) => seriesInfo(s, name, site, chapter)
   const [stale, setStale] = useState(false)
   // Set once the hand-off chapter has opened or the reader picked one, so a late list opens nothing over it.
@@ -151,11 +152,11 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
               <li key={c.url} className="browse-site-row">
                 {readable ? (
                   <>
-                    <button type="button" className={`browse-site${isRead(mine, c.url) ? ' chapter-read' : ''}`} onClick={() => open(i)} onContextMenu={(e) => { e.preventDefault(); setMenuFor(i) }}>
+                    <button type="button" className={`browse-site${isRead(mine, c.url) ? ' chapter-read' : ''}`} onClick={() => open(i)} onContextMenu={(e) => { e.preventDefault(); setMenuFor(c.url) }}>
                       <span>{isMarked(mine, c.url) && <span aria-label="Bookmarked">★ </span>}{c.title}{isRead(mine, c.url) && <span className="muted"> ✓ read</span>}</span>
                       {c.badge && <span className="muted">{c.badge}</span>}
                     </button>
-                    <button type="button" className="chapter-more" aria-label={`More for ${c.title}`} onClick={() => setMenuFor(i)}>⋯</button>
+                    <button type="button" className="chapter-more" aria-label={`More for ${c.title}`} onClick={() => setMenuFor(c.url)}>⋯</button>
                   </>
                 ) : (
                   <span className="browse-site">
@@ -171,15 +172,17 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
             <label className="check"><input type="checkbox" checked={view.onlyMarked} onChange={(e) => setView({ ...view, onlyMarked: e.target.checked })} /> Bookmarked</label>
             <label className="check"><input type="checkbox" checked={view.flip} onChange={(e) => setView({ ...view, flip: e.target.checked })} /> Turn the order around</label>
           </Sheet>
-          <Sheet open={menuFor !== null} title={menuFor !== null ? series.chapters[menuFor]?.title ?? 'Chapter' : 'Chapter'} onClose={() => setMenuFor(null)}>
-            {menuFor !== null && series.chapters[menuFor] && (() => {
-              const c = series.chapters[menuFor]
+          <Sheet open={menuFor !== null} title={series.chapters.find((c) => c.url === menuFor)?.title ?? 'Chapter'} onClose={() => setMenuFor(null)}>
+            {(() => {
+              const at = series.chapters.findIndex((c) => c.url === menuFor)
+              if (at < 0) return null
+              const c = series.chapters[at]
               const done = (next: typeof reads) => { setReads(next); setMenuFor(null) }
               return (
                 <div className="chapter-menu">
                   <button type="button" className="following-sort-row" onClick={() => done(setRead(url, [c.url], !isRead(mine, c.url)))}>{isRead(mine, c.url) ? 'Mark as unread' : 'Mark as read'}</button>
                   <button type="button" className="following-sort-row" onClick={() => done(toggleMark(url, c.url))}>{isMarked(mine, c.url) ? 'Remove bookmark' : 'Bookmark'}</button>
-                  <button type="button" className="following-sort-row" onClick={() => done(setRead(url, chaptersBefore(series.chapters, menuFor, listStep(series.chapters)), true))}>Mark previous as read</button>
+                  <button type="button" className="following-sort-row" onClick={() => done(setRead(url, chaptersBefore(series.chapters, at, listStep(series.chapters)), true))}>Mark previous as read</button>
                 </div>
               )
             })()}

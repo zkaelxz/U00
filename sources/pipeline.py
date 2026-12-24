@@ -165,13 +165,13 @@ def _write_next_page(drama_id: int, pages_dir: str, idx: int, content: bytes, ex
             try:
                 with Image.open(fpath) as im:
                     w, h = im.size
-                pid = db.create_page(drama_id, idx, os.path.join("pages", fname), w, h)
+                pid = db.create_page(drama_id, idx, f"pages/{fname}", w, h)
             except BaseException:
                 os.remove(fpath)  # no page file without its row
                 raise
             if ids_out is not None:
                 ids_out.append(pid)
-            written.append(os.path.join("pages", fname))
+            written.append(f"pages/{fname}")
             return idx
         finally:
             os.remove(claim)

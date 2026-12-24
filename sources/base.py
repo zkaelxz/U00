@@ -301,6 +301,9 @@ class SourceAdapter:
     #: Stricter-than-default minimum gap per host, in seconds -- e.g. a
     #: site's own robots.txt Crawl-delay.
     host_min_interval = {}
+    #: A host that answers for the same site as another one (host -> that other host): the two
+    #: share one clock and one declared gap.
+    host_aliases = {}
     #: The careful / normal / fast levels the person can pick per source
     #: (sources/pacing.py). The default changes nothing; `fast` stays off
     #: until an adapter records evidence for it.
@@ -352,7 +355,7 @@ class SourceAdapter:
 
     def __init__(self, client: SourceClient | None = None, allow_adult: bool | None = None, **client_kwargs):
         if client is None:
-            client_kwargs.setdefault("policy", pacing.for_source(PacingPolicy.from_settings(self.host_min_interval), self.name, self.pacing_profile))
+            client_kwargs.setdefault("policy", pacing.for_source(PacingPolicy.from_settings(self.host_min_interval, self.host_aliases), self.name, self.pacing_profile))
             client_kwargs.setdefault("default_headers", dict(self.default_headers))
             client = SourceClient(self.name, **client_kwargs)
         self.client = client

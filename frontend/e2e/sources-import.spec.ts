@@ -333,12 +333,12 @@ test('save chosen chapters of a comic series as CBZ files, without a title', asy
   await expect(stuck.getByRole('button', { name: 'Retry saving Chapter 4' })).toHaveCount(0)
 
   // The followed series says so too, and leads back to that list.
-  await page.goto('/#/updates')
-  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
-  const row = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Heaven Book 1' })
-  await expect(row).toContainText('1 chapter keeps failing to save as CBZ.')
-  await expect(row).not.toContainText('last check failed')
-  await row.getByRole('link', { name: 'Open the series' }).click()
+  await page.goto('/#/following')
+  await page.getByRole('button', { name: 'Options for Heaven Book 1' }).click()
+  const options = page.getByRole('dialog', { name: 'Heaven Book 1' })
+  await expect(options).toContainText('1 chapter keeps failing to save as CBZ.')
+  await expect(options).not.toContainText('Last check failed')
+  await options.getByRole('link', { name: 'Open the series' }).click()
   await expect(stuck.getByRole('button', { name: 'Retry saving Chapter 5' })).toBeEnabled()
   expect(s.unmocked).toEqual([])
 })

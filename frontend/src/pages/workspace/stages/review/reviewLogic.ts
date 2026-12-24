@@ -426,6 +426,20 @@ export function pickJumpKind(remembered: string, counts: Record<JumpKind, number
   return JUMP_KINDS.find((k) => counts[k] > 0) ?? kind
 }
 
+// The phone's line bar has room for one step button; a gap has no line for it to open.
+const STEP_KINDS: StepKind[] = ['flagged', 'unreviewed', 'no_speaker']
+export const PHONE_STEP: Record<StepKind, { text: string; label: string }> = {
+  flagged: { text: 'Next flagged\u00a0›', label: 'Next flagged line' },
+  unreviewed: { text: 'Next unchecked\u00a0›', label: 'Next unchecked line' },
+  no_speaker: { text: 'Next no speaker\u00a0›', label: 'Next line with no speaker' },
+}
+
+/** What that button steps to: Jump to's remembered kind while it has lines, else the first kind that has; null when none has. */
+export function phoneStepKind(remembered: string, counts: Record<StepKind, number>): StepKind | null {
+  const has = STEP_KINDS.filter((k) => counts[k] > 0)
+  return has.find((k) => k === remembered) ?? has[0] ?? null
+}
+
 export function chipLabel(filter: LineFilter, count: number | null): string {
   const n = count === null ? '' : ` ${count}`
   if (filter === 'all') return `All${n}`

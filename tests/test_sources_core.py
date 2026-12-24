@@ -187,6 +187,16 @@ class TestPacing:
         c.get("https://slow.invalid/2")
         assert t.calls[1]["t"] - t.calls[0]["t"] == pytest.approx(10.0)
 
+    def test_two_addresses_of_one_site_share_one_gap(self, isolated_db):
+        clock = FakeClock()
+        t = ScriptedTransport({"https://one.invalid/1": html("x"), "https://two.invalid/2": html("y")}, clock)
+        c = make_client("alias", t, clock, min_delay=1.0, max_delay=1.0,
+                        host_min_interval={"one.invalid": 10.0},
+                        host_aliases={"two.invalid": "one.invalid"})
+        c.get("https://one.invalid/1")
+        c.get("https://two.invalid/2")
+        assert t.calls[1]["t"] - t.calls[0]["t"] == pytest.approx(10.0)
+
     def test_429_and_5xx_retry_with_exponential_backoff_up_to_the_cap(self, isolated_db):
         clock = FakeClock()
         u = "https://busy.invalid/x"

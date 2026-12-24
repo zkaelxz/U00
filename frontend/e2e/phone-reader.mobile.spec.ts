@@ -85,3 +85,15 @@ test('A chapter opened from the kept list stays open when the refreshed list has
   await expect(page.getByRole('button', { name: 'Next chapter' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Ch. 1' })).toBeVisible()
 })
+
+test('The chapter menu stays on its chapter when the refreshed list arrives', async ({ page }) => {
+  const { listNow } = await openOwl(page)
+  await page.getByText('Owl Tales').first().click()
+  await page.getByRole('button', { name: 'More for Ch. 2' }).click()
+  await expect(page.getByRole('dialog', { name: 'Ch. 2' })).toBeVisible()
+  await listNow()
+  await expect(page.getByText('Ch. 3')).toBeAttached()
+  await page.getByRole('dialog', { name: 'Ch. 2' }).getByRole('button', { name: 'Mark as unread' }).click()
+  expect(await isRead(page, 2)).toBe(false)
+  expect(await isRead(page, 1)).toBe(true)
+})
