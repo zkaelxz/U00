@@ -46,7 +46,7 @@ import { lineEditPatch } from './reader/readerLineEdit'
 import { LINES_CHANGED_MESSAGE } from './workspace/stages/review/reviewLogic'
 import { stageLabel } from './workspace/stages'
 import { titleKind } from './workspace/titleKind'
-import { accountWritesBlocked, useSession } from '../hooks/useSession'
+import { sendWhenKnown, useSession } from '../hooks/useSession'
 import { useChosenForYou } from '../hooks/useChosenForYou'
 import { holds } from './diagnostics/adminUsers'
 import { useAction } from '../hooks/useAction'
@@ -409,9 +409,9 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
     [id, shownPage, chapterSize],
   )
   useDelayedSave(progressToSave, PROGRESS_DELAY_MS, (p, leaving) => {
-    if (accountWritesBlocked()) return
+    const at = Date.now()
     // Leaving the page: the reply has nowhere to go, but the save must still reach the server.
-    readerApi.saveProgress(p.id, p.page, p.size, Date.now(), leaving ? keepaliveFetch : undefined).then(
+    sendWhenKnown(`reader.progress.${p.id}`, () => void readerApi.saveProgress(p.id, p.page, p.size, at, leaving ? keepaliveFetch : undefined).then(
       (r) => {
         if (leaving) return
         setLastIdx({ page: p.page, size: p.size, idx: r.last_line_idx })
@@ -420,7 +420,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
       () => {
         // No lines.edit permission or a transient error: reading still works.
       },
-    )
+    ))
   })
 
   const setPrefs = useCallback(

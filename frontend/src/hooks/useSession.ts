@@ -18,15 +18,19 @@
  * Another tab can change the account too, so a tab asks /me again when it is shown
  * and when the browser's copies change owner (ownerChanged) or a save finds that
  * someone signed in since (noticeNewSignIn). accountKnown() and
- * accountWritesBlocked() tell saves that run on their own whether they may go ahead.
+ * accountWritesBlocked() tell saves that run on their own whether they may go ahead. Saves that must wait go through
+ * writeForAccount() (the browser's copies) and sendWhenKnown() (the server's): held here, they run once /me confirms
+ * the person and are dropped for anyone else.
  */
 import { useEffect, useSyncExternalStore } from 'react'
 
 import { logout as apiLogout, me as apiMe, type AuthMe } from '../api/auth'
 import type { PcMode } from '../api/pcOnly'
 import { onUnauthorized, hasStatus, readCsrfToken } from '../api/client'
-import { browserStorage } from './usePersistedState'
-import { claimAccountStorage, clearAccountStorage, clearStoredRuns, disownUnnotedStorage, holdsOthersCopies, OWNER_KEY } from './useStoredRun'
+import { browserStorage, PREF_KEY_PREFIX, readPref, writePref, type PrefParser } from './usePersistedState'
+import {
+  claimAccountStorage, clearAccountStorage, clearStoredRuns, disownUnnotedStorage, holdsOthersCopies, OWNER_KEY, PC_OWNER, signInMark, takesUnnamedSaves,
+} from './useStoredRun'
 
 export type SessionState =
   | { status: 'loading' }
@@ -162,9 +166,6 @@ onUnauthorized(() => {
   markSignedOut(true)
 })
 
-// With sign-in off /me carries no user id, yet the PC owner's copies must not pass to the first account to sign in later.
-const PC_OWNER = 'pc'
-
 function identityOf(me: AuthMe): string | null {
   if (!me.auth_enabled) return PC_OWNER
   return me.signed_in && me.user?.id != null ? String(me.user.id) : null
@@ -210,6 +211,22 @@ export function accountUnsure(): boolean {
   return sessionExpired(state) || identityInDoubt || startingOver
 }
 
+// An edit kept in the tab carries this stamp, because the tab's own note says whose the copies already in it are, not
+// who is using a page /me has not answered for yet.
+const UNNAMED = 'signin:'
+
+/** Who an edit parked now was made by: the account, or before /me names it, this sign-in. Undefined before the app shows. */
+export function editStamp(): string | undefined {
+  if (state.status === 'loading') return undefined
+  return pageOwner ?? UNNAMED + signInMark(signInSeen)
+}
+
+/** Was an edit with this stamp made by the person /me confirmed? One without a stamp is from before stamps, when only
+ * the tab's note told. */
+export function isOwnEdit(stamp: unknown): boolean {
+  return stamp === undefined || (pageOwner !== null && stamp === pageOwner) || stamp === UNNAMED + signInMark(signInSeen)
+}
+
 // Pages react to leaving by asking to stay or by parking the open edit again; neither may happen when starting over.
 // Listening from load, because browsers may run window listeners for these in the order they were added.
 if (typeof window !== 'undefined') {
@@ -220,9 +237,26 @@ if (typeof window !== 'undefined') {
   }
 }
 
-// Saves put off while the page may be someone else's, by localStorage key: only the last one for a key counts. `was` is
-// what the key held then.
-const held = new Map<string, { save: () => void; was: string | null }>()
+/**
+ * How a held save stands to what was in the browser when it was made.
+ * 'copy': built on what was read there. It gives way to a newer copy, and goes when that was another account's.
+ * 'own': only what the person just did, so it holds wherever it lands.
+ * 'step': like 'own', but a change to a list: held steps are all kept and made in order on the list that is there then.
+ */
+type SaveKind = 'copy' | 'own' | 'step'
+
+interface HeldSave {
+  save: () => void
+  // What the key held when the save was put off.
+  was: string | null
+  kind: SaveKind
+  // What the save would have stored, by key, for the page to read back meanwhile.
+  shown: Map<string, string | null>
+}
+
+// Saves put off until it is known whose they are, by localStorage key (or a name of its own for a request): only the last
+// one for a key counts, except steps.
+const held = new Map<string, HeldSave>()
 
 function readRaw(key: string): string | null {
   try {
@@ -232,15 +266,74 @@ function readRaw(key: string): string | null {
   }
 }
 
-/** Run a save of localStorage `key` now, or once /me confirms the same person; for anyone else it is dropped.
+/** Run a save of localStorage `key` now, or once /me confirms the same person; for anyone else it is dropped. True when
+ * it ran. While /me fails it runs only in a store that is this sign-in's.
  * `readUnsure`: the value started from what was read while accountUnsure(), so it is not put off either. */
-export function saveWhenAllowed(key: string, save: () => void, readUnsure = false): void {
+export function saveWhenAllowed(key: string, save: () => void, readUnsure = false, kind: SaveKind = 'copy'): boolean {
   if (accountWritesBlocked()) {
-    if (!readUnsure) held.set(key, { save, was: readRaw(key) })
-    return
+    if (!readUnsure) held.set(key, { save, was: readRaw(key), kind, shown: new Map() })
+    return false
+  }
+  if (state.status === 'unavailable' && !takesUnnamedSaves(signInMark(signInSeen))) {
+    held.set(key, { save, was: readRaw(key), kind, shown: new Map() })
+    return false
   }
   held.delete(key)
   save()
+  return true
+}
+
+/** The browser's copies as this page should see them: with its own held saves in place. */
+export const accountStorage = {
+  getItem(key: string): string | null {
+    for (const { shown } of held.values()) if (shown.has(key)) return shown.get(key) ?? null
+    return readRaw(key)
+  },
+}
+
+type AccountStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+/** saveWhenAllowed() for a write that names its store: while it is held, accountStorage shows what it will leave. */
+export function writeForAccount(
+  key: string, write: (store: AccountStore | null) => void, { readUnsure = false, kind = 'copy' }: { readUnsure?: boolean; kind?: SaveKind } = {},
+): void {
+  const before = kind === 'step' ? held.get(key) : undefined
+  const save = () => {
+    before?.save()
+    write(browserStorage())
+  }
+  if (saveWhenAllowed(key, save, readUnsure, kind) || readUnsure) return
+  const shown = before?.shown ?? new Map<string, string | null>()
+  held.get(key)!.shown = shown
+  write({
+    getItem: accountStorage.getItem,
+    setItem: (k, v) => void shown.set(k, v),
+    removeItem: (k) => void shown.set(k, null),
+  })
+}
+
+/** Change a stored list that belongs to the account; returns it as changed. `change` may run again later, on another
+ * list, so it must not read the clock or build on the list the page shows. */
+export function changeAccountPref<T>(key: string, fallback: T, parse: PrefParser<T>, change: (now: T) => T): T {
+  let changed = fallback
+  writeForAccount(PREF_KEY_PREFIX + key, (store) => {
+    changed = change(readPref(store, key, fallback, parse))
+    writePref(store, key, changed)
+  }, { kind: 'step' })
+  return changed
+}
+
+/** Send a save that runs on its own to the server now, or once /me confirms the person; for anyone else it is dropped.
+ * True when it was sent. Only the last one put off under `name` counts. */
+export function sendWhenKnown(name: string, send: () => void): boolean {
+  const key = `send:${name}`
+  if (!accountKnown()) {
+    held.set(key, { save: send, was: null, kind: 'own', shown: new Map() })
+    return false
+  }
+  held.delete(key)
+  send()
+  return true
 }
 
 function settleHeld(): void {
@@ -249,13 +342,13 @@ function settleHeld(): void {
     if (!sessionExpired(state)) held.clear()
     return
   }
-  if (identityInDoubt || startingOver) return
+  if (held.size === 0 || !accountKnown()) return
   const saves = [...held]
   held.clear()
-  for (const [key, { save, was }] of saves) {
+  for (const [key, { save, was, kind }] of saves) {
     // Written since by the same person in another tab: that is the newer one.
     const now = readRaw(key)
-    if (now === null || now === was) saveWhenAllowed(key, save)
+    if (kind !== 'copy' || now === null || now === was) save()
   }
 }
 
@@ -287,12 +380,17 @@ function applyMe(me: AuthMe, token: string | null): void {
       return
     }
     // The app also shows while /me is unavailable, so it may already have read another person's copies.
-    if (gateView(state) === 'app' && pageOwner === null && id !== null && holdsOthersCopies(id)) {
+    if (gateView(state) === 'app' && pageOwner === null && id !== null && holdsOthersCopies(id, signInMark(token))) {
+      const own = [...held.values()].filter((h) => h.kind !== 'copy')
+      if (own.length > 0) {
+        claimAccountStorage(id, signInMark(token))
+        own.forEach((h) => h.save())
+      }
       startOver(id, true)
       return
     }
     // Before set(), so no page reads what the last person left.
-    if (id !== null) claimAccountStorage(id)
+    if (id !== null) claimAccountStorage(id, signInMark(token))
     pageOwner = id
     identityInDoubt = false
     signInSeen = token
