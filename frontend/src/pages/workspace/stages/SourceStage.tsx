@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import { updateDramaMetadata } from '../../../api/library'
 import { removeMedia } from '../../../api/stageDeletes'
@@ -7,6 +7,7 @@ import { Badge } from '../../../components/Badge'
 import { SlowUploadHint, UploadProgress, type UploadSent } from '../../../components/UploadProgress'
 import { ButtonLink } from '../../../components/Button'
 import { formatDecimalBytes } from '../../diskUsage/diskUsageModel'
+import { DisabledReason } from '../../../components/DisabledReason'
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { Field } from '../../../components/Field'
 import { Toggle } from '../../../components/Toggle'
@@ -17,7 +18,7 @@ import type { MediaStatus } from '../../../types/workspace'
 import { Section } from '../../../components/Section'
 import { Tabs } from '../../../components/Tabs'
 import { browserStorage } from '../../../hooks/usePersistedState'
-import { parseRoute } from '../../../router'
+import { parseRoute, routeHref } from '../../../router'
 import { wantsAutofill } from '../../libraryParity/libraryParity'
 import { mediaKind } from '../detailsForm'
 import { appliesTo } from '../mediaTypeSettings'
@@ -69,12 +70,41 @@ const keptMediaNote = (m: MediaStatus | null) =>
       `${formatDecimalBytes(m.kept_media_bytes)}. Removing audio/video doesn't delete them; clear them in Library tools → Storage.`
     : null
 
+function SourceFromSwitch({ dramaId, fromUrl, onChange }: { dramaId: number; fromUrl: boolean; onChange: (from: 'file' | 'url') => void }) {
+  return (
+    <Field label="Add audio or video by">
+      <div className="segmented source-from" role="radiogroup" aria-label="Add audio or video by">
+        <label className={!fromUrl ? 'segmented-on' : undefined}>
+          <input type="radio" name={`source-from-${dramaId}`} checked={!fromUrl} onChange={() => onChange('file')} />
+          Upload a file
+        </label>
+        <label className={fromUrl ? 'segmented-on' : undefined}>
+          <input type="radio" name={`source-from-${dramaId}`} checked={fromUrl} onChange={() => onChange('url')} />
+          From a URL
+        </label>
+      </div>
+    </Field>
+  )
+}
+
+// What keeps Upload off, and the way to it; null while the button works or says so itself.
+function uploadBlocker({ ready, attached, file, unconfirmed, busy, pick, dramaId }: {
+  ready: boolean; attached: boolean; file: File | null; unconfirmed: boolean; busy: boolean; pick: () => void; dramaId: number
+}) {
+  if (!ready) return null
+  if (!file) return { text: attached ? 'a file to replace the current one with.' : 'an audio or video file.', fix: { label: 'Pick a file', onClick: pick } }
+  if (unconfirmed) return { text: 'your OK to replace the current file.', fix: { label: 'Go to the tick box', onClick: () => document.getElementById(replaceBoxId(dramaId))?.focus() } }
+  if (busy) return { text: 'the running job to finish.', fix: { label: 'See Jobs', href: routeHref({ name: 'jobs' }) } }
+  return null
+}
+
 export default function SourceStage() {
   const { dramaId, drama, onJobDone } = useStage()
   const simple = useSimple()
   const [media, setMedia] = useState<MediaStatus | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [fileProblem, setFileProblem] = useState<string | null>(null)
+  const uploadNeedsId = useId()
   const [error, setError] = useState<unknown>(null)
   const [uploaded, setUploaded] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -111,7 +141,7 @@ export default function SourceStage() {
     store: (next) => writeMediaTab(browserStorage(), dramaId, next),
   })
   const tab = resolveMediaTab(wantedTab, kindOfTitle)
-  // Where the lines come from, once the picker on Add media has changed it.
+  // Lines come from, once the picker on Add media has changed it.
   const [transcriptMode, setTranscriptMode] = useState<string | null>(null)
   // Which forms hold unsaved edits (Details and Credits share one draft), for the dot on the Details tab.
   const [unsaved, setUnsaved] = useState({ details: false, credits: false })
@@ -226,19 +256,14 @@ export default function SourceStage() {
     )
   }
 
+  // The title's kind decides, not just its media type: a narrated novel keeps whatever type it was made with.
+  const kind = kindOfTitle === 'novel' ? 'novel' : mediaKind(drama.media_type)
+  const uploadNeeds = uploadBlocker({ ready: !!media && !uploading, attached: hasMedia, file, unconfirmed: mustConfirm && !replace, busy, pick: () => mediaInput.current?.click(), dramaId })
+
   const mediaSlot = (
     <>
       <div className="source-media-row">
-        <div className="segmented source-from" role="radiogroup" aria-label="Get audio or video">
-          <label className={!fromUrl ? 'segmented-on' : undefined}>
-            <input type="radio" name={`source-from-${dramaId}`} checked={!fromUrl} onChange={() => setFrom('file')} />
-            Upload a file
-          </label>
-          <label className={fromUrl ? 'segmented-on' : undefined}>
-            <input type="radio" name={`source-from-${dramaId}`} checked={fromUrl} onChange={() => setFrom('url')} />
-            From a URL
-          </label>
-        </div>
+        <SourceFromSwitch dramaId={dramaId} fromUrl={fromUrl} onChange={setFrom} />
         {media && (
           <p className="source-media-status" data-testid="media-status">
             <Badge tone={media.has_audio ? 'ok' : 'neutral'}>{media.has_audio ? 'Audio attached' : 'No audio'}</Badge>
@@ -282,13 +307,15 @@ export default function SourceStage() {
           <span className="source-file-name muted">{file ? file.name : 'No file chosen'}{file && !uploading && <SlowUploadHint size={file.size} />}</span>
           <button
             type="button"
-            className={buttonClass('secondary')}
+            className={buttonClass(kind === 'audio' && !hasMedia ? 'primary' : 'secondary')}
             disabled={!file || busy || uploading || (mustConfirm && !replace)}
+            aria-describedby={uploadNeeds ? uploadNeedsId : undefined}
             onClick={upload}
           >
             {uploading ? 'Uploading...' : 'Upload'}
           </button>
           {uploading && <UploadProgress sent={sent} />}
+          <DisabledReason id={uploadNeedsId} fix={uploadNeeds?.fix}>{uploadNeeds?.text}</DisabledReason>
           {mustConfirm && (
             <label>
               <input type="checkbox" id={replaceBoxId(dramaId)} checked={replace} onChange={(e) => setReplace(e.target.checked)} />
@@ -336,8 +363,6 @@ export default function SourceStage() {
   )
 
   // A novel is translated first, so its text leads; for audio the novel is the optional extra.
-  // The title's kind decides, not just its media type: a narrated novel keeps whatever type it was made with.
-  const kind = kindOfTitle === 'novel' ? 'novel' : mediaKind(drama.media_type)
   const novelPresence = useNovelPresence(dramaId, reloads)
   const presenceSections = novelSections(kind, drama.media_type, drama.content_mode, novelPresence)
   // A panel must not move under the viewer's hands: saving a raw novel from the optional row

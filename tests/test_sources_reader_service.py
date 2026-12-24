@@ -12,7 +12,7 @@ from api.api_config import ApiSettings
 from api.server import create_app
 from lib.errors import DependencyUnavailableError, NotFoundError, UnsupportedOperationError
 from services import sources_reader_service as reader
-from sources import ladder, registry
+from sources import ladder, registry, store
 from sources.models import PageRef
 
 CDN = "https://img.example-cdn.test"
@@ -119,6 +119,25 @@ def test_a_failed_page_is_not_retried_straight_away(setup):
         with pytest.raises(NotFoundError):
             reader.page_file("pc", "mangak", "s1", "c1", 2)
     assert len(setup.client.calls) == 1
+
+
+def test_a_page_known_to_be_missing_is_not_answered_as_busy(setup):
+    setup.client.body = RuntimeError("down")
+    reader.chapter_pages("pc", "mangak", "s1", "c1")
+    with pytest.raises(NotFoundError):
+        reader.page_file("pc", "mangak", "s1", "c1", 2)
+    reader._waiting["pc"] = reader._MAX_WAITING_PER_OWNER
+    with pytest.raises(NotFoundError):
+        reader.page_file("pc", "mangak", "s1", "c1", 2)
+
+
+def test_a_locked_sources_database_is_busy_and_is_not_remembered_against_the_page(setup):
+    setup.client.body = store.SourcesDatabaseBusy()
+    reader.chapter_pages("pc", "mangak", "s1", "c1")
+    with pytest.raises(store.SourcesDatabaseBusy):
+        reader.page_file("pc", "mangak", "s1", "c1", 0)
+    setup.client.body = PNG
+    assert reader.page_file("pc", "mangak", "s1", "c1", 0)[1] == "image/png"
 
 
 def test_a_busy_source_does_not_hold_the_request_for_ever(setup, monkeypatch):

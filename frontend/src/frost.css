@@ -232,4 +232,5 @@ textarea {
 .review-line.is-active { border-radius: 14px; }
 
 /* The button rules above set box-shadow with the same specificity as the global focus ring and load after it, so the ring is asserted again here. */
-:focus-visible { box-shadow: 0 0 0 4px var(--focus); }
+:focus-visible,
+.btn.btn-ghost:focus-visible { box-shadow: 0 0 0 4px var(--focus); }
