@@ -1957,6 +1957,28 @@ def test_the_preview_route_answers_with_lines_and_no_path(client):
 
 
 @needs_cv2
+def test_a_box_that_draws_nothing_does_not_stop_the_preview(client):
+    did, pid = _lettered_drama()
+    db.update_bubble_fields(db.load_bubbles(pid)[1]["id"], {"translated_text": "・・・"}, page_id=pid)
+    r = client.get(LAYOUT_URL.format(did, pid))
+    assert r.status_code == 200, r.text
+    assert len(r.json()["regions"][0]["lines"]) == 1
+
+
+@needs_cv2
+def test_too_many_previews_or_too_large_a_page_is_refused(client, monkeypatch):
+    from services import scanlate_render_service as render_svc
+    did, pid = _lettered_drama()
+    with monkeypatch.context() as m:
+        m.setattr(render_svc, "_PREVIEW_SLOTS", threading.BoundedSemaphore(1))
+        with render_svc._PREVIEW_SLOTS:
+            assert client.get(LAYOUT_URL.format(did, pid)).status_code == 429
+        assert client.get(LAYOUT_URL.format(did, pid)).status_code == 200
+    monkeypatch.setattr(render_svc, "_PREVIEW_MAX_PIXELS", 1000)
+    assert client.get(LAYOUT_URL.format(did, pid)).status_code == 400
+
+
+@needs_cv2
 def test_the_preview_checks_who_owns_the_page(client):
     _did, pid = _lettered_drama()
     other = db.create_drama(title_en="Other", source_language="zh")

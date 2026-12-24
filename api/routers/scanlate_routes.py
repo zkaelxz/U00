@@ -72,7 +72,7 @@ def get_page(drama_id: int = Path(ge=1, le=2**31 - 1), page_id: int = Path(ge=1,
 
 
 @router.get("/dramas/{drama_id}/pages/{page_id}/layout-preview", dependencies=[require_permission("lines.read")],
-            response_model=ComicLayoutPreview, responses=_ERRS,
+            response_model=ComicLayoutPreview, responses=error_responses(400, 404, 422, 429),
             summary="Where typesetting would set each text box's lines, without drawing the page (no paths)")
 def get_layout_preview(drama_id: int = Path(ge=1, le=2**31 - 1), page_id: int = Path(ge=1, le=2**31 - 1)):
     return scanlate_render_service.preview_layout(drama_id, page_id)
