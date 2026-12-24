@@ -27,8 +27,8 @@ class TestDiagnostics:
         assert "version" in result
         assert isinstance(result["ok"], bool)
 
-    @pytest.mark.parametrize("minor,ok", [(11, False), (12, True), (13, True)])
-    def test_python_older_than_the_numpy_floor_is_not_ok(self, monkeypatch, minor, ok):
+    @pytest.mark.parametrize("minor,ok", [(12, False), (13, True), (14, True)])
+    def test_python_older_than_the_minimum_is_not_ok(self, monkeypatch, minor, ok):
         monkeypatch.setattr(diagnostics.sys, "version_info",
                             type("V", (tuple,), {"major": 3, "minor": minor, "micro": 0})((3, minor, 0)))
         assert diagnostics.check_python_version()["ok"] is ok
