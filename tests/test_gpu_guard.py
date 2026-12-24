@@ -841,3 +841,216 @@ def test_cancel_reaches_the_users_own_rerun_not_the_dropped_guard_restart():
     jobs_service.cancel_job("stop_r")
     assert _wait_for(lambda: _status("stop_r") == "cancelled")
     assert not gpu_guard.restart_pending("stop_r")
+
+
+def _once(fn):
+    """fn() on the first call only: the moment a Cancel lands inside a tick."""
+    calls = []
+
+    def run(*_a, **_k):
+        if not calls:
+            calls.append(1)
+            fn()
+    return run
+
+
+class TestCancelRaces:
+    """A Cancel pressed at the wrong moment of a refusal, a guard stop or a guard restart."""
+
+    @pytest.fixture
+    def refused_later(self):
+        """Starts a registered job that is refused GPU memory once released."""
+        import memory_headroom
+        release, restarts = threading.Event(), []
+
+        def refuse():
+            release.wait(5)
+            raise memory_headroom.HeadroomError("Not loading Whisper.", vram_need_mb=3072.0)
+        gpu_guard.tick(now=time.time(), reading=(2048.0, COOL))
+        with gpu_guard.restartable("race_a", lambda: restarts.append(1)):
+            assert job_launch.start_job("race_a", refuse, gpu_touching=True)
+        yield release, restarts
+        release.set()
+
+    def test_a_cancel_just_before_a_memory_refusal_ends_the_job(self, refused_later):
+        from services import jobs_service
+        release, restarts = refused_later
+        assert jobs_service.cancel_job("race_a")["status"] == "running"
+        release.set()
+        assert _wait_for(lambda: _status("race_a") != "running")
+        assert (_status("race_a"), _message("race_a")) == ("cancelled", job_runner.CANCELLED_MESSAGE)
+        gpu_guard.tick(now=time.time() + 20, reading=(FREE, COOL))
+        assert restarts == [] and not gpu_guard.restart_pending("race_a")
+
+    def test_a_cancelled_process_job_whose_result_is_a_refusal_ends_cancelled(self):
+        import logging
+        from jobs.job_table import _jobs, _lock
+        run = {"status": "running", "kind": "process", "gpu_touching": True,
+               "cancel_requested": True, "message": bg.CANCELLING_MESSAGE}
+        with _lock:
+            _jobs["proc_c"] = run
+        gpu_guard.allow_restart("proc_c", lambda: None)
+        gpu_guard.tick(now=time.time(), reading=(2048.0, COOL))
+        result = {"failed_reason": "headroom", "detail": "Not loading Whisper.", "vram_need_mb": 3072.0}
+        assert job_runner._record_final_status("proc_c", run, None, ("ok", result), result, None,
+                                               logging.getLogger("t")) is None
+        assert (run["status"], run["message"]) == ("cancelled", job_runner.CANCELLED_MESSAGE)
+        assert not gpu_guard.restart_pending("proc_c")
+
+    def test_a_job_refused_memory_while_the_guard_stops_it_still_starts_again(self, refused_later):
+        release, restarts = refused_later
+        t = time.time()
+        gpu_guard.tick(now=t, reading=(100.0, COOL))
+        release.set()
+        assert _wait_for(lambda: _status("race_a") == "cancelled")
+        assert _message("race_a").startswith("Stopped: low GPU memory")
+        gpu_guard.tick(now=t + 20, reading=(100.0, COOL))
+        assert restarts == [1]
+
+    @pytest.mark.parametrize("gpu_limit", [True, False])
+    def test_a_cancel_as_the_tick_decides_on_a_restart_wins(self, monkeypatch, gpu_limit):
+        """The tick has read the pending restart when the Cancel lands."""
+        from services import jobs_service
+        started, restarts = [], []
+        t = _guard_stopped_job("race_b", lambda: restarts.append(1), started)
+        job_settings.set_gpu_limit_enabled(gpu_limit)
+        answers = []
+        cancel = _once(lambda: answers.append(jobs_service.cancel_job("race_b")["status"]))
+        monkeypatch.setattr(job_launch, "is_stopping", lambda: bool(cancel()))
+        gpu_guard.tick(now=t + 20, reading=(SHORT, COOL))
+        assert answers == ["cancelled"] and restarts == []
+        assert _status("race_b") == "cancelled"
+        assert _message("race_b").endswith("Cancelled, so it was not started again.")
+
+    @pytest.mark.parametrize("why", ["stopped", "no room"])
+    def test_a_cancel_before_the_restarts_new_run_exists_wins(self, why, request):
+        """The restart is already preparing its start, which can take seconds."""
+        from services import jobs_service
+        answers, started, ran = [], [], []
+
+        def again():
+            answers.append(jobs_service.cancel_job(job_id)["status"])
+            if not job_launch.start_job(job_id, lambda: ran.append(1), gpu_touching=True):
+                raise ConflictError("A run is already going.")
+        if why == "stopped":
+            job_id = "race_c"
+            t = _guard_stopped_job(job_id, again, started)
+        else:
+            release, _ = request.getfixturevalue("refused_later")
+            job_id, t = "race_a", time.time()
+            gpu_guard.allow_restart(job_id, again)
+            release.set()
+            assert _wait_for(lambda: _status(job_id) == "queued")
+        _clear(t + 20)
+        job_runner.wait_for_job_threads(5)
+        assert answers == ["cancelled"] and ran == []
+        job = jobs_service.get_job(job_id)
+        assert (job["status"], job["outcome"]) == ("cancelled", "cancelled")
+        assert job["message"].endswith("Cancelled, so it was not started again.")
+        assert not gpu_guard.restart_pending(job_id)
+        # Only that restart is refused: the user can run the job again.
+        assert job_launch.start_job(job_id, lambda: None)
+
+    def test_a_cancel_that_read_the_stopped_run_reaches_the_run_started_since(self, monkeypatch):
+        from services import jobs_service
+        started = []
+        t = _guard_stopped_job("race_d", lambda: _stoppable("race_d", started), started)
+        real = gpu_guard.cancel_restart
+
+        def restarted_first(job_id):
+            _clear(t + 20)
+            job_runner.recheck_gpu_queue()
+            assert _wait_for(lambda: len(started) == 2)
+            return real(job_id)
+        monkeypatch.setattr(gpu_guard, "cancel_restart", restarted_first)
+        assert jobs_service.cancel_job("race_d")["cancel_requested"]
+        assert _wait_for(lambda: _status("race_d") == "cancelled")
+
+    def test_a_cancel_during_a_guard_stop_leaves_the_other_jobs_to_it(self, monkeypatch):
+        from services import jobs_service
+        job_settings.set_gpu_max_parallel(2)
+        # Two at once also needs a card reading, which these tests have none of.
+        monkeypatch.setattr(gpu_slots, "acquire", lambda *_a, **_k: True)
+        started, restarts = [], []
+        for job_id in ("race_e", "race_f"):
+            with gpu_guard.restartable(job_id, lambda job_id=job_id: restarts.append(job_id)):
+                assert _stoppable(job_id, started)
+        assert _wait_for(lambda: len(started) == 2)
+        monkeypatch.setattr(gpu_guard, "_log", _once(lambda: jobs_service.cancel_job("race_e")))
+        t = time.time()
+        gpu_guard.tick(now=t, reading=(100.0, COOL))
+        assert _wait_for(lambda: {_status("race_e"), _status("race_f")} == {"cancelled"})
+        assert _message("race_e").endswith("Cancelled, so it was not started again.")
+        assert _message("race_f").endswith("Starts again by itself when the GPU is clear.")
+        gpu_guard.tick(now=t + 20, reading=(100.0, COOL))
+        assert restarts == ["race_f"]
+
+    def test_a_cancel_after_the_job_finished_during_a_guard_stop_says_finished(self):
+        from services import jobs_service
+        release = threading.Event()
+        with gpu_guard.restartable("race_g", lambda: None):
+            assert job_launch.start_job("race_g", release.wait, 5, gpu_touching=True)
+        gpu_guard.tick(now=time.time(), reading=(100.0, COOL))
+        release.set()
+        assert _wait_for(lambda: _status("race_g") == "done")
+        with pytest.raises(ConflictError):
+            jobs_service.cancel_job("race_g")
+        assert _message("race_g") == job_runner.FINISHED_MESSAGE
+        assert not gpu_guard.restart_pending("race_g")
+
+    def test_a_rerun_waiting_for_room_outlives_the_ticks_old_entry(self, refused_later, monkeypatch):
+        """The tick still holds the cancelled run's entry when the user's rerun waits for room."""
+        import memory_headroom
+        from services import jobs_service
+        refused_later[0].set()
+        assert _wait_for(lambda: _status("race_a") == "queued")
+
+        def refuse():
+            raise memory_headroom.HeadroomError("Not loading Whisper.", vram_need_mb=3072.0)
+
+        def rerun():
+            jobs_service.cancel_job("race_a")
+            with gpu_guard.restartable("race_a", lambda: None):
+                assert job_launch.start_job("race_a", refuse, gpu_touching=True)
+            assert _wait_for(lambda: gpu_guard.restart_pending("race_a"))
+        real, first = gpu_guard._room_step, _once(rerun)
+
+        def step(*args):
+            first()
+            real(*args)
+        monkeypatch.setattr(gpu_guard, "_room_step", step)
+        gpu_guard.tick(now=time.time() + 1, reading=(2048.0, COOL))
+        assert _status("race_a") == "queued" and gpu_guard.restart_pending("race_a")
+
+    @pytest.mark.parametrize("restarting", [False, True], ids=["refused", "refused, then restarting"])
+    def test_a_refusal_landing_inside_the_cancel_does_not_outrun_it(self, refused_later, monkeypatch, restarting):
+        """Cancel has found no pending restart; the run is refused before it is flagged."""
+        from services import jobs_service
+        preparing, go_on, ran, ticks = threading.Event(), threading.Event(), [], []
+
+        def again():
+            preparing.set()
+            assert go_on.wait(5)
+            job_launch.start_job("race_a", lambda: ran.append(1), gpu_touching=True)
+        gpu_guard.allow_restart("race_a", again)
+        real = bg.request_cancel
+
+        def refused_first(*args, **kwargs):
+            refused_later[0].set()
+            assert _wait_for(lambda: _status("race_a") == "queued")
+            if restarting:
+                ticks.append(threading.Thread(target=gpu_guard.tick, daemon=True, kwargs={
+                    "now": time.time() + 1, "reading": (FREE, COOL)}))
+                ticks[0].start()
+                assert preparing.wait(5)
+            return real(*args, **kwargs)
+        monkeypatch.setattr(bg, "request_cancel", refused_first)
+        assert jobs_service.cancel_job("race_a")["status"] == "cancelled"
+        monkeypatch.setattr(bg, "request_cancel", real)
+        assert not gpu_guard.restart_pending("race_a")
+        go_on.set()
+        for thread in ticks:
+            thread.join(5)
+        job_runner.wait_for_job_threads(5)
+        assert ran == [] and _status("race_a") == "cancelled"
+        assert _message("race_a").endswith("Cancelled, so it was not started again.")

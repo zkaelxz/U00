@@ -208,6 +208,7 @@ def _admit_locked(job_id, gpu_touching, description, owner_user_id, priority=Fal
     the start functions (clean stop, per-user caps). Also returns the day the
     start was counted against the member's daily limit, which the caller keeps
     on the run as "daily_day" so a start that fails gives it back (_fail_start)."""
+    gpu_guard.refuse_cancelled_restart_locked()
     _refuse_if_stopping_locked(job_id)
     _refuse_if_restructuring_locked(job_id)
     if _exclusive_label is not None:
