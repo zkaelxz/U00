@@ -1,4 +1,5 @@
-"""Phone sync (followed titles and read marks kept per account): newest wins, tombstones, limits and account isolation."""
+"""Phone sync (followed titles and read marks kept per account): the newest followed title wins, read marks are merged
+chapter by chapter; tombstones, limits and account isolation."""
 
 import json
 import time
@@ -149,3 +150,85 @@ def test_a_stale_untrack_leaves_newer_read_marks(client):
     client.post(URL, json={"rows": [row("r:1:/series/owl", "reads", at=NOW + 100, last="/c/3")]})
     client.post(URL, json={"rows": [row(at=NOW, deleted=True)]})
     assert stored(client)["r:1:/series/owl"]["deleted"] is False
+
+
+OWL = "r:1:/series/owl"
+
+
+def marks(at, read=(), **payload):
+    """One phone's copy of a series' marks; `read` is chapter paths, or each with the time it was read."""
+    return row(OWL, "reads", at=at, read=read if isinstance(read, dict) else dict.fromkeys(read, at), **payload)
+
+
+def held(client):
+    return json.loads(stored(client)[OWL]["payload"])
+
+
+def test_a_phone_that_knows_one_chapter_does_not_replace_the_marks_of_the_others(client):
+    sixty = {f"/c/{n}": NOW - n for n in range(60)}
+    first = client.post(URL, json={"rows": [marks(NOW, sixty, last="/c/0", lastAt=NOW, title="Owl Tales")]}).json()
+    # Another phone, or the same one after its storage was cleared.
+    answer = client.post(URL, json={"rows": [marks(NOW + 100, ["/c/60"], last="/c/60", lastAt=NOW + 100, title="")]}).json()
+    later = client.post(URL, json={"since": first["seq"], "rows": []}).json()
+    for [got] in (answer["rows"], later["rows"]):
+        assert json.loads(got["payload"]) == {"read": {**sixty, "/c/60": NOW + 100}, "marked": {}, "last": "/c/60",
+                                              "lastAt": NOW + 100, "title": "Owl Tales"}
+
+
+def test_marks_a_phone_sends_late_are_added(client):
+    client.post(URL, json={"rows": [marks(NOW, ["/c/2"], last="/c/2", lastAt=NOW)]})
+    client.post(URL, json={"rows": [marks(NOW - 500, ["/c/1"], last="/c/1", lastAt=NOW - 500)]})
+    assert set(held(client)["read"]) == {"/c/1", "/c/2"} and held(client)["last"] == "/c/2"
+
+
+@pytest.mark.parametrize("on, off, at", [("read", "unread", 1), ("marked", "unmarked", True)])
+def test_a_mark_taken_off_stays_off_until_it_is_set_again(client, on, off, at):
+    client.post(URL, json={"rows": [marks(NOW, **{on: {"/c/1": at, "/c/2": at}})]})
+    client.post(URL, json={"rows": [marks(NOW + 10, **{on: {"/c/1": at}, off: {"/c/2": NOW + 10}})]})
+    # Another phone, which still has the mark.
+    client.post(URL, json={"rows": [marks(NOW + 20, **{on: {"/c/2": at, "/c/3": NOW + 20}})]})
+    assert set(held(client)[on]) == {"/c/1", "/c/3"}
+    client.post(URL, json={"rows": [marks(NOW + 30, **{on: {"/c/2": NOW + 30}})]})
+    assert set(held(client)[on]) == {"/c/1", "/c/2", "/c/3"} and off not in held(client)
+
+
+def test_where_a_series_was_moved_goes_by_the_newer_copy(client):
+    client.post(URL, json={"rows": [marks(NOW, ["/c/1"], movedTo="2:/t/owl", known=12)]})
+    client.post(URL, json={"rows": [marks(NOW - 500, ["/c/2"])]})
+    assert (held(client)["movedTo"], held(client)["known"]) == ("2:/t/owl", 12)
+    client.post(URL, json={"rows": [marks(NOW + 500, ["/c/1"])]})
+    assert "movedTo" not in held(client)
+
+
+def test_an_undone_move_leaves_recently_read(client):
+    client.post(URL, json={"rows": [marks(NOW, ["/c/1"], last="/c/1", lastAt=NOW)]})
+    client.post(URL, json={"rows": [marks(NOW + 1, ["/c/1"], last="/c/1", lastAt=0)]})
+    assert held(client)["lastAt"] == 0
+
+
+def test_the_same_marks_again_are_no_change(client):
+    sent = marks(NOW, ["/c/1"], marked={"/c/2": True}, last="/c/1", lastAt=NOW)
+    first = client.post(URL, json={"rows": [sent]}).json()
+    assert client.post(URL, json={"since": first["seq"], "rows": [sent]}).json() == {**first, "rows": []}
+
+
+def test_every_mark_of_a_long_series_is_kept(client):
+    many = {f"/series/a-title-of-some-length/chapter-{n}/": NOW - n for n in range(3000)}
+    client.post(URL, json={"rows": [marks(NOW, many)]})
+    client.post(URL, json={"rows": [marks(NOW + 1, {f"/again/a-title-of-some-length/chapter-{n}/": NOW for n in range(3000)})]})
+    assert len(held(client)["read"]) == 6000
+
+
+def test_an_account_cannot_fill_the_disk(isolated_db, monkeypatch):
+    monkeypatch.setattr(phone_sync, "MAX_BYTES_PER_USER", 1000)
+    assert phone_sync.apply(7, [row(f"t:1:/s{i}", title="x" * 300) for i in range(5)]) == 3
+    # The other accounts' rows are their own.
+    assert phone_sync.apply(8, [row(title="x" * 300)]) == 1
+
+
+def test_a_phone_clock_that_is_ahead_does_not_win_over_a_later_change(isolated_db, monkeypatch):
+    phone_sync.apply(1, [row(at=NOW + 7200_000, title="Two hours ahead")])
+    monkeypatch.setattr(phone_sync.time, "time", lambda: NOW / 1000 + 300)
+    phone_sync.apply(1, [row(at=NOW + 300_000, title="Five minutes later")])
+    [kept], _, _ = phone_sync.rows_since(1, 0)
+    assert json.loads(kept["payload"])["title"] == "Five minutes later"

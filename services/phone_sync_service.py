@@ -22,7 +22,7 @@ def _clean(row: dict) -> dict | None:
     if not match or _KINDS[match.group(1)] != row["kind"]:
         return None
     payload = row["payload"]
-    if len(payload.encode("utf-8")) > phone_sync.MAX_PAYLOAD_BYTES:
+    if len(payload.encode("utf-8")) > phone_sync.MAX_PAYLOAD_BYTES[row["kind"]]:
         return None
     try:
         if not isinstance(json.loads(payload), dict):

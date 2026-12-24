@@ -19,7 +19,7 @@ import { saveLastRead as saveMangaLastRead } from './pages/manga/mangaLogic'
 import { clearedKey } from './pages/workspace/stages/review/compareTranscriptionLogic'
 import { loadLastRead, saveLastRead, saveReadList } from './pages/sources/sourceReadLogic'
 import { forgetPlace, savePlace, startWatchAt } from './pages/watch/watchPlace'
-import { loadReads, recordOpen, recordRead, toggleMark } from './phoneReads'
+import { isMarked, loadReads, recordOpen, recordRead, toggleMark } from './phoneReads'
 import { changeTracked, noteGone, noteSeen, track, type TrackedPhoneSeries } from './phoneTracked'
 import type { ReviewLine } from './types/review'
 
@@ -245,7 +245,7 @@ describe('places and phone lists written while /me fails', () => {
     recordRead(owl.url, 'c1')
     expect(recordOpen(owl.url, 'c2')[owl.url]).toMatchObject({ read: { c1: 1_000_000 }, last: 'c2' })
     toggleMark(owl.url, 'c1')
-    expect(loadReads()[owl.url].marked).toEqual({ c1: true })
+    expect(isMarked(loadReads()[owl.url], 'c1')).toBe(true)
     savePlace(1, 42)
     expect(accountStorage.getItem(PLACE)).toBe('42')
     expect(local.m.has(READS)).toBe(false)

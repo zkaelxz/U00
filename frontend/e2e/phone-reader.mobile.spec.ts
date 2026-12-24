@@ -13,7 +13,11 @@ const PAGE = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="900"><
 async function openOwl(page: Page) {
   await mockAppShell(page)
   await page.route((u) => u.pathname === '/api/sources/phone-sites', (route) => route.fulfill({ json: [SITE] }))
-  await page.route((u) => u.pathname === '/api/sources/phone-sync', (route) => route.fulfill({ json: { rows: [], seq: 1, reset: false } }))
+  const synced: { payload: string }[] = []
+  await page.route((u) => u.pathname === '/api/sources/phone-sync', (route) => {
+    synced.push(...(route.request().postDataJSON() as { rows: { payload: string }[] }).rows)
+    return route.fulfill({ json: { rows: [], seq: 1, reset: false } })
+  })
   const pictures: (() => void)[] = []
   await page.route('**/phone-page/**', async (route) => {
     await new Promise<void>((go) => { pictures.push(go) })
@@ -46,7 +50,7 @@ async function openOwl(page: Page) {
       tx.oncomplete = () => { req.result.close(); done() }
     }
   }), { url: SERIES, chapters: [chapter(2), chapter(1)] })
-  return { pictures, listNow: () => page.evaluate(() => (window as unknown as { listNow: () => void }).listNow()) }
+  return { pictures, synced, listNow: () => page.evaluate(() => (window as unknown as { listNow: () => void }).listNow()) }
 }
 
 const isRead = (page: Page, n: number) => page.evaluate(({ series, url }) => {
@@ -54,8 +58,8 @@ const isRead = (page: Page, n: number) => page.evaluate(({ series, url }) => {
   return url in all[series].read
 }, { series: SERIES, url: chapter(n).url })
 
-test('Continue opens a chapter released since, and it counts as read only at its end', async ({ page }) => {
-  const { pictures, listNow } = await openOwl(page)
+test('Continue opens a chapter released since, it counts as read only at its end, and the PC hears of it', async ({ page }) => {
+  const { pictures, synced, listNow } = await openOwl(page)
   await page.getByRole('button', { name: /Resume Owl Tales|Continue Owl Tales/ }).click()
   await expect(page.getByTestId('phone-chapters').getByRole('listitem')).toHaveCount(2)
   await listNow()
@@ -74,6 +78,9 @@ test('Continue opens a chapter released since, and it counts as read only at its
     await page.getByTestId('phone-end').scrollIntoViewIfNeeded()
     expect(await isRead(page, 3)).toBe(true)
   }).toPass()
+
+  await page.goto('/#/library')
+  await expect.poll(() => (JSON.parse(synced.at(-1)?.payload ?? '{}') as { read?: object }).read).toHaveProperty(['/s/owl/3'])
 })
 
 test('A chapter opened from the kept list stays open when the refreshed list has newer ones above it', async ({ page }) => {

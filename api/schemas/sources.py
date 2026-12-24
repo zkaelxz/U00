@@ -861,7 +861,7 @@ class PhoneSyncRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
     key: StrictStr = Field(min_length=1, max_length=2000)
     kind: Literal["tracked", "reads"]
-    payload: StrictStr = Field(max_length=100000)
+    payload: StrictStr = Field(max_length=256 * 1024)
     updated_ms: StrictInt = Field(ge=0, le=2**53)
     deleted: StrictBool = False
 
@@ -873,6 +873,8 @@ class PhoneSyncRequest(BaseModel):
 
 
 class PhoneSyncStored(PhoneSyncRow):
+    # The marks of several phones together can be longer than what one may send.
+    payload: str
     seq: int
 
 
