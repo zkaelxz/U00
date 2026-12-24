@@ -41,7 +41,7 @@ def _library(root):
     _cbz(os.path.join(series, "0002 Chapter 2.cbz"), ["001.png", "002.png"])
     _cbz(os.path.join(series, "0010 Chapter 10.cbz"), ["010.png", "2.png", "1.png",
                                                        "ComicInfo.xml", "__MACOSX/1.png",
-                                                       ".hidden.png"])
+                                                       ".hidden.png", "@eaDir/1.png/SYNOPHOTO_THUMB_M.png"])
     _cbz(os.path.join(series, "0001 Chapter 1.cbz"), ["001.png"])
     return series
 
@@ -129,6 +129,16 @@ def test_series_and_chapters_in_natural_order(client, root):
     assert [(c["chapter"], c["title"], c["number"]) for c in r.json()["chapters"]] == [
         ("0001 Chapter 1", "Chapter 1", 1), ("0002 Chapter 2", "Chapter 2", 2),
         ("0010 Chapter 10", "Chapter 10", 10)]
+
+
+def test_what_a_nas_adds_and_hidden_folders_are_not_listed(client, root):
+    series = _library(root)
+    for junk in ("@eaDir", "#recycle", "@Recycle", "#snapshot", ".@__thumb", ".hidden"):
+        _cbz(os.path.join(root, junk, "Deleted", "0001 Old.cbz"), ["001.png"])
+        _cbz(os.path.join(root, "MangaK", junk, "0001 Old.cbz"), ["001.png"])
+    _cbz(os.path.join(series, "._0001 Chapter 1.cbz"), ["001.png"])
+    listed = client.get("/api/saved-comics/series").json()
+    assert [(s["source"], s["series"], s["chapter_count"]) for s in listed] == [("MangaK", "Test Camp", 3)]
 
 
 def test_no_saves_yet_is_an_empty_library(client, root):
