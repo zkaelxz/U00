@@ -122,6 +122,9 @@ BALLOON_SPIKE_MIN_PX = 6
 BALLOON_SPIKE_ELONGATION = 2.5
 BALLOON_SPIKE_MAX_TILT_DEG = 30
 BALLOON_SPIKE_RADIAL_SHARE = 0.7
+# A mark outside the ring that is no spike and at least this long (px) may be lettering, so the ring is
+# rejected; shorter ones are erased along with the inside.
+BALLOON_SPIKE_LETTER_PX = 12
 # Below this share of a box, outside paper is a speck, not a measurable surround.
 BALLOON_OUTSIDE_MIN_SHARE = 0.01
 # Tone this much darker than a balloon's paper, joined to it through a neck under this share of its own

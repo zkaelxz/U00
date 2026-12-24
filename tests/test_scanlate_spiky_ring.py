@@ -38,6 +38,19 @@ def test_erase_mask_leaves_the_spike_ring_alone():
     assert (mask.astype(bool) & lettering).sum() >= 0.95 * lettering.sum()
 
 
+def test_lettering_close_to_the_spikes_is_still_erased():
+    page, spikes = _spiky_page()
+    for y in (160, 270):
+        (width, _), _ = cv2.getTextSize("MMMMMMM", cv2.FONT_HERSHEY_SIMPLEX, 1.6, 4)
+        cv2.putText(page, "MMMMMMM", (CENTRE[0] - width // 2, y), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 0, 4)
+    box = {"x": 70, "y": 70, "w": 460, "h": 280}
+    mask = scanlate_balloons.bubble_erase_mask("unused.png", box, image=page)
+    assert mask is not None
+    local = spikes[box["y"]:box["y"] + box["h"], box["x"]:box["x"] + box["w"]]
+    lettering = (page[box["y"]:box["y"] + box["h"], box["x"]:box["x"] + box["w"]] < 128) & ~local
+    assert (mask.astype(bool) & lettering).sum() >= 0.99 * lettering.sum()
+
+
 def _caption(lines, pad, border=3, width=330):
     line_h = 37
     h = 2 * pad + lines * line_h

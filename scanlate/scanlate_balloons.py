@@ -475,31 +475,43 @@ def balloon_outside_mask(image_path: str, box: dict, image=None):
     return _to_box_mask(box, area, found[1])
 
 
-def _radial_strokes(ink, interior) -> bool:
-    """True when most of the ink outside `interior` is made of at least BALLOON_SPIKE_MIN_STROKES
-    separate elongated strokes that point away from the interior's centre (a burst's spikes)."""
+def _spikes_only(ink, interior):
+    """None unless the ink outside `interior` is a burst: at least BALLOON_SPIKE_MIN_STROKES separate
+    marks, mostly elongated strokes pointing away from the centre (spikes), and none of the others
+    big enough to be lettering. Otherwise the mask of those other, small marks (punctuation, specks),
+    which an erase limited to `interior` still has to take."""
     import cv2
 
     t = scanlate_tuning
-    beyond = ink & (interior == 0)
-    n, labels = cv2.connectedComponents(beyond.astype(np.uint8), connectivity=8)
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
     ys, xs = np.nonzero(interior)
     cx, cy = xs.mean(), ys.mean()
     strokes = radial = 0
-    for i in range(1, n):
-        py, px = np.nonzero(labels == i)
-        if len(px) < t.BALLOON_SPIKE_MIN_PX:
+    others = np.zeros(ink.shape, np.uint8)
+    # Each mark is read whole, from its own box: a letter cut at the interior's rim would leave a
+    # sliver that passes for a stroke, and scanning the whole box per mark takes seconds on screentone.
+    for i in np.unique(labels[ink & (interior == 0)]):
+        x, y, w, h, area = stats[i]
+        if area < t.BALLOON_SPIKE_MIN_PX:
             continue
+        part = labels[y:y + h, x:x + w] == i
         strokes += 1
+        py, px = np.nonzero(part)
+        px, py = px + x, py + y
         points = np.stack([px - px.mean(), py - py.mean()])
         values, vectors = np.linalg.eigh(np.cov(points))
-        if values[1] < t.BALLOON_SPIKE_ELONGATION ** 2 * max(values[0], 1e-6):
-            continue
-        outward = np.array([px.mean() - cx, py.mean() - cy])
-        norm = np.linalg.norm(outward)
-        if norm and abs(float(vectors[:, 1] @ outward)) / norm >= np.cos(np.radians(t.BALLOON_SPIKE_MAX_TILT_DEG)):
-            radial += 1
-    return strokes >= t.BALLOON_SPIKE_MIN_STROKES and radial >= t.BALLOON_SPIKE_RADIAL_SHARE * strokes
+        if values[1] >= t.BALLOON_SPIKE_ELONGATION ** 2 * max(values[0], 1e-6):
+            outward = np.array([px.mean() - cx, py.mean() - cy])
+            norm = np.linalg.norm(outward)
+            if norm and abs(float(vectors[:, 1] @ outward)) / norm >= np.cos(np.radians(t.BALLOON_SPIKE_MAX_TILT_DEG)):
+                radial += 1
+                continue
+        if max(w, h) >= t.BALLOON_SPIKE_LETTER_PX:
+            return None
+        others[y:y + h, x:x + w] |= part.astype(np.uint8)
+    if strokes < t.BALLOON_SPIKE_MIN_STROKES or radial < t.BALLOON_SPIKE_RADIAL_SHARE * strokes:
+        return None
+    return others
 
 
 def _spike_ring_interior(roi):
@@ -526,11 +538,12 @@ def _spike_ring_interior(roi):
         cv2.drawContours(interior, contours, -1, 1, thickness=-1)
         if not (interior[rh // 2, rw // 2] and interior.mean() < t.BALLOON_FILLS_BOX):
             continue
-        # A burst's spikes are many thin strokes pointing away from the centre. A caption's border,
-        # with lettering the closing fused into it, is not: erasing only the region would leave that
-        # lettering on the page.
-        if _radial_strokes(ink > 0, interior):
-            return interior
+        # A caption's border, or lettering the closing fused into the spikes, is not a spike: erasing
+        # only the region would leave that lettering on the page. Losing the spikes is the lesser harm.
+        interior = np.asarray(cv2.erode(interior, np.ones((3, 3), np.uint8)), np.uint8)
+        others = _spikes_only(ink > 0, interior)
+        if others is not None:
+            return interior | np.asarray(cv2.dilate(others, np.ones((3, 3), np.uint8)), np.uint8)
     return None
 
 
@@ -735,7 +748,6 @@ def bubble_erase_mask(image_path: str, box: dict, image=None):
         filled = _without_thick_dark_patches(filled, gray, area)
         ring = _spike_ring_interior(roi)
         if ring is not None:
-            ring = np.asarray(cv2.erode(ring, np.ones((3, 3), np.uint8)), np.uint8)
             filled = filled & ring
     reach = 2 * scanlate_tuning.BALLOON_HALO_REACH_PX + 1
     glow = cv2.dilate(filled, np.ones((reach, reach), np.uint8)) > 0
