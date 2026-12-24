@@ -300,10 +300,17 @@ def _write_pdf(dest: str, files: list):
             os.remove(tmp)
 
 
-def _draw_for_export(drama_id: int, page: dict, last: str | None, cancel_check) -> tuple:
-    """(picture to export, whether it was drawn now) of a page that has no typeset picture or was edited
-    since. None when it has nothing to place. A page that can't be drawn goes in as `last`, its picture
-    from before the edit, because a missing page is worse; with no such picture the error is raised."""
+def _typeset_for_export(drama_id: int, page: dict, cancel_check) -> tuple:
+    """(typeset picture, the rev of the page it shows), drawn again when the page was edited since. The
+    picture is None when nothing is typeset on the page. A page that can't be drawn goes in as its picture
+    from before the edit, with None for the rev, because a missing page is worse; with no such picture the
+    error is raised."""
+    rev = int(page.get("rev") or 0)
+    last = _rendered_path(drama_id, page)
+    if last and page["rendered_rev"] == rev:
+        return last, rev
+    if not (db.load_bubbles(page["id"]) or db.load_erase_marks(page)):
+        return None, rev
     notes = []
     try:
         drawn = render_page(drama_id, page["id"], notes, cancel_check)["rendered"]
@@ -314,19 +321,22 @@ def _draw_for_export(drama_id: int, page: dict, last: str | None, cancel_check) 
             raise
         append_notes(page["id"], [("warning", "Export used an older picture of this page, because typesetting it "
                                               f"again failed: {type(exc).__name__}: {exc}")])
-        return last, False
+        return last, None
     append_notes(page["id"], notes)
-    return (_rendered_path(drama_id, pages_svc.require_page(drama_id, page["id"])) if drawn else None), True
+    if not drawn:
+        return None, rev
+    page = pages_svc.require_page(drama_id, page["id"])
+    return _rendered_path(drama_id, page), page["rendered_rev"]
 
 
 def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
     pages = db.list_pages(drama_id)
-    with_regions = {b["page_id"] for b in db.list_bubbles_for_drama(drama_id)}
     hidden = set(comic_chapters.load(drama_id)["hidden"])
     pages = [p for p in pages if p["filename"] not in hidden]
     if not pages:
         raise RuntimeError("No page could be exported: they are all hidden.")
-    files, originals, outdated, failed = [], 0, 0, 0
+    files, originals, failed = [], 0, 0
+    shown: dict = {}            # page id -> the rev its picture in the export shows
     total = len(pages)
     for n, page in enumerate(pages, start=1):
         check_cancel(jid)
@@ -335,13 +345,9 @@ def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
         try:
             # Read again: an edit may have been saved while the pages before this one were drawn.
             page = pages_svc.require_page(drama_id, page["id"])
-            path = _rendered_path(drama_id, page) if typeset else None
-            if path and not _placed_regions(db.load_bubbles(page["id"])):
-                path = None
-            if typeset and page["id"] in with_regions and (
-                    path is None or page["rendered_rev"] != int(page.get("rev") or 0)):
-                path, drawn_now = _draw_for_export(drama_id, page, path, lambda: check_cancel(jid))
-                outdated += not drawn_now
+            path = None
+            if typeset:
+                path, shown[page["id"]] = _typeset_for_export(drama_id, page, lambda: check_cancel(jid))
             if path is None:
                 path = original_path(drama_id, page)
                 originals += 1
@@ -369,8 +375,13 @@ def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
         msg += " as the original images"
     elif originals:
         msg += f" ({originals} page(s) have no translated text and are the original)"
+    outdated = sum(rev is None for rev in shown.values())
     if outdated:
         msg += f"; {outdated} page(s) could not be typeset again and may show older text (see page notes)"
+    edited = sum(int(p.get("rev") or 0) != shown[p["id"]] for p in db.list_pages(drama_id)
+                 if shown.get(p["id"]) is not None)
+    if edited:
+        msg += f"; {edited} page(s) were edited meanwhile and show the text from before: export again to include it"
     if failed:
         msg += f"; {failed} failed (see page notes)"
     background_jobs.update_progress(jid, 1.0, msg + ".")

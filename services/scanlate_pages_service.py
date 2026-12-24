@@ -104,7 +104,7 @@ def upload_claim(drama_id: int, replacing: bool = False):
 
 
 def refuse_while_replaced(drama_id: int):
-    """409 for an editor's change to pages that are about to be replaced."""
+    """409 for a change to pages that are about to be replaced, which would go with them."""
     if drama_id in _replacing:
         raise ConflictError(_BUSY_RECUT)
 
@@ -482,6 +482,7 @@ def set_checked(drama_id: int, page_id: int, checked: bool) -> dict:
     """Marks a page checked (proofread) or not. Not an edit: no rev check, no re-render, no undo
     step, so ticking a page never makes a concurrent text edit stale."""
     require_drama(drama_id)
+    refuse_while_replaced(drama_id)
     if not db.set_page_checked(page_id, drama_id, checked):
         raise NotFoundError("No such page in this title.")
     return {"page_id": page_id, "checked": checked}

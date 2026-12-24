@@ -1121,14 +1121,14 @@ def test_export_zip_and_pdf(client):
 
 @pytest.fixture
 def drawn(monkeypatch):
-    """Stands in for the page drawing: the picture is as wide as its English is long, and the English
-    of each page drawn is listed."""
+    """Stands in for the page drawing: the picture is as wide as its English is long (1 with none), and
+    the English of each page drawn is listed."""
     texts = []
 
     def process_page(src, bubbles, out, **kw):
         texts.append(" ".join(b["translated_text"] for b in bubbles))
         with open(out, "wb") as f:
-            f.write(_png(w=len(texts[-1]), h=4))
+            f.write(_png(w=len(texts[-1]) or 1, h=4))
         return out, []
     monkeypatch.setattr(scanlate_render, "process_page", process_page)
     return texts
@@ -1178,6 +1178,76 @@ def test_an_export_draws_a_page_edited_while_an_earlier_one_was_drawn(client, dr
         return real(src, bubbles, out, **kw)
     monkeypatch.setattr(scanlate_render, "process_page", edit_the_next_page)
     assert _exported_widths(client, did)[0] == [9, 10]
+
+
+def test_an_export_draws_a_page_whose_first_box_is_saved_meanwhile(client, drawn, monkeypatch):
+    did = _drama()
+    p1, p2 = _page(did, 0), _page(did, 1)
+    db.save_bubbles(p1, [_region(5, translated_text="One")])
+    real = scanlate_render.process_page
+
+    def add_a_box_to_the_next_page(src, bubbles, out, **kw):
+        if bubbles[0]["translated_text"] == "One":
+            assert db.create_region(p2, _region(5, translated_text="Typed"), 0)[0] == "saved"
+        return real(src, bubbles, out, **kw)
+    monkeypatch.setattr(scanlate_render, "process_page", add_a_box_to_the_next_page)
+    widths, message = _exported_widths(client, did)
+    assert widths == [3, 5] and message == "Exported 2 page(s)."
+
+
+@pytest.mark.parametrize("edited, archive", [(0, [3, 3]), (1, [3, 3]), (2, [3, 3])])
+def test_an_export_says_when_a_page_was_edited_too_late_for_it(client, drawn, monkeypatch, edited, archive):
+    """While the second page is drawn: the first is done, the second is being drawn from the text it had."""
+    did = _drama()
+    pages = [_page(did, 0), _page(did, 1)]
+    db.save_bubbles(pages[0], [_region(5, translated_text="One")])
+    db.save_bubbles(pages[1], [_region(5, translated_text="Two")])
+    real, typed = scanlate_render.process_page, []
+
+    def edit_while_the_second_is_drawn(src, bubbles, out, **kw):
+        if bubbles[0]["translated_text"] == "Two":
+            typed.extend(_retype(pid, "Typed late") for pid in pages[:edited])
+        return real(src, bubbles, out, **kw)
+    monkeypatch.setattr(scanlate_render, "process_page", edit_while_the_second_is_drawn)
+    widths, message = _exported_widths(client, did)
+    assert widths == archive and len(typed) == edited
+    assert (f"{edited} page(s) were edited" in message) is bool(edited)
+    assert _exported_widths(client, did) == ([10] * edited + [3] * (2 - edited), "Exported 2 page(s).")
+
+
+def test_an_export_of_a_page_whose_last_box_was_deleted_is_the_original_and_not_called_edited(client, drawn):
+    did = _drama()
+    pid = _page(did)
+    db.save_bubbles(pid, [_region(5, translated_text="First")])
+    assert _exported_widths(client, did)[0] == [5]
+    assert db.delete_region(pid, db.load_bubbles(pid)[0]["id"], db.get_page(pid)["rev"])[0] == "deleted"
+    assert _exported_widths(client, did) == (
+        [120], "Exported 1 page(s) (1 page(s) have no translated text and are the original).")
+
+
+@pytest.mark.parametrize("boxes", [[], [_region(5)]])
+def test_an_export_draws_a_page_that_only_has_brushed_strokes_once(client, drawn, boxes):
+    did = _drama()
+    pid = _page(did)
+    db.save_bubbles(pid, boxes)
+    db.add_erase_marks(pid, [{"r": 4, "p": [[20, 20]]}], 0, 300)
+    assert _exported_widths(client, did) == ([1], "Exported 1 page(s).")
+    assert _exported_widths(client, did)[0] == [1] and len(drawn) == 1
+
+
+def test_a_cancelled_export_stops_at_the_page_it_was_drawing(client, monkeypatch):
+    import background_jobs
+    from services import scanlate_render_service as render_svc
+    did = _drama()
+    pid = _page(did)
+    db.save_bubbles(pid, [_region(5, translated_text="First")])
+
+    def cancelled(*a, **kw):
+        raise background_jobs.JobCancelled("scanlate")
+    monkeypatch.setattr(render_svc, "render_page", cancelled)
+    client.post(f"/api/scanlate/dramas/{did}/export", json={"formats": ["zip"]})
+    assert wait_for_job(f"scanlate_{did}", timeout=20)["status"] == "cancelled"
+    assert not db.get_page(pid)["run_notes"]
 
 
 def test_an_export_draws_a_picture_from_before_edits_were_tracked_once(client, drawn):
