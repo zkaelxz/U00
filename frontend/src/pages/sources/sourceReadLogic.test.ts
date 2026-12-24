@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { writePref } from '../../hooks/usePersistedState'
-import { canReadInApp, loadReadList, neighbours, pagesAhead, READ_AHEAD, loadLastRead, saveLastRead, saveReadList } from './sourceReadLogic'
+import { canReadInApp, loadReadList, neighbours, pagesAhead, READ_AHEAD, loadLastRead, saveLastRead, saveReadList, holdsPicture } from './sourceReadLogic'
 
 const memory = () => {
   const data = new Map<string, string>()
@@ -51,5 +51,18 @@ describe('last read place', () => {
     const s = memory()
     s.setItem('baihe.pref.sources.lastRead.rawkuma/s1', JSON.stringify({ chapter: '', page: 0 }))
     expect(loadLastRead(s, 'rawkuma', 's1')).toBeNull()
+  })
+})
+
+describe('the long strip', () => {
+  it('never asks for more pages at once than the PC lets wait', () => {
+    // _MAX_WAITING_PER_OWNER in services/sources_reader_service.py; a ninth is refused and shows as a broken page.
+    const cap = 8
+    for (let current = 1; current <= 40; current++) {
+      const held = Array.from({ length: 40 }, (_, i) => i + 1).filter((n) => holdsPicture(n, current))
+      const asked = new Set([...held, ...pagesAhead(current, 40)])
+      expect(asked.size).toBeLessThanOrEqual(cap)
+      expect(held).toContain(current)
+    }
   })
 })
