@@ -1,6 +1,7 @@
 """Moving a tracked series to another source: preview matching, history kept, a failed
 move changes nothing, permissions, the move record and undo, and which folder a moved series
 saves into. Fake adapters; no network."""
+import contextlib
 import os
 import zipfile
 
@@ -16,8 +17,8 @@ import db
 from api import auth as api_auth
 from api.api_config import ApiSettings
 from api.server import create_app
-from lib.errors import NotFoundError
-from services import auth_service, ownership_service, sources_list_cache
+from lib.errors import ConflictError, NotFoundError
+from services import auth_service, chapter_check_service, ownership_service, sources_list_cache
 from services import sources_import_service
 from services import sources_move_service as moves
 from services import sources_save_service as saves
@@ -737,6 +738,7 @@ def test_an_undo_never_pairs_the_pc_owners_link_with_a_members_switch(client):
     did = db.create_drama(title_en="Shared", media_type="manhua")
     member = _member(auth_service.add_user("a@example.com")["id"])
     store.track_series("old", "o1", "Old title", "", did, follower_id=member["user_id"])
+    store.set_tracked_auto_import("old", "o1", False)   # or the member could not move it
     _open_new(client)
     done = moves.move_tracked("old", "o1", "new", "n1", member)
     tracking.set_tracked_drama("new", "n1", None, member)
@@ -745,6 +747,124 @@ def test_an_undo_never_pairs_the_pc_owners_link_with_a_members_switch(client):
     moves.undo_move(done["migration_id"], member)
     (row,) = store.list_tracked_series()
     assert (row["series_id"], row["auto_import"], row["linked_by_user_id"]) == ("o1", 1, member["user_id"])
+
+
+@pytest.mark.parametrize("own_switch,global_switch,save_cbz,refused", [
+    (True, False, False, True), (None, True, False, True), (None, False, False, True),
+    (False, True, False, False), (False, False, True, True)])
+def test_a_member_cannot_move_a_series_that_fetches_with_the_pc_owners_sign_in(
+        client, own_switch, global_switch, save_cbz, refused):
+    """The member picks the new series, so the next check would fetch it signed in as the PC
+    owner. A series following the global switch counts even while that is off: the owner turning
+    it on later says nothing about this series."""
+    did = db.create_drama(title_en="Shared", media_type="manhua")
+    member = _member(auth_service.add_user("a@example.com")["id"])
+    store.track_series("old", "o1", "Old title", "", did, follower_id=member["user_id"])
+    store.set_tracked_auto_import("old", "o1", own_switch)
+    store.set_setting("auto_queue_new_chapters", global_switch)
+    if save_cbz:
+        store.set_tracked_save("old", "o1", True, by_user_id=None)
+    _open_new(client)
+    args = ("old", "o1", "new", "n1")
+    if refused:
+        for call in (moves.preview_move, moves.move_tracked):
+            with pytest.raises(ConflictError, match="browser sign-in"):
+                call(*args, member)
+        assert [r["series_id"] for r in store.list_tracked_series()] == ["o1"]
+        admin = {"user_id": None, "is_admin": True, "is_local_owner": True}
+        assert moves.preview_move(*args, admin)["series_id"] == "n1"
+        moves.move_tracked(*args)
+    else:
+        moves.preview_move(*args, member)
+        moves.move_tracked(*args, member)
+    assert [r["series_id"] for r in store.list_tracked_series()] == ["n1"]
+
+
+def test_the_owners_sign_in_never_imports_a_series_a_member_moved_to(client, monkeypatch):
+    did = db.create_drama(title_en="Shared", media_type="manhua")
+    member = _member(auth_service.add_user("a@example.com")["id"])
+    store.track_series("old", "o1", "Old title", "", did, follower_id=member["user_id"])
+    store.set_tracked_auto_import("old", "o1", True)
+    _open_new(client)
+    imports = []
+    monkeypatch.setattr("sources.pipeline.start_import",
+                        lambda source, series_id, *a, allow_browser, **kw:
+                        imports.append((source, series_id, allow_browser)) or True)
+    with contextlib.suppress(ConflictError):
+        moves.move_tracked("old", "o1", "new", "n1", member)
+    LISTINGS[("old", "o1")].append(("a5", "第5话"))
+    chapter_check_service.run_check_cycle()
+    assert imports == [("old", "o1", True)]      # still the series the PC owner linked
+
+
+def test_a_member_cannot_move_an_owner_linked_series_by_saving_it_themselves(client):
+    """Saving turned off at the PC later would bring the owner's sign-in back."""
+    did = db.create_drama(title_en="Shared", media_type="manhua")
+    member = _member(auth_service.add_user("a@example.com")["id"])
+    store.track_series("old", "o1", "Old title", "", did, follower_id=member["user_id"])
+    store.set_tracked_auto_import("old", "o1", True)
+    tracking.set_tracked_save("old", "o1", True, member)
+    _open_new(client)
+    with pytest.raises(ConflictError, match="browser sign-in"):
+        moves.move_tracked("old", "o1", "new", "n1", member)
+
+
+def test_a_member_cannot_turn_import_back_on_after_a_move_by_saving_the_series(client):
+    did = db.create_drama(title_en="Shared", media_type="manhua")
+    member = _member(auth_service.add_user("a@example.com")["id"])
+    store.track_series("old", "o1", "Old title", "", did, follower_id=member["user_id"])
+    tracking.set_tracked_auto_import("old", "o1", False, member)
+    _open_new(client)
+    moves.move_tracked("old", "o1", "new", "n1", member)
+    tracking.set_tracked_save("new", "n1", True, member)
+    for choice in (True, None):
+        with pytest.raises(ConflictError, match="browser sign-in"):
+            tracking.set_tracked_auto_import("new", "n1", choice, member)
+
+
+def test_a_member_still_moves_a_series_whose_title_was_deleted(client):
+    did = db.create_drama(title_en="Gone", media_type="manhua")
+    member = _member(auth_service.add_user("a@example.com")["id"])
+    store.track_series("old", "o1", "Old title", "", did, follower_id=member["user_id"])
+    store.set_tracked_auto_import("old", "o1", True)
+    db.delete_drama(did)
+    _open_new(client)
+    moves.move_tracked("old", "o1", "new", "n1", member)
+    (row,) = store.list_tracked_series()
+    assert (row["series_id"], row["drama_id"]) == ("n1", None)
+
+
+@pytest.mark.parametrize("linked", [True, False])
+def test_a_member_still_moves_series_the_owners_sign_in_never_fetches(client, linked):
+    """One they linked themselves, and one that feeds no title and saves nothing."""
+    member = _member(auth_service.add_user("a@example.com")["id"])
+    did = db.create_drama(title_en="Mine", media_type="manhua") if linked else None
+    store.track_series("old", "o1", "Old title", "", did, follower_id=member["user_id"],
+                       linked_by_user_id=member["user_id"] if linked else None)
+    store.set_tracked_auto_import("old", "o1", True)
+    _open_new(client)
+    done = moves.move_tracked("old", "o1", "new", "n1", member)
+    moves.undo_move(done["migration_id"], member)
+    assert [r["series_id"] for r in store.list_tracked_series()] == ["o1"]
+
+
+def test_a_member_cannot_undo_onto_a_series_the_owners_sign_in_would_fetch(client):
+    """The series going back is one the member may have picked, and the link is the owner's by now."""
+    did = db.create_drama(title_en="Shared", media_type="manhua")
+    member = _member(auth_service.add_user("a@example.com")["id"])
+    store.track_series("old", "o1", "Old title", "", did, follower_id=member["user_id"],
+                       linked_by_user_id=member["user_id"])
+    _open_new(client)
+    move_id = moves.move_tracked("old", "o1", "new", "n1", member)["migration_id"]
+    tracking.set_tracked_drama("new", "n1", None)
+    tracking.set_tracked_drama("new", "n1", did)
+    tracking.set_tracked_auto_import("new", "n1", True)
+    assert [m["can_undo"] for m in moves.list_migrations(member)] == [False]
+    with pytest.raises(ConflictError, match="browser sign-in"):
+        moves.undo_move(move_id, member)
+    assert [m["can_undo"] for m in moves.list_migrations()] == [True]
+    moves.undo_move(move_id)
+    assert [r["series_id"] for r in store.list_tracked_series()] == ["o1"]
 
 
 def test_one_persons_folder_choice_does_not_redirect_anyone_else(client, root):
