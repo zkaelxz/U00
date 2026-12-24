@@ -36,7 +36,8 @@ from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
                                      UnsupportedOperationError)
 from services.sources_registry_service import (follower_id, require_link_editable,
                                                require_member_tracking_room, require_source,
-                                               may_change_any_tracked, list_tracked, tracked_row)
+                                               may_change_any_tracked, list_tracked,
+                                               refuse_owner_sign_in, tracked_row)
 from services import sources_search_service as search
 from services.sources_search_service import clean_series_id
 from services import chapter_check_service
@@ -126,12 +127,9 @@ def set_tracked_auto_import(source: str, series_id: str, auto_import, principal=
     series_id = clean_series_id(series_id)
     row = tracked_row(source, series_id, principal)
     require_link_editable(source, series_id, principal)
-    # chapter_check_service imports a series no account linked or saves with the PC's browser
-    # sign-in; the toggle records no account, so a member must not switch that on.
-    if (auto_import is not False and row.get("linked_by_user_id") is None
-            and row.get("save_cbz_by_user_id") is None and not may_change_any_tracked(principal)):
-        raise ConflictError("This series was linked at the PC and imports with the PC's browser sign-in, "
-                            "so only the PC owner or an admin can turn its automatic import on.")
+    # The toggle records no account, so a member must not switch the owner's sign-in on.
+    if auto_import is not False:
+        refuse_owner_sign_in(row, principal, "turn its automatic import on")
     if not store.set_tracked_auto_import(source, series_id, auto_import):
         raise NotFoundError("That series isn't tracked.")
     return list_tracked(principal)
