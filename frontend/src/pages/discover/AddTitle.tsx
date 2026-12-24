@@ -3,7 +3,7 @@
  * public page (the PC reads it and an AI suggests fields; nothing is saved
  * until "Add to catalogue"), then add it to the known-titles catalogue.
  * This adds a catalogue entry only; to pull chapters or episodes into a
- * drama, use Sources > Paste a link.
+ * drama, paste the link into Browse's box.
  */
 import { useState, type FormEvent } from 'react'
 
@@ -80,7 +80,7 @@ export function AddTitle({ engine, aiReady, onAdded }: { engine: string; aiReady
     <div className="discover-block">
       <p className="muted discover-lead">
         Adds a catalogue entry (title, author, tags, synopsis), not chapters or episodes. To pull content into a title,
-        use Sources › Paste a link.
+        paste its link into Browse.
       </p>
       {mayRead && (
       <div className="discover-row">

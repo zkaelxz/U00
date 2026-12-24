@@ -21,7 +21,12 @@ UNSUPPORTED_ENGINE_REPLY = "This engine doesn't support free-form Q&A -- use Cla
 UNSUPPORTED_CHAT_REPLY = "This engine doesn't support chat-style Q&A."
 
 
-def ask_about_drama(question: str, lines, drama_meta: dict, engine, max_lines: int = 300,
+# Lines of a title one question reads, from the start: the whole of a long title in every
+# question would cost too much.
+ASK_MAX_LINES = 300
+
+
+def ask_about_drama(question: str, lines, drama_meta: dict, engine, max_lines: int = ASK_MAX_LINES,
                      chat_history=None, usage_cb=None):
     """
     lines: the drama's Line objects (zh + en) to use as grounding context.

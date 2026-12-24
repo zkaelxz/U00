@@ -2,6 +2,7 @@
 // No React here, so everything is unit-tested in sourcesFormat.test.ts.
 import { failedWithLogHint, safeDetail } from '../../components/errorMessages'
 import { humanizeValue } from '../../components/labels'
+import { checkUrl } from './urlImportFormat'
 import type {
   SourceDetail,
   SourceErrorView,
@@ -24,6 +25,23 @@ export const openerKey = (source: string, seriesId: string) => `${source}:${seri
 export function looksLikeUrl(text: string): boolean {
   const t = text.trim().toLowerCase()
   return t.includes('://') || t.startsWith('www.')
+}
+
+export interface SearchAction {
+  link: boolean
+  label: 'Search' | 'Open link'
+  /** Why the button can't be pressed for this text, or null. */
+  reason: string | null
+}
+
+/** What Browse's one box does with its text: a title is searched, a link is opened (with the right to import). */
+export function searchAction(query: string, canLink: boolean): SearchAction {
+  if (!query.trim()) return { link: false, label: 'Search', reason: `Still needed: a title${canLink ? ' or a link' : ''}.` }
+  if (!looksLikeUrl(query)) return { link: false, label: 'Search', reason: null }
+  if (!canLink) {
+    return { link: false, label: 'Search', reason: 'Importing from a link needs the Sources import right. Ask the admin to turn it on for you.' }
+  }
+  return { link: true, label: 'Open link', reason: checkUrl(query) }
 }
 
 /** Enabled sources that can search, in list order; browser-only ones wait while the browser is missing. */
@@ -115,15 +133,8 @@ export function searchInSummary(selected: number, total: number): string {
   return `${selected} of ${total} ${noun}`
 }
 
-/** Why Search is disabled, or null when it can run. */
-export function searchDisabledReason(
-  query: string,
-  searchable: number,
-  selected: number,
-  remote: boolean,
-): string | null {
-  if (!query.trim()) return 'Still needed: a title.'
-  if (looksLikeUrl(query)) return 'Enter a title, not a link.'
+/** Why a title can't be searched, or null when it can. */
+export function searchDisabledReason(searchable: number, selected: number, remote: boolean): string | null {
   if (searchable === 0) {
     return `Still needed: a source that can search. Turn one on in Sites${remote ? ' on the main PC' : ''}.`
   }
