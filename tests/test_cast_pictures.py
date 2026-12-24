@@ -24,10 +24,10 @@ from services import auth_service, cast_picture_service as svc, series_service
 from tests.api_helpers import session_headers
 
 
-def _page(drama_id, size=(600, 900), color=(200, 30, 30), fmt="PNG", **save):
+def _page(drama_id, size=(600, 900), color=(200, 30, 30), fmt="PNG", mode="RGB", **save):
     idx = len(db.list_pages(drama_id))
     name = f"page_{idx}.{'png' if fmt == 'PNG' else 'jpg'}"
-    Image.new("RGBA" if len(color) == 4 else "RGB", size, color).save(
+    Image.new(mode, size, color).save(
         os.path.join(db.drama_dir(drama_id), name), fmt, **save)
     return db.create_page(drama_id, idx, name, *size)
 
@@ -66,9 +66,13 @@ class TestCut:
         assert _opened(cast).size == (40, 50)
 
     def test_a_see_through_page_is_cut_on_white(self, cast):
-        page = _page(cast["title"], color=(0, 0, 0, 0))
+        page = _page(cast["title"], mode="RGBA", color=(0, 0, 0, 0))
         _set(cast, page=page)
         assert min(_opened(cast).getpixel((5, 5))) > 245
+
+    def test_a_16_bit_grey_page_keeps_its_shades(self, cast):
+        _set(cast, page=_page(cast["title"], mode="I;16", color=0x6000))
+        assert all(abs(shade - 0x60) <= 2 for shade in _opened(cast).getpixel((5, 5)))
 
     @pytest.mark.parametrize("fmt", ["PNG", "JPEG"])
     def test_nothing_the_page_file_carried_comes_along(self, cast, fmt):

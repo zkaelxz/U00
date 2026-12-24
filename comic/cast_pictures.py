@@ -57,6 +57,9 @@ def _on_paper(im):
     """`im` as RGB, a see-through area showing as paper rather than the black that dropping the
     alpha channel can leave."""
     from PIL import Image
+    if im.mode.startswith("I;16"):
+        # Pillow's own conversion clips every 16-bit grey above 255 to white.
+        im = im.convert("I").point(lambda shade: shade / 256).convert("L")
     if "A" not in im.getbands() and "transparency" not in im.info:
         return im.convert("RGB")
     im = im.convert("RGBA")
