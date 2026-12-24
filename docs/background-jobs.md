@@ -79,7 +79,8 @@ reach a client (`jobs_service._redact`).
   in one `BEGIN IMMEDIATE` transaction, so a sweep keyed on the old owner never closes
   a new run. Meanwhile the row keeps its last written status and the
   job's message in the Jobs API ends with "Job state could not be saved (...); showing
-  the in-memory state". When the row is still an earlier run's (or missing), the API answers
+  the in-memory state". When the row is still an earlier run's (or missing), or says the run
+  is active after it finished, the API answers
   from this process's run instead (`jobs_service._unsaved_run`), so a new run never shows the
   old one's result or owner. A finished run whose last write failed can be deleted (its leftover
   row goes with it), and the queue counts read such a run from this process too.

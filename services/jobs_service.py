@@ -37,23 +37,24 @@ STALE_JOB_SECONDS = job_table.STALE_JOB_SECONDS
 
 def _unsaved_run(job_id, record: Optional[dict], live: Optional[dict]) -> Optional[dict]:
     """This process's run of job_id in the shape of its row, when that row is still an
-    earlier run's or missing: the run's first write failed (retried only by the next
-    heartbeat, up to a minute later) or landed after `record` was read. None when the
+    earlier run's or missing, or says the run is active after it finished: a write failed
+    (retried only by the next heartbeat, up to a minute later) or landed after `record`
+    was read. None when the
     row can stand: another process's row does unless this run is newer, and an active one
     also stands over a finished run here."""
     if not live:
         return None
     started = live.get("started_at") or 0
     finished = live.get("status") not in job_store.ACTIVE
+    row_active = record is not None and record.get("status") in job_store.ACTIVE
     if record is None:
         if finished and not live.get("sync_error"):
             return None     # its row was deleted
     elif record.get("owner_instance") == job_store.INSTANCE_ID:
         # Not "older than": the clock may have been set back between the two runs.
-        if started == (record.get("started_at") or 0):
+        if started == (record.get("started_at") or 0) and not (finished and row_active):
             return None
-    elif started <= (record.get("started_at") or 0) or (
-            finished and record.get("status") in job_store.ACTIVE):
+    elif started <= (record.get("started_at") or 0) or (finished and row_active):
         return None
     return {**{key: live.get(key) for key in (
                 "status", "progress", "message", "error", "description", "gpu_touching", "started_at",
@@ -84,7 +85,7 @@ def _with_live_progress(record: dict) -> dict:
     process runs is running, its progress and message come from
     background_jobs' in-memory state (what update_progress set), so polls
     and the event stream both see the bar move. A job whose last write
-    failed keeps its last written status, with a message saying so."""
+    failed has a message saying so."""
     try:
         live = job_stage_service.annotate(background_jobs.get_status(record.get("job_id")))
     except Exception:
@@ -409,16 +410,10 @@ _FINISHED_STATUSES = ("done", "error", "cancelled")
 def _is_finished(record: Optional[dict]) -> bool:
     """True only when neither the mirror row nor this process's live state
     says queued/running: a row another process still marks active is never
-    deletable, and a missing live entry says nothing about that process.
-    This process's own row can still say so after the job finished, when its
-    last write failed: then the live state decides."""
-    record = record or {}
-    live = background_jobs.get_status(record.get("job_id"))
-    if live is None:
-        return record.get("status") in _FINISHED_STATUSES
-    return live.get("status") in _FINISHED_STATUSES and (
-        record.get("status") in _FINISHED_STATUSES
-        or record.get("owner_instance") == job_store.INSTANCE_ID)
+    deletable, and a missing live entry says nothing about that process."""
+    live = background_jobs.get_status((record or {}).get("job_id"))
+    return ((record or {}).get("status") in _FINISHED_STATUSES
+            and (live is None or live.get("status") in _FINISHED_STATUSES))
 
 
 def delete_job(job_id: str, confirm: bool = False, principal=None) -> dict:

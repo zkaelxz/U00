@@ -868,6 +868,12 @@ class TestARunWhoseRowIsNotSavedYet:
                      started_at=background_jobs.get_status("unsaved")["started_at"])
         assert background_jobs.get_status("unsaved")["status"] == "done"
 
+    def test_once_finished_it_lists_as_finished(self, finished_unsaved):
+        """The Jobs page offers Delete only on a finished job."""
+        [listed] = jobs_service.list_jobs()
+        assert listed["status"] == jobs_service.get_job("unsaved")["status"] == "done"
+        assert "Job state could not be saved" in listed["message"]
+
     @pytest.mark.parametrize("clear_all", [False, True], ids=["delete", "clear finished"])
     def test_once_finished_it_can_be_deleted(self, finished_unsaved, clear_all):
         import background_jobs
