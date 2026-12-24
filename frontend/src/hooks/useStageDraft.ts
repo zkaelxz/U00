@@ -1,5 +1,7 @@
 import { useCallback, useMemo } from 'react'
+import { browserStorage } from './usePersistedState'
 import { accountStorage, accountUnsure, writeForAccount } from './useSession'
+import { removeByPrefix } from './useStoredRun'
 
 /*
  * useStageDraft: one per-drama store for a stage form's local, not-yet-run
@@ -19,6 +21,9 @@ import { accountStorage, accountUnsure, writeForAccount } from './useSession'
  * DRAFT_VERSION instead of migrating. Storage may be missing or throw (private
  * window, blocked site data): every access is wrapped and the form then just
  * starts from its defaults.
+ *
+ * A library put back from a backup can give an old title's id to a new one, so
+ * the page that loads a title calls claimDrafts() before it shows any form.
  */
 
 const DRAFT_KEY_PREFIX = 'baihe.draft.'
@@ -63,6 +68,24 @@ export function clearDraft(storage: DraftStorage | null, dramaId: number, stage:
     return true
   } catch {
     return false
+  }
+}
+
+// Kept beside a title's drafts under a name no stage has: when the title they were typed for was created.
+const CREATED_AT = 'createdAt'
+
+/** Forget the drafts under this title's id if they were typed for a title created at another moment. Drafts from before
+ * the moment was noted are taken to be this title's. */
+export function claimDrafts({ id, created_at }: { id: number; created_at: string | null }): void {
+  const storage = browserStorage()
+  if (!storage || !created_at) return
+  try {
+    const noted = storage.getItem(draftKey(id, CREATED_AT))
+    if (noted === created_at) return
+    if (noted !== null) removeByPrefix(storage, [draftKey(id, '')])
+    storage.setItem(draftKey(id, CREATED_AT), created_at)
+  } catch {
+    // Storage full or blocked: the next load of the title tries again.
   }
 }
 
