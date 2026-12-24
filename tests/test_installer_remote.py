@@ -17,7 +17,7 @@ from installer import (  # noqa: E402
     service, service_cli, service_config, service_control, service_layout, service_update, setup_lock,
 )
 from tests.test_installer_service import (  # noqa: F401  (layout and source are fixtures)
-    SIGN_IN, TEMPLATE, FakeWindows, _services, _xml_env, layout, source,
+    PERSON, SIGN_IN, TEMPLATE, FakeWindows, _only, _services, _xml_env, layout, source,
 )
 
 
@@ -80,10 +80,8 @@ class TestCaddyInstalledOff:
         win = FakeWindows()
         _services(layout, win, source).install()
         sid = "*" + service_control.service_sid("BaiheCaddy")
+        assert win.access(layout.caddy_storage) == win.access(layout.caddy_logs) == _only("BaiheCaddy")
         grants = {c[1]: c[2:] for c in win.commands("icacls.exe")}
-        assert grants[str(layout.caddy_storage)][0] == "/inheritance:r"
-        assert f"{sid}:(OI)(CI)M" in grants[str(layout.caddy_storage)]
-        assert f"{sid}:(OI)(CI)M" in grants[str(layout.caddy_logs)]
         assert grants[str(layout.caddy_dir)][:2] == ["/grant", f"{sid}:(OI)(CI)RX"]
         # No write access to Caddy's binary or the template.
         assert str(layout.helper) not in grants
@@ -186,10 +184,14 @@ class TestEnableRemote:
 
     def test_enable_grants_only_the_caddy_folders(self, on, layout):
         svc, win = on
+        folders = [layout.app_logs, layout.caddy_storage, layout.caddy_logs]
+        for folder in folders:
+            win.take_over(folder)
         before = len(win.commands("icacls.exe"))
         svc.enable_remote(8610)
-        touched = {c[1] for c in win.commands("icacls.exe")[before:]}
-        assert touched == {str(layout.caddy_dir), str(layout.caddy_storage), str(layout.caddy_logs)}
+        assert {c[1] for c in win.commands("icacls.exe")[before:]} == {str(layout.caddy_dir)}
+        assert win.access(layout.caddy_storage) == win.access(layout.caddy_logs) == _only("BaiheCaddy")
+        assert win.access(layout.app_logs) == {**_only("BaiheStudio"), PERSON: "F"}
 
     def test_enable_never_adds_a_firewall_rule_and_tells_the_owner_how(self, on, layout):
         svc, win = on
@@ -968,20 +970,24 @@ class TestUninstallNeverFollowsCaddysFolders:
         svc.uninstall()
         assert (outside / "keep.txt").is_file() and not layout.admin.exists()
 
-    def test_a_caddy_folder_that_stays_leaves_the_admin_folder(self, layout, source, monkeypatch):
+    def test_a_caddy_folder_that_stays_leaves_the_admin_folder(self, layout, source):
         win = FakeWindows()
         svc = _services(layout, win, source)
         svc.install()
-        real_rmtree = service.shutil.rmtree
+        log = layout.caddy_logs / "baihe-access.log"
+        log.write_text("x", encoding="utf-8")
 
-        def rmtree(path, *a, **k):
-            if Path(path) == layout.caddy_logs:
-                return None
-            return real_rmtree(path, *a, **k)
-        monkeypatch.setattr(service.shutil, "rmtree", rmtree)
+        def in_use(path, delete):
+            if delete and path == log:
+                raise PermissionError(13, "The process cannot access the file", str(path))
+        win.opening = in_use
         with pytest.raises(service_layout.ServiceError, match="run uninstall again"):
             svc.uninstall()
-        assert win.services == {} and layout.admin.exists()
+        assert win.services == {} and log.is_file() and layout.helper.exists()
+        # Closed since, so the next run finishes.
+        win.opening = lambda path, delete: None
+        svc.uninstall()
+        assert not layout.admin.exists()
 
 
 class TestRenderCaddyfile:
@@ -1323,6 +1329,8 @@ class TestUpdateKeepsCaddyRunning:
 def fail_caddy_start_run(win, fn):
     """A runner that behaves like `win` but sends every command through `fn`."""
     class Wrapped:
+        open_object = win.open_object
+
         def __call__(self, cmd, timeout=120):
             return fn(cmd, timeout)
 

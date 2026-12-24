@@ -1,12 +1,15 @@
-"""Windows primitives run for real (kernel32 mutexes, job objects, process handles) on the windows-scripts CI job; the rest of the suite fakes them."""
+"""Windows primitives run for real (kernel32 mutexes, job objects, process handles, folder permissions) on the windows-scripts CI job; the rest of the suite fakes them."""
+import ctypes
 import os
+import stat
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
-from installer import setup_lock
+from installer import service_layout, service_lock, setup_lock
 from lib import file_lock, proc_kill
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="needs the Windows API")
@@ -105,7 +108,6 @@ def _run_staging_script(tmp_path, source, digest):
     """installer/stage_service.ps1 the way Setup runs it: values in front of the script text,
     passed to powershell.exe as an encoded command."""
     import base64
-    from pathlib import Path
     body = (Path(__file__).resolve().parent.parent / "installer" / "stage_service.ps1").read_text(encoding="ascii")
     def value(text):  # as RunStagedServiceInstall passes it
         raw = base64.b64encode(str(text).encode("utf-16-le")).decode("ascii")
@@ -168,8 +170,7 @@ def test_the_port_watchdog_task_file_is_accepted_by_schtasks(tmp_path):
     """The fake `schtasks` in test_installer_service.py can't tell whether Windows
     parses watchdog_task_xml's output; this registers it under a throwaway name
     as SYSTEM (needs an elevated runner), reads it back and removes it."""
-    import ctypes
-    from installer import service_config, service_layout
+    from installer import service_config
     from installer.service_control import SCHTASKS
 
     if not ctypes.windll.shell32.IsUserAnAdmin():
@@ -189,6 +190,123 @@ def test_the_port_watchdog_task_file_is_accepted_by_schtasks(tmp_path):
         assert "data folder &amp; more" in shown and "S-1-5-18" in shown
     finally:
         subprocess.run([SCHTASKS, "/Delete", "/TN", name, "/F"], capture_output=True, timeout=60)
+
+
+@windows_only
+class TestPrivateFolders:
+    """service_lock's reset and removal of the service's private folders on a real disk: the fake
+    in test_installer_service.py shows what was asked for, not whether Windows does it."""
+
+    SERVICE = "S-1-5-80-4252121618-3482907913-4101234667-1485393109-981756833"     # BaiheStudio's
+
+    @pytest.fixture
+    def tree(self, tmp_path):
+        if not ctypes.windll.shell32.IsUserAnAdmin():
+            pytest.skip("setting another owner needs an elevated session")
+        log = tmp_path / "app-logs" / "sub" / "x.log"
+        log.parent.mkdir(parents=True)
+        log.write_text("x", encoding="utf-8")
+        return log.parent.parent, log.parent, log
+
+    @pytest.fixture
+    def outside(self, tmp_path):
+        """Somebody else's folder, with a file in it, that nothing here may change."""
+        folder = tmp_path / "outside"
+        folder.mkdir()
+        (folder / "x.log").write_text("kept", encoding="utf-8")
+        before = self._state(folder)
+        yield folder
+        assert self._state(folder) == before
+
+    @staticmethod
+    def _state(folder):
+        file = folder / "x.log"
+        return service_lock.security_sddl(folder), service_lock.security_sddl(file), file.read_text(encoding="utf-8")
+
+    @staticmethod
+    def _run(*command):
+        subprocess.run([str(part) for part in command], check=True, capture_output=True, timeout=60)
+
+    def _rights(self, control, flags):
+        return (f"O:BAD:{control}(A;{flags};FA;;;SY)(A;{flags};FA;;;BA)"
+                f"(A;{flags};0x1301bf;;;{self.SERVICE})")
+
+    def test_whatever_was_done_by_hand_is_undone(self, tree):
+        folder, sub, log = tree
+        users, administrators = "*S-1-5-32-545", "*S-1-5-32-544"
+        self._run("icacls", folder, "/grant", f"{users}:(OI)(CI)F", "/T")
+        self._run("icacls", folder, "/setowner", "*S-1-5-19", "/T")
+        self._run("icacls", log, "/inheritance:r", "/grant:r", f"{users}:F")
+        # Last, since it shuts this test out as well.
+        self._run("icacls", folder, "/deny", f"{administrators}:(OI)(CI)F")
+        assert service_lock.reset_private_folder(folder, self.SERVICE) == []
+        assert service_lock.security_sddl(folder) == self._rights("PAI", "OICI")
+        assert service_lock.security_sddl(sub) == self._rights("AI", "OICIID")
+        assert service_lock.security_sddl(log) == self._rights("AI", "ID")
+        # Windows gives what the service adds later the same entries.
+        (sub / "later").mkdir()
+        (sub / "later.log").write_text("x", encoding="utf-8")
+        for later, reset in ((sub / "later", sub), (sub / "later.log", log)):
+            assert (service_lock.security_sddl(later).partition("D:")[2]
+                    == service_lock.security_sddl(reset).partition("D:")[2])
+
+    def test_links_and_what_they_lead_to_are_left_alone(self, tree, outside):
+        folder, sub, log = tree
+        self._run("cmd", "/c", "mklink", "/J", folder / "junction", outside)
+        os.symlink(outside / "x.log", folder / "symlink")
+        os.link(outside / "x.log", sub / "second name")
+        links = service_lock.reset_private_folder(folder, self.SERVICE)
+        assert {Path(link).name for link in links} == {"junction", "symlink", "second name"}
+        assert service_lock.security_sddl(log) == self._rights("AI", "ID")
+        service_lock.remove_private_folder(folder)
+        assert not folder.exists()
+
+    @pytest.mark.parametrize("deleting", [False, True])
+    def test_a_folder_swapped_for_a_junction_is_not_followed(self, tree, outside, tmp_path, deleting):
+        folder, sub, log = tree
+        aside = tmp_path / "aside"
+
+        def open_object(path, delete=False):
+            if path.endswith("\\sub\\x.log") and delete == deleting and not aside.exists():
+                sub.rename(aside)
+                self._run("cmd", "/c", "mklink", "/J", sub, outside)
+            return service_lock.HeldObject(path, delete)
+        if deleting:
+            service_lock.remove_private_folder(folder, open_object)
+            assert not folder.exists()
+        else:
+            with pytest.raises(service_layout.ServiceError, match="led out of"):
+                service_lock.reset_private_folder(folder, self.SERVICE, open_object)
+        assert aside.exists()
+
+    def test_a_file_in_use_is_reset_and_goes_once_it_is_closed(self, tree):
+        folder, sub, log = tree
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.CreateFileW.restype = ctypes.c_void_p
+        handle = kernel32.CreateFileW(str(log), 0x80000000, 0, None, 3, 0, None)    # shared with nobody
+        assert handle not in (None, ctypes.c_void_p(-1).value)
+        try:
+            assert service_lock.reset_private_folder(folder, self.SERVICE) == []
+            assert service_lock.security_sddl(log) == self._rights("AI", "ID")
+            service_lock.remove_private_folder(folder)
+            assert log.exists()
+        finally:
+            kernel32.CloseHandle(ctypes.c_void_p(handle))
+        service_lock.remove_private_folder(folder)
+        assert not folder.exists()
+
+    def test_read_only_long_and_oddly_named_files_go_too(self, tree):
+        folder, sub, log = tree
+        log.chmod(stat.S_IREAD)
+        deep = "\\\\?\\" + os.path.join(str(folder), *["d" * 100] * 3)
+        os.makedirs(deep)
+        odd = deep + "\\ends with a dot."
+        with open(odd, "w", encoding="utf-8"):
+            pass
+        assert service_lock.reset_private_folder(folder, self.SERVICE) == []
+        assert service_lock.security_sddl(odd) == self._rights("AI", "ID")
+        service_lock.remove_private_folder(folder)
+        assert not folder.exists()
 
 
 def test_a_failed_library_upgrade_is_undone_with_the_files_really_open(isolated_db, monkeypatch):
