@@ -148,6 +148,5 @@ test('the proofreading buttons sit on their own row on a phone and nothing scrol
   const nextPage = (await page.getByRole('button', { name: 'Next', exact: true }).boundingBox())!
   expect(mark.y).toBeGreaterThan(nextPage.y + nextPage.height - 2)
   await expectNoSidewaysScroll(page)
-  await page.screenshot({ path: '/mnt/project-files/baihe/private/remove-brush-4353/5-phone-header-proofread-row.png' })
   expect(s.comic.unmocked).toEqual([])
 })
