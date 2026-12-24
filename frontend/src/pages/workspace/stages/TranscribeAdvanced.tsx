@@ -7,7 +7,6 @@ import { Field } from '../../../components/Field'
 import { Section } from '../../../components/Section'
 import { Toggle } from '../../../components/Toggle'
 import { buttonClass } from '../../../components/uiClasses'
-import { routeHref } from '../../../router'
 import type { TitleKind } from '../titleKind'
 import { rangeHint } from '../formatRange'
 import {
@@ -59,8 +58,8 @@ interface Props {
   needs: TranscribeNeeds | null
   // The toggle above the run button already lists what speaker detection is missing; listing it again here repeats the same warning.
   speakersExplainedAbove: boolean
-  // Nemotron will detect speakers and ignores a typed count, so the count boxes are hidden.
-  speakerCountIgnored: boolean
+  // Nemotron will detect speakers and takes no range, so Min and Max are hidden.
+  speakerRangeIgnored: boolean
   // The Guided view shows only the Speakers group: the count is something a person changes without wanting every tool.
   onlySpeakers?: boolean
   onNeedInstalled: () => void
@@ -159,20 +158,10 @@ export function TranscribeAdvanced(p: Props) {
   const speakersMissing = !!p.needs && p.needs.speakers.length > 0
   const asrOptions = asrBackendOptionsFor(language)
   const fields: Record<AdvancedFieldId, () => Placed | null> = {
-    expected_speakers: () => p.speakerCountIgnored
-      ? {
-        zone: 'block',
-        node: (
-          <p className="muted" data-testid="speaker-count-ignored">
-            Nemotron finds the number of speakers itself. To set a count yourself,{' '}
-            <a href={routeHref({ name: 'settings', card: 'speaker-detection' })}>switch the speaker model to Pyannote in Settings</a>.
-          </p>
-        ),
-      }
-      : speaker('Expected speakers', 'expected', `${rangeHint(0, 20)} Blank lets the app decide.`),
-    min_speakers: () => p.speakerCountIgnored ? null :
+    expected_speakers: () => speaker('Expected speakers', 'expected', `${rangeHint(0, 20)} Blank lets the app decide.${p.speakerRangeIgnored ? ' Nemotron merges any extra speakers it finds down to this count.' : ''}`),
+    min_speakers: () => p.speakerRangeIgnored ? null :
       speaker('Min speakers', 'min', `${rangeHint(1, 20)} When you know a range but not the exact count. Used by Detect speakers only and by detecting speakers after transcribing.`, true),
-    max_speakers: () => p.speakerCountIgnored ? null : speaker('Max speakers', 'max', `${rangeHint(1, 20)} Leave Expected speakers blank when using a range.`, true),
+    max_speakers: () => p.speakerRangeIgnored ? null : speaker('Max speakers', 'max', `${rangeHint(1, 20)} Leave Expected speakers blank when using a range.`, true),
     detect_speakers_only: () => ({
       zone: 'block',
       node: (
@@ -327,7 +316,7 @@ export function TranscribeAdvanced(p: Props) {
   }
 
   const summaries: Record<string, string> = {
-    speakers: p.speakerCountIgnored ? 'auto' : speakersSummary(p.speakers.expected, p.speakers.min, p.speakers.max),
+    speakers: p.speakerRangeIgnored ? speakersSummary(p.speakers.expected, '', '') : speakersSummary(p.speakers.expected, p.speakers.min, p.speakers.max),
     timing: `${optionLabel(cf.sensitivity_preset)} · ${cf.min_silence_ms} ms · ${cf.min_pause_sec} s`,
     models: optionLabel(cf.asr_backend_choice),
     guards: Number(cf.hallucination_silence_sec) === DEFAULT_HALLUCINATION_SILENCE_SEC ? 'off' : `hallucination guard ${cf.hallucination_silence_sec} s`,

@@ -12,6 +12,7 @@ redirects it along with everything else.
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -23,6 +24,8 @@ import db
 from lib import sqlite_check
 from engine_backends.shared import (RELATIVE_QUERY, SENSITIVE_PATH_SEGMENT, redact_for_storage,
                                     safe_url, scrub_url_credentials)
+
+log = logging.getLogger(__name__)
 
 # Concrete starting defaults, plus the cache mode
 # and the chapter-check schedule. All user-editable in Settings.
@@ -645,8 +648,10 @@ def cache_key(url: str) -> str:
 
 # PRAGMA user_version of a sources.db whose rows written before the helpers
 # above existed have been rewritten through them. Bumped only for a scrub,
-# never for a column (those are _ADDED_COLUMNS).
-SCRUBBED_VERSION = 1
+# never for a column (those are _ADDED_COLUMNS). 2: one more VACUUM for a
+# file whose proxy sign-in the first startup move overwrote without
+# secure_delete, so its text could still sit in a free block.
+SCRUBBED_VERSION = 2
 
 
 def _scrub_stored_secrets(conn) -> None:
@@ -688,15 +693,22 @@ def _scrub_stored_secrets(conn) -> None:
             conn.execute("DELETE FROM seen_images WHERE rowid=?", (row["rid"],))
     conn.execute(f"PRAGMA user_version = {SCRUBBED_VERSION}")
     conn.commit()
+    _vacuum_after_scrub(conn)
+
+
+def _vacuum_after_scrub(conn) -> None:
+    """After a committed write with secure_delete on. Rows older versions
+    deleted (an import's temporary cache rows, full URL and all) or wrote
+    without secure_delete can still sit in free pages, which the backup API
+    copies; the -wal file holds the old page images until it is truncated.
+    VACUUM is best effort: a reader holding the file open makes it fail,
+    and the rows the caller rewrote are already clean."""
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    # Rows older versions deleted (an import's temporary cache rows, full URL
-    # and all) can still sit in free pages, which the backup API copies.
-    # Best effort: a reader holding the file open makes VACUUM fail, and the
-    # rows above are already rewritten.
     try:
         conn.execute("VACUUM")
     except sqlite3.DatabaseError:   # a reader holds the file, or a damaged page it reads whole
-        pass
+        return
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
 
 def _rewrite_column(conn, table: str, column: str, scrub) -> None:
@@ -763,11 +775,34 @@ def get_setting(key: str):
     return json.loads(row["value"])
 
 
-def set_setting(key: str, value):
-    with connect() as conn:
-        conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
-                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                     (key, json.dumps(value)))
+def set_setting(key: str, value, scrub_old_value: bool = False):
+    """`scrub_old_value`: the row being replaced holds a secret (the proxy
+    URL an older version stored with its sign-in), so the write runs with
+    secure_delete on, in one transaction, and the file is then checkpointed
+    and vacuumed (best effort, as in _scrub_stored_secrets): the old text
+    stays in neither a free page nor the -wal file."""
+    sql = ("INSERT INTO settings(key, value) VALUES(?, ?) "
+           "ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+    if not scrub_old_value:
+        with connect() as conn:
+            conn.execute(sql, (key, json.dumps(value)))
+        return
+    conn = connect()
+    try:
+        conn.execute("PRAGMA secure_delete = ON")
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(sql, (key, json.dumps(value)))
+        conn.commit()
+        try:
+            _vacuum_after_scrub(conn)
+        except sqlite3.Error:
+            # The row is written: a caller that undoes its other writes on a
+            # failure here (the .env pair of the proxy move) would lose the
+            # value for good, since the row no longer holds it.
+            log.warning("sources.db could not be checkpointed or vacuumed after a setting was replaced",
+                        exc_info=True)
+    finally:
+        conn.close()
 
 
 def all_settings() -> dict:

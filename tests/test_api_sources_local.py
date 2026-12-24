@@ -510,6 +510,18 @@ def test_a_failed_keys_file_write_leaves_the_old_proxy_whole(fakes, keys_file, m
     assert store.get_setting("http_proxy_url") == "http://127.0.0.1:1"
 
 
+def test_replacing_a_row_still_whole_after_a_failed_move_scrubs_it(fakes, keys_file, monkeypatch):
+    calls = []
+    monkeypatch.setattr(store, "_vacuum_after_scrub", lambda conn: calls.append(conn))
+    store.set_setting("http_proxy_url", "http://127.0.0.1:1")
+    calls.clear()   # the file's one-time scrub at its first open
+    registry_svc.set_proxy_url("http://127.0.0.1:2")
+    assert calls == []   # an address replaced: the plain write
+    store.set_setting("http_proxy_url", "http://user:hunter2@127.0.0.1:8080")
+    registry_svc.set_proxy_url("http://127.0.0.1:3")
+    assert len(calls) == 1 and store.get_setting("http_proxy_url") == "http://127.0.0.1:3"
+
+
 def test_a_proxy_signin_an_older_version_stored_moves_to_the_keys_file_at_startup(fakes, keys_file):
     # Older versions accepted a quote; the move must keep it exact.
     store.set_setting("http_proxy_url", "http://user:hunter2'@proxy.example:8080")

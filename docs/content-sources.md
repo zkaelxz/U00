@@ -529,10 +529,13 @@ the data folder's `.env` as `BAIHE_SOURCES_PROXY_USER` and `BAIHE_SOURCES_PROXY_
 (`services.sources_registry_service.set_proxy_url`; saving one takes the same
 key-write gate as an engine key, `BAIHE_API_ALLOW_KEY_WRITES=1`, which `start.bat`
 sets). The transport joins them back per request (`sources.http_transport.proxy_url_for_requests`),
-so from then on the sign-in is in neither sources.db nor a library backup (a
-pre-upgrade copy of the library made before the move keeps the old row until it
-rotates; change the proxy password if that matters); a value an older version
-stored whole is moved to `.env` once at startup. The two values are kept
+so from then on the sign-in is in neither sources.db nor a library backup; a
+value an older version stored whole is moved to `.env` once at startup, with
+`secure_delete` on and a VACUUM after, so the old text stays in no free page of
+sources.db. The copies taken before an update (`db/upgrade_snapshot.py`) keep
+the proxy's address without its sign-in (cut as the copy is made, and from the
+copies already on disk at the next update), so a copy put back after a failed
+update points at the proxy but needs the sign-in typed again. The two values are kept
 percent-encoded (`% / ? # @ :` and quotes), as a hand-written line should be too.
 Clearing the proxy, or saving an address without a sign-in, removes the two
 lines. With the key-write switch off the form never writes `.env` (the one-time

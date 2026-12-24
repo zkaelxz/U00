@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 
 import db
 import env_reader
+from lib import url_guard
 from services import ownership_service, settings_service
 from lib.errors import (InvalidInputError, NotFoundError,
                                      UnsupportedOperationError)
@@ -558,7 +559,7 @@ def _proxy_parts(url) -> tuple[str, str | None, str | None]:
     if parts.scheme.lower() not in ("http", "https") or not host or parts.query \
             or parts.fragment or parts.path not in ("", "/"):
         raise bad
-    return http_transport.split_proxy_signin(text)
+    return url_guard.split_proxy_signin(text)
 
 
 def proxy_url_has_signin(url) -> bool:
@@ -587,16 +588,18 @@ def _saved_signin(env_path) -> dict:
             for name in (http_transport.PROXY_USER_ENV, http_transport.PROXY_PASSWORD_ENV)}
 
 
-def _store_proxy(address, user, password, env_path, write_env):
+def _store_proxy(address, user, password, env_path, write_env, scrub_old_value=False):
     """.env first, in one rewrite, then the setting; a setting write that
     fails puts the previous .env pair back, so the new sign-in is never sent
-    to the old proxy."""
+    to the old proxy. `scrub_old_value`: the row being replaced holds a
+    sign-in, so its bytes must not stay in the file's free pages."""
     env_path = env_path or env_reader.default_env_path()
     before = _saved_signin(env_path) if write_env else None
     if write_env:
         settings_service.set_env_vars(_signin_env_lines(user, password), env_path)
     try:
-        store.set_setting("http_proxy_url", address)   # read per request (sources.http_transport)
+        # Read per request (sources.http_transport).
+        store.set_setting("http_proxy_url", address, scrub_old_value=scrub_old_value)
     except Exception:
         if before is not None:
             settings_service.set_env_vars(before, env_path)
@@ -614,7 +617,9 @@ def set_proxy_url(url, env_path=None, write_env=True) -> dict:
     the value. A loopback or private address is allowed here (a local proxy
     is the usual case)."""
     address, user, password = _proxy_parts(url)
-    _store_proxy(address, user, password, env_path, write_env)
+    # A row still whole after a failed startup move is being replaced: its bytes must go too.
+    _store_proxy(address, user, password, env_path, write_env,
+                 scrub_old_value=proxy_url_has_signin(store.get_setting("http_proxy_url")))
     return get_settings()
 
 
@@ -627,8 +632,8 @@ def move_proxy_signin_to_env(env_path=None) -> bool:
     url = str(store.get_setting("http_proxy_url") or "")
     if not proxy_url_has_signin(url):
         return False
-    address, user, password = http_transport.split_proxy_signin(url)
-    _store_proxy(address, user, password, env_path, write_env=True)
+    address, user, password = url_guard.split_proxy_signin(url)
+    _store_proxy(address, user, password, env_path, write_env=True, scrub_old_value=True)
     return True
 
 
