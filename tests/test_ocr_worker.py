@@ -720,7 +720,7 @@ def test_a_batch_is_read_by_two_engines_at_once_and_answered_in_order(monkeypatc
         together.wait()        # breaks unless two reads are in flight at once
         return _Result(source)
     engines, built = _gpu_loop(monkeypatch, engine)
-    kind, replies, count = ocr_worker._serve_many(engines, "medium:gpu", list("abcd"), 2, 2)
+    kind, replies, count, _why = ocr_worker._serve_many(engines, "medium:gpu", list("abcd"), 2, 2)
     assert (kind, count) == ("many", 2)
     assert [r[1] for r in replies] == [("a",), ("b",), ("c",), ("d",)]
     assert sorted(used) == [0, 0, 1, 1]
@@ -734,16 +734,17 @@ def test_a_second_engine_that_does_not_fit_leaves_the_batch_to_one(monkeypatch):
     def full(params=None):
         raise MemoryError()
     monkeypatch.setitem(sys.modules, "rapidocr", types.SimpleNamespace(RapidOCR=full))
-    _, replies, count = ocr_worker._serve_many(engines, "medium:gpu", list("ab"), 2, 2)
-    assert count == 1 and [r[0] for r in replies] == ["ok", "ok"]
+    _, replies, count, why = ocr_worker._serve_many(engines, "medium:gpu", list("ab"), 2, 2)
+    assert count == 1 and why and [r[0] for r in replies] == ["ok", "ok"]
 
 
-def _loaded_for_batches(helpers, *replies, free=16000):
+def _loaded_for_batches(helpers, *replies, free=16000, admitted=16000):
     """A ready medium GPU helper whose next replies are `replies`."""
     import vram
     helpers.monkeypatch.setattr(vram, "free_vram_mb", lambda: free)
     helpers.monkeypatch.setattr(vram.memory_headroom, "check_need", lambda *a, **k: None)
     helpers.monkeypatch.setattr(ocr_worker, "_one_engine_until", 0.0)
+    helpers.monkeypatch.setattr(ocr_worker, "_admitted_free_mb", admitted)
     gpu = _FakeConn([("ready",), *replies])
     helpers.scripts.append(gpu)
     assert not ocr_worker._gpu_ready("medium")
@@ -755,42 +756,70 @@ def _ok(text):
     return ("ok", (text,), None, None)
 
 
-@pytest.mark.parametrize("free, engines", [(16000, 2), (ocr_worker.GPU_EXTRA_ENGINE_MB - 1, 1), (None, 1)])
-def test_a_batch_asks_for_a_second_engine_only_when_the_card_has_room(helpers, free, engines):
-    gpu = _loaded_for_batches(helpers, ("many", [_ok("a"), _ok("b")], engines), free=free)
+def _many(*replies, used=2):
+    return ("many", list(replies), used, "")
+
+
+ROOM = ocr_worker.GPU_NEED_MB + ocr_worker.GPU_EXTRA_ENGINE_MB
+
+
+@pytest.mark.parametrize("admitted, free, engines", [
+    (16000, 16000, 2), (16000, ocr_worker.GPU_EXTRA_ENGINE_MB - 1, 1), (16000, None, 1),
+    # Room left after one engine's load is not room: that engine still grows when it reads a page.
+    (ROOM - 1, 1600, 1), (ROOM, 1600, 2)])
+def test_a_batch_asks_for_a_second_engine_only_when_the_card_has_room(helpers, admitted, free, engines):
+    gpu = _loaded_for_batches(helpers, _many(_ok("a"), _ok("b"), used=engines), free=free, admitted=admitted)
     assert [r.txts for r in ocr_worker.read_many("medium", ["1", "2"])] == [("a",), ("b",)]
     assert gpu.sent[-1] == ("read_many", "medium:gpu", ["1", "2"], engines)
 
 
-def test_engines_already_built_are_not_measured_for_again(helpers):
-    gpu = _loaded_for_batches(helpers, ("many", [_ok("a")], 2), ("many", [_ok("b")], 2))
+def test_whole_frames_are_batched_on_one_engine(helpers):
+    frame = types.SimpleNamespace(shape=(1080, 1920, 3))
+    gpu = _loaded_for_batches(helpers, _many(_ok("a"), used=1))
+    ocr_worker.read_many("medium", [frame])
+    assert gpu.sent[-1][3] == 1 and ocr_worker._one_engine_until == 0.0
+
+
+def test_engines_already_built_are_not_measured_for_again_until_they_are_dropped(helpers):
+    gpu = _loaded_for_batches(helpers, _many(_ok("a")), _many(_ok("b")), _many(_ok("c"), used=1))
     ocr_worker.read_many("medium", ["1"])
     import vram
     helpers.monkeypatch.setattr(vram, "free_vram_mb", lambda: 0)
     ocr_worker.read_many("medium", ["2"])
     assert gpu.sent[-1][3] == 2
+    child, built, ended = ocr_worker._gpu.built
+    ocr_worker._gpu.built = (child, built, ended - ocr_worker.EXTRA_ENGINE_IDLE_SECONDS)
+    ocr_worker.read_many("medium", ["3"])
+    assert gpu.sent[-1][3] == 1
 
 
-def test_out_of_memory_in_a_batch_leaves_those_reads_to_the_cpu_and_one_engine(helpers):
-    gpu = _loaded_for_batches(helpers, ("many", [_ok("a"), ("gpu_later",)], 2))
-    done = ocr_worker.read_many("medium", ["1", "2"])
-    assert done[0].txts == ("a",) and done[1] is None
+def test_the_helper_drops_its_extra_engines_and_keeps_the_first():
+    engines = {"medium:gpu": 1, "medium#1:gpu": 2}
+    ocr_worker._drop_extra_engines(engines)
+    assert list(engines) == ["medium:gpu"]
+
+
+def test_out_of_memory_in_a_batch_marks_that_picture_and_drops_to_one_engine(helpers):
+    gpu = _loaded_for_batches(helpers, _many(_ok("a"), ("gpu_later",), _ok("c"), ("gpu_later",)))
+    done = ocr_worker.read_many("medium", ["1", "2", "3", "4"])
+    assert done[1] is ocr_worker.FAULTED and done[2].txts == ("c",) and done[3] is None
     assert gpu.sent[-1] == ("stop",) and ocr_worker._gpu_off_reason is None
-    assert "medium" in ocr_worker._gpu_checked_at and ocr_worker._batch_engines() == 1
+    assert "medium" in ocr_worker._gpu_checked_at and ocr_worker._batch_engines([]) == 1
 
 
-@pytest.mark.parametrize("reply", [("many", [("gpu_failed", "CUDA error"), ("gpu_later",)], 2),
+@pytest.mark.parametrize("reply", [_many(("gpu_failed", "CUDNN_STATUS_ALLOC_FAILED"), ("gpu_later",)),
                                    EOFError()])
-def test_a_batch_the_gpu_cannot_read_is_left_to_the_cpu(helpers, reply):
+def test_a_fault_or_crash_under_two_engines_outlasts_the_gpu_off_time(helpers, reply):
     _loaded_for_batches(helpers, reply)
-    assert ocr_worker.read_many("medium", ["1", "2"]) == [None, None]
-    assert (ocr_worker._gpu_off_reason is not None) is (not isinstance(reply, EOFError))
+    done = ocr_worker.read_many("medium", ["1", "2"])
+    assert done[0] is ocr_worker.FAULTED and done[1] is None
+    assert ocr_worker._one_engine_until - time.monotonic() > ocr_worker.GPU_OFF_SECONDS
 
 
 def test_a_stuck_batch_is_stopped_like_a_stuck_read(helpers):
     _loaded_for_batches(helpers)
     helpers.monkeypatch.setattr(ocr_worker, "READ_TIMEOUT_SECONDS", 0)
-    assert ocr_worker.read_many("medium", ["1"]) == [None]
+    assert ocr_worker.read_many("medium", ["1"]) == [ocr_worker.FAULTED]
     assert ocr_worker._gpu_off_reason and not ocr_worker._gpu.alive()
 
 

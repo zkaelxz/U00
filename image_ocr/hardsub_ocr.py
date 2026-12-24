@@ -778,12 +778,13 @@ class _ReadAhead:
             self.grays[self.next] = gray
             self.next += 1
         for key, crop, result in zip(keys, crops, ocr_worker.read_many("medium", crops)):
-            self.reads[key] = (crop, result)
+            if result is not None:
+                self.reads[key] = (crop, None if result is ocr_worker.FAULTED else result)
 
 
 def _read_ahead_text(crop, result, lang, split):
-    """_ocr_frame_region's RapidOCR read of a crop batched ahead. Without a GPU read it is read
-    now with the same larger pair, as a single GPU read that failed is redone on the CPU."""
+    """_ocr_frame_region's RapidOCR read of a crop batched ahead. With no result (the GPU failed on
+    it) it is read now with the same larger pair, as a single GPU read that failed is."""
     if split:
         left, right = ocr_module.extract_columns_rapidocr(crop, lang, crop.shape[1], medium=True, result=result)
         return left.strip(), right.strip()

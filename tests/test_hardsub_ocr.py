@@ -1236,7 +1236,7 @@ class TestHardsubReadAhead:
     # Each frame's picture stands for its caption; equal neighbours are one unchanged band.
     CAPTIONS = [1, 1, 2, 2, 2, 3, 0, 4, 4, 5, 5, 5]
 
-    def _run(self, monkeypatch, tmp_path, batch, unread=(), cancel_check=None):
+    def _run(self, monkeypatch, tmp_path, batch, unread=None, cancel_check=None):
         import types
 
         import cv2
@@ -1247,6 +1247,7 @@ class TestHardsubReadAhead:
             path = str(tmp_path / f"f{i}.png")
             cv2.imwrite(path, np.full((200, 100, 3), caption * 40, dtype=np.uint8))
             frames.append((float(i), path))
+        unread = unread or {}
         seen = {"batches": [], "single": []}
 
         def text_of(crop):
@@ -1255,7 +1256,7 @@ class TestHardsubReadAhead:
 
         def read_many(key, crops):
             seen["batches"].append([text_of(c).txts for c in crops])
-            return [None if len(seen["batches"]) in unread else text_of(c) for c in crops]
+            return [unread.get(n, text_of(c)) for n, c in enumerate(crops)]
 
         def read(key, source, allow_download=True):
             seen["single"].append(key)
@@ -1280,10 +1281,16 @@ class TestHardsubReadAhead:
         assert cues == serial and len(cues) == 5
         assert [len(b) for b in seen["batches"]] == [4, 2] and not seen["single"]
 
-    def test_a_crop_the_gpu_did_not_read_is_read_alone_with_the_larger_pair(self, monkeypatch, tmp_path):
+    def test_a_crop_the_gpu_did_not_read_goes_the_frame_by_frame_way(self, monkeypatch, tmp_path):
+        from image_ocr import ocr_worker
         serial, _ = self._run(monkeypatch, tmp_path, batch=0)
-        cues, seen = self._run(monkeypatch, tmp_path, batch=4, unread={1})
-        assert cues == serial and seen["single"] == ["medium"] * 4
+        asked = []
+        monkeypatch.setattr(hardsub_ocr, "_medium_reader_ready", lambda lang: asked.append(1) or len(asked) != 2)
+        cues, seen = self._run(monkeypatch, tmp_path, batch=4, unread={0: None})
+        assert cues == serial and seen["single"] == ["small", "medium"], "readiness is asked again for each"
+        monkeypatch.setattr(hardsub_ocr, "_medium_reader_ready", lambda lang: True)
+        cues, seen = self._run(monkeypatch, tmp_path, batch=4, unread={0: ocr_worker.FAULTED})
+        assert cues == serial and seen["single"] == ["medium"] * 2, "a failed read keeps the larger pair"
 
     def test_cancel_stops_the_look_ahead_before_it_reads(self, monkeypatch, tmp_path):
         import background_jobs

@@ -1130,7 +1130,7 @@ translating.
   Korean about 13 MB); Chinese and Japanese captions use the larger models while they can run on the GPU
   (more accurate and faster there; captions never start their download, pages do), otherwise the small
   built-in ones so a long video stays fast. On the GPU two copies of the reader work through the captions side
-  by side when the card has about 0.75 GB more free, otherwise one. With GPU PyTorch
+  by side when the card has about 3.3 GB free, otherwise one. With GPU PyTorch
   installed, pages are read on the GPU when Settings allows GPU use, the card has about 2.5 GB free and the
   GPU guard isn't holding jobs (one more download of about 140 MB on first use), otherwise on the CPU; Models
   in memory lists it while it holds GPU memory. Korean pages are read on the GPU only after you install
