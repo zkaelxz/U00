@@ -26,6 +26,7 @@ import sensitivity_preset
 import storage
 from db import fsync_dir as _fsync_dir
 from db.dramas import EDIT_LOG_TABLES
+from db.migrations import HARDSUB_INTERVAL_MARKER
 from lib import gzip_text
 from lib.safe_paths import stored_file_ref
 from services import delete_service, word_replacement_service
@@ -106,6 +107,19 @@ def _insert(dst, table: str, row: dict, live_cols) -> int:
     cur = dst.execute(f'INSERT INTO "{table}" ({names}) VALUES ({marks})',
                       [row[c] for c in cols])
     return cur.lastrowid
+
+
+def _hardsub_interval(src, row: dict):
+    """The hard-sub interval a title copied from a snapshot keeps. init_db already moved the live
+    library's titles off the old 1.0 s default, but a snapshot it never ran on (an older backup)
+    still holds it, and one from before the column holds none (the live column's own default is
+    that same 1.0); both follow the current default instead."""
+    if "hardsub_interval_sec" not in row:
+        return None
+    value = row["hardsub_interval_sec"]
+    migrated = has_table(src, "app_settings") and src.execute(
+        "SELECT 1 FROM app_settings WHERE key = ?", (HARDSUB_INTERVAL_MARKER,)).fetchone() is not None
+    return 0.5 if value == 1.0 and not migrated else value
 
 
 def table_rows(src, table: str, where: str, args) -> list:
@@ -519,6 +533,7 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
     counts = {}
     profiles = _live_ids(dst, "profiles")
     row = sensitivity_preset.older_row(drama)
+    row["hardsub_interval_sec"] = _hardsub_interval(src, row)
     owners = owners or {}
     account_profiles = _account_profile_accounts(src, owners)
     _set_accounts(row, drama, import_as, owners)

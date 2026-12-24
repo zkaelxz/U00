@@ -641,14 +641,17 @@ def _migrate_min_silence_to_new_default(conn):
         conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, 'true')", (marker,))
 
 
+HARDSUB_INTERVAL_MARKER = "migrations.hardsub_interval_half_second"
+
+
 def _migrate_hardsub_interval_to_new_default(conn):
     # The default went from 1.0 to 0.5 s and the owner asked for titles still on the old default to
     # move with it. A stored 1.0 can't be told from a chosen 1.0, so all of them move; any other value
     # was chosen and stays. The marker keeps a 1.0 chosen afterwards.
-    marker = "migrations.hardsub_interval_half_second"
-    if conn.execute("SELECT 1 FROM app_settings WHERE key = ?", (marker,)).fetchone() is None:
+    if conn.execute("SELECT 1 FROM app_settings WHERE key = ?", (HARDSUB_INTERVAL_MARKER,)).fetchone() is None:
         conn.execute("UPDATE dramas SET hardsub_interval_sec = 0.5 WHERE hardsub_interval_sec = 1.0")
-        conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, 'true')", (marker,))
+        conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, 'true')",
+                     (HARDSUB_INTERVAL_MARKER,))
 
 
 def _migrate_clear_reading_speed_and_glossary_flags(conn):
