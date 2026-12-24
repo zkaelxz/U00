@@ -116,9 +116,31 @@ def title_language_notice(title: str, source_language: str) -> str | None:
             f"{chosen}. If the speech is {CHECKED_LANGUAGE_NAMES[seen]}, stop and start again with that language.")
 
 
+def _unresolved_error(last_exc, rung_count: int, custom_ladder: bool) -> LiveCaptureError:
+    head = (f"Couldn't resolve that stream URL: {_reason(last_exc)}\n\n"
+            f"{type(last_exc).__name__}: {last_exc}\n\n")
+    if custom_ladder:
+        # A caller's own ladder never tried the player-client workarounds below, so the
+        # advice about them would misdescribe what happened.
+        return LiveCaptureError(
+            head + f"Tried {rung_count} format choice{'s' if rung_count != 1 else ''} with the default player client.")
+    return LiveCaptureError(
+        head +
+        "Still failed after trying every known player-client workaround "
+        f"({', '.join(_YOUTUBE_CLIENT_FALLBACKS)}). This usually means either YouTube's "
+        "proof-of-origin token requirement, or that yt-dlp has no JavaScript runtime to "
+        "use (Deno, Node, Bun or QuickJS; check the Diagnostics tab). If you don't have "
+        "one, install Deno (https://deno.land) and run `pip install -U yt-dlp`. Otherwise "
+        "this is a known, actively-shifting YouTube/yt-dlp issue, not specific to this "
+        "app -- check https://github.com/yt-dlp/yt-dlp/issues for the current recommended "
+        "workaround (often a specific --extractor-args player_client value, or supplying "
+        "browser cookies via --cookies-from-browser), since which client currently works "
+        "changes as both sides keep adjusting.")
+
+
 def resolve_stream_url(url: str, cookies_browser: str | None = None, cookies_file: str | None = None,
                        proxy: str | None = None, ladder=None, live_only: bool = False,
-                       on_title=None) -> str:
+                       on_title=None, on_failure=None) -> str:
     """
     Resolves a page URL (YouTube live, or anything yt-dlp supports) to a
     direct, ffmpeg-playable media URL WITHOUT downloading anything -- the
@@ -132,6 +154,8 @@ def resolve_stream_url(url: str, cookies_browser: str | None = None, cookies_fil
     live_only: raise StreamEnded when the page is no longer live, rather than
     hand back the recording that replaces a broadcast once it ends.
     on_title(title): called with the page's title ("" without one) once resolved.
+    on_failure(fmt, player_client, exc): called for each attempt that failed, so a caller that
+    only keeps the last error can still say why every earlier one failed.
     """
     try:
         import yt_dlp
@@ -161,15 +185,16 @@ def resolve_stream_url(url: str, cookies_browser: str | None = None, cookies_fil
             return video_download.strip_session_fields(ydl.extract_info(url, download=False))
 
     last_exc = None
-    for fmt, player_client in (
-        ladder or [("bestaudio/best", None), ("best", None),
-                   *(("best", c) for c in _YOUTUBE_CLIENT_FALLBACKS)]
-    ):
+    rungs = ladder or [("bestaudio/best", None), ("best", None),
+                       *(("best", c) for c in _YOUTUBE_CLIENT_FALLBACKS)]
+    for fmt, player_client in rungs:
         try:
             info = _try(fmt, player_client)
             break
         except Exception as exc:
             last_exc = exc
+            if on_failure is not None:
+                on_failure(fmt, player_client, exc)
             if any(phrase in str(exc).lower() for phrase in _OFFLINE_PHRASES):
                 raise LiveCaptureError(f"{OFFLINE_MESSAGE}\n\n{_reason(exc)}") from exc
             if any(phrase in str(exc).lower() for phrase in _SIGN_IN_CHECK_PHRASES):
@@ -181,20 +206,7 @@ def resolve_stream_url(url: str, cookies_browser: str | None = None, cookies_fil
                     "hasn't started yet, or it's already ended."
                 ) from exc
     else:
-        raise LiveCaptureError(
-            f"Couldn't resolve that stream URL: {_reason(last_exc)}\n\n"
-            f"{type(last_exc).__name__}: {last_exc}\n\n"
-            "Still failed after trying every known player-client workaround "
-            f"({', '.join(_YOUTUBE_CLIENT_FALLBACKS)}). This usually means either YouTube's "
-            "proof-of-origin token requirement, or that yt-dlp has no JavaScript runtime to "
-            "use (Deno, Node, Bun or QuickJS; check the Diagnostics tab). If you don't have "
-            "one, install Deno (https://deno.land) and run `pip install -U yt-dlp`. Otherwise "
-            "this is a known, actively-shifting YouTube/yt-dlp issue, not specific to this "
-            "app -- check https://github.com/yt-dlp/yt-dlp/issues for the current recommended "
-            "workaround (often a specific --extractor-args player_client value, or supplying "
-            "browser cookies via --cookies-from-browser), since which client currently works "
-            "changes as both sides keep adjusting."
-        ) from last_exc
+        raise _unresolved_error(last_exc, len(rungs), custom_ladder=bool(ladder)) from last_exc
 
     if live_only and info.get("live_status") in _ENDED_LIVE_STATUSES:
         raise StreamEnded("The stream is no longer live.")

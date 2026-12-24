@@ -18,6 +18,7 @@ from bulk import bulk_translate
 from translate import translation_finish
 from engine_backends import shared as engine_shared
 from core import Line
+from services import drama_service
 from tests.test_bulk_translate import _claude_engine, _drama, _succeeded
 
 
@@ -619,18 +620,78 @@ class TestFinishTranslationRunEpisodeSummary:
 
         assert engine.call_count == 1
 
+    def _finish(self, did, lines, engine):
+        translation_finish.finish_translation_run(
+            did, lines, NS(model="fake"), "claude", "audio_drama", glossary_terms=None, errors=[],
+            enforce_ids={ln.id for ln in lines}, summary_engine=engine)
+
     def test_a_declining_summary_engine_does_not_overwrite_an_existing_summary(self, isolated_db):
         """generate_episode_summary returning "" (a decline -- parse
         failure, pure-MT engine, etc.) must not blank out a summary a
-        previous run (or a manual edit) already stored."""
+        previous run already stored."""
         did, lines = self._translated_drama(isolated_db)
-        isolated_db.update_drama(did, episode_summary="Earlier good summary.")
+        self._finish(did, lines, _FakeSummaryEngine('{"summary": "Earlier good summary."}'))
         engine = _FakeSummaryEngine(summary_text="not valid json")
 
-        translation_finish.finish_translation_run(did, lines, NS(model="fake"), "claude", "audio_drama",
-                                  glossary_terms=None, errors=[], enforce_ids={ln.id for ln in lines}, summary_engine=engine)
+        self._finish(did, lines, engine)
 
+        assert engine.call_count == 1
         assert isolated_db.get_drama(did)["episode_summary"] == "Earlier good summary."
+
+    def test_a_later_run_replaces_the_summary_an_earlier_run_wrote(self, isolated_db):
+        did, lines = self._translated_drama(isolated_db)
+        self._finish(did, lines, _FakeSummaryEngine('{"summary": "First."}'))
+        self._finish(did, lines, _FakeSummaryEngine('{"summary": "Second."}'))
+        assert isolated_db.get_drama(did)["episode_summary"] == "Second."
+
+        self._finish(did, lines, _FakeSummaryEngine('{"summary": "Third."}'))
+        assert isolated_db.get_drama(did)["episode_summary"] == "Third."
+
+    def test_a_summary_the_person_edited_is_kept_and_no_call_is_paid_for(self, isolated_db):
+        did, lines = self._translated_drama(isolated_db)
+        self._finish(did, lines, _FakeSummaryEngine())
+        drama_service.update_drama_metadata(did, episode_summary="Auto-generated summary. She lied.")
+        engine = _FakeSummaryEngine('{"summary": "Replacement."}')
+
+        self._finish(did, lines, engine)
+
+        assert isolated_db.get_drama(did)["episode_summary"] == "Auto-generated summary. She lied."
+        assert engine.call_count == 0
+
+    def test_a_summary_no_run_is_known_to_have_written_is_kept(self, isolated_db):
+        """Typed before any run, or stored by a version that did not record its own text."""
+        did, lines = self._translated_drama(isolated_db)
+        isolated_db.update_drama(did, episode_summary="Typed by hand.")
+
+        self._finish(did, lines, _FakeSummaryEngine())
+
+        assert isolated_db.get_drama(did)["episode_summary"] == "Typed by hand."
+
+    @pytest.mark.parametrize("cleared", ["", " \n\u3000"])
+    def test_clearing_the_summary_lets_the_next_run_write_one(self, isolated_db, cleared):
+        did, lines = self._translated_drama(isolated_db)
+        isolated_db.update_drama(did, episode_summary="Typed by hand.")
+        drama_service.update_drama_metadata(did, episode_summary=cleared)
+
+        self._finish(did, lines, _FakeSummaryEngine())
+
+        assert isolated_db.get_drama(did)["episode_summary"] == "Auto-generated summary."
+
+    def test_a_summary_saved_while_the_engine_answers_is_kept(self, isolated_db):
+        did, lines = self._translated_drama(isolated_db)
+
+        class _SavedMeanwhile(_FakeSummaryEngine):
+            def create(self, **kwargs):
+                drama_service.update_drama_metadata(did, episode_summary="Typed during the call.")
+                return super().create(**kwargs)
+        engine = _SavedMeanwhile()
+
+        self._finish(did, lines, engine)
+        assert engine.call_count == 1
+        assert isolated_db.get_drama(did)["episode_summary"] == "Typed during the call."
+
+        self._finish(did, lines, _FakeSummaryEngine())
+        assert isolated_db.get_drama(did)["episode_summary"] == "Typed during the call."
 
 
 class _ListLogger:

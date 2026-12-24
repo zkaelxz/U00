@@ -31,7 +31,8 @@ speakers is refused with "Wait for the running translation to finish, or stop it
 instead of stopping it. On a title that already has a narration, lines whose text didn't change keep their
 times and audio when you split again or add chapters; new or changed lines have none until you choose **Make
 the narration again** in the Reader's Listen section. So does a line you moved in the text if its audio no longer
-fits where it now sits.
+fits where it now sits. A character name you typed for a speaker stays when you split again or add chapters, and new
+lines the AI marks with that name go to that speaker, so they get its voice.
 
 **Prompt wording by content type.** The translator's prompt follows the title's content mode: audio dramas and
 ASMR get spoken-line rules (one breath, delivery cues kept), novels get prose rules (English a native novelist
@@ -245,8 +246,8 @@ brings its first line into view, and **Mark the rest as checked…** (asks first
 lines checked the way Mark episode reviewed does, leaving marked lines alone and saying how many; pressed
 while a line Whisper was unsure of or a line with no speaker is still listed or the list runs past one page,
 it says why under the links instead of asking. A line says how many lines have no English yet with **Show
-untranslated**. The filters, the step buttons and Replace… are under All (on a wider screen Replace… ends the
-filter row; **Select all shown** and the step buttons share one row at any width). On a wider screen the
+untranslated**. The filters, the step buttons and **Find and replace…** (first among **More**'s tools) are
+under All (**Select all shown** and the step buttons share one row at any width). On a wider screen the
 title's main button (**Check the 3 lines**, or whatever the next step is) sits first in the switch's row, left
 of the switch, in Need a look and under All. On a phone there is no Need a look | All row: the queue shows one
 card at a time, straight under the **Step 4 of 5 · Review** button, which also says "1 of 3 to look at" at its
@@ -563,10 +564,14 @@ profiles in groups; tap one to choose it.
   besides the previous episode's summary.
 - **Generate summary** (Media > Details tab > More details, under Running episode summary) writes the episode
   summary from the translated lines with the engine you pick there. It fills the box; press Save to keep it. A
-  translate run that writes no summary says why in its Jobs result ("Summary skipped: no claude key is saved;
-  choose an engine in Settings or add the key"), and the engine used for it is set in Settings (Claude by
-  default; the summary no longer runs on a local Ollama model, and an Ollama choice saved earlier now reads as
-  Claude). Each line is sent with its speaker's name when known, so the summary keeps who did what straight.
+  finished translate run writes this summary by itself, but only into an empty box or over the text an earlier
+  run wrote there: a summary you typed, changed or saved yourself is never replaced (one stored before this rule
+  counts as yours). Press Generate summary to get a new one, or clear the box and save to leave it to the next
+  run that translates lines. A translate run that writes no summary says why in its Jobs result ("Summary
+  skipped: no claude key is saved; choose an engine in Settings or add the key"), and the engine used for it is
+  set in Settings (Claude by default; the summary no longer runs on a local Ollama model, and an Ollama choice
+  saved earlier now reads as Claude). Each line is sent with its speaker's name when known, so the summary
+  keeps who did what straight.
 - **Topic chapters** (Media > Details tab > More details, under Topic chapters): **Make topic chapters** asks
   the engine you pick there (the summary engine by default) to split a long stream into timed chapters, each a
   start time and a short English title, and saves them at once; it costs one request on a cloud engine, **Make
@@ -606,7 +611,8 @@ Under the line list, Review's tools are four groups named by what they are for, 
 **Problems**, **Change**, **Records** and **Finish**: **Look for problems** (the four AI checks as a list, each
 with its own Bulk switch under one Bulk heading, or one line saying why Bulk is off, and their results; Flag by
 rules (no AI); changed source, gaps, untranslated lines and pacing, with the count of things to look at on
-the tab; Compare transcription; Audio tags), **Change many lines** (Fix flagged lines, always shown, then one
+the tab; Compare transcription; Audio tags), **Change many lines** (Find and replace, whose button opens it
+above the lines, and Fix flagged lines, both always shown, then one
 tool open at a time, most used first: Re-translate selected lines, Shorten overlong, Fix common errors, Merge
 short lines, Re-split long lines, Re-time, Re-transcribe selected lines, Run 3 times, Structure, and Voices: a
 reference clip, voice bank entry and voice actor per speaker, for cloning, closed until you open it; a closed
@@ -692,7 +698,9 @@ the video player starts closed ("Show player" opens it; audio-only titles keep i
 the first screen. Review's bar above the lines is one row that stays pinned at any window size: the filter
 chips **All**, **Flagged**, **Untranslated** and **Not checked** (those that don't fit, and **Unsure first**,
 **Need a look**, **Marked** and **Check source**, are under **More filters ▾**; the filter you picked always
-shows as a chip), search (/ goes to it), the pager and **More ▾**, which holds **Compact rows**, **Replace…**,
+shows as a chip), search (/ goes to it; how many lines match, and **Load more matches**, show on a line under
+the row), **Find and replace** (or press H; the button says **Replace** where the row is short of room, and is
+under **More ▾** where it does not fit), the pager and **More ▾**, which holds **Compact rows**,
 **Go to line #**, **Shortcuts**, **Select all shown** and the player's **Pop out**, **Hide player**, **Jump to
 time**, **Seek to line #N** and **Subtitles**. Under it, and scrolling away with the lines, is one player row
 (▶, time, seek bar, Loop line, Speed), **Jump to** (pick Flagged, Not checked, No speaker or Gap and step with
@@ -701,7 +709,8 @@ time**, **Seek to line #N** and **Subtitles**. Under it, and scrolling away with
 your choice; its row has ‹ › − + and a ⋯ with **Centre on line**, **Find shot changes** and **Split at
 word**, with a strip above the loudness for the line's word marks. On a phone the pinned row is a filter
 button ("All 120 ▾", which opens the filters as a list), a search button that opens the box in its place, the
-pager when there is more than one page, and **More**, a sheet with Player, Jump to and Tools sections. A translation that stops on its engine's errors before writing
+pager when there is more than one page, and **More**, a sheet with Player, Jump to and Tools sections
+(**Find and replace…** is the first of the tools). A translation that stops on its engine's errors before writing
 any English ends as Failed with the first problem, not Done, and pressing Translate again right after Cancel
 says the previous AI request is still finishing until the engine's own answer comes back or times out. The
 stage's Next link drops to its own line on tablet-width windows instead of covering the Export tab. With the
@@ -759,8 +768,10 @@ improves quality has not been measured.
 
 If a line you are editing was changed elsewhere (another tab, another person, a running job), saving says so;
 **Reload** shows the other change, says which field it replaced your typing in, and keeps what you typed in
-the other fields, so you can save again (also when the line is outside the current filter or search). Find and
-replace saves an open edit of a matched line before applying. It applies any number of matches (a name across
+the other fields, so you can save again (also when the line is outside the current filter or search). **Find
+and replace** changes a word or phrase in every translation of the title at once, after a **Preview** that lists
+each line it would change; if you had searched the lines, it opens with those words in **Find**. It saves an
+open edit of a matched line before applying. It applies any number of matches (a name across
 a whole novel), sent 1,000 at a time; if a later part fails, it says how many lines were changed and how many
 were not, and **Apply the rest** sends only the lines not changed yet (Find and replace, the Reader's Replace
 everywhere and Same fix all offer it). Lines the failed part had already saved count as changed, not as edited since. Review's search shows 200 matches at a time, says so when there may be
@@ -1151,7 +1162,8 @@ Choose "Read burned-in subtitles" as the transcript source (needs a video file).
 caption row band (with RapidOCR also captions elsewhere on screen, such as a second speaker's at the top or
 two side by side, each timed on its own, so their lines can overlap), OCRs it with the same backends and collapses repeats into timed lines; reads of one caption
 that differ by a misread character (6 or more characters long) count as the same caption, and the line keeps the
-read most frames agreed on. A read missing one line of a caption (the translation under the original) still
+read most frames agreed on. A line starts and ends halfway between the sampled frame where its caption is first
+(or last) seen and the one next to it, so its times are within half the "Hardsub interval" of the caption's. A read missing one line of a caption (the translation under the original) still
 counts as that caption, and a caption of 8 or more characters read in a single sample is kept. With RapidOCR it also finds text that does not belong to the captions (a
 stream's chat panel, corner labels, a clock, a card that stays put), leaves it out of the read and takes the caption
 rows from the remaining text, all found again for each video. Limits: the other

@@ -1,7 +1,7 @@
 import {  } from '@playwright/test'
 
 import { expect, test } from './fixtures'
-import { expectNoSidewaysScroll } from './mockHelpers'
+import { expectNoSidewaysScroll, openLibraryFilters, openLibraryView } from './mockHelpers'
 
 // Phone chrome (390x844, touch), against the seeded API (auth off): the
 // compact app header and the Reader's phone header with a long title.
@@ -34,19 +34,22 @@ test('Reader on a phone: a long title does not push the page sideways', async ({
   expect(aa.x + aa.width).toBeLessThanOrEqual(390)
 })
 
-test('Library at 360px: the title and the Titles/Lines and Cards/Covers toggles never break inside a word', async ({ page }) => {
+test('Library at 360px: the title and the choices in Filters and View never break inside a word', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   await page.goto('/#/library')
   await expect(page.locator('.page-title')).toHaveText('Library')
-  await page.getByRole('button', { name: 'Filters' }).click()
-  await expect(page.getByRole('dialog', { name: 'Filters' }).locator('.segmented span')).toHaveText(['Titles', 'Lines'])
-  // Rendered lines of each one-word label, counted from the text's own boxes.
-  const lines = await page.locator('.page-title, .segmented span').evaluateAll((els) =>
+  // Rendered lines of each label, counted from the text's own boxes.
+  const lines = () => page.locator('.page-title, .segmented span').evaluateAll((els) =>
     els.map((el) => {
       const range = document.createRange()
       range.selectNodeContents(el)
       return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
     }))
-  expect(lines).toEqual([1, 1, 1, 1, 1])
+  await expect((await openLibraryFilters(page)).locator('.segmented span')).toHaveText(['Titles', 'Lines'])
+  expect(await lines()).toEqual([1, 1, 1])
+  await expectNoSidewaysScroll(page)
+  await page.keyboard.press('Escape')
+  await expect((await openLibraryView(page)).locator('.segmented span')).toHaveText(['Cards', 'Covers', 'None', 'Series', 'Media type', 'Status'])
+  expect(await lines()).toEqual([1, 1, 1, 1, 1, 1, 1])
   await expectNoSidewaysScroll(page)
 })

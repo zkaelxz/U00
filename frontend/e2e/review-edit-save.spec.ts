@@ -3,10 +3,9 @@ import path from 'node:path'
 
 import { expect, test } from '@playwright/test'
 import { e2eLibraryDir } from './e2eLibrary'
-import { openReviewMore } from './reviewToolbar'
 
 // The real seeded API (drama 3 of the throwaway e2e library): typing in a line then leaving
-// the box by Tab or a click saves it, Ctrl+Enter saves like Enter, and an open Replace panel
+// the box by Tab or a click saves it, Ctrl+Enter saves like Enter, and an open Find and replace
 // is not covered by the sticky toolbar.
 
 const repoRoot = path.resolve(process.cwd(), '..')
@@ -79,10 +78,10 @@ test('Ctrl+Enter saves and moves on like Enter', async ({ page }) => {
   await expect(page.getByLabel('Translation')).toHaveValue('Line 1')
 })
 
-test('the sticky toolbar does not cover the Replace panel after Preview', async ({ page }) => {
+test('the sticky toolbar does not cover Find and replace after Preview', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/#/drama/3/review')
-  await (await openReviewMore(page)).getByRole('button', { name: /^Replace/ }).click()
+  await page.getByRole('button', { name: 'Find and replace', exact: true }).click()
   const panel = page.getByRole('region', { name: 'Find and replace' })
   await panel.getByLabel('Find').fill('Line')
   await panel.getByRole('button', { name: 'Preview' }).click()
