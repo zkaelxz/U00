@@ -14,6 +14,7 @@ import threading
 import time
 import zipfile
 
+import numpy as np
 import pytest
 from tests.saved_settings import patch_setting
 
@@ -1675,3 +1676,98 @@ def test_typeset_only_redo_covers_the_chosen_pages_that_have_regions(client, mon
         render_svc.start_render(did, page_id=ids[0], page_ids=[ids[0]])
     with pytest.raises(InvalidInputError):
         render_svc.start_render(did, page_ids=[999999])
+
+
+# --- layout preview -----------------------------------------------------------
+
+LAYOUT_URL = "/api/scanlate/dramas/{}/pages/{}/layout-preview"
+
+
+def _lettered_page(path):
+    """A blank page with a round, a narrow and a tilted balloon plus a box of lettering on the art, as regions."""
+    cv2 = pytest.importorskip("cv2")
+    page = np.full((900, 700, 3), 255, np.uint8)
+    page[600:] = 150
+    cv2.ellipse(page, (180, 160), (150, 110), 0, 0, 360, (0, 0, 0), 3)
+    cv2.ellipse(page, (560, 200), (45, 150), 0, 0, 360, (0, 0, 0), 3)
+    cv2.ellipse(page, (300, 450), (190, 100), 0, 0, 360, (0, 0, 0), 3)
+    for i in range(5):
+        x, y = 300 + 44 * (i - 2), 450 - 12 * (i - 2)
+        page[y - 13:y + 13, x - 13:x + 13] = 20
+    cv2.imwrite(str(path), page)
+    boxes = [("bubble", 60, 80, 240, 160), ("bubble", 525, 80, 70, 240), ("bubble", 170, 370, 260, 160),
+             ("caption", 80, 680, 500, 90)]
+    return [{"id": 11 + i, "x": x, "y": y, "w": w, "h": h, "kind": kind, "font_size": 26, "font_category": "bold",
+             "source_text": "你好", "translated_text": "Did you hear what they said yesterday?", "kind_confidence": 0.9}
+            for i, (kind, x, y, w, h) in enumerate(boxes)]
+
+
+def _turned(line, angle):
+    cv2 = pytest.importorskip("cv2")
+    middle = (line["x"] + line["w"] / 2, line["y"] + line["h"] / 2)
+    return cv2.boxPoints((middle, (line["w"] + 6, line["h"] + 6), angle)).astype(np.int32)
+
+
+@needs_cv2
+def test_the_preview_is_where_the_real_page_is_lettered(tmp_path, monkeypatch):
+    cv2 = pytest.importorskip("cv2")
+    from scanlate import scanlate_render
+    src, plain, reported = tmp_path / "p.png", tmp_path / "plain.png", tmp_path / "reported.png"
+    regions = _lettered_page(src)
+    before = sorted(os.listdir(tmp_path))
+    preview = scanlate_render.layout_preview(str(src), regions)
+    assert sorted(os.listdir(tmp_path)) == before
+    assert (preview["width"], preview["height"]) == (700, 900)
+
+    scanlate_render.process_page(str(src), regions, str(plain))
+    drawn, real = [], scanlate_render._letter_page
+    monkeypatch.setattr(scanlate_render, "_letter_page", lambda *a: real(*a, placed=drawn))
+    scanlate_render.process_page(str(src), regions, str(reported))
+    assert plain.read_bytes() == reported.read_bytes()
+    assert preview["regions"] == drawn
+    assert {r["id"] for r in drawn} == {11, 12, 13, 14}
+    assert {r["id"]: r["angle"] for r in drawn}[13] == pytest.approx(-15, abs=2)
+
+    ink = (cv2.imread(str(src)).astype(int) - cv2.imread(str(plain))).max(axis=2) > 100
+    ink[375:525, 180:420] = cv2.imread(str(plain))[375:525, 180:420].max(axis=2) < 100   # its old text was erased
+    covered = np.zeros(ink.shape, np.uint8)
+    for region in drawn:
+        for line in region["lines"]:
+            one = np.zeros(ink.shape, np.uint8)
+            cv2.fillPoly(one, [_turned(line, region["angle"])], 1)
+            assert ink[one > 0].mean() > 0.1, line
+            covered |= one
+    assert ink[covered == 0].sum() < 0.01 * ink.sum()
+
+
+@needs_cv2
+def test_the_preview_route_answers_with_lines_and_no_path(client):
+    did, pid = _lettered_drama()
+    r = client.get(LAYOUT_URL.format(did, pid))
+    assert r.status_code == 200, r.text
+    body, ids = r.json(), [b["id"] for b in db.load_bubbles(pid)]
+    assert set(body) == {"page_id", "width", "height", "regions"} and body["page_id"] == pid
+    assert {x["id"]: x["tiny"] for x in body["regions"]} == {ids[0]: False, ids[1]: True}
+    assert " ".join(ln["text"] for ln in body["regions"][0]["lines"]) == "Hello"
+    assert "png" not in r.text and "pages" not in r.text
+    assert not db.get_page(pid).get("rendered_filename")
+
+
+@needs_cv2
+def test_the_preview_checks_who_owns_the_page(client):
+    _did, pid = _lettered_drama()
+    other = db.create_drama(title_en="Other", source_language="zh")
+    assert client.get(LAYOUT_URL.format(other, pid)).status_code == 404
+
+
+def _lettered_drama():
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    folder = os.path.join(db.drama_dir(did), "pages")
+    os.makedirs(folder, exist_ok=True)
+    Image.new("RGB", (200, 120), (255, 255, 255)).save(os.path.join(folder, "page_0000.png"))
+    pid = db.create_page(did, 0, "pages/page_0000.png", 200, 120)
+    db.save_bubbles(pid, [
+        {"x": x, "y": 10, "w": w, "h": h, "source_text": "你好", "translated_text": text, "kind": "bubble",
+         "font_size": 14, "skip": False, "font_category": "regular"}
+        for x, w, h, text in ((10, 90, 50, "Hello"), (120, 40, 30, "Far too many words for a box this small"))])
+    return did, pid

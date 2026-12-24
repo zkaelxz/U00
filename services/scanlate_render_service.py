@@ -85,11 +85,8 @@ def render_page(drama_id: int, page_id: int, notes: list | None = None, cancel_c
     # A direct call outside a job has no cancel to honour, so the wait is unbounded as before.
     with cancellable_lock.hold(pages_svc.pipeline_lock(), cancel_check or (lambda: None)):
         _path, skipped_blank = scanlate_render.process_page(
-            src, bubbles, out, custom_fonts=_custom_fonts(drama_id), notes=render_notes,
-            match_color=bool(settings_service.get("scanlate_match_text_color")),
-            gloss_art=bool(settings_service.get("scanlate_sfx_gloss")),
-            rect_layout=bool(settings_service.get("scanlate_rect_layout")),
-            erase_marks=erase_marks)
+            src, bubbles, out, notes=render_notes, gloss_art=bool(settings_service.get("scanlate_sfx_gloss")),
+            erase_marks=erase_marks, **_lettering_options(drama_id))
     for n in render_notes:
         # The missing-weights note is a complete sentence already.
         notes.append((n[0], n[-1] if n[1] == "inpaint_unavailable"
@@ -98,6 +95,24 @@ def render_page(drama_id: int, page_id: int, notes: list | None = None, cancel_c
         notes.append(("warning", _blank_regions_note(skipped_blank, bubbles)))
     db.update_page(page_id, rendered_filename=f"pages/{name}")
     return {"rendered": True, "blank": len(skipped_blank)}
+
+
+def _lettering_options(drama_id: int) -> dict:
+    return {"custom_fonts": _custom_fonts(drama_id),
+            "match_color": bool(settings_service.get("scanlate_match_text_color")),
+            "rect_layout": bool(settings_service.get("scanlate_rect_layout"))}
+
+
+def preview_layout(drama_id: int, page_id: int) -> dict:
+    """Where typesetting would set each text box's lines, without erasing or saving anything. It answers in the
+    request, so it does not wait for the pipeline lock a running job holds."""
+    from scanlate import scanlate_render, scanlate_tuning
+    page = pages_svc.require_page(drama_id, page_id)
+    found = scanlate_render.layout_preview(original_path(drama_id, page), db.load_bubbles(page_id),
+                                           erase_marks=db.load_erase_marks(page), **_lettering_options(drama_id))
+    for region in found["regions"]:
+        region["tiny"] = region["size"] <= scanlate_tuning.TYPESET_MIN_READABLE_PX
+    return {"page_id": page_id, **found}
 
 
 def has_something_to_place(bubbles: list) -> bool:
