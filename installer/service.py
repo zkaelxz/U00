@@ -749,16 +749,20 @@ class Services:
                         # This run set it disabled until the household
                         # listener answered; it was on before.
                         self.run([SC, "config", name, "start=", "auto"])
-                        start_service(name, self.run, sleep=self.sleep)
                     else:
                         # Unlocking the install folder took this right away too.
                         cmd, timeout = install_folder_grant(lay)
                         self.run(cmd, timeout=timeout)
-                        # Setup's last page can start Baihe Studio: a second server on the same
-                        # library as long as this one doesn't answer.
-                        self._start_and_wait()
+                    start_service(name, self.run, sleep=self.sleep)
                 except Exception:
                     pass
+        if APP_SERVICE not in created:
+            # Setup's last page can start Baihe Studio, which is a second server on the same
+            # library as long as the service doesn't answer.
+            try:
+                self._start_and_wait()
+            except Exception:
+                pass
 
     def set_port(self, requested) -> str:
         """Moves the installed service to port `requested`: stored in the

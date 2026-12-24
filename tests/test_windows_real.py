@@ -301,9 +301,10 @@ class TestPrivateFolders:
                               capture_output=True, timeout=60).stdout
 
     @pytest.fixture(scope="class", autouse=True)
-    def may_do_at_first(self):
+    @classmethod
+    def may_do_at_first(cls):
         """Before the first test here: a right that leaked would stay for the later ones."""
-        return self._may_do()
+        return cls._may_do()
 
     @staticmethod
     @contextlib.contextmanager
@@ -412,6 +413,10 @@ class TestPrivateFolders:
         self._just_before(monkeypatch, "x.log", lambda: meanwhile.append(self._may_do()))
         service_lock.reset_private_folder(tree[0], self.SERVICE)
         assert meanwhile == [may_do_at_first] == [self._may_do()]
+        # Nor does this thread keep it: it has no token of its own again (ERROR_NO_TOKEN).
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        assert not advapi32.OpenThreadToken(ctypes.c_void_p(-2), 0x8, True, ctypes.byref(ctypes.c_void_p()))
+        assert ctypes.get_last_error() == 1008
 
     def test_a_file_in_use_is_reset_and_goes_once_it_is_shared_or_closed(self, tree):
         folder, sub, log = tree
@@ -467,7 +472,7 @@ class TestPrivateFolders:
         os.makedirs(deep)
         odd = [deep + "\\ends with a dot.", deep + "\\half a pair \ud800"]
         # More than Windows lists in one go.
-        many = [f"{sub}\\{'n' * 200} {number}" for number in range(400)]
+        many = [f"\\\\?\\{sub}\\{'n' * 200} {number}" for number in range(400)]
         for name in (*odd, *many):
             with open(name, "w", encoding="utf-8"):
                 pass

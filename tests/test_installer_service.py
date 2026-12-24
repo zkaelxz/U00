@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -96,6 +97,7 @@ class FakeObject:
 
     def set_security(self, sddl):
         assert not self.for_delete, "opened to delete it, not to change its permissions"
+        assert self.attributes & 0x10 or self.links == 1, "the file's other name has the same permissions"
         self.win.resetting(Path(self.path))
         owner, protected, aces = re.fullmatch(r"O:(\w+)D:(P?)AI((?:\([^()]*\))+)", sddl).groups()
         inherits = not protected
@@ -1072,13 +1074,15 @@ class TestPrivateFolders:
         self._setup_again(svc)
         assert self._state(win, [older]) == {older: (_only(private[1]), ADMINISTRATORS)}
 
-    def test_one_file_windows_refuses_to_change_stops_setup(self, installed):
+    @pytest.mark.parametrize("when", ["opening", "resetting"])
+    def test_one_file_windows_refuses_to_change_stops_setup(self, installed, when):
         win, svc, inside = installed
+        win.take_over(inside[2])
 
-        def refuse(path, delete):
+        def refuse(path, delete=False):
             if path == inside[2]:
                 raise PermissionError(13, "Access is denied.", str(path))
-        win.opening = refuse
+        setattr(win, when, refuse)
         with pytest.raises(service_layout.ServiceError, match=f"{re.escape(str(inside[2]))}: Access is denied. In"):
             self._setup_again(svc)
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
@@ -1098,8 +1102,9 @@ class TestPrivateFolders:
             self._setup_again(svc)
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
 
-    def test_folders_without_end_stop_setup(self, installed, private):
+    def test_folders_without_end_stop_setup(self, installed, private, monkeypatch):
         win, svc, inside = installed
+        monkeypatch.setattr(service_lock, "_DEEPEST", 5)     # Windows may refuse to make a longer path
 
         def deeper(path, delete):
             assert len(path.parts) < 1000, "it goes on for ever"
@@ -1191,6 +1196,20 @@ class TestPrivateFolders:
             svc.uninstall()
         assert any(str(inside[2]) in line and "another process" in line for line in win.logs)
         assert inside[2].is_file() and not other.exists()
+
+    def test_uninstall_gives_up_on_a_folder_that_takes_too_long(self, installed, monkeypatch):
+        win, svc, inside = installed
+        other, now = inside[1] / "y.log", [0.0]
+        other.write_text("y", encoding="utf-8")
+        monkeypatch.setattr(service_lock, "time", SimpleNamespace(monotonic=lambda: now[0]))
+
+        def wait(path, delete):
+            if delete and path == inside[2]:
+                now[0] += 1000
+        win.opening = wait
+        with pytest.raises(service_layout.ServiceError, match=re.escape(f"{inside[0]} couldn't be removed")):
+            svc.uninstall()
+        assert other.is_file() and win.services == {}
 
     def test_uninstall_has_nothing_to_say_about_a_private_folder_that_is_not_there(self, layout, installed):
         win, svc, inside = installed

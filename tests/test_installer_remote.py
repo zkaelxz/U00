@@ -1116,6 +1116,17 @@ class TestUpdateKeepsCaddyRunning:
         assert marker.read_text(encoding="utf-8") == "kept"
         assert layout.caddyfile.is_file()
 
+    def test_a_running_caddys_folders_are_reset_without_ever_shutting_it_out(self, live, layout):
+        svc, win, source = live
+        folders, let_in = [layout.caddy_storage, layout.caddy_logs], []
+        for folder in folders:
+            win.take_over(folder)
+        sid = service_control.service_sid("BaiheCaddy")
+        win.resetting = lambda path: path in folders and let_in.append(sid in win.access(path))
+        self._update(svc, win, source, layout)
+        assert [win.access(folder) for folder in folders] == [_only("BaiheCaddy")] * 2
+        assert let_in and all(let_in)
+
     def test_a_new_caddy_binary_restarts_only_caddy_and_installs_it(self, live, layout):
         svc, win, source = live
         (source / "caddy" / "caddy.exe").write_text("caddy v2", encoding="utf-8")
@@ -1233,7 +1244,9 @@ class TestUpdateKeepsCaddyRunning:
     @pytest.mark.parametrize("changed_binary", [False, True])
     def test_certificates_and_the_sites_file_are_never_touched(self, live, layout, changed_binary):
         svc, win, source = live
-        cert = layout.caddy_storage / "caddy" / "certificates" / "site.crt"
+        # As deep as Caddy keeps them.
+        cert = layout.caddy_storage.joinpath("caddy", "certificates", "acme-v02.api.letsencrypt.org-directory",
+                                             "baihe.example.com", "baihe.example.com.crt")
         cert.parent.mkdir(parents=True)
         cert.write_text("cert", encoding="utf-8")
         layout.sites_file.write_text("other.example.com {\n\trespond ok\n}\n", encoding="utf-8")
