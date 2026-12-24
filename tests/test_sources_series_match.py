@@ -24,7 +24,10 @@ def _chapters(last, first=1, name="Chapter {}"):
     (ZH, "【完结】纸灯笼街"), (ZH, "纸灯笼街漫画（无删减）"), (KO, "웹툰 종이등 거리 [완결]"),
     (ROMAJI, "Kamidoro Dori"),
     (EN, "Paper Lantern Street Season 1"), (EN + " S2", EN + " II"), (EN + " 2nd Season", EN + " 2"),
-    (ZH + " 第二季", ZH + "2"), (JA + " 2期", JA + " 第2期"), (KO + " 시즌 2", KO + " 2부"),
+    (ZH + " 第二季", ZH + "2"), (JA + " 2期", JA + " 第2期"), (KO + " 시즌 2", KO + " 2부"), (KO + " 2기", KO + " 시즌 2"),
+    (EN + " Season Two", EN + " Second Season"), (EN + " 3rd", EN + " Season 3"),
+    ("Lantern No.7", "Lantern No. 7"), ("Lantern 1/2", "Lantern ½"), ("Relit", "(Re)Lit"),
+    (ZH, f"{EN} / {ZH}"), (ZH, f"{ZH}/{EN}"), (EN, f"{ZH} | {EN}"), ("灯 1/2", "灯 ½"),
 ])
 def test_two_spellings_of_one_name_are_the_same_title(a, b):
     assert title_score([a], [b]) == title_score([b], [a]) == 1.0
@@ -37,16 +40,19 @@ def test_traditional_and_simplified_are_the_same_title():
 
 @pytest.mark.parametrize("a,b", [
     (EN, EN + " Season 2"), (EN, EN + " 2"), (EN, EN + " II"), (EN + " S2", EN + " S3"),
-    (ZH, ZH + "（第二季）"), (ZH + " 第二季", ZH + " 第三季"), (JA, JA + " 2期"), (KO, KO + " 2부"),
+    (EN, EN + " 2: Dawn"), (EN, EN + " Season Two"), (EN, EN + " 3rd"),
+    (ZH, ZH + "（第二季）"), (ZH + " 第二季", ZH + " 第三季"), (JA, JA + " 2期"), (KO, KO + " 2부"), (KO, KO + " 2기"),
     (KANA + " 2期", ROMAJI),
 ])
 def test_another_season_is_another_series(a, b):
     assert title_score([a], [b]) == title_score([b], [a]) == 0.0
 
 
-@pytest.mark.parametrize("name", ["Room 404", "Lantern 2077", "86", "四季花灯", "Manga", "Part of the Street"])
+@pytest.mark.parametrize("name", [
+    "Room 404", "Lantern 2077", "86", "四季花灯", "Manga", "Part of the Street", "Lantern No. 7", "Lantern 1/2",
+    "漫画家", "少女漫画", "만화방", "Comic Lanterns", "第七部队", "Counterpart"])
 def test_a_number_or_noise_word_that_is_the_name_stays(name):
-    assert title_score([name], [name]) == 1.0 and search_text(name) == name
+    assert title_score([name], [name]) == 1.0 and search_text(name) == search_text(name + " 2") == name
     assert title_score([name + " 2"], [name]) == 0.0
 
 
@@ -55,6 +61,13 @@ def test_a_closer_name_scores_higher():
     assert scores == sorted(set(scores), reverse=True) and len(scores) == 4
     scores = [title_score([ZH], [n]) for n in (ZH, ZH + "之夜市奇谈录", "纸灯笼巷", "玻璃海港")]
     assert scores == sorted(set(scores), reverse=True) and len(scores) == 4
+
+
+@pytest.mark.parametrize("wanted,listed,close", [
+    ("Lam", "Lamplight Harbor", False), ("Lamp", "Lamplight Harbor", True),
+    ("灯", "灯火夜市奇谈录", False), ("灯火", "灯火夜市奇谈录", True)])
+def test_the_start_of_a_name_is_a_likely_match_only_when_it_says_something(wanted, listed, close):
+    assert (judge(Wanted((wanted,)), [listed]).tier == "possible") is close
 
 
 @pytest.mark.parametrize("name,romanised,package", [
@@ -108,9 +121,30 @@ def test_a_name_alone_is_never_a_strong_match_but_chapters_make_it_one():
     assert judge(wanted, ["Glass Harbor"]).tier is None
 
 
+@pytest.mark.parametrize("a,b", [
+    (EN, EN + " Zero"), (EN, EN + " Gaiden"), (EN, EN + " V"), (EN, EN + " Final Season"), (EN, EN + ": The Night Market"),
+    (ZH, ZH + " 续"), (ZH, ZH + "记"), (JA, "続・" + JA), (KO, KO + " 외전")])
+def test_a_name_with_something_added_may_be_a_sequel_so_it_is_never_strong(a, b):
+    # A sequel by the same author restarts at chapter 1, so the author and the chapters fit too.
+    for wanted, listed in ((a, b), (b, a)):
+        assert judge(Wanted((wanted,), (AUTHOR,), tuple(_chapters(30))), [listed], [AUTHOR], _chapters(100)).tier == "possible"
+
+
+@pytest.mark.parametrize("name,authors,listed,tier", [
+    (EN, [], _chapters(30), "strong"),
+    (EN, [AUTHOR], [], "strong"),
+    ("Paper Lantern Sreet", [AUTHOR], _chapters(30), "strong"),
+    (EN, [], [], "possible"), (EN, [], ["Oneshot"], "possible"), (EN, [], _chapters(2), "possible"),
+    (EN, ["Kim Placeholder"], _chapters(30), "possible"),
+    ("Paper Lantern Sreet", [], _chapters(30), "possible"),
+])
+def test_a_strong_match_needs_two_signs_and_none_against_it(name, authors, listed, tier):
+    assert judge(Wanted((EN,), (AUTHOR,), tuple(_chapters(30))), [name], authors, listed).tier == tier
+
+
 def test_more_matching_chapters_rank_higher():
     wanted = Wanted((EN,), chapters=tuple(_chapters(52)))
-    scores = [judge(wanted, [EN], [], _chapters(n)).score for n in (60, 38, 5)]
+    scores = [judge(wanted, ["Paper Lantern Alley"], [], _chapters(n)).score for n in (60, 38, 5)]
     assert scores == sorted(set(scores), reverse=True) and len(scores) == 3
 
 
@@ -135,5 +169,13 @@ def test_a_site_is_asked_for_the_bare_name(stored, asked):
 
 def test_very_long_or_empty_names_are_harmless():
     assert title_score(["", None], [EN]) == title_score([EN], ["", None]) == title_score(["!!!"], ["???"]) == 0.0
-    assert title_score(["灯" * 5000], ["灯" * 5000]) == 1.0
+    assert title_score(["灯" * 5000], ["灯" * 5000]) == 1.0 and len(search_text("灯" * 5000)) < 500
     assert judge(Wanted((ZH * 1000,)), [PINYIN * 1000]).title < 1.0
+
+
+def test_a_page_that_lists_names_without_end_is_read_only_so_far():
+    many = ["Sam Sample"] * 5000
+    for authors in (many + [AUTHOR], [",".join(many + [AUTHOR])]):
+        assert series_match.author_score([AUTHOR], authors) < 0.5
+    assert title_score([EN], ["Glass Harbor"] * 5000 + [EN]) < 0.5
+    assert title_score([EN], [" / ".join(["Glass Harbor"] * 5000 + [EN])]) < 0.5

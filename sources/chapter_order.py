@@ -158,8 +158,8 @@ def sort_chapters_grouped(chapters):
 _SPLIT = re.compile(r"season|第\s*\S{1,4}\s*[季期]|\bs\d+\s*e\d+|[(（\[]\s*[上中下前后後]|part\s*\d|[上中下前后後]篇|[上中下]\s*$", re.I)
 
 
-# Text past either limit is no chapter title. The number patterns take quadratic time on it, and a
-# float can't tell two numbers that long apart.
+# Text past either limit is no chapter title. Normalizing it and the number patterns take quadratic
+# time on it, and a float can't tell two numbers that long apart.
 _MAX_TITLE = 300
 _TOO_MANY_DIGITS = re.compile(r"[0-9]{16}")
 
@@ -170,11 +170,15 @@ def chapter_key(title: str) -> str | None:
     None for an empty title. Anything that can't be told apart safely (seasons, split chapters,
     prologues, extras, a stray number) stays exact text, because a false match would mark a
     chapter as already saved when it is not."""
-    t = " ".join(unicodedata.normalize("NFKC", title or "").split())
-    if not t:
+    listed = " ".join((title or "").split())
+    if not listed:
         return None
+    # One character can normalize to eighteen, so both lengths count.
+    t = listed if len(listed) > _MAX_TITLE else " ".join(unicodedata.normalize("NFKC", listed).split())
+    if len(t) > _MAX_TITLE:
+        return f"t:{listed.casefold()}"
     text_key = f"t:{t.casefold()}"
-    if (len(t) > _MAX_TITLE or _TOO_MANY_DIGITS.search(t) or _SPLIT.search(t) or _BEFORE.search(t)
+    if (_TOO_MANY_DIGITS.search(t) or _SPLIT.search(t) or _BEFORE.search(t)
             or _AFTER_MAIN.search(t) or _EXTRA.search(t)):
         return text_key
     stripped = _VOLUME.sub(" ", t)

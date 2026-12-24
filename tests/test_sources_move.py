@@ -132,6 +132,8 @@ def test_look_alike_titles_are_never_matched(old, new):
     ("２０２４ Notice", "t:2024 notice"), ("", None), ("  ", None), (None, None),
     ("Side  Story\n5", "t:side story 5"), ("Chapter 1234567890123456", "t:chapter 1234567890123456"),
     ("Chapter 5 " + "x" * 300, "t:chapter 5 " + "x" * 300),
+    # Text over the limit is not normalized, and text that is over it once normalized is kept as listed.
+    ("\u1100\u1161" * 151, "t:" + "\u1100\u1161" * 151), ("\ufdfa" * 300, "t:" + "\ufdfa" * 300),
 ])
 def test_chapter_key(title, key):
     assert chapter_order.chapter_key(title) == key

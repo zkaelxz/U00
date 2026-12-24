@@ -19362,8 +19362,8 @@ export interface components {
          *     with candidates {source, series_id, title, url, cover_url, phone_cover,
          *     tier (strong, possible, weak), verified, needs_open, error, already_tracked,
          *     reasons, flags}, best first. URLs are scheme+host+path only; text is scrubbed. Series
-         *     jobs also carry `source` and `series_id` while queued/running, so a
-         *     page can tell which series the per-source run is for. A job that has not
+         *     and migrate jobs also carry the `source` and `series_id` they were started for, also
+         *     while queued/running, so a page can tell whether the run is its own. A job that has not
          *     run in this process answers status "idle" (job_id "", progress 0).
          */
         SourcesJobResult: {

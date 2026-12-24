@@ -165,9 +165,9 @@ def post_migrate_search(payload: SourceMigrateSearchRequest, request: Request):
 
 @router.post("/chapters/match", dependencies=[require_permission("library.read")], response_model=SourceChapterMatch,
              summary="Pair two lists of chapter titles by chapter number (stores and fetches nothing)",
-             responses=error_responses(422))
-def post_chapter_match(payload: SourceChapterMatchRequest):
-    return moves.match_titles(payload.old, payload.new)
+             responses=error_responses(422, 429))
+def post_chapter_match(payload: SourceChapterMatchRequest, request: Request):
+    return moves.match_titles(payload.old, payload.new, principal=request.state.principal)
 
 
 @router.post("/tracked/save-cbz", dependencies=[require_permission("sources.import")],

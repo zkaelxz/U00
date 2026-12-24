@@ -15,7 +15,7 @@ from services import ownership_service, sources_cover_service, title_alias_servi
 from services import sources_move_service as moves
 from services import sources_save_service as saves
 from services import sources_search_service as search
-from services.sources_registry_service import import_supported
+from services.sources_registry_service import import_supported, list_tracked
 from services.sources_tracking_service import check_media
 from sources import extension_marker, health, registry, series_match, store
 from sources.http_transport import Cancelled
@@ -35,6 +35,7 @@ class _Moving:
     chapters: tuple = ()        # titles
     drama: dict | None = None
     folder: tuple | None = None     # set for a saved series
+    taken: frozenset = frozenset()  # (source, series_id) it can't be moved to
 
 
 @dataclass
@@ -49,7 +50,8 @@ class _Match:
 
     @property
     def rank(self) -> tuple:
-        return -round(self.verdict.score, 4), self.light
+        # Every match that isn't proven has the same highest score, so the closer name goes first there.
+        return -round(self.verdict.score, 4), -round(self.verdict.title, 4), self.light
 
 
 # ---------------------------------------------------------------------------
@@ -64,7 +66,9 @@ def _tracked(source: str, series_id: str, principal) -> _Moving:
     return _Moving(source, series_id,
                    (row["title"] if row["title"] != series_id else "", shown.get("title_zh"), shown.get("title_en")),
                    (shown.get("author"), shown.get("author_romanized")),
-                   tuple(c["title"] for c in store.known_chapters(source, series_id)), drama)
+                   tuple(c["title"] for c in store.known_chapters(source, series_id)), drama,
+                   # Only those the principal may see: that someone else tracks a series is not theirs to learn.
+                   taken=frozenset((r["source"], r["series_id"]) for r in list_tracked(principal)))
 
 
 def _saved(source_dir: str, series_dir: str, principal) -> _Moving:
@@ -79,7 +83,7 @@ def _saved(source_dir: str, series_dir: str, principal) -> _Moving:
 
 def _with_other_names(names, user_id) -> tuple:
     """`names` and what the Library calls the same title in other languages."""
-    names = [n for n in names if n and series_match.search_text(n)]
+    names = [n for title in names for n in series_match.names_in(title) if series_match.search_text(n)]
     return tuple(dict.fromkeys(names + [other for n in names for other in title_alias_service.stored_aliases(
         series_match.search_text(n), user_id, exact=True)]))
 
@@ -135,11 +139,9 @@ def _is_itself(entry, moving: _Moving, user_id) -> bool:
 
 def _matches(results, wanted: series_match.Wanted, moving: _Moving, user_id) -> list:
     """The listings close enough to show, best first."""
-    tracked = {(r["source"], r["series_id"]) for r in store.list_tracked_series()}
     entries = {(e.source, str(e.series_id)): e for m in results for e in m.entries}
     lights = {source: _LIGHT_ORDER[health.light(source)] for source, _ in entries}
-    # A folder can take the chapters of a series someone tracks; a tracked series can't become one.
-    found = [_Match(e, series_match.judge(wanted, [e.title]), moving.folder is None and key in tracked, lights[key[0]])
+    found = [_Match(e, series_match.judge(wanted, [e.title]), key in moving.taken, lights[key[0]])
              for key, e in entries.items()]
     found = [m for m in found if m.verdict.tier and not _is_itself(m.entry, moving, user_id)]
     return sorted(found, key=lambda m: m.rank)[:series_match.MAX_SHOWN]
@@ -167,7 +169,9 @@ def _open(match: _Match, requests_left: int, cancelled) -> int:
 
     adapter.client.transport = limited
     try:
-        match.opened = search.read_series(adapter, search.clean_series_id(series_id))
+        opened = search.read_series(adapter, search.clean_series_id(series_id))
+        match.needs_open = len(opened["chapters"]) > series_match.MAX_CHAPTERS
+        match.opened = None if match.needs_open else opened
     except Cancelled:
         # Opened by the person, the same page has no such limit.
         match.needs_open = not cancelled()
@@ -197,9 +201,10 @@ def _verify(matches: list, wanted: series_match.Wanted, moving: _Moving, cancell
 
 
 def _view(match: _Match) -> dict:
+    notice = (match.opened or {}).get("notice")     # why the chapter list is not complete
     return {**search.entry_view(match.entry), "tier": match.verdict.tier, "verified": match.opened is not None,
             "needs_open": match.needs_open, "error": match.error, "already_tracked": match.tracked,
-            "reasons": list(match.verdict.reasons), "flags": list(match.verdict.flags)}
+            "reasons": list(match.verdict.reasons), "flags": [*match.verdict.flags, *([notice] if notice else [])]}
 
 
 # ---------------------------------------------------------------------------
@@ -246,4 +251,5 @@ def start_migrate_search(kind: str, source: str, series_id: str, query=None, sou
     # A typed name goes out as typed.
     ask_for, *aliases = typed_names or [series_match.search_text(n) for n in names]
     return search.start_job(search.MIGRATE_SEARCH_JOB_ID, _search_job, search.MIGRATE_SEARCH_JOB_ID, moving,
-                            wanted, ask_for, aliases, asked, user_id, description="Search for a series on other sites")
+                            wanted, ask_for, aliases, asked, user_id, description="Search for a series on other sites",
+                            run_settings={"source": source, "series_id": series_id})

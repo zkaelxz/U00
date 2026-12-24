@@ -13,6 +13,7 @@ from engine_backends.shared import safe_url
 from jobs import job_store
 from lib.errors import ConflictError, InvalidInputError, NotFoundError, UnsupportedOperationError
 from services import chapter_check_service, ownership_service, saved_comics_service
+from services.auth_service import SlidingWindowRateLimiter
 from services import sources_save_service as saves
 from services import sources_search_service as search
 from services.sources_extension_service import require_not_extension_only
@@ -27,6 +28,11 @@ from sources import chapter_order, registry, store
 # few newer chapters; a poor match or a long list is a back catalogue, not news.
 ANNOUNCE_MIN_MATCH = 0.8
 ANNOUNCE_MAX_NEW = 20
+
+# The longest novel at ordinary title lengths, on both sides. Pairing costs up to a microsecond a
+# character, so the request's own limits would allow seconds of it.
+MATCH_MAX_CHARS = 300_000
+_match_rate = SlidingWindowRateLimiter(20, 60)
 
 _BUSY = "A check, an import or a save is running. Try again when it has finished."
 
@@ -87,8 +93,8 @@ def _done(status) -> dict:
 
 
 def _open_series(new_source: str, new_series_id: str, principal) -> tuple:
-    """(info, chapters) of the new series: open on its source, or read by the principal's own
-    search for another site."""
+    """(info, chapters) of the new series: open on its source, or read by a search for another
+    site whose result the principal may see."""
     opened = [_done(background_jobs.get_status(search.SERIES_JOB_PREFIX + new_source))]
     found = background_jobs.get_status(search.MIGRATE_SEARCH_JOB_ID) or {}
     if ownership_service.can_see_job(principal, search.MIGRATE_SEARCH_JOB_ID, found.get("owner_user_id")):
@@ -149,8 +155,11 @@ def _compare(old_titles: list, new_titles: list) -> dict:
             "ambiguous": chapter_order.ambiguous_count(old_titles, new_titles)}
 
 
-def match_titles(old: list, new: list) -> dict:
+def match_titles(old: list, new: list, principal=None) -> dict:
     """Two lists of chapter titles paired like a move pairs them, for a list only the caller has."""
+    if sum(map(len, old + new)) > MATCH_MAX_CHARS:
+        raise InvalidInputError("These chapter lists are too long to compare.")
+    _match_rate.hit(str(ownership_service.user_id(principal)))
     pairs, old_only, new_only = chapter_order.match_chapters(old, new)
     return {"pairs": pairs, "old_only": old_only, "new_only": new_only}
 

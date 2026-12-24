@@ -208,11 +208,12 @@ def enabled_source(name: str):
     return cls
 
 
-def start_job(job_id: str, target, *args, description: str):
+def start_job(job_id: str, target, *args, description: str, run_settings: dict | None = None):
     # job_launch.start_job checks for a running or queued entry and
     # replaces a finished one under its own lock; clearing the old entry
     # here first could drop another request's run that started in between.
-    if not job_launch.start_job(job_id, target, *args, description=description, line_fields=()):
+    if not job_launch.start_job(job_id, target, *args, description=description, run_settings=run_settings,
+                                line_fields=()):
         raise ConflictError("A request like this is already running.",
                             details={"job_id": job_id})
     return {"job_id": job_id}
@@ -537,6 +538,8 @@ def get_job_result(job_id, local: bool = False, principal=None) -> dict:
             ident = (result.get("source"), result.get("series_id"))
         if ident:
             out["source"], out["series_id"] = ident
+    elif job_id == MIGRATE_SEARCH_JOB_ID:
+        out.update(status["run_settings"])
     return scrub_any(out)
 
 

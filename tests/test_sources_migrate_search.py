@@ -18,7 +18,7 @@ import db
 from api.api_config import ApiSettings
 from api.server import create_app
 from lib import acting
-from lib.errors import ConflictError, NotFoundError
+from lib.errors import ConflictError, NotFoundError, RateLimitedError
 from services import auth_service, jobs_service, sources_registry_service, title_alias_service
 from services import sources_migrate_search_service as migrate
 from services import sources_move_service as moves
@@ -160,6 +160,18 @@ def test_an_equal_match_on_a_site_in_trouble_comes_second(sites):
     assert [c["source"] for c in _find()["candidates"]] == ["sound", "shaky"]
 
 
+def test_the_exact_name_is_opened_before_similar_ones_on_healthier_sites(sites):
+    from sources import health
+    for n in range(5):
+        sites(f"sound{n}", ["Paper Lanterns Street"], _chapters(20))
+    sites("shaky", [TITLE], _chapters(20))
+    health.record_failure("shaky", "TIMEOUT", "slow")
+    _track()
+    best, *rest = _find()["candidates"]
+    assert (best["source"], best["tier"], best["verified"]) == ("shaky", "strong", True)
+    assert [c["tier"] for c in rest] == ["possible"] * 5
+
+
 def test_the_library_title_supplies_names_author_and_language(sites):
     zh = sites("zh", [ZH], _chapters(20), [AUTHOR], languages=("zh",))
     en = sites("en", [TITLE], _chapters(20), ["Kim Placeholder"])
@@ -178,6 +190,21 @@ def test_a_name_the_library_knows_reaches_sites_in_the_other_language(sites):
     _track("[Raw] " + TITLE)
     assert _by_site(_find())["zh"]["tier"] == "strong" and zh.asked == [ZH]
     assert title_alias_service.stored_aliases(TITLE, exact=True) == [ZH]      # not a spin-off's
+
+
+def test_a_title_in_two_languages_is_asked_for_in_each(sites):
+    zh, en = sites("zh", [ZH], _chapters(20), languages=("zh",)), sites("en", [f"{TITLE} | {ZH}"], _chapters(20))
+    _track(f"{TITLE} / {ZH}")
+    assert {c["tier"] for c in _find()["candidates"]} == {"strong"}
+    assert (zh.asked, en.asked) == ([ZH], [TITLE])
+
+
+def test_a_list_its_site_says_is_incomplete_says_so(sites):
+    sites("new", [TITLE], _chapters(15)).chapter_notice = f"Some volumes could not be loaded. {SECRET}"
+    _track()
+    flags = _find()["candidates"][0]["flags"]
+    assert flags[0] == "Only 15 of your 20 chapters match" and flags[-1].startswith("Some volumes could not be loaded.")
+    assert SECRET not in "".join(flags)
 
 
 def test_another_name_on_the_series_page_counts(sites):
@@ -244,6 +271,17 @@ def test_a_site_that_takes_too_long_to_read_is_left_to_the_person(sites, monkeyp
     _track()
     (found,) = _find()["candidates"]
     assert (found["verified"], found["needs_open"]) == (False, True)
+
+
+def test_a_list_too_long_to_compare_is_left_to_the_person(sites, monkeypatch):
+    from sources import series_match
+    monkeypatch.setattr(series_match, "MAX_CHAPTERS", 20)
+    sites("fits", [TITLE], _chapters(20))
+    sites("too_long", [TITLE], _chapters(21))
+    _track()
+    found = _by_site(_find())
+    assert {s: (c["verified"], c["needs_open"], c["tier"]) for s, c in found.items()} == {
+        "fits": (True, False, "strong"), "too_long": (False, True, "possible")}
 
 
 def _hidden(adapter):
@@ -331,6 +369,17 @@ def test_a_series_someone_tracks_is_shown_but_not_opened(sites):
     assert (found["already_tracked"], found["verified"]) == (True, False) and site.sent == []
 
 
+def test_a_member_is_not_told_that_someone_else_tracks_a_match(sites):
+    sites("new", [TITLE, TITLE], _chapters(20))
+    a, b = _member("a"), _member("b")
+    _track(follower_id=a["user_id"])
+    store.track_series("new", "s1", TITLE, "", None, follower_id=b["user_id"])
+    store.track_series("new", "s2", TITLE, "", None, follower_id=a["user_id"])
+    tracked = lambda principal: {c["series_id"]: (c["already_tracked"], c["verified"]) for c in _find(principal)["candidates"]}  # noqa: E731
+    assert tracked(a) == {"s1": (False, True), "s2": (True, False)}
+    assert tracked(OWNER) == {"s1": (True, False), "s2": (True, False)}
+
+
 @pytest.fixture
 def folder(tmp_path, monkeypatch):
     root = str(tmp_path / "saves")
@@ -390,7 +439,10 @@ def test_one_persons_search_is_not_anothers(sites):
     a, b = _member("a"), _member("b")
     _track(follower_id=a["user_id"])
     assert _find(a)["candidates"][0]["verified"]
-    assert search.get_job_result("sources_migrate_search", principal=b)["status"] == "idle"
+    assert search.get_job_result("sources_migrate_search", principal=b) == {
+        "job_id": "", "status": "idle", "progress": 0.0, "message": "", "result": None}
+    # The PC owner sees the search, so they can move with it too.
+    assert moves.preview_move("old", "o1", "new", "s1", OWNER)["match_ratio"] == 1.0
     store.unfollow_series("old", "o1", a["user_id"])
     _track(follower_id=b["user_id"])
     with pytest.raises(ConflictError):
@@ -506,6 +558,21 @@ def test_one_search_at_a_time_and_its_progress_in_words(sites, monkeypatch):
     assert [f for f, _ in said] == sorted(f for f, _ in said)
 
 
+def test_a_poll_says_which_series_the_search_is_for(sites, folder):
+    go = threading.Event()
+    sites("new", [TITLE], _chapters(20), searching=lambda a: go.wait(10))
+    _track()
+    for start in ({"kind": "tracked", "source": "old", "series_id": "o1"}, folder(f"{TITLE} [o1]", _chapters(3))):
+        go.clear()
+        migrate.start_migrate_search(**start)
+        polls = [search.get_job_result("sources_migrate_search")]
+        go.set()
+        wait_for_job("sources_migrate_search")
+        polls.append(search.get_job_result("sources_migrate_search"))
+        assert [(p["status"], p["source"], p["series_id"]) for p in polls] == [
+            (status, start["source"], start["series_id"]) for status in ("running", "done")]
+
+
 def test_the_answer_holds_no_secret_address_path_or_chapter_list(client, sites):
     library = db.LIBRARY_DIR
     sites("new", [f"{TITLE} {SECRET} {library}/x?token={SECRET}"], _chapters(20), [f"C:\\Users\\alex {SECRET}"])
@@ -528,6 +595,17 @@ def test_two_lists_are_paired_by_chapter_number(client):
 
 
 @pytest.mark.parametrize("body", [
-    {"old": ["x"] * 5001, "new": []}, {"old": [], "new": ["x" * 301]}, {"old": []}, {"old": [], "new": [], "url": HOST}])
+    {"old": ["x"] * 5001, "new": []}, {"old": [], "new": ["x" * 301]}, {"old": []}, {"old": [], "new": [], "url": HOST},
+    {"old": ["x" * 300] * 600, "new": ["x" * 300] * 600}])
 def test_oversized_or_unknown_input_to_the_pairing_is_refused(client, body):
     assert client.post("/api/sources/chapters/match", json=body).status_code == 422
+
+
+def test_one_person_cannot_keep_the_pc_busy_pairing(sites, monkeypatch):
+    monkeypatch.setattr(moves, "_match_rate", auth_service.SlidingWindowRateLimiter(2, 60))
+    a, b = _member("a"), _member("b")
+    for _ in range(2):
+        moves.match_titles(["Chapter 1"], ["Chapter 1"], a)
+    with pytest.raises(RateLimitedError):
+        moves.match_titles(["Chapter 1"], ["Chapter 1"], a)
+    assert moves.match_titles(["Chapter 1"], ["Chapter 1"], b)["pairs"] == [(0, 0)]
