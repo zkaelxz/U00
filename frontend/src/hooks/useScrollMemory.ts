@@ -5,6 +5,8 @@ import { useEffect } from 'react'
 // a hash navigation fires popstate either way, but only an entry visited before carries the mark.
 const SEEN = 'baiheScrollSeen'
 const WAIT_MS = 3000
+// How long the page's height must stand still before the place counts as reached.
+const SETTLE_MS = 500
 const INPUT_EVENTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
 
 const routeKey = () => window.location.hash || '#/'
@@ -29,16 +31,26 @@ export function watchScroll(): () => void {
   const restore = (y: number) => {
     let frame = 0
     const until = Date.now() + WAIT_MS
+    let height = 0
+    let steadySince = 0
     const stop = () => {
       cancelAnimationFrame(frame)
       for (const e of INPUT_EVENTS) window.removeEventListener(e, stop, true)
     }
     const step = () => {
-      if (document.documentElement.scrollHeight - window.innerHeight >= y) {
+      const now = Date.now()
+      if (now >= until) return stop()
+      const tall = document.documentElement.scrollHeight
+      if (tall !== height) {
+        height = tall
+        steadySince = now
+      }
+      if (tall - window.innerHeight >= y) {
+        // Rows above that load after this push the place along, and the browser moves the page with them.
         window.scrollTo(0, y)
-        stop()
-      } else if (Date.now() < until) frame = requestAnimationFrame(step)
-      else stop()
+        if (now - steadySince >= SETTLE_MS) return stop()
+      }
+      frame = requestAnimationFrame(step)
     }
     for (const e of INPUT_EVENTS) window.addEventListener(e, stop, true)
     // A frame later, so the page being left is gone and its height can't pass for the one coming.

@@ -25,6 +25,29 @@ export function toggleLibraryId(selected: ReadonlySet<number>, id: number): Set<
   return next
 }
 
+/**
+ * A Shift-click: every title from the last one picked (`anchorId`) to `id`, both included, takes the anchor's state, so an
+ * unchecked anchor clears the range. `visible` is what is on screen, so a folded group's titles are never touched. Adding
+ * stops at the cap, nearest the anchor first. With no anchor on screen, or nothing selected (when the range could only
+ * clear nothing), it is an ordinary click.
+ */
+export function selectRange(
+  selected: ReadonlySet<number>, visible: readonly Pick<DramaSummary, 'id'>[], anchorId: number | null, id: number,
+): Set<number> {
+  const from = visible.findIndex((d) => d.id === anchorId)
+  const to = visible.findIndex((d) => d.id === id)
+  if (from < 0 || to < 0 || !selected.size) return toggleLibraryId(selected, id)
+  const range = visible.slice(Math.min(from, to), Math.max(from, to) + 1).map((d) => d.id)
+  if (from > to) range.reverse()
+  const next = new Set(selected)
+  const add = selected.has(range[0])
+  for (const x of range) {
+    if (!add) next.delete(x)
+    else if (next.size < MAX_SELECTION) next.add(x)
+  }
+  return next
+}
+
 /** The titles on screen, in display order: every group that is not collapsed (an ungrouped list has no header to collapse). */
 export function visibleTitles<T>(groups: readonly { key: string; label: string; items: T[] }[], collapsed: ReadonlySet<string>): T[] {
   return groups.filter((g) => !g.label || !collapsed.has(g.key)).flatMap((g) => g.items)

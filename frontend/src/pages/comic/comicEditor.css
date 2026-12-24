@@ -3,6 +3,7 @@
 .ce-title { margin: 0; font-size: var(--text-lg); }
 .ce-leave { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md, 8px); background: var(--surface); }
 .ce-leave > span { flex: 1 1 100%; }
+.ce-proof { display: contents; }
 .ce-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* The shared disabled colour (--muted on a faint tint) blends into the frosted dark background; dashed edge and no hover keep it from reading as enabled. */
 .ce .btn:disabled:not(.btn-primary) { color: color-mix(in srgb, var(--text) 62%, var(--bg)); border-style: dashed; border-color: color-mix(in srgb, var(--text) 40%, var(--bg)); }
@@ -51,6 +52,8 @@
   .ce-swatch { width: 44px; height: 44px; }
   .ce-actions .btn, .ce-panel .btn, .ce-tools .btn, .ce-leave .btn { min-height: 44px; }
   .ce-actions .btn-primary { flex: 1 0 100%; }
+  /* The proofreading buttons take a row of their own so the header never grows wider than the screen. */
+  .ce-proof { order: 1; display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-2); }
   /* Fixed to the viewport so Apply is reachable while the panel is still below the fold; the panel's bottom padding keeps the last field clear of it. */
   .ce-apply { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; padding: var(--space-2) 16px calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--border); }
   .ce-panel { padding-bottom: calc(var(--space-3) + 44px + var(--space-2) * 2 + env(safe-area-inset-bottom, 0px)); }
@@ -64,3 +67,8 @@
 .ce-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .ce-ink polyline { fill: none; stroke: var(--accent); stroke-opacity: 0.45; stroke-linecap: round; stroke-linejoin: round; }
 .ce-remove { display: grid; gap: var(--space-2); padding: var(--space-2); border-radius: 8px; background: rgb(0 0 0 / 55%); color: #fff; font-size: var(--text-xs); }
+
+/* A text-style button beside the status line, so the header keeps its height and the page stays where it was. */
+.ce-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.ce-find { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
+@media (max-width: 640px) { .ce-find { min-height: 44px; } }
