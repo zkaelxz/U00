@@ -234,12 +234,14 @@ again after, and the Diagnostics page says when Baihe goes down for the install 
   Start menu > "Baihe Studio service" > "Show where the service logs are" prints its last lines. The files are in
   `%ProgramFiles%\Baihe Studio Services\app-logs`; don't press Continue on that folder in File Explorer, because
   that gives your normal account lasting access to a folder meant for administrators only. If you already did,
-  running Setup again takes that access away. An older
-  version kept it in the data folder, in `library\logs\service`; those files stay there and can be deleted.
+  restart Windows, then run Setup again: that takes the access away (without the restart, a program that still has
+  one of those files open can go on using it). An older version kept the log in the data folder, in
+  `library\logs\service`; those files stay there and can be deleted.
 - **Setup says the background service couldn't be set up, and `service.log` names a link.** Setup doesn't follow
   links inside the service's private folders (`app-logs`, `caddy-data` and `caddy-logs` in
-  `%ProgramFiles%\Baihe Studio Services`): it stops at one and starts the old service again. Delete the link in
-  an administrator prompt (`rmdir` for a folder, `del` for a file), then run Setup again.
+  `%ProgramFiles%\Baihe Studio Services`): it stops at one and starts the old service again. In an administrator
+  prompt, run the `net stop` command the message gives, delete the link (`rmdir` for a folder, `del` for a file),
+  then run Setup again.
 - **Service commands** (what the menu runs; `service.py --help` lists them): from an administrator prompt, run
   `"%ProgramFiles%\Baihe Studio Services\helper\python\python.exe" -I -S "%ProgramFiles%\Baihe Studio Services\helper\lib\installer\service.py" COMMAND`
   with `status` (no admin needed), `set-port N`, `enable-remote [--household-port N]`, `disable-remote`,

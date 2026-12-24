@@ -1,10 +1,12 @@
 """Windows primitives run for real (kernel32 mutexes, job objects, process handles, folder permissions) on the windows-scripts CI job; the rest of the suite fakes them."""
+import contextlib
 import ctypes
 import os
 import stat
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -227,6 +229,20 @@ class TestPrivateFolders:
     def _run(*command):
         subprocess.run([str(part) for part in command], check=True, capture_output=True, timeout=60)
 
+    @staticmethod
+    @contextlib.contextmanager
+    def _held(path, share=7, access=0x80000000, flags=0):
+        """`path` opened by some program until the end of the block: to read it and shared with
+        everyone, unless told otherwise."""
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateFileW.restype = kernel32.CreateEventW.restype = ctypes.c_void_p
+        handle = ctypes.c_void_p(kernel32.CreateFileW(str(path), access, share, None, 3, flags, None))
+        assert handle.value not in (None, ctypes.c_void_p(-1).value)
+        try:
+            yield kernel32, handle
+        finally:
+            kernel32.CloseHandle(handle)
+
     def _rights(self, control, flags):
         return (f"O:BAD:{control}(A;{flags};FA;;;SY)(A;{flags};FA;;;BA)"
                 f"(A;{flags};0x1301bf;;;{self.SERVICE})")
@@ -261,50 +277,116 @@ class TestPrivateFolders:
         service_lock.remove_private_folder(folder)
         assert not folder.exists()
 
+    @staticmethod
+    def _just_before(monkeypatch, wanted, act):
+        """Runs `act` once, when the reset or the removal is about to open the file `wanted`."""
+        real, waiting = service_lock.HeldObject.open, [act]
+
+        def open_(folder, name, delete=False):
+            if waiting and name == wanted:
+                waiting.pop()()
+            return real(folder, name, delete)
+        monkeypatch.setattr(service_lock.HeldObject, "open", open_)
+
     @pytest.mark.parametrize("deleting", [False, True])
-    def test_a_folder_swapped_for_a_junction_is_not_followed(self, tree, outside, tmp_path, deleting):
+    def test_a_folder_swapped_for_a_junction_is_not_followed(self, tree, outside, tmp_path, monkeypatch, deleting):
         folder, sub, log = tree
         aside = tmp_path / "aside"
 
-        def open_object(path, delete=False):
-            if path.endswith("\\sub\\x.log") and delete == deleting and not aside.exists():
-                sub.rename(aside)
-                self._run("cmd", "/c", "mklink", "/J", sub, outside)
-            return service_lock.HeldObject(path, delete)
+        def swap():
+            sub.rename(aside)
+            self._run("cmd", "/c", "mklink", "/J", sub, outside)
         if deleting:
-            service_lock.remove_private_folder(folder, open_object)
+            service_lock.reset_private_folder(folder, None)
+            monkeypatch.setattr(service_lock, "reset_private_folder", lambda *a: [])
+        self._just_before(monkeypatch, "x.log", swap)
+        if deleting:
+            service_lock.remove_private_folder(folder)
             assert not folder.exists()
         else:
-            with pytest.raises(service_layout.ServiceError, match="led out of"):
-                service_lock.reset_private_folder(folder, self.SERVICE, open_object)
+            assert service_lock.reset_private_folder(folder, self.SERVICE) == [str(sub)]
         assert aside.exists()
+
+    def test_a_file_that_gets_another_name_just_then_is_reset_too(self, tree, monkeypatch):
+        folder, sub, log = tree
+        self._run("icacls", log, "/grant", "*S-1-5-32-545:F")
+
+        def rotate():
+            log.rename(sub / "older.log")
+            log.write_text("new", encoding="utf-8")
+        self._just_before(monkeypatch, "x.log", rotate)
+        assert service_lock.reset_private_folder(folder, self.SERVICE) == []
+        for file in (log, sub / "older.log"):
+            assert service_lock.security_sddl(file) == self._rights("AI", "ID")
+
+    def test_a_program_started_meanwhile_may_not_open_any_file(self, tree, monkeypatch):
+        def rights():
+            return subprocess.run(["whoami", "/priv", "/fo", "csv", "/nh"], check=True,
+                                  capture_output=True, timeout=60).stdout
+        before, meanwhile = rights(), []
+        self._just_before(monkeypatch, "x.log", lambda: meanwhile.append(rights()))
+        service_lock.reset_private_folder(tree[0], self.SERVICE)
+        assert meanwhile == [before] == [rights()]
 
     def test_a_file_in_use_is_reset_and_goes_once_it_is_closed(self, tree):
         folder, sub, log = tree
-        kernel32 = ctypes.WinDLL("kernel32")
-        kernel32.CreateFileW.restype = ctypes.c_void_p
-        handle = kernel32.CreateFileW(str(log), 0x80000000, 0, None, 3, 0, None)    # shared with nobody
-        assert handle not in (None, ctypes.c_void_p(-1).value)
-        try:
+        with self._held(log, share=0):
             assert service_lock.reset_private_folder(folder, self.SERVICE) == []
             assert service_lock.security_sddl(log) == self._rights("AI", "ID")
-            service_lock.remove_private_folder(folder)
+            with pytest.raises(PermissionError, match="x.log"):
+                service_lock.remove_private_folder(folder)
             assert log.exists()
-        finally:
-            kernel32.CloseHandle(ctypes.c_void_p(handle))
         service_lock.remove_private_folder(folder)
         assert not folder.exists()
 
-    def test_read_only_long_and_oddly_named_files_go_too(self, tree):
+    def test_a_deleted_file_that_is_still_open_somewhere_is_waited_for(self, tree):
+        folder, sub, log = tree
+        with ThreadPoolExecutor() as other, self._held(log):
+            with self._held(log, access=0x10000) as (kernel32, handle):
+                # FileDispositionInfo: deleted, but listed until the last program closes it
+                assert kernel32.SetFileInformationByHandle(handle, 4, ctypes.byref(ctypes.c_ubyte(1)), 1)
+            reset = other.submit(service_lock.reset_private_folder, folder, self.SERVICE)
+            time.sleep(0.5)
+            assert log.name in os.listdir(sub) and not reset.done()
+        assert reset.result() == [] and not log.exists()
+        assert service_lock.security_sddl(sub) == self._rights("AI", "OICIID")
+
+    @pytest.mark.parametrize("deleting", [False, True])
+    def test_a_program_that_never_answers_windows_holds_it_up_only_for_a_while(self, tree, monkeypatch, deleting):
+        folder, sub, log = tree
+        reset = service_lock.reset_private_folder
+        with self._held(log, flags=0x40000000) as (kernel32, handle):       # FILE_FLAG_OVERLAPPED
+            # FSCTL_REQUEST_OPLOCK: to be told, and waited for, before anybody changes the file
+            ask, told = (ctypes.c_ushort * 6)(1, 12, 3, 0, 1, 0), (ctypes.c_ubyte * 24)()
+            overlapped = (ctypes.c_size_t * 4)(0, 0, 0, kernel32.CreateEventW(None, True, False, None))
+            assert not kernel32.DeviceIoControl(handle, 0x90240, ask, 12, told, 24,
+                                                ctypes.byref(ctypes.c_ulong()), overlapped)
+            assert ctypes.get_last_error() == 997                           # ERROR_IO_PENDING: granted
+            monkeypatch.setattr(service_lock, "COMMAND_TIMEOUT", 1)
+            started = time.monotonic()
+            with pytest.raises(OSError, match="holds Windows up"):
+                if deleting:
+                    monkeypatch.setattr(service_lock, "reset_private_folder", lambda *a: [])
+                    service_lock.remove_private_folder(folder)
+                else:
+                    reset(folder, self.SERVICE)
+            assert time.monotonic() - started < 30 and log.exists()
+        assert reset(folder, self.SERVICE) == []
+
+    def test_read_only_long_many_and_oddly_named_files_go_too(self, tree):
         folder, sub, log = tree
         log.chmod(stat.S_IREAD)
         deep = "\\\\?\\" + os.path.join(str(folder), *["d" * 100] * 3)
         os.makedirs(deep)
         odd = deep + "\\ends with a dot."
-        with open(odd, "w", encoding="utf-8"):
-            pass
+        # More than Windows lists in one go.
+        many = [f"{sub}\\{'n' * 200} {number}" for number in range(400)]
+        for name in (odd, *many):
+            with open(name, "w", encoding="utf-8"):
+                pass
         assert service_lock.reset_private_folder(folder, self.SERVICE) == []
-        assert service_lock.security_sddl(odd) == self._rights("AI", "ID")
+        for name in (odd, *many):
+            assert service_lock.security_sddl(name) == self._rights("AI", "ID")
         service_lock.remove_private_folder(folder)
         assert not folder.exists()
 
