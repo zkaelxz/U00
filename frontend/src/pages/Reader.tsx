@@ -418,10 +418,9 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
     () => (shownPage === null || !reading ? null : { id, page: shownPage, size: chapterSize }),
     [id, shownPage, chapterSize, reading],
   )
-  useDelayedSave(progressToSave, PROGRESS_DELAY_MS, (p, leaving) => {
-    const at = Date.now()
+  useDelayedSave(progressToSave, PROGRESS_DELAY_MS, (p, leaving, shownAt) => {
     // Leaving the page: the reply has nowhere to go, but the save must still reach the server.
-    sendWhenKnown(`reader.progress.${p.id}`, (f) => void readerApi.saveProgress(p.id, p.page, p.size, at, leaving ? keepaliveFetch : f).then(
+    sendWhenKnown(`reader.progress.${p.id}`, (f) => void readerApi.saveProgress(p.id, p.page, p.size, shownAt, leaving ? keepaliveFetch : f).then(
       (r) => {
         if (leaving) return
         setLastIdx({ page: p.page, size: p.size, idx: r.last_line_idx })

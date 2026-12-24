@@ -404,7 +404,8 @@ Raw and translated text side by side, for proofing and language learning.
   its title, up to 500 at a time. The bar at the bottom has two groups: **Change** (status, lists, series) and
   **Run** (**Translate**, **Add to queue…**, which asks for the step and Tonight, and **Export .zip**, with the
   originals if you turn that on). A button that is off says under it what is still needed. On a phone or in a
-  narrow window the bar keeps to the count, **Actions** and **Clear**; **Actions** lists all of this. Deleting a title, alone or in bulk, waits for a file still uploading to it,
+  narrow window the bar keeps to the count, **Actions** and **Clear**; **Actions** lists all of this. Status,
+  lists and series ask you to confirm before they change anything. Deleting a title, alone or in bulk, waits for a file still uploading to it,
   pages still being added, or novel text or an EPUB still being saved (bulk delete skips it as "an upload is
   in progress"); someone else's save or job that lands on a title just deleted says it may have just been
   deleted instead of failing with an error.
