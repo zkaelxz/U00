@@ -300,7 +300,7 @@ class TestUninstall:
         # own files by name.
         assert "RemoveDir(UninstDataDir);" in step
         assert "RemoveDir(UninstDataDir + '\\launcher');" in step
-        for name in ("server.pid", "shutdown.token", "starting.lock", "server.log", "install.log"):
+        for name in ("server.pid", "shutdown.token", "starting.lock", "server.lock", "server.log", "install.log"):
             assert f"DeleteFile(UninstDataDir + '\\launcher\\{name}');" in step
         assert "DelTree(UninstDataDir" not in step
 
@@ -867,7 +867,7 @@ class TestInstallerIdentityDoesNotDrift:
         assert names == {"PID_FILE_NAME": "server.pid", "TOKEN_FILE_NAME": "shutdown.token",
                          "START_LOCK_NAME": "starting.lock", "SERVER_LOG_NAME": "server.log"}
         assert mods[1].LOG_NAME == "install.log"
-        for name in (*names.values(), mods[1].LOG_NAME):
+        for name in (*names.values(), os.path.basename(mods[2].server_lock_path()), mods[1].LOG_NAME):
             assert f"\\launcher\\{name}'" in iss, f"uninstaller doesn't delete {name}"
         assert 'Path(portable.data_dir()) / "launcher"' in launcher_src
         assert 'log_dir = data / "launcher"' in post_src

@@ -733,7 +733,7 @@ def _read_key(image: dict, job: dict) -> str | None:
         config.get("ocr_backend"), config.get("detect_backend"),
         job["drama_id"], job["source_language"], job["glossary_version"], quick_read_cache.read_version(),
         config.get("engine"), config.get("model"), *_detector_key(job["source_language"]),
-        *cut, *_cover_key(image, job))
+        *_reading_order_key(job), *cut, *_cover_key(image, job))
 
 
 def _called_a_cover(image: dict, job: dict) -> bool:
