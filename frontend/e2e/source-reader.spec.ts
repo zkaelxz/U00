@@ -33,13 +33,13 @@ for (const mode of ['paged', 'vertical']) {
     // The PC fetches one page while 8 more wait their turn, and refuses the rest with 503.
     const held: (() => Promise<void>)[] = []
     let busy = true
-    let refused = 0
+    const refused = new Set<string | null>()
     await page.route('**/api/sources/rawkuma/page-image?**', async (r) => {
       if (r.request().method() === 'HEAD') return r.fulfill({ status: 405 })
       const serve = () => r.fulfill({ body: PIXEL, contentType: 'image/png' })
       if (!busy) return serve()
       if (held.length < 9) return void held.push(serve)
-      refused += 1
+      refused.add(new URL(r.request().url()).searchParams.get('index'))
       return r.fulfill({ status: 503, json: {} })
     })
     await page.goto('/#/online/rawkuma/s1/c1')
@@ -48,7 +48,8 @@ for (const mode of ['paged', 'vertical']) {
       await scrubber.fill(n)
       await expect(page.locator(`[data-page="${n}"] img`)).toBeAttached()
     }
-    await expect.poll(() => refused).toBeGreaterThan(0)
+    // Page 32 is index 31; releasing before it was refused would let it load without a retry.
+    await expect.poll(() => refused.has('31')).toBe(true)
     busy = false
     await Promise.all(held.map((serve) => serve()))
     await expect.poll(() => page.locator('[data-page="32"] img').evaluateAll((imgs) => imgs.some((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true)
