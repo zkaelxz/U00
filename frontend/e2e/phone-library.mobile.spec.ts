@@ -19,12 +19,11 @@ test('the first title card starts above the fold and the filters open in a sheet
   const box = (await card.boundingBox())!
   // Two Continue tiles sit above the list, so the card itself starts on the first screen but may run past it.
   expect(box.y, 'first card starts inside the viewport').toBeLessThan(viewport.height)
-  await expect(page.getByLabel('Sort by')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'View', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Favorite' })).toBeVisible()
   await page.getByRole('button', { name: 'Filters' }).tap()
   const sheet = page.getByRole('dialog', { name: 'Filters' })
   await expect(sheet.getByLabel('Status')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'By series' })).toBeVisible()
   await sheet.getByLabel('Status').selectOption('translated')
   await sheet.getByRole('button', { name: 'Close' }).tap()
   await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible()

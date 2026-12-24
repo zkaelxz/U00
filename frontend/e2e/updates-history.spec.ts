@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { json } from './mockHelpers'
-import { mockSources, posted, searchResult } from './sourcesMocks'
+import { browseBox, mockSources, posted, searchResult } from './sourcesMocks'
 
 // Updates, History and the hand-off from Add to Browse, desktop. Every call is mocked, so the shared library is
 // left as it was.
@@ -92,7 +92,7 @@ test('Add hands a typed name to Browse, which fills its box and runs the search'
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page).toHaveURL(/#\/sources$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Browse' })).toBeVisible()
-  await expect(page.getByRole('searchbox', { name: 'Title' })).toHaveValue('Heaven')
+  await expect(browseBox(page)).toHaveValue('Heaven')
   await expect.poll(() => posted(s, '/api/sources/search')).toHaveLength(1)
   expect(posted(s, '/api/sources/search')[0].body).toMatchObject({ query: 'Heaven' })
   await page.getByRole('button', { name: 'Cancel' }).click()

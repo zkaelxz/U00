@@ -19,7 +19,7 @@ const src = (name: string, over: Partial<SourceSummary> = {}): SourceSummary => 
 const job = { status: 'idle', result: null, error: null, progress: null, startError: null, start: vi.fn(), cancel: vi.fn(), reset: vi.fn(), clearStartError: vi.fn() } as never
 
 const show = (sources: SourceSummary[]) =>
-  renderToStaticMarkup(<SearchPanel sources={sources} remote={false} job={job} resultsHidden={false} onOpen={() => {}} onUseLink={null} />)
+  renderToStaticMarkup(<SearchPanel sources={sources} remote={false} canLink={false} job={job} resultsHidden={false} onOpen={() => {}} onOpenLinked={() => {}} />)
 
 describe('browser-only sources in Search', () => {
   it('lists them and shows no reason when the browser is ready', () => {

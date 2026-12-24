@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures'
 import { hitHeight, installHitArea } from './hitArea'
 import { cardTitles, mockLibraryOrder } from './libraryOrderMocks'
+import { openLibraryView, setLibraryView } from './mockHelpers'
 
 // Phone (390x844): sort and group controls fit, are touch sized, and the groups collapse.
 
@@ -12,10 +13,20 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('sort, group and collapse on a phone', async ({ page }) => {
-  await page.getByLabel('Sort by').selectOption('date-asc')
+  const button = page.getByRole('button', { name: 'View', exact: true })
+  // Search has its own line; Filters, View and Select share the next.
+  expect((await page.locator('.library-toolbar .toolbar-row').boundingBox())!.height).toBeLessThan(60)
+  expect(await hitHeight(button)).toBeGreaterThanOrEqual(44)
+  const view = await openLibraryView(page)
+  for (const name of ['Cards', 'Media type']) expect(await hitHeight(view.getByRole('radio', { name }))).toBeGreaterThanOrEqual(44)
+  expect(await hitHeight(view.getByLabel('Sort by'))).toBeGreaterThanOrEqual(44)
+  await expect(view.getByRole('radio', { name: 'List' })).toHaveCount(0)
+  await view.getByRole('button', { name: 'Close' }).tap()
+  await expect(button).toBeFocused()
+
+  await setLibraryView(page, { sort: 'date-asc' })
   expect(await cardTitles(page)).toEqual(['Solo', 'Early', 'Mid', 'Zeta', 'Loose'])
-  // Grouping sits in the chip row now, not in the Filters sheet.
-  await page.getByRole('group', { name: 'Group by' }).getByRole('button', { name: 'By series' }).tap()
+  await setLibraryView(page, { group: 'Series' })
   await expect(page.getByTestId('title-group')).toHaveCount(3)
   const groups = page.getByTestId('title-group')
   await expect(groups).toHaveCount(3)
