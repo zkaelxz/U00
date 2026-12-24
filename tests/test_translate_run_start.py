@@ -537,7 +537,8 @@ RANGE_ROWS = [(zh, "Su Xian old", True) for zh in ("第1章 苏杉", "苏杉笑�
 def test_the_exact_term_pass_replaces_checked_lines_only_inside_the_chapter_range(
         isolated_db, monkeypatch, keep, chapters):
     """Replace was chosen for the range: a Checked line outside it keeps its English and tick."""
-    did = _exact_term_title(RANGE_ROWS + [("苏杉走了", "Su Xian left", False)])
+    # The last row is unchecked and sits in chapter 1, outside a chapter 2 run.
+    did = _exact_term_title(RANGE_ROWS[:2] + [("苏杉走了", "Su Xian left", False)] + RANGE_ROWS[2:])
     _reply_with_the_wrong_name(monkeypatch)
     if keep:
         # A keeping run is refused when every line in the range is Checked.
@@ -552,7 +553,7 @@ def test_the_exact_term_pass_replaces_checked_lines_only_inside_the_chapter_rang
     assert after["苏杉笑了"] == (replaced if whole else kept)
     assert after["苏杉哭了"] == (kept if keep else replaced)
     # Unchecked English outside the range is still corrected.
-    assert after["苏杉走了"][0].startswith("Su Shan")
+    assert after["苏杉走了"] == (replaced if whole else ("Su Shan left", False))
 
 
 def test_a_line_ticked_outside_the_range_while_it_runs_is_left_alone(isolated_db, monkeypatch):
