@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 
+import { hitHeight, installHitArea } from './hitArea'
 import { json } from './mockHelpers'
 import { mockSources, SOURCES } from './sourcesMocks'
 
@@ -78,4 +79,51 @@ test('Following has Search and a Filter / Sort / Display sheet that is remembere
   await expect(cards).toHaveText([/Salt Road/])
   await page.getByRole('searchbox', { name: 'Search tracked series' }).fill('zzz')
   await expect(page.getByTestId('following-nothing')).toBeVisible()
+})
+
+test.describe('Untrack with a 60-character title', () => {
+  // A browser that never chose starts with the labelled rail, which leaves the narrowest cards.
+  test.use({ storageState: { cookies: [], origins: [] } })
+  const LONG = 'The Exceedingly Long Adventures of the Moonlit Garden Keeper'
+
+  const brokenWords = (button: Locator) => button.evaluate((el) => {
+    const label = el.firstChild as Text
+    return [...label.data.matchAll(/\S+/g)].filter((m) => {
+      const word = document.createRange()
+      word.setStart(label, m.index)
+      word.setEnd(label, m.index + m[0].length)
+      return word.getClientRects().length > 1
+    }).map((m) => m[0])
+  })
+
+  for (const { width, height, phone } of [
+    { width: 1280, height: 720, phone: false },
+    { width: 700, height: 800, phone: false },
+    { width: 390, height: 844, phone: true },
+  ]) {
+    test.describe(`${width}px wide`, () => {
+      test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone })
+
+      test('the second step breaks no word, and Cancel is on screen at its normal size', async ({ page }) => {
+        await installHitArea(page)
+        const s = await mockSources(page, {
+          tracked: [{ source: 'eng', series_id: 'e1', title: LONG, url: '', drama_id: null, last_checked: 1, last_check_error: null, save_cbz: false }],
+        })
+        await page.route('**/api/sources', (route) => (route.request().method() === 'GET' ? json(route, [ENGLISH, ...SOURCES]) : route.fallback()))
+        await page.goto('/#/following')
+        await page.getByRole('button', { name: `Untrack ${LONG}` }).click()
+        const confirm = page.getByRole('button', { name: `Confirm untrack ${LONG}` })
+        const cancel = page.getByRole('button', { name: 'Cancel', exact: true })
+        expect(await brokenWords(confirm)).toEqual([])
+        expect((await cancel.boundingBox())!.height).toBe(32)
+        // Hit-tested where it lies: a phone's menu bar covers the bottom of the window.
+        await expect.poll(() => cancel.evaluate((el) => {
+          const { left, width, top, bottom } = el.getBoundingClientRect()
+          return [top + 1, bottom - 1].every((y) => el.contains(document.elementFromPoint(left + width / 2, y)))
+        })).toBe(true)
+        if (phone) for (const button of [confirm, cancel]) expect(await hitHeight(button)).toBeGreaterThanOrEqual(44)
+        expect(s.unmocked).toEqual([])
+      })
+    })
+  }
 })

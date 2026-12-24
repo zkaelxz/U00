@@ -19,6 +19,8 @@ test('signed-in devices fit a phone with 44px targets', async ({ page }) => {
   await first.click()
   const confirm = card.getByRole('button', { name: `Confirm sign out ${name}` })
   expect((await confirm.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+  // Beside a label this long Cancel keeps its one line.
+  expect((await card.getByRole('button', { name: 'Cancel', exact: true }).boundingBox())?.height).toBe(32)
   await confirm.click()
   await expect(card).toContainText('Signed out Chrome on Android.')
   // Polled: the header's account menu is briefly wider while the page settles.

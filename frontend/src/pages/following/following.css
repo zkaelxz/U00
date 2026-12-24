@@ -2,9 +2,20 @@
 .following-card { display: grid; gap: var(--space-1); position: relative; }
 .following-card > a { color: inherit; text-decoration: none; display: grid; gap: var(--space-1); }
 .following-card .source-cover { width: 100%; height: auto; aspect-ratio: 5 / 7; }
+/* Here only, not in index.css: a row menu or a table shrinks around a pair that may wrap, and would stack one that fits. */
+.following-card .confirm-button { flex-wrap: wrap; }
+/* Untrack… moves focus to the confirm button; the margin scrolls Cancel into view below it, clear of a menu bar at the
+   bottom edge (a phone's sets no inset, so its height is the fallback). */
+.following-card .confirm-button > button:not(:last-of-type) { scroll-margin-bottom: calc(var(--page-inset-bottom, 76px + env(safe-area-inset-bottom, 0px)) + 3.5rem); }
+/* In a grid card the label runs to several lines: the usual side padding would break words the title above shows whole,
+   and Soft's pill corners would cut into the first and last line. */
+.following-card .actions { container-type: inline-size; }
+@container (max-width: 12rem) {
+  .following-card .confirm-button > button:not(:last-of-type) { padding-inline: var(--space-1); border-radius: var(--radius); }
+}
 @media (max-width: 640px) {
   /* A card is too narrow for the line of its own that index.css gives a confirm button. */
-  .following-card .confirm-button { display: inline-flex; flex: 0 1 auto; }
+  .following-card .confirm-button { display: inline-flex; flex: 0 1 auto; justify-content: flex-start; }
 }
 .following-unread {
   position: absolute; top: var(--space-1); left: var(--space-1); min-width: 1.5rem; padding: 0 var(--space-1); border-radius: var(--radius-pill);
