@@ -32,17 +32,17 @@ describe('rename undo store', () => {
 
 describe('renameProblem', () => {
   it('rejects blank, unchanged and taken names', () => {
-    expect(renameProblem('A', '  ', [])).toBe('Type a name.')
-    expect(renameProblem('A', ' A ', [])).toBe('That is already its name.')
-    expect(renameProblem('A', 'B', ['A', 'B'])).toBe('Another speaker already has that name.')
+    expect(renameProblem('A', '  ', [])).toBe('a name.')
+    expect(renameProblem('A', ' A ', [])).toBe('a different name.')
+    expect(renameProblem('A', 'B', ['A', 'B'])).toBe('a name no other speaker has.')
     expect(renameProblem('A', ' Mei ', ['A', 'B'])).toBeNull()
   })
 })
 
 describe('renameProblem rules', () => {
   it('compares normalised and checks characters', () => {
-    expect(renameProblem('A', ' ａｎｎａ ', ['Anna'])).toBe('Another speaker already has that name.')
-    expect(renameProblem('A', 'speaker   2', ['Speaker 2'])).toBe('Another speaker already has that name.')
+    expect(renameProblem('A', ' ａｎｎａ ', ['Anna'])).toBe('a name no other speaker has.')
+    expect(renameProblem('A', 'speaker   2', ['Speaker 2'])).toBe('a name no other speaker has.')
     expect(renameProblem('A', 'a/b', [])).toMatch(/slashes/)
     expect(renameProblem('A', 'x..y', [])).toMatch(/slashes/)
     expect(renameProblem('A', 'a\u200bb', [])).toMatch(/invisible/)

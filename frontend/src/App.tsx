@@ -4,6 +4,7 @@ import { loginHref } from './api/auth'
 import { featureOn } from './api/features'
 import { useFeatures } from './hooks/useFeatures'
 import { useMediaQuery } from './hooks/useMediaQuery'
+import { useScrollMemory } from './hooks/useScrollMemory'
 import { JobsProvider } from './hooks/JobsProvider'
 import { gateView, menuUser, recheckSession, sessionExpired, useSession } from './hooks/useSession'
 import { useAccountTheme } from './hooks/useAccountTheme'
@@ -139,6 +140,7 @@ const BOUNDED_ROUTES: ReadonlySet<string> = new Set(['drama', 'read', 'comic', '
 
 export default function App() {
   const route = useRoute()
+  useScrollMemory()
   const session = useSession()
   const view = gateView(session)
   useAccountTheme(menuUser(session)?.id ?? null, session.status === 'ready' ? session.me.preferences : undefined)

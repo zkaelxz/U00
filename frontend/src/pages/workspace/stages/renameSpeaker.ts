@@ -50,10 +50,10 @@ export function takenNames(entries: { speaker_label: string; character_name: str
 /** A plain-English reason the name can't be used, or null when it can. */
 export function renameProblem(label: string, name: string, taken: string[]): string | null {
   const n = name.trim()
-  if (!n) return 'Type a name.'
-  if (n === label) return 'That is already its name.'
-  if (n.length > 100) return 'Use 100 characters or fewer.'
-  if (n.includes('..') || /[\\/\p{Cc}\p{Cf}\p{Cs}\p{Cn}\p{Co}\p{Zl}\p{Zp}]/u.test(n)) return "Names can't contain slashes, '..' or invisible characters."
-  if (taken.some((t) => norm(t) === norm(n))) return 'Another speaker already has that name.'
+  if (!n) return 'a name.'
+  if (n === label) return 'a different name.'
+  if (n.length > 100) return 'a name of 100 characters or fewer.'
+  if (n.includes('..') || /[\\/\p{Cc}\p{Cf}\p{Cs}\p{Cn}\p{Co}\p{Zl}\p{Zp}]/u.test(n)) return "a name without slashes, '..' or invisible characters."
+  if (taken.some((t) => norm(t) === norm(n))) return 'a name no other speaker has.'
   return null
 }

@@ -117,7 +117,7 @@ function EditPerson({ seriesId, person, onSaved, onCancel }: {
         <button type="button" className={buttonClass('primary')} disabled={!dirty || busy} aria-describedby={dirty ? undefined : saveReasonId} onClick={save}>
           {busy ? 'Saving…' : 'Save'}
         </button>
-        <DisabledReason id={saveReasonId}>{!dirty && 'No changes to save.'}</DisabledReason>
+        <DisabledReason id={saveReasonId}>{!dirty && 'a change to save.'}</DisabledReason>
         <button type="button" className={buttonClass('secondary')} disabled={busy} onClick={onCancel}>Cancel</button>
       </div>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
@@ -160,7 +160,7 @@ function AddPerson({ seriesId, onAdded }: { seriesId: number; onAdded: (p: Serie
         <button type="button" disabled={busy || !form.character_name.trim()} aria-describedby={form.character_name.trim() ? undefined : addReasonId} onClick={add}>
           {busy ? 'Adding…' : 'Add person'}
         </button>
-        <DisabledReason id={addReasonId}>{!form.character_name.trim() && 'Type a name first.'}</DisabledReason>
+        <DisabledReason id={addReasonId}>{!form.character_name.trim() && 'a name.'}</DisabledReason>
       </div>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
     </fieldset>

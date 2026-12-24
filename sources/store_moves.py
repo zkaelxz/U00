@@ -9,7 +9,7 @@ import json
 import time
 
 from sources.store import (chapters_waiting, check_running, connect, delete_series_rows, forget_earlier_arrivals,
-                           stored_url)
+                           hide_retry_rows, show_retry_rows, stored_url)
 
 MAX_MOVES = 50   # per account, so one person's moves can't push out another's undo
 UNDO_SECONDS = 30 * 24 * 3600
@@ -154,6 +154,8 @@ def move_tracked_series(source: str, series_id: str, new_source: str, new_series
         new_folder = folder if folder and _set_save_folder(conn, *new_key, by_user_id, folder) else None
         conn.execute("UPDATE chapter_notifications SET dismissed=1 WHERE source=? AND series_id=?", old_key)
         delete_series_rows(conn, *old_key)
+        if drama_id is not None:
+            hide_retry_rows(conn, *old_key, drama_id)
         return _record(conn, "tracked", old_key, new_key, title, by_user_id, {
             "row": old, "known": known, "dismissed": dismissed, "last_notice": last_notice,
             "drama_id": drama_id, "new_imported": new_imported, "new_folder": new_folder})
@@ -253,6 +255,8 @@ def _restore_tracked(conn, move, snapshot: dict) -> None:
     conn.executemany("DELETE FROM imported_chapters WHERE source=? AND series_id=? AND chapter_id=? "
                      "AND drama_id=?", [(*new, c, snapshot["drama_id"]) for c in snapshot["new_imported"]])
     _insert_tracked(conn, row)
+    if snapshot["drama_id"] is not None:
+        show_retry_rows(conn, *old, snapshot["drama_id"])
     _add_followers(conn, *old, followers)
     _add_known(conn, *old, snapshot["known"])
     conn.executemany("UPDATE chapter_notifications SET dismissed=0 WHERE id=? AND source=? AND series_id=?",
