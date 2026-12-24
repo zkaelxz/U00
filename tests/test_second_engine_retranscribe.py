@@ -102,3 +102,16 @@ def test_the_keep_free_check_knows_the_second_engine():
     import memory_headroom
     vram, ram = memory_headroom.estimate_mb("second_engine", second_engine_asr.NAME)
     assert vram >= 5500 and ram >= 4300
+
+
+def test_a_gpu_run_of_the_second_engine_is_also_checked_against_free_ram(monkeypatch):
+    """The owner's server shares its RAM with other services: free RAM fell 4.7 GB during a GPU
+    run, so a free-VRAM check alone let it start with too little."""
+    import memory_headroom
+    monkeypatch.setattr(memory_headroom, "reserved_mb", lambda memory: 1000)
+    free = {"vram": 20000, "ram": 5500}
+    monkeypatch.setattr(memory_headroom, "read_memory_mb", lambda memory, at_load=False: (32000, free[memory]))
+    with pytest.raises(memory_headroom.HeadroomError, match="RAM"):
+        memory_headroom.check("second_engine", second_engine_asr.NAME, True)
+    free["ram"] = 8000
+    memory_headroom.check("second_engine", second_engine_asr.NAME, True)

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { mockSources, searchResult } from './sourcesMocks'
+import { browseBox, mockSources, searchResult } from './sourcesMocks'
 import { WEB_RESULTS, emptySearch, mockWebSearch } from './webSearchMocks'
 import { openSettingsGroups } from './settingsNav'
 
@@ -9,7 +9,7 @@ import { openSettingsGroups } from './settingsNav'
 
 async function searchNothing(page: import('@playwright/test').Page, s: { search: string }) {
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Nowhere Title')
+  await browseBox(page).fill('Nowhere Title')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   s.search = 'done'
   await expect(page.getByText('No results for "Nowhere Title".')).toBeVisible()
@@ -24,7 +24,7 @@ test('off: an empty search points to Settings and sends nothing to the web', asy
   expect(web.searches).toEqual([])
 })
 
-test('on: web results are labelled, and "Use this link" only fills the paste-a-link box', async ({ page }) => {
+test('on: web results are labelled, and "Use this link" only fills the box', async ({ page }) => {
   const s = await mockSources(page, { searchBody: emptySearch() })
   const web = await mockWebSearch(page, true)
   await searchNothing(page, s)
@@ -42,11 +42,9 @@ test('on: web results are labelled, and "Use this link" only fills the paste-a-l
   await expect(link).toHaveAttribute('target', '_blank')
 
   await list.getByRole('listitem').nth(1).getByRole('button', { name: 'Use this link' }).click()
-  await expect(page.getByRole('radio', { name: 'Paste a link' })).toBeChecked()
-  const box = page.getByRole('textbox', { name: 'Paste a link' })
-  await expect(box).toHaveValue('https://novels.example/book/42')
-  await expect(box).toBeFocused()
-  // Nothing was fetched yet: the preview starts only when the user presses Preview.
+  await expect(browseBox(page)).toHaveValue('https://novels.example/book/42')
+  await expect(browseBox(page)).toBeFocused()
+  // Nothing was fetched yet: the preview starts only when the user presses Open link.
   expect(s.calls.filter((c) => c.method === 'POST' && c.path.includes('/url/'))).toEqual([])
 })
 
@@ -54,7 +52,7 @@ test('adapter results: no web-search row', async ({ page }) => {
   const s = await mockSources(page, { searchBody: { ...searchResult(2), errors: {} } })
   await mockWebSearch(page, true)
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
+  await browseBox(page).fill('Heaven')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   s.search = 'done'
   await expect(page.getByText('2 results', { exact: true })).toBeVisible()

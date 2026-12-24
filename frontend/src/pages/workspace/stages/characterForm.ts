@@ -31,6 +31,20 @@ export function toCharacterForm(e: CharacterEntry): CharacterForm {
   }
 }
 
+/** The form after the saved row changed from `before` to `after`: what changed there is
+ * shown, and anything still being typed in the other fields is kept. */
+export function mergeSaved(form: CharacterForm, before: CharacterEntry, after: CharacterEntry): CharacterForm {
+  const was = toCharacterForm(before)
+  const now = toCharacterForm(after)
+  const out = { ...form }
+  if (was.pronoun_choice !== now.pronoun_choice || was.custom_pronouns !== now.custom_pronouns) {
+    out.pronoun_choice = now.pronoun_choice
+    out.custom_pronouns = now.custom_pronouns
+  }
+  for (const k of ['character_name', 'clone_engine', 'voice_design'] as const) if (was[k] !== now[k]) out[k] = now[k]
+  return out
+}
+
 /** The pronoun text the form stands for. Custom with nothing typed keeps
  * `fallback` (the saved value). */
 export function formPronouns(f: CharacterForm, fallback = ''): string {
@@ -55,7 +69,7 @@ export function buildCharacterUpdate(entry: CharacterEntry, f: CharacterForm): C
 export const isDirty = (u: CharacterUpdate) => Object.keys(u).length > 1
 
 /** Label of the "no pronouns set for this drama" option: the linked
- * series character's default when there is one (shown, never copied). */
+ * series character's default when there is one. */
 export function unsetPronounsLabel(e: CharacterEntry): string {
   const d = normalizePronouns(e.series_pronouns ?? '')
   return d ? `Series default (${d})` : 'Unspecified'

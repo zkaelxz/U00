@@ -149,7 +149,7 @@ test('the bell link opens Live with that channel picked', async ({ page }) => {
   // Opened from Live itself: the route changes under the mounted page, which then picks the channel.
   const live = await openLive(page)
   await page.getByRole('button', { name: /Alerts/ }).click()
-  await page.getByRole('link', { name: 'Open' }).click()
+  await page.getByRole('link', { name: 'Open', exact: true }).click()
   await expect(page).toHaveURL(/#\/live\?follow=4$/)
   await expect(live.getByTestId('live-now-card')).toHaveAttribute('data-picked', 'true')
   // The picked channel's row is open, the other stays folded.

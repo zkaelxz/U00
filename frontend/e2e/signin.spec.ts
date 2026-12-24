@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 import { ME, USER, maybeScreenshot, mockAuth } from './authMocks'
 import { openNewTitle } from './addBoxMocks'
@@ -157,6 +157,14 @@ test('a 401 mid-visit shows a sign-in overlay above the still-mounted app', asyn
   expect(s.unmocked).toEqual([])
 })
 
+// What the stage forms, the Text page and the Reader tools keep in the browser, beside the text still on screen.
+const keepDrafts = (page: Page) => page.evaluate(() => {
+  localStorage.setItem('baihe.draft.1.transcribe', JSON.stringify({ v: 1, values: { extraNames: 'Alex' } }))
+  localStorage.setItem('baihe.run.translate.text', JSON.stringify({ v: 1, value: 'Typed text' }))
+})
+const KEPT = ['baihe.draft.1.transcribe', 'baihe.run.translate.text']
+const keptDrafts = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => /^baihe\.(draft|run)\./.test(k)).sort())
+
 test('a 401 with a draft open keeps the draft for the same person signing back in; for someone else the page starts over', async ({ page }) => {
   // + Add, and with it New title, is for sessions that hold library.create.
   const s = await mockAuth(page, { ...ME.signedIn, permissions: [...ME.signedIn.permissions, 'library.create'] })
@@ -166,6 +174,7 @@ test('a 401 with a draft open keeps the draft for the same person signing back i
   await openNewTitle(page)
   const title = page.getByRole('dialog', { name: 'New title' }).getByLabel('English title')
   await title.fill('Unsaved draft title')
+  await keepDrafts(page)
   // The session ends on the server; the next jobs read (on focus) gets the 401.
   s.unauthorizedPaths.add('/api/jobs')
   s.me = ME.signedOut
@@ -183,6 +192,7 @@ test('a 401 with a draft open keeps the draft for the same person signing back i
   await overlay.getByRole('button', { name: "I've signed in" }).click()
   await expect(overlay).toHaveCount(0)
   await expect(title).toHaveValue('Unsaved draft title')
+  expect(await keptDrafts(page)).toEqual(KEPT)
   await title.fill('Unsaved draft title, still editable')
   // The session ends again, and this time someone else signs in: the page starts over at the root without the draft.
   s.unauthorizedPaths.add('/api/jobs')
@@ -212,6 +222,7 @@ test('a 401 with a draft open keeps the draft for the same person signing back i
   await expect(title).toHaveCount(0)
   expect(asked).toBe(false)
   expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => /draft/.test(k)))).toEqual([])
+  expect(await keptDrafts(page)).toEqual([])
   expect(s.loginUrls).toEqual([])
   expect(s.unmocked).toEqual([])
 })
@@ -223,6 +234,7 @@ test('coming back to a tab: signed out elsewhere shows the overlay with the draf
   const title = page.getByRole('dialog', { name: 'New title' }).getByLabel('English title')
   await title.fill('Unsaved draft title')
   await page.evaluate(() => sessionStorage.setItem('baihe.review.draft.1.2', 'x'))
+  await keepDrafts(page)
   const shown = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
   const overlay = page.getByRole('dialog', { name: "You've been signed out" })
   s.me = ME.signedOut
@@ -233,6 +245,7 @@ test('coming back to a tab: signed out elsewhere shows the overlay with the draf
   await overlay.getByRole('button', { name: "I've signed in" }).click()
   await expect(overlay).toHaveCount(0)
   await expect(title).toHaveValue('Unsaved draft title')
+  expect(await keptDrafts(page)).toEqual(KEPT)
   s.me = { ...ME.signedIn, user: { ...USER, id: 8, email: 'sam@example.com', display_name: 'Sam' } }
   const reloaded = page.waitForEvent('load')
   await shown()
@@ -240,7 +253,50 @@ test('coming back to a tab: signed out elsewhere shows the overlay with the draf
   await expect(page.locator('details.you-menu summary')).toHaveAttribute('aria-label', 'You: Sam')
   await expect(title).toHaveCount(0)
   expect(await page.evaluate(() => sessionStorage.getItem('baihe.review.draft.1.2'))).toBeNull()
+  expect(await keptDrafts(page)).toEqual([])
   expect(s.unmocked).toEqual([])
+})
+
+test('a page opened while /me fails after a lapse shows the typed text to nobody, and later only to the person who typed it', async ({ page, context, baseURL }) => {
+  const s = await mockAuth(page, ME.signedIn)
+  let refused: number | null = null
+  await page.route((u) => u.pathname === '/api/auth/me', (route) => {
+    if (refused === null) return route.fallback()
+    refused += 1
+    return route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })
+  })
+  // The server sets a new token at each sign-in.
+  const token = (value: string) => context.addCookies([{ name: 'baihe_csrf', value, url: baseURL! }])
+  const box = page.getByLabel('Text to translate')
+  const sam = { ...ME.signedIn, user: { ...USER, id: 8, email: 'sam@example.com', display_name: 'Sam' } }
+  const you = page.locator('details.you-menu summary')
+  for (const [next, signIn, text] of [[ME.signedIn, 'alex-2', 'Typed by Alex'], [sam, 'sam-1', '']] as const) {
+    s.me = ME.signedIn
+    await token('alex-1')
+    await page.goto('/#/translate')
+    await box.fill('Typed by Alex')
+    s.unauthorizedPaths.add('/api/jobs')
+    s.me = ME.signedOut
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.getByRole('dialog', { name: "You've been signed out" })).toBeVisible()
+    s.unauthorizedPaths.delete('/api/jobs')
+    s.me = next
+    await token(signIn)
+    refused = 0
+    await page.reload()
+    await expect(page.getByRole('status')).toHaveText('Connecting…')
+    // Two quick retries later the app opens all the same, without the text.
+    await expect(box).toHaveValue('')
+    expect(refused).toBeGreaterThanOrEqual(3)
+    refused = null
+    // Shown again, the page asks at once.
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(you).toHaveAttribute('aria-label', `You: ${next.user!.display_name}`)
+    // For the same person the page stays as it is; opened again, it has the text. For anyone else it starts over.
+    await page.goto('/#/library')
+    await page.goto('/#/translate')
+    await expect(box).toHaveValue(text)
+  }
 })
 
 test('another tab signing someone else in starts this page over by itself', async ({ page, context }) => {
@@ -277,6 +333,32 @@ test('signing out while /me fails, then someone else signing in from the Login p
   expect(s.unmocked).toEqual([])
 })
 
+const PHONE_SITE = { id: 4, name: 'Site A', url: 'https://a.example/list', popular_url: 'https://a.example/list', latest_url: '', lang: 'en' }
+
+/** The phone app with a followed series; `sent` gets the keys of what goes to the PC. */
+async function mockPhone(page: Page, sent: string[]) {
+  await page.route((u) => u.pathname === '/api/sources/phone-sites', (route) => route.fulfill({ json: [PHONE_SITE] }))
+  await page.route((u) => u.pathname === '/api/sources/phone-sync', (route) => {
+    sent.push(...(route.request().postDataJSON() as { rows: { key: string }[] }).rows.map((r) => r.key))
+    return route.fulfill({ json: { rows: [], seq: 1, reset: false } })
+  })
+  await page.addInitScript((s) => {
+    Object.assign(window, { BaiheShell: { fetchList: () => {} }, __baiheSaveKey: 'k' })
+    localStorage.setItem('baihe.pref.browse.phoneTracked', JSON.stringify([{ url: 'https://a.example/s/owl', title: 'Owl Tales', cover: '', known: 1, lastRead: '', at: 5, site: s }]))
+  }, PHONE_SITE)
+}
+
+test('signing out sends what is only on this phone first: the next person to sign in here clears it', async ({ page }) => {
+  await mockAuth(page, ME.signedIn)
+  const sent: string[] = []
+  await mockPhone(page, sent)
+  await page.route((u) => u.pathname === '/api/auth/logout', (route) => { sent.push('signed out'); return route.fallback() })
+  await page.goto('/#/library')
+  await page.locator('details.you-menu summary').click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect.poll(() => sent).toEqual(['t:4:/s/owl', 'signed out'])
+})
+
 test('the phone app sends its followed series only once /me has answered', async ({ page }) => {
   await mockAuth(page, ME.signedIn)
   let up = false
@@ -286,17 +368,8 @@ test('the phone app sends its followed series only once /me has answered', async
     refused += 1
     return route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })
   })
-  const site = { id: 4, name: 'Site A', url: 'https://a.example/list', popular_url: 'https://a.example/list', latest_url: '', lang: 'en' }
-  await page.route((u) => u.pathname === '/api/sources/phone-sites', (route) => route.fulfill({ json: [site] }))
   const sent: string[] = []
-  await page.route((u) => u.pathname === '/api/sources/phone-sync', (route) => {
-    sent.push(...(route.request().postDataJSON() as { rows: { key: string }[] }).rows.map((r) => r.key))
-    return route.fulfill({ json: { rows: [], seq: 1, reset: false } })
-  })
-  await page.addInitScript((s) => {
-    Object.assign(window, { BaiheShell: { fetchList: () => {} }, __baiheSaveKey: 'k' })
-    localStorage.setItem('baihe.pref.browse.phoneTracked', JSON.stringify([{ url: 'https://a.example/s/owl', title: 'Owl Tales', cover: '', known: 1, lastRead: '', at: 5, site: s }]))
-  }, site)
+  await mockPhone(page, sent)
   await page.goto('/#/following')
   await expect(page.getByTestId('phone-tracked')).toContainText('Owl Tales')
   // The retries leave a sync that does not wait seconds to be sent.

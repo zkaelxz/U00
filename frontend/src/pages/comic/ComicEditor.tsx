@@ -8,7 +8,8 @@
  * save the draft, then redo the box (the server re-renders the page by itself). Save page
  * re-renders the typeset image now; leaving a page that changed since its last render (Previous,
  * Next or closing the editor) renders it in the background, so the reader and the export never
- * ship the old English. Text typed but not applied asks first, before a page change or a link out.
+ * ship the old English. Text typed but not applied stays with its box (useBoxDrafts); a page change
+ * or a link out asks about it first.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -16,6 +17,8 @@ import { comicApi, comicImageUrl } from '../../api/comic'
 import { scanlateApi, scanlateJobId } from '../../api/scanlate'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
+import { CompareButton, CompareLayer } from './CompareLayer'
+import { useCompare } from './useCompare'
 import { useHolds } from '../../hooks/useHolds'
 import { useJob, useJobRun } from '../../hooks/useJob'
 import { routeHref } from '../../router'
@@ -24,12 +27,14 @@ import { isActiveStatus } from '../../types/jobs'
 import type { ScanlateRegion } from '../../types/scanlate'
 import { editorHeading } from './chapterLogic'
 import { drawnBox, moveBox, resizeBox, sameBox, screenToPage, type Box, type Corner } from './editorGeometry'
-import { applyEdit, brushBox, createBox, deleteBox, eraseStrokes, draftDirty, draftFields, draftOf, draftValid, saveThenRedo, undoEdit, type Draft, type EditorApi, type EditorState } from './editorState'
+import { applyDrafts, applyEdit, brushBox, createBox, deleteBox, eraseStrokes, draftFields, saveThenRedo, undoEdit, type BoxDraft, type EditorApi, type EditorState } from './editorState'
 import { EditorHeader } from './EditorHeader'
 import { EditorPanel } from './EditorPanel'
 import { LeaveBar } from './LeaveBar'
 import { PictureStatusLine } from './PictureStatusLine'
+import { CheckedControls } from './CheckedControls'
 import { InkLayer, RemoveControls } from './RemoveBrush'
+import { useBoxDrafts } from './useBoxDrafts'
 import { useRemoveBrush } from './useRemoveBrush'
 import { useStageTouchLock } from './useStageTouchLock'
 import { useLeaveRender } from './useLeaveRender'
@@ -56,12 +61,17 @@ const placed = (b: Box, page: { width: number; height: number }) => ({
   height: `${(b.h / page.height) * 100}%`,
 })
 
+function selectOnKey(e: React.KeyboardEvent, select: () => void) {
+  if (e.key !== 'Enter' && e.key !== ' ') return
+  e.preventDefault()
+  select()
+}
+
 export default function ComicEditor({ id, page: routePage }: { id: number; page: number | null }) {
   const [pages, setPages] = useState<ComicPagesResponse | null>(null)
   const [loadError, setLoadError] = useState<unknown>(null)
   const [ed, setEd] = useState<EditorState>({ page: null, error: null })
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [draftState, setDraftState] = useState<{ key: string; value: Draft } | null>(null)
   const [live, setLive] = useState<{ regionId: number; box: Box } | null>(null)
   const [busy, setBusy] = useState(false)
   const brush = useRemoveBrush((e) => pagePoint(e), busy, async (strokes) => {
@@ -71,6 +81,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
     return true
   })
   const [showOriginal, setShowOriginal] = useState(false)
+  const compare = useCompare()
   const [jobId, setJobId, runKey] = useJobRun()
   const [jobError, setJobError] = useState<unknown>(null)
   const [tool, setTool] = useState<'select' | 'draw' | 'brush' | 'remove'>('select')
@@ -80,8 +91,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const drag = useRef<Drag | null>(null)
   const inFlight = useRef(false)
   const canRedo = useHolds('jobs.start')
-  // A page number, or the address of a link out of the editor.
-  const [leaving, setLeaving] = useState<number | string | null>(null)
+  const [leaving, setLeaving] = useState<number | string | null>(null) // a page number, or the address of a link out of the editor
 
   const loadPages = useCallback(() => {
     comicApi.pages(id).then(
@@ -144,25 +154,23 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
 
   const detail = ed.page
   const regions = useMemo(() => [...(detail?.regions ?? [])].sort((a, b) => a.idx - b.idx), [detail])
-  const selected = regions.find((r) => r.id === selectedId) ?? null
-  const draftKey = selected && detail ? `${selected.id}:${detail.rev}` : ''
-  const draft = selected ? (draftState?.key === draftKey ? draftState.value : draftOf(selected)) : null
-  const setDraft = (patch: Partial<Draft>) => {
-    if (selected && draft) setDraftState({ key: draftKey, value: { ...draft, ...patch } })
-  }
-  const dirty = selected !== null && draft !== null && draftDirty(selected, draft)
+  const { current, kindChanged, unapplied, setDraft, forget, retranslated } = useBoxDrafts(regions, selectedId)
+  const dirty = unapplied.length > 0
+  if (leaving !== null && !dirty) setLeaving(null)
   // On a page change one render still holds the last page's detail, whose rev must not be filed under the new page.
   const leave = useLeaveRender({ id, pageId, rev: detail && detail.id === pageId ? detail.rev : null, dirty, jobId, onStarted: setJobId, onError: setJobError })
   const drawTool = tool !== 'select'
   useStageTouchLock(stageRef, drawTool, detail)
 
-  const run = async (op: (state: EditorState, api: EditorApi) => Promise<EditorState>): Promise<EditorState | null> => {
+  const apiNow = useRef(api); apiNow.current = api // Next stays usable while a write answers; that answer is of the old page
+  const run = async <S extends EditorState>(op: (state: EditorState, api: EditorApi) => Promise<S>): Promise<S | null> => {
     if (!api || inFlight.current) return null
     inFlight.current = true
     setBusy(true)
     try {
       const next = await op(ed, api)
-      setEd(next)
+      if (apiNow.current !== api) return null
+      setEd({ page: next.page, error: next.error })
       return next
     } finally {
       inFlight.current = false
@@ -197,14 +205,13 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
     }
   }
 
-  const redo = async (regionId: number, fields: ReturnType<typeof draftFields>, mode: 'both' | 'translate') => {
-    const next = await run((state, a) => saveThenRedo(state, a, regionId, fields, mode))
+  const redo = async (box: BoxDraft, mode: 'both' | 'translate') => {
+    const next = await run((state, a) => saveThenRedo(state, a, box.id, draftFields(box.draft), mode))
+    if (!next?.page || next.error || pageId === null) return
+    forget([box])
+    retranslated(box.id)
     // The redo re-renders the page under the title's Scanlate job; watching it reloads the picture.
-    if (next && !next.error) {
-      setJobError(null)
-      setJobId(scanlateJobId(id))
-      if (pageId !== null && next.page) leave.markRendered(pageId, next.page.rev)
-    }
+    watchRender(pageId, next.page.rev)
   }
 
   const leaveTo = (to: number | string, rev: number | null) => {
@@ -219,11 +226,11 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
     e.preventDefault()
     setLeaving(href)
   }
-  const applyAndLeave = async (to: number | string) => {
-    if (!selected || !draft) return
-    const next = await run((state, a) => applyEdit(state, a, selected.id, draftFields(draft)))
+  const apply = async (boxes: BoxDraft[], to: number | string | null = null) => {
+    const next = await run((state, a) => applyDrafts(state, a, boxes))
+    if (next) forget(next.saved)
     setLeaving(null)
-    if (next && !next.error && next.page) leaveTo(to, next.page.rev)
+    if (to !== null && next && !next.error && next.page) leaveTo(to, next.page.rev)
   }
 
   const beginDrag = (e: React.PointerEvent, r: ScanlateRegion, mode: Drag['mode']) => {
@@ -333,6 +340,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
           <button type="button" className={buttonClass()} aria-pressed={showOriginal} onClick={() => setShowOriginal((v) => !v)}>
             Show Original
           </button>
+          {pages && <CheckedControls id={id} pages={pages.pages} ordinal={ordinal} busy={busy} go={go} onChanged={loadPages} />}
           <button type="button" className={buttonClass()} disabled={ordinal <= 1} onClick={() => go(ordinal - 1)}>
             Previous
           </button>
@@ -343,8 +351,14 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
             Save page
           </button>
       </EditorHeader>
-      {leaving !== null && selected && draft && (
-        <LeaveBar canApply={!busy && draftValid(draft)} busy={busy} onApply={() => applyAndLeave(leaving)} onDiscard={() => leaveTo(leaving, detail?.rev ?? null)} onStay={() => setLeaving(null)} />
+      {leaving !== null && (
+        <LeaveBar
+          boxes={unapplied}
+          busy={busy}
+          onApply={() => apply(unapplied, leaving)}
+          onDiscard={() => { forget(unapplied); leaveTo(leaving, detail?.rev ?? null) }}
+          onStay={() => setLeaving(null)}
+        />
       )}
       <ErrorBanner
         error={error}
@@ -383,6 +397,8 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                 draggable={false}
                 src={comicImageUrl(id, info.id, variant, info.image_version)}
               />
+              <CompareButton compare={compare} disabled={!info?.has_rendered || showOriginal} />
+              {compare.on && variant === 'rendered' && <CompareLayer compare={compare} src={comicImageUrl(id, info.id, 'original', info.image_version)} />}
               {regions.map((r, i) => {
                 const b = shownBox(r)
                 const on = r.id === selectedId
@@ -401,12 +417,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                     onPointerMove={moveDrag}
                     onPointerUp={endDrag}
                     onPointerCancel={cancelDrag}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault()
-                        setSelectedId(r.id)
-                      }
-                    }}
+                    onKeyDown={(e) => selectOnKey(e, () => setSelectedId(r.id))}
                   >
                     <span className="ce-num" aria-hidden="true">
                       {i + 1}
@@ -437,17 +448,18 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
             </div>
           )}
         </div>
-        {selected && draft && (
+        {current && (
           <EditorPanel
-            number={regions.indexOf(selected) + 1}
-            draft={draft}
+            number={current.number}
+            draft={current.draft}
+            kindChanged={kindChanged}
             busy={busy}
             canRedo={canRedo}
             setDraft={setDraft}
-            onDelete={() => remove(selected.id)}
-            onApply={() => run((state, a) => applyEdit(state, a, selected.id, draftFields(draft)))}
-            onTranslate={() => redo(selected.id, draftFields(draft), 'translate')}
-            onRead={() => redo(selected.id, draftFields(draft), 'both')}
+            onDelete={() => remove(current.id)}
+            onApply={() => apply([current])}
+            onTranslate={() => redo(current, 'translate')}
+            onRead={() => redo(current, 'both')}
           />
         )}
       </div>

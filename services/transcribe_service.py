@@ -39,6 +39,7 @@ writes the database. Hardsub OCR, which already stops between frames,
 stays a thread job (_run_transcribe_and_apply_job).
 """
 import contextlib
+import dataclasses
 import functools
 import os
 from types import SimpleNamespace
@@ -61,7 +62,7 @@ import sensitivity_preset as presets
 import storage
 from engine_backends import paid_calls
 from asr_backend import audio_coverage_fraction, coverage_warning  # noqa: F401 (re-exported)
-from image_ocr.ocr import CLAUDE_READ_BACKEND, default_hardsub_backend
+from image_ocr.ocr import CLAUDE_READ_BACKEND, DEFAULT_HARDSUB_INTERVAL_SEC, default_hardsub_backend
 import job_timing
 from services import difficult_audio_service as difficult
 from services import site_captions_service
@@ -216,7 +217,7 @@ def get_transcribe_config(drama_id: int) -> dict:
         "has_video_source": source["has_video_source"],
         "hardsub_ocr_backend": drama.get("hardsub_ocr_backend")
                                or default_hardsub_backend(source["source_language"]),
-        "hardsub_interval_sec": drama.get("hardsub_interval_sec") or 1.0,
+        "hardsub_interval_sec": drama.get("hardsub_interval_sec") or DEFAULT_HARDSUB_INTERVAL_SEC,
         "auto_initial_prompt": _auto_prompt_for_run(drama_id),
         "source_language": source["source_language"],
         "chinese_script": source["chinese_script"],
@@ -245,7 +246,7 @@ def claude_read_estimate(drama_id: int) -> dict:
     """What reading this title's captions with Claude would cost at most, shown before it is started."""
     drama = ownership_service.require_drama(drama_id)
     return hardsub_claude_read_service.estimate(
-        drama_id, _drama_video_path(drama_id, drama), drama.get("hardsub_interval_sec") or 1.0)
+        drama_id, _drama_video_path(drama_id, drama), drama.get("hardsub_interval_sec") or DEFAULT_HARDSUB_INTERVAL_SEC)
 
 
 def update_transcribe_config(drama_id: int, **fields) -> dict:
@@ -506,7 +507,7 @@ def _start_hardsub_job(job_id, drama_id, drama, run, tesseract_cmd) -> bool:
         bool(drama.get("use_groq")), run.groq_api_key, run.hf_token, run.expected_speakers,
         run.prompt, run.video_path,
         backend,
-        drama.get("hardsub_interval_sec") or 1.0,
+        drama.get("hardsub_interval_sec") or DEFAULT_HARDSUB_INTERVAL_SEC,
         tesseract_cmd or settings_service.get("tesseract_cmd") or None, run.diarize_audio_path,
         run.use_gpu, run.asr_backend_choice, run.alignment_method,
         min_speakers=run.min_speakers, max_speakers=run.max_speakers,
@@ -591,7 +592,7 @@ def _start_worker_job(job_id, drama_id, drama, run) -> bool:
                 hf_token=run.hf_token, diarize_audio_path=run.diarize_audio_path,
                 expected_speakers=run.expected_speakers, min_speakers=run.min_speakers,
                 max_speakers=run.max_speakers, gpu_app_settings=run.gpu_app_settings,
-                diarize_requested=run.run_diarize),
+                diarize_requested=run.run_diarize, start_at=run.start_at),
             on_finish=functools.partial(transcribe_pipeline._remove_scratch_dir, scratch_dir,
                                         part_dir=os.path.dirname(run.audio_path)))
     except BaseException:
@@ -610,7 +611,7 @@ def _run_transcribe_and_apply_job(job_id, drama_id, audio_path, transcript_mode,
                                    separation_backend, realign_long_segments, whisper_fast_mode,
                                    use_groq, groq_api_key, hf_token, expected_speakers,
                                    initial_prompt="", video_path=None, hardsub_ocr_backend=None,
-                                   hardsub_interval=1.0, tesseract_cmd=None,
+                                   hardsub_interval=DEFAULT_HARDSUB_INTERVAL_SEC, tesseract_cmd=None,
                                    diarize_audio_path=None, use_gpu=False,
                                    asr_backend_choice="whisper", alignment_method="whisper_diff",
                                    min_speakers=None, max_speakers=None,
@@ -676,18 +677,30 @@ def _apply_on_done(job_id, outcome, **apply_kwargs):
 _REPLACE_ATTEMPTS = 5
 
 
-def _replace_lines(drama_id, lines) -> None:
-    """Snapshots the drama's lines and replaces them with `lines` (a full sync). An edit
+def _replace_lines(drama_id, lines, start_at=0.0) -> None:
+    """Snapshots the drama's lines and replaces them with `lines` (a full sync), except
+    those that begin before `start_at`: the run heard nothing before it, so they stay,
+    ahead of the new ones. An edit
     saved in between (Review's autosave takes no lock, and a cancelled line job may still
     be writing) would be in neither, so the pair is then done again rather than refused:
     the new lines don't depend on the old ones, and a refusal would waste the whole run.
+    So is a note or emotion tag added in between.
     ConflictError, with the title's lines kept, once every attempt met another edit."""
     for attempt in range(1, _REPLACE_ATTEMPTS + 1):
+        # Read before the copy, so whatever the copy may have missed is unknown to the save.
+        known = {"known_note_ids": {n["id"] for n in db.list_translation_notes(drama_id)},
+                 "known_emotion_ids": db.line_emotion_ids(drama_id)}
         existing = db.load_line_objects(drama_id)
         if existing:
             db.save_line_history_snapshot(drama_id, existing, "before re-transcribe")
+        for ln in lines:
+            ln.id = None   # a refused save took back the ids it gave them
+        # Copies: the save compares the lines as read with what is stored.
+        now = [dataclasses.replace(ln) for ln in existing if start_at and (ln.start or 0) < start_at] + lines
+        for idx, ln in enumerate(now):
+            ln.idx = idx
         try:
-            db.save_lines(drama_id, lines, expect_unchanged=existing)
+            db.save_lines(drama_id, now, expect_unchanged=existing, **known)
             return
         except ConflictError:
             if attempt == _REPLACE_ATTEMPTS:
@@ -697,9 +710,9 @@ def _replace_lines(drama_id, lines) -> None:
 def _apply_transcription(job_id, drama_id, outcome, *, source_language, whisper_size, use_gpu,
                          transcript_mode, alignment_method, hf_token, diarize_audio_path,
                          expected_speakers, min_speakers=None, max_speakers=None,
-                         gpu_app_settings=None, diarize_requested=False) -> dict:
+                         gpu_app_settings=None, diarize_requested=False, start_at=0.0) -> dict:
     """Applies a _transcribe_pipeline outcome to the drama and returns the
-    job's result: replaces its lines (history snapshot first), writes the
+    job's result: replaces its lines from `start_at` on (history snapshot first), writes the
     raw transcript, marks it "aligned", chain-starts
     diarization when hf_token and diarize_audio_path are set, and records
     the run's speed. A failed outcome is returned unchanged and writes
@@ -746,7 +759,7 @@ def _apply_transcription(job_id, drama_id, outcome, *, source_language, whisper_
                    if diarize_requested else {})}
 
     background_jobs.cancel_line_jobs(drama_id)
-    _replace_lines(drama_id, lines)
+    _replace_lines(drama_id, lines, start_at)
     # Before the raw write: if that fails the new lines are still saved, and the old
     # Translated/Exported status must not describe them.
     db.update_drama(drama_id, status="aligned")
@@ -824,7 +837,7 @@ def _run_after_save_hooks(job_id, drama_id: int, outcome: dict) -> None:
     gets the name fixes and drops the old lines' check state, but starts no check."""
     cancelled = background_jobs.is_cancel_requested(job_id)
     timing_check_service.after_run(drama_id, outcome, start=not cancelled)
-    name_fix_service.after_transcription(drama_id)
+    name_fix_service.after_transcription(drama_id, {ln.id for ln in outcome["lines"]})
     if cancelled:
         return
     speech_coverage_service.after_run(drama_id)

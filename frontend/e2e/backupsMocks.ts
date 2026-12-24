@@ -12,7 +12,7 @@ interface CopyBody {
   kind: 'db-only' | 'full' | null
   drama_count: number | null
   readable: boolean
-  kept_as: 'daily' | 'weekly' | null
+  kept_as: 'daily' | 'weekly' | 'files' | null
   managed?: boolean
   sequence?: number | null
 }
@@ -96,12 +96,16 @@ function infoFor(copies: CopyBody[]): SnapshotBody {
   }
 }
 
-export function mockBackups(page: Page, opts: { snapshot?: SnapshotBody; jobPollsBeforeDone?: number } = {}) {
+export function mockBackups(
+  page: Page, opts: { snapshot?: SnapshotBody; jobPollsBeforeDone?: number; settings?: Record<string, unknown> } = {},
+) {
   const state = {
     settings: {
       enabled: false, frequency: 'daily', include_media: false, folder: '', frequencies: ['daily', 'weekly', 'monthly'], same_drive_as_library: true, problem: null,
       last_run_at: null as string | null, last_attempt_at: null as string | null, last_error: null as string | null,
       next_run_at: null as string | null, running: false,
+      folder_problem: null as string | null, last_media_run_at: null as string | null, media_note: null as string | null,
+      ...opts.settings,
     },
     snapshot: opts.snapshot ?? SNAPSHOT,
     posts: [] as { path: string; body: Record<string, unknown> }[],

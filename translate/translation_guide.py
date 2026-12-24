@@ -21,10 +21,11 @@ import re
 from core import LANGUAGE_NAMES
 from glossary.glossary_io import TERM_CATEGORIES, TERM_POLICIES, alias_note, confirmed_aliases
 from engine_backends.shared import load_json_reply
-from engine_backends.prompts import PRONOUN_DEFAULT_MARKER
+from engine_backends.prompts import PRONOUN_DEFAULT_MARKER, page_data_block
 from engine_backends.llm_tasks import call_llm_json
 from engine_backends.line_text import extract_first_json_value
 from glossary.glossary_extract import _sample_across_text
+from sources.ai_extract import prompt_safe
 
 
 # ---------------------------------------------------------------------------
@@ -331,7 +332,11 @@ def draft_novel_style_instructions(novel_text: str, engine, source_language: str
     not the expected JSON, so a failed draft just leaves the box empty."""
     if not getattr(engine, "supports_reference", False):
         return ""
-    sample = "\n\n".join(_sample_across_text(novel_text, STYLE_DRAFT_SAMPLE_CHARS, 3))
+    # Scrubbed per window: the scrub pattern slows quadratically on long unbroken text. A later window
+    # starts mid-text, where a cut URL has lost the name its value is recognised by, so that run is dropped.
+    sample = "\n\n".join(
+        prompt_safe(chunk if i == 0 else re.sub(r"^[!-~]+", "", chunk))
+        for i, chunk in enumerate(_sample_across_text(novel_text, STYLE_DRAFT_SAMPLE_CHARS, 3)))
     if not sample.strip():
         return ""
     lang_name = LANGUAGE_NAMES.get(source_language, "Chinese")
@@ -347,7 +352,8 @@ def draft_novel_style_instructions(novel_text: str, engine, source_language: str
         "Write 5-8 short imperative sentences specific to what you see in the excerpts. Do not "
         "quote or summarise the plot. Write in English only and never tell the translator to keep "
         "any Chinese, Japanese or Korean character as written: every word of the translation is English. Return ONLY JSON: {\"instructions\": \"...\"}. "
-        f"No preamble, no markdown fences.\n\nExcerpts:\n{sample}")
+        "No preamble, no markdown fences.\n\nExcerpts:\n"
+        + page_data_block("novel_excerpts", sample))
     text = call_llm_json(engine, prompt, max_tokens=800, fallback=None, usage_cb=usage_cb)
     data = extract_first_json_value(text, expect=dict) if text else None
     if isinstance(data, dict) and isinstance(data.get("instructions"), str):
@@ -413,7 +419,7 @@ def romanize_metadata(drama_meta: dict, engine, source_language: str = "zh", usa
         "- If you're unsure of an established name, romanize rather than guess.\n\n"
         'Return ONLY a JSON object keyed by the same field names: '
         '{"author": "...", "studio": "..."}. No preamble, no markdown fences.\n\n'
-        + listing
+        + page_data_block("credits", prompt_safe(listing))
     )
 
     text = call_llm_json(engine, prompt, max_tokens=800, fallback="{}", usage_cb=usage_cb)

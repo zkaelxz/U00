@@ -172,7 +172,7 @@ def is_stale(record: dict, now: Optional[float] = None) -> bool:
 JOB_PAGE_BY_ID = {
     "sources_search": "sources", "sources_url_preview": "sources", "sources_save": "sources",
     "sources_url_preflight": "sources", "sources_url_identify": "sources",
-    "sources_chapter_check": "sources",
+    "sources_chapter_check": "sources", "sources_migrate_search": "sources",
     "discover_bulk_extract": "discover", "discover_navigation_help": "discover",
     "library_backup": "settings", "library_db_backup": "settings",
     "library_user_backup": "settings", "library_auto_backup": "settings",
@@ -181,6 +181,7 @@ JOB_PAGE_BY_ID = {
 }
 JOB_PAGE_BY_PREFIX = {
     "sources_series_": "sources", "sources_signin_": "sources", "sources_tiertest_": "sources",
+    "sources_stagecheck_": "sources",
     "live_": "live",
 }
 

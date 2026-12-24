@@ -102,10 +102,11 @@ export const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/
 
 // The plain cost line next to a Translate item: which engine, and that it
 // spends money, capped by the Spending settings.
-export function translateCostNote(engineLabel: string, paid: boolean, monthlyCap: number): string {
+export function translateCostNote(engineLabel: string, paid: boolean, monthlyCap: number, priceUnknown = false): string {
   // Engine descriptions end with a full stop; the sentence supplies its own.
   engineLabel = engineLabel.replace(/\.+$/, '')
   if (!paid) return `Uses ${engineLabel}, which is free.`
+  if (priceUnknown) return `Uses ${engineLabel}, whose price isn't known, so no spending cap can hold it and the queue will skip it. Pick another engine, or run it from the title.`
   const cap = monthlyCap > 0
     ? `It stops at your $${monthlyCap.toFixed(2)} monthly spending cap.`
     : 'No monthly spending cap is set, so the queue will skip it: set one in Settings > Spending.'

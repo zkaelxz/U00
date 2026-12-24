@@ -327,7 +327,7 @@ test('find and replace previews then applies and shows stale ids', async ({ page
     await route.fulfill({ json: { applied: 0, stale: 1, applied_ids: [], stale_ids: [id] } })
   })
   await open(page)
-  await (await openReviewMore(page)).getByRole('button', { name: 'Replace…' }).click()
+  await page.getByRole('button', { name: 'Find and replace', exact: true }).click()
   await page.getByLabel('Find', { exact: true }).fill('friend')
   await page.getByLabel('Replace with').fill('pal')
   await page.getByRole('button', { name: 'Preview' }).click()
@@ -358,7 +358,7 @@ db.save_lines(3, [Line(idx=i, start=i * 2.0, end=i * 2.0 + 1.5, zh=f'第{i}句',
   await expect(page.getByTestId('search-count')).toHaveText('First 400 matches shown; there may be more.')
   await page.getByRole('button', { name: 'Clear search' }).click()
 
-  await (await openReviewMore(page)).getByRole('button', { name: 'Replace…' }).click()
+  await page.getByRole('button', { name: 'Find and replace', exact: true }).click()
   const panel = page.getByRole('region', { name: 'Find and replace' })
   await panel.getByLabel('Find', { exact: true }).fill('Mira')
   await panel.getByLabel('Replace with').fill('Mira Vale')

@@ -11,11 +11,15 @@ Baihe's household listener stays on 127.0.0.1 behind it, and nothing here
 ever adds a firewall rule: the owner does, by hand.
 """
 
+import contextlib
 import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -24,7 +28,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "installer"))
 
 import service  # noqa: E402
-from installer import service, service_cli, service_config, service_control, service_layout, setup_lock  # noqa: E402
+from installer import (service, service_cli, service_config, service_control, service_layout,  # noqa: E402
+                       service_lock, setup_lock)
 
 
 TEMPLATE = ROOT / "deploy" / "caddy" / "Caddyfile.template"
@@ -39,8 +44,83 @@ def _exe_name(cmd0) -> str:
     return re.split(r"[\\/]", str(cmd0))[-1].lower()
 
 
+SYSTEM, ADMINISTRATORS = service_control.SYSTEM_SID, service_control.ADMINISTRATORS_SID
+USERS = "S-1-5-32-545"
+PERSON = "S-1-5-21-1-2-3-1001"      # an ordinary account on the PC
+
+
+class FakeObject:
+    """A file or folder held open: the thing itself, never what a link there points to."""
+
+    NAMES = {SYSTEM: "SY", ADMINISTRATORS: "BA", None: "PS"}
+    RIGHTS = {"F": "FA", "M": "0x1301bf", "RX": "0x1200a9"}
+
+    def __init__(self, win, path, delete=False):
+        self.win, self.path, self.for_delete = win, str(path), delete
+        self.same = self._what_is_there()
+        info = os.lstat(path)
+        self.attributes = ((0x10 if stat.S_ISDIR(info.st_mode) else 0)
+                           | (0x400 if stat.S_ISLNK(info.st_mode) else 0))
+        self.links = info.st_nlink
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+    def _what_is_there(self):
+        with contextlib.suppress(FileNotFoundError):
+            info = os.lstat(self.path)
+            return info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)
+
+    def names(self):
+        yield from sorted(os.listdir(self.path)) if self._what_is_there() == self.same else ()
+
+    def open(self, name, delete=False):
+        path = Path(self.path, name)
+        self.win.opening(path, delete)
+        # Windows looks in the folder that is held open, not in what took its name since.
+        if self._what_is_there() != self.same:
+            raise FileNotFoundError(2, "The system cannot find the file specified", str(path))
+        return FakeObject(self.win, path, delete)
+
+    def security(self):
+        own, flags = self.win.own(self.path), "OICI" if self.attributes & 0x10 else ""
+        entries = [(flags, who, rights) for who, rights in own["entries"].items()]
+        if own["inherits"]:
+            above = self.win.access(Path(self.path).parent)
+            entries += [(flags + "ID", who, rights) for who, rights in above.items()]
+        return (f"O:{self.NAMES.get(own['owner'], own['owner'])}D:{'' if own['inherits'] else 'P'}AI"
+                + "".join(f"(A;{flags};{self.RIGHTS[rights]};;;{self.NAMES.get(who, who)})"
+                          for flags, who, rights in entries))
+
+    def set_security(self, sddl):
+        assert not self.for_delete, "opened to delete it, not to change its permissions"
+        assert self.attributes & 0x10 or self.links == 1, "the file's other name has the same permissions"
+        self.win.resetting(Path(self.path))
+        owner, protected, aces = re.fullmatch(r"O:(\w+)D:(P?)AI((?:\([^()]*\))+)", sddl).groups()
+        inherits = not protected
+        entries = {}
+        for ace in re.findall(r"\(([^()]*)\)", aces):
+            kind, flags, rights, _, _, who = ace.split(";")
+            assert kind == "A"
+            assert flags == ("OICI" if self.attributes & 0x10 else "") + ("ID" if inherits else "")
+            entries[{"SY": SYSTEM, "BA": ADMINISTRATORS}.get(who, who)] = {"FA": "F", "0x1301bf": "M"}[rights]
+        if inherits:
+            # Entries marked as inherited must be the ones the folder above passes down.
+            assert entries == self.win.access(Path(self.path).parent)
+        self.win.rights[self.path] = {"owner": {"BA": ADMINISTRATORS}[owner], "inherits": inherits,
+                                      "entries": {} if inherits else entries}
+
+    def delete(self):
+        assert self.for_delete, "not opened to delete it"
+        self.win.deleted[Path(self.path)] = self.win.state(self.path)
+        (os.rmdir if self.attributes == 0x10 else os.unlink)(self.path)
+
+
 class FakeWindows:
-    """sc.exe and icacls, with state."""
+    """sc.exe and icacls, with state, and who may open which file or folder."""
 
     def __init__(self, installed=False, state="STOPPED"):
         self.services = {}
@@ -51,6 +131,11 @@ class FakeWindows:
         self.fail = set()       # (verb) sc verbs, or "icacls", that exit 1
         self.rule = False       # the owner's firewall rule exists
         self.tasks = {}         # schtasks: task name -> the XML it was created from
+        self.rights = {}        # path -> its owner and own entries, once something set them
+        self.deleted = {}       # path -> who could open it when a held object was deleted
+        self.program = None     # what the app's service runs
+        self.opening = lambda path, delete: None    # what else happens just as one is opened
+        self.resetting = lambda path: None          # ... and just before its rights are set
 
     def log(self, text):
         self.logs.append(text)
@@ -58,12 +143,62 @@ class FakeWindows:
     def _result(self, cmd, rc=0, out=""):
         return subprocess.CompletedProcess(cmd, rc, out, "")
 
+    def own(self, path):
+        return self.rights.setdefault(str(path), {"owner": None, "inherits": True, "entries": {}})
+
+    def access(self, path):
+        """Everyone who can open `path` and how, as the folder's Security tab lists them."""
+        path, own = Path(path), self.rights.get(str(path), {"inherits": True, "entries": {}})
+        above = {SYSTEM: "F", ADMINISTRATORS: "F", USERS: "RX"}
+        if path.parent != path:
+            above = self.access(path.parent)
+        return {**(above if own["inherits"] else {}), **own["entries"]}
+
+    def state(self, path):
+        return self.access(path), self.own(path)["owner"]
+
+    def rename(self, path, new):
+        os.rename(path, new)
+        self.rights[str(new)] = self.own(path)      # a file takes its rights along
+        self.rights[str(path)] = {"owner": None, "inherits": True, "entries": {}}
+
+    def take_over(self, path):
+        """What a person can do by hand in File Explorer: give themselves lasting full control,
+        and make themselves the owner, who can always change the permissions again."""
+        self.own(path)["entries"][PERSON] = "F"
+        self.own(path)["owner"] = PERSON
+
+    def open_folder(self, path):
+        return FakeObject(self, path)
+
+    def lock_root(self, root, sid):
+        self.rights[str(root)] = {"owner": ADMINISTRATORS, "inherits": False, "entries": {
+            SYSTEM: "F", ADMINISTRATORS: "F", USERS: "RX", sid: "RX"}}
+
+    def _icacls(self, path, args):
+        if "/reset" in args:        # with /T, so everything below too; a last * leaves the folder itself
+            top = Path(path.removesuffix("*"))
+            for known, own in self.rights.items():
+                if top in Path(known).parents or (Path(known) == top and not path.endswith("*")):
+                    own.update(inherits=True, entries={})
+            return
+        own = self.own(path)
+        if "/inheritance:r" in args:
+            own["inherits"] = False
+        for verb, entry in zip(args, args[1:]):
+            if verb in ("/grant", "/grant:r"):      # changes only the account it names
+                sid, rights = entry.lstrip("*").split(":")
+                own["entries"][sid] = rights.removeprefix("(OI)(CI)")
+
     def __call__(self, cmd, timeout=120):
         cmd = [str(c) for c in cmd]
         self.calls.append(cmd)
         exe = _exe_name(cmd[0])
         if exe == "icacls.exe":
-            return self._result(cmd, 1 if "icacls" in self.fail else 0)
+            if "icacls" in self.fail:
+                return self._result(cmd, 1)
+            self._icacls(cmd[1], cmd[2:])
+            return self._result(cmd)
         if exe == "schtasks.exe":
             if "schtasks" in self.fail:
                 return self._result(cmd, 1)
@@ -106,6 +241,9 @@ class FakeWindows:
         if verb == "start":
             if svc["start"] == "DISABLED":
                 return self._result(cmd, 1058)
+            sid = service_control.service_sid(name)
+            if name == service_layout.APP_SERVICE and self.program and sid not in self.access(self.program):
+                return self._result(cmd)    # started, but its wrapper is denied the program and ends
             svc["state"] = "RUNNING"
             return self._result(cmd)
         if verb == "delete":
@@ -167,8 +305,20 @@ def _services(layout, win, source=None, health=True, **kw):
                            source=source, **kw)
     svc.tree_check = lambda root: None      # file owners can't be read off Windows
     svc.locked = []
-    svc.lock_root = lambda root, sid: svc.locked.append((root, sid))
+    svc.lock_root = lambda root, sid: (svc.locked.append((root, sid)), win.lock_root(root, sid))
+    svc.open_folder = win.open_folder
+    if win.program is None:
+        win.program = layout.python_exe
+        if win.services:        # installed before, so an earlier Setup let it read its program
+            win.lock_root(layout.root, service_control.service_sid("BaiheStudio"))
     return svc
+
+
+def _only(*names):
+    """The rights of a private folder: SYSTEM and administrators everything, these services
+    change, and nobody else anything."""
+    return {SYSTEM: "F", ADMINISTRATORS: "F",
+            **{service_control.service_sid(name): "M" for name in names}}
 
 
 def _xml_env(path):
@@ -184,6 +334,7 @@ class TestServiceSid:
     def test_matches_the_workflow_check(self):
         wf = (ROOT / ".github" / "workflows" / "windows-installer.yml").read_text(encoding="utf-8")
         assert service_control.service_sid("BaiheStudio") in wf
+        assert service_control.service_sid("BaiheCaddy") in wf
 
 
 class TestWinswXml:
@@ -327,6 +478,7 @@ class TestFolders:
             assert name in service_layout.data_folder_contents_problem(layout.data)
             (layout.data / name).rmdir()
 
+    @pytest.mark.symlinks
     def test_links_are_refused(self, tmp_path):
         (tmp_path / "real").mkdir()
         (tmp_path / "link").symlink_to(tmp_path / "real", target_is_directory=True)
@@ -394,6 +546,14 @@ class TestInstall:
             _services(layout, win, source, health=False).install()
         assert win.services == {}
         assert not layout.helper.exists() and not layout.service_dir.exists()
+
+    def test_a_first_start_as_slow_as_an_updates_is_waited_for(self, layout, source):
+        asked = []
+
+        def slow(port):
+            asked.append(port)
+            return len(asked) > 250
+        assert "starts with Windows" in _services(layout, FakeWindows(), source, health=slow).install()
 
     def test_failure_on_an_update_puts_the_old_service_back(self, layout, source):
         win = FakeWindows()
@@ -520,6 +680,27 @@ class TestInstall:
             svc.install()
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
 
+    @pytest.mark.parametrize("fails", ["refused", "full disk"])
+    def test_the_old_service_runs_again_after_setup_unlocked_its_folder_and_failed_early(
+            self, layout, source, monkeypatch, fails):
+        win = FakeWindows()
+        svc = _services(layout, win, source)
+        svc.install()
+        svc.stop(for_update=True)
+        if fails == "refused":
+            (layout.data / "Documents").mkdir()
+        else:
+            def full_disk(*args, **kw):
+                raise OSError(28, "No space left on device")
+            monkeypatch.setattr(service.shutil, "copytree", full_disk)
+        # Setup's last page can start Baihe Studio, until then as a second server on the same library.
+        answers = [False, False, True]
+        svc.health = lambda port: answers.pop(0)
+        with pytest.raises((OSError, service_layout.ServiceError), match="Documents|No space"):
+            svc.install()
+        assert win.services["BaiheStudio"]["state"] == "RUNNING"
+        assert answers == []
+
     def test_refuses_when_another_install_owns_the_service(self, layout, source, tmp_path):
         other = tmp_path / "other"
         (other / "app").mkdir(parents=True)
@@ -532,6 +713,8 @@ class TestInstall:
         with pytest.raises(service_layout.ServiceError, match="Another Baihe Studio install"):
             _services(layout, win, source).install()
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
+        # That service runs from the other folder, so it's that one it needs to read.
+        assert [c[1] for c in win.commands("icacls.exe")] == [str(other)]
 
 
 class TestStopAndUninstall:
@@ -618,9 +801,11 @@ class TestStopAndUninstall:
             return real(cmd, timeout)
 
         fail_on_lock.log = win.log
+        svc = service.Services(layout, fail_on_lock, health=lambda p: True, sleep=lambda s: None,
+                               source=source)
+        svc.open_folder = win.open_folder
         with pytest.raises(service_layout.ServiceError, match="Locking the install folder"):
-            service.Services(layout, fail_on_lock, health=lambda p: True, sleep=lambda s: None,
-                             source=source).install()
+            svc.install()
         assert not layout.lock_marker.exists()
         assert win.services == {}
 
@@ -647,16 +832,15 @@ class TestStopAndUninstall:
         assert not layout.admin.exists()
         assert (layout.data / "library" / "library.db").is_file()
 
+    @pytest.mark.symlinks
     def test_the_apps_log_folder_is_private_and_uninstall_never_follows_a_link_in_it(
             self, layout, source, tmp_path, monkeypatch):
         win = FakeWindows()
         svc = _services(layout, win, source)
         svc.install()
         assert layout.app_logs.is_dir()
-        [grant] = [c[2:] for c in win.commands("icacls.exe") if c[1] == str(layout.app_logs)]
-        sid = "*" + service_control.service_sid("BaiheStudio")
         # Raw server output: other accounts on this PC may not read it.
-        assert grant[0] == "/inheritance:r" and f"{sid}:(OI)(CI)M" in grant
+        assert win.access(layout.app_logs) == _only("BaiheStudio")
         outside = tmp_path / "outside"
         outside.mkdir()
         (outside / "keep.txt").write_text("x", encoding="utf-8")
@@ -721,6 +905,7 @@ class TestStopAndUninstall:
                                 services=_services(layout, win), admin=True) == 0
         assert "BaiheStudio" in win.services
 
+    @pytest.mark.symlinks
     def test_a_junction_data_folder_is_refused_before_anything_changes(self, layout, source, tmp_path):
         win = FakeWindows()
         _services(layout, win, source).install()
@@ -762,6 +947,319 @@ class TestStopAndUninstall:
             _services(layout, win).uninstall()
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
         assert not win.commands("icacls.exe")
+
+
+class TestPrivateFolders:
+    """app-logs, caddy-data and caddy-logs: only SYSTEM, administrators and the one service that
+    writes there may open them, whatever a person added by hand and whatever was planted inside."""
+
+    FOLDERS = [("app_logs", "BaiheStudio"), ("caddy_storage", "BaiheCaddy"), ("caddy_logs", "BaiheCaddy")]
+
+    @pytest.fixture(params=FOLDERS, ids=[name for name, _ in FOLDERS])
+    def private(self, request, layout):
+        attribute, service_name = request.param
+        return getattr(layout, attribute), service_name
+
+    @staticmethod
+    def _fill(folder):
+        """`folder` with a folder and a file in it; all three paths."""
+        (folder / "sub").mkdir(parents=True, exist_ok=True)
+        (folder / "sub" / "x.log").write_text(folder.name, encoding="utf-8")
+        return [folder, folder / "sub", folder / "sub" / "x.log"]
+
+    @pytest.fixture
+    def installed(self, layout, source, private):
+        """An installed service whose private folder has something in it."""
+        win = FakeWindows()
+        svc = _services(layout, win, source)
+        svc.install()
+        return win, svc, self._fill(private[0])
+
+    @staticmethod
+    def _setup_again(svc):
+        svc.stop(for_update=True)
+        svc.install()
+
+    @staticmethod
+    def _state(win, paths):
+        return {path: win.state(path) for path in paths}
+
+    def test_every_setup_run_takes_away_what_was_added_by_hand(self, layout, installed, private):
+        win, svc, inside = installed
+        others = [layout.data, layout.data / "library", layout.update_logs]
+        for path in inside + others:
+            win.take_over(path)
+        kept = self._state(win, others)
+        self._setup_again(svc)
+        assert self._state(win, inside) == dict.fromkeys(inside, (_only(private[1]), ADMINISTRATORS))
+        # Nothing outside the private folders is reset: a person may have arranged that on purpose.
+        assert self._state(win, others) == kept
+
+    def test_an_upgrade_resets_a_folder_an_older_setup_made(self, layout, source, private):
+        # Every Setup before this one ran this icacls line: it changes the three accounts it
+        # names, and leaves the owner and any other entry as they were.
+        folder, service_name = private
+        win = FakeWindows(installed=True)
+        inside = self._fill(folder)
+        sid = service_control.service_sid(service_name)
+        win([service_control.ICACLS, folder, "/inheritance:r", "/grant:r", f"*{SYSTEM}:(OI)(CI)F",
+             "/grant:r", f"*{ADMINISTRATORS}:(OI)(CI)F", "/grant:r", f"*{sid}:(OI)(CI)M", "/L"])
+        assert win.access(folder) == _only(service_name)
+        for path in inside:
+            win.own(path)["owner"] = PERSON
+        _services(layout, win, source).install()
+        assert self._state(win, inside) == dict.fromkeys(inside, (_only(service_name), ADMINISTRATORS))
+
+    @pytest.mark.parametrize("plant", ["folder link", "file link", "second name"])
+    def test_a_link_inside_stops_setup_and_what_it_leads_to_keeps_its_rights(
+            self, installed, private, tmp_path, plant):
+        win, svc, inside = installed
+        folder, service_name = private
+        outside = self._fill(tmp_path / "outside")
+        win.take_over(outside[2])
+        before = self._state(win, outside)
+        win.take_over(folder)
+        planted = folder / "planted"
+        if plant == "second name":
+            os.link(outside[2], planted)
+        else:
+            planted.symlink_to(outside[0] if plant == "folder link" else outside[2])
+        with pytest.raises(service_layout.ServiceError) as refusal:
+            self._setup_again(svc)
+        # In quotes: the service chose the name, which could read like more advice.
+        assert f'"{planted}"' in str(refusal.value)
+        # Stopped first, or a service that was taken over puts the link back.
+        assert f'run "net stop {service_name}", delete them' in str(refusal.value)
+        assert self._state(win, outside) == before
+        # The rest is reset all the same, and the service that was there runs again.
+        assert self._state(win, inside) == dict.fromkeys(inside, (_only(service_name), ADMINISTRATORS))
+        assert win.services["BaiheStudio"]["state"] == "RUNNING"
+
+    @pytest.mark.parametrize("target", ["outside", "nowhere"])
+    def test_a_private_folder_that_became_a_link_stops_setup_too(self, installed, private, tmp_path, target):
+        win, svc, inside = installed
+        outside = self._fill(tmp_path / "outside")
+        before = self._state(win, outside)
+        shutil.rmtree(inside[0])
+        inside[0].symlink_to(tmp_path / target, target_is_directory=True)
+        with pytest.raises(service_layout.ServiceError) as refusal:
+            self._setup_again(svc)
+        assert f'"{inside[0]}". In an administrator prompt, run "net stop {private[1]}"' in str(refusal.value)
+        assert self._state(win, outside) == before and not (tmp_path / "nowhere").exists()
+
+    def test_setup_names_the_links_it_finds_in_one_go(self, installed, private):
+        # One a run would mean a Setup run for each.
+        win, svc, inside = installed
+        planted = [inside[1] / f"link {number:02}" for number in range(25)]
+        for link in planted:
+            link.symlink_to(inside[2])
+        with pytest.raises(service_layout.ServiceError) as refusal:
+            self._setup_again(svc)
+        named = [link for link in planted if f'"{link}"' in str(refusal.value)]
+        assert named == planted[:20] and "and 5 more" in str(refusal.value)
+
+    def test_a_refused_setup_ends_only_once_the_old_service_answers(self, installed):
+        # Setup's last page can start Baihe Studio, until then as a second server on the same library.
+        win, svc, inside = installed
+        (inside[0] / "link").symlink_to(inside[1])
+        answers = [False, False, True]
+        svc.health = lambda port: answers.pop(0)
+        with pytest.raises(service_layout.ServiceError, match="Links"):
+            self._setup_again(svc)
+        assert answers == []
+
+    def test_a_folder_swapped_for_a_link_while_setup_works_is_not_followed(self, installed, tmp_path):
+        win, svc, inside = installed
+        outside = self._fill(tmp_path / "outside")
+        before = self._state(win, outside)
+
+        def swap(path, delete):
+            if path == inside[2] and not inside[1].is_symlink():
+                shutil.rmtree(inside[1])
+                inside[1].symlink_to(outside[1], target_is_directory=True)
+        win.opening = swap
+        with pytest.raises(service_layout.ServiceError, match=re.escape(f'"{inside[1]}". In an administrator prompt')):
+            self._setup_again(svc)
+        assert self._state(win, outside) == before
+
+    def test_a_file_added_until_the_moment_of_the_reset_is_reset_too(self, installed, private):
+        win, svc, inside = installed
+        late = inside[0] / "late.log"
+        win.take_over(inside[0])
+
+        def add(path):
+            if path == inside[0]:
+                late.write_text("x", encoding="utf-8")
+                win.take_over(late)
+        win.resetting = add
+        self._setup_again(svc)
+        assert self._state(win, [late]) == {late: (_only(private[1]), ADMINISTRATORS)}
+
+    def test_a_file_that_gets_another_name_just_before_its_turn_is_reset_too(self, installed, private):
+        # As logs do when they grow too big.
+        win, svc, inside = installed
+        self._setup_again(svc)      # all else is right already, which gives no reason to look twice
+        win.take_over(inside[2])
+        older = inside[1] / "x.1.log"
+
+        def rename(path, delete):
+            if path == inside[2] and not older.exists():
+                win.rename(inside[2], older)
+        win.opening = rename
+        self._setup_again(svc)
+        assert self._state(win, [older]) == {older: (_only(private[1]), ADMINISTRATORS)}
+
+    @pytest.mark.parametrize("when", ["opening", "resetting"])
+    def test_one_file_windows_refuses_to_change_stops_setup(self, installed, when):
+        win, svc, inside = installed
+        win.take_over(inside[2])
+
+        def refuse(path, delete=False):
+            if path == inside[2]:
+                raise PermissionError(13, "Access is denied.", str(path))
+        setattr(win, when, refuse)
+        with pytest.raises(service_layout.ServiceError, match=f'"{re.escape(str(inside[2]))}": Access is denied. In'):
+            self._setup_again(svc)
+        assert win.services["BaiheStudio"]["state"] == "RUNNING"
+
+    def test_a_program_that_keeps_undoing_the_reset_stops_setup(self, installed, private, monkeypatch):
+        win, svc, inside = installed
+        monkeypatch.setattr(service_lock, "COMMAND_TIMEOUT", 0.2)
+        looks = []
+
+        def undo(path, delete):
+            looks.append(path)
+            assert len(looks) < 100_000, "it goes on for ever"
+            if path == inside[2]:
+                win.take_over(path)
+        win.opening = undo
+        with pytest.raises(service_layout.ServiceError, match=f'"{re.escape(str(inside[0]))}" holds too much, or a '
+                           f"program keeps changing it.*net stop {private[1]}"):
+            self._setup_again(svc)
+        assert win.services["BaiheStudio"]["state"] == "RUNNING"
+
+    def test_folders_without_end_stop_setup(self, installed, private, monkeypatch):
+        win, svc, inside = installed
+        monkeypatch.setattr(service_lock, "_DEEPEST", 5)     # Windows may refuse to make a longer path
+
+        def deeper(path, delete):
+            assert len(path.parts) < 1000, "it goes on for ever"
+            if path.is_dir() and inside[0] in path.parents:
+                (path / "f").mkdir(exist_ok=True)
+        win.opening = deeper
+        with pytest.raises(service_layout.ServiceError, match='" is too many folders deep') as refusal:
+            self._setup_again(svc)
+        assert win.services["BaiheStudio"]["state"] == "RUNNING"
+        # Trying again is no use while they are there.
+        assert f'run "net stop {private[1]}", delete what doesn\'t belong there' in str(refusal.value)
+
+    def test_a_file_that_goes_by_itself_stops_neither_setup_nor_uninstall(self, layout, installed, private):
+        # Setup leaves a running Caddy alone, and Caddy writes its files as a temporary one first.
+        win, svc, inside = installed
+        gone = inside[1] / "x.tmp"
+
+        def go(path, delete):
+            if path == gone:
+                gone.unlink()
+        win.opening = go
+        win.take_over(inside[0])
+        gone.write_text("x", encoding="utf-8")
+        self._setup_again(svc)
+        assert win.access(inside[0]) == _only(private[1]) and not gone.exists()
+        gone.write_text("x", encoding="utf-8")
+        win.opening = lambda path, delete: delete and go(path, delete)
+        svc.uninstall()
+        assert not layout.admin.exists() and gone not in win.deleted
+
+    def test_uninstall_shuts_everyone_else_out_before_it_deletes_anything(self, layout, installed, tmp_path):
+        win, svc, inside = installed
+        outside = self._fill(tmp_path / "outside")
+        for path in inside:
+            win.take_over(path)
+        (inside[0] / "link").symlink_to(outside[0], target_is_directory=True)
+        os.link(outside[2], inside[0] / "second name")
+        before = self._state(win, outside)
+        svc.uninstall()
+        # Not even the service could still open what was deleted.
+        assert {path: win.deleted[path] for path in inside} == dict.fromkeys(inside, (_only(), ADMINISTRATORS))
+        assert not layout.admin.exists()
+        assert self._state(win, outside) == before
+        assert outside[2].read_text(encoding="utf-8") == "outside"
+
+    def test_uninstall_never_deletes_through_a_folder_swapped_for_a_link(
+            self, layout, installed, tmp_path, monkeypatch):
+        win, svc, inside = installed
+        outside = self._fill(tmp_path / "outside")
+        unlink, swapped = os.unlink, []
+
+        def swap(path):
+            if Path(path) == inside[2] and not swapped:
+                swapped.append(path)
+                unlink(inside[2])
+                os.rmdir(inside[1])
+                inside[1].symlink_to(outside[1], target_is_directory=True)
+        win.opening = lambda path, delete: delete and swap(path)
+        # shutil.rmtree deletes by path on Windows, so it goes wherever a swapped folder leads.
+        # Here it wouldn't, which would hide that.
+        monkeypatch.setattr(shutil, "_use_fd_functions", False)
+        monkeypatch.setattr(os, "unlink", lambda path, **k: (swap(path), unlink(path, **k)))
+        with contextlib.suppress(service_layout.ServiceError):
+            svc.uninstall()
+        assert outside[2].is_file() and swapped
+        assert not layout.admin.exists()
+
+    def test_uninstall_deletes_a_private_folder_that_became_a_link_as_a_link(
+            self, layout, installed, tmp_path):
+        win, svc, inside = installed
+        outside = self._fill(tmp_path / "outside")
+        before = self._state(win, outside)
+        shutil.rmtree(inside[0])
+        inside[0].symlink_to(outside[0], target_is_directory=True)
+        svc.uninstall()
+        assert not layout.admin.exists()
+        assert self._state(win, outside) == before and outside[2].is_file()
+
+    def test_uninstall_names_the_file_it_could_not_delete_and_deletes_the_rest(self, layout, installed):
+        win, svc, inside = installed
+        other = inside[1] / "y.log"
+        other.write_text("y", encoding="utf-8")
+
+        def refuse(path, delete):
+            if path == inside[2] and delete:
+                raise PermissionError(13, "It is being used by another process.", str(path))
+        win.opening = refuse
+        with pytest.raises(service_layout.ServiceError, match=re.escape(f"{inside[0]} couldn't be removed")):
+            svc.uninstall()
+        assert any(inside[2].name in line and "another process" in line for line in win.logs)
+        assert inside[2].is_file() and not other.exists()
+
+    def test_uninstall_gives_up_on_a_folder_that_takes_too_long(self, installed, monkeypatch):
+        win, svc, inside = installed
+        other, now = inside[1] / "y.log", [0.0]
+        other.write_text("y", encoding="utf-8")
+        monkeypatch.setattr(service_lock, "time", SimpleNamespace(monotonic=lambda: now[0]))
+
+        def wait(path, delete):
+            if delete and path == inside[2]:
+                now[0] += 1000
+        win.opening = wait
+        with pytest.raises(service_layout.ServiceError, match=re.escape(f"{inside[0]} couldn't be removed")):
+            svc.uninstall()
+        assert other.is_file() and win.services == {}
+
+    def test_uninstall_has_nothing_to_say_about_a_private_folder_that_is_not_there(self, layout, installed):
+        win, svc, inside = installed
+        shutil.rmtree(inside[0])
+        svc.uninstall()
+        assert not layout.admin.exists()
+        assert not [line for line in win.logs if "Couldn't remove" in line]
+
+
+def test_a_file_name_that_is_no_valid_text_still_reaches_the_log(tmp_path):
+    # Windows takes any 16-bit units as a name, half of a character's pair too.
+    log = tmp_path / "service.log"
+    service_control.Runner(log).log("a link: \ud800")
+    assert "a link: \\ud800" in log.read_text(encoding="utf-8")
 
 
 class TestRemoveAdminFolder:
@@ -806,6 +1304,7 @@ class TestRemoveAdminFolder:
         assert len(park) == 1 and len(park[0].name) == len(".baihe-removing-") + 16
         assert scheduled == [park[0] / "0-python.exe", park[0]]
 
+    @pytest.mark.symlinks
     def test_a_park_name_that_already_exists_is_refused(self, tmp_path, monkeypatch):
         folder = self._folder(tmp_path)
         (tmp_path / "evil").mkdir()

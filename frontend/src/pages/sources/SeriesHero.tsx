@@ -36,7 +36,7 @@ export function SeriesHero({ open, title, siteUrl, sourceInfo, about }: {
 
 /**
  * A floating play button at the bottom right, like Mihon's: Resume at this browser's place, or Start at the first chapter
- * (the sites the app reads in place list oldest first). It steps aside while chapters are ticked, so it never sits over the Import bar.
+ * (the sites the app reads in place list oldest first). It steps aside while the Import bar shows, so it never sits over it.
  */
 export function ReadFab({ open, chapters, hidden }: {
   open: OpenSeries

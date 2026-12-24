@@ -194,7 +194,9 @@ export function describeError(
   const engineText = engineSentence && (canOpenDiagnostics() || !/Diagnostics/.test(engineSentence)) ? engineSentence : null
   const keyTitle = missingToken
     ? `No ${typeof engine === 'string' && /^[\w -]{1,40}$/.test(engine) ? engine : 'access'} token is set. Add it in Settings.`
-    : `No key is set for ${typeof engine === 'string' && /^[\w-]{1,40}$/.test(engine) ? engineLabel(engine) : 'this engine'}. Add it in Settings.`
+    : engine === 'openai_compatible'
+      ? 'The OpenAI-compatible server is not set up. Add its address and model in Settings.'
+      : `No key is set for ${typeof engine === 'string' && /^[\w-]{1,40}$/.test(engine) ? engineLabel(engine) : 'this engine'}. Add it in Settings.`
   const refusalText =
     opts.reasonAsTitle && OPT_IN_SERVER_TEXT_CODES.includes(code) && e?.message ? safeDetail(e.message) : null
   const isRead = e?.method === 'GET' || e?.method === 'HEAD'
@@ -265,6 +267,8 @@ export function summarizeEngineFailure(
 ): { kind: EngineFailureKind; summary: string } {
   const text = raw ?? ''
   const local = LOCAL_ENGINES.has(engine)
+  // Its errors already say what to check, in the app's own words.
+  if (engine === 'openai_compatible') return { kind: 'other', summary: text || `The ${engineLabel} test failed.` }
   if (/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid[\s_-]*(api[\s_-]*)?key|permission denied|authentication/i.test(text)) {
     return { kind: 'key_rejected', summary: `${engineLabel} rejected the key. Check its key under Engines and keys, then test again.` }
   }

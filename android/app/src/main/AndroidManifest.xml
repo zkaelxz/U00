@@ -82,7 +82,8 @@
         <activity
             android:name=".QuickReadActivity"
             android:label="Quick read"
-            android:exported="false" />
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" />
         <activity
             android:name=".GrabBookmarksActivity"
             android:label="Bookmarks"

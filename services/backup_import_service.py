@@ -47,10 +47,12 @@ import zipfile
 
 from lib import clock
 from lib import ids as lib_ids
+from comic import comic_chapters
 import db
 import storage
 from services import auto_backup_files as abf_
 from services import auto_backup_service as abs_
+from services import backup_novel_text
 from services import drama_restore_service as drs
 from services import library_admin_service as las
 from services import library_backup_restore_service as lbr
@@ -80,7 +82,8 @@ _FOLDER_EXISTS = ("A folder for an imported title is already in the library's dr
 _READ_TIME_LIMIT_S = 30
 _IMPORT_TIME_LIMIT_S = 300
 # Every table the import reads from the file; each must be an ordinary table.
-_READ_TABLES = (("dramas", "lines", "series", "bubbles", "app_settings", "voice_bank", "usage_log")
+_READ_TABLES = (("dramas", "lines", "series", "bubbles", "app_settings", "voice_bank", "usage_log",
+                 "title_glossary_series")
                 + drs.CHILD_TABLES + drs.SERIES_CHILDREN)
 # The dramas/lines/characters columns the import treats specially; every
 # other column is copied as is. The coverage test in
@@ -104,13 +107,13 @@ _VOICE_BANK_DIRNAME = "voice_bank"
 # pages' own fields. Not the system tab (GPU, memory, voice detection: this
 # PC's hardware), not App updates (how this PC's install updates), not this
 # PC's spending cap, keys (the Gemini free-tier switch describes this PC's key),
-# pop-up or sharing default, not whether this PC lets pages and default runs go to
-# Ollama's servers, not a card with its own UI or state the app keeps for
+# pop-up or sharing default, not whether this PC lets pages, cast pictures and default runs
+# go to Ollama's servers, not a card with its own UI or state the app keeps for
 # itself (no tab), and never a key, a path or anything a whole-library restore
 # keeps from this library.
 _SETTINGS_TABS = ("translation", "preferences")
 _SETTINGS_SKIPPED_SECTIONS = ("App updates", "Spending", "Keys", "Notifications", "Sharing")
-_SETTINGS_SKIPPED_KEYS = ("scanlate_page_image", "ollama_cloud_default")
+_SETTINGS_SKIPPED_KEYS = ("scanlate_page_image", "scanlate_cast_pictures", "ollama_cloud_default")
 KEYS_NOT_IMPORTED = ("API keys are never in a backup: enter them again in Settings > "
                      "Engines and keys.")
 
@@ -382,8 +385,11 @@ def _check_row_limits(src, ids: list):
     series rows) exceed _MAX_VALUE_BYTES each or _MAX_IMPORT_BYTES in all;
     each of those tables is read whole per drama."""
     total = 0
-    marks = ",".join("?" for _ in ids)
-    in_series = f"IN (SELECT series_id FROM dramas WHERE id IN ({marks}))"
+    marks = ",".join(f"?{n + 1}" for n in range(len(ids)))   # numbered: in_series uses them twice
+    in_series = f"IN (SELECT series_id FROM dramas WHERE id IN ({marks})"
+    if drs.has_table(src, "title_glossary_series"):
+        in_series += f" UNION SELECT series_id FROM title_glossary_series WHERE drama_id IN ({marks})"
+    in_series += ")"
     wheres = [(table, f"drama_id IN ({marks})") for table in drs.CHILD_TABLES]
     if drs.has_table(src, "pages"):
         wheres.append(("bubbles", f"page_id IN (SELECT id FROM pages WHERE drama_id IN ({marks}))"))
@@ -483,19 +489,20 @@ def import_dramas(stream, drama_ids, confirm=False, confirm_text="", principal=N
                     db.VOICE_BANK_DIR) else db.LIBRARY_DIR, sum(i.file_size for _, i in bank)):
                 raise InvalidInputError("Not enough free disk space for the voice bank's clips.")
             wanted_settings = _settings_rows(backup) if settings else None
+            texts = {}
             if backup.zip_path is not None:
                 media = backup.media_ids() & set(ids)
                 try:
-                    if media:
-                        staging = db.new_media_staging()
                     with zipfile.ZipFile(backup.zip_path) as zf:
-                        for did in ids:
-                            if did in media and staging is not None:
-                                stagings[did] = drs.stage_media(zf, did, staging)
+                        text_only = (backup_novel_text.titles_in(zf) & set(ids)) - media
+                        if media or text_only:
+                            staging = db.new_media_staging()
+                            stagings = {did: drs.stage_media(zf, did, staging) for did in media}
+                            texts = {did: drs.stage_novel_text(zf, did, staging) for did in text_only}
                 except (OSError, zipfile.BadZipFile):
                     raise InvalidInputError(_BAD_FILE) from None
             result = _import_from(backup.db_path, ids, stagings, staging, principal, join,
-                                  (backup.zip_path, bank))
+                                  (backup.zip_path, bank), texts)
         finally:
             if staging is not None:
                 drs.end_media_staging(staging)
@@ -592,8 +599,8 @@ def _usage_key(row) -> tuple:
 
 def _clean_usage_row(row: dict):
     """The row as this library stores it, or None when it can't be a usage
-    row (no usable or a future time stamp, or a cost that isn't a finite
-    non-negative number). Text stays as written (only cut to length) so the
+    row (no usable or a future time stamp, or a cost that is neither missing
+    nor a finite non-negative number). Text stays as written (only cut to length) so the
     row still matches its original when deduplicating."""
     try:
         created = datetime.datetime.fromisoformat(str(row.get("created_at") or ""))
@@ -611,7 +618,8 @@ def _clean_usage_row(row: dict):
     if created > clock.utcnow() + _USAGE_CLOCK_SKEW:
         return None
     text = {k: row[k][:n] if isinstance(row.get(k), str) else None for k, n in _USAGE_TEXT.items()}
-    return {**text, **numbers, "estimated_cost_usd": costs[0],
+    return {**text, **numbers,
+            "estimated_cost_usd": None if row.get("estimated_cost_usd") is None else costs[0],
             "estimated_cost_usd_before_recost": costs[1] if len(costs) > 1 else None,
             "created_at": created.isoformat()}
 
@@ -652,11 +660,13 @@ def _import_owner(principal):
     return owner if known else None
 
 
-def _import_from(snap_db, ids, stagings, staging, principal, join=None, bank=(None, ())) -> dict:
+def _import_from(snap_db, ids, stagings, staging, principal, join=None, bank=(None, ()),
+                 texts=None) -> dict:
     """Inserts the dramas (and `bank`, (zip path, _voice_bank_rows)) in one
     transaction, then moves their staged folders (in `staging`) into
     dramas/<new id>, then commits: the commit is the commit point (see db's
-    media journal)."""
+    media journal). `texts`: the staged folders that hold only a novel's
+    text, from a database-only backup; the title's media wasn't imported."""
     defaults = ownership_service.new_item_defaults(principal)
     imported, folders, totals, clips = [], {}, {}, []
     today = datetime.date.today().isoformat()
@@ -667,6 +677,9 @@ def _import_from(snap_db, ids, stagings, staging, principal, join=None, bank=(No
                      "is_private": defaults["is_private"], "series": {}, "media_dir": None,
                      "join": join or {}}
         try:
+            for folder in filter(None, stagings.values()):
+                # copy_drama writes the page rows' names with "/".
+                comic_chapters.use_forward_slashes(folder)
             dst.execute("BEGIN IMMEDIATE")
             drs.refuse_newer_copy(src)
             for old_id in ids:
@@ -681,8 +694,14 @@ def _import_from(snap_db, ids, stagings, staging, principal, join=None, bank=(No
                 shown = dst.execute("SELECT COALESCE(NULLIF(title_en, ''), title_zh) FROM dramas "
                                     "WHERE id = ?", (live_id,)).fetchone()[0] or ""
                 titles.add(str(shown).strip().casefold())
-                if staged is not None:
-                    folders[live_id] = staged
+                text = (texts or {}).get(old_id)
+                if staged is not None or text is not None:
+                    folders[live_id] = staged or text
+                if text is not None and row.get("novel_reference_filename") and os.path.isfile(
+                        os.path.join(text, backup_novel_text.REFERENCE_FILENAME)):
+                    # copy_drama cleared it with the names of the media that isn't there.
+                    dst.execute("UPDATE dramas SET novel_reference_filename = ? WHERE id = ?",
+                                (backup_novel_text.REFERENCE_FILENAME, live_id))
                 counts = {**counts, "usage_log": _import_usage(src, dst, old_id, live_id)}
                 for key, n in counts.items():
                     totals[key] = totals.get(key, 0) + n

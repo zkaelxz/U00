@@ -465,6 +465,15 @@ class TestMatchingScales:
         assert list(sp.match_cues_to_lines([sp.Cue(0.5, 2.9, "x", 1)], lines)) == [0]
         assert list(sp.match_cues_to_lines([sp.Cue(2.0, 2.0, "pt", 1)], lines)) == [1]
 
+    def test_two_cues_at_the_same_time_go_to_the_two_lines_spoken_together(self):
+        """Both went to the first line, so the second speaker's line stayed untranslated."""
+        lines = [Line(idx=i, start=1.0, end=3.0, zh="", en="") for i in range(2)]
+        cues = [sp.Cue(1.0, 3.0, text, n) for n, text in enumerate(("one", "two"), 1)]
+        matched = sp.match_cues_to_lines(cues, lines)
+        assert {k: [c.text for c in v] for k, v in matched.items()} == {0: ["one"], 1: ["two"]}
+        # With one line for both cues (a file with one cue per language) both still land on it.
+        assert [c.text for c in sp.match_cues_to_lines(cues, lines[:1])[0]] == ["one", "two"]
+
 
 class TestEncodingAliases:
     @pytest.mark.parametrize("alias,canonical", [

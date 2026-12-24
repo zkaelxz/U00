@@ -59,6 +59,9 @@ _ESTIMATES_MB = {
     # VRAM: 5.5 GB measured on a V100 in float16. RAM (CPU run): the 4.3 GB bfloat16 weights plus margin, an estimate.
     "second_engine": {"cohere-transcribe-2.0": (5600, 4800)},
 }
+# System RAM a GPU run also takes, on top of its VRAM. Measured on a V100 server: free RAM fell
+# 3.1 GB while loading and 4.5 to 4.7 GB while transcribing (Python, torch and CUDA included).
+_GPU_RUN_RAM_MB = {("second_engine", "cohere-transcribe-2.0"): 5000}
 _LABELS = {"whisper": "Whisper", "qwen_asr": "Qwen3-ASR", "aligner": "the Qwen3 forced aligner",
            "separation": "vocal separation", "second_engine": "the second speech engine"}
 _MEMORY_WORDS = {"vram": ("graphics memory (VRAM)", "Keep free graphics memory"),
@@ -325,6 +328,8 @@ def check(kind: str, name: str, use_gpu: bool) -> None:
     if (kind, name) == ("aligner", "mms"):
         label = "the MMS word aligner"
     check_need(label, need[0] if use_gpu else need[1], "vram" if use_gpu else "ram")
+    if use_gpu and (kind, name) in _GPU_RUN_RAM_MB:
+        check_need(label, _GPU_RUN_RAM_MB[(kind, name)], "ram")
 
 
 def check_separation(use_gpu) -> None:

@@ -22,13 +22,13 @@ type WhisperCachedFlag = Extract<keyof SetupReadiness, `whisper_cached_${string}
 interface FirstRunFacts {
   canSetUp: boolean
   canCreate: boolean
-  readiness: Pick<SetupReadiness, 'faster_whisper' | 'ffmpeg' | 'ollama_reachable' | 'ollama_model_pulled' | 'key_claude' | 'key_deepseek' | 'key_gemini' | 'key_openai' | 'key_groq'> & Partial<Pick<SetupReadiness, WhisperCachedFlag>> | null
+  readiness: Pick<SetupReadiness, 'faster_whisper' | 'ffmpeg' | 'ollama_reachable' | 'ollama_model_pulled' | 'key_claude' | 'key_deepseek' | 'key_gemini' | 'key_openai' | 'key_groq' | 'openai_compatible_set_up'> & Partial<Pick<SetupReadiness, WhisperCachedFlag>> | null
   totalDramas: number
 }
 
 // A running Ollama without its model fails the first translation, so it does not count.
 const hasTranslationEngine = (r: NonNullable<FirstRunFacts['readiness']>): boolean =>
-  (r.ollama_reachable && r.ollama_model_pulled) || r.key_claude || r.key_deepseek || r.key_gemini || r.key_openai || r.key_groq
+  (r.ollama_reachable && r.ollama_model_pulled) || r.key_claude || r.key_deepseek || r.key_gemini || r.key_openai || r.key_groq || r.openai_compatible_set_up
 
 function noWhisperModelCached(r: Partial<Pick<SetupReadiness, WhisperCachedFlag>>): boolean {
   const flags = Object.entries(r).filter(([k]) => k.startsWith('whisper_cached_'))

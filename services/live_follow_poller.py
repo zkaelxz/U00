@@ -451,20 +451,26 @@ def _gpu_full() -> bool:
 
 def _gate_refusal(engine, model, use_gpu=False) -> str:
     """Why an automatic start may not happen now, else ""."""
-    from services import line_ai_service, paid_job_service, settings_service
-    from lib.errors import ServiceError
+    from services import paid_job_service, settings_service, translate_run_service
+    from lib.errors import MissingKeyError, ServiceError
     if use_gpu and _gpu_full():
         return "waiting for the GPU: no room right now, it starts when there is"
     from engine_backends import engine_registry
     if engine not in engine_registry.ENGINES:
         return "not started: that engine is not available"
     try:
+        paid_job_service.refuse_unknown_price(engine)
+    except MissingKeyError:
+        return "not started: that engine's server is not set up"
+    except ServiceError:
+        return "not started: Baihe can't count what that engine's server charges"
+    try:
         paid_job_service.require_cap_for_unattended(
             engine, bool(settings_service.get("gemini_free_tier")), model)
     except ServiceError:
         return "not started: set a monthly spending cap in Settings first"
     try:
-        line_ai_service.refuse_if_over_monthly_cap(
+        translate_run_service.refuse_when_cap_spent(
             engine, bool(settings_service.get("gemini_free_tier")), model)
     except ServiceError:
         return "not started: this month's spending cap is used up"

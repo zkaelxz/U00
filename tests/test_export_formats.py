@@ -376,6 +376,20 @@ class TestOverlapClamp:
         assert len(stamps) == 2 and stamps[0] < stamps[1]
         assert lines[0].start == lines[1].start == 1.0  # saved lines untouched
 
+    @pytest.mark.parametrize("saved, exported", [
+        ([(1, 3), (1, 2)], [(1, 2), (2, 3)]),
+        ([(1, 3), (1.05, 6)], [(1, 3), (3, 6)]),  # the first keeps no more than its own length
+        ([(1, 3), (1, 2), (2.5, 4)], [(1, 1.75), (1.75, 2.5), (2.5, 4)]),  # the next line keeps its start
+        ([(1, 4), (1, 4), (1, 4)], [(1, 2), (2, 3), (3, 4)]),
+        ([(1, 2), (1, 2), (1, 2), (1.2, 3)], [(1, 1.1), (1.1, 1.2), (1.2, 1.3), (1.3, 3)]),
+    ])
+    def test_lines_starting_together_share_the_time_they_cover(self, saved, exported):
+        """The first of two people talking at once was on screen for 0.1 s."""
+        lines = [Line(idx=i, start=a, end=b, zh="a", en="Hi.") for i, (a, b) in enumerate(saved)]
+        out, _ = sf.clamp_overlaps(lines)
+        assert [t for ln in out for t in (ln.start, ln.end)] == pytest.approx(
+            [t for cue in exported for t in cue])
+
 
 class TestReadingSpeed:
     def test_too_dense_is_flagged_normal_is_not(self):

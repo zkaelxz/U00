@@ -22,6 +22,7 @@ library brings back no start time.
 
 import contextlib
 import datetime
+import json
 import logging
 import re
 import threading
@@ -359,7 +360,8 @@ def _view_item(principal, item: dict, drama: Optional[dict], owner_of, night_wai
     if item["step"] == "translate" and drama:
         engine = _translate_engine(drama)
         out["engine"] = engine
-        out["paid"] = engine not in engine_registry.FREE_ENGINES
+        out["paid"] = translate_run_service.engine_cap_applies(
+            engine, settings_service.resolve_gemini_free_tier(None), None)
     return out
 
 
@@ -970,7 +972,7 @@ def _start_translate(principal, drama: dict, settings: Optional[dict] = None,
     if settings and not _holds(principal, "lines.edit"):
         raise ForbiddenError("This item changes the step's settings, which needs permission to edit lines.")
     saved = _queued_model_and_batch(drama, args["engine"])
-    paid = args["engine"] not in engine_registry.FREE_ENGINES
+    paid = not engine_registry.is_free_engine(args["engine"])
     # Raises when the series switch is off or its ceiling is spent. The run gets what is left as its own
     # per-job cap: 0 would mean "no cap" to the cost resolver, which ceiling_left never returns.
     left = series_auto_service.ceiling_left(auto_series) if auto_series is not None and paid else None
@@ -1413,6 +1415,20 @@ def clear_schedule(conn) -> None:
     queue would otherwise go on starting items). The caller commits."""
     conn.execute("UPDATE app_settings SET value = json_remove(json_set(value, '$.schedule', "
                  "json('null')), '$.instance') WHERE key = ? AND json_valid(value)", (QUEUE_KEY,))
+
+
+def match_accounts(conn, owners: dict) -> None:
+    """On a restored library whose PC keeps its own accounts: each item goes to
+    the account `owners` names ({id in the backup: id here}) for whoever added it.
+    One added by someone with none here is dropped: without an account it would
+    run as the PC's owner. The caller commits."""
+    row = conn.execute("SELECT value FROM app_settings WHERE key = ? AND json_valid(value)", (QUEUE_KEY,)).fetchone()
+    doc = json.loads(row[0]) if row else None
+    if not isinstance(doc, dict) or not isinstance(doc.get("items"), list):
+        return
+    doc["items"] = [{**i, "user_id": owners.get(i.get("user_id"))} for i in doc["items"]
+                    if isinstance(i, dict) and (i.get("user_id") is None or i["user_id"] in owners)]
+    conn.execute("UPDATE app_settings SET value = ? WHERE key = ?", (json.dumps(doc), QUEUE_KEY))
 
 
 def restore_at_startup(now: float | None = None) -> None:

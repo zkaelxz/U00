@@ -93,6 +93,12 @@ export const SERIES_LINKS = [
   { label: '蓝奏云 (Lanzou)', url: 'https://wwasa.lanzoue.com/b0188mxnyb', password: '' },
 ]
 
+// One entry per part of a site the app uses; pages is the one that fails.
+export function stageHealth(pages: Record<string, unknown> = {}) {
+  const works = { light: 'green', last_success: Date.now() / 1000 - 7200, last_failure: null, last_error_category: null }
+  return [...['search', 'series', 'chapters'].map((stage) => ({ stage, ...works })), { stage: 'pages', ...works, ...pages }]
+}
+
 function sourceDetail(summary: (typeof SOURCES)[number]) {
   const tier = { tested: false, ok: false, reason: null, detail: '', at: null }
   return {
@@ -110,6 +116,8 @@ function sourceDetail(summary: (typeof SOURCES)[number]) {
         ? { consecutive_failures: 1, last_failure: 1_700_000_000, last_error_type: 'SERVER_ERROR', last_error_category: 'site_down' }
         : { consecutive_failures: 0, last_failure: null, last_error_type: null, last_error_category: null }),
       retry_after: summary.health === 'red' ? 240 : null,
+      stages: !summary.supports.get_series ? [] : stageHealth(summary.health === 'yellow'
+        ? { light: 'yellow', last_failure: Date.now() / 1000 - 300, last_error_category: 'site_down' } : {}),
     },
   }
 }
@@ -134,6 +142,8 @@ export interface MockState {
   // GET tracked answers a server fault.
   trackedFail?: boolean
   notifications: unknown[]
+  // Moves of a series to another site, as GET tracked/migrations lists them.
+  migrations: unknown[]
   local: boolean
   // Calls that nothing mocks: aborted, and must stay empty.
   unmocked: string[]
@@ -144,7 +154,7 @@ export interface MockState {
 export async function mockSources(page: Page, over: Partial<MockState> = {}): Promise<MockState> {
   const s: MockState = {
     calls: [], search: 'none', searchBody: searchResult(), series: 'none', seriesId: 'a0', seriesTitle: 'Heaven Book 1',
-    seriesHold: false, tracked: [], notifications: [], local: true, unmocked: [], ...over,
+    seriesHold: false, tracked: [], notifications: [], migrations: [], local: true, unmocked: [], ...over,
   }
   const record = (route: Route) => {
     const req = route.request()
@@ -186,6 +196,10 @@ export async function mockSources(page: Page, over: Partial<MockState> = {}): Pr
       ? json(route, { error: { code: 'internal', message: 'Something went wrong.' } }, 500)
       : json(route, s.tracked)
   })
+  await page.route(/\/api\/sources\/tracked\/migrations$/, (route) => {
+    record(route)
+    return json(route, s.migrations)
+  })
   await page.route(/\/api\/sources\/notifications(\?.*)?$/, (route) => {
     record(route)
     return json(route, s.notifications)
@@ -207,6 +221,8 @@ export async function mockSources(page: Page, over: Partial<MockState> = {}): Pr
     const name = url.pathname.split('/').pop()
     return json(route, sourceDetail(SOURCES.find((x) => x.name === name)!))
   })
+  // Details looks for an earlier "Check now" of the site; nothing has run (sourcesAccessMocks.ts runs one).
+  await page.route(/\/api\/sources\/jobs\/sources_stagecheck_[^/]+\/result$/, idle)
   await page.route(/\/api\/sources\/(alpha|beta|gamma)\/attempts(\?.*)?$/, (route) => {
     record(route)
     return json(route, [])
@@ -294,10 +310,98 @@ export async function mockSources(page: Page, over: Partial<MockState> = {}): Pr
   return s
 }
 
+const chapterTitles = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ title: `Chapter ${from + i}` }))
+
+const match = (source: string, series_id: string, over: object) => ({
+  source, series_id, title: 'Heaven Book 1', url: `https://${source}.example/${series_id}`, cover_url: '', phone_cover: false, tier: 'strong',
+  verified: true, needs_open: false, error: null, already_tracked: false, reasons: ['Same title', 'same author', '118 of 120 chapters match'], flags: [], ...over,
+})
+
+/**
+ * Moving the tracked alpha series a0 to beta: the search (it stays at "Asked 14 of 19 sites" until `finish`), the
+ * comparison, the move and its undo. Register after mockSources.
+ */
+export async function mockMoves(page: Page, s: MockState) {
+  const search = { state: 'none' as 'none' | 'running' | 'done' }
+  const before = s.tracked
+  const answer = (path: RegExp, body: (route: Route) => unknown) => page.route(path, (route) => {
+    const url = new URL(route.request().url())
+    s.calls.push({ method: route.request().method(), path: url.pathname, body: route.request().postDataJSON() })
+    return json(route, body(route))
+  })
+  await answer(/\/api\/sources\/tracked\/migrate\/search$/, () => {
+    search.state = 'running'
+    return { job_id: 'sources_migrate_search' }
+  })
+  await answer(/\/api\/sources\/jobs\/sources_migrate_search\/result$/, () => {
+    if (search.state === 'none') return { job_id: '', status: 'idle', progress: 0, message: '', result: null }
+    const running = search.state === 'running'
+    return {
+      job_id: 'sources_migrate_search', status: search.state, progress: running ? 0.44 : 1, message: running ? 'Asked 14 of 19 sites' : '', source: 'alpha', series_id: 'a0',
+      result: running ? null : {
+        kind: 'migrate', query: 'Heaven Book 1', cancelled: false, asked: 18,
+        candidates: [
+          match('beta', 'b0', {}),
+          match('beta', 'b7', {
+            title: 'Heaven Book', tier: 'possible', verified: false, needs_open: true, reasons: ['Similar title'], flags: ['Stops before the last chapter you have'],
+            error: { status: 409, code: 'conflict', message: 'x', details: { reason: 'BOT_CHALLENGE', handoff: true, open_url: 'https://beta.example/b7' } },
+          }),
+          match('beta', 'b9', { title: 'Heaven Side Stories', tier: 'weak', verified: false, reasons: ['Similar title'] }),
+        ],
+        errors: { gamma: { status: 503, code: 'dependency_unavailable', message: 'x', details: { reason: 'UNAVAILABLE', retry_after: 240 } } },
+      },
+    }
+  })
+  await answer(/\/api\/sources\/tracked\/move\/preview$/, () => ({
+    source: 'beta', series_id: 'b0', drama_id: null, matched: chapterTitles(1, 118).map((c) => ({ ...c, saved: true })),
+    only_old: chapterTitles(119, 120).map((c) => ({ ...c, saved: true })), new: chapterTitles(121, 123),
+    match_ratio: 0.98, ambiguous: 0, mark_new_seen_default: false, save_folder: 'adopt', warnings: [],
+  }))
+  await answer(/\/api\/sources\/tracked\/move$/, () => {
+    s.tracked = [{ ...(before[0] as object), source: 'beta', series_id: 'b0', last_check_error: null, site_trouble: null }]
+    s.migrations = [{ id: 7, kind: 'tracked', title: 'Heaven Book 1', old_source: 'alpha', old_series_id: 'a0', new_source: 'beta', new_series_id: 'b0', moved_at: 1_800_000_000, can_undo: true }]
+    return { tracked: s.tracked, migration_id: 7, pairs: [{ old_chapter_id: 'c4', new_chapter_id: 'n4' }] }
+  })
+  await answer(/\/api\/sources\/tracked\/migrations\/7\/undo$/, () => {
+    s.tracked = before
+    s.migrations = []
+    return s.tracked
+  })
+  return { finish: () => { search.state = 'done' } }
+}
+
+// A tracked alpha series whose site stopped answering.
+export const SILENT_SERIES = {
+  source: 'alpha', series_id: 'a0', title: 'Heaven Book 1', url: '', drama_id: null, last_checked: 1, next_check_at: null, last_check_error: 'Timed out.',
+  save_cbz: false, auto_import: null, extension_only: false, site_trouble: 'silent', silent_since: 1_700_000_000,
+}
+
 export const posted = (s: MockState, path: string) => s.calls.filter((c) => c.method === 'POST' && c.path === path)
 
 /** Opens the Manage sources tab of Sources (through the old page link when an area is named) and returns its panel. */
 export async function openManage(page: Page, area?: ManageTabName) {
   await page.goto(area ? `/#/sources/manage?tab=${area}` : '/#/sources?tab=manage')
   return page.locator('.sources-manage-panel')
+}
+
+/** Opens a long series on a site the app reads itself, so its page has the floating Start button. */
+export async function openReadableSeries(page: Page) {
+  const site = { ...SOURCES[0], name: 'mangak', display_name: 'MangaK' }
+  await page.route(/\/api\/sources(\?.*)?$/, (route) => json(route, [...SOURCES, site]))
+  await page.route(/\/api\/sources\/mangak\/import-state\?.*$/, (route) => json(route, { source: 'mangak', series_id: 'a0', drama_id: 12, imported_chapter_ids: [], retry: [], retry_count: 0 }))
+  await page.route(/\/api\/sources\/mangak\/series$/, (route) => json(route, { job_id: 'sources_series_mangak' }))
+  await page.route(/\/api\/sources\/jobs\/sources_series_mangak\/result$/, (route) => json(route, {
+    job_id: 'sources_series_mangak', status: 'done', progress: 1, message: null, source: 'mangak', series_id: 'a0', result: { ...seriesResult(), source: 'mangak' },
+  }))
+  await page.goto('/#/sources?source=mangak&series=a0&title=Heaven%20Book%201')
+}
+
+/** Browse's one box: a title to search, or a link to open. */
+export const browseBox = (page: Page) => page.getByRole('searchbox', { name: 'Search sources' })
+
+/** Pastes a link into Browse's box and opens it; returns its preview card. */
+export async function openLink(page: Page, url: string) {
+  await browseBox(page).fill(url)
+  await page.getByRole('button', { name: 'Open link' }).click()
+  return page.getByRole('article', { name: 'Link preview' })
 }

@@ -1,17 +1,19 @@
 /* Online History (#/online-history): chapters opened on this device, newest first, grouped by day. Tap to continue. */
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 
 import { ButtonLink } from '../components/Button'
 import { ConfirmButton } from '../components/ConfirmButton'
+import { EmptyState } from '../components/EmptyState'
 import { PageShell } from '../components/PageShell'
 import { buttonClass } from '../components/uiClasses'
 import { browserStorage, usePersistedState } from '../hooks/usePersistedState'
 import { historyRows, loadReads, type HistoryRow } from '../phoneReads'
 import { PAGE_NAMES } from '../nav/navItems'
+import { routeHref } from '../router'
 import { OnlineSegment } from './libraryNav/OnlineSegment'
 import { PhoneSeries } from './sources/PhoneSeries'
 import { SearchCover } from './sources/SearchCover'
-import { listWebReads, loadReadList, neighbours, sourceReadHref, type WebRead } from './sources/sourceReadLogic'
+import { canReadInApp, listWebReads, loadReadList, neighbours, sourceReadHref, type WebRead } from './sources/sourceReadLogic'
 import './sources/phone-reader.css'
 
 const day = (at: number) => new Date(at).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
@@ -19,16 +21,19 @@ const day = (at: number) => new Date(at).toLocaleDateString(undefined, { weekday
 // Chapters opened in the phone app and in the web reader are stored differently.
 type Row = { at: number } & ({ phone: HistoryRow } | { web: WebRead })
 
+const readRows = (): Row[] => [
+  ...historyRows(loadReads()).map((phone) => ({ at: phone.at, phone })),
+  ...listWebReads(browserStorage()).map((web) => ({ at: web.at, web })),
+].sort((a, b) => b.at - a.at)
+
 export default function OnlineHistoryPage() {
   // Clearing only hides what is older: places to resume from and read marks stay as they were.
   const [clearedAt, setClearedAt] = usePersistedState('readOnline.clearedAt', 0)
-  const all = useMemo<Row[]>(() => [
-    ...historyRows(loadReads()).map((phone) => ({ at: phone.at, phone })),
-    ...listWebReads(browserStorage()).map((web) => ({ at: web.at, web })),
-  ].sort((a, b) => b.at - a.at), [])
+  const [all, setAll] = useState(readRows)
   const rows = all.filter((r) => r.at > clearedAt)
   const [open, setOpen] = useState<HistoryRow | null>(null)
-  if (open) return <PhoneSeries url={open.url} name={open.title} site={open.site} openChapter={open.chapter} onBack={() => setOpen(null)} />
+  // This page stays mounted under an open series, and what is read there changes the rows.
+  if (open) return <PhoneSeries url={open.url} name={open.title} site={open.site} openChapter={open.chapter} onBack={() => { setAll(readRows()); setOpen(null) }} />
   const groups: { label: string; rows: Row[] }[] = []
   for (const r of rows) {
     const label = day(r.at)
@@ -38,7 +43,11 @@ export default function OnlineHistoryPage() {
   }
   return (
     <PageShell width="wide" title={PAGE_NAMES.recent} label={PAGE_NAMES.recent} meta="Kept in this browser; chapters read on the web aren't synced to your other devices." back={<OnlineSegment current="history" />}>
-      {rows.length === 0 && <p className="muted" data-testid="online-history-empty">Nothing read yet. Chapters you open from {PAGE_NAMES.tracked} or {PAGE_NAMES.browse} show up here.</p>}
+      {rows.length === 0 && (
+        <EmptyState variant="first-run" testId="online-history-empty" action={<ButtonLink href={routeHref({ name: 'sources' })}>Browse for a series</ButtonLink>}>
+          Nothing read yet: chapters you open from {PAGE_NAMES.tracked} or {PAGE_NAMES.browse} show up here.
+        </EmptyState>
+      )}
       {groups.map((g) => (
         <section key={g.label} aria-label={g.label}>
           <h2 className="subhead online-history-day">{g.label}</h2>
@@ -71,15 +80,18 @@ function PhoneRow({ row, onOpen }: { row: HistoryRow; onOpen: () => void }) {
 }
 
 function WebRow({ row }: { row: WebRead }) {
-  const href = sourceReadHref(row.source, row.series, row.chapter, row.page)
+  // A moved series can be on a site whose chapters aren't read in the app: its page is as close as this gets.
+  const [action, href] = canReadInApp(row.source)
+    ? ['Continue', sourceReadHref(row.source, row.series, row.chapter, row.page)]
+    : ['Open', routeHref({ name: 'sources', open: { source: row.source, series_id: row.series, title: row.title } })]
   const chapter = neighbours(loadReadList(browserStorage(), row.source, row.series), row.chapter).title
   return (
     <li className="online-history-row">
-      <a href={href} aria-label={`Continue ${row.title}`}>
+      <a href={href} aria-label={`${action} ${row.title}`}>
         <SearchCover entry={{ source: row.source, series_id: row.series, cover_url: '' }} />
         <span className="online-history-name"><strong>{row.title}</strong><span className="muted">{row.site} · {chapter}, page {row.page}</span></span>
       </a>
-      <ButtonLink variant="secondary" size="sm" href={href} aria-label={`Continue ${row.title}`}>Continue</ButtonLink>
+      <ButtonLink variant="secondary" size="sm" href={href} aria-label={`${action} ${row.title}`}>{action}</ButtonLink>
     </li>
   )
 }

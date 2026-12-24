@@ -452,7 +452,7 @@ def _move_comic(plan) -> dict:
                     claim = pipeline._claim_page_index(pages_dir, idx)
                 claims.append(claim)
                 ext = os.path.splitext(page["filename"] or "")[1] or ".png"
-                new_name = os.path.join("pages", f"page_{idx:04d}{ext}")
+                new_name = f"pages/page_{idx:04d}{ext}"
                 found = chapter_manifest.safe_file(a, page["filename"] or "")
                 if found is None:
                     missing += 1

@@ -4,6 +4,7 @@ import re
 from core import LANGUAGE_NAMES
 from glossary.glossary_io import alias_note, confirmed_aliases
 from . import medium_prompts, stream_recipe
+from .shared import scrub_url_credentials
 
 
 # How each of this app's own content_mode/media_type values reads in a
@@ -168,7 +169,8 @@ def build_llm_instructions(style_note: str, drama_meta: dict, locale: str = "en-
         "character speaking it in [brackets] -- use that to get pronouns, honorifics, "
         "and register right, but never include the bracketed name itself in your "
         "translation.\n\n"
-        + (f"Drama metadata:\n{meta_block}\n\n" if meta_block else "")
+        + ("Drama metadata:\n" + page_data_block("drama_metadata", scrub_url_credentials(meta_block)) + "\n\n"
+           if meta_block else "")
         + locale_instruction
         + glossary_block
         + "Rules:\n"

@@ -11,8 +11,6 @@ import json
 import struct
 import time
 
-import huggingface_hub
-
 import applog
 
 _SAFETENSORS_DTYPES = {"BF16": "bfloat16", "F16": "float16", "F32": "float32", "I64": "int64"}
@@ -77,6 +75,7 @@ def load_model(auto_class, repo: str, revision: str, offline: dict, device: str,
                label: str):
     """The model of `repo` with its weights on `device` in `dtype`, never holding the file or a
     second copy of the weights in RAM. A log line per stage shows where a slow load is."""
+    import huggingface_hub
     import torch
     from transformers import AutoConfig
     log = applog.get_logger()

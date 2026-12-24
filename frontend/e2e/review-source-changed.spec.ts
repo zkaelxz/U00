@@ -45,6 +45,20 @@ test('Review checks: the count, "Retranslate these" on exactly those ids, two-st
   await expect(panel.getByTestId('job-panel')).toBeVisible()
 })
 
+test('Checked lines are named as staying, and with nothing else left there is nothing to retranslate', async ({ page }) => {
+  for (const [checked, text] of [[1, '1 of them is Checked'], [2, 'They are all Checked']] as const) {
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await mockSourceChanged(page, checked)
+    await page.goto('about:blank')
+    await page.goto('/#/drama/3/review?tools=problems')
+    await openFoldFor(page, 'Source changed')
+    const panel = page.getByTestId('source-changed')
+    await expect(panel.getByTestId('source-changed-checked')).toContainText(text)
+    await expect(panel.getByRole('button', { name: 'Retranslate these' })).toBeEnabled({ enabled: checked < 2 })
+    await expect(panel.getByRole('button', { name: /Keep English for all/ })).toBeEnabled()
+  }
+})
+
 test('Keep English for all needs a second press', async ({ page }) => {
   const seen = await mockSourceChanged(page)
   await page.goto('/#/drama/3/review?tools=problems')

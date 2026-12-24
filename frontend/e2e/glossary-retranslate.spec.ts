@@ -24,9 +24,9 @@ const preview = (hash: string) => ({
   terms: [{ id: 3, term_original: '林晚', term_translation: 'Lin Wan' }],
   selected_term_ids: [3],
   lines: [
-    { id: 11, idx: 0, start: 0, end: 2, zh: '林晚来了', en: 'Lin came', hand_edited: false, matched_terms: [match] },
-    { id: 12, idx: 4, start: 9, end: 11, zh: '林晚走了', en: 'My own wording', hand_edited: true, matched_terms: [match] },
-    { id: 13, idx: 7, start: 15, end: 17, zh: '她笑了', en: 'Lin Wanwan smiled', hand_edited: false,
+    { id: 11, idx: 0, start: 0, end: 2, zh: '林晚来了', en: 'Lin came', hand_edited: false, checked: false, matched_terms: [match] },
+    { id: 12, idx: 4, start: 9, end: 11, zh: '林晚走了', en: 'My own wording', hand_edited: true, checked: false, matched_terms: [match] },
+    { id: 13, idx: 7, start: 15, end: 17, zh: '她笑了', en: 'Lin Wanwan smiled', hand_edited: false, checked: false,
       matched_terms: [{ ...match, reason: 'banned' }] },
   ],
   hand_edited_count: 1,
@@ -86,7 +86,7 @@ test('preview ticks machine lines, locks hand-edited ones, and starts only the c
   await page.getByRole('button', { name: 'Re-translate lines affected by the glossary…' }).click()
 
   const panel = page.getByTestId('glossary-retranslate')
-  await expect(panel).toContainText('3 lines affected, 1 hand-edited.')
+  await expect(panel).toContainText('3 lines affected, 1 hand-edited or Checked.')
   await expect(panel).toContainText('Now: My own wording')
   await expect(panel).toContainText('Uses a banned translation of 林晚')
   const line1 = panel.getByRole('checkbox', { name: /^Line 1\b/ })
@@ -97,9 +97,9 @@ test('preview ticks machine lines, locks hand-edited ones, and starts only the c
   await expect(panel.getByTestId('glossary-retranslate-estimate')).toContainText('2 lines with')
   await expect(panel.getByTestId('glossary-retranslate-estimate')).toContainText('about $0.02')
 
-  // Including hand-edited lines warns plainly and unlocks them (still unticked).
-  await panel.getByRole('checkbox', { name: 'Include hand-edited lines' }).check()
-  await expect(panel).toContainText('will lose your edits. A snapshot is saved first')
+  // Including them warns plainly and unlocks them (still unticked).
+  await panel.getByRole('checkbox', { name: 'Include hand-edited and Checked lines' }).check()
+  await expect(panel).toContainText('will lose their English. A snapshot is saved first')
   await expect(line5).toBeEnabled()
   await line5.check()
   await expect(panel.getByTestId('glossary-retranslate-estimate')).toContainText('about $0.03')
@@ -158,7 +158,7 @@ test('the same action sits beside Translate and Estimate cost on the Translate t
   await expect(go.getByRole('button', { name: 'Estimate cost' })).toBeVisible()
   await go.getByRole('button', { name: 'Re-translate lines affected by the glossary…' }).click()
   const panel = page.getByTestId('glossary-retranslate')
-  await expect(panel).toContainText('3 lines affected, 1 hand-edited.')
+  await expect(panel).toContainText('3 lines affected, 1 hand-edited or Checked.')
   await expect(panel.getByTestId('glossary-retranslate-estimate')).toContainText('about $0.02')
   await panel.getByRole('button', { name: 'Re-translate 2 lines' }).click()
   await expect.poll(() => state.runs.length).toBe(1)

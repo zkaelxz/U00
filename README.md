@@ -13,7 +13,7 @@ Baihe Studio turns Chinese, Japanese and Korean audio dramas, videos, novels and
 - **Browser extension and phone app**: translate the page you are reading, or send a chapter or video to your PC.
 - **Other devices**: let people in your household sign in from their own phone or computer (off by default).
 
-Translation uses the engine you choose: Claude, Gemini, DeepSeek, OpenAI, or Gemma hosted by Ollama. These are paid services. Your files and keys stay on your PC; only what is being translated goes to that engine.
+Translation uses the engine you choose: Claude, Gemini, DeepSeek, OpenAI, Gemma hosted by Ollama, or any server with OpenAI's API. These are paid services, apart from a server you run yourself. Your files and keys stay on your PC; only what is being translated goes to that engine.
 
 The [user guide](docs/user-guide.md) explains every feature.
 

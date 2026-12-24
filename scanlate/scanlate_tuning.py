@@ -480,6 +480,21 @@ CUT_BALLOON_EDGE_SHARE = 0.3
 # A detector box under this confidence that holds no outlined balloon is a guess at lettering on the art.
 GUESS_MAX_CONFIDENCE = 0.5
 
+# A guess is read only when something in it is built like lettering (scanlate_text_gate): a connected part
+# whose stroke is this share of its longer side (hatching is thinner, a leaf or a shadow thicker) and this
+# many times as long as the part's diagonal (a straight line is 1). So few straight strokes can still be
+# kana (い, シーン, ハッハッハッ), so they pass on their width alone. Parts under MIN_PART px are specks, a crop with
+# a side under MIN_SIDE px is too small to judge and is read, and a cut that makes less or more of the crop
+# ink than this shows nothing. Set so that no lettering a person can read is turned away.
+TEXT_GATE_MIN_STROKE = 0.05
+TEXT_GATE_MAX_STROKE = 0.5
+TEXT_GATE_MIN_BEND = 1.1
+TEXT_GATE_FEW_PARTS = 20
+TEXT_GATE_MIN_PART = 6
+TEXT_GATE_MIN_SIDE = 16
+TEXT_GATE_MIN_INK = 0.01
+TEXT_GATE_MAX_INK = 0.75
+
 # A balloon region with this share of its box inside a bigger one, and a text that is part of the bigger one's, is the
 # same lettering read twice (scanlate_regions.drop_read_again_fragments).
 READ_AGAIN_OVERLAP = 0.5

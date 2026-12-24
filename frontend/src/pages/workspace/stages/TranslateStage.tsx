@@ -102,7 +102,7 @@ import { translateBlocker } from './stageBlockers'
 import { useEngineGate } from './useEngineGate'
 import './translate.css'
 import { recommendedModelNote } from '../recommendedModel'
-import { AI_ENGINE_LABEL, NO_KEY_ENGINES_HELP } from '../../../helpText'
+import { AI_ENGINE_LABEL, NO_KEY_ENGINES_HELP, PRICE_NOT_KNOWN } from '../../../helpText'
 import { useCancellableEffect } from '../../../hooks/useCancellableEffect'
 
 // Where to look when the chosen engine runs on this PC and does not answer.
@@ -114,7 +114,7 @@ const REVIEW_GLOSSARY_HELP = `Changes what the Translate button does. ${REVIEW_G
 export function EstimateView({ e }: { e: TranslateRunEstimate }) {
   const check = e.alignment_check_usd ?? null
   const total = e.estimated_usd === null ? null : e.estimated_usd + (check ?? 0)
-  const cost = e.free ? 'free' : total === null ? 'unknown' : `about $${total.toFixed(2)}`
+  const cost = e.free ? 'free' : e.price_unknown ? PRICE_NOT_KNOWN : total === null ? 'unknown' : `about $${total.toFixed(2)}`
   const parts = check !== null && e.estimated_usd !== null && !e.free
     ? ` (translation $${e.estimated_usd.toFixed(2)}, Source match check ${check < 0.01 ? 'under $0.01' : `$${check.toFixed(2)}`})`
     : ''
@@ -125,6 +125,9 @@ export function EstimateView({ e }: { e: TranslateRunEstimate }) {
       {e.model ? ` (${e.model})` : ''}: {cost}
       {parts}
       {cap}
+      {e.price_unknown && !e.monthly_refusal && (
+        <span className="muted" data-testid="price-unknown">The provider bills this run, and no spending cap in Baihe can stop it.</span>
+      )}
       {e.monthly_refusal && (
         <span className="error" role="alert">The monthly cap would be exceeded, so this run would be refused.</span>
       )}
@@ -474,7 +477,7 @@ function RunPanel({
   // Same controls as the video page, kept out of sight so a novel's Translate is one button.
   const estimateControls = (
     <>
-      <button type="button" className={buttonClass('secondary')} onClick={runEstimate}>Estimate cost</button>
+      <button type="button" className={buttonClass('ghost')} onClick={runEstimate}>Estimate cost</button>
       <GlossaryRetranslateAction inline f={f} busy={busy} onStarted={onStarted} />
       {/* aria-live rather than role=status: the stage already has one status line, and this region must stay mounted to be announced. */}
       <span aria-live="polite">{estimate && estimate.key === estimateKeyFor(f, keepChecked) && <EstimateView e={estimate.value} />}</span>
@@ -483,7 +486,6 @@ function RunPanel({
 
   return (
     <section className="panel" aria-label="Translate run">
-      <h2>Translate</h2>
       {member ? (
         <p className="muted" data-testid="translate-summary">The engine and settings are chosen for you.</p>
       ) : simple && !folded ? (

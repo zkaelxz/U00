@@ -55,40 +55,32 @@ def _own_series(drama: dict) -> int:
     privacy, and the title's own privacy flag moves to it like on any series
     assignment."""
     linked = db.get_title_glossary_series(drama["id"])
-    if linked is not None:
-        # The title left its series: it takes its own glossary back rather than
-        # starting a second, empty one beside it.
-        if db.dramas.assign_series_if_none(drama["id"], linked):
-            drama["series_id"], drama["is_private"] = linked, 0
-            return linked
-        sid = (db.get_drama(drama["id"]) or {}).get("series_id")
-        if sid:
-            drama["series_id"] = sid
-            return sid
+    # The title left its series: it takes its own glossary back rather than starting a
+    # second one beside it. Only while owner and privacy still match, though: nobody picks
+    # this series by hand, so going back must not share a title made private since, nor
+    # hide one given to someone else.
+    if linked is not None and db.dramas.assign_series_if_none(drama["id"], linked):
+        sid = linked
+    else:
+        sid = _new_own_series(drama)
+    drama["series_id"], drama["is_private"] = sid, 0
+    return sid
+
+
+def _new_own_series(drama: dict) -> int:
     title = (drama.get("title_en") or drama.get("title_zh") or "").strip()[:100]
     name = f"{title} (title {drama['id']})" if title else f"Title {drama['id']}"
     # A series someone else already named this is never joined: retry with a random
     # suffix, which a person can't pre-create to block the title.
     for attempt in range(5):
         try:
-            sid = db.create_series(name if attempt == 0 else f"{name} {secrets.token_hex(3)}",
-                                   owner_user_id=drama.get("owner_user_id"),
-                                   is_private=bool(drama.get("is_private")))
-            break
+            sid = db.make_title_series(drama["id"], name if attempt == 0 else f"{name} {secrets.token_hex(3)}")
         except sqlite3.IntegrityError:
             continue
-    else:
-        raise ConflictError("Could not create a series for this title; try again.")
-    if db.dramas.assign_series_if_none(drama["id"], sid):
-        db.link_title_glossary(drama["id"], sid)
-    else:
-        # A series was chosen in the meantime: that one wins, and the new one is empty.
-        db.delete_series(sid)
-        sid = (db.get_drama(drama["id"]) or {}).get("series_id")
-        if not sid:
-            raise ConflictError("Could not create a series for this title; try again.")
-    drama["series_id"], drama["is_private"] = sid, 0
-    return sid
+        if sid:
+            return sid
+        break   # the title is gone
+    raise ConflictError("Could not create a series for this title; try again.")
 
 
 def _text(value, field: str, max_len: int, *, required: bool = False) -> str:

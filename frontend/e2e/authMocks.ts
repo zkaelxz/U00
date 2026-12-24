@@ -60,7 +60,7 @@ export const SETTINGS_QUIET = { preferences: { spend_warning_usd: 0 }, month_spe
 export const BACKUP_SETTINGS_QUIET = {
   enabled: true, frequency: 'daily', include_media: false, folder: '', frequencies: ['daily', 'weekly', 'monthly'],
   last_run_at: null, last_attempt_at: null, last_error: null, last_note: null, next_run_at: null, running: false,
-  same_drive_as_library: true, problem: null, copies: [],
+  same_drive_as_library: true, problem: null, folder_problem: null, last_media_run_at: null, media_note: null, copies: [],
 }
 
 /** What the app shell and the Library page GET, keyed by pathname. */

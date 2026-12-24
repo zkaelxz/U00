@@ -1,6 +1,7 @@
 """Tests for the other LLM tasks sent through bulk mode (flag, consistency, emotion, translation
 notes, Reflect's three stages) and for finishing a translation run."""
 
+import contextlib
 import json
 import os
 import sys
@@ -18,6 +19,7 @@ from bulk import bulk_translate
 from translate import translation_finish
 from engine_backends import shared as engine_shared
 from core import Line
+from services import drama_service, lines_service
 from tests.test_bulk_translate import _claude_engine, _drama, _succeeded
 
 
@@ -251,6 +253,7 @@ class TestBulkTranslationNotes:
         summary = bulk_apply.apply_notes_results(jid, [(key, json.dumps(payload), {}, None)])
 
         assert summary == {"applied": 1, "dropped_deleted": 1, "flagged_source_changed": 1,
+                           "kept_your_edit": 0,
                            "failed_requests": 0, "unknown_requests": 0, "unparsable_requests": 0}
         notes = isolated_db.list_translation_notes(did)
         assert len(notes) == 1 and notes[0]["line_id"] == ids[0]
@@ -264,8 +267,7 @@ class TestBulkTranslationNotes:
         assert summary["unparsable_requests"] == 1 and summary["applied"] == 0
 
     def test_notes_are_additive_not_overwritten(self, isolated_db):
-        """Unlike flag/emotion, notes have no "kept your edit" check --
-        applying a bulk result never removes a note a live run already
+        """Applying a bulk result never removes a note a live run already
         saved for a different term on the same line."""
         engine = _claude_engine()
         did = _drama(isolated_db, n=1, en="translated")
@@ -278,6 +280,50 @@ class TestBulkTranslationNotes:
         bulk_apply.apply_notes_results(jid, [(key, json.dumps(payload), {}, None)])
         terms = {n["term"] for n in isolated_db.list_translation_notes(did)}
         assert terms == {"existing", "new term"}
+
+    def _generate(self, isolated_db, did, term="江湖"):
+        """A finished Generate notes batch with a note on `term` for every line."""
+        engine = _claude_engine()
+        lines = isolated_db.load_line_objects(did)
+        jid = bulk_translate.submit_bulk_translation_notes(did, lines, engine, "claude")
+        key = engine.client.messages.batches.created[0]["custom_id"]
+        payload = [{"line_idx": ln.id, "term": term, "note_type": "idiom", "note": "generated"}
+                   for ln in lines]
+        return bulk_apply.apply_notes_results(jid, [(key, json.dumps(payload), {}, None)])
+
+    def _notes(self, isolated_db, did):
+        return [(n["term"], n["note_type"], n["note"]) for n in isolated_db.list_translation_notes(did)]
+
+    def test_a_typed_note_on_the_same_term_is_kept(self, isolated_db):
+        did = _drama(isolated_db, n=2, en="translated")
+        first = isolated_db.load_line_objects(did)[0]
+        lines_service.add_note(did, first.id, "江湖", "cultural", "typed by hand")
+        summary = self._generate(isolated_db, did)
+        assert self._notes(isolated_db, did) == [("江湖", "cultural", "typed by hand"),
+                                                 ("江湖", "idiom", "generated")]
+        assert (summary["applied"], summary["kept_your_edit"]) == (1, 1)
+
+    def test_a_generated_note_is_replaced_until_a_person_rewords_it(self, isolated_db):
+        did = _drama(isolated_db, n=1, en="translated")
+        [line] = isolated_db.load_line_objects(did)
+        isolated_db.save_translation_notes(did, [{"line_id": line.id, "term": "江湖", "note": "older run"}])
+        assert self._generate(isolated_db, did)["applied"] == 1
+        assert self._notes(isolated_db, did) == [("江湖", "idiom", "generated")]
+        lines_service.add_note(did, line.id, "江湖", "idiom", "reworded")
+        assert self._generate(isolated_db, did)["kept_your_edit"] == 1
+        assert self._notes(isolated_db, did) == [("江湖", "idiom", "reworded")]
+
+    @pytest.mark.parametrize("term,now", [("江湖", "older"), ("", "generated")])
+    def test_a_note_from_before_its_origin_was_recorded_is_kept(self, isolated_db, term, now):
+        """It may be a person's, and there is no way to tell, unless it has no term: a person's always does."""
+        did = _drama(isolated_db, n=1, en="translated")
+        [line] = isolated_db.load_line_objects(did)
+        isolated_db.save_translation_notes(did, [{"line_id": line.id, "term": term, "note": "older"}])
+        with contextlib.closing(isolated_db.get_conn()) as conn:
+            conn.execute("UPDATE translation_notes SET typed = NULL")
+            conn.commit()
+        self._generate(isolated_db, did, term)
+        assert [(t, note) for t, _type, note in self._notes(isolated_db, did)] == [(term, now)]
 
 
 class TestBulkReflectPipeline:
@@ -619,18 +665,78 @@ class TestFinishTranslationRunEpisodeSummary:
 
         assert engine.call_count == 1
 
+    def _finish(self, did, lines, engine):
+        translation_finish.finish_translation_run(
+            did, lines, NS(model="fake"), "claude", "audio_drama", glossary_terms=None, errors=[],
+            enforce_ids={ln.id for ln in lines}, summary_engine=engine)
+
     def test_a_declining_summary_engine_does_not_overwrite_an_existing_summary(self, isolated_db):
         """generate_episode_summary returning "" (a decline -- parse
         failure, pure-MT engine, etc.) must not blank out a summary a
-        previous run (or a manual edit) already stored."""
+        previous run already stored."""
         did, lines = self._translated_drama(isolated_db)
-        isolated_db.update_drama(did, episode_summary="Earlier good summary.")
+        self._finish(did, lines, _FakeSummaryEngine('{"summary": "Earlier good summary."}'))
         engine = _FakeSummaryEngine(summary_text="not valid json")
 
-        translation_finish.finish_translation_run(did, lines, NS(model="fake"), "claude", "audio_drama",
-                                  glossary_terms=None, errors=[], enforce_ids={ln.id for ln in lines}, summary_engine=engine)
+        self._finish(did, lines, engine)
 
+        assert engine.call_count == 1
         assert isolated_db.get_drama(did)["episode_summary"] == "Earlier good summary."
+
+    def test_a_later_run_replaces_the_summary_an_earlier_run_wrote(self, isolated_db):
+        did, lines = self._translated_drama(isolated_db)
+        self._finish(did, lines, _FakeSummaryEngine('{"summary": "First."}'))
+        self._finish(did, lines, _FakeSummaryEngine('{"summary": "Second."}'))
+        assert isolated_db.get_drama(did)["episode_summary"] == "Second."
+
+        self._finish(did, lines, _FakeSummaryEngine('{"summary": "Third."}'))
+        assert isolated_db.get_drama(did)["episode_summary"] == "Third."
+
+    def test_a_summary_the_person_edited_is_kept_and_no_call_is_paid_for(self, isolated_db):
+        did, lines = self._translated_drama(isolated_db)
+        self._finish(did, lines, _FakeSummaryEngine())
+        drama_service.update_drama_metadata(did, episode_summary="Auto-generated summary. She lied.")
+        engine = _FakeSummaryEngine('{"summary": "Replacement."}')
+
+        self._finish(did, lines, engine)
+
+        assert isolated_db.get_drama(did)["episode_summary"] == "Auto-generated summary. She lied."
+        assert engine.call_count == 0
+
+    def test_a_summary_no_run_is_known_to_have_written_is_kept(self, isolated_db):
+        """Typed before any run, or stored by a version that did not record its own text."""
+        did, lines = self._translated_drama(isolated_db)
+        isolated_db.update_drama(did, episode_summary="Typed by hand.")
+
+        self._finish(did, lines, _FakeSummaryEngine())
+
+        assert isolated_db.get_drama(did)["episode_summary"] == "Typed by hand."
+
+    @pytest.mark.parametrize("cleared", ["", " \n\u3000"])
+    def test_clearing_the_summary_lets_the_next_run_write_one(self, isolated_db, cleared):
+        did, lines = self._translated_drama(isolated_db)
+        isolated_db.update_drama(did, episode_summary="Typed by hand.")
+        drama_service.update_drama_metadata(did, episode_summary=cleared)
+
+        self._finish(did, lines, _FakeSummaryEngine())
+
+        assert isolated_db.get_drama(did)["episode_summary"] == "Auto-generated summary."
+
+    def test_a_summary_saved_while_the_engine_answers_is_kept(self, isolated_db):
+        did, lines = self._translated_drama(isolated_db)
+
+        class _SavedMeanwhile(_FakeSummaryEngine):
+            def create(self, **kwargs):
+                drama_service.update_drama_metadata(did, episode_summary="Typed during the call.")
+                return super().create(**kwargs)
+        engine = _SavedMeanwhile()
+
+        self._finish(did, lines, engine)
+        assert engine.call_count == 1
+        assert isolated_db.get_drama(did)["episode_summary"] == "Typed during the call."
+
+        self._finish(did, lines, _FakeSummaryEngine())
+        assert isolated_db.get_drama(did)["episode_summary"] == "Typed during the call."
 
 
 class _ListLogger:

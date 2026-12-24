@@ -112,6 +112,10 @@ def fakes(isolated_db, monkeypatch):
     monkeypatch.setattr(install_plan, "run_dry_run", lambda keys, specs=None: ({"install": []}, None))
     monkeypatch.setattr(install_plan, "torch_setup_blocks", lambda variant, **k: [])
     monkeypatch.setattr(installs, "_writable", lambda folder: True)
+    # The test process itself has numpy and the like loaded, which on Windows reads as
+    # "in use, restart first"; and the real GPU, not the faked RTX card, picks the variant.
+    monkeypatch.setattr(install_plan, "loaded_now", lambda names, *a, **k: [])
+    monkeypatch.setattr(diagnostics_torch, "compute_capabilities", lambda: [8.6])
     background_jobs.clear_job(installs.DEPENDENCY_JOB_ID)
     installs._DEPENDENCY.update(kind=None, package=None, last=None)
     yield calls
