@@ -1158,7 +1158,8 @@ translating.
 
 ### Hardsub OCR (captions burned into a video; experimental)
 
-Choose "Read burned-in subtitles" as the transcript source (needs a video file). It samples frames, finds the
+Choose "Read burned-in subtitles" as the transcript source (needs a video file). It samples a frame every half second
+(the "Hardsub interval", 0.5 s by default; titles still on the old 1 s default moved to 0.5 s), finds the
 caption row band (with RapidOCR also captions elsewhere on screen, such as a second speaker's at the top or
 two side by side, each timed on its own, so their lines can overlap), OCRs it with the same backends and collapses repeats into timed lines; reads of one caption
 that differ by a misread character (6 or more characters long) count as the same caption, and the line keeps the
@@ -1182,7 +1183,8 @@ Claude, so captions at the top, sides or moving around are read, not just one ba
 text changed are sent, plus one at least every 10 seconds; RapidOCR decides what changed, and without it frames are
 compared by their pixels, which sends many more. Each caption becomes its own line with its own times, so lines can
 overlap. Text that stays unchanged for 20 seconds or more (a show title, a question card) is left out, so a real
-caption held that long is left out too. The most it can cost shows under the switch before you start; it uses your Claude
+caption held that long is left out too. The most it can cost shows under the switch before you start (every frame at the
+title's Hardsub interval, so about twice the old 1 s figure); it uses your Claude
 model setting and counts toward the monthly spending cap. If the cap (or your own limit) is reached, or Claude
 fails part way, the lines already read are kept, the result says what was not read, and the old lines are in History.
 Cancel keeps nothing, but requests already sent are still billed.

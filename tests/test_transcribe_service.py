@@ -132,7 +132,7 @@ class TestGetTranscribeConfig:
             "use_groq": False,
             "has_video_source": False,
             "hardsub_ocr_backend": "auto",
-            "hardsub_interval_sec": 1.0,
+            "hardsub_interval_sec": 0.5,
             "auto_initial_prompt": "",
             "source_language": "zh",
             "chinese_script": "simplified",
