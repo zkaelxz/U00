@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 from glossary import glossary_phonetic as phonetic
@@ -20,8 +20,8 @@ PREFIX_MIN_CHARS, PREFIX_MIN_CHARS_CJK = 4, 2
 PHONETIC_CEILING, SOUNDS_ALIKE = 0.9, 0.8
 # "Room 404" is a name, "Room 2" may be a sequel.
 MAX_SEQUEL_NUMBER = 20
-# A site's page decides how many names it lists and how long they are.
-MAX_NAME_CHARS, MAX_NAMES = 200, 20
+# A site's page decides how many titles it lists, how long they are and how many names one holds.
+MAX_NAME_CHARS, MAX_NAMES, MAX_NAMES_IN_TITLE = 200, 20, 4
 
 AUTHOR_WEIGHT, CHAPTER_WEIGHT = 0.10, 0.15
 # Of a match with fewer than two signs: the same title, the same author, most of the chapters.
@@ -39,23 +39,26 @@ VERIFY_SECONDS_EACH = 30.0
 MAX_CHAPTERS = 10_000      # comparing can't be cancelled, and takes a few seconds for this many odd titles
 MAX_SHOWN = 40
 
-SAME_AUTHOR, OTHER_AUTHOR = 0.85, 0.45
+SAME_AUTHOR = 0.85
 FEW_CHAPTERS = 0.8         # a smaller share of the known chapters is pointed out
 SAME_NUMBERING = 0.5       # of the shorter list; below it the two sites count differently
 
 # "(Re)Lit" is one word.
 _BRACKETED = re.compile(r"\[[^\[\]]*\]|\([^()]*\)(?![a-z0-9])|【[^【】]*】|「[^「」]*」", re.I)
 _BRACKETS = re.compile(r"[\[\]()【】「」]")
-_NOISE_LATIN = "raw|manga|manhwa|manhua|webtoon|comic"
-_NOISE_CJK = "漫画|漫畫|连载|連載|完结|完結|无删减|無刪減|만화|웹툰|コミック"
-# At the front only when set off from the name: 漫画家 and "Comic Lanterns" are names. At the end
-# Chinese sites write it straight after the name (纸灯笼街漫画), but 少女漫画 is a name too.
+_NOISE_LATIN, _NOISE_HANGUL = "raw|manga|manhwa|manhua|webtoon|comic", "만화|웹툰"
+_NOISE_HAN_KANA = "漫画|漫畫|连载|連載|完结|完結|无删减|無刪減|コミック"
+_NOISE_CJK = f"{_NOISE_HAN_KANA}|{_NOISE_HANGUL}"
+# At the front only when set off from the name: 漫画家, "Comic Lanterns" and 웹툰 작가 are names. At the
+# end Chinese sites write it straight after the name (纸灯笼街漫画), but 少女漫画 is a name too.
 _LEADING_NOISE = re.compile(
-    rf"^[\W_]*(?:(?:{_NOISE_LATIN})(?:\s*[:|~–—]|\s+-\s|\s+(?=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]))"
-    rf"|(?:{_NOISE_CJK})(?![^\W_]))", re.I)
+    rf"^[\W_]*(?:(?:{_NOISE_LATIN}|{_NOISE_HANGUL})(?:\s*[:|~–—]|\s+-\s)"
+    rf"|(?:{_NOISE_LATIN})\s+(?=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3])"
+    rf"|(?:{_NOISE_HAN_KANA})(?![^\W_]))", re.I)
 _TRAILING_NOISE = re.compile(
-    rf"(?:(?<![^\W_])(?:{_NOISE_LATIN}|{_NOISE_CJK})|(?<=[^\W_]{{3}})(?:{_NOISE_CJK}))[\W_]*$", re.I)
-_SPACED_SLASH, _SLASH, _LETTER = re.compile(r"\s+[/|]\s+"), re.compile(r"[/|]"), re.compile(r"[^\W\d_]")
+    rf"(?:[\s:|/~–—-]*(?<![^\W_])(?:{_NOISE_LATIN}|{_NOISE_CJK})|(?<=[^\W_]{{3}})(?:{_NOISE_CJK}))[\W_]*$", re.I)
+_SPACED_SLASH, _SLASH = re.compile(r"\s+[/|／｜]\s+"), re.compile(r"[/|／｜]")
+_LETTER = re.compile(r"[^\W\d_]")
 
 _CJK_NUMBER = "[0-9]{1,3}|[零〇一二两兩三四五六七八九十百]{1,4}"
 _WORDS = {"ii": 2, "iii": 3, "iv": 4, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
@@ -67,11 +70,13 @@ _SEASON = re.compile(
     rf"|第\s*({_CJK_NUMBER})\s*(?:季|期(?!生)|部(?![队隊门門分族落])|シーズン)"
     r"|(?:제\s*)?([0-9]{1,2})\s*(?:季|期(?!生)|시즌|[부기](?![가-힣]))"
     r"|(?<![a-z0-9])s([0-9]{1,2})(?![a-z0-9])", re.I)
-# At the end of the name or before its subtitle: "Name 2", "Name 3rd", "Name II: Dawn", but not "Name 1/2".
-_SEQUEL = re.compile(r"(?:(?<![0-9./⁄])([0-9]{1,2})(?:st|nd|rd|th)?|(?<![a-z])(ii|iii|iv))(?=$|\s*[:~–—]|\s+-\s)", re.I)
-# "No. 7" is part of a name.
-_NUMBER_SIGN = re.compile(r"(?:(?<![a-z0-9])no\.?|#)\s*$", re.I)
-_AUTHOR_SEPARATORS = re.compile(r"[,、/&;]+")
+# At the end of the name or before its subtitle: "Name 2", "Name 3rd", "Name II: Dawn", but not "Name 1/2" or "Name 7:05".
+_SEQUEL = re.compile(r"(?:(?<![0-9./⁄])(?<![0-9]:)([0-9]{1,2})(?:st|nd|rd|th)?|(?<![a-z])(ii|iii|iv))"
+                     r"(?=$|\s*[:~–—](?![0-9])|\s+-\s)", re.I)
+# "No. 7" and "the 3rd" are part of a name.
+_NUMBER_SIGN = re.compile(r"(?:(?<![a-z0-9])(?:no\.?|the)|#)\s*$", re.I)
+# A colon parts a name from its label: 作者:张三.
+_AUTHOR_SEPARATORS = re.compile(r"[,、/|&;:]+")
 
 
 # ---------------------------------------------------------------------------
@@ -99,6 +104,14 @@ def _strip_noise(text: str) -> str:
     return " ".join(text.split())
 
 
+def _bare(text: str) -> str:
+    """Normalized `text` without season markers and decorations; "" when it is nothing else."""
+    unmarked = _SEASON.sub(" ", text)
+    # Some titles are written inside brackets.
+    return next((c for c in (_strip_noise(_BRACKETED.sub(" ", unmarked)), _strip_noise(_BRACKETS.sub(" ", unmarked)))
+                 if registry.normalize_title(c)), "")
+
+
 def _name(text: str) -> _Name:
     return _parsed(text[:MAX_NAME_CHARS])
 
@@ -107,11 +120,8 @@ def _name(text: str) -> _Name:
 def _parsed(text: str) -> _Name:
     text = unicodedata.normalize("NFKC", text)
     season = {_number(next(g for g in m.groups() if g)) for m in _SEASON.finditer(text)}
-    unmarked = _SEASON.sub(" ", text)
-    # Some titles are written inside brackets, and some are a noise word: those stay whole.
-    clean = next((c for c in (_strip_noise(_BRACKETED.sub(" ", unmarked)),
-                              _strip_noise(_BRACKETS.sub(" ", unmarked))) if registry.normalize_title(c)),
-                 " ".join(text.split()))
+    # Some titles are a noise word: those stay whole.
+    clean = _bare(text) or " ".join(text.split())
     sequel = _SEQUEL.search(clean)
     before = clean[:sequel.start()] if sequel else ""
     if sequel and registry.normalize_title(before) and not _NUMBER_SIGN.search(before):
@@ -128,18 +138,31 @@ def _parsed(text: str) -> _Name:
 
 
 def names_in(title: str) -> list:
-    """The names a title holds: two in "English / 中文", one in "Left/right" and in "Lantern 1/2"."""
+    """The names a title holds: two in "English / 中文" and "Name / Side Story", one in "Left/right"
+    and "Lantern 1/2". A part that names nothing ("Raw", "Season 2") is left out."""
     title = (title or "")[:MAX_NAME_CHARS]
-    parts = _SPACED_SLASH.split(title)
+    parts = _SPACED_SLASH.split(title, MAX_NAMES_IN_TITLE - 1)
     if len(parts) == 1:
-        parts = _SLASH.split(title)
+        parts = _SLASH.split(title, MAX_NAMES_IN_TITLE - 1)
         if len({query_variants.script_of(p) for p in parts}) == 1:
             return [title]
-    return parts if all(_LETTER.search(p) for p in parts) else [title]
+    if not all(_LETTER.search(p) for p in parts):
+        return [title]
+    return [p for p in parts if _bare(unicodedata.normalize("NFKC", p))] or [title]
 
 
-def _names(titles) -> list:
-    return [_name(n) for t in titles[:MAX_NAMES] if t for n in names_in(t)][:MAX_NAMES]
+def translations_in(title: str) -> list:
+    """The names in a title that each stand for all of it: both in "English / 中文". Of two in one
+    script the second may be a subtitle, and the first alone another series, so those stay together."""
+    names = names_in(title)
+    return names if len({query_variants.script_of(n) for n in names}) == len(names) else [title]
+
+
+def _names(title: str) -> list:
+    names = [_name(n) for n in names_in(title)]
+    # Said in one language, or on its own, a season holds for the whole title.
+    season = _name(title).season.union(*(n.season for n in names))
+    return [replace(n, season=season) for n in names]
 
 
 def search_text(name: str) -> str:
@@ -195,26 +218,44 @@ def _name_score(a: _Name, b: _Name) -> float | None:
     return _spelling_score(a, b) if a.script == b.script else _sound_score(a, b)
 
 
+def _titles_score(ours: list, theirs: list) -> float:
+    """How well two titles fit, each given as the names it holds."""
+    pairs = [(score, a, b) for a in ours for b in theirs if (score := _name_score(a, b)) is not None]
+    if not pairs:
+        return 0.0
+    score, *matched = max(pairs, key=lambda pair: pair[0])
+    # "Name / Side Story" is not "Name", and two titles that end in "/ Official" share a tag, not a name.
+    for names, others in ((ours, theirs), (theirs, ours)):
+        for name in names:
+            same_script = {o.folded for o in others if o.script == name.script}
+            if name not in matched and same_script and name.folded not in same_script:
+                return min(score, ADDED_TO)
+    return score
+
+
 def title_score(wanted, names) -> float:
     """0 to 1: how well the best of one listing's `names` fits the best of the `wanted` ones,
     which are given most trusted first. Another season is another series: 0."""
-    theirs = _names(names)
-    their_season = next((n.season for n in theirs if n.season), frozenset())
+    theirs = [_names(t) for t in names[:MAX_NAMES] if t]
+    their_season = next((t[0].season for t in theirs if t[0].season), frozenset())
     best, season = 0.0, frozenset()
-    for ours in _names(wanted):
+    for ours in (_names(t) for t in wanted[:MAX_NAMES] if t):
         # A series followed as season 2 is still season 2 where the Library's name doesn't say so.
-        season = ours.season or season
+        season = ours[0].season or season
         if season == their_season:
-            best = max(best, *(_name_score(ours, n) or 0.0 for n in theirs), 0.0)
+            best = max(best, *(_titles_score(ours, t) for t in theirs), 0.0)
     return best
+
+
+def _authors(texts) -> list:
+    texts = [unicodedata.normalize("NFKC", t[:MAX_NAME_CHARS]) for t in texts[:MAX_NAMES] if t]
+    # A comma may part two people or one person's names, so the whole text is compared too.
+    return [_name(n) for t in texts for n in (t, *_AUTHOR_SEPARATORS.split(t)) if n.strip()][:MAX_NAMES]
 
 
 def author_score(wanted, authors) -> float | None:
     """title_score for author names; None when either side names nobody, or nobody comparable."""
-    # A comma may part two people or one person's names, so the whole text is compared too.
-    ours, theirs = ([_name(n) for text in side[:MAX_NAMES] if text
-                     for n in (text, *_AUTHOR_SEPARATORS.split(text[:MAX_NAME_CHARS])) if n.strip()][:MAX_NAMES]
-                    for side in (wanted, authors))
+    ours, theirs = _authors(wanted), _authors(authors)
     return max((s for a in ours for b in theirs if (s := _name_score(a, b)) is not None), default=None)
 
 
@@ -278,9 +319,11 @@ def judge(wanted: Wanted, names, authors=(), chapters=None) -> Verdict:
         if author >= SAME_AUTHOR:
             signs += 1
             reasons.append("same author")
-        elif author < OTHER_AUTHOR:
+        else:
             ceiling = UNPROVEN_CEILING
-            flags.append("Lists another author: " + ", ".join(authors[:MAX_NAMES])[:MAX_NAME_CHARS])
+            # Both are shown, because a site may only spell the same name differently.
+            listed, own = (", ".join(a for a in side[:MAX_NAMES] if a)[:MAX_NAME_CHARS] for side in (authors, wanted.authors[:1]))
+            flags.append(f"Lists the author as {listed}, not {own}")
     if known:
         matched = len(chapter_order.match_chapters(known, chapters)[0])
         score, title_share = score + CHAPTER_WEIGHT * matched / len(known), title_share - CHAPTER_WEIGHT

@@ -81,11 +81,12 @@ def _saved(source_dir: str, series_dir: str, principal) -> _Moving:
                    chapters=tuple(c["title"] for c in chapters), folder=folder)
 
 
-def _with_other_names(names, user_id) -> tuple:
-    """`names` and what the Library calls the same title in other languages."""
-    names = [n for title in names for n in series_match.names_in(title) if series_match.search_text(n)]
-    return tuple(dict.fromkeys(names + [other for n in names for other in title_alias_service.stored_aliases(
-        series_match.search_text(n), user_id, exact=True)]))
+def _with_other_names(titles, user_id) -> tuple:
+    """`titles` and what the Library calls the same series in other languages."""
+    titles = [t for t in titles if (t or "").strip()]
+    return tuple(dict.fromkeys(titles + [
+        other for title in titles for name in series_match.translations_in(title)
+        for other in title_alias_service.stored_aliases(series_match.search_text(name), user_id, exact=True)]))
 
 
 # ---------------------------------------------------------------------------
@@ -186,6 +187,10 @@ def _verify(matches: list, wanted: series_match.Wanted, moving: _Moving, cancell
     """Opens the best matches and judges them again by author and chapters."""
     best = [m for m in matches if m.verdict.title >= series_match.VERIFY_MIN_TITLE
             and not m.tracked][:series_match.VERIFY_TOP]
+    if len(moving.chapters) > series_match.MAX_CHAPTERS:
+        for match in best:
+            match.needs_open = True
+        return
     left = series_match.VERIFY_MAX_REQUESTS
     for n, match in enumerate(best, 1):
         if cancelled() or left <= 0:
@@ -249,7 +254,8 @@ def start_migrate_search(kind: str, source: str, series_id: str, query=None, sou
     asked = _sources_to_ask(moving, sources)
     wanted = series_match.Wanted(names, tuple(a for a in moving.authors if a), moving.chapters, typed_names)
     # A typed name goes out as typed.
-    ask_for, *aliases = typed_names or [series_match.search_text(n) for n in names]
+    ask_for, *aliases = ([n for t in typed_names for n in series_match.names_in(t)]
+                         or [series_match.search_text(n) for t in names for n in series_match.names_in(t)])
     return search.start_job(search.MIGRATE_SEARCH_JOB_ID, _search_job, search.MIGRATE_SEARCH_JOB_ID, moving,
                             wanted, ask_for, aliases, asked, user_id, description="Search for a series on other sites",
                             run_settings={"source": source, "series_id": series_id})

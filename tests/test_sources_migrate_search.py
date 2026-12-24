@@ -180,7 +180,7 @@ def test_the_library_title_supplies_names_author_and_language(sites):
     found = _by_site(_find())
     assert (zh.asked, en.asked) == ([ZH], [TITLE])
     assert found["zh"]["reasons"] == ["Same title", "same author", "20 of 20 chapters match"]
-    assert found["en"]["flags"] == ["Lists another author: Kim Placeholder"]
+    assert found["en"]["flags"] == ["Lists the author as Kim Placeholder, not Alex Example"]
 
 
 def test_a_name_the_library_knows_reaches_sites_in_the_other_language(sites):
@@ -197,6 +197,25 @@ def test_a_title_in_two_languages_is_asked_for_in_each(sites):
     _track(f"{TITLE} / {ZH}")
     assert {c["tier"] for c in _find()["candidates"]} == {"strong"}
     assert (zh.asked, en.asked) == ([ZH], [TITLE])
+
+
+def test_a_subtitle_after_a_slash_does_not_make_it_the_series_without_one(sites):
+    zh, en = sites("zh", [ZH], _chapters(20), languages=("zh",)), sites("en", [TITLE], _chapters(20))
+    db.create_drama(title_zh=ZH, title_en=TITLE, media_type="manhua")
+    _track(TITLE + " / Side Story")
+    (found,) = _find()["candidates"]
+    assert (found["source"], found["tier"]) == ("en", "possible") and en.asked == [TITLE]
+    # The other language's name in the Library is the series without the subtitle.
+    assert ZH not in zh.asked
+
+
+def test_a_title_full_of_slashes_costs_only_a_few_lookups(sites, monkeypatch):
+    sites("new", [TITLE])
+    lookups = []
+    monkeypatch.setattr(title_alias_service, "stored_aliases", lambda name, *a, **kw: lookups.append(name) or [])
+    _track()
+    _find(query=" / ".join(["灯", "Lamp"] * 15))
+    assert len(lookups) < 6
 
 
 def test_a_list_its_site_says_is_incomplete_says_so(sites):
@@ -282,6 +301,15 @@ def test_a_list_too_long_to_compare_is_left_to_the_person(sites, monkeypatch):
     found = _by_site(_find())
     assert {s: (c["verified"], c["needs_open"], c["tier"]) for s, c in found.items()} == {
         "fits": (True, False, "strong"), "too_long": (False, True, "possible")}
+
+
+def test_a_stored_list_too_long_to_compare_opens_nothing(sites, monkeypatch):
+    from sources import series_match
+    monkeypatch.setattr(series_match, "MAX_CHAPTERS", 20)
+    site = sites("new", [TITLE], _chapters(20))
+    _track(chapters=21)
+    (found,) = _find()["candidates"]
+    assert (found["verified"], found["needs_open"]) == (False, True) and site.sent == []
 
 
 def _hidden(adapter):

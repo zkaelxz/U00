@@ -21,13 +21,15 @@ def _chapters(last, first=1, name="Chapter {}"):
     (EN, "paper lantern street!"), (EN, "ＰＡＰＥＲ　ＬＡＮＴＥＲＮ　ＳＴＲＥＥＴ"),
     (EN, "[Raw] Paper Lantern Street (Official)"), (EN, "Paper Lantern Street - Webtoon"),
     (JA, "「紙灯籠通り」"), (JA, "紙灯籠通り Raw"), (JA, "コミック 紙灯籠通り"),
-    (ZH, "【完结】纸灯笼街"), (ZH, "纸灯笼街漫画（无删减）"), (KO, "웹툰 종이등 거리 [완결]"),
+    (ZH, "【完结】纸灯笼街"), (ZH, "纸灯笼街漫画（无删减）"), (KO, "웹툰: 종이등 거리 [완결]"),
     (ROMAJI, "Kamidoro Dori"),
     (EN, "Paper Lantern Street Season 1"), (EN + " S2", EN + " II"), (EN + " 2nd Season", EN + " 2"),
     (ZH + " 第二季", ZH + "2"), (JA + " 2期", JA + " 第2期"), (KO + " 시즌 2", KO + " 2부"), (KO + " 2기", KO + " 시즌 2"),
     (EN + " Season Two", EN + " Second Season"), (EN + " 3rd", EN + " Season 3"),
     ("Lantern No.7", "Lantern No. 7"), ("Lantern 1/2", "Lantern ½"), ("Relit", "(Re)Lit"),
-    (ZH, f"{EN} / {ZH}"), (ZH, f"{ZH}/{EN}"), (EN, f"{ZH} | {EN}"), ("灯 1/2", "灯 ½"),
+    (ZH, f"{EN} / {ZH}"), (ZH, f"{ZH}/{EN}"), (EN, f"{ZH} | {EN}"), (ZH, f"{ZH}／{EN}"), ("灯 1/2", "灯 ½"),
+    (EN, "Raw | " + EN), (ZH, ZH + " / 漫画"), (EN + " / Side Story", "Side Story | " + EN),
+    (EN + " / Season 2", EN + " S2"), (ZH + " 第二季", f"{ZH} / {EN} Season 2"),
 ])
 def test_two_spellings_of_one_name_are_the_same_title(a, b):
     assert title_score([a], [b]) == title_score([b], [a]) == 1.0
@@ -42,7 +44,7 @@ def test_traditional_and_simplified_are_the_same_title():
     (EN, EN + " Season 2"), (EN, EN + " 2"), (EN, EN + " II"), (EN + " S2", EN + " S3"),
     (EN, EN + " 2: Dawn"), (EN, EN + " Season Two"), (EN, EN + " 3rd"),
     (ZH, ZH + "（第二季）"), (ZH + " 第二季", ZH + " 第三季"), (JA, JA + " 2期"), (KO, KO + " 2부"), (KO, KO + " 2기"),
-    (KANA + " 2期", ROMAJI),
+    (KANA + " 2期", ROMAJI), (ZH, f"{ZH} / {EN} Season 2"), (ZH, ZH + " / Season 2"),
 ])
 def test_another_season_is_another_series(a, b):
     assert title_score([a], [b]) == title_score([b], [a]) == 0.0
@@ -50,7 +52,8 @@ def test_another_season_is_another_series(a, b):
 
 @pytest.mark.parametrize("name", [
     "Room 404", "Lantern 2077", "86", "四季花灯", "Manga", "Part of the Street", "Lantern No. 7", "Lantern 1/2",
-    "漫画家", "少女漫画", "만화방", "Comic Lanterns", "第七部队", "Counterpart"])
+    "漫画家", "少女漫画", "만화방", "웹툰 작가", "Comic Lanterns", "第七部队", "Counterpart",
+    "The 7:05 Lantern", "Lanterns at 7:05", "Lantern the 3rd"])
 def test_a_number_or_noise_word_that_is_the_name_stays(name):
     assert title_score([name], [name]) == 1.0 and search_text(name) == search_text(name + " 2") == name
     assert title_score([name + " 2"], [name]) == 0.0
@@ -109,7 +112,16 @@ def test_the_same_author_decides_between_two_series_of_one_name():
     same, unnamed, other = (judge(wanted, [name], a, listed) for a in (["Sam Sample", "Example, Alex"], [], ["Kim Placeholder"]))
     assert same.score > unnamed.score > other.score
     assert "same author" in same.reasons and "same author" not in unnamed.reasons + other.reasons
-    assert other.flags == ("Lists another author: Kim Placeholder",) and same.flags == unnamed.flags == ()
+    assert other.flags == ("Lists the author as Kim Placeholder, not Alex Example",) and same.flags == unnamed.flags == ()
+
+
+@pytest.mark.parametrize("author,listed,same", [
+    (AUTHOR, "EXAMPLE Alex", True), ("张三", "作者：张三", True), ("张三", "李四，张三", True), ("张三", "原作：李四／作画：张三", True),
+    (AUTHOR, "Alex Sample", False), ("张三", "张三丰", False)])
+def test_an_author_with_a_similar_name_is_pointed_out(author, listed, same):
+    verdict = judge(Wanted((EN,), (author,), tuple(_chapters(30))), [EN], [listed], _chapters(30))
+    assert (verdict.tier, verdict.flags) == (
+        ("strong", ()) if same else ("possible", (f"Lists the author as {listed}, not {author}",)))
 
 
 def test_a_name_alone_is_never_a_strong_match_but_chapters_make_it_one():
@@ -123,7 +135,9 @@ def test_a_name_alone_is_never_a_strong_match_but_chapters_make_it_one():
 
 @pytest.mark.parametrize("a,b", [
     (EN, EN + " Zero"), (EN, EN + " Gaiden"), (EN, EN + " V"), (EN, EN + " Final Season"), (EN, EN + ": The Night Market"),
-    (ZH, ZH + " 续"), (ZH, ZH + "记"), (JA, "続・" + JA), (KO, KO + " 외전")])
+    (ZH, ZH + " 续"), (ZH, ZH + "记"), (JA, "続・" + JA), (KO, KO + " 외전"),
+    (EN, EN + " / Side Story"), (ZH, ZH + " / 外传"), ("Lantern", "Lantern | Lantern Zero"),
+    ("Lantern / Zero", "Lantern / Gaiden"), (ZH + " / Official", "玻璃海港 / Official")])
 def test_a_name_with_something_added_may_be_a_sequel_so_it_is_never_strong(a, b):
     # A sequel by the same author restarts at chapter 1, so the author and the chapters fit too.
     for wanted, listed in ((a, b), (b, a)):
@@ -162,7 +176,8 @@ def test_what_to_look_at_before_moving_is_said(known, listed, flags):
 
 
 @pytest.mark.parametrize("stored,asked", [
-    ("【完结】纸灯笼街 第二季", ZH), ("Paper Lantern Street 2 [Raw]", EN), ("Raw 「紙灯籠通り」", JA), (KO + " 시즌2", KO)])
+    ("【完结】纸灯笼街 第二季", ZH), ("Paper Lantern Street 2 [Raw]", EN), ("Raw 「紙灯籠通り」", JA), (KO + " 시즌2", KO),
+    (EN + " - Webtoon", EN), (EN + "/Raw", EN)])
 def test_a_site_is_asked_for_the_bare_name(stored, asked):
     assert search_text(stored) == asked
 
@@ -179,3 +194,4 @@ def test_a_page_that_lists_names_without_end_is_read_only_so_far():
         assert series_match.author_score([AUTHOR], authors) < 0.5
     assert title_score([EN], ["Glass Harbor"] * 5000 + [EN]) < 0.5
     assert title_score([EN], [" / ".join(["Glass Harbor"] * 5000 + [EN])]) < 0.5
+    assert len(series_match.names_in(" / ".join(["灯"] * 50))) < 10
