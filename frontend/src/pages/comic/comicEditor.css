@@ -52,8 +52,9 @@
   .ce-swatch { width: 44px; height: 44px; }
   .ce-actions .btn, .ce-panel .btn, .ce-tools .btn, .ce-leave .btn { min-height: 44px; }
   .ce-actions .btn-primary { flex: 1 0 100%; }
-  /* The proofreading buttons take a row of their own so the header never grows wider than the screen. */
-  .ce-proof { order: 1; display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-2); }
+  /* Preview text and the proofreading buttons share a row under Save page; a row more above pushes the page down. */
+  .ce-preview-btn { order: 1; }
+  .ce-proof { order: 1; display: flex; flex-wrap: wrap; gap: var(--space-2); }
   /* Fixed to the viewport so Apply is reachable while the panel is still below the fold; the panel's bottom padding keeps the last field clear of it. */
   .ce-apply { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; padding: var(--space-2) 16px calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--border); }
   .ce-panel { padding-bottom: calc(var(--space-3) + 44px + var(--space-2) * 2 + env(safe-area-inset-bottom, 0px)); }
@@ -75,3 +76,9 @@
 .ce-compare-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px #000; pointer-events: none; }
 .ce-compare-range { position: absolute; left: 0; right: 0; bottom: var(--space-2); width: 100%; margin: 0; z-index: 3; accent-color: var(--accent); }
 .ce-compare-btn { position: absolute; top: var(--space-2); right: var(--space-2); z-index: 3; }
+/* Preview text: a light plate behind each line, so it reads over the lettering already on the page. */
+.ce-layout { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ce-layout rect { fill: rgb(255 255 255 / 88%); stroke: var(--accent); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.ce-layout text { fill: #111; font-family: inherit; }
+.ce-layout [data-tiny] rect { stroke: #d97a00; stroke-width: 3px; }
+.ce-stage[data-preview] .ce-box:not([data-selected]) { opacity: 0.4; }

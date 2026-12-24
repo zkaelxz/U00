@@ -9,6 +9,7 @@ nothing starts. Windows can't run here: what these pin is the decisions
 import base64
 import json
 import os
+import shutil
 import types
 import zipfile
 from pathlib import Path
@@ -441,6 +442,22 @@ def test_an_update_cut_short_earlier_is_settled_and_the_next_one_goes_ahead(env,
     _release(layout, key)
     assert "0.2.0" in _apply(layout, svc)
     assert _app_text(layout) == "new"
+
+
+def test_the_next_update_replaces_a_version_in_use_since_its_check_was_cut_off(env, key, monkeypatch):
+    # The PC restarted during 0.1.5's check, and the service has run it since.
+    layout, svc, _ = env
+    root = layout.root
+    shutil.copytree(root / "app", root / f"app-{OLD}")
+    (root / "app" / "api" / "__main__.py").write_text("0.1.5")
+    sw.work_dir(root).mkdir()
+    sw.write_journal(root, sw.CHECKING, OLD, "0.1.5", OLD, port=8600, step=2)
+    monkeypatch.setattr(sw, "_health_answers", lambda port, timeout=2: True)
+    _release(layout, key)
+    assert "0.2.0" in _apply(layout, svc)
+    assert _app_text(layout) == "new"
+    assert (root / "app-0.1.5" / "api" / "__main__.py").read_text() == "0.1.5"
+    assert sw.read_result(root)["old"] == "0.1.5"
 
 
 def test_settling_an_earlier_update_stops_caddy_first_and_leaves_it_stopped(env, monkeypatch):

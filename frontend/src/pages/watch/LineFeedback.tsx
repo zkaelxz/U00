@@ -3,17 +3,19 @@
 import { useState } from 'react'
 
 import { ApiError } from '../../api/client'
-import { sendLineFeedback } from '../../api/review'
+import { listAllLines, sendLineFeedback } from '../../api/review'
 import { buttonClass } from '../../components/uiClasses'
 import type { ReviewLine } from '../../types/review'
 
-export function LineFeedback({ id, line, text, onText, onSaved }: {
+export function LineFeedback({ id, line, text, onText, onSaved, onChanged }: {
   id: number
   line: ReviewLine
   /** null while the box is closed. */
   text: string | null
   onText: (text: string | null) => void
   onSaved: (line: ReviewLine) => void
+  /** The title's lines as they are now, read again when this one had changed. */
+  onChanged: (lines: ReviewLine[]) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
@@ -26,7 +28,11 @@ export function LineFeedback({ id, line, text, onText, onSaved }: {
       onSaved(await sendLineFeedback(id, line.id, text, line.en))
       onText(null)
     } catch (e) {
-      setStatus(e instanceof ApiError && e.status === 409 ? 'This line changed. Check it, then try again.' : 'Could not send it. Try again in a moment.')
+      if (e instanceof ApiError && e.status === 409) {
+        setStatus('This line changed. Check it, then try again.')
+        // The next Send goes with the English on the page, so without this it would be refused every time.
+        void listAllLines(id).then(onChanged, () => undefined)
+      } else setStatus('Could not send it. Try again in a moment.')
     } finally {
       setBusy(false)
     }

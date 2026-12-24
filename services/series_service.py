@@ -11,9 +11,10 @@ at the PC); delete needs its owner or an admin at the PC
 source visible and, if private, the caller's own (require_copy_source).
 
 Delete keeps the titles (they become "No series") and drops the series'
-glossary, people, translation memory, dismissals, learned style profile and
-instructions; it is refused while a job runs for any of its titles, and the
-database refuses it if the series changed after the counts were read.
+glossary, word replacements, people, translation memory, dismissals, learned
+style profile and instructions; it is refused while a job runs for any of its
+titles, and the database refuses it if the series changed after the counts
+were read.
 Copying never overwrites or deletes a term: a source term is skipped when
 the destination already has one with the same original text after trim +
 NFKC + case folding; the copy is one transaction.
@@ -40,7 +41,8 @@ _TOO_MANY_TERMS = (f"That series has more than {MAX_COPY_TERMS} glossary terms, 
 _COUNT_KEYS = (("titles", "title_count"), ("glossary_terms", "glossary_term_count"),
                ("characters", "character_count"),
                ("translation_memory", "translation_memory_count"),
-               ("dismissals", "dismissal_count"), ("style_profiles", "style_profile_count"))
+               ("dismissals", "dismissal_count"), ("word_replacements", "word_replacement_count"),
+               ("style_profiles", "style_profile_count"))
 # Invisible or line-breaking characters (zero-width space, bidi overrides,
 # line/paragraph separators) would let two names that look the same both pass
 # the "already a series called" check.
@@ -87,17 +89,18 @@ def list_series(principal=None) -> list:
     two or more titles)."""
     uid = ownership_service.user_id(principal)
     visible_to = ownership_service.visible_to_filter(principal)
+    # Read before the series, so one deleted in between is left out rather than listed as empty.
+    title_stats = db.series_title_stats(visible_to=visible_to)
+    term_counts = db.count_glossary_terms_by_series()
     out = []
     for s in db.list_series(visible_to=visible_to):
-        counts = db.series_content_counts(s["id"], visible_to=visible_to)
-        if counts is None:
-            continue
+        title_count, cover_title_id = title_stats.get(s["id"], (0, None))
         out.append({"id": s["id"], "name": s["name"], "is_private": bool(s.get("is_private")),
                     "owned_by_me": uid is not None and s.get("owner_user_id") == uid,
-                    "title_count": counts["visible_titles"],
-                    "glossary_term_count": counts["glossary_terms"],
+                    "title_count": title_count,
+                    "glossary_term_count": term_counts.get(s["id"], 0),
                     "streamer": s.get("streamer") or None,
-                    "cover_title_id": db.series_cover_title_id(s["id"], visible_to=visible_to)})
+                    "cover_title_id": cover_title_id})
     return out
 
 
@@ -216,7 +219,8 @@ def delete_series(principal, series_id, confirm=False, confirm_text="") -> dict:
         ownership_service.user_id(principal), "series.delete",
         f"series {series_id}: titles={done['titles']} terms={done['glossary_terms']} "
         f"characters={done['characters']} memory={done['translation_memory']} "
-        f"dismissals={done['dismissals']} style_profiles={done['style_profiles']} "
+        f"dismissals={done['dismissals']} replacements={done['word_replacements']} "
+        f"style_profiles={done['style_profiles']} "
         f"instructions={int(done['has_instructions'])}")
     return {"deleted": True, "series_id": series_id, "titles_kept": done["titles"],
             "glossary_terms_deleted": done["glossary_terms"],

@@ -179,6 +179,35 @@ test('Show Original swaps the picture; Save page starts the render', async ({ pa
   expect(s.renders[0]).toEqual({ page_id: 701 })
 })
 
+test('Preview text draws the lines over the page and follows an edit', async ({ page }) => {
+  const s = await open(page)
+  const button = page.getByRole('button', { name: 'Preview text' })
+  const layer = page.getByTestId('ce-layout')
+  await page.getByRole('button', { name: 'Show Original' }).click()
+  await button.click()
+  await expect(page.getByRole('button', { name: 'Show Original' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByText('Preview on: 2 boxes placed, 1 at a tiny size.')).toBeVisible()
+  await expect(layer.locator('text')).toHaveText(['I told you not to open that door.', 'Then who is standing behind you?'])
+  await page.getByRole('button', { name: 'Show next tiny box' }).click()
+  await expect(box(page, 12)).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByLabel('English').fill('Who is there?')
+  await expect(layer).toHaveCount(0)
+  await expect(button).toBeDisabled()
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(button).toBeEnabled()
+  s.layoutFails = true
+  await button.click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(layer.locator('text').nth(1)).toHaveText('Who is there?')
+  const before = s.layouts
+  await dragBy(page, box(page, 11), 48, 24)
+  await expect.poll(() => s.layouts).toBe(before + 1)
+  expect(s.comic.unmocked).toEqual([])
+})
+
 test('Compare shows the original left of a divider without moving the stage', async ({ page }) => {
   await open(page)
   const stage = page.getByTestId('ce-stage')
@@ -344,6 +373,8 @@ test('disabled editor buttons stay readable in dark mode', async ({ page }) => {
 
 // A mouse drag between two page points (800 x 1200 page), which may lie outside the stage.
 async function drawBetween(page: Page, from: [number, number], to: [number, number]) {
+  // The mouse can't press below the window, which is where the foot of the page starts under a wrapped header.
+  await page.getByTestId('ce-stage').scrollIntoViewIfNeeded()
   const b = (await page.getByTestId('ce-stage').boundingBox())!
   const at = ([px, py]: [number, number]) => [b.x + (px / 800) * b.width, b.y + (py / 1200) * b.height] as const
   const [x1, y1] = at(from)
@@ -485,15 +516,23 @@ test('a refused Draw shows the error and reloads the page', async ({ page }) => 
 test('a Kind change is one PATCH with the page rev, and Undo puts the kind back', async ({ page }) => {
   const s = await open(page)
   await box(page, 11).click()
-  await expect(page.getByLabel('Kind')).toHaveValue('bubble')
-  await page.getByLabel('Kind').selectOption('narration')
+  await expect(page.getByLabel('Kind', { exact: true })).toHaveValue('bubble')
+  await page.getByLabel('Kind', { exact: true }).selectOption('narration')
   expect(s.patches).toHaveLength(0)
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect.poll(() => s.patches.length).toBe(1)
   expect(s.patches[0].body).toEqual({ expected_rev: 1, expected: { kind: 'bubble' }, changes: { kind: 'narration' } })
-  await expect(page.getByLabel('Kind')).toHaveValue('narration')
+  await expect(page.getByLabel('Kind', { exact: true })).toHaveValue('narration')
+  const stale = page.getByText('Kind changed. Translate again to use it.')
+  await expect(stale).toBeVisible()
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(page.getByLabel('Kind')).toHaveValue('bubble')
+  await expect(page.getByLabel('Kind', { exact: true })).toHaveValue('bubble')
+  await expect(stale).toHaveCount(0)
+  await page.getByLabel('Kind', { exact: true }).selectOption({ label: 'Thought' })
+  await expect(stale).toBeVisible()
+  await page.getByRole('button', { name: 'Translate again' }).click()
+  await expect(stale).toHaveCount(0)
+  await expect(page.getByLabel('Kind', { exact: true })).toHaveValue('thought')
   expect(s.comic.unmocked).toEqual([])
 })
 
@@ -502,8 +541,8 @@ test('a drawn box starts as a bubble and takes the Kind chosen after it', async 
   await page.getByRole('button', { name: 'Draw' }).click()
   await drawBetween(page, [200, 800], [500, 900])
   await expect(box(page, 32)).toHaveAttribute('data-selected', 'true')
-  await expect(page.getByLabel('Kind')).toHaveValue('bubble')
-  await page.getByLabel('Kind').selectOption('sfx')
+  await expect(page.getByLabel('Kind', { exact: true })).toHaveValue('bubble')
+  await page.getByLabel('Kind', { exact: true }).selectOption('sfx')
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect.poll(() => s.patches.length).toBe(1)
   expect(s.patches[0].path).toMatch(/\/regions\/32$/)
@@ -574,7 +613,7 @@ test('Find and replace previews first, applies the previewed count, and undo sen
   await page.getByLabel('Find', { exact: true }).fill('door')
   await page.getByLabel('Replace with').fill('gate')
   await expect(page.getByRole('button', { name: 'Replace all' })).toBeDisabled()
-  await page.getByRole('button', { name: 'Preview' }).click()
+  await page.getByRole('button', { name: 'Preview', exact: true }).click()
   await expect(page.getByTestId('replace-preview')).toContainText('1 text boxes on 1 pages would change')
   await page.getByRole('button', { name: 'Replace all' }).click()
   await expect(page.getByRole('dialog').getByRole('status')).toContainText('Changed 1 text boxes')

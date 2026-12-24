@@ -79,8 +79,10 @@ export const ENGINE_LABELS: Record<string, string> = {
   echo: 'Echo (testing)',
   groq: 'Groq',
   openai: 'OpenAI',
+  openai_compatible: 'OpenAI-compatible',
   hf_token: 'Hugging Face token',
   ollama_url: 'Ollama URL',
+  openai_compatible_url: 'OpenAI-compatible server address',
 }
 
 /** "new_thing" / "new-thing" / "new thing" -> "New thing". */

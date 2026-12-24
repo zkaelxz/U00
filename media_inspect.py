@@ -155,6 +155,7 @@ class MediaAnalysis:
     content_type_guess: str
     content_type_reason: str
     suggested_pipeline: list
+    video_codec: str | None = None
 
 
 # Keyword heuristics only -- no visual/audio content analysis. Values must
@@ -261,7 +262,7 @@ def analysis_from_probe(probe: dict, filename: str) -> MediaAnalysis:
         duration = 0.0
 
     has_video = False
-    width = height = fps = None
+    width = height = fps = video_codec = None
     audio_tracks = []
     subtitle_tracks = []
     for stream in probe.get("streams") or []:
@@ -279,6 +280,7 @@ def analysis_from_probe(probe: dict, filename: str) -> MediaAnalysis:
             if (stream.get("disposition") or {}).get("attached_pic"):
                 continue
             has_video = True
+            video_codec = video_codec or stream.get("codec_name")
             width = stream.get("width")
             height = stream.get("height")
             fps = _parse_fps(stream.get("r_frame_rate"))
@@ -301,7 +303,7 @@ def analysis_from_probe(probe: dict, filename: str) -> MediaAnalysis:
         duration_seconds=duration, has_video=has_video, width=width, height=height, fps=fps,
         audio_tracks=audio_tracks, subtitle_tracks=subtitle_tracks,
         content_type_guess=content_type_guess, content_type_reason=content_type_reason,
-        suggested_pipeline=suggested_pipeline,
+        suggested_pipeline=suggested_pipeline, video_codec=video_codec,
     )
 
 

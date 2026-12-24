@@ -1367,9 +1367,9 @@ def test_fix_flagged_timeout_still_retranslates_source_changed_lines(
     _clear(job_id)
 
 
-@pytest.mark.parametrize("edit", [{"en": "My own words."}, {"flag": None}])
-def test_fix_flagged_save_keeps_a_line_whose_english_or_flag_changed_meanwhile(isolated_db, edit):
-    """A new source must not land under English or a dismissed flag the run never saw."""
+@pytest.mark.parametrize("edit", [{"en": "My own words."}, {"flag": None}, {"reviewed": True}])
+def test_fix_flagged_save_keeps_a_line_edited_unflagged_or_checked_meanwhile(isolated_db, edit):
+    """A new source must not land under English, a dismissed flag or a Checked mark the run never saw."""
     did = isolated_db.create_drama(title_en="FixEn")
     isolated_db.save_lines(did, [Line(idx=0, start=0, end=1, zh="原", en="old",
                                       flag="source_changed")])

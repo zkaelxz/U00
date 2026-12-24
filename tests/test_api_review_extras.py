@@ -676,9 +676,9 @@ def fake_ffmpeg(monkeypatch):
     import video_export
     calls = []
 
-    def render(video, ass, out, start, end, timeout=None):
+    def render(video, ass, out, start, end, timeout=None, fps=None):
         calls.append({"video": os.path.basename(video), "ass": ass, "start": start, "end": end,
-                      "timeout": timeout})
+                      "timeout": timeout, "fps": fps})
         with open(out, "wb") as f:
             f.write(b"CLIPDATA" * 16)
         return out
@@ -689,9 +689,13 @@ def fake_ffmpeg(monkeypatch):
 
 class TestBurnPreview:
     @pytest.fixture(autouse=True)
-    def no_frame_probe(self, monkeypatch):
+    def probe(self, monkeypatch):
+        import media_inspect
         from services import export_service
+        found = {"streams": [{"codec_type": "video", "codec_name": "h264", "r_frame_rate": "1/1"}]}
         monkeypatch.setattr(export_service, "video_frame_aspect", lambda path: None)
+        monkeypatch.setattr(media_inspect, "run_ffprobe", lambda path, **kw: found)
+        return found
 
     def test_long_cjk_rows_fit_a_portrait_video(self, client, fake_ffmpeg, monkeypatch):
         import subtitle_ass
@@ -722,6 +726,18 @@ class TestBurnPreview:
         part = client.get(f"{BASE}/{did}/burn-preview/clip", headers={"Range": "bytes=0-3"})
         assert part.status_code == 206 and part.content == b"CLIP"
         assert not os.path.exists(os.path.join(db.drama_dir(did), "_burn_preview.part.mp4"))
+
+    def test_the_sources_frame_rate_reaches_the_render(self, client, fake_ffmpeg):
+        did, lid = _video_drama()
+        wait_for_job(client.post(f"{BASE}/{did}/burn-preview", json={"line_id": lid}).json()["job_id"])
+        assert fake_ffmpeg[0]["fps"] == 1.0
+
+    def test_a_sound_file_with_cover_art_is_refused(self, client, fake_ffmpeg, probe):
+        # ffmpeg never finishes a frame-rate step on cover art, so the run must not start.
+        probe["streams"][0]["disposition"] = {"attached_pic": 1}
+        did, lid = _video_drama()
+        msg = _error(client.post(f"{BASE}/{did}/burn-preview", json={"line_id": lid}), 422, "validation_error")
+        assert msg == "The source file has no picture, only sound." and fake_ffmpeg == []
 
     def test_custom_export_style_reaches_the_ass(self, client, fake_ffmpeg):
         did, lid = _video_drama()
@@ -770,7 +786,7 @@ class TestBurnPreview:
         import video_export
         gate = threading.Event()
 
-        def slow(video, ass, out, start, end, timeout=None):
+        def slow(video, ass, out, start, end, timeout=None, fps=None):
             gate.wait(10)
             with open(out, "wb") as f:
                 f.write(b"x")
@@ -839,7 +855,7 @@ class TestBurnPreview:
         did, lid = _video_drama()
         monkeypatch.setattr(svc, "_ffmpeg_available", lambda: True)
 
-        def fail(video, ass, out, start, end, timeout=None):
+        def fail(video, ass, out, start, end, timeout=None, fps=None):
             raise subprocess.CalledProcessError(1, ["ffmpeg", "-i", video])
         monkeypatch.setattr(video_export, "render_preview_clip", fail)
         job = wait_for_job(client.post(f"{BASE}/{did}/burn-preview", json={"line_id": lid}).json()["job_id"])
@@ -880,6 +896,7 @@ class TestBurnPreview:
         assert client.get(f"{BASE}/{did}/burn-preview/info").json()["clip"] is None
         _error(client.get(f"{BASE}/{did}/burn-preview/clip"), 404, "not_found")
 
+    @pytest.mark.symlinks
     def test_symlinked_clip_is_not_served(self, client, tmp_path):
         did, _ = _video_drama()
         secret = tmp_path / "secret.mp4"

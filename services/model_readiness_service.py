@@ -111,6 +111,11 @@ def aligner_ready() -> bool:
     return hf_model_ready(qwen3_native.ALIGNER_REPO)
 
 
+def second_engine_ready() -> bool:
+    import second_engine_asr
+    return hf_model_ready(second_engine_asr.REPO)
+
+
 def diarization_ready() -> bool:
     """community-1 only: offline, diarize.load_pipeline does not fall back
     to 3.1, whose sub-models it would otherwise fetch."""
@@ -249,6 +254,10 @@ def for_fix_flagged(drama_id: int) -> list:
     drama = db.get_drama(drama_id)
     # Only a title with audio is re-heard; the rest is translation.
     return for_title_whisper(drama_id) if drama and drama.get("audio_filename") else []
+
+
+def for_second_engine() -> list:
+    return [second_engine_ready]
 
 
 def for_aligner() -> list:

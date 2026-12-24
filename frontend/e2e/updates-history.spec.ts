@@ -16,7 +16,7 @@ const NOTES = [
   { id: 8, source: 'beta', series_id: 'b0', chapter_id: 'c9', title: 'Old Book', created_at: NOW - 3 * 86400, dismissed: false },
 ]
 
-test('Updates: day headings, chips, Dismiss with Undo, and the followed series under the list', async ({ page }) => {
+test('Updates: day headings, chips, Dismiss with Undo, and the way to the tracked series', async ({ page }) => {
   const s = await mockSources(page, { tracked: TRACKED, notifications: NOTES })
   await page.route('**/api/live/follows', (route) => json(route, { items: [] }))
   await page.route(/\/api\/sources\/notifications\/7\/(dismiss|restore)$/, (route) => {
@@ -46,9 +46,9 @@ test('Updates: day headings, chips, Dismiss with Undo, and the followed series u
   expect(posted(s, '/api/sources/notifications/7/restore')).toHaveLength(1)
 
   await expect(page.getByRole('button', { name: 'Check now' })).toBeVisible()
-  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
-  await expect(page.getByRole('button', { name: 'Untrack Old Book' })).toBeVisible()
-  await expect(page.getByText('next check in 3 d')).toBeVisible()
+  await page.getByRole('link', { name: '2 tracked series', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Tracked series' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Online only' }).getByRole('listitem')).toHaveCount(2)
   expect(s.unmocked).toEqual([])
 })
 

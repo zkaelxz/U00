@@ -215,6 +215,15 @@ class TestService:
         assert lines_service.set_lines_lang(did, None, speaker="A")["updated"] == 2
         assert _langs(did) == [None, "ko", None]
 
+    def test_changing_several_lines_keeps_a_copy_to_go_back_to(self, isolated_db):
+        did, ids = _seed()
+        lines_service.set_lines_lang(did, "en", line_ids=[ids[0]])
+        assert db.list_line_history(did) == []
+        lines_service.set_lines_lang(did, "ja", line_ids=ids)
+        [copy] = db.list_line_history(did)
+        assert copy["label"] == "before setting line languages"
+        assert [row["lang"] for row in db.get_line_history_snapshot(copy["id"])] == ["en", "ko", None]
+
     @pytest.mark.parametrize("kw", [{}, {"line_ids": [1], "speaker": "A"}, {"line_ids": []},
                                     {"line_ids": [True]}, {"line_ids": "1"}, {"speaker": " "}])
     def test_bulk_needs_exactly_one_selector(self, isolated_db, kw):

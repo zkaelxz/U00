@@ -137,6 +137,9 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/characters/series/{series_id}/characters` | lines.edit |
 | `POST /api/characters/series/{series_id}/characters/{character_id}` | lines.edit |
 | `POST /api/characters/series/{series_id}/characters/{character_id}/delete` | local_only() |
+| `DELETE /api/characters/series/{series_id}/characters/{character_id}/picture` | local_only() |
+| `GET /api/characters/series/{series_id}/characters/{character_id}/picture` | media.stream |
+| `POST /api/characters/series/{series_id}/characters/{character_id}/picture` | lines.edit |
 | `GET /api/characters/voice-bank` | library.read |
 | `GET /api/data-usage` | local_only() |
 | `POST /api/data-usage/clean-temp` | local_only() |
@@ -274,6 +277,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/export/dramas/{drama_id}/clear-reading-speed-flags` | lines.edit |
 | `POST /api/export/dramas/{drama_id}/dubbed-video` | jobs.start |
 | `GET /api/export/dramas/{drama_id}/epub` | lines.read |
+| `POST /api/export/dramas/{drama_id}/export-video` | jobs.start |
 | `POST /api/export/dramas/{drama_id}/flag-auto-qc` | lines.edit |
 | `POST /api/export/dramas/{drama_id}/flag-dense-lines` | lines.edit |
 | `POST /api/export/dramas/{drama_id}/flag-overlaps` | lines.edit |
@@ -404,6 +408,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/library/admin/bulk/translate` | jobs.start |
 | `POST /api/library/admin/export` | local_only() |
 | `POST /api/library/admin/restore` | local_only() |
+| `POST /api/library/admin/restore/check` | local_only() |
 | `GET /api/library/admin/storage` | admin.library |
 | `POST /api/library/admin/storage/clean` | local_only() |
 | `POST /api/library/admin/typeset-comics` | local_only() |
@@ -683,6 +688,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/scanlate/dramas/{drama_id}/pages/{page_id}/erase` | jobs.start + lines.edit + lines.read |
 | `GET /api/scanlate/dramas/{drama_id}/pages/{page_id}/image` | media.stream |
 | `HEAD /api/scanlate/dramas/{drama_id}/pages/{page_id}/image` | media.stream |
+| `GET /api/scanlate/dramas/{drama_id}/pages/{page_id}/layout-preview` | lines.read |
 | `GET /api/scanlate/dramas/{drama_id}/pages/{page_id}/panels` | media.stream |
 | `GET /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions` | lines.read |
 | `POST /api/scanlate/dramas/{drama_id}/pages/{page_id}/regions` | lines.edit + lines.read |
@@ -733,6 +739,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/settings/endpoints/{name}/clear` | local_only() |
 | `GET /api/settings/engine-routing` | admin.settings |
 | `POST /api/settings/engine-routing/capabilities/{capability}` | local_only() |
+| `POST /api/settings/engine-routing/compatible-models` | local_only() |
 | `POST /api/settings/engine-routing/engines/{engine}/test` | local_only() |
 | `GET /api/settings/keys-file` | local_only() |
 | `POST /api/settings/keys/{engine}` | local_only() |
@@ -838,6 +845,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/sources/{name}/cover` | library.read |
 | `POST /api/sources/{name}/enabled` | admin.settings |
 | `POST /api/sources/{name}/extension-only` | admin.settings |
+| `POST /api/sources/{name}/health/check` | admin.settings |
 | `POST /api/sources/{name}/health/reset` | admin.settings |
 | `POST /api/sources/{name}/import` | sources.import |
 | `GET /api/sources/{name}/import-state` | sources.import |

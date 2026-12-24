@@ -26,7 +26,7 @@ def create_page(drama_id: int, idx: int, filename: str, width: int, height: int)
     return new_id
 
 
-_PAGE_UPDATE_FIELDS = ("idx", "filename", "rendered_filename", "width", "height",
+_PAGE_UPDATE_FIELDS = ("idx", "filename", "rendered_filename", "rendered_rev", "width", "height",
                        "context_summary", "run_notes")
 
 
@@ -729,12 +729,15 @@ def move_pages(source_id: int, target_id: int, moves) -> bool:
 def page_filenames_by_drama() -> dict:
     """{drama_id: [page filename, ...] in reading order} for every drama with pages, in one query,
     for the Library list's unread chapter count."""
+    # One row per drama, not per page: sqlite3 releases the GIL on every row it fetches, so
+    # concurrent requests reading every page row take turns row by row. No GROUP BY here: some
+    # SQLite versions sort again for it, on the drama alone, after the subquery's ORDER BY.
     with contextlib.closing(db.get_conn()) as conn:
-        rows = conn.execute("SELECT drama_id, filename FROM pages ORDER BY drama_id, idx").fetchall()
-    out: dict = {}
-    for r in rows:
-        out.setdefault(r["drama_id"], []).append(r["filename"])
-    return out
+        rows = conn.execute(
+            "SELECT p.drama_id, (SELECT json_group_array(filename) FROM "
+            "(SELECT filename FROM pages WHERE drama_id = p.drama_id ORDER BY idx)) AS filenames "
+            "FROM (SELECT DISTINCT drama_id FROM pages) p").fetchall()
+    return {r["drama_id"]: json.loads(r["filenames"]) for r in rows}
 
 
 def page_progress_by_drama() -> dict:

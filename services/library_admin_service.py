@@ -39,7 +39,7 @@ from lib import ids as lib_ids
 import db
 from jobs import job_store
 import storage
-from engine_backends import engine_registry
+from engine_backends import compatible_server, engine_registry
 from services import (drama_service, keep_original_service, ownership_service, paid_job_service, settings_service,
                       translate_run_service, translate_service)
 from services import library_translated_guard
@@ -66,7 +66,9 @@ AUTO_BACKUP_JOB_ID = "library_auto_backup"  # services/auto_backup_service.py
 ARTIFACT_SUBDIRS = {"backup": ("backups",), "export": ("backups", "exports"),
                      "database": ("backups", "database"),
                      "user_backup": ("backups", "user_backups")}
-_ARTIFACT_EXT = {"backup": ".zip", "export": ".zip", "database": ".db", "user_backup": ".zip"}
+_ARTIFACT_EXT = {"backup": ".zip", "export": ".zip", "database": ".zip", "user_backup": ".zip"}
+# A database backup made before it was a zip can still be downloaded.
+_OLD_DATABASE_EXT = ".db"
 
 
 # --------------------------------------------------------------------------
@@ -174,7 +176,8 @@ def find_admin_artifact(kind: str):
     except OSError:
         return None
     for name in names:
-        if not name.endswith(_ARTIFACT_EXT[kind]) or name.startswith("."):
+        ours = name.endswith(_ARTIFACT_EXT[kind]) or (kind == "database" and name.endswith(_OLD_DATABASE_EXT))
+        if not ours or name.startswith("."):
             continue
         path = os.path.join(base, name)
         if (os.path.islink(path) or not os.path.isfile(path)
@@ -223,12 +226,14 @@ def bulk_set_tags(drama_ids, tag: str, present: bool) -> dict:
     return _bulk_apply(drama_ids, lambda did: db.set_custom_tag(did, tag, present))
 
 
-def bulk_set_series(drama_ids, *, principal=None, series_id=None, new_series_name=None) -> dict:
+def bulk_set_series(drama_ids, *, principal=None, series_id=None, new_series_name=None,
+                    confirm_share=False) -> dict:
     """Puts each drama in one series (`series_id`; 0 takes it out) or in the
     series named `new_series_name`, created on the first drama and reused by
     the rest. Each drama goes through drama_service.set_drama_series, so the
     ownership and private-series rules apply per drama; a refused drama gets
-    its own error and the others still move."""
+    its own error and the others still move. A private drama a shared series
+    would show to everyone gets "confirm_share", to be sent again with that."""
     ids = _check_ids(drama_ids)
     if (series_id is None) == (new_series_name is None):
         raise InvalidInputError("Pass series_id or new_series_name.")
@@ -240,9 +245,10 @@ def bulk_set_series(drama_ids, *, principal=None, series_id=None, new_series_nam
     for did in ids:
         try:
             drama_service.set_drama_series(did, principal=principal, series_id=series_id,
-                                           new_series_name=new_series_name)
+                                           new_series_name=new_series_name, confirm_share=confirm_share)
         except ServiceError as e:
-            code = next(c for cls, c in errors if isinstance(e, cls))
+            asks = isinstance(e.details, dict) and e.details.get("reason") == ownership_service.CONFIRM_SHARE
+            code = ownership_service.CONFIRM_SHARE if asks else next(c for cls, c in errors if isinstance(e, cls))
             results.append({"drama_id": did, "ok": False, "error": code, "message": str(e)})
         else:
             results.append({"drama_id": did, "ok": True})
@@ -301,14 +307,22 @@ def _bulk_translate_plan(ids, principal=None):
         elif drama_service.job_running_for_drama(did):
             skipped.append({"drama_id": did, "reason": "job_running"})
         else:
+            engine = drama.get("translation_engine") or settings_service.get("default_engine")
+            if engine_registry.price_unknown(engine):
+                # Refused for the whole batch, this one title would keep the others from running.
+                skipped.append({"drama_id": did,
+                                "reason": "price_unknown" if compatible_server.is_set_up() else "no_server"})
+                continue
             queued.append(did)
-            engines[did] = drama.get("translation_engine") or settings_service.get("default_engine")
+            engines[did] = engine
     return queued, skipped, engines
 
 
 # The words the Library's selection bar uses for the same reasons (libraryAdmin.ts).
 _SKIP_WORDS = {"not_found": "not found", "job_running": "a job is running",
-               "engine_changed": "its engine changed", "not_aligned": "not aligned"}
+               "engine_changed": "its engine changed", "not_aligned": "not aligned",
+               "price_unknown": "its engine's price isn't known, so it must be started by hand",
+               "no_server": "its engine's server isn't set up"}
 
 
 def _nothing_to_translate(skipped) -> str:

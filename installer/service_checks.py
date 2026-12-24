@@ -12,6 +12,9 @@ import time
 import urllib.request
 
 _LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+# For a start by Setup or by an app update: either may compile every .pyc and
+# first copy and update the library.
+HEALTH_WAIT_SECONDS = 300
 
 
 def health_ok(port: int) -> bool:

@@ -73,6 +73,8 @@ def get_logger():
     log_path = os.path.join(db.LIBRARY_DIR, "logs", "app.log")
     if getattr(logger, "_baihe_log_path", None) != log_path:
         _detach(logger)
+        if db.library_is_away(db.LIBRARY_DIR):
+            return logger   # a restore is swapping the folder: the next call opens the file
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
         handler = logging.handlers.RotatingFileHandler(
             log_path, maxBytes=5_000_000, backupCount=3, encoding="utf-8")

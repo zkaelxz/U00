@@ -27,11 +27,11 @@ class SnapshotCopy(BaseModel):
     kind: Optional[SnapshotKind] = None
     drama_count: Optional[int] = None
     readable: bool
-    kept_as: Optional[Literal["daily", "weekly", "sources"]] = Field(
-        None, description="Which rotation slot keeps this copy (the 2 newest are daily, then "
-                          "the first copy of each of the 2 most recent older weeks); "
-                          "\"sources\": kept because later copies left a damaged sources.db "
-                          "out, until the owner deletes it.")
+    kept_as: Optional[Literal["daily", "weekly", "sources", "files"]] = Field(
+        None, description="Why the rotation keeps this copy: its daily or weekly slot; "
+                          "\"sources\": later copies left a damaged sources.db out, so it stays "
+                          "until the owner deletes it; \"files\": it holds media or novel text "
+                          "that newer copies lack.")
     managed: bool = Field(True, description="Made by this library (or, in its own default "
                                             "folder, before copies were tagged). Only managed "
                                             "copies are rotated or deleted by 'delete all'.")
@@ -46,20 +46,31 @@ class AutoBackupSettings(BaseModel):
     frequency: BackupFrequency
     include_media: bool
     folder: str = Field(description='"" = the library\'s own backups folder.')
+    folder_problem: Optional[str] = Field(None, description="Why the chosen folder can't be used "
+                                                            "now (it still is the setting); no "
+                                                            "copy is made until it is fixed.")
     frequencies: List[str]
     last_run_at: Optional[str] = None
     last_attempt_at: Optional[str] = None
     last_error: Optional[str] = None
     last_note: Optional[str] = Field(None, description="A note on the last successful run (a "
-                                                       "damaged sources.db left out).")
+                                                       "damaged sources.db left out, novel text "
+                                                       "that could not be read).")
+    last_media_run_at: Optional[str] = Field(None, description="The last run with media that "
+                                                               "reached all of the library's "
+                                                               "folders.")
+    media_note: Optional[str] = Field(None, description="What the last copy with media lacks; it "
+                                                        "may name titles.")
     next_run_at: Optional[str] = None
     running: bool
     same_drive_as_library: bool = Field(description="The copies share a drive with the library, "
                                                     "so one drive failure loses both.")
-    problem: Optional[Literal["failing", "stale", "same_drive"]] = Field(
-        None, description="Why the owner should look: the last run failed, no success "
-                          "for a long while, or (until dismissed, once the library has a few "
-                          "titles) the copies share the library's drive. Never set while "
+    problem: Optional[Literal["folder", "failing", "stale", "files_missing", "same_drive"]] = Field(
+        None, description="Why the owner should look: the chosen folder can't be used "
+                          "(folder_problem), the last run failed, no run that counts for a long "
+                          "while, the last copies lack many of the library's files "
+                          "(media_note, last_note), or (until dismissed, once the library has a "
+                          "few titles) the copies share the library's drive. Never set while "
                           "backups are off.")
     copies: List[SnapshotCopy] = Field(default_factory=list, description="Newest first.")
 

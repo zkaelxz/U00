@@ -333,6 +333,32 @@ test('signing out while /me fails, then someone else signing in from the Login p
   expect(s.unmocked).toEqual([])
 })
 
+const PHONE_SITE = { id: 4, name: 'Site A', url: 'https://a.example/list', popular_url: 'https://a.example/list', latest_url: '', lang: 'en' }
+
+/** The phone app with a followed series; `sent` gets the keys of what goes to the PC. */
+async function mockPhone(page: Page, sent: string[]) {
+  await page.route((u) => u.pathname === '/api/sources/phone-sites', (route) => route.fulfill({ json: [PHONE_SITE] }))
+  await page.route((u) => u.pathname === '/api/sources/phone-sync', (route) => {
+    sent.push(...(route.request().postDataJSON() as { rows: { key: string }[] }).rows.map((r) => r.key))
+    return route.fulfill({ json: { rows: [], seq: 1, reset: false } })
+  })
+  await page.addInitScript((s) => {
+    Object.assign(window, { BaiheShell: { fetchList: () => {} }, __baiheSaveKey: 'k' })
+    localStorage.setItem('baihe.pref.browse.phoneTracked', JSON.stringify([{ url: 'https://a.example/s/owl', title: 'Owl Tales', cover: '', known: 1, lastRead: '', at: 5, site: s }]))
+  }, PHONE_SITE)
+}
+
+test('signing out sends what is only on this phone first: the next person to sign in here clears it', async ({ page }) => {
+  await mockAuth(page, ME.signedIn)
+  const sent: string[] = []
+  await mockPhone(page, sent)
+  await page.route((u) => u.pathname === '/api/auth/logout', (route) => { sent.push('signed out'); return route.fallback() })
+  await page.goto('/#/library')
+  await page.locator('details.you-menu summary').click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect.poll(() => sent).toEqual(['t:4:/s/owl', 'signed out'])
+})
+
 test('the phone app sends its followed series only once /me has answered', async ({ page }) => {
   await mockAuth(page, ME.signedIn)
   let up = false
@@ -342,17 +368,8 @@ test('the phone app sends its followed series only once /me has answered', async
     refused += 1
     return route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })
   })
-  const site = { id: 4, name: 'Site A', url: 'https://a.example/list', popular_url: 'https://a.example/list', latest_url: '', lang: 'en' }
-  await page.route((u) => u.pathname === '/api/sources/phone-sites', (route) => route.fulfill({ json: [site] }))
   const sent: string[] = []
-  await page.route((u) => u.pathname === '/api/sources/phone-sync', (route) => {
-    sent.push(...(route.request().postDataJSON() as { rows: { key: string }[] }).rows.map((r) => r.key))
-    return route.fulfill({ json: { rows: [], seq: 1, reset: false } })
-  })
-  await page.addInitScript((s) => {
-    Object.assign(window, { BaiheShell: { fetchList: () => {} }, __baiheSaveKey: 'k' })
-    localStorage.setItem('baihe.pref.browse.phoneTracked', JSON.stringify([{ url: 'https://a.example/s/owl', title: 'Owl Tales', cover: '', known: 1, lastRead: '', at: 5, site: s }]))
-  }, site)
+  await mockPhone(page, sent)
   await page.goto('/#/following')
   await expect(page.getByTestId('phone-tracked')).toContainText('Owl Tales')
   // The retries leave a sync that does not wait seconds to be sent.

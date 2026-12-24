@@ -53,7 +53,7 @@ import type {
 import type { JobCancelResult } from '../types/jobs'
 import type { LibraryPreset, ProfileField } from '../types/library'
 import type { TranslateEngine } from '../types/translate'
-import { apiUrl, deleteJson, fetchBody, getJson, postJson, queryOf, type Fetch } from './client'
+import { apiUrl, deleteJson, fetchBody, getJson, hasStatus, postJson, queryOf, type Fetch } from './client'
 import { pcOnlyFetch } from './pcOnly'
 
 export function buildEstimateQuery(p: EstimateParams): string {
@@ -156,6 +156,19 @@ export const deleteWordReplacement = (id: number, replacementId: number, f?: Fet
   deleteJson<{ deleted: number[] }>(`/api/glossary/dramas/${id}/word-replacements/${replacementId}`, f)
 export const saveGlossaryTerm = (id: number, term: GlossaryTermUpsert, f?: Fetch) =>
   postJson<GlossaryTerm>(`/api/glossary/dramas/${id}/terms`, term, f)
+/** Saves a term from a form: null once saved. Adding one the glossary already has writes nothing and gives that term,
+ * so the form can offer to open it. */
+export async function saveOrFindGlossaryTerm(id: number, term: GlossaryTermUpsert, f?: Fetch): Promise<GlossaryTerm | null> {
+  try {
+    await saveGlossaryTerm(id, term, f)
+    return null
+  } catch (e) {
+    const details = hasStatus(e, 409) ? (e.details as { reason?: unknown; term_id?: unknown } | null) : null
+    const found = details?.reason === 'term_exists' ? (await getGlossaryTerms(id, f)).find((t) => t.id === details.term_id) : undefined
+    if (!found) throw e
+    return found
+  }
+}
 /** Other spellings of `term` in the source lines (read-only, no engine, no cost). */
 export const getGlossaryVariants = (id: number, term: string, f?: Fetch) =>
   getJson<GlossaryVariants>(`/api/glossary/dramas/${id}/variants?term=${encodeURIComponent(term)}`, f)

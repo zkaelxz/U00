@@ -274,6 +274,7 @@ class TestSnap:
         assert lines[0].flag is None and lines[0].flag_note == ""
         snap = isolated_db.get_line_history_snapshot(out["history_id"])
         assert any(abs(r["start"] - 8.0) < 1e-6 for r in snap)
+        assert isolated_db.list_line_history(drama)[0]["small_change"] == 0
         assert svc.get_timing_check(drama)["suggestions"] == []
 
     def test_snap_one_line_only(self, isolated_db, drama, flagged):
@@ -282,6 +283,7 @@ class TestSnap:
         lines = _lines(isolated_db, drama)
         assert lines[0].start == 8.0 and lines[0].flag == FLAG
         assert lines[1].start == 19.9
+        assert isolated_db.list_line_history(drama)[0]["small_change"] == 1
 
     def test_user_edit_since_the_check_wins(self, isolated_db, drama, flagged):
         isolated_db.update_line_fields_if(drama, flagged[0], {"start": 8.5}, {"start": 8.0})

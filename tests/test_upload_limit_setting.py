@@ -202,13 +202,21 @@ def test_only_reviewed_routes_reach_max_upload_bytes():
     assert seen == 6
 
 
-def test_restore_is_capped_below_the_upload_limit(isolated_db, monkeypatch):
-    from services import library_backup_restore_service as lbr
-    monkeypatch.setattr(lbr, "RESTORE_MAX_UPLOAD_BYTES", 1000)
-    r = _client(local=True).post(
-        "/api/library/admin/restore", files={"file": ("b.zip", b"x" * 2000)},
-        data={"confirm": "true", "confirm_text": "RESTORE"}, headers={"X-Baihe-Local": "1"})
-    assert r.status_code == 422 and "at most" in r.text
+@pytest.mark.parametrize("path", ["restore", "restore/check"])
+def test_a_restore_takes_a_backup_up_to_the_upload_limit(isolated_db, monkeypatch, path):
+    """It stopped at 2 GB, whatever the limit was set to, so the app refused its own larger backups."""
+    from api.routers import library_admin_routes
+    from lib.errors import InvalidInputError
+    caps = []
+
+    async def read(_request, cap, *_args, **_kwargs):
+        caps.append(cap)
+        raise InvalidInputError("far enough")
+    monkeypatch.setattr(library_admin_routes, "read_capped_form", read)
+    monkeypatch.setenv("BAIHE_MAX_UPLOAD_MB", "50000")
+    _client(local=True).post(f"/api/library/admin/{path}", files={"file": ("b.zip", b"x")},
+                             data={"confirm": "true", "confirm_text": "RESTORE"}, headers={"X-Baihe-Local": "1"})
+    assert caps and caps[0] >= 50000 * MB
 
 
 def test_backup_import_upload_refused_when_disk_is_full(isolated_db, monkeypatch, tmp_path):

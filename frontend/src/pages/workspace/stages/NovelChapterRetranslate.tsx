@@ -61,10 +61,10 @@ export function NovelChapterRetranslate({ dramaId, number, title, onClose, onSta
       {preview && preview.hand_edited_count > 0 && (
         <label>
           <input type="checkbox" checked={withEdited} onChange={(e) => setWithEdited(e.target.checked)} />
-          {' '}Include the {preview.hand_edited_count.toLocaleString()} hand-edited {preview.hand_edited_count === 1 ? 'line' : 'lines'}
+          {' '}Include the {preview.hand_edited_count.toLocaleString()} {preview.hand_edited_count === 1 ? 'line' : 'lines'} you edited or marked Checked
         </label>
       )}
-      {estimate && <p className="muted">{formatCost(estimate.estimated_usd)} at most</p>}
+      {estimate && <p className="muted">{estimate.price_unknown ? 'Price not known: the provider sets it.' : `${formatCost(estimate.estimated_usd)} at most`}</p>}
       <div className="actions">
         <button type="submit" className={buttonClass('primary')} disabled={busy || !preview || lines === 0}>Translate again</button>
         <button type="button" className={buttonClass('secondary')} disabled={busy} onClick={onClose}>Cancel</button>

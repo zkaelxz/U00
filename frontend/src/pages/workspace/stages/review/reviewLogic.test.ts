@@ -5,7 +5,7 @@ import type { ReviewLine } from '../../../../types/review'
 import type { ResplitResult } from '../../../../types/restructure'
 import { TRANSLATION_ONLY } from '../../translateForm'
 import { buildPatch, timingPatch, draftFromLine, isDirty, languageSetText, LINE_LANGUAGES, lineLangChip, titleDefaultLabel, sourceTextLang } from './reviewDraft'
-import { adjacentRun, findSeed, jumpKindLabel, pickJumpKind, speakerTimeFooter, speakerTimeLines, chipLabel, codePointOffset, countsHelp, emptyMessage, cutBoundaries, estimateSplitTime, proportionalCut, snapCut, stepToBoundary, formatDuration, formatStamp, inFilter, lineCps, gapForNewLine, initialActiveId, jobRunsOnDrama, keptNote, lineRange, LINES_CHANGED_MESSAGE, mergedText, flaggedStep, nextFlaggedId, nextUnreviewedId, pageForPosition, parseJump, pageStillMatches, splitPieces, splitTranslationPieces, stepFrom, formatTenths, formatTime, structureErrorText, undoDoneMessage, undoHandleOf, undoRefusal, restoreLossText, unsurePieces, unsureLevel, UNDO_CHANGED_MESSAGE, UNDO_GONE_MESSAGE, UNDO_NOTES_MESSAGE } from './reviewLogic'
+import { adjacentRun, findSeed, jumpKindLabel, phoneStepKind, pickJumpKind, speakerTimeFooter, speakerTimeLines, chipLabel, codePointOffset, countsHelp, emptyMessage, cutBoundaries, estimateSplitTime, proportionalCut, snapCut, stepToBoundary, formatDuration, formatStamp, inFilter, lineCps, gapForNewLine, initialActiveId, jobRunsOnDrama, keptNote, lineRange, LINES_CHANGED_MESSAGE, mergedText, flaggedStep, nextFlaggedId, nextUnreviewedId, pageForPosition, parseJump, pageStillMatches, splitPieces, splitTranslationPieces, stepFrom, formatTenths, formatTime, structureErrorText, undoDoneMessage, undoHandleOf, undoRefusal, restoreLossText, unsurePieces, unsureLevel, UNDO_CHANGED_MESSAGE, UNDO_GONE_MESSAGE, UNDO_NOTES_MESSAGE } from './reviewLogic'
 import { resplitNeedsConfirm, resplitPreviewSummary, resplitSummary, canResegmentWith, droppedText, llmApplyProblem, llmApplyProblemText, llmPreviewSummary, resegmentCostNote, resegmentEngines, JOB_RUNNING_MESSAGE, resegmentSummary, wordSplitterPackages } from './reviewResegment'
 
 const mk = (id: number, over: Partial<ReviewLine> = {}): ReviewLine => ({
@@ -174,6 +174,17 @@ describe('Jump to', () => {
     expect(pickJumpKind('nonsense', counts)).toBe('unreviewed')
     expect(pickJumpKind('gap', { flagged: 0, unreviewed: 0, no_speaker: 0, gap: 0 })).toBe('gap')
   })
+  it("the phone's line bar steps through the remembered kind, else the first with lines, else nothing", () => {
+    const counts = { flagged: 2, unreviewed: 5, no_speaker: 1 }
+    for (const kind of ['flagged', 'unreviewed', 'no_speaker'] as const) expect(phoneStepKind(kind, counts)).toBe(kind)
+    expect(phoneStepKind('flagged', { ...counts, flagged: 0 })).toBe('unreviewed')
+    expect(phoneStepKind('unreviewed', { flagged: 0, unreviewed: 0, no_speaker: 3 })).toBe('no_speaker')
+    // A gap is a kind of Jump to with no line to open.
+    expect(phoneStepKind('gap', counts)).toBe('flagged')
+    expect(phoneStepKind('nonsense', counts)).toBe('flagged')
+    expect(phoneStepKind('flagged', { flagged: 0, unreviewed: 0, no_speaker: 0 })).toBeNull()
+  })
+
   it('names the unchecked kind the way the chips do', () => {
     expect(jumpKindLabel('unreviewed', 4)).toEqual({ text: 'Not checked 4', label: 'Not checked, 4' })
   })
@@ -233,7 +244,7 @@ describe('AI re-segmentation preview (R47)', () => {
   afterEach(() => {
     TRANSLATION_ONLY.length = 0
   })
-  const eng = (name: string, free = false) => ({ name, label: name.toUpperCase(), free, models: null, key_configured: true, model_labels: {}, cloud_models: [], package_installed: true })
+  const eng = (name: string, free = false) => ({ name, label: name.toUpperCase(), free, models: null, key_configured: true, model_labels: {}, cloud_models: [], package_installed: true, price_unknown: false })
   const config = {
     engines: [eng('claude'), eng('ollama', true), eng('fake_mt'), eng('gemini')],
     month_spend: 1.5,
@@ -253,6 +264,8 @@ describe('AI re-segmentation preview (R47)', () => {
     expect(resegmentCostNote(config, 'gemini')).toBe('An AI call; this engine is not counted toward the monthly cap. Spent this month: $1.50 of $10.00.')
     expect(resegmentCostNote({ ...config, monthly_cap_usd: 0 }, 'claude')).toContain('(no monthly cap)')
     expect(resegmentCostNote(null, '')).toBe('A paid AI call, counted toward the monthly spending cap.')
+    const compatible = { ...eng('openai_compatible'), price_unknown: true }
+    expect(resegmentCostNote({ ...config, engines: [compatible] }, 'openai_compatible')).toMatch(/isn't counted toward the monthly cap/)
   })
 
   it('lists only what would be dropped', () => {
@@ -447,12 +460,12 @@ describe('undo of a structural edit', () => {
     const changed = new ApiError(409, { code: 'conflict', message: 'The lines were edited since that change' })
     expect(undoRefusal(changed)).toEqual({ text: UNDO_CHANGED_MESSAGE, keepOffer: false })
     expect(UNDO_CHANGED_MESSAGE).toContain('Records → Line history')
-    // Told apart by the server's reason, not its wording, and never sent to Records,
-    // whose restore would delete the note.
+    // Told apart by the server's reason, not its wording. Not offered the Records button:
+    // a restore would take the note off the title too.
     const noted = new ApiError(409, { code: 'conflict', message: 'anything', details: { reason: 'notes_on_removed_lines' } })
     expect(undoRefusal(noted)).toEqual({ text: UNDO_NOTES_MESSAGE, keepOffer: false })
     expect(UNDO_NOTES_MESSAGE).not.toContain('Line history')
-    expect(UNDO_NOTES_MESSAGE).toContain('move or copy the note first')
+    expect(UNDO_NOTES_MESSAGE).toContain('the snapshot saved first keeps it')
     const otherReason = new ApiError(409, { code: 'conflict', message: 'The lines were edited', details: { reason: 'other' } })
     expect(undoRefusal(otherReason)).toEqual({ text: UNDO_CHANGED_MESSAGE, keepOffer: false })
     const job = new ApiError(409, { code: 'conflict', message: 'A background job is still running for this title -- wait for it to finish or cancel it before restructuring lines.' })
@@ -462,12 +475,12 @@ describe('undo of a structural edit', () => {
     expect(undoRefusal(new ApiError(500, { code: 'error', message: 'x' }))).toBeNull()
   })
   it('warns how many noted lines a Records restore would remove', () => {
-    expect(restoreLossText(1)).toMatch(/^1 line this would remove has a note or emotion tag\. Restoring deletes them\./)
-    expect(restoreLossText(3)).toMatch(/^3 lines this would remove have notes or emotion tags\./)
+    expect(restoreLossText(1)).toMatch(/^1 line this would remove has a note or emotion tag, which goes with it\. The snapshot saved first keeps both\./)
+    expect(restoreLossText(3)).toMatch(/^3 lines this would remove have notes or emotion tags, which go with them\./)
   })
-  it('says what an undo of a delete or merge does not bring back', () => {
-    expect(undoDoneMessage('delete')).toContain('but not its notes or emotion tag')
-    expect(undoDoneMessage('merge')).toContain('notes and emotion tags stay on the line they were merged into, unless that line already had its own')
+  it('says an undo of a delete or merge brings back the notes and emotion tags', () => {
+    expect(undoDoneMessage('delete')).toContain('flag, notes and emotion tag')
+    expect(undoDoneMessage('merge')).toContain('each with its own notes and emotion tag')
     expect(undoDoneMessage('split')).toBe('Undone. The lines are back as they were before.')
     expect(undoDoneMessage('resplit')).toBe(undoDoneMessage('split'))
   })

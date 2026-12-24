@@ -31,8 +31,8 @@ def client(isolated_db):
 def _import(did, n, title, body):
     ch = ChapterInfo(source="xbanxia", series_id="s1", chapter_id=f"c{n}", title=title)
     assert pipeline._append_chapter_text("xbanxia", ch, did, body) == ""
-    # A finished import clears its retry marker; the marker is what a rename must refuse on.
-    pipeline._clear_in_flight("xbanxia", ch, did)
+    # Recording it clears its retry marker, which is what a rename must refuse on.
+    assert pipeline._record_imported("xbanxia", ch, did)
 
 
 def _book(isolated_db):
@@ -179,6 +179,23 @@ def test_a_pending_import_retry_blocks_the_rename(isolated_db):
     with pytest.raises(ConflictError):
         svc.rename_chapter(did, 2, "New")
     assert _state(did) == before
+
+
+@pytest.mark.parametrize("hidden", ["imported since", "removed source", "earlier library", "moved away"])
+def test_a_retry_nobody_can_see_does_not_block_the_rename(isolated_db, hidden):
+    """The import list leaves these out, so there is nothing for the person to finish or clear."""
+    did = _book(isolated_db)
+    source = "ranobes" if hidden == "removed source" else "xbanxia"
+    if hidden == "imported since":
+        store.record_imported(source, "s1", "c9", did)
+    store.mark_text_in_flight(source, "s1", did, "c9", "Later", "Interrupted.", 123)
+    with store.connect() as conn:
+        if hidden == "earlier library":
+            conn.execute("UPDATE import_retry SET updated_at=1")
+        if hidden == "moved away":   # as a move hid it before half-written chapters stayed listed
+            conn.execute("UPDATE import_retry SET status='moved:' || status")
+    svc.rename_chapter(did, 2, "New")
+    assert novel_chapters_service.list_chapters(did)["chapters"][1]["title"] == "New"
 
 
 def test_renaming_to_the_same_title_keeps_the_only_backup(isolated_db):

@@ -56,12 +56,12 @@ def test_preference_defaults(isolated_db, env_file):
     assert set(timing_settings_service.KEYS) <= set(prefs)
     assert {k: v for k, v in prefs.items() if k not in timing_settings_service.KEYS} == {
         "default_engine": "claude", "default_locale": "en-US", "default_style_note": "",
-        "scene_aware_batches": True, "blocked_phrases": whisper_hallucination.BLOCKED_PHRASES_DEFAULT, "comic_glossary_custom": "", "scanlate_chapter_brief": True, "scanlate_page_image": True, "scanlate_sfx_gloss": False, "quick_read_cover_pages": "", "scanlate_match_text_color": True, "scanlate_rect_layout": False, "scanlate_hisam_erase": True, "scanlate_ja_reader": "auto", "scanlate_detector": "auto", "episode_brief": True, "stream_plain_prompt": True, "ollama_cloud_default": True, "translate_reply_guard": "auto", "novel_parallel_chapters": 3, "claude_reasoning": "default", "openai_reasoning": "less", "translate_alignment_check": True, "episode_summary_engine": "claude", "monthly_cap_usd": None, "spend_warning_usd": 20.0,
+        "scene_aware_batches": True, "blocked_phrases": whisper_hallucination.BLOCKED_PHRASES_DEFAULT, "comic_glossary_custom": "", "scanlate_chapter_brief": True, "scanlate_page_image": True, "scanlate_cast_pictures": True, "scanlate_sfx_gloss": False, "quick_read_cover_pages": "", "scanlate_match_text_color": True, "scanlate_rect_layout": False, "scanlate_hisam_erase": True, "scanlate_ja_reader": "auto", "scanlate_detector": "auto", "episode_brief": True, "stream_plain_prompt": True, "ollama_cloud_default": True, "translate_reply_guard": "auto", "novel_parallel_chapters": 3, "claude_reasoning": "default", "openai_reasoning": "less", "translate_alignment_check": True, "episode_summary_engine": "claude", "monthly_cap_usd": None, "spend_warning_usd": 20.0,
         "narration_pace": 0.9, "max_upload_mb": 20480, "member_upload_mb": 1024, "ollama_num_ctx_override": 0, "keep_free_vram_gb": 0.0,
         "keep_free_ram_gb": 0.0, "gpu_guard": True, "second_hearing": False, "gpu_guard_temp_c": 85, "gpu_guard_stop_minutes": 2,
         "whisper_model_path": "", "ocr_backend": "auto", "speaker_model": "nemotron",
         "tesseract_cmd": "", "lncrawl_cmd": "",
-        "cookies_browser": None, "cookies_file": ""}
+        "cookies_browser": None, "cookies_file": "", "openai_compatible_model": ""}
 
 
 def test_preferences_round_trip_and_persist(isolated_db, env_file):
@@ -172,11 +172,12 @@ def test_bad_endpoint_url_rejected(env_file, url):
 def test_endpoint_url_set_clear_and_read(env_file):
     env_file.write_text("OTHER=1\n")
     out = settings_service.set_endpoint_url("ollama_url", " http://192.168.1.5:11434/ ")
-    assert out == {"name": "ollama_url", "url": "http://192.168.1.5:11434", "configured": True}
+    assert out == {"name": "ollama_url", "url": "http://192.168.1.5:11434", "configured": True,
+                   "key_removed": False}
     assert env_file.read_text() == "OTHER=1\nBAIHE_OLLAMA_URL=http://192.168.1.5:11434\n"
     assert settings_service.resolve_key("ollama_url") == "http://192.168.1.5:11434"
     out = settings_service.clear_endpoint_url("ollama_url")
-    assert out == {"name": "ollama_url", "url": None, "configured": False}
+    assert out == {"name": "ollama_url", "url": None, "configured": False, "key_removed": False}
     assert env_file.read_text() == "OTHER=1\n"
     with pytest.raises(InvalidInputError):
         settings_service.set_endpoint_url("claude", "http://h")
@@ -240,7 +241,7 @@ def test_api_get_and_post_preferences(client):
     assert body["preferences"]["default_engine"] == "claude"
     assert "manga_ocr" in body["choices"]["ocr_backends"]
     assert "firefox" in body["choices"]["cookie_browsers"]
-    assert set(body["endpoints"]) == {"ollama_url"}
+    assert set(body["endpoints"]) == {"ollama_url", "openai_compatible_url"}
     assert "gpt_sovits_url" not in body["engine_keys"]
     r = client.post("/api/settings", json={"default_locale": "en-AU", "monthly_cap_usd": 3,
                                            "tesseract_cmd": "/usr/bin/tesseract"})

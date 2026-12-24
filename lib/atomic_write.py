@@ -48,7 +48,7 @@ def _while_held(action, *paths) -> None:
             time.sleep(_REPLACE_DELAY * (attempt + 1))
 
 
-def _flush_to_disk(f) -> None:
+def flush_to_disk(f) -> None:
     # Without this, NTFS (and ext4 with delayed allocation) can keep the
     # rename after a power cut and lose the data, leaving an empty file where
     # the old one was. A filesystem that cannot fsync still gets the rename;
@@ -65,7 +65,7 @@ def _flush_to_disk(f) -> None:
 
 
 def atomic_write(path: str, data, binary: bool = False, *, prefix: str = "", suffix: str = ".tmp") -> None:
-    """Writes `data` to a temp file in path's folder, then os.replace()s it
+    """Writes `data` to a temp file in path's folder, then replace_file()s it
     over `path`, so a crash or power cut mid-write never leaves a truncated
     file (the temp file is fsynced before the rename). The temp
     name is unique per call, so two writers never share one, and it is removed
@@ -76,8 +76,8 @@ def atomic_write(path: str, data, binary: bool = False, *, prefix: str = "", suf
     try:
         with (os.fdopen(fd, "wb") if binary else os.fdopen(fd, "w", encoding="utf-8")) as f:
             f.write(data)
-            _flush_to_disk(f)
-        os.replace(tmp, path)
+            flush_to_disk(f)
+        replace_file(tmp, path)
     except BaseException:
         try:
             os.remove(tmp)

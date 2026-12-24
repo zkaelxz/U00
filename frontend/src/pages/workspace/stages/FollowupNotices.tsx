@@ -4,6 +4,7 @@ import { dismissTranslateErrors, redoDoubtfulLines, redoGlossaryFlagged, retryFa
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { SettingLink } from '../../../components/SettingLink'
 import { humanize } from '../../../components/labels'
+import { PRICE_NOT_KNOWN } from '../../../helpText'
 import type { TranslateRunConfig } from '../../../types/translateStage'
 import { useStage } from '../StageContext'
 import { failedBatches, type RunForm } from '../translateForm'
@@ -48,7 +49,7 @@ export function FailedBatchesNotice({ config, form, busy, onStarted, onDismissed
         {total > 0 && <>; {failedLinesText(empty, kept)}</>}.
         {canRetry ? null : ' This record is from an older version, so the lines cannot be retried from here.'}
         {canRetry && empty.length > 0 && kept.length === 0 && ' Translate again to retry only the missing lines; lines already translated are skipped.'}
-        {canRetry && kept.length > 0 && ' Retrying replaces the earlier English on those lines with the engine chosen below.'}
+        {canRetry && kept.length > 0 && ' Retrying replaces the earlier English on those lines, Checked or not, with the engine chosen below.'}
       </p>
       {failed.reasons.length > 0 && (
         <ul className="muted translate-failed-reasons">
@@ -115,6 +116,7 @@ export function DoubtfulLinesNotice({ config, busy, onStarted }: Omit<RunProps, 
   const estimate = config.doubtful_redo_estimate_usd
   const refused = config.doubtful_redo_monthly_refusal ?? false
   const aboveCap = config.doubtful_redo_above_cap ?? false
+  const priceUnknown = config.engines.find((e) => e.name === engine)?.price_unknown ?? false
   const redo = () => {
     setPending(true)
     setError(null)
@@ -131,7 +133,7 @@ export function DoubtfulLinesNotice({ config, busy, onStarted }: Omit<RunProps, 
         <>
           <button type="button" onClick={redo} disabled={pending || busy || refused}>
             Redo {count === 1 ? 'this line' : 'these lines'} with {humanize('engine', engine)}
-            {estimate != null && !refused ? `: about $${estimate.toFixed(2)}` : ''}
+            {refused ? '' : priceUnknown ? `: ${PRICE_NOT_KNOWN}` : estimate != null ? `: about $${estimate.toFixed(2)}` : ''}
           </button>
           {refused && (
             <p className="error" role="alert">This month’s spending cap is used up, so the redo can’t run.</p>
@@ -140,7 +142,7 @@ export function DoubtfulLinesNotice({ config, busy, onStarted }: Omit<RunProps, 
             <p className="error" role="alert">The estimate is above the cap, so the redo would stop early.</p>
           )}
           <p className="muted">
-            The old English is kept in History, and the monthly cap applies.
+            The old English is kept in History{priceUnknown ? '. The provider bills this run, and no spending cap in Baihe can stop it.' : ', and the monthly cap applies.'}
           </p>
         </>
       )}

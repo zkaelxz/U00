@@ -7,7 +7,7 @@ import { EngineLine, EnginePicker } from './ReaderEngine'
 const picked = { auto: false, canShow: false, show: () => undefined }
 
 const eng = (name: string, extra: Partial<TranslateEngine> = {}): TranslateEngine =>
-  ({ name, label: name, free: false, models: null, key_configured: true, model_labels: {}, cloud_models: [], package_installed: true, ...extra })
+  ({ name, label: name, free: false, models: null, key_configured: true, model_labels: {}, cloud_models: [], package_installed: true, price_unknown: false, ...extra })
 
 describe('EnginePicker', () => {
   it('lists engines that cannot run as disabled options with the reason and a fix', () => {
@@ -35,6 +35,15 @@ describe('EnginePicker', () => {
     expect(out).toContain('No AI engine is set up')
     expect(out).toContain('Claude (no key)')
     expect(out).toContain('Add a key in Settings')
+  })
+
+  it("does not ask for a key for an OpenAI-compatible server that isn't set up", () => {
+    const out = renderToStaticMarkup(
+      <EnginePicker engines={[eng('claude')]} off={[eng('openai_compatible', { key_configured: false })]} engine="claude" chosen={picked} onChange={() => undefined} />,
+    )
+    expect(out).toContain('OpenAI-compatible (not set up)')
+    expect(out).toContain('href="#/settings?card=openai-compatible"')
+    expect(out).not.toContain('Add a key in Settings')
   })
 
   it('shows the chosen-for-you line in place of the picker when no engine is sent', () => {

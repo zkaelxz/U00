@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from './client'
-import { addVoiceBankEntry, editVoiceBankDetails, replaceVoiceBankClip, setVoiceBankPrivate, createDrama, deleteDrama, getStats, openDramaFolder, searchLines } from './library'
+import { addVoiceBankEntry, editVoiceBankDetails, replaceVoiceBankClip, setVoiceBankPrivate, createDrama, deleteDrama, getStats, openDramaFolder, openExportVideoFolder, searchLines } from './library'
 
 function reply(status: number, body: unknown) {
   const mock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }))
@@ -61,6 +61,15 @@ describe('library api', () => {
     expect(init.method).toBe('POST')
     expect(new Headers(init.headers).get('X-Baihe-Local')).toBe('1')
     expect(JSON.parse(init.body)).toEqual({})
+  })
+
+  it('opens the exported video folder by naming the export, never a path', async () => {
+    const { mock, f } = reply(200, { opened: true })
+    expect(await openExportVideoFolder(7, f)).toEqual({ opened: true })
+    const [url, init] = mock.mock.calls[0]
+    expect(url).toBe('/api/dramas/7/folder/open')
+    expect(new Headers(init.headers).get('X-Baihe-Local')).toBe('1')
+    expect(JSON.parse(init.body)).toEqual({ export: 'export_video' })
   })
 
   it('posts the create body as JSON', async () => {

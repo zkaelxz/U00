@@ -674,7 +674,9 @@ def test_hls_is_fetched_through_the_proxy_and_piped_to_ffmpeg(
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=d=4",
                     "-c:a", "aac", "-f", "hls", "-hls_time", "1", "-hls_playlist_type", "vod",
                     "-hls_segment_type", segment_type, str(hls_dir / "live.m3u8")],
-                   check=True, timeout=60)
+                   # ffmpeg writes the fMP4 init segment beside the playlist only when the playlist's
+                   # path uses "/"; given a Windows path it lands in the working folder instead.
+                   check=True, timeout=60, cwd=hls_dir)
     routes = {f"/{f.name}": (200, _M3U8 if f.suffix == ".m3u8" else {}, f.read_bytes())
               for f in hls_dir.iterdir()}
     origin = _Server(routes)
@@ -725,7 +727,8 @@ def _until_peer_closes(conn) -> bool:
         while conn.recv(4096):
             pass
         return True
-    except ConnectionResetError:
+    # Windows reports a closed peer as ConnectionAbortedError where Linux says reset or broken pipe.
+    except ConnectionError:
         return True
     except OSError:
         return False
@@ -766,7 +769,7 @@ class _SilentOrigin:
                 for byte in self.trickle:
                     conn.sendall(bytes([byte]))
                     time.sleep(0.05)
-            except (ConnectionResetError, BrokenPipeError):
+            except ConnectionError:
                 closed = True
             except OSError:
                 pass
@@ -925,8 +928,8 @@ def test_a_request_whose_handshake_or_headers_trickle_ends_at_the_deadline(proxy
         pump.join(5)
         assert time.monotonic() - started < 4
         assert not pump.alive() and pump.error == live_fetch.STALLED
-        # A plain-http forward waits out its own head deadline; the
-        # capture's end closes the proxy, which ends it.
+        # The proxy ends a plain-http forward once the fetcher leaves, and
+        # a tunnel when the capture's end closes the proxy.
         proxy.close()
         assert origin.closed_by_peer.wait(5)
     finally:

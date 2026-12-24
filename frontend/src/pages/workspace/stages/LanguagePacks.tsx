@@ -40,6 +40,7 @@ function PackEntries({ pack, inGlossary, canAdd, onAdded, onError }: {
   const [loaded, setLoaded] = useState<LanguagePack | null>(null)
   const [open, setOpen] = useState(false)
   const [added, setAdded] = useState<Set<string>>(new Set())
+  const [adding, setAdding] = useState<string | null>(null)
   const [query, setQuery] = useState('')
 
   useEffect(() => {
@@ -79,17 +80,18 @@ function PackEntries({ pack, inGlossary, canAdd, onAdded, onError }: {
                 <button
                   type="button"
                   className={buttonClass('secondary', 'sm')}
-                  disabled={have || !canAdd}
+                  disabled={have || !canAdd || adding === entry.source}
                   aria-label={`Add ${entry.source} to my glossary`}
-                  onClick={() =>
+                  onClick={() => {
+                    setAdding(entry.source)
                     saveGlossaryTerm(dramaId, termFromEntry(entry, pack)).then(
                       () => {
                         setAdded((s) => new Set(s).add(entry.source))
                         onAdded()
                       },
                       onError,
-                    )
-                  }
+                    ).finally(() => setAdding(null))
+                  }}
                 >
                   {have ? 'In my glossary' : 'Add to my glossary'}
                 </button>
@@ -172,7 +174,7 @@ export function LanguagePacks({ glossarySources, hasSeries, onAdded }: {
   return (
     <Section title="Language packs" storageKey="glossary.languagePacks" summary={packsSummary(packs)}>
       <div className="lp">
-        <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ serverText: true }} />
+        <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ serverText: true, conflictAsTitle: true }} />
         <p className="muted">
           Starter packs, review them. Every entry is a draft. Packs are off until you turn them on for this title.
           Only the entries whose words appear in the text are sent, and a term in your own glossary always wins over
