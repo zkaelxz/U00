@@ -170,6 +170,13 @@ def _download(adapter, ref, owner: str, source: str, series_id: str, chapter_id:
     return path, media_type
 
 
+def _refuse_recent_failure(failed_key: tuple) -> None:
+    with _lock:
+        failed_at = _failed.get(failed_key)
+    if failed_at and time.time() - failed_at < _RETRY_AFTER_FAILURE:
+        raise NotFoundError("No such page.")
+
+
 def page_file(owner: str, source: str, series_id: str, chapter_id: str, index: int):
     """(path, media type) of one page. NotFoundError when the chapter was not opened here first, the page does not
     exist or the site would not give it; a failure is not retried for two minutes."""
@@ -185,18 +192,20 @@ def page_file(owner: str, source: str, series_id: str, chapter_id: str, index: i
     kept = _kept(owner, source, series_id, chapter_id, index)
     if kept:
         return kept
+    failed_key = key + (index,)
+    # Before queueing, so a page that is known to be missing is never answered as busy.
+    _refuse_recent_failure(failed_key)
     lock = _take_turn(owner, source)
     try:
-        failed_key = key + (index,)
-        with _lock:
-            failed_at = _failed.get(failed_key)
-        if failed_at and time.time() - failed_at < _RETRY_AFTER_FAILURE:
-            raise NotFoundError("No such page.")
+        # And again: the request ahead in the queue may have just failed on this page.
+        _refuse_recent_failure(failed_key)
         kept = _kept(owner, source, series_id, chapter_id, index)
         if kept:
             return kept
         try:
             return _download(registry.get_adapter(source), refs[index], owner, source, series_id, chapter_id, index)
+        except store.SourcesDatabaseBusy:
+            raise  # answered 503: the PC was busy, which says nothing about the page
         except Exception:
             with _lock:
                 _failed[failed_key] = time.time()
