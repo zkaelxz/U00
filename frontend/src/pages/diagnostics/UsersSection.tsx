@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
   addAdminUser, deleteAdminUser, listAdminUsers, revokeUserAdmin, revokeUserSessions, setUserActive, setUserDisplayName, setUserJobLimit, setUserPaidLimit, setUserPermission,
@@ -14,7 +14,7 @@ import { Toggle } from '../../components/Toggle'
 import { WarnBar } from '../../components/WarnBar'
 import type { PcMode } from '../../hooks/usePcOnly'
 import { useSession } from '../../hooks/useSession'
-import { routeHref } from '../../router'
+import { routeHref, useRoute } from '../../router'
 import type { AdminUser } from '../../types/adminUsers'
 import {
   canChangeUsers, canViewUsers, CHANGES_AT_PC, FIND_PEOPLE_AT, MAX_DISPLAY_NAME_CHARS, MAX_EMAIL_CHARS, matchesPerson, paidSpendText, personStatus,
@@ -55,6 +55,8 @@ function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; 
   const [adding, setAdding] = useState(false)
   const [find, setFind] = useState('')
   const [openRef, open] = useDetailsOpen()
+  const route = useRoute()
+  const wantedUser = route.name === 'admin' ? route.user : undefined
 
   // Leaves the error alone: the reload after a refused action must not hide why.
   const load = useCallback(() => {
@@ -165,7 +167,7 @@ function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; 
         ) : (
           <ul className="admin-people" aria-label="People">
             {shown.map((u) => (
-              <PersonRow key={u.id} user={u} users={users} pc={pc} busy={busy} canChange={canChange}
+              <PersonRow key={u.id} user={u} users={users} pc={pc} busy={busy} canChange={canChange} arrive={u.id === wantedUser}
                 onRun={(what) => void run(u, what)}
                 onName={(name) => saveWith(() => setUserDisplayName(u.id, name))}
                 onPaidLimit={(usd) => saveWith(() => setUserPaidLimit(u.id, usd))}
@@ -181,8 +183,10 @@ function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; 
   )
 }
 
-function PersonRow({ user: u, users, pc, busy, canChange, onRun, onName, onPaidLimit, onJobLimit }: {
+function PersonRow({ user: u, users, pc, busy, canChange, arrive, onRun, onName, onPaidLimit, onJobLimit }: {
   user: AdminUser
+  // A link named this person (Settings > Costs' Change on their limit): open the row and bring it into view.
+  arrive: boolean
   users: AdminUser[]
   pc: PcMode
   busy: Busy
@@ -203,9 +207,21 @@ function PersonRow({ user: u, users, pc, busy, canChange, onRun, onName, onPaidL
     : ''
   const whyId = `admin-user-why-${u.id}`
   const quiet = buttonClass('ghost', 'sm')
+  const rowRef = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const row = rowRef.current
+    if (!arrive || !row) return
+    row.open = true
+    // After the page's own scroll to the People card, which runs on the next frame.
+    const frame = requestAnimationFrame(() => {
+      row.scrollIntoView({ block: 'start' })
+      row.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [arrive])
   return (
     <li>
-      <details className="admin-person">
+      <details ref={rowRef} className="admin-person">
         <summary className="admin-person-row">
           <span className="admin-person-who">
             <strong>{u.display_name || u.email}</strong>

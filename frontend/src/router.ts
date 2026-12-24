@@ -37,7 +37,8 @@ export type Route =
   // card: "#/settings?card=display" does the same for any card id in the settings index; an unknown id is dropped.
   | { name: 'settings'; section?: 'developer-mode' | 'uploads'; card?: string }
   // card: "#/admin?card=uploads" shows the pane holding that part of People and access and scrolls to it; an unknown id is dropped.
-  | { name: 'admin'; card?: AdminCard }
+  // user: "#/admin?card=people&user=3" also opens that person's row (Settings > Costs' Change on a limit).
+  | { name: 'admin'; card?: AdminCard; user?: number }
   // card: "#/diagnostics?card=ports" opens the tab that holds that card and scrolls to it;
   // tab alone opens that tab. install=transcription (Before-you-run) lands on the Packages card.
   // pkg: with card=packages, "&package=audio-separator" scrolls to that package and picks it.
@@ -145,7 +146,10 @@ export function parseRoute(hash: string): Route {
       : { name: 'settings' }
   }
   if (head === 'admin' && parts.length === 1) {
-    const card = new URLSearchParams(qs).get('card')
+    const q = new URLSearchParams(qs)
+    const card = q.get('card')
+    const user = Number(q.get('user'))
+    if (card === 'people' && Number.isSafeInteger(user) && user > 0) return { name: 'admin', card, user }
     return isAdminCard(card) ? { name: 'admin', card } : { name: 'admin' }
   }
   if (head === 'diagnostics' && parts.length === 1) {
@@ -346,7 +350,7 @@ export function routeHref(r: Route): string {
   if ((r.name === 'make-subtitles' || r.name === 'share' || r.name === 'live' || r.name === 'sources') && r.url) return `#/${r.name}?url=${encodeURIComponent(r.url)}`
   if (r.name === 'jobs' && r.job) return `#/jobs?job=${encodeURIComponent(r.job)}`
   if (r.name === 'jobs' && r.view) return `#/jobs?view=${r.view}`
-  if (r.name === 'admin' && r.card) return `#/admin?card=${r.card}`
+  if (r.name === 'admin' && r.card) return `#/admin?card=${r.card}${r.card === 'people' && r.user ? `&user=${r.user}` : ''}`
   if (r.name === 'settings' && r.card) return `#/settings?card=${encodeURIComponent(r.card)}`
   if (r.name === 'settings' && r.section) return `#/settings?section=${r.section}`
   if (r.name === 'help') {
