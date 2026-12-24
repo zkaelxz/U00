@@ -415,6 +415,7 @@ def _stage_library_db(staging_dir: str, library_dir: str) -> tuple:
                     owners = library_restore_sql.owner_map(conn, scratch)
                     outcome["backup_has_accounts"] = library_restore_sql.backup_has_usable_accounts(scratch)
                     outcome["titles_reassigned"] = library_restore_sql.match_owners(conn, owners)
+                    library_restore_sql.keep_job_limits(conn, live_lib)
                     queue_service.match_accounts(conn, owners)
                     series_auto_service.match_accounts(conn, owners)
                 conn.execute("PRAGMA journal_mode = DELETE")

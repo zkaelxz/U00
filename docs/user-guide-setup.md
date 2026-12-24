@@ -253,5 +253,5 @@ You confirm by typing RESET. A copy of the old library is kept on the PC (Librar
 Previous library) until you delete it there or reset again (only the newest copy is kept), so most of the
 space is freed only then. Restoring a database-only backup afterwards takes the media from that copy.
 Tracked series stay tracked but are unlinked from their titles; link them again. The ones a person
-followed pass to the PC. Restoring a backup that has no sources.db unlinks them the same way. To remove
+followed pass to the PC, with saving new chapters as CBZ and automatic checks of live channels off. Restoring a backup that has no sources.db unlinks them the same way. To remove
 one drama, use its delete button.

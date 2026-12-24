@@ -142,6 +142,16 @@ def test_each_person_gets_their_own_settings(three_people):
     assert [profiles[quick_video_service.chosen_profile_id(uid)] for uid in (ann, ben)] == ["ann", "ben"]
 
 
+def test_a_job_limit_set_since_the_backup_stays(isolated_db):
+    ann, ben = (auth_service.add_user(f"{n}@example.com")["id"] for n in ("ann", "ben"))
+    user_caps.set_jobs_per_day(ann, 20)
+    user_caps.set_jobs_per_day(ben, 5)
+    data = _backup_bytes()
+    user_caps.set_jobs_per_day(ann, 3)
+    _restore(data)
+    assert [user_caps.jobs_per_day(uid) for uid in (ann, ben)] == [3, 5]
+
+
 def test_auto_run_and_the_queue_go_on_as_the_same_person_or_not_at_all(three_people):
     """Without an account either would go on as the PC's owner, who may run anything."""
     data, ann, ben = three_people
