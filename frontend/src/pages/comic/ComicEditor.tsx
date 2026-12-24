@@ -154,7 +154,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
 
   const detail = ed.page
   const regions = useMemo(() => [...(detail?.regions ?? [])].sort((a, b) => a.idx - b.idx), [detail])
-  const { current, unapplied, setDraft, forget } = useBoxDrafts(regions, selectedId)
+  const { current, kindChanged, unapplied, setDraft, forget, retranslated } = useBoxDrafts(regions, selectedId)
   const dirty = unapplied.length > 0
   if (leaving !== null && !dirty) setLeaving(null)
   // On a page change one render still holds the last page's detail, whose rev must not be filed under the new page.
@@ -209,6 +209,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
     const next = await run((state, a) => saveThenRedo(state, a, box.id, draftFields(box.draft), mode))
     if (!next?.page || next.error || pageId === null) return
     forget([box])
+    retranslated(box.id)
     // The redo re-renders the page under the title's Scanlate job; watching it reloads the picture.
     watchRender(pageId, next.page.rev)
   }
@@ -451,6 +452,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
           <EditorPanel
             number={current.number}
             draft={current.draft}
+            kindChanged={kindChanged}
             busy={busy}
             canRedo={canRedo}
             setDraft={setDraft}

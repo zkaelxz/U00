@@ -822,12 +822,14 @@ colour (left unset, the typeset text is white on a dark balloon and black otherw
 changes on that page (the last 50). The comic editor is the page `#/comic/<id>/edit?page=N`: pick a text box
 on the page, drag it, drag a corner to resize it, or change its English, font, kind, size and colour in the
 side panel and press **Apply**; each drop or Apply is one change. What you type stays with its box until you
-press **Apply**, also when you move the box or work on another one. **Kind** sets how the box is typeset:
-`bubble` and `thought` fit the text to the balloon's outline, `narration` and `sign` to the box, `caption`
-paints out lettering on the art and re-letters it, and `sfx` is lettered across the box (the automatic run
-leaves sound effects it finds alone; one you set to `sfx` here is translated and typeset). **Draw** (left of
+press **Apply**, also when you move the box or work on another one. **Kind** says what the text is, which
+changes both how it is translated and how it is typeset: **Speech** and **Thought** fit the text to the
+balloon's outline, **Narration box** and **Sign** to the box, **Art text** paints out lettering on the art and
+re-letters it, and **Sound effect** is lettered across the box (the automatic run leaves sound effects it finds
+alone; one you set here is translated and typeset). After changing it, press **Translate again** to have the
+English fit the new kind; lock the box to keep the kind when the whole page is read again. **Draw** (left of
 the page) lets you drag a rectangle for a new text box, up to 200 on a page, which is then selected; a new box
-is a `bubble` until you pick another **Kind** and press **Apply**; **Brush** (under Draw) drags the same
+is **Speech** until you pick another **Kind** and press **Apply**; **Brush** (under Draw) drags the same
 rectangle over a bubble the run missed, then reads and translates it (two **Undo** steps: the read, then the
 box); **Mark checked** ticks the page as proofread (the mark stays on the page, **Checked** takes it off) and **Next unchecked** jumps to the next page not ticked yet;
 **Find and replace** (top right) changes the English in every text box of the title: type the text, press **Preview** to see how many boxes on how many pages would change, then **Replace all**; **Undo last replace** puts back the boxes it changed unless you edited them since (the changed pages are drawn again);
