@@ -8,7 +8,6 @@ import type { PlayerMediaKind } from '../../../../api/media'
 import { listAllLines } from '../../../../api/restructure'
 import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { RetryBanner } from '../../../../components/RetryBanner'
-import { readSectionOpen, writeSectionOpen } from '../../../../components/sectionStorage'
 import { buttonClass } from '../../../../components/uiClasses'
 import { useMediaQuery } from '../../../../hooks/useMediaQuery'
 import { usePersistedState } from '../../../../hooks/usePersistedState'
@@ -39,7 +38,7 @@ import { useKeepPlace, useReviewPlace } from './useReviewPlace'
 import { useLinkedFind } from './useLinkedFind'
 import { useClearAfter, useRevealEdit, useScrollCollapse, useToolbarHeight } from './useLinesChrome'
 import { useWaveformGaps } from './useWaveformGaps'
-import { pageCount, pageForPosition, structureErrorText, type PanelMode } from './reviewLogic'
+import { pageCount, pageForPosition, phoneStepKind, structureErrorText, type PanelMode } from './reviewLogic'
 import { useSetSpeakerPanel } from './useSetSpeakerPanel'
 import { useRealignWords } from './useRealignWords'
 import { ReviewStatus, UndoNotice } from './UndoNotice'
@@ -61,7 +60,6 @@ import { useTmByLine } from './useTmByLine'
 import { useSpeakerFill } from './useSpeakerFill'
 import { JumpTo, LineStepButtons } from './LineStepButtons'
 import { lineNumber } from '../../../../lineNumber'
-import { browserStorage } from '../../../../hooks/usePersistedState'
 
 interface Props {
   dramaId: number
@@ -91,9 +89,13 @@ interface Props {
   onRetranscribeLines?: (lineIds: number[] | null, fill?: boolean) => void
   // Opens Records → Line history, which the Undo notice and its refusals point to.
   onOpenHistory?: () => void
+  // Find and replace: whether it is open, and how often it was asked for on this visit.
+  replace: { open: boolean; ask: number }
+  onReplace: (open: boolean) => void
   goTo?: { target: LineTarget; seq: number; resolve: (message: string | null) => void } | null
-  // Whether Simple's check queue is showing, and whether it has a card open beside the tools (the This line tab).
-  onQueue?: (on: boolean) => void
+  // Opens the tools, which a phone keeps folded under the lines; left out while there are none to open.
+  onOpenTools?: () => void
+  // Whether Simple's check queue has a card open beside the tools (the This line tab).
   onLineTab?: (shown: boolean) => void
   // The This line tab's empty panel, once the tools have drawn it: the open card's panel goes in there.
   lineDock?: HTMLElement | null
@@ -123,7 +125,7 @@ function LineCounts({ data, matching }: { data: { total: number; flagged_count: 
   )
 }
 
-export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind, hasAudio = false, sourceLanguage, translationEngine = null, prose = false, onLineCount, onFlaggedCount, onCompareSelected, onRetimeSelected, onRetranscribeLines, onOpenHistory, goTo, onQueue, onLineTab, lineDock = null, watchDock = null }: Props) {
+export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind, hasAudio = false, sourceLanguage, translationEngine = null, prose = false, onLineCount, onFlaggedCount, onCompareSelected, onRetimeSelected, onRetranscribeLines, onOpenHistory, replace, onReplace, goTo, onOpenTools, onLineTab, lineDock = null, watchDock = null }: Props) {
   const isPhone = useMediaQuery(PHONE)
   const simple = useSimple(), titleLang = useTitleTextLang()
   const isWide = useMediaQuery(WIDE) // tablets and wider: a source video gets its own sticky card beside the lines
@@ -155,7 +157,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   const [keysOpen, setKeysOpen] = useState(false)
   // Row density is a per-viewer choice, remembered in localStorage.
   const [compact, setCompact] = usePersistedState('review.compact', false)
-  const [replaceOpen, setReplaceOpen] = useState(() => readSectionOpen(browserStorage(), 'review.findreplace', false))
+  const [jumpKind, setJumpKind] = usePersistedState<string>('review.jumpKind', 'flagged')
 
   const player = useRef<PlayerHandle>(null)
   // Phones and windows under 900px tall start with the waveform folded away (open, it pushed the first line off a
@@ -307,10 +309,10 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   const queue = useCheckQueue({ dramaId, simple, filter, searching, isPhone, jobRunning, canRetranscribeLine, retranscribeNeed, data, dataFilter, settled, loadError: error, loading, allTotal, shown, activeId, page, pages, ctl, pending, listRef, st, changeFilter, onChanged, setError, mediaToggle: media.toggle })
   useKeepPlace(place, { dramaId, activeId, shown, filter, searching, term, editing: edit?.lineId ?? null, queue: queue.on, page, listRef, ownPickRef, goToLine, setStatus, setJumpedId })
   const mediaFolded = queue.foldsMedia && media.folds
-  const toggleReplace = () => {
-    const next = !replaceOpen
-    setReplaceOpen(next)
-    writeSectionOpen(browserStorage(), 'review.findreplace', next)
+  const closeReplace = () => {
+    onReplace(false)
+    // Its button, or the More that holds its entry.
+    sectionRef.current?.querySelector<HTMLElement>('.review-replace-toggle, .review-more-toggle, .review-more-menu > summary')?.focus()
   }
 
   // Lines to offer the stronger engine for (no engine call).
@@ -319,7 +321,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   const timingByLine = useTimingSnap(dramaId, shown, reloads)
 
   // ---- shortcuts ----
-  const linePanel = useLineTab(queue, active !== null, lineDock, onQueue, onLineTab)
+  const linePanel = useLineTab(queue, active !== null, lineDock, onLineTab)
 
   const counts = data ? { all: allTotal, flagged: data.flagged_count, untranslated: data.untranslated_count, unreviewed: data.unreviewed_count ?? 0, shaky: data.shaky_count ?? 0, risk: data.risk_count ?? 0, marked: data.marked_count } : null
   const setSpeaker = useSetSpeakerPanel(dramaId, selection.selectedIds, onChanged)
@@ -353,6 +355,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
     sheetOpen: sheet !== null, keysOpen, page, pages, searching, limited, active, edit, ai,
     setAi, setKeysOpen, setStatus, queue: queue.on, noSpeakerCount: queue.on ? 0 : fill.stepCount, activeGuesses: fill.activeGuesses,
     unreviewedCount: queue.on ? 0 : data?.unreviewed_count ?? 0, onGap: gapStep,
+    openReplace: queue.on || emptyDrama ? null : () => onReplace(true),
   })
   // The read goes in as an unsaved edit of the source text, so the usual Save,
   // Undo and conflict check still apply.
@@ -384,20 +387,22 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
       />
     ) : null
 
+  const jumpCounts = { flagged: data?.flagged_count ?? 0, unreviewed: data?.unreviewed_count ?? 0, no_speaker: fill.stepCount, gap: gaps.gaps.length }
   const stepButtons = simple && !searching && !queue.on
-    ? <LineStepButtons flaggedCount={data?.flagged_count ?? 0} unreviewedCount={data?.unreviewed_count ?? 0} noSpeakerCount={fill.stepCount} onMove={(d, k) => void ctl.moveFlagged(d, k)}
-                       gapCount={gaps.gaps.length} onGap={() => jumpToGap(nextGap)} />
+    ? <LineStepButtons counts={jumpCounts} onMove={(d, k) => void ctl.moveFlagged(d, k)} onGap={() => jumpToGap(nextGap)} />
     : null
   const selectAll = shown.length > 0 && !queue.on ? (close?: () => void) => <SelectAllShown shown={shown} onDone={close} /> : null
   // Simple keeps its own step buttons over the list; every other view steps with Jump to, in the transport row.
   const jumpTo = (stacked: boolean, onDone?: () => void) => (
-    <JumpTo counts={{ flagged: data?.flagged_count ?? 0, unreviewed: data?.unreviewed_count ?? 0, no_speaker: fill.stepCount, gap: gaps.gaps.length }}
+    <JumpTo counts={jumpCounts} remembered={jumpKind} onKind={setJumpKind}
             onMove={(d, k) => void ctl.moveFlagged(d, k)} onGap={gapStep}
             gapIndex={gapIndex} onGoGap={(n) => focusGap(sortedGaps[n - 1])} stacked={stacked} onDone={onDone} />
   )
   const showJumpTo = !simple && !queue.on && !emptyDrama && !!data
   const hasWave = !!mediaKind && !emptyDrama
   const waveToggle = (after?: () => void) => hasWave && <WaveToggle open={waveOpen} onToggle={() => { openWave(!waveOpen); after?.() }} />
+  const statusLine = <ReviewStatus text={status} onOpenHistory={onOpenHistory} />
+  const statusInBar = isPhone && active !== null && !queue.on
   // A bare toolbar (Simple's check queue) has no More, so the player keeps all of its controls in its strip there.
   const bareBar = !!queue.toolbar.bare
   const transport = !emptyDrama && (mediaKind || (showJumpTo && !isPhone)) ? (
@@ -436,8 +441,8 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           showPager={showPager}
           onPage={(p) => void ctl.goPage(p, 'first')}
           onGoTo={(n) => void goToNumber(n)}
-          replaceOpen={replaceOpen}
-          onToggleReplace={toggleReplace}
+          replaceOpen={replace.open}
+          onToggleReplace={() => (replace.open ? closeReplace() : onReplace(true))}
           onKeys={() => setKeysOpen(true)}
           compact={compact}
           onCompact={setCompact}
@@ -445,6 +450,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           playerMenuRef={mediaKind && !bareBar && !mediaFolded ? setPlayerMenuHost : null}
           phoneJumpTo={showJumpTo ? (close) => jumpTo(true, close) : null}
           phoneWave={hasWave && !mediaFolded ? waveToggle : null}
+          onOpenTools={onOpenTools}
           {...queue.toolbar}
         />
         )}
@@ -463,7 +469,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
             onDiscard={discardHidden}
           />
         )}
-        <ReviewStatus text={status} onOpenHistory={onOpenHistory} />
+        {!statusInBar && statusLine}
         {transport}
         {(!sideVideo || videoInSlot) && waveform}
         {data && <LineCounts data={data} matching={searching && found ? `${found.length}${foundMore ? '+' : ''}` : null} />}
@@ -471,7 +477,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           <SourceSuspectPanel dramaId={dramaId} items={suspects.items} misheard={suspects.misheard} onGoTo={(n) => void goToNumber(n)} onListen={mediaKind ? (l) => player.current?.playLine(l) : undefined} onChanged={onChanged} onClose={() => setSuspectOpen(false)} />
         )}
         {setSpeaker.node}
-        {replaceOpen && <FindReplacePanel dramaId={dramaId} onChanged={onChanged} onClose={toggleReplace} />}
+        {replace.open && <FindReplacePanel dramaId={dramaId} seed={input} ask={replace.ask} onChanged={onChanged} onClose={closeReplace} />}
         {undo && <UndoNotice message={undo.message} busy={busy} onUndo={() => void edits.doUndo()} onDismiss={() => setUndo(null)} onOpenHistory={onOpenHistory} />}
         {sameFix.node}
 
@@ -540,18 +546,14 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
             editing={editingActive}
             discardWarning={editingActive && !!edit?.discardWarning}
             hasMedia={mediaKind !== null}
+            status={statusInBar && statusLine}
             onCancel={actions.cancelEdit}
             onSave={actions.save}
             onSaveAndNext={actions.saveAndNext}
-            onPlay={() => {
-              showActive()
-              player.current?.toggleLine(active)
-            }}
+            onPlay={() => { showActive(); player.current?.toggleLine(active) }}
             onMove={ctl.move}
-            onEdit={() => {
-              showActive()
-              void ctl.openEdit(active.id)
-            }}
+            nextKind={phoneStepKind(jumpKind, jumpCounts)} onNext={(kind) => void ctl.moveFlagged(1, kind)}
+            onEdit={() => { showActive(); void ctl.openEdit(active.id) }}
             queue={queue.bar(active)}
           />
         )}

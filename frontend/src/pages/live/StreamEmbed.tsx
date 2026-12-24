@@ -12,7 +12,7 @@ import { canFullscreenWithCaptions } from './captions'
 import { FullscreenWithCaptions } from './LiveCaptions'
 
 import {
-  AUTOPLAY_WAIT_S, DVR_WAIT_S, MUTED_NOTE, NO_DELAY_NOTE, WAITING_NOTE, YT_ORIGIN, canDelay, delayNote, delayReached, embedSrc,
+  AUTOPLAY_WAIT_S, DVR_WAIT_S, EMBED_SIGN_IN_NOTE, MUTED_NOTE, NO_DELAY_NOTE, WAITING_NOTE, YT_ORIGIN, canDelay, delayNote, delayReached, embedSrc,
   UNREACHABLE_NOTE, captionDelay, notStarted, parseYouTubeInfo, planDelay, probeOffset, ytCommand, ytListenMessage, ytSeekMessage, type PlayerInfo, type StreamRef,
 } from './embedLogic'
 
@@ -254,6 +254,7 @@ export function StreamEmbed({ stream, delay, captions, onPictureDelay, onCannotD
       {/* Kept after captions are turned off while the player's own button is hidden, or there would be none. */}
       {(captionNode || noFullscreen) && canFullscreenWithCaptions() && <FullscreenWithCaptions box={box} />}
       <p className="muted live-video-note" data-testid="live-video-note" data-routine={/ behind live/.test(note) || undefined} aria-live="polite">{note}</p>
+      {stream.kind === 'youtube' && <p className="muted live-video-note" data-testid="live-video-sign-in-note">{EMBED_SIGN_IN_NOTE}</p>}
       {muted && (
         <p className="muted live-video-note" data-testid="live-video-muted">
           {MUTED_NOTE} <button type="button" onClick={() => unmuteRef.current()}>Unmute</button>

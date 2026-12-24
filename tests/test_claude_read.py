@@ -102,9 +102,9 @@ class TestReplyAndCues:
         low = lambda t: {"text": t, "place": "bottom", "kind": "dialogue"}
         cues = claude_read.build_cues(
             [[top, low("第一句")], [top, low("第一句")], [top, low("第二句")]], [0.0, 1.0, 2.0], 1.0)
-        assert cues == [{"start": 0.0, "end": 3.0, "text": "顶部说明"},
-                        {"start": 0.0, "end": 2.0, "text": "第一句"},
-                        {"start": 2.0, "end": 3.0, "text": "第二句"}]
+        assert cues == [{"start": 0.0, "end": 2.5, "text": "顶部说明"},
+                        {"start": 0.0, "end": 1.5, "text": "第一句"},
+                        {"start": 1.5, "end": 2.5, "text": "第二句"}]
 
     def test_long_standing_text_is_dropped_and_brief_repeats_are_kept(self):
         card = {"text": "提问卡片", "place": "top", "kind": "title"}
@@ -188,6 +188,12 @@ class TestMoney:
         assert got["frames_at_most"] == 210
         assert got["estimated_usd"] == pytest.approx((210 * 1665 * 2 + 210 * 200 * 10) / 1e6, abs=1e-4)
         assert got["cap_left_usd"] is None and got["fits_cap"] is True
+
+    def test_estimate_of_a_title_without_an_interval_uses_the_half_second_default(self, claude_key, monkeypatch):
+        did, _ = _drama_with_video(db)
+        assert db.get_drama(did)["hardsub_interval_sec"] is None
+        monkeypatch.setattr(service.media_inspect, "duration_seconds", lambda path: 226.0)
+        assert transcribe_service.claude_read_estimate(did)["frames_at_most"] == 452
 
 
 class TestWhoMayStartIt:

@@ -19,6 +19,11 @@ from scanlate.scanlate_page_decode import page_gray
 # using the same font for every bubble on a page.
 FONT_CATEGORIES = ["regular", "bold", "handwritten"]
 
+# The face each kind of balloon takes. They ignore the style guess: furigana and mixed glyph sizes read
+# as handwriting to it, so a page's balloons swapped between two faces at random. Signs, effects and
+# lettering on the art are not here, because they keep the face their own lettering suggests.
+BALLOON_FONTS = {"bubble": "bold", "narration": "bold", "thought": "regular"}
+
 # Common system font fallbacks per category, tried in order. "handwritten"
 # has NO reliable brush/handwriting-style font on a stock install of any
 # OS -- unlike regular/bold, there's no universal system font that looks
@@ -78,6 +83,9 @@ class TypesetStyle:
         "anime_ace": "AnimeAce-Regular.ttf",
         "wild_words": "CCWildWords-Regular.ttf",
     }
+    # What every size is multiplied by (as_tall_as). Not a choice of the person's, so it stays out of an
+    # instance's own values, which the extension's page cache is keyed on.
+    scale = 1.0
 
     def __init__(self, min_font: Any = 0, stroke: bool = False, align: str = "auto",
                  erase_grow: Any = 1.0, bubble_fill: Any = 0, font: str = "default", halo: bool = True,
@@ -118,6 +126,19 @@ class TypesetStyle:
         copy.__dict__.update(self.__dict__, stroke=True)
         return copy
 
+    def as_tall_as(self, wanted_face: str | None, face: str | None) -> "TypesetStyle":
+        """This style for lettering in `face` whose capitals come out as tall as those of `wanted_face`:
+        one font size draws them at quite different heights in different faces."""
+        copy = TypesetStyle.__new__(TypesetStyle)
+        copy.__dict__.update(self.__dict__, scale=_capital_height(wanted_face) / _capital_height(face))
+        return copy
+
+    def scaled(self, size: int) -> int:
+        return round(size * self.scale)
+
+    def unscaled(self, size: int) -> int:
+        return round(size / self.scale)
+
     def font_file(self) -> str | None:
         """The chosen bundled font's path, or None to keep the usual face choice."""
         name = self.FONTS.get(self.font)
@@ -127,7 +148,7 @@ class TypesetStyle:
     def floor(self, floor: int, font_size: int) -> int:
         """`floor` raised to the chosen minimum, never above the size the fit starts at,
         or the search below would have no sizes to try."""
-        return min(max(floor, self.min_font), font_size)
+        return min(self.scaled(max(floor, self.min_font)), font_size)
 
     def draw_text(self, draw, xy, text, font, fill) -> None:
         if not self.stroke:
@@ -140,6 +161,14 @@ class TypesetStyle:
 
 
 _PLAIN = TypesetStyle()
+
+
+@functools.lru_cache(maxsize=32)
+def _capital_height(font_path: str | None) -> int:
+    """How tall a face draws a capital at font size 100 (1 for a face with none, so it can divide)."""
+    font = ImageFont.truetype(font_path, 100) if font_path else ImageFont.load_default(100)
+    _left, top, _right, bottom = font.getbbox("H")
+    return max(1, round(bottom - top))
 
 
 def _find_font(font_path: str | None = None, category: str = "regular", custom_fonts: dict | None = None):

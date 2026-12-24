@@ -26,6 +26,38 @@ ENTRY_TYPES = {
 }
 
 
+def _flat(value) -> str:
+    """A model's value as text: a list becomes a comma-separated line; anything else that isn't
+    text or a number is dropped."""
+    if isinstance(value, (list, tuple)):
+        return ", ".join(filter(None, (_flat(v) for v in value if not isinstance(v, (list, tuple)))))
+    if isinstance(value, str):
+        return value.strip()
+    return str(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else ""
+
+
+def _clean_entry(raw) -> dict | None:
+    """One entry of the reply in the shapes the wiki stores, whatever the model sent (aliases as a
+    list, a made-up type, no name). None when it names nothing."""
+    name = _flat(raw.get("name")) if isinstance(raw, dict) else ""
+    if not name:
+        return None
+    etype, seen, attributes = raw.get("entry_type"), raw.get("first_seen_line_idx"), raw.get("attributes")
+    entry: dict = {"entry_type": etype if isinstance(etype, str) and etype in ENTRY_TYPES else "concept", "name": name}
+    for field in ("aliases", "description"):
+        if text := _flat(raw.get(field)):
+            entry[field] = text
+    if isinstance(attributes, dict):
+        kept = {str(k): text for k, v in attributes.items() if (text := _flat(v))}
+        if kept:
+            entry["attributes"] = kept
+    if isinstance(seen, str) and seen.strip("[] ").isdecimal():
+        seen = int(seen.strip("[] "))
+    if isinstance(seen, int) and not isinstance(seen, bool):
+        entry["first_seen_line_idx"] = seen
+    return entry
+
+
 def extract_wiki_entries(lines, engine, up_to_line_idx: int, drama_meta: dict | None = None,
                           existing_entries=None, chunk_size: int = 150):
     """
@@ -83,12 +115,8 @@ def extract_wiki_entries(lines, engine, up_to_line_idx: int, drama_meta: dict | 
         if not isinstance(entries, list):
             continue
 
-        for e in entries:
-            if not isinstance(e, dict) or not e.get("name"):
-                continue
-            etype = e.get("entry_type") if e.get("entry_type") in ENTRY_TYPES else "concept"
-            key = (etype, e["name"])
-            e["entry_type"] = etype
+        for e in filter(None, map(_clean_entry, entries)):
+            key = (e["entry_type"], e["name"])
             # The spoiler bound (see the module docstring): stored with the
             # entry (db.upsert_wiki_entry keeps the furthest) so it isn't
             # shown to a reader who hasn't reached these lines. Never drop it.
@@ -134,8 +162,8 @@ def format_wiki_as_markdown(entries, drama_title: str = "", spoiler_note: str = 
                 lines.append(f"*Also known as: {e['aliases']}*")
             if e.get("description"):
                 lines.append(f"\n{e['description']}")
-            attrs = e.get("attributes") or {}
-            if attrs:
+            attrs = e.get("attributes")
+            if attrs and isinstance(attrs, dict):
                 lines.append("")
                 for k, v in attrs.items():
                     lines.append(f"- **{k}**: {v}")

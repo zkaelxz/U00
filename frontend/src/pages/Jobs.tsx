@@ -4,7 +4,7 @@
  * There is no Retry: re-running means opening the stage and pressing its
  * primary, which keeps the cost and engine checks in one place.
  */
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type Ref } from 'react'
 
 import { api } from '../api/client'
 import { cancelJob, clearFinishedJobs, deleteJob, forceStopJob, getQueueSummary } from '../api/jobs'
@@ -15,6 +15,7 @@ import { useDeveloperMode } from '../hooks/developerMode'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { PageShell } from '../components/PageShell'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { EmptyState } from '../components/EmptyState'
 import { statusTone } from '../components/labels'
 import { buttonClass } from '../components/uiClasses'
 import { useJobs, jobsRefusal, useNow } from '../hooks/useJobs'
@@ -22,7 +23,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery'
 import { usePersistedState } from '../hooks/usePersistedState'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { cancelsAnyJob, useSession } from '../hooks/useSession'
-import { routeHref, useRoute } from '../router'
+import { routeHref, useRoute, type Route } from '../router'
 import {
   CANCEL_RULE_NOTE, FORCE_STOP_HINT, attentionText, cancelHint, cancelNeedsConfirm, jobOutcomeDetail, jobOutcomeText, offersCancel, offersForceStop, queueLine, queuePlace,
   shownStatus, type JobQueueSummary, type JobRecord,
@@ -57,7 +58,14 @@ const REFUSED_TEXT: Record<number, string> = {
 
 const fullTime = (sec: number) => new Date(sec * 1000).toLocaleString()
 
-const JOB_TABS = [{ id: 'jobs' as const, label: 'Jobs' }, { id: 'quick' as const, label: 'Quick read' }]
+// A link to an address already shown fires no hashchange, so the address follows the page: the tab picked by hand, and no
+// view=attention once it has been gone to.
+const rewriteAddress = (to: Route) => window.history.replaceState(window.history.state, '', routeHref(to))
+
+type JobsTab = 'jobs' | 'quick'
+const JOB_TABS: { id: JobsTab; label: string }[] = [{ id: 'jobs', label: 'Jobs' }, { id: 'quick', label: 'Quick read' }]
+
+const tabOfRoute = (route: Route): JobsTab => (route.name === 'jobs' && route.view === 'quick' ? 'quick' : 'jobs')
 
 export default function JobsPage() {
   const { jobs, error, reload } = useJobs()
@@ -71,14 +79,14 @@ export default function JobsPage() {
   const [storedSort, setSort] = usePersistedState<{ key: SortKey; dir: SortDir }>('jobs.sort', { key: 'default', dir: 'desc' })
   const sort = useMemo(() => normalizeSort(storedSort), [storedSort])
   const [limit, setLimit] = useState(PAGE)
-  const [tab, setTab] = useState<'jobs' | 'quick'>(() => (window.location.hash.includes('view=quick') ? 'quick' : 'jobs'))
+  const route = useRoute()
+  const [tab, setTab] = useState(() => tabOfRoute(route))
   const [queueShown, setQueueShown] = useState(false)
   const [addSignal, setAddSignal] = useState(0)
   const [titles, setTitles] = useState<ReadonlyMap<number, string>>(new Map())
   const [actionError, setActionError] = useState<unknown>(null)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const [queue, setQueue] = useState<JobQueueSummary | null>(null)
-  const route = useRoute()
   const linked = route.name === 'jobs' ? route.job ?? null : null
   const linkedDone = useRef<string | null>(null)
 
@@ -149,6 +157,28 @@ export default function JobsPage() {
     }
     reload()
   }
+  const pickTab = (next: JobsTab) => {
+    if (next === tab) return
+    setTab(next)
+    // The queue mounts again with the tab: a signal left above 0 would open its form.
+    setAddSignal(0)
+  }
+  // A link followed while the page is open (the header panel's) picks the tab too.
+  const [seenRoute, setSeenRoute] = useState(route)
+  if (seenRoute !== route) {
+    setSeenRoute(route)
+    if (route.name === 'jobs') pickTab(tabOfRoute(route))
+  }
+  const attentionCard = useRef<HTMLDivElement>(null)
+  const wentToAttention = useRef<Route | null>(null)
+  useEffect(() => {
+    // Spent on the first list even when nothing needs attention, so a job that fails later does not move the page.
+    if (route.name !== 'jobs' || route.view !== 'attention' || !loaded || wentToAttention.current === route) return
+    wentToAttention.current = route
+    rewriteAddress({ name: 'jobs' })
+    attentionCard.current?.scrollIntoView({ block: 'start' })
+    attentionCard.current?.focus({ preventScroll: true })
+  }, [route, loaded])
   const toggle = (id: string) =>
     setOpen((cur) => {
       const next = new Set(cur)
@@ -168,7 +198,18 @@ export default function JobsPage() {
     onDelete: (id: string) => void run(() => deleteJob(id)),
   }
 
-  const tabs = <Tabs label="Jobs" idPrefix="jobs" tabs={JOB_TABS} active={tab} onSelect={(t) => { setTab(t); setAddSignal(0) }} />
+  const tabs = (
+    <Tabs
+      label="Jobs"
+      idPrefix="jobs"
+      tabs={JOB_TABS}
+      active={tab}
+      onSelect={(t) => {
+        pickTab(t)
+        rewriteAddress(t === 'quick' ? { name: 'jobs', view: 'quick' } : { name: 'jobs' })
+      }}
+    />
+  )
   if (tab === 'quick') {
     return (
       <PageShell width="wide" title="Jobs" label="Jobs" className="jobs-page" tabs={tabs}>
@@ -192,12 +233,14 @@ export default function JobsPage() {
     >
       <div id={tabPanelId('jobs', 'jobs')} role="tabpanel" aria-labelledby={tabButtonId('jobs', 'jobs')} className="page-shell-body">
       {refused !== null ? (
-        <p className="muted" role="status" data-testid="jobs-refused">{REFUSED_TEXT[refused]}</p>
+        <EmptyState variant="blocked" testId="jobs-refused" action={<ButtonLink href={routeHref({ name: 'library' })}>Go to Library</ButtonLink>}>
+          {REFUSED_TEXT[refused]}
+        </EmptyState>
       ) : (
         <>
           {error != null && <ErrorBanner error={error} />}
           <ErrorBanner error={actionError} onDismiss={() => setActionError(null)} />
-          {attention.length > 0 && <AttentionCard jobs={attention} {...rowProps} />}
+          {attention.length > 0 && <AttentionCard jobs={attention} cardRef={attentionCard} {...rowProps} />}
           {queue && queue.running + queue.waiting > 0 && (
             <div className="jobs-status-lines">
               <p className="muted" data-testid="jobs-queue-line">{queueLine(queue)}</p>
@@ -211,10 +254,9 @@ export default function JobsPage() {
               ))}
             </ul>
           ) : all.length === 0 ? (
-            <div className="jobs-empty" data-testid="jobs-empty">
-              <p className="muted">No jobs yet. Jobs appear here when you transcribe, translate or export.</p>
-              <ButtonLink href={routeHref({ name: 'library' })}>Go to Library</ButtonLink>
-            </div>
+            <EmptyState variant="first-run" testId="jobs-empty" action={<ButtonLink href={routeHref({ name: 'library' })}>Go to Library</ButtonLink>}>
+              No jobs yet: they appear here when you transcribe, translate or export.
+            </EmptyState>
           ) : (
             <>
               <div className="jobs-filters">
@@ -265,12 +307,9 @@ export default function JobsPage() {
               )}
 
               {shown.length === 0 ? (
-                <p className="muted" data-testid="jobs-no-match">
-                  No jobs match.{' '}
-                  <button type="button" className="link" onClick={() => setStored({ ...NO_FILTERS, status: 'all' })}>
-                    Clear filters
-                  </button>
-                </p>
+                <EmptyState variant="filtered" testId="jobs-no-match" onClear={() => setStored({ ...NO_FILTERS, status: 'all' })}>
+                  No jobs match.
+                </EmptyState>
               ) : phone ? (
                 <>
                   <label className="jobs-sort">
@@ -370,12 +409,12 @@ function StatusCell({ job, place }: { job: JobRecord; place?: number }) {
 
 const ATTENTION_SHOWN = 5
 
-function AttentionCard({ jobs, ...props }: RowProps & { jobs: JobRecord[] }) {
+function AttentionCard({ jobs, cardRef, ...props }: RowProps & { jobs: JobRecord[]; cardRef: Ref<HTMLDivElement> }) {
   const [showAll, setShowAll] = useState(false)
   const shown = showAll ? jobs : jobs.slice(0, ATTENTION_SHOWN)
   return (
-    <div data-testid="jobs-attention">
-      <Card title={`Needs attention (${jobs.length})`} aria-label="Needs attention">
+    <div ref={cardRef} tabIndex={-1} role="region" aria-label="Needs attention" className="jobs-attention" data-testid="jobs-attention">
+      <Card title={`Needs attention (${jobs.length})`}>
         <ul className="jobs-cards">
           {shown.map((j) => {
             const links = jobLinks(j)

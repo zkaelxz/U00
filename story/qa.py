@@ -10,6 +10,8 @@ from engine_backends.shared import ContentModerationBlocked, call_with_backoff, 
 from engine_backends.local import chat_target, OllamaEngine, estimate_ollama_num_ctx, ollama_usage
 from engine_backends.gemini import GeminiEngine, gemini_reply
 from engine_backends.openai_compat import OpenAIEngine
+from engine_backends.prompts import page_data_block
+from sources.ai_extract import prompt_safe
 
 EMPTY_ANSWER = "The engine sent back an empty answer."
 
@@ -19,7 +21,12 @@ UNSUPPORTED_ENGINE_REPLY = "This engine doesn't support free-form Q&A -- use Cla
 UNSUPPORTED_CHAT_REPLY = "This engine doesn't support chat-style Q&A."
 
 
-def ask_about_drama(question: str, lines, drama_meta: dict, engine, max_lines: int = 300,
+# Lines of a title one question reads, from the start: the whole of a long title in every
+# question would cost too much.
+ASK_MAX_LINES = 300
+
+
+def ask_about_drama(question: str, lines, drama_meta: dict, engine, max_lines: int = ASK_MAX_LINES,
                      chat_history=None, usage_cb=None):
     """
     lines: the drama's Line objects (zh + en) to use as grounding context.
@@ -42,7 +49,8 @@ def ask_about_drama(question: str, lines, drama_meta: dict, engine, max_lines: i
         "provided below -- don't invent plot details that aren't there, and say so "
         "plainly if the transcript doesn't cover something asked about. Line numbers "
         "in brackets refer to the transcript so the person can find the line themselves.\n\n"
-        + (f"Drama info: {meta_bits}\n\n" if meta_bits else "")
+        + ("Drama info:\n" + page_data_block("drama_info", prompt_safe(meta_bits)) + "\n\n"
+           if meta_bits else "")
         + f"Transcript (Chinese -> English), lines 0-{len(context_lines)-1}"
         + (f" of {len(lines)} total -- ask about a later part if it's not in this range"
            if len(lines) > max_lines else "")

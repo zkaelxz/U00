@@ -117,6 +117,7 @@ def test_no_preset_removes_a_pinned_titles_originals(isolated_db, greedy_categor
         assert not os.path.exists(os.path.join(pbase, "dub_clips"))   # not an original
 
 
+@pytest.mark.symlinks
 def test_originals_list_ignores_names_outside_the_folder_and_links(isolated_db, tmp_path):
     did, base = _title(True)
     outside = tmp_path / "elsewhere.wav"

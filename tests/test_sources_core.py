@@ -6,8 +6,14 @@ All offline: a scripted transport stands in for the network, and a fake
 clock stands in for real waiting.
 """
 
+import importlib
+import re
+import time
+import types
+
 import pytest
 
+from sources import base
 from sources import cache as cache_mod
 from sources import health, ladder, store
 from sources.base import SourceAdapter
@@ -179,6 +185,16 @@ class TestPacing:
                         host_min_interval={"slow.invalid": 10.0})
         c.get("https://slow.invalid/1")
         c.get("https://slow.invalid/2")
+        assert t.calls[1]["t"] - t.calls[0]["t"] == pytest.approx(10.0)
+
+    def test_two_addresses_of_one_site_share_one_gap(self, isolated_db):
+        clock = FakeClock()
+        t = ScriptedTransport({"https://one.invalid/1": html("x"), "https://two.invalid/2": html("y")}, clock)
+        c = make_client("alias", t, clock, min_delay=1.0, max_delay=1.0,
+                        host_min_interval={"one.invalid": 10.0},
+                        host_aliases={"two.invalid": "one.invalid"})
+        c.get("https://one.invalid/1")
+        c.get("https://two.invalid/2")
         assert t.calls[1]["t"] - t.calls[0]["t"] == pytest.approx(10.0)
 
     def test_429_and_5xx_retry_with_exponential_backoff_up_to_the_cap(self, isolated_db):
@@ -1628,3 +1644,59 @@ class TestIdleCountsAsTheBreak:
         c.get("https://busy_images.invalid/p2")
         c.get("https://busy_images.invalid/p3")
         assert clock.slept - before == pytest.approx(45.0)
+
+
+# ---------------------------------------------------------------------------
+# Reading a page's blocks and image tags
+# ---------------------------------------------------------------------------
+
+def test_blocks_pairs_each_opening_with_the_next_closing():
+    opening, closing = re.compile(r'<h3 id="(\w)">'), re.compile("</h3>")
+    page = '<h3 id="a">one <b>x</b></h3><h3 id="b"></h3><h3 id="c">never closed'
+    assert [(m.group(1), body) for m, body in base.blocks(opening, closing, page)] == \
+        [("a", "one <b>x</b>"), ("b", "")]
+    assert base.first_block(opening, closing, page) == "one <b>x</b>"
+    assert base.first_block(opening, closing, '<h3 id="a">open') == ""
+
+
+def test_image_attributes_keep_a_bare_less_than_sign_and_the_real_src():
+    page = '<img alt="1 < 2" data-src="https://x.invalid/ph.gif" src="https://x.invalid/1.jpg"><imgx src="no"><img src="'
+    (attrs,) = base.img_attrs(page)
+    assert "1 < 2" in attrs
+    assert base.last_match(re.compile(r'\bsrc="([^"]+)"'), attrs) == "https://x.invalid/1.jpg"
+    assert base.last_match(re.compile(r'\bsrcset="([^"]+)"'), attrs) == ""
+
+
+@pytest.mark.parametrize("module,cls,chunks", [
+    ("nihonkuni", "NihonKuniSource",
+     ('<div class="manga-card">', '<img class="chapter-img" ', '<img class="manga-cover-image" title="',
+      "href='manga-author-x'>", '<div class="info-field-label">Status</div><div class="info-field-value">',
+      '<a href="read-abc-chapter-1.html"><span class="chapter-name">', "-chapter-", "<")),
+    ("rawkuma", "RawkumaSource",
+     ('<a href="https://rawkuma.net/manga/x/">', "<h3>", "<img ", '<script type="application/ld+json">', "<")),
+    ("weloma", "WelomaSource",
+     ('<li class="breadcrumb-item active">', "<b><i></i> Author(s)</b>:", '<ul class="list-chapters at-series">',
+      "<img class='chapter-img' ", '<img class="thumbnail" ', "<")),
+    ("kakuyomu", "KakuyomuSource", ('<script id="__NEXT_DATA__">', "<script ")),
+    ("mangak", "MangaKSource", ('<script id="__NEXT_DATA__">', "<script ", "<script" + " x" * 30)),
+    ("missevan", None, ("<pre>", "<")),
+])
+def test_adapters_stay_quick_on_unclosed_markup(module, cls, chunks):
+    mod = importlib.import_module(f"sources.adapters.{module}")
+    chapter = ChapterInfo(module, "abcd", "abcd", "t", "")
+    for chunk in chunks:
+        page = chunk * (400_000 // len(chunk))
+        if cls is None:
+            calls = [lambda: mod._from_rendered(page)]
+        else:
+            client = types.SimpleNamespace(get=lambda *a, **k: types.SimpleNamespace(text=page))
+            adapter = getattr(mod, cls)(client=client)
+            calls = [lambda: adapter.get_series("abcd"), lambda: adapter.get_chapters("abcd"),
+                     lambda: adapter.get_pages(chapter), lambda: adapter.search("q")]
+        start = time.monotonic()
+        for call in calls:
+            try:
+                call()
+            except Exception:  # what a broken page raises is the adapter's own tests' business
+                pass
+        assert time.monotonic() - start < 10, chunk

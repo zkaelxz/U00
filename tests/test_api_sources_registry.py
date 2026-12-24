@@ -124,10 +124,13 @@ def test_attempt_urls_have_no_query_and_text_is_scrubbed(client, seeded):
     assert "[REDACTED]" in a[0]["lines"][0] and "[path]" in a[0]["lines"][0]
 
 
-def test_health_error_scrubbed(client, seeded):
-    d = client.get("/api/sources/manhuagui").json()
-    err = d["health_detail"]["last_error"]
-    assert SECRET not in err and seeded not in err
+def test_the_text_of_the_last_error_is_not_served(client, seeded):
+    """It can name the page of a series someone else follows; its type and category say what went wrong."""
+    health.record_failure("manhuagui", "BOT_CHALLENGE", "Challenge at https://fake.invalid/comic/777/")
+    r = client.get("/api/sources/manhuagui")
+    assert r.json()["health_detail"]["last_error_category"] == "blocked"
+    assert "last_error" not in r.json()["health_detail"] and "/comic/777" not in r.text
+    assert SECRET not in r.text and seeded not in r.text
 
 
 def test_health_detail_has_a_plain_category(client, seeded):
@@ -281,3 +284,50 @@ def test_tracked_next_check_is_listed_and_an_interval_change_clears_it(isolated_
 def test_the_tracked_list_answers_next_check_at(client, isolated_db):
     store.track_series("demo", "1", "Series")
     assert client.get("/api/sources/tracked").json()[0]["next_check_at"] is None
+
+
+def test_a_tracked_series_says_why_it_may_need_another_site(client, isolated_db):
+    from sources import extension_marker
+    removed = min(registry.REMOVED_SOURCES)
+
+    def trouble(source="demo"):
+        (row,) = [t for t in client.get("/api/sources/tracked").json() if t["source"] == source]
+        return row["site_trouble"], row["silent_since"]
+
+    for name in ("demo", "read_by_extension", removed):
+        store.track_series(name, "1", "Series")
+    assert trouble() == (None, None) and trouble(removed) == ("removed", None)
+    # A page that is gone: the site itself still answers.
+    health.record_success("demo", 0.1, now=1000.0)
+    store.mark_checked("demo", "1", error="gone", failed=True)
+    assert trouble() == ("unreadable", None)
+    health.record_failure("demo", "TIMEOUT", "slow")
+    assert trouble() == ("silent", 1000.0)
+    # One slow answer since, but this series was read.
+    store.mark_checked("demo", "1")
+    assert trouble() == (None, None)
+    for _ in range(2):
+        health.record_failure("demo", "TIMEOUT", "slow")
+    assert trouble() == ("silent", 1000.0)
+    # The checks leave these out, so they say nothing about the site.
+    extension_marker.mark("read_by_extension")
+    for _ in range(3):
+        health.record_failure("read_by_extension", "TIMEOUT", "slow")
+    assert trouble("read_by_extension") == (None, None)
+
+
+@pytest.mark.parametrize("failure,trouble", [
+    ("TIMEOUT", "silent"), ("SERVER_ERROR", "silent"), ("HTTP_ERROR", "silent"), ("ALL_DOMAINS_UNREACHABLE", "silent"),
+    ("ACCESS_DENIED", "unreadable"), ("CLOUDFLARE_CHALLENGE", "unreadable"), ("AUTHENTICATION_REQUIRED", "unreadable"),
+    ("RATE_LIMIT", "unreadable"), ("LAYOUT_CHANGED", "unreadable"),
+])
+def test_only_a_site_that_gives_no_answer_is_called_silent(client, isolated_db, failure, trouble):
+    store.track_series("demo", "1", "Series")
+    health.record_success("demo", 0.1, now=1000.0)
+    store.mark_checked("demo", "1", error="failed", failed=True)
+    for _ in range(3):
+        health.record_failure("demo", failure, "x")
+        assert client.get("/api/sources/tracked").json()[0]["site_trouble"] == trouble
+    # "Try again now" clears the count of failures, which is no answer from the site.
+    health.reset("demo")
+    assert client.get("/api/sources/tracked").json()[0]["site_trouble"] == trouble

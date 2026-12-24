@@ -3,8 +3,8 @@
  * nothing on any source, "Search the web" asks the user's own SearXNG
  * server (only when turned on in Settings). Results are links only, marked
  * "Web" so they are never mistaken for source matches: the title opens the
- * page in a new tab, and "Use this link" puts the address into the Paste a
- * link box, whose preview has its own public-address checks. Baihe never
+ * page in a new tab, and "Use this link" puts the address into the page's
+ * box, where Open link has its own public-address checks. Baihe never
  * opens a result page by itself.
  */
 import { useEffect, useState } from 'react'
@@ -19,7 +19,7 @@ import { webResultsHeader, webSearchErrorMessage } from './webSearchFormat'
 
 type Props = {
   query: string
-  // Null: the Paste a link box is not available here (no import right).
+  // Null: no right to import from a link.
   onUseLink: ((url: string) => void) | null
 }
 

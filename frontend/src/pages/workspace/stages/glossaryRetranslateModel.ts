@@ -1,3 +1,4 @@
+import { PRICE_NOT_KNOWN } from '../../../helpText'
 import type {
   GlossaryAffectedLine,
   GlossaryAffectedParams,
@@ -7,12 +8,12 @@ import type {
 } from '../../../types/translateStage'
 import { buildEstimateParams, buildRunBody, type RunForm } from '../translateForm'
 
-/** Ticked by default: every line not marked hand-edited. */
+/** Ticked by default: every line that isn't hand-edited or Checked (`hand_edited` covers both). */
 export function defaultSelection(lines: GlossaryAffectedLine[]): Set<number> {
   return new Set(lines.filter((l) => !l.hand_edited).map((l) => l.id))
 }
 
-/** The ids to send, in line order: hand-edited ones only when included. */
+/** The ids to send, in line order: hand-edited and Checked ones only when included. */
 export function chosenIds(lines: GlossaryAffectedLine[], selected: Set<number>, includeHandEdited: boolean): number[] {
   return lines.filter((l) => selected.has(l.id) && (includeHandEdited || !l.hand_edited)).map((l) => l.id)
 }
@@ -66,6 +67,7 @@ export function selectionEstimate(
 
 export function costText(e: TranslateRunEstimate, exact: boolean): string {
   if (e.free) return 'free'
+  if (e.price_unknown) return PRICE_NOT_KNOWN
   if (e.estimated_usd === null) return 'no cost'
   return `${exact ? 'about' : 'at most'} $${e.estimated_usd.toFixed(2)}`
 }

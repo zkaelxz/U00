@@ -150,6 +150,12 @@ def test_keys_are_presence_only(monkeypatch, bare_pc):
     assert secret not in repr(body)
 
 
+def test_a_server_of_the_owners_own_counts_as_a_translation_engine_that_is_ready(monkeypatch, bare_pc):
+    monkeypatch.setattr(svc.compatible_server, "is_set_up", lambda: True)
+    body = svc.get_readiness()
+    assert [k for k, v in body.items() if v] == ["openai_compatible_set_up"]
+
+
 def test_ollama_model_is_only_asked_after_the_server_answers(monkeypatch, bare_pc):
     monkeypatch.setattr(svc, "_ollama_state", lambda: (True, False))
     body = svc.get_readiness()

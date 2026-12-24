@@ -97,7 +97,7 @@ export const MIN_PAUSE_SEC_MAX = 2.0
 // Defaults of the other tuning knobs (same _DEFAULT_TUNING), shown in their hints and the summary.
 export const BEAM_SIZE_DEFAULT = 5
 export const VAD_THRESHOLD_DEFAULT = 0.5
-export const HARDSUB_INTERVAL_DEFAULT = 1
+export const HARDSUB_INTERVAL_DEFAULT = 0.5
 
 // Labels match the Transcribe stage's fields.
 export const RANGES = {
@@ -286,7 +286,7 @@ export const URL_DRAFT_SHAPE = { url: '', audioOnly: false, videoHeight: DEFAULT
 export const KEEP_LINES_NOTE =
   "Only the audio and video are replaced; the title's transcription and translation stay. Leave the link empty to use the title's own link. If the new file's length doesn't match the current one, nothing is changed."
 export const SAME_LINK_REPLACE_NOTE =
-  'A video or audio file that was downloaded from this same link before is deleted, not kept, because it can be downloaded again. Anything else you replace is kept in the title\'s folder.'
+  'A video or audio file that was downloaded from this same link before is deleted, not kept, when this download replaces it, because it can be downloaded again. Anything else is kept in the title\'s folder.'
 export const videoQualityLabel = (height: number) => (height === 2160 ? '4K (2160p)' : `${height}p`)
 
 // What the Transcribe form keeps with the title (language, speaker detection, names, prompt),

@@ -4,9 +4,11 @@ import { HelpTip } from '../../../../components/HelpTip'
 import { RowMenu } from '../../../../components/RowMenu'
 import { Sheet } from '../../../../components/Sheet'
 import { buttonClass } from '../../../../components/uiClasses'
+import { useMediaQuery } from '../../../../hooks/useMediaQuery'
 import { useSimple } from '../../StageContext'
 import type { LineFilter } from '../../../../types/review'
-import { chipLabel, countsHelp, parseJump } from './reviewLogic'
+import { chipLabel, countsHelp, parseJump, REPLACE_PANEL_ID } from './reviewLogic'
+import { TOOLS_BESIDE_LINES } from './reviewToolsTabs'
 import { iconProps } from '../../../../components/iconProps'
 
 interface FilterCounts {
@@ -52,6 +54,8 @@ interface Props {
   // A phone has no room for the transport row's Jump to and Waveform, so its More sheet carries them.
   phoneJumpTo?: ((close: () => void) => ReactNode) | null
   phoneWave?: ((close: () => void) => ReactNode) | null
+  // The tools are folded at the end of a phone's page, so its More sheet starts with the way to them.
+  onOpenTools?: () => void
   // Simple's switch between the check queue and every line, on a row of its own above the chips.
   lead?: ReactNode
   // The check queue: only that switch; the filters, search and More are under All.
@@ -74,6 +78,8 @@ const MENU_LABEL: Record<LineFilter, string> = { ...FULL, risk: 'Need a look' }
 const countOf = (counts: FilterCounts | null, f: LineFilter): number | null => (!counts ? null : f === 'all' ? counts.all : counts[f])
 // The search box's width before a chip gives way (review.css).
 const SEARCH_MIN_REM = 8
+const REPLACE_NAME = 'Find and replace'
+const REPLACE_SHORT = 'Replace'
 const listLabel = (f: LineFilter, count: number | null) => (count === null ? MENU_LABEL[f] : `${MENU_LABEL[f]} ${count}`)
 
 // A number you can type into: Enter or leaving the box jumps (clamped to 1..max), Escape puts the old value back.
@@ -168,14 +174,17 @@ function offered(filter: LineFilter, counts: FilterCounts | null, simple: boolea
 /**
  * How many chips fit the row: what the row's other controls leave (the search box at its smallest) against each chip's
  * width, drawn once off screen. The active filter is always a chip, in place of the last one that fits if need be.
+ * Find and replace comes before the further chips: it shows the first of its labels that fits beside the active chip, or
+ * none (null). The window's width does not say which: at 1100px the tools take a column and the row gets narrower.
  * Measured again whenever the row or a chip changes size, so Larger text and a new count are followed.
  */
-function useChipFit(candidates: LineFilter[], active: LineFilter, reserveMenu: boolean) {
+function useRowFit(candidates: LineFilter[], active: LineFilter, reserveMenu: boolean) {
   const area = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState<number>(candidates.length)
-  // After every render: the row's other controls come and go (the pager while searching, the match count), and a
-  // render that changes nothing for the chips sets the same count, which React drops.
+  const [replaceLabel, setReplaceLabel] = useState<string | null>(null)
+  // After every render: the row's other controls come and go (the pager while searching), and a render that changes
+  // nothing for the row sets the same values, which React drops.
   useLayoutEffect(() => {
     const a = area.current
     const m = measure.current
@@ -187,17 +196,21 @@ function useChipFit(candidates: LineFilter[], active: LineFilter, reserveMenu: b
       const gap = parseFloat(getComputedStyle(row).columnGap) || 0
       const chipGap = parseFloat(getComputedStyle(a).columnGap) || 0
       const width = (f: LineFilter) => chips.find((c) => c.dataset.chip === f)?.offsetWidth ?? 0
-      // Everything else in the row at its present width, but the search box at its smallest and More filters left out
-      // (it comes and goes with the answer); the chips get the rest.
+      // Everything else in the row at its present width, but the search box at its smallest, and More filters and Find
+      // and replace left out (they change with the answer); the chips get the rest.
       let others = 0
       let items = 0
       for (const el of row.children as HTMLCollectionOf<HTMLElement>) {
-        if (el === a || el.classList.contains('review-filter-menu')) continue
+        if (el === a || el.matches('.review-filter-menu, .review-replace-toggle')) continue
         items += 1
         others += el.classList.contains('review-search') ? SEARCH_MIN_REM * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) : el.offsetWidth
       }
       const style = getComputedStyle(row)
-      const avail = row.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0) - others - items * gap
+      let avail = row.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0) - others - items * gap
+      const spare = avail - width(active) - (more?.offsetWidth ?? 0) - gap
+      const label = [...m.querySelectorAll<HTMLElement>('[data-replace]')].find((el) => el.offsetWidth + gap <= spare)
+      if (label) avail -= label.offsetWidth + gap
+      setReplaceLabel(label?.textContent ?? null)
       const fits = (n: number, menu: boolean) => {
         let used = menu ? (more?.offsetWidth ?? 0) + gap : 0
         for (let i = 0; i < n; i += 1) used += width(candidates[i]) + (i ? chipGap : 0)
@@ -221,7 +234,7 @@ function useChipFit(candidates: LineFilter[], active: LineFilter, reserveMenu: b
   })
   const shown = candidates.slice(0, Math.max(fit, 1))
   if (!shown.includes(active)) shown[shown.length - 1] = active
-  return { area, measure, shown }
+  return { area, measure, shown, replaceLabel }
 }
 
 function GoToLine({ onGoTo }: { onGoTo: (n: number) => void }) {
@@ -252,7 +265,8 @@ const SearchIcon = () => (
 )
 
 // The sticky Review toolbar, one row that never wraps: the filters (chips while they fit, the rest under More filters),
-// search as you type, the pager and More (the tools used less often, and the player's own). A phone has the filters
+// search as you type, Find and replace, the pager and More (the tools used less often, and the player's own); a search
+// adds its count under the row, because beside the box it pushed More off the row's end. A phone has the filters
 // behind one button and More as sheets. The player strip and Jump to are the row under it, which scrolls away.
 export function ReviewToolbar({ searchRef, ...p }: Props) {
   const simple = useSimple()
@@ -284,8 +298,12 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
   )
   const chipCandidates = [...PRIMARY, ...(PRIMARY.includes(p.filter) ? [] : [p.filter])]
   const needsMenu = filters.length > PRIMARY.length || p.suspectCount > 0
-  const fit = useChipFit(chipCandidates, p.filter, needsMenu)
+  const fit = useRowFit(chipCandidates, p.filter, needsMenu)
   const inMenu = filters.filter((f) => !fit.shown.includes(f))
+  // Beside the tools it has its whole name where that fits; under More on a phone, in Simple, and in a row too narrow for either.
+  const wide = useMediaQuery(TOOLS_BESIDE_LINES)
+  const replaceLabels = simple ? [] : wide ? [REPLACE_NAME, REPLACE_SHORT] : [REPLACE_SHORT]
+  const replaceLabel = p.isPhone || simple ? null : fit.replaceLabel
 
   const radio = (f: LineFilter, name: string, onPick?: () => void) => {
     const count = countOf(p.counts, f)
@@ -326,6 +344,7 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
           <span key={f} className="review-chip" data-chip={f}><span>{chipLabel(f, countOf(p.counts, f))}</span></span>
         ))}
         <span className="row-menu review-filter-menu" data-more=""><span className="review-menu-summary">More filters ▾</span></span>
+        {replaceLabels.map((label) => <span key={label} className={buttonClass('ghost', 'sm')} data-replace="">{label}</span>)}
       </div>
     </div>
   )
@@ -390,20 +409,28 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
   const count =
     p.resultCount !== null ? <SearchCount count={p.resultCount} more={p.resultMore} onLoadMore={p.onLoadMore} /> : null
 
+  const replaceButton = replaceLabel && (
+    <button type="button" className={buttonClass('ghost', 'sm', 'review-replace-toggle')} aria-label={REPLACE_NAME} title={`${REPLACE_NAME} (H)`}
+            aria-keyshortcuts="H" aria-expanded={p.replaceOpen} aria-controls={REPLACE_PANEL_ID} onClick={p.onToggleReplace}>
+      {replaceLabel}
+    </button>
+  )
   const tools = (close: () => void) => (
     <div className="review-menu-group" role="group" aria-label="Tools">
+      {!replaceLabel && (
+        <button type="button" className={buttonClass('ghost', 'sm')} aria-expanded={p.replaceOpen} aria-controls={REPLACE_PANEL_ID}
+                onClick={() => {
+                  p.onToggleReplace()
+                  close()
+                }}>
+          {REPLACE_NAME}…
+        </button>
+      )}
       {!simple && (
         <button type="button" className={buttonClass('ghost', 'sm')} aria-pressed={p.compact} onClick={() => p.onCompact(!p.compact)}>
           Compact rows
         </button>
       )}
-      <button type="button" className={buttonClass('ghost', 'sm')} aria-expanded={p.replaceOpen}
-              onClick={() => {
-                p.onToggleReplace()
-                close()
-              }}>
-        Replace…
-      </button>
       {!simple && <GoToLine onGoTo={(n) => {
         p.onGoTo(n)
         close()
@@ -466,6 +493,14 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
       </Sheet>
       <Sheet open={moreOpen} title="More" onClose={closeMore}>
         <div className="review-more-sheet">
+          {p.onOpenTools && (
+            <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => {
+              closeMore()
+              p.onOpenTools?.()
+            }}>
+              Checks and tools
+            </button>
+          )}
           {(playerHost || p.phoneWave) && (
             <section aria-label="Player" ref={(el) => {
               // The sheet is modal: Pop out's floating player, or the line a Seek goes to, would sit under it. A switch
@@ -509,7 +544,7 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
         {moreFilters}
         {countsHelpTip}
         {searchBox}
-        {count}
+        {replaceButton}
         {pager}
         <RowMenu label="More" className="review-more-menu" summary={<span className="review-menu-summary">More <span aria-hidden="true">▾</span></span>}>
           {(close) => (
@@ -520,6 +555,7 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
           )}
         </RowMenu>
       </div>}
+      {!p.bare && count && <div className="review-toolbar-row review-search-count">{count}</div>}
     </div>
     </>
   )

@@ -214,6 +214,7 @@ def estimate(set_name: str, language: str, engine: str, model: str | None = None
         "small_set": sweep_core.is_small_set(plan), "min_set_cases": sweep_core.MIN_SET_CASES,
         "models": plan.models, "knobs": plan.knobs, "not_swept": list(NOT_SWEPT),
         "passes_done": done, "passes_to_run": len(todo), "estimated_cost_usd": round(total, 6),
+        "price_unknown": engine_registry.price_unknown(engine),
         "cap_applies": capped, "monthly_cap_usd": monthly_cap, "month_spend_usd": round(spend, 6),
         "remaining_usd": None if remaining is None else round(remaining, 6), "monthly_refusal": refusal,
         "estimate_above_cap": bool(remaining is not None and total > remaining),

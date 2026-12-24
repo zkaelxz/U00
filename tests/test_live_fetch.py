@@ -802,3 +802,10 @@ def test_a_large_live_playlist_is_reloaded_at_a_bounded_rate(serve, monkeypatch)
     gaps = [b - a for a, b in zip(loads, loads[1:])]
     # The playlist's own 1 s target would reload every 0.5-1 s; 300 KB at 200 KB/s is 1.5 s.
     assert len(loads) == 3 and all(g >= 1.4 for g in gaps)
+
+
+def test_playlist_attributes_stay_quick_on_a_long_name():
+    assert live_fetch._attrs('TYPE=AUDIO,URI="a,b.m3u8",X-A=') == {"TYPE": "AUDIO", "URI": "a,b.m3u8", "X-A": ""}
+    start = time.monotonic()
+    assert live_fetch._attrs("A" * 500_000) == {}
+    assert time.monotonic() - start < 5

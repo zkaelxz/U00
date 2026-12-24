@@ -45,13 +45,13 @@ describe('Review tools groups', () => {
   it('holds each group’s tools in order', () => {
     expect(inGroup('problems')).toEqual(['checks', 'flags', 'coverage', 'compareTranscription', 'audioTags'])
     expect(inGroup('change')).toEqual([
-      'fixFlagged', 'retranslate', 'shorten', 'cleanup', 'merge', 'resplit', 'retime', 'retranscribe', 'threeRun', 'structure', 'voices',
+      'findReplace', 'fixFlagged', 'retranslate', 'shorten', 'cleanup', 'merge', 'resplit', 'retime', 'retranscribe', 'threeRun', 'structure', 'voices',
     ])
     expect(inGroup('records')).toEqual(['records', 'versionsAndNotes', 'style'])
     expect(inGroup('finish')).toEqual(['burnPreview', 'markReviewed'])
   })
 
-  it('puts every tool the seven tabs showed in exactly one group, and adds none', () => {
+  it('puts every tool the seven tabs showed in exactly one group, and adds only Find and replace', () => {
     const old = Object.values(OLD_LAYOUT).flat()
     expect(new Set(old).size).toBe(old.length)
     for (const tool of old) {
@@ -59,7 +59,7 @@ describe('Review tools groups', () => {
       expect(groups, tool).toHaveLength(1)
       expect(REVIEW_TOOLS_GROUPS.map((g) => g.id)).toContain(groups[0])
     }
-    expect(REVIEW_TOOLS.map((t) => t.id).sort()).toEqual([...old].sort())
+    expect(REVIEW_TOOLS.map((t) => t.id).sort()).toEqual([...old, 'findReplace'].sort())
   })
 
   it('Simple shows Check, Fix and Voices (Listen\'s Change voice link lands there) and none of the others', () => {

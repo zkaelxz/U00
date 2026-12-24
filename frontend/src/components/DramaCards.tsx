@@ -6,7 +6,7 @@ import { nameLang } from '../hanScript'
 import { mediaTypeLabel } from '../labels'
 import { Badge } from './Badge'
 import { ButtonLink } from './Button'
-import { cardNext, cardProgress, dramaName, newChaptersText, unreadChaptersText, readAction, ShowCoversContext, shownTags, tileHue, tileText, workspaceHref } from './libraryView'
+import { cardNext, cardProgress, dramaName, keepTextUnmarked, newChaptersText, unreadChaptersText, readAction, ShowCoversContext, shownTags, tileHue, tileText, withShift, workspaceHref } from './libraryView'
 import { SharingControl } from './SharingControl'
 import { buttonClass } from './uiClasses'
 
@@ -19,7 +19,8 @@ interface Props {
   // tile and a tap on the card toggles it instead of navigating.
   selectMode?: boolean
   checked?: ReadonlySet<number>
-  onToggle?: (id: number) => void
+  // range: Shift was held, so every title since the last pick goes with it.
+  onToggle?: (id: number, range?: boolean) => void
   // Titles with a saved reading position: their Watch / Listen / Read button says Continue.
   continuing?: ReadonlySet<number>
 }
@@ -110,19 +111,19 @@ function CardText({ d }: { d: DramaSummary }) {
 }
 
 function SelectCards({ items, checked, onToggle }: {
-  items: DramaSummary[]; checked?: ReadonlySet<number>; onToggle: (id: number) => void
+  items: DramaSummary[]; checked?: ReadonlySet<number>; onToggle: (id: number, range?: boolean) => void
 }) {
   const showCovers = useContext(ShowCoversContext)
   return (
-    <ul className="drama-grid selecting">
+    <ul className="drama-grid selecting" onMouseDown={keepTextUnmarked}>
       {items.map((d) => {
         const title = dramaName(d)
         const on = !!checked?.has(d.id)
         // The card toggles on click; the checkbox is hidden but stays the keyboard and screen-reader control, so its own click must not reach the card or it would toggle twice.
         return (
-          <li key={d.id} className={on ? 'drama-card selected' : 'drama-card'} onClick={() => onToggle(d.id)}>
+          <li key={d.id} className={on ? 'drama-card selected' : 'drama-card'} onClick={(e) => onToggle(d.id, e.shiftKey)}>
             {showCovers && <DramaTile d={d} />}
-            <input type="checkbox" className="visually-hidden" checked={on} onClick={(e) => e.stopPropagation()} onChange={() => onToggle(d.id)} aria-label={`Select ${title}`} />
+            <input type="checkbox" className="visually-hidden" checked={on} onClick={(e) => e.stopPropagation()} onChange={(e) => onToggle(d.id, withShift(e))} aria-label={`Select ${title}`} />
             <div className="drama-card-main">
               <span className="drama-card-title" lang={nameLang(title, d)}>{title}</span>
               <CardText d={d} />

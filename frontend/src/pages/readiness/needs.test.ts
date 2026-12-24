@@ -16,7 +16,7 @@ const FRESH: SetupReadiness = {
   pytesseract: false, paddle_ocr: false, transformers_ok: false, qwen3_asr: false, ffmpeg: true, ffmpeg_libass: true,
   js_runtime: false, tesseract_program: false, manga_ocr: false, plyer: false, trafilatura: false, playwright: false,
   browser_found: false, gpu_found: true, torch_cuda: false, hf_token_configured: false, speaker_token_needed: true,
-  key_claude: false, key_deepseek: false, key_gemini: false, key_openai: false, key_groq: false,
+  key_claude: false, key_deepseek: false, key_gemini: false, key_openai: false, key_groq: false, openai_compatible_set_up: false,
   ollama_reachable: false, ollama_model_pulled: false,
   whisper_cached_tiny: false, whisper_cached_base: false, whisper_cached_small: false, whisper_cached_medium: false,
   whisper_cached_large_v3_turbo: false, whisper_cached_large_v3: false, whisper_cached_breeze_asr_25: false, whisper_cached_ja_15b: false, whisper_cached_thonburian_large_v3: false,

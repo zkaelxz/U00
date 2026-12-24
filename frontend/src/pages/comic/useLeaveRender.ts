@@ -8,7 +8,7 @@ import { renderWhenFree } from './editorState'
 interface Opts {
   id: number
   pageId: number | null
-  // The shown page's rev, and whether its selected box holds text not applied yet.
+  // The shown page's rev, and whether any of its boxes holds text not applied yet.
   rev: number | null
   dirty: boolean
   // The editor's own render job being watched: a leave-render waits until it is done.

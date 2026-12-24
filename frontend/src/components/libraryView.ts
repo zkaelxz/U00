@@ -206,5 +206,13 @@ export function lineHitCount({ count, more }: { count: number; more: boolean }):
   return `${count} ${count === 1 ? 'match' : 'matches'}`
 }
 
+/** A list in select mode: Shift-click picks a range, and the browser would also mark the text between the two clicks. */
+export const keepTextUnmarked = (e: { shiftKey: boolean; preventDefault: () => void }) => {
+  if (e.shiftKey) e.preventDefault()
+}
+
+/** Whether Shift was held when a checkbox changed: the browser's click behind the change, from Space too, carries it. */
+export const withShift = (e: { nativeEvent: Event }) => (e.nativeEvent as MouseEvent).shiftKey === true
+
 /** Library > Show covers. Off, no cover picture is asked for: a card drops its tile and the Covers view shows letters. */
 export const ShowCoversContext = createContext(true)

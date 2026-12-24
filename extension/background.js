@@ -349,7 +349,7 @@ async function setTypesetStyle({ style }) {
   if (style && ["auto", "left", "center", "right"].includes(style.align)) next.align = style.align;
   if (style && Number.isFinite(Number(style.minFont))) next.minFont = Math.max(0, Math.min(40, Math.round(Number(style.minFont))));
   if (style && typeof style.stroke === "boolean") next.stroke = style.stroke;
-  if (style && ["default", "bangers"].includes(style.font)) next.font = style.font;
+  if (style && ["default", "bangers", "anime_ace", "wild_words"].includes(style.font)) next.font = style.font;
   if (style && Number.isFinite(Number(style.eraseGrow))) next.eraseGrow = Math.max(1, Math.min(3, Number(style.eraseGrow)));
   if (style && Number.isFinite(Number(style.bubbleFill))) next.bubbleFill = Math.max(0, Math.min(100, Math.round(Number(style.bubbleFill))));
   await chrome.storage.local.set({ typesetStyle: next });
@@ -921,7 +921,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
           break;
         case "rememberDrama": {
           const { dramaBySite } = await settings();
-          dramaBySite[message.site] = message.dramaId;
+          if (message.dramaId) dramaBySite[message.site] = message.dramaId;
+          else delete dramaBySite[message.site];
           await chrome.storage.local.set({ dramaBySite });
           respond({ ok: true });
           break;

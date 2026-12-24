@@ -81,16 +81,21 @@ describe('review api', () => {
   })
   it('applies more matches than one request takes in chunks and adds up the results', async () => {
     const bodies: { id: number }[][] = []
+    const copies: unknown[] = []
     const f = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const sent = (JSON.parse(String(init?.body)) as { matches: { id: number }[] }).matches
+      const body = JSON.parse(String(init?.body)) as { matches: { id: number }[]; history_id?: number }
+      const sent = body.matches
       bodies.push(sent)
+      copies.push(body.history_id)
       // The server reports the first line of each request as edited since Preview.
       const [first, ...rest] = sent.map((m) => m.id)
-      return new Response(JSON.stringify({ applied: rest.length, stale: 1, applied_ids: rest, stale_ids: [first] }), { status: 200 })
+      return new Response(JSON.stringify({ applied: rest.length, stale: 1, applied_ids: rest, stale_ids: [first], history_id: 5 }), { status: 200 })
     }) as typeof fetch
     const matches = Array.from({ length: 2500 }, (_, i) => ({ id: i + 1, idx: i, old_text: 'Lin', new_text: 'Lyn' }))
     const r = await review.applyFindReplace(1, matches, f)
     expect(bodies.map((b) => b.length)).toEqual([1000, 1000, 500])
+    // The later requests name the copy the first one took, so the whole Apply is one step in Line history.
+    expect(copies).toEqual([undefined, 5, 5])
     expect(r.applied).toBe(2497)
     expect(r.stale).toBe(3)
     expect(r.stale_ids).toEqual([1, 1001, 2001])

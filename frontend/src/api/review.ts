@@ -97,7 +97,7 @@ export interface ApplyOutcome extends ApplyResult {
  *  the rest" sends: a fresh Preview would match the replaced text again ("Lin" in "Lin Zhou"). Sending
  *  them twice is safe, since each carries the text it replaces and a changed line comes back stale. */
 export async function applyFindReplace(id: number, matches: ReviewMatch[], f?: Fetch): Promise<ApplyOutcome> {
-  const total: ApplyOutcome = { applied: 0, stale: 0, applied_ids: [], stale_ids: [], rest: [], error: null }
+  const total: ApplyOutcome = { applied: 0, stale: 0, applied_ids: [], stale_ids: [], history_id: null, rest: [], error: null }
   for (let start = 0; start < matches.length; start += MAX_APPLY_MATCHES) {
     let r: ApplyResult
     try {
@@ -107,6 +107,8 @@ export async function applyFindReplace(id: number, matches: ReviewMatch[], f?: F
           matches: matches
             .slice(start, start + MAX_APPLY_MATCHES)
             .map(({ id: lineId, old_text, new_text }) => ({ id: lineId, old_text, new_text })),
+          // One Apply is one step in Line history, however many requests it takes.
+          ...(total.history_id === null ? {} : { history_id: total.history_id }),
         },
         f,
       )
@@ -118,6 +120,7 @@ export async function applyFindReplace(id: number, matches: ReviewMatch[], f?: F
     total.stale += r.stale
     total.applied_ids.push(...r.applied_ids)
     total.stale_ids.push(...r.stale_ids)
+    total.history_id = r.history_id ?? total.history_id
   }
   return total
 }

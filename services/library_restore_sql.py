@@ -24,7 +24,7 @@ FILE_COLUMNS = {
 }
 # The same for the shared folders' own tables: their names sit directly in voice_bank/ and
 # benchmark_cases/. clip_filename can't be NULL, and a bank entry is its clip, so such a row goes.
-_SHARED_FILE_COLUMNS = {"voice_bank": "clip_filename", "benchmark_cases": "input_filename"}
+SHARED_FILE_COLUMNS = {"voice_bank": "clip_filename", "benchmark_cases": "input_filename"}
 # Saved copies of lines (JSON, gzip once older): restoring one writes its dub_filename back.
 _LINE_JSON_COLUMNS = {"line_history": "snapshot_json", "translation_versions": "lines_json"}
 
@@ -35,7 +35,7 @@ def clear_unsafe_file_names(conn) -> None:
     test the result, and on Windows that test alone reaches out to a UNC or
     drive path, so a restored row must never hold one."""
     columns = [(t, c, sub) for t, cols in FILE_COLUMNS.items() for c, sub in cols.items()]
-    columns += [(t, c, None) for t, c in _SHARED_FILE_COLUMNS.items()]
+    columns += [(t, c, None) for t, c in SHARED_FILE_COLUMNS.items()]
     for table, column, subdir in columns:
         if column not in _columns(conn, table):
             continue
@@ -194,19 +194,31 @@ def flush_tree(path: str) -> None:
         _fsync_dir(root)
 
 
-def _titles(db_path: str) -> dict:
-    conn = sqlite3.connect(_ro_uri(db_path), uri=True)
+def untouched_uri(path: str) -> str:
+    """For a database no one has open: SQLite then leaves no -wal and -shm files
+    beside it. Only a -wal with something in it has to be read the usual way."""
+    with contextlib.suppress(OSError):
+        if os.path.getsize(path + "-wal"):
+            return _ro_uri(path)
+    return _ro_uri(path) + "&immutable=1"
+
+
+def titles_in(uri: str) -> dict:
+    conn = sqlite3.connect(uri, uri=True)
     try:
         return {str(i): c for i, c in conn.execute("SELECT id, created_at FROM dramas") if c}
     finally:
         conn.close()
 
 
-def titles_in(db_path: str) -> dict:
-    return _titles(db_path)
-
-
-def _raise_drama_sequence(db_path: str, floor: int) -> None:
+def raise_drama_sequence(db_path: str, dramas_dir: str) -> None:
+    """New title ids start above every numbered folder still in `dramas_dir`,
+    so one moved back by hand can't land on a new title."""
+    try:
+        # 18 digits: a longer name is no title's, and more than SQLite's integer can hold.
+        floor = max((int(n) for n in os.listdir(dramas_dir) if n.isascii() and n.isdigit() and len(n) <= 18), default=0)
+    except OSError:
+        return
     conn = _open_carry_conn(db_path)
     try:
         conn.execute("INSERT OR IGNORE INTO sqlite_sequence (name, seq) "
@@ -217,49 +229,26 @@ def _raise_drama_sequence(db_path: str, floor: int) -> None:
         conn.close()
 
 
-def _carry_titles(src: str, dst: str, library_dir: str, old_dir: str) -> bool:
-    """Media folders are named by title id, and ids repeat across libraries
-    and after a restore: a folder moves only when both databases hold the
-    same title under its id (same created_at). Leftovers stay in `src`, and
-    new ids start above every one of them. True when any folder moved."""
-    restored = _titles(os.path.join(library_dir, "library.db"))
-    previous = _titles(os.path.join(old_dir, "library.db"))
-    os.makedirs(dst, exist_ok=True)
-    moved = False
-    for name in os.listdir(src):
-        if name in restored and restored[name] == previous.get(name):
-            os.rename(os.path.join(src, name), os.path.join(dst, name))
-            moved = True
-    _raise_drama_sequence(os.path.join(library_dir, "library.db"),
-                          max((int(n) for n in os.listdir(src) if n.isdigit()), default=0))
-    return moved
-
-
 def carry_across(old_dir: str, library_dir: str, names, media) -> tuple:
     """Moves `names` from the previous library into the restored one;
-    `media` are the media folders the zip had none of. (media kept,
-    everything moved: only then may the previous library be removed)."""
-    media_kept, carried = False, True
+    `media` are those the backup had none of. (any media moved, every
+    name moved: only then may the previous library be removed)."""
+    media_moved, carried = False, True
     for name in names:
         src, dst = os.path.join(old_dir, name), os.path.join(library_dir, name)
         if not os.path.lexists(src):
             continue
         try:
-            if name == "dramas" and name in media:
-                media_kept = _carry_titles(src, dst, library_dir, old_dir) or media_kept
-                carried = carried and not os.listdir(src)
-                _fsync_dir(dst)
-            else:
-                has_files = name in media and bool(os.listdir(src))
-                os.rename(src, dst)
-                media_kept = media_kept or has_files
-        except (OSError, sqlite3.Error):
+            has_files = name in media and bool(os.listdir(src))
+            os.rename(src, dst)
+            media_moved = media_moved or has_files
+        except OSError:
             carried = False
             logging.getLogger(__name__).warning(
                 "Restore: could not carry %s across; the previous library was left in "
                 "place beside the restored one.", name)
     _fsync_dir(library_dir)
-    return media_kept, carried
+    return media_moved, carried
 
 
 def has_accounts(db_path: str) -> bool:
@@ -294,16 +283,27 @@ def limit_restored_accounts(conn, member_rights) -> None:
 # Columns naming an account. An id one of them still names must never go to
 # a new account: it would inherit that person's private titles and history.
 _ACCOUNT_ID_COLUMNS = (("dramas", "owner_user_id"), ("dramas", "created_by_user_id"),
-                       ("series", "owner_user_id"),
+                       ("series", "owner_user_id"), ("shared_glossary_groups", "owner_user_id"),
+                       ("known_titles", "created_by_user_id"), ("usage_log", "user_id"), ("bulk_jobs", "user_id"),
                        ("job_records", "owner_user_id"), ("activity_log", "owner_user_id"), ("translate_history", "user_id"),
                        ("audit_log", "user_id"),
                        ("chapter_marks", "user_id"), ("watch_bookmarks", "user_id"), ("profiles", "user_id"))
 
 
-def settle_accounts(conn, live_path: str) -> None:
+def keep_id_counters(conn, backup_path: str, live_path: str) -> None:
+    """On the staged library.db (main): new rows get ids above every one the
+    backup's library or this PC's ever gave out."""
+    for uri in (untouched_uri(backup_path), *([_ro_uri(live_path)] if os.path.isfile(live_path) else [])):
+        conn.execute("ATTACH DATABASE ? AS old", (uri,))
+        try:
+            db.raise_id_counters(conn, db.id_counters(conn, "old"))
+        finally:
+            conn.execute("DETACH DATABASE old")
+
+
+def settle_accounts(conn) -> None:
     """On the staged library.db (main): drops permissions of accounts it
-    doesn't hold, and starts new account ids above every id its rows or the
-    live library ever used."""
+    doesn't hold, and starts new account ids above every id its rows name."""
     conn.execute("DELETE FROM main.user_permissions WHERE user_id NOT IN "
                  "(SELECT id FROM main.users)")
     floor = conn.execute("SELECT COALESCE(MAX(id), 0) FROM main.users").fetchone()[0]
@@ -313,20 +313,7 @@ def settle_accounts(conn, live_path: str) -> None:
             floor = max(floor, conn.execute(
                 f'SELECT COALESCE(MAX("{column}"), 0) FROM main."{table}" '
                 f"WHERE typeof(\"{column}\") = 'integer'").fetchone()[0])
-    if os.path.isfile(live_path):
-        conn.execute("ATTACH DATABASE ? AS cur", (_ro_uri(live_path),))
-        try:
-            row = conn.execute("SELECT seq FROM cur.sqlite_sequence WHERE name = 'users'") \
-                .fetchone()
-            floor = max(floor, int(row[0] or 0) if row else 0)
-        except sqlite3.OperationalError:
-            pass
-        finally:
-            conn.execute("DETACH DATABASE cur")
-    conn.execute("INSERT INTO main.sqlite_sequence (name, seq) SELECT 'users', 0 WHERE NOT EXISTS "
-                 "(SELECT 1 FROM main.sqlite_sequence WHERE name = 'users')")
-    conn.execute("UPDATE main.sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'users'",
-                 (floor,))
+    db.raise_id_counters(conn, {"users": floor})
 
 
 # The account-naming columns of rows that come from the backup when the live
@@ -388,6 +375,17 @@ def owner_map_between(live_conn, backup_conn) -> dict:
     return _match_accounts(_accounts(live_conn, "main"), _accounts(backup_conn, "main"))
 
 
+def people_missing(backup_path: str, live_path: str) -> list:
+    """Emails of the backup's accounts that a restore matches to none of this
+    PC's. Empty when this PC has no accounts, as the backup's come along."""
+    if not has_accounts(live_path):
+        return []
+    with contextlib.closing(sqlite3.connect(untouched_uri(backup_path), uri=True)) as backup, \
+            contextlib.closing(sqlite3.connect(_ro_uri(live_path), uri=True)) as live:
+        matched = owner_map_between(live, backup)
+        return sorted(email for uid, email, _sub in _accounts(backup, "main") if uid not in matched)
+
+
 def has_usable_accounts(conn) -> bool:
     """Whether conn's main database has an account owner_map can match."""
     return bool(_accounts(conn, "main"))
@@ -431,7 +429,39 @@ def match_owners(conn, mapping: dict) -> int:
     remap_owners(conn, mapping, _RESTORED_ACCOUNT_ID_COLUMNS)
     match_mark_accounts(conn, mapping)
     match_profile_accounts(conn, mapping)
+    _match_account_settings(conn, mapping)
     return reassigned
+
+
+# The app_settings kept under an account's id: <name>.<id>.
+_ACCOUNT_SETTINGS = ("account_prefs", "glossary.name_marks", "member_jobs_per_day", "member_jobs_today",
+                     "quick_video.profile_id")
+
+
+def _match_account_settings(conn, mapping: dict) -> None:
+    """On the staged library.db: an account's restored settings go to the live
+    account `mapping` names, and are dropped when it names none."""
+    matched = []
+    for key, value in conn.execute("SELECT key, value FROM main.app_settings").fetchall():
+        name, _, uid = key.rpartition(".")
+        if name in _ACCOUNT_SETTINGS and uid.isdecimal():   # not "pc", the PC's own
+            conn.execute("DELETE FROM main.app_settings WHERE key = ?", (key,))
+            if int(uid) in mapping:
+                matched.append((f"{name}.{mapping[int(uid)]}", value))
+    conn.executemany("INSERT OR REPLACE INTO main.app_settings (key, value) VALUES (?, ?)", matched)
+
+
+def keep_job_limits(conn, live_path: str) -> None:
+    """The daily job limits set on this PC stay, as its accounts' rights do: a backup must not lift one."""
+    if not os.path.isfile(live_path):
+        return
+    conn.execute("ATTACH DATABASE ? AS cur", (_ro_uri(live_path),))
+    try:
+        if conn.execute("SELECT 1 FROM cur.sqlite_master WHERE name = 'app_settings'").fetchone():
+            conn.execute("INSERT OR REPLACE INTO main.app_settings (key, value) SELECT key, value "
+                         "FROM cur.app_settings WHERE key GLOB 'member_jobs_per_day.[0-9]*'")
+    finally:
+        conn.execute("DETACH DATABASE cur")
 
 
 def match_profile_accounts(conn, mapping: dict) -> None:
@@ -626,8 +656,8 @@ def raise_account_floor(library_path: str, sources_path: str) -> None:
 
 
 def forget_live_accounts(sources_path: str) -> None:
-    """For a restore that takes the backup's accounts while this PC's sources.db stays (the backup has
-    none): its rows name accounts the restored library doesn't have, and the restored accounts can reuse those ids,
+    """For a Reset, and for a restore that takes the backup's accounts while this PC's sources.db stays (the backup
+    has none): its rows name accounts the library no longer has, and restored accounts can have the same ids,
     so each row passes to the PC as for an account that matches no one. A member's CBZ saving stops first,
     since without an account it would run with the PC owner's browser sign-in, and their followed
     channels come back without the owner's powers or automatic checks."""

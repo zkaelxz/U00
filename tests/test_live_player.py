@@ -294,3 +294,100 @@ def test_youtube_keeps_the_two_track_recorder(tmp_path, monkeypatch):
                                         lambda *a: None, lambda: False)
     assert got == "player" and seen["two"] == ("https://cdn.test/v", "aud")
     assert seen["ladder"] == live_player.video_ladder(480)
+
+
+FORMAT_MISSING = "Requested format is not available"
+
+
+def _resolver(monkeypatch, offers):
+    """resolve_stream_url fake: `offers` maps a ladder's first format to a URL or an error text."""
+    from live import live_resolve, live_translate
+    calls = []
+
+    def fake(url, **k):
+        fmt = k["ladder"][0][0]
+        calls.append(fmt)
+        got = offers.get(fmt)
+        if got is None or got.startswith("ERR:"):
+            err = LiveCaptureErrorFor(got)
+            if k.get("on_failure"):
+                k["on_failure"](fmt, None, err)
+            raise err
+        return got
+    LiveCaptureErrorFor = lambda got: live_resolve.LiveCaptureError(  # noqa: E731
+        f"Couldn't resolve that stream URL: {(got or 'ERR:' + FORMAT_MISSING)[4:]}")
+    monkeypatch.setattr(live_translate, "resolve_stream_url", fake)
+    return calls
+
+
+def test_a_youtube_live_with_only_combined_renditions_falls_back_to_the_muxed_recorder(tmp_path, monkeypatch):
+    calls = _resolver(monkeypatch, {live_player.muxed_ladder(480)[0][0]: "https://cdn.test/muxed"})
+    seen = {}
+    monkeypatch.setattr(live_player, "start_muxed_player", lambda url, out, proxy=None: seen.update(muxed=url) or "player")
+    monkeypatch.setattr(live_player, "start_player", lambda *a, **k: pytest.fail("two-track recorder"))
+    got = live_player.start_if_possible(480, "https://www.youtube.com/watch?v=abc", "aud", str(tmp_path),
+                                        lambda *a: None, lambda: False)
+    assert got == "player" and seen["muxed"] == "https://cdn.test/muxed"
+    assert calls == [live_player.video_ladder(480)[0][0], live_player.muxed_ladder(480)[0][0]]
+
+
+def test_a_youtube_live_with_a_video_only_format_keeps_the_two_track_recorder(tmp_path, monkeypatch):
+    calls = _resolver(monkeypatch, {live_player.video_ladder(480)[0][0]: "https://cdn.test/video"})
+    seen = {}
+    monkeypatch.setattr(live_player, "start_player", lambda v, a, out, proxy=None: seen.update(two=(v, a)) or "player")
+    live_player.start_if_possible(480, "https://www.youtube.com/watch?v=abc", "aud", str(tmp_path),
+                                  lambda *a: None, lambda: False)
+    assert seen["two"] == ("https://cdn.test/video", "aud")
+    assert calls == [live_player.video_ladder(480)[0][0]]
+
+
+@pytest.mark.parametrize("text", ["ERR:" + "[youtube] x: Sign in to confirm you're not a bot", "ERR:This stream is offline right now."])
+def test_a_refusal_or_offline_stream_is_not_retried_with_another_format(tmp_path, monkeypatch, text):
+    from live import live_resolve
+    calls = _resolver(monkeypatch, {live_player.video_ladder(480)[0][0]: text})
+    notes = []
+    got = live_player.start_if_possible(480, "https://www.youtube.com/watch?v=abc", "aud", str(tmp_path),
+                                        lambda t, key=None: notes.append(t), lambda: False)
+    assert got is None and len(calls) == 1 and notes == [live_player.UNAVAILABLE_NOTE]
+    assert live_resolve.LiveCaptureError  # the fakes above raise the real class
+
+
+def test_each_failed_lookup_is_logged_with_its_format_and_no_link(tmp_path, monkeypatch):
+    from live import live_whisper
+    logged = []
+    monkeypatch.setattr(live_whisper, "_log", lambda level, text: logged.append(text))
+    _resolver(monkeypatch, {})
+    live_player.start_if_possible(480, "https://www.youtube.com/watch?v=abc", "aud", str(tmp_path),
+                                  lambda *a: None, lambda: False)
+    assert any("bestvideo[height<=480]" in line and "default client" in line for line in logged)
+    assert any("best[height<=480]" in line for line in logged)
+    assert logged[-1].startswith("Live: delayed player not started: LiveCaptureError")
+    assert not any("youtube.com" in line for line in logged)
+
+
+def test_a_custom_ladder_error_does_not_claim_the_client_workarounds_were_tried(monkeypatch):
+    import sys
+    import types
+    from live import live_resolve
+    fake = types.ModuleType("yt_dlp")
+
+    class FakeYDL:
+        def __init__(self, opts):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def extract_info(self, url, download=False):
+            raise RuntimeError(FORMAT_MISSING)
+    fake.YoutubeDL = FakeYDL
+    monkeypatch.setitem(sys.modules, "yt_dlp", fake)
+    failures = []
+    with pytest.raises(live_resolve.LiveCaptureError) as exc:
+        live_resolve.resolve_stream_url("https://example.com/live", ladder=live_player.video_ladder(480),
+                                        on_failure=lambda fmt, client, e: failures.append((fmt, client)))
+    assert "android" not in str(exc.value) and "Tried 1 format choice" in str(exc.value)
+    assert failures == [(live_player.video_ladder(480)[0][0], None)]

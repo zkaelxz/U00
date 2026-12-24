@@ -804,6 +804,7 @@ class CompareEstimate(BaseModel):
     translate: bool
     estimated_usd: Optional[float] = None
     free: bool
+    price_unknown: bool = False
     cap_applies: bool
     effective_cap_usd: Optional[float] = None
     monthly_refusal: bool

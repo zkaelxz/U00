@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 ENGINE_FAILED = "The engine call failed. Try again, or pick another engine."
 
 _LABELS = {"claude": "Claude", "gemini": "Gemini", "deepseek": "DeepSeek",
-           "openai": "OpenAI", "ollama": "Ollama"}
+           "openai": "OpenAI", "openai_compatible": "OpenAI-compatible server", "ollama": "Ollama"}
 
 
 def _status(exc) -> int:
