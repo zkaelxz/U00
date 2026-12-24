@@ -53,3 +53,25 @@ def test_weights_are_read_one_tensor_at_a_time_without_mapping_the_file(tmp_path
             weights_loader.read_weights_into(
                 model, write({"lin_weight": weight, "lin_bias": bias, "stray": bias}),
                 torch, stages.append)
+
+
+def test_a_local_snapshot_folder_is_read_without_asking_the_hub(tmp_path, monkeypatch):
+    """A repo that keeps its model in a subfolder is loaded from the snapshot folder."""
+    pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
+    pytest.importorskip("huggingface_hub")
+    seen = {}
+    monkeypatch.setattr(transformers.AutoConfig, "from_pretrained",
+                        staticmethod(lambda where, **kw: seen.setdefault("config", where) or "cfg"))
+    monkeypatch.setattr(weights_loader, "read_weights_into",
+                        lambda model, path, torch, stage: seen.setdefault("weights", path))
+
+    class Auto:
+        @staticmethod
+        def from_config(config, dtype=None):
+            class Model:
+                def tie_weights(self): pass
+                def eval(self): return self
+            return Model()
+    weights_loader.load_model(Auto, "owner/repo", "rev", {}, "cpu", None, "test", folder=str(tmp_path))
+    assert seen == {"config": str(tmp_path), "weights": str(tmp_path / "model.safetensors")}

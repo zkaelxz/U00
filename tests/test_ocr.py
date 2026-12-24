@@ -718,11 +718,6 @@ class TestExtractTextFromImagesUsesResolvedLang:
         class FakeModel:
             device, dtype = "cpu", None
 
-            @staticmethod
-            def from_pretrained(folder, **kw):
-                loaded.append(("model", folder, kw["trust_remote_code"]))
-                return FakeModel()
-
             def eval(self):
                 return self
 
@@ -734,6 +729,9 @@ class TestExtractTextFromImagesUsesResolvedLang:
                             lambda repo, revision=None: (asked.append((repo, revision)), str(tmp_path))[1])
         monkeypatch.setattr(ocr, "_snapshot_complete", lambda folder, required: True)
         monkeypatch.setattr(ocr, "paddle_vl_manga_problem", lambda: None)
+        # Not from_pretrained: it maps the whole file; the tensor-by-tensor loader builds the model.
+        monkeypatch.setattr(ocr.weights_loader, "load_model", lambda auto_class, repo, revision, offline, device, dtype, label, folder=None: (
+            loaded.append(("model", folder, device)), FakeModel())[1])
         monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(
             float32="f32", cuda=types.SimpleNamespace(is_available=lambda: False)))
         monkeypatch.setitem(sys.modules, "transformers", types.SimpleNamespace(
@@ -748,7 +746,7 @@ class TestExtractTextFromImagesUsesResolvedLang:
             for name in ("_paddle_vl_18_model", "_paddle_vl_18_processor"):
                 ocr.__dict__.pop(name, None)
         folder = str(tmp_path / "v1.1")
-        assert loaded == [("processor", folder, False), ("model", folder, False)]
+        assert loaded == [("processor", folder, False), ("model", folder, "cpu")]
         assert asked == [(ocr.PADDLE_VL_18_REPO, model_pins.revision(ocr.PADDLE_VL_18_REPO))]
 
     def test_paddle_vl_18_on_disk_needs_every_v1_1_file_at_its_size(self, monkeypatch, tmp_path):

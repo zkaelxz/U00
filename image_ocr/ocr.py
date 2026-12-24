@@ -32,6 +32,7 @@ from typing import Any, NamedTuple, Optional
 
 import model_activity
 import model_pins
+import weights_loader
 import whisper_hallucination
 from image_ocr import ocr_layout
 from lib import device_use, proc
@@ -917,11 +918,12 @@ def extract_text_paddle_vl_18(image_path: str) -> str:
             # the pin on every from_pretrained call, which tests/test_model_pins.py checks for.
             pin = model_pins.revision(PADDLE_VL_18_REPO)
             processor = AutoProcessor.from_pretrained(folder, trust_remote_code=False, revision=pin)
-            model = AutoModelForImageTextToText.from_pretrained(
-                folder, trust_remote_code=False, revision=pin,
-                dtype=qwen3_native.pick_dtype(torch, True) if cuda else torch.float32)
-            if cuda:
-                model = model.to("cuda")
+            # Not from_pretrained: it maps the whole 1.6 GB file, which took free RAM under the test
+            # PC's floor in seconds (see weights_loader).
+            model = weights_loader.load_model(
+                AutoModelForImageTextToText, PADDLE_VL_18_REPO, pin, {},
+                "cuda" if cuda else "cpu", qwen3_native.pick_dtype(torch, True) if cuda else torch.float32,
+                "PaddleOCR-VL-1.8", folder=folder)
             model.eval()
             globals()["_paddle_vl_18_processor"] = processor
             globals()["_paddle_vl_18_model"] = model

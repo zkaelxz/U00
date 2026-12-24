@@ -8,6 +8,7 @@ files are several GB load through here instead.
 """
 
 import json
+import os
 import struct
 import time
 
@@ -72,9 +73,11 @@ def read_weights_into(model, path: str, torch, stage) -> None:
 
 
 def load_model(auto_class, repo: str, revision: str, offline: dict, device: str, dtype,
-               label: str):
+               label: str, folder: str | None = None):
     """The model of `repo` with its weights on `device` in `dtype`, never holding the file or a
-    second copy of the weights in RAM. A log line per stage shows where a slow load is."""
+    second copy of the weights in RAM. A log line per stage shows where a slow load is.
+    `folder` is a local snapshot folder holding config.json and model.safetensors, for a repo
+    that keeps the model in a subfolder; the hub is then not asked."""
     import huggingface_hub
     import torch
     from transformers import AutoConfig
@@ -84,9 +87,13 @@ def load_model(auto_class, repo: str, revision: str, offline: dict, device: str,
     def stage(text: str) -> None:
         log.info("%s load: %s (%.0f s)", label, text, time.monotonic() - started)
 
-    config = AutoConfig.from_pretrained(repo, revision=revision, **offline)
-    weights = huggingface_hub.hf_hub_download(
-        repo, "model.safetensors", revision=revision, **offline)
+    if folder:
+        config = AutoConfig.from_pretrained(folder, revision=revision)
+        weights = os.path.join(folder, "model.safetensors")
+    else:
+        config = AutoConfig.from_pretrained(repo, revision=revision, **offline)
+        weights = huggingface_hub.hf_hub_download(
+            repo, "model.safetensors", revision=revision, **offline)
     stage("files found")
     with torch.device(device):
         model = auto_class.from_config(config, dtype=dtype)
