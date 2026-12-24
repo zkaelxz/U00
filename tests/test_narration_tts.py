@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from novel import novel_text
 from voice import dub
 from voice import dub_narration
-from .voice_helpers import speak_with, use_fake_ffmpeg
+from .voice_helpers import speak_with, use_fake_ffmpeg, write_clip
 from core import Line
 
 
@@ -379,6 +379,39 @@ class TestNarrationTrackFormat:
         assert not (tmp_path / "narration_track.wav").exists()
         assert dub_narration.find_narration_track(str(tmp_path)) == "narration_track.flac"
 
+    def test_an_older_wav_that_is_still_playing_does_not_fail_the_run(self, monkeypatch, fake_pydub, tmp_path):
+        # Failing it here would leave the new track in place with the old track's line times.
+        speak_with(monkeypatch, lambda text, out_path, **kw: open(out_path, "w").close())
+        (tmp_path / "narration_track.wav").write_bytes(b"old")
+        remove = os.remove
+
+        def held(path, *a, **kw):
+            if os.path.basename(path) == "narration_track.wav":
+                raise PermissionError(13, "in use")
+            return remove(path, *a, **kw)
+        monkeypatch.setattr(os, "remove", held)
+        lines = [Line(idx=0, start=7.0, end=9.0, zh="a", en="One.", speaker="N")]
+        out, errors = dub_narration.build_narration_track(lines, str(tmp_path), NARRATORS)
+        assert out == str(tmp_path / "narration_track.flac") and errors == []
+        assert (lines[0].start, lines[0].end) == (0.0, 1.0)
+        assert dub_narration.find_narration_track(str(tmp_path)) == "narration_track.flac"
+
+    @pytest.mark.parametrize("damage", [b"", bytes(5000)])
+    def test_a_clip_damaged_by_a_power_cut_is_spoken_again(self, monkeypatch, fake_pydub, tmp_path, damage):
+        spoken = []
+
+        def synth(text, out_path, **kw):
+            spoken.append(text)
+            write_clip(out_path)
+        speak_with(monkeypatch, synth)
+        lines = [Line(idx=i, start=0, end=0, zh=s, en=f"{s} speaks.", speaker=s) for i, s in enumerate("AB")]
+        dub_narration.build_narration_track(lines, str(tmp_path), NARRATORS)
+        clip = tmp_path / lines[1].dub_filename
+        clip.write_bytes(damage)
+        dub_narration.build_narration_track(lines, str(tmp_path), NARRATORS)
+        assert spoken == ["A speaks.", "B speaks.", "B speaks."]
+        assert clip.read_bytes()[:4] == b"RIFF"
+
     def test_a_failed_export_leaves_no_track_at_the_final_name(self, monkeypatch, fake_pydub, tmp_path):
         speak_with(monkeypatch, lambda text, out_path, **kw: open(out_path, "w").close())
 
@@ -421,7 +454,7 @@ class TestSequentialNarration:
         speak_with(monkeypatch, fake)
         os.makedirs(tmp_path / "dub_clips")
         previous = f"line_0001_{dub.clip_signature('Line 1.', VOICE)}.wav"
-        (tmp_path / "dub_clips" / previous).write_text("from a previous run")
+        write_clip(tmp_path / "dub_clips" / previous)
 
         lines = self._alternating(8)
         _, errors = dub_narration.build_narration_track(lines, str(tmp_path), NARRATORS)

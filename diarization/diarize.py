@@ -669,6 +669,47 @@ def merge_speakers(lines, turns, overwrite_manual: bool = False) -> dict:
     return {"changed": changed, "kept_manual": kept}
 
 
+def _seconds_together(turns, spans) -> dict:
+    """{turn label: {span label: seconds both are heard}}; spans are (start, end, label)."""
+    spans, shared, first = sorted(spans), {}, 0
+    for t in sorted(turns, key=lambda t: t["start"]):
+        while first < len(spans) and spans[first][1] <= t["start"]:
+            first += 1
+        for i in range(first, len(spans)):
+            start, end, label = spans[i]
+            if start >= t["end"]:
+                break
+            overlap = min(end, t["end"]) - max(start, t["start"])
+            if overlap > 0:
+                heard = shared.setdefault(t["speaker"], {})
+                heard[label] = heard.get(label, 0.0) + overlap
+    return shared
+
+
+def labels_as_before(turns, earlier, taken) -> dict:
+    """{label in turns: the label to keep that voice under}. Every run numbers the voices afresh, but
+    a speaker's name and voice are stored under the label, so a voice takes back the one it had: the
+    label it shares the most time with, when no other voice shares more with that label (so the
+    smaller part of a split voice takes nobody's name). earlier: lists of (start, end, label), the
+    better evidence first. A voice with no match never takes a label in `taken`: it is someone else's."""
+    kept: dict = {}
+    for spans in earlier:
+        shared = _seconds_together(turns, spans)
+        for voice, heard in shared.items():
+            label = max(heard, key=lambda name: heard[name])
+            closest = max(shared, key=lambda v: shared[v].get(label, 0.0))
+            if voice == closest and voice not in kept and label not in kept.values():
+                kept[voice] = label
+    used = {*taken, *kept.values()}
+    for voice in sorted({t["speaker"] for t in turns} - kept.keys()):
+        label, n = voice, 0
+        while label in used:
+            label, n = f"SPEAKER_{n:02d}", n + 1
+        kept[voice] = label
+        used.add(label)
+    return kept
+
+
 def save_turns(drama_dir: str, turns, num_speakers: int | None = None, model: str | None = "",
               embeddings: dict | None = None, min_speakers: int | None = None,
               max_speakers: int | None = None, device: str | None = None) -> str:

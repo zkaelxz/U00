@@ -6,7 +6,9 @@ The tables are created by db.init_db."""
 import contextlib
 import hashlib
 from lib import clock
+from lib.atomic_write import remove_file
 import json
+import logging
 import os
 import re
 import time
@@ -821,7 +823,8 @@ def apply_voice_bank_entry(entry_id: int, drama_dir: str, drama_id: int, speaker
     shutil.copyfile(src, os.path.join(drama_dir, dest_filename))
     db.upsert_character(drama_id, speaker_label, ref_audio_filename=dest_filename,
                      ref_text=entry["ref_text"] or "", clone_engine=entry["clone_engine"],
-                     voice_design=entry["voice_design"] or "")
+                     # None keeps the description somebody typed for this speaker.
+                     voice_design=entry["voice_design"] or None)
     return dest_filename
 
 
@@ -889,9 +892,20 @@ def replace_voice_bank_clip(entry_id: int, clip_source_path: str):
     except Exception:
         os.remove(new_path)
         raise
-    old = db.voice_bank_clip_path(entry["clip_filename"])
-    if old:
-        os.remove(old)
+    _remove_replaced_clip(entry["clip_filename"])
+
+
+def _remove_replaced_clip(clip_filename: str) -> None:
+    """Runs after the change is saved, so a clip that can't go yet (Windows, while it plays) stays
+    behind rather than answering a saved change with an error."""
+    path = db.voice_bank_clip_path(clip_filename)
+    if path is None:
+        return
+    try:
+        remove_file(path)
+    except OSError as exc:
+        logging.getLogger(__name__).warning("voice bank: an unused clip could not be removed (%s)",
+                                            type(exc).__name__)
 
 
 def delete_voice_bank_entry(entry_id: int):
@@ -901,6 +915,5 @@ def delete_voice_bank_entry(entry_id: int):
         conn.execute("UPDATE series_characters SET voice_bank_id = NULL WHERE voice_bank_id = ?",
                      (entry_id,))
         conn.commit()
-    clip_path = db.voice_bank_clip_path(entry["clip_filename"]) if entry else None
-    if clip_path:
-        os.remove(clip_path)
+    if entry:
+        _remove_replaced_clip(entry["clip_filename"])

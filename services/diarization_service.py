@@ -27,6 +27,9 @@ from lib.errors import (NoAudioError, ConflictError, DependencyUnavailableError,
                         MissingKeyError)
 
 
+HISTORY_LABEL = "before detecting speakers"
+
+
 def speaker_time_summary(drama_id: int) -> Optional[dict]:
     """Share of speech per speaker from the saved diarization turns, or None
     when none are saved. Per speaker: label, seconds, percent (of the speakers'
@@ -176,6 +179,20 @@ def _series_turns(drama_id: int, turns: list, embeddings: dict):
     return voice_id.solo_turns(turns, embeddings, db.list_series_characters(series_id))
 
 
+def _with_known_labels(drama_id: int, lines, turns: list, embeddings: dict) -> tuple:
+    """(turns, embeddings) of a new run under the labels this title knows its voices by. The lines come
+    first, as they carry every rename and merge; the last run's turns are all there is after a new
+    transcription, whose lines have no speakers yet."""
+    on_lines = [(ln.start, ln.end, ln.speaker) for ln in lines if ln.speaker]
+    last_run = [(t["start"], t["end"], t["speaker"]) for t in diarize.load_turns(db.drama_dir(drama_id)) or []]
+    filled_in = {c["speaker_label"] for c in db.list_characters(drama_id)
+                 if any(c.get(field) for field in db.MERGE_ROW_FIELDS)}
+    labels = diarize.labels_as_before(turns, (on_lines, last_run),
+                                      taken=filled_in | {label for _start, _end, label in on_lines})
+    return ([{**t, "speaker": labels[t["speaker"]]} for t in turns],
+            {labels[voice]: vector for voice, vector in embeddings.items() if voice in labels})
+
+
 def _link_main_voice(drama_id: int, lines, main_character) -> None:
     """Names the kept label after the enrolled main voice. The fingerprint is
     not blended here: only a person accepting a suggestion refines it. A label
@@ -227,23 +244,24 @@ def apply_diarization_result(drama_id: int, result: dict,
         if expected_speakers:
             _limit_to_count(drama_id, result, expected_speakers)
             turns = result["segments"]
+    lines = db.load_line_objects(drama_id)
+    turns, embeddings = _with_known_labels(drama_id, lines, turns, result.get("embeddings") or {})
     diarize.save_turns(db.drama_dir(drama_id), turns, num_speakers=expected_speakers or None,
-                       model=result.get("model"), embeddings=result.get("embeddings", {}),
+                       model=result.get("model"), embeddings=embeddings,
                        min_speakers=min_speakers or None, max_speakers=max_speakers or None,
                        device=result.get("device"))
-    lines = db.load_line_objects(drama_id)
     for ln in lines:
         # Detection takes minutes: the compare-and-set must run against what the
         # user saw when it started, or an edit made meanwhile reads as unchanged.
         then = (speakers_at_start or {}).get(ln.id)
         if then is not None:
             ln.orig = {**(ln.orig or {}), **then}
-    merge_turns, main_character = _series_turns(drama_id, turns, result.get("embeddings") or {})
+    merge_turns, main_character = _series_turns(drama_id, turns, embeddings)
     diarize.merge_speakers(lines, merge_turns, overwrite_manual=overwrite_manual)
     for label in sorted({ln.speaker for ln in lines if ln.speaker}):
         db.upsert_character(drama_id, label)
     _link_main_voice(drama_id, lines, main_character)
-    db.save_lines(drama_id, lines, fields=("speaker", "speaker_manual"), only_if_unchanged=True)
+    characters_service.save_detected_speakers(drama_id, lines, HISTORY_LABEL)
     db.prune_unused_speaker_rows(drama_id)
     return True
 
@@ -278,9 +296,8 @@ def relabel_from_saved_turns(drama_id: int, only_ids=None) -> dict:
     for label in sorted({ln.speaker for ln in lines if ln.speaker}):
         db.upsert_character(drama_id, label)
     _link_main_voice(drama_id, lines, main_character)
-    # Only where the database still holds what was loaded: a speaker the user
-    # set while this ran is kept.
-    db.save_lines(drama_id, lines, fields=("speaker", "speaker_manual"), only_if_unchanged=True)
+    # A re-split has taken its own copy.
+    characters_service.save_detected_speakers(drama_id, lines, HISTORY_LABEL if only_ids is None else None)
     if only_ids is None:
         db.prune_unused_speaker_rows(drama_id)
     return counts
