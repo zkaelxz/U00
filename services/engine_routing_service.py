@@ -119,7 +119,7 @@ def engine_choices(capability: str) -> list:
 
 def _stored(capability: str):
     """The user's saved engine for `capability`, or None when unset or no
-    longer valid (an engine that was removed or lost the capability)."""
+    longer valid (it lost the capability or, unless it is a preference, was removed)."""
     d = _definition(capability)
     if d.get("pref"):
         raw = settings_service.get(d["pref"])
