@@ -86,9 +86,13 @@ def test_small_fixes_never_push_out_the_copy_from_before_a_re_transcription():
 
 def test_joining_several_lines_and_a_restore_from_the_list_are_not_small_fixes():
     did, ids = _seed(ROWS)
-    out = svc.merge_lines(did, ids[:3], ids)
+    svc.merge_lines(did, ids[:3], ids)
+    assert db.list_line_history(did)[0]["small_change"] == 0
+    did, ids = _seed(ROWS)
+    out = svc.delete_line(did, ids[2], ids, confirm=True)
     svc.restore_version(did, out["history_id"], out["line_ids"])
-    assert [h["small_change"] for h in db.list_line_history(did)] == [0, 0]
+    # The restore's own copy first, then the delete's.
+    assert [h["small_change"] for h in db.list_line_history(did)] == [0, 1]
 
 
 def test_merge_short_undo_round_trips():

@@ -460,6 +460,15 @@ class TestReviewActions:
         with pytest.raises(UnsupportedOperationError, match="Untick Checked"):
             source_change_service.start_retranslate(did, [ids[0]], engine_name="fake")
 
+    def test_a_line_ticked_checked_while_it_runs_is_kept(self, isolated_db, monkeypatch):
+        from tests import fake_engine
+        did, ids = _seed([("一", "Old 1", FLAG), ("二", "Old 2", FLAG)])
+        fake_engine.tick_while_translating(monkeypatch, did, ids[0])
+        out = source_change_service.start_retranslate(did, ids, engine_name="fake")
+        wait_for_job(out["job_id"], timeout=8.0)
+        rows = _by_id(did)
+        assert [(rows[i]["en"], rows[i]["reviewed"]) for i in ids] == [("Old 1", 1), ("[TEST] 二", 0)]
+
     def test_retranslate_refuses_when_nothing_is_flagged_any_more(self, isolated_db):
         did, ids = _seed([("一", "Old 1")])
         with pytest.raises(ConflictError):

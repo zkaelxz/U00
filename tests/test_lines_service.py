@@ -468,10 +468,11 @@ class TestFindReplace:
         did, ids = _seed(series=True)
         sid = db.get_drama(did)["series_id"]
         svc.set_reviewed(did, ids[0], True)
-        svc.apply_find_replace(did, [{"id": lid, "old_text": old, "new_text": new} for lid, old, new in (
-            (ids[0], "Hello", "Howdy"), (ids[1], "Bye", "Later"))])
-        assert [e["translation"] for e in db.list_translation_memory(sid)] == ["Howdy"]
-        for _ in range(19):
+        for old, new in (("Hello", "Howdy"), ("Howdy", "Hey")):
+            svc.apply_find_replace(did, [{"id": ids[0], "old_text": old, "new_text": new},
+                                         {"id": ids[1], "old_text": db.load_lines(did)[1]["en"], "new_text": new}])
+        assert [e["translation"] for e in db.list_translation_memory(sid)] == ["Hey"]
+        for _ in range(18):
             db.save_line_history_snapshot(did, db.load_line_objects(did), "before translation")
         oldest = db.list_line_history(did)[-1]
         assert oldest["label"] == "before find and replace"

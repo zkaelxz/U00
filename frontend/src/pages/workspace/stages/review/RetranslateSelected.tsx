@@ -139,7 +139,7 @@ export function RetranslateSelected({ dramaId, jobRunning, onChanged }: { dramaI
       <div className="compare-panel" data-testid="retranslate-selected">
         <p className="muted">
           Runs a normal translation on just the ticked lines, with this title’s glossary, style, characters and context
-          settings, and the lines around them as context. It replaces their English, including hand edits; the earlier text stays in History to restore.
+          settings, and the lines around them as context. It replaces their English, including hand edits and lines marked Checked; the earlier text stays in History to restore.
         </p>
         <form className="review-actions" data-testid="retranslate-range" onSubmit={(e) => { e.preventDefault(); tickRange() }}>
           <label>From line <input inputMode="numeric" pattern="[0-9]*" enterKeyHint="go" autoComplete="off" size={5} value={from} disabled={busy} onChange={(e) => setFrom(e.target.value)} /></label>

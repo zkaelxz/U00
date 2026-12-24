@@ -29,6 +29,17 @@ class FakeEngine(EchoEngine):
         return out
 
 
+def tick_while_translating(monkeypatch, drama_id, line_id):
+    """A person marks the line Checked while the engine works on its batch."""
+    from services import lines_service
+    real = FakeEngine.translate_batch
+
+    def translate_batch(self, zh_lines, context):
+        lines_service.set_reviewed(drama_id, line_id, True)
+        return real(self, zh_lines, context)
+    monkeypatch.setattr(FakeEngine, "translate_batch", translate_batch)
+
+
 _saved = None
 
 

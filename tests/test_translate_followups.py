@@ -268,6 +268,16 @@ def test_doubtful_lines_a_person_checked_are_left_out(isolated_db, monkeypatch):
     assert glossary_flagged_service.doubtful_config_fields(did)["doubtful_flagged_count"] == 1
 
 
+def test_a_doubtful_line_ticked_checked_while_the_redo_runs_is_kept(isolated_db, monkeypatch):
+    did = _title(en=("a", "b", "c", "d"), errors=None)
+    _flag_as(did, {0: "source_mismatch", 1: "source_mismatch"})
+    _stronger(monkeypatch)
+    fake_engine.tick_while_translating(monkeypatch, did, db.load_lines(did)[0]["id"])
+    out = glossary_flagged_service.start_redo(did, "fake", kind="doubtful")
+    wait_for_job(out["job_id"], timeout=20.0)
+    assert [(r["en"], r["reviewed"]) for r in db.load_lines(did)][:2] == [("a", 1), ("[TEST] 句1", 0)]
+
+
 def test_a_plain_redo_keeps_other_flags(isolated_db, monkeypatch):
     did = _title(en=("a", "b", "c", "d"), errors=None)
     _flag_as(did, {1: "uncertain_translation"})

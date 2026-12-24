@@ -670,6 +670,21 @@ test('an open draft is kept when another pencil is clicked', async ({ page }) =>
   await expect(page.getByTestId('reader-edit-box')).toHaveValue('My draft')
 })
 
+test('Replace everywhere changes the selected words, not a longer one that starts the same', async ({ page }) => {
+  await page.goto('/#/read/2')
+  const frame = await turnOnEdit(page)
+  await frame.locator('#ln1 .en-text').selectText()
+  await frame.locator('body').dispatchEvent('mouseup')
+  const panel = page.getByRole('form', { name: 'Replace everywhere' })
+  await panel.getByLabel('With').fill('First words')
+  await panel.getByRole('button', { name: 'Preview' }).click()
+  // "Line 10" to "Line 19" hold the text "Line 1" too.
+  await panel.getByRole('button', { name: 'Replace in 1 lines' }).click()
+  await expect(panel).toContainText('Replaced in 1 lines.')
+  await expect(frame.locator('#ln1 .en-text')).toHaveText('First words')
+  await expect(frame.locator('#ln10 .en-text')).toHaveText('Line 10')
+})
+
 test('a save over text that changed meanwhile is refused and the typed text is kept', async ({ page }) => {
   let body: { en?: string; expected?: { en?: string } } | null = null
   await page.route(/\/lines\/\d+$/, (route) => {

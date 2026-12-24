@@ -23,12 +23,12 @@ def save_line_history_snapshot(drama_id: int, lines, label: str, keep_last: int 
                                small_change: bool = False):
     """Saves a full snapshot of the current lines before a risky bulk
     operation. Keeps only the most recent `keep_last` snapshots per
-    drama to avoid unbounded growth -- older ones are pruned. Returns the
-    new snapshot's id.
+    drama, and the newest of each label, to avoid unbounded growth -- older
+    ones are pruned. Returns the new snapshot's id.
 
     small_change: a person makes many of these in a row (a change to a single line).
-    Those snapshots are counted on their own, so a run of small fixes never prunes
-    the one taken before a re-transcription.
+    Those snapshots are counted on their own, and not kept by label (theirs can name
+    the line, so there is no end to them).
 
     Each line's stored word timings are read from its row and kept only when
     they were computed for the snapshot's own text (up to
@@ -75,13 +75,18 @@ def save_line_history_snapshot(drama_id: int, lines, label: str, keep_last: int 
         # can't leave the prune applied without the new snapshot written.
         # By id, not created_at: after the clock is set back the snapshot
         # just written would sort oldest and be pruned at once.
-        ids = conn.execute(
-            "SELECT id FROM line_history WHERE drama_id = ? AND COALESCE(small_change, 0) = ? "
-            "ORDER BY id DESC", (drama_id, int(small_change))
+        rows = conn.execute(
+            "SELECT id, label, small_change FROM line_history "
+            "WHERE drama_id = ? AND COALESCE(small_change, 0) = ? ORDER BY id DESC",
+            (drama_id, int(small_change))
         ).fetchall()
-        if len(ids) > keep_last:
-            old_ids = [r["id"] for r in ids[keep_last:]]
-            conn.executemany("DELETE FROM line_history WHERE id = ?", [(i,) for i in old_ids])
+        newest: dict = {}
+        for r in rows:
+            newest.setdefault(r["label"], r["id"])
+        # A row with no small_change (saved by an older version) may be a one-line change.
+        old_ids = [(r["id"],) for r in rows[keep_last:]
+                   if r["small_change"] != 0 or newest[r["label"]] != r["id"]]
+        conn.executemany("DELETE FROM line_history WHERE id = ?", old_ids)
         for old_id, text in conn.execute(
                 "SELECT id, snapshot_json FROM line_history WHERE typeof(snapshot_json) = 'text' "
                 "AND id IN (SELECT id FROM line_history WHERE drama_id = ? ORDER BY id DESC "

@@ -213,12 +213,7 @@ class TestStart:
 
     def test_a_line_ticked_checked_while_the_job_runs_is_kept(self, isolated_db, monkeypatch):
         did, _sid, rows = _seed([("林晚", "machine")], terms=[LIN])
-
-        class TickedMeanwhile(fake_engine.FakeEngine):
-            def translate_batch(self, zh_lines, context):
-                lines_service.set_reviewed(did, rows[0]["id"], True)
-                return super().translate_batch(zh_lines, context)
-        monkeypatch.setitem(engine_registry.ENGINES, "fake", TickedMeanwhile)
+        fake_engine.tick_while_translating(monkeypatch, did, rows[0]["id"])
         p, ids = _preview_ids(did)
         out = svc.start_affected_retranslate(did, ids, p["preview_hash"], engine_name="fake")
         wait_for_job(out["job_id"], timeout=20.0)
