@@ -25,7 +25,7 @@
     { "files": ["src/pages/workspace/stages/TranscribeStage.tsx"], "rules": { "max-lines-per-function": ["error", { "max": 709 }] } },
     { "files": ["src/pages/workspace/stages/TranslateStage.tsx"], "rules": { "max-lines-per-function": ["error", { "max": 456 }] } },
     { "files": ["src/pages/workspace/stages/review/CompareTranscription.tsx"], "rules": { "max-lines-per-function": ["error", { "max": 491 }] } },
-    { "files": ["src/pages/workspace/stages/review/LinesPanel.tsx"], "rules": { "max-lines-per-function": ["error", { "max": 473 }] } },
+    { "files": ["src/pages/workspace/stages/review/LinesPanel.tsx"], "rules": { "max-lines-per-function": ["error", { "max": 470 }] } },
     { "files": ["src/pages/workspace/stages/review/Player.tsx"], "rules": { "max-lines-per-function": ["error", { "max": 538 }] } }
   ]
 }

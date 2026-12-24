@@ -12,7 +12,7 @@ import { SelectionBar } from './SelectionBar'
 import {
   MAX_SELECTION, TRANSLATE_NEEDS, anyJobActive, describeBulkResult, describeClean, describeDeleteResult,
   describeNoKeySkips, describeQueueAdd, describeScan, describeTranslateSkips, exportableCount, exportableIds, formatDecimalBytes, adminPercent,
-  pruneSelection, selectAllVisible, toggleLibraryId, translatableIds, allSelected, selectIds, visibleTitles,
+  pruneSelection, selectAllVisible, selectRange, toggleLibraryId, translatableIds, allSelected, selectIds, visibleTitles,
 } from './libraryAdmin'
 
 // Every permission is held unless a test lists it here.
@@ -31,6 +31,46 @@ describe('selection helpers', () => {
     expect([...toggleLibraryId(s, 1)]).toEqual([2])
     const full = new Set(Array.from({ length: MAX_SELECTION }, (_, i) => i + 1))
     expect(toggleLibraryId(full, 9999).size).toBe(MAX_SELECTION)
+  })
+
+  it('selects the range from the last pick, forward and backward', () => {
+    const list = [1, 2, 3, 4, 5, 6].map((id) => d(id))
+    expect([...selectRange(new Set([2]), list, 2, 5)].sort()).toEqual([2, 3, 4, 5])
+    expect([...selectRange(new Set([5, 6]), list, 5, 2)].sort()).toEqual([2, 3, 4, 5, 6])
+  })
+
+  it('an unchecked anchor clears the range and leaves the rest picked', () => {
+    const list = [1, 2, 3, 4, 5].map((id) => d(id))
+    expect([...selectRange(new Set([1, 3, 4, 5]), list, 2, 4)].sort()).toEqual([1, 5])
+  })
+
+  it('is an ordinary click without an anchor on screen, or with nothing picked', () => {
+    const list = [1, 2, 3].map((id) => d(id))
+    expect([...selectRange(new Set([1]), list, null, 3)]).toEqual([1, 3])
+    expect([...selectRange(new Set([9]), list, 9, 3)]).toEqual([9, 3])
+    expect([...selectRange(new Set(), list, 1, 3)]).toEqual([3])
+  })
+
+  it('skips the titles of a folded group between the two', () => {
+    const groups = [
+      { key: 'series:1', label: 'A', items: [d(1), d(2)] },
+      { key: 'series:2', label: 'B', items: [d(3), d(4)] },
+      { key: 'series:3', label: 'C', items: [d(5), d(6)] },
+    ]
+    const visible = visibleTitles(groups, new Set(['series:2']))
+    expect([...selectRange(new Set([1]), visible, 1, 5)].sort()).toEqual([1, 2, 5])
+  })
+
+  it('stops adding at 500, nearest the anchor first', () => {
+    const many = Array.from({ length: 600 }, (_, i) => d(i + 1))
+    const forward = selectRange(new Set([1]), many, 1, 600)
+    expect(forward.size).toBe(MAX_SELECTION)
+    expect(forward.has(500)).toBe(true)
+    expect(forward.has(501)).toBe(false)
+    const backward = selectRange(new Set([600]), many, 600, 1)
+    expect(backward.size).toBe(MAX_SELECTION)
+    expect(backward.has(101)).toBe(true)
+    expect(backward.has(100)).toBe(false)
   })
 
   it('selects all visible, capped at 500', () => {

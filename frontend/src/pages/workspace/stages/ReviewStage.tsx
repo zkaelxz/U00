@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { PlayerMediaKind } from '../../../api/media'
 import { getMediaStatus } from '../../../api/workspace'
+import { readSectionOpen, writeSectionOpen } from '../../../components/sectionStorage'
 import { useRoute } from '../../../router'
 import { useStage } from '../StageContext'
 import { AiExtrasBurnPreview } from './review/AiExtrasBurnPreview'
@@ -10,6 +11,7 @@ import { AiExtrasMerge } from './review/AiExtrasMerge'
 import { AiExtrasSenseVoice } from './review/AiExtrasSenseVoice'
 import { AiExtrasStyle } from './review/AiExtrasStyle'
 import { CompareTranscription } from './review/CompareTranscription'
+import { FindReplaceCard } from './review/FindReplacePanel'
 import { RetimeLines } from './review/RetimeLines'
 import { RetranslateSelected } from './review/RetranslateSelected'
 import { ThreeRunReview } from './review/ThreeRunReview'
@@ -32,6 +34,9 @@ import { useFitToScreen } from './review/useLinesChrome'
 import './review/review.css'
 import { useCancellableEffect } from '../../../hooks/useCancellableEffect'
 import { useMediaQuery } from '../../../hooks/useMediaQuery'
+import { browserStorage } from '../../../hooks/usePersistedState'
+
+const REPLACE_KEY = 'review.findreplace'
 
 export default function ReviewStage() {
   const { dramaId, drama, refetchDrama, episodes } = useStage()
@@ -103,6 +108,12 @@ export default function ReviewStage() {
     setHistorySignal((n) => n + 1)
     showTool('records')
   }, [showTool])
+  // Find and replace over the lines, opened from their toolbar, by H or from its card in the tools.
+  const [replace, setReplace] = useState(() => ({ open: readSectionOpen(browserStorage(), REPLACE_KEY, false), ask: 0 }))
+  const showReplace = useCallback((open: boolean) => {
+    writeSectionOpen(browserStorage(), REPLACE_KEY, open)
+    setReplace((r) => ({ open, ask: open ? r.ask + 1 : r.ask }))
+  }, [])
   const [lineCount, setLineCount] = useState<number | null>(null)
   // A finding's line link: the editor opens that line (by id where known).
   const [goTo, setGoTo] = useState<{ target: LineTarget; seq: number; resolve: (m: string | null) => void } | null>(null)
@@ -163,6 +174,8 @@ export default function ReviewStage() {
         onRetimeSelected={openRetime}
         onRetranscribeLines={openRetranscribe}
         onOpenHistory={openHistory}
+        replace={replace}
+        onReplace={showReplace}
         goTo={goTo}
         onQueue={setQueueOn}
         onLineTab={setLineTab}
@@ -195,6 +208,7 @@ export default function ReviewStage() {
                   coverage: parts.coverage,
                   compareTranscription: !!lineCount && <CompareTranscription dramaId={dramaId} jobRunning={jobRunning} onChanged={changed} openSignal={compareSignal || undefined} />,
                   audioTags: !!lineCount && <AiExtrasSenseVoice dramaId={dramaId} reloads={reloads} />,
+                  findReplace: !!lineCount && <FindReplaceCard onOpen={() => showReplace(true)} />,
                   fixFlagged: jobs.fix,
                   retranslate: !!lineCount && <RetranslateSelected dramaId={dramaId} jobRunning={jobRunning} onChanged={changed} />,
                   threeRun: !!lineCount && <ThreeRunReview dramaId={dramaId} jobRunning={jobRunning} onChanged={changed} />,

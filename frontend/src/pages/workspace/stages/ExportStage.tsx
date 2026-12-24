@@ -115,13 +115,10 @@ export default function ExportStage() {
   const untranslated = r !== null && r.total_lines > 0 && !r.fully_translated
   const counts = !r ? '' : `${TITLE_KIND_LABEL[kind]} · ${
     r.total_lines === 0 ? '0 lines' : r.fully_translated ? `all ${plural(r.total_lines, 'line')} translated` : `${r.en_filled} of ${plural(r.total_lines, 'line')} translated`}`
-  // One thin line: the short words show, and the full sentences are its tooltip.
-  const notes: { short: string; full: string }[] = []
-  if (untranslated) notes.push({ short: 'untranslated lines export empty', full: 'Some lines are not translated yet, so English exports will have empty cues for them.' })
-  if (r && r.overlap_count > 0) {
-    notes.push({ short: `${plural(r.overlap_count, 'cue')} overlap`, full: `${plural(r.overlap_count, 'cue')} overlap; both stay fully visible in ASS and VTT and are shortened in SRT.` })
-  }
-  if (review.length > 0) notes.push({ short: review.join(' · '), full: `${review.join(', ')}.` })
+  const notes: string[] = []
+  if (untranslated) notes.push('Some lines are not translated yet, so English exports will have empty cues for them.')
+  if (r && r.overlap_count > 0) notes.push(`${plural(r.overlap_count, 'cue')} overlap; both stay fully visible in ASS and VTT and are shortened in SRT.`)
+  if (review.length > 0) notes.push(`${review.join(', ')}.`)
   const reviewLink = !!r && (r.overlap_count > 0 || review.length > 0)
   // Ear placement fits only a stereo title whose lines have current ear marks, so it is offered and sent only then.
   const earMarks = (r?.ear_marked_lines ?? 0) > 0
@@ -184,12 +181,9 @@ export default function ExportStage() {
         {r && (notes.length > 0 ? (
           <WarnBar
             testId="readiness-warnings"
-            title={notes.map((n) => n.full).join(' ')}
             action={reviewLink && <a className="touch-link" href={routeHref({ name: 'drama', id: dramaId, stage: 'review' })}>Open Review checks ›</a>}
           >
-            <span data-testid="readiness">{counts}</span>
-            <span aria-hidden="true">{notes.map((n) => ` · ${n.short}`).join('')}</span>
-            <span className="visually-hidden">. {notes.map((n) => n.full).join(' ')}</span>
+            <span data-testid="readiness">{counts}</span>. {notes.join(' ')}
           </WarnBar>
         ) : (
           <p className="muted export-line" data-testid="readiness">{counts}</p>

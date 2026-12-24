@@ -2,7 +2,7 @@ import type { DramaSummary } from '../api/types'
 import { nameLang } from '../hanScript'
 import { mediaTypeLabel } from '../labels'
 import { DramaTile } from './DramaCards'
-import { cardProgress, dramaName, readAction, workspaceHref } from './libraryView'
+import { cardProgress, dramaName, keepTextUnmarked, readAction, withShift, workspaceHref } from './libraryView'
 import { buttonClass } from './uiClasses'
 
 interface Props {
@@ -11,7 +11,7 @@ interface Props {
   onSelect: (id: number) => void
   selectMode?: boolean
   checked?: ReadonlySet<number>
-  onToggle?: (id: number) => void
+  onToggle?: (id: number, range?: boolean) => void
   continuing?: ReadonlySet<number>
 }
 
@@ -19,7 +19,7 @@ interface Props {
 export function CoverGrid({ items, selectedId, onSelect, selectMode, checked, onToggle, continuing }: Props) {
   const selecting = !!selectMode && !!onToggle
   return (
-    <ul className={selecting ? 'cover-grid selecting' : 'cover-grid'}>
+    <ul className={selecting ? 'cover-grid selecting' : 'cover-grid'} onMouseDown={selecting ? keepTextUnmarked : undefined}>
       {items.map((d) => {
         const title = dramaName(d)
         const progress = cardProgress(d)
@@ -34,9 +34,9 @@ export function CoverGrid({ items, selectedId, onSelect, selectMode, checked, on
         if (selecting) {
           // The cell toggles on click; the hidden checkbox is the keyboard and screen-reader control and stops its own click so it is not counted twice.
           return (
-            <li key={d.id} className={on ? 'cover-cell selected' : 'cover-cell'} onClick={() => onToggle(d.id)}>
+            <li key={d.id} className={on ? 'cover-cell selected' : 'cover-cell'} onClick={(e) => onToggle(d.id, e.shiftKey)}>
               {cover}
-              <input type="checkbox" className="visually-hidden" checked={on} onClick={(e) => e.stopPropagation()} onChange={() => onToggle(d.id)} aria-label={`Select ${title}`} />
+              <input type="checkbox" className="visually-hidden" checked={on} onClick={(e) => e.stopPropagation()} onChange={(e) => onToggle(d.id, withShift(e))} aria-label={`Select ${title}`} />
               <span className="cover-title" lang={nameLang(title, d)}>{title}</span>
               {bar}
             </li>

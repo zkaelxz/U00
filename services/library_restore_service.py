@@ -101,6 +101,10 @@ _RESTORE_KEPT_APP_SETTINGS = ("auto_backup.identity", "auto_backup.settings",
     "inbox", "logs.weekly_copy_folder", "logs.weekly_copy_last", "logs.weekly_copy_tried",
     # When this PC first verified an update download: a backup's record would shorten the wait.
     "update.app_first_verified", "update.installer_first_verified",
+    # Which updates and content packs this PC takes by itself, and the newest pack it accepted: a
+    # backup must not switch any of them on, or let an older pack back in.
+    "update.service_auto_apply", "update.include_prereleases",
+    "content_pack_enabled", "content_pack_web_bundle", "content_pack_high_water",
     # Whether this PC's last update check failed, so its next start checks again.
     "update.last_check_failed",
     *(setting.store_key for setting in settings_schema.SETTINGS

@@ -50,7 +50,7 @@ export function activeToolsTab(group: ReviewToolsGroup, line: boolean, episodes:
 
 export type ReviewTool =
   | 'checks' | 'flags' | 'coverage' | 'compareTranscription' | 'audioTags'
-  | 'fixFlagged' | 'retranslate' | 'threeRun' | 'structure' | 'resplit' | 'merge' | 'shorten' | 'cleanup' | 'retime' | 'retranscribe' | 'voices'
+  | 'findReplace' | 'fixFlagged' | 'retranslate' | 'threeRun' | 'structure' | 'resplit' | 'merge' | 'shorten' | 'cleanup' | 'retime' | 'retranscribe' | 'voices'
   | 'records' | 'versionsAndNotes' | 'style'
   | 'burnPreview' | 'markReviewed'
 
@@ -63,6 +63,7 @@ export const REVIEW_TOOLS: { id: ReviewTool; group: ReviewToolsGroup; simple?: t
   { id: 'compareTranscription', group: 'problems' },
   { id: 'audioTags', group: 'problems' },
   // Change many lines: most used first.
+  { id: 'findReplace', group: 'change' },
   { id: 'fixFlagged', group: 'change', simple: true },
   { id: 'retranslate', group: 'change' },
   { id: 'shorten', group: 'change' },

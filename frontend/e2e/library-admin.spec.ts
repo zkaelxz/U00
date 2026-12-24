@@ -91,6 +91,43 @@ test.describe('selection bar (real API)', () => {
     // The result outlives the bar.
     await expect(page.getByTestId('bulk-result')).toContainText('Deleted 2.')
   })
+
+  test('Shift-click and Shift+Space pick every title in between', async ({ page }) => {
+    const mine: number[] = []
+    for (let i = 1; i <= 6; i += 1) mine.push(await createDrama(page, `Range E2E ${i}`))
+    ids.push(...mine)
+    await page.goto('/')
+    await page.getByLabel('Search titles, people, tags and series').fill('Range E2E')
+    await expect(page.getByTestId('drama-count')).toHaveText('6 titles')
+    await page.getByRole('button', { name: 'Select', exact: true }).click()
+    const count = page.getByRole('region', { name: 'Selection' }).getByTestId('selected-count')
+    const card = (n: number) => page.locator('.drama-grid li').nth(n - 1)
+
+    await card(1).click()
+    await card(5).click({ modifiers: ['Shift'] })
+    await expect(count).toHaveText('5 selected')
+    // The clicks pick titles; they must not also mark the text between them.
+    expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('')
+    // The hidden checkbox does the same from the keyboard.
+    await card(6).getByRole('checkbox').focus()
+    await page.keyboard.press('Shift+Space')
+    await expect(count).toHaveText('6 selected')
+    // Starting from a title just un-picked, the range clears.
+    await card(2).click()
+    await expect(count).toHaveText('5 selected')
+    await card(4).click({ modifiers: ['Shift'] })
+    await expect(count).toHaveText('3 selected')
+
+    // The List view's rows work the same way.
+    await page.getByRole('radio', { name: 'List' }).check()
+    const row = (n: number) => page.locator('tbody tr').nth(n - 1)
+    await row(2).click()
+    await row(4).click({ modifiers: ['Shift'] })
+    await expect(count).toHaveText('6 selected')
+
+    // Other specs count this library's titles.
+    for (const id of mine) await page.request.delete(`/api/dramas/${id}?confirm=true&confirm_text=DELETE`)
+  })
 })
 
 test.describe('Backup and Storage tabs (mocked)', () => {

@@ -522,6 +522,9 @@ Add a column:
 2. Add the `if col not in cols: _safe_alter(conn, "ALTER TABLE t ADD COLUMN c
    <type> [DEFAULT ...]")` to the matching `_migrate_*_columns` helper (existing
    installs). Give it a default that keeps old rows meaning what they meant.
+   One `if` per column: each `ALTER` can be on disk by itself, so after a start
+   cut off between two, the next one must still find the second missing
+   (`test_an_upgrade_cut_off_after_any_added_column_still_adds_the_rest`).
 3. Add the column name to `_INIT_DB_MIGRATED_COLUMNS["t"]` in
    `tests/test_db.py`. `test_every_added_column_is_listed` fails if you forget.
 4. If the value is written through a whitelist (`drama_service`, `_LINE_COLUMNS`

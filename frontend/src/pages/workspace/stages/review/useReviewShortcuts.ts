@@ -40,13 +40,15 @@ interface ReviewShortcutsDeps {
   onGap: (delta: 1 | -1) => void
   // Simple's check queue: R on an unchecked card moves on to the next one, like its "Looks right, next".
   queue?: boolean
+  // Opens Find and replace, or goes back to it; null where the view has no control for it.
+  openReplace: (() => void) | null
 }
 
 // The Review editor's keyboard map (J/K, arrows, E, M, A, timing nudges, ...).
 export function useReviewShortcuts(deps: ReviewShortcutsDeps) {
   const {
     ctl, actions, selection, player, listRef, searchRef, mediaKind, isPhone, sheetOpen, keysOpen,
-    page, pages, searching, limited, active, edit, ai, setAi, setKeysOpen, setStatus, activeGuesses, noSpeakerCount, unreviewedCount, onGap, queue = false,
+    page, pages, searching, limited, active, edit, ai, setAi, setKeysOpen, setStatus, activeGuesses, noSpeakerCount, unreviewedCount, onGap, queue = false, openReplace,
   } = deps
   const toggleFocusedRow = (target: HTMLElement) => {
     const id = target.matches?.('.review-line') ? Number(target.getAttribute('data-line-id')) : NaN
@@ -68,8 +70,8 @@ export function useReviewShortcuts(deps: ReviewShortcutsDeps) {
     const inList = target === document.body || !!listRef.current?.contains(target)
     const onRow = target === document.body || target.matches?.('.review-line')
     const isControl = !!target.closest?.('input, select')
-    // Single-key shortcuts only while focus is in the list (or nowhere).
-    if ((combo.length === 1 && combo !== '?' && combo !== '/') || combo === 'shift+delete') {
+    // Single-key shortcuts only while focus is in the list (or nowhere), but for the ones that act on the whole title.
+    if ((combo.length === 1 && !['?', '/', 'h'].includes(combo)) || combo === 'shift+delete') {
       if (!inList) return false
     }
     switch (combo) {
@@ -108,6 +110,10 @@ export function useReviewShortcuts(deps: ReviewShortcutsDeps) {
       case '/':
         if (isPhone && !searchRef.current) return false
         searchRef.current?.focus()
+        return true
+      case 'h':
+        if (!openReplace) return false
+        openReplace()
         return true
       case '?':
         setKeysOpen(true)
