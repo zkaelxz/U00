@@ -462,6 +462,15 @@ def undo_region_edit(drama_id: int, page_id: int, expected_rev: int) -> dict:
     return get_page_detail(drama_id, page_id)
 
 
+def set_checked(drama_id: int, page_id: int, checked: bool) -> dict:
+    """Marks a page checked (proofread) or not. Not an edit: no rev check, no re-render, no undo
+    step, so ticking a page never makes a concurrent text edit stale."""
+    require_drama(drama_id)
+    if not db.set_page_checked(page_id, drama_id, checked):
+        raise NotFoundError("No such page in this title.")
+    return {"page_id": page_id, "checked": checked}
+
+
 # --- S2: import -------------------------------------------------------------
 
 def _safe_extension(name) -> str:

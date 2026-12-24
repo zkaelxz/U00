@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = ["ComicRegionFields", "ComicRegionEditRequest", "ComicRegionUndoRequest",
            "ComicRegionNew", "ComicRegionCreateRequest", "MAX_REGION_TEXT_CHARS",
-           "ComicEraseStroke", "ComicEraseRequest"]
+           "ComicEraseStroke", "ComicEraseRequest", "ComicPageCheckedRequest", "ComicPageChecked"]
 
 MAX_REGION_TEXT_CHARS = 2000
 _PIXELS = 100_000
@@ -50,6 +50,16 @@ class ComicRegionEditRequest(BaseModel):
 class ComicRegionUndoRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_rev: int = Field(ge=0, le=2**31 - 1)
+
+
+class ComicPageCheckedRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    checked: bool
+
+
+class ComicPageChecked(BaseModel):
+    page_id: int
+    checked: bool
 
 
 class ComicRegionNew(BaseModel):
