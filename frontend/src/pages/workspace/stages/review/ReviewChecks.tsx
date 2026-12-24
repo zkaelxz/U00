@@ -24,7 +24,7 @@ import { lineNumber } from '../../../../lineNumber'
 import { isTerminalStatus } from '../../../../types/jobs'
 import type { Coverage, Pacing, ShortenResult, SourceChanged, Tendencies, VersionCompare, VersionItem } from '../../../../types/review'
 import { JobPanel } from '../JobPanel'
-import { retranslateBody, sourceChangedText } from '../sourceChanged'
+import { checkedStayText, retranslateBody, sourceChangedText } from '../sourceChanged'
 import { FindingList } from './FindingList'
 import { ShortenOverlong, TOO_LONG } from './ShortenOverlong'
 import { coverageGroups, pacingFindings, pacingKindCounts, pacingKindLabel, type GoToLine } from './reviewResults'
@@ -175,6 +175,7 @@ function SourceChangedSection({ dramaId, data, jobRunning, onChanged }: {
   const running = !!jobId && (!job || !isTerminalStatus(job.status)) && !pollError
   const count = data?.count ?? 0
   if (count === 0 && !jobId && !error) return null
+  const checked = data?.checked_count ?? 0
   const ids = data?.line_ids ?? []
   const blocked = pending || running || jobRunning || count === 0
 
@@ -207,8 +208,9 @@ function SourceChangedSection({ dramaId, data, jobRunning, onChanged }: {
       <div data-testid="source-changed">
         <ErrorBanner error={error} onDismiss={() => setError(null)} />
         {count > 0 && <p data-testid="source-changed-count">{sourceChangedText(count)}.</p>}
+        {checked > 0 && <p className="muted" data-testid="source-changed-checked">{checkedStayText(count, checked)}</p>}
         <div className="review-actions">
-          <button type="button" className={buttonClass('primary', 'sm')} onClick={retranslate} disabled={blocked}>
+          <button type="button" className={buttonClass('primary', 'sm')} onClick={retranslate} disabled={blocked || checked === count}>
             Retranslate these
           </button>
           <ConfirmButton

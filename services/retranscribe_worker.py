@@ -225,6 +225,46 @@ def _hear_many_lines(audio_path, windows, whisper_size, beam_size, min_silence_m
     result_queue.put(("ok", outcome))
 
 
+# Where the second-engine worker takes use_gpu, for cpu_retry_args.
+SECOND_USE_GPU_ARG = 2
+
+
+def second_engine_worker(audio_path, windows, use_gpu, loading_message, timeout_s, scratch_dir,
+                         result_queue):
+    """Process-job target for the second engine (second_engine_asr): the same
+    `windows` and outcome shape as retranscribe_many_worker, one model load for
+    the whole run. A window whose audio can't be cut is reported and the run
+    goes on; a model that can't be downloaded loses the whole run, like the
+    Whisper worker's."""
+    gpu_process_job.run_worker(
+        _hear_second_engine, timeout_s, scratch_dir, result_queue,
+        (audio_path, windows, use_gpu, loading_message), on_timeout=_TIMED_OUT)
+
+
+def _hear_second_engine(audio_path, windows, use_gpu, loading_message, scratch_dir, result_queue):
+    import second_engine_asr
+    slice_path = os.path.join(scratch_dir, "line.wav")
+    process_worker.report_progress(result_queue, 0.02, loading_message)
+    try:
+        engine = second_engine_asr.SecondEngine.load(use_gpu)
+    except whisper_models.ModelDownloadError as exc:
+        result_queue.put(("ok", {"failed_reason": "model_download",
+                                 "detail": redact_secrets(str(exc))}))
+        return
+    heard_lines = []
+    for n, (line_id, start, end, language) in enumerate(windows):
+        try:
+            audio_extract.extract_audio_slice(audio_path, start, end, slice_path,
+                                              timeout=_SLICE_TIMEOUT_S)
+            heard_lines.append({"line_id": line_id, "text": engine.hear(slice_path, language)})
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+            heard_lines.append({"line_id": line_id, "failed_reason": "audio_slice"})
+        process_worker.report_progress(
+            result_queue, 0.05 + 0.95 * (n + 1) / len(windows),
+            f"Heard line {n + 1} of {len(windows)}")
+    result_queue.put(("ok", {"lines": heard_lines, "engine": "second"}))
+
+
 # Ceiling on the proposed plus original text kept in one run's job result, so
 # a 200-line run of long lines can't pin megabytes in the API process.
 MAX_HELD_CHARS = 1_000_000

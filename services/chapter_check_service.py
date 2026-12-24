@@ -191,31 +191,42 @@ def _save_new(adapter, row, new, summary, withheld=None):
     """Saves a series' new chapters as CBZ files, plus the ones an earlier
     check failed to save: the chapters are marked known before this runs,
     so a failed save is kept in `save_pending` and retried each check until
-    it is saved (or the site no longer lists it). A failure is reported in
+    it is saved (or the site no longer lists it). One that keeps failing rests
+    between tries (chapter_check.resting). A failure is reported in
     the summary like a check error; the chapters stay announced either way.
     `withheld`: why nothing can be saved this check (kept pending)."""
-    from services.sources_save_service import save_series_chapters
+    from services.sources_save_service import save_series_chapters, settle_owed
+    source, series_id, saved_for = row["source"], row["series_id"], row.get("save_cbz_by_user_id")
     ids = list(dict.fromkeys(store.save_pending_ids(row) + [str(c.chapter_id) for c in new]))
     if not ids:
         return
     if withheld:
-        store.set_save_pending(row["source"], row["series_id"], ids)
+        store.set_save_pending(source, series_id, ids)
         _note_error(summary, row, f"Saving as CBZ: {withheld}")
         return
+    now = time.time()
+    rests = {r["chapter_id"] for r in store.import_retry_rows(source, series_id, store.CBZ_SAVES)
+             if chapter_check.resting(r["attempts"], r["last_attempt"], now)}
+    due = [c for c in ids if c not in rests]
+    if not due:
+        return
     try:
-        rows, _ = save_series_chapters(adapter, row["source"], row["series_id"], ids,
-                                       owner_user_id=row.get("save_cbz_by_user_id"))
+        rows, _ = save_series_chapters(adapter, source, series_id, due, owner_user_id=saved_for)
     except Exception as e:
-        store.set_save_pending(row["source"], row["series_id"], ids)
+        # No chapter was opened, so this counts against none of them: they may be fine.
+        store.set_save_pending(source, series_id, ids)
         _note_error(summary, row, f"Saving as CBZ: {redact_for_storage(str(e))[:300]}")
         return
     failed = [r for r in rows if r["outcome"] in ("failed", "not_attempted")]
-    store.set_save_pending(row["source"], row["series_id"], [r["chapter_id"] for r in failed])
+    still_owed = rests | {r["chapter_id"] for r in failed}
+    # In their own order: past its cap the list drops the oldest.
+    store.set_save_pending(source, series_id, [c for c in ids if c in still_owed])
+    settle_owed(source, series_id, saved_for, rows)
     if any(r["outcome"] == "saved" for r in rows):
         summary["saved"].append(row["title"])
     if failed:
         _note_error(summary, row, (f"Saving as CBZ: {len(failed)} chapter(s) not saved, "
-                                           f"retried next check ({failed[0].get('error') or 'failed'})"))
+                                   f"a later check tries again ({failed[0].get('error') or 'failed'})"))
 
 
 def _interval_seconds() -> float:

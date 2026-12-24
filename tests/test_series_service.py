@@ -304,6 +304,7 @@ def _full_series(owner_id, private=False):
     db.upsert_glossary_term(s, "苏", "Su")
     sc = db.insert_series_character(s, "Lin Feng")
     db.update_series_instructions(s, "Formal.")
+    db.save_word_replacement(s, "colour", "color")
     db.add_glossary_dismissals(s, ["废物"])
     db.record_translation_memory(s, "你好", "Hello")
     db.save_style_profile(f"series:{s}", {"tone": "formal"}, sample_count=8)
@@ -319,6 +320,7 @@ class TestDelete:
         assert p["character_count"] == 1
         assert p["has_instructions"] is True
         assert p["dismissal_count"] == 1
+        assert p["word_replacement_count"] == 1
         assert p["translation_memory_count"] == 1
         assert p["style_profile_count"] == 1
         assert p["needs_typed_confirm"] is True
@@ -339,6 +341,7 @@ class TestDelete:
         assert db.list_glossary_terms(s) == []
         assert db.list_series_characters(s) == []
         assert db.list_glossary_dismissals(s) == []
+        assert db.list_word_replacements(s) == []
         assert db.list_translation_memory(s) == []
         assert db.get_style_profile(f"series:{s}") is None
         kept = [c for c in db.list_characters(ch) if c["speaker_label"] == "SPEAKER_00"]
@@ -353,6 +356,7 @@ class TestDelete:
         detail = rows[0]["detail_redacted"]
         assert "Full" not in detail and "林" not in detail
         assert "titles=2" in detail and "terms=2" in detail and "style_profiles=1" in detail
+        assert "replacements=1" in detail
 
     def test_titles_leaving_a_private_series_stay_private(self, people):
         s, d1, _d2, _sc = _full_series(people["a_id"], private=True)
@@ -373,6 +377,15 @@ class TestDelete:
             svc.delete_series(people["a"], s, confirm=False)
         assert svc.delete_series(people["a"], s, confirm=True)["deleted"] is True
         assert db.get_item_ownership("series", s) is None
+
+    def test_a_series_with_only_word_replacements_is_not_called_empty(self, people):
+        s = db.create_series("Spelling", owner_user_id=people["a_id"])
+        db.save_word_replacement(s, "colour", "color")
+        p = svc.delete_preview(people["a"], s)
+        assert (p["word_replacement_count"], p["needs_typed_confirm"]) == (1, True)
+        with pytest.raises(InvalidInputError):
+            svc.delete_series(people["a"], s, confirm=True)
+        assert len(db.list_word_replacements(s)) == 1
 
     def test_refused_while_a_job_runs_for_one_of_its_titles(self, people, monkeypatch):
         s, _d1, d2, _sc = _full_series(people["a_id"])
@@ -431,6 +444,9 @@ class TestDelete:
             "glossary_dismissals": "id INTEGER PRIMARY KEY AUTOINCREMENT, series_id INTEGER NOT "
                                    "NULL, term_original TEXT NOT NULL, created_at TEXT, "
                                    "UNIQUE(series_id, term_original)",
+            "word_replacements": "id INTEGER PRIMARY KEY AUTOINCREMENT, series_id INTEGER NOT NULL, "
+                                 "find_text TEXT NOT NULL, replace_text TEXT NOT NULL, "
+                                 "UNIQUE(series_id, find_text)",
         }
         with contextlib.closing(db.get_conn()) as conn:
             conn.execute("PRAGMA foreign_keys = OFF")

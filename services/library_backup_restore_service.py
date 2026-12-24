@@ -38,7 +38,7 @@ import storage
 from engine_backends import echo
 from services import (developer_mode_service, auth_service, confidence_backfill_service,
                       pc_profile_service)
-from services import library_copy_media
+from services import library_copy_media, library_restore_sql
 from services import library_restore_service as lrs
 from services.library_admin_service import (RESTORE_CONFIRM_TEXT, any_job_running, has_disk_room,
                                             require_confirm)
@@ -267,6 +267,7 @@ def check_backup(source) -> dict:
                 "titles": library_copy_media.count_titles(path),
                 "library_titles": library_copy_media.count_titles(db.DB_PATH, live=True),
                 "titles_missing": len(missing), "titles_missing_names": missing[:_NAMED_TITLES],
+                "people_missing": library_restore_sql.people_missing(path, db.DB_PATH),
                 "refusal": lrs.one_person_refusal(names, path, db.LIBRARY_DIR)}
 
 

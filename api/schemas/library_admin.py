@@ -82,11 +82,14 @@ class LibraryBulkTagRequest(BaseModel):
 
 class LibraryBulkSeriesRequest(BaseModel):
     """Puts every picked title in one series: `series_id` (0 takes them out)
-    or `new_series_name`, exactly one."""
+    or `new_series_name`, exactly one. A private title that a shared series
+    would show to everyone needs `confirm_share`; without it that title's
+    result is the error "confirm_share"."""
     model_config = ConfigDict(extra="forbid")
     drama_ids: LibraryDramaIds
     series_id: Optional[StrictInt] = Field(default=None, ge=0, le=2**31 - 1)
     new_series_name: Optional[str] = Field(default=None, max_length=300)
+    confirm_share: StrictBool = False
 
     @model_validator(mode="after")
     def _exactly_one(self):
@@ -203,6 +206,8 @@ class LibraryRestoreCheck(BaseModel):
     # Titles of this library the backup lacks, and the newest few by name.
     titles_missing: int
     titles_missing_names: List[str]
+    # Emails of the backup's accounts this PC has none for: their notes and places are not restored.
+    people_missing: List[str]
     # Why this file can't be restored here; null when it can.
     refusal: Optional[str] = None
 

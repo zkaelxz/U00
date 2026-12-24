@@ -82,38 +82,38 @@ def get_item_ownership(kind: str, item_id: int):
 _OTHERS_DRAMA_SQL = "d.owner_user_id IS NOT s.owner_user_id"
 
 
-def assign_drama_series(drama_id: int, series_id: int, allow_others_dramas: bool = False) -> bool:
+def assign_drama_series(drama_id: int, series_id: int, allow_others_dramas: bool = False,
+                        share_private: bool = False, fields: dict | None = None,
+                        was: dict | None = None) -> bool:
     """Moves a drama into a series in one conditional write,
-    so it can't race the series being made private. Refused (False) when
+    so it can't race either of them being made private. Refused (False) when
     the series is private and the drama belongs to someone other than the
-    series owner. Also clears the drama's own private flag (user decision
-    4). False also for an unknown drama. `allow_others_dramas` (an admin)
-    skips the private-series refusal."""
-    sql = "UPDATE dramas SET series_id = ?, is_private = 0, updated_at = ? WHERE id = ?"
-    params = [series_id, clock.utcnow().isoformat(), drama_id]
+    series owner, and when a private drama would join a shared series, where
+    everyone sees it. Also clears the drama's own private flag (user decision
+    4). False also for an unknown drama or series. `allow_others_dramas` (an
+    admin) skips the first refusal, `share_private` (the person agreed) the
+    second. `fields` are saved with the move or not at all, and only while
+    `was` holds (db.update_drama_if)."""
+    refusals, params = ["EXISTS (SELECT 1 FROM series s WHERE s.id = ?)"], [series_id]
     if not allow_others_dramas:
-        sql += (" AND NOT EXISTS (SELECT 1 FROM series s, dramas d WHERE s.id = ? AND d.id = ? "
-                f"AND COALESCE(s.is_private, 0) = 1 AND {_OTHERS_DRAMA_SQL})")
+        refusals.append("NOT EXISTS (SELECT 1 FROM series s, dramas d WHERE s.id = ? AND d.id = ? "
+                        f"AND COALESCE(s.is_private, 0) = 1 AND {_OTHERS_DRAMA_SQL})")
         params += [series_id, drama_id]
-    with contextlib.closing(db.get_conn()) as conn:
-        cur = conn.execute(sql, params)
-        conn.commit()
-        return cur.rowcount > 0
+    if not share_private:
+        refusals.append("NOT (EXISTS (SELECT 1 FROM series s WHERE s.id = ? AND COALESCE(s.is_private, 0) = 0) "
+                        "AND (COALESCE(is_private, 0) = 1 OR EXISTS (SELECT 1 FROM series s "
+                        "WHERE s.id = dramas.series_id AND COALESCE(s.is_private, 0) = 1)))")
+        params.append(series_id)
+    return db.update_drama_if(drama_id, {**(fields or {}), "series_id": series_id}, was or {},
+                              " AND ".join(refusals), params)
 
 
-def unassign_drama_series(drama_id: int) -> bool:
+def unassign_drama_series(drama_id: int, fields: dict | None = None, was: dict | None = None) -> bool:
     """Parity P11: takes a drama out of its series in one write. A drama
     leaving a private series becomes private itself (assigning cleared its
     own flag, so otherwise it would turn visible to everyone). False for an
-    unknown drama."""
-    with contextlib.closing(db.get_conn()) as conn:
-        cur = conn.execute(
-            "UPDATE dramas SET is_private = CASE WHEN EXISTS (SELECT 1 FROM series s "
-            "WHERE s.id = dramas.series_id AND COALESCE(s.is_private, 0) = 1) THEN 1 "
-            "ELSE COALESCE(is_private, 0) END, series_id = NULL, updated_at = ? WHERE id = ?",
-            (clock.utcnow().isoformat(), drama_id))
-        conn.commit()
-        return cur.rowcount > 0
+    unknown drama. `fields` and `was`: as in assign_drama_series."""
+    return db.update_drama_if(drama_id, {**(fields or {}), "series_id": None}, was or {})
 
 
 def set_item_private(kind: str, item_id: int, private: bool,
@@ -142,14 +142,18 @@ def set_item_private(kind: str, item_id: int, private: bool,
         return cur.rowcount > 0
 
 
-def set_item_owner(kind: str, item_id: int, owner_user_id, expected_owner_user_id) -> bool:
+def set_item_owner(kind: str, item_id: int, owner_user_id, expected_owner_user_id) -> dict | None:
     """Field-scoped write of owner_user_id only, applied only while the owner
     is still `expected_owner_user_id` (the one the caller's rule was checked
     on), so a change made in between is never overwritten. A drama is also
     never given to someone other than the owner of the private series it is
     in, checked in the same write so a series made private (or a move into
-    one) in between can't slip past. False for an unknown item, an owner that
-    changed, or that series."""
+    one) in between can't slip past. A private series takes along the dramas
+    its old owner has in it: only its owner sees what it holds, so a drama
+    left behind would vanish for the person who still owns it. Other people's
+    dramas, and those made at the PC, keep their owner. Returns
+    {"titles_moved": those dramas' ids}, or None for an unknown item, an
+    owner that changed, or that series."""
     table = {"series": "series", "drama": "dramas"}.get(kind)
     if table is None:
         raise ValueError(f"unknown ownership kind: {kind!r}")
@@ -159,10 +163,19 @@ def set_item_owner(kind: str, item_id: int, owner_user_id, expected_owner_user_i
         sql += (" AND NOT EXISTS (SELECT 1 FROM series s WHERE s.id = dramas.series_id "
                 "AND COALESCE(s.is_private, 0) = 1 AND s.owner_user_id IS NOT ?)")
         params.append(owner_user_id)
+    titles = []
     with contextlib.closing(db.get_conn()) as conn:
-        cur = conn.execute(sql, params)
+        if conn.execute(sql, params).rowcount == 0:
+            return None
+        if kind == "series" and expected_owner_user_id not in (None, owner_user_id):
+            titles = [r["id"] for r in conn.execute(
+                "SELECT d.id FROM dramas d JOIN series s ON s.id = d.series_id WHERE s.id = ? "
+                "AND COALESCE(s.is_private, 0) = 1 AND d.owner_user_id = ? ORDER BY d.id",
+                (item_id, expected_owner_user_id))]
+            conn.executemany("UPDATE dramas SET owner_user_id = ? WHERE id = ?",
+                             [(owner_user_id, t) for t in titles])
         conn.commit()
-        return cur.rowcount > 0
+    return {"titles_moved": titles}
 
 
 def series_has_unowned_drama(series_id: int) -> bool:
@@ -221,6 +234,7 @@ _SERIES_COUNTS_SQL = (
     "(SELECT COUNT(*) FROM series_characters WHERE series_id = s.id) AS characters, "
     "(SELECT COUNT(*) FROM translation_memory WHERE series_id = s.id) AS translation_memory, "
     "(SELECT COUNT(*) FROM glossary_dismissals WHERE series_id = s.id) AS dismissals, "
+    "(SELECT COUNT(*) FROM word_replacements WHERE series_id = s.id) AS word_replacements, "
     "(SELECT COUNT(*) FROM style_profile WHERE scope = 'series:' || s.id) AS style_profiles, "
     "TRIM(COALESCE(s.instructions, '')) != '' AS has_instructions "
     "FROM series s WHERE s.id = ?")
@@ -281,16 +295,14 @@ def delete_series(series_id: int, expected=None):
                 conn.execute("ROLLBACK")
                 return None if counts is None else {"deleted": False, "counts": counts}
             conn.execute(
-                "UPDATE dramas SET is_private = CASE WHEN EXISTS (SELECT 1 FROM series s "
-                "WHERE s.id = dramas.series_id AND COALESCE(s.is_private, 0) = 1) THEN 1 "
-                "ELSE COALESCE(is_private, 0) END, series_id = NULL, updated_at = ? "
-                "WHERE series_id = ?", (clock.utcnow().isoformat(), series_id))
+                f"UPDATE dramas SET {db.PRIVATE_ON_LEAVING_SQL}, series_id = NULL, "
+                "updated_at = ? WHERE series_id = ?", (clock.utcnow().isoformat(), series_id))
             conn.execute(f"UPDATE characters SET series_character_id = NULL WHERE "
                          f"series_character_id IN {sc_ids}", (series_id,))
             conn.execute(f"DELETE FROM voice_suggestion_dismissals WHERE "
                          f"series_character_id IN {sc_ids}", (series_id,))
             for table in ("glossary_terms", "series_characters", "translation_memory",
-                          "glossary_dismissals"):
+                          "glossary_dismissals", "word_replacements"):
                 conn.execute(f"DELETE FROM {table} WHERE series_id = ?", (series_id,))
             conn.execute("DELETE FROM style_profile WHERE scope = ?", (f"series:{series_id}",))
             conn.execute("DELETE FROM series WHERE id = ?", (series_id,))
@@ -427,8 +439,8 @@ def apply_series_settings(series_id: int, plan: dict, allowed: frozenset) -> boo
     return True
 
 
-_TERM_COLUMNS = ("term_original", "term_translation", "notes", "category", "policy",
-                 "enforce_exact", "aliases", "banned_translations")
+TERM_COLUMNS = ("term_original", "term_translation", "notes", "category", "policy",
+                "enforce_exact", "aliases", "banned_translations")
 
 
 def copy_series_terms(series_id: int, terms, key, replacements=()) -> dict:
@@ -452,13 +464,13 @@ def copy_series_terms(series_id: int, terms, key, replacements=()) -> dict:
                     skipped += 1
                     continue
                 taken.add(k)
-                values = [t.get(c) for c in _TERM_COLUMNS]
+                values = [t.get(c) for c in db.TERM_COLUMNS]
                 values[1] = values[1] or ""
                 values[2] = values[2] or ""
                 values[5] = int(bool(values[5]))
                 cur = conn.execute(
-                    f"INSERT INTO glossary_terms (series_id, {', '.join(_TERM_COLUMNS)}) "
-                    f"VALUES (?{', ?' * len(_TERM_COLUMNS)}) "
+                    f"INSERT INTO glossary_terms (series_id, {', '.join(db.TERM_COLUMNS)}) "
+                    f"VALUES (?{', ?' * len(db.TERM_COLUMNS)}) "
                     "ON CONFLICT(series_id, term_original) DO NOTHING", (series_id, *values))
                 added += cur.rowcount
                 skipped += 1 - cur.rowcount

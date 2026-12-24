@@ -133,7 +133,7 @@ def _character_dict(drama_id: int, row: dict, line_count: int, sample_lines: lis
         "series_character_id": row.get("series_character_id"),
         "series_character_name": row.get("series_character_name") or "",
         # The linked series character's pronouns: shown as the default
-        # when this drama sets none, never copied into this drama's row.
+        # when this drama sets none.
         "series_pronouns": tguide.normalize_pronouns(row.get("series_pronouns")),
         "line_count": line_count,
         "sample_lines": list(sample_lines),

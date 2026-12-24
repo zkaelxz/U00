@@ -158,6 +158,28 @@ def test_redo_with_line_ids_redoes_exactly_those_lines(isolated_db, monkeypatch)
         glossary_flagged_service.start_redo(did, "fake", line_ids=[10**6])
 
 
+def test_redo_leaves_checked_lines_as_they_are(isolated_db, monkeypatch):
+    sid = db.get_or_create_series("S")
+    db.upsert_glossary_term(sid, "句0", "Zero Name", aliases=None, banned_translations=None)
+    db.upsert_glossary_term(sid, "句2", "Two Name", aliases=None, banned_translations=None)
+    did = _title(en=("Buki", "fine", "Buki", ""), errors=None)
+    db.update_drama(did, series_id=sid)
+    _flag(did, {0, 2})
+    ids = [ln.id for ln in db.load_line_objects(did)]
+    lines_service.set_reviewed(did, ids[0], True)
+    from services import stronger_engine_service as sts
+    monkeypatch.setattr(sts, "stronger_engine_or_none", lambda drama_id: "fake")
+    assert glossary_flagged_service.config_fields(did)["glossary_flagged_count"] == 1
+    # The flagged lines, and the ones the series page names itself.
+    for line_ids in (None, [ids[0], ids[2]]):
+        out = glossary_flagged_service.start_redo(did, "fake", line_ids=line_ids)
+        assert out["line_ids"] == [ids[2]]
+        wait_for_job(out["job_id"], timeout=20.0)
+        assert _en(did) == ["Buki", "fine", "[TEST] 句2", ""]
+    with pytest.raises(UnsupportedOperationError, match="Untick Checked"):
+        glossary_flagged_service.start_redo(did, "fake", line_ids=[ids[0]])
+
+
 def _with(real, overrides):
     return lambda key, *a, **k: overrides[key] if key in overrides else real(key, *a, **k)
 
@@ -244,6 +266,16 @@ def test_doubtful_lines_a_person_checked_are_left_out(isolated_db, monkeypatch):
     db.save_lines(did, [first], fields=("reviewed",))
     _stronger(monkeypatch)
     assert glossary_flagged_service.doubtful_config_fields(did)["doubtful_flagged_count"] == 1
+
+
+def test_a_doubtful_line_ticked_checked_while_the_redo_runs_is_kept(isolated_db, monkeypatch):
+    did = _title(en=("a", "b", "c", "d"), errors=None)
+    _flag_as(did, {0: "source_mismatch", 1: "source_mismatch"})
+    _stronger(monkeypatch)
+    fake_engine.tick_while_translating(monkeypatch, did, db.load_lines(did)[0]["id"])
+    out = glossary_flagged_service.start_redo(did, "fake", kind="doubtful")
+    wait_for_job(out["job_id"], timeout=20.0)
+    assert [(r["en"], r["reviewed"]) for r in db.load_lines(did)][:2] == [("a", 1), ("[TEST] 句1", 0)]
 
 
 def test_a_plain_redo_keeps_other_flags(isolated_db, monkeypatch):

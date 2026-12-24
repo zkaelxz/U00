@@ -330,8 +330,10 @@ class GlossaryAffectedLine(BaseModel):
     zh: str
     en: str
     # True unless the English is exactly what the last recorded translate
-    # run produced (unknown provenance counts as hand-edited).
+    # run produced (unknown provenance counts as hand-edited) and the line is
+    # not marked Checked: the lines a run leaves out unless they are included.
     hand_edited: bool
+    checked: bool
     matched_terms: List[GlossaryAffectedMatch]
 
 
@@ -365,8 +367,8 @@ class GlossaryAffectedRunStarted(TranslateRunStarted):
 
 
 class NovelChapterRetranslatePreview(BaseModel):
-    """One chapter's lines before translating it again; estimate is None when
-    every line was edited by hand."""
+    """One chapter's lines before translating it again; hand_edited_count also
+    counts lines marked Checked. estimate is None when it counts every line."""
     drama_id: int
     number: int
     line_count: int

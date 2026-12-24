@@ -34,6 +34,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
 
+import env_reader
 from api.api_config import ApiSettings, check_bind_safety, household_settings, load_settings
 from api.auth import (ActingPrincipalMiddleware, EarlyAuthGate, HouseholdGate,
                       LocalOnlyCrossSiteGate, LoopbackOnlyGate, local_only_matchers,
@@ -181,6 +182,10 @@ def _startup_sweeps() -> list:
         gpu_slots.reap()
     except Exception:
         log.warning("Orphaned GPU slot release failed", exc_info=True)
+    try:
+        env_reader.remove_cut_off_saves(env_reader.default_env_path())
+    except Exception:
+        log.warning("Clearing half-written copies of .env failed", exc_info=True)
     try:
         auth_service.sweep_stale_sessions()
     except Exception:

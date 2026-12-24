@@ -124,6 +124,18 @@ class TestBulkStatusTags:
         assert r.json()["updated"] == 2
         assert db.get_drama(a)["series_id"] == db.get_drama(b)["series_id"] is not None
 
+    def test_series_asks_before_it_shares_a_private_title(self, client):
+        private = _new("A")
+        db.set_item_private("drama", private, True)
+        sid = db.get_or_create_series("Saga")
+        body = {"drama_ids": [private], "series_id": sid}
+        r = client.post(f"{BASE}/bulk/series", json=body)
+        assert r.status_code == 200, r.text
+        assert r.json()["results"][0]["error"] == "confirm_share"
+        assert client.post(f"{BASE}/bulk/series", json={**body, "confirm_share": "yes"}).status_code == 422
+        r = client.post(f"{BASE}/bulk/series", json={**body, "confirm_share": True})
+        assert r.json()["updated"] == 1 and db.get_drama(private)["series_id"] == sid
+
     @pytest.mark.parametrize("body", [
         {"drama_ids": [1]},
         {"drama_ids": [1], "series_id": 1, "new_series_name": "X"},
@@ -367,7 +379,7 @@ class TestExportBackupArtifacts:
         st = wait_for_job(las.DATABASE_BACKUP_JOB_ID, timeout=15)
         assert st["status"] == "done", st.get("error")
         data = self._download(client, "database", "application/octet-stream")
-        assert data.startswith(b"SQLite format 3")
+        lbr.validate_backup_zip(data)
         # a full backup has not been made
         assert client.get(f"{BASE}/artifacts/backup/info").json() is None
 
@@ -519,7 +531,7 @@ class TestRestore:
         assert r.status_code == 200, r.text
         body = r.json()
         assert body.pop("made_at") is not None
-        assert body == {"kind": "db-only", "titles": 1, "library_titles": 2, "titles_missing": 1,
+        assert body == {"kind": "db-only", "titles": 1, "library_titles": 2, "titles_missing": 1, "people_missing": [],
                         "titles_missing_names": ["Added after backup"], "refusal": None}
         assert len(db.list_dramas()) == 2
 

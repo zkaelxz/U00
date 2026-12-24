@@ -10,7 +10,7 @@ import { CONFIRM_REVERT_MS } from '../src/components/confirmButtonState'
 
 const BACKUP_CHECK = {
   kind: 'db-only', made_at: '2026-09-30T14:05:00+00:00', titles: 12, library_titles: 15, titles_missing: 3,
-  titles_missing_names: ['Saga', 'Signal', 'Tide'], refusal: null,
+  titles_missing_names: ['Saga', 'Signal', 'Tide'], people_missing: ['ann@example.com'], refusal: null,
 }
 
 // A Library tools fold's summary ("Profiles" plus its count badge).

@@ -288,7 +288,8 @@ def _is_slow_pattern(pattern: str) -> bool:
 
 
 def preview_find_replace(drama_id: int, find: str, replace: str,
-                         case_sensitive: bool = False, use_regex: bool = False) -> list:
+                         case_sensitive: bool = False, use_regex: bool = False,
+                         whole_word: bool = False) -> list:
     """Previews a find-and-replace over the translated (`en`) text. Applies
     nothing. Returns [{id, idx, old_text, new_text}] for lines that would
     change.
@@ -314,7 +315,7 @@ def preview_find_replace(drama_id: int, find: str, replace: str,
     try:
         matches = scanlate.bulk_find_replace_preview(
             items, find, replace, text_field="en",
-            case_sensitive=case_sensitive, use_regex=use_regex)
+            case_sensitive=case_sensitive, use_regex=use_regex, whole_word=whole_word)
     except ValueError as exc:
         raise InvalidInputError(str(exc)) from exc
     except (re.error, IndexError) as exc:

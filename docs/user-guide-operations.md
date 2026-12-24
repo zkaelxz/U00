@@ -271,7 +271,8 @@ except jobs sent from the browser extension, which are held like a member's.
   rollback), so only a new Python, Caddy or WinSW needs the full installer, and on the background service only
   once the full installer of this version has run; if the new version runs but its version couldn't be
   recorded (a full disk), the card says "Updated to <version>, but the version could not be recorded" and the
-  window still opens; the first start of a new version copies the library database aside before changing it
+  window still opens; the first start of a new version (with `start.bat` in a source folder, the first start after an update that
+  changes how the library is stored) copies the library database aside before changing it
   (the last 3 copies are kept in `backups/pre-upgrade` inside the library folder; a nearly full disk skips the
   copy, and the bell says so), and if the new version never came up, Baihe puts that copy back on its own, so
   nothing from before the update is lost; a version that did come up, even after Baihe had stopped waiting for
@@ -449,7 +450,7 @@ an address that redirects, an address that answers but isn't Jellyfin, a Jellyfi
 folder the app can't write to or a full drive. "Next to a Jellyfin video" lists the videos in your library
 folder first, skips disc folders (a DVD or Blu-ray folder has no single file to put a subtitle beside), and
 counts a subtitle tagged "zh-CN" as Chinese. ASS, burned-in and ASS soft-sub exports refuse a title with no
-text in the chosen field, as SRT does. A backslash in a line is shown once in ASS and burned-in video. Burned-in video is always 8-bit H.264 (VP9 for .webm) at a high quality, so a 10-bit source plays on phones, TVs and in Chrome; files are larger than before. A long
+text in the chosen field, as SRT does. A backslash in a line is shown once in ASS and burned-in video. Burned-in video is always 8-bit H.264 (VP9 for .webm) at a high quality, so a 10-bit source plays on phones, TVs and in Chrome; files are larger than before. A video with under 20 frames a second, such as one still picture, is written at 25 so that short lines aren't missed, and one above 60 at 60. A long
 Chinese, Japanese or Korean line is broken onto several rows in ASS and burned-in video (at most 15 characters
 a row at the Clean size on a landscape video, fewer at bigger sizes, with a thicker outline or on a portrait
 phone video), because players break rows only at spaces and it ran off both sides of the picture; the rows are made about equal, not a full row and a short stub; a narrower
@@ -467,7 +468,7 @@ images from the title's own images folder. **Reading line** (Chinese and Japanes
 not LRC) puts pinyin or kana on a row above the original: for SRT and VTT it is in Subtitle file > Advanced,
 for ASS and burned-in video in the ASS style settings, where the row is smaller. **Karaoke**, next to it in
 the ASS style settings, shows the original faint and fills in each word as it is spoken, from the word times
-Whisper kept; a line without them, or edited since, shows as usual. Review's Burned subtitle preview is made by the same code as the export, so it shows the
+Whisper kept; a line without them, or edited since, shows as usual. Review's Burned subtitle preview is made by the same code as the export, so it doesn't miss short lines on a still picture either, and it shows the
 reading line, karaoke, an imported file's styles and the speaker colours too. **Speaker colours** in the same settings takes one "Name = #RRGGBB" per line,
 where the name is a character's name as shown in Review (any case) or a speaker label such as SPEAKER_00;
 speakers not listed keep the text colour, and the box is greyed out while **Colour each speaker** is off.

@@ -7,14 +7,17 @@ run bookkeeping and when the next run is due.
   (daily/weekly/monthly, daily by default), include_media (off: database
   only) and folder ("" = <library>/backups/auto, which every backup already
   skips because backups/ is an excluded top-level entry; a custom folder
-  must be outside the library or inside its backups/ folder, and not
-  inside another library's folder). A value the owner already saved is
+  must be outside the library or inside its backups/ folder, not where a
+  linked media folder of the library leads, and not inside another
+  library's folder). A value the owner already saved is
   kept; the defaults only fill in what was never saved, so an install that
   never saved a choice starts backing up after the upgrade, while one whose
   owner turned it off stays off.
 - State (STATE_KEY): when the last run was tried and succeeded and its
-  last error or cancel. The due-check reads it; the backup job writes it
-  (auto_backup_service).
+  last error or cancel. Runs with media have dates of their own: with
+  include_media on, only those count for the schedule, since every app
+  update writes a database-only copy first. The due-check reads the state;
+  the backup job writes it (auto_backup_service).
 
 Saving settings (and moving the copies with the folder) is
 auto_backup_service.set_settings. No FastAPI import.
@@ -25,6 +28,7 @@ import os
 
 import db
 from services import library_admin_service as las
+from services import library_restore_service as lrs
 from lib.errors import InvalidInputError, ServiceError
 
 SETTINGS_KEY = "auto_backup.settings"
@@ -61,53 +65,77 @@ def get_settings() -> dict:
     if out["frequency"] not in FREQUENCIES:
         out["frequency"] = DEFAULT_SETTINGS["frequency"]
     if out["folder"]:
-        # Re-checked on every read: a whole-library restore can bring in a
-        # folder setting saved on another PC. A folder that breaks the
-        # rules falls back to the default; one that is merely missing (a
-        # drive not plugged in) is kept, so its backup fails visibly
-        # rather than landing somewhere else.
+        # A folder that breaks a rule (folder_refusal) or is missing (a drive
+        # not plugged in) is kept: its backup fails visibly, rather than
+        # landing on the library's own drive, and the next save of another
+        # setting doesn't store the default in its place.
         try:
-            out["folder"] = _check_folder(out["folder"], require_exists=False)
+            out["folder"] = _folder_text(out["folder"])
         except InvalidInputError:
             out["folder"] = ""
     return out
 
 
-def _check_folder(value, require_exists: bool = True) -> str:
-    if value is None or value == "":
-        return ""
+def _folder_text(value) -> str:
+    """`value` as a full folder path; InvalidInputError when it isn't one."""
     if not isinstance(value, str) or len(value) > _MAX_FOLDER_LEN or "\x00" in value:
         raise InvalidInputError("The backup folder must be a full folder path.")
     value = value.strip()
     if not os.path.isabs(value):
         raise InvalidInputError("The backup folder must be a full folder path, starting "
                                 "with the drive letter.")
-    real = os.path.realpath(value)
+    return os.path.normpath(value)
+
+
+def folder_refusal(folder: str):
+    """Why copies can't be kept in `folder` ("" = the default, always fine),
+    or None. Asked before every run, not only when the folder is chosen: a
+    library.db put there later, or a setting saved on another PC, breaks the
+    same rules."""
+    if not folder:
+        return None
+    real = os.path.realpath(folder)
     lib = os.path.realpath(db.LIBRARY_DIR)
     backups = os.path.join(lib, "backups")
     if (real == lib or real.startswith(lib + os.sep)) and not (
             real == backups or real.startswith(backups + os.sep)):
-        raise InvalidInputError("The backup folder can't be inside the library (it would be "
-                                "copied into its own backups). Pick a folder outside it.")
-    artifact_dirs = {os.path.join(lib, *sub) for sub in las.ARTIFACT_SUBDIRS.values()}
-    if real in artifact_dirs:
-        raise InvalidInputError("That folder holds the manual backups and exports; pick a "
-                                "folder of its own (the default is fine).")
+        return ("The backup folder can't be inside the library (it would be copied into its own "
+                "backups). Pick a folder outside it.")
+    # A backup with media goes through a media folder that is a link.
+    for name in lrs._RESTORE_MEDIA_DIRS:
+        media = os.path.realpath(os.path.join(lib, name))
+        if real == media or real.startswith(os.path.join(media, "")):
+            return (f"The backup folder can't be inside the folder that the library's {name} folder is a "
+                    "link to (it would be copied into its own backups). Pick a folder outside it.")
+    if real in {os.path.join(lib, *sub) for sub in las.ARTIFACT_SUBDIRS.values()}:
+        return ("That folder holds the manual backups and exports; pick a folder of its own (the "
+                "default is fine).")
     # Another library's folder (or its backups/auto): its copies would
     # share the folder with ours, and its default folder adopts untagged
     # copies. Detected by a library.db in the folder or above it.
     path = real
     while path != lib:
         if os.path.isfile(os.path.join(path, "library.db")):
-            raise InvalidInputError("That folder is inside another library's folder. Pick a "
-                                    "folder of its own.")
+            return ("There is a library.db in the backup folder or in a folder above it, so it looks "
+                    "like another library's folder. Pick another folder, or move that library.db out "
+                    "of there.")
         parent = os.path.dirname(path)
         if parent == path:
             break
         path = parent
-    if require_exists and not os.path.isdir(real):
+    return None
+
+
+def _check_folder(value) -> str:
+    if value is None or value == "":
+        return ""
+    folder = _folder_text(value)
+    refusal = folder_refusal(folder)
+    if refusal:
+        raise InvalidInputError(refusal)
+    if not os.path.isdir(folder):
         raise InvalidInputError("That backup folder doesn't exist. Create it first.")
-    return os.path.normpath(value)
+    return folder
 
 
 def folder_path(folder: str) -> str:
@@ -159,6 +187,20 @@ def _later(a: datetime.datetime, b: datetime.datetime, slack=datetime.timedelta(
         return False
 
 
+def last_media_at(state: dict):
+    """When the last copy with media that counts for the schedule was made.
+    A state saved before those had their own date only has the last copy's
+    kind to go by."""
+    if "last_media_success_at" in state:
+        return _parse(state["last_media_success_at"])
+    return None if state.get("last_copy_kind") == "db-only" else _parse(state.get("last_success_at"))
+
+
+def _last_run(settings: dict, state: dict):
+    """The last run that counts for the schedule (see the module docstring)."""
+    return last_media_at(state) if settings["include_media"] else _parse(state.get("last_success_at"))
+
+
 def next_run_at(settings=None, state=None):
     """When the next automatic backup is due (UTC datetime), or None when
     automatic backups are off. Never run yet = due now."""
@@ -166,7 +208,7 @@ def next_run_at(settings=None, state=None):
     if not settings["enabled"]:
         return None
     state = _get_state() if state is None else state
-    last = _parse(state.get("last_success_at"))
+    last = _last_run(settings, state)
     now = _now()
     # Never run, or a last run dated in the future (the clock ran ahead and
     # was corrected): due at the next check.
@@ -181,14 +223,19 @@ def is_due(now=None, settings=None, state=None) -> bool:
         return False
     state = _get_state() if state is None else state
     now = now or _now()
+    last = _last_run(settings, state)
     attempt = _parse(state.get("last_attempt_at"))
     cancelled = state.get("last_cancelled_at")
     stopped = state.get("last_error") or (cancelled is not None
                                           and cancelled == state.get("last_attempt_at"))
+    if settings["include_media"] and not stopped:
+        # A run that found a media folder out of reach wrote a copy without it, which
+        # doesn't count: tried again like a failed run.
+        attempt = _parse(state.get("last_media_attempt_at"))
+        stopped = attempt is not None and (last is None or attempt > last)
     if (stopped and attempt is not None and attempt <= now
             and now - attempt < RETRY_AFTER_FAILURE):
         return False
-    last = _parse(state.get("last_success_at"))
     if last is None or last > now:     # a future date: the clock was wrong then
         return True
     return now - last >= datetime.timedelta(days=FREQUENCIES[settings["frequency"]])
@@ -240,20 +287,29 @@ def dismiss_same_drive_note() -> None:
 
 
 def problem(settings: dict, state: dict, now=None):
-    """Why the owner should look at the backups, or None: "failing" (the last
-    run failed) or "stale" (no success for a long while). Backups turned off
-    are not a problem: the default is on, so off is the owner's own choice."""
+    """Why the owner should look at the backups, or None: "folder" (the
+    chosen folder breaks a rule, so no copy can be made), "failing" (the last
+    run failed), "stale" (no run that counts for a long while) or
+    "files_missing" (a folder of the library was out of reach in the last
+    run, or the last copy with media lacks much of the media). Backups
+    turned off are not a problem: the default is on, so off is the owner's
+    own choice."""
     if not settings["enabled"]:
         return None
+    if folder_refusal(settings["folder"]):
+        return "folder"
     if state.get("last_error"):
         return "failing"
-    last = _parse(state.get("last_success_at"))
+    last = _last_run(settings, state)
     now = now or _now()
     if last is not None and last <= now:
         limit = datetime.timedelta(days=FREQUENCIES[settings["frequency"]]
                                    * STALE_AFTER_INTERVALS) + STALE_GRACE
         if now - last > limit:
             return "stale"
+    if state.get("last_out_of_reach") or (
+            settings["include_media"] and state.get("last_media_whole") is False):
+        return "files_missing"
     return None
 
 
