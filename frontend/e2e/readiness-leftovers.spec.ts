@@ -5,7 +5,7 @@ import { openBenchTab } from './benchSections'
 import { NOVEL_PREVIEW, mockImports } from './sourcesImportMocks'
 import { mockAccess } from './sourcesAccessMocks'
 import { mockScanlate } from './scanlateMocks'
-import { mockSources, openManage } from './sourcesMocks'
+import { browseBox, mockSources, openManage } from './sourcesMocks'
 import { enableDeveloperMode } from './sourceHelpers'
 
 // The last controls that fail for a missing package or program say so before the click: both OCR engine
@@ -55,9 +55,8 @@ test('Link import says a simpler reader is used without trafilatura', async ({ p
   const s = await mockSources(page)
   await mockImports(page, s, { previewBody: NOVEL_PREVIEW })
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://novels.example/book/5')
-  await page.getByRole('textbox', { name: 'Paste a link' }).press('Enter')
+  await browseBox(page).fill('https://novels.example/book/5')
+  await browseBox(page).press('Enter')
   const card = page.getByRole('article', { name: 'Link preview' })
   await expect(card.getByTestId('needs-trafilatura')).toContainText('simpler built-in reader')
 })
