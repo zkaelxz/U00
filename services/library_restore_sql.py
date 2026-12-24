@@ -24,7 +24,7 @@ FILE_COLUMNS = {
 }
 # The same for the shared folders' own tables: their names sit directly in voice_bank/ and
 # benchmark_cases/. clip_filename can't be NULL, and a bank entry is its clip, so such a row goes.
-_SHARED_FILE_COLUMNS = {"voice_bank": "clip_filename", "benchmark_cases": "input_filename"}
+SHARED_FILE_COLUMNS = {"voice_bank": "clip_filename", "benchmark_cases": "input_filename"}
 # Saved copies of lines (JSON, gzip once older): restoring one writes its dub_filename back.
 _LINE_JSON_COLUMNS = {"line_history": "snapshot_json", "translation_versions": "lines_json"}
 
@@ -35,7 +35,7 @@ def clear_unsafe_file_names(conn) -> None:
     test the result, and on Windows that test alone reaches out to a UNC or
     drive path, so a restored row must never hold one."""
     columns = [(t, c, sub) for t, cols in FILE_COLUMNS.items() for c, sub in cols.items()]
-    columns += [(t, c, None) for t, c in _SHARED_FILE_COLUMNS.items()]
+    columns += [(t, c, None) for t, c in SHARED_FILE_COLUMNS.items()]
     for table, column, subdir in columns:
         if column not in _columns(conn, table):
             continue
@@ -194,19 +194,31 @@ def flush_tree(path: str) -> None:
         _fsync_dir(root)
 
 
-def _titles(db_path: str) -> dict:
-    conn = sqlite3.connect(_ro_uri(db_path), uri=True)
+def untouched_uri(path: str) -> str:
+    """For a database no one has open: SQLite then leaves no -wal and -shm files
+    beside it. Only a -wal with something in it has to be read the usual way."""
+    with contextlib.suppress(OSError):
+        if os.path.getsize(path + "-wal"):
+            return _ro_uri(path)
+    return _ro_uri(path) + "&immutable=1"
+
+
+def titles_in(uri: str) -> dict:
+    conn = sqlite3.connect(uri, uri=True)
     try:
         return {str(i): c for i, c in conn.execute("SELECT id, created_at FROM dramas") if c}
     finally:
         conn.close()
 
 
-def titles_in(db_path: str) -> dict:
-    return _titles(db_path)
-
-
-def _raise_drama_sequence(db_path: str, floor: int) -> None:
+def raise_drama_sequence(db_path: str, dramas_dir: str) -> None:
+    """New title ids start above every numbered folder still in `dramas_dir`,
+    so one moved back by hand can't land on a new title."""
+    try:
+        # 18 digits: a longer name is no title's, and more than SQLite's integer can hold.
+        floor = max((int(n) for n in os.listdir(dramas_dir) if n.isascii() and n.isdigit() and len(n) <= 18), default=0)
+    except OSError:
+        return
     conn = _open_carry_conn(db_path)
     try:
         conn.execute("INSERT OR IGNORE INTO sqlite_sequence (name, seq) "
@@ -217,49 +229,26 @@ def _raise_drama_sequence(db_path: str, floor: int) -> None:
         conn.close()
 
 
-def _carry_titles(src: str, dst: str, library_dir: str, old_dir: str) -> bool:
-    """Media folders are named by title id, and ids repeat across libraries
-    and after a restore: a folder moves only when both databases hold the
-    same title under its id (same created_at). Leftovers stay in `src`, and
-    new ids start above every one of them. True when any folder moved."""
-    restored = _titles(os.path.join(library_dir, "library.db"))
-    previous = _titles(os.path.join(old_dir, "library.db"))
-    os.makedirs(dst, exist_ok=True)
-    moved = False
-    for name in os.listdir(src):
-        if name in restored and restored[name] == previous.get(name):
-            os.rename(os.path.join(src, name), os.path.join(dst, name))
-            moved = True
-    _raise_drama_sequence(os.path.join(library_dir, "library.db"),
-                          max((int(n) for n in os.listdir(src) if n.isdigit()), default=0))
-    return moved
-
-
 def carry_across(old_dir: str, library_dir: str, names, media) -> tuple:
     """Moves `names` from the previous library into the restored one;
-    `media` are the media folders the zip had none of. (media kept,
-    everything moved: only then may the previous library be removed)."""
-    media_kept, carried = False, True
+    `media` are those the backup had none of. (any media moved, every
+    name moved: only then may the previous library be removed)."""
+    media_moved, carried = False, True
     for name in names:
         src, dst = os.path.join(old_dir, name), os.path.join(library_dir, name)
         if not os.path.lexists(src):
             continue
         try:
-            if name == "dramas" and name in media:
-                media_kept = _carry_titles(src, dst, library_dir, old_dir) or media_kept
-                carried = carried and not os.listdir(src)
-                _fsync_dir(dst)
-            else:
-                has_files = name in media and bool(os.listdir(src))
-                os.rename(src, dst)
-                media_kept = media_kept or has_files
-        except (OSError, sqlite3.Error):
+            has_files = name in media and bool(os.listdir(src))
+            os.rename(src, dst)
+            media_moved = media_moved or has_files
+        except OSError:
             carried = False
             logging.getLogger(__name__).warning(
                 "Restore: could not carry %s across; the previous library was left in "
                 "place beside the restored one.", name)
     _fsync_dir(library_dir)
-    return media_kept, carried
+    return media_moved, carried
 
 
 def has_accounts(db_path: str) -> bool:
