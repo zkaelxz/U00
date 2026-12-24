@@ -53,7 +53,7 @@ import whisper_models
 from engine_backends import engine_registry, pricing
 from engine_backends import shared as engine_shared
 from lib.errors import ServiceError
-from services import (benchmark_scoring_service, quality_check_service, settings_service, transcribe_service,
+from services import (benchmark_lab_service, benchmark_scoring_service, quality_check_service, settings_service, transcribe_service,
                       translate_service)
 from tools import release_check_worker, self_test
 from tools.asr_bench import Refusal, gpu_guard
@@ -602,12 +602,13 @@ def default_out_dir() -> str:
     return portable.data_dir()
 
 
-def run_repeated(run, clip: dict, opts, times: int) -> dict:
+def run_repeated(run, clip: dict, opts, times: int, ram_checks: int | None = None) -> dict:
     """run(clip, opts) `times` times: the median score and speed, every score in "scores", the
-    highest VRAM."""
+    highest VRAM. ram_checks: how many of the first runs wait for free RAM (None = all)."""
     rows = []
     for n in range(times):
-        _wait_for_ram(f"run {n + 1} of {times}")
+        if ram_checks is None or n < ram_checks:
+            _wait_for_ram(f"run {n + 1} of {times}")
         rows.append(run(clip, opts))
     if times == 1:
         return rows[0]
@@ -632,6 +633,13 @@ def _wait_for_ram(step: str) -> None:
                                       release=whisper_models.release_gpu_models)
 
 
+def _translation_ram_checks(clip: dict, opts) -> int:
+    """A hosted engine uses none of this PC's RAM; a local model loads once and Ollama keeps it."""
+    # Unnamed means the hosted default; asking which one that is would probe Ollama.
+    engine = clip.get("engine") or getattr(opts, "engine", None) or "ollama"
+    return int(benchmark_lab_service.loads_locally(engine, clip.get("model")))
+
+
 def run_all(manifest: dict, opts) -> dict:
     spend = Spend(opts.max_usd)
     results = []
@@ -653,7 +661,8 @@ def run_all(manifest: dict, opts) -> dict:
                     row.update(run_diarization(clip, opts))
                 else:
                     row.update(run_repeated(lambda c, o: run_translation(c, o, spend), clip, opts,
-                                            getattr(opts, "translation_repeats", TRANSLATION_GATE_MIN_REPEATS)))
+                                            getattr(opts, "translation_repeats", TRANSLATION_GATE_MIN_REPEATS),
+                                            _translation_ram_checks(clip, opts)))
             except memory_headroom.LowRamError as exc:
                 # The remaining clips are listed as not run, so the report is still written
                 # and the release gate can't pass on a partial run.

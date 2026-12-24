@@ -907,7 +907,31 @@ class TestRamFloor:
     ({"engine": "ollama", "model": "gemma4:31b-cloud"}, True, False),
     ({"engine": "ollama", "model": "qwen3:8b"}, False, False),
     ({"engine": "claude", "model": None}, True, False),
+    # No model named: the built-in default, which is hosted.
+    ({"engine": "ollama", "model": None}, True, False),
 ])
 def test_only_models_in_this_pcs_memory_count(monkeypatch, cfg, loopback, local):
     monkeypatch.setattr(svc.settings_service, "ollama_endpoint_is_loopback", lambda: loopback)
     assert svc._loads_here("translation", cfg) is local
+
+
+@pytest.mark.parametrize("model,first,waits", [
+    ("qwen3:8b", True, 1), ("qwen3:8b", False, 0), (None, True, 0)])
+def test_an_ollama_arm_waits_once_and_only_for_a_local_model(monkeypatch, model, first, waits):
+    calls = []
+    monkeypatch.setattr(svc.settings_service, "ollama_endpoint_is_loopback", lambda: True)
+    monkeypatch.setattr(svc.memory_headroom, "wait_for_free_ram", lambda step, **kw: calls.append(step))
+    svc._start_case("j", "translation", {"engine": "ollama", "model": model}, {"id": 1}, 0, 2,
+                    lambda frac, message: None, first)
+    assert len(calls) == waits
+
+
+@pytest.mark.parametrize("others,released", [({}, 1), ({"live": {"status": "running"}}, 0),
+                                             ({"old": {"status": "done"}}, 1)])
+def test_cached_models_are_dropped_only_when_no_other_job_runs(monkeypatch, others, released):
+    calls = []
+    monkeypatch.setattr(svc.background_jobs, "list_all_jobs",
+                        lambda: {"mine": {"status": "running"}, **others})
+    monkeypatch.setattr(svc.whisper_models, "release_gpu_models", lambda: calls.append(1))
+    svc._release_if_alone("mine")
+    assert len(calls) == released

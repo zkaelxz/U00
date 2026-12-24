@@ -607,27 +607,43 @@ def _reset_vram():
 
 def loads_locally(engine: str | None, model) -> bool:
     """Whether an Ollama arm runs its model in this PC's memory, not in the cloud or on another machine."""
-    return (engine == "ollama" and not engine_local.is_ollama_cloud_model(model or "")
-            and settings_service.ollama_endpoint_is_loopback())
+    if engine != "ollama":
+        return False
+    model = model or engine_registry.effective_default_model(engine)
+    return not engine_local.is_ollama_cloud_model(model) and settings_service.ollama_endpoint_is_loopback()
 
 
-def _loads_here(stage, cfg) -> bool:
-    if stage == "transcription" or cfg.get("transcribe") or (stage == "ocr" and not vision.is_vision_arm(stage, cfg)):
-        return True
+def _uses_local_ollama(cfg) -> bool:
     translator = cfg.get("translate") or {}
     return (loads_locally(cfg["engine"], cfg.get("model"))
             or loads_locally(translator.get("engine"), translator.get("model")))
 
 
-def _start_case(job_id, stage, cfg, case, step, total_steps, report):
+def _loads_here(stage, cfg) -> bool:
+    if stage == "transcription" or cfg.get("transcribe") or (stage == "ocr" and not vision.is_vision_arm(stage, cfg)):
+        return True
+    return _uses_local_ollama(cfg)
+
+
+def _release_if_alone(job_id):
+    """The model caches are shared and can't say who is using them, so only a run with no other
+    job beside it may drop them."""
+    if not any(other != job_id and job["status"] == "running"
+               for other, job in background_jobs.list_all_jobs().items()):
+        whisper_models.release_gpu_models()
+
+
+def _start_case(job_id, stage, cfg, case, step, total_steps, report, first):
     """Holds a case that loads a model until there is RAM for it, then shows it as running.
     Returns why the run must end for lack of RAM, else None."""
-    if _loads_here(stage, cfg):
+    # Ollama keeps an arm's model loaded between cases, so a later case would wait on the arm's
+    # own model, which loads nothing new.
+    if _loads_here(stage, cfg) and (first or not _uses_local_ollama(cfg)):
         try:
             memory_headroom.wait_for_free_ram(
                 f"case {step + 1} of {total_steps}", say=lambda line: report(step / total_steps, line),
                 cancelled=lambda: background_jobs.is_cancel_requested(job_id),
-                release=whisper_models.release_gpu_models)
+                release=lambda: _release_if_alone(job_id))
         except memory_headroom.LowRamError as exc:
             return str(exc)
     report(step / total_steps,
@@ -713,7 +729,7 @@ def _run_plan(job_id, stage, plan, case_ids, use_gpu, job_cap=None, progress=Non
             if cap is not None and spent >= cap:
                 status, capped = "stopped_cap", True
                 break
-            low_ram = _start_case(job_id, stage, cfg, case, step, total_steps, report)
+            low_ram = _start_case(job_id, stage, cfg, case, step, total_steps, report, case is ordered[0])
             if low_ram or background_jobs.is_cancel_requested(job_id):
                 status = "failed" if low_ram else "cancelled"
                 break
