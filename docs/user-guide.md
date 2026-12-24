@@ -270,8 +270,9 @@ matches stay below; if no engine is available it says so and search still works.
   ticked, the files the earlier download of that same link left are deleted, not kept, because they can be
   downloaded again. Baihe records which files it downloaded from which link, and deletes only those: a file
   you uploaded since, a file from another link, an earlier download of only a part, a downloaded file that has
-  been changed since, and anything in a title with Keep original files on are still kept in the title's folder
-  as before. To keep the title's transcription and translation, tick **Download the same video again (keeps
+  been changed since, the video when you download **Audio only**, and anything in a title with Keep original
+  files on are still kept in the title's folder as before. To keep the title's transcription and translation,
+  tick **Download the same video again (keeps
   the lines)** instead: only the audio and video are replaced and the lines stay as they are. Leave the link
   empty to use the title's own link; a part can't be chosen. Baihe compares the new file's length with the
   current one first, and if they clearly differ ("This looks like a different video (25:00 vs 23:40)…") the
