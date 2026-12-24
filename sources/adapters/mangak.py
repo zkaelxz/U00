@@ -29,7 +29,7 @@ import json
 import re
 from urllib.parse import quote, urljoin, urlsplit
 
-from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only
+from ..base import PlainImageDownload, SourceAdapter, first_block, https_only, layout_changed_class
 from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, PageRef,
                       SearchResult, SeriesInfo)
 from ..pacing import PaceLevel, PacingProfile
@@ -39,7 +39,8 @@ BASE_URL = "https://mangak.io"
 API_URL = "https://api.mangak.io"
 REFERER = BASE_URL + "/"
 
-_NEXT_DATA = re.compile(r'<script[^>]*\bid="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
+_NEXT_DATA = re.compile(r'<script\b(?:(?!\bid="__NEXT_DATA__")[^<>])*+id="__NEXT_DATA__"[^<>]*>')
+_SCRIPT_END = re.compile(r"</script>")
 _SAFE_SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,199}")
 # First path segments that are site pages, not series.
 _RESERVED = {"search", "genres", "authors", "tags", "browse", "ranking", "trending", "dmca",
@@ -60,11 +61,11 @@ def _safe_slug(value, what: str) -> str:
 
 def page_props(html: str) -> dict:
     """pageProps from the page's __NEXT_DATA__ JSON."""
-    m = _NEXT_DATA.search(html or "")
-    if not m:
+    data = first_block(_NEXT_DATA, _SCRIPT_END, html or "")
+    if not data:
         raise LayoutChanged("this page's embedded __NEXT_DATA__")
     try:
-        props = json.loads(m.group(1))["props"]["pageProps"]
+        props = json.loads(data)["props"]["pageProps"]
     except (ValueError, KeyError, TypeError):
         raise LayoutChanged("readable page data in __NEXT_DATA__") from None
     if not isinstance(props, dict):
