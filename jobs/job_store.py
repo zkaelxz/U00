@@ -367,6 +367,31 @@ def _drop_cleared_row(job_id, copy):
         conn.commit()
 
 
+def read_row(job_id):
+    """job_id's row, or None when there is none or it can't be read."""
+    try:
+        return db.get_job_record(job_id)
+    except sqlite3.Error:
+        return None
+
+
+def superseded(row: dict, job: dict) -> bool:
+    """True when `row` describes `job`, a finished run here, or what it failed to
+    overwrite: this process's own row, or an earlier run's finished one.
+    Another process's active row never is."""
+    return row.get("owner_instance") == INSTANCE_ID or (
+        row.get("status") not in ACTIVE and (row.get("started_at") or 0) < (job.get("started_at") or 0))
+
+
+def delete_exact_row(row: dict) -> None:
+    """Deletes `row` as it was read: a run that wrote the row since keeps it."""
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("DELETE FROM job_records WHERE job_id = ? AND owner_instance IS ? "
+                     "AND started_at IS ? AND status = ?",
+                     (row["job_id"], row.get("owner_instance"), row.get("started_at"), row["status"]))
+        conn.commit()
+
+
 def owner_gone(record: dict) -> bool:
     """True when the row names an owner process that no longer runs it: an
     exited pid, or this process's own pid with no such job live here (an

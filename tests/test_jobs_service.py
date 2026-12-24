@@ -857,6 +857,70 @@ class TestARunWhoseRowIsNotSavedYet:
         with pytest.raises(NotFoundError):
             jobs_service.get_job("sources_search", member(1))
 
+    @pytest.fixture(params=["old done row", "no row", "its own running row"])
+    def finished_unsaved(self, start, request):
+        """A run that finished while none of its writes, or only its first, landed."""
+        import background_jobs
+        from jobs import job_store
+        start("unsaved", earlier=request.param != "no row")()
+        if request.param == "its own running row":
+            _set_row("unsaved", status="running", owner_instance=job_store.INSTANCE_ID,
+                     started_at=background_jobs.get_status("unsaved")["started_at"])
+        assert background_jobs.get_status("unsaved")["status"] == "done"
+
+    @pytest.mark.parametrize("clear_all", [False, True], ids=["delete", "clear finished"])
+    def test_once_finished_it_can_be_deleted(self, finished_unsaved, clear_all):
+        import background_jobs
+        from jobs import job_store
+        if clear_all:
+            assert jobs_service.clear_finished_jobs(confirm=True) == {"deleted_count": 1}
+        else:
+            assert jobs_service.delete_job("unsaved", confirm=True)["deleted"]
+        job_store.retry_pending()
+        assert background_jobs.get_status("unsaved") is None and db.get_job_record("unsaved") is None
+        assert jobs_service.list_jobs() == []
+
+    def test_once_finished_it_is_not_counted(self, finished_unsaved):
+        counts = jobs_service.queue_summary()
+        assert (counts["running"], counts["waiting"]) == (0, 0)
+
+    def test_only_its_starter_can_see_it_to_delete_it(self, start):
+        """The row still names the earlier run's owner (user 1)."""
+        start("sources_search", owner=2)()
+        member = {"user_id": 1, "is_local_owner": False, "role": "member", "permissions": ()}
+        with pytest.raises(NotFoundError):
+            jobs_service.delete_job("sources_search", confirm=True, principal=member)
+
+    def test_deleting_it_keeps_another_processes_active_row(self, start):
+        import background_jobs
+        from lib.errors import ConflictError
+        start("unsaved")()
+        _set_row("unsaved", status="running", owner_instance="another-server",
+                 started_at=background_jobs.get_status("unsaved")["started_at"] + 5)
+        with pytest.raises(ConflictError):
+            jobs_service.delete_job("unsaved", confirm=True)
+        assert db.get_job_record("unsaved")["status"] == "running"
+        assert jobs_service.queue_summary()["running"] == 1
+
+    def test_queue_counts_include_unsaved_running_and_waiting_jobs(self, start, monkeypatch):
+        import diagnostics_torch
+        import threading
+        from jobs import job_launch, job_settings
+        monkeypatch.setattr(diagnostics_torch, "external_gpu_is_busy", lambda *_a: False)
+        monkeypatch.setattr(diagnostics_torch, "external_gpu_load", lambda: None)
+        job_settings.set_gpu_limit_enabled(True)
+        start("unsaved")
+        _set_row("unsaved", status="queued")      # its earlier run's row, last written as waiting
+        go = threading.Event()
+        try:
+            for job_id in ("gpu_one", "gpu_two"):
+                assert job_launch.start_job(job_id, go.wait, 5, gpu_touching=True)
+            counts = jobs_service.queue_summary()
+            assert (counts["running"], counts["waiting"]) == (2, 1)
+            assert counts["mine"] == [{"job_id": "gpu_two", "position": 1}]
+        finally:
+            go.set()
+
     @pytest.mark.parametrize("offset", [5, -5], ids=["started later", "started earlier"])
     def test_another_processes_active_row_is_not_hidden_by_a_finished_run_here(self, isolated_db, offset):
         import background_jobs

@@ -123,14 +123,6 @@ def list_job_record_fingerprints() -> dict:
     return {r[0]: tuple(r[1:]) for r in rows}
 
 
-def count_active_job_records() -> dict:
-    """{"queued": n, "running": n} over every job_records row."""
-    with contextlib.closing(db.get_conn()) as conn:
-        rows = conn.execute("SELECT status, COUNT(*) FROM job_records "
-                            "WHERE status IN ('queued', 'running') GROUP BY status").fetchall()
-    return {"queued": 0, "running": 0, **{r[0]: r[1] for r in rows}}
-
-
 def fresh_active_job_ids(job_ids, cutoff: float) -> set:
     """Ids of queued/running rows updated at or after `cutoff`, read by key
     without the result blobs. `job_ids` None means every row."""
