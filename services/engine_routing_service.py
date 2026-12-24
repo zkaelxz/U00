@@ -123,6 +123,8 @@ def _stored(capability: str):
     d = _definition(capability)
     if d.get("pref"):
         raw = settings_service.get(d["pref"])
+        if raw in engine_registry.REMOVED_ENGINES:
+            return raw   # its default is a paid engine, so the run is refused by name instead
     else:
         raw = db.get_app_setting(_STORE_PREFIX + capability, None)
     return raw if isinstance(raw, str) and raw in engine_choices(capability) else None

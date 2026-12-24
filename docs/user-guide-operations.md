@@ -214,8 +214,11 @@ except jobs sent from the browser extension, which are held like a member's.
 - The top of Settings, and of Diagnostics, shows this copy's version and release date in one line on every
   device ("Baihe 0.1.6 · released 22 Nov 2026"; a source copy shows "source copy" and its commit date). On Diagnostics that line is joined with the
   setup status and the remote-access status into one line under the title.
+  A Settings page left open takes in what another tab or window saved when you come back to it.
   Settings cards by tab. **Engines and keys:** Which engine does what (with no key saved yet, its Engines and
-  keys list comes first and each missing key is noted once), Server addresses (Ollama URL, where
+  keys list comes first and each missing key is noted once; a saved engine that was removed from Baihe is named
+  there, and work set to it stops with a message until you pick another, never moving to a paid one by
+  itself), Server addresses (Ollama URL, where
   "localhost:11434" or "http://localhost:11434/api" is saved as "http://localhost:11434"), Translation style (under the thin headings Style, Comics, Checks,
   Speed and Model reasoning),
   Comic glossary (Quick read and Scanlate always carry a built-in glossary of forms of address, ranks and

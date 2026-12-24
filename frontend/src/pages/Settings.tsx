@@ -90,6 +90,16 @@ const TOGGLE_HELP: Partial<Record<SettingsToggleKey, string>> = {
     'On: after a restart, unfinished translation batches wait until you press Resume on the title, and one notification says so, so nothing is spent until then. Off: they still wait for Resume, with no notification.',
 }
 
+// A tab left open would otherwise show old text, and typing in it would save over what another tab changed.
+function useFreshSettings(loaded: boolean, onSettings: (s: SettingsOverview) => void) {
+  useEffect(() => {
+    if (!loaded) return
+    const refresh = () => void getSettings().then(onSettings, () => {})
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [loaded, onSettings])
+}
+
 export default function SettingsPage() {
   useState(() => seedPageTabFolds('settings', Object.fromEntries(SETTINGS_TABS.map((t) => [t.id, tabFoldKeys(t.id)]))))
   const [settings, setSettings] = useState<SettingsOverview | null>(null)
@@ -198,6 +208,7 @@ export default function SettingsPage() {
       if (!(hasStatus(e, 403))) setLoadError((cur: unknown) => cur ?? e)
     })
   }, [sessionPending, readsSettings, loadTry])
+  useFreshSettings(loaded, setSettings)
 
   async function toggle(key: SettingsToggleKey, value: boolean) {
     if (!settings) return
