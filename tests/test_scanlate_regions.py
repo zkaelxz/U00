@@ -15,6 +15,7 @@ import pytest
 import db
 from scanlate import scanlate
 from scanlate import scanlate_watermark
+from scanlate import scanlate_censor
 from scanlate import scanlate_regions
 from scanlate import scanlate_tuning
 from scanlate import scanlate_fonts
@@ -1770,3 +1771,145 @@ class TestPageGlossaryIsTrimmed:
             [{"id": "0", "text": "ミラ！", "box": {"x": 0, "y": 0, "w": 1, "h": 1}}], b"jpg", "image/jpeg",
             _FakeLLM(), {"source_language": "ja"}, glossary_terms=self.TERMS)
         assert "ミラ → Mira" in prompts[0] and "Joe" not in prompts[0]
+
+
+def _censor_page(cv2):
+    """Hatched art with a turned black bar at (150, 150) and a mosaic of 12 px squares at (450, 90), 121 x 97 px."""
+    page = np.full((400, 700, 3), 235, np.uint8)
+    for x in range(-400, 700, 14):
+        cv2.line(page, (x, 400), (x + 400, 0), (120, 120, 120), 1)
+    cv2.fillConvexPoly(page, np.round(cv2.boxPoints(((150, 150), (150, 30), 12))).astype(np.int32), (8, 8, 8))
+    tones = np.clip(np.random.default_rng(3).integers(70, 200, (9, 11, 1)) + (0, 20, 50), 0, 255).astype(np.uint8)
+    page[90:187, 450:571] = np.kron(tones, np.ones((12, 12, 1), np.uint8))[:97, :121]
+    return page
+
+
+BAR, MOSAIC = {"x": 76, "y": 119, "w": 148, "h": 62}, {"x": 450, "y": 90, "w": 121, "h": 97}
+
+
+def _english(box, **more):
+    return {**box, "kind": "bubble", "kind_confidence": 0.35, "language": "ja", "skip": False, "include_sfx": False,
+            "font_category": "regular", "font_size": 18, "translated_text": "Who is that?", **more}
+
+
+@pytest.mark.parametrize("quality", [None, 85])
+def test_a_censor_bar_and_a_mosaic_are_found_whole(cv2, quality):
+    page = _censor_page(cv2)
+    if quality:
+        page = cv2.imdecode(cv2.imencode(".jpg", page, [cv2.IMWRITE_JPEG_QUALITY, quality])[1], 1)
+    mask = scanlate_censor.Protected(page, []).mask
+    assert mask[92:185, 452:569].all() and mask[150, 80:220].all()
+    mask[78:199, 438:583] = mask[115:185, 72:228] = False      # compressed, the outline may be a cell off
+    assert not mask.any()
+
+
+@pytest.mark.parametrize("name", ["screentone", "black panel", "black blob", "dark box with lettering", "dark balloon", "lines"])
+def test_dark_and_toned_art_is_not_censored(cv2, name):
+    page = np.full((400, 700, 3), 235, np.uint8)
+    if name == "screentone":
+        for y in range(40, 360, 6):
+            for x in range(40, 660, 6):
+                cv2.circle(page, (x, y), 1, (120, 120, 120), -1)
+    elif name == "black panel":
+        page[20:380, 20:680] = 5
+    elif name == "black blob":
+        cv2.ellipse(page, (300, 200), (90, 40), 15, 0, 360, (8, 8, 8), -1)
+        cv2.line(page, (0, 150), (700, 260), (30, 30, 30), 3)
+    elif name == "dark box with lettering":
+        page[100:200, 150:450] = 10
+        cv2.putText(page, "NARRATION", (170, 165), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (255, 255, 255), 4)
+        cv2.line(page, (0, 150), (700, 160), (30, 30, 30), 3)
+    elif name == "dark balloon":
+        cv2.ellipse(page, (300, 200), (120, 45), 0, 0, 360, (10, 10, 10), -1)
+        cv2.ellipse(page, (300, 200), (124, 49), 0, 0, 360, (30, 30, 30), 2)
+        cv2.putText(page, "HELLO", (215, 212), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (255, 255, 255), 5)
+    else:
+        for y in range(20, 380, 12):
+            cv2.line(page, (10, y), (690, y + 9), (20, 20, 20), 3)
+    assert not scanlate_censor.Protected(page, []).mask.any()
+
+
+@pytest.mark.parametrize("h, w", [(20, 30), (120, 78), (40, 2000)])
+def test_a_tiny_page_has_nothing_censored(h, w, cv2):
+    assert not scanlate_censor.Protected(np.full((h, w, 3), 235, np.uint8), []).mask.any()
+
+
+def test_a_straight_stroke_inside_a_text_box_is_lettering(cv2):
+    page = _censor_page(cv2)
+    around = {"x": 60, "y": 60, "w": 200, "h": 180}
+    assert not scanlate_censor.Protected(page, [around]).mask[:, :300].any()
+
+
+def test_an_area_on_a_censor_bar_or_mosaic_is_not_read(tmp_path, monkeypatch, cv2):
+    path = _write(tmp_path / "p.png", _censor_page(cv2))
+    clear = {"x": 300, "y": 250, "w": 90, "h": 90}
+    monkeypatch.setattr(scanlate, "detect_bubbles", lambda p, backend="auto", **kw: [
+        {**b, "label": "bubble", "confidence": 0.9} for b in (BAR, MOSAIC, clear)])
+    monkeypatch.setattr(scanlate, "ocr_box_region", lambda *a, **kw: "です")
+    bubbles, notes = scanlate.detect_and_ocr_page(path, "ja")
+    assert [(b["x"], b["y"]) for b in bubbles] == [(300, 250)]
+    assert ("info", "Left 2 censored areas alone.") in notes
+
+
+def _typeset(tmp_path, page, regions, cv2, **more):
+    out = str(tmp_path / "out.png")
+    scanlate_render.process_page(_write(tmp_path / "p.png", page), regions, out, **more)
+    return cv2.imread(out)
+
+
+def test_erasing_and_lettering_leave_censored_pixels_as_they_were(tmp_path, cv2):
+    page = _censor_page(cv2)
+    # The third box only reaches into the mosaic, so it is still lettered, clear of it.
+    out = _typeset(tmp_path, page, [_english(BAR), _english(MOSAIC),
+                                    _english({"x": 500, "y": 120, "w": 190, "h": 150}, kind="sign")], cv2)
+    mask = scanlate_censor.Protected(page, []).mask
+    assert (out[mask] == page[mask]).all()
+    ys, xs = np.nonzero((out != page).any(axis=2))
+    assert len(xs) and not ((ys.min() < 187) & (ys.max() >= 90) & (xs.min() < 571) & (xs.max() >= 450))
+
+
+def test_a_black_caption_elsewhere_does_not_unprotect_a_bar(cv2):
+    page = _censor_page(cv2)
+    page[300:340, 100:400] = 12
+    cv2.putText(page, "LATER", (110, 330), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
+    caption = {"x": 100, "y": 300, "w": 300, "h": 40}
+    assert scanlate_censor.Protected(page, [caption, BAR]).covers(BAR)
+
+
+def test_a_caption_that_reaches_into_a_censored_area_is_set_beside_it(cv2):
+    room = scanlate_censor.Protected(_censor_page(cv2), []).clear_box({"x": 300, "y": 100, "w": 250, "h": 60})
+    assert (room["x"], room["w"]) == (300, 150)
+
+
+@pytest.mark.parametrize("caption, words, at, size", [
+    ((200, 300, 200, 34), "もう行くよ", (208, 306), 18),  # most of the caption is empty
+    ((200, 300, 400, 80), "です", (385, 330), 14),       # the words are a tiny share of it
+])
+def test_a_black_caption_is_not_a_censor_bar(cv2, caption, words, at, size):
+    from PIL import Image, ImageDraw, ImageFont
+
+    from tools.scanlate_bench import BUNDLED_FONT
+    page = np.full((600, 800, 3), 235, np.uint8)
+    for x in range(-600, 800, 14):
+        cv2.line(page, (x, 600), (x + 600, 0), (110,) * 3, 1)
+    x, y, w, h = caption
+    page[y:y + h, x:x + w] = 12
+    image = Image.fromarray(page)
+    ImageDraw.Draw(image).text(at, words, font=ImageFont.truetype(str(BUNDLED_FONT), size), fill=(255,) * 3)
+    page = np.array(image)
+    for box in (dict(zip("xywh", caption)), {"x": at[0] - 4, "y": at[1] - 4, "w": len(words) * size + 8, "h": size + 10}):
+        assert not scanlate_censor.Protected(page, [box]).covers(box)
+
+
+@pytest.mark.parametrize("by_hand", [{"kind_confidence": None}, {"locked": True}])
+def test_a_box_set_by_hand_is_lettered_over_a_censored_area(tmp_path, cv2, by_hand):
+    page = _censor_page(cv2)
+    out = _typeset(tmp_path, page, [_english(MOSAIC, **by_hand)], cv2)
+    assert (out[95:180, 455:565] != page[95:180, 455:565]).any()
+
+
+def test_the_remove_brush_works_over_a_censored_area(tmp_path, cv2):
+    page = _censor_page(cv2)
+    out = _typeset(tmp_path, page, [], cv2, erase_marks=[{"r": 10, "p": [[500, 130], [530, 130]]}])
+    assert (out[125:136, 500:531] != page[125:136, 500:531]).any()
+    assert (out[160:185, 455:565] == page[160:185, 455:565]).all()

@@ -33,6 +33,7 @@ import numpy as np
 from memory_headroom import HeadroomError
 from image_ocr.ocr import auto_ocr_backend, take_read_confidence
 
+from scanlate import scanlate_censor
 from scanlate.scanlate_box_merge import merge_fragment_boxes
 from scanlate.scanlate_detect import BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv, inset_box_for_ocr
 from scanlate.scanlate_page_decode import decode_page, page_gray
@@ -450,6 +451,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
     gray = page_gray(image_path, page) if page is not None else None
     boxes = merge_fragment_boxes(_detected_boxes(image_path, detect_backend, hf_token, page, notes), gray)
     boxes, split_parts = _split_frames(boxes, gray)
+    boxes = _without_censored(page, boxes, notes)
 
     captions = None
     if not boxes:
@@ -488,12 +490,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
             continue
         b["source_text"] = strip_stray_sfx_mark(b["source_text"], b.get("kind"))
         b["language"] = detect_script_language(b["source_text"], b["language"])
-        # Classical-CV style guess (see sample_text_style()), reviewable
-        # per bubble before render.
-        style = sample_text_style(image_path, b, image=gray)
-        b["font_category"] = _font_category(b, style)
-        b["ink_ratio"] = style.get("ink_ratio")
-        b["irregular"] = style.get("irregular")
+        _guess_style(image_path, b, gray)
         b.update(translated_text="", font_size=suggest_font_size(gray, b), skip=bool(b.get("skip")),
                  include_sfx=False)
         bubbles.append(b)
@@ -650,6 +647,26 @@ def _split_frames(boxes: list, gray) -> tuple:
             split_parts.update((p["x"], p["y"], p["w"], p["h"]) for p in parts)
         pieces.extend(parts)
     return pieces, split_parts
+
+
+def _without_censored(page, boxes: list, notes: list) -> list:
+    """`boxes` less those on a censor bar or a mosaic, which the detector takes for lettering."""
+    if page is None or not boxes:
+        return boxes
+    censored = scanlate_censor.Protected(page, boxes)
+    kept = [b for b in boxes if not censored.covers(b)]
+    left = len(boxes) - len(kept)
+    if left:
+        notes.append(("info", "Left 1 censored area alone." if left == 1 else f"Left {left} censored areas alone."))
+    return kept
+
+
+def _guess_style(image_path: str, b: dict, gray) -> None:
+    """Classical-CV style guess (see sample_text_style()), reviewable per bubble before render."""
+    style = sample_text_style(image_path, b, image=gray)
+    b["font_category"] = _font_category(b, style)
+    b["ink_ratio"] = style.get("ink_ratio")
+    b["irregular"] = style.get("irregular")
 
 
 def _is_thought_dots(text: str, source_language: str) -> bool:
