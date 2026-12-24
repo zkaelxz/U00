@@ -271,7 +271,8 @@ except jobs sent from the browser extension, which are held like a member's.
   rollback), so only a new Python, Caddy or WinSW needs the full installer, and on the background service only
   once the full installer of this version has run; if the new version runs but its version couldn't be
   recorded (a full disk), the card says "Updated to <version>, but the version could not be recorded" and the
-  window still opens; the first start of a new version copies the library database aside before changing it
+  window still opens; the first start of a new version (with `start.bat` in a source folder, the first start after an update that
+  changes how the library is stored) copies the library database aside before changing it
   (the last 3 copies are kept in `backups/pre-upgrade` inside the library folder; a nearly full disk skips the
   copy, and the bell says so), and if the new version never came up, Baihe puts that copy back on its own, so
   nothing from before the update is lost; a version that did come up, even after Baihe had stopped waiting for
