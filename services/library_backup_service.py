@@ -12,7 +12,10 @@ removed from the snapshot.
 No FastAPI import.
 """
 
+import contextlib
+import logging
 import os
+import sqlite3
 import tempfile
 import time
 import zipfile
@@ -35,6 +38,8 @@ from services.library_admin_service import (BACKUP_JOB_ID, DATABASE_BACKUP_JOB_I
                                             _timestamp, has_disk_room, refuse_during_maintenance)
 from lib.errors import ConflictError, InvalidInputError
 from sources import store as src_store
+
+log = logging.getLogger(__name__)
 
 # Fixed prefixes: a file name never carries a user's name or email.
 _ARTIFACT_PREFIX = {"backup": "baihe_library_backup", "export": "dramas_export",
@@ -143,7 +148,6 @@ def _sanitized_snapshot(dest: str):
     member's own API key and the personal VTuber name list's prompt text, and this PC's usage counts, removed (secure_delete, so
     neither is left in free pages) and
     folded out of WAL mode, so dest is one self-contained file."""
-    import sqlite3
     db.snapshot_database(dest)
     try:
         conn = sqlite3.connect(dest, isolation_level=None)
@@ -173,25 +177,57 @@ def _backup_excluded_top_level() -> tuple:
     return lrs.restore_kept_names() + (os.path.basename(src_store.cache_dir()), "logs")
 
 
-def _backup_files(library_dir: str, skip: set, excluded: tuple) -> list:
-    """(full path, archive name, size) for every media file a backup holds,
-    in the order the zip is written."""
+def _archive_name(path: str, library_dir: str) -> str:
+    return os.path.relpath(path, library_dir).replace(os.sep, "/")
+
+
+def _linked_media_folders(library_dir: str) -> list:
+    """The library's own media folders that are links, or that lead nowhere right now."""
     found = []
-    for root, dirs, files in os.walk(library_dir, topdown=True):
-        if root == library_dir:
-            dirs[:] = [d for d in dirs if d not in excluded]
-            files = [f for f in files if f not in excluded]
-        for fname in files:
-            full = os.path.join(root, fname)
-            if (full in skip or fname in (".env", novel_text.CHAPTER_MOVE_LOCK_FILENAME)
-                    or os.path.islink(full)):
-                continue
-            try:
-                size = os.path.getsize(full)
-            except OSError:
-                size = 0
-            found.append((full, os.path.relpath(full, library_dir), size))
+    for name in lrs._RESTORE_MEDIA_DIRS:
+        path = os.path.join(library_dir, name)
+        if os.path.islink(path) or (os.path.lexists(path) and not os.path.isdir(path)):
+            found.append(name)
     return found
+
+
+def _backup_files(library_dir: str, skip: set, excluded: tuple, refused=None) -> list:
+    """(full path, archive name, size) for every media file a backup holds,
+    in the order the zip is written. Links are left out, except the library's
+    own media folders: `dramas` moved to another drive is still the library's
+    media. `refused`, if given, is a list that gets the archive name of each
+    folder that is there but could not be listed."""
+    found = []
+    linked = _linked_media_folders(library_dir)
+
+    def failed(exc):
+        if exc.filename == library_dir:
+            raise exc
+        if refused is not None and os.path.lexists(exc.filename):
+            refused.append(_archive_name(exc.filename, library_dir))
+
+    for top in [library_dir] + [os.path.join(library_dir, name) for name in linked]:
+        for root, dirs, files in os.walk(top, topdown=True, onerror=failed):
+            if root == library_dir:
+                dirs[:] = [d for d in dirs if d not in excluded and d not in linked]
+                files = [f for f in files if f not in excluded and f not in linked]
+            for fname in files:
+                full = os.path.join(root, fname)
+                if (full in skip or fname in (".env", novel_text.CHAPTER_MOVE_LOCK_FILENAME)
+                        or os.path.islink(full)):
+                    continue
+                try:
+                    size = os.path.getsize(full)
+                except OSError:
+                    size = 0
+                found.append((full, _archive_name(full, library_dir), size))
+    return found
+
+
+def media_backup_size() -> int:
+    """Bytes a backup with media takes from the library as it is now, before compression."""
+    return sum(size for _full, _name, size in
+               _backup_files(db.LIBRARY_DIR, set(), _backup_excluded_top_level()))
 
 
 def _chapter_manifests(library_dir: str) -> list:
@@ -212,7 +248,7 @@ def _chapter_manifests(library_dir: str) -> list:
             continue
         full = os.path.join(dramas, name, comic_chapters.MANIFEST_NAME)
         if os.path.isfile(full) and not os.path.islink(full):
-            found.append((full, os.path.relpath(full, library_dir)))
+            found.append((full, _archive_name(full, library_dir)))
     return found
 
 
@@ -222,6 +258,7 @@ _BACKUP_FILES_SHARE = 0.95
 BACKUP_CHECK_FAILED = ("The backup failed its check, so it was removed. Earlier backups are "
                        "as they were.")
 _BACKUP_PROGRESS_INTERVAL = 0.25
+_LOGGED_NAMES = 50
 # Already compressed: deflate costs CPU time on these (about 34 minutes for 100 GB on one
 # core) and makes them no smaller. The database, text and wav files still shrink.
 _STORED_SUFFIXES = frozenset({
@@ -232,6 +269,170 @@ _STORED_SUFFIXES = frozenset({
 def backup_compress_type(arcname: str) -> int:
     return (zipfile.ZIP_STORED if os.path.splitext(arcname)[1].lower() in _STORED_SUFFIXES
             else zipfile.ZIP_DEFLATED)
+
+
+class Unreadable(Exception):
+    """A library file that can't be read right now: locked, refused, or on a failing drive."""
+
+
+_READ_BYTES = 1024 * 1024
+
+
+def _read_some(src) -> bytes:
+    try:
+        return src.read(_READ_BYTES)
+    except OSError as exc:
+        raise Unreadable() from exc
+
+
+def _zip_entry(full: str, arcname: str) -> zipfile.ZipInfo:
+    try:
+        # A zip can't hold a date before 1980 or after 2107; the nearest one it can is used.
+        return zipfile.ZipInfo.from_file(full, arcname, strict_timestamps=False)
+    except (OSError, OverflowError, ValueError):
+        # Windows has no local time for a date before 1970, and the file itself is fine.
+        info = zipfile.ZipInfo(arcname)
+        info.file_size = os.stat(full).st_size
+        return info
+
+
+def add_file(zf: zipfile.ZipFile, full: str, arcname: str):
+    """Adds one library file to a backup zip. Raises FileNotFoundError when
+    the file is gone and Unreadable when it can't be read; the zip then has no
+    entry for it. An error writing the zip is raised as it is, so a full
+    backup drive is never taken for a bad file."""
+    try:
+        info = _zip_entry(full, arcname)
+        src = open(full, "rb")
+    except FileNotFoundError:
+        raise
+    except OSError as exc:
+        raise Unreadable() from exc
+    info.compress_type = backup_compress_type(arcname)
+    with src:
+        # Read before the entry is started: most locked files refuse here, and leave no gap in the zip.
+        chunk = _read_some(src)
+        try:
+            with zf.open(info, "w") as out:
+                while chunk:
+                    out.write(chunk)
+                    chunk = _read_some(src)
+        except Unreadable:
+            # Closing the entry listed the part that was read as if it were the whole file.
+            zf.filelist.remove(info)
+            del zf.NameToInfo[info.filename]
+            raise
+
+
+def _answers(folder: str) -> bool:
+    try:
+        with os.scandir(folder):
+            return True
+    except OSError:
+        return False
+
+
+class MissedFiles:
+    """The library files a backup could not take, by archive name."""
+
+    def __init__(self, library_dir: str, refused):
+        self.library_dir = library_dir
+        self.removed = []                                       # gone since they were listed
+        self.unreadable = [r for r in refused if "/" in r]       # files, and folders inside a title
+        self.unreachable = [r for r in refused if "/" not in r]  # whole folders of the library
+
+    def add(self, zf: zipfile.ZipFile, full: str, arcname: str):
+        """add_file, noting a file it could not take. The file's library
+        folder is then checked too: once the drive behind it is gone, each
+        file left in there would fail as well, after a wait of its own."""
+        top, nested, _ = arcname.partition("/")
+        if nested and top in self.unreachable:
+            return
+        try:
+            add_file(zf, full, arcname)
+        except (FileNotFoundError, Unreadable) as exc:
+            if nested and not _answers(os.path.join(self.library_dir, top)):
+                self.unreachable.append(top)
+            elif isinstance(exc, FileNotFoundError):
+                self.removed.append(arcname)
+            else:
+                self.unreadable.append(arcname)
+
+
+# A title or two without their files is normal (deleted by hand, restored from a database-only
+# copy). This share of the library, or all of it, more likely means the files are out of reach.
+_SHORT_SHARE = 0.1
+_SHORT_MIN_TITLES = 2
+
+
+def _media_held(snap: str, names, unreachable) -> tuple:
+    """What the archive `names` hold of the media the database at `snap`
+    names: ({"titles": how many titles name an audio, video or page file,
+    "missing": how many of those have none of theirs in the zip, "whole":
+    False when that is much of the library or a folder was out of reach},
+    the ids of the missing titles)."""
+    wanted: dict = {}
+    with contextlib.closing(sqlite3.connect(snap)) as conn:
+        for did, *files in conn.execute("SELECT id, audio_filename, source_video_filename FROM dramas"):
+            wanted[did] = [name for name in files if name]
+        for did, name in conn.execute("SELECT drama_id, filename FROM pages"):
+            if did in wanted and name:
+                wanted[did].append(name)
+    # As Windows compares names; older rows can hold its separators.
+    have = {name.casefold() for name in names}
+    titles = {did: files for did, files in wanted.items() if files}
+    missing = [did for did, files in titles.items()
+               if not any(f"dramas/{did}/{name}".replace("\\", "/").casefold() in have for name in files)]
+    short = len(missing) == len(titles) or len(missing) >= max(_SHORT_MIN_TITLES, _SHORT_SHARE * len(titles))
+    return ({"titles": len(titles), "missing": len(missing),
+             "whole": not (unreachable or (missing and short))}, missing)
+
+
+_NOTE_NAMES = 5
+_NOTE_NAME_LEN = 40
+
+
+def _some(names: list) -> str:
+    """The first few of `names`, each cut short: the note is shown on one line."""
+    shown = [n if len(n) <= _NOTE_NAME_LEN else n[:_NOTE_NAME_LEN - 1] + "\u2026" for n in names[:_NOTE_NAMES]]
+    more = len(names) - len(shown)
+    return ", ".join(shown) + (f" and {more} more" if more else "")
+
+
+def _shown_name(arcname: str, titles: dict) -> str:
+    """A file or folder of the library as a person knows it, never as a path."""
+    top, *rest = arcname.split("/")
+    title = titles.get(rest[0]) if rest and top == "dramas" else None
+    if title and len(rest) == 1:
+        return title
+    return f"{rest[-1]} ({title or top})" if rest else top
+
+
+def backup_report(snap: str, names, missed: MissedFiles, include_media: bool = True) -> dict:
+    """{"media": _media_held's counts (None for a database-only backup),
+    "reached": no folder of the library was out of reach, "note": what the
+    backup lacks, for the owner, or None}."""
+    with contextlib.closing(sqlite3.connect(snap)) as conn:
+        titles = {str(did): en or zh or f"Title {did}"
+                  for did, en, zh in conn.execute("SELECT id, title_en, title_zh FROM dramas")}
+    media, missing = _media_held(snap, names, missed.unreachable) if include_media else (None, [])
+    notes = []
+    if missed.unreachable:
+        folders = "folder" if len(missed.unreachable) == 1 else "folders"
+        notes.append(f"The library's {' and '.join(missed.unreachable)} {folders} could not be read, so what is "
+                     "in there is not in this backup. If it is on another drive, check that the drive is connected.")
+    if missing:
+        noun = "title" if media["titles"] == 1 else "titles"
+        verb = "has" if len(missing) == 1 else "have"
+        which = "" if missed.unreachable else ": " + _some([titles[str(did)] for did in missing])
+        notes.append(f"{len(missing)} of {media['titles']} {noun} {verb} no audio, video or pages in this "
+                     f"backup{which}.")
+    if missed.unreadable:
+        some = _some([_shown_name(name, titles) for name in missed.unreadable])
+        files = "1 file could not be read and is" if len(missed.unreadable) == 1 else (
+            f"{len(missed.unreadable)} files could not be read and are")
+        notes.append(f"{files} not in this backup: {some}.")
+    return {"media": media, "reached": not missed.unreachable, "note": " ".join(notes) or None}
 
 
 def _sources_snapshot(dest: str, left_out):
@@ -255,11 +456,12 @@ def _sources_snapshot(dest: str, left_out):
 
 
 def write_backup_zip(dest: str, include_media: bool = True, manifest=None,
-                     progress=None, should_cancel=None, left_out=None):
+                     progress=None, should_cancel=None, left_out=None, report=None):
     """Writes a backup zip to `dest`: sanitized library.db and sources.db snapshots and,
     with include_media, every other library file except the excluded
     top-level entries (backups/, logs/, sign-ins, source profiles, extension
-    token, source_cache/), the live database files, symlinks and any `.env`. `manifest`,
+    token, source_cache/), the live database files, links (see _backup_files)
+    and any `.env`. `manifest`,
     if given, is called with the snapshot's path and returns bytes stored
     as manifest.json (so it describes exactly the database in the zip).
     `progress(fraction, message)`, if given, is called at most a few times a
@@ -267,7 +469,9 @@ def write_backup_zip(dest: str, include_media: bool = True, manifest=None,
     between files; when true this raises background_jobs.JobCancelled (the
     caller removes the partial file). Returns the archive names of listed
     files that were gone by the time they were copied: one deleted mid-backup
-    (a job's temp files, a cleanup) is skipped, never a failed backup.
+    (a job's temp files, a cleanup) is skipped, never a failed backup, and so
+    is one that can't be read. `report`, if given, is a dict that says what
+    the zip lacks (see backup_report); it is filled before `manifest` is called.
     `left_out`, if given, is a list: a damaged sources.db snapshot is then
     left out of the zip and "sources.db" appended to it, so the library.db
     backup is still written (a restore refuses a damaged sources.db)."""
@@ -279,26 +483,24 @@ def write_backup_zip(dest: str, include_media: bool = True, manifest=None,
         if should_cancel is not None and should_cancel():
             raise background_jobs.JobCancelled()
 
-    skipped = []
     with storage.job_workdir("snapshot") as snapdir:
         snap = os.path.join(snapdir, "library.db")
         check_cancel()
         _sanitized_snapshot(snap)
         src_snap = _sources_snapshot(os.path.join(snapdir, "sources.db"), left_out)
         with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as zf:
+            refused: list = []
             if include_media:
                 if progress is not None:
                     progress(0.0, "Counting files...")
-                files = _backup_files(library_dir, skip, excluded)
+                files = _backup_files(library_dir, skip, excluded, refused)
+                missed = MissedFiles(library_dir, refused)
                 total_bytes = sum(size for _, _, size in files)
                 done_bytes = 0
                 last_report = 0.0
                 for n, (full, arcname, size) in enumerate(files, 1):
                     check_cancel()
-                    try:
-                        zf.write(full, arcname, compress_type=backup_compress_type(arcname))
-                    except FileNotFoundError:
-                        skipped.append(arcname)
+                    missed.add(zf, full, arcname)
                     done_bytes += size
                     now = time.monotonic()
                     if progress is not None and now - last_report >= _BACKUP_PROGRESS_INTERVAL:
@@ -307,12 +509,16 @@ def write_backup_zip(dest: str, include_media: bool = True, manifest=None,
                         progress(frac * _BACKUP_FILES_SHARE,
                                  f"Backing up ({n} of {len(files)} files)")
             else:
+                missed = MissedFiles(library_dir, refused)
                 for full, arcname in _chapter_manifests(library_dir):
-                    try:
-                        zf.write(full, arcname)
-                    except FileNotFoundError:
-                        skipped.append(arcname)
+                    missed.add(zf, full, arcname)
             check_cancel()
+            if missed.unreadable or missed.unreachable:
+                # The note on screen names only the first few.
+                log.warning("Backup: could not read %s",
+                            ", ".join((missed.unreachable + missed.unreadable)[:_LOGGED_NAMES]))
+            if report is not None:
+                report.update(backup_report(snap, zf.namelist(), missed, include_media))
             if progress is not None:
                 progress(_BACKUP_FILES_SHARE, "Writing database snapshot...")
             zf.write(snap, "library.db")
@@ -320,7 +526,7 @@ def write_backup_zip(dest: str, include_media: bool = True, manifest=None,
                 zf.write(src_snap, "sources.db")
             if manifest is not None:
                 zf.writestr("manifest.json", manifest(snap))
-    return skipped
+    return missed.removed
 
 
 def _check_backup_zip(path: str, on_read=None):
@@ -346,12 +552,13 @@ def _check_backup_zip(path: str, on_read=None):
 def _backup_job(job_id):
     background_jobs.update_progress(job_id, 0.0, "Copying the database...")
     skipped = []
+    report: dict = {}
 
     def write(dest):
         skipped.extend(write_backup_zip(
             dest,
             progress=lambda frac, msg: background_jobs.update_progress(job_id, frac, msg),
-            should_cancel=lambda: background_jobs.is_cancel_requested(job_id)))
+            should_cancel=lambda: background_jobs.is_cancel_requested(job_id), report=report))
         background_jobs.update_progress(job_id, _BACKUP_FILES_SHARE, "Checking the backup...")
         last_report = 0.0
 
@@ -373,16 +580,22 @@ def _backup_job(job_id):
             raise RuntimeError(BACKUP_CHECK_FAILED) from None
 
     name, size = _write_artifact("backup", ".zip", "The backup could not be written.", write)
-    background_jobs.set_result(job_id, {"name": name, "size": size, "skipped_count": len(skipped)})
-    background_jobs.update_progress(job_id, 1.0, skipped_note("Backup ready.", len(skipped)))
+    note = joined_notes(removed_note(len(skipped)), report.get("note"))
+    background_jobs.set_result(job_id, {"name": name, "size": size, "skipped_count": len(skipped),
+                                        **({"note": note} if note else {})})
+    background_jobs.update_progress(job_id, 1.0, joined_notes("Backup ready.", note))
 
 
-def skipped_note(message: str, skipped: int) -> str:
-    """`message`, plus how many files write_backup_zip had to skip."""
+def removed_note(skipped: int):
+    """How many files write_backup_zip found gone, or None."""
     if not skipped:
-        return message
-    files = "1 file was" if skipped == 1 else f"{skipped} files were"
-    return f"{message} {files} removed while it ran and is not in it."
+        return None
+    return ("1 file was removed while it ran and is not in it." if skipped == 1 else
+            f"{skipped} files were removed while it ran and are not in it.")
+
+
+def joined_notes(*notes):
+    return " ".join(note for note in notes if note) or None
 
 
 def start_backup() -> dict:
@@ -395,16 +608,30 @@ def start_backup() -> dict:
     return {"job_id": BACKUP_JOB_ID}
 
 
+SOURCES_NOT_IN_IT = "sources.db is damaged, so it is not in this backup."
+
+
 def _database_backup_job(job_id):
-    name, size = _write_artifact("database", ".db", "The database backup could not be written.",
-                                 _sanitized_snapshot)
-    background_jobs.set_result(job_id, {"name": name, "size": size})
-    background_jobs.update_progress(job_id, 1.0, "Database backup ready.")
+    left_out: list = []
+    report: dict = {}
+
+    def write(dest):
+        write_backup_zip(dest, include_media=False, left_out=left_out, report=report)
+        try:
+            _check_backup_zip(dest)
+        except OSError:
+            raise RuntimeError(BACKUP_CHECK_FAILED) from None
+
+    name, size = _write_artifact("database", ".zip", "The database backup could not be written.", write)
+    note = joined_notes(report.get("note"), SOURCES_NOT_IN_IT if left_out else None)
+    background_jobs.set_result(job_id, {"name": name, "size": size, **({"note": note} if note else {})})
+    background_jobs.update_progress(job_id, 1.0, joined_notes("Database backup ready.", note))
 
 
 def start_database_backup() -> dict:
-    """Job: database-only backup (fast, small): one consistent library.db snapshot, auth sessions removed,
-    no media. Fetch it with admin_artifact_path("database")."""
+    """Job: database-only backup (fast, small): the same zip an automatic
+    database-only copy is, which Restore accepts, without a manifest. Fetch
+    it with admin_artifact_path("database")."""
     refuse_during_maintenance("database backup")
     _refuse_duplicate(DATABASE_BACKUP_JOB_ID, "database backup")
     if not job_launch.start_job(DATABASE_BACKUP_JOB_ID, _database_backup_job,

@@ -24,7 +24,8 @@ import storage
 from services import auth_service
 from services.library_admin_service import (USER_BACKUP_JOB_ID, _artifact_dir, _refuse_duplicate,
                                             refuse_during_maintenance)
-from services.library_backup_service import _sanitized_snapshot, _write_artifact, backup_compress_type
+from services.library_backup_service import (MissedFiles, _sanitized_snapshot, _write_artifact,
+                                             backup_report, joined_notes, removed_note)
 from lib.errors import ConflictError, NotFoundError
 
 log = logging.getLogger(__name__)
@@ -291,7 +292,9 @@ def write_user_backup_zip(dest: str, owner_id=None, cancelled=None):
     folder (voice bank, benchmark files, sources.db, other dramas'
     folders) is included. The live library is only read. `cancelled`, if
     given, is polled between files; when it returns True the job stops
-    with background_jobs.JobCancelled (the caller removes the partial file)."""
+    with background_jobs.JobCancelled (the caller removes the partial file).
+    Returns what the zip lacks (files that were gone or can't be read), for
+    the owner, or None."""
     def check():
         if cancelled is not None and cancelled():
             raise background_jobs.JobCancelled()
@@ -300,13 +303,17 @@ def write_user_backup_zip(dest: str, owner_id=None, cancelled=None):
         snap = os.path.join(snapdir, "library.db")
         _sanitized_snapshot(snap)
         kept = _user_backup_filter(snap, owner_id)
+        missed = MissedFiles(db.LIBRARY_DIR, [])
         with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as zf:
             for did in kept:
                 for full, arcname in _drama_media_files(did):
                     check()
-                    zf.write(full, arcname, compress_type=backup_compress_type(arcname))
+                    missed.add(zf, full, arcname)
+            note = joined_notes(removed_note(len(missed.removed)),
+                                backup_report(snap, zf.namelist(), missed)["note"])
             zf.write(snap, "library.db")
     check()
+    return note
 
 
 _USER_BACKUP_NAME = re.compile(r"baihe_my_items_backup_\d{8}_\d{6}\.zip")
@@ -332,13 +339,17 @@ def _remove_older_user_backups(keep: str):
 
 
 def _user_backup_job(job_id, owner_id):
-    name, size = _write_artifact(
-        "user_backup", ".zip", "The backup could not be written.",
-        lambda dest: write_user_backup_zip(
-            dest, owner_id, cancelled=lambda: background_jobs.is_cancel_requested(job_id)))
+    note = None
+
+    def write(dest):
+        nonlocal note
+        note = write_user_backup_zip(
+            dest, owner_id, cancelled=lambda: background_jobs.is_cancel_requested(job_id))
+
+    name, size = _write_artifact("user_backup", ".zip", "The backup could not be written.", write)
     _remove_older_user_backups(name)
-    background_jobs.set_result(job_id, {"name": name, "size": size})
-    background_jobs.update_progress(job_id, 1.0, "Backup ready.")
+    background_jobs.set_result(job_id, {"name": name, "size": size, **({"note": note} if note else {})})
+    background_jobs.update_progress(job_id, 1.0, joined_notes("Backup ready.", note))
 
 
 def start_user_backup(user_id=None) -> dict:

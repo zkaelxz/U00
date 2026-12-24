@@ -816,6 +816,30 @@ def test_database_only_import_clears_file_references(local_client):
     assert not detail["has_novel_reference"]
 
 
+def test_a_database_only_zip_brings_a_novels_text_and_no_media_names(local_client):
+    a, b, g = _world()
+    _legit_media(a)
+    text = {"raw_novel_context.txt": "第1章\n\n正文".encode(), "novel_reference.txt": b"reference"}
+    for name, body in text.items():
+        with open(os.path.join(db.DRAMAS_DIR, str(a), name), "wb") as fh:
+            fh.write(body)
+    dest = os.path.join(db.LIBRARY_DIR, "x.zip")
+    lbs.write_backup_zip(dest, include_media=False)
+    with open(dest, "rb") as fh:
+        data = fh.read()
+    listed = _post_list(local_client, data).json()
+    assert not listed["media_available"] and not any(d["has_media"] for d in listed["dramas"])
+    r = _post_import(local_client, data, [a, g])
+    assert r.status_code == 200, r.text
+    first, second = r.json()["imported"]
+    assert first["media_imported"] is False and second["media_imported"] is False
+    folder = os.path.join(db.DRAMAS_DIR, str(first["drama_id"]))
+    assert {n: open(os.path.join(folder, n), "rb").read() for n in os.listdir(folder)} == text
+    refs = _refs(first["drama_id"])
+    assert refs.pop(("dramas", "novel_reference_filename")) == {"novel_reference.txt"}
+    assert all(v == {None} for v in refs.values()), refs
+
+
 def test_zip_without_this_dramas_media_clears_file_references(local_client):
     a, b, g = _world()
     _legit_media(a)

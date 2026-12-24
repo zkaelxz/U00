@@ -365,7 +365,7 @@ class TestExportBackupArtifacts:
         st = wait_for_job(las.DATABASE_BACKUP_JOB_ID, timeout=15)
         assert st["status"] == "done", st.get("error")
         data = self._download(client, "database", "application/octet-stream")
-        assert data.startswith(b"SQLite format 3")
+        lbr.validate_backup_zip(data)
         # a full backup has not been made
         assert client.get(f"{BASE}/artifacts/backup/info").json() is None
 

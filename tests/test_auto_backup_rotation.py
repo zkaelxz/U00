@@ -2,6 +2,7 @@
 
 import contextlib
 import datetime
+import json
 import os
 import sqlite3
 import zipfile
@@ -17,8 +18,8 @@ from services import drama_restore_service as drs
 from services import library_backup_service as lbs
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 from tests.auto_backup_helpers import (
-    UTC, _at, _conn, _copy_names, _default_dir, _delete_drama, _dump_all, _make_legacy, _newest,
-    _patch_now, _read, _restore, _run_at, _snap, _wait_job,
+    UTC, _at, _conn, _copy_names, _ddir, _default_dir, _delete_drama, _dump_all, _make_legacy, _newest,
+    _patch_now, _read, _restore, _run_at, _snap, _wait_job, _with_audio,
 )
 
 
@@ -498,3 +499,77 @@ class TestShippedRetention:
     def test_default_window_is_a_week_of_days_and_a_month_of_weeks(self, monkeypatch):
         monkeypatch.undo()
         assert (abc_.KEEP_DAILY, abc_.KEEP_WEEKLY) == (7, 4)
+
+
+def _as_before_media_counts(path, drop=()):
+    """The copy as an app from before copies counted their media wrote it,
+    without the members in `drop`."""
+    with zipfile.ZipFile(path) as zf:
+        members = {i.filename: zf.read(i) for i in zf.infolist() if i.filename not in drop}
+    manifest = json.loads(members["manifest.json"])
+    del manifest["media"]
+    members["manifest.json"] = json.dumps(manifest).encode()
+    with zipfile.ZipFile(path, "w") as zf:
+        for name, data in members.items():
+            zf.writestr(name, data)
+
+
+class TestTheMediaCopyIsKept:
+    """The rotation may not delete the last copy that has the library's media."""
+
+    def test_a_month_of_database_only_copies_keeps_the_newest_media_copy(self, isolated_db, monkeypatch):
+        _with_audio()
+        older = _run_at(monkeypatch, _at(2), include_media=True)
+        media = _run_at(monkeypatch, _at(3), include_media=True)
+        for day in range(4, 31):
+            _run_at(monkeypatch, _at(day))
+        assert os.path.isfile(media) and not os.path.exists(older)
+        kept = {c["name"]: c["kept_as"] for c in abc_.snapshot_info()["copies"]}
+        assert kept[os.path.basename(media)] == "media"
+        assert sorted(v for v in kept.values() if v != "media") == ["daily", "daily", "weekly", "weekly"]
+
+    def test_a_newer_whole_media_copy_takes_over(self, isolated_db, monkeypatch):
+        _with_audio()
+        first = _run_at(monkeypatch, _at(3), include_media=True)
+        for day in range(4, 25):
+            _run_at(monkeypatch, _at(day))
+        assert os.path.isfile(first)
+        second = _run_at(monkeypatch, _at(25), include_media=True)
+        assert os.path.isfile(second) and not os.path.exists(first)
+
+    def test_copies_without_the_media_never_push_out_the_ones_that_have_it(self, isolated_db, monkeypatch):
+        a = _with_audio()
+        whole = [_run_at(monkeypatch, _at(day), include_media=True) for day in (2, 3, 4)]
+        whole = [p for p in whole if os.path.isfile(p)]
+        os.rename(_ddir(a), _ddir(a) + "-away")
+        for day in range(5, 31):
+            _run_at(monkeypatch, _at(day), include_media=True)
+            _run_at(monkeypatch, _at(day, hour=9))      # an update's database-only copy
+        assert whole and all(os.path.isfile(p) for p in whole)
+        # The copies without the media still rotate, so they don't fill the drive.
+        assert len(_copy_names()) <= len(whole) + 5
+        # Once the media is back, the next copy has it and the old ones may go.
+        os.rename(_ddir(a) + "-away", _ddir(a))
+        newest = _run_at(monkeypatch, _at(31), include_media=True)
+        assert os.path.isfile(newest) and not any(os.path.isfile(p) for p in whole)
+
+    def test_a_library_that_never_had_its_media_keeps_its_newest_media_copy(self, isolated_db, monkeypatch):
+        """A library restored from a database-only copy on a new PC: most
+        titles' files are gone for good. What the copies do hold still counts."""
+        for n in range(3):
+            os.remove(os.path.join(_ddir(_with_audio(f"Gone {n}")), "audio.wav"))
+        _with_audio("Here")
+        short = _run_at(monkeypatch, _at(2), include_media=True)
+        for day in range(3, 31):
+            _run_at(monkeypatch, _at(day))
+        assert os.path.isfile(short)
+
+    def test_a_copy_from_before_the_counts_is_judged_by_what_is_in_it(self, isolated_db, monkeypatch):
+        a = _with_audio()
+        has_media = _run_at(monkeypatch, _at(2), include_media=True)
+        _as_before_media_counts(has_media)
+        empty = _run_at(monkeypatch, _at(3), include_media=True)     # made while `dramas` was out of reach
+        _as_before_media_counts(empty, drop=(f"dramas/{a}/audio.wav",))
+        for day in range(4, 31):
+            _run_at(monkeypatch, _at(day))
+        assert os.path.isfile(has_media) and not os.path.exists(empty)

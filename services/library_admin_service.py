@@ -66,7 +66,9 @@ AUTO_BACKUP_JOB_ID = "library_auto_backup"  # services/auto_backup_service.py
 ARTIFACT_SUBDIRS = {"backup": ("backups",), "export": ("backups", "exports"),
                      "database": ("backups", "database"),
                      "user_backup": ("backups", "user_backups")}
-_ARTIFACT_EXT = {"backup": ".zip", "export": ".zip", "database": ".db", "user_backup": ".zip"}
+_ARTIFACT_EXT = {"backup": ".zip", "export": ".zip", "database": ".zip", "user_backup": ".zip"}
+# A database backup made before it was a zip can still be downloaded.
+_OLD_DATABASE_EXT = ".db"
 
 
 # --------------------------------------------------------------------------
@@ -174,7 +176,8 @@ def find_admin_artifact(kind: str):
     except OSError:
         return None
     for name in names:
-        if not name.endswith(_ARTIFACT_EXT[kind]) or name.startswith("."):
+        ours = name.endswith(_ARTIFACT_EXT[kind]) or (kind == "database" and name.endswith(_OLD_DATABASE_EXT))
+        if not ours or name.startswith("."):
             continue
         path = os.path.join(base, name)
         if (os.path.islink(path) or not os.path.isfile(path)
