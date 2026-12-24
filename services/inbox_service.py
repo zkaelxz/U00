@@ -4,13 +4,17 @@ the series' own pipeline takes over, inside its spending ceiling).
 
 Off until the PC owner turns it on. The folder is read flat (no sub-folders, no links) and only
 by polling: a file is taken when its size and modified time have stayed the same across two passes
-at least STABLE_SECONDS apart and it opens for reading, so a copy in progress or a file another
-program holds is left for a later pass. Originals are never changed or deleted; with "move" on they are
-moved into a `Done` sub-folder after the title exists. The inbox never queues Translate itself: that can
-spend money, and only a series' auto-run has a ceiling for it.
+at least STABLE_SECONDS apart, no program has it open for writing, and both still hold once it has been
+copied, so a copy in progress or a file another program holds is left for a later pass. Only Windows can
+tell that a file is open for writing, and not when the writer runs on the NAS itself: there a copy that
+stalls for longer than STABLE_SECONDS looks finished. The folder may be a slow network share, so files
+already dealt with are told from the folder listing alone. Originals are never changed or deleted; with
+"move" on they are moved into a `Done` sub-folder after the title exists. The inbox never queues Translate
+itself: that can spend money, and only a series' auto-run has a ceiling for it.
 """
 
 import contextlib
+import errno
 import hashlib
 import logging
 import os
@@ -22,11 +26,13 @@ from typing import Optional
 import background_jobs
 import db
 from engine_backends import shared as engine_shared
+from lib import file_lock, folder_junk
 from lib.errors import InvalidInputError, ServiceError
 from lib.safe_paths import plain_file_in
 from services import drama_service, media_upload_service, series_service, settings_service
 
 KEY = "inbox"
+# Windows can go on showing a network share's old size and time for 10 s, so keep this well above that.
 STABLE_SECONDS = 20.0
 DONE_FOLDER = "Done"
 SEEN_CAP = 5000
@@ -42,7 +48,9 @@ _candidates: dict = {}
 # Video titles whose audio is still being extracted: drama_id -> job_id. Lost on restart, which leaves a
 # title with its media and no queue item; the Queue page adds it by hand.
 _awaiting: dict = {}
-_status = {"message": "", "last_title_id": None, "imported": 0}
+# "in_use" names the file the last pass left because it could not be opened. It is kept apart from the last event's
+# message, so neither overwrites the other and it goes when the file does.
+_status = {"message": "", "in_use": "", "last_title_id": None, "imported": 0}
 
 
 def _clock() -> float:
@@ -81,10 +89,16 @@ def _remember(fingerprint: str) -> None:
     db.update_app_setting(KEY, change, {})
 
 
-def _fingerprint(name: str, size: int) -> str:
+def _fingerprint(name: str, size: int, mtime_ns: Optional[int] = None) -> str:
     # The modified time is left out on purpose: a file copied again (new time, same name and size) is
-    # the same episode, not a new title.
-    return hashlib.sha1(f"{name.lower()}|{size}".encode("utf-8")).hexdigest()
+    # the same episode, not a new title. A refused file's is kept, because a half-written copy can
+    # already have its full size: once the copy ends the file must get another look.
+    key = f"{name.lower()}|{size}" if mtime_ns is None else f"{name.lower()}|{size}|{mtime_ns}"
+    return hashlib.sha1(key.encode("utf-8")).hexdigest()
+
+
+def _dealt_with(seen: set, name: str, size: int, mtime_ns: int) -> bool:
+    return _fingerprint(name, size) in seen or _fingerprint(name, size, mtime_ns) in seen
 
 
 def _check_folder(raw) -> str:
@@ -103,9 +117,12 @@ def _check_folder(raw) -> str:
 
 def get_state() -> dict:
     cfg = _read()
+    message = _status["message"]
+    if _status["in_use"]:
+        message = f"\"{_status['in_use']}\" is still open in another program or can't be read. It will be tried again."
     return {"on": cfg["on"], "folder_set": bool(cfg["path"]),
             "folder_name": os.path.basename(cfg["path"].rstrip("\\/")), "source_language": cfg["source_language"],
-            "series_id": cfg["series_id"], "move": cfg["move"], "message": _status["message"],
+            "series_id": cfg["series_id"], "move": cfg["move"], "message": message,
             "imported": _status["imported"], "last_title_id": _status["last_title_id"]}
 
 
@@ -130,7 +147,7 @@ def configure(on, path, source_language, series_id, move) -> dict:
     db.update_app_setting(KEY, change, {})
     with _lock:
         _candidates.clear()
-        _status["message"] = ""
+        _status["message"] = _status["in_use"] = ""
     return get_state()
 
 
@@ -142,43 +159,75 @@ def _stable(name: str, size: int, mtime_ns: int, now: float) -> bool:
     return now - seen[2] >= STABLE_SECONDS
 
 
+def _mark(path: str) -> tuple[int, int]:
+    """(size, modified time) from the file itself: a Windows folder listing keeps a file's old values
+    until the program writing it closes it, so a growing file can look settled there."""
+    info = os.lstat(path)
+    return info.st_size, info.st_mtime_ns
+
+
 def _openable(path: str) -> bool:
-    # Windows refuses to open a file another program has locked, which is what a copy in progress does.
+    # Neither the size nor the time has to move while a file is copied: some tools set the full size
+    # first, and Windows may update the time only at the end.
     try:
-        with open(path, "rb") as fh:
+        with file_lock.open_without_writers(path) as fh:
             fh.read(1)
         return True
     except OSError:
         return False
 
 
+class _SettledFile:
+    """A dropped file as upload_media reads it. Reaching the end raises if the file is being written again or
+    has changed since the scan found it settled, so a copy that had only stalled is dropped instead of
+    stored half-written. Writers are not kept out meanwhile: that would make the stalled copy fail."""
+
+    def __init__(self, fh, path: str, mark: tuple[int, int]):
+        self._fh, self._path, self._settled = fh, path, mark
+        self.seek, self.tell = fh.seek, fh.tell  # upload_media sizes the file before it copies it
+
+    def read(self, size: int = -1) -> bytes:
+        chunk = self._fh.read(size)
+        # In this order: a writer that finishes in between has changed the time by the second look.
+        if not chunk and (not _openable(self._path) or _mark(self._path) != self._settled):
+            raise OSError(errno.EBUSY, "it changed while it was being added")
+        return chunk
+
+
 def _eligible(root: str, cfg: dict, now: float) -> Optional[tuple]:
-    """The first dropped file that is ready: (name, path, size), or None."""
+    """The first dropped file that is ready: (name, path, (size, modified time)), or None."""
     try:
         entries = sorted(os.scandir(root), key=lambda e: e.name.lower())
     except OSError as exc:
         _status["message"] = f"The watch folder can't be read: {exc.strerror or 'error'}."
         return None
+    seen = set(cfg["seen"])
     names = set()
     ready = None
     for entry in entries:
         name = entry.name
-        if name.startswith(".") or os.path.splitext(name)[1].lower() not in MEDIA_EXTENSIONS:
+        if folder_junk.is_junk(name) or os.path.splitext(name)[1].lower() not in MEDIA_EXTENSIONS:
             continue
         try:
             if entry.is_symlink() or not entry.is_file(follow_symlinks=False):
                 continue
             info = entry.stat(follow_symlinks=False)
+            if _dealt_with(seen, name, info.st_size, info.st_mtime_ns):
+                continue
+            path = plain_file_in(root, name)
+            if path is None:
+                continue
+            mark = _mark(path)
         except OSError:
             continue
-        path = plain_file_in(root, name)
-        if path is None or info.st_size <= 0:
+        if mark[0] <= 0 or _dealt_with(seen, name, *mark):
             continue
         names.add(name)
-        if _fingerprint(name, info.st_size) in cfg["seen"]:
-            continue
-        if _stable(name, info.st_size, info.st_mtime_ns, now) and ready is None and _openable(path):
-            ready = (name, path, info.st_size)
+        if _stable(name, *mark, now) and ready is None:
+            if _openable(path):
+                ready = (name, path, mark)
+            else:
+                _status["in_use"] = _status["in_use"] or name
     for gone in set(_candidates) - names:
         del _candidates[gone]
     return ready
@@ -195,7 +244,7 @@ def _move_to_done(root: str, name: str, path: str) -> None:
     shutil.move(path, target)
 
 
-def _import(root: str, cfg: dict, name: str, path: str, size: int) -> None:
+def _import(root: str, cfg: dict, name: str, path: str, mark: tuple[int, int]) -> None:
     title = os.path.splitext(name)[0][:200] or "Dropped file"
     created = drama_service.create_drama(
         source_language=cfg["source_language"], title_en=title, series_id=cfg["series_id"],
@@ -204,13 +253,13 @@ def _import(root: str, cfg: dict, name: str, path: str, size: int) -> None:
     drama_id = created["id"]
     try:
         with open(path, "rb") as fh:
-            result = media_upload_service.upload_media(drama_id, name, fh)
+            result = media_upload_service.upload_media(drama_id, name, _SettledFile(fh, path, mark))
     except BaseException:
         # Nothing was stored for it, so an empty title would only clutter the library.
         with contextlib.suppress(Exception):
             drama_service.delete_drama(drama_id, confirm=True, confirm_text="DELETE")
         raise
-    _remember(_fingerprint(name, size))
+    _remember(_fingerprint(name, mark[0]))
     with _lock:
         _status["imported"] += 1
         _status["last_title_id"] = drama_id
@@ -226,7 +275,7 @@ def _import(root: str, cfg: dict, name: str, path: str, size: int) -> None:
             # Not the name or str(exc), which holds the path: the file name is
             # the title's name, and app.log goes into Send logs.
             _log.warning("Inbox: could not move a %s file (%d bytes) to Done: %s",
-                         os.path.splitext(name)[1] or "no-extension", size,
+                         os.path.splitext(name)[1] or "no-extension", mark[0],
                          exc.strerror or type(exc).__name__)
 
 
@@ -248,17 +297,19 @@ def _finish_extractions(cfg: dict) -> None:
             _queue_transcribe(drama_id)
 
 
-def _run(cfg: dict, root: str, name: str, path: str, size: int) -> None:
+def _run(cfg: dict, root: str, name: str, path: str, mark: tuple[int, int]) -> None:
     global _worker
     try:
-        _import(root, cfg, name, path, size)
+        _import(root, cfg, name, path, mark)
     except ServiceError as exc:
         with _lock:
             _status["message"] = f"\"{name}\" was not added: {exc.message}"
         # Retrying a refused file every pass would repeat the same refusal.
-        _remember(_fingerprint(name, size))
+        _remember(_fingerprint(name, *mark))
     except Exception as exc:
-        _log.warning("Inbox import of a dropped file failed: %s", engine_shared.redact_secrets(str(exc)))
+        # An OSError's own text holds the path, and so the title's name, as in _import.
+        reason = (exc.strerror if isinstance(exc, OSError) else str(exc)) or type(exc).__name__
+        _log.warning("Inbox import of a dropped file failed: %s", engine_shared.redact_secrets(reason))
         with _lock:
             _status["message"] = f"\"{name}\" could not be read. It will be tried again."
         _candidates.pop(name, None)
@@ -269,12 +320,15 @@ def scan(now: Optional[float] = None) -> None:
     thread so a large file doesn't hold up the queue. Never raises."""
     global _worker
     try:
+        # Asked before the settings are read: an import that ends later may not be in this pass's "seen" list.
+        importing = _worker is not None and _worker.is_alive()
         cfg = _read()
         if not cfg["on"] or not cfg["path"]:
             return
         _finish_extractions(cfg)
-        if _worker is not None and _worker.is_alive():
+        if importing:
             return
+        _status["in_use"] = ""
         if not os.path.isdir(cfg["path"]):
             _status["message"] = "The watch folder is missing."
             return
@@ -282,8 +336,8 @@ def scan(now: Optional[float] = None) -> None:
         found = _eligible(root, cfg, _clock() if now is None else now)
         if found is None:
             return
-        name, path, size = found
-        _worker = threading.Thread(target=_run, args=(cfg, root, name, path, size),
+        name, path, mark = found
+        _worker = threading.Thread(target=_run, args=(cfg, root, name, path, mark),
                                    daemon=True, name="api-inbox-import")
         _worker.start()
     except Exception as exc:

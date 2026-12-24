@@ -7,7 +7,9 @@ named by its source and series folder names, a chapter by its file name
 without `.cbz`; those names are all the API takes or returns, never a path.
 Each name must be one plain path component that exists under the save
 folder, and the resolved file must still be inside it (a link pointing
-elsewhere is refused), so a request can't reach any other file.
+elsewhere is refused), so a request can't reach any other file. The save
+folder can be on a NAS: the folders a NAS adds, and hidden ones, are never
+listed (lib/folder_junk.py).
 
 Who sees a series: the PC owner and admins at the PC (admin_override) see
 every one; anyone else only those they saved (sources_save_service.
@@ -26,6 +28,7 @@ import re
 import threading
 import zipfile
 
+from lib import folder_junk
 from lib.safe_paths import contained as _inside
 from services import ownership_service
 from services import sources_save_service as saves
@@ -74,11 +77,11 @@ def _chapter_file(principal, root: str, source: str, series: str, chapter: str) 
 
 def _dirs(path: str) -> list:
     try:
-        names = os.listdir(path)
+        with os.scandir(path) as entries:
+            return sorted((e.name for e in entries if not folder_junk.is_junk(e.name)
+                           and not folder_junk.is_hidden(e) and os.path.isdir(e.path)), key=_natural)
     except OSError:
         return []
-    return sorted((n for n in names if not n.startswith(".")
-                   and os.path.isdir(os.path.join(path, n))), key=_natural)
 
 
 def _chapters_in(path: str) -> list:
@@ -86,7 +89,7 @@ def _chapters_in(path: str) -> list:
         names = os.listdir(path)
     except OSError:
         return []
-    return sorted((n[:-4] for n in names if n.lower().endswith(".cbz") and not n.startswith(".")
+    return sorted((n[:-4] for n in names if n.lower().endswith(".cbz") and not folder_junk.is_junk(n)
                    and os.path.isfile(os.path.join(path, n))), key=_natural)
 
 
@@ -129,7 +132,7 @@ def list_chapters(principal, source, series) -> dict:
 def _image_members(zf: zipfile.ZipFile) -> list:
     members = [i for i in zf.infolist()
                if not i.is_dir() and os.path.splitext(i.filename)[1].lower() in _MEDIA_TYPES
-               and not any(part.startswith(("__MACOSX", ".")) for part in i.filename.split("/"))]
+               and not any(folder_junk.is_junk(part) for part in i.filename.split("/"))]
     if len(members) > MAX_PAGES:
         raise InvalidInputError(f"This chapter has more than {MAX_PAGES} pages.")
     return sorted(members, key=lambda i: _natural(i.filename))

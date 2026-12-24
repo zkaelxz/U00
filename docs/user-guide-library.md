@@ -690,7 +690,8 @@ title.
 
 **Add a Comic** (on the Comic page) makes a comic title and fills it from a pasted **Link**, picked
 **Images**, a **CBZ** file or a whole **Folder** (a folder's pictures are added in name order, subfolders
-included; images, CBZ and folder need upload rights), and sets the **Reading mode** the title opens in. A CBZ
+included, except folders whose name starts with a dot and the thumbnail, recycle and snapshot folders a NAS
+adds; images, CBZ and folder need upload rights), and sets the **Reading mode** the title opens in. A CBZ
 that unpacks to more than 20 GB is refused.
 1. Upload page images or PDFs (PC only; optionally "Slice tall strips").
 2. Pick, when the title has chapters, this chapter or all chapters. Advanced holds the **AI engine** and
