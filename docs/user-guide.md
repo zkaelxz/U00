@@ -287,8 +287,9 @@ matches stay below; if no engine is available it says so and search still works.
   could not look up `googlevideo.com`. Allow that domain in your DNS filter or network and try again.
 - **Phones and large text.** Pages fit a 320 px wide screen and a phone with its text size turned up without
   scrolling sideways; a stage tab name too long for its tab ends in "…". With a phone held sideways the title
-  and stage tabs scroll away with the page instead of staying pinned. The Reader and Comic name the title as
-  the page heading, so the browser tab shows it.
+  and stage tabs scroll away with the page instead of staying pinned. On a phone with a notch the page fills the
+  whole screen, and its menus and buttons stay clear of the notch, the round corners and the home bar, held
+  upright or sideways. The Reader and Comic name the title as the page heading, so the browser tab shows it.
 - **Home screen and Share (Android Chrome).** Open Baihe at your household address and choose Install app or
   Add to Home screen from the browser menu (Chrome no longer pops up an install offer on its own); it then
   opens full screen. In the installed app, Share on a page or video in Chrome (or any app) offers Baihe, which

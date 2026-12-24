@@ -422,6 +422,7 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
     position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-sticky, 3);
     display: grid; align-content: center;
     min-height: 56px; padding: var(--space-1) var(--space-2) calc(var(--space-1) + env(safe-area-inset-bottom, 0px));
+    padding-inline: max(var(--space-2), env(safe-area-inset-left, 0px)) max(var(--space-2), env(safe-area-inset-right, 0px));
     background: var(--surface); border-top: 1px solid var(--border);
   }
   /* Wherever the phone menu is drawn under the bar (the check page) its published height clears it; a menu at the top leaves the bar at the bottom edge. */
