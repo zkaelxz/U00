@@ -92,18 +92,19 @@ export function buildRows(tracked: TrackedPhoneSeries[], gone: Record<string, nu
     const payload = JSON.stringify({ title: t.title, known: t.known, lastRead: toPath(t.lastRead, origin) ?? '' })
     rows.push({ key: keyFor('tracked', where.site.id, where.path), kind: 'tracked', payload, updated_ms: at, deleted: false })
   }
-  const live = new Set(tracked.map((t) => t.url))
-  for (const [url, at] of Object.entries(gone)) {
-    const where = locate(url, sites)
-    if (!where || !toPath(url, originOf(url)) || live.has(url) || at <= since) continue
-    rows.push({ key: keyFor('tracked', where.site.id, where.path), kind: 'tracked', payload: '{}', updated_ms: at, deleted: true })
-  }
   for (const [url, r] of Object.entries(reads)) {
     const at = r.at ?? r.lastAt
     const where = locate(url, sites)
     if (!where || !toPath(url, originOf(url)) || at <= since) continue
     const title = tracked.find((t) => t.url === url)?.title ?? r.info?.title ?? ''
     rows.push({ key: keyFor('reads', where.site.id, where.path), kind: 'reads', payload: readsPayload(r, originOf(url), title, sites), updated_ms: at, deleted: false })
+  }
+  // Last: the PC forgets a removed series' marks unless they are newer, and those a move keeps are, once added to the PC's.
+  const live = new Set(tracked.map((t) => t.url))
+  for (const [url, at] of Object.entries(gone)) {
+    const where = locate(url, sites)
+    if (!where || !toPath(url, originOf(url)) || live.has(url) || at <= since) continue
+    rows.push({ key: keyFor('tracked', where.site.id, where.path), kind: 'tracked', payload: '{}', updated_ms: at, deleted: true })
   }
   return rows
 }
@@ -213,7 +214,7 @@ async function run(): Promise<boolean> {
   let reset = false
   const incoming: StoredRow[] = []
   for (let i = 0; i === 0 || i < outgoing.length; i += ROWS_PER_CALL) {
-    const answer = await postJson<{ rows: StoredRow[]; seq: number; reset: boolean }>('/api/sources/phone-sync', { since: seq, rows: outgoing.slice(i, i + ROWS_PER_CALL) })
+    const answer = await postJson<{ rows: StoredRow[]; seq: number; reset: boolean }>('/api/sources/phone-sync', { since: seq, now: Date.now(), rows: outgoing.slice(i, i + ROWS_PER_CALL) })
     if (!accountKnown()) return false
     incoming.push(...answer.rows)
     // The PC's counter is behind the phone's: it lost data, so the cursor follows it and everything is sent again.

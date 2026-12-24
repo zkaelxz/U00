@@ -24,11 +24,11 @@ describe('buildRows', () => {
     const gone = { 'https://a.example/s/fox': 300 }
     const rows = buildRows([owl], gone, reads, SITES, 0)
     expect(rows.map((r) => [r.key, r.kind, r.deleted])).toEqual([
-      ['t:4:/s/owl', 'tracked', false], ['t:4:/s/fox', 'tracked', true], ['r:4:/s/owl', 'reads', false]])
+      ['t:4:/s/owl', 'tracked', false], ['r:4:/s/owl', 'reads', false], ['t:4:/s/fox', 'tracked', true]])
     const all = rows.map((r) => r.payload).join('')
     expect(all).not.toContain('a.example')
     expect(all).not.toContain('c.jpg')
-    expect(JSON.parse(rows[2].payload).read).toEqual({ '/s/owl/1': 5 })
+    expect(JSON.parse(rows[1].payload).read).toEqual({ '/s/owl/1': 5 })
   })
 
   it('skips what was already sent and series from a site that is not saved', () => {
@@ -233,7 +233,7 @@ describe('syncPhone', () => {
   const setup = () => {
     const m = new Map([['baihe.pref.browse.phoneTracked', JSON.stringify([owl])]])
     vi.stubGlobal('window', { localStorage: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } })
-    const posts: { since: number; rows: { key: string }[] }[] = []
+    const posts: { since: number; now: number; rows: { key: string }[] }[] = []
     // Runs while the site list is on its way.
     const during = { sites: () => {} }
     const pc = { sites: SITES }
@@ -268,6 +268,14 @@ describe('syncPhone', () => {
     await syncPhone()
     await syncPhone()
     expect(t.posts.map((p) => [p.since, p.rows.map((r) => r.key)])).toEqual([[0, ['t:4:/s/owl']], [0, ['t:9:/s/owl']], [3, []]])
+  })
+
+  it('says what time it is here, as the PC keeps every time by its own clock', async () => {
+    const { posts } = setup()
+    resetSessionForTests(signedIn)
+    const before = Date.now()
+    await syncPhone()
+    expect(posts[0].now).toBeGreaterThanOrEqual(before)
   })
 
   it('sends nothing and leaves its cursor alone while the account is not known or has signed out', async () => {

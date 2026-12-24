@@ -869,6 +869,8 @@ class PhoneSyncRow(BaseModel):
 class PhoneSyncRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     since: StrictInt = Field(0, ge=0)
+    # The phone's clock (ms) as it sends this. Every time in `rows`, here and in the answer, is by that clock.
+    now: Optional[StrictInt] = Field(None, ge=0, le=2**53)
     rows: List[PhoneSyncRow] = Field(default_factory=list, max_length=500)
 
 

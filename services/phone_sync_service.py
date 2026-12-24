@@ -6,11 +6,14 @@ size is capped here, so a client cannot fill the database or reach another accou
 
 import json
 import re
+import time
 
 from lib.errors import InvalidInputError
 from sources import phone_sync
 
 MAX_ROWS_PER_CALL = 500
+# Clocks this close are taken to agree: a slow connection alone can look like that.
+_CLOCK_SLACK_MS = 60_000
 _KEY = re.compile(r"^([tr]):[0-9]{1,9}:/[^\x00-\x20\x7f]{0,500}$")
 _KINDS = {"t": "tracked", "r": "reads"}
 
@@ -33,10 +36,16 @@ def _clean(row: dict) -> dict | None:
             "updated_ms": row["updated_ms"], "deleted": bool(row["deleted"])}
 
 
-def sync(user_id: int, since: int, rows: list) -> dict:
-    """Takes the newer rows from the phone and answers with everything changed since `since`."""
+def sync(user_id: int, since: int, rows: list, phone_now: int | None = None) -> dict:
+    """Takes the newer rows from the phone and answers with everything changed since `since`.
+    `phone_now` is the phone's clock: the PC keeps every time by its own."""
     if len(rows) > MAX_ROWS_PER_CALL:
         raise InvalidInputError("Too many entries in one sync.")
-    phone_sync.apply(user_id, [c for c in (_clean(r) for r in rows) if c])
-    found, top, reset = phone_sync.rows_since(user_id, since)
+    ahead = 0 if phone_now is None else phone_now - int(time.time() * 1000)
+    if abs(ahead) < _CLOCK_SLACK_MS:
+        ahead = 0
+    # Once per key: each row of a series costs a read and a write of all its marks.
+    clean = {c["key"]: c for c in (_clean(r) for r in rows) if c}
+    phone_sync.apply(user_id, list(clean.values()), ahead)
+    found, top, reset = phone_sync.rows_since(user_id, since, ahead)
     return {"rows": found, "seq": top, "reset": reset}

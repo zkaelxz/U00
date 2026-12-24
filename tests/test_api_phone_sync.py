@@ -232,3 +232,53 @@ def test_a_phone_clock_that_is_ahead_does_not_win_over_a_later_change(isolated_d
     phone_sync.apply(1, [row(at=NOW + 300_000, title="Five minutes later")])
     [kept], _, _ = phone_sync.rows_since(1, 0)
     assert json.loads(kept["payload"])["title"] == "Five minutes later"
+
+
+@pytest.fixture
+def pc_time(monkeypatch):
+    monkeypatch.setattr(svc.time, "time", lambda: NOW / 1000)
+
+
+@pytest.mark.parametrize("ahead", [0, 120_000, -7200_000, 366 * 86400_000])
+def test_a_moved_series_keeps_the_marks_of_every_phone(client, pc_time, ahead):
+    """The phone that moves it may not have the others' marks yet, and its clock may be off."""
+    new, t = "r:2:/t/owl", NOW + ahead
+    client.post(URL, json={"rows": [row(at=NOW - 9000), marks(NOW - 9000, ["/c/1", "/c/2"])]})
+    answer = client.post(URL, json={"now": t, "rows": [
+        row("t:2:/t/owl", at=t), {**marks(t, {"/n/3": t - 8000}), "key": new},
+        marks(t + 1, {"/c/3": t - 8000}, movedTo="2:/t/owl", last="/c/3", lastAt=t - 8000), row(at=t, deleted=True)]}).json()
+    old = held(client)
+    assert (set(old["read"]), old["movedTo"]) == ({"/c/1", "/c/2", "/c/3"}, "2:/t/owl")
+    # The PC keeps its own time, and the phone gets back what it sent.
+    assert old["read"]["/c/3"] == old["lastAt"] == NOW - 8000 == stored(client)[new]["updated_ms"] - 8000
+    back = {r["key"]: r for r in answer["rows"]}
+    assert (back[OWL]["updated_ms"], json.loads(back[OWL]["payload"])["read"]["/c/3"]) == (t + 1, t - 8000)
+
+
+def test_a_phone_whose_clock_is_ahead_hears_of_what_came_later(client, pc_time):
+    ahead, t = 7200_000, NOW - 5000
+    first = client.post(URL, json={"now": NOW + ahead, "rows": [
+        row(at=t + ahead), row("t:1:/fox", at=t + ahead), marks(t + ahead, last="/c/10", lastAt=t + ahead)]}).json()
+    client.post(URL, json={"now": NOW, "rows": [marks(NOW, last="/c/11", lastAt=NOW), row("t:1:/fox", at=NOW, deleted=True)]})
+    assert held(client)["last"] == "/c/11"
+    changed = client.post(URL, json={"since": first["seq"], "now": NOW + ahead, "rows": []}).json()["rows"]
+    # By the phone's own clock these are newer than what it has.
+    assert [(r["key"], r["updated_ms"], r["deleted"]) for r in changed] == [
+        (OWL, NOW + ahead, False), ("t:1:/fox", NOW + ahead, True)]
+
+
+def test_a_title_no_text_can_hold_does_not_stop_the_sync(client):
+    half = {**marks(NOW, ["/c/1"]), "payload": '{"read": {"/c/1": 1}, "title": "Owl \\ud83d"}'}
+    client.post(URL, json={"rows": [marks(NOW - 1, ["/c/2"])]})
+    assert client.post(URL, json={"rows": [half]}).status_code == 200
+    assert set(held(client)["read"]) == {"/c/1", "/c/2"}
+
+
+def test_one_series_cannot_grow_without_end(client, monkeypatch):
+    monkeypatch.setattr(phone_sync, "MAX_MERGED_BYTES", 600)
+    for i in range(5):
+        client.post(URL, json={"rows": [marks(NOW + i, [f"/c/{i}/{'x' * 150}"])]})
+    assert len(held(client)["read"]) == 3
+    # A phone sends a series once per call; more would only cost time.
+    seq = client.post(URL, json={"rows": []}).json()["seq"]
+    assert client.post(URL, json={"rows": [marks(NOW + 9 + i, ["/c/9"]) for i in range(4)]}).json()["seq"] == seq + 1

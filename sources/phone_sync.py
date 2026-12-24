@@ -9,12 +9,14 @@ MAX_ROWS_PER_USER = 5000
 MAX_BYTES_PER_USER = 64 * 1024 * 1024
 # What a phone may send in one row; about 3000 read chapters.
 MAX_PAYLOAD_BYTES = {"tracked": 32 * 1024, "reads": 256 * 1024}
+MAX_MERGED_BYTES = 1024 * 1024
 TOMBSTONE_DAYS = 90
 
 
-def rows_since(user_id: int, since: int) -> tuple[list, int, bool]:
+def rows_since(user_id: int, since: int, ahead: int = 0) -> tuple[list, int, bool]:
     """Rows changed after `since`, the account's latest sequence, and whether `since` was ahead of it
-    (the PC lost data, so every row is returned and the phone must send its own again)."""
+    (the PC lost data, so every row is returned and the phone must send its own again). Times are by
+    a clock that is `ahead` ms ahead of this one."""
     with store.connect() as conn:
         top = conn.execute("SELECT COALESCE(MAX(seq), 0) FROM phone_sync_seq WHERE user_id=?", (user_id,)).fetchone()[0]
         reset = since > top
@@ -23,7 +25,26 @@ def rows_since(user_id: int, since: int) -> tuple[list, int, bool]:
         found = [{**dict(r), "deleted": bool(r["deleted"])} for r in conn.execute(
             "SELECT key, kind, payload, updated_ms, deleted, seq FROM phone_sync WHERE user_id=? AND seq>? ORDER BY seq",
             (user_id, since))]
-    return found, top, reset
+    return ([_shifted(r, ahead) for r in found] if ahead else found), top, reset
+
+
+def _shifted(row: dict, by: int, latest: int = 2**53) -> dict:
+    """The row with each of its times moved by `by` ms, and none after `latest`."""
+    def move(at):
+        # 0 and 1 (`true`) stand for a time that is not known.
+        return max(min(at + by, latest), 1) if _time(at) > 1 else at
+
+    marks = json.loads(row["payload"])
+    for name in ("read", "unread", "marked", "unmarked"):
+        if isinstance(marks.get(name), dict):
+            marks[name] = {path: move(at) for path, at in marks[name].items()}
+    if "lastAt" in marks:
+        marks["lastAt"] = move(marks["lastAt"])
+    return {**row, "payload": _dump(marks), "updated_ms": move(row["updated_ms"])}
+
+
+def _dump(payload: dict) -> str:
+    return json.dumps(payload, separators=(",", ":"))
 
 
 def _untracked_since(conn, user_id: int, reads: dict) -> bool:
@@ -76,10 +97,11 @@ def _time(value) -> int | float:
     return value if isinstance(value, (int, float)) else 0
 
 
-def apply(user_id: int, rows: list) -> int:
-    """Stores what these rows change for this account; returns how many did. The newer followed title or
-    removal wins, and read marks are added to those held. A row for a new key is refused once the account
-    holds MAX_ROWS_PER_USER, and any row that would take it past MAX_BYTES_PER_USER."""
+def apply(user_id: int, rows: list, ahead: int = 0) -> int:
+    """Stores what these rows, stamped by a clock `ahead` ms ahead of this one, change for this account;
+    returns how many did. The newer followed title or removal wins, and read marks are added to those held.
+    A row for a new key is refused once the account holds MAX_ROWS_PER_USER, and any row that would take it
+    past MAX_BYTES_PER_USER or a series past MAX_MERGED_BYTES."""
     taken = 0
     with store.connect() as conn:
         # One write transaction so the count, the sequence and the writes agree.
@@ -89,10 +111,10 @@ def apply(user_id: int, rows: list) -> int:
         count, size = conn.execute("SELECT COUNT(*), COALESCE(SUM(LENGTH(payload)), 0) FROM phone_sync WHERE user_id=?",
                                    (user_id,)).fetchone()
         seq = conn.execute("SELECT COALESCE(MAX(seq), 0) FROM phone_sync_seq WHERE user_id=?", (user_id,)).fetchone()[0]
-        # A phone's clock can be ahead; its stamp would otherwise win over every change made until then.
+        # A time from a clock that was wrong before would otherwise win over every change made until then.
         latest = int((time.time() + 60) * 1000)
         for r in rows:
-            r = {**r, "updated_ms": min(r["updated_ms"], latest)}
+            r = _shifted(r, -ahead, latest)
             have = conn.execute("SELECT payload, updated_ms, deleted FROM phone_sync WHERE user_id=? AND key=?",
                                 (user_id, r["key"])).fetchone()
             if have is None and count >= MAX_ROWS_PER_USER:
@@ -105,8 +127,9 @@ def apply(user_id: int, rows: list) -> int:
                 merged = merge_reads(*copies)
                 if r["updated_ms"] <= have["updated_ms"] and merged == json.loads(have["payload"]):
                     continue
-                r = {**r, "payload": json.dumps(merged, ensure_ascii=False, separators=(",", ":")),
-                     "updated_ms": max(have["updated_ms"], r["updated_ms"])}
+                r = {**r, "payload": _dump(merged), "updated_ms": max(have["updated_ms"], r["updated_ms"])}
+                if len(r["payload"]) > MAX_MERGED_BYTES:
+                    continue
             elif have is not None and r["updated_ms"] <= have["updated_ms"]:
                 continue
             grown = len(r["payload"]) - (len(have["payload"]) if have is not None else 0)

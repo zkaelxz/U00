@@ -87,12 +87,12 @@ export function recordOpen(url: string, chapter: string, now = Date.now(), info?
 export const asTimes = (marks: Marks = {}): Record<string, number> =>
   Object.fromEntries(Object.entries(marks).map(([chapter, at]) => [chapter, Number(at)]))
 
-/** Takes chapters out of one list of marks and into its opposite. The new time is after the one it replaces even when
+/** Takes chapters out of one list of marks and into its opposite. The new time is after every earlier one even when
  * that is from a phone whose clock is ahead: a sync keeps the later one. */
 function moveMarks(chapters: string[], from: Marks | undefined, to: Marks | undefined, now: number) {
   const [left, moved] = [asTimes(from), asTimes(to)]
   for (const c of chapters) {
-    moved[c] = Math.max(now, (left[c] ?? 0) + 1)
+    moved[c] = Math.max(now, (left[c] ?? 0) + 1, moved[c] ?? 0)
     delete left[c]
   }
   return { left, moved }

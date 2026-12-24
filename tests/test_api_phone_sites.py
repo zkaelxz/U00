@@ -6,6 +6,7 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 
 from services import phone_sites_service as svc
+from sources import store
 
 OK = {"name": "Example Reader", "popular_url": "https://reader.example.test/popular?sort=views", "lang": "en"}
 
@@ -74,6 +75,17 @@ def test_a_site_saved_again_is_the_same_site(client):
     assert client.get("/api/sources/phone-sites").json() == [again, other, new]
 
 
+def test_a_host_with_two_lists_gets_back_the_id_the_phones_used_last(client):
+    ids = [client.post("/api/sources/phone-sites", json={**OK, "popular_url": f"https://reader.example.test/{lang}?key=k1"}).json()["id"]
+           for lang in ("en", "ko")]
+    for site_id in ids:
+        client.delete(f"/api/sources/phone-sites/{site_id}")
+    with store.connect() as conn:
+        kept = [tuple(r) for r in conn.execute("SELECT url, popular_url, latest_url FROM phone_sites")]
+    assert kept == [("https://reader.example.test", "", "")] * 2     # an address can hold a key
+    assert client.post("/api/sources/phone-sites", json=OK).json()["id"] == ids[1]
+
+
 def test_a_member_may_read_but_not_change_the_list(isolated_db):
     from tests.test_api_admin_users import _admin, _app, _h, _member, _remote
     c = _remote(_app())
@@ -102,7 +114,7 @@ def test_a_site_may_have_a_latest_list_only_or_both(client):
 
 
 def test_a_row_saved_before_the_two_lists_became_its_popular_list(isolated_db):
-    from sources import phone_sites, store
+    from sources import phone_sites
     with store.connect() as conn:
         conn.execute("INSERT INTO phone_sites(name, url, popular_url, latest_url, lang, added_at) VALUES('Old', 'https://old.example.test/l', '', '', 'en', 0)")
         conn.execute("INSERT INTO phone_sites(name, url, popular_url, latest_url, lang, added_at) VALUES('New', 'https://n.example.test/l', '', 'https://n.example.test/l', 'en', 0)")

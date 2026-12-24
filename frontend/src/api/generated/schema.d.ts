@@ -12704,6 +12704,8 @@ export interface components {
         };
         /** PhoneSyncRequest */
         PhoneSyncRequest: {
+            /** Now */
+            now?: number | null;
             /** Rows */
             rows?: components["schemas"]["PhoneSyncRow"][];
             /**
