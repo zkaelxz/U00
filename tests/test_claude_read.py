@@ -189,6 +189,12 @@ class TestMoney:
         assert got["estimated_usd"] == pytest.approx((210 * 1665 * 2 + 210 * 200 * 10) / 1e6, abs=1e-4)
         assert got["cap_left_usd"] is None and got["fits_cap"] is True
 
+    def test_estimate_of_a_title_without_an_interval_uses_the_half_second_default(self, claude_key, monkeypatch):
+        did, _ = _drama_with_video(db)
+        assert db.get_drama(did)["hardsub_interval_sec"] is None
+        monkeypatch.setattr(service.media_inspect, "duration_seconds", lambda path: 226.0)
+        assert transcribe_service.claude_read_estimate(did)["frames_at_most"] == 452
+
 
 class TestWhoMayStartIt:
     def test_queued_item_needs_paid_engines(self, isolated_db):

@@ -773,7 +773,7 @@ class TestUnchangedBandIsNotReread:
                 return ""
             return texts_by_name[name]
         monkeypatch.setattr(hardsub_ocr, "_ocr_frame_region", fake_ocr)
-        cues = hardsub_ocr.extract_hardsub_subtitles("v.mp4", tmp_dir=str(tmp_path))
+        cues = hardsub_ocr.extract_hardsub_subtitles("v.mp4", sample_interval=1.0, tmp_dir=str(tmp_path))
         return cues, reads
 
     @staticmethod
@@ -1197,7 +1197,8 @@ class TestSeveralAreasAreReadAndMerged:
             reads.append(key)
             return texts[key]
         monkeypatch.setattr(hardsub_ocr, "_ocr_frame_region", fake_ocr)
-        cues = hardsub_ocr.extract_hardsub_subtitles("v.mp4", ocr_backend="rapidocr", tmp_dir=str(tmp_path))
+        cues = hardsub_ocr.extract_hardsub_subtitles("v.mp4", ocr_backend="rapidocr", sample_interval=1.0,
+                                                      tmp_dir=str(tmp_path))
         return cues, reads
 
     def test_each_area_keeps_its_own_timing_and_only_a_changed_one_is_read(self, monkeypatch, tmp_path):
