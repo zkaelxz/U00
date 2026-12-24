@@ -258,9 +258,9 @@ def layout_preview(image_path: str, bubbles: list, custom_fonts: dict | None = N
     line to be turned clockwise by `angle` degrees about its own middle. The page is lettered
     in memory over the original art: nothing is erased, which is the slow part, and nothing is written."""
     page = decode_page(image_path)
-    # The lettering mask decides which signs are lettered and how much room a balloon has, so without it
-    # the preview would show other sizes and places than the finished page.
-    found = _read_lettering(image_path, page, bubbles, match_color, erase_marks, _hisam_page_mask(page, None))
+    # Without the Hi-SAM lettering mask: a preview runs in a request, which waits for no GPU slot, so loading the
+    # model here could crowd out a running job. A few lines can therefore sit elsewhere on the finished page.
+    found = _read_lettering(image_path, page, bubbles, match_color, erase_marks)
     placed: list = []
     _letter_page(Image.fromarray(np.ascontiguousarray(page[:, :, ::-1])), image_path, found, look.font_file(),
                  custom_fonts, rect_layout, look, placed=placed, plan_only=True)
