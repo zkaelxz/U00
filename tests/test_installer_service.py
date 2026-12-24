@@ -680,6 +680,27 @@ class TestInstall:
             svc.install()
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
 
+    @pytest.mark.parametrize("fails", ["refused", "full disk"])
+    def test_the_old_service_runs_again_after_setup_unlocked_its_folder_and_failed_early(
+            self, layout, source, monkeypatch, fails):
+        win = FakeWindows()
+        svc = _services(layout, win, source)
+        svc.install()
+        svc.stop(for_update=True)
+        if fails == "refused":
+            (layout.data / "Documents").mkdir()
+        else:
+            def full_disk(*args, **kw):
+                raise OSError(28, "No space left on device")
+            monkeypatch.setattr(service.shutil, "copytree", full_disk)
+        # Setup's last page can start Baihe Studio, until then as a second server on the same library.
+        answers = [False, False, True]
+        svc.health = lambda port: answers.pop(0)
+        with pytest.raises((OSError, service_layout.ServiceError), match="Documents|No space"):
+            svc.install()
+        assert win.services["BaiheStudio"]["state"] == "RUNNING"
+        assert answers == []
+
     def test_refuses_when_another_install_owns_the_service(self, layout, source, tmp_path):
         other = tmp_path / "other"
         (other / "app").mkdir(parents=True)
@@ -692,6 +713,8 @@ class TestInstall:
         with pytest.raises(service_layout.ServiceError, match="Another Baihe Studio install"):
             _services(layout, win, source).install()
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
+        # That service runs from the other folder, so it's that one it needs to read.
+        assert [c[1] for c in win.commands("icacls.exe")] == [str(other)]
 
 
 class TestStopAndUninstall:

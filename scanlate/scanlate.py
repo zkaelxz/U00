@@ -33,11 +33,12 @@ import numpy as np
 from memory_headroom import HeadroomError
 from image_ocr.ocr import auto_ocr_backend, take_read_confidence
 
+from scanlate import scanlate_censor
 from scanlate.scanlate_box_merge import merge_fragment_boxes
 from scanlate.scanlate_detect import BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv, inset_box_for_ocr
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_panels import split_webtoon_strip
-from scanlate import scanlate_censor, scanlate_tuning
+from scanlate import scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
                               lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
@@ -478,12 +479,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
             continue
         b["source_text"] = strip_stray_sfx_mark(b["source_text"], b.get("kind"))
         b["language"] = detect_script_language(b["source_text"], b["language"])
-        # Classical-CV style guess (see sample_text_style()), reviewable
-        # per bubble before render.
-        style = sample_text_style(image_path, b, image=gray)
-        b["font_category"] = _font_category(b, style)
-        b["ink_ratio"] = style.get("ink_ratio")
-        b["irregular"] = style.get("irregular")
+        _guess_style(image_path, b, gray)
         b.update(translated_text="", font_size=suggest_font_size(gray, b), skip=bool(b.get("skip")),
                  include_sfx=False)
         bubbles.append(b)
@@ -649,6 +645,14 @@ def _without_censored(page, boxes: list, notes: list) -> list:
     if left:
         notes.append(("info", "Left 1 censored area alone." if left == 1 else f"Left {left} censored areas alone."))
     return kept
+
+
+def _guess_style(image_path: str, b: dict, gray) -> None:
+    """Classical-CV style guess (see sample_text_style()), reviewable per bubble before render."""
+    style = sample_text_style(image_path, b, image=gray)
+    b["font_category"] = _font_category(b, style)
+    b["ink_ratio"] = style.get("ink_ratio")
+    b["irregular"] = style.get("irregular")
 
 
 def _is_thought_dots(text: str, source_language: str) -> bool:

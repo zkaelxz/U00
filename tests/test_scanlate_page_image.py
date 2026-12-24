@@ -37,7 +37,7 @@ def _answer(translations, summary="Two people argue."):
 def test_the_picture_goes_out_with_the_regions_and_the_answer_is_matched_by_id(monkeypatch):
     sent = {}
 
-    def ask(engine, prompt, image, mime, max_tokens=0, on_done=None):
+    def ask(engine, prompt, image, mime, max_tokens=0, on_done=None, references=()):
         sent.update(prompt=prompt, image=image, mime=mime, max_tokens=max_tokens)
         # Reversed on purpose: position must not matter.
         return _answer({"1": "Don't go.", "0": "Why are you avoiding me?"})
@@ -286,7 +286,7 @@ def test_the_chosen_engine_is_kept_when_haiku_cannot_be_built(monkeypatch):
 def test_the_prompt_asks_for_an_empty_answer_for_a_watermark_not_a_note(monkeypatch):
     sent = {}
 
-    def ask(engine, prompt, image, mime, max_tokens=0, on_done=None):
+    def ask(engine, prompt, image, mime, max_tokens=0, on_done=None, references=()):
         sent["prompt"] = prompt
         return _answer({"0": "", "1": "Hello."})
 
@@ -302,7 +302,7 @@ def test_the_prompt_asks_for_an_empty_answer_for_a_watermark_not_a_note(monkeypa
 def test_both_prompts_ask_for_natural_dialogue_and_only_the_blind_one_forbids_guessing_gender(monkeypatch):
     sent = {}
 
-    def ask(engine, prompt, image, mime, max_tokens=0, on_done=None):
+    def ask(engine, prompt, image, mime, max_tokens=0, on_done=None, references=()):
         sent["picture"] = prompt
         return _answer({"0": "Hello."})
 

@@ -17,7 +17,7 @@ class Protected:
         # Every channel of a black bar is dark. A JPEG keeps colours blurred across a mosaic's cells, but not their light.
         gray, light = page.max(axis=2), cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
         # The straight strokes of large lettering are bars too.
-        bars = [found for found in _bars(gray) if not any(_holds(b, *found) or _is_caption_with_room(gray, b, *found) for b in regions)]
+        bars = [found for found in _bars(gray) if not any(_is_lettering_of(b, gray, *found) for b in regions)]
         mask = np.zeros(gray.shape, np.uint8)
         self.boxes = []
         for x, y, patch in (*bars, *_mosaics(light)):
@@ -87,20 +87,17 @@ def _set_by_hand(b: dict) -> bool:
     return bool(b.get("locked")) or ("kind_confidence" in b and b["kind_confidence"] is None)
 
 
-def _holds(b: dict, x: int, y: int, patch) -> bool:
-    """Whether the patch lies inside the box `b`, with room for more beside it. A detector's box may end a
-    little inside the lettering it is round."""
+def _is_lettering_of(b: dict, gray, x: int, y: int, patch) -> bool:
+    """Whether the patch lies inside the box `b` and is part of its lettering: a stroke with more beside it, or the
+    empty part of a black caption. A detector's box may end a little inside the lettering it is round."""
     h, w = patch.shape
     slack = scanlate_tuning.CENSOR_BOX_SLACK_PX
-    return (b["x"] <= x + slack and b["y"] <= y + slack
-            and x + w <= b["x"] + b["w"] + slack and y + h <= b["y"] + b["h"] + slack
-            and not _much_the_same(b, {"x": x, "y": y, "w": w, "h": h}))
-
-
-def _is_caption_with_room(gray, b: dict, x: int, y: int, patch) -> bool:
-    """Whether the patch is the empty part of a black caption `b`: what is left of the box is black too, with light
-    lettering on it."""
-    h, w = patch.shape
+    if (b["x"] > x + slack or b["y"] > y + slack
+            or x + w > b["x"] + b["w"] + slack or y + h > b["y"] + b["h"] + slack):
+        return False
+    if not _much_the_same(b, {"x": x, "y": y, "w": w, "h": h}):
+        return True
+    # What is left of a caption's box is black too, with light lettering on it.
     rest = np.zeros(gray.shape, bool)
     rest[_spot(b)] = True
     rest[y:y + h, x:x + w] = False

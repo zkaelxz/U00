@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { addSeriesPerson, updateSeriesPerson } from '../../../api/seriesPeople'
+import { addSeriesPerson, removeSeriesPersonPicture, setSeriesPersonPicture, updateSeriesPerson } from '../../../api/seriesPeople'
 import type { SeriesCharacter } from '../../../types/autotuneGlossary'
 import {
   CLEAR_PRONOUNS,
@@ -18,7 +18,7 @@ import {
   toPersonForm,
 } from './seriesPeopleForm'
 
-const mei: SeriesCharacter = { id: 11, character_name: 'Mei', aliases: '梅', notes: 'calm', pronouns: 'she/her' }
+const mei: SeriesCharacter = { id: 11, character_name: 'Mei', aliases: '梅', notes: 'calm', pronouns: 'she/her', picture_version: '' }
 
 describe('series person form', () => {
   it('sends nothing when unchanged', () => {
@@ -55,8 +55,8 @@ describe('series person form', () => {
 })
 
 describe('bulk pronouns', () => {
-  const wei: SeriesCharacter = { id: 12, character_name: 'Wei', aliases: '', notes: '', pronouns: 'male' }
-  const lan: SeriesCharacter = { id: 13, character_name: 'Lan', aliases: '', notes: '', pronouns: '' }
+  const wei: SeriesCharacter = { id: 12, character_name: 'Wei', aliases: '', notes: '', pronouns: 'male', picture_version: '' }
+  const lan: SeriesCharacter = { id: 13, character_name: 'Lan', aliases: '', notes: '', pronouns: '', picture_version: '' }
   const cast = [mei, wei, lan]
 
   it('names the fix while disabled', () => {
@@ -109,6 +109,22 @@ describe('series people api', () => {
     expect(calls.map((c) => c.init?.method)).toEqual(['POST', 'POST'])
     expect(JSON.parse(String(calls[1].init?.body))).toEqual({ pronouns: 'he/him' })
     expect(new Headers(calls[0].init?.headers).get('Content-Type')).toBe('application/json')
+  })
+
+  it('sets a picture by page and box, and removes it, on the person\'s own route', async () => {
+    const calls: { url: string; init?: RequestInit }[] = []
+    const f = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), init })
+      return new Response(JSON.stringify(mei), { status: 200 })
+    }) as typeof fetch
+    const cut = { drama_id: 4, page_id: 402, x: 10, y: 20, w: 300, h: 280 }
+    await setSeriesPersonPicture(5, 11, cut, f)
+    await removeSeriesPersonPicture(5, 11, f)
+    expect(calls.map((c) => [c.init?.method, c.url])).toEqual([
+      ['POST', '/api/characters/series/5/characters/11/picture'],
+      ['DELETE', '/api/characters/series/5/characters/11/picture'],
+    ])
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual(cut)
   })
 
   it('surfaces a 409 as an ApiError with its code', async () => {

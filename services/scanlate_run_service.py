@@ -46,7 +46,7 @@ from typing import Any
 
 import background_jobs
 import db
-from translate import translation_guide as tguide
+from scanlate import scanlate_cast
 from translate import word_replacements
 from engine_backends.redaction import redact_secrets
 from engine_backends import engine_registry
@@ -61,7 +61,8 @@ from lib.atomic_write import atomic_write
 from memory_headroom import HeadroomError
 import job_timing
 from comic import page_import_limits
-from services import comic_chapters_service, comic_fixes_service, comic_glossary_service, image_text_service
+from services import (cast_picture_service, comic_chapters_service, comic_fixes_service, comic_glossary_service,
+                      image_text_service)
 from services import scanlate_pages_service as pages_svc
 from services import scanlate_render_service as render_svc
 from services import ownership_service, paid_job_service, settings_service, translate_service
@@ -373,14 +374,14 @@ def _detector_note(detect_backend: str, notes: list) -> tuple:
 
 
 def load_translation_guide(drama: dict) -> tuple:
-    """(glossary terms, character notes) for a title's comic translations: the series glossary
-    and the series cast's pronouns and voice notes, built as the subtitle path builds them
-    (translation_guide.build_character_guidance). A title with no series has neither."""
+    """(glossary terms, character notes) for a title's comic translations: the series glossary,
+    and the series cast's names, pronouns and voice notes (scanlate_cast, which also says whose
+    word wins). A title with no series has no cast."""
     series_id = (drama or {}).get("series_id")
     terms = db.list_run_glossary_terms(drama or {})
     if not series_id:
         return (terms or None), ""
-    return (terms, tguide.build_character_guidance(db.list_series_characters(series_id)))
+    return terms, scanlate_cast.character_notes(db.list_series_characters(series_id), terms)
 
 
 _TITLE_MEMORY_FILE = "title_memory.json"
@@ -397,6 +398,8 @@ class _TitleMemory:
         self._lock = threading.Lock()
         self.names: dict = {}
         self.cast: dict = {}
+        # The series' cast sheet: what a person set there goes before what pages learned.
+        self.series_cast: list = []
 
     @staticmethod
     def _path(drama_id: int) -> str:
@@ -406,6 +409,9 @@ class _TitleMemory:
     def load(cls, drama_id: int) -> "_TitleMemory":
         from scanlate import scanlate_translate
         memory = cls()
+        series_id = (db.get_drama(drama_id) or {}).get("series_id")
+        if series_id:
+            memory.series_cast = db.list_series_characters(series_id)
         # A missing or damaged file starts the title afresh: the memory only saves wording
         # work and must never stop a run.
         try:
@@ -418,23 +424,11 @@ class _TitleMemory:
         return memory
 
     def prompt_block(self, glossary) -> str:
-        """The names and pronouns section of the translation prompt. A name whose source text
-        is a glossary term is left out so the glossary's spelling wins; adding an entry is how
-        a wrong learned spelling is fixed."""
+        """The names and pronouns section of the translation prompt, without what the glossary or
+        the cast sheet settles; adding an entry to either is how a wrong learned one is fixed."""
         from scanlate import scanlate_translate
-        fixed = {db.glossary_term_key(t["term_original"]) for t in glossary or []
-                 if t.get("term_original")}
         with self._lock:
-            names = {source: english for source, english in self.names.items()
-                     if db.glossary_term_key(source) not in fixed}
-            # Pronouns are keyed by the English spelling, so a spelling the glossary replaced
-            # must not come back through them.
-            replaced = {english for source, english in self.names.items()
-                        if db.glossary_term_key(source) in fixed}
-            cast = {name: votes for name, votes in self.cast.items() if name not in replaced}
-            parts = (scanlate_translate.chapter_names_block(names),
-                     scanlate_translate.cast_block(cast))
-        return "\n\n".join(part for part in parts if part)
+            return scanlate_translate.learned_block(self.names, self.cast, glossary, self.series_cast)
 
     def learn(self, found: dict, source_texts, english_texts) -> None:
         from scanlate import scanlate_translate
@@ -581,10 +575,11 @@ def picture_readers(engine, engine_name: str) -> list:
 def _translate_with_image(by_key: dict, page_image, engine, drama: dict, context: str, usage_cb,
                           glossary, character_notes: str, chapter_brief: str, notes: list,
                           then: str = "it was translated from its text alone",
-                          names_out: dict | None = None):
+                          names_out: dict | None = None, cast_pictures=()):
     """(result, new_context) of the page-with-image request, or (None, context)
     after a note (ending with `then`, what the caller does next) when it failed
-    or its answer could not be matched by id."""
+    or its answer could not be matched by id. `cast_pictures` go with it
+    (cast_picture_service.for_page)."""
     from scanlate import scanlate_translate
     data, mime, scale = page_image
     regions = [{"id": key, "text": b["source_text"],
@@ -598,7 +593,7 @@ def _translate_with_image(by_key: dict, page_image, engine, drama: dict, context
             part, chunk_context = scanlate_translate.translate_regions_with_image(
                 chunk, data, mime, engine, drama, previous_context=new_context, usage_cb=usage_cb,
                 glossary_terms=glossary, character_notes=chunk_notes, chapter_brief=chapter_brief,
-                names_out=names_out)
+                names_out=names_out, cast_pictures=cast_pictures)
             if part is not None:
                 result, new_context = {**(result or {}), **part}, chunk_context
         return result, new_context
@@ -635,6 +630,9 @@ def _translate_with_readers(by_key: dict, page_image, engine, engine_name: str, 
             by_key, page_image, reader, drama, context,
             paid_calls.usage_logger(drama_id, reader_name, reader, "scanlate_translate"),
             glossary, character_notes, chapter_brief, notes, names_out=names_out,
+            cast_pictures=cast_picture_service.for_page(
+                drama, glossary, reader, reader_name, [b["source_text"] for b in by_key.values()],
+                nearby=context, notes=notes),
             then=(f"trying {getattr(later, 'model', None) or 'the chosen engine'} next"
                   if later is not None else "it was translated from its text alone"))
         if result is not None:

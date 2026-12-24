@@ -149,10 +149,29 @@ describe('merged engines and keys list', () => {
   it('counts only engines that take a key', () => {
     expect(keysSetCount(engineRows(routing, keys))).toEqual({ set: 1, total: 3 })
   })
+
+  it('shows the OpenAI-compatible engine by its server: set up or not, free or paid, and never as a key', () => {
+    const row = (key_configured: boolean, free: boolean | null) => {
+      const status = eng({ engine: 'openai_compatible', needs_key: false, key_configured, status: key_configured ? 'untested' : 'not_configured' })
+      return engineRows({ capabilities: [], engines: [status] }, { openai_compatible: true, openai_compatible_url: true }, free)
+    }
+    expect(row(true, true)).toMatchObject([{ keyState: 'server', writable: false, cost: 'Free · your own server' }])
+    expect(row(true, false)).toMatchObject([{ keyState: 'server', cost: 'Paid · price not known' }])
+    expect(row(false, null)).toMatchObject([{ keyState: 'no_server', cost: '' }])
+    expect(keysSetCount(row(true, true))).toEqual({ set: 0, total: 0 })
+    expect(testBlockedReason(row(false, null)[0].status!)).toBe('Set up its server first.')
+  })
+
+  it('lists a server that is set up with the keys that are set, and one that is not at the end', () => {
+    const withServer = (key_configured: boolean) => engineOrder(engineRows(
+      { ...routing, engines: [...routing.engines, eng({ engine: 'openai_compatible', needs_key: false, key_configured })] }, keys))
+    expect(withServer(true).indexOf('openai_compatible')).toBeLessThan(withServer(true).indexOf('claude'))
+    expect(withServer(false).indexOf('openai_compatible')).toBeGreaterThan(withServer(false).indexOf('claude'))
+  })
 })
 
 describe('taskEngineNeed: why a task cannot run before it is run', () => {
-  const rowFor = (engine: string, keyState: 'set' | 'missing' | 'none') => ({
+  const rowFor = (engine: string, keyState: 'set' | 'missing' | 'none' | 'no_server') => ({
     engine, label: engine === 'claude' ? 'Claude' : engine === 'ollama' ? 'Ollama' : engine, status: null, keyState, writable: true, cost: '',
   })
   const ready = { anthropic: true, openai: true, ollama_reachable: true } as unknown as SetupReadiness
@@ -167,6 +186,12 @@ describe('taskEngineNeed: why a task cannot run before it is run', () => {
     const n = taskEngineNeed(cap({ engine: 'claude', is_default: false }), [rowFor('claude', 'missing')], ready)!
     expect(n.id).toBe('task_key')
     expect(n.keyEngine).toBe('claude')
+  })
+
+  it("sends an OpenAI-compatible server that isn't set up to its own card, not to a key", () => {
+    const n = taskEngineNeed(cap({ engine: 'openai_compatible', is_default: false }), [rowFor('openai_compatible', 'no_server')], ready)!
+    expect(n).toMatchObject({ id: 'task_server', card: 'openai-compatible' })
+    expect(n.reason).not.toMatch(/key/)
   })
 
   it('puts a missing package before a missing key', () => {

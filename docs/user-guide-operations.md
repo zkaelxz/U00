@@ -178,7 +178,9 @@ except jobs sent from the browser extension, which are held like a member's.
   stopped, say), it says so in one banner with Retry, which reloads the settings and their list together.
   Settings has seven sections (Engines and keys, Costs, Transcription and jobs, Alerts and connections,
   Updates, My account and look, Advanced), listed down the left with the one you pick shown on the right (on a
-  phone the list comes first, and the section you tap opens on its own page), and a search box that opens the
+  phone the list comes first, and the section you tap opens on its own page; in a window up to 900 pixels
+  wide with the menu docked at the side, the sections are rows above the one you pick, as they are on
+  Diagnostics, Library tools and People and access), and a search box that opens the
   tab and card it finds; a
   search for something kept on Diagnostics, Library tools or People and access (models, packages, backup now,
   storage, sign-in accounts, activity log, address check) also lists links to it under "On other pages". A
@@ -208,8 +210,8 @@ except jobs sent from the browser extension, which are held like a member's.
   home's address and refuse it), and ports are on Diagnostics > System.
 - Settings forms save by themselves: a switch or a choice saves the moment you change it, and a text field
   saves when you press Enter or click away, then shows "✓ Saved" once the PC has confirmed (a red message says
-  why when it can't). Server addresses (Ollama, Jellyfin, web search) and the Watch folder save on Enter only, so a half-typed one is never kept by clicking away. There are no Save or Undo changes buttons on plain fields; engine keys, webhooks and the
-  Google sign-in secret keep their own save step. "My Gemini key is free-tier" sits under the Gemini row once
+  why when it can't). Server addresses (Ollama, Jellyfin, web search) and the Watch folder save on Enter only, so a half-typed one is never kept by clicking away. There are no Save or Undo changes buttons on plain fields; engine keys, the OpenAI-compatible server's
+  address and model, webhooks and the Google sign-in secret keep their own save step. "My Gemini key is free-tier" sits under the Gemini row once
   Gemini has a key, and the engine list's second heading reads "Keys". The engines are listed working first, then key set but untested, then missing keys, then engines that need none; the order is fixed when the page opens so a row never jumps while you use it.
   A Settings page left open takes in what another tab or window saved when you come back to it. A saved default
   engine that was removed from Baihe is named under Which engine does what, and work set to it stops with a
@@ -218,7 +220,9 @@ except jobs sent from the browser extension, which are held like a member's.
   device ("Baihe 0.1.6 · released 22 Nov 2026"; a source copy shows "source copy" and its commit date). On Diagnostics that line is joined with the
   setup status and the remote-access status into one line under the title.
   Settings cards by tab. **Engines and keys:** Which engine does what (with no key saved yet, its Engines and
-  keys list comes first and each missing key is noted once), Server addresses (Ollama URL, where
+  keys list comes first and each missing key is noted once), OpenAI-compatible server (the address, key and
+  model of another provider or a server of your own; see
+  [Translation engines](user-guide-subtitles.md#translation-engines)), Server addresses (Ollama URL, where
   "localhost:11434" or "http://localhost:11434/api" is saved as "http://localhost:11434"), Translation style (under the thin headings Style, Comics, Checks,
   Speed and Model reasoning),
   Comic glossary (Quick read and Scanlate always carry a built-in glossary of forms of address, ranks and
@@ -719,7 +723,8 @@ admins get a bar at the top of the app at 80% of it and again when it is reached
 Recalculate past costs (closed until you open it; "Check past costs") previews entries that were priced at a higher
 model's rate; nothing changes until you press Apply, and "Undo re-cost" puts the old figures back. Settings >
 Costs > Spend history lists spend and calls by month for the last months, with By operation, By engine and
-model, and By title breakdowns for a chosen month and a Download CSV. The chips above the breakdowns (Comics,
+model, and By title breakdowns for a chosen month and a Download CSV. Calls whose price Baihe doesn't know (a paid
+OpenAI-compatible server) are in no amount; a line under it says how many there were. The chips above the breakdowns (Comics,
 Grab, Live, Videos and audio) show each category's spend and narrow every figure to it; All clears the filter. Recalculate past costs and Spend history are PC
 only; the Library tools page also lists estimated cost per title. The estimate before a paid Translate run
 counts a Chinese, Japanese or Korean character as a token, the style guide of the Style picked on the form (or

@@ -174,7 +174,7 @@ class TestSeries:
         assert r.status_code == 200
         [c] = r.json()
         assert c["character_name"] == "Mei" and c["pronouns"] == "she/her"
-        assert set(c) == {"id", "character_name", "aliases", "notes", "pronouns"}
+        assert set(c) == {"id", "character_name", "aliases", "notes", "pronouns", "picture_version"}
 
     def test_unknown_series_empty_and_bad_id_422(self, client):
         assert client.get("/api/characters/series/999/characters").json() == []
