@@ -62,9 +62,10 @@ Thumbs.db
 playwright_browsers/
 
 # Other app data a checkout keeps beside the code (portable.data_dir()):
-# downloaded models, a queued dependency install, saved comics, voice engine venvs, tool reports
+# downloaded models, the server's lock, a queued dependency install, saved comics, voice engine venvs, tool reports
 /model_cache/
 /browser-extension/
+/launcher/
 /pending_install/
 /saved_comics/
 /voice_engines/
