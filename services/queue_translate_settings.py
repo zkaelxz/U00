@@ -48,8 +48,12 @@ def _translate_cost(drama_id: int, engine: str, model=None, batch_size=None, sty
         est = translate_run_service.estimate_translate_cost(
             drama_id, model=model, batch_size=batch_size, style_preset=style_preset)
     except ServiceError:
-        return "No estimate yet; costs money"
-    return f"About ${est['estimated_usd']:.2f}; costs money"
+        est = {}
+    if est.get("free"):
+        return "Free"    # Gemini's free tier
+    cost = est.get("estimated_usd")
+    # None too while no line is waiting, as on a title queued for every step before it has any.
+    return "No estimate yet; costs money" if cost is None else f"About ${cost:.2f}; costs money"
 
 
 def _cloud_needs_paid(engine: str, model) -> bool:
