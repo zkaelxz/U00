@@ -649,9 +649,13 @@ def clear_finished_job(job_id: str, started_at=_ANY_RUN) -> bool:
     here is left alone, and so is, with `started_at`, a finished run other
     than the one the caller saw (its result may not have been read yet).
     The job_records row goes only while it is still that finished run, so
-    another process's new run keeps its row. False if a run was kept.
+    another process's new run keeps its row. When the run's own last write
+    failed, the row it left behind (an earlier run's, or its own still saying
+    running) goes too. False if a run was kept.
     A run here with no started_at, or `started_at` None (a row written
     without one), cannot be told apart, so it counts as the one seen."""
+    from jobs import job_store
+    row = job_store.read_row(job_id)
     with _lock:
         job = _jobs.get(job_id)
         if job is not None:
@@ -663,6 +667,8 @@ def clear_finished_job(job_id: str, started_at=_ANY_RUN) -> bool:
         hooks = _clear_job_locked(job_id)
     try:
         import db
+        if job is not None:
+            job_store.delete_left_behind(job_id, job, row)
         removed = (db.delete_finished_job_record(job_id) if started_at is _ANY_RUN
                    else db.delete_finished_job_record(job_id, started_at))
     except sqlite3.Error:

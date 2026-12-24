@@ -989,7 +989,6 @@ from db.job_records import (  # noqa: F401
     touch_job_records,
     list_job_records,
     list_job_record_fingerprints,
-    count_active_job_records,
     fresh_active_job_ids,
     get_job_record,
     delete_job_record,

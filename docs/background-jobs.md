@@ -81,7 +81,8 @@ reach a client (`jobs_service._redact`).
   job's message in the Jobs API ends with "Job state could not be saved (...); showing
   the in-memory state". When the row is still an earlier run's (or missing), the API answers
   from this process's run instead (`jobs_service._unsaved_run`), so a new run never shows the
-  old one's result or owner.
+  old one's result or owner. A finished run whose last write failed can be deleted (its leftover
+  row goes with it), and the queue counts read such a run from this process too.
 - **Closing someone else's row** is only ever one conditional `UPDATE ... WHERE status
   IN ('queued', 'running') AND owner_instance = ?` (or `owner_pid = ?` for a row from
   before `owner_instance`), so a live owner's write, heartbeat or new run always wins.
