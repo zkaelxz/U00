@@ -27,10 +27,10 @@ class TestDiagnostics:
         assert "version" in result
         assert isinstance(result["ok"], bool)
 
-    @pytest.mark.parametrize("minor,ok", [(11, False), (12, True), (13, True)])
-    def test_python_older_than_the_numpy_floor_is_not_ok(self, monkeypatch, minor, ok):
+    @pytest.mark.parametrize("minor,micro,ok", [(12, 10, False), (13, 5, False), (13, 6, True), (14, 0, True)])
+    def test_python_older_than_the_minimum_is_not_ok(self, monkeypatch, minor, micro, ok):
         monkeypatch.setattr(diagnostics.sys, "version_info",
-                            type("V", (tuple,), {"major": 3, "minor": minor, "micro": 0})((3, minor, 0)))
+                            type("V", (tuple,), {"major": 3, "minor": minor, "micro": micro})((3, minor, micro)))
         assert diagnostics.check_python_version()["ok"] is ok
 
     def test_ffmpeg_check_returns_expected_shape(self):

@@ -54,7 +54,9 @@ def _print_report(file=sys.stdout):
 
     py = diagnostics.check_python_version()
     if not py["ok"]:
-        lines.append(f"{sym['warn']} Python {py['version']} found -- this app needs Python 3.12 or newer.")
+        lines.append(f"{sym['warn']} Python {py['version']} found -- this app needs Python 3.13.6 or newer. "
+                     "Install or update 3.13, delete the venv folder and run start.bat again. "
+                     "If a PYTHON_VERSION file names an older version, delete it too.")
 
     ffmpeg = diagnostics.check_ffmpeg()
     if not ffmpeg["found"]:

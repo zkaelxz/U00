@@ -412,6 +412,10 @@ def _finish(job_id, drama_id, lines, append, chapters, whole_text, notice=None):
         (_append_lines if append else _save_lines)(job_id, drama_id, lines, notice=notice)
 
 
+# voice.dub_narration names a clip that speaks several lines line_<first>-<last>_<signature>.wav.
+_SPAN_CLIP = re.compile(r"line_\d{4,}-\d{4,}_[^\\/]*$")
+
+
 def _carry_over_existing(lines, existing) -> list:
     """Gives each new line the id, translation, review state and narration clip of the saved
     line with the same source text. Chunking is deterministic per paragraph, so
@@ -447,7 +451,8 @@ def _carry_over_existing(lines, existing) -> list:
         ln.sfx, ln.lang = old.sfx, old.lang
         ln.dub_filename = old.dub_filename
         if n not in aligned and ln.dub_filename:
-            if speaks[ln.dub_filename] > 1:
+            # The name keeps the span of a shared file after its other lines are gone.
+            if speaks[ln.dub_filename] > 1 or _SPAN_CLIP.search(ln.dub_filename):
                 ln.dub_filename = None
             else:
                 ln.start, ln.end = old.start, old.end

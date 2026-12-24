@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { ApiError } from './client'
-import { comicApi, comicImageUrl, probeImage } from './comic'
+import { comicApi, comicImageUrl, probeFetchedImage, probeImage } from './comic'
 
 type Call = { url: string; init?: RequestInit }
 
@@ -64,5 +64,15 @@ describe('comic api', () => {
       throw new TypeError('offline')
     }) as unknown as typeof fetch
     expect(await probeImage('/x', down)).toBe('failed')
+  })
+
+  it('probes a fetched-on-demand picture with GET and tells busy from missing', async () => {
+    const calls: Call[] = []
+    expect(await probeFetchedImage('/x', fakeFetch(503, null, calls))).toBe('busy')
+    expect(calls[0].init?.method).toBe('GET')
+    expect(await probeFetchedImage('/x', fakeFetch(200, {}, []))).toBe('ready')
+    expect(await probeFetchedImage('/x', fakeFetch(404, null, []))).toBe('missing')
+    expect(await probeFetchedImage('/x', fakeFetch(403, null, []))).toBe('forbidden')
+    expect(await probeFetchedImage('/x', fakeFetch(500, null, []))).toBe('failed')
   })
 })

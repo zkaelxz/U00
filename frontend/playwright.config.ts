@@ -48,7 +48,7 @@ const floatingNav = (port: number) => ({
 })
 
 // CI runs the phone project in jobs of its own and every other project in the rest (the e2e job in
-// .github/workflows/tests.yml): Playwright shards by test count, and a phone test takes about twice as long.
+// .github/workflows/tests.yml): Playwright shards by test count, and a phone test takes longer.
 // "desktop" means everything but phone, so a new project can never fall out of CI.
 function projectGroup<T extends { name: string }>(name: string | undefined, all: T[]): T[] {
   if (name === 'phone') return all.filter(p => p.name === 'phone')
@@ -77,7 +77,8 @@ export default defineConfig({
     : 'list',
   use: {
     baseURL: `http://127.0.0.1:${WEB_PORT}`,
-    trace: 'retain-on-failure',
+    // Recording costs every test about a sixth of its time, so CI records only the retry of a failed one.
+    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
     screenshot: 'only-on-failure',
     // Lets a machine with a preinstalled Chromium (e.g. PLAYWRIGHT_CHROMIUM_PATH=
     // /opt/pw-browsers/chromium) skip `playwright install`.

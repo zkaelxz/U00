@@ -514,7 +514,17 @@ def _undo_delete(conn, page_id: int, entry: dict, older: list) -> bool:
     return True
 
 
-_UNDO_STEPS = {"edit": _undo_edit, "create": _undo_create, "delete": _undo_delete}
+def _undo_erase(conn, page_id: int, entry: dict, older: list) -> bool:
+    before, after = entry.get("before") or {}, entry.get("after") or {}
+    row = conn.execute("SELECT erase_marks FROM pages WHERE id = ?", (page_id,)).fetchone()
+    if not (row is not None and set(before) == set(after) == {"erase_marks"}
+            and (row[0] or None) == (after["erase_marks"] or None)):
+        return False
+    conn.execute("UPDATE pages SET erase_marks = ? WHERE id = ?", (before["erase_marks"] or None, page_id))
+    return True
+
+
+_UNDO_STEPS = {"edit": _undo_edit, "create": _undo_create, "delete": _undo_delete, "erase": _undo_erase}
 
 
 def _undone(undo, conn, page_id: int, history: list) -> bool:
@@ -550,6 +560,44 @@ def undo_region_edit(page_id: int, expected_rev: int) -> tuple:
             history[-1].update(rev_after=rev + 1, ids_after=_page_region_ids(conn, page_id))
         _save_history(conn, page_id, history)
         return True, ("undone", rev + 1)
+    return _page_write(page_id, expected_rev, step)
+
+
+def load_erase_marks(page: dict) -> list:
+    """The strokes brushed over this page in the editor (Remove brush), oldest first; a malformed
+    stored value counts as none, so a bad row never stops a render."""
+    try:
+        data = json.loads(page.get("erase_marks") or "[]")
+    except Exception:
+        return []
+    return [m for m in data if _valid_stroke(m)] if isinstance(data, list) else []
+
+
+def _valid_stroke(m) -> bool:
+    return (isinstance(m, dict) and type(m.get("r")) is int and 1 <= m["r"] <= 200
+            and isinstance(m.get("p"), list) and 1 <= len(m["p"]) <= 400
+            and all(isinstance(pt, list) and len(pt) == 2 and all(type(v) is int for v in pt)
+                    for pt in m["p"]))
+
+
+def add_erase_marks(page_id: int, strokes: list, expected_rev: int, max_strokes: int) -> tuple:
+    """Appends brushed strokes to the page under the same rev check and on the same undo list as the
+    text-box edits. Returns (status, rev): "saved" with the new rev, "full" (the page would hold more
+    than `max_strokes`), "stale" or "no_page"."""
+    def step(conn, rev, history):
+        row = conn.execute("SELECT erase_marks FROM pages WHERE id = ?", (page_id,)).fetchone()
+        old = row[0] or None
+        kept = db.load_erase_marks({"erase_marks": old})
+        if len(kept) + len(strokes) > max_strokes:
+            return False, ("full", rev)
+        new = json.dumps(kept + strokes, separators=(",", ":"))
+        history = _live_history(conn, page_id, history, rev)
+        conn.execute("UPDATE pages SET erase_marks = ? WHERE id = ?", (new, page_id))
+        _bump_page_rev(conn, page_id)
+        _record(conn, page_id, history, rev, {
+            "op": "erase", "region_id": None,
+            "before": {"erase_marks": old or ""}, "after": {"erase_marks": new}})
+        return True, ("saved", rev + 1)
     return _page_write(page_id, expected_rev, step)
 
 

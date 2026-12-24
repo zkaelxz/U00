@@ -334,14 +334,14 @@ INSTALL_TASKS = [
 ]
 
 
-# numpy>=2.5.4 in requirements-core.txt has wheels for 3.12 and newer only,
-# so an older interpreter passes setup but fails the first dependency install.
-MIN_PYTHON = (3, 12)
+# html.parser before 3.13.6 takes hours on a page of unclosed tags, which a pasted or fetched
+# page can be; 3.12's last Windows installer (3.12.10) has it too.
+MIN_PYTHON = (3, 13, 6)
 
 
 def check_python_version():
     v = sys.version_info
-    return {"version": f"{v.major}.{v.minor}.{v.micro}", "ok": (v.major, v.minor) >= MIN_PYTHON}
+    return {"version": f"{v.major}.{v.minor}.{v.micro}", "ok": (v.major, v.minor, v.micro) >= MIN_PYTHON}
 
 
 def check_ffmpeg():

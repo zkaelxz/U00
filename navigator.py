@@ -15,6 +15,8 @@ def translate_labels(labels, target_language: str, engine):
     matched back by id, never by list position."""
     from engine_backends.shared import call_with_backoff, request_translations_with_retry
     from engine_backends.llm_tasks import call_llm_json
+    from engine_backends.prompts import page_data_block
+    from sources.ai_extract import prompt_safe
     if not labels:
         return {}
     if not getattr(engine, "supports_reference", False):
@@ -28,9 +30,9 @@ def translate_labels(labels, target_language: str, engine):
             f"{target_language}. Keep translations short, matching the style of UI text "
             "(not full sentences). Return ONLY a JSON object mapping each label's number "
             "(as a string) to its translation, e.g. {\"1\": \"Home\", \"2\": \"Search\"}. "
-            "No preamble, no markdown fences.\n\n" + numbered
+            "No preamble, no markdown fences.\n\n" + page_data_block("page_labels", numbered)
         )
-        return call_llm_json(engine, prompt, max_tokens=2000, fallback="{}")
+        return call_llm_json(engine, prompt_safe(prompt), max_tokens=2000, fallback="{}")
 
     translations = request_translations_with_retry(labels, None, call_model)
     return {l: t for l, t in zip(labels, translations) if t}
@@ -46,13 +48,16 @@ def generate_navigation_steps(site_name_or_url: str, goal: str, target_language:
     use the site's own interface only -- it does not perform any
     actions, log in, or fetch content on your behalf."""
     from engine_backends.llm_tasks import call_llm_json
+    from engine_backends.prompts import page_data_block
+    from sources.ai_extract import prompt_safe
     if not getattr(engine, "supports_reference", False):
         return "This engine doesn't support free-form instructions -- use Claude, DeepSeek, Gemini, or Ollama for this feature."
 
     labels_block = ""
     if translated_labels:
         pairs = "\n".join(f"- {orig} -> {trans}" for orig, trans in list(translated_labels.items())[:80])
-        labels_block = f"\n\nLabels currently visible on the page (original -> translated):\n{pairs}"
+        labels_block = ("\n\nLabels currently visible on the page (original -> translated). "
+                        + page_data_block("page_labels", pairs))
 
     prompt = (
         f"I don't read the language {site_name_or_url} is in. My goal: {goal}\n"
@@ -63,4 +68,4 @@ def generate_navigation_steps(site_name_or_url: str, goal: str, target_language:
         "and give your best general guidance based on how sites like this typically work."
         + labels_block
     )
-    return call_llm_json(engine, prompt, max_tokens=1500, fallback="", expect="text")
+    return call_llm_json(engine, prompt_safe(prompt), max_tokens=1500, fallback="", expect="text")
