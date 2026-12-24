@@ -246,7 +246,7 @@ function Row({ entry, engines, bank, hasSeries, taken, mergeTargets, leavesClip,
         <td role="cell" data-label="Reference" className="card-meta">{reference}</td>
         <td role="cell" className="card-action">
           <button type="button" className={buttonClass('secondary', 'sm')} disabled={!dirty || busy} aria-describedby={dirty ? undefined : saveReasonId} onClick={save}>Save</button>
-          <DisabledReason id={saveReasonId}>{!dirty && 'No changes to save.'}</DisabledReason>
+          <DisabledReason id={saveReasonId}>{!dirty && 'a change to save.'}</DisabledReason>
           {problem && <p className="error" role="alert">{problem}</p>}
           <ErrorBanner error={error} onDismiss={() => setError(null)} />
         </td>
@@ -388,7 +388,7 @@ function Row({ entry, engines, bank, hasSeries, taken, mergeTargets, leavesClip,
                       <button type="button" className={buttonClass('secondary', 'sm')} disabled={!bankId || busy} aria-describedby={bankId ? undefined : applyReasonId} onClick={apply}>
                         Apply
                       </button>
-                      <DisabledReason id={applyReasonId}>{!bankId && 'Choose a voice first.'}</DisabledReason>
+                      <DisabledReason id={applyReasonId}>{!bankId && 'a voice.'}</DisabledReason>
                     </div>
                   </Field>
                 </div>

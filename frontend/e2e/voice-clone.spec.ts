@@ -44,7 +44,7 @@ test('upload, remove with confirm, voice actor, series link and voice bank', asy
   const wei = panel.getByRole('listitem', { name: 'Voice for SPEAKER_00' })
 
   await expect(wei.getByRole('button', { name: 'Save to voice bank' })).toBeDisabled()
-  await expect(wei).toContainText('Set a reference clip first.')
+  await expect(wei).toContainText('Still needed: a reference clip.')
 
   await wei.getByLabel('Clip file for SPEAKER_00').setInputFiles({ name: 'wei.wav', mimeType: 'audio/wav', buffer: Buffer.from('RIFF') })
   await wei.getByLabel('Clip transcript for SPEAKER_00').fill('你好')
