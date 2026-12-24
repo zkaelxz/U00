@@ -198,6 +198,133 @@ def test_a_damaged_sources_db_does_not_stop_the_upgrade(library, monkeypatch):
     assert sorted(os.listdir(os.path.join(snap.folder(), name))) == ["info.json", "library.db"]
 
 
+PROXY_WITH_SIGNIN = "http://alex:hunter2@proxy.example:8080"
+PROXY_ADDRESS = "http://proxy.example:8080"
+
+
+def _plant_proxy(path, url=PROXY_WITH_SIGNIN):
+    """What an older version wrote: the whole proxy URL, sign-in included,
+    without secure_delete (SQLite's default, which some builds turn on)."""
+    with contextlib.closing(sqlite3.connect(path)) as conn:
+        conn.execute("PRAGMA secure_delete = OFF")
+        conn.execute("INSERT INTO settings(key, value) VALUES('http_proxy_url', ?) "
+                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(url),))
+        conn.commit()
+
+
+def _proxy_setting(path):
+    rows = _read(path, "SELECT value FROM settings WHERE key = 'http_proxy_url'")
+    return json.loads(rows[0][0]) if rows else None
+
+
+def _file_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def _live_sources():
+    return os.path.join(db.LIBRARY_DIR, "sources.db")
+
+
+def test_the_copied_sources_db_keeps_the_proxy_address_without_its_signin(library, monkeypatch):
+    """The server moves the sign-in to .env at its start, after the copy is
+    taken, so the copy must not keep it; the address stays so that a library
+    put back still points at the proxy."""
+    _plant_proxy(_live_sources(), "http://alex:first-pw@proxy.example:8080")
+    _plant_proxy(_live_sources())   # overwritten without secure_delete: the first stays in a free block
+    _start(monkeypatch, NEW)
+    [name] = _copies()
+    copy = os.path.join(snap.folder(), name, "sources.db")
+    assert _proxy_setting(copy) == PROXY_ADDRESS
+    assert b"hunter2" not in _file_bytes(copy) and b"first-pw" not in _file_bytes(copy)
+    assert _proxy_setting(_live_sources()) == PROXY_WITH_SIGNIN   # the copy alone is cut here
+
+
+@pytest.mark.parametrize("url", ["http://alex@proxy.example:8080", "http://:hunter2@proxy.example:8080"])
+def test_a_half_signin_is_cut_from_the_copy_too(library, monkeypatch, url):
+    _plant_proxy(_live_sources(), url)
+    _start(monkeypatch, NEW)
+    [name] = _copies()
+    assert _proxy_setting(os.path.join(snap.folder(), name, "sources.db")) == PROXY_ADDRESS
+
+
+def test_a_copy_without_a_proxy_is_left_as_it_is(library, monkeypatch):
+    _plant_proxy(_live_sources(), PROXY_ADDRESS)
+    _start(monkeypatch, NEW)
+    [name] = _copies()
+    assert _proxy_setting(os.path.join(snap.folder(), name, "sources.db")) == PROXY_ADDRESS
+    assert _read(os.path.join(snap.folder(), name, "sources.db"), "PRAGMA journal_mode") == [("delete",)]
+
+
+def test_a_proxy_cleared_by_the_old_version_leaves_no_trace_in_the_copy(library, monkeypatch):
+    """The cleared row held the sign-in, and the old version freed it
+    without secure_delete: the copy's pages carry the text until a VACUUM.
+    The short new cell lands at the tail of the freed one, so with a short
+    host:port it would overwrite the password by luck of the layout."""
+    _plant_proxy(_live_sources(), "http://alex:hunter2@proxy.example.internal:8080")
+    _plant_proxy(_live_sources(), "")
+    _start(monkeypatch, NEW)
+    [name] = _copies()
+    copy = os.path.join(snap.folder(), name, "sources.db")
+    assert _proxy_setting(copy) == "" and b"hunter2" not in _file_bytes(copy)
+
+
+def test_a_proxy_value_the_url_parser_refuses_is_blanked_in_the_copy(library, monkeypatch):
+    _plant_proxy(_live_sources(), "http://alex:hunter2@[::1")
+    _start(monkeypatch, NEW)
+    [name] = _copies()
+    copy = os.path.join(snap.folder(), name, "sources.db")
+    assert _proxy_setting(copy) == "" and b"hunter2" not in _file_bytes(copy)
+    assert _stored() == NEW
+
+
+def test_copies_already_kept_lose_the_proxy_signin_at_the_next_snapshot(library, monkeypatch):
+    """Copies an older version took hold the whole row; the next snapshot
+    gives them, and the copies a step back kept, the same cut."""
+    _start(monkeypatch, NEW)
+    [older] = _copies()
+    kept = os.path.join(snap.folder(), older, "sources.db")
+    _plant_proxy(kept)
+    replaced = os.path.join(snap.folder(), f"20200101T000000.000Z-replaced-{NEW}")
+    os.mkdir(replaced)
+    shutil.copy(kept, os.path.join(replaced, "sources.db"))
+    _start(monkeypatch, "2.2.0")
+    for path in (kept, os.path.join(replaced, "sources.db")):
+        assert _proxy_setting(path) == PROXY_ADDRESS
+        assert b"hunter2" not in _file_bytes(path)
+    assert len(_copies()) == 2 and _replaced() == [os.path.basename(replaced)]
+
+
+def test_a_kept_copy_that_cannot_be_checked_does_not_stop_the_snapshot(library, monkeypatch):
+    _start(monkeypatch, NEW)
+    [older] = _copies()
+    with open(os.path.join(snap.folder(), older, "sources.db"), "wb") as f:
+        f.write(b"not a database" * 100)
+    _start(monkeypatch, "2.2.0")
+    assert len(_copies()) == 2 and _stored() == "2.2.0"
+
+
+def test_a_failed_upgrade_puts_back_the_proxy_address_without_its_signin(library, monkeypatch):
+    """The sign-in the copy left out is typed again in the form: the old
+    version, which reads the row whole, has no .env to join it from."""
+    _plant_proxy(_live_sources())
+    _fail_migration(monkeypatch)
+    with pytest.raises(SystemExit) as err:
+        _start(monkeypatch, NEW)
+    assert _proxy_setting(_live_sources()) == PROXY_ADDRESS and _sources_marker() == "old"
+    [replaced] = _replaced()
+    assert _proxy_setting(os.path.join(snap.folder(), replaced, "sources.db")) == PROXY_ADDRESS
+    assert "enter the proxy with its sign-in again" in str(err.value) and "hunter2" not in str(err.value)
+
+
+def test_the_message_says_nothing_of_a_proxy_when_none_was_cut(library, monkeypatch):
+    _plant_proxy(_live_sources(), PROXY_ADDRESS)
+    _fail_migration(monkeypatch)
+    with pytest.raises(SystemExit) as err:
+        _start(monkeypatch, NEW)
+    assert "proxy" not in str(err.value)
+
+
 def test_an_unfinished_copy_is_never_used_and_goes_once_stale(library, monkeypatch):
     partial = os.path.join(snap.folder(), f"20990101T000000.000Z-from-{OLD}-to-{NEW}.partial")
     os.makedirs(partial)

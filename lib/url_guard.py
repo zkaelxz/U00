@@ -16,7 +16,9 @@ make during live capture. Error
 messages are fixed strings with no URL, host or IP in them.
 
 `cross_origin_headers` and `referer_origin` limit what a request tells
-another host about the page it came from.
+another host about the page it came from. `split_proxy_signin` takes the
+sign-in off a proxy address; it is here, below `db/`, because the copies
+taken before an upgrade keep a proxy's address without it.
 
 Standard library only, so `sources/` can import it without pulling in the
 service layer.
@@ -173,3 +175,17 @@ def cross_origin_headers(headers: dict) -> dict:
                 continue
         out[k] = v
     return out
+
+
+def split_proxy_signin(url: str) -> tuple[str, str | None, str | None]:
+    """(address without the sign-in, user, password) of a proxy URL. The
+    user and password are the raw userinfo halves (percent-encoding kept);
+    a half that is not there is None, an empty password after the colon is
+    ""."""
+    parts = urlsplit(url)
+    if "@" not in parts.netloc:
+        return url, None, None
+    userinfo, hostport = parts.netloc.rsplit("@", 1)
+    user, sep, password = userinfo.partition(":")
+    address = f"{parts.scheme}://{hostport}{parts.path}"
+    return address, user or None, password if sep else None

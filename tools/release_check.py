@@ -50,12 +50,13 @@ portable.activate_portable_mode()
 from diarization import diarize
 from jobs import job_process_kill
 import media_inspect
+import memory_headroom
 import subtitle_parse
 import whisper_models
 from engine_backends import engine_registry, pricing
 from engine_backends import shared as engine_shared
 from lib.errors import ServiceError
-from services import (benchmark_scoring_service, quality_check_service, settings_service, transcribe_service,
+from services import (benchmark_lab_service, benchmark_scoring_service, quality_check_service, settings_service, transcribe_service,
                       translate_service)
 from tools import release_check_worker, self_test
 from tools.asr_bench import Refusal, gpu_guard
@@ -376,7 +377,8 @@ def run_app_transcription(clip: dict, opts) -> dict:
 
 
 def run_diarization(clip: dict, opts) -> dict:
-    # As in the app: Nemotron ignores a clip's num_speakers rather than switching to pyannote.
+    # As in the app: a clip's num_speakers doesn't switch Nemotron to pyannote; its turns are
+    # merged down to that count afterwards.
     backend = clip.get("backend") or settings_service.get("speaker_model")
     token = "" if backend == "nemotron" else settings_service.resolve_key("hf_token")
     if token is None or (backend != "nemotron" and not token):
@@ -389,7 +391,8 @@ def run_diarization(clip: dict, opts) -> dict:
     started = time.monotonic()
     if backend == "nemotron":
         from diarization import diarize_nemotron
-        turns, _ = diarize_nemotron.diarize(clip["audio"], use_gpu=opts.use_gpu)
+        turns, prints = diarize_nemotron.diarize(clip["audio"], use_gpu=opts.use_gpu)
+        turns, _ = diarize_nemotron.limit_speakers(turns, prints, clip.get("num_speakers"))
         info["device"] = "cuda" if opts.use_gpu else "cpu"
     else:
         turns = diarize.diarize(clip["audio"], token, clip.get("num_speakers"), use_gpu=opts.use_gpu, run_info=info)
@@ -630,10 +633,14 @@ def default_out_dir() -> str:
     return portable.data_dir()
 
 
-def run_repeated(run, clip: dict, opts, times: int) -> dict:
+def run_repeated(run, clip: dict, opts, times: int, ram_checks: int | None = None) -> dict:
     """run(clip, opts) `times` times: the median score and speed, every score in "scores", the
-    highest VRAM."""
-    rows = [run(clip, opts) for _ in range(times)]
+    highest VRAM. ram_checks: how many of the first runs wait for free RAM (None = all)."""
+    rows = []
+    for n in range(times):
+        if ram_checks is None or n < ram_checks:
+            _wait_for_ram(f"run {n + 1} of {times}")
+        rows.append(run(clip, opts))
     if times == 1:
         return rows[0]
     scores = [r["score"] for r in rows]
@@ -659,6 +666,18 @@ def run_repeated(run, clip: dict, opts, times: int) -> dict:
     return out
 
 
+def _wait_for_ram(step: str) -> None:
+    memory_headroom.wait_for_free_ram(step, say=lambda line: print(line, flush=True),
+                                      release=whisper_models.release_gpu_models)
+
+
+def _translation_ram_checks(clip: dict, opts) -> int:
+    """A hosted engine uses none of this PC's RAM; a local model loads once and Ollama keeps it."""
+    # Unnamed means the hosted default; asking which one that is would probe Ollama.
+    engine = clip.get("engine") or getattr(opts, "engine", None) or "ollama"
+    return int(benchmark_lab_service.loads_locally(engine, clip.get("model")))
+
+
 def save_transcripts(folder: str, stamp: str, number: int, clip_id: str, runs: list) -> None:
     """One clip's lines, a list per run. Not named like a result file, so Diagnostics never reads it
     as one; numbered because two ids can come out the same once made safe for a file name."""
@@ -671,6 +690,7 @@ def run_all(manifest: dict, opts) -> dict:
     spend = Spend(opts.max_usd)
     results = []
     repeats = getattr(opts, "repeats", DEFAULT_REPEATS)
+    stopped = None
     with gpu_guard(opts.use_gpu, "Release check"):
         for n, clip in enumerate(manifest["clips"]):
             print(f"[{n + 1}/{len(manifest['clips'])}] {clip['id']} ({clip['kind']}) ...", flush=True)
@@ -678,13 +698,22 @@ def run_all(manifest: dict, opts) -> dict:
             row = {"id": clip["id"], "kind": clip["kind"], "baseline": clip.get("baseline"),
                    "language": clip.get("language"), "fixed_decoding": bool(clip.get("fixed_decoding"))}
             try:
+                if stopped:
+                    raise stopped
                 if clip["kind"] == "transcription":
                     row.update(run_repeated(run_transcription, clip, opts, repeats))
                 elif clip["kind"] == "diarization":
+                    _wait_for_ram(f"clip {n + 1}")
                     row.update(run_diarization(clip, opts))
                 else:
                     row.update(run_repeated(lambda c, o: run_translation(c, o, spend), clip, opts,
-                                            getattr(opts, "translation_repeats", TRANSLATION_GATE_MIN_REPEATS)))
+                                            getattr(opts, "translation_repeats", TRANSLATION_GATE_MIN_REPEATS),
+                                            _translation_ram_checks(clip, opts)))
+            except memory_headroom.LowRamError as exc:
+                # The remaining clips are listed as not run, so the report is still written
+                # and the release gate can't pass on a partial run.
+                stopped = exc
+                row.update({"score": None, "metric": None, "error": _clean(exc)})
             except Exception as exc:
                 # One broken clip must not cost the rest of a long GPU run.
                 row.update({"score": None, "metric": None, "error": _clean(f"{type(exc).__name__}: {exc}")})

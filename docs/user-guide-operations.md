@@ -164,7 +164,7 @@ except jobs sent from the browser extension, which are held like a member's.
 - Translation saves after every batch and skips already-translated lines on re-run; turn on **Re-translate
   existing** in the Translate stage for a full redo. It then shows **Keep Checked lines**, on by default:
   lines you marked Checked keep their English and their tick, also when you tick them while the run works.
-  Turn it off to replace those too.
+  Turn it off to replace those too; on a chapter range, only Checked lines in those chapters change.
 - A **Simple / Advanced** switch (in the **You** menu at the top right on a wide screen, the Menu on a phone)
   decides what the menu lists. Simple, the default, leaves out Library tools, People and access, Diagnostics,
   and Benchmark Lab; Advanced lists them. In Advanced they sit together under System, between Jobs
@@ -816,6 +816,13 @@ setting change actually helps on your own content. No test data ships with the a
   after installing `sacrebleu`), and a run that stops on an error keeps that error as its note. An Ollama
   translation sweep tries only models pulled on this PC, never a cloud model.
 
+**Free RAM while benchmarks run.** The release check, ASR bench and Scanlate bench scripts, and Lab runs that
+load a model on this PC, look at free RAM before loading work. Under 4 GB they drop their own cached models
+(the Lab only when no other job is running), wait up to 10 minutes, then stop; the Lab keeps the finished
+cases. A step already running can take free RAM lower. Each wait or stop is a "RAM floor" line in the log.
+Developers change it with the `BAIHE_MIN_FREE_RAM_GB` (0 = off) and `BAIHE_RAM_WAIT_MINUTES` environment
+variables.
+
 **Comparing transcription recipes on your own audio.** The Benchmark Lab needs a golden set;
 `python -m tools.asr_bench TITLE_ID --config RECIPE --config RECIPE ...` instead runs one stretch of a title's
 stored audio (`--from`/`--to` in seconds, default the first 300) through several recipes and writes
@@ -839,7 +846,8 @@ them instead of plain Whisper; add `"fixed_decoding": true` to pin Whisper's tem
 only, so the score is the same every time and a later run can be compared with it closely; the app's own
 decoding is unchanged), `diarization` (`audio`, `reference_rttm`, optional `num_speakers`, optional `backend`:
 `nemotron`, which needs no Hugging Face token, or `pyannote`; default your Speaker detection model setting;
-Nemotron ignores `num_speakers`, as the app does) or `translation` (`source_srt` and `reference_srt` with the
+with Nemotron, `num_speakers` merges extra
+speakers afterwards, as the app does) or `translation` (`source_srt` and `reference_srt` with the
 same number of lines, `language`, optional `engine`; add `title_settings` (any of `content_mode`,
 `media_type`, `genre`, `series_note`, `episode_brief`, `previous_episode_summary`, `style_preset`,
 `style_note`, `include_genre_notes`, `default_female_pronouns`, `batch_size`, `context_window`,

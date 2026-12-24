@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { browserStorage } from './usePersistedState'
-import { accountUnsure, saveWhenAllowed } from './useSession'
+import { accountStorage, accountUnsure, writeForAccount } from './useSession'
 
 /*
  * useStageDraft: one per-drama store for a stage form's local, not-yet-run
@@ -33,7 +32,7 @@ export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** The stored values for this drama and stage, or null when absent, corrupt or from another version. */
-export function readDraft(storage: DraftStorage | null, dramaId: number, stage: string): Record<string, unknown> | null {
+export function readDraft(storage: Pick<DraftStorage, 'getItem'> | null, dramaId: number, stage: string): Record<string, unknown> | null {
   if (!storage) return null
   try {
     const raw = storage.getItem(draftKey(dramaId, stage))
@@ -105,16 +104,16 @@ interface StageDraft<T extends object> {
 export function useStageDraft<T extends object>(dramaId: number, stage: string, shape: T): StageDraft<T> {
   // Read once per drama and stage: the form owns the values from then on.
   const { raw, readUnsure } = useMemo(
-    () => ({ raw: readDraft(browserStorage(), dramaId, stage), readUnsure: accountUnsure() }),
+    () => ({ raw: readDraft(accountStorage, dramaId, stage), readUnsure: accountUnsure() }),
     [dramaId, stage],
   )
   const draft = useMemo(() => pickDraft(raw, shape), [raw, shape])
   const save = useCallback(
-    (values: object) => saveWhenAllowed(draftKey(dramaId, stage), () => void writeDraft(browserStorage(), dramaId, stage, values), readUnsure),
+    (values: object) => writeForAccount(draftKey(dramaId, stage), (s) => writeDraft(s, dramaId, stage, values), { readUnsure }),
     [dramaId, stage, readUnsure],
   )
   const clear = useCallback(
-    () => saveWhenAllowed(draftKey(dramaId, stage), () => void clearDraft(browserStorage(), dramaId, stage), readUnsure),
+    () => writeForAccount(draftKey(dramaId, stage), (s) => clearDraft(s, dramaId, stage), { readUnsure }),
     [dramaId, stage, readUnsure],
   )
   return { draft, raw, save, clear }

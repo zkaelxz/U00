@@ -24,7 +24,7 @@ export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v =
  * The remembered value, or `fallback` when absent, unreadable or refused by `parse`. Without `parse` only
  * the typeof is checked, so anything with a shape of its own needs one.
  */
-export function readPref<T>(storage: StorageLike | null, key: string, fallback: T, parse?: PrefParser<T>): T {
+export function readPref<T>(storage: Pick<StorageLike, 'getItem'> | null, key: string, fallback: T, parse?: PrefParser<T>): T {
   if (!storage) return fallback
   try {
     const raw = storage.getItem(PREF_KEY_PREFIX + key)

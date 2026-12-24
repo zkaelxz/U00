@@ -274,8 +274,8 @@ above the list, and the line lights up for a moment); a glance at a filter or a 
 card no longer listed opens the first card.
 In Guided, the Run tab leaves out its **Advanced options** (the tuning); the basic choices, Transcribe and the
 estimate stay, and the **Tools** tab keeps a **Speakers** group (expected, min and max speakers, re-detect). With
-Nemotron the typed count is ignored: the note says so and links to Settings to switch the speaker model to Pyannote,
-and the line under Transcribe says "speakers on, auto". All tools shows everything.
+Nemotron, Min and Max speakers are hidden, and the line under Transcribe says "speakers on, auto" until you type
+a count. All tools shows everything.
 While an audio or video title has no lines yet, its Guided page shows a title panel under the steps with tabs:
 **Video** (only when the title has a source video; a plain player), **Glossary** (**Open glossary**),
 **Details** (**Open details**, which opens Media > Details, and **Where settings come from**) and, for a title
@@ -906,7 +906,8 @@ Whisper often mishears proper nouns in Chinese without it showing. In order of v
    a power cut, Cancel), starting Transcribe again on the same title with the same file and settings continues
    after the last finished two minutes of audio instead of starting over; any changed setting or a different
    file starts from the beginning, and fast mode, Groq, Mixed languages and the Qwen3 speech-detection
-   backends always start over. Groq takes audio up to 25 MB on its free plan and 100 MB on a paid plan: a file
+   backends always start over. Cancel pressed just after the new lines are saved keeps them, and starts no speaker
+   detection or follow-up check. Groq takes audio up to 25 MB on its free plan and 100 MB on a paid plan: a file
    over 100 MB is refused before anything is uploaded, with a message to use local Whisper.
 7. **Indonesian and Thai** (source languages, Whisper only: the Qwen3 backends and the forced aligner do not
    cover them). Indonesian uses large-v3 with the speech detector off, for titles and Live, because on a test
@@ -1209,9 +1210,12 @@ about 380 MB the first time you detect speakers. To go back, pick pyannote commu
 Nemotron is used whenever it can run: pyannote takes over only when Nemotron isn't available on the PC (a
 missing or too old package, or a model that is missing, unreadable or can't be downloaded), and the finished
 job says why. Any other Nemotron failure ends the run with its reason instead of switching. Nemotron can't
-take a speaker count, so when Nemotron will run, Advanced options > Speakers hides Expected, Min and Max
-speakers and says "Nemotron finds the number of speakers itself."; a count typed from another device is
-ignored, and the finished job says so and how many speakers it found. After a Nemotron run the voice-match
+be told how many speakers there are and sometimes finds extra ones. If you know the number, type it in
+Advanced options > Speakers > **Expected speakers**: the speakers who talk most are kept, each extra one is
+merged into the one with the closest voice (without voice prints, the one speaking right around it), and the
+finished job says what it merged. Speakers are never split, so fewer than you typed stays as found, and a series set to one speaker ignores the count. Running
+Detect speakers again with the box blank brings back everything Nemotron finds. Nemotron takes no range, so
+Min and Max speakers are hidden when it will run. After a Nemotron run the voice-match
 suggestions still work, because the voice prints are made from the downloaded pyannote model (if that model
 isn't on the PC, a Nemotron run has no suggestions). A Nemotron run doesn't need the Hugging Face token. When
 Nemotron's packages are missing and pyannote can't take over (no token, or pyannote isn't installed), the

@@ -1,4 +1,7 @@
-import { browserStorage, isRecord, readPref, usePersistedState, writePref } from './hooks/usePersistedState'
+import { useCallback, useState } from 'react'
+
+import { isRecord, readPref } from './hooks/usePersistedState'
+import { accountStorage, changeAccountPref } from './hooks/useSession'
 import { canFetchList, type PhoneSeries } from './phoneList'
 
 /** A series followed on this phone only: kept in this phone's storage, never sent to the server. */
@@ -19,7 +22,6 @@ export type TrackedPhoneSeries = {
 export const TRACKED_KEY = 'browse.phoneTracked'
 /** Series stopped on this phone and when, so a sync can tell "removed" from "never had". */
 export const GONE_KEY = 'browse.phoneTrackedGone'
-const KEY = TRACKED_KEY
 // Matches the cap on read marks: without one the removals grow for as long as the phone is used.
 const MAX_GONE = 300
 
@@ -43,8 +45,18 @@ export function capGone(gone: Record<string, number>): Record<string, number> {
   return Object.fromEntries(entries.sort((a, b) => b[1] - a[1]).slice(0, MAX_GONE))
 }
 
-export function usePhoneTracked(): [TrackedPhoneSeries[], (next: TrackedPhoneSeries[]) => void] {
-  return usePersistedState<TrackedPhoneSeries[]>(KEY, [], parseTracked)
+const loadTracked = (): TrackedPhoneSeries[] => readPref(accountStorage, TRACKED_KEY, [], parseTracked)
+
+/** Changes the stored list as it is now, so a tap made while a page loaded is not undone. */
+export const changeTracked = (change: (list: TrackedPhoneSeries[]) => TrackedPhoneSeries[]): TrackedPhoneSeries[] =>
+  changeAccountPref(TRACKED_KEY, [], parseTracked, change)
+
+/** The list, a way to change it, and a way to read it again after a sync. */
+export function usePhoneTracked() {
+  const [tracked, setTracked] = useState(loadTracked)
+  const change = useCallback((to: Parameters<typeof changeTracked>[0]) => setTracked(changeTracked(to)), [])
+  const reload = useCallback(() => setTracked(loadTracked()), [])
+  return { tracked, change, reload }
 }
 
 /** The series' chapter count: the site's own total when it gives one (a long list is paged). */
@@ -52,40 +64,37 @@ export const chapterCount = (s: Pick<PhoneSeries, 'total' | 'chapters'>): number
 
 export const isTracked = (list: TrackedPhoneSeries[], url: string): boolean => list.some((t) => t.url === url)
 
-export function track(list: TrackedPhoneSeries[], entry: TrackedPhoneSeries): TrackedPhoneSeries[] {
-  return isTracked(list, entry.url) ? list : [...list, { ...entry, at: Date.now() }]
+export function track(list: TrackedPhoneSeries[], entry: TrackedPhoneSeries, now = Date.now()): TrackedPhoneSeries[] {
+  return isTracked(list, entry.url) ? list : [...list, { ...entry, at: now }]
 }
 
-export function untrack(list: TrackedPhoneSeries[], url: string): TrackedPhoneSeries[] {
-  const storage = browserStorage()
-  writePref(storage, GONE_KEY, capGone({ ...readPref(storage, GONE_KEY, {}, parseGone), [url]: Date.now() }))
-  return list.filter((t) => t.url !== url)
+export const untrack = (list: TrackedPhoneSeries[], url: string): TrackedPhoneSeries[] => list.filter((t) => t.url !== url)
+
+/** Notes that a series was stopped on this phone; goes with every untrack(). */
+export function noteGone(url: string, now = Date.now()): void {
+  changeAccountPref<Record<string, number>>(GONE_KEY, {}, parseGone, (gone) => capGone({ ...gone, [url]: now }))
 }
 
 /** Changes one entry; the list is returned as it was when the series is not tracked. */
-export function update(list: TrackedPhoneSeries[], url: string, change: Partial<TrackedPhoneSeries>): TrackedPhoneSeries[] {
-  return list.map((t) => (t.url === url ? { ...t, ...change, at: Date.now() } : t))
+export function update(list: TrackedPhoneSeries[], url: string, change: Partial<TrackedPhoneSeries>, now = Date.now()): TrackedPhoneSeries[] {
+  return list.map((t) => (t.url === url ? { ...t, ...change, at: now } : t))
 }
 
 /** Chapters the series has beyond those known when it was last looked at. */
 export const newChapters = (t: TrackedPhoneSeries, latest: number): number => Math.max(0, latest - t.known)
 
-/** Notes what was just seen of a tracked series, from storage as it is now, so a tap made while it loaded is not undone. */
-export function noteSeen(url: string, seen: { known?: number; lastRead?: string; title?: string; cover?: string }): TrackedPhoneSeries[] {
-  const storage = browserStorage()
-  const list = readPref(storage, KEY, [], parseTracked)
+/** Notes what was just seen of a tracked series. */
+export function noteSeen(list: TrackedPhoneSeries[], url: string, seen: { known?: number; lastRead?: string; title?: string; cover?: string }, now = Date.now()): TrackedPhoneSeries[] {
   const change: Partial<TrackedPhoneSeries> = {}
   if (seen.known !== undefined) change.known = seen.known
   if (seen.lastRead !== undefined) change.lastRead = seen.lastRead
   if (seen.title) change.title = seen.title
   if (seen.cover) change.cover = seen.cover
-  const next = update(list, url, change)
-  writePref(storage, KEY, next)
-  return next
+  return update(list, url, change, now)
 }
 
 /** How many series are tracked on this phone; 0 outside the app, where they are not shown. */
 export function usePhoneTrackedCount(): number {
-  const [tracked] = usePhoneTracked()
+  const { tracked } = usePhoneTracked()
   return canFetchList() ? tracked.length : 0
 }

@@ -703,7 +703,8 @@ def _apply_transcription(job_id, drama_id, outcome, *, source_language, whisper_
     raw transcript, marks it "aligned", chain-starts
     diarization when hf_token and diarize_audio_path are set, and records
     the run's speed. A failed outcome is returned unchanged and writes
-    nothing; so does a run whose cancel arrived before the write.
+    nothing; so does a run whose cancel arrived before the write. A later cancel keeps
+    the lines, starts no follow-up job and raises JobCancelled.
     diarize_requested is the "Detect speakers after transcribing" switch: when it
     is on and no detection starts, the result says why (diarize_skipped_reason)."""
     # Logged here, not in the pipeline: a spawned worker has no redirected library, so its
@@ -761,7 +762,9 @@ def _apply_transcription(job_id, drama_id, outcome, *, source_language, whisper_
         if outcome.get("run_config") else None)
     # The lines are saved: the units that could have resumed this run are moot.
     transcribe_checkpoint_service.clear(drama_id)
-    _run_after_save_hooks(drama_id, outcome)
+    _run_after_save_hooks(job_id, drama_id, outcome)
+    _stop_if_cancelled_after_save(job_id, outcome, whisper_size, use_gpu and not crash,
+                                  diarize_requested or bool(hf_token and diarize_audio_path))
 
     diarize_started, diarize_skipped_reason = _chain_diarization(
         job_id, drama_id, hf_token, diarize_audio_path, expected_speakers, min_speakers,
@@ -810,15 +813,34 @@ def _record_groq_usage(drama_id, groq_usage) -> None:
             f"Groq usage was not logged: {whisper_models.short_reason(exc)}")
 
 
-def _run_after_save_hooks(drama_id: int, outcome: dict) -> None:
+CANCELLED_AFTER_SAVE = "Cancelled after the lines were saved."
+CANCELLED_AFTER_SAVE_NO_LABELS = ("Cancelled after the lines were saved; "
+                                  "speaker labels weren't started.")
+
+
+def _run_after_save_hooks(job_id, drama_id: int, outcome: dict) -> None:
     """The checks a saved transcription starts; none of them may fail the run. Name fixes go
-    first so the coverage and second-hearing checks see the final text."""
-    timing_check_service.after_run(drama_id, outcome)
+    first so the coverage and second-hearing checks see the final text. A cancelled run still
+    gets the name fixes and drops the old lines' check state, but starts no check."""
+    cancelled = background_jobs.is_cancel_requested(job_id)
+    timing_check_service.after_run(drama_id, outcome, start=not cancelled)
     name_fix_service.after_transcription(drama_id)
+    if cancelled:
+        return
     speech_coverage_service.after_run(drama_id)
     # Imported late: the compare service imports this module.
     from services import second_hearing_service
     second_hearing_service.after_run(drama_id)
+
+
+def _stop_if_cancelled_after_save(job_id, outcome, whisper_size, use_gpu, wanted_labels) -> None:
+    """A cancel this late keeps the finished work but must not start anything new."""
+    if not background_jobs.is_cancel_requested(job_id):
+        return
+    _record_run(job_id, outcome, whisper_size, use_gpu)
+    background_jobs.set_stop_message(
+        job_id, CANCELLED_AFTER_SAVE_NO_LABELS if wanted_labels else CANCELLED_AFTER_SAVE)
+    raise background_jobs.JobCancelled(job_id)
 
 
 def _chain_diarization(job_id, drama_id, hf_token, diarize_audio_path, expected_speakers,

@@ -3,6 +3,7 @@
 import { ApiError } from '../../api/client'
 import { languageLabel, mediaTypeLabel } from '../../labels'
 import { lineNumber } from '../../lineNumber'
+import { editStamp, isOwnEdit } from '../../hooks/useSession'
 import type { LineMark, LinePatch, ReviewLine } from '../../types/review'
 import type { TitleKind } from '../workspace/titleKind'
 import { activeIndex, START_SLACK_S } from '../reader/readAlongLogic'
@@ -266,7 +267,7 @@ const parkKey = (dramaId: number) => `baihe.watch.draft.${dramaId}`
 
 export function parkFix(dramaId: number, fix: Pick<LineFix, 'lineId' | 'seen' | 'draft' | 'conflict'>, store: Store | null): void {
   try {
-    store?.setItem(parkKey(dramaId), JSON.stringify({ lineId: fix.lineId, seen: fix.seen, draft: fix.draft, refused: fix.conflict }))
+    store?.setItem(parkKey(dramaId), JSON.stringify({ lineId: fix.lineId, seen: fix.seen, draft: fix.draft, refused: fix.conflict, by: editStamp() }))
   } catch {
     // Storage full or blocked: the save sent on leaving is the only copy.
   }
@@ -280,13 +281,17 @@ export function unparkFix(dramaId: number, store: Store | null): void {
   }
 }
 
-/** The parked fix for this title, or null; anything else under its key is dropped. */
+/** The parked fix for this title, or null; another account's, and anything else under its key, is dropped. */
 export function readParkedFix(dramaId: number, store: Store | null): ParkedFix | null {
   try {
     const raw = store?.getItem(parkKey(dramaId))
     if (raw == null) return null
-    const p = JSON.parse(raw) as Partial<ParkedFix> | null
+    const p = JSON.parse(raw) as (Partial<ParkedFix> & { by?: unknown }) | null
     if (p && typeof p.lineId === 'number' && typeof p.seen === 'string' && typeof p.draft === 'string') {
+      if (!isOwnEdit(p.by)) {
+        takeParked(dramaId, store)
+        return readParkedFix(dramaId, store)
+      }
       return { lineId: p.lineId, seen: p.seen, draft: p.draft, refused: p.refused === true }
     }
   } catch {
