@@ -3453,7 +3453,10 @@ export interface components {
         CharactersRenameUndoRequest: {
             undo: components["schemas"]["CharactersRenameUndo"];
         };
-        /** CharactersSeriesEntry */
+        /**
+         * CharactersSeriesEntry
+         * @description `picture_version` changes with the person's reference picture and is "" when they have none.
+         */
         CharactersSeriesEntry: {
             /** Aliases */
             aliases: string;
@@ -3463,6 +3466,8 @@ export interface components {
             id: number;
             /** Notes */
             notes: string;
+            /** Picture Version */
+            picture_version: string;
             /** Pronouns */
             pronouns: string;
         };
@@ -16832,6 +16837,25 @@ export interface components {
             pronouns?: string;
         };
         /**
+         * SeriesPersonPicture
+         * @description The part of a comic page to keep as someone's reference picture: a box in the page's own
+         *     pixels. The page belongs to a title of the same series.
+         */
+        SeriesPersonPicture: {
+            /** Drama Id */
+            drama_id: number;
+            /** H */
+            h: number;
+            /** Page Id */
+            page_id: number;
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
          * SeriesPersonUpdate
          * @description Omitted (or null) leaves a field alone; "" clears it
          *     (character_name can't be blank).
@@ -17356,6 +17380,11 @@ export interface components {
              */
             retime_window_pad_seconds: number;
             /**
+             * Scanlate Cast Pictures
+             * @default true
+             */
+            scanlate_cast_pictures: boolean;
+            /**
              * Scanlate Chapter Brief
              * @default true
              */
@@ -17702,6 +17731,8 @@ export interface components {
             repeat_loop_min_repeats?: number | null;
             /** Retime Window Pad Seconds */
             retime_window_pad_seconds?: number | null;
+            /** Scanlate Cast Pictures */
+            scanlate_cast_pictures?: boolean | null;
             /** Scanlate Chapter Brief */
             scanlate_chapter_brief?: boolean | null;
             /** Scanlate Detector */

@@ -5,6 +5,7 @@ import { deleteSeriesCharacter, listSeriesCharacters } from '../../../api/stageD
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { DisabledReason } from '../../../components/DisabledReason'
 import { Field } from '../../../components/Field'
+import { RetryBanner } from '../../../components/RetryBanner'
 import { Section } from '../../../components/Section'
 import { describeError } from '../../../components/errorMessages'
 import { buttonClass } from '../../../components/uiClasses'
@@ -28,6 +29,7 @@ import {
   type BulkPronounsForm,
   type PersonForm,
 } from './seriesPeopleForm'
+import { CastPicture, CastPictureDialog } from './CastPicture'
 import './seriesCast.css'
 import { useCancellableEffect } from '../../../hooks/useCancellableEffect'
 
@@ -35,18 +37,25 @@ const PRONOUNS_HELP =
   'Fixes this person\'s pronouns in translation for every title in the series. ' +
   'A title\'s own Characters table can override them for that title.'
 
+// A comic has no Characters table and no Auto QC; its pages are matched to a person by name.
+const COMIC_HELP = {
+  pronouns: 'Used on every page of every title in the series.',
+  aliases: 'Nicknames and other spellings, separated by |. Include the name as the comic writes it, so the text on a page is matched to this person.',
+}
+
 // Name, pronouns (preset or custom), aliases and notes: shared by the
 // inline edit and the add form.
-function PersonFields({ form, set }: {
+function PersonFields({ form, set, comic }: {
   form: PersonForm
   set: <K extends keyof PersonForm>(k: K, v: PersonForm[K]) => void
+  comic: boolean
 }) {
   return (
     <div className="series-person-grid">
       <Field label="Name">
         <input value={form.character_name} maxLength={200} onChange={(e) => set('character_name', e.target.value)} />
       </Field>
-      <Field label="Pronouns" help={PRONOUNS_HELP}>
+      <Field label="Pronouns" help={comic ? COMIC_HELP.pronouns : PRONOUNS_HELP}>
         <select value={form.pronoun_choice} onChange={(e) => set('pronoun_choice', e.target.value)}>
           <option value="">Unspecified (use the default)</option>
           {PRONOUN_PRESETS.map((p) => <option key={p} value={p}>{p}</option>)}
@@ -58,7 +67,7 @@ function PersonFields({ form, set }: {
           <input value={form.custom_pronouns} maxLength={40} placeholder="e.g. xe/xem" onChange={(e) => set('custom_pronouns', e.target.value)} />
         </Field>
       )}
-      <Field label="Aliases" help="Nicknames and other spellings, separated by |. A Chinese alias lets Auto QC check this name.">
+      <Field label="Aliases" help={comic ? COMIC_HELP.aliases : 'Nicknames and other spellings, separated by |. A Chinese alias lets Auto QC check this name.'}>
         <input value={form.aliases} maxLength={1000} onChange={(e) => set('aliases', e.target.value)} />
       </Field>
       <div className="series-person-wide">
@@ -76,9 +85,10 @@ function useForm(initial: () => PersonForm) {
   return { form, setForm, set }
 }
 
-function EditPerson({ seriesId, person, onSaved, onCancel }: {
+function EditPerson({ seriesId, person, comic, onSaved, onCancel }: {
   seriesId: number
   person: SeriesCharacter
+  comic: boolean
   onSaved: (p: SeriesCharacter) => void
   onCancel: () => void
 }) {
@@ -111,7 +121,7 @@ function EditPerson({ seriesId, person, onSaved, onCancel }: {
   return (
     <fieldset className="series-person-edit" aria-label={`Edit ${person.character_name}`}>
       <legend>Editing {person.character_name}</legend>
-      <PersonFields form={form} set={set} />
+      <PersonFields form={form} set={set} comic={comic} />
       {problem && <p className="error" role="alert">{problem}</p>}
       <div className="actions">
         <button type="button" className={buttonClass('primary')} disabled={!dirty || busy} aria-describedby={dirty ? undefined : saveReasonId} onClick={save}>
@@ -125,7 +135,7 @@ function EditPerson({ seriesId, person, onSaved, onCancel }: {
   )
 }
 
-function AddPerson({ seriesId, onAdded }: { seriesId: number; onAdded: (p: SeriesCharacter) => void }) {
+function AddPerson({ seriesId, comic, onAdded }: { seriesId: number; comic: boolean; onAdded: (p: SeriesCharacter) => void }) {
   const { form, setForm, set } = useForm(() => toPersonForm())
   const addReasonId = useId()
   const [busy, setBusy] = useState(false)
@@ -154,7 +164,7 @@ function AddPerson({ seriesId, onAdded }: { seriesId: number; onAdded: (p: Serie
   return (
     <fieldset className="series-person-add" aria-label="Add a person to the series">
       <legend>Add a person</legend>
-      <PersonFields form={form} set={set} />
+      <PersonFields form={form} set={set} comic={comic} />
       {problem && <p className="error" role="alert">{problem}</p>}
       <div className="actions">
         <button type="button" disabled={busy || !form.character_name.trim()} aria-describedby={form.character_name.trim() ? undefined : addReasonId} onClick={add}>
@@ -298,12 +308,17 @@ const byName = (a: SeriesCharacter, b: SeriesCharacter) =>
 
 // Characters → "Series cast (n)": the series-level people shared by every
 // drama in the series. Adding and editing (name, pronouns, aliases, notes)
-// work remotely (lines.edit); removing one is PC-only.
-export function SeriesCast({ seriesId, refresh = 0 }: {
+// work remotely (lines.edit); removing one is PC-only. On a comic it is the
+// whole tab, titled "Cast": a comic has no speakers above it, and its pages are
+// where a person's picture is cut from.
+export function SeriesCast({ seriesId, refresh = 0, comicId }: {
   seriesId: number
   /** Bumped by the Characters panel after it adds someone (C08). */
   refresh?: number
+  /** The open title, when it is a comic. */
+  comicId?: number
 }) {
+  const comic = comicId !== undefined
   const [cast, setCast] = useState<SeriesCharacter[] | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [removeError, setRemoveError] = useState<unknown>(null)
@@ -312,6 +327,10 @@ export function SeriesCast({ seriesId, refresh = 0 }: {
   // Ticked people, kept per series so switching series drops the ticks.
   const [pick, setPick] = useState<{ seriesId: number; ids: Set<number> }>(() => ({ seriesId, ids: new Set() }))
   const [bulkRunning, setBulkRunning] = useState(false)
+  // Whose picture is being picked, and the page the picker was last on.
+  const [picking, setPicking] = useState<number | null>(null)
+  const [pageNumber, setPageNumber] = useState(1)
+  const [reloads, setReloads] = useState(0)
   const pc = usePcOnly()
 
   useCancellableEffect((cancelled) => {
@@ -319,7 +338,7 @@ export function SeriesCast({ seriesId, refresh = 0 }: {
       (c) => !cancelled() && setCast(c),
       (e: unknown) => !cancelled() && setError(e),
     )
-  }, [seriesId, refresh])
+  }, [seriesId, refresh, reloads])
 
   const remove = (c: SeriesCharacter) => {
     setRemoveError(null)
@@ -335,6 +354,7 @@ export function SeriesCast({ seriesId, refresh = 0 }: {
   }
 
   // Replace by id, never by position.
+  const replace = (p: SeriesCharacter) => setCast((cur) => cur && cur.map((x) => (x.id === p.id ? p : x)))
   const saved = (p: SeriesCharacter) => {
     setEditing(null)
     setNotice(`Saved ${p.character_name}.`)
@@ -345,6 +365,18 @@ export function SeriesCast({ seriesId, refresh = 0 }: {
     setCast((cur) => [...(cur ?? []).filter((x) => x.id !== p.id), p].sort(byName))
   }
 
+  const pictured = (p: SeriesCharacter) => {
+    // Only their own dialog: another person's may be open by the time a slow answer arrives.
+    setPicking((cur) => (cur === p.id ? null : cur))
+    setNotice(`${p.picture_version ? 'Saved' : 'Removed'} the picture of ${p.character_name}.`)
+    replace(p)
+  }
+
+  if (!cast && comic) {
+    return error
+      ? <RetryBanner error={error} what="the cast" onRetry={() => { setError(null); setReloads((n) => n + 1) }} />
+      : <div className="skeleton-block series-cast-loading" role="status" aria-busy="true" aria-label="Loading the cast" />
+  }
   // Not loaded (or failed to load): only a load error.
   if (!cast) return <ErrorBanner error={error} onDismiss={() => setError(null)} />
 
@@ -358,23 +390,35 @@ export function SeriesCast({ seriesId, refresh = 0 }: {
     else next.delete(id)
     select(next)
   }
-  const bulkUpdated = (p: SeriesCharacter) => setCast((cur) => cur && cur.map((x) => (x.id === p.id ? p : x)))
+  const add = <AddPerson seriesId={seriesId} comic={comic} onAdded={added} />
 
   return (
     <Section
-      storageKey="translate.characters.series"
-      title="Series cast"
+      storageKey={comic ? 'translate.characters.cast' : 'translate.characters.series'}
+      title={comic ? 'Cast' : 'Series cast'}
+      defaultOpen={comic}
       count={cast.length}
       summary={cast.length ? 'shared by every title in the series' : 'no one yet'}
     >
-      <AddPerson seriesId={seriesId} onAdded={added} />
-      {cast.length === 0 && <p className="muted">No one yet. Add the series' recurring people above.</p>}
+      {comic && (
+        <p className="muted">
+          Every page is translated with these names, pronouns and notes. A picture also helps the translator recognise the person on the page. Pages already translated change only when you translate them again.
+        </p>
+      )}
+      {!comic && add}
+      {cast.length === 0 && (
+        <p className="muted">
+          {comic
+            ? "No one yet. Add the series' recurring people below; once someone is listed, you can cut a picture of them out of a page."
+            : "No one yet. Add the series' recurring people above."}
+        </p>
+      )}
       {cast.length > 0 && (
         <ul className="series-cast" data-testid="series-cast">
           {cast.map((c) => (
             <li key={c.id}>
               {editing === c.id ? (
-                <EditPerson seriesId={seriesId} person={c} onSaved={saved} onCancel={() => setEditing(null)} />
+                <EditPerson seriesId={seriesId} person={c} comic={comic} onSaved={saved} onCancel={() => setEditing(null)} />
               ) : (
                 <>
                   <label className="series-cast-pick">
@@ -386,6 +430,7 @@ export function SeriesCast({ seriesId, refresh = 0 }: {
                       onChange={(e) => toggle(c.id, e.target.checked)}
                     />
                   </label>
+                  {(comic || c.picture_version) && <CastPicture seriesId={seriesId} person={c} />}
                   <span className="series-cast-who">
                     <strong>{c.character_name}</strong>
                     {c.pronouns && <span className="muted"> · {c.pronouns}</span>}
@@ -393,6 +438,11 @@ export function SeriesCast({ seriesId, refresh = 0 }: {
                     {c.notes && <span className="muted series-cast-notes">{c.notes}</span>}
                   </span>
                   <span className="actions">
+                    {comic && (
+                      <button type="button" aria-label={`${c.picture_version ? 'Change' : 'Add'} picture of ${c.character_name}`} disabled={bulkRunning} onClick={() => setPicking(c.id)}>
+                        {c.picture_version ? 'Change picture' : 'Add picture'}
+                      </button>
+                    )}
                     <button type="button" aria-label={`Edit ${c.character_name}`} disabled={bulkRunning} onClick={() => setEditing(c.id)}>
                       Edit
                     </button>
@@ -411,18 +461,30 @@ export function SeriesCast({ seriesId, refresh = 0 }: {
           ))}
         </ul>
       )}
+      {comic && add}
       {cast.length > 0 && (
         <BulkPronouns
           seriesId={seriesId}
           cast={cast}
           selected={selected}
           onSelect={select}
-          onUpdated={bulkUpdated}
+          onUpdated={replace}
           onRunning={(r) => {
             // An open inline edit would hold pronouns the run is replacing.
             if (r) setEditing(null)
             setBulkRunning(r)
           }}
+        />
+      )}
+      {comicId !== undefined && (
+        <CastPictureDialog
+          seriesId={seriesId}
+          person={cast.find((c) => c.id === picking) ?? null}
+          dramaId={comicId}
+          pageNumber={pageNumber}
+          onPage={setPageNumber}
+          onSaved={pictured}
+          onClose={() => setPicking(null)}
         />
       )}
       {notice && <p role="status">{notice}</p>}
