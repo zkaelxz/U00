@@ -161,6 +161,16 @@ class TestABackupThatLacksWhatIsHere:
         assert _restore(data)["previous_library_kept"] is False
         assert not _leftovers()
 
+    def test_a_title_without_a_date_counts_as_one_the_backup_lacks(self, isolated_db):
+        """Its number alone could be another title's."""
+        did = _new("From an early version")
+        with db.get_conn() as conn:
+            conn.execute("UPDATE dramas SET created_at=NULL WHERE id=?", (did,))
+        data = _backup_bytes()
+        assert lbr.check_backup(data)["titles_missing"] == 1
+        result = _restore(data)
+        assert (result["previous_library_kept"], result["titles_left_behind"]) == (True, 1)
+
     def test_two_copies_set_aside_in_one_second_are_both_kept(self, isolated_db):
         _new("Backed up")
         data = _backup_bytes()

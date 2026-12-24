@@ -278,7 +278,7 @@ def only_in(copy_dir: str, library_dir: str, skip, entries) -> tuple:
     the backup's file names to their zip entries."""
     live, copy = _Library(library_dir, live=True), _Library(copy_dir)
     titles = None if copy.titles is None else sum(
-        1 for title, made in copy.titles.items() if (live.titles or {}).get(title) != made)
+        1 for title, made in copy.titles.items() if not made or (live.titles or {}).get(title) != made)
     files = 0
     for root, dirs, names in os.walk(copy_dir):
         skipped = (_VIEW_CACHE, *(skip if root == copy_dir else ()))
