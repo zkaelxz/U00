@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, onUnauthorized } from './client'
-import { dispositionFilename, getAssText, getEpub, getSubtitleText, startBurnedVideo, subtitleQuery } from './export'
+import { dispositionFilename, getAssText, getEpub, getSubtitleText, startBurnedVideo, startExportVideo, subtitleQuery } from './export'
 
 const resp = (body: string, status = 200) => new Response(body, { status })
 const assReq = {
@@ -130,6 +130,16 @@ describe('startBurnedVideo', () => {
     expect(await startBurnedVideo(2, assReq, f)).toEqual({ job_id: 'j' })
     expect(f.mock.calls[0][0]).toBe('/api/export/dramas/2/burned-video')
     expect(JSON.parse(f.mock.calls[0][1].body)).toEqual(assReq)
+  })
+})
+
+describe('startExportVideo', () => {
+  it('posts the choices and the style as JSON', async () => {
+    const f = vi.fn().mockResolvedValue(resp(JSON.stringify({ job_id: 'j' })))
+    const req = { container: 'mkv' as const, field: 'both' as const, ass: assReq }
+    expect(await startExportVideo(2, req, f)).toEqual({ job_id: 'j' })
+    expect(f.mock.calls[0][0]).toBe('/api/export/dramas/2/export-video')
+    expect(JSON.parse(f.mock.calls[0][1].body)).toEqual(req)
   })
 })
 

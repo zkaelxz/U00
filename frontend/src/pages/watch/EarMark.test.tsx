@@ -55,7 +55,7 @@ describe('Export ear placement', () => {
   it('is offered only for a title with ear marks', () => {
     const form = emptyAssForm('Clean')
     const render = (earMarks: boolean) =>
-      renderToStaticMarkup(<ExportAss form={form} setForm={vi.fn()} options={options} earMarks={earMarks} />)
+      renderToStaticMarkup(<ExportAss form={form} setForm={vi.fn()} options={options} sourceText={false} earMarks={earMarks} />)
     expect(render(true)).toContain('Place one-ear lines left or right')
     expect(render(false)).not.toContain('Place one-ear lines left or right')
   })

@@ -455,6 +455,16 @@ def restore_round_trip_code():
         "    assert not os.path.exists(os.path.abspath(db.LIBRARY_DIR) + '.restore-lock')\n"
         "    left = [n for n in os.listdir(parent) if n.startswith((base + '.pre_restore_', '.restore_staging_'))]\n"
         "    return result, left\n"
+        "def rights(folder, *change):\n"
+        "    done = subprocess.run(['icacls', folder, *change], capture_output=True, text=True, errors='replace', timeout=60)\n"
+        "    assert done.returncode == 0, done.stdout + done.stderr\n"
+        "    return done.stdout.replace(folder, '').split()\n"
+        "if os.name == 'nt':\n"
+        # What an installed copy's service account has: a right only the parent folder hands down (S-1-5-19 is
+        # LOCAL SERVICE). The sandbox is a private temp folder, so without it a private library looks the same.
+        "    private = rights(parent)\n"
+        "    rights(parent, '/grant', '*S-1-5-19:(OI)(CI)(M)')\n"
+        "    assert rights(parent) != private\n"
         "result, left = restore()\n"
         "assert result['restored'] and not result['previous_library_kept'] and not left, (result, left)\n"
         "db.create_drama(title_en='added after the backup')\n"
@@ -462,8 +472,11 @@ def restore_round_trip_code():
         "assert result['previous_library_kept'] and result['titles_left_behind'] == 1 and len(left) == 1, (result, left)\n"
         "os.remove(zip_path)\n"
         "if os.name == 'nt':\n"
-        "    rights = subprocess.run(['icacls', db.LIBRARY_DIR], capture_output=True, text=True, errors='replace', timeout=60)\n"
-        "    assert '(I)' in rights.stdout, rights.stdout\n"
+        "    beside = os.path.join(parent, 'new_folder')\n"
+        "    os.mkdir(beside)\n"
+        "    library, ordinary = rights(os.path.abspath(db.LIBRARY_DIR)), rights(beside)\n"
+        "    os.rmdir(beside)\n"
+        "    assert library == ordinary, (library, ordinary)\n"
         "print('restore round trip ok')\n")
 
 
