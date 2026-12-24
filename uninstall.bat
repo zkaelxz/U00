@@ -229,6 +229,7 @@ if not defined BAIHE_DATA_DIR (
     call :leftover "Items moved to Trash" "!APP_DIR!baihe_trash"
     call :leftover "Android app update file" "!APP_DIR!android"
     call :leftover "Queued Diagnostics install" "!APP_DIR!pending_install"
+    call :leftover "Server lock file" "!APP_DIR!launcher"
 )
 if defined BAIHE_DATA_DIR if exist "!BAIHE_DATA_DIR!\" echo   - Your BAIHE_DATA_DIR folder: !BAIHE_DATA_DIR! ^(library, settings, vtuber_names.json and anything else Baihe saved there; not touched^)
 call :leftover "Hugging Face model cache" "!HF_DIR!"

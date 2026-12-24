@@ -170,6 +170,12 @@ def data_dir() -> str:
     return APP_DIR
 
 
+def server_lock_path() -> str:
+    """The file a server holds locked from before it opens the library until it exits. Not in
+    the library folder: Windows won't rename a folder that has an open file in it, as a restore does."""
+    return os.path.join(data_dir(), "launcher", "server.lock")
+
+
 def missing_data_dir_message() -> str:
     """Why Baihe must not start: its data folder isn't there, most often because the drive it
     is on isn't connected. "" when the folder exists, which for a source checkout is always.

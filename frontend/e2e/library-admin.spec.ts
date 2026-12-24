@@ -59,18 +59,32 @@ test.describe('selection bar (real API)', () => {
     // Opening details does not change the selection.
     await expect(page.getByRole('dialog', { name: 'Admin E2E One' })).toHaveCount(0)
 
-    await bar.getByRole('combobox', { name: 'Set status' }).selectOption('translated')
-    await expect(page.getByTestId('bulk-result')).toContainText('Updated 2.')
-    await expect(page.locator('tbody tr', { hasText: 'Admin E2E' }).filter({ hasText: 'translated' })).toHaveCount(2)
+    // Status… and Lists… ask first: Cancel changes nothing and the menu goes back to blank.
+    const rows = page.locator('tbody tr', { hasText: 'Admin E2E' })
+    const status = bar.getByRole('combobox', { name: 'Set status' })
+    const statusQuestion = bar.getByRole('alertdialog', { name: 'Confirm status change' })
+    await status.selectOption('aligned')
+    await expect(statusQuestion).toContainText('Set 2 titles to Transcribed?')
+    await statusQuestion.getByRole('button', { name: 'Cancel' }).click()
+    await expect(status).toHaveValue('')
+    await expect(rows.filter({ hasText: 'Transcribed' })).toHaveCount(0)
+    for (const [value, label] of [['aligned', 'Transcribed'], ['translated', 'Translated']] as const) {
+      await status.selectOption(value)
+      await statusQuestion.getByRole('button', { name: 'Confirm' }).click()
+      await expect(page.getByTestId('bulk-result')).toContainText('Updated 2.')
+      await expect(rows.filter({ hasText: label })).toHaveCount(2)
+      await expect(statusQuestion).toHaveCount(0)
+    }
 
-    // The Lists dropdown applies a pick at once and goes back to blank.
     const lists = bar.getByRole('combobox', { name: 'Lists' })
-    await expect(lists).toHaveValue('')
-    await lists.selectOption('add:Favorite')
-    await expect(page.getByTestId('bulk-result')).toContainText('Updated 2.')
-    await expect(lists).toHaveValue('')
-    await lists.selectOption('remove:Favorite')
-    await expect(lists).toHaveValue('')
+    const listQuestion = bar.getByRole('alertdialog', { name: 'Confirm list change' })
+    for (const [pick, text, favorites] of [['add', 'Add 2 titles to Favorite?', 2], ['remove', 'Remove 2 titles from Favorite?', 0]] as const) {
+      await lists.selectOption(`${pick}:Favorite`)
+      await expect(listQuestion).toContainText(text)
+      await listQuestion.getByRole('button', { name: 'Confirm' }).click()
+      await expect(rows.filter({ hasText: 'Favorite' })).toHaveCount(favorites)
+      await expect(lists).toHaveValue('')
+    }
 
     await expect(bar.getByRole('button', { name: 'Translate 0' })).toBeDisabled()
     await expect(bar).toContainText('Still needed: a selected title with status Transcribed.')

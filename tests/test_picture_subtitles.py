@@ -112,13 +112,13 @@ def test_existing_lines_need_confirmation_before_the_job_starts(isolated_db, tmp
     assert "notes" not in str(e.value) and e.value.details["lines_with_notes"] == 0
 
 
-def test_the_confirmation_says_notes_and_tags_can_be_deleted_for_good(isolated_db, tmp_path):
+def test_the_confirmation_says_notes_and_tags_can_go_with_their_lines(isolated_db, tmp_path):
     from core import Line
     did, _ = _title_with_pgs(tmp_path)
     db.save_lines(did, [Line(idx=0, start=0.0, end=1.0, zh="old", en=""), Line(idx=1, start=1.0, end=2.0, zh="b", en="")])
     line_id = db.load_line_objects(did)[0].id
     db.save_translation_notes(did, [{"line_id": line_id, "line_idx": 0, "term": "old", "note": "n"}])
-    with pytest.raises(InvalidInputError, match="1 line.s. have notes or emotion tags.*can't be restored") as e:
+    with pytest.raises(InvalidInputError, match="1 line.s. have notes or emotion tags.*undo brings them back") as e:
         svc.start_read(did, 1)
     assert e.value.details["lines_with_notes"] == 1
 

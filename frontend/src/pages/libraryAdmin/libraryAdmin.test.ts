@@ -10,7 +10,7 @@ import type { AdminJob } from './useAdminJob'
 import type { LibraryBulkItem } from '../../types/libraryAdmin'
 import { SelectionBar } from './SelectionBar'
 import {
-  EXPORT_NEEDS, MAX_SELECTION, TRANSLATE_NEEDS, actionsTitle, anyJobActive, describeBulkResult, describeClean, describeDeleteResult,
+  EXPORT_NEEDS, MAX_SELECTION, TRANSLATE_NEEDS, actionsTitle, anyJobActive, changeQuestion, describeBulkResult, describeClean, describeDeleteResult,
   describeNoKeySkips, describeQueueAdd, describeScan, describeTranslateSkips, exportableCount, exportableIds, formatDecimalBytes, adminPercent,
   pruneSelection, selectAllVisible, selectRange, shareQuestion, toggleLibraryId, translatableIds, allSelected, selectIds, visibleTitles,
 } from './libraryAdmin'
@@ -246,6 +246,12 @@ describe('SelectionBar', () => {
     const out = bar('local', [d(1)], true)
     expect(out).toContain('1 selected')
     expect([...out.matchAll(/>([^<>]+)<\/button>/g)].map((m) => m[1])).toEqual(['Actions', 'Clear', 'Done'])
+  })
+
+  it('a pick in Status… or Lists… is asked about first, with the number of titles', () => {
+    expect(changeQuestion('status', 'aligned', 1)).toBe('Set 1 title to Transcribed?')
+    expect(changeQuestion('lists', 'add:Favorite', 3)).toBe('Add 3 titles to Favorite?')
+    expect(changeQuestion('lists', 'remove:Favorite', 3)).toBe('Remove 3 titles from Favorite?')
   })
 
   it('the Actions sheet counts the titles', () => {

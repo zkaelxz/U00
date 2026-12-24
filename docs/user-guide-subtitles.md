@@ -394,7 +394,7 @@ subtitle file and Keep original files (a subtitle file dropped on the file box s
 file with it); Translate says its engine, style and English variant in one line with a **Change** button that
 opens the four choices, Estimate cost and Re-translate, and leaves out More options and the Characters and
 Reference novel tabs (a link that names one of those tabs, such as the Reader's **Edit in Translate** under
-Characters, still opens it); Export offers only Video with a subtitle track and Subtitle file (where the title
+Characters, still opens it); Export offers only Export video and Subtitle file (where the title
 has a source video); on a phone only the first is open and Subtitle file is a folded row under it. All tools shows everything, with Subtitle file second for a video title. Novels and comics have the switch too: a novel opens on its
 novel page (Guided) and All tools is the stage workspace; a comic's Guided page is its series page: the cover, title, details and **Start reading**, with a **⋯** button
 for **Add pages**, **Glossary and characters**, **Export…**, **Edit details** and Open folder. Below are its
@@ -480,7 +480,8 @@ profiles in groups; tap one to choose it.
   text (or the rest of their sentence, with Translate by sentence) holds the term or one of its aliases, so
   "Sister" listed for 师姐 stays "sister" on a line that says 姐姐.
 - **Translation notes** flag what didn't survive the crossing (set phrases, puns, allusions, honorifics); they
-  are stored per line and export as a Markdown appendix.
+  are stored per line and export as a Markdown appendix. **Generate notes** and a translation run never replace
+  a note you typed on the same line and term.
 - **Language packs** (Glossary > Packs) are built-in lists of honorifics, address terms, family words and set
   phrases for Chinese, Japanese and Korean, plus shared drama terms. Each title turns packs on or off; "View
   entries" lists a pack and can add one entry to the title's glossary. Settings > Language packs shows every
@@ -578,8 +579,8 @@ profiles in groups; tap one to choose it.
   start time and a short English title, and saves them at once; it costs one request on a cloud engine, **Make
   chapters again** replaces them and **Clear** removes them. Each chapter opens the Watch page at that time,
   where the same list sits above the lines and a click plays from there. **Timestamp list** downloads them as
-  a YouTube-style list (`0:00 Intro`) for a video description, and a soft-subtitle video export (Export)
-  writes them into the .mkv or .mp4 as chapter markers, replacing any the source had.
+  a YouTube-style list (`0:00 Intro`) for a video description, and Export video or a soft-subtitle video export
+  (both in Export) writes them into the .mkv or .mp4 as chapter markers, replacing any the source had.
 
 ### Adaptive translation style
 
@@ -786,7 +787,10 @@ leaving Review never overwrites a change made elsewhere to a field you typed in:
 first. Splitting a line together with its translation is refused when the translation changed since you opened
 the split. A Line history restore's preview counts lines whose flag or SFX mark alone would change, and the
 restore is refused when a line it would remove got a note after its warning was shown (the warning then counts
-it). Ticked lines are cleared after re-segmenting, re-splitting, an AI merge or a restore.
+it). Ticked lines are cleared after re-segmenting, re-splitting, an AI merge or a restore. Line history keeps
+each line's notes and emotion tag too, so a restore, or Undo after a delete, a merge or an import, brings them
+back with their lines, also after Redo transcription; versions saved before this update hold the lines only.
+Merged lines keep all their notes: a second note on the same word becomes "word (2)".
 
 When a saved edit changes a word or phrase in a line's English and the same wording, as a whole word with the
 same capitals, is in other lines of the title, a notice asks **Same fix in N other lines?** with the old and
@@ -944,7 +948,7 @@ title): **Add media** (**Lines come from**, **Add audio or video by** upload (wi
 or URL, import a subtitle file, Keep original files; while **Upload** or **Import** is waiting on you, a **Still needed** line under it says for what and takes you there; the media file box also takes a dropped file, and a
 dropped `.srt`, `.vtt`, `.ass` or `.lrc` lands in Import subtitle file), **Run** (the language and the
 Transcribe button come first, with the time estimate, any Still needed line and the last run; the model,
-Chinese script, transcript text and Detect speakers sit under **More options** (so does **Start at**, in Guided too: type 12:30 or seconds to skip a long intro; the run hears the audio only from there, lines before it are not made, it is not saved with the title, and a supplied transcript ignores it), whose closed line names the
+Chinese script, transcript text and Detect speakers sit under **More options** (so does **Start at**, in Guided too: type 12:30 or seconds to skip a long intro; the run hears the audio only from there and makes no lines before it, lines you already have before it stay (Detect speakers still goes over the whole title), it is not saved with the title, and a supplied transcript ignores it), whose closed line names the
 current choices; Advanced options, Auto-tune and Speech coverage sit under **Tools**; both folds remember how
 you left them) and **Details** (titles, language, media type, series, status, episode, summary, link and tags,
 then the credits (folded until you open them, or press Add credits): author, studio, director, cast, genre, the cover and romanized names, Fill in details; an
@@ -968,7 +972,7 @@ subtitle file). A picture track (PGS, DVD) has a **Read ... track** button inste
 black and reads it with the same OCR as hard-sub captions in a background job (**Reading picture subtitles**
 on the Jobs page), then writes the lines the same way, so the old lines are saved to history; caption times
 are accurate to about half a second and OCR can misread a character, so check the result in Review. Notes and
-emotion tags on lines the track doesn't match are deleted, and Undo can't bring them back. It needs the right to
+emotion tags on lines the track doesn't match go with those lines, and Undo brings them back. It needs the right to
 edit lines, and works from a phone.
 If you save an edit in Review at the very moment **Import now** or Import subtitle file replaces the lines (or
 add a note or tag to a line the file doesn't match), the import stops with "This title's lines changed while

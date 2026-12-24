@@ -158,6 +158,10 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
                     onChange={(e) => void choose(cap, choiceFromSelect(e.target.value))}
                   >
                     <option value="">{unsetOptionLabel(cap, (e) => humanize('engine', e))}</option>
+                    {/* Without its own option a removed engine would show as the default one. */}
+                    {!cap.is_default && !cap.engine_supported && (
+                      <option value={cap.engine} disabled>{humanize('engine', cap.engine)}</option>
+                    )}
                     {cap.choices.map((name) => (
                       <option key={name} value={name}>
                         {humanize('engine', name)}
@@ -165,7 +169,7 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
                     ))}
                   </select>
                 </Field>
-                {!cap.engine_supported && (
+                {!cap.engine_supported && !(cap.is_default && cap.unset_label) && (
                   <div className="routing-task-meta">
                     <span className="warn">
                       {humanize('engine', cap.engine)} can't do this task. Pick another engine.

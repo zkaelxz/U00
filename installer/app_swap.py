@@ -60,6 +60,7 @@ CHUNK = 1024 * 1024
 RENAME_TRIES = 30
 RENAME_WAIT_SECONDS = 1.0
 STOP_SECONDS = 120
+LATE_ANSWER_SECONDS = 20   # as launcher.py's BUSY_HEALTH_SECONDS
 # launcher.py --no-browser may first apply a package install queued from
 # Diagnostics (its own limit is an hour and five minutes), then waits 300 s
 # for /api/health.
@@ -840,6 +841,10 @@ class Launcher:
         --no-browser exits 0 only once it answers)."""
         return self._run("--no-browser", TRIAL_SECONDS)
 
+    def answers(self) -> bool:
+        """Whether a version that was given up on answers after all."""
+        return _came_up(self.port)
+
     def start_quietly(self, defer=False) -> None:
         """Starts the app (if needed) without opening a window."""
         self._run("--no-browser", TRIAL_SECONDS, _start_env(defer))
@@ -862,12 +867,19 @@ def _start_env(defer) -> dict:
     return env
 
 
-def _health_answers(port) -> bool:
+def _came_up(port) -> bool:
+    """Asked before an update is undone: a version that needed longer than the
+    wait may have been in use since, and going back would take that work out of
+    the library. A busy one answers late; a closed port refuses at once."""
+    return port is not None and _health_answers(port, LATE_ANSWER_SECONDS)
+
+
+def _health_answers(port, timeout=2) -> bool:
     import urllib.request
     # Loopback never goes through a proxy (launcher.py does the same).
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with opener.open(f"http://127.0.0.1:{int(port)}/api/health", timeout=2) as r:
+        with opener.open(f"http://127.0.0.1:{int(port)}/api/health", timeout=timeout) as r:
             return r.status == 200
     except Exception:
         return False
@@ -884,6 +896,10 @@ SWITCHING_MESSAGE = ("Baihe Studio is installing an update. Try again in a few m
                      "starts by itself when the update is done.")
 BROKEN_MESSAGE = ("Baihe Studio couldn't finish or undo an app update. Run the Baihe Studio "
                   "installer again to repair it; your library and settings are kept.")
+NOT_BACK_UP_MESSAGE = ("Baihe Studio undid an app update that didn't start, but the version before it "
+                       "didn't start either. Open Baihe Studio from the Start menu: it says what is in "
+                       "the way. If that doesn't help, run the Baihe Studio installer again to repair "
+                       "it; your library and settings are kept.")
 
 
 def _resume(launcher, journal, defer=False) -> None:
@@ -985,7 +1001,13 @@ def apply(root, launcher=None, sleep=time.sleep, notify=None, recovery=True) -> 
         if code is not None:
             return code
         _record(root, journal, CHECKING, 2)
-        if launcher.start_and_check():
+        up = launcher.start_and_check() or launcher.answers()
+        if not up:
+            log(root, f"{new} didn't answer /api/health; going back to {old}")
+            # It can still come up while it is being stopped. One that won't
+            # stop runs from app\, which Windows then refuses to rename.
+            up = not launcher.stop() and launcher.answers()
+        if up:
             code = "updated"
             try:
                 finish(root, journal)
@@ -999,20 +1021,20 @@ def apply(root, launcher=None, sleep=time.sleep, notify=None, recovery=True) -> 
                     write_result(root, code, old, new)
             _resume(launcher, journal)
             return code
-        log(root, f"{new} didn't answer /api/health; going back to {old}")
-        launcher.stop()
         try:
             roll_back(root, journal, sleep)
         except (OSError, Locked, SwapError):
             write_result(root, "broken", old, new)
             notify(BROKEN_MESSAGE)
             return "broken"
-        if not launcher.start_and_check():
-            write_result(root, "broken", old, new)
-            notify(BROKEN_MESSAGE)
-            return "broken"
+        back_up = launcher.start_and_check()
         write_result(root, "rolled_back_health", old, new)
-        _resume(launcher, journal)
+        if back_up:
+            _resume(launcher, journal)
+        else:
+            # Everything is as it was, so Setup has nothing to repair: the old version
+            # refuses to start while another program holds the library, for one.
+            notify(NOT_BACK_UP_MESSAGE)
         return "rolled_back_health"
 
 
@@ -1042,7 +1064,7 @@ def recover(root, stop=None, sleep=time.sleep) -> str:
                 unregister_recovery()
                 write_result(root, "not_started", old, new)
                 return "not_started"
-            if state == DONE:
+            if state == DONE or (state == CHECKING and _came_up(journal["port"])):
                 try:
                     finish(root, journal)
                 except SwapError:

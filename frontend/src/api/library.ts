@@ -106,6 +106,10 @@ export const getSourceLink = (id: number, f?: Fetch) =>
 export const openDramaFolder = (id: number, f?: Fetch) =>
   postJson<{ opened: boolean; folder?: string | null }>(`/api/dramas/${id}/folder/open`, {}, pcOnlyFetch(f))
 
+// PC only: opens the folder inside the title's own that holds what Export video made.
+export const openExportVideoFolder = (id: number, f?: Fetch) =>
+  postJson<{ opened: boolean; folder?: string | null }>(`/api/dramas/${id}/folder/open`, { export: 'export_video' }, pcOnlyFetch(f))
+
 // The API refuses unless both confirmation params match; the typed-word
 // check in the UI is a second gate on top of that.
 export const deleteDrama = (id: number, f?: Fetch) =>

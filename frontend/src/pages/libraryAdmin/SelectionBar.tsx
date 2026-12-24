@@ -27,8 +27,8 @@ import {
 import { ADD_STEP_LABELS, QUEUE_REPLACES_LINES, type AddStep } from '../jobs/queueModel'
 import { AdminJobLine } from './AdminJobLine'
 import {
-  EXPORT_NEEDS, ORIGINALS_HELP, ORIGINALS_LABEL, TRANSLATE_NEEDS, actionsTitle, describeBulkResult, describeDeleteResult, describeNoKeySkips, describeQueueAdd, describeTranslateSkips,
-  exportableIds, shareQuestion, titleOf, translatableIds,
+  EXPORT_NEEDS, ORIGINALS_HELP, ORIGINALS_LABEL, TRANSLATE_NEEDS, actionsTitle, changeQuestion, describeBulkResult, describeDeleteResult, describeNoKeySkips, describeQueueAdd, describeTranslateSkips,
+  exportableIds, seriesQuestion, shareQuestion, titleOf, translatableIds,
 } from './libraryAdmin'
 import { useAdminJob, type AdminJob } from './useAdminJob'
 
@@ -65,6 +65,25 @@ const translateError = (e: unknown): string | null => {
 const NO_EDIT_NOTE = 'Changing status and lists is for the library admin.'
 // PC-only calls (delete, export): a 403 means "not at the main PC".
 const PC_ONLY_ERR = { pcOnly: true, serverText: true } as const
+
+/** Asked in the bar before a change to every selected title. */
+function Question({ label, text, busy, onConfirm, onCancel }: {
+  label: string
+  text: string
+  busy: boolean
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  return (
+    <div role="alertdialog" aria-label={label}>
+      <p>{text}</p>
+      <div className="actions">
+        <button type="button" className={buttonClass('secondary')} disabled={busy} onClick={onConfirm}>Confirm</button>
+        <button type="button" className={buttonClass('ghost')} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  )
+}
 
 /** The bar shown while at least one drama is selected (desktop), or in select mode (phone). */
 export function SelectionBar({
@@ -113,12 +132,11 @@ export function SelectionBar({
   const [pendingSeries, setPendingSeries] = useState<{ text: string, titles: number[], series: BulkSeries } | null>(null)
   const askSeries = (target: string, series: BulkSeries) => {
     setPendingSeries({
-      text: target === ''
-        ? `Take ${n} title${n === 1 ? '' : 's'} out of their series? Their glossaries stop being shared with it.`
-        : `Move ${n} title${n === 1 ? '' : 's'} into ${target}? They take the series' defaults for settings left blank, and moving them out again does not undo that.`,
+      text: seriesQuestion(target, n),
       titles: ids,
       series,
     })
+    setPicked(null)
     closeSheet()
   }
   const confirmSeries = () => {
@@ -132,6 +150,22 @@ export function SelectionBar({
     setPendingSeries(null)
     setSeriesChoice('')
     setNewSeriesName('')
+  }
+
+  // A pick in Status… or Lists… changes every selected title and nothing puts the old values back, so it waits for a yes.
+  const [picked, setPicked] = useState<{ menu: 'status' | 'lists', value: string } | null>(null)
+  const pick = (menu: 'status' | 'lists', value: string) => {
+    setPicked(value ? { menu, value } : null)
+    setPendingSeries(null)
+    closeSheet()
+  }
+  const confirmPick = () => {
+    if (!picked) return
+    const [action, tag] = picked.value.split(':')
+    run(() => (picked.menu === 'status'
+      ? bulkSetStatus(ids, picked.value as LibraryStatus)
+      : bulkSetTag(ids, tag as LibraryListTag, action === 'add')), describeBulkResult)
+    setPicked(null)
   }
 
   const closeSheet = () => setSheet(null)
@@ -213,23 +247,18 @@ export function SelectionBar({
       <>
         <select
           aria-label="Set status"
-          value=""
+          value={picked?.menu === 'status' ? picked.value : ''}
           disabled={busy || !n}
-          onChange={(e) => {
-            if (e.target.value) run(() => bulkSetStatus(ids, e.target.value as LibraryStatus), describeBulkResult)
-          }}
+          onChange={(e) => pick('status', e.target.value)}
         >
           <option value="">Status…</option>
           {LIBRARY_STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
         </select>
         <select
           aria-label="Lists"
-          value=""
+          value={picked?.menu === 'lists' ? picked.value : ''}
           disabled={busy || !n}
-          onChange={(e) => {
-            const [action, t] = e.target.value.split(':')
-            if (t) run(() => bulkSetTag(ids, t as LibraryListTag, action === 'add'), describeBulkResult)
-          }}
+          onChange={(e) => pick('lists', e.target.value)}
         >
           <option value="">Lists…</option>
           <optgroup label="Add to list">
@@ -347,14 +376,13 @@ export function SelectionBar({
       {pendingSeries?.series.confirm_share && (
         <ShareConfirm question={pendingSeries.text} busy={busy} onConfirm={confirmSeries} onCancel={() => setPendingSeries(null)} />
       )}
+      {picked && n > 0 && (
+        <Question label={picked.menu === 'status' ? 'Confirm status change' : 'Confirm list change'}
+          text={changeQuestion(picked.menu, picked.value, n)} busy={busy} onConfirm={confirmPick} onCancel={() => setPicked(null)} />
+      )}
       {pendingSeries && !pendingSeries.series.confirm_share && (
-        <div role="alertdialog" aria-label="Confirm series change" data-testid="series-confirm">
-          <p>{pendingSeries.text}</p>
-          <div className="actions">
-            <button type="button" disabled={busy} onClick={confirmSeries}>Confirm</button>
-            <button type="button" className={buttonClass('ghost')} onClick={() => { setPendingSeries(null); setSeriesChoice('') }}>Cancel</button>
-          </div>
-        </div>
+        <Question label="Confirm series change" text={pendingSeries.text} busy={busy} onConfirm={confirmSeries}
+          onCancel={() => { setPendingSeries(null); setSeriesChoice('') }} />
       )}
       {deleting && local && (
         <TypedConfirm

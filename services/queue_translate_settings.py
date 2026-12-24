@@ -45,11 +45,14 @@ def _translate_cost(drama_id: int, engine: str, model=None, batch_size=None, sty
     if engine in engine_registry.FREE_ENGINES:
         return "Free"
     try:
-        est = translate_run_service.estimate_translate_cost(
-            drama_id, model=model, batch_size=batch_size, style_preset=style_preset)
+        usd = translate_run_service.estimate_translate_cost(
+            drama_id, model=model, batch_size=batch_size, style_preset=style_preset)["estimated_usd"]
     except ServiceError:
+        usd = None
+    # Also None when there is nothing to translate, as when all steps are queued before transcription.
+    if usd is None:
         return "No estimate yet; costs money"
-    return f"About ${est['estimated_usd']:.2f}; costs money"
+    return f"About ${usd:.2f}; costs money"
 
 
 def _cloud_needs_paid(engine: str, model) -> bool:

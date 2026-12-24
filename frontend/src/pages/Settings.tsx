@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { hasStatus } from '../api/client'
 import {
   clampGpuMaxParallel,
@@ -88,6 +88,17 @@ const TOGGLE_HELP: Partial<Record<SettingsToggleKey, string>> = {
     'Transcription, speaker detection and comic text removal run on the GPU when there is one (much faster). Off runs them on the processor, and a title with Separate vocals first turned on stops, because that step cannot be kept off the GPU.',
   bulk_auto_resume:
     'On: after a restart, unfinished translation batches wait until you press Resume on the title, and one notification says so, so nothing is spent until then. Off: they still wait for Resume, with no notification.',
+}
+
+// A tab left open would otherwise show old text, and typing in it would save over what another tab changed.
+function useFreshSettings(settings: SettingsOverview | null, setSettings: Dispatch<SetStateAction<SettingsOverview | null>>) {
+  useEffect(() => {
+    if (!settings) return
+    // Dropped when anything changed while it loaded: a switch flipped meanwhile must not spring back.
+    const refresh = () => void getSettings().then((fresh) => setSettings((cur) => (cur === settings ? fresh : cur)), () => {})
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [settings, setSettings])
 }
 
 export default function SettingsPage() {
@@ -198,6 +209,7 @@ export default function SettingsPage() {
       if (!(hasStatus(e, 403))) setLoadError((cur: unknown) => cur ?? e)
     })
   }, [sessionPending, readsSettings, loadTry])
+  useFreshSettings(settings, setSettings)
 
   async function toggle(key: SettingsToggleKey, value: boolean) {
     if (!settings) return
