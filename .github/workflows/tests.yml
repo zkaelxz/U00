@@ -236,10 +236,10 @@ jobs:
       PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
       PRIVATE_ALLOW: ${{ secrets.PRIVATE_ALLOW }}
 
-  # The mocked suite in four shards that run at the same time. pytest-split
-  # assigns whole tests to shards from the recorded durations in
+  # The mocked suite in four shards that run at the same time. tools/ci_shard.py
+  # assigns whole files to shards from the recorded durations in
   # .test_durations (refresh steps: docs/testing-and-ci.md), so the shards
-  # finish together; a test missing from the file is costed at the average.
+  # finish together; a file missing from it is costed at the average.
   # Every shard still runs its slice under xdist across the runner's CPUs (the
   # suite is xdist-safe; the isolated_db fixture gives each worker its own
   # library). The quick guards in tests/ci_guards.txt run in the separate
@@ -277,15 +277,8 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-core.txt -r requirements-ci.txt -c constraints.txt
 
-      # Tests guarded by shutil.which("ffmpeg") / ("ffprobe") skip without the
-      # binaries, and the runner image does not reliably ship them. apt's
-      # package cache is not worth restoring (the .debs are the small part and
-      # the install needs root-owned dpkg state), so this only avoids the index
-      # refresh when the image's index is still usable.
       - name: Install ffmpeg
-        run: |
-          sudo apt-get install -y --no-install-recommends ffmpeg \
-            || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
+        uses: ./.github/actions/install-ffmpeg
 
       # Tests that failed on this branch's last run go first, so a red run
       # shows its failure early. One entry per shard: a shard's cache only
@@ -310,12 +303,26 @@ jobs:
       - name: Run tests (shard ${{ matrix.shard }} of 4)
         if: needs.changes.outputs.run_full_pytest == 'true' && needs.changes.outputs.run_sources_subset != 'true'
         run: |
-          set -o pipefail
+          set -eo pipefail
+          # Assigned first, so a sharder error stops the step here.
+          files=$(python tools/ci_shard.py --splits 4 --group ${{ matrix.shard }})
           python run_tests.py -q -n auto --ff --durations=25 \
             --timeout=300 --timeout-method=thread \
-            --splits 4 --group ${{ matrix.shard }} \
-            --splitting-algorithm least_duration --durations-path .test_durations \
-            $(sed 's/^/--ignore=/' tests/ci_guards.txt) 2>&1 | tee pytest.log
+            --store-durations --durations-path durations-${{ matrix.shard }}.json \
+            $files 2>&1 | tee pytest.log
+
+      # What refreshes .test_durations (docs/testing-and-ci.md, "Test durations").
+      - name: Keep this shard's test durations
+        if: needs.changes.outputs.run_full_pytest == 'true' && needs.changes.outputs.run_sources_subset != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: durations-${{ matrix.shard }}
+          path: durations-${{ matrix.shard }}.json
+          retention-days: 7
+          overwrite: true
+        # Timings only: a stalled upload must not turn the shard red.
+        continue-on-error: true
+        timeout-minutes: 2
 
       # A change confined to site adapters and their tests: one shard runs the
       # adapter tests and the tests of rules every adapter must obey
@@ -399,9 +406,7 @@ jobs:
         run: pip install -r requirements-core.txt -r requirements-ci.txt jieba -r requirements-typecheck.txt opencc-python-reimplemented ebooklib genanki soundfile pypdf pyyaml pydub audioop-lts -c constraints.txt
 
       - name: Install ffmpeg
-        run: |
-          sudo apt-get install -y --no-install-recommends ffmpeg \
-            || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
+        uses: ./.github/actions/install-ffmpeg
 
       - name: Run tests that need optional libraries
         run: |
@@ -574,9 +579,7 @@ jobs:
         run: pip install -r requirements-core.txt "faster-whisper>=1.2.1" -c constraints.txt
 
       - name: Install ffmpeg
-        run: |
-          sudo apt-get install -y --no-install-recommends ffmpeg \
-            || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
+        uses: ./.github/actions/install-ffmpeg
 
       # Keyed on the model pins: a moved revision downloads again.
       - name: Cache the tiny Whisper model
@@ -715,14 +718,12 @@ jobs:
         run: npm run lint
 
   # The browser tests, in seven jobs that run at the same time. Each job starts
-  # its own seeded API and library, so specs that share state keep running
-  # together exactly as they did in the single-worker run. Playwright shards
-  # by test count, not time, and a phone test takes about twice as long as a
-  # desktop one, so the phone project gets two jobs of its own and every other
-  # project five (E2E_PROJECT_GROUP in frontend/playwright.config.ts). Measured
-  # on a run with four desktop shards (500/496/539/455 tests): the test steps
-  # took 773/723/961/810 s for desktop and 310/368 s for phone, so the 539-test
-  # desktop shard set the wall time; five shards put at most 412 tests in one.
+  # its own seeded API and library per worker. Playwright shards by test count,
+  # not time, and a phone test takes longer than a desktop one, so the phone
+  # project gets a job of its own and every other project six
+  # (E2E_PROJECT_GROUP in frontend/playwright.config.ts). With two phone and
+  # five desktop jobs the test steps took about 200 s and 340 to 480 s, so half
+  # the phone runners' time was spare while the desktop jobs set the wall time.
   e2e:
     needs: changes
     if: needs.changes.outputs.run_e2e == 'true'
@@ -732,13 +733,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { group: desktop, part: 1, of: 5 }
-          - { group: desktop, part: 2, of: 5 }
-          - { group: desktop, part: 3, of: 5 }
-          - { group: desktop, part: 4, of: 5 }
-          - { group: desktop, part: 5, of: 5 }
-          - { group: phone, part: 1, of: 2 }
-          - { group: phone, part: 2, of: 2 }
+          - { group: desktop, part: 1, of: 6 }
+          - { group: desktop, part: 2, of: 6 }
+          - { group: desktop, part: 3, of: 6 }
+          - { group: desktop, part: 4, of: 6 }
+          - { group: desktop, part: 5, of: 6 }
+          - { group: desktop, part: 6, of: 6 }
+          - { group: phone, part: 1, of: 1 }
     defaults:
       run:
         working-directory: frontend

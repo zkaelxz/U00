@@ -57,7 +57,7 @@ REM way to tell them apart.
 :check_python
 python --version >nul 2>nul
 if errorlevel 1 goto :python_not_runnable
-python -c "import sys; sys.exit(0 if sys.version_info[:2] >= (3, 13) else 1)" >nul 2>nul
+python -c "import sys; sys.exit(0 if sys.version_info[:3] >= (3, 13, 6) else 1)" >nul 2>nul
 if errorlevel 1 goto :python_old
 echo Python: found
 goto :check_ffmpeg
@@ -67,9 +67,23 @@ if errorlevel 1 goto :python_missing
 call :stub_warning
 goto :python_missing
 :python_old
-echo Python: found, but older than 3.13. Installing 3.13 next to it; once it
-echo is installed, start.bat --python-version 3.13 uses that one.
+py -3.13 -c "import sys; sys.exit(0 if sys.version_info[:3] >= (3, 13, 6) else 1)" >nul 2>nul
+if errorlevel 1 goto :python_too_old
+echo Python: found ^(3.13, through the py launcher^)
+goto :check_ffmpeg
+:python_too_old
+REM winget counts an outdated 3.13 as installed, so it has to be updated, not installed.
+py -3.13 --version >nul 2>nul
+if not errorlevel 1 goto :python_outdated
+python -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 1)" >nul 2>nul
+if not errorlevel 1 goto :python_outdated
+echo Python: found, but older than 3.13.6. Installing 3.13 next to it.
 goto :python_install
+:python_outdated
+echo Python: 3.13 found, but older than 3.13.6. Update it with:
+echo   winget upgrade -e --id Python.Python.3.13
+set "MISS_PY=1"
+goto :check_ffmpeg
 :python_missing
 echo Python: not found
 :python_install

@@ -1,6 +1,6 @@
 """api/schemas/comic_editor.py -- the comic editor's writes to one text box
 (PATCH .../pages/{page_id}/regions/{region_id}), a new box (POST
-.../pages/{page_id}/regions; DELETE of one takes only a query rev) and its
+.../pages/{page_id}/regions; Remove brush strokes: POST .../pages/{page_id}/erase; DELETE of one takes only a query rev) and its
 undo (POST .../pages/{page_id}/undo) under /api/scanlate. All answer with
 the page detail (api.schemas.scanlate.ScanlatePageDetail)."""
 
@@ -9,7 +9,8 @@ from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = ["ComicRegionFields", "ComicRegionEditRequest", "ComicRegionUndoRequest",
-           "ComicRegionNew", "ComicRegionCreateRequest", "MAX_REGION_TEXT_CHARS"]
+           "ComicRegionNew", "ComicRegionCreateRequest", "MAX_REGION_TEXT_CHARS",
+           "ComicEraseStroke", "ComicEraseRequest"]
 
 MAX_REGION_TEXT_CHARS = 2000
 _PIXELS = 100_000
@@ -70,3 +71,16 @@ class ComicRegionCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_rev: int = Field(ge=0, le=2**31 - 1)
     region: ComicRegionNew
+
+
+class ComicEraseStroke(BaseModel):
+    """One brushed stroke in page pixels: a round brush of radius r along the points."""
+    model_config = ConfigDict(extra="forbid")
+    r: int = Field(ge=1, le=200)
+    p: list[list[int]] = Field(min_length=1, max_length=400)
+
+
+class ComicEraseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_rev: int = Field(ge=0, le=2**31 - 1)
+    strokes: list[ComicEraseStroke] = Field(min_length=1, max_length=50)

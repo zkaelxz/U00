@@ -163,22 +163,35 @@ if errorlevel 1 (
 )
 
 REM --- Virtual environment ------------------------------------------------
+REM A newer Python installed beside an old one often is not first on PATH. Set outside the
+REM block below, which expands %PYCMD% before running any of it.
+if not defined PYTHON_VERSION if not exist %PY% (
+    python -c "import sys; sys.exit(0 if sys.version_info[:3] >= (3, 13, 6) else 1)" >nul 2>nul
+    if errorlevel 1 (
+        py -3.13 -c "import sys; sys.exit(0 if sys.version_info[:3] >= (3, 13, 6) else 1)" >nul 2>nul
+        if not errorlevel 1 set "PYCMD=py -3.13"
+    )
+)
 if not exist %PY% (
     REM Only when making a venv: an existing one keeps running the Python it
     REM was made from, whatever `python` on PATH is now.
-    REM Exit 1 = older than 3.13 (MIN_PYTHON in diagnostics.py says why). 2 = newer than 3.13:
+    REM Exit 1 = older than 3.13.6 (MIN_PYTHON in diagnostics.py says why). 2 = newer than 3.13:
     REM CI and the installer use 3.13, and PaddleOCR has no wheel for 3.14.
-    %PYCMD% -c "import sys; v = sys.version_info[:2]; sys.exit(1 if v < (3, 13) else 2 if v > (3, 13) else 0)" >nul 2>nul
+    %PYCMD% -c "import sys; v = sys.version_info[:2]; sys.exit(1 if sys.version_info[:3] < (3, 13, 6) else 2 if v > (3, 13) else 0)" >nul 2>nul
     if errorlevel 2 (
         echo Python is newer than 3.13. Baihe Studio is tested on 3.13, and the optional
         echo PaddleOCR package has no build for this Python yet. Starting anyway; to use
         echo 3.13 instead, install it and run start.bat --python-version 3.13
     ) else if errorlevel 1 (
-        echo Python found, but older than 3.13.
+        echo Python found, but older than 3.13.6.
         echo.
-        echo Install Python 3.13 or newer from https://python.org/downloads/
+        echo Install or update Python 3.13 from https://python.org/downloads/
         echo and make sure to tick "Add python.exe to PATH" during setup,
         echo then run this again.
+        if defined PYTHON_VERSION (
+            echo Python %PYTHON_VERSION% was asked for by the PYTHON_VERSION file or
+            echo --python-version: delete that file, or use --python-version 3.13.
+        )
         echo ^(setup.bat on this PC can check and install what is missing.^)
         if not defined BAIHE_NOPAUSE pause
         exit /b 1
