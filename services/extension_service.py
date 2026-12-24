@@ -36,7 +36,7 @@ import zipfile
 
 import db
 from services import page_server
-from engine_backends import engine_registry
+from engine_backends import compatible_server, engine_registry
 from services import settings_service, translate_service
 from lib import file_manager
 from lib.errors import InvalidInputError, NotFoundError, UnsupportedOperationError
@@ -198,6 +198,8 @@ def _saved_engine() -> tuple:
     engine = saved.get("engine")
     if engine not in engine_registry.ENGINES:
         return None, None
+    if engine == compatible_server.NAME:
+        return engine, None     # it only runs the model saved with its server, which may have changed since
     model = engine_registry.drop_saved_local_model(engine, saved.get("model"))
     return engine, (model if isinstance(model, str) and model else None)
 

@@ -421,12 +421,16 @@ def require_engines_allowed(request: Request, *engine_names, model=None):
     `model` whenever it has one: an Ollama cloud tag is held to
     `engines.paid` too (`require_cloud_model_allowed`); an omitted model
     resolves to the engine default, which for Ollama is hosted Gemma 4 31B, a
-    MEMBER_CLOUD_MODELS tag every account may use."""
+    MEMBER_CLOUD_MODELS tag every account may use. A member with a monthly
+    limit of their own is refused an engine whose price that limit can't count."""
+    from engine_backends.engine_registry import beyond_own_limit, open_to_all_accounts
+    principal = getattr(getattr(request, "state", None), "principal", None) or {}
     if not holds(request, "engines.paid"):
-        from engine_backends.engine_registry import open_to_all_accounts
         if any(not name or not open_to_all_accounts(name) for name in engine_names):
-            _refuse_if_paid_limit_reached(getattr(request.state, "principal", None))
+            _refuse_if_paid_limit_reached(principal)
             raise ForbiddenError(_PAID_ENGINE_403)
+    elif any(beyond_own_limit(name, principal.get("user_id")) for name in engine_names):
+        raise ForbiddenError(paid_limits.PRICE_UNKNOWN_MESSAGE)
     require_cloud_model_allowed(request, *[(name, model) for name in engine_names])
 
 
@@ -439,12 +443,13 @@ def engine_for_caller(request: Request, named_engine, engine, model):
     31B, which every account may use). A named engine is never switched, so the gate still
     refuses an engine the client picked; a member whose own paid limit is used up is
     still told so."""
-    if named_engine or holds(request, "engines.paid"):
-        return engine, model
-    from engine_backends.engine_registry import hosted_default_allowed, open_to_all_accounts
+    from engine_backends.engine_registry import beyond_own_limit, hosted_default_allowed, open_to_all_accounts
     from engine_backends.local import MEMBER_DEFAULT_CLOUD_MODEL, cloud_model_needs_paid
     from services import member_key_service
     principal = getattr(getattr(request, "state", None), "principal", None) or {}
+    if named_engine or (holds(request, "engines.paid")
+                        and not beyond_own_limit(engine, principal.get("user_id"))):
+        return engine, model
     if open_to_all_accounts(engine) and (not cloud_model_needs_paid(model)
                                    or member_key_service.has_usable_key(principal.get("user_id"))):
         return engine, model

@@ -34,6 +34,7 @@ const engine = (name: string, free: boolean, key_configured = true): TranslateEn
   model_labels: {},
   cloud_models: [],
   package_installed: true,
+  price_unknown: false,
 })
 
 // No translation-only engine is offered now; the filter still applies to one.

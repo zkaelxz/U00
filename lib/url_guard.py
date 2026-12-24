@@ -15,6 +15,9 @@ Callers: `lib.http` (and through it `services.safe_fetch`,
 make during live capture. Error
 messages are fixed strings with no URL, host or IP in them.
 
+`is_home_server(url)` sorts an address the PC owner typed into "on the home
+network" or "public", so a caller can allow the first without the public check.
+
 `cross_origin_headers` and `referer_origin` limit what a request tells
 another host about the page it came from. `split_proxy_signin` takes the
 sign-in off a proxy address; it is here, below `db/`, because the copies
@@ -31,9 +34,15 @@ from urllib.parse import urlsplit
 NOT_PUBLIC = "The address is not a public web address."
 BAD_URL = "The address must be a valid http:// or https:// URL."
 RESOLVE_FAILED = "The address could not be resolved."
+NOT_A_SERVER = "No server can have that address. Use localhost or the server's own IP address."
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 _SIXTOFOUR = ipaddress.ip_network("2002::/16")
 _SITE_LOCAL = ipaddress.ip_network("fec0::/10")
+# Where a server on this PC or the home network can be. 100.64/10 is what home VPNs
+# (Tailscale) hand out.
+_PRIVATE_NETWORKS = tuple(map(ipaddress.ip_network, (
+    "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10",
+    "::1/128", "fc00::/7")))
 
 
 # This home's own public addresses (set_home_addresses). A router that serves
@@ -134,6 +143,40 @@ def resolve_public(url: str, *, wait_for_home: bool = True) -> str:
     if pinned is None:
         raise URLResolveError(RESOLVE_FAILED)
     return pinned
+
+
+def is_home_server(url: str) -> bool:
+    """Whether a server address is on this PC or the home network: `localhost` or a private
+    IP address. Judged from the text alone: a name counts as public whatever it resolves to,
+    so no DNS answer can turn one kind into the other, and `resolve_public` then refuses a
+    name that leads home. UnsafeURLError for anything but a plain http(s) address, and for
+    an IP address that is neither private nor public (0.0.0.0, link-local with its cloud
+    metadata, multicast, reserved)."""
+    # urlsplit drops tabs and line breaks and other parsers read a backslash as a slash,
+    # so with one of them inside, the host judged here need not be the host called.
+    if not isinstance(url, str) or any(c <= " " or c in "\\\x7f" or c.isspace() for c in url):
+        raise UnsafeURLError(BAD_URL)
+    try:
+        parts = urlsplit(url)
+        host, _port = parts.hostname, parts.port
+    except ValueError:
+        raise UnsafeURLError(BAD_URL) from None
+    if (parts.scheme not in ("http", "https") or not host or "@" in parts.netloc
+            or "%" in parts.netloc or parts.query or parts.fragment):
+        raise UnsafeURLError(BAD_URL)
+    if host == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    if any(ip in net for net in _PRIVATE_NETWORKS):
+        return True
+    if not ip.is_global or ip.is_multicast or ip.is_reserved:
+        raise UnsafeURLError(NOT_A_SERVER)
+    return False
 
 
 def referer_origin(url: str) -> str:

@@ -15,9 +15,9 @@ from memory_headroom import HeadroomError
 from translate.sentence_groups import render_grouped
 
 from .line_text import build_numbered_lines
-from .redaction import redact_secrets
+from .redaction import redact_secrets, redact_sent_credentials
 from .run_limits import charge_rate_limit_wait
-from .translation_guard import RejectedReason, unusable_reply
+from .translation_guard import RejectedReason, allowed_source_runs, unusable_reply
 
 
 def _empty_usage() -> dict:
@@ -262,11 +262,11 @@ def read_json_capped(resp, deadline_seconds: float, cap_bytes: int = PROVIDER_RE
 class _ErrorResponse:
     """What `_is_rate_limit_error` and callers read from `HTTPError.response`."""
 
-    def __init__(self, resp):
+    def __init__(self, resp, sent_headers):
         from requests.structures import CaseInsensitiveDict
         self.status_code = resp.status
         self.headers = CaseInsensitiveDict(resp.headers)
-        self.text = redact_secrets(resp.text())
+        self.text = redact_secrets(redact_sent_credentials(resp.text(), sent_headers))
         self.ok = False
 
 
@@ -279,39 +279,61 @@ class ProviderRedirected(http.FetchError):
     identically, so the fallback chain switches engines instead of retrying."""
 
 
-def post_json(url: str, payload: dict, *, timeout: float, headers: Optional[dict] = None,
-              label: str = "The provider", error_detail_bytes: Optional[int] = None):
+def _error_detail(body: bytes) -> str:
+    """The server's own words in an error body, or "". OpenAI's shape is {"error": {"message":
+    ...}}; servers that copy its API also send {"error": "..."}, {"message": ...} or
+    {"detail": ...}, and Google's puts OpenAI's shape in a list."""
+    try:
+        data = json.loads(body)
+        if isinstance(data, list):
+            data = data[0]
+        error = data.get("error")
+        found = ((error.get("message") if isinstance(error, dict) else error)
+                 or data.get("message") or data.get("detail"))
+    except Exception:
+        return ""
+    return found if isinstance(found, str) else ""
+
+
+def provider_error(resp: http.Response, label: str, sent_headers: Optional[dict] = None,
+                   with_detail: bool = True):
+    """The requests.HTTPError for a provider's error reply. Its text names the status and,
+    with_detail, quotes the provider, without the credentials that were sent."""
+    import requests
+    detail = (redact_secrets(redact_sent_credentials(_error_detail(resp.body), sent_headers))[:300]
+              if with_detail else "")
+    return requests.HTTPError(f"{label} returned HTTP {resp.status}" + (f": {detail}" if detail else ""),
+                              response=_ErrorResponse(resp, sent_headers))
+
+
+def post_json(url: str, payload: dict, *, timeout: float | tuple[float, float],
+              headers: Optional[dict] = None, label: str = "The provider",
+              error_detail_bytes: Optional[int] = None, guard=None, trust_env: bool = True):
     """POST `payload` as JSON through lib.http and return (parsed reply, headers).
 
-    The URL is a vendor endpoint or the PC owner's own Ollama address, so no
-    public-address guard and no redirects (a key header must never leave its
-    origin). The exception types are the ones `call_with_backoff` keys on: a
-    non-2xx reply is a requests.HTTPError carrying the status (429/503/529
-    back off, anything else gets one quick retry), a reply over the cap or
-    past the deadline is ProviderResponseTooLarge, and a transport failure
-    is a lib.http.FetchError with fixed text (transient for
+    The URL is a vendor endpoint or an address only the PC owner can set, so a
+    `guard` (see lib.http) is the caller's choice; redirects are never followed
+    (a key header must never leave its origin). The exception types are the ones
+    `call_with_backoff` keys on: a non-2xx reply is a requests.HTTPError carrying
+    the status (429/503/529 back off, anything else gets one quick retry), a reply
+    over the cap or past the deadline is ProviderResponseTooLarge, and a transport
+    failure is a lib.http.FetchError with fixed text (transient for
     fallback.py); a redirect is the ProviderRedirected subclass (not transient).
-    Every message is fixed text, so the key in `headers` cannot reach one.
+    Only an HTTPError quotes the provider, and only with `error_detail_bytes`;
+    provider_error takes the key in `headers` out of it.
     """
-    import requests
+    longest = max(timeout) if isinstance(timeout, tuple) else timeout
     try:
-        resp = http.post(url, timeout=timeout, max_bytes=PROVIDER_RESPONSE_MAX_BYTES, guard=None,
-                         deadline=2 * timeout, headers=headers, json=payload,
+        resp = http.post(url, timeout=timeout, max_bytes=PROVIDER_RESPONSE_MAX_BYTES, guard=guard,
+                         allow_redirects=False, trust_env=trust_env,
+                         deadline=2 * longest, headers=headers, json=payload,
                          max_error_bytes=error_detail_bytes or _ERROR_BODY_DEFAULT_BYTES)
     except (http.ResponseTooLarge, http.ResponseTooSlow):
         raise ProviderResponseTooLarge("The provider's reply was too large or too slow to read.") from None
     except http.FetchError:
         raise http.FetchError(PROVIDER_UNREACHABLE) from None
     if resp.status >= 400:
-        detail = ""
-        if error_detail_bytes:
-            try:
-                detail = str((json.loads(resp.body).get("error") or {}).get("message") or "")[:300]
-            except Exception:
-                pass
-        raise requests.HTTPError(redact_secrets(f"{label} returned HTTP {resp.status}"
-                                                + (f": {detail}" if detail else "")),
-                                 response=_ErrorResponse(resp))
+        raise provider_error(resp, label, headers, with_detail=bool(error_detail_bytes))
     if resp.status >= 300:  # redirects are not followed, so there is no reply to read
         raise ProviderRedirected(PROVIDER_REDIRECTED)
     from requests.structures import CaseInsensitiveDict
@@ -711,6 +733,35 @@ def request_translations_with_retry(zh_lines: list, speaker_names, call_model_fn
     # Back to input order by id; a still-missing id is "" (untranslated),
     # never filled from a neighbour's slot.
     return [result_map.get(str(i), "") for i in ids]
+
+
+def request_checked_translations(engine, zh_lines: list, context: dict, call_model_fn) -> list:
+    """request_translations_with_retry for an engine that may run a small model: a draft or
+    cut-off reply is recovered and every value is checked. engine.last_rejected keeps {line id:
+    reason} for the lines left untranslated because every reply for them was unusable."""
+    rejected = {}
+    line_ids = context.get("line_ids") or []
+    try:
+        return request_translations_with_retry(
+            zh_lines, context.get("speaker_labels"), call_model_fn,
+            engine_name=engine.name,
+            line_languages=context.get("line_languages"),
+            sentence_groups=context.get("sentence_groups"), recover_replies=True,
+            # The reply guard set to Off in Settings switches these off too. Its
+            # checks read the reply as English (CJK in it is source left behind),
+            # so a request into Chinese, Japanese or Korean skips them.
+            check_replies=(context.get("check_replies") is not False
+                           and context.get("target_language", "en") == "en"),
+            allowed_runs=allowed_source_runs(context.get("glossary_terms"),
+                                             context.get("style_guidelines") or ""),
+            rejected=rejected)
+    finally:
+        # Merged, not replaced: an extra call for some of a batch's lines
+        # (sentence mode, the reply guard) must not unflag the others.
+        for line_id in line_ids:
+            engine.last_rejected.pop(line_id, None)
+        engine.last_rejected.update({line_ids[p]: reason for p, reason in rejected.items()
+                                     if p < len(line_ids) and isinstance(line_ids[p], int)})
 
 
 # ---------------------------------------------------------------------------

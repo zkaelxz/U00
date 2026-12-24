@@ -17,10 +17,11 @@ Callers import the `engine_backends` module that defines a name
 |---|---|
 | `pricing.py` | `CLAUDE_MODELS`, `GEMINI_MODELS`, `OPENAI_MODELS`, `PRICING_PER_MILLION_TOKENS`, `estimate_cost*`, `resolve_cost_cap` |
 | `shared.py` | usage totals, `call_with_backoff`, id-keyed request and parsing, moderation detection (re-exports `redact_secrets`) |
-| `redaction.py` | `redact_secrets` and its `_SECRET_PATTERNS` |
+| `redaction.py` | `redact_secrets` and its `_SECRET_PATTERNS`, `redact_sent_credentials` |
 | `prompts.py` | prompt builders shared by the LLM engines |
 | `claude.py` | `ClaudeEngine` (Anthropic SDK) |
-| `openai_compat.py` | `DeepSeekEngine` (OpenAI SDK pointed at `api.deepseek.com`), `OpenAIEngine` (call through `lib.http` to Chat Completions) |
+| `openai_compat.py` | `DeepSeekEngine` (OpenAI SDK pointed at `api.deepseek.com`), `OpenAIEngine` (call through `lib.http` to Chat Completions), `OpenAICompatibleEngine` (the same call to the server saved in Settings) |
+| `compatible_server.py` | that server: its address, key and model, whether it is free, its model list, and what its errors may say |
 | `gemini.py` | `GeminiEngine` (call through `lib.http` to `generateContent`), free-tier pacing and rate status |
 | `local.py` | `OllamaEngine` (REST to a local server, or ollama.com with a member's own key for a cloud tag), `check_ollama_reachable` |
 | `llm_tasks.py` | `call_llm_json` and the single-prompt helpers (speaker tagging, pacing rewrite, consistency check, episode summary, flagging) |
@@ -40,6 +41,7 @@ Engine map today:
 | `claude` | `ClaudeEngine` | `anthropic` SDK | key |
 | `deepseek` | `DeepSeekEngine` | `openai` SDK | key |
 | `openai` | `OpenAIEngine` | `lib.http` | key |
+| `openai_compatible` | `OpenAICompatibleEngine` | `lib.http` to the saved address | an address and a model; a key only if the server asks for one |
 | `gemini` | `GeminiEngine` | `lib.http` | key (free-tier keys are paced client-side) |
 | `ollama` | `OllamaEngine` | `requests` to the local server | none; a running Ollama |
 
@@ -62,6 +64,34 @@ KeyError. The only trace left is a DeepL key pattern in
 `redaction._SECRET_PATTERNS`, which is harmless. The key-free `FakeEngine` lives in `tests/fake_engine.py`
 (id `fake`, output `[TEST] <text>`), is `EchoEngine` with a different prefix, is installed by `tests/conftest.py` and by
 `frontend/e2e/serve_seeded_api.py`, and is never in the shipped `ENGINES`.
+
+### The OpenAI-compatible engine
+
+One server of the PC owner's choice with OpenAI's Chat Completions API. The rules that differ from the other
+engines, and why:
+
+- **Address and key go together.** Both are in `.env` (`BAIHE_OPENAI_COMPATIBLE_URL`, `_KEY`) and
+  `compatible_server.saved_server` reads them in one go. Saving an address with another scheme, host or port,
+  or clearing it, removes the key in the same rewrite (`settings_service._move_compatible_server`), so a key
+  never reaches a server it wasn't typed for. The engine ignores the `api_key` it is handed for that reason.
+- **Home or public is judged from the text** (`url_guard.is_home_server`): `localhost` or a private IP address
+  is home, any other name is public whatever it resolves to, and link-local, multicast and reserved addresses
+  are refused. A public server is checked and pinned on every request (`http.check_public`), so its name can't
+  come to mean a machine on the home network. Redirects and system proxies are never used.
+- **Free or paid follows from that** (`compatible_server.runs_free`), so ask `engine_registry.is_free_engine`,
+  never `name in FREE_ENGINES`. A home Ollama serving a `-cloud` tag through its compatible endpoint is paid.
+  A home proxy that forwards to a paid service can't be told apart; the card says so.
+- **The price is not known** on a public server (`engine_registry.price_unknown`, `pricing.UNPRICED_ENGINES`):
+  tokens are logged at $0. An estimate is then `None` with `price_unknown: true`, never 0, which the UI shows
+  as "free"; Benchmark Lab's totals stay numbers with the flag beside them. No cap can hold such a run back, so
+  `require_cap_for_unattended` always refuses it, and an account with a monthly limit of its own is refused in
+  `require_engines_allowed` and again in `get_engine` (`beyond_own_limit`).
+- **One model**, the one saved in Settings (`openai_compatible_model`). A request naming another is refused:
+  with no prices to go by, only the owner chooses what a run costs. A restored backup keeps this PC's model.
+- **Its errors can say anything**, so `shared.provider_error` takes the key that was sent out of the text by
+  value (`redact_sent_credentials`), and `compatible_server.explained` takes out addresses and file paths.
+- Replies go through `shared.request_checked_translations`, as Ollama's do: a small model may answer in Chinese
+  or be cut off.
 
 ### What `shared.py` provides
 
@@ -127,9 +157,11 @@ new engine should call `post_json` rather than `requests` and `resp.json()`.
   hand: `ENV_NAMES` in `services/settings_service.py` against `SECRET_ENGINES`
   in `frontend/src/pages/settingsKeys.ts`, and `tests/test_engine_key_lists.py`
   fails if they drift.
-- **Free vs paid.** `FREE_ENGINES` is empty: Ollama runs hosted tags only and
+- **Free vs paid.** `is_free_engine(name)` is the one question to ask.
+  `FREE_ENGINES` is empty: Ollama runs hosted tags only and
   they are billed per token (`pricing.py`), so cost, cap, queue and auto-start
-  treat it as paid. `engine_registry.open_to_all_accounts` is the separate
+  treat it as paid; the OpenAI-compatible engine is free or paid by its saved
+  server. `engine_registry.open_to_all_accounts` is the separate
   access question: Ollama stays open to accounts without `engines.paid` for
   the tags in `local.MEMBER_CLOUD_MODELS` (owner decision 2026-11-24).
   Gemini is not in it because free or paid depends on the key; the per-run
@@ -206,7 +238,8 @@ new engine should call `post_json` rather than `requests` and `resp.json()`.
   monthly_cap, month_spend)` returns the tighter of the per-job cap and what is
   left of the monthly cap, or a refusal when the month is already spent.
 - A cap applies only to `translate_run_service._CAP_ENGINES` (`claude`,
-  `deepseek`, `gemini`, `openai`, `ollama`) and not to free-tier Gemini
+  `deepseek`, `gemini`, `openai`, `openai_compatible`, `ollama`) and not to free-tier Gemini
+  or an OpenAI-compatible server at home
   (`engine_cap_applies`). With a `FallbackEngine`, each engine has its own cap
   and spend.
 - `bulk/bulk_translate.py` submits whole-drama batches (`bulk/bulk_apply.py` applies the results,
@@ -522,8 +555,8 @@ The API calls these shared functions: `engine_backends.engine_registry.get_engin
 `engine_routing_service`, `translate_service` and `engine_cap_applies`. Keys
 resolve through `settings_service.resolve_key` (`ENV_NAMES`: `BAIHE_*_KEY`
 first, then the provider's own variable; the Gemini key deliberately does not
-fall back to `GOOGLE_API_KEY`). Ollama's URL comes from `ollama_url` /
-`BAIHE_OLLAMA_URL`.
+fall back to `GOOGLE_API_KEY`, nor the OpenAI-compatible one to
+`OPENAI_API_KEY`). Ollama's URL comes from `ollama_url` / `BAIHE_OLLAMA_URL`.
 
 ## 6. Adding an engine: checklist
 
@@ -535,8 +568,9 @@ fall back to `GOOGLE_API_KEY`). Ollama's URL comes from `ollama_url` /
 2. **Registry:** add it to `ENGINES`, `ENGINE_CAPABILITIES`, `ENGINE_NOTES`,
    and, if free or keyless, `FREE_ENGINES` / `KEYLESS_ENGINES`; if it cannot
    follow instructions, `TRANSLATION_ONLY_ENGINES`. Add models and prices to
-   `pricing.py` (`PRICING_PER_MILLION_TOKENS`) so cost estimates and caps work,
-   and to `_CAP_ENGINES` in `translate_run_service` if it is paid. Add a bulk provider only if
+   `pricing.py` (`PRICING_PER_MILLION_TOKENS`) so cost estimates and caps work
+   (`UNPRICED_ENGINES` if nobody can know them); `_CAP_ENGINES` in `translate_run_service`
+   takes every engine outside `FREE_ENGINES` by itself. Add a bulk provider only if
    the vendor has a batch API (`bulk_translate.BULK_ENGINES`).
 3. **Settings and keys:** an `ENV_NAMES` entry in `settings_service`, the
    matching `SECRET_ENGINES` entry in `frontend/src/pages/settingsKeys.ts` and

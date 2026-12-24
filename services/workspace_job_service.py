@@ -701,9 +701,9 @@ def _plan_bulk_title(results, did, drama, api_keys, models, expected_engines,
     # that spend too.
     cap_applies = translate_run_service.engine_cap_applies(engine_choice, gemini_free_tier, model)
     cost_cap = None
-    if cap_applies and not monthly_cap:
+    if cap_applies and (not monthly_cap or engine_registry.price_unknown(engine_choice)):
         # Unattended spend needs a ceiling; the start refuses without one,
-        # so this is a cap removed since.
+        # so this is a cap removed, or a server changed, since.
         results["skipped_cap"].append(did)
         return None
     if cap_applies and monthly_cap:

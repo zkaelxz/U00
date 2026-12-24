@@ -69,6 +69,11 @@ describe('queueModel', () => {
     expect(translateCostNote('Claude', true, 0)).toContain('No monthly spending cap is set, so the queue will skip it')
     expect(translateCostNote('Example free engine', false, 5)).toBe('Uses Example free engine, which is free.')
   })
+
+  it("says the queue will skip an engine whose price isn't known, cap or not", () => {
+    for (const cap of [0, 5]) expect(translateCostNote('OpenAI-compatible', true, cap, true)).toMatch(/price isn't known.*the queue will skip it/)
+    expect(translateCostNote('OpenAI-compatible', false, 5, true)).toBe('Uses OpenAI-compatible, which is free.')
+  })
 })
 
 describe('saved settings panel', () => {

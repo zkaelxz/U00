@@ -458,6 +458,8 @@ def _gate_refusal(engine, model, use_gpu=False) -> str:
     from engine_backends import engine_registry
     if engine not in engine_registry.ENGINES:
         return "not started: that engine is not available"
+    if engine_registry.price_unknown(engine):
+        return "not started: Baihe can't count what that engine's server charges"
     try:
         paid_job_service.require_cap_for_unattended(
             engine, bool(settings_service.get("gemini_free_tier")), model)

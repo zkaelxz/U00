@@ -13,6 +13,7 @@ import { getEngineRouting, setCapabilityEngine, testEngine } from '../../api/eng
 import { HelpTip } from '../../components/HelpTip'
 import { useDeveloperMode } from '../../hooks/developerMode'
 import { Badge } from '../../components/Badge'
+import { ButtonLink } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
@@ -23,9 +24,11 @@ import { summarizeEngineFailure } from '../../components/errorMessages'
 import { buttonClass } from '../../components/uiClasses'
 import { usePcOnly } from '../../hooks/usePcOnly'
 import { useReadiness } from '../../hooks/useReadiness'
+import { routeHref } from '../../router'
 import { NeedsInstall } from '../readiness/NeedsInstall'
 import type { CapabilityRoute, EngineRouting } from '../../types/engineRouting'
 import type { EngineKeyResult, SettingsOverview } from '../../types/settings'
+import { COMPATIBLE_CARD, COMPATIBLE_ENGINE } from './openaiCompatible'
 import { SAVED_ON_PC_NOTE } from './preferences'
 import {
   choiceFromSelect,
@@ -49,7 +52,7 @@ import {
 const rankOf = (order: string[], engine: string) => (order.includes(engine) ? order.indexOf(engine) : order.length)
 
 const TITLE = 'Which engine does what'
-const KEY_BADGE: Record<KeyState, string> = { set: 'Set', missing: 'Missing', none: 'Not needed' }
+const KEY_BADGE: Record<KeyState, string> = { set: 'Set', missing: 'Missing', none: 'Not needed', server: 'Set up', no_server: 'Not set up' }
 
 interface Props {
   // Bumped by the page after any key, endpoint or preference save: reload.
@@ -119,7 +122,7 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
 
   const developerMode = useDeveloperMode()
   // The offline test engine is a developer tool: out of the list unless Developer Mode is on.
-  const allRows = engineRows(routing, settings.engine_keys).filter((r) => developerMode || r.engine !== 'fake')
+  const allRows = engineRows(routing, settings.engine_keys, settings.openai_compatible_free).filter((r) => developerMode || r.engine !== 'fake')
   // Fixed when the engines first load, so a row doesn't jump away while its key is being set or tested.
   const [order, setOrder] = useState<string[] | null>(null)
   if (routing && !order) setOrder(engineOrder(allRows))
@@ -208,10 +211,10 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
                   {label}{details && <> <HelpTip label={label} id={`engine-note-${engine}`}>{details}</HelpTip></>}
                 </span>
                 <span data-testid={`key-${engine}`}>
-                  <Badge tone={keyState === 'set' ? 'ok' : 'neutral'}>{KEY_BADGE[keyState]}</Badge>
+                  <Badge tone={keyState === 'set' || keyState === 'server' ? 'ok' : 'neutral'}>{KEY_BADGE[keyState]}</Badge>
                 </span>
                 {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
-                {e && (keyState !== 'missing' ? (
+                {e && (keyState !== 'missing' && keyState !== 'no_server' ? (
                   <button
                     type="button"
                     className={buttonClass('secondary', 'sm')}
@@ -226,6 +229,12 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
                   // Keeps the place of Test so Set key lines up from row to row.
                   <button type="button" className={buttonClass('secondary', 'sm')} style={{ visibility: 'hidden' }} tabIndex={-1} aria-hidden="true" disabled>Test</button>
                 ))}
+                {engine === COMPATIBLE_ENGINE && !remote && (
+                  <ButtonLink size="sm" href={routeHref({ name: 'settings', card: COMPATIBLE_CARD })}
+                    aria-label={`${keyState === 'server' ? 'Change' : 'Set up'} the ${label} server`}>
+                    {keyState === 'server' ? 'Change' : 'Set up'}
+                  </ButtonLink>
+                )}
                 {row.writable && !remote && (
                   <button
                     type="button"
@@ -248,10 +257,12 @@ export function EngineRoutingCard({ refreshToken, settings, onKey, geminiFreeTie
               {e && e.status === 'failed' && e.last_test?.error && (
                 <div className="routing-error-block">
                   <p className="error routing-error">{summarizeEngineFailure(engine, e.last_test.error, label).summary}</p>
-                  <details className="routing-error-details">
-                    <summary>Details</summary>
-                    <p className="settings-note">{e.last_test.error}</p>
-                  </details>
+                  {engine !== COMPATIBLE_ENGINE && (
+                    <details className="routing-error-details">
+                      <summary>Details</summary>
+                      <p className="settings-note">{e.last_test.error}</p>
+                    </details>
+                  )}
                 </div>
               )}
               {expanded && <SettingsKeyForm engine={engine} label={label} configured={keyState === 'set'} onResult={onKey}

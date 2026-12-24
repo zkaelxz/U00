@@ -19,6 +19,9 @@ def paid_limit_reached(user_id) -> bool:
     return limit is not None and db.get_user_month_spend(user_id) >= limit
 
 
+PRICE_UNKNOWN_MESSAGE = ("Your account has a monthly spending limit, and Baihe can't count what this "
+                         "engine's server charges toward it. Pick another engine.")
+
 # No "free engines still work": a member's runs are chosen for them, and the hosted Ollama
 # model they run on counts toward the limit too, so nothing would be left for them to pick.
 PAID_LIMIT_MESSAGE = ("You've reached your monthly spending limit, so AI runs are paused for you "

@@ -223,7 +223,8 @@ def _bundle_secrets() -> list:
     redact_secrets doesn't know. Members' own Ollama keys are not decrypted
     for this: redact_secrets' ollama patterns already cover their shape."""
     from services import settings_service
-    names = [k for k in settings_service.ENV_NAMES if k not in ("ollama_url", "monthly_cap_usd")]
+    names = [k for k in settings_service.ENV_NAMES
+             if k not in (*settings_service.ENDPOINT_NAMES, "monthly_cap_usd")]
     return [v for v in (settings_service.resolve_key(k) for k in names) if v]
 
 

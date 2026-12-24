@@ -240,6 +240,11 @@ def _tables() -> dict:
                        "haiku_long_rates": HAIKU_5_5_LONG_PROMPT_RATES}
 
 
+# Engines whose server sets its own price: a model name that matches a row above says
+# nothing about what it costs there, so their runs log tokens at $0.
+UNPRICED_ENGINES = frozenset({"openai_compatible"})
+
+
 def is_priced(model) -> bool:
     return model in _tables()["prices"]
 
@@ -325,8 +330,9 @@ def estimate_cost_for_engine(engine, input_tokens: int, output_tokens: int,
                              cache_read_tokens: int = 0, cache_write_tokens: int = 0) -> float:
     """Same as estimate_cost, but $0 for a Gemini engine running under its
     free tier -- PRICING_PER_MILLION_TOKENS prices the paid tier, which
-    doesn't apply once free_tier is set on the engine instance."""
-    if getattr(engine, "free_tier", False):
+    doesn't apply once free_tier is set on the engine instance -- and for an
+    engine whose price is not known (UNPRICED_ENGINES)."""
+    if getattr(engine, "free_tier", False) or getattr(engine, "name", None) in UNPRICED_ENGINES:
         return 0.0
     return estimate_cost(getattr(engine, "model", ""), input_tokens, output_tokens,
                          cache_read_tokens, cache_write_tokens)

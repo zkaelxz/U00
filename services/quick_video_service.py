@@ -39,6 +39,8 @@ _PAID = "This profile translates with a paid engine, which your account can't us
 # the download and transcription.
 _NO_CAP = ("Set a monthly spending cap in Settings > Spending first: this profile translates with a "
            "paid engine, which the queue runs only under a cap.")
+_NO_PRICE = ("This profile's engine runs on a server that sets its own prices, so no spending cap can stop "
+             "it while nobody is watching. Choose a profile with another engine.")
 _RUN_STEPS = ("download", "transcribe", "translate", "export")
 # The From a URL picker's default (owner, 2026-11-22): a taller picture costs disk and download
 # time and is not needed to watch with subtitles.
@@ -76,13 +78,15 @@ def _run_engine(preset: dict) -> str:
 def cap_needed(preset: dict) -> bool:
     """Whether a run with this profile would stop at Translate for want of a monthly cap."""
     from services import settings_service
-    return (_run_engine(preset) not in engine_registry.FREE_ENGINES
+    engine = _run_engine(preset)
+    return (not engine_registry.is_free_engine(engine) and not engine_registry.price_unknown(engine)
             and settings_service.get_monthly_cap_usd() <= 0)
 
 
 def describe_profile(preset: dict) -> list:
     """The settings a run with this profile uses, as {label, value, engine} rows. Values the profile leaves
     unset show what the run falls back to, resolved by the same functions the run calls."""
+    from services import queue_translate_settings
     from translate import translation_guide
     options = profile_service.stored_options(preset)
     engine = _run_engine(preset)
@@ -109,7 +113,7 @@ def describe_profile(preset: dict) -> list:
         ("Glossary", "None: a new title starts without one", None),
         ("Language packs", ", ".join(packs) if packs else "Off", None),
         ("Paid modes", ", ".join(spend) if spend else "None", None),
-        ("Cost", "Free" if engine in engine_registry.FREE_ENGINES else "Costs money", None),
+        ("Cost", queue_translate_settings.cost_word(engine), None),
         ("Export", f"{export['format'].upper()}, {export['language']}", None),
     ]
     return [{"label": label, "value": str(value), "engine": eng} for label, value, eng in rows]
@@ -241,6 +245,8 @@ def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bo
         raise ForbiddenError(_PAID)
     if cap_needed(preset):
         raise InvalidInputError(_NO_CAP)
+    if engine_registry.price_unknown(_run_engine(preset)):
+        raise InvalidInputError(_NO_PRICE)
     drama_service.check_title_room(principal)
 
     created = drama_service.create_drama(source_language=language, media_type=KIND_MEDIA_TYPES[kind or "drama"],

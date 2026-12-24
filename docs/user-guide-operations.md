@@ -204,14 +204,16 @@ except jobs sent from the browser extension, which are held like a member's.
   home's address and refuse it), and ports are on Diagnostics > System.
 - Settings forms save by themselves: a switch or a choice saves the moment you change it, and a text field
   saves when you press Enter or click away, then shows "✓ Saved" once the PC has confirmed (a red message says
-  why when it can't). Server addresses (Ollama, Jellyfin, web search) and the Watch folder save on Enter only, so a half-typed one is never kept by clicking away. There are no Save or Undo changes buttons on plain fields; engine keys, webhooks and the
-  Google sign-in secret keep their own save step. "My Gemini key is free-tier" sits under the Gemini row once
+  why when it can't). Server addresses (Ollama, Jellyfin, web search) and the Watch folder save on Enter only, so a half-typed one is never kept by clicking away. There are no Save or Undo changes buttons on plain fields; engine keys, the OpenAI-compatible server's
+  address and model, webhooks and the Google sign-in secret keep their own save step. "My Gemini key is free-tier" sits under the Gemini row once
   Gemini has a key, and the engine list's second heading reads "Keys". The engines are listed working first, then key set but untested, then missing keys, then engines that need none; the order is fixed when the page opens so a row never jumps while you use it.
 - The top of Settings, and of Diagnostics, shows this copy's version and release date in one line on every
   device ("Baihe 0.1.6 · released 22 Nov 2026"; a source copy shows "source copy" and its commit date). On Diagnostics that line is joined with the
   setup status and the remote-access status into one line under the title.
   Settings cards by tab. **Engines and keys:** Which engine does what (with no key saved yet, its Engines and
-  keys list comes first and each missing key is noted once), Server addresses (Ollama URL, where
+  keys list comes first and each missing key is noted once), OpenAI-compatible server (the address, key and
+  model of another provider or a server of your own; see
+  [Translation engines](user-guide-subtitles.md#translation-engines)), Server addresses (Ollama URL, where
   "localhost:11434" or "http://localhost:11434/api" is saved as "http://localhost:11434"), Translation style (under the thin headings Style, Comics, Checks,
   Speed and Model reasoning),
   Comic glossary (Quick read and Scanlate always carry a built-in glossary of forms of address, ranks and

@@ -29,11 +29,11 @@ from datetime import datetime, timezone
 
 import db
 import diagnostics_report
-from engine_backends import engine_registry, local
-from lib import settings_schema
+from engine_backends import compatible_server, engine_registry, local
+from lib import http, settings_schema
 from services import settings_service, translate_service
 from lib.errors import (ConflictError, DependencyUnavailableError,
-                                      InvalidInputError, NotFoundError,
+                                      InvalidInputError, MissingKeyError, NotFoundError,
                                       UnsupportedOperationError)
 
 _STORE_PREFIX = "capability."
@@ -93,6 +93,10 @@ def _test_timeout(engine: str, model: str | None) -> float:
     # large model; real jobs allow for that, so the Test must too.
     if engine == "ollama":
         return max(TEST_TIMEOUT_S, local.ollama_max_request_seconds(model or local.OLLAMA_DEFAULT_MODEL))
+    if engine == compatible_server.NAME:
+        server = compatible_server.saved_server()
+        if server is not None and server.at_home:   # its first request can load a model too
+            return compatible_server.CHAT_TIMEOUT[1]
     return TEST_TIMEOUT_S
 _testing = set()
 _testing_lock = threading.Lock()
@@ -201,7 +205,8 @@ def _capability_entry(capability: str) -> dict:
 
 
 def _needs_key(engine: str) -> bool:
-    return engine in settings_service.KEY_WRITE_ENGINES
+    # A compatible server may run without one; it can't without its address and model.
+    return engine in settings_service.KEY_WRITE_ENGINES and engine != compatible_server.NAME
 
 
 def _last_test(engine: str):
@@ -214,14 +219,17 @@ def _last_test(engine: str):
 
 def engine_status(engine: str, key_status: dict | None = None) -> dict:
     """{engine, tags, needs_key, key_configured, status, last_test} for one
-    engine. status: "not_configured" (needs a key, none set), "untested",
+    engine. key_configured is whether it has what it needs to run: a key, or
+    for the OpenAI-compatible engine an address and a model. status:
+    "not_configured" (it does not), "untested",
     "working" or "failed" (the last Test). Booleans and short redacted text
     only; never the key or a URL."""
     if engine not in engine_registry.ENGINES:
         raise NotFoundError(engine_registry.unknown_engine_message(engine))
     keys = key_status if key_status is not None else settings_service.key_status()
     needs_key = _needs_key(engine)
-    configured = bool(keys.get(engine)) if needs_key else True
+    configured = (compatible_server.is_set_up() if engine == compatible_server.NAME
+                  else bool(keys.get(engine)) if needs_key else True)
     last = _last_test(engine)
     if not configured:
         status = "not_configured"
@@ -251,6 +259,8 @@ def test_engine(engine: str, model: str | None = None) -> dict:
     if engine not in engine_registry.ENGINES:
         raise NotFoundError(engine_registry.unknown_engine_message(engine))
     api_key = translate_service.resolve_api_key(engine)
+    if api_key is None and engine == compatible_server.NAME:
+        raise MissingKeyError(engine)
     if api_key is None and _needs_key(engine):
         raise DependencyUnavailableError(f"No {engine} key is configured. Add one first.")
     if engine in _NO_TEST:
@@ -299,3 +309,17 @@ def record_test(engine: str, ok: bool, error: str | None) -> None:
     """The engine's Test badge; `error` must already be redacted."""
     db.set_app_setting(ENGINE_TEST_PREFIX + engine, {
         "ok": ok, "tested_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "error": error})
+
+
+def list_compatible_models() -> dict:
+    """{models, hidden}: the model names the saved OpenAI-compatible server lists, and how many
+    more it has whose names can't be used here. One request to that server, billed nothing."""
+    import requests
+    server = compatible_server.saved_server()
+    if server is None:
+        raise InvalidInputError("Save the server's address first.")
+    try:
+        models, hidden = compatible_server.list_models(server)
+    except (requests.HTTPError, http.FetchError, InvalidInputError) as exc:
+        raise DependencyUnavailableError(str(exc)) from None
+    return {"models": models, "hidden": hidden}

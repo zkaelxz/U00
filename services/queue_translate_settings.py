@@ -15,6 +15,8 @@ _LABELS = {"model": "Engine and model", "style_preset": "Tone and character voic
            "locale": "English variant", "batch_size": "Batch size"}
 _NO_CAP = ("Set a monthly spending cap (Settings > Spending) to run paid translation "
            "from the queue.")
+_NO_PRICE = ("This engine's server sets its own prices, so no spending cap can stop it in the queue. "
+             "Translate from the title's page, or pick another engine.")
 
 _NEEDS_EDIT = "Needs permission to edit lines."
 _PAID_ONLY = "Needs paid-engine permission."
@@ -41,9 +43,15 @@ def _queued_model_and_batch(drama: dict, engine: str):
     return model, last.get("batch_size")
 
 
-def _translate_cost(drama_id: int, engine: str, model=None, batch_size=None, style_preset=None) -> str:
-    if engine in engine_registry.FREE_ENGINES:
+def cost_word(engine: str) -> str:
+    if engine_registry.is_free_engine(engine):
         return "Free"
+    return "Costs money; price not known" if engine_registry.price_unknown(engine) else "Costs money"
+
+
+def _translate_cost(drama_id: int, engine: str, model=None, batch_size=None, style_preset=None) -> str:
+    if engine_registry.is_free_engine(engine) or engine_registry.price_unknown(engine):
+        return cost_word(engine)
     try:
         est = translate_run_service.estimate_translate_cost(
             drama_id, model=model, batch_size=batch_size, style_preset=style_preset)
@@ -149,6 +157,8 @@ def _check_translate_spend(drama_id: int, model=None, batch_size=None, series_le
         drama_id, model=model, batch_size=batch_size, style_preset=style_preset)
     if not est["cap_applies"]:
         return
+    if est["price_unknown"]:
+        raise UnsupportedOperationError(_NO_PRICE)
     # Like the scheduled model re-evaluation: unattended paid work needs a ceiling.
     if series_left is None and settings_service.get_monthly_cap_usd() <= 0:
         raise UnsupportedOperationError(_NO_CAP)

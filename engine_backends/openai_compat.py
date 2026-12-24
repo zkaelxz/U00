@@ -1,5 +1,11 @@
-"""DeepSeek and OpenAI engines (OpenAI-style chat APIs)."""
+"""DeepSeek, OpenAI and OpenAI-compatible engines (OpenAI-style chat APIs)."""
 
+import json
+
+from lib import http
+from lib.errors import InvalidInputError, MissingKeyError
+
+from . import compatible_server
 from .pricing import OPENAI_CHAT_URL, OPENAI_MODELS, openai_model_or_default, openai_listed_extra_models
 from .prompts import build_batch_user_message, build_stable_system_text
 from .local import strip_ollama_thinking
@@ -13,11 +19,14 @@ from .shared import (
     _empty_usage,
     make_openai_client,
     post_json,
+    provider_error,
+    request_checked_translations,
     request_translations_with_retry,
 )
 
 # An error reply is a short JSON object; only its message is kept.
 ERROR_BODY_MAX_BYTES = 64 * 1024
+MODEL_NOT_OFFERED = "That model isn't offered for this engine."
 
 
 # ---------------------------------------------------------------------------
@@ -105,8 +114,7 @@ class OpenAIEngine:
         # built-in list and GPT-6+ models OpenAI itself listed are taken.
         model = openai_model_or_default(model)
         if model not in OPENAI_MODELS and model not in openai_listed_extra_models():
-            from lib.errors import InvalidInputError
-            raise InvalidInputError("That model isn't offered for this engine.")
+            raise InvalidInputError(MODEL_NOT_OFFERED)
         self.api_key = api_key
         self.model = model
         self.url = url
@@ -118,15 +126,18 @@ class OpenAIEngine:
     def build_request_body(self, messages: list) -> dict:
         return {"model": self.model, "messages": messages}
 
+    def _request(self, payload: dict) -> dict:
+        data, _ = post_json(self.url, payload, timeout=SDK_REQUEST_TIMEOUT,
+                            headers=self._headers(), label="OpenAI",
+                            error_detail_bytes=ERROR_BODY_MAX_BYTES)
+        return data
+
     def chat(self, messages: list, usage_cb=None, extra: dict | None = None) -> str:
         """One Chat Completions call: the reply text. Raises
         ContentModerationBlocked on a refusal or a content_filter stop, and
         requests.HTTPError (message already redacted, response kept so rate
         limits are still recognised) on an HTTP error."""
-        data, _ = post_json(self.url, {**self.build_request_body(messages), **(extra or {})},
-                            timeout=SDK_REQUEST_TIMEOUT,
-                            headers=self._headers(), label="OpenAI",
-                            error_detail_bytes=ERROR_BODY_MAX_BYTES)
+        data = self._request({**self.build_request_body(messages), **(extra or {})})
         usage = data.get("usage") or {}
         cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
         parsed = {"input_tokens": usage.get("prompt_tokens") or 0,
@@ -137,13 +148,13 @@ class OpenAIEngine:
             usage_cb(parsed["input_tokens"], parsed["output_tokens"])
         choices = data.get("choices") or []
         if not choices:
-            raise ContentModerationBlocked("openai", "no choices returned")
+            raise ContentModerationBlocked(self.name, "no choices returned")
         message = choices[0].get("message") or {}
         content = message.get("content") or ""
         if not content and message.get("refusal"):
-            raise ContentModerationBlocked("openai", message["refusal"])
+            raise ContentModerationBlocked(self.name, message["refusal"])
         if not content and choices[0].get("finish_reason") == "content_filter":
-            raise ContentModerationBlocked("openai", "content_filter")
+            raise ContentModerationBlocked(self.name, "content_filter")
         text = content.strip()
         return TruncatedReply(text) if choices[0].get("finish_reason") == "length" else text
 
@@ -158,6 +169,85 @@ class OpenAIEngine:
             ], extra=openai_reasoning_params(self.model, context))
 
         return request_translations_with_retry(zh_lines, context.get("speaker_labels"), call_model,
-                                                engine_name="openai",
+                                                engine_name=self.name,
                                                 line_languages=context.get("line_languages"),
                                                 sentence_groups=context.get("sentence_groups"))
+
+
+# ---------------------------------------------------------------------------
+# OpenAI-compatible -- the same API on a server the PC owner picked
+# ---------------------------------------------------------------------------
+
+def _tokens(value) -> int:
+    return value if isinstance(value, int) and value > 0 else 0
+
+
+def _object(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _reply_text(content) -> str:
+    if isinstance(content, list):  # parts, with a reasoning model's thoughts among them
+        content = "".join(str(p.get("text") or "") for p in content
+                          if isinstance(p, dict) and p.get("type") == "text")
+    return strip_ollama_thinking(content) if isinstance(content, str) else ""
+
+
+def _in_openai_shape(data, sent_headers: dict) -> dict:
+    """A compatible server's reply as OpenAIEngine.chat reads it, or the error it stands for."""
+    reply = _object(data)
+    choices = reply.get("choices")
+    choice = _object(choices[0]) if isinstance(choices, list) and choices else {}
+    error = reply.get("error") or choice.get("error")
+    if error:
+        # OpenRouter answers 200 and reports a failure of the model behind it in the body.
+        code = _object(error).get("code")
+        status = code if isinstance(code, int) and 400 <= code < 600 else 502
+        raise provider_error(http.Response(status, {}, json.dumps({"error": error}).encode(), ""),
+                             compatible_server.LABEL, sent_headers)
+    if not isinstance(choices, list):
+        raise ValueError("no choices")
+    message, usage = _object(choice.get("message")), _object(reply.get("usage"))
+    return {"usage": {k: _tokens(usage.get(k)) for k in ("prompt_tokens", "completion_tokens")},
+            "choices": [{"message": {"content": _reply_text(message.get("content")),
+                                     "refusal": message.get("refusal")},
+                         "finish_reason": choice.get("finish_reason")}] if choices else []}
+
+
+class OpenAICompatibleEngine(OpenAIEngine):
+    """Any server with OpenAI's Chat Completions API, at the address saved in Settings."""
+    name = compatible_server.NAME
+
+    def __init__(self, api_key: str | None = None, model: str | None = None):
+        # api_key is not used: saved_server reads the key together with its address.
+        server, saved_model = compatible_server.saved_server(), compatible_server.saved_model()
+        if server is None or saved_model is None:
+            raise MissingKeyError(self.name)
+        # Baihe knows none of this server's prices, so nobody but the PC owner picks its model.
+        if model not in (None, saved_model):
+            raise InvalidInputError(MODEL_NOT_OFFERED)
+        self.server = server
+        self.model = saved_model
+        self.last_usage = _empty_usage()
+        self.last_rejected = {}
+
+    def translate_batch(self, zh_lines, context: dict):
+        self.last_usage = _empty_usage()
+        system_text = build_stable_system_text(context)
+
+        def call_model(numbered_lines, _ids):
+            return self.chat([
+                {"role": "system", "content": system_text},
+                {"role": "user", "content": build_batch_user_message(context, numbered_lines)},
+            ])
+
+        return request_checked_translations(self, zh_lines, context, call_model)
+
+    def _request(self, payload: dict) -> dict:
+        def send():
+            data, _ = post_json(f"{self.server.address}/chat/completions", payload,
+                                timeout=compatible_server.CHAT_TIMEOUT, headers=self.server.headers,
+                                label=compatible_server.LABEL, error_detail_bytes=ERROR_BODY_MAX_BYTES,
+                                **self.server.request_rules)
+            return _in_openai_shape(data, self.server.headers)
+        return compatible_server.reach(send)

@@ -72,6 +72,8 @@ export function costLabel(usd: number, c?: { translation_engine?: string | null;
   if (usd !== 0) return `$${usd.toFixed(2)}`
   if (c?.cloud_call_count) return '$0.00 (cloud, logged as free)'
   if (c?.translation_engine === 'ollama') return '$0.00 (on this PC)'
+  // Its server may bill for these calls, at prices Baihe is not told.
+  if (c?.translation_engine === 'openai_compatible') return '$0.00 (only tokens counted)'
   return '$0.00 (free)'
 }
 

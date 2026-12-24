@@ -34,6 +34,7 @@ import { UpdatesCard } from './settings/UpdatesCard'
 import { DeveloperModeCard } from './settings/DeveloperModeCard'
 import { DevicesCard } from './settings/DevicesCard'
 import { EngineRoutingCard } from './settings/EngineRoutingCard'
+import { OpenAICompatibleCard } from './settings/OpenAICompatibleCard'
 import { ExtensionDevicesCard } from './settings/ExtensionDevicesCard'
 import { ExtensionSection } from './settings/ExtensionSection'
 import { LanguagePacksCard } from './settings/LanguagePacksCard'
@@ -364,16 +365,12 @@ export default function SettingsPage() {
               <EngineRoutingCard
                 refreshToken={routingToken}
                 settings={settings}
-                onKey={(r) => {
-                  setSettings((cur) =>
-                    cur ? { ...cur, engine_keys: { ...cur.engine_keys, [r.engine]: r.configured } } : cur,
-                  )
-                  bumpRouting()
-                }}
+                onKey={(r) => prefProps.onSettings((cur) => ({ ...cur, engine_keys: { ...cur.engine_keys, [r.engine]: r.configured } }))}
                 geminiFreeTier={settings.gemini_free_tier}
                 onGeminiFreeTier={(next) => void toggle('gemini_free_tier', next)}
               />
             </SettingsCard>
+            {shown('openai-compatible') && <SettingsCard id="openai-compatible"><OpenAICompatibleCard {...prefProps} /></SettingsCard>}
             {shown('server-addresses') && <SettingsCard id="server-addresses"><EndpointsCard {...prefProps} /></SettingsCard>}
             {shown('defaults') && <SettingsCard id="defaults"><DefaultsCard {...prefProps} /></SettingsCard>}
             <SettingsCard id="language-packs"><LanguagePacksCard /></SettingsCard>

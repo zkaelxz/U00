@@ -10,7 +10,7 @@ import contextlib
 import contextvars
 import threading
 
-from .engine_registry import FREE_ENGINES
+from .engine_registry import is_free_engine
 from .local import scrub_error_text
 from .pricing import estimate_cost_for_engine
 from .run_limits import (RATE_LIMIT_STOP_MESSAGE, RATE_LIMIT_STOP_REASON, FailureStreak,
@@ -36,7 +36,7 @@ def stop_reason_for(exc) -> str:
 
 
 def is_paid(engine_name: str, engine=None) -> bool:
-    return engine_name not in FREE_ENGINES
+    return not is_free_engine(engine_name)
 
 
 def record_call(engine, engine_name: str, operation: str, usage: dict | None = None, *,

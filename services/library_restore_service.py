@@ -92,7 +92,9 @@ _RESTORE_KEPT_APP_SETTINGS = ("auto_backup.identity", "auto_backup.settings",
     "update.last_check_failed",
     *(setting.store_key for setting in settings_schema.SETTINGS
       if setting.store == "db" and setting.type == "path"),
-    *(settings_schema.BY_KEY[key].store_key for key in ("cookies_browser", "max_upload_mb")))
+    # The model belongs to the server whose address is in this PC's .env, which a restore keeps.
+    *(settings_schema.BY_KEY[key].store_key
+      for key in ("cookies_browser", "max_upload_mb", "openai_compatible_model")))
 
 
 # Media folders a restore keeps from the current library when the zip has

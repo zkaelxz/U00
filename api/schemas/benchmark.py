@@ -827,6 +827,7 @@ class BenchmarkTranslateSweepEstimate(BaseModel):
     passes_done: int
     passes_to_run: int
     estimated_cost_usd: float
+    price_unknown: bool = False
     cap_applies: bool
     monthly_cap_usd: float = 0.0
     month_spend_usd: float = 0.0

@@ -4,6 +4,8 @@ redact_secrets, so engines and callers keep importing it from there."""
 
 import re
 
+from lib import url_guard
+
 
 # Matches a raw API key/token sitting in an error string -- a query
 # param ("...&key=AIzaSy..."), an Authorization header dump, or a
@@ -94,3 +96,18 @@ def redact_secrets(text: str) -> str:
     # After the token patterns: userinfo they already replaced stays as is.
     return _URL_USERINFO_PATTERN.sub(
         lambda m: m.group(0) if "[REDACTED]" in m.group(0) else m.group(1) + "***@", text)
+
+
+def redact_sent_credentials(text: str, headers) -> str:
+    """`text` without the credentials in the request's own `headers`, for a server that
+    repeats them in its error. redact_secrets knows the key shapes of the big providers;
+    the key of a server the owner picked can look like anything."""
+    for name, value in (headers or {}).items():
+        secret = str(value).rsplit(" ", 1)[-1]  # after "Bearer "
+        # A shorter one is a placeholder like "x", and masking it would garble the text.
+        if not url_guard.is_credential_header(name) or len(secret) < 4:
+            continue
+        # The server may have written any character as a JSON or URL escape.
+        spelled = "".join(rf"(?:\\?{re.escape(c)}|\\u{ord(c):04x}|%{ord(c):02x})" for c in secret)
+        text = re.sub(spelled, "[REDACTED]", text, flags=re.IGNORECASE)
+    return text

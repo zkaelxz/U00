@@ -116,6 +116,7 @@ def estimate_judge(judge: dict, configs: list, cases: list) -> dict:
         cost = sum(pricing.estimate_cost_for_engine(probe, *_case_tokens(c, len(configs)))
                    for c in cases)
     return {"engine": judge["engine"], "model": judge.get("model"), "estimated_cost_usd": round(cost, 6),
+            "price_unknown": engine_registry.price_unknown(judge["engine"]),
             "cap_applies": cap_applies, "same_as_tested": judge["same_as_tested"],
             "warning": SAME_MODEL_WARNING if judge["same_as_tested"] else None}
 
@@ -133,6 +134,7 @@ def estimate_with_judge(stage: str, configs: list, tier, set_name, case_ids, jud
     part = estimate_judge(checked, configs, cases)
     est["judge"] = part
     est["estimated_cost_usd"] = round(est["estimated_cost_usd"] + part["estimated_cost_usd"], 6)
+    est["price_unknown"] = est["price_unknown"] or part["price_unknown"]
     if part["cap_applies"] and est["remaining_usd"] is None and est["monthly_refusal"] is None:
         # lab.estimate only looks at the cap when a tested engine is capped; a paid
         # judge over free tested engines would otherwise skip it.

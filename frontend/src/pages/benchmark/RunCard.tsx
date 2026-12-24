@@ -8,6 +8,7 @@ import { Field } from '../../components/Field'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
+import { PRICE_NOT_KNOWN } from '../../helpText'
 import { TranscribeOptionsFields } from './TranscribeOptionsFields'
 import { TranslateOptionsFields } from './TranslateOptionsFields'
 import { usePersistedState } from '../../hooks/usePersistedState'
@@ -492,20 +493,21 @@ export function EstimateBlock({ est, stage }: { est: BenchmarkEstimate; stage: B
     <div className="bench-estimate" data-testid="bench-estimate">
       <p>
         <strong>Estimate for {est.case_count} {est.case_count === 1 ? 'case' : 'cases'}:</strong>{' '}
-        <span className="num">{formatCost(est.estimated_cost_usd)}</span>
-        {stage !== 'translation' && est.estimated_cost_usd === 0 && <span className="muted"> (runs on this PC; nothing is spent)</span>}
+        <span className="num">{!est.price_unknown ? formatCost(est.estimated_cost_usd)
+          : est.estimated_cost_usd > 0 ? `${formatCost(est.estimated_cost_usd)}, plus an engine whose price isn't known` : PRICE_NOT_KNOWN}</span>
+        {stage !== 'translation' && est.estimated_cost_usd === 0 && !est.price_unknown && <span className="muted"> (runs on this PC; nothing is spent)</span>}
       </p>
       <ul className="bench-estimate-list">
         {est.configs.map((c, i) => (
           <li key={i}>
             <span>{configLabel(stage, c.engine, c.model)}</span>
-            <span className="num">{formatCost(c.estimated_cost_usd)}</span>
+            <span className="num">{c.price_unknown ? PRICE_NOT_KNOWN : formatCost(c.estimated_cost_usd)}</span>
           </li>
         ))}
         {est.judge && (
           <li data-testid="estimate-judge">
             <span>Judge: {configLabel(stage, est.judge.engine, est.judge.model)}</span>
-            <span className="num">{formatCost(est.judge.estimated_cost_usd)}</span>
+            <span className="num">{est.judge.price_unknown ? PRICE_NOT_KNOWN : formatCost(est.judge.estimated_cost_usd)}</span>
           </li>
         )}
       </ul>

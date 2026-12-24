@@ -41,7 +41,7 @@ import background_jobs
 from jobs import job_launch
 import db
 from engine_backends import engine_registry
-from services import benchmark_lab_service, settings_service
+from services import benchmark_lab_service, paid_job_service, settings_service
 from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
                                      ServiceError, UnsupportedOperationError)
 
@@ -334,20 +334,24 @@ def run_if_due() -> bool:
     Refusals (cap used up, no cases, over the per-run limit) are recorded as
     the last attempt so the loop doesn't retry every tick. Nothing is
     recorded when the PC is busy (try again next tick) or when no spending
-    limit is set and the run would cost anything (fail closed)."""
+    limit is set and the run would cost anything (fail closed). An engine
+    whose price is not known is refused whatever the limits: its spend counts
+    toward none of them."""
     if _system_busy():
         return False
     if not is_due():
         return False
     try:
         s = get_settings()
+        est = estimate_run()
+        if est["price_unknown"]:
+            raise UnsupportedOperationError(paid_job_service.NO_PRICE_MESSAGE)
         if not _spend_limit_set(s["max_cost_usd"]):
             # Settings refuse this combination, but the monthly cap can be
             # cleared afterwards: an unbounded scheduled run never starts.
-            if estimate_run()["estimated_cost_usd"] > 0:
+            if est["estimated_cost_usd"] > 0:
                 return False
         elif s["max_cost_usd"] is not None:
-            est = estimate_run()
             if est["estimated_cost_usd"] > s["max_cost_usd"]:
                 raise UnsupportedOperationError(
                     f"Skipped: estimated ${est['estimated_cost_usd']:.4f}, above the "

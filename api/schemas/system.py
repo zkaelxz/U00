@@ -348,6 +348,7 @@ class SettingsPreferences(TimingPreferences):
     max_upload_mb: int = 20480
     member_upload_mb: int = 1024
     ollama_num_ctx_override: int
+    openai_compatible_model: str = ""
     keep_free_vram_gb: float = 0.0
     keep_free_ram_gb: float = 0.0
     gpu_guard: bool = True
@@ -385,7 +386,7 @@ class SettingsChoices(BaseModel):
 class SettingsOverview(BaseModel):
     """Non-secret settings snapshot -- engine_keys
     reports only whether a key/endpoint is configured, never its value
-    (keys are server-side only). endpoints carries the Ollama
+    (keys are server-side only). endpoints carries a server's
     URL only when it has no userinfo,
     query or fragment (settings_service.validate_endpoint_url)."""
     engine_keys: dict[str, bool]
@@ -405,6 +406,8 @@ class SettingsOverview(BaseModel):
     remote_uploads_auto_off: bool = False
     preferences: SettingsPreferences
     endpoints: Dict[str, Optional[str]]
+    # Whether the saved OpenAI-compatible server counts as free; None without one.
+    openai_compatible_free: Optional[bool] = None
     # BAIHE_MAX_UPLOAD_MB set: it wins over preferences.max_upload_mb.
     upload_max_mb_from_env: bool = False
     effective_upload_max_mb: int = 20480
@@ -478,6 +481,7 @@ class SettingsUpdateRequest(TimingPreferencesUpdate):
     max_upload_mb: Optional[StrictInt] = None
     member_upload_mb: Optional[StrictInt] = None
     ollama_num_ctx_override: Optional[StrictInt] = None
+    openai_compatible_model: Optional[StrictStr] = Field(None, max_length=100)
     keep_free_vram_gb: Optional[Union[StrictInt, StrictFloat]] = None
     keep_free_ram_gb: Optional[Union[StrictInt, StrictFloat]] = None
     gpu_guard: Optional[StrictBool] = None
@@ -591,7 +595,7 @@ class EngineKeyResult(BaseModel):
 
 
 class EndpointUrlSetRequest(BaseModel):
-    """Ollama URL. An
+    """The Ollama URL or the OpenAI-compatible server's address. An
     http(s) URL with no userinfo, query or fragment."""
     model_config = ConfigDict(extra="forbid")
     url: str = Field(..., max_length=300)
@@ -602,3 +606,5 @@ class EndpointUrlResult(BaseModel):
     name: str
     url: Optional[str] = None
     configured: bool
+    # The key belonged to the server that was replaced or cleared.
+    key_removed: bool = False

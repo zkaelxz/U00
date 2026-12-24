@@ -19,7 +19,8 @@ import env_reader
 from jobs import job_settings
 import memory_headroom
 import stored_settings
-from lib import desktop_session, settings_schema
+from engine_backends import compatible_server
+from lib import desktop_session, settings_schema, url_guard
 from lib.errors import InvalidInputError
 
 # Per settings key, the env var name(s) to read, in priority order -- the
@@ -34,9 +35,13 @@ ENV_NAMES = {
     # (different products, often different projects).
     "gemini": ("BAIHE_GEMINI_KEY", "GEMINI_API_KEY"),
     "openai": ("BAIHE_OPENAI_KEY", "OPENAI_API_KEY"),
+    # No OPENAI_API_KEY here: that key is for OpenAI, and this one goes to whatever server
+    # the owner names.
+    "openai_compatible": ("BAIHE_OPENAI_COMPATIBLE_KEY",),
     "groq": ("BAIHE_GROQ_KEY", "GROQ_API_KEY"),
     "hf_token": ("BAIHE_HF_TOKEN", "HF_TOKEN", "HUGGINGFACE_TOKEN"),
     "ollama_url": ("BAIHE_OLLAMA_URL",),
+    "openai_compatible_url": ("BAIHE_OPENAI_COMPATIBLE_URL",),
     "monthly_cap_usd": ("BAIHE_MONTHLY_CAP_USD",),
 }
 
@@ -64,10 +69,14 @@ def ollama_url() -> str:
 
 def ollama_endpoint_is_loopback() -> bool:
     """Whether the configured Ollama URL points at this PC."""
+    return _is_loopback(ollama_url())
+
+
+def _is_loopback(url: str) -> bool:
     import ipaddress
     from urllib.parse import urlsplit
     try:
-        host = urlsplit(ollama_url()).hostname or ""
+        host = urlsplit(url).hostname or ""
     except ValueError:
         return False
     if host.lower() == "localhost":
@@ -177,6 +186,8 @@ def get_settings_overview(env_path: str | None = None) -> dict:
         "remote_uploads_auto_off": _auto_off_shown(switch_on),
         "preferences": get_preferences(),
         "endpoints": endpoint_values(env_path),
+        "openai_compatible_free": (compatible_server.runs_free(env_path)
+                                   if compatible_server.saved_server(env_path) else None),
         "upload_max_mb_from_env": media_upload_service.upload_limit_from_env(),
         "effective_upload_max_mb": media_upload_service.max_upload_bytes() // (1024 * 1024),
         "monthly_cap_env_usd": _parse_cap(resolve_key("monthly_cap_usd", env_path)),
@@ -308,6 +319,8 @@ def _refusal(key: str, reason: str) -> InvalidInputError:
         return InvalidInputError(f"'{key}' is too long.")
     if reason == "control characters":
         return InvalidInputError(f"'{key}' contains characters that are not allowed.")
+    if reason == "not the expected form":
+        return InvalidInputError(f"That can't be used here. {setting.help}")
     if setting.min is None or setting.max is None:
         raise TypeError(f"'{key}' has no range to describe.")
     kind = "whole number" if setting.type == "int" else "number"
@@ -360,6 +373,8 @@ def set_settings(updates: dict, env_path: str | None = None) -> dict:
         else:
             import db
             db.set_app_setting(settings_schema.BY_KEY[key].store_key, value)
+    if "openai_compatible_model" in cleaned:
+        _forget_engine_test(compatible_server.NAME)
     from services import usage_counts_service
     for key in cleaned:
         usage_counts_service.record_setting(key)
@@ -657,7 +672,7 @@ def resolve_detect_backend(detect_backend: str, source_language: str | None = No
 # route shape. Not secrets, but a URL with userinfo or a query could carry
 # one, so those are refused and never echoed back.
 
-ENDPOINT_NAMES = ("ollama_url",)
+ENDPOINT_NAMES = ("ollama_url", "openai_compatible_url")
 _MAX_URL_LENGTH = 300
 
 
@@ -700,6 +715,9 @@ def endpoint_values(env_path: str | None = None) -> dict:
         if raw and name == "ollama_url":
             # What the app really uses, not a hand-edited "localhost:11434".
             raw = settings_schema.normalize_ollama_url(raw)
+        elif raw and name == "openai_compatible_url":
+            server = compatible_server.saved_server(env_path)
+            raw = server.address if server else None
         try:
             out[name] = validate_endpoint_url(raw) if raw else None
         except InvalidInputError:
@@ -712,16 +730,55 @@ def _validate_endpoint_name(name: str):
         raise InvalidInputError("Unknown endpoint.")
 
 
+def _compatible_address(value: str) -> str:
+    """`value`, already validated, as an OpenAI-compatible server's base address: the end of a
+    whole request address someone pasted is dropped. Refuses an address no server can have,
+    and Baihe's own."""
+    from urllib.parse import urlsplit
+    for request_path in ("/chat/completions", "/models"):
+        value = value.removesuffix(request_path).rstrip("/")
+    try:
+        url_guard.is_home_server(value)
+    except url_guard.UnsafeURLError as exc:
+        raise InvalidInputError(str(exc)) from None
+    parts = urlsplit(value)
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    if _is_loopback(value) and port in baihe_own_ports():
+        raise InvalidInputError("That address is this app's own port, not an AI server.")
+    return value
+
+
+def _move_compatible_server(address: Optional[str], env_path: str) -> bool:
+    """Saves the server's address, or clears it with None. The key was typed for the server it
+    was saved with, so it goes when that one does, in the same rewrite of .env: nothing in
+    between can send it to the new one. Returns whether a key was removed."""
+    before = resolve_key("openai_compatible_url", env_path)
+    moved = not address or bool(
+        before and url_guard.referer_origin(before) != url_guard.referer_origin(address))
+    key_names = ENV_NAMES[compatible_server.NAME] if moved else ()
+    removes_key = any(env_reader.read_env_file(env_path).get(name) for name in key_names)
+    set_env_vars({ENV_NAMES["openai_compatible_url"][0]: address, **dict.fromkeys(key_names)}, env_path)
+    return removes_key
+
+
 def set_endpoint_url(name: str, value: str, env_path: str | None = None) -> dict:
     _validate_endpoint_name(name)
     if name == "ollama_url" and isinstance(value, str) and value.strip():
         value = settings_schema.normalize_ollama_url(value)
     value = validate_endpoint_url(value)
     env_path = env_path or env_reader.default_env_path()
-    write_env_var(ENV_NAMES[name][0], value, env_path)
+    key_removed = False
+    if name == "openai_compatible_url":
+        key_removed = _move_compatible_server(_compatible_address(value), env_path)
+    else:
+        write_env_var(ENV_NAMES[name][0], value, env_path)
     _forget_engine_test(name)
+    return _endpoint_result(name, env_path, key_removed)
+
+
+def _endpoint_result(name: str, env_path: str, key_removed: bool) -> dict:
     return {"name": name, "url": endpoint_values(env_path)[name],
-            "configured": bool(resolve_key(name, env_path))}
+            "configured": bool(resolve_key(name, env_path)), "key_removed": key_removed}
 
 
 def clear_endpoint_url(name: str, env_path: str | None = None) -> dict:
@@ -729,15 +786,18 @@ def clear_endpoint_url(name: str, env_path: str | None = None) -> dict:
     stays in effect; the result reports what now applies."""
     _validate_endpoint_name(name)
     env_path = env_path or env_reader.default_env_path()
-    remove_env_vars(ENV_NAMES[name], env_path)
+    key_removed = False
+    if name == "openai_compatible_url":
+        key_removed = _move_compatible_server(None, env_path)
+    else:
+        remove_env_vars(ENV_NAMES[name], env_path)
     _forget_engine_test(name)
-    return {"name": name, "url": endpoint_values(env_path)[name],
-            "configured": bool(resolve_key(name, env_path))}
+    return _endpoint_result(name, env_path, key_removed)
 
 
 # Write-only secret keys. URL settings and the numeric cap are
 # not secrets and stay out; only real keys/tokens can be set here.
-KEY_WRITE_ENGINES = ("claude", "deepseek", "gemini", "openai", "groq", "hf_token")
+KEY_WRITE_ENGINES = ("claude", "deepseek", "gemini", "openai", "openai_compatible", "groq", "hf_token")
 _MAX_KEY_LENGTH = 512
 
 

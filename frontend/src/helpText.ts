@@ -10,7 +10,10 @@ export const AI_ENGINE_LABEL = 'AI engine'
 // "AI" engines.
 export const TRANSLATION_ENGINE_LABEL = 'Translation engine'
 
-export const NO_KEY_ENGINES_HELP = 'Engines marked (no key) cannot run.'
+export const NO_KEY_ENGINES_HELP = 'Engines marked (no key) or (not set up) cannot run.'
+
+// Instead of a dollar figure, for an engine whose server sets prices Baihe is not told.
+export const PRICE_NOT_KNOWN = 'price not known'
 
 export const SERIES_HELP = 'Titles in one series share characters and glossary.'
 

@@ -153,7 +153,7 @@ export function describeNoKeySkips(result: JobRecord['result'] | undefined, name
   if (count <= 0) return null
   const shown = (entry?.drama_ids ?? []).filter((x): x is number => typeof x === 'number').slice(0, 3).map(names)
   const more = count > shown.length ? ` and ${count - shown.length} more` : ''
-  return `${count} title${count === 1 ? ' was' : 's were'} not translated: no key for ${count === 1 ? 'its' : 'their'} engine${shown.length ? ` (${shown.join(', ')}${more})` : ''}.`
+  return `${count} title${count === 1 ? ' was' : 's were'} not translated: no key or server set up for ${count === 1 ? 'its' : 'their'} engine${shown.length ? ` (${shown.join(', ')}${more})` : ''}.`
 }
 
 /** Decimal units, one decimal from KB up: "48.2 GB", "512 B". */
