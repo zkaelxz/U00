@@ -1,5 +1,7 @@
 package app.baihe.shell;
 
+import android.webkit.WebViewClient;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -61,6 +63,23 @@ final class GrabQueue {
     /** A token the server refused, or a spent limit, would refuse every later batch and chapter too. */
     static boolean refusesTheRest(int status) {
         return status == 401 || status == 403 || status == 429;
+    }
+
+    /** Nothing answered, or only the proxy in front of a PC whose app is off. */
+    static boolean noConnection(int status) {
+        return status == 0 || status == 502 || status == 504;
+    }
+
+    /** The WebView's codes for a page it never got: the host was not found, turned it away or did not answer. */
+    static boolean pageNotReached(int errorCode) {
+        return errorCode == WebViewClient.ERROR_HOST_LOOKUP || errorCode == WebViewClient.ERROR_CONNECT
+                || errorCode == WebViewClient.ERROR_TIMEOUT;
+    }
+
+    /** The closing line of a queued chapter that found no connection and went back to the queue. */
+    static String keptMessage(String message, boolean phoneOffline) {
+        String said = message.isEmpty() || message.endsWith(".") ? message : message + ".";
+        return (said + (phoneOffline ? " The phone is offline, so the queue" : " The queue") + " stopped here and kept this chapter.").trim();
     }
 
     /** Where a chapter's send leaves a series or queue run. */
@@ -127,6 +146,13 @@ final class GrabQueue {
         for (Item waiting : queue) if (waiting.url.equals(item.url)) return queue;
         List<Item> out = new ArrayList<>(queue);
         out.add(item);
+        return out;
+    }
+
+    /** The queue with this chapter first, in place of the same chapter if it was added again meanwhile. */
+    static List<Item> withFirst(List<Item> queue, Item item) {
+        List<Item> out = withoutUrl(queue, item.url);
+        out.add(0, item);
         return out;
     }
 

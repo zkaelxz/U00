@@ -99,6 +99,14 @@ export function kindLink(kind: string): { href: string; title: string } | null {
   return null
 }
 
+/** A row's button: the place its entry names, else that job's own details, else the page for its kind. */
+export function rowLink(item: NotificationItem): { href: string; title: string; label: string } | null {
+  const named = item.target && (item.kind === 'waiting' || item.kind === 'job_done' || item.kind === 'live')
+  if (!named && item.job_id) return { href: routeHref({ name: 'jobs', job: item.job_id }), title: 'Open this job on the Jobs page', label: 'See details' }
+  const open = named ? targetLink(item.target) : kindLink(item.kind)
+  return open && { ...open, label: 'Open' }
+}
+
 /** "Starts at 14:05" in this browser's time, or null without a start time. */
 export function startsAtText(startsAt: number | null | undefined): string | null {
   if (typeof startsAt !== 'number' || !Number.isFinite(startsAt)) return null
@@ -138,5 +146,10 @@ export function isoTime(at: number): string | undefined {
   return Number.isFinite(d.getTime()) ? d.toISOString() : undefined
 }
 
-export const EMPTY_TEXT = 'Nothing yet. Finished and failed jobs, and runs that are waiting for you, show up here.'
-export const KEPT_NOTE = 'This list is kept until the app restarts.'
+/** The panel's line when it lists nothing. It says "nothing new" only once a list has arrived. */
+export function noRowsText(loaded: boolean, failed: boolean): string {
+  if (loaded) return 'Nothing new. Finished, failed and waiting jobs show up here.'
+  return failed ? 'Could not load alerts.' : 'Loading…'
+}
+
+export const KEPT_NOTE = 'Cleared when Baihe restarts. Jobs keeps the record.'

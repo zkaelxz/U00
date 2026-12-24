@@ -139,6 +139,15 @@ class TestTheTokenStaysInTheServiceWorker:
 
 
 class TestItAgreesWithTheServer:
+    def test_every_font_in_the_popup_can_be_chosen(self):
+        import re
+        from scanlate.scanlate_fonts import TypesetStyle
+        select = re.search(r'<select id="typesetFont">(.*?)</select>', _code("popup.html"), re.S)
+        accepted = re.search(r"\[([^\]]*)\]\.includes\(style\.font\)", _code("background.js"))
+        assert select and accepted
+        offered = re.findall(r'value="(\w+)"', select[1])
+        assert sorted(offered) == sorted(re.findall(r'"(\w+)"', accepted[1])) == sorted(["default", *TypesetStyle.FONTS])
+
     def test_the_default_port_matches(self):
         assert f"BRIDGE_PORT = {page_server.DEFAULT_PORT}" in _code("background.js")
 
