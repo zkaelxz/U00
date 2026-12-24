@@ -385,6 +385,23 @@ jobs:
         shell: pwsh
         run: |
           Set-Content -Path "$env:DATA_DIR3\.env" -Value "BAIHE_SMOKE_TEST=1"
+          # What a person, or an older Setup, can have left on the private folders: every user of the PC let
+          # in, another owner, inheritance off, Program Files' own rights again, administrators shut out.
+          function Set-Rights { icacls @args | Out-Null; if ($LASTEXITCODE -ne 0) { Write-Error "icacls $args exited $LASTEXITCODE"; exit 1 } }
+          $admin = Join-Path $env:ProgramW6432 "Baihe Studio Services"
+          $caddySid = "S-1-5-80-1941997457-3779279492-3179464340-501807296-2080519724"
+          $sids = @{ "app-logs" = "S-1-5-80-4252121618-3482907913-4101234667-1485393109-981756833"; "caddy-data" = $caddySid; "caddy-logs" = $caddySid }
+          foreach ($name in $sids.Keys) {
+            New-Item -ItemType Directory -Path "$admin\$name\sub" | Out-Null
+            Set-Content -Path "$admin\$name\sub\x.log" -Value $name
+            Set-Rights "$admin\$name" /grant "*S-1-5-32-545:(OI)(CI)F" /T
+            Set-Rights "$admin\$name" /setowner "*S-1-5-19" /T
+            Set-Rights "$admin\$name\sub" /inheritance:d
+          }
+          Set-Rights "$admin\caddy-logs" /reset /T
+          Set-Rights "$admin\caddy-data" /deny "*S-1-5-32-544:(OI)(CI)F"
+          # Not private folders, so what was added there stays.
+          foreach ($other in @($env:DATA_DIR3, "$admin\update-logs")) { Set-Rights $other /grant "*S-1-5-19:R" }
           $setup = Get-ChildItem build/installer/output/BaiheStudio-Setup-*.exe | Select-Object -First 1
           $log4 = Join-Path $env:RUNNER_TEMP "setup4.log"
           $p = Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$env:APP_DIR3`"","/LOG=`"$log4`"" -Wait -PassThru
@@ -395,7 +412,20 @@ jobs:
           if (-not (Test-Path "$env:DATA_DIR3\library\library.db")) { Write-Error "the update lost library.db"; exit 1 }
           $health = Invoke-WebRequest -Uri http://127.0.0.1:8600/api/health -UseBasicParsing -TimeoutSec 10
           if ($health.StatusCode -ne 200) { Write-Error "/api/health answered $($health.StatusCode)"; exit 1 }
-          Write-Host "The update kept the data folder and the running service."
+          function Assert-Rights($path, $control, $flags, $sid) {
+            $sddl = (Get-Acl -LiteralPath $path).Sddl
+            $want = "D:$control(A;$flags;FA;;;SY)(A;$flags;FA;;;BA)(A;$flags;0x1301bf;;;$sid)"
+            if (-not $sddl.StartsWith("O:BA") -or -not $sddl.EndsWith($want)) { Write-Error "$path has $sddl, expected O:BA and $want"; exit 1 }
+          }
+          foreach ($name in $sids.Keys) {
+            Assert-Rights "$admin\$name" "PAI" "OICI" $sids[$name]
+            Assert-Rights "$admin\$name\sub" "AI" "OICIID" $sids[$name]
+            Assert-Rights "$admin\$name\sub\x.log" "AI" "ID" $sids[$name]
+          }
+          foreach ($other in @($env:DATA_DIR3, "$admin\update-logs")) {
+            if ((Get-Acl $other).Sddl -notmatch ';;;LS\)') { Write-Error "the update took a permission off $other"; exit 1 }
+          }
+          Write-Host "The update kept the data folder and the running service, and put the private folders' rights back."
 
       # Setup passes the user's BAIHE_API_PORT to service.py on every run, but
       # only a fresh install takes it: an update keeps the stored port, so a
@@ -490,6 +520,31 @@ jobs:
           if ($r.outcome -ne 'refused') { $r | Format-List; Write-Error "a queue owned by a user wasn't refused"; exit 1 }
           if ($before -ne (& $py -s -m pip show budoux | Select-String '^Version:').ToString()) { Write-Error "the refused queue changed budoux"; exit 1 }
           Write-Host "A queue written by an ordinary user was refused."
+
+      - name: Service -- a link in a private folder stops Setup and leaves what it leads to alone
+        shell: pwsh
+        run: |
+          $admin = Join-Path $env:ProgramW6432 "Baihe Studio Services"
+          $outside = Join-Path $env:LOCALAPPDATA "Not Baihe"
+          New-Item -ItemType Directory -Path $outside | Out-Null
+          Set-Content -Path "$outside\kept.txt" -Value "kept"
+          $rights = @($outside, "$outside\kept.txt") | ForEach-Object { (Get-Acl $_).Sddl }
+          New-Item -ItemType Junction -Path "$admin\app-logs\sub\junction" -Target $outside | Out-Null
+          $setup = Get-ChildItem build/installer/output/BaiheStudio-Setup-*.exe | Select-Object -First 1
+          $log6 = Join-Path $env:RUNNER_TEMP "setup6.log"
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$env:APP_DIR3`"","/LOG=`"$log6`"" -Wait -PassThru
+          if ($p.ExitCode -ne 101) { Write-Error "Setup exited $($p.ExitCode) with a link in app-logs, expected 101 (the service wasn't set up)"; exit 1 }
+          if (-not (Select-String -Path "$admin\service.log" -SimpleMatch "private folders: `"$admin\app-logs\sub\junction`". In an administrator prompt" -Quiet)) { Write-Error "service.log doesn't name the link"; exit 1 }
+          $now = @($outside, "$outside\kept.txt") | ForEach-Object { (Get-Acl $_).Sddl }
+          if (Compare-Object $rights $now) { Write-Error "Setup changed the rights of what the link leads to: $now"; exit 1 }
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
+            try { $ok = (Invoke-WebRequest -Uri http://127.0.0.1:8600/api/health -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200 } catch { Start-Sleep -Seconds 2 }
+          }
+          if (-not $ok -or (Get-Service BaiheStudio).Status -ne 'Running') { Write-Error "the old service doesn't run after the refusal"; exit 1 }
+          # Without the link, the next step's Setup works again.
+          [System.IO.Directory]::Delete("$admin\app-logs\sub\junction")
+          Write-Host "Setup refused the link, left its target alone and kept the old service running."
 
       - name: Service -- an update with BAIHE_API_PORT set keeps the stored port
         shell: pwsh
@@ -601,6 +656,13 @@ jobs:
         shell: pwsh
         run: |
           $admin = Join-Path $env:ProgramW6432 "Baihe Studio Services"
+          # Every user let into a private folder, and two ways out of it, which uninstall must not take.
+          icacls "$admin\app-logs" /grant "*S-1-5-32-545:(OI)(CI)F" | Out-Null
+          if ($LASTEXITCODE -ne 0) { Write-Error "icacls exited $LASTEXITCODE"; exit 1 }
+          $outside = Join-Path $env:LOCALAPPDATA "Not Baihe"
+          New-Item -ItemType Junction -Path "$admin\app-logs\sub\junction" -Target $outside | Out-Null
+          New-Item -ItemType HardLink -Path "$admin\app-logs\sub\kept.txt" -Target "$outside\kept.txt" | Out-Null
+          $rights = @($outside, "$outside\kept.txt") | ForEach-Object { (Get-Acl $_).Sddl }
           $p = Start-Process -FilePath "$env:APP_DIR3\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Write-Error "Uninstall exited $($p.ExitCode)"; exit 1 }
           for ($i = 0; $i -lt 120 -and ((Test-Path "$env:APP_DIR3\unins000.exe") -or (Test-Path $admin)); $i++) { Start-Sleep -Seconds 1 }
@@ -621,7 +683,10 @@ jobs:
           # The service account's permission on the kept data folder is gone.
           $sddl = (Get-Acl $env:DATA_DIR3).Sddl
           if ($sddl -match 'S-1-5-80-4252121618-3482907913-4101234667-1485393109-981756833') { Write-Error "the BaiheStudio account still has access to the data folder"; exit 1 }
-          Write-Host "The service and the admin folder are gone; the data folder was kept."
+          if ((Get-Content "$outside\kept.txt") -ne "kept") { Write-Error "uninstall reached through a link in app-logs"; exit 1 }
+          $now = @($outside, "$outside\kept.txt") | ForEach-Object { (Get-Acl $_).Sddl }
+          if (Compare-Object $rights $now) { Write-Error "uninstall changed the rights of what a link leads to: $now"; exit 1 }
+          Write-Host "The service and the admin folder are gone; the data folder and what app-logs linked to were kept."
 
       - name: Logs on failure
         if: failure() || cancelled()
