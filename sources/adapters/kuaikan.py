@@ -87,6 +87,7 @@ from urllib.parse import urljoin
 from ..base import PlainImageDownload, SourceAdapter, layout_changed_class
 from ..models import (ChapterInfo, ContentAccess, ContentHidden, ContentType, FailureReason, SeriesInfo,
                       SourceError)
+from ..pacing import PaceLevel, PacingProfile
 from ..registry import register
 
 BASE_URL = "https://www.kuaikanmanhua.com"
@@ -457,6 +458,14 @@ class KuaikanSource(PlainImageDownload, SourceAdapter):
     # A chapter is hundreds of strip slices, which the site's own reader loads
     # together; at the page pace (3-8 s plus long breaks) one took 25 minutes.
     image_pace = (0.5, 1.5)
+    # Every request is a path built from numeric ids, never a query string, which robots.txt asks
+    # crawlers to avoid; keep it that way.
+    pacing_profile = PacingProfile(
+        fast=PaceLevel(min_delay=1.0, max_delay=2.0, max_concurrent=1, session_breaks=False),
+        evidence=("robots.txt fetched 2026-12-23: User-agent * with no Crawl-delay, disallowing "
+                  "only /404.html, URLs with a query string and two admin paths; the user "
+                  "agreement has a no-reposting line and no crawler or automation clause."),
+        fast_allowed=True)
     url_patterns = [r"kuaikanmanhua\.com/web/topic/\d+", r"kuaikanmanhua\.com/webs?/comic",
                     r"kuaikanmanhua\.com/webs/comic-next/\d+",
                     r"kuaikanmanhua\.com/mobile/(?:comics/\d+|topics?/\d+|\d+/list)"]
