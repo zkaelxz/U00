@@ -182,7 +182,7 @@ def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box)
     small = (np.maximum(w, h) <= _STROKE_MAX_PX) & (x > 0) & (y > 0) & (x + w < ink.shape[1]) & (y + h < ink.shape[0])
     small[0] = False
     small[np.unique(labels[blocked])] = False
-    covered = np.bincount(labels[mask], minlength=count) >= _STROKE_MIN_COVERED * stats[:, cv2.CC_STAT_AREA]
+    covered = np.bincount(labels[mask].astype(np.intp), minlength=count) >= _STROKE_MIN_COVERED * stats[:, cv2.CC_STAT_AREA]
     whole = (small & covered)[labels]
     grown = cv2.dilate(whole.astype(np.uint8), np.ones((2 * _STROKE_GROW_PX + 1,) * 2, np.uint8)) > 0
     return whole | (grown & ~ink & ~blocked)
