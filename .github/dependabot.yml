@@ -77,7 +77,9 @@ updates:
   # Workflows pin actions by commit SHA with a version comment; Dependabot
   # updates both together.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/install-ffmpeg
     schedule:
       interval: weekly
     open-pull-requests-limit: 2
