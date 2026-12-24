@@ -35,8 +35,9 @@ fits where it now sits.
 
 **Prompt wording by content type.** The translator's prompt follows the title's content mode: audio dramas and
 ASMR get spoken-line rules (one breath, delivery cues kept), novels get prose rules (English a native novelist
-would write: subjects supplied, clauses joined or split, idioms by sense not word, standard double quotation
-marks), streamer VODs get live-caption rules, and video dramas get subtitle rules. The notes on a series
+would write: subjects supplied, clauses joined or split, idioms by sense not word, tighter wording allowed as
+long as no meaning is lost, standard double quotation marks), streamer VODs get live-caption rules, and video
+dramas get subtitle rules. The notes on a series
 character (speaking style, relationships) are passed to the translator as voice notes for that title's named
 characters, so keep them short.
 
