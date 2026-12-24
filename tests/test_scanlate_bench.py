@@ -1,10 +1,15 @@
 """tools/scanlate_bench.py: the scoring it rests on, the synthetic pages and their
 bundled font, the override switch, the baseline compare, and small end-to-end runs
 (OpenCV needed)."""
+import dataclasses
 import hashlib
 import json
+import shutil
+import types
 
+import numpy as np
 import pytest
+from PIL import Image
 
 from scanlate import scanlate_tuning
 from tools import scanlate_bench as bench
@@ -104,6 +109,8 @@ class TestPages:
         summary = json.loads((tmp_path / bench.JSON_NAME).read_text(encoding="utf-8"))["summary"]
         assert summary["ko"]["pages"] == 1 and summary["ko"]["recall"] is not None
         assert summary["ko"]["cer_oracle"] is None          # OCR was skipped
+        assert summary["ko"]["ocr_regions"] >= 1            # and what it would have read still counted
+        assert summary["ko"]["censor_kept"] is None         # nothing on the page is censored
 
     def test_a_run_leaves_the_app_as_it_found_it(self, fonts, tmp_path):
         pytest.importorskip("cv2")
@@ -125,16 +132,23 @@ def _layout(page):
              b.angle, b.spikes) for b in page.balloons]
 
 
-def _all_layouts(fonts):
-    pages = [bench.make_page(i, lang, fonts) for lang in bench.LANGS for i in range(8)]
-    pages += [bench.make_page(i, lang, fonts, kind=kind)
-              for kind, langs in bench.KINDS.items() for lang in langs for i in range(2)]
-    return [row for page in pages for row in _layout(page)]
+def _kind_pages(fonts, kind):
+    return [bench.make_page(i, lang, fonts, kind=kind) for lang in bench.KINDS[kind] for i in range(2)]
 
 
-# Every page's balloons, from the plain pages and from each kind's first two pages.
+def _digest(rows):
+    return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+# Every page's balloons, from the plain pages and from the first two pages of each of the first six kinds.
 # A change here moves pages a saved baseline already scores: add a new kind instead.
 LAYOUT_DIGEST = "f6b9dd5285dee8b1ff8a1e44a5ca822fd39bc375c065a131a61fc3f11811b3f5"
+# The same for each kind added since, with the guesses its pages hand to the app.
+ADDED_KIND_DIGESTS = {
+    "thought": "eccf98c89c52cef6de3dab0f05732f40d5e4afc24ef25d743812b36d0ac02c40",
+    "decoy": "584e850d02fb0e6afb1ad17579eee078312038fb03660f737badf347607cbccd",
+    "censor": "ed2ae7b7550c13b9475e6cd554fcbce3a53c93d0f9e7bfe596028d29cc1b560e",
+}
 
 
 class TestKinds:
@@ -143,8 +157,15 @@ class TestKinds:
         return {lang: bench.find_font(lang) for lang in bench.LANGS}
 
     def test_existing_pages_keep_their_layout(self, fonts):
-        rows = json.dumps(_all_layouts(fonts), ensure_ascii=False)
-        assert hashlib.sha256(rows.encode("utf-8")).hexdigest() == LAYOUT_DIGEST
+        pages = [bench.make_page(i, lang, fonts) for lang in bench.LANGS for i in range(8)]
+        for kind in bench.KINDS:
+            if kind not in ADDED_KIND_DIGESTS:
+                pages += _kind_pages(fonts, kind)
+        assert _digest([row for page in pages for row in _layout(page)]) == LAYOUT_DIGEST
+
+    @pytest.mark.parametrize("kind", list(ADDED_KIND_DIGESTS))
+    def test_an_added_kind_keeps_its_layout(self, fonts, kind):
+        assert _digest([[_layout(page), page.guesses] for page in _kind_pages(fonts, kind)]) == ADDED_KIND_DIGESTS[kind]
 
     def test_the_bundled_font_has_every_character_the_bench_draws(self):
         from PIL import Image, ImageDraw, ImageFont
@@ -166,13 +187,14 @@ class TestKinds:
             assert page.name == f"{lang}-{kind}-00" and page.kind == kind
             assert page.image.tobytes() == again.image.tobytes() and page.balloons
             for b in page.balloons:
-                assert not b.dark_on_white or kind in ("tilt", "burst", "narration")
+                assert not b.dark_on_white or kind in ("tilt", "burst", "narration", "thought", "decoy", "censor")
                 tx, ty, tw, th = b.text_box
                 assert b.x <= tx and tx + tw <= b.x + b.w and b.y <= ty and ty + th <= b.y + b.h
             assert {"dark": lambda b: b.fill != 255, "halo": lambda b: b.halo and b.shape == "free",
                     "colour": lambda b: b.ink in bench.FAINT_INKS, "tilt": lambda b: b.angle and not b.vertical,
-                    "burst": lambda b: b.shape == "burst", "narration": lambda b: b.shape == "rect"
-                    }[kind](page.balloons[0])
+                    "burst": lambda b: b.shape == "burst", "narration": lambda b: b.shape == "rect",
+                    "thought": lambda b: b.shape == "cloud", "decoy": lambda b: page.guesses,
+                    "censor": lambda b: page.censored.any()}[kind](page.balloons[0])
 
     def test_unknown_kinds_are_refused(self, fonts):
         assert bench.parse_kinds("all") == list(bench.KINDS)
@@ -181,6 +203,109 @@ class TestKinds:
             bench.parse_kinds("dark,glitter")
         with pytest.raises(ValueError):
             bench.make_page(0, "ja", fonts, kind="glitter")
+
+
+def _drawn(tmp_path, lang, kind):
+    """A page of `kind`, the path of its picture, and no detected region for any of its balloons."""
+    page = bench.make_page(0, lang, {lang: bench.find_font(lang)}, kind=kind)
+    path = str(tmp_path / f"{page.name}.png")
+    page.image.save(path)
+    return page, path, [None] * len(page.balloons)
+
+
+ARGS = types.SimpleNamespace(detect="cv", ocr=None, tesseract_cmd=None)
+
+
+class TestGuesses:
+    @pytest.mark.parametrize("lang", bench.LANGS)
+    def test_signs_and_drawings_are_both_only_guessed_at(self, tmp_path, lang):
+        """Once the classifier is sure of either, the page no longer shows what is done with a guess."""
+        pytest.importorskip("cv2")
+        from scanlate.scanlate_regions import analyze_page_regions
+        page, path, _none = _drawn(tmp_path, lang, "decoy")
+        guessed = {"sign": 0, "drawing": 0}
+        for region in analyze_page_regions(path, page.guesses, lang):
+            if (region.kind_rule in ("fallback", "blends", "unsure_no_balloon")
+                    and region.kind_confidence <= scanlate_tuning.GUESS_MAX_CONFIDENCE):
+                sign = bench.match([_box(*region.bbox)], [b for b in page.balloons if not b.ordered])
+                guessed["sign" if sign else "drawing"] += 1
+        assert min(guessed.values()) >= 2, guessed
+
+    def test_the_app_gets_the_guesses_and_what_goes_to_the_reader_is_counted(self, tmp_path, monkeypatch):
+        pytest.importorskip("cv2")
+        from scanlate import scanlate
+        read = []
+        monkeypatch.setattr(scanlate, "ocr_box_region", lambda _path, box, *a, **k: read.append(box) or "")
+        before = scanlate.ocr_box_region, scanlate.detect_bubbles
+        page, path, _none = _drawn(tmp_path, "zh", "decoy")
+        found = bench.run_detect_ocr(page, path, ARGS)
+        assert found["sent"] == len(read) >= found["predicted"]
+        assert (scanlate.ocr_box_region, scanlate.detect_bubbles) == before
+        alone = bench.run_detect_ocr(dataclasses.replace(page, guesses=[]), path, ARGS)
+        signs = sum(not b.ordered for b in page.balloons)
+        assert alone["sent"] < found["sent"] and alone["matched"] <= found["matched"] - signs + 1
+
+    def test_a_second_look_at_one_box_is_not_another_region(self, monkeypatch):
+        from scanlate import scanlate
+
+        def twice(path, lang, **_k):
+            scanlate.ocr_box_region(path, _box(0, 0, 9, 9), lang)
+            scanlate.ocr_box_region(path, _box(0, 0, 9, 9), lang, inset=True)
+            return [], []
+        monkeypatch.setattr(scanlate, "ocr_box_region", lambda *a, **k: "")
+        monkeypatch.setattr(scanlate, "detect_and_ocr_page", twice)
+        page = bench.Page("ko-00", "ko", None, [], None, False)
+        assert bench.run_detect_ocr(page, "page.png", ARGS)["sent"] == 1
+
+
+class TestCensor:
+    @pytest.mark.parametrize("lang", bench.LANGS)
+    def test_a_page_has_bars_mosaic_and_a_black_box_that_is_neither(self, tmp_path, lang):
+        page, _path, _none = _drawn(tmp_path, lang, "censor")
+        tones = np.asarray(page.image.convert("L"))[page.censored]
+        assert (tones < 20).any() and (tones > 60).any()
+        assert sum(g["label"] == "text_free" for g in page.guesses) >= 3
+        assert any(b.shape == "flat" and b.fill < 40 for b in page.balloons)
+        for b in page.balloons:
+            x, y, w, h = b.text_box
+            assert not page.censored[y:y + h, x:x + w].any()
+
+    def test_every_patch_is_lettered_over_and_one_changed_pixel_is_not_all_kept(self, tmp_path, monkeypatch):
+        from scanlate import scanlate_render
+        page, path, detected = _drawn(tmp_path, "ko", "censor")
+        lettered = []
+
+        def untouched(source, regions, out):
+            lettered.extend(regions)
+            shutil.copy(source, out)
+
+        def one_pixel(source, _regions, out):
+            pixels = np.asarray(Image.open(source)).copy()
+            y, x = np.argwhere(page.censored)[0]
+            pixels[y, x] ^= 1
+            Image.fromarray(pixels).save(out)
+
+        monkeypatch.setattr(scanlate_render, "process_page", untouched)
+        assert bench.run_censor(page, path, detected) == {"kept": 1.0, "false_alarms": 0}
+        patches = [g for g in page.guesses if g["label"] == "text_free"]
+        assert len(lettered) == len(page.balloons) + len(patches) and all(r["translated_text"] for r in lettered)
+        monkeypatch.setattr(scanlate_render, "process_page", one_pixel)
+        assert bench.run_censor(page, path, detected)["kept"] < 1.0
+
+    def test_an_area_protected_by_mistake_is_a_false_alarm(self, tmp_path, monkeypatch):
+        page, path, detected = _drawn(tmp_path, "zh", "censor")
+        patches = [g for g in page.guesses if g["label"] == "text_free"]
+        b = page.balloons[0]
+        mask = page.censored.copy()
+        mask[b.y:b.y + b.h, b.x:b.x + b.w] = True
+        monkeypatch.setattr(bench, "_rendered", lambda *a: np.asarray(page.image))
+        monkeypatch.setattr(bench, "_protected_areas", lambda _path: (mask, patches))
+        assert bench.run_censor(page, path, detected)["false_alarms"] == 0
+        monkeypatch.setattr(bench, "_protected_areas", lambda _path: (mask, patches + [_box(b.x, b.y, b.w, b.h)]))
+        assert bench.run_censor(page, path, detected)["false_alarms"] == 1
+        # On a page with nothing censored, everything protected is a false alarm.
+        plain = dataclasses.replace(page, censored=None)
+        assert bench.run_censor(plain, path, detected) == {"kept": None, "false_alarms": len(patches) + 1}
 
 
 def _record(pages, **settings):
@@ -224,6 +349,12 @@ class TestCompare:
         new = _record({"ja-00": _page([dict(BALLOON, letter_px=None)], recall=0.5)})
         assert bench.compare(old, new)["worse"] == ["ja-00: recall 100.0% -> 50.0%",
                                                     "ja-00 balloon 1: letter_px 14 px -> n/a"]
+
+    def test_a_count_is_shown_as_a_number_and_any_rise_in_it_is_worse(self):
+        old = _record({"ja-decoy-00": _page([BALLOON], ocr_wasted=5, censor_false_alarms=0)})
+        new = _record({"ja-decoy-00": _page([BALLOON], ocr_wasted=6, censor_false_alarms=1)})
+        assert bench.compare(old, new)["worse"] == ["ja-decoy-00: ocr_wasted 5 -> 6",
+                                                    "ja-decoy-00: censor_false_alarms 0 -> 1"]
 
     def test_improvements_are_listed_apart(self):
         old = _record({"ja-00": _page([dict(BALLOON, residue=0.4)])})
