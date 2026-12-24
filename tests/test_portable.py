@@ -13,6 +13,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import pytest
+
 import portable
 
 
@@ -105,16 +107,26 @@ class TestDataDir:
         assert portable.is_installed() is True
         assert portable.data_dir() == str(data)
 
-    def test_installed_without_a_path_uses_localappdata(self, monkeypatch, tmp_path):
+    # Setup always writes a full path, so anything else is a damaged marker: a
+    # power cut leaves it empty or full of zero bytes.
+    @pytest.mark.parametrize("content", [b"", b"\0" * 64, b"\xff\xfe\xfd", b"# only a comment\n", b"..\\somewhere\n"])
+    def test_a_damaged_marker_is_refused_instead_of_opening_the_default_folder(self, monkeypatch, tmp_path, content):
         self._setup(monkeypatch, tmp_path, "")
-        assert portable.data_dir() == str(tmp_path / "Local" / "Baihe Studio")
+        (tmp_path / "app" / "INSTALLED").write_bytes(content)
+        message = portable.missing_data_dir_message()
+        assert "can't tell where your library is" in message and "installer" in message
+        with pytest.raises(portable.UnknownDataDirError):
+            portable.data_dir()
 
-    def test_a_relative_path_in_the_marker_is_ignored(self, monkeypatch, tmp_path):
-        self._setup(monkeypatch, tmp_path, "..\\somewhere\n")
-        assert portable.data_dir() == str(tmp_path / "Local" / "Baihe Studio")
+    def test_a_marker_that_cannot_be_opened_is_refused_too(self, monkeypatch, tmp_path):
+        self._setup(monkeypatch, tmp_path, str(tmp_path / "data"))
+        monkeypatch.setattr(portable, "open", lambda *a, **k: (_ for _ in ()).throw(
+            PermissionError(13, "Permission denied")), raising=False)
+        assert "can't tell where your library is" in portable.missing_data_dir_message()
 
-    def test_env_var_overrides_everything(self, monkeypatch, tmp_path):
-        self._setup(monkeypatch, tmp_path, str(tmp_path / "marker-data"))
+    @pytest.mark.parametrize("marker", ["marker-data", ""])
+    def test_env_var_overrides_everything(self, monkeypatch, tmp_path, marker):
+        self._setup(monkeypatch, tmp_path, marker and str(tmp_path / marker))
         monkeypatch.setenv(portable.DATA_DIR_ENV, str(tmp_path / "env-data"))
         assert portable.data_dir() == str(tmp_path / "env-data")
 
@@ -142,16 +154,39 @@ class TestDataDir:
     def test_a_missing_folder_is_named_and_not_created(self, monkeypatch, tmp_path):
         data = tmp_path / "unplugged" / "My Data"
         self._setup(monkeypatch, tmp_path, f"{data}\n")   # named by the INSTALLED marker
-        assert f"({data}) can't be found" in portable.missing_data_dir_message()
+        message = portable.missing_data_dir_message()
+        # Only Setup can point an installed copy at the folder's new place.
+        assert f"({data}) can't be found" in message and "installer again and enter the folder it is in now" in message
         monkeypatch.setenv(portable.DATA_DIR_ENV, str(tmp_path / "env-data"))
         assert str(tmp_path / "env-data") in portable.missing_data_dir_message()
         assert not data.parent.exists() and not (tmp_path / "env-data").exists()
+
+    def test_a_folder_the_service_wrapper_brought_back_still_counts_as_missing(self, monkeypatch, tmp_path):
+        # Set up before its log moved out of the data folder, the wrapper makes
+        # this before it starts Baihe, also where the real folder was renamed.
+        data = tmp_path / "data"
+        log = data / "library" / "logs" / "service"
+        log.mkdir(parents=True)
+        (log / "BaiheStudio.out.log").write_text("x")
+        self._setup(monkeypatch, tmp_path, str(data))
+        message = portable.missing_data_dir_message()
+        assert f"({data})" in message and "only the background service's log" in message
+        assert "installer again and enter the folder it is in now" in message
+        (data / "launcher").mkdir()     # Setup's own, in every folder it made or used
+        assert portable.missing_data_dir_message() == ""
+
+    def test_an_empty_folder_made_by_hand_is_not_missing(self, monkeypatch, tmp_path):
+        (tmp_path / "data" / "library").mkdir(parents=True)
+        self._setup(monkeypatch, tmp_path, str(tmp_path / "data"))
+        assert portable.missing_data_dir_message() == ""
 
     def test_a_file_in_place_of_the_folder_counts_as_missing(self, monkeypatch, tmp_path):
         self._setup(monkeypatch, tmp_path)
         (tmp_path / "data").write_text("")
         monkeypatch.setenv(portable.DATA_DIR_ENV, str(tmp_path / "data"))
-        assert "can't be found" in portable.missing_data_dir_message()
+        message = portable.missing_data_dir_message()
+        assert "can't be found" in message and "create the folder again" in message
+        assert "installer" not in message   # a source checkout has none to run
 
     def test_the_server_refuses_a_missing_folder_and_creates_nothing(self, tmp_path):
         missing = tmp_path / "unplugged" / "data"
@@ -175,6 +210,12 @@ class TestDataDir:
                               capture_output=True, text=True, timeout=120)
         assert done.returncode == 1 and f"({missing}) can't be found" in done.stderr
         assert not missing.exists()
+        marker.write_bytes(b"")   # damaged: the default folder must not be opened instead
+        env.update(LOCALAPPDATA=str(tmp_path / "Local"), HOME=str(tmp_path / "home"))
+        done = subprocess.run([sys.executable, "-c", start, str(marker)], cwd=portable.APP_DIR, env=env,
+                              capture_output=True, text=True, timeout=120)
+        assert done.returncode == 1 and done.stderr.strip().startswith("ERROR: Baihe Studio can't tell")
+        assert [p.name for p in tmp_path.iterdir()] == ["INSTALLED"]
 
     def test_start_bat_asks_before_the_minimized_server_window(self):
         with open(os.path.join(portable.APP_DIR, "start.bat"), encoding="utf-8") as fh:

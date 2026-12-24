@@ -104,6 +104,22 @@ class TestLaunch:
         with pytest.raises(launcher.LaunchError, match="install is incomplete"):
             launcher.launch()
 
+    def test_refuses_a_damaged_marker_and_creates_nothing(self, monkeypatch, tmp_path, capsys):
+        monkeypatch.delenv(portable.DATA_DIR_ENV, raising=False)
+        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+        (tmp_path / "INSTALLED").write_bytes(b"")
+        monkeypatch.setattr(portable, "_INSTALLED_MARKER_PATH", str(tmp_path / "INSTALLED"))
+        monkeypatch.setattr(launcher, "health_ok", lambda port, timeout=1.0: False)
+        monkeypatch.setattr(launcher, "port_open", lambda port: False)
+        for name in ("apply_pending_install", "start_server", "open_window"):
+            monkeypatch.setattr(launcher, name, lambda *a, _n=name: pytest.fail(f"{_n} ran"))
+        assert launcher.main(["--no-browser"]) == 1
+        assert "can't tell where your library is" in capsys.readouterr().err
+        ended = []
+        assert "can't tell" in launcher.stop_server(end_group=ended.append)
+        assert ended == [launcher.group_name()]   # Setup, which repairs the marker, stops the app first
+        assert [p.name for p in tmp_path.iterdir()] == ["INSTALLED"]
+
     def test_refuses_a_missing_data_folder_and_creates_nothing(self, monkeypatch, tmp_path, capsys):
         missing = tmp_path / "unplugged" / "Baihe Studio"
         monkeypatch.setenv(portable.DATA_DIR_ENV, str(missing))
@@ -693,6 +709,19 @@ class TestRun:
         assert cmds[3][-1].endswith("check_setup.py")
         assert cmds[4][-3:] == ["-m", "pip", "check"]
 
+    def test_a_key_save_that_was_cut_off_does_not_make_the_data_folder_foreign(self, tmp_path):
+        from installer import service_layout
+        app, wheels, data = self._layout(tmp_path)
+        data.mkdir()
+        (data / ".env").write_text("BAIHE_CLAUDE_KEY=k\n")
+        (data / ".env.ab12cd_9.tmp").write_text("BAIHE_CLAUDE_KEY=k\n")
+        assert "didn't put there" in service_layout.data_folder_contents_problem(data)
+        assert postinstall.run(wheels, str(data), python_exe="py", app_dir=app, runner=lambda *a: 0,
+                               restrict=lambda *a: False) == 0
+        assert service_layout.data_folder_contents_problem(data) == ""   # what the service step checks next
+        assert (data / ".env").read_text() == "BAIHE_CLAUDE_KEY=k\n"
+        assert ".env." not in (data / "launcher" / "install.log").read_text(encoding="utf-8")
+
     def test_a_tampered_wheel_stops_before_pip_runs(self, tmp_path):
         app, wheels, data = self._layout(tmp_path)
         (wheels / "pip-26-py3-none-any.whl").write_bytes(b"tampered")
@@ -818,7 +847,7 @@ class TestRun:
         assert (data / ".env").read_bytes() == (
             b"DEEPSEEK_API_KEY=sk-x\nNOTE=\xe9\nBAIHE_API_ALLOW_KEY_WRITES=1\n")
         assert service_config.read_env_file(data / ".env")["BAIHE_API_ALLOW_KEY_WRITES"] == "1"
-        assert sorted(p.name for p in (data / "launcher").iterdir()) == ["install.log"]
+        assert sorted(p.name for p in (data / "launcher").iterdir()) == ["env.lock", "install.log"]
 
     def test_key_writes_on_creates_the_env(self, tmp_path):
         app, wheels, data = self._layout(tmp_path)

@@ -530,10 +530,13 @@ Raw and translated text side by side, for proofing and language learning.
   itself is damaged, Baihe doesn't start and says how to put back the `library.db` from your newest full
   backup; it never tries to repair the file. If your data folder can't be found, for example because the USB,
   external or network drive it is on isn't connected, Baihe doesn't start and names the folder, so it never
-  makes a second, empty library in its place: connect the drive and start again. If you deleted the folder and
-  want to start empty, create it again first. It is the same when the `library` folder is gone from a data folder
-  Baihe has used, or `library.db` is gone from a library that still has title files: Baihe says what to put
-  back, or how to start empty. Importing titles with "From a backup file…" (Library tools >
+  makes a second, empty library in its place: connect the drive and start again. If you moved or renamed the
+  folder, run the installer again and enter the folder it is in now. If you deleted it and want to start empty,
+  run the installer and answer Yes (with `start.bat`: create the folder again first). An update that runs on
+  its own stops instead of asking. If an installed Baihe says it can't tell where your library is, the file that
+  names your data folder is damaged: run the installer again and keep the folder it shows. Baihe also doesn't start
+  when the `library` folder is gone from a data folder it has used, or `library.db` is gone from a library that
+  still has title files: it says what to put back, or how to start empty. Importing titles with "From a backup file…" (Library tools >
   Backup) adds each series as a new "… (imported <date>)" series, unless you tick "Add each series to the one
   of the same name here": then a series whose name matches one you may add titles to joins it, its new
   characters and glossary terms are added, a character with the same name stays yours with the two voice
