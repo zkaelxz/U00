@@ -321,7 +321,8 @@ class TestPrivateFolders:
         try:
             assert service_lock.reset_private_folder(folder, self.SERVICE) == []
             assert service_lock.security_sddl(log) == self._rights("AI", "ID")
-            service_lock.remove_private_folder(folder)
+            with pytest.raises(PermissionError, match="x.log"):
+                service_lock.remove_private_folder(folder)
             assert log.exists()
         finally:
             kernel32.CloseHandle(ctypes.c_void_p(handle))

@@ -568,11 +568,17 @@ def reset_private_folder(folder, sid, open_folder=open_admin_folder) -> list:
 
 
 def _delete(folder, name: str) -> None:
-    """Deletes `name` in the open `folder`, and first whatever is in it."""
+    """Deletes `name` in the open `folder`, and first whatever is in it. Goes
+    on past what can't be deleted, then raises the first reason."""
+    failed = None
     with folder.open(name) as item:
         for inner in item.names() if _is_folder(item) else ():
-            with contextlib.suppress(OSError):
+            try:
                 _delete(item, inner)
+            except OSError as e:
+                failed = failed or e
+    if failed:
+        raise failed
     with folder.open(name, delete=True) as item:
         item.delete()
 
