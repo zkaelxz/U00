@@ -657,6 +657,11 @@ def _medium_reader_ready(lang: str) -> bool:
     return ocr_worker.start_gpu_load("medium")
 
 
+def _region_crop(img: np.ndarray, region) -> np.ndarray:
+    h = img.shape[0]
+    return _upscale_for_ocr(img[int(region[0] * h):int(region[1] * h), :])
+
+
 def _ocr_frame_region(path: str, region, lang: str, backend: str, tesseract_cmd: str | None = None,
                       on_timeout=None, should_stop=None, zones=(), split=False):
     """lang is in the chosen engine's own code: a Tesseract pack name, a
@@ -666,10 +671,7 @@ def _ocr_frame_region(path: str, region, lang: str, backend: str, tesseract_cmd:
     img = cv2.imread(path)
     if img is None:  # an unreadable frame reads as no caption, not a crash
         return ("", "") if split else ""
-    img = _blank_zones(img, zones)
-    h, _w = img.shape[:2]
-    y0, y1 = int(region[0] * h), int(region[1] * h)
-    crop = _upscale_for_ocr(img[y0:y1, :])
+    crop = _region_crop(_blank_zones(img, zones), region)
     fd, crop_path = tempfile.mkstemp(prefix="baihe_tmp_", suffix=".png")
     os.close(fd)
     try:
@@ -729,13 +731,76 @@ def _read_band(read, path, band) -> str:
     return "\n".join(lines)
 
 
-def _region_reader(lang, backend, tesseract_cmd, on_timeout, zone_args, cancel_check):
+# How far ahead of the frame loop a batch may look: a caption held on screen adds no reads, and each
+# frame looked at keeps its grey picture in memory until the loop gets there.
+_READ_AHEAD_FRAMES = 32
+
+
+class _ReadAhead:
+    """Reads the coming frames' caption crops together on the GPU. It only saves time: the frame
+    loop still decides what is read and in what order, takes a crop's read from here when there
+    is one, and reads it itself otherwise."""
+
+    def __init__(self, frames, areas, zones, lang, cancel_check):
+        self.frames, self.areas, self.zones = frames, areas, zones
+        self.lang, self.cancel_check = lang, cancel_check
+        self.next = 0
+        self.grays: dict = {}  # frame index -> grey picture
+        self.reads: dict = {}  # (path, region) -> (crop, the GPU's read or None)
+
+    def fill(self, i: int, read_rows: list) -> None:
+        """Before frame i, once the frames of the last batch are used up. read_rows holds, per
+        area, the rows of the last frame the loop read, so unchanged bands are skipped here too."""
+        from image_ocr import ocr_worker
+        size = ocr_worker.read_ahead_size()
+        if i < self.next or not size or not _medium_reader_ready(self.lang):
+            return
+        read_rows = list(read_rows)
+        keys, crops = [], []
+        self.next = i
+        while self.next < min(len(self.frames), i + _READ_AHEAD_FRAMES) and len(crops) < size:
+            if self.cancel_check:
+                self.cancel_check()
+            path = self.frames[self.next][1]
+            img = cv2.imread(path)
+            if img is not None:
+                img = _blank_zones(img, self.zones)
+            gray = None if img is None else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+            for n, area in enumerate(self.areas):
+                rows = _area_rows(gray, area)
+                if _same_band(read_rows[n], rows):
+                    continue
+                read_rows[n] = rows
+                if img is not None:
+                    region = (area.top, area.bottom)
+                    keys.append((path, region))
+                    crops.append(_region_crop(img, region))
+            self.grays[self.next] = gray
+            self.next += 1
+        for key, crop, result in zip(keys, crops, ocr_worker.read_many("medium", crops)):
+            self.reads[key] = (crop, result)
+
+
+def _read_ahead_text(crop, result, lang, split):
+    """_ocr_frame_region's RapidOCR read of a crop batched ahead. Without a GPU read it is read
+    now with the same larger pair, as a single GPU read that failed is redone on the CPU."""
+    if split:
+        left, right = ocr_module.extract_columns_rapidocr(crop, lang, crop.shape[1], medium=True, result=result)
+        return left.strip(), right.strip()
+    return ocr_module.extract_text_rapidocr(crop, lang, medium=True, result=result).strip()
+
+
+def _region_reader(lang, backend, tesseract_cmd, on_timeout, zone_args, cancel_check, ahead=None):
     """read(path, region) for one frame with the run's engine settings."""
     # Only the vision model has a slow enough frame to need an early stop.
     extra = {"should_stop": _cancel_probe(cancel_check)} if backend in ocr_module.QWEN3_VL_REPOS else {}
-    return lambda frame, region, **split: _ocr_frame_region(frame, region, lang, backend,
-                                                            tesseract_cmd=tesseract_cmd, on_timeout=on_timeout,
-                                                            **zone_args, **extra, **split)
+    def read(frame, region, **split):
+        if ahead is not None and (frame, region) in ahead.reads:
+            crop, result = ahead.reads.pop((frame, region))
+            return _read_ahead_text(crop, result, lang, split.get("split", False))
+        return _ocr_frame_region(frame, region, lang, backend, tesseract_cmd=tesseract_cmd,
+                                 on_timeout=on_timeout, **zone_args, **extra, **split)
+    return read
 
 
 def _read_area(read, path, area) -> list:
@@ -956,7 +1021,8 @@ def _frames_and_areas(video_path, frame_dir, sample_interval, picture_track, job
     return frames, areas, zones, overlays
 
 
-def _timed_texts(frames, areas, zones, backend, reader, clean, timeouts, info, progress_cb, cancel_check):
+def _timed_texts(frames, areas, zones, backend, reader, clean, timeouts, info, progress_cb, cancel_check,
+                 ahead=None):
     """Reads every frame's areas. Returns per area a list of [(timestamp, text), ...], two lists for a
     split area: one per caption."""
     timed: list = [[[] for _ in range(1 + area.split)] for area in areas]
@@ -967,7 +1033,10 @@ def _timed_texts(frames, areas, zones, backend, reader, clean, timeouts, info, p
     for i, (ts, path) in enumerate(frames):
         if cancel_check:
             cancel_check()
-        gray = _frame_gray(path, zones)
+        if ahead is not None:
+            ahead.fill(i, [rows for rows, _texts in last_read])
+        gray = (ahead.grays.pop(i) if ahead is not None and i in ahead.grays
+                else _frame_gray(path, zones))
         for n, area in enumerate(areas):
             rows = _area_rows(gray, area)
             read_rows, texts = last_read[n]
@@ -1075,15 +1144,19 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
             if info is not None:
                 info["dropped_frames"] += 1
 
+        # Korean has its own recognizer and stays one read at a time.
+        ahead = (_ReadAhead(frames, areas, zones, lang, cancel_check)
+                 if ocr_backend == "rapidocr" and lang != "ko" else None)
+
         def reader(backend):
             return _region_reader(lang, backend, tesseract_cmd, _frame_dropped,
-                                  {"zones": zones} if zones else {}, cancel_check)
+                                  {"zones": zones} if zones else {}, cancel_check, ahead)
 
         def clean(text):
             return _to_title_script(_drop_overlay_lines(text, overlays), language, chinese_script)
 
         timed_texts = _timed_texts(frames, areas, zones, ocr_backend, reader, clean, timeouts,
-                                   info, progress_cb, cancel_check)
+                                   info, progress_cb, cancel_check, ahead)
 
     cues = [cue for tracks in timed_texts for track in tracks
             for cue in dedupe_into_cues(track, sample_interval, min_consecutive=min_consecutive_samples)]

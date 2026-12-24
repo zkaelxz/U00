@@ -15,6 +15,11 @@ IDLE_EXIT_SECONDS without a read (the GPU one sooner, GPU_IDLE_EXIT_SECONDS), an
 ocr.release_models() stops both, so the GPU memory also goes back whenever this
 process frees its models (the GPU guard finding the card short, a Whisper run in
 this process). Turning GPU use off, or the guard holding jobs, stops the GPU one.
+
+read_many() hands the GPU helper several pictures in one request, which it reads with GPU_ENGINES
+engines on as many threads (an engine reads one picture at a time). One request at a time still
+goes down the pipe, so a page read waits for the batch in hand at most, and the lock, timeout,
+engine-swap and fallback rules are those of a single read.
 """
 
 import contextlib
@@ -43,6 +48,15 @@ GPU_KEYS = frozenset({"medium", "ko"})
 # The helper held 2.25 GB on the V100 while reading Chinese pages (two models, CUDA's own
 # share, a page's working memory); a little over that so it only goes on a card with room.
 GPU_NEED_MB = 2500
+# Engines that read a batch side by side. On the V100, 291 caption strips took 39.3 s with one,
+# 22.4 s with two and 18.5 s with four; the last two add little for twice the extra memory.
+GPU_ENGINES = 2
+# What each engine after the first is assumed to take: the CUDA context is shared, so it is the
+# two models' weights and a caption strip's working memory (only batches use it, never a page).
+GPU_EXTRA_ENGINE_MB = 750
+# A batch is this many pictures an engine: enough that the threads are rarely idle at its end,
+# few enough that a page read, Cancel or a stop waits about a second at most.
+READ_AHEAD_PER_ENGINE = 4
 # What a starting GPU job is assumed to need beside the helper (the V100 run measured a large
 # transcription at about 8.4 GB peak); no job states its size before it loads, so this is a rough floor.
 GPU_JOB_ROOM_MB = 9216
@@ -72,6 +86,8 @@ class _Helper:
         self.load_started = 0.0
         self.slow_logged = False
         self.key = ""
+        # GPU only: (child, engines it holds), so a restarted helper counts from one again.
+        self.built: tuple = (None, 1)
 
     def alive(self) -> bool:
         return self.child is not None and self.child[0].is_alive()
@@ -93,6 +109,8 @@ GPU_READ_WAIT_SECONDS = 20
 # Per key: Korean's engine and weights differ from medium's, so one key's failed check or
 # download must not keep the other's reads off the GPU.
 _gpu_checked_at: dict = {}
+# Batches use one engine until then: the card had no room for more, or ran out while they read.
+_one_engine_until = 0.0
 _params_cache: dict = {}
 # Tests read in this process with a fake RapidOCR (tests/conftest.py).
 inline = False
@@ -162,14 +180,7 @@ def read(key: str, source, allow_download: bool = True):
     if (not skip_gpu and _gpu_allowed(key)
             and (allow_download or _gpu_weights_on_disk(key)) and _gpu_ready_or_nearly(key)):
         reply = _ask(_gpu, ("read", f"{key}:gpu", None, source))
-        if reply[0] == "gpu_failed":
-            _gpu_off(reply[1], key)
-            _stop_helper(_gpu)
-        elif reply[0] == "gpu_later":
-            _gpu_retry_later(key)
-        elif reply[0] == "gpu_timeout":
-            _gpu_off("a GPU read took too long", key)
-            _stop_helper(_gpu)
+        _handle_gpu_fault(reply, key)
         if reply[0] not in ("ok", "error"):
             reply = None
     gpu_read = reply is not None
@@ -181,8 +192,85 @@ def read(key: str, source, allow_download: bool = True):
     _note_read(gpu_read, time.monotonic() - started)
     if reply[0] == "error":
         raise RuntimeError(reply[1])
+    return _result(reply)
+
+
+def _result(reply):
     _, txts, scores, boxes = reply
     return SimpleNamespace(txts=txts, scores=scores, boxes=boxes)
+
+
+def _handle_gpu_fault(reply: tuple, key: str) -> None:
+    if reply[0] == "gpu_failed":
+        _gpu_off(reply[1], key)
+        _stop_helper(_gpu)
+    elif reply[0] == "gpu_later":
+        _gpu_retry_later(key)
+    elif reply[0] == "gpu_timeout":
+        _gpu_off("a GPU read took too long", key)
+        _stop_helper(_gpu)
+
+
+def read_ahead_size() -> int:
+    """How many pictures are worth handing to read_many at once; 0 when reads can't be batched
+    (a job's own process reads with its own engine, one at a time)."""
+    if inline or multiprocessing.current_process().daemon or GPU_ENGINES < 2:
+        return 0
+    return GPU_ENGINES * READ_AHEAD_PER_ENGINE
+
+
+def read_many(key: str, sources: list) -> list:
+    """The GPU's reads of several BGR arrays, in their order, each as read() returns it. None
+    where the GPU made no read (not ready, not allowed, or it failed): the caller then calls
+    read() for that picture, which redoes it as any single read would be."""
+    global _one_engine_until
+    unread = [None] * len(sources)
+    if not (sources and read_ahead_size() and _gpu_allowed(key) and _gpu_ready(key)):
+        return unread
+    engines = _batch_engines()
+    started = time.monotonic()
+    reply = _ask(_gpu, ("read_many", f"{key}:gpu", sources, engines))
+    if reply[0] != "many":
+        _handle_gpu_fault(reply, key)
+        return unread
+    _, replies, built = reply
+    _gpu.built = (_gpu.child, built)
+    fault = next((r for kind in ("gpu_failed", "gpu_later") for r in replies if r[0] == kind), None)
+    if built < engines or (engines > 1 and fault is not None and fault[0] == "gpu_later"):
+        _one_engine_until = time.monotonic() + GPU_OFF_SECONDS
+        _log("Text reader: the GPU has no room for a second engine; batches use one for now")
+    if fault is not None:
+        _handle_gpu_fault(fault, key)
+    done = [_result(r) if r[0] == "ok" else None for r in replies]
+    each = (time.monotonic() - started) / len(sources)
+    for _ in filter(None, done):
+        device_use.note(f"text reader ({key})", "GPU")
+        _note_read(True, each)
+    return done
+
+
+def _batch_engines() -> int:
+    """GPU_ENGINES when the helper already holds them or the card has room for the rest (which
+    also honours Settings > Keep free memory for the GPU), else one."""
+    global _one_engine_until
+    if time.monotonic() < _one_engine_until:
+        return 1
+    child, built = _gpu.built
+    if child is not _gpu.child:
+        built = 1
+    if built >= GPU_ENGINES:
+        return GPU_ENGINES
+    try:
+        import vram
+        free = vram.free_vram_mb()
+        if free is not None:
+            vram.check_fits("RapidOCR text reader", required_mb=(GPU_ENGINES - built) * GPU_EXTRA_ENGINE_MB,
+                            free_mb=free)
+            return GPU_ENGINES
+    except Exception:
+        pass
+    _one_engine_until = time.monotonic() + GPU_RECHECK_SECONDS
+    return 1
 
 
 def start_gpu_load(key: str = "medium", wait: float = 0.0) -> bool:
@@ -563,6 +651,8 @@ def _child_loop(conn, threads: int) -> None:
             if message[0] == "load":
                 idle_exit = message[3]
                 conn.send(_load_gpu_engine(engines, message[1], message[2], threads))
+            elif message[0] == "read_many":
+                conn.send(_serve_many(engines, *message[1:], threads=threads))
             else:
                 conn.send(_serve(engines, *message[1:]))
             last = time.monotonic()
@@ -590,6 +680,33 @@ def _serve(engines: dict, engine_id: str, params, source) -> tuple:
             from engine_backends.redaction import redact_secrets
             return ("error", redact_secrets(f"{type(exc).__name__}: {exc}"))
         return _gpu_fault(engines, engine_id, exc)
+
+
+def _serve_many(engines: dict, engine_id: str, sources: list, wanted: int, threads: int) -> tuple:
+    """("many", one _serve reply per source in order, engines used). Extra engines are built
+    here, before any thread starts, and one that won't load leaves the batch to fewer."""
+    key = engine_id.split(":")[0]
+    ids = [engine_id]
+    for n in range(1, wanted):
+        extra = f"{key}#{n}:gpu"
+        if extra not in engines and _load_gpu_engine(engines, extra, key, threads)[0] != "ready":
+            break
+        ids.append(extra)
+    replies: list = [("gpu_later",)] * len(sources)
+
+    def work(slot: int) -> None:
+        for i in range(slot, len(sources), len(ids)):
+            replies[i] = _serve(engines, ids[slot], None, sources[i])
+            if replies[i][0] != "ok":
+                return  # the parent redoes the rest on the CPU
+
+    others = [threading.Thread(target=work, args=(slot,), daemon=True) for slot in range(1, len(ids))]
+    for thread in others:
+        thread.start()
+    work(0)
+    for thread in others:
+        thread.join()
+    return ("many", replies, len(ids))
 
 
 def _gpu_fault(engines: dict, engine_id: str, exc: Exception) -> tuple:
