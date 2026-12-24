@@ -52,6 +52,7 @@ import db
 import storage
 from services import auto_backup_files as abf_
 from services import auto_backup_service as abs_
+from services import backup_novel_text
 from services import drama_restore_service as drs
 from services import library_admin_service as las
 from services import library_backup_restore_service as lbr
@@ -484,19 +485,20 @@ def import_dramas(stream, drama_ids, confirm=False, confirm_text="", principal=N
                     db.VOICE_BANK_DIR) else db.LIBRARY_DIR, sum(i.file_size for _, i in bank)):
                 raise InvalidInputError("Not enough free disk space for the voice bank's clips.")
             wanted_settings = _settings_rows(backup) if settings else None
+            texts = {}
             if backup.zip_path is not None:
                 media = backup.media_ids() & set(ids)
                 try:
-                    if media:
-                        staging = db.new_media_staging()
                     with zipfile.ZipFile(backup.zip_path) as zf:
-                        for did in ids:
-                            if did in media and staging is not None:
-                                stagings[did] = drs.stage_media(zf, did, staging)
+                        text_only = (backup_novel_text.titles_in(zf) & set(ids)) - media
+                        if media or text_only:
+                            staging = db.new_media_staging()
+                            stagings = {did: drs.stage_media(zf, did, staging) for did in media}
+                            texts = {did: drs.stage_novel_text(zf, did, staging) for did in text_only}
                 except (OSError, zipfile.BadZipFile):
                     raise InvalidInputError(_BAD_FILE) from None
             result = _import_from(backup.db_path, ids, stagings, staging, principal, join,
-                                  (backup.zip_path, bank))
+                                  (backup.zip_path, bank), texts)
         finally:
             if staging is not None:
                 drs.end_media_staging(staging)
@@ -654,11 +656,13 @@ def _import_owner(principal):
     return owner if known else None
 
 
-def _import_from(snap_db, ids, stagings, staging, principal, join=None, bank=(None, ())) -> dict:
+def _import_from(snap_db, ids, stagings, staging, principal, join=None, bank=(None, ()),
+                 texts=None) -> dict:
     """Inserts the dramas (and `bank`, (zip path, _voice_bank_rows)) in one
     transaction, then moves their staged folders (in `staging`) into
     dramas/<new id>, then commits: the commit is the commit point (see db's
-    media journal)."""
+    media journal). `texts`: the staged folders that hold only a novel's
+    text, from a database-only backup; the title's media wasn't imported."""
     defaults = ownership_service.new_item_defaults(principal)
     imported, folders, totals, clips = [], {}, {}, []
     today = datetime.date.today().isoformat()
@@ -686,8 +690,14 @@ def _import_from(snap_db, ids, stagings, staging, principal, join=None, bank=(No
                 shown = dst.execute("SELECT COALESCE(NULLIF(title_en, ''), title_zh) FROM dramas "
                                     "WHERE id = ?", (live_id,)).fetchone()[0] or ""
                 titles.add(str(shown).strip().casefold())
-                if staged is not None:
-                    folders[live_id] = staged
+                text = (texts or {}).get(old_id)
+                if staged is not None or text is not None:
+                    folders[live_id] = staged or text
+                if text is not None and row.get("novel_reference_filename") and os.path.isfile(
+                        os.path.join(text, backup_novel_text.REFERENCE_FILENAME)):
+                    # copy_drama cleared it with the names of the media that isn't there.
+                    dst.execute("UPDATE dramas SET novel_reference_filename = ? WHERE id = ?",
+                                (backup_novel_text.REFERENCE_FILENAME, live_id))
                 counts = {**counts, "usage_log": _import_usage(src, dst, old_id, live_id)}
                 for key, n in counts.items():
                     totals[key] = totals.get(key, 0) + n

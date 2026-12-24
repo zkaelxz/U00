@@ -494,7 +494,7 @@ Raw and translated text side by side, for proofing and language learning.
   by file too; links to titles added from a watched folder or a download are matched after the next Check
   files.
 - **Backup and restore**: a line at the top says whether automatic backups are on and when the last one ran. A
-  database-only snapshot or a full zip with media, streamed to disk. **Restore** takes either file, up to the
+  database-only zip (all text, each novel's own text included, but no audio, video or pages) or a full zip with media, streamed to disk. **Restore** takes either file, up to the
   upload limit (Settings > Advanced > Uploads). It reads the file first and shows its kind, date and number of
   titles beside this library's, with the titles the file does not have; only then can you type the confirm. It
   replaces the whole library: edits made since the backup are lost also in titles it holds, spending limits
@@ -509,14 +509,23 @@ Raw and translated text side by side, for proofing and language learning.
   nor are API keys, members' own keys and sign-in sessions: enter the keys again after a restore. A full
   backup is read back and checked once written (the job shows the check's progress, and Cancel stops it); one
   that fails the check is removed and the job says "The backup failed its check", leaving earlier backups as
-  they were. Automatic backups are on by default (database only, daily; an install that never chose keeps them
+  they were. A file that can't be read (another program holds it, say) doesn't stop a backup: it is left out
+  and named, and so are titles whose audio, video or pages are missing from the disk. Automatic backups are on by default (database only, daily; an install that never chose keeps them
   on after the upgrade, and turning them off is a saved choice) and keep up to 11 copies: the newest from each
   of the 7 most recent days with a backup, plus the first copy of each of 4 more weeks (on Weekly or Monthly
-  that reaches back months). They are set up on Library tools > Backup (the schedule, folder, "Back up now"
+  that reaches back months). A few copies are kept on top of those: the newest one with media, however many
+  database-only copies follow it, and, while that one lacks files of some titles (they could not be read, or the
+  `dramas` folder is a link to a drive that isn't connected), the newest older one that has them. A banner says
+  so while many are missing. With "Include media" on, a database-only copy (Baihe makes one before an update)
+  doesn't count as that period's backup. They are set up on Library tools > Backup (the schedule, folder, "Back up now"
   and the copies sit there next to Restore); a search for "backup" in Settings links there. Before each
   automatic backup Baihe checks the backup drive: with less free space than 1.2 times the expected copy (the
   last copy's size, or the library's for the first one) the run is skipped, the settings page shows a warning,
-  no old copy is deleted, and it is tried again a day later. See `docs/runbook.md` section 3. Baihe records
+  no old copy is deleted, and it is tried again a day later. If the backup folder can no longer be used
+  (a `library.db` was left in it or in a folder above it, say), no copy is made and the page and a banner say
+  why. If you moved the library's `dramas` folder to another drive and left a link in its place, a backup with
+  media follows the link, so pick a backup folder outside the one it leads to; restoring that backup makes a normal
+  `dramas` folder on the library's own drive, and the files on the other drive stay there. See `docs/runbook.md` section 3. Baihe records
   which version last opened your library and refuses to start if that was a newer version than the one you are
   running, since an older build could misread the newer data. A library a source checkout opened counts as the
   next release, so an installed copy older than that release refuses it too. The exception is a newer version that never came
@@ -578,7 +587,9 @@ Raw and translated text side by side, for proofing and language learning.
   Private titles stay private, the restore summary says how many titles changed owner, and the backup's
   followed live channels pass to the PC owner with automatic checks off. Restoring one title from an automatic
   backup copy matches its owner the same way (by email, or the PC owner when there is no match or the copy
-  holds no accounts), keeps a private title private, and the result says how many owners changed. Storage >
+  holds no accounts), keeps a private title private, and the result says how many owners changed. A novel's own
+  text comes back from a database-only backup too (not from one an older version made); a different text the
+  library has for that title is kept in its `kept_media` folder. Storage >
   Previous library shows the size of the previous libraries a restore kept and deletes them, but not while a
   title in your library still needs a file that is only there. Reset library keeps a copy of the last library
   there too.

@@ -30,7 +30,7 @@ from db.dramas import EDIT_LOG_TABLES
 from db.migrations import HARDSUB_INTERVAL_MARKER
 from lib import gzip_text
 from lib.safe_paths import stored_file_ref
-from services import delete_service, word_replacement_service
+from services import backup_novel_text, delete_service, word_replacement_service
 from services import library_admin_service as las
 from services import library_backup_restore_service as lbr
 from services import library_restore_service as lrs
@@ -668,15 +668,21 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
     return live_id, counts, series_outcome
 
 
-def stage_media(zf: zipfile.ZipFile, old_id: int, staging: str):
+def stage_novel_text(zf: zipfile.ZipFile, old_id: int, staging: str):
+    """stage_media for the text a database-only backup keeps apart from the media."""
+    return stage_media(zf, old_id, staging, backup_novel_text.ZIP_DIR, backup_novel_text.FILES)
+
+
+def stage_media(zf: zipfile.ZipFile, old_id: int, staging: str, top: str = "dramas", only=None):
     """Extracts dramas/<old_id>/... into a new folder inside `staging` (an
     import's db.new_media_staging folder); returns its path, or None when
     the snapshot has no files for this drama. Member names were already
     checked by validate_backup_file; each target is re-checked to stay
-    inside."""
-    prefix = f"dramas/{old_id}/"
+    inside. `top` and `only`: see stage_novel_text."""
+    prefix = f"{top}/{old_id}/"
     members = [i for i in zf.infolist()
-               if i.filename.replace("\\", "/").startswith(prefix) and not i.is_dir()]
+               if (name := i.filename.replace("\\", "/")).startswith(prefix) and not i.is_dir()
+               and (only is None or name[len(prefix):] in only)]
     if not members:
         return None
     if len(members) > lbr.RESTORE_MAX_MEMBERS or any(
@@ -776,6 +782,9 @@ def restore_drama(drama_id, confirm=False, confirm_text="", actor_id=None,
                     if manifest["kind"] == "full":
                         staging = db.new_media_staging()
                         staged = stage_media(zf, drama_id, staging)
+                    elif drama_id in backup_novel_text.titles_in(zf):
+                        staging = db.new_media_staging()
+                        staged = stage_novel_text(zf, drama_id, staging)
             except (OSError, zipfile.BadZipFile, NotImplementedError, EOFError, zlib.error):
                 if staging is not None:
                     end_media_staging(staging)
@@ -866,7 +875,7 @@ def _restore_from(snap_db, drama_id, staging, staged, manifest, actor_id, copy_n
     except Exception:
         log.warning("Could not write the audit entry for a drama restore")
     return {"drama_id": live_id, "restored_as_new": not keep_id, "title": title or "",
-            "media_restored": staged is not None, "snapshot": copy_name,
+            "media_restored": staged is not None and manifest["kind"] == "full", "snapshot": copy_name,
             "snapshot_kind": manifest["kind"],
             "series": series_outcome,
             "owners_reassigned": reassigned, "copy_has_accounts": copy_has_accounts,

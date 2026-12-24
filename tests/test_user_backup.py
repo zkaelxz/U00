@@ -3,6 +3,7 @@ every table classified, and the round trip -- two users' dramas (private
 and in shared series) exported for user A, restored into an empty
 library -- keeps A's rows and media and nothing of B's, of the PC's or of
 any auth data, checked across every table and every file in the zip."""
+import builtins
 import hashlib
 import io
 import itertools
@@ -180,6 +181,8 @@ def _build_library():
             marker = MINE if did in mine else OTHER
             for t in drama_tables:
                 fixed = {"drama_id": did}
+                if t == "pages":
+                    fixed["filename"] = "pages/p1.png"        # written below
                 if "series_character_id" in _cols(conn, t):
                     fixed["series_character_id"] = chars[series_of[did] or sb]
                 _seed_row(conn, t, fixed, marker)
@@ -512,3 +515,26 @@ def test_only_the_newest_user_backup_is_kept(isolated_db):
     assert new != old
     assert _user_backup_names() == sorted((new,) + unrelated)
     assert las.latest_admin_artifact("user_backup")["name"] == new
+
+
+def test_one_bad_file_is_left_out_and_named(isolated_db, monkeypatch):
+    complete = "baihe_my_items_backup_20200101_000000.zip"
+    _write(f"backups/user_backups/{complete}", b"x")
+    did = db.create_drama(title_en="Mine")
+    for name in ("locked.wav", "old.wav"):
+        with open(os.path.join(db.drama_dir(did), name), "wb") as fh:
+            fh.write(b"x")
+    os.utime(os.path.join(db.drama_dir(did), "old.wav"), (0, 0))   # a zip can't hold 1970
+    real = builtins.open
+
+    def refuse(file, *a, **k):
+        if str(file).endswith("locked.wav"):
+            raise PermissionError(13, "in use")
+        return real(file, *a, **k)
+    monkeypatch.setattr(builtins, "open", refuse)
+    st = wait_for_job(lub.start_user_backup()["job_id"], timeout=20)
+    assert st["status"] == "done", st.get("error")
+    assert "locked.wav (Mine)" in st["result"]["note"] and "old.wav" not in st["result"]["note"]
+    assert complete in _user_backup_names()         # it may be the only one with the locked file
+    with zipfile.ZipFile(las.admin_artifact_path("user_backup")["path"]) as zf:
+        assert set(zf.namelist()) == {"library.db", f"dramas/{did}/old.wav"}

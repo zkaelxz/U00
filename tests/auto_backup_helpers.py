@@ -75,6 +75,23 @@ def _read(path):
         return fh.read()
 
 
+def _put_file(did, rel, data=b"x"):
+    """A file in the drama's folder; returns its path."""
+    path = os.path.join(_ddir(did), *rel.split("/"))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as fh:
+        fh.write(data)
+    return path
+
+
+def _with_audio(title="A", data=b"RIFF"):
+    """A title whose row names an audio file that is really in its folder."""
+    did = db.create_drama(title_en=title, media_type="audio")
+    db.update_drama(did, audio_filename="audio.wav")
+    _put_file(did, "audio.wav", data)
+    return did
+
+
 def _wait_job(job_id=abs_.JOB_ID, timeout=30):
     """Polls until the job is terminal, then joins its thread (#259)."""
     end = time.time() + timeout
@@ -286,10 +303,10 @@ def _at(day, hour=3, month=3):
     return datetime.datetime(2026, month, day, hour, 0, 0, tzinfo=UTC)
 
 
-def _run_at(monkeypatch, when):
+def _run_at(monkeypatch, when, include_media=False):
     """One real backup run with _now faked to `when`."""
     _patch_now(monkeypatch, lambda: when)
-    return _snap()
+    return _snap(include_media)
 
 
 def _untag(path, when):

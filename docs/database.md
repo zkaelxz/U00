@@ -360,7 +360,7 @@ last known state.
 | What | Where | Database part | Media |
 |---|---|---|---|
 | Manual full backup | `library_backup_service.start_backup`, `write_backup_zip` | `_sanitized_snapshot`: backup-API copy with every `auth_sessions` and `extension_device_tokens` row deleted (`secure_delete`), journal mode `DELETE`; accounts (`users`, `user_permissions`) stay | yes |
-| Database-only backup | `start_database_backup` | same snapshot | no |
+| Database-only backup | `start_database_backup` | same snapshot | no; only the text files the databases don't hold: each comic's `chapters.json` and each novel's text (`novel_text/<id>/`, `backup_novel_text`) |
 | Automatic backup | `auto_backup_service` (settings in `app_settings`) | same writer | `include_media`, off by default |
 | My-items backup | `write_user_backup_zip`, per `USER_BACKUP_TABLES` | filtered copy: owner's rows only, auth and machine-local tables emptied | owner's drama media |
 | Single-drama restore / import | `drama_restore_service.restore_drama`, `backup_import_service.import_dramas` | `copy_drama` copies rows with new ids | staged, then moved in |
@@ -371,8 +371,20 @@ What they skip or keep:
 - **Never in a backup:** `backups/`, `profiles/` (saved site sign-ins),
   `source_profiles/`, the extension token, `tmp/`
   (`library_restore_service.restore_kept_names`), `source_cache/`, live `-wal` /
-  `-shm` files, symlinks and `.env`. A full restore keeps the current copies of
-  these instead of taking them from the upload.
+  `-shm` files, links and `.env`. A full restore keeps the current copies of
+  these instead of taking them from the upload. The library's own media folders
+  (`_RESTORE_MEDIA_DIRS`) are the exception: one that is a link is followed.
+- **What a backup lacks** is said, not hidden (`library_backup_service.backup_report`):
+  a file that can't be read is skipped and named, and the titles whose media
+  the zip should have but doesn't are counted against the database in it. An
+  automatic copy records them in its manifest, and the rotation keeps an older
+  copy for the titles the newest one lacks files of
+  (`auto_backup_copies._kept_for_files`). A restore of a copy that lacks files
+  its database names takes them from the library it replaces, when that holds
+  the same title (`library_copy_media.bring_back`).
+- **Novel text in a database-only backup** sits in `novel_text/`, not under
+  `dramas/`: a restore takes any file under `dramas/` for the library's media
+  and then leaves the current media in the previous library.
 - **A full restore keeps** the live `users`, `user_permissions`, `audit_log`, the
   sources settings table and the `app_settings` automatic-backup identity,
   settings and state (`_RESTORE_KEPT_APP_SETTINGS`); every session is revoked and an audit row
