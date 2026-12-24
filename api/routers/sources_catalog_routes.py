@@ -19,10 +19,12 @@ from api.schemas import (SourceAttempt, SourceCacheClearRequest,
                          SourceProfileDomain, SourceProfileRollbackRequest,
                          SourceProfileVersion, SourcesSettings, SourcesSettingsUpdate,
                          SourcePaceRequest, SourcesJobStarted, SourceSummary, SourceToggle,
+                         SourceChapterMatch, SourceChapterMatchRequest, SourceMigrateSearchRequest,
                          SourceMigration, SourceMoveDone, SourceMovePreview, SourceSavedMoveRequest,
                          SourceTrackedDramaRequest, SourceTrackedMoveRequest,
                          SourceTrackedAutoImportRequest, SourceTrackedSaveRequest, SourceTrackRequest,
                          TrackedSeries, error_responses)
+from services import sources_migrate_search_service as migrate_search
 from services import sources_move_service as moves
 from services import sources_registry_service as svc
 from services import sources_stage_check_service as stage_check
@@ -151,6 +153,22 @@ def post_saved_move_preview(payload: SourceSavedMoveRequest, request: Request):
 def post_saved_move(payload: SourceSavedMoveRequest, request: Request):
     return moves.move_saved(payload.source_dir, payload.series_dir, payload.new_source,
                             payload.new_series_id, principal=request.state.principal)
+
+
+@router.post("/tracked/migrate/search", dependencies=[require_permission("sources.import")],
+             response_model=SourcesJobStarted,
+             summary="Job: find a tracked or saved series on the other sources, best match first (409 if one is running)",
+             responses=error_responses(400, 404, 409, 422))
+def post_migrate_search(payload: SourceMigrateSearchRequest, request: Request):
+    return migrate_search.start_migrate_search(payload.kind, payload.source, payload.series_id, payload.query,
+                                               payload.sources, principal=request.state.principal)
+
+
+@router.post("/chapters/match", dependencies=[require_permission("library.read")], response_model=SourceChapterMatch,
+             summary="Pair two lists of chapter titles by chapter number (stores and fetches nothing)",
+             responses=error_responses(422, 429))
+def post_chapter_match(payload: SourceChapterMatchRequest, request: Request):
+    return moves.match_titles(payload.old, payload.new, principal=request.state.principal)
 
 
 @router.post("/tracked/save-cbz", dependencies=[require_permission("sources.import")],

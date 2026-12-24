@@ -60,6 +60,8 @@ IMPORT_JOB_PREFIX = "sourceimport_"
 URL_PREVIEW_JOB_ID = "sources_url_preview"
 # Saving chapters as CBZ files (sources_save_service), one at a time.
 SAVE_JOB_ID = "sources_save"
+# Finding a series on the other sources before a move (sources_migrate_search_service), one at a time.
+MIGRATE_SEARCH_JOB_ID = "sources_migrate_search"
 MAX_QUERY_LEN = 200
 MAX_ID_LEN = 200
 
@@ -208,11 +210,12 @@ def enabled_source(name: str):
     return cls
 
 
-def start_job(job_id: str, target, *args, description: str):
+def start_job(job_id: str, target, *args, description: str, run_settings: dict | None = None):
     # job_launch.start_job checks for a running or queued entry and
     # replaces a finished one under its own lock; clearing the old entry
     # here first could drop another request's run that started in between.
-    if not job_launch.start_job(job_id, target, *args, description=description, line_fields=()):
+    if not job_launch.start_job(job_id, target, *args, description=description, run_settings=run_settings,
+                                line_fields=()):
         raise ConflictError("A request like this is already running.",
                             details={"job_id": job_id})
     return {"job_id": job_id}
@@ -226,9 +229,10 @@ class _Recording:
     """Wraps an adapter for registry.multi_search so the exception behind
     each per-source failure is kept (multi_search itself keeps only text)."""
 
-    def __init__(self, adapter, errors: dict):
+    def __init__(self, adapter, errors: dict, answered):
         self._a = adapter
         self._errors = errors
+        self._answered = answered
         self.name = adapter.name
 
     def supports(self, method):
@@ -243,24 +247,37 @@ class _Recording:
         except Exception as e:
             self._errors[self.name] = e
             raise
+        finally:
+            self._answered()
 
 
-def _search_job(job_id: str, query: str, names):
+def entry_view(entry) -> dict:
+    """One listed series (a SearchResult) as the pages show it."""
+    return {"source": entry.source, "series_id": str(entry.series_id), "title": scrub(entry.title),
+            "url": safe_url(entry.url), "cover_url": safe_url(entry.cover_url),
+            "phone_cover": _phone_covers(entry.source)}
+
+
+def ask_sources(job_id: str, accept, query: str, aliases, on_progress) -> tuple:
+    """Searches every enabled source whose name `accept` allows: (registry.MultiSearchResult,
+    {source: error view}, whether the job was cancelled). `on_progress(answered, asked)` is called
+    before the first source is asked and as each one answers."""
     cancelled = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
     finished = threading.Event()
-    marked = extension_marker.marked_sources()
     # Once the answer is shown, a source still working stops at its next request instead of running on for a minute.
     adapters = [a for a in registry.enabled_adapters(cancel_check=lambda: cancelled() or finished.is_set())
-                if a.name not in marked]   # skipped quietly: a search can't read them
-    if names is not None:
-        adapters = [a for a in adapters if a.name in names]
-    raised = {}
-    owner_user_id = (background_jobs.get_status(job_id) or {}).get("owner_user_id")
-    aliases = title_alias_service.stored_aliases(query, owner_user_id)
+                if accept(a.name)]
+    raised, answers = {}, []
     plan = query_variants.plan_queries(adapters, query, aliases)
-    background_jobs.update_progress(job_id, 0.1, f"Searching {len(plan)} source(s)...")
+
+    def answered():
+        answers.append(1)
+        if not finished.is_set():
+            on_progress(len(answers), len(plan))
+
+    on_progress(0, len(plan))
     try:
-        res = registry.multi_search(query, adapters=[_Recording(a, raised) for a in adapters],
+        res = registry.multi_search(query, adapters=[_Recording(a, raised, answered) for a in adapters],
                                     queries=plan, aliases=aliases)
     finally:
         finished.set()
@@ -272,7 +289,21 @@ def _search_job(job_id: str, query: str, names):
             continue
         errors[name] = error_view(exc, name) if exc is not None else {
             "status": 500, "code": ServiceError.code, "message": scrub(text), "details": None}
-    owner = sources_cover_service.owner_key((background_jobs.get_status(job_id) or {}).get("owner_user_id"))
+    return res, errors, was_cancelled
+
+
+def _search_job(job_id: str, query: str, names):
+    marked = extension_marker.marked_sources()   # skipped quietly: a search can't read them
+    owner_user_id = (background_jobs.get_status(job_id) or {}).get("owner_user_id")
+
+    def on_progress(answered, asked):
+        if not answered:
+            background_jobs.update_progress(job_id, 0.1, f"Searching {asked} source(s)...")
+
+    res, errors, was_cancelled = ask_sources(
+        job_id, lambda name: name not in marked and (names is None or name in names), query,
+        title_alias_service.stored_aliases(query, owner_user_id), on_progress)
+    owner = sources_cover_service.owner_key(owner_user_id)
     for m in res.results:
         for e in m.entries:
             sources_cover_service.remember(owner, e.source, e.series_id, e.cover_url, e.url)
@@ -284,9 +315,7 @@ def _search_job(job_id: str, query: str, names):
             "title": scrub(m.title),
             "key": m.key,
             "sources": list(m.sources),
-            "entries": [{"source": e.source, "series_id": str(e.series_id),
-                         "title": scrub(e.title), "url": safe_url(e.url),
-                         "cover_url": safe_url(e.cover_url), "phone_cover": _phone_covers(e.source)} for e in m.entries],
+            "entries": [entry_view(e) for e in m.entries],
         } for m in res.results],
         "errors": errors,
         "per_source_counts": dict(res.per_source_counts),
@@ -333,9 +362,7 @@ def _browse_job(job_id: str, name: str, kind: str, page: int, filters: dict | No
         sources_cover_service.remember(owner, r.source, r.series_id, r.cover_url, r.url)
     background_jobs.set_result(job_id, {
         "kind": "browse", "source": name, "list": kind, "page": page,
-        "entries": [{"source": r.source, "series_id": str(r.series_id), "title": scrub(r.title),
-                     "url": safe_url(r.url), "cover_url": safe_url(r.cover_url),
-                     "phone_cover": _phone_covers(r.source)} for r in rows],
+        "entries": [entry_view(r) for r in rows],
     })
 
 
@@ -371,37 +398,29 @@ def _link_views(links) -> list:
     return out
 
 
-def _series_job(job_id: str, name: str, series_id: str, local: bool = True):
-    cancelled = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
-    adapter = registry.get_adapter(name, cancel_check=cancelled)
-    adapter.allow_browser = local  # no browser for a request not from this PC
-    try:
-        ladder.check_terms(name, adapter.capabilities())
-        # Keyed by where the request came from: a series read at the PC may include what a sign-in unlocks.
-        key = ("series", name, series_id, bool(local))
-        kept = sources_list_cache.get(key)
-        if kept is None:
-            background_jobs.update_progress(job_id, 0.2, "Loading the series...")
-            info = adapter.get_series(series_id) if adapter.supports("get_series") else None
-            background_jobs.update_progress(job_id, 0.6, "Loading the chapter list...")
-            adapter.progress_cb = lambda frac, text: background_jobs.update_progress(job_id, 0.6 + 0.35 * frac, text)
-            chapters = chapter_order.reading_order(adapter, adapter.get_chapters(series_id))
-            sources_list_cache.put(key, (info, chapters, getattr(adapter, "chapter_notice", "")), _SERIES_KEEP_SECONDS)
-        else:
-            info, chapters, notice = kept
-            adapter.chapter_notice = notice
-    except Exception as e:
-        err = error_view(e, name)
-        background_jobs.set_result(job_id, {"kind": "series", "source": name,
-                                            "series_id": series_id, "error": err})
-        raise JobFailed(err["message"]) from None
-    background_jobs.set_result(job_id, {
+def read_series(adapter, series_id: str, on_progress=lambda frac, text: None) -> dict:
+    """A series' info and chapters as its site lists them, or as it did a few minutes ago. The
+    caller sets `adapter.allow_browser` first."""
+    ladder.check_terms(adapter.name, adapter.capabilities())
+    # Keyed by where the request came from: a series read at the PC may include what a sign-in unlocks.
+    key = ("series", adapter.name, series_id, bool(adapter.allow_browser))
+    kept = sources_list_cache.get(key)
+    if kept is None:
+        on_progress(0.2, "Loading the series...")
+        info = adapter.get_series(series_id) if adapter.supports("get_series") else None
+        on_progress(0.6, "Loading the chapter list...")
+        adapter.progress_cb = lambda frac, text: on_progress(0.6 + 0.35 * frac, text)
+        chapters = chapter_order.reading_order(adapter, adapter.get_chapters(series_id))
+        kept = info, chapters, getattr(adapter, "chapter_notice", "")
+        sources_list_cache.put(key, kept, _SERIES_KEEP_SECONDS)
+    info, chapters, notice = kept
+    return {
         "kind": "series",
-        "source": name,
+        "source": adapter.name,
         "series_id": series_id,
         "info": None if info is None else {
-            "title": scrub(info.title), "url": safe_url(info.url),
-            "cover_url": safe_url(info.cover_url),
+            "title": scrub(info.title), "alt_titles": [scrub(t) for t in (info.alt_titles or [])],
+            "url": safe_url(info.url), "cover_url": safe_url(info.cover_url),
             "authors": [scrub(a) for a in (info.authors or [])],
             "description": scrub(info.description), "genres": [scrub(g) for g in (info.genres or [])],
             "status": info.status, "content_type": info.content_type, "language": info.language,
@@ -410,8 +429,23 @@ def _series_job(job_id: str, name: str, series_id: str, local: bool = True):
         "chapters": [{"chapter_id": str(c.chapter_id), "title": scrub(c.title),
                       "group": scrub(c.group or ""), "url": safe_url(c.url)} for c in chapters],
         # Set by an adapter whose list had to leave something out.
-        "notice": scrub(getattr(adapter, "chapter_notice", "") or ""),
-    })
+        "notice": scrub(notice or ""),
+    }
+
+
+def _series_job(job_id: str, name: str, series_id: str, local: bool = True):
+    cancelled = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
+    adapter = registry.get_adapter(name, cancel_check=cancelled)
+    adapter.allow_browser = local  # no browser for a request not from this PC
+    try:
+        result = read_series(adapter, series_id,
+                             lambda frac, text: background_jobs.update_progress(job_id, frac, text))
+    except Exception as e:
+        err = error_view(e, name)
+        background_jobs.set_result(job_id, {"kind": "series", "source": name,
+                                            "series_id": series_id, "error": err})
+        raise JobFailed(err["message"]) from None
+    background_jobs.set_result(job_id, result)
 
 
 def start_series(name, series_id, local: bool = True) -> dict:
@@ -449,7 +483,8 @@ def _is_ours(job_id: str, local: bool = False) -> bool:
     from services import sources_signin_service as signin
     from services import sources_tools_service as tools
     from services.chapter_check_service import CHECK_JOB_ID
-    if job_id in (SEARCH_JOB_ID, BROWSE_JOB_ID, URL_PREVIEW_JOB_ID, SAVE_JOB_ID, CHECK_JOB_ID) + tools.job_ids():
+    if job_id in (SEARCH_JOB_ID, BROWSE_JOB_ID, URL_PREVIEW_JOB_ID, SAVE_JOB_ID, MIGRATE_SEARCH_JOB_ID,
+                  CHECK_JOB_ID) + tools.job_ids():
         return True
     if signin.is_pc_only_job(job_id):
         # Sign-in and tier-test outcomes are for the owner at the PC.
@@ -486,6 +521,9 @@ def get_job_result(job_id, local: bool = False, principal=None) -> dict:
     from services.chapter_check_service import CHECK_JOB_ID
     if job_id == CHECK_JOB_ID:
         result = _check_result_for(result, principal)
+    elif job_id == MIGRATE_SEARCH_JOB_ID and isinstance(result, dict):
+        # The chapter lists it read are for the move itself, and can run to thousands of rows.
+        result = {k: v for k, v in result.items() if k != "opened"}
     if status.get("status") == "error":
         err = (result or {}).get("error") if isinstance(result, dict) else None
         _raise_error_view(err or {"status": 500, "message": scrub(status.get("error"))})
@@ -503,6 +541,8 @@ def get_job_result(job_id, local: bool = False, principal=None) -> dict:
             ident = (result.get("source"), result.get("series_id"))
         if ident:
             out["source"], out["series_id"] = ident
+    elif job_id == MIGRATE_SEARCH_JOB_ID:
+        out.update(status["run_settings"])
     return scrub_any(out)
 
 
