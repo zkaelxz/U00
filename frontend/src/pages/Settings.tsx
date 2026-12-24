@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { hasStatus } from '../api/client'
 import {
   clampGpuMaxParallel,
@@ -91,13 +91,14 @@ const TOGGLE_HELP: Partial<Record<SettingsToggleKey, string>> = {
 }
 
 // A tab left open would otherwise show old text, and typing in it would save over what another tab changed.
-function useFreshSettings(loaded: boolean, onSettings: (s: SettingsOverview) => void) {
+function useFreshSettings(settings: SettingsOverview | null, setSettings: Dispatch<SetStateAction<SettingsOverview | null>>) {
   useEffect(() => {
-    if (!loaded) return
-    const refresh = () => void getSettings().then(onSettings, () => {})
+    if (!settings) return
+    // Dropped when anything changed while it loaded: a switch flipped meanwhile must not spring back.
+    const refresh = () => void getSettings().then((fresh) => setSettings((cur) => (cur === settings ? fresh : cur)), () => {})
     window.addEventListener('focus', refresh)
     return () => window.removeEventListener('focus', refresh)
-  }, [loaded, onSettings])
+  }, [settings, setSettings])
 }
 
 export default function SettingsPage() {
@@ -208,7 +209,7 @@ export default function SettingsPage() {
       if (!(hasStatus(e, 403))) setLoadError((cur: unknown) => cur ?? e)
     })
   }, [sessionPending, readsSettings, loadTry])
-  useFreshSettings(loaded, setSettings)
+  useFreshSettings(settings, setSettings)
 
   async function toggle(key: SettingsToggleKey, value: boolean) {
     if (!settings) return
