@@ -152,8 +152,9 @@ def test_a_checkouts_failed_pull_puts_the_library_back(library, monkeypatch):
     monkeypatch.setattr(db, "_table_code_digest", lambda: "pulled")
     with monkeypatch.context() as broken:
         _fail_migration(broken)
-        with pytest.raises(SystemExit):
+        with pytest.raises(SystemExit) as refused:
             _start(broken, None)
+    assert "go back to the code you had before" in str(refused.value)
     assert _titles() == ["Kept"]
 
 

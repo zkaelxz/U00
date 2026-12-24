@@ -114,7 +114,7 @@ Things to know:
 - **A copy before each upgrade.** When a version is about to change a library
   another version last changed (the `library_changed_by_version` row in
   `app_settings`, else the version stamp; a checkout when it is ahead, or when the code that
-  makes tables changed since it last opened the library: its version text stays
+  makes tables in `db/` changed since it last opened the library: its version text stays
   the same between pulls, so it keeps a digest of that code in the
   `library_schema_fingerprint` row),
   `init_db` first copies `library.db` and `sources.db` to

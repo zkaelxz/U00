@@ -525,9 +525,11 @@ def _schema_fingerprint() -> str | None:
 
 @functools.lru_cache(maxsize=1)
 def _table_code_digest() -> str:
+    """Not this file, which changes with most pulls and holds only the tables of one old migration:
+    a copy for each of those would push out the ones that matter."""
     digest = hashlib.sha256()
     folder = os.path.dirname(os.path.abspath(__file__))
-    for name in sorted(n for n in os.listdir(folder) if n.endswith(".py")):
+    for name in sorted(n for n in os.listdir(folder) if n.endswith(".py") and n != "__init__.py"):
         with open(os.path.join(folder, name), encoding="utf-8") as fh:   # text: git may change line ends
             source = fh.read()
         if "CREATE TABLE" in source or "ALTER TABLE" in source:
