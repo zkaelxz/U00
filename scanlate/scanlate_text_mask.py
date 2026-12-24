@@ -191,6 +191,7 @@ def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box)
 _ART_CONTRAST = 45  # a drawn mark differs from the ground round it by at least this
 _ART_REACH_PX = 16  # a mark that gets this far from all lettering is art; a letter's halo stays closer
 _ART_WINDOW_PX = 32  # page round the box that is looked at, so a mark can show how far it goes
+_BOX_SLACK_PX = 12  # a letter runs out of a tight box by less than this
 _FRINGE_PX = 2  # a letter's own soft edge, which goes with the letter
 _GROUND_PX = 31  # wider than a stroke or outline, narrower than most drawn shapes
 _PLAIN_CONTRAST = 4  # a pixel this close to the ground holds nothing of a letter
@@ -212,12 +213,14 @@ def _ground_without(window: np.ndarray, taken: np.ndarray) -> np.ndarray:
     return cv2.medianBlur(window.reshape(-1, 3)[source[nearest]], _GROUND_PX)
 
 
-def _spare_art(page: np.ndarray, page_mask: np.ndarray, found: np.ndarray, x0: int, y0: int) -> tuple:
+def _spare_art(page: np.ndarray, page_mask: np.ndarray, found: np.ndarray, x0: int, y0: int,
+               box: dict | None = None) -> tuple:
     """(mask, art): `found` (the grown lettering mask of the `page` area at x0, y0) without the drawn
     marks it only grew over: an outline, a tongue, a strand of hair. The fill drags a mark that is cut
     there across the whole erased area. Where there is such a mark, the clean ground round the letters
     is kept too, so the fill has its colours to go on from. `art` is those marks. Without one in the way,
-    and for lettering with a halo, which needs the whole growth: (`found`, None)."""
+    and for lettering with a halo, which needs the whole growth: (`found`, None). With `box`, only a
+    mark that leaves it is art: one inside it can be a letter the model missed."""
     import cv2
 
     h, w = page.shape[:2]
@@ -236,6 +239,11 @@ def _spare_art(page: np.ndarray, page_mask: np.ndarray, found: np.ndarray, x0: i
     np.maximum.at(reach, labels.ravel(), distance.ravel())
     far = reach >= _ART_REACH_PX
     far[0] = False
+    if box is not None:
+        beyond = np.ones(labels.shape, bool)
+        beyond[max(0, box["y"] - _BOX_SLACK_PX - wy0):max(0, box["y"] + box["h"] + _BOX_SLACK_PX - wy0),
+               max(0, box["x"] - _BOX_SLACK_PX - wx0):max(0, box["x"] + box["w"] + _BOX_SLACK_PX - wx0)] = False
+        far &= np.bincount(labels[beyond], minlength=count) > 0
     art = far[labels][here]
     if not (art & found).any():
         return found, None
@@ -244,6 +252,11 @@ def _spare_art(page: np.ndarray, page_mask: np.ndarray, found: np.ndarray, x0: i
     if halo[ring].mean() > _HALO_SHARE:
         return found, None
     soiled = cv2.dilate(((off_ground > _PLAIN_CONTRAST) | fringe).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    if box is not None:  # the grown mask of a caption is wide enough to reach the shading inside a drawing
+        lettering = (letters | ((labels > 0) & ~far[labels])).astype(np.uint8)
+        to_lettering = cv2.distanceTransform(1 - lettering, cv2.DIST_L2, 5)
+        to_art = cv2.distanceTransform(1 - far[labels].astype(np.uint8), cv2.DIST_L2, 5)
+        soiled &= (to_lettering <= _HALO_PX) | (to_lettering < to_art)
     return found & ~art & soiled[here], art
 
 
@@ -289,6 +302,50 @@ def _fill_two_tones(roi: np.ndarray, erase: np.ndarray, art: np.ndarray) -> tupl
     filled = roi.copy()
     filled[redraw] = (tones[0] * (1 - share) + tones[1] * share)[redraw].round().astype(np.uint8)
     return filled, erase & ~redraw
+
+
+def whole_letters(page_mask: np.ndarray, box: dict) -> np.ndarray:
+    """region_erase_mask() of only the letters that lie wholly inside `box`: one cut by the box's edge
+    can belong to the balloon beside it."""
+    import cv2
+
+    local = region_erase_mask(page_mask, box)
+    own = _box_of(page_mask, box)
+    if own.shape != local.shape or not own.any():
+        return np.zeros(local.shape, bool)
+    count, labels = cv2.connectedComponents(own.astype(np.uint8), connectivity=8)
+    whole = np.ones(count, bool)
+    whole[np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]).astype(np.intp)] = False
+    alone = np.zeros(page_mask.shape, bool)
+    _box_of(alone, box)[:] = whole[labels.astype(np.intp)] & own
+    return region_erase_mask(alone, box)
+
+
+def _box_of(page_mask: np.ndarray, box: dict) -> np.ndarray:
+    y, x = max(0, int(box["y"])), max(0, int(box["x"]))
+    return page_mask[y:int(box["y"]) + int(box["h"]), x:int(box["x"]) + int(box["w"])]
+
+
+def holds_lettering(page_mask: np.ndarray, box: dict) -> bool:
+    """False when the model found nothing in `box`."""
+    return int(_box_of(page_mask, box).sum()) >= _MIN_MASK_PX
+
+
+def lettering_share(page_mask: np.ndarray, box: dict) -> float:
+    """The share of `box` that the grown lettering mask covers."""
+    grown = region_erase_mask(page_mask, box)
+    return float(grown.mean()) if grown.size else 0.0
+
+
+def without_art(page: np.ndarray, page_mask: np.ndarray, mask: np.ndarray, box: dict) -> np.ndarray:
+    """`mask` (0/255, page-sized, over the lettering of `box`) without the drawings that run out of the
+    box and that the model read no lettering in."""
+    ys, xs = np.nonzero(mask)
+    area = np.s_[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    spared, _ = _spare_art(page, page_mask, mask[area] > 0, int(xs.min()), int(ys.min()), box)
+    out = np.zeros_like(mask)
+    out[area] = spared.astype(mask.dtype) * 255
+    return out
 
 
 def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None) -> bool:

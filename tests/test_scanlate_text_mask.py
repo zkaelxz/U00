@@ -233,6 +233,129 @@ def test_balloon_shape_limits_the_erase():
     assert not tm.erase_region(page, BOX, mask, inside)
 
 
+def _loose_sign_page():
+    """A big sign box: lettering at its left, a drawn figure (a filled block) at its right."""
+    page = np.full((200, 300, 3), 230, np.uint8)
+    page[40:160, 50:58] = 0
+    page[40:48, 50:90] = 0
+    mask = page[:, :, 0] == 0
+    page[60:140, 180:220] = 90
+    return page, mask
+
+
+def _flat_fill(roi, mask, **_kwargs):
+    out = roi.copy()
+    out[np.asarray(mask) > 0] = 230
+    return out
+
+
+_LOOSE = {"x": 30, "y": 20, "w": 240, "h": 160, "kind": "sign"}
+
+
+@pytest.mark.parametrize("kind", ["sign", "sfx"])
+def test_a_loose_sign_box_loses_its_lettering_and_keeps_the_figure_beside_it(kind):
+    page, mask = _loose_sign_page()
+    scanlate_render.erase_lettering("p.png", {**_LOOSE, "kind": kind}, page, None, text_mask=mask)
+    assert page[mask].min() > 200
+    assert (page[60:140, 180:220] == 90).all()
+
+
+def test_a_sign_box_filled_by_its_lettering_is_still_painted_whole(monkeypatch):
+    page, mask = _loose_sign_page()
+    mask[40:160:20, 50:95] = True
+    whole = []
+    monkeypatch.setattr(scanlate_render, "inpaint_region", lambda _path, box, **_k: whole.append(box))
+    sign = {"x": 45, "y": 35, "w": 55, "h": 130, "kind": "sign"}
+    scanlate_render.erase_lettering("p.png", sign, page, None, text_mask=mask)
+    assert len(whole) == 1
+
+
+def test_a_guessed_sign_without_lettering_is_art_and_is_not_erased():
+    page = np.full((200, 300, 3), 230, np.uint8)
+    empty, lettered = np.zeros((200, 300), bool), np.zeros((200, 300), bool)
+    lettered[60:120, 60:70] = True
+    guess = {**_LOOSE, "kind_confidence": 0.3}
+    sure = {**_LOOSE, "kind_confidence": 0.95}
+    for kind in ("sign", "sfx"):
+        assert scanlate_render._split_art_signs(page, [{**guess, "kind": kind}], empty)[0] == []
+        assert scanlate_render._split_art_signs(page, [{**guess, "kind": kind}], lettered)[1] == []
+        assert scanlate_render._split_art_signs(page, [{**sure, "kind": kind}], empty)[1] == []
+        assert scanlate_render._split_art_signs(page, [{**guess, "kind": kind}])[1] == []
+    assert scanlate_render._split_art_signs(page, [{**guess, "kind": "bubble"}], empty)[1] == []
+
+
+def test_a_caption_erase_leaves_the_line_that_runs_past_its_box(monkeypatch):
+    from scanlate import scanlate_art_text, scanlate_inpaint, scanlate_lama
+    page = np.full((200, 300, 3), 235, np.uint8)
+    page[80:120, 100:106] = 0
+    page[80:86, 100:130] = 0
+    mask = page[:, :, 0] == 0
+    page[20:190, 140:143] = 0               # a drawn line through the caption's box
+    monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda _backend: "ml")
+    monkeypatch.setattr(scanlate_lama, "_run_ml_inpaint", _flat_fill)
+    box = {"x": 90, "y": 70, "w": 70, "h": 60, "kind": "caption"}
+    without = page.copy()
+    scanlate_art_text.paint_out_captions(without, [box])
+    assert without[80:120, 140:143].max() > 200, "the page no longer shows the damage"
+    scanlate_art_text.paint_out_captions(page, [box], text_mask=mask)
+    assert (page[20:190, 140:143] == 0).all()
+    assert page[mask].min() > 200
+
+
+def _sign_with_lettering_joined_to_art():
+    """White ground, a grey drawing hanging into the top of the box, and one letter touching it."""
+    import cv2
+    page = np.full((160, 260, 3), 255, np.uint8)
+    cv2.rectangle(page, (20, 20), (240, 140), (0, 0, 0), 3)
+    page[22:46, 112:140] = 120
+    mask = np.zeros((160, 260), bool)
+    for x in (60, 90, 118, 150, 180):
+        mask[46:80, x:x + 16] = True
+    page[mask] = 0
+    return page[:, :, 0], mask, {"x": 30, "y": 36, "w": 200, "h": 96, "kind": "bubble"}
+
+
+def test_the_room_of_erased_letters_is_given_back_to_the_layout():
+    gray, mask, box = _sign_with_lettering_joined_to_art()
+    dented = scanlate_render._layout_mask("p.png", box, gray)
+    whole = scanlate_render._layout_mask("p.png", box, gray, mask)
+    letter = (slice(12, 42), slice(90, 102))
+    assert not dented[letter].any(), "the letter is no longer a dent"
+    assert whole[letter].all()
+    assert (whole >= dented).all()
+
+
+def test_a_letter_cut_by_the_box_edge_gives_no_room():
+    mask = np.zeros((100, 100), bool)
+    mask[20:40, 5:25] = True            # runs out of the box on the left
+    mask[60:70, 50:60] = True
+    letters = tm.whole_letters(mask, {"x": 10, "y": 10, "w": 80, "h": 80})
+    assert letters[50:60, 40:50].all()
+    assert not letters[10:30, :15].any()
+
+
+def test_one_page_mask_serves_every_step_of_a_page(monkeypatch, tmp_path):
+    from PIL import Image
+    from scanlate import scanlate_art_text
+    Image.new("RGB", (240, 120), (255, 255, 255)).save(tmp_path / "p.png")
+    mask, made, used = np.zeros((120, 240), bool), [], {}
+    monkeypatch.setattr(scanlate_render, "_hisam_page_mask", lambda *_a: made.append(1) or mask)
+    split, layout = scanlate_render._split_art_signs, scanlate_render._layout_mask
+    monkeypatch.setattr(scanlate_render, "_split_art_signs",
+                        lambda page, regions, m=None: used.update(signs=m) or split(page, regions, m))
+    monkeypatch.setattr(scanlate_render, "_layout_mask",
+                        lambda path, b, gray, m=None: used.update(layout=m) or layout(path, b, gray, m))
+    monkeypatch.setattr(scanlate_render, "erase_lettering", lambda *a: used.update(erase=a[5]))
+    monkeypatch.setattr(scanlate_art_text, "paint_out_captions",
+                        lambda *_a, text_mask=None, **_k: used.update(captions=text_mask) or True)
+    balloon = {"x": 20, "y": 20, "w": 60, "h": 40, "kind": "bubble", "source_text": "a", "translated_text": "OK"}
+    scanlate_render.process_page(str(tmp_path / "p.png"), [balloon, {**balloon, "x": 130, "kind": "caption"}],
+                                 str(tmp_path / "o.png"), notes=[])
+    assert made == [1]
+    assert set(used) == {"signs", "layout", "erase", "captions"}
+    assert all(m is mask for m in used.values())
+
+
 def test_off_when_the_setting_or_switch_says_so_and_a_note_when_the_model_is_missing(monkeypatch):
     page = np.zeros((10, 10, 3), np.uint8)
     monkeypatch.setenv("BAIHE_HISAM_ERASE", "0")
