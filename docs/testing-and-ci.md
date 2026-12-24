@@ -109,15 +109,15 @@ of the push run that covers the merge.
 
 `.github/workflows/tests.yml` runs these jobs on every PR, and on `merge_group` (the merge queue's temporary branch, which
 `changes` treats like a push to the base: everything runs): `changes` (decides which of the others are needed), `guards`
-(the four quick guard files, about a minute, so a broken rule is red first), `test-shard` (the mocked suite with xdist, minus
-the four guard files that `guards` already runs, in four parallel shards; tests that failed on the shard's previous run go first
+(the five quick guard files, about a minute, so a broken rule is red first), `test-shard` (the mocked suite with xdist, minus
+the five guard files that `guards` already runs, in four parallel shards; tests that failed on the shard's previous run go first
 through `--ff` and a restored `.pytest_cache`), `optional-tests` (installs jieba, pypinyin, opencc, ebooklib, genanki, soundfile, pypdf, headless OpenCV, PyYAML and pydub (with audioop-lts, since Python 3.13 has no audioop), which the shards leave out, and runs only the files that skip without them; torch, paddleocr and Tesseract tests still skip, and `tests/test_diarize.py` needs torch so it is not in the list; `tools/check_pytest_skips.py` then fails the job on any skip whose file and reason are not in its `ALLOWED` list, so a library the job stops installing can't turn its tests into green skips), `test` (the one required check: it passes when every shard passed or the
 matrix was skipped, and fails if any shard failed or `changes` did; it exists so branch protection keeps its `test` name),
 `frontend` (build, vitest, lint), `e2e` (Playwright in seven jobs: six for the desktop and Catalogue projects, one for the phone project, which `E2E_PROJECT_GROUP` in `frontend/playwright.config.ts` picks; Playwright shards by test count and a phone test takes longer; CI records a trace only on the retry of a failed test), `smoke` (see "Real-app smoke test" below; `test` fails if it failed), `windows-scripts` (see "Windows script checks" below; `test`
 also fails if it failed, and passes when it was skipped) and `caddy` (see "Caddy check" below; the same rule). `windows-bootstrap.yml` (its own workflow with one job,
 `bootstrap`, path-filtered to `start.bat`, `requirements-core.txt`, `constraints.txt`, `check_setup.py`, `api/**`, `frontend/**` and itself; on a PR it waits, as the browser tests do, until auto-merge is on or the `full-ci` label is added)
 and `windows-installer.yml` (job `installer`, plus `release` for a tag, which publishes a pre-release) cover the installer; `promote-release.yml` (run by hand, behind the `release-main` environment) makes a tested pre-release the full release. `installer-e2e.yml` installs, updates and uninstalls the installer end to end on a clean Windows runner; `main-red-alert.yml` opens an issue when a push or nightly Tests run on the base is red and closes it when one passes; `release-notes.yml` (run by hand) replaces a published release's text from `release/v<version>-notes.md`. `dependency-canary.yml` and
-`dependency-audit.yml` are weekly scheduled runs, never a PR gate (see "Testing a dependency upgrade" below). The four guard files are left out only of the workflow's `test-shard` command lines;
+`dependency-audit.yml` are weekly scheduled runs, never a PR gate (see "Testing a dependency upgrade" below). The five guard files are left out only of the workflow's `test-shard` command lines;
 `python run_tests.py` and the local commands above still run everything.
 
 Each shard prints its slowest 25 tests and its wall time in the job summary (information only, never a gate). A frontend/docs-only
@@ -345,7 +345,7 @@ tests that CI's shards run and that a short list tends to miss (`tests/test_diag
 `expected_files.py`, so a new top-level `.py` fails there; `tests/test_db.py` holds `_INIT_DB_MIGRATED_COLUMNS`):
 
     tests/test_static_analysis.py tests/test_api_permissions.py tests/test_split_guards.py
-    tests/test_repo_map.py tests/test_settings_schema.py tests/test_settings_parity.py tests/test_frontend_limit_parity.py
+    tests/test_repo_map.py tests/test_ci_shard.py tests/test_settings_schema.py tests/test_settings_parity.py tests/test_frontend_limit_parity.py
     tests/test_db.py tests/test_diagnostics_and_export.py
 
 The `guards` job also runs `basedpyright` (pinned to 1.40.2) over every app folder and root file: `pyrightconfig.json` includes `.` and its `exclude` lists the tooling, tests and vendored folders, so a new or moved file is checked by default.
@@ -406,7 +406,7 @@ A folder path runs every test under it. Add `tests/test_api_permissions.py` when
 | Installer / updates | `tests/test_installer_service.py tests/test_installer_remote.py tests/test_installer_iss.py tests/test_update_service.py` | `src/pages/settings/updateModel.test.ts` | `e2e/app-updates.spec.ts` |
 | Database / migrations | `tests/test_db.py tests/test_db_*.py tests/test_save_lines_write_race.py` | n/a | n/a |
 | Shared helpers (`lib/`) | `tests/test_lib_http.py tests/test_lib_proc.py tests/test_cancellable_lock.py tests/test_settings_schema.py` | n/a | n/a |
-| Repo guards | `tests/test_static_analysis.py tests/test_api_permissions.py tests/test_split_guards.py tests/test_repo_map.py` (the four, listed in `tests/ci_guards.txt`, are the CI `guards` job; the workflow and `tools/check_change.py` both read that file) | n/a | n/a |
+| Repo guards | `tests/test_static_analysis.py tests/test_api_permissions.py tests/test_split_guards.py tests/test_repo_map.py tests/test_ci_shard.py` (the five, listed in `tests/ci_guards.txt`, are the CI `guards` job; the workflow and `tools/check_change.py` both read that file) | n/a | n/a |
 
 ## Tests
 
