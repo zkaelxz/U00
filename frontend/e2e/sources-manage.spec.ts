@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { mockDomains } from './sourceDomainsMocks'
-import { mockSources, openManage } from './sourcesMocks'
+import { browseBox, mockSources, openManage } from './sourcesMocks'
 import { expectNoSidewaysScroll } from './mockHelpers'
 
 // Sources tabs and Manage sources, desktop 1280x800: one level of tabs, the fold rule, the old
@@ -36,7 +36,7 @@ test('the header is the Sources page header with its tabs; switching tabs keeps 
   await page.goto('/#/sources')
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0)
   await expect(page.locator('header.page-head').getByRole('heading', { level: 1 })).toHaveText('Browse')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
+  await browseBox(page).fill('Heaven')
   await page.getByRole('tab', { name: 'Sites' }).click()
   await expect(page).toHaveURL(/#\/sources\?tab=manage$/)
   // The page switches tabs before the router has handled the hash change; a Back inside that gap never reaches
@@ -44,7 +44,7 @@ test('the header is the Sources page header with its tabs; switching tabs keeps 
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   await page.goBack()
   await expect(page.getByRole('tab', { name: 'Sources' })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByRole('searchbox', { name: 'Title' })).toHaveValue('Heaven')
+  await expect(browseBox(page)).toHaveValue('Heaven')
   // Find leads here with one quiet line.
   await page.getByRole('tabpanel').getByRole('link', { name: 'Sites' }).click()
   await expect(page).toHaveURL(/#\/sources\?tab=manage$/)

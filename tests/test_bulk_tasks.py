@@ -313,16 +313,17 @@ class TestBulkTranslationNotes:
         assert self._generate(isolated_db, did)["kept_your_edit"] == 1
         assert self._notes(isolated_db, did) == [("江湖", "idiom", "reworded")]
 
-    def test_a_note_from_before_its_origin_was_recorded_is_kept(self, isolated_db):
-        """It may be a person's, and there is no way to tell."""
+    @pytest.mark.parametrize("term,now", [("江湖", "older"), ("", "generated")])
+    def test_a_note_from_before_its_origin_was_recorded_is_kept(self, isolated_db, term, now):
+        """It may be a person's, and there is no way to tell, unless it has no term: a person's always does."""
         did = _drama(isolated_db, n=1, en="translated")
         [line] = isolated_db.load_line_objects(did)
-        isolated_db.save_translation_notes(did, [{"line_id": line.id, "term": "江湖", "note": "older"}])
+        isolated_db.save_translation_notes(did, [{"line_id": line.id, "term": term, "note": "older"}])
         with contextlib.closing(isolated_db.get_conn()) as conn:
             conn.execute("UPDATE translation_notes SET typed = NULL")
             conn.commit()
-        self._generate(isolated_db, did)
-        assert self._notes(isolated_db, did) == [("江湖", "cultural", "older")]
+        self._generate(isolated_db, did, term)
+        assert [(t, note) for t, _type, note in self._notes(isolated_db, did)] == [(term, now)]
 
 
 class TestBulkReflectPipeline:

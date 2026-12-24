@@ -1,69 +1,42 @@
 import { useState } from 'react'
 
-import { moveTracked, previewTrackedMove } from '../../api/sources'
-import { ConfirmButton } from '../../components/ConfirmButton'
+import { previewMove } from '../../api/sources'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 import { buttonClass } from '../../components/uiClasses'
-import { browserStorage } from '../../hooks/usePersistedState'
-import type { SourceMovePreview, TrackedSeries } from '../../types/sources'
-import { moveLastRead } from './sourceReadLogic'
+import { useAction } from '../../hooks/useAction'
+import type { MovingSeries, OpenSeries, SourceMovePreview, TrackedSeries } from '../../types/sources'
+import { MoveReview } from '../moveSeries/MoveReview'
+import { Moved } from '../moveSeries/UndoMove'
+import '../moveSeries/moveSeries.css'
 
 type Props = {
-  source: string
-  seriesId: string
-  title: string
-  // Tracked series that can move here, each with its source's display name.
-  candidates: { tracked: TrackedSeries; label: string }[]
-  onMoved: (list: TrackedSeries[]) => void
+  // The open series and its site's name.
+  to: OpenSeries
+  site: string
+  // Tracked series that can move here, each with its site's name.
+  candidates: { tracked: TrackedSeries; site: string }[]
+  onTracked: (list: TrackedSeries[]) => void
 }
 
-const CAP = 8
-
-function Names({ items }: { items: { title: string }[] }) {
-  if (items.length === 0) return null
-  const shown = items.slice(0, CAP).map((c) => c.title || '(no title)')
-  return (
-    <span className="muted"> {shown.join(', ')}{items.length > CAP ? `, and ${items.length - CAP} more` : ''}</span>
-  )
-}
+const keyOf = (t: TrackedSeries) => `${t.source}:${t.series_id}`
+const nameOf = (t: TrackedSeries) => t.title || t.series_id
 
 /** "Move a tracked title here": compare a tracked series' chapters with the open series, then re-point the link. */
-export function MoveHere({ source, seriesId, title, candidates, onMoved }: Props) {
+export function MoveHere({ to, site, candidates, onTracked }: Props) {
   const [pick, setPick] = useState('')
   const [preview, setPreview] = useState<SourceMovePreview | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<unknown>(null)
-  const from = candidates.find((c) => `${c.tracked.source}:${c.tracked.series_id}` === pick)?.tracked ?? null
+  const [moved, setMoved] = useState<{ id: number; name: string } | null>(null)
+  const chosen = candidates.find((c) => keyOf(c.tracked) === pick)
+  const from: MovingSeries | null = chosen ? { kind: 'tracked', source: chosen.tracked.source, series_id: chosen.tracked.series_id } : null
+  const compare = useAction(async () => {
+    setPreview(null)
+    if (from) setPreview(await previewMove(from, to.source, to.series_id))
+  })
 
-  async function compare() {
-    if (!from) return
-    setError(null)
-    setBusy(true)
-    try {
-      setPreview(await previewTrackedMove(from, source, seriesId))
-    } catch (e) {
-      setPreview(null)
-      setError(e)
-    } finally {
-      setBusy(false)
-    }
+  if (moved) {
+    return <Moved kind="tracked" site={site} id={moved.id} to={to} name={moved.name} just link={false} onUndone={(list) => { setMoved(null); onTracked(list) }} />
   }
-
-  async function move() {
-    if (!from) return
-    setError(null)
-    setBusy(true)
-    try {
-      const done = await moveTracked(from, source, seriesId)
-      moveLastRead(browserStorage(), from, { source, series_id: seriesId }, done)
-      onMoved(done.tracked)
-    } catch (e) {
-      setError(e)
-      setBusy(false)
-    }
-  }
-
   if (candidates.length === 0) return null
   return (
     <div className="sources-move" role="group" aria-label="Move a tracked title here">
@@ -74,7 +47,7 @@ export function MoveHere({ source, seriesId, title, candidates, onMoved }: Props
       <Field label="Tracked title">
         <select
           value={pick}
-          disabled={busy}
+          disabled={compare.busy}
           onChange={(e) => {
             setPick(e.target.value)
             setPreview(null)
@@ -82,43 +55,27 @@ export function MoveHere({ source, seriesId, title, candidates, onMoved }: Props
         >
           <option value="">Pick a tracked title…</option>
           {candidates.map((c) => (
-            <option key={`${c.tracked.source}:${c.tracked.series_id}`} value={`${c.tracked.source}:${c.tracked.series_id}`}>
-              {c.label}
+            <option key={keyOf(c.tracked)} value={keyOf(c.tracked)}>
+              {nameOf(c.tracked)} · {c.site}
             </option>
           ))}
         </select>
       </Field>
       <div className="actions">
-        <button type="button" className={buttonClass('secondary')} disabled={!from || busy} onClick={compare}>
-          {busy && !preview ? 'Comparing…' : 'Compare chapters'}
+        <button type="button" className={buttonClass('secondary')} disabled={!from || compare.busy} onClick={() => void compare.run()}>
+          {compare.busy ? 'Comparing…' : 'Compare chapters'}
         </button>
       </div>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ serverText: true }} />
-      {preview && from && (
-        <div aria-live="polite" data-testid="move-preview">
-          <ul>
-            <li>
-              {preview.matched.length} chapters match and stay as they are.
-              <Names items={preview.matched} />
-            </li>
-            <li>
-              {preview.only_old.length} are only on the old source and stay saved.
-              <Names items={preview.only_old} />
-            </li>
-            <li>
-              {preview.new.length} are new here. The next check will announce them, and import them if auto-import is on.
-              <Names items={preview.new} />
-            </li>
-          </ul>
-          <ConfirmButton
-            label="Move here…"
-            verb="move"
-            name={from.title || title}
-            tone="primary"
-            busy={busy}
-            onConfirm={() => void move()}
-          />
-        </div>
+      <ErrorBanner error={compare.error} onDismiss={compare.clearError} describe={{ serverText: true }} />
+      {preview && from && chosen && (
+        <MoveReview
+          from={from} name={nameOf(chosen.tracked)} oldSite={chosen.site} site={site} to={to} preview={preview} onCompareAgain={() => void compare.run()}
+          onMoved={(done) => {
+            setPreview(null)
+            setMoved({ id: done.migration_id, name: nameOf(chosen.tracked) })
+            onTracked(done.tracked)
+          }}
+        />
       )}
     </div>
   )

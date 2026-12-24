@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import type { OpenSeries } from './types/sources'
+import type { MovingSeries, OpenSeries } from './types/sources'
 import { isSharedLink } from './shareTarget'
 import { isLibraryToolsTab, type LibraryToolsTab } from './pages/libraryTools/libraryToolsTabs'
 import { reviewToolsGroupForLink, type ReviewToolsGroup } from './pages/workspace/stages/review/reviewToolsTabs'
@@ -51,7 +51,7 @@ export type Route =
   // The share picker: what to do with a link shared to Baihe ("#/share?url=<link>").
   | { name: 'share'; url?: string }
   // tab: "#/sources?tab=manage" opens Sites; no tab opens the source list.
-  // url: "#/sources?url=<link>" (the installed app's Share to Baihe) fills the Paste a link box.
+  // url: "#/sources?url=<link>" (the installed app's Share to Baihe) fills Browse's box.
   // open: "#/sources?source=mh&series=12&title=Name" opens that series' chapter list (the Updates page's New chapters rows).
   // q: "#/sources?q=Name" (the Add page hands a typed name over) fills the search box and runs it.
   | { name: 'sources'; tab?: SourcesTab; url?: string; open?: OpenSeries; q?: string }
@@ -69,6 +69,9 @@ export type Route =
   | { name: 'following' }
   // Chapters read on this phone from Online, newest first.
   | { name: 'online-history' }
+  // "#/move-series?source=site&series=12": find a tracked series on another site and move it there.
+  // With kind=saved the two names are the folders of a saved series.
+  | ({ name: 'move-series' } & MovingSeries)
   // tab: "#/series/3?tab=glossary" opens that tab of a series' page.
   | { name: 'series'; id: number; tab?: SeriesTab }
   // "#/series": every series as a folder, each opening its Series page; once any series has a
@@ -100,6 +103,7 @@ const PACKAGE_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
 const SOURCE_KEY = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/
 const SERIES_ID_MAX = 300
 const TITLE_MAX = 200
+const FOLDER_NAME_MAX = 255
 const SEARCH_NAME_MAX = 200
 const JOB_KEY = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/
 // A watch party code as the server makes it (secrets.token_urlsafe), so a pasted link cannot carry anything else.
@@ -207,6 +211,14 @@ export function parseRoute(hash: string): Route {
   if (head === 'history' && parts.length === 1) return { name: 'history' }
   if (head === 'following' && parts.length === 1) return { name: 'following' }
   if (head === 'online-history' && parts.length === 1) return { name: 'online-history' }
+  if (head === 'move-series' && parts.length === 1) {
+    const q = new URLSearchParams(qs)
+    const source = q.get('source') ?? ''
+    const series_id = q.get('series') ?? ''
+    const kind = q.get('kind') === 'saved' ? 'saved' : 'tracked'
+    const known = kind === 'saved' ? source.length <= FOLDER_NAME_MAX && series_id.length <= FOLDER_NAME_MAX : SOURCE_KEY.test(source) && series_id.length <= SERIES_ID_MAX
+    return source && series_id && known ? { name: 'move-series', kind, source, series_id } : { name: 'library' }
+  }
   // Sharing is a pane of People and access; its old address keeps working.
   if (head === 'sharing' && parts.length === 1) return { name: 'admin', card: 'sharing' }
   if (head === 'series' && parts.length === 1) {
@@ -315,6 +327,7 @@ export function routeHref(r: Route): string {
     const base = `#/online/${[r.source, r.series, r.chapter].map(encodeURIComponent).join('/')}`
     return r.page ? `${base}?page=${r.page}` : base
   }
+  if (r.name === 'move-series') return `#/move-series?${r.kind === 'saved' ? 'kind=saved&' : ''}source=${encodeURIComponent(r.source)}&series=${encodeURIComponent(r.series_id)}`
   if (r.name === 'library-tools' && r.tab) return `#/library-tools?tab=${r.tab}`
   if (r.name === 'diagnostics' && (r.card || r.tab)) {
     if (!r.card) return `#/diagnostics?tab=${r.tab}`

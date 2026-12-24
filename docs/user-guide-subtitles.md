@@ -949,7 +949,7 @@ title): **Add media** (**Lines come from**, **Add audio or video by** upload (wi
 or URL, import a subtitle file, Keep original files; while **Upload** or **Import** is waiting on you, a **Still needed** line under it says for what and takes you there; the media file box also takes a dropped file, and a
 dropped `.srt`, `.vtt`, `.ass` or `.lrc` lands in Import subtitle file), **Run** (the language and the
 Transcribe button come first, with the time estimate, any Still needed line and the last run; the model,
-Chinese script, transcript text and Detect speakers sit under **More options** (so does **Start at**, in Guided too: type 12:30 or seconds to skip a long intro; the run hears the audio only from there and makes no lines before it, lines you already have before it stay, it is not saved with the title, and a supplied transcript ignores it), whose closed line names the
+Chinese script, transcript text and Detect speakers sit under **More options** (so does **Start at**, in Guided too: type 12:30 or seconds to skip a long intro; the run hears the audio only from there and makes no lines before it, lines you already have before it stay (Detect speakers still goes over the whole title), it is not saved with the title, and a supplied transcript ignores it), whose closed line names the
 current choices; Advanced options, Auto-tune and Speech coverage sit under **Tools**; both folds remember how
 you left them) and **Details** (titles, language, media type, series, status, episode, summary, link and tags,
 then the credits (folded until you open them, or press Add credits): author, studio, director, cast, genre, the cover and romanized names, Fill in details; an
@@ -1169,11 +1169,13 @@ translating.
 
 ### Hardsub OCR (captions burned into a video; experimental)
 
-Choose "Read burned-in subtitles" as the transcript source (needs a video file). It samples frames, finds the
+Choose "Read burned-in subtitles" as the transcript source (needs a video file). It samples a frame every half second
+(the "Hardsub interval", 0.5 s by default; titles still on the old 1 s default moved to 0.5 s), finds the
 caption row band (with RapidOCR also captions elsewhere on screen, such as a second speaker's at the top or
 two side by side, each timed on its own, so their lines can overlap), OCRs it with the same backends and collapses repeats into timed lines; reads of one caption
 that differ by a misread character (6 or more characters long) count as the same caption, and the line keeps the
-read most frames agreed on. A read missing one line of a caption (the translation under the original) still
+read most frames agreed on. A line starts and ends halfway between the sampled frame where its caption is first
+(or last) seen and the one next to it, so its times are within half the "Hardsub interval" of the caption's. A read missing one line of a caption (the translation under the original) still
 counts as that caption, and a caption of 8 or more characters read in a single sample is kept. With RapidOCR it also finds text that does not belong to the captions (a
 stream's chat panel, corner labels, a clock, a card that stays put), leaves it out of the read and takes the caption
 rows from the remaining text, all found again for each video. Limits: the other
@@ -1192,7 +1194,8 @@ Claude, so captions at the top, sides or moving around are read, not just one ba
 text changed are sent, plus one at least every 10 seconds; RapidOCR decides what changed, and without it frames are
 compared by their pixels, which sends many more. Each caption becomes its own line with its own times, so lines can
 overlap. Text that stays unchanged for 20 seconds or more (a show title, a question card) is left out, so a real
-caption held that long is left out too. The most it can cost shows under the switch before you start; it uses your Claude
+caption held that long is left out too. The most it can cost shows under the switch before you start (every frame at the
+title's Hardsub interval, so about twice the old 1 s figure); it uses your Claude
 model setting and counts toward the monthly spending cap. If the cap (or your own limit) is reached, or Claude
 fails part way, the lines already read are kept, the result says what was not read, and the old lines are in History.
 Cancel keeps nothing, but requests already sent are still billed.

@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
 import { writePref } from '../../hooks/usePersistedState'
-import { canReadInApp, holdsPicture, loadReadList, neighbours, pagesAhead, READ_AHEAD, loadLastRead, listWebReads, moveLastRead, saveLastRead, saveReadInfo, saveReadList } from './sourceReadLogic'
+import { canReadInApp, holdsPicture, loadReadList, neighbours, pagesAhead, READ_AHEAD, loadLastRead, listWebReads, moveLastRead, saveLastRead, saveReadInfo, saveReadList, undoMoveLastRead } from './sourceReadLogic'
 
 const memory = () => {
   const data = new Map<string, string>()
-  return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) }
+  return {
+    get length() { return data.size },
+    key: (i: number) => [...data.keys()][i] ?? null,
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => void data.set(k, v),
+    removeItem: (k: string) => void data.delete(k),
+  }
 }
 
 describe('reading a source chapter in the app', () => {
@@ -55,17 +61,6 @@ describe('last read place', () => {
 })
 
 describe('what Read online lists', () => {
-  const memory = () => {
-    const data = new Map<string, string>()
-    return {
-      get length() { return data.size },
-      key: (i: number) => [...data.keys()][i] ?? null,
-      getItem: (k: string) => data.get(k) ?? null,
-      setItem: (k: string, v: string) => void data.set(k, v),
-      removeItem: (k: string) => void data.delete(k),
-    }
-  }
-
   it('lists web reads newest first, with the title and site left by the series page', () => {
     const s = memory()
     saveReadInfo(s, 'mangak', 'a/b', { title: 'Owl Tales', site: 'MangaK' })
@@ -92,11 +87,45 @@ describe('a moved series', () => {
 
   it('takes the reading place to the matching chapter at the same page and keeps the old one for undo', () => {
     const s = memory()
-    saveLastRead(s, 'old', 'o1', { chapter: 'a2', page: 4 })
+    saveLastRead(s, 'old', 'o1', { chapter: 'a2', page: 4 }, 500)
     moveLastRead(s, from, to, done)
     expect(loadLastRead(s, 'new', 'n1')).toEqual({ chapter: 'b2', page: 4 })
     expect(loadLastRead(s, 'old', 'o1')).toBeNull()
-    expect(JSON.parse(s.getItem('baihe.pref.sources.moveUndo.7') ?? '')).toEqual({ ...from, at: { chapter: 'a2', page: 4 } })
+    undoMoveLastRead(s, to, 7)
+    expect(loadLastRead(s, 'old', 'o1')).toEqual({ chapter: 'a2', page: 4 })
+    expect(loadLastRead(s, 'new', 'n1')).toBeNull()
+    // Neither the move nor its undo is a read.
+    expect(listWebReads(s).map((r) => [r.source, r.at])).toEqual([['old', 500]])
+  })
+
+  it('leaves a place reached since the move alone when the move is undone', () => {
+    const s = memory()
+    saveLastRead(s, 'old', 'o1', { chapter: 'a2', page: 4 }, 500)
+    moveLastRead(s, from, to, done)
+    saveLastRead(s, 'new', 'n1', { chapter: 'b9', page: 1 }, 900)
+    undoMoveLastRead(s, to, 7)
+    expect(loadLastRead(s, 'old', 'o1')).toEqual({ chapter: 'a2', page: 4 })
+    expect(loadLastRead(s, 'new', 'n1')).toEqual({ chapter: 'b9', page: 1 })
+    // A second undo has nothing left to put back.
+    saveLastRead(s, 'old', 'o1', { chapter: 'a3', page: 1 }, 950)
+    undoMoveLastRead(s, to, 7)
+    expect(loadLastRead(s, 'old', 'o1')).toEqual({ chapter: 'a3', page: 1 })
+  })
+
+  it('puts back the place of a chapter the new site did not have', () => {
+    const s = memory()
+    saveLastRead(s, 'old', 'o1', { chapter: 'a9', page: 2 })
+    moveLastRead(s, from, to, done)
+    undoMoveLastRead(s, to, 7)
+    expect(loadLastRead(s, 'old', 'o1')).toEqual({ chapter: 'a9', page: 2 })
+  })
+
+  it('undoes nothing it kept no place for', () => {
+    const s = memory()
+    undoMoveLastRead(s, to, 7)
+    s.setItem('baihe.pref.sources.moveUndo.7', '{"source":5}')
+    undoMoveLastRead(s, to, 7)
+    expect(loadLastRead(s, 'old', 'o1')).toBeNull()
   })
 
   it('leaves the new series without a place when the chapter has no match', () => {

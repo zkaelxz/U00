@@ -5,7 +5,8 @@
  * next pages preloaded, keys and tap thirds, a page scrubber, the typeset
  * image and the text boxes (a side panel on desktop, a bottom Sheet on
  * phones). Without ?page it resumes at the saved page; progress is saved a
- * second after the page changes. Server text is rendered as text only.
+ * second after the page changes, and with ?page (an old tab, a link) only
+ * once the reader has moved on from it. Server text is rendered as text only.
  * "Translate" opens the Scanlate panel (comic/ScanlatePanel.tsx: upload,
  * translate, redo, export); it is shown at once when there are no pages.
  */
@@ -24,6 +25,7 @@ import { useDelayedSave } from '../hooks/useDelayedSave'
 import { useHolds } from '../hooks/useHolds'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { accountKnown, sendWhenKnown } from '../hooks/useSession'
+import { claimDrafts } from '../hooks/useStageDraft'
 import { routeHref } from '../router'
 import { jobFailed } from '../types/jobs'
 import type { ComicPageInfo, ComicPagesResponse } from '../types/comic'
@@ -80,6 +82,7 @@ import { readerClasses, usePagedReader } from './comic/usePagedReader'
 import { pageFilter, useReaderLook } from './comic/readerLook'
 import { useSpreads } from './comic/useSpreads'
 import { useReadAhead } from './comic/useReadAhead'
+import { useTouched } from './comic/useTouched'
 import './reader/reader.css'
 import './comic/comic.css'
 import { browserStorage } from '../hooks/usePersistedState'
@@ -140,8 +143,9 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   const stageRef = useRef<HTMLDivElement>(null)
   // The page the server already has, so an unchanged page is not re-sent.
   const lastSaved = useRef<number | null>(null)
-  // The reader has been on a page other than the start page.
+  // Someone has gone to a page other than the one it opened on.
   const [moved, setMoved] = useState(false)
+  const touched = useTouched()
   // Text-box requests already sent, by page id.
   const requested = useRef(new Set<number>())
 
@@ -153,6 +157,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     api.getDrama(id).then(
       (d) => {
         if (cancelled) return
+        claimDrafts(d)
         setTitle(d.title_en || d.title_zh || `Title #${d.id}`)
         setSourceUrl(d.source_url ?? null)
       },
@@ -293,10 +298,11 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
         setResumeDismissed(true)
         requestJump(target)
       }
+      if (target !== current && (!fromScroll || initialPage === null || touched.current)) setMoved(true)
       setPicked(target)
       replacePage(id, target)
     },
-    [count, id, visible, current, requestJump],
+    [count, id, visible, current, requestJump, initialPage, touched],
   )
 
   const { warningMenu, flash, goToWarning } = useWarningMenu(id, data, current, go)
@@ -330,11 +336,12 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   const goListed = useCallback((i: number) => go(visible[i - 1] ?? i), [go, visible])
 
   // Save progress a second after the page settles; a refusal (no lines.edit) is ignored.
-  // Without the server's saved page, only a page the reader moved to is saved.
-  if (!moved && current !== null && count && current !== start) setMoved(true)
+  // Without the server's saved page, or with one named by the address (an old tab would
+  // overwrite a newer place just by loading), only a page the reader moved to is saved.
+  const known = progressKnown && initialPage === null
   const pageToSave = useMemo(
-    () => (current === null || !count || (!progressKnown && !moved) ? null : { id, page: current }),
-    [id, current, count, progressKnown, moved],
+    () => (current === null || !count || (!known && !moved) ? null : { id, page: current }),
+    [id, current, count, known, moved],
   )
   useDelayedSave(pageToSave, PROGRESS_DELAY_MS, (p, leaving) => {
     const at = Date.now()
@@ -412,7 +419,8 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     () => scopeCounts(pages, chapters, currentPage?.chapter_id ?? null),
     [pages, chapters, currentPage],
   )
-  const panel = (
+  // Its remembered choices are read as it mounts, so not before claimDrafts() has seen the title.
+  const panel = title === null && titleError === null ? null : (
     <ScanlatePanel
       dramaId={id}
       pageId={currentPage?.id ?? null}

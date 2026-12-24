@@ -187,12 +187,13 @@ Raw and translated text side by side, for proofing and language learning.
   as this browser's defaults.
 - **Spoiler-free** (a toggle in the Reader's preferences, on by default) limits character lookups,
   explanations, relationship maps and the wiki to the lines up to the page you have reached. Ask about the
-  story still uses the whole title.
+  story can still use later lines.
 - **Universe wiki**: an encyclopedia built as you read (characters, places, sects, artifacts, events), updated
   on re-extraction and exportable as Markdown.
 - **Story tools**: who is this character, relationship map (Mermaid), spoiler-safe recap, explain an idiom or
-  reference; **Ask about the story** answers from the whole title, including later lines, so it can spoil (an
-  answer the engine blocked or left empty shows as an error). These need an API key.
+  reference; **Ask about the story** can use lines after the page you are on, so it can spoil (an
+  answer the engine blocked or left empty shows as an error). It reads the first 300 lines of a title, and
+  the relationship map the first 400 in reach; a line under the answer says so when the title is longer. These need an API key.
 - **Engine chosen for members**: a member account (and anyone on another device, until an admin there presses
   **Show options**) sees "The AI engine is chosen for you." instead of the AI engine picker in Words and Story
   tools, "The voice engine is chosen for you." in Listen, and on a comic's Translate panel "The engine and
@@ -267,9 +268,8 @@ Raw and translated text side by side, for proofing and language learning.
   words. When a tile is too narrow for its button, and always on a phone, the button sits on its own row under
   the title. A title on that shelf shows **Continue** instead of **Watch**, **Listen** or **Read** on its
   Library card; reading history (clearable); the shelf's heading and tiles line up with even padding.
-- **Quick row** just above the list: **All titles** and **Favorite**, then **No grouping**, **By series**, **By
-  media type** and **By status** (there is no grouping drop-down; each series group's header has **Rename** and
-  **Delete**). The series list is the **Series** tab above the heading, there once you have a series. On Hold and Plan to Translate
+- **Quick row** just above the list: **All titles** and **Favorite**, and **New chapters** while some titles
+  have chapters you have not seen. The series list is the **Series** tab above the heading, there once you have a series. On Hold and Plan to Translate
   are no longer shown. The **Continue** shelf shows up to four titles on a computer and two on a phone.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
   number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
@@ -279,7 +279,14 @@ Raw and translated text side by side, for proofing and language learning.
   chips while any are on. The typed search and the **Show more** count stay until you close the tab.
 - **Search** has its own box on the Library, Browse, Add, History, Jobs and Settings ("/" goes to it). The search
   button at the top, or **Ctrl+K**, searches everything from any page.
-- **Sort** (Library and Series page, the up-down arrows button) offers Date added newest first (the default)
+- **View** (the button beside **Filters**, a menu on a computer and a sheet on a phone) holds the list's
+  **Layout** (Cards, Covers or List; a phone has Cards and Covers), **Show covers**, **Sort by** and **Group by**
+  (None, Series, Media type or Status; each series group's header has **Rename** and **Delete**). All four are
+  remembered in this browser. When the sorting or grouping is not the usual one, a line beside the number of
+  titles says so: **Sorted: Title (A-Z) · Grouped: Series**. **Covers** shows a shelf of big covers, two across
+  on a phone, with the title, type and a progress bar under each, plus Read and Details buttons. **Show covers**
+  turns the cover pictures off in Cards and Covers.
+- **Sort by** (under **View**; a series page has **Sort titles by**) offers Date added newest first (the default)
   or oldest first, Stream / release date oldest or newest first, and Title A-Z.
 - **Cards** show a line-progress bar ("12 left" or "40 translated") and a Translate or Review button for the
   title's next step, beside Open. The quiet button beside Details says **Watch** on a video title, **Listen**
@@ -289,10 +296,6 @@ Raw and translated text side by side, for proofing and language learning.
 - **Title names** use the app's text font, a little bolder. Chinese text in Traditional characters (names,
   Review and Watch lines) is shown in Taiwan fonts, with ， and 。 centred; Simplified text keeps mainland
   fonts. The script is read from the characters themselves, so it needs no setting.
-- **View** (Cards, Covers, List; a phone has Cards and Covers) is remembered in the browser. **Covers** shows
-  a shelf of big covers, two across on a phone, with the title, type and a progress bar under each, plus Read
-  and Details buttons. **Show covers** (beside Cards and Covers, remembered per device) turns the cover
-  pictures off in both views.
 - **Edit details and cover tools from your phone**: members and admins can change a title's details and use Make cover from video and Refresh cover from site from any device, on titles they can edit. Uploading a cover picture still follows the uploads-from-away setting.
 - **Chapters and status from the site**: a Manga or novel title with a source link has **Refresh chapters and status from site** in Edit details. Opening an unfinished title does the same at most once a day; a completed one is not re-read. Sites without a reader (or that show neither value) leave the fields as they are, and a chapter count never goes down.
 - **Manga and links**: saving a new source link on a title with no cover fetches the site's series picture straight away. A Manga or novel title no longer shows video or audio options (Make cover from video, Fill in details from the audio).
@@ -315,7 +318,7 @@ Raw and translated text side by side, for proofing and language learning.
   time estimates.
 - **Stream / release date**: set it in a title's Media > Details (empty = unknown; Baihe never guesses it from
   the date added). The Library can sort by it (titles without a date last) and **Group by** series, media type
-  or status (the quick row's **By series**, **By media type**, **By status**), with each series' titles oldest first so you can watch in order; a series page has its own **Sort
+  or status, both under **View**, with each series' titles oldest first so you can watch in order; a series page has its own **Sort
   titles by**, and both remember your choice in this browser.
 - **Voice actor**: the filter lists titles credited with exactly the picked name ("Li" no longer also
   lists "Lin Yu"). Removing a title's audio or video that another program holds open, or that Baihe's account
@@ -639,8 +642,10 @@ Deleting an account deletes its marks.
 Finished, a comic's resume page), your reading history (**Clear reading history**, which is a PC-only button,
 clears only the history of the account you are on, or the PC's), your personal notes on a title, and how you
 set the comic viewer for it (mode, direction, fit) are kept per sign-in account, and at the PC without sign-in
-they are the PC's. Before this, everyone shared one set; it stayed the PC's and each admin account started
-from a copy of it, and other accounts start empty. Deleting an account deletes its reading data. The
+they are the PC's. A comic or novel opened at a page named in its address (a link, a tab left open, a comic's
+chapter list) keeps your earlier place until you go to another page. Before this, everyone shared one set; it
+stayed the PC's and each admin account started from a copy of it, and other accounts start empty. Deleting an
+account deletes its reading data. The
 new-chapter notices (Sources > Notifications) and the Library's "new chapters" badge are yours too: dismissing
 a notice hides it for your account only.
 
@@ -754,7 +759,8 @@ A text box can be fixed on its own: its English, position and size, font size an
 colour (left unset, the typeset text is white on a dark balloon and black otherwise), with undo of the latest
 changes on that page (the last 50). The comic editor is the page `#/comic/<id>/edit?page=N`: pick a text box
 on the page, drag it, drag a corner to resize it, or change its English, font, kind, size and colour in the
-side panel and press **Apply**; each drop or Apply is one change. **Kind** sets how the box is typeset:
+side panel and press **Apply**; each drop or Apply is one change. What you type stays with its box until you
+press **Apply**, also when you move the box or work on another one. **Kind** sets how the box is typeset:
 `bubble` and `thought` fit the text to the balloon's outline, `narration` and `sign` to the box, `caption`
 paints out lettering on the art and re-letters it, and `sfx` is lettered across the box (the automatic run
 leaves sound effects it finds alone; one you set to `sfx` here is translated and typeset). **Draw** (left of
@@ -765,13 +771,15 @@ box); **Mark checked** ticks the page as proofread (the mark stays on the page, 
 **Find and replace** (top right) changes the English in every text box of the title: type the text, press **Preview** to see how many boxes on how many pages would change, then **Replace all**; **Undo last replace** puts back the boxes it changed unless you edited them since (the changed pages are drawn again);
 **Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
 was), **Show Original** shows the page without the typeset text, **Previous** and **Next** change page, and
-**Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page, and asks first if
-a box has text you haven't applied.
+**Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page. Leaving a page while
+a box has text you haven't applied asks first and names the boxes: **Apply** saves them all, **Discard** drops the text.
 With **Text** on, tapping a text box on the Comic page opens a sheet with that line's original (**Copy**
 copies it) and its English; **Save page** saves the change and re-renders the page, without leaving the
 reader. **Show Original** on the Comic page switches the current page between its typeset and original image.
-A change is refused, never saved over, when a job or another edit wrote the page after you opened it; reload
-the page and make it again. Undo is refused the same way when something else changed the page after your edit.
+A change is refused, never saved over, when a job or another edit wrote the page after you opened it. The page
+is then loaded again and the text you typed stays in its box, unless a job replaced that box: check it against
+the page as it is now, then save it again. Undo is refused the same way when something else changed the page
+after your edit.
 Re-render the page to see the change in the typeset image.
 
 The Chapters & pages sheet can also list the source's chapters and import one. On a title saved before
@@ -942,7 +950,7 @@ stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapte
 in Browse) and **×** (Dismiss, with an Undo line); a channel row has **Open** (the Live page). **Check now**,
 at the top right, looks for new chapters; the list reloads by itself when a check ends. Under the list, **Update
 settings** holds the check interval and Auto-import, and **Checking for new chapters** lists each tracked series with its last check,
-"Auto-import into", "Save new chapters as CBZ" and "Untrack…". If a list fails to load, Updates says so with
+"Auto-import into", "Save new chapters as CBZ", "Move…" and "Untrack…". If a list fails to load, Updates says so with
 **Retry** instead of "Nothing new", and an empty Updates page links to **Browse for a series** (to **Follow a
 channel** when site search is off). **History** (the last tab of the Library | Series | History switch at the top of Library) lists the titles you opened under day headings with
 a button that opens the title the way its card does (**Watch**, **Listen** or **Read**), a search box and, on the PC, **Clear history…** (it keeps where you left off in each title); it moved
@@ -964,10 +972,14 @@ of them. New chapters are on the Updates page. "Auto-import
 into" (under Checking for new chapters there) picks the title that receives a series' new chapters; with it off they are only
 listed. A title that a tracked series is linked to shows a badge on its Library card ("3 new chapters") for the
 new chapters a check found; the badge goes when you dismiss them in Updates. "Untrack…" asks first. When a site
-dies, open the same series on another source and use "Move a tracked title here": "Compare chapters" shows
-which chapters match (they stay as they are), which are only on the old source (they stay saved) and which are
-new, and "Move here…" points the tracked title at the new source. Saved chapters and translated pages are
-never deleted, and a move that fails changes nothing. **Sites** is one list of folds: Sites (every
+dies or drops a series, use **Move…** on it (in Tracked series, or in Updates under Checking for new chapters),
+**Move to another site…** on its page when that fails to load, or **Continue from another site…** on a saved
+manga series. Baihe searches your other sites for the same series and ranks the matches; pick one, check which
+chapters match, which stay only on the old site and which are new, then confirm. The Library link, tracking,
+auto-import and CBZ settings, and your place in this browser carry over by chapter number; saved chapters stay
+where they are and new ones are saved beside them. Nothing is deleted, a failed move changes nothing, and
+**Undo move…** puts it back for 30 days. If the search misses it, open the series yourself on the other site and
+use **Move a tracked title here**. **Sites** is one list of folds: Sites (every
 site, including ones that only work through the browser extension, and adult works), Timing and cache (pacing
 between requests, advanced timing, the saved-pages cache with "Clear cache…", developer options), Network
 (proxy, which is the only proxy Sources uses: the Windows or environment proxy settings are ignored; and saved

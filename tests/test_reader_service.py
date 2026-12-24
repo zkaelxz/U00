@@ -622,6 +622,17 @@ class TestLookupDefinitions:
         assert out["definitions"]["鸟"] == {"reading": "niǎo", "definitions": ["bird"]}
         assert "狗" not in out["definitions"]
 
+    def test_a_word_saved_earlier_is_not_paid_for_again(self, isolated_db, monkeypatch):
+        did = self._setup(isolated_db, monkeypatch)
+        _fake_engine(monkeypatch)
+        from engine_backends import llm_tasks
+        prompts = []
+        monkeypatch.setattr(llm_tasks, "call_llm_json", lambda engine, prompt, **k: prompts.append(prompt)
+                            or '{"1": {"reading": "r", "definitions": ["d"]}, "2": {"reading": "r", "definitions": ["d"]}}')
+        first = reader_service.lookup_page_definitions(did, 1, use_llm=True)
+        again = reader_service.lookup_page_definitions(did, 1, use_llm=True)
+        assert len(prompts) == 1 and again["definitions"] == first["definitions"]
+
     def test_llm_requested_without_key_is_dependency_error(self, isolated_db, monkeypatch):
         did = self._setup(isolated_db, monkeypatch)
         from services import translate_service
@@ -808,6 +819,20 @@ class TestStoryWikiQa:
         assert got["n"] == 10
         with pytest.raises(InvalidInputError):
             reader_service.ask_about_drama(did, "Who?", [{"role": "system", "content": "x"}])
+
+    def test_an_answer_says_when_only_the_first_lines_were_read(self, isolated_db, monkeypatch):
+        did = self._drama_lines(isolated_db)
+        _fake_engine(monkeypatch)
+        from story import qa, story_context
+        monkeypatch.setattr(qa, "ask_about_drama", lambda *a, **k: "answer")
+        monkeypatch.setattr(story_context, "build_relationship_map", lambda *a, **k: {})
+        assert reader_service.ask_about_drama(did, "Who?")["first_lines_only"] is None
+        assert reader_service.relationship_map(did)["first_lines_only"] is None
+        monkeypatch.setattr(qa, "ASK_MAX_LINES", 9)
+        monkeypatch.setattr(story_context, "MAP_MAX_LINES", 9)
+        assert reader_service.ask_about_drama(did, "Who?")["first_lines_only"] == 9
+        assert reader_service.relationship_map(did)["first_lines_only"] == 9
+        assert reader_service.relationship_map(did, up_to_line_idx=5)["first_lines_only"] is None
 
     def test_translation_only_engine_rejected(self, isolated_db, monkeypatch):
         did = self._drama_lines(isolated_db)

@@ -1,0 +1,27 @@
+/* Moving a series to another site: the Move screen, and the same review inside an open series (MoveHere). */
+.move-find { display: grid; gap: var(--page-card-gap); min-width: 0; }
+.move-find[hidden] { display: none; }
+.move-pick { display: flex; align-items: flex-start; gap: var(--space-3); min-width: 0; }
+.move-pick > div { display: grid; gap: var(--space-1); min-width: 0; }
+.move-pick :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
+.move-review, .move-done { display: grid; gap: var(--space-3); min-width: 0; }
+.move-review > *, .move-review > div > *, .move-done > p { margin: 0; }
+.move-review > div { display: grid; gap: var(--space-3); }
+/* `!important`: `.panel ul` out-ranks a single class (see index.css). */
+.move-lists { list-style: none; padding: 0 !important; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.move-done .actions > .banner { flex: 1 1 100%; }
+.move-choice { border: 0; padding: 0; min-width: 0; display: grid; gap: var(--space-1); }
+.move-choice legend { padding: 0; font-weight: var(--weight-bold); }
+.move-choice label { display: flex; align-items: baseline; gap: var(--space-2); }
+@media (pointer: coarse), (max-width: 640px) {
+  .move-choice label { min-height: 44px; align-items: center; }
+}
+@media (max-width: 640px) {
+  /* The lists above can be long, so the button stays in reach, over the menu bar. */
+  .move-page .move-actions {
+    position: sticky; bottom: var(--phone-bar-h, 0px); z-index: 2;
+    padding-block: var(--space-2); background: var(--surface); border-top: 1px solid var(--border);
+  }
+  .move-page .move-actions button { flex: 1 1 100%; }
+  .nav-top .move-page .move-actions { bottom: 0; }
+}
