@@ -13,7 +13,8 @@ export for the API.
 - start_export: a job that writes a ZIP, PDF and/or CBZ (with ComicInfo.xml) of the
   chapter to artifact_service's `scanlate_zip` / `scanlate_pdf` / `scanlate_cbz` kinds (downloaded with
   GET /api/artifacts/dramas/{id}/{kind}). A page with regions but no typeset
-  image is rendered first; a page with no regions goes in as its original.
+  image, or one edited since it was typeset, is rendered first; a page with no
+  regions goes in as its original.
   One page failing does not stop the rest; it is recorded in that page's
   run notes.
 
@@ -96,7 +97,8 @@ def render_page(drama_id: int, page_id: int, notes: list | None = None, cancel_c
                       else "Text cleanup fell back to OpenCV: " + n[-1]))
     if skipped_blank:
         notes.append(("warning", _blank_regions_note(skipped_blank, bubbles)))
-    db.update_page(page_id, rendered_filename=f"pages/{name}")
+    # The rev read before the regions: an edit saved while the page was drawn leaves it outdated.
+    db.update_page(page_id, rendered_filename=f"pages/{name}", rendered_rev=int(page.get("rev") or 0))
     return {"rendered": True, "blank": len(skipped_blank)}
 
 
@@ -298,6 +300,25 @@ def _write_pdf(dest: str, files: list):
             os.remove(tmp)
 
 
+def _draw_for_export(drama_id: int, page: dict, last: str | None, cancel_check) -> tuple:
+    """(picture to export, whether it was drawn now) of a page that has no typeset picture or was edited
+    since. None when it has nothing to place. A page that can't be drawn goes in as `last`, its picture
+    from before the edit, because a missing page is worse; with no such picture the error is raised."""
+    notes = []
+    try:
+        drawn = render_page(drama_id, page["id"], notes, cancel_check)["rendered"]
+    except background_jobs.JobCancelled:
+        raise                                    # a cancel is not a failed drawing
+    except Exception as exc:
+        if last is None:
+            raise
+        append_notes(page["id"], [("warning", "Export used an older picture of this page, because typesetting it "
+                                              f"again failed: {type(exc).__name__}: {exc}")])
+        return last, False
+    append_notes(page["id"], notes)
+    return (_rendered_path(drama_id, pages_svc.require_page(drama_id, page["id"])) if drawn else None), True
+
+
 def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
     pages = db.list_pages(drama_id)
     with_regions = {b["page_id"] for b in db.list_bubbles_for_drama(drama_id)}
@@ -305,21 +326,22 @@ def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
     pages = [p for p in pages if p["filename"] not in hidden]
     if not pages:
         raise RuntimeError("No page could be exported: they are all hidden.")
-    files, originals, failed = [], 0, 0
+    files, originals, outdated, failed = [], 0, 0, 0
     total = len(pages)
     for n, page in enumerate(pages, start=1):
         check_cancel(jid)
         background_jobs.update_progress(jid, 0.8 * (n - 1) / total,
                                         f"Preparing page {n} of {total}")
         try:
+            # Read again: an edit may have been saved while the pages before this one were drawn.
+            page = pages_svc.require_page(drama_id, page["id"])
             path = _rendered_path(drama_id, page) if typeset else None
             if path and not _placed_regions(db.load_bubbles(page["id"])):
                 path = None
-            if typeset and path is None and page["id"] in with_regions:
-                notes = []
-                if render_page(drama_id, page["id"], notes, lambda: check_cancel(jid))["rendered"]:
-                    path = _rendered_path(drama_id, pages_svc.require_page(drama_id, page["id"]))
-                append_notes(page["id"], notes)
+            if typeset and page["id"] in with_regions and (
+                    path is None or page["rendered_rev"] != int(page.get("rev") or 0)):
+                path, drawn_now = _draw_for_export(drama_id, page, path, lambda: check_cancel(jid))
+                outdated += not drawn_now
             if path is None:
                 path = original_path(drama_id, page)
                 originals += 1
@@ -347,6 +369,8 @@ def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
         msg += " as the original images"
     elif originals:
         msg += f" ({originals} page(s) have no translated text and are the original)"
+    if outdated:
+        msg += f"; {outdated} page(s) could not be typeset again and may show older text (see page notes)"
     if failed:
         msg += f"; {failed} failed (see page notes)"
     background_jobs.update_progress(jid, 1.0, msg + ".")

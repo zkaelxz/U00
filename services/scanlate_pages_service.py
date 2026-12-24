@@ -53,6 +53,8 @@ _PNG = b"\x89PNG\r\n\x1a\n"
 _JPEG = b"\xff\xd8\xff"
 _BUSY_JOB = "A Scanlate job is running for this title. Wait for it or cancel it first."
 _BUSY_UPLOAD = "Pages are being added to this title. Try again when that finishes."
+_BUSY_RECUT = ("This title's pages are being re-cut. When that finishes, open the page again and "
+               "make the change there.")
 
 
 # --- Shared by the job services ------------------------------------------
@@ -72,6 +74,7 @@ def pipeline_lock():
 
 _claims_lock = threading.Lock()
 _uploading = set()
+_replacing = set()
 
 
 def job_busy(drama_id: int) -> bool:
@@ -80,20 +83,30 @@ def job_busy(drama_id: int) -> bool:
 
 
 @contextlib.contextmanager
-def upload_claim(drama_id: int):
+def upload_claim(drama_id: int, replacing: bool = False):
     """Held for the whole import: refused (409) while this drama's Scanlate
-    job runs or another import is adding pages to it."""
+    job runs or another import is adding pages to it. `replacing`: the pages it
+    has are being replaced, so the editor's changes to them are refused too."""
     with _claims_lock:
         if job_busy(drama_id):
             raise ConflictError(_BUSY_JOB)
         if drama_id in _uploading:
             raise ConflictError(_BUSY_UPLOAD)
         _uploading.add(drama_id)
+        if replacing:
+            _replacing.add(drama_id)
     try:
         yield
     finally:
         with _claims_lock:
             _uploading.discard(drama_id)
+            _replacing.discard(drama_id)
+
+
+def refuse_while_replaced(drama_id: int):
+    """409 for an editor's change to pages that are about to be replaced."""
+    if drama_id in _replacing:
+        raise ConflictError(_BUSY_RECUT)
 
 
 def start_drama_job(drama_id: int, target, *args, description: str) -> dict:
@@ -360,6 +373,7 @@ def _check_inside_page(page: dict, box: dict):
 
 
 def _require_rev(page: dict, expected_rev: int):
+    refuse_while_replaced(page["drama_id"])
     # Early answer only: a job that replaced the page also reissued the box ids,
     # which must read as stale, not as an unknown box. The db write re-checks.
     if int(page.get("rev") or 0) != int(expected_rev):
@@ -448,6 +462,7 @@ def undo_region_edit(drama_id: int, page_id: int, expected_rev: int) -> dict:
     page detail."""
     require_drama(drama_id)
     require_page(drama_id, page_id)
+    refuse_while_replaced(drama_id)
     status, rev = db.undo_region_edit(page_id, expected_rev)
     if status == "no_page":
         raise NotFoundError("No such page in this title.")

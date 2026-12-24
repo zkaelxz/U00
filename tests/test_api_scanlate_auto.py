@@ -1119,6 +1119,110 @@ def test_export_zip_and_pdf(client):
                        json={"formats": ["docx"]}).status_code == 422
 
 
+@pytest.fixture
+def drawn(monkeypatch):
+    """Stands in for the page drawing: the picture is as wide as its English is long, and the English
+    of each page drawn is listed."""
+    texts = []
+
+    def process_page(src, bubbles, out, **kw):
+        texts.append(" ".join(b["translated_text"] for b in bubbles))
+        with open(out, "wb") as f:
+            f.write(_png(w=len(texts[-1]), h=4))
+        return out, []
+    monkeypatch.setattr(scanlate_render, "process_page", process_page)
+    return texts
+
+
+def _exported_widths(client, did):
+    assert client.post(f"/api/scanlate/dramas/{did}/export", json={"formats": ["zip"]}).status_code == 200
+    job = wait_for_job(f"scanlate_{did}", timeout=20)
+    assert job["status"] == "done", job
+    widths = []
+    with zipfile.ZipFile(io.BytesIO(client.get(f"/api/artifacts/dramas/{did}/scanlate_zip").content)) as zf:
+        for name in zf.namelist():
+            with Image.open(io.BytesIO(zf.read(name))) as im:
+                widths.append(im.size[0])
+    return widths, job["message"]
+
+
+def _retype(pid, text):
+    box = db.load_bubbles(pid)[0]
+    assert db.edit_region(pid, box["id"], {"translated_text": text}, db.get_page(pid)["rev"])[0] == "saved"
+
+
+def test_an_export_draws_a_page_again_after_a_saved_edit(client, drawn):
+    did = _drama()
+    p1, p2 = _page(did, 0), _page(did, 1)
+    db.save_bubbles(p1, [_region(5, translated_text="First")])
+    db.save_bubbles(p2, [_region(5, translated_text="Another page")])
+    assert _exported_widths(client, did)[0] == [5, 12]
+    _retype(p1, "Second try")
+    assert _exported_widths(client, did)[0] == [10, 12]
+    assert _exported_widths(client, did)[0] == [10, 12]
+    assert drawn == ["First", "Another page", "Second try"]       # only the edited page, once
+
+
+def test_an_export_draws_a_page_edited_while_an_earlier_one_was_drawn(client, drawn, monkeypatch):
+    did = _drama()
+    p1, p2 = _page(did, 0), _page(did, 1)
+    db.save_bubbles(p1, [_region(5, translated_text="One")])
+    db.save_bubbles(p2, [_region(5, translated_text="Two")])
+    assert _exported_widths(client, did)[0] == [3, 3]
+    _retype(p1, "One again")
+    real = scanlate_render.process_page
+
+    def edit_the_next_page(src, bubbles, out, **kw):
+        if bubbles[0]["translated_text"] == "One again":
+            _retype(p2, "Two edited")
+        return real(src, bubbles, out, **kw)
+    monkeypatch.setattr(scanlate_render, "process_page", edit_the_next_page)
+    assert _exported_widths(client, did)[0] == [9, 10]
+
+
+def test_an_export_draws_a_picture_from_before_edits_were_tracked_once(client, drawn):
+    did = _drama()
+    pid = _page(did)
+    db.save_bubbles(pid, [_region(5, translated_text="Edited since")])
+    with open(os.path.join(db.drama_dir(did), "pages", "typeset_old.png"), "wb") as f:
+        f.write(_png(w=3, h=4))
+    db.update_page(pid, rendered_filename="pages/typeset_old.png")
+    assert _exported_widths(client, did)[0] == [12]
+    assert _exported_widths(client, did)[0] == [12] and drawn == ["Edited since"]
+
+
+def test_a_page_that_cannot_be_drawn_again_is_exported_as_it_was_and_said_so(client, drawn, monkeypatch):
+    did = _drama()
+    p1, p2 = _page(did, 0), _page(did, 1)
+    db.save_bubbles(p1, [_region(5, translated_text="First")])
+    assert _exported_widths(client, did)[0] == [5, 120]
+    _retype(p1, "Second try")
+
+    def broken(*a, **kw):
+        raise RuntimeError("no memory left")
+    monkeypatch.setattr(scanlate_render, "process_page", broken)
+    widths, message = _exported_widths(client, did)
+    assert widths == [5, 120]
+    assert "1 page(s) could not be typeset again" in message
+    assert "no memory left" in db.get_page(p1)["run_notes"]
+
+
+def test_an_edited_page_whose_text_goes_while_it_is_drawn_is_exported_as_the_original(client, drawn, monkeypatch):
+    from services import scanlate_render_service as render_svc
+    did = _drama()
+    pid = _page(did)
+    db.save_bubbles(pid, [_region(5, translated_text="First")])
+    assert _exported_widths(client, did)[0] == [5]
+    _retype(pid, "Second try")
+    real = render_svc.render_page
+
+    def cleared_first(drama_id, page_id, *a, **kw):
+        _retype(page_id, "")
+        return real(drama_id, page_id, *a, **kw)
+    monkeypatch.setattr(render_svc, "render_page", cleared_first)
+    assert _exported_widths(client, did)[0] == [120]
+
+
 def test_export_cbz_has_ordered_pages_and_comic_info(client):
     series_id = db.create_series("My Series")
     did = _drama(series_id=series_id, episode_number=12)

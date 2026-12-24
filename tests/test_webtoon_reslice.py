@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image
 
 from comic import comic_chapters
+from lib.errors import ConflictError
 from scanlate import scanlate_panels
 from sources import pipeline
 
@@ -80,7 +81,7 @@ def test_confirmed_recut_cuts_in_gutters_and_keeps_the_chapter(title):
     db.save_bubbles(old[1]["id"], [{"x": 1, "y": 1, "w": 5, "h": 5, "source_text": "a", "translated_text": "A"},
                                    {"x": 1, "y": 290, "w": 5, "h": 80, "source_text": "split"}])
     preview = svc.reslice(title)
-    assert (preview["regions_kept"], preview["regions_lost"]) == (2, 0)
+    assert (preview["regions_kept"], preview["regions_trimmed"]) == (2, 0)
     result = svc.reslice(title, confirm=True)
     assert result["applied"] is True
     pages = db.list_pages(title)
@@ -174,6 +175,193 @@ def test_a_label_failure_keeps_the_old_pictures_and_the_new_pages(title, monkeyp
     assert svc.reslice(title, confirm=True)["applied"] is True
     assert len(db.list_pages(title)) == 3
     assert all(os.path.exists(os.path.join(db.drama_dir(title), n)) for n in old)
+
+
+def _boxes(drama):
+    import db
+    return [(page, box) for page in db.list_pages(drama) for box in db.load_bubbles(page["id"])]
+
+
+def test_a_box_a_cut_runs_through_keeps_its_text_and_settings(isolated_db):
+    import db
+    import services.webtoon_reslice_service as svc
+    drama = isolated_db.create_drama(title_en="W", media_type="manhwa")
+    pipeline.add_page_images(drama, _slices(_strip(4000, []), 2000), chapter=comic_chapters.chapter_ref("c1", "C", "s"))
+    first, second = db.list_pages(drama)
+    # Two boxes that cover the strip between them leave a cut nowhere to go but through one.
+    db.save_bubbles(first["id"], [{"x": 10, "y": 0, "w": 50, "h": 2000, "source_text": "a", "locked": True,
+                                   "translated_text": "Typed by hand", "font_size": 31}])
+    db.save_bubbles(second["id"], [{"x": 10, "y": 0, "w": 50, "h": 2000, "source_text": "b", "translated_text": "B"}])
+    preview = svc.reslice(drama)
+    assert svc.reslice(drama, confirm=True)["applied"] is True
+    after = _boxes(drama)
+    assert sorted(box["translated_text"] for _page, box in after) == ["B", "Typed by hand"]
+    typed = next(box for _page, box in after if box["translated_text"] == "Typed by hand")
+    assert typed["locked"] and typed["font_size"] == 31 and typed["source_text"] == "a"
+    assert all(box["h"] > 0 and 0 <= box["y"] and box["y"] + box["h"] <= page["height"] for page, box in after)
+    assert (preview["regions_kept"], preview["regions_trimmed"]) == (2, 2)
+
+
+def _type_over(db, page_id, box_id):
+    db.edit_region(page_id, box_id, {"translated_text": "typed meanwhile"}, db.get_page(page_id)["rev"])
+
+
+def _draw_another(db, page_id, _box_id):
+    db.create_region(page_id, {"x": 3, "y": 300, "w": 20, "h": 30, "translated_text": "drawn meanwhile"},
+                     db.get_page(page_id)["rev"])
+
+
+def _remove(db, page_id, box_id):
+    db.delete_region(page_id, box_id, db.get_page(page_id)["rev"])
+
+
+@pytest.mark.parametrize("write, expected", [
+    (_type_over, ["typed meanwhile"]), (_draw_another, ["drawn meanwhile", "first draft"]), (_remove, [])])
+def test_a_box_changed_while_the_pictures_are_cut_moves_as_it_is_now(title, monkeypatch, write, expected):
+    """Another Baihe process can still write a page the re-cut has already read."""
+    import db
+    import services.webtoon_reslice_service as svc
+    page_id = db.list_pages(title)[0]["id"]
+    db.save_bubbles(page_id, [{"x": 1, "y": 10, "w": 20, "h": 30, "translated_text": "first draft"}])
+    box_id = db.load_bubbles(page_id)[0]["id"]
+    real, written = svc._piece, []
+
+    def cut(*args):
+        if not written:
+            written.append(write(db, page_id, box_id))
+        return real(*args)
+    monkeypatch.setattr(svc, "_piece", cut)
+    assert svc.reslice(title, confirm=True)["applied"] is True
+    assert sorted(box["translated_text"] for _page, box in _boxes(title)) == expected
+
+
+def test_pages_moved_to_another_title_meanwhile_keep_their_text(title, isolated_db, monkeypatch):
+    import db
+    import services.webtoon_reslice_service as svc
+    other = isolated_db.create_drama(title_en="Other", media_type="manhwa")
+    old = db.list_pages(title)
+    db.save_bubbles(old[0]["id"], [{"x": 1, "y": 10, "w": 20, "h": 30, "translated_text": "moved along"}])
+    real, moved = svc._piece, []
+
+    def cut(*args):
+        if not moved:
+            moved.append(db.move_pages(title, other, [{
+                "page_id": old[0]["id"], "filename": old[0]["filename"], "idx": 0,
+                "new_filename": old[0]["filename"], "rendered_filename": None}]))
+        return real(*args)
+    monkeypatch.setattr(svc, "_piece", cut)
+    with pytest.raises(ConflictError, match="moved"):
+        svc.reslice(title, confirm=True)
+    assert [box["translated_text"] for _page, box in _boxes(other)] == ["moved along"]
+    assert [p["id"] for p in db.list_pages(title)] == [p["id"] for p in old[1:]]
+
+
+def test_a_recut_that_stops_halfway_keeps_the_readers_place_and_the_scans(title, monkeypatch):
+    import db
+    import services.webtoon_reslice_service as svc
+    from services import disk_usage_trash_service
+    pipeline.add_page_images(title, _slices(_strip(3200, [(1000, 1050), (2300, 2330)]), 700),
+                             chapter=comic_chapters.chapter_ref("c2", "Chapter 2", "src"))
+    db.save_progress(title, last_page=10, percent_complete=100.0)
+    real, commits = svc._commit_swap, []
+
+    def second_fails(*args):
+        commits.append(1)
+        if len(commits) == 2:
+            raise OSError("disk full")
+        return real(*args)
+    monkeypatch.setattr(svc, "_commit_swap", second_fails)
+    with pytest.raises(OSError):
+        svc.reslice(title, confirm=True)
+    # Chapter 2 is cut first and is now three pages; chapter 1 still has its five.
+    assert len(db.list_pages(title)) == 8
+    assert db.get_progress(title)["last_page"] == 8
+    assert [item["file_count"] for item in disk_usage_trash_service.trash_list()["items"]] == [5]
+
+
+def _editor_writes(drama, page_id, box_id, rev):
+    from services import (scanlate_find_replace_service, scanlate_hand_erase_service, scanlate_pages_service,
+                          scanlate_region_redo_service)
+    return {
+        "edit": lambda: scanlate_pages_service.edit_region(drama, page_id, box_id, {"translated_text": "new"}, rev),
+        "new box": lambda: scanlate_pages_service.create_region(drama, page_id, {"x": 1, "y": 1, "w": 9, "h": 9}, rev),
+        "delete": lambda: scanlate_pages_service.delete_region(drama, page_id, box_id, rev),
+        "undo": lambda: scanlate_pages_service.undo_region_edit(drama, page_id, rev),
+        "brush": lambda: scanlate_hand_erase_service.add_strokes(drama, page_id, [{"r": 4, "p": [[5, 5]]}], rev),
+        "redo": lambda: scanlate_region_redo_service.redo_region(drama, page_id, box_id, rev),
+        "replace": lambda: scanlate_find_replace_service.apply(drama, "draft", "copy", False, False, 1),
+        "take back": lambda: scanlate_find_replace_service.undo(
+            drama, [{"page_id": page_id, "region_id": box_id, "before": "older", "after": "second draft"}]),
+    }
+
+
+@pytest.mark.parametrize("name", ["edit", "new box", "delete", "undo", "brush", "redo", "replace", "take back"])
+def test_the_editor_is_refused_while_the_pages_are_being_recut(title, monkeypatch, name):
+    import db
+    import services.webtoon_reslice_service as svc
+    page_id = db.list_pages(title)[0]["id"]
+    db.save_bubbles(page_id, [{"x": 1, "y": 10, "w": 20, "h": 30, "source_text": "a", "translated_text": "first draft"}])
+    box_id = db.load_bubbles(page_id)[0]["id"]
+    db.edit_region(page_id, box_id, {"translated_text": "second draft"}, 0)
+    write = _editor_writes(title, page_id, box_id, db.get_page(page_id)["rev"])[name]
+    real, answers = svc._piece, []
+
+    def cut(*args):
+        if not answers:
+            try:
+                answers.append(write())
+            except ConflictError as exc:
+                answers.append(exc.message)
+        return real(*args)
+    monkeypatch.setattr(svc, "_piece", cut)
+    assert svc.reslice(title, confirm=True)["applied"] is True
+    assert isinstance(answers[0], str) and "re-cut" in answers[0]
+    page, box = _boxes(title)[0]
+    assert box["translated_text"] == "second draft"
+    # The refusal ends with the re-cut.
+    assert db.edit_region(page["id"], box["id"], {"translated_text": "third"}, page["rev"])[0] == "saved"
+    fresh = _editor_writes(title, page["id"], box["id"], db.get_page(page["id"])["rev"])
+    fresh["edit"]()
+    assert [box["translated_text"] for _page, box in _boxes(title)] == ["new"]
+
+
+def _files_under(folder):
+    found = {}
+    for root, _dirs, names in os.walk(folder):
+        for name in names:
+            with open(os.path.join(root, name), "rb") as f:
+                found[os.path.join(root, name)] = f.read()
+    return found
+
+
+def test_the_original_scans_go_to_the_trash_and_can_be_put_back(title):
+    import db
+    import services.webtoon_reslice_service as svc
+    from services import disk_usage_trash_service
+    folder = db.drama_dir(title)
+    scans = sorted(_files_under(os.path.join(folder, "pages")).values())
+    assert svc.reslice(title, confirm=True)["applied"] is True
+    assert not set(scans) & set(_files_under(folder).values())
+    [item] = disk_usage_trash_service.trash_list()["items"]
+    assert (item["kind"], item["file_count"], item["restorable"]) == ("folder", 5, True)
+    disk_usage_trash_service.trash_restore(item["id"], confirm=True)
+    assert sorted(set(scans) & set(_files_under(folder).values())) == sorted(set(scans))
+
+
+def test_the_original_scans_stay_with_the_title_while_the_trash_is_busy(title):
+    import db
+    import services.webtoon_reslice_service as svc
+    from jobs import job_table
+    from services import disk_usage_trash_service
+    folder = db.drama_dir(title)
+    scans = _files_under(os.path.join(folder, "pages"))
+    with job_table._lock:
+        job_table._jobs["transcribe_999"] = {"status": "running", "progress": 0.0, "message": "", "result": None,
+                                             "error": None, "started_at": 0.0, "finished_at": None}
+    assert svc.reslice(title, confirm=True)["applied"] is True
+    assert disk_usage_trash_service.trash_list()["items"] == []
+    assert set(scans.values()) <= set(_files_under(folder).values())
+    assert not any(os.path.exists(path) for path in scans)
 
 
 def test_replace_pages_keeps_place_and_remaps_source_records(isolated_db):
