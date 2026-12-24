@@ -689,16 +689,20 @@ _quick_read_cache_lock = threading.Lock()
 def _glossary_version(drama_id) -> str:
     """Changes when the terms a page is translated with change (the title's glossary and the
     comic glossary), so an edited glossary is never answered from the cache."""
-    from services import comic_glossary_service
+    from services import comic_glossary_service, settings_service
     drama = db.get_drama(int(drama_id)) if drama_id else None
     terms = db.list_run_glossary_terms(drama) if drama else []
     # The series' kept fixes are shown to the translator too, so an edit to one must miss the cache.
     series_id = drama.get("series_id") if drama else None
     fixes = db.translation_memory_stamp(series_id) if series_id else ""
-    # So are the cast's pronouns and voice notes.
+    # So are the cast's names, pronouns, voice notes and reference pictures. The pictures join the
+    # key only when there are some, so no page already paid for without them is read again.
     cast = db.list_series_characters(series_id) if series_id else []
+    pictures = (db.series_character_picture_versions(series_id)
+                if series_id and settings_service.get("scanlate_cast_pictures") else {})
     return quick_read_cache.make_key(sorted(terms, key=lambda t: str(t.get("term_original"))),
-                                     comic_glossary_service.version(), fixes, cast)[:16]
+                                     comic_glossary_service.version(), fixes, cast,
+                                     *([sorted(pictures.items())] if pictures else []))[:16]
 
 
 def _quick_read_key(image: dict, job: dict) -> str | None:

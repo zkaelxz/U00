@@ -395,7 +395,7 @@ Reference novel tabs (a link that names one of those tabs, such as the Reader's 
 Characters, still opens it); Export offers only Video with a subtitle track and Subtitle file (where the title
 has a source video); on a phone only the first is open and Subtitle file is a folded row under it. All tools shows everything, with Subtitle file second for a video title. Novels and comics have the switch too: a novel opens on its
 novel page (Guided) and All tools is the stage workspace; a comic's Guided page is its series page: the cover, title, details and **Start reading**, with a **⋯** button
-for **Add pages**, **Glossary and characters**, **Export…**, **Edit details** and Open folder. Below are its
+for **Add pages**, **Glossary and characters**, **Cast**, **Export…**, **Edit details** and Open folder. Below are its
 **Chapters** (an unread dot, page count and how many pages have text; **All / Unread / Bookmarked** and
 **Oldest first / Newest first** change the list; one opens the reader on that chapter) and the **Titles in this
 series**, and All tools is the workspace; a comic's Media tab shows its **Pages** (how many pages and chapters, with **Start reading**)

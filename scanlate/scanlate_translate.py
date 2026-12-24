@@ -11,6 +11,7 @@ import unicodedata
 from en_cleanup import drop_em_dashes
 from engine_backends.llm_feature_prompts import matching_glossary_terms
 from engine_backends.translation_guard import runaway_loop
+from scanlate import scanlate_cast
 from scanlate.scanlate_regions import region_excluded_from_auto
 
 
@@ -27,7 +28,7 @@ _BRIEF_MAX_CHARS = 1500
 REGIONS_PER_CALL = 40
 # DeepSeek answers a larger max_tokens with a 400; the other engines sent
 # max_tokens (Claude, OpenAI-compatible clients) all allow at least this much.
-_MAX_TOKENS_PER_CALL = 8192
+MAX_TOKENS_PER_CALL = 8192
 
 
 # Small models turned an author credit (村田雄介) into "Village Field Hiroki" and
@@ -137,6 +138,13 @@ def settled_pronouns(cast: dict | None) -> dict:
         if she != he:
             out[name] = "she" if she > he else "he"
     return out
+
+
+def learned_block(names: dict | None, cast: dict | None, glossary_terms=None, series_cast=()) -> str:
+    """The prompt section for the names and pronouns earlier pages learned, minus what the glossary
+    or the series' cast sheet (`series_cast`, its rows) already settles; "" for none."""
+    names, cast = scanlate_cast.unsettled(names, cast, glossary_terms, series_cast)
+    return "\n\n".join(part for part in (chapter_names_block(names), cast_block(cast)) if part)
 
 
 def clean_title_memory(memory) -> tuple[dict, dict]:
@@ -306,7 +314,7 @@ def _translate_region_chunk(items: list, engine, drama_meta: dict, previous_cont
         + glossary_block + context_block + f"\n\nRegions on this page (JSON):\n{payload}\n\n"
         + _answer_format(names_out is not None, summary)
     )
-    max_tokens = min(max(1500, 200 * len(ids)), _MAX_TOKENS_PER_CALL)
+    max_tokens = min(max(1500, 200 * len(ids)), MAX_TOKENS_PER_CALL)
     text = call_llm_json(engine, prompt, max_tokens=max_tokens, fallback=None, usage_cb=usage_cb)
     return _matched_answer(text, ids, previous_context, names_out, dict(items), glossary_block)
 
@@ -405,18 +413,22 @@ def retry_missing_regions(texts_by_id: dict, got: dict, engine, drama_meta: dict
 def translate_regions_with_image(regions: list, image: bytes, mime: str, engine, drama_meta: dict,
                                  previous_context: str = "", usage_cb=None, glossary_terms=None,
                                  character_notes: str = "", chapter_brief: str = "",
-                                 names_out: dict | None = None, summary: bool = True):
+                                 names_out: dict | None = None, summary: bool = True,
+                                 cast_pictures=()):
     """The id-keyed page translation of translate_regions_by_id, with the page
     itself sent along. `regions` is [{"id", "text", "box": {x, y, w, h}}] with
     the boxes in the pixels of `image`. The model reads the picture to correct
     what the OCR got wrong, who is speaking and what the art shows; its answer
-    is still applied only by id. Returns ({id: translation}, new_context), or
+    is still applied only by id. `cast_pictures` ([{"name", "written", "pronouns",
+    "data", "mime"}], the likeliest first) are characters' reference pictures sent
+    before the page, as many as the engine takes; when it refuses them the page is
+    asked about without. Returns ({id: translation}, new_context), or
     (None, previous_context) when the answer is unusable. Raises RuntimeError
     for an engine that takes no pictures, and whatever the provider raises, so
     the caller can fall back to the text-only path."""
     import json
     from core import LANGUAGE_NAMES
-    from engine_backends.vision import ask_about_image_logged
+    from engine_backends import vision
     from translate.translation_guide import build_glossary_block
 
     ids = [str(r["id"]) for r in regions]
@@ -456,8 +468,19 @@ def translate_regions_with_image(regions: list, image: bytes, mime: str, engine,
         + _NAMES_NOTE + _ENGLISH_ONLY_NOTE + _SEEN_NOTE + _FLOW_NOTE + _TONE_NOTE + reference + context_block
         + f"\n\nRegions on this page (JSON):\n{payload}\n\n"
         + _answer_format(names_out is not None, summary))
-    max_tokens = min(max(1500, 200 * len(ids)), _MAX_TOKENS_PER_CALL)
-    text, _usage = ask_about_image_logged(engine, prompt, image, mime, usage_cb, max_tokens=max_tokens)
+    max_tokens = min(max(1500, 200 * len(ids)), MAX_TOKENS_PER_CALL)
+    pictures = list(cast_pictures)[:vision.reference_limit(engine)]
+    try:
+        text, _usage = vision.ask_about_image_logged(
+            engine, (scanlate_cast.picture_intro(pictures) if pictures else "") + prompt, image, mime,
+            usage_cb, max_tokens=max_tokens, references=[(p["data"], p["mime"]) for p in pictures])
+    except Exception as exc:
+        if not pictures or not vision.may_refuse_references(exc):
+            raise
+        # Some models read one picture per request. The page is worth more than the faces.
+        text, _usage = vision.ask_about_image_logged(engine, prompt, image, mime, usage_cb,
+                                                     max_tokens=max_tokens)
+        vision.note_references_refused(engine)
     sources = {str(r["id"]): r.get("text") or "" for r in regions}
     return _matched_answer(text, ids, previous_context, names_out, sources, reference)
 
@@ -626,9 +649,10 @@ def previous_page_block(lines) -> str:
 
 def _translate_with_page_image(by_key: dict, page_image: dict, engine, drama_meta: dict,
                                previous_context: str, usage_cb, glossary_terms, character_notes: str,
-                               found_names, summary: bool = True):
+                               found_names, summary: bool = True, nearby: str = ""):
     """translate_page_bubbles' picture calls: ({id: translation} or None, new_context), each
-    chunk answered by the first reader that gives a usable answer."""
+    chunk answered by the first reader that gives a usable answer. `nearby` is what the page
+    before said, for a reader's "cast_pictures" to pick by."""
     scale = page_image["scale"]
     regions = [{"id": k, "text": b["source_text"],
                 "box": {n: round(b[n] * scale) for n in ("x", "y", "w", "h")},
@@ -639,12 +663,17 @@ def _translate_with_page_image(by_key: dict, page_image: dict, engine, drama_met
     result, new_context, failure = None, previous_context, ""
     for chunk, notes in picture_chunks(regions, character_notes):
         for reader in list(readers):
+            # Picked per reader, right before it is asked: how many it takes and whether they fit
+            # what is left of the cap differ, and a later reader is rarely needed.
+            pick = reader.get("cast_pictures")
+            pictures = pick([r["text"] for r in regions], nearby) if pick is not None else ()
             try:
                 part, context = translate_regions_with_image(
                     chunk, page_image["data"], page_image["mime"],
                     reader.get("engine") or engine, drama_meta, previous_context=new_context,
                     usage_cb=reader.get("usage_cb") or usage_cb, glossary_terms=glossary_terms,
-                    character_notes=notes, names_out=found_names, summary=summary)
+                    character_notes=notes, names_out=found_names, summary=summary,
+                    cast_pictures=pictures)
             except Exception as exc:
                 failure = type(exc).__name__
                 on_failure = reader.get("on_failure")
@@ -676,7 +705,7 @@ def translate_page_bubbles(bubbles: list, engine, drama_meta: dict, previous_con
                            glossary_terms=None, usage_cb=None, character_notes: str = "",
                            page_image: dict | None = None, previous_lines=None,
                            chapter_names: dict | None = None, cast: dict | None = None,
-                           summary: bool = True) -> str:
+                           summary: bool = True, series_cast=()) -> str:
     """Translates a page's bubbles from their CURRENT source_text -- so an
     OCR mistake fixed by hand in the review step is what
     reaches the translation call, not the raw OCR output. Skipped regions
@@ -695,14 +724,16 @@ def translate_page_bubbles(bubbles: list, engine, drama_meta: dict, previous_con
 
     `page_image` ({"data", "mime", "scale"}, optionally "engine" and "usage_cb" for
     a picture engine other than `engine`, or "readers", a list of such
-    {"engine", "usage_cb", optional "on_failure"(exc)} tried in order) sends the page with its regions first,
-    as a Scanlate run does; when no reader answers, the page goes as text alone,
-    so a picture can only add to the translation.
+    {"engine", "usage_cb", optional "on_failure"(exc) and "cast_pictures"(this page's texts, what
+    the page before said), which gives translate_regions_with_image's argument} tried in order)
+    sends the page with its regions first, as a Scanlate run does; when no reader answers, the
+    page goes as text alone, so a picture can only add to the translation.
 
     `chapter_names` ({source spelling: English}) is sent as names to keep and gets the names
     this page's answer reports, so the next page of the chapter spells them the same. `cast`
     ({English name: {"she": votes, "he": votes}}) is sent as the characters' pronouns and gets
-    this page's votes; it is only collected alongside `chapter_names`. `summary=False` stops
+    this page's votes; it is only collected alongside `chapter_names`. What the glossary or
+    `series_cast` (the series' cast sheet rows) settles is left out of both. `summary=False` stops
     asking for a context summary (one the model sends anyway is still returned)."""
     eligible = [b for b in bubbles
                 if not b.get("skip") and not region_excluded_from_auto(b)
@@ -714,7 +745,7 @@ def translate_page_bubbles(bubbles: list, engine, drama_meta: dict, previous_con
     # already places after the glossary.
     character_notes = "\n\n".join(
         part for part in (character_notes, previous_page_block(previous_lines),
-                          chapter_names_block(chapter_names), cast_block(cast)) if part)
+                          learned_block(chapter_names, cast, glossary_terms, series_cast)) if part)
     found_names = {} if chapter_names is not None else None
     # Each region goes out under an explicit key and is applied through a
     # key -> region map (translate_regions_by_id): a short, reordered or
@@ -725,7 +756,9 @@ def translate_page_bubbles(bubbles: list, engine, drama_meta: dict, previous_con
     if page_image is not None:
         result, new_context = _translate_with_page_image(
             by_key, page_image, engine, drama_meta, previous_context, usage_cb, glossary_terms,
-            character_notes, found_names, summary)
+            character_notes, found_names, summary,
+            "\n".join([previous_context, *(f"{line['source']} {line.get('english') or ''}"
+                                           for line in previous_lines or ())]))
     # Only the regions no picture answer covered go as text: all of them when there was none.
     unanswered = {k: b["source_text"] for k, b in by_key.items() if k not in (result or {})}
     if unanswered:

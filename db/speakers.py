@@ -511,6 +511,51 @@ def delete_series_character(series_character_id: int):
         conn.commit()
 
 
+def save_series_character_picture(series_id: int, series_character_id: int, image: bytes,
+                                  version: str) -> bool:
+    """Sets (or replaces) the reference picture of one of this series'
+    characters. False when the series has no such character."""
+    with contextlib.closing(db.get_conn()) as conn:
+        # Read from the character's own row, so a picture can't be filed under another series.
+        cur = conn.execute(
+            "INSERT INTO series_character_pictures (series_id, series_character_id, image, version, "
+            "updated_at) SELECT series_id, id, ?, ?, ? FROM series_characters "
+            "WHERE id = ? AND series_id = ? "
+            "ON CONFLICT(series_character_id) DO UPDATE SET image = excluded.image, "
+            "version = excluded.version, updated_at = excluded.updated_at",
+            (image, version, clock.utcnow().isoformat(), series_character_id, series_id))
+        conn.commit()
+        return cur.rowcount > 0
+
+
+def series_character_picture_versions(series_id: int) -> dict:
+    """{series_character_id: version} for the characters that have a picture,
+    without reading the pictures themselves."""
+    with contextlib.closing(db.get_conn()) as conn:
+        rows = conn.execute(
+            "SELECT series_character_id, version FROM series_character_pictures "
+            "WHERE series_id = ?", (series_id,)).fetchall()
+    return {r[0]: r[1] for r in rows}
+
+
+def get_series_character_picture(series_id: int, series_character_id: int):
+    """{"image", "version"} of one character's reference picture, or None."""
+    with contextlib.closing(db.get_conn()) as conn:
+        row = conn.execute(
+            "SELECT image, version FROM series_character_pictures "
+            "WHERE series_id = ? AND series_character_id = ?",
+            (series_id, series_character_id)).fetchone()
+    return dict(row) if row else None
+
+
+def delete_series_character_picture(series_id: int, series_character_id: int):
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("DELETE FROM series_character_pictures "
+                     "WHERE series_id = ? AND series_character_id = ?",
+                     (series_id, series_character_id))
+        conn.commit()
+
+
 def _blend_voice_fingerprint(conn, series_character_id: int, new_embedding: list):
     row = conn.execute(
         "SELECT voice_fingerprint, voice_fingerprint_samples FROM series_characters WHERE id = ?",

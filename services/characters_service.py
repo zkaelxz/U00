@@ -230,15 +230,18 @@ def update_character(drama_id: int, speaker_label: str, *, character_name: str |
 
 
 def list_series_characters(series_id: int) -> list:
-    """A series' characters (id, name, aliases, notes, pronouns). No
-    fingerprint data. Empty list for an unknown series."""
+    """A series' characters (id, name, aliases, notes, pronouns, and the
+    version of their reference picture, "" for none). No fingerprint data.
+    Empty list for an unknown series."""
     check_id("series_id", series_id)
+    pictures = db.series_character_picture_versions(series_id)
     return [{
         "id": r["id"],
         "character_name": r["character_name"],
         "aliases": r.get("aliases") or "",
         "notes": r.get("notes") or "",
         "pronouns": r.get("gender") or "",
+        "picture_version": pictures.get(r["id"], ""),
     } for r in _db_list_series_characters(series_id)]
 
 

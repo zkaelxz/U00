@@ -12,7 +12,7 @@ import time
 
 from .gemini import GeminiEngine, gemini_reply
 from .llm_tasks import _bounded
-from .local import OllamaEngine, _ollama_chat, strip_ollama_thinking
+from .local import OLLAMA_NUM_CTX_STEPS, OllamaEngine, _ollama_chat, strip_ollama_thinking
 from .openai_compat import OpenAIEngine
 from .shared import LLMTaskTimeout, TranslationCancelled, call_with_backoff, post_json
 from .temperature import ollama_sampling
@@ -58,12 +58,54 @@ class PicturesNotSupported(RuntimeError):
     """The engine has no way to take a picture, found before any request was sent."""
 
 
+# Reference pictures that may go with one picture request. Every provider takes more (Claude 20
+# before it limits their size, Gemini and OpenAI over a thousand), so this bounds what each page
+# costs again and how thinly the model spreads its attention.
+MAX_REFERENCES = 8
+# Input tokens one reference picture (comic.cast_pictures.MAX_SIDE a side) can cost at most: about
+# 200 at Claude and 260 at Gemini and OpenAI, while Gemma may spend 1,120 on any picture.
+_REFERENCE_TOKENS = {"ollama": 1120}
+_REFERENCE_TOKENS_OTHERS = 400
+# (engine, model) that answered a request only once its reference pictures were left out, for as
+# long as the app runs: asking such a model again on every page would only waste the time.
+_refuses_references: set = set()
+
+
+def _model_key(engine) -> tuple:
+    return getattr(engine, "name", None), getattr(engine, "model", None)
+
+
+def reference_limit(engine) -> int:
+    """How many reference pictures this engine may be sent beside a page; 0 when it takes none."""
+    key = _model_key(engine)
+    return MAX_REFERENCES if key[0] in VISION_ENGINES and key not in _refuses_references else 0
+
+
+def reference_tokens(engine) -> int:
+    return _REFERENCE_TOKENS.get(getattr(engine, "name", None) or "", _REFERENCE_TOKENS_OTHERS)
+
+
+def note_references_refused(engine) -> None:
+    _refuses_references.add(_model_key(engine))
+
+
+def may_refuse_references(exc: BaseException) -> bool:
+    """Whether a failed request could be about the reference pictures (too many, too big), so it is
+    worth one more try without them. Ollama reports a model's own limit on pictures as a 500; a
+    refused key or a rate limit would fail the same way again."""
+    status = _status(exc)
+    return status in (400, 413, 422) or (status == 500 and "image" in str(exc).lower())
+
+
 def ask_about_image(engine, prompt: str, image: bytes, mime: str,
-                    max_tokens: int = MAX_REPLY_TOKENS, on_done=None) -> tuple:
+                    max_tokens: int = MAX_REPLY_TOKENS, on_done=None, references=()) -> tuple:
     """(text, usage) for one request that sends `prompt` with `image`. The
     caller sets max_tokens: a page translation needs far more than a subtitle
-    read. Raises and calls on_done exactly as read_image_text does."""
+    read. `references` is [(bytes, mime)] sent before `image`, every picture then
+    numbered from 1 with `image` last, which is how the prompt can name them. Raises and
+    calls on_done exactly as read_image_text does."""
     data = base64.b64encode(image).decode("ascii")
+    earlier = [(base64.b64encode(ref).decode("ascii"), ref_mime) for ref, ref_mime in references]
     name = getattr(engine, "name", type(engine).__name__)
     if name not in VISION_ENGINES:
         raise PicturesNotSupported(f"{name} can't read pictures.")
@@ -71,7 +113,7 @@ def ask_about_image(engine, prompt: str, image: bytes, mime: str,
     def run():
         usage, sent = {}, True
         try:
-            text, usage = _dispatch(engine, prompt, data, mime, max_tokens)
+            text, usage = _dispatch(engine, prompt, data, mime, max_tokens, earlier)
             return text, usage
         except PicturesNotSupported:
             sent = False  # refused before any request: nothing was billed
@@ -93,12 +135,16 @@ def _may_have_been_billed(exc: BaseException) -> bool:
     answered with a 4xx (bad key, bad request, rate limit)."""
     if isinstance(exc, (PicturesNotSupported, TypeError)):
         return False
-    status = getattr(exc, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
+    status = _status(exc)
     return not (isinstance(status, int) and 400 <= status < 500)
 
 
+def _status(exc: BaseException):
+    return getattr(exc, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
+
+
 def ask_about_image_logged(engine, prompt: str, image: bytes, mime: str, usage_cb=None,
-                           max_tokens: int = MAX_REPLY_TOKENS) -> tuple:
+                           max_tokens: int = MAX_REPLY_TOKENS, references=()) -> tuple:
     """ask_about_image that reports usage to usage_cb(input, output) exactly once: the real
     tokens when the request ends, or a worst case for a failure that may have been billed
     (a timeout, a 5xx, a dropped connection) because the caller's fallback pays again. One
@@ -115,12 +161,13 @@ def ask_about_image_logged(engine, prompt: str, image: bytes, mime: str, usage_c
         usage_cb(usage.get("input_tokens", 0) or 0, usage.get("output_tokens", 0) or 0)
 
     def worst_case() -> dict:
-        return {"input_tokens": int(estimate_text_tokens(prompt)) + FAILED_READ_IMAGE_TOKENS,
+        return {"input_tokens": int(estimate_text_tokens(prompt)) + FAILED_READ_IMAGE_TOKENS
+                + len(references) * reference_tokens(engine),
                 "output_tokens": max_tokens}
 
     try:
         text, usage = ask_about_image(engine, prompt, image, mime, max_tokens=max_tokens,
-                                      on_done=lambda u: u and report(u))
+                                      on_done=lambda u: u and report(u), references=references)
     except (LLMTaskTimeout, TranslationCancelled):
         report(worst_case())
         raise
@@ -132,34 +179,52 @@ def ask_about_image_logged(engine, prompt: str, image: bytes, mime: str, usage_c
     return text, usage
 
 
-def _dispatch(engine, prompt: str, data: str, mime: str, max_tokens: int) -> tuple:
+def _dispatch(engine, prompt: str, data: str, mime: str, max_tokens: int, references=()) -> tuple:
     client = getattr(engine, "client", None)
     if client is not None and hasattr(client, "messages"):
-        return _claude(engine, client, prompt, data, mime, max_tokens)
+        return _claude(engine, client, prompt, data, mime, max_tokens, references)
     if isinstance(engine, GeminiEngine):
-        return _gemini(engine, prompt, data, mime, max_tokens)
+        return _gemini(engine, prompt, data, mime, max_tokens, references)
     if isinstance(engine, OpenAIEngine):
-        return _openai(engine, prompt, data, mime, max_tokens)
+        return _openai(engine, prompt, data, mime, max_tokens, references)
     if isinstance(engine, OllamaEngine):
-        return _ollama(engine, prompt, data, max_tokens)
+        return _ollama(engine, prompt, data, max_tokens, references)
     raise PicturesNotSupported(f"{getattr(engine, 'name', type(engine).__name__)} can't read pictures.")
 
 
-def _claude(engine, client, prompt, data, mime, max_tokens):
+def _picture_parts(references, data: str, mime: str, text_part, image_part) -> list:
+    """The picture parts of a message: `data` alone, or every reference picture and then `data`,
+    each after its number so the prompt's "Image 2" can't be taken for another one."""
+    if not references:
+        return [image_part(data, mime)]
+    parts = []
+    for number, (picture, picture_mime) in enumerate([*references, (data, mime)], 1):
+        parts += [text_part(f"Image {number}:"), image_part(picture, picture_mime)]
+    return parts
+
+
+def _claude(engine, client, prompt, data, mime, max_tokens, references=()):
+    def text_part(text):
+        return {"type": "text", "text": text}
+
+    pictures = _picture_parts(references, data, mime, text_part, lambda d, m: {
+        "type": "image", "source": {"type": "base64", "media_type": m, "data": d}})
     resp = call_with_backoff(lambda: client.messages.create(
         model=engine.model, max_tokens=max_tokens,
-        messages=[{"role": "user", "content": [
-            {"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}},
-            {"type": "text", "text": prompt}]}]))
+        messages=[{"role": "user", "content": [*pictures, text_part(prompt)]}]))
     usage = getattr(resp, "usage", None)
     return ("".join(b.text for b in resp.content if b.type == "text").strip(),
             {"input_tokens": getattr(usage, "input_tokens", 0) or 0,
              "output_tokens": getattr(usage, "output_tokens", 0) or 0})
 
 
-def _gemini(engine, prompt, data, mime, max_tokens):
-    body = {"contents": [{"parts": [{"inlineData": {"mimeType": mime, "data": data}},
-                                    {"text": prompt}]}],
+def _gemini(engine, prompt, data, mime, max_tokens, references=()):
+    def text_part(text):
+        return {"text": text}
+
+    pictures = _picture_parts(references, data, mime, text_part,
+                              lambda d, m: {"inlineData": {"mimeType": m, "data": d}})
+    body = {"contents": [{"parts": [*pictures, text_part(prompt)]}],
             "generationConfig": {"maxOutputTokens": max_tokens}}
     reply, usage = call_with_backoff(lambda: engine.generate(body, post=post_json))
     counts = {"input_tokens": usage["input_tokens"], "output_tokens": usage["output_tokens"]}
@@ -167,12 +232,15 @@ def _gemini(engine, prompt, data, mime, max_tokens):
     return text, counts
 
 
-def _openai(engine, prompt, data, mime, max_tokens):
+def _openai(engine, prompt, data, mime, max_tokens, references=()):
+    def text_part(text):
+        return {"type": "text", "text": text}
+
+    pictures = _picture_parts(references, data, mime, text_part, lambda d, m: {
+        "type": "image_url", "image_url": {"url": f"data:{m};base64,{d}"}})
     counted = {}
     text = call_with_backoff(lambda: engine.chat(
-        [{"role": "user", "content": [
-            {"type": "text", "text": prompt},
-            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}"}}]}],
+        [{"role": "user", "content": [text_part(prompt), *pictures]}],
         usage_cb=lambda i, o, *_: counted.update(input_tokens=i, output_tokens=o),
         extra={"max_completion_tokens": max_tokens + OPENAI_MAX_COMPLETION_TOKENS - MAX_REPLY_TOKENS,
                "reasoning_effort": "low"}))
@@ -180,10 +248,15 @@ def _openai(engine, prompt, data, mime, max_tokens):
                        "output_tokens": counted.get("output_tokens", 0)}
 
 
-def _ollama(engine, prompt, data, max_tokens):
+def _ollama(engine, prompt, data, max_tokens, references=()):
+    # The chat message has no place for a caption: Ollama puts its pictures before the text in
+    # this order, and the prompt says which number is whom.
+    images = [picture for picture, _mime in references] + [data]
+    # A page with its answer can fill the smallest window, so the references need room of their own.
+    needed = OLLAMA_NUM_CTX_STEPS[0] + len(references) * reference_tokens(engine) if references else 4096
     payload = {"model": engine.model, "stream": False,
-               "messages": [{"role": "user", "content": prompt, "images": [data]}],
-               "options": {"num_ctx": engine.num_ctx_for(4096), "num_predict": max_tokens,
+               "messages": [{"role": "user", "content": prompt, "images": images}],
+               "options": {"num_ctx": engine.num_ctx_for(needed), "num_predict": max_tokens,
                            **ollama_sampling()}}
     started = time.monotonic()
     reply = ollama_chat_with_think(_ollama_chat, engine.base_url, payload)

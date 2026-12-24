@@ -8,7 +8,7 @@ from services import page_reread_service as reread
 
 
 def _patch(monkeypatch, behaviour):
-    def ask(engine, prompt, image, mime, max_tokens=0, on_done=None):
+    def ask(engine, prompt, image, mime, max_tokens=0, on_done=None, references=()):
         return behaviour(on_done)
     monkeypatch.setattr(vision, "ask_about_image", ask)
 

@@ -434,6 +434,13 @@ def _store_page(drama_id: int, data: bytes, ext: str):
     return page
 
 
+def _title_glossary(drama):
+    """The glossary terms a Scanlate run sends for the title, the series cast's names among them;
+    None for a page of no title, or a title with none."""
+    from services import scanlate_run_service
+    return (scanlate_run_service.load_translation_guide(drama)[0] or None) if drama else None
+
+
 def _page_extras(drama, config: dict, engine, image: bytes, bubbles=(), language: str = "",
                  glossary=None, reread: bool = False, split: dict | None = None) -> dict:
     """Character notes and the page picture, as a Scanlate run sends them, with the built-in
@@ -495,7 +502,6 @@ def _translate_read_page(bubbles, config, drama, drama_id, source_url, notes, me
     seconds spent. Notes are appended for a failure, no engine, or lines still empty after the
     retry, so they are counted rather than silently shown as the source text. `in_order=False`
     does not wait for the title's previous page (page_turns.translate_in_chain)."""
-    import db
     from scanlate import scanlate_translate
     from services import quick_read_cache, quick_read_keep
     engine = _build_engine(config)
@@ -516,7 +522,7 @@ def _translate_read_page(bubbles, config, drama, drama_id, source_url, notes, me
         notes.append(_no_engine_note(config, "read"))
         return 0.0
     started = time.monotonic()
-    glossary = (db.list_run_glossary_terms(drama) or None) if drama else None
+    glossary = _title_glossary(drama)
     usage = _usage_cb(drama, config, engine)
     # A stored page already saved its read, so a corrected reading would disagree with the copy
     # the library keeps; only a page nothing is saved for (Quick read) gets the second look.
@@ -589,15 +595,13 @@ def _translate_missing(saved: list, page_id: int, drama: dict | None, drama_id, 
                        config: dict, member: bool = False, image: bytes = b"",
                        language: str = "") -> list:
     """Fills only the untranslated bubbles of a stored page. Returns notes."""
-    import db
-
     missing = [b for b in saved if not (b.get("translated_text") or "").strip()]
     if not missing:
         return []
     engine = _build_engine(config)
     if engine is None:
         return [["warning", "already in the library; translate it in Scanlate"]]
-    glossary = (db.list_run_glossary_terms(drama) or None) if drama else None
+    glossary = _title_glossary(drama)
     originals = page_capture_checks.snapshot_texts(missing)
     try:
         page_turns.translate_in_chain(drama_id, source_url, missing, engine, drama, glossary,
