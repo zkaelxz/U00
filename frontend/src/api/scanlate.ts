@@ -10,6 +10,7 @@ import type {
   ScanlateRegionCreate,
   ScanlateRegionEdit,
   ScanlateExportFormat,
+  ScanlateEraseStroke,
   ScanlateJobStarted,
   ScanlateRunNotes,
   ScanlateRunRequest,
@@ -38,6 +39,9 @@ export const scanlateApi = {
   // The rev is a query parameter because some proxies drop a DELETE body.
   deleteRegion: (id: number, pageId: number, regionId: number, expectedRev: number, f?: Fetch) =>
     deleteJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}/regions/${regionId}?expected_rev=${expectedRev}`, f),
+  // Paints out the brushed strokes and re-renders the page (lines.edit), compare-and-set on expectedRev.
+  erase: (id: number, pageId: number, expectedRev: number, strokes: ScanlateEraseStroke[], f?: Fetch) =>
+    postJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}/erase`, { expected_rev: expectedRev, strokes }, f),
   undo: (id: number, pageId: number, expectedRev: number, f?: Fetch) =>
     postJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}/undo`, { expected_rev: expectedRev }, f),
   // Reads the box's pixels again and translates the result ('both'), or translates its stored original

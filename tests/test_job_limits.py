@@ -336,8 +336,9 @@ class TestPerUserJobCaps:
             raise RuntimeError("can't start new thread")
         monkeypatch.setattr(job_runner, "_spawn", no_thread)
         owner_gate.set()
-        _wait("owner_gpu")
-        assert _wait_for(lambda: user_caps.jobs_today(7) == 0)
+        # owner_gpu reads as done before its thread promotes the next job, so wait for the thread.
+        assert job_runner.wait_for_job_threads(30, ["owner_gpu"])
+        assert user_caps.jobs_today(7) == 0
         assert bg.get_status("gpu_member")["status"] == "error"
 
     @pytest.mark.parametrize("leave", ["request_cancel", "cancel_queued", "clear_job", "clear_all_jobs", "dropped"])

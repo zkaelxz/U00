@@ -39,11 +39,11 @@ from api.auth import engine_for_caller, is_at_pc, require_engines_allowed, requi
 from api.schemas.scanlate import (ScanlateRegionRedoRequest, ScanlateConfig, ScanlateExportRequest, ScanlateJobStarted,
                                   ScanlatePageDetail, ScanlateRenderRequest, ScanlateRunNotes,
                                   ScanlateRunRequest, ScanlateUploadResult)
-from api.schemas import (ComicRegionCreateRequest, ComicRegionEditRequest,
+from api.schemas import (ComicEraseRequest, ComicRegionCreateRequest, ComicRegionEditRequest,
                          ComicRegionUndoRequest, error_responses)
 from lib.capped_request import read_capped_form
 from comic import page_import_limits
-from services import (scanlate_region_redo_service, model_readiness_service, scanlate_pages_service,
+from services import (scanlate_hand_erase_service, scanlate_region_redo_service, model_readiness_service, scanlate_pages_service,
                       scanlate_render_service, scanlate_run_service)
 from lib.errors import InvalidInputError
 
@@ -133,6 +133,17 @@ def post_region_redo(body: ScanlateRegionRedoRequest, request: Request,
     engine, _swapped = _require_scanlate_engine(request, body.engine)
     return scanlate_region_redo_service.redo_region(
         drama_id, page_id, region_id, body.expected_rev, body.mode, engine)
+
+
+@router.post("/dramas/{drama_id}/pages/{page_id}/erase",
+             dependencies=[require_permission("jobs.start", "lines.edit", "lines.read")],
+             response_model=ScanlatePageDetail, responses=_EDIT_ERRS,
+             summary="Paint out the brushed strokes on the page if it is still at expected_rev, "
+                     "then re-render it; undo takes them back")
+def post_erase(body: ComicEraseRequest, drama_id: int = Path(ge=1, le=2**31 - 1),
+               page_id: int = Path(ge=1, le=2**31 - 1)):
+    return scanlate_hand_erase_service.add_strokes(
+        drama_id, page_id, [s.model_dump() for s in body.strokes], body.expected_rev)
 
 
 @router.post("/dramas/{drama_id}/pages/{page_id}/undo",

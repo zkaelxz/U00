@@ -1038,3 +1038,13 @@ def test_retry_rows_show_again_for_the_old_series_tracked_again_or_retried_since
     assert store.import_retry_rows("old", "o1", did) == []
     store.record_import_retry("old", "o1", did, [("a3", "第3话", "failed", "again")])
     assert [r["error"] for r in store.import_retry_rows("old", "o1", did)] == ["again"]
+
+
+def test_a_half_written_chapter_stays_listed_after_a_move(client):
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did)
+    # It still blocks renaming the title's chapters, so the person has to be able to see and finish it.
+    store.mark_text_in_flight("old", "o1", did, "a3", "第3话", "stopped", 100)
+    _open_new(client)
+    _move(client)
+    assert [r["chapter_id"] for r in store.import_retry_rows("old", "o1", did)] == ["a3"]

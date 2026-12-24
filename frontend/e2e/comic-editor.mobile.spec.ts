@@ -125,3 +125,16 @@ test('the Apply, Discard and Stay bar stays in view with 44 px buttons', async (
   }
   await expectNoSidewaysScroll(page)
 })
+
+test('the four tools share one row on a phone, and Remove shows its controls without sideways scroll', async ({ page }) => {
+  const s = await mockEditor(page)
+  await page.goto('/#/comic/7/edit?page=1')
+  await expect(page.getByTestId('ce-box-12')).toBeVisible()
+  const tops = await Promise.all(['Select', 'Draw', 'Brush', 'Remove'].map(async (n) => (await page.getByRole('button', { name: n, exact: true }).boundingBox())!.y))
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(4)
+  await page.getByRole('button', { name: 'Remove', exact: true }).tap()
+  await expect(page.getByLabel('Brush size')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Clean painted area' })).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  expect(s.comic.unmocked).toEqual([])
+})

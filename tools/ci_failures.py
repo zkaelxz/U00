@@ -96,13 +96,11 @@ def parse_log(text):
     return list(dict.fromkeys(ids)), titles
 
 
-def repro(test_id, job_name):
+def repro(test_id):
     if test_id.startswith("["):
         project, rest = test_id[1:].split("] ", 1)
         return f"npx playwright test {rest} --project={project}"
-    m = re.search(r"\((\d+)\)", job_name)
-    group = f" --splits 4 --group {m.group(1)}" if m else ""
-    return f"python -m pytest {test_id}{group} -p no:xdist"
+    return f"python -m pytest {test_id} -p no:xdist"
 
 
 def _cache_file(run_id):
@@ -237,7 +235,7 @@ def report(repo, run, history_n):
         lines.append(f"... and {len(this['failed']) - MAX_LISTED} more failed")
     for tid in sorted(set(this["flaky"]) - set(this["failed"]))[:MAX_LISTED]:
         lines.append(f"FLAKY {tid} " + fmt_counts(count_history(records, tid)))
-    repros = [repro(t, j) for t, j in this["failed"].items() if not t.startswith("job: ")][:3]
+    repros = [repro(t) for t in this["failed"] if not t.startswith("job: ")][:3]
     if repros:
         lines.append("repro (first 3):")
         lines += [f"  {r}" for r in repros]
