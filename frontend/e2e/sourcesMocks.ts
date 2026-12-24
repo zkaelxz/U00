@@ -301,3 +301,13 @@ export async function openManage(page: Page, area?: ManageTabName) {
   await page.goto(area ? `/#/sources/manage?tab=${area}` : '/#/sources?tab=manage')
   return page.locator('.sources-manage-panel')
 }
+
+/** Browse's one box: a title to search, or a link to open. */
+export const browseBox = (page: Page) => page.getByRole('searchbox', { name: 'Search sources' })
+
+/** Pastes a link into Browse's box and opens it; returns its preview card. */
+export async function openLink(page: Page, url: string) {
+  await browseBox(page).fill(url)
+  await page.getByRole('button', { name: 'Open link' }).click()
+  return page.getByRole('article', { name: 'Link preview' })
+}

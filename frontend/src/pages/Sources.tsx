@@ -1,22 +1,20 @@
 /*
  * Browse (#/sources): the Sources tab (find a series, open it) and the Sites tab (each site's settings).
  *
- * One "Search or paste a link" card with a two-way switch
- * (FindModeSwitch): search the enabled sources by title (a paced
- * background job) or paste a link (UrlBox: preview it, open its series or
- * import a novel page; Discover is linked from there, so the page has no
- * third level of choice above the box); the other mode stays mounted, hidden, so its text
- * and results survive a switch. Open a series to see its chapter list
- * (another job, per source), tick chapters to import them into a drama or
- * track the series for new chapters (SeriesPanel). Cover images are never
- * rendered: loading them would bypass pacing.
+ * One card with one box (SearchPanel): a title searches the enabled sources
+ * (a paced background job), a link opens its preview under the box (UrlBox:
+ * open its series, or import a novel or comic page or a video). The site list
+ * (BrowsePanel) comes last; "Search" inside a site scopes the same box to it.
+ * Open a series to see its chapter list (another job, per source), tick
+ * chapters to import them into a drama or track the series for new chapters
+ * (SeriesPanel). Covers come from the app's own route, which keeps the pacing.
  *
  * One level of tabs (#/sources, #/sources?tab=manage): Sources (the above) and Sites (PC only: sites, timing,
  * network, activity; pages/SourcesManage.tsx). The old page link #/sources/manage still works and opens Sites, and
  * #/sources?tab=new opens Updates, where New chapters now lives. Sources stays mounted when hidden so a search and its
  * results survive a switch; Sites mounts on first visit. "#/sources?q=Name" (the Add page hands a typed name over) fills
- * the search box and runs it. Searching works from any device; importing and tracking need the sources.import right
- * away from the PC, and so does the link box (the server limits it to the sites allowed at the PC); Sites stays PC only.
+ * the box and runs it. Searching works from any device; importing and tracking need the sources.import right
+ * away from the PC, and so does opening a link (the server limits it to the sites allowed at the PC); Sites stays PC only.
  *
  * Find, desktop (>=1024 px): search and results left, the open series right.
  * Narrower: one column, and an open series replaces the results until "‹ Results".
@@ -25,7 +23,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { PAGE_NAMES } from '../nav/navItems'
 import { BROWSE_JOB_ID, listSources, listTracked, SEARCH_JOB_ID, seriesJobId, startSeries, untrackSeries } from '../api/sources'
-import { routeHref } from '../router'
 import { Card } from '../components/Card'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { RetryBanner } from '../components/RetryBanner'
@@ -47,13 +44,10 @@ import { PageShell } from '../components/PageShell'
 import { OnlineSegment } from './libraryNav/OnlineSegment'
 import SourcesManagePanel from './SourcesManage'
 import { SourcesReadList } from './sources/SourcesReadList'
-import { FindModeSwitch, type FindMode } from './sources/FindModeSwitch'
 import { SOURCES_TABS, sourcesHref, type ManageTab, type SourcesTab } from './sources/manageTabs'
 import { BrowsePanel } from './sources/BrowsePanel'
 import { SearchPanel } from './sources/SearchPanel'
 import { SeriesPanel } from './sources/SeriesPanel'
-import { UrlBox } from './sources/UrlBox'
-import { useDeveloperMode } from '../hooks/developerMode'
 import { seriesView } from './sources/sourcesSeries'
 import { useSourcesJob } from './sources/useSourcesJob'
 import './sources/sources.css'
@@ -70,7 +64,6 @@ const PREFIX = 'sources'
 // tab comes from the URL; area is the old "#/sources/manage?tab=network" link's target within Manage.
 export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, openSeries: linkedSeries, query }: { tab?: SourcesTab; area?: ManageTab; sharedUrl?: string; openSeries?: OpenSeries; query?: string }) {
   const pc = usePcOnly()
-  const developerMode = useDeveloperMode()
   const remote = pc === 'remote'
   const session = useSession()
   const wide = useMediaQuery('(min-width: 1024px)')
@@ -97,7 +90,6 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
     window.location.hash = sourcesHref(id)
   }
 
-  const [storedMode, setStoredMode] = usePersistedState<FindMode>('sources.find', 'search')
   const [storedSeries, setStoredSeries] = usePersistedState<OpenSeries | null>('sources.lastSeries', null)
   const open = validSeries(storedSeries)
   const [cleared, setCleared] = useState(false)
@@ -106,13 +98,9 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   const opener = useRef<{ key: string; scrollY: number; tab: SourcesTab } | null>(null)
   // A chapter to tick in the series opened from a pasted chapter link.
   const [preselect, setPreselect] = useState<{ source: string; series_id: string; chapter_id: string } | null>(null)
-  // A web-search result handed to the Paste a link box (n: a new hand-off each time).
-  // A source tapped in the phone Sources list: the Find search covers just that one.
-  const [onlyPick, setOnlyPick] = useState<{ name: string; n: number } | null>(null)
-  const [linkHandoff, setLinkHandoff] = useState<{ url: string; n: number } | null>(null)
+  // "Search" inside a site, or a source tapped in the read-only Sites list: the box searches just that one.
+  const [onlyPick, setOnlyPick] = useState<{ name: string } | null>(null)
 
-  // The Browse panel is showing the title search it started, so the Search in list keeps its results hidden.
-  const [browseSearch, setBrowseSearch] = useState(false)
   const search = useSourcesJob<SearchResult>(SEARCH_JOB_ID)
   const browse = useSourcesJob<BrowseResult>(BROWSE_JOB_ID)
   const seriesId = open ? seriesJobId(open.source) : null
@@ -210,9 +198,8 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   }
 
   function searchOnly(name: string) {
-    setOnlyPick((p) => ({ name, n: (p?.n ?? 0) + 1 }))
-    setStoredMode('search')
-    selectTab('find')
+    setOnlyPick({ name })
+    if (tab !== 'find') selectTab('find')
   }
 
   const seriesShown = !!open && (view.status !== 'idle' || view.busyOther || wasBusy || cleared || !!series.startError)
@@ -220,36 +207,13 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
     ? tracked.find((t) => t.source === open.source && t.series_id === open.series_id) ?? null
     : null
   // Link and chapter import run through routes the server gates by `sources.import`; from another device
-  // a link must also be on the sites allowed at the PC, which the server enforces, so the box is shown to any
-  // account holding the right.
-  const canImport = !remote || canImportSources(session)
-  const canLink = canImport
-  const canSearch = true
-  const mode: FindMode = !canSearch ? 'link' : !canLink ? 'search' : storedMode === 'link' ? 'link' : 'search'
-  const useWebLink = canLink
-    ? (url: string) => {
-        setLinkHandoff((cur) => ({ url, n: (cur?.n ?? 0) + 1 }))
-        setStoredMode('link')
-      }
-    : null
-  // A link shared to the installed app fills the box; the user still presses Preview.
-  const [seenShared, setSeenShared] = useState<string | undefined>(undefined)
-  if (seenShared !== sharedUrl) {
-    setSeenShared(sharedUrl)
-    if (sharedUrl && canLink) {
-      setLinkHandoff((cur) => ({ url: sharedUrl, n: (cur?.n ?? 0) + 1 }))
-      setStoredMode('link')
-    }
-  }
+  // a link must also be on the sites allowed at the PC, which the server enforces, so any account holding the
+  // right may open one.
+  const canLink = !remote || canImportSources(session)
 
-  // A name the Add page handed over: show the search and let the box run it.
+  // A reload must not repeat a paced search, so a name the Add page handed over leaves the address once the box has it.
   useEffect(() => {
-    if (!query) return
-    setStoredMode('search')
-    // A reload must not repeat a paced search, so the name leaves the address once the box has it.
-    window.history.replaceState(null, '', sourcesHref())
-    // Only a new name starts a search; the setter changes identity every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (query) window.history.replaceState(null, '', sourcesHref())
   }, [query])
 
   // A link from the Updates page names a series: open it once per link, as if its Open button had been pressed.
@@ -283,35 +247,22 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
       {panel('find', (
         <>
           <Card className="sources-main" aria-label="Search or paste a link">
-            {canLink && canSearch && (
-              <FindModeSwitch value={mode} onChange={setStoredMode} />
-            )}
-            {canLink && (
-              <div className="sources-find" hidden={mode !== 'link'}>
-                <UrlBox display={display} onOpenSeries={openFromUrl} handoff={linkHandoff} sources={sources ?? undefined} />
-                {developerMode && <p className="muted">No link yet? <a href={routeHref({ name: 'discover' })}>Discover</a> finds titles on official platforms and baihehub.</p>}
-              </div>
-            )}
-            {canSearch && !sources && !loadError && (
-              <p className="muted" role="status" hidden={mode !== 'search'}>Loading sources…</p>
-            )}
-            {canSearch && sources && (
-              <div className="sources-find" hidden={mode !== 'search'}>
-                {/* Above the title search: below it, the long Search in list pushed Popular and Latest out of sight on a phone. */}
-                <BrowsePanel sources={sources} job={browse} search={search} onSearchOwner={setBrowseSearch} onOpen={openSeries} />
-                <SearchPanel
-                  sources={sources}
-                  remote={remote}
-                  job={search}
-                  resultsHidden={(seriesShown && !wide) || browseSearch}
-                  onOpen={openSeries}
-                  onUseLink={useWebLink}
-                  only={onlyPick}
-                  handoff={query ?? null}
-                />
-              </div>
-            )}
-            {!canLink && <p className="muted">Importing from a link needs the Sources import right. Ask the admin to turn it on for you.</p>}
+            <div className="sources-find">
+              <SearchPanel
+                sources={sources}
+                remote={remote}
+                canLink={canLink}
+                job={search}
+                resultsHidden={seriesShown && !wide}
+                onOpen={openSeries}
+                onOpenLinked={openFromUrl}
+                only={onlyPick}
+                handoff={query ?? null}
+                sharedUrl={sharedUrl}
+              />
+              {!sources && !loadError && <p className="muted" role="status">Loading sources…</p>}
+              {sources && <BrowsePanel sources={sources} job={browse} onSearchIn={searchOnly} onOpen={openSeries} />}
+            </div>
           </Card>
 
           {seriesShown && open && (
