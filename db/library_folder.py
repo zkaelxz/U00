@@ -131,7 +131,7 @@ def recover_interrupted_restore(library_dir: str):
     previous one aside: renames that one back (returns its name) rather
     than starting on a new, empty library. Several aside: refuses, since
     which one is current can't be told from here."""
-    if not library_is_missing(library_dir):
+    if not db.library_is_missing(library_dir):
         return None
     aside = _set_aside(library_dir)
     base = os.path.basename(os.path.abspath(library_dir))
@@ -148,7 +148,7 @@ def recover_interrupted_restore(library_dir: str):
     try:
         # Looked at again under the lock: the restore that held it a moment ago
         # may have finished, and what is there now is the restored library.
-        if not library_is_missing(library_dir) or _set_aside(library_dir) != aside:
+        if not db.library_is_missing(library_dir) or _set_aside(library_dir) != aside:
             return None
         if os.path.lexists(library_dir):
             shutil.rmtree(library_dir)   # only logs and empty folders (library_is_missing)
@@ -211,7 +211,7 @@ def settle_library_folder(library_dir: str):
     deadline = time.monotonic() + SWAP_WAIT_SECONDS
     while True:
         back = db.recover_interrupted_restore(library_dir)
-        if not library_is_away(library_dir):
+        if not db.library_is_away(library_dir):
             break
         if time.monotonic() >= deadline:
             raise LibraryMissingError("A library restore is still running in another Baihe window. Wait until it is "
@@ -226,7 +226,7 @@ def library_startup_notes(library_dir: str) -> list:
     lines for the owner. Call before anything writes into the library folder
     (the log lives there)."""
     notes = []
-    back = settle_library_folder(library_dir)
+    back = db.settle_library_folder(library_dir)
     if back:
         notes.append(f"Put back the library an interrupted restore had set aside in '{back}'.")
     holder = db.hold_restore_lock(library_dir)
