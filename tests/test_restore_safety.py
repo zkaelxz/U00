@@ -17,6 +17,7 @@ import pytest
 
 import applog
 import background_jobs
+import core
 import db
 from db import library_folder
 from jobs import job_launch, job_runner
@@ -97,6 +98,23 @@ class TestABackupThatLacksWhatIsHere:
         db.delete_drama(hers)
         assert _restore(data)["restored"] is True
         assert db.get_drama(hers)["title_en"] == "Hers"
+
+    def test_one_persons_backup_keeps_the_library_it_replaces(self, isolated_db):
+        """On a PC with one user it holds every title, but no saved voices, shared terms or settings."""
+        _new("Mine")
+        assert _restore(_one_person_backup())["previous_library_kept"] is True
+
+    def test_a_voice_saved_since_keeps_the_previous_library(self, isolated_db, tmp_path):
+        """Its clip comes along with a database-only backup's media, but only the previous database has its entry."""
+        _new("A title")
+        clip = tmp_path / "clip.wav"
+        clip.write_bytes(b"RIFF")
+        db.save_voice_bank_entry("In the backup", str(clip))
+        data = _db_only_backup()
+        db.save_voice_bank_entry("New", str(clip))
+        result = _restore(data)
+        assert [v["name"] for v in db.list_voice_bank_entries()] == ["In the backup"]
+        assert (result["previous_library_kept"], result["files_left_behind"]) == (True, 1)
 
     def test_titles_made_since_a_full_backup_wait_in_the_previous_library(self, isolated_db):
         _audio(_new("Backed up"))
@@ -341,6 +359,34 @@ class TestMediaInAKeptCopy:
         _restore(data)
         assert _read(_media(did)) == b"RIFF"
 
+    def test_media_whose_number_a_new_title_took_comes_back(self, isolated_db):
+        """An older database was put in a lost one's place, and the next title moved the unknown folder aside."""
+        did = _new("Has audio")
+        _audio(did)
+        data = _db_only_backup()
+        with db.get_conn() as conn:
+            conn.execute("DELETE FROM dramas")
+            conn.execute("UPDATE sqlite_sequence SET seq = 0 WHERE name = 'dramas'")
+        assert _new("New") == did
+        assert not os.path.exists(_media(did))
+        _restore(data)
+        assert db.get_drama(did)["title_en"] == "Has audio"
+        assert _read(_media(did)) == b"RIFF"
+
+    def test_media_with_another_hash_than_the_title_recorded_stays_put(self, isolated_db):
+        """Nothing else tells two libraries apart once the copy's database is lost: every title has a source.wav."""
+        did = _new("Has audio")
+        _audio(did)
+        db.set_media_hash_if_unchanged(did, "0" * 64, "source.wav", None)
+        data = _db_only_backup()
+        db.close_this_threads_connections()
+        for suffix in ("", "-wal", "-shm"):
+            if os.path.exists(db.DB_PATH + suffix):
+                os.remove(db.DB_PATH + suffix)
+        db.migrate_database_file(db.DB_PATH)
+        assert _restore(data)["media_kept"] is False
+        assert not os.path.exists(_media(did))
+
     def test_the_media_of_another_title_with_the_same_number_stays_put(self, isolated_db):
         did = _new("Has audio")
         _audio(did)
@@ -410,6 +456,19 @@ class TestDeletingTheCopyThatHoldsTheMedia:
         db.snapshot_database(os.path.join(aside, "library.db"))
         with open(os.path.join(aside, "dramas", str(did), "reader_cache", "cover_320.webp"), "wb") as f:
             f.write(b"thumb")
+        assert _delete_previous()["deleted"] == 1
+
+    def test_what_clean_storage_removed_here_does_not_block_it(self, isolated_db):
+        """It removes dub clips and drawn pages, and the rows go on naming them."""
+        did = _new("Dubbed")
+        _audio(did)
+        db.save_lines(did, [core.Line(idx=0, start=0.0, end=1.0, zh="一", en="One", dub_filename="dub_clips/line_0.wav")])
+        clip = _write(os.path.join("dramas", str(did), "dub_clips", "line_0.wav"), b"RIFF")
+        aside = db.LIBRARY_DIR + ".pre_restore_100"
+        shutil.copytree(os.path.join(db.LIBRARY_DIR, "dramas"), os.path.join(aside, "dramas"))
+        db.snapshot_database(os.path.join(aside, "library.db"))
+        las.storage_cleanup("balanced", confirm=True, confirm_text="CLEAN")
+        assert not os.path.exists(clip)
         assert _delete_previous()["deleted"] == 1
 
     def test_media_of_a_title_deleted_since_does_not_block_it(self, isolated_db):
@@ -528,6 +587,8 @@ class TestAMissingLibrary:
         with pytest.raises(ServiceError) as refused:
             db.get_conn()
         assert "library.db" in refused.value.message
+        # Left beside a backup's library.db, SQLite would read the lost one's changes into it: "malformed".
+        assert "library.db-wal" in refused.value.message
         assert db.LIBRARY_DIR not in refused.value.message
         assert not os.path.exists(db.DB_PATH)
 
