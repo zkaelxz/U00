@@ -8,12 +8,15 @@
  *   unavailable  /me failed (API down or restarting): the app renders, routes
  *                still enforce, and /me is retried with capped backoff until
  *                it answers, so one blip doesn't last the whole page load.
+ *                Where the browser's copies may be someone else's, /me gets a
+ *                few seconds first, and the app then opens without them.
  *
  * Any 401 from any call (api/client.ts onUnauthorized) marks the session
  * signed out. App shows the Login page, or, if the app was already on screen,
  * a sign-in overlay above it so unsaved drafts stay mounted. Sign out always
- * shows the Login page, so nothing stays behind on a shared device. A 401 also
- * forgets the stored answers (clearStoredRuns), as Sign out does. The overlay lifts
+ * shows the Login page and forgets the stored answers and drafts (clearStoredRuns), so
+ * nothing stays behind on a shared device. A session that only lapsed keeps them for the
+ * same person; anyone else signing in clears them (claimAccountStorage). The overlay lifts
  * only for the person who was signed in; for anyone else the page starts over.
  * Another tab can change the account too, so a tab asks /me again when it is shown
  * and when the browser's copies change owner (ownerChanged) or a save finds that
@@ -29,7 +32,7 @@ import type { PcMode } from '../api/pcOnly'
 import { onUnauthorized, hasStatus, keepaliveFetch, readCsrfToken } from '../api/client'
 import { PREF_KEY_PREFIX, rawStorage, readPref, writePref, type PrefParser } from './usePersistedState'
 import {
-  claimAccountStorage, clearAccountStorage, clearStoredRuns, disownUnnotedStorage, holdsOthersCopies, localCopiesOf, notedOwner, OWNER_KEY, PC_OWNER, signInMark, takesUnnamedSaves, unnamedStamp,
+  claimAccountStorage, clearAccountStorage, clearStoredRuns, disownUnnotedStorage, endSignIn, holdsOthersCopies, localCopiesOf, mayBeOthers, notedOwner, OWNER_KEY, PC_OWNER, signInMark, takesUnnamedSaves, unnamedStamp,
 } from './useStoredRun'
 
 export type SessionState =
@@ -51,6 +54,7 @@ function set(next: SessionState) {
     // Signing in on the Login page loads a fresh page, which has only the stores' own notes to go by.
     disownUnnotedStorage()
   }
+  if (gateView(next) === 'login') endSignIn()
   state = next
   notify()
   settleHeld()
@@ -160,9 +164,10 @@ export function markSignedOut(expired = false): void {
   })
 }
 
-// The one place the app learns the session is gone: the answers kept in the browser go with it.
+// The one place the app learns the session is gone. A lapse is not a sign-out: what the person typed stays for them.
 onUnauthorized(() => {
-  clearStoredRuns()
+  // A call can be refused before the app shows, when set() does not do this yet.
+  disownUnnotedStorage()
   markSignedOut(true)
 })
 
@@ -180,6 +185,9 @@ let leftUnknown = false
 // Whose the browser's copies were when the app was shown without an answer from /me: what the page read then. Another tab
 // may have cleared them and noted its own person by the time /me answers here.
 let ownerRead: string | null = null
+// The app was shown without an answer from /me while those copies may have been someone else's, so the page is not shown
+// them. Settled when it opens: a page that has been working on its own copies must not lose sight of them later.
+let copiesHidden = false
 // The sign-in this page belongs to. The server sets a new token at every sign-in and all tabs can read it, so a
 // different one means someone signed in since, before any tab has said who.
 let signInSeen: string | null = null
@@ -248,7 +256,7 @@ type SaveKind = 'copy' | 'own' | 'step'
 
 interface HeldSave {
   save: () => void
-  // What the key held when the save was put off.
+  // What the page could read under the key when the save was put off.
   was: string | null
   kind: SaveKind
   // What the save would have stored, by key, for the page to read back meanwhile.
@@ -277,8 +285,8 @@ export function saveWhenAllowed(key: string, save: () => void, readUnsure = fals
     if (!readUnsure) held.set(key, { save, was: readRaw(key), kind, shown: new Map() })
     return false
   }
-  if (state.status === 'unavailable' && !takesUnnamedSaves(signInMark(signInSeen))) {
-    held.set(key, { save, was: readRaw(key), kind, shown: new Map() })
+  if (state.status === 'unavailable' && (copiesHidden || !takesUnnamedSaves(signInMark(signInSeen)))) {
+    held.set(key, { save, was: copiesHidden ? null : readRaw(key), kind, shown: new Map() })
     return false
   }
   held.delete(key)
@@ -296,7 +304,7 @@ export const accountStorage = {
   getItem(key: string): string | null {
     for (const { shown } of held.values()) if (shown.has(key)) return shown.get(key) ?? null
     // Another tab has handed the store to someone else.
-    if (pageOwner !== null && localCopiesOf(pageOwner) === false) return null
+    if (copiesHidden || (pageOwner !== null && localCopiesOf(pageOwner) === false)) return null
     return readRaw(key)
   },
 }
@@ -419,13 +427,13 @@ function applyMe(me: AuthMe, token: string | null): void {
     if (id !== null) claimAccountStorage(id, signInMark(token))
     pageOwner = id
     identityInDoubt = false
+    copiesHidden = false
     signInSeen = token
   } else if (expired) {
     // Still signed out: keep the overlay (and the drafts under it) rather than swap in Login.
     return
   } else if (state.status === 'ready' && gateView(state) === 'app') {
     // Signed out in another tab: the same as a 401 here.
-    clearStoredRuns()
     markSignedOut(true)
     return
   }
@@ -439,15 +447,18 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined
 
 /** Delays between /me retries while it is unavailable; the last one repeats. */
 export const ME_RETRY_MS = [1000, 2000, 5000, 10000, 30000]
+// How long /me may fail before a page that cannot tell whose the copies are shows the app. Enough for a blip, so the
+// person whose copies they are still opens the page with them.
+const WAIT_IN_DOUBT_MS = 2500
 
-function fetchSession(fetchMe: () => Promise<AuthMe>, attempt: number): Promise<void> {
+function fetchSession(fetchMe: () => Promise<AuthMe>, attempt: number, since = Date.now()): Promise<void> {
   const asked = generation
   const token = readCsrfToken()
   return fetchMe().then(
     (me) => {
       if (asked !== generation) return
       // Someone signed in while the answer was on its way, so it may be about the last person.
-      if (readCsrfToken() !== token) return fetchSession(fetchMe, attempt)
+      if (readCsrfToken() !== token) return fetchSession(fetchMe, attempt, since)
       applyMe(me, token)
     },
     (e: unknown) => {
@@ -455,14 +466,16 @@ function fetchSession(fetchMe: () => Promise<AuthMe>, attempt: number): Promise<
       if (hasStatus(e, 401) || asked !== generation) return
       const doubted = identityInDoubt && gateView(state) === 'app'
       if (state.status !== 'loading' && state.status !== 'unavailable' && !doubted) return
-      if (state.status === 'loading') {
+      const others = mayBeOthers(signInMark(token))
+      if (state.status === 'loading' && (!others || Date.now() - since >= WAIT_IN_DOUBT_MS)) {
         signInSeen = token
         ownerRead = notedOwner(signInMark(token))
+        copiesHidden = others
         set({ status: 'unavailable' })
       }
       const delay = ME_RETRY_MS[Math.min(attempt, ME_RETRY_MS.length - 1)]
       clearTimeout(retryTimer)
-      retryTimer = setTimeout(() => void fetchSession(fetchMe, attempt + 1), delay)
+      retryTimer = setTimeout(() => void fetchSession(fetchMe, attempt + 1, since), delay)
     },
   )
 }
@@ -565,6 +578,7 @@ export function resetSessionForTests(next: SessionState = { status: 'loading' })
   identityInDoubt = false
   leftUnknown = false
   ownerRead = null
+  copiesHidden = false
   signInSeen = readCsrfToken()
   generation += 1
   startingOver = false
