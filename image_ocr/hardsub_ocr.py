@@ -949,8 +949,8 @@ def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
 
     def flush():
         if confirmed_text and len(_normalize_for_compare(confirmed_text)) >= min_chars:
-            if confirmed_end is None:
-                raise ValueError("a confirmed caption always has an end time")
+            if confirmed_start is None or confirmed_end is None:
+                raise ValueError("a confirmed caption always has a start and an end time")
             # The read most samples agreed on, not the first one: a blurred first frame misreads
             # a character that the later frames of the same caption read correctly.
             start, end = cue_span(confirmed_start, confirmed_end, interval_sec)
@@ -965,7 +965,7 @@ def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
         if (pending_text is not None and len(pending_norm) >= _SOLO_MIN_CHARS
                 and not _same_read(text, norm, pending_text, pending_norm)):
             flush()
-            start, end = cue_span(pending_start, pending_last or 0.0, interval_sec)
+            start, end = cue_span(pending_start or 0.0, pending_last or 0.0, interval_sec)
             cues.append({"start": start, "end": end, "text": _best_read(pending_votes)})
             confirmed_text, confirmed_norm, votes = None, "", collections.Counter()
             pending_text, pending_count = None, 0
