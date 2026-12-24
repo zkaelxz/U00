@@ -64,8 +64,8 @@ OPTIONAL_DEPENDENCIES = {
     "kiwipiepy": ("kiwipiepy", "Korean word segmentation (Reader)", "feature"),
     "budoux": ("budoux", "Japanese/Chinese phrase-aware subtitle line breaking", "feature"),
     "transformers": ("transformers", "Qwen3-ASR and Qwen3 forced alignment (5.15 or newer), Thai Thonburian Whisper, "
-                                     "ML bubble detection (Scanlate), PaddleOCR-VL-For-Manga "
-                                     "(needs transformers 5+)", "feature"),
+                                     "Review's second speech engine (5.27 or newer), ML bubble detection (Scanlate), "
+                                     "PaddleOCR-VL-For-Manga (needs transformers 5+)", "feature"),
     "torch": ("torch", "ML bubble detection/inpainting (Scanlate), PaddleOCR-VL-For-Manga, "
                         "word-level realignment, several TTS/ASR backends", "feature"),
     "torchaudio": ("torchaudio", "word-level realignment (MMS forced alignment, experimental)",
