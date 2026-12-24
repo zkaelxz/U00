@@ -712,6 +712,14 @@ def test_export_video_bad_body_422(local_client, drama, isolated_db, body, fake_
     assert not fake_ffmpeg.calls
 
 
+@pytest.mark.parametrize("codec", ["h264", "hevc", "av1", "vp9", "mpeg4"])
+def test_export_video_copies_a_picture_an_mp4_can_hold(local_client, drama, isolated_db, fake_ffmpeg, codec):
+    _add_video(isolated_db, drama)
+    fake_ffmpeg.probe["streams"][0]["codec_name"] = codec
+    assert _export_video(local_client, drama)["status"] == "done"
+    assert _values(fake_ffmpeg.calls[0][0], "-c:v") == ["copy"]
+
+
 def test_export_video_keeps_a_picture_an_mp4_cannot_hold_out_of_a_soft_mp4_only(
         local_client, drama, isolated_db, fake_ffmpeg):
     _add_video(isolated_db, drama, "source.webm")

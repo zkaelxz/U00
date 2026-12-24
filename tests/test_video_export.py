@@ -419,6 +419,7 @@ class TestExportVideoCommand:
         assert _values(cmd, "-c:v") == ["libx264"] and _values(cmd, "-pix_fmt") == ["yuv420p"]
         assert _values(cmd, "-i") == ["in.mkv"] and _values(cmd, "-map") == ["0:V:0", "0:a:0"]
         assert "-c:s" not in cmd and _values(cmd, "-c:a:0") == ["copy"]
+        assert _values(cmd, "-movflags") == (["+faststart"] if out == "out.mp4" else [])
 
     @pytest.mark.parametrize("fps,rate", [(None, ["60"]), (1000.0, ["60"]), (60.0, []), (29.97, [])])
     def test_burning_in_caps_only_a_frame_rate_that_is_missing_or_over_60(self, fps, rate):
