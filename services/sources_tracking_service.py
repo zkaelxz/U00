@@ -39,7 +39,6 @@ from services.sources_registry_service import (follower_id, require_link_editabl
                                                may_change_any_tracked, list_tracked, tracked_row)
 from services import sources_search_service as search
 from services.sources_search_service import clean_series_id
-from services.sources_extension_service import require_not_extension_only
 from services import chapter_check_service
 from sources import chapter_order, registry, store
 
