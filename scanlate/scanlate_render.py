@@ -193,6 +193,27 @@ def _in_rooms(regions: list, rooms: list) -> list:
     return [{**b, **room} for b, room in zip(regions, rooms)]
 
 
+def _strips_in_rooms(lines: list, regions: list, rooms: list) -> list:
+    """`lines` (see _tilts_and_lines) with each strip cut to its region's room. A strip has the size of
+    the box it was read in, less any part of that box off the page, and the English is laid out in the
+    room: a strip of another size stopped the whole page from rendering. None when the room holds none
+    of the strip."""
+    out = []
+    for line, box, room in zip(lines, regions, rooms):
+        if line is not None:
+            strip, angle, size = line
+            x, y = max(0, box["x"]), max(0, box["y"])
+            fitted = np.zeros((room["h"], room["w"]), bool)
+            x0, y0 = max(x, room["x"]), max(y, room["y"])
+            x1 = min(x + strip.shape[1], room["x"] + room["w"])
+            y1 = min(y + strip.shape[0], room["y"] + room["h"])
+            if x1 > x0 and y1 > y0:
+                fitted[y0 - room["y"]:y1 - room["y"], x0 - room["x"]:x1 - room["x"]] = strip[y0 - y:y1 - y, x0 - x:x1 - x]
+            line = (fitted, angle, size) if fitted.any() else None
+        out.append(line)
+    return out
+
+
 class _Lettering(NamedTuple):
     """One page read for typesetting, before anything on it is erased."""
     gray: Any
@@ -249,7 +270,7 @@ def _letter_page(pil_img, image_path: str, found: _Lettering, font_path, custom_
     _letter_balloons(pil_img, image_path, _in_rooms(found.balloons, found.rooms), found.gray,
                      font_path, custom_fonts, found.inks, rect_layout, look, found.angles, found.fades, found.lines,
                      notes=notes, glows=found.glows, censored=found.censored, placed=placed, plan_only=plan_only,
-                     text_mask=found.text_mask)
+                     text_mask=found.text_mask, line_boxes=found.balloons)
 
 
 def layout_preview(image_path: str, bubbles: list, custom_fonts: dict | None = None, match_color: bool = False,
@@ -548,7 +569,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                      notes: list | None = None,
                      glows: "list[tuple | None] | None" = None,
                      censored: "scanlate_censor.Protected | None" = None,
-                     placed: list | None = None, plan_only: bool = False, text_mask=None) -> None:
+                     placed: list | None = None, plan_only: bool = False, text_mask=None,
+                     line_boxes: list | None = None) -> None:
     """Draws each balloon's text: a scratch pass finds the size each one fits at,
     then the real pass draws with sibling balloons held to a shared ratio. A balloon
     whose original lettering was tilted (`angles`, degrees) is set at that angle. `placed` receives
@@ -558,6 +580,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
              else None for b in to_render]
 
     to_render, masks = _clear_of_neighbouring_balloons(to_render, masks)
+    if lines and line_boxes:
+        lines = _strips_in_rooms(lines, line_boxes, to_render)
     if censored is not None:
         masks = [censored.room(b, m) for b, m in zip(to_render, masks)]
     fonts: dict = {}

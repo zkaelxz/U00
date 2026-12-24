@@ -835,7 +835,8 @@ def between_rules(page, box: dict) -> dict:
     edges.append((y1 - y0, y1 - y0))
     gaps = [(edges[i][1], edges[i + 1][0]) for i in range(len(edges) - 1)]
     top, bottom = max(gaps, key=lambda g: g[1] - g[0])
-    if bottom - top < 0.3 * (y1 - y0):
+    # A box only a few pixels tall has no room left once the gap to the rule is kept.
+    if bottom - top < max(0.3 * (y1 - y0), _DECOR_GAP_PX + 1):
         return box
     return {**box, "y": y0 + top + _DECOR_GAP_PX // 2, "h": bottom - top - _DECOR_GAP_PX}
 
