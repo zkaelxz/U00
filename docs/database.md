@@ -113,7 +113,10 @@ Things to know:
 
 - **A copy before each upgrade.** When a version is about to change a library
   another version last changed (the `library_changed_by_version` row in
-  `app_settings`, else the version stamp; a checkout only when it is ahead),
+  `app_settings`, else the version stamp; a checkout when it is ahead, or when the code that
+  makes tables in `db/` changed since it last opened the library: its version text stays
+  the same between pulls, so it keeps a digest of that code in the
+  `library_schema_fingerprint` row),
   `init_db` first copies `library.db` and `sources.db` to
   `<library>/backups/pre-upgrade/<utc>-from-<old>-to-<new>/` with an
   `info.json`. A fresh library, a same-version start and a staged restore get

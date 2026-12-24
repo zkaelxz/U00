@@ -8,6 +8,8 @@ API calls.
 """
 
 import contextlib
+import functools
+import hashlib
 import os
 import re
 import sqlite3
@@ -429,6 +431,8 @@ APP_VERSION_SETTING = "app_version_last_opened"
 # stamp above: an app-only update's trial start keeps that at the old version,
 # so that the old one can open the library again.
 CHANGED_BY_SETTING = "library_changed_by_version"
+# The table code a source checkout last ran on this library (_schema_fingerprint).
+SCHEMA_SETTING = "library_schema_fingerprint"
 # Ends the stamp's JSON while the two differ. Every version reads it as the
 # same stamp, and an older release's start writes the stamp without it.
 _TRIAL_MARK = " "
@@ -512,9 +516,31 @@ def _refuse_newer_database(stored, running):
             "backups folder inside your Baihe data folder.")
 
 
+def _schema_fingerprint() -> str | None:
+    """What a source checkout goes by, since its version text stays the same from one pull to the
+    next: a digest of the modules here that make or alter tables. None for an installed copy, whose
+    version says it."""
+    return None if _running_app_version() else _table_code_digest()
+
+
+@functools.lru_cache(maxsize=1)
+def _table_code_digest() -> str:
+    """Not this file, which changes with most pulls and holds only the tables of one old migration:
+    a copy for each of those would push out the ones that matter."""
+    digest = hashlib.sha256()
+    folder = os.path.dirname(os.path.abspath(__file__))
+    for name in sorted(n for n in os.listdir(folder) if n.endswith(".py") and n != "__init__.py"):
+        with open(os.path.join(folder, name), encoding="utf-8") as fh:   # text: git may change line ends
+            source = fh.read()
+        if "CREATE TABLE" in source or "ALTER TABLE" in source:
+            digest.update(f"{name}\0{source}\0".encode())
+    return digest.hexdigest()
+
+
 def _write_versions(conn, stamp, code):
     mark = _TRIAL_MARK if code and code != stamp else ""
-    for key, version, end in ((APP_VERSION_SETTING, stamp, mark), (CHANGED_BY_SETTING, code, "")):
+    for key, version, end in ((APP_VERSION_SETTING, stamp, mark), (CHANGED_BY_SETTING, code, ""),
+                              (SCHEMA_SETTING, _schema_fingerprint(), "")):
         if version:
             conn.execute("""
                 INSERT INTO app_settings (key, value) VALUES (?, ?)
@@ -526,12 +552,13 @@ def _snapshot_before_upgrade(conn, code) -> bool:
     """Copies an existing library aside when `code` is about to change it for
     the first time. Not for a staged restore, whose live library stays as it is."""
     old = library_changed_by(conn)
-    if getattr(_path_override, "path", None) or not code or code == old:
+    pulled = _schema_fingerprint() not in (None, stored_app_version(conn, SCHEMA_SETTING))
+    if getattr(_path_override, "path", None) or not (pulled or (code and code != old)):
         return False
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     if old is None and "dramas" not in tables:
         return False
-    taken = take_upgrade_snapshot(old, code)
+    taken = take_upgrade_snapshot(old, code or old or portable.SOURCE_VERSION)
     if "app_settings" in tables:
         # Before the first change, so a start killed half-way still shows whose changes are in here.
         _write_versions(conn, stored_app_version(conn), code)

@@ -73,7 +73,7 @@
     {"art_lost": 0.0, "ground_shift": 0.0, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "ground_shift": 0.0, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0}
    ]},
-  "ja-decoy-00": {"balloons_drawn": 16, "page": {"censor_false_alarms": 0, "ocr_wasted": 6, "order_pairs": 1.0, "precision": 0.7273, "recall": 1.0},
+  "ja-decoy-00": {"balloons_drawn": 16, "page": {"censor_false_alarms": 0, "ocr_wasted": 5, "order_pairs": 1.0, "precision": 0.7619, "recall": 1.0},
    "balloons": [
     {"art_lost": 0.0, "fill": 0.5098, "ground_shift": 0.0, "letter_px": 12, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "fill": 0.4013, "ground_shift": 0.0, "letter_px": 22, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
@@ -167,7 +167,7 @@
     {"art_lost": 0.0, "ground_shift": 0.0, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "ground_shift": 0.0, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0}
    ]},
-  "ko-decoy-00": {"balloons_drawn": 11, "page": {"censor_false_alarms": 0, "ocr_wasted": 9, "order_pairs": 1.0, "precision": 0.55, "recall": 1.0},
+  "ko-decoy-00": {"balloons_drawn": 11, "page": {"censor_false_alarms": 0, "ocr_wasted": 7, "order_pairs": 1.0, "precision": 0.6111, "recall": 1.0},
    "balloons": [
     {"art_lost": 0.0, "fill": 0.1869, "ground_shift": 0.0, "letter_px": 14, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "fill": 0.0759, "ground_shift": 0.0, "letter_px": 10, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
@@ -287,7 +287,7 @@
     {"art_lost": 0.0, "ground_shift": 0.0, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "ground_shift": 0.0, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0}
    ]},
-  "zh-decoy-00": {"balloons_drawn": 13, "page": {"censor_false_alarms": 0, "ocr_wasted": 8, "order_pairs": 1.0, "precision": 0.5789, "recall": 0.8462},
+  "zh-decoy-00": {"balloons_drawn": 13, "page": {"censor_false_alarms": 0, "ocr_wasted": 6, "order_pairs": 1.0, "precision": 0.6471, "recall": 0.8462},
    "balloons": [
     {"art_lost": 0.0408, "fill": 0.2644, "ground_shift": 0.0, "letter_px": 13, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "fill": 0.3162, "ground_shift": 0.0, "letter_px": 19, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
