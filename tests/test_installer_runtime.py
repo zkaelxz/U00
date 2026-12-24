@@ -519,6 +519,32 @@ class TestStartLock:
         assert (data_dir / "launcher" / launcher.PID_FILE_NAME).read_text().split() == ["4321", str(launcher.DEFAULT_PORT)]
         assert not (data_dir / "launcher" / launcher.START_LOCK_NAME).exists()
 
+    def test_a_server_too_slow_to_answer_can_still_be_stopped(self, data_dir, monkeypatch):
+        # An app update stops a version that never came up before it puts the
+        # old one back, and --stop reaches only a recorded pid.
+        monkeypatch.setattr(launcher, "health_ok", lambda port, timeout=1.0: False)
+        monkeypatch.setattr(launcher, "port_open", lambda port: False)
+        monkeypatch.setattr(launcher, "start_server", lambda py, env, headless: _Proc(4321))
+        monkeypatch.setattr(launcher, "wait_for_health", lambda port, proc=None: False)
+        with pytest.raises(launcher.LaunchError, match="didn't answer"):
+            launcher.launch(headless=True)
+        assert (data_dir / "launcher" / launcher.PID_FILE_NAME).read_text().split() == ["4321", str(launcher.DEFAULT_PORT)]
+
+    def test_a_click_while_a_slow_server_opens_the_library_waits_for_it(self, data_dir, monkeypatch):
+        # Such a server holds no port yet, and the first click let go of the
+        # start lock when it gave up waiting.
+        from lib import file_lock
+        waited, opened = [], []
+        monkeypatch.setattr(launcher, "health_ok", lambda port, timeout=1.0: False)
+        monkeypatch.setattr(launcher, "port_open", lambda port: False)
+        monkeypatch.setattr(launcher, "start_server", lambda *a: pytest.fail("started a second server"))
+        monkeypatch.setattr(launcher, "wait_for_health", lambda port, proc=None: waited.append(proc) or True)
+        monkeypatch.setattr(launcher, "open_window", opened.append)
+        (data_dir / "launcher").mkdir()
+        with file_lock.hold(portable.server_lock_path()):
+            assert launcher.launch() == 0
+        assert waited == [None] and opened
+
     def test_headless_errors_go_to_stderr(self, capsys):
         launcher.show_message("boom", headless=True)
         assert "boom" in capsys.readouterr().err

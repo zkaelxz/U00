@@ -41,6 +41,7 @@ import app_tools
 app_tools.activate()
 
 import argparse
+import contextlib
 import os
 import sys
 from dataclasses import replace
@@ -49,6 +50,10 @@ from dataclasses import replace
 # Set by the installed launcher: its server console closes when this process
 # exits, so the sentence is left in this file for the launcher's message box.
 START_REFUSAL_FILE_ENV = "BAIHE_START_REFUSAL_FILE"
+# A server that was just stopped can need about ten seconds to end its jobs.
+SERVER_LOCK_SECONDS = 30
+ALREADY_RUNNING = ("Baihe is already running with this library, or still starting, which can take several "
+                   "minutes after an update. Wait a little, then open it again.")
 
 
 def _refuse_to_start(message, log=True):
@@ -87,17 +92,52 @@ def _log_error(message, error: BaseException | bool = True):
 def _step_back_from_unused_upgrade(db):
     """Puts the library back as it was when another version began to change it
     but never came up. Before anything opens it: after an app-only update's
-    failed trial the old version is not refused, so nothing else would tell."""
+    failed trial the old version is not refused, so nothing else would tell.
+    Returns what to tell the person, or None."""
+    import sqlite3
     from db import upgrade_snapshot
     upgrade_snapshot.look_for_other_users()
     try:
         info = upgrade_snapshot.restore_latest(db._running_code_version())
-    except Exception:
+    except (OSError, sqlite3.OperationalError) as e:
+        # Starting would mark the copy as used, and no later start would put it back.
         _log_error("Putting back the library copy from before the update failed")
-        info = None
-    if info:
-        _note(f"Baihe {info['to']} changed the library but never started, so Baihe put back the "
-              f"copy from before that update ({str(info.get('taken_at'))[:10]})." + _proxy_signin_note(info))
+        _refuse_to_start(_step_back_refusal(db, e))
+    except Exception:
+        # The copy itself is no use: refusing would keep the person out for good.
+        _log_error("Putting back the library copy from before the update failed")
+        return None
+    if not info:
+        return None
+    message = (f"Baihe {info['to']} changed the library but never started, so Baihe put back the "
+               f"copy from before that update ({str(info.get('taken_at'))[:10]}). The library it replaced is kept as "
+               f"the folder {info['replaced']}, in pre-upgrade inside the library's backups folder."
+               + _proxy_signin_note(info))
+    _note(message)
+    return message
+
+
+def _step_back_refusal(db, error) -> str:
+    from lib import storage_errors
+    problem = storage_errors.classify(error)
+    if problem in (storage_errors.DB_BUSY, storage_errors.FILE_IN_USE):
+        reason = "It is open in another program, such as a database viewer. Close that program, then start Baihe again."
+    elif problem is storage_errors.DISK_FULL:
+        reason = "The disk is full. Free some space, then start Baihe again."
+    else:
+        reason = ((problem.message if problem else "The app log has the reason.")
+                  + " Start Baihe again to retry, or put it back by hand." + _where_the_copy_is(db))
+    return f"An update changed the library but never started, and the library couldn't be put back as it was. {reason}"
+
+
+def _where_the_copy_is(db) -> str:
+    from db import upgrade_snapshot
+    copy = upgrade_snapshot.copy_for(db._running_code_version())
+    if not copy:
+        return ""
+    name, taken = copy
+    return (f" The copy Baihe made just before an update on {taken} is the folder {name}, in "
+            "pre-upgrade inside the library's backups folder.")
 
 
 def _proxy_signin_note(info) -> str:
@@ -107,17 +147,6 @@ def _proxy_signin_note(info) -> str:
         return ""
     return (" The sign-in of the Sources proxy was stored with its address, which the copy keeps "
             "without it: enter the proxy with its sign-in again in Sources settings.")
-
-
-def _refuse_newer_library(db, error):
-    from db import upgrade_snapshot
-    message = error.message
-    copy = upgrade_snapshot.copy_for(db._running_code_version())
-    if copy:
-        name, taken = copy
-        message += (f" The copy Baihe made just before an update on {taken} is the folder {name}, in "
-                    "pre-upgrade inside the library's backups folder.")
-    _refuse_to_start(message)
 
 
 def _undo_failed_upgrade(error):
@@ -146,11 +175,11 @@ def _open_library(db):
     import sqlite3
     from lib import sqlite_check
     from lib.errors import NewerDatabaseError
-    _step_back_from_unused_upgrade(db)
+    stepped_back = _step_back_from_unused_upgrade(db)
     try:
         db.open_for_server()
     except NewerDatabaseError as e:
-        _refuse_newer_library(db, e)
+        _refuse_to_start(e.message + _where_the_copy_is(db))
     except Exception as e:
         # A locked or unreadable file is not damage; only a failed check is
         # worth the one-line advice instead of the traceback.
@@ -158,7 +187,11 @@ def _open_library(db):
             _refuse_to_start(db.DAMAGED_LIBRARY_MESSAGE)
         _undo_failed_upgrade(e)
         raise
-    from services import local_model_cleanup_service
+    from db import upgrade_snapshot
+    from services import local_model_cleanup_service, notification_service
+    for text in (stepped_back, upgrade_snapshot.skipped_note()):
+        if text:   # hardly anyone reads the console window, where it also stands
+            notification_service.record_event("resource", text)
     local_model_cleanup_service.run_once()
     db.pack_old_translation_versions()
     from db import compact
@@ -168,6 +201,23 @@ def _open_library(db):
 
 
 def _serve():
+    """One server per data folder: a second one's start-up sweeps would close the
+    first one's running jobs and stop its queue, long before it found the port taken."""
+    from lib import file_lock
+    lock = portable.server_lock_path()
+    with contextlib.ExitStack() as held:
+        try:
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(os.path.dirname(lock))
+            held.enter_context(file_lock.hold(lock, timeout=SERVER_LOCK_SECONDS))
+        except file_lock.LockTimeout:
+            _refuse_to_start(ALREADY_RUNNING, log=False)   # the log is in the other server's library
+        except OSError as e:
+            print(f"NOTE: couldn't check for another server ({type(e).__name__}).", file=sys.stderr, flush=True)
+        _serve_library()
+
+
+def _serve_library():
     import uvicorn
     import cuda_runtime_path
     import db

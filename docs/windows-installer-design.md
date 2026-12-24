@@ -231,12 +231,14 @@ This is the same behaviour as `start.bat` for a source checkout, minus the setup
   to choose another port (`BAIHE_API_PORT`).
 - Otherwise it starts `python.exe -s -m api` in its own minimized console
   window (closing it stops the app; the window keeps the title Windows gives
-  it), and waits up to 300 s for `/api/health`. If the server exits early, it stops
-  waiting at once. Once its own server is healthy and still running, it
-  records the pid in `<data>\launcher\server.pid`. A start lock
-  (`starting.lock`) makes a second click during a slow first start wait for
-  the first server instead of starting another one that would lose the port
-  and leave `--stop` pointing at the wrong pid.
+  it), records the pid in `<data>\launcher\server.pid` at once, so that
+  `--stop` also reaches a server too slow for the wait, and waits up to 300 s
+  for `/api/health`. If the server exits early, it stops waiting at once. A
+  start lock (`starting.lock`) makes a second click during that wait join it
+  instead of starting another server. The server itself holds
+  `<data>\launcher\server.lock` from before it opens the library until it
+  exits (`api/__main__.py`), so a click after the wait, or a start by the boot
+  service, can't run a second server on the same library either.
 - It opens the app in its own window: Edge `--app`, then Chrome `--app`, then
   the default browser.
 - Errors appear in a message box (under `pythonw.exe` there is no console),
@@ -436,7 +438,11 @@ side) and `services/app_update_service.py` (offer, download, hand-off).
   version number; any other `app-` folder is left alone). Not healthy, or
   a rename that fails: the new version is stopped, the folders are renamed back, the old version
   is started and its window opened, and the next status says what happened
-  in plain words (`app-update\result.json`; details in `swap.log`). Until
+  in plain words (`app-update\result.json`; details in `swap.log`). Before
+  the health check counts as failed, the helper asks `/api/health` once more:
+  a version that came up after the wait may have been in use since, so it
+  stays. When the old version doesn't start either, a box points to the Start
+  menu, whose start says what is in the way. Until
   the new version has answered, `manifest.json` still names the old one, so
   the library records the old version and the old app can open it again.
 - **Packages.** Every app zip also carries the release's whole pinned wheel
@@ -480,7 +486,8 @@ side) and `services/app_update_service.py` (offer, download, hand-off).
   of the two renames is written to the journal, and a rollback works from
   the recorded rename plus what the folders show; it refuses, and deletes
   nothing, when they don't agree. `launcher.py` settles an unfinished
-  update before it starts anything: done is finished, anything earlier is rolled back (stopping a
+  update before it starts anything: done is finished, and so is one cut off during the health check
+  whose new version answers; anything else is rolled back (stopping a
   server the helper left running). For the moment `app\` doesn't exist, the
   helper registers itself under HKCU `RunOnce` (as `!BaiheStudioAppUpdate`:
   the `!` keeps the entry until the command has run, and runs it in Safe
@@ -616,7 +623,7 @@ Settings → Apps → Baihe Studio → Uninstall (or `unins000.exe`):
    `library.pre_reset_*` copy is kept. Every interactive uninstall ends with a "Left on this PC"
    box (library, settings by name, models, shared caches, Ollama, winget programs); a silent one
    only logs it. The
-   launcher's own files (`launcher\server.pid`, `shutdown.token`, `starting.lock`,
+   launcher's own files (`launcher\server.pid`, `shutdown.token`, `starting.lock`, `server.lock`,
    `server.log`, `install.log`) are always removed by name, then `launcher\` if it is empty.
    The data folder itself is removed only if it is then empty.
 5. **A silent uninstall (`/VERYSILENT`) never deletes user data**, unless

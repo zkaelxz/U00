@@ -395,6 +395,14 @@ class TestInstall:
         assert win.services == {}
         assert not layout.helper.exists() and not layout.service_dir.exists()
 
+    def test_a_first_start_as_slow_as_an_updates_is_waited_for(self, layout, source):
+        asked = []
+
+        def slow(port):
+            asked.append(port)
+            return len(asked) > 250
+        assert "starts with Windows" in _services(layout, FakeWindows(), source, health=slow).install()
+
     def test_failure_on_an_update_puts_the_old_service_back(self, layout, source):
         win = FakeWindows()
         _services(layout, win, source).install()
