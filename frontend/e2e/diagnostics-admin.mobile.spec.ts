@@ -117,6 +117,7 @@ test('Diagnostics at 360px: Setup card, Packages with GPU PyTorch fit', async ({
     probe: null,
   } }))
   await page.goto('/#/diagnostics')
+  await openSection(page, /^Setup/)
   await expect(page.getByTestId('setup-rows')).toBeVisible()
   await openSection(page, /^Packages/)
   await openSection(page, /^GPU PyTorch/) // 'missing' is not a problem, so it starts folded

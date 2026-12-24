@@ -176,11 +176,15 @@ except jobs sent from the browser extension, which are held like a member's.
   NVIDIA GPU or has not been sampled yet, and members never see it.
 - Settings holds each API key once; keys are never shown back by the API. When Settings can't load (Baihe
   stopped, say), it says so in one banner with Retry, which reloads the settings and their list together.
-  Settings has seven sections (Engines and keys, Costs, Transcription and jobs, Connections, Updates, My
-  account and look, Advanced), listed down the left with the one you pick shown on the right (on a phone, one
-  row of tabs that scrolls sideways, one tap each), and a search box that opens the tab and card it finds; a
+  Settings has seven sections (Engines and keys, Costs, Transcription and jobs, Alerts and connections,
+  Updates, My account and look, Advanced), listed down the left with the one you pick shown on the right (on a
+  phone the list comes first, and the section you tap opens on its own page), and a search box that opens the
+  tab and card it finds; a
   search for something kept on Diagnostics, Library tools or People and access (models, packages, backup now,
-  storage, sign-in accounts, activity log, address check) also lists links to it under "On other pages". Every
+  storage, sign-in accounts, activity log, address check) also lists links to it under "On other pages". A
+  section with a number ("1 to look at" on a phone) holds something that needs you: this month's cloud
+  spending near or over its warning, an app update to get, your paid limit used up, an Ollama key to paste
+  again, or a note that the GPU can't be used yet. Every
   card folds; the app remembers which are open, and one button, "Expand all" or "Collapse all", acts on the
   tab you are on (on a phone it appears only once a section is open). A link or search hit that opens a card
   moves focus to it and outlines it for a moment. A task whose engine has no key says so with a **Set <engine> key**
@@ -548,11 +552,12 @@ Diagnostics and Transcribe looks the same.
 
 The Diagnostics page (nav item "Diagnostics") lists its parts down the left (Setup, Packages and installs,
 Speaker detection, Cloud models (the model status list), On disk (models on disk), In memory (loaded now), Test models, Resources and ports, Feature use, Log, and last,
-in red, Reset library) and shows the one you pick on the right, in full, with nothing to open; on a phone they
-are one row of tabs you can swipe. The part you last used is remembered, and links from other pages (for
+in red, Reset library) and shows the one you pick on the right, in full, with nothing to open; on a phone the
+list comes first, under the headings Install, Models and This PC, and the part you tap opens on its own page.
+The part you last used is remembered, and links from other pages (for
 example "Open Diagnostics" on a job, or on Before you run) open the right part and card. A part with a number
-on it has something that needs a look (a setup problem, an install waiting for the next start, a model that is
-retired or older). The summary under the title is one plain line (setup, packages, jobs running). Test models
+on it ("1 to look at" on a phone) has something that needs a look (a setup problem, an install waiting for the
+next start, a model that is retired or older). The summary under the title is one plain line (setup, packages, jobs running). Test models
 and Reset library are left out away from the main PC.
 - **Setup** -- **Recommended installs** (each optional
   piece with Ready or Missing, why you would want it, its size and how to install it; **Install all** sets up
