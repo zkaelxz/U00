@@ -468,7 +468,7 @@ images from the title's own images folder. **Reading line** (Chinese and Japanes
 not LRC) puts pinyin or kana on a row above the original: for SRT and VTT it is in Subtitle file > Advanced,
 for ASS and burned-in video in the ASS style settings, where the row is smaller. **Karaoke**, next to it in
 the ASS style settings, shows the original faint and fills in each word as it is spoken, from the word times
-Whisper kept; a line without them, or edited since, shows as usual. Review's Burned subtitle preview is made by the same code as the export, so it shows the
+Whisper kept; a line without them, or edited since, shows as usual. Review's Burned subtitle preview is made by the same code as the export, so it doesn't miss short lines on a still picture either, and it shows the
 reading line, karaoke, an imported file's styles and the speaker colours too. **Speaker colours** in the same settings takes one "Name = #RRGGBB" per line,
 where the name is a character's name as shown in Review (any case) or a speaker label such as SPEAKER_00;
 speakers not listed keep the text colour, and the box is greyed out while **Colour each speaker** is off.

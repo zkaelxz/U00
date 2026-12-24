@@ -247,7 +247,7 @@ def start_burned_video_export(drama_id: int, **ass_options) -> dict:
         drama_id, frame_aspect=export_service.video_frame_aspect(video_path), **ass_options)
     _require_ffmpeg()
     # This also refuses a sound file with cover art, on which ffmpeg's fps step never ends.
-    fps = _probe_source(video_path).fps
+    fps = probe_source(video_path).fps
     job_id = f"burned_video_{drama_id}"
     ext = os.path.splitext(video_path)[1].lower()
     if ext not in VIDEO_EXTENSIONS:
@@ -396,7 +396,9 @@ def start_dubbed_video_export(drama_id: int, keep_original: bool = False) -> dic
 _EXPORT_FIELDS = {"en": ("en",), "zh": ("zh",), "both": ("en", "zh")}
 
 
-def _probe_source(video_path: str) -> media_inspect.MediaAnalysis:
+def probe_source(video_path: str) -> media_inspect.MediaAnalysis:
+    """What ffprobe says of a title's video, for a run that needs its picture. A file without one, one that can't
+    be read, or no ffprobe is a fixed-text error."""
     try:
         source = media_inspect.analysis_from_probe(media_inspect.run_ffprobe(video_path),
                                                    os.path.basename(video_path))
@@ -480,7 +482,7 @@ def start_export_video(drama_id: int, container: str = "mp4", subtitles: str = "
     # _start_video_job checks again under its lock; here it saves the reads below, and their errors, for a run
     # that can't start.
     _refuse_second_video_export(drama_id)
-    source = _probe_source(video_path)
+    source = probe_source(video_path)
     if not burn and container == "mp4" and source.video_codec not in video_export.MP4_VIDEO_CODECS:
         raise InvalidInputError("This video won't work in an MP4 as it is. Export an MKV, or burn the subtitles in.")
     sub_format = "ass" if burn else subtitle_format
