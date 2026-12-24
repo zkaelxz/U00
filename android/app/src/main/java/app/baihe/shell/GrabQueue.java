@@ -1,5 +1,7 @@
 package app.baihe.shell;
 
+import android.webkit.WebViewClient;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -66,6 +68,12 @@ final class GrabQueue {
     /** Nothing answered, or only the proxy in front of a PC whose app is off. */
     static boolean noConnection(int status) {
         return status == 0 || status == 502 || status == 504;
+    }
+
+    /** The WebView's codes for a page it never got: the host was not found, turned it away or did not answer. */
+    static boolean pageNotReached(int errorCode) {
+        return errorCode == WebViewClient.ERROR_HOST_LOOKUP || errorCode == WebViewClient.ERROR_CONNECT
+                || errorCode == WebViewClient.ERROR_TIMEOUT;
     }
 
     /** The closing line of a queued chapter that found no connection and went back to the queue. */

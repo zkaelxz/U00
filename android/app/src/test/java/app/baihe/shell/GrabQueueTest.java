@@ -53,6 +53,13 @@ public class GrabQueueTest {
     }
 
     @Test
+    public void aPageTheSiteAnsweredIsNotAMissingConnection() {
+        // ERROR_HOST_LOOKUP, ERROR_CONNECT, ERROR_TIMEOUT; then unknown, redirect loop, certificate and bad address.
+        for (int code : new int[] {-2, -6, -8}) assertTrue(GrabQueue.pageNotReached(code));
+        for (int code : new int[] {-1, -9, -11, -12}) assertFalse(GrabQueue.pageNotReached(code));
+    }
+
+    @Test
     public void theClosingLineSaysTheChapterWasKept() {
         assertEquals("Could not reach Baihe. The queue stopped here and kept this chapter.",
                 GrabQueue.keptMessage("Could not reach Baihe.", false));
