@@ -12,10 +12,7 @@ import { RouteErrorBoundary } from './components/ErrorBoundary'
 import { usePersistedState } from './hooks/usePersistedState'
 import { VIEW_MODE_PREF, ViewModeContext, asViewMode } from './nav/viewMode'
 import { useDeveloperMode } from './hooks/developerMode'
-import { AdminSpendBanner } from './components/AdminSpendBanner'
-import { BackupHealthBanner } from './components/BackupHealthBanner'
-import { PaidLimitBanner } from './components/PaidLimitBanner'
-import { RemoteHealthBanner } from './components/RemoteHealthBanner'
+import { NoticeHost } from './components/NoticeHost'
 import LibraryPage from './pages/Library'
 import LoginPage from './pages/Login'
 import './pages/login.css'
@@ -271,10 +268,7 @@ export default function App() {
   // Header and nav stay outside the boundary so a crashed page can still be left.
   const content = (
     <>
-      <RemoteHealthBanner />
-      <BackupHealthBanner />
-      <AdminSpendBanner />
-      <PaidLimitBanner />
+      <NoticeHost page={routeHref(route)} />
       <RouteErrorBoundary>
         <Suspense fallback={null}>
           {BOUNDED_ROUTES.has(route.name) ? <div className="app-bounded">{routes}</div> : routes}
