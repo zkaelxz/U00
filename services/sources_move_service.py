@@ -288,15 +288,17 @@ def move_saved(source_dir: str, series_dir: str, new_source: str, new_series_id:
 
 def _seen_by(principal, writing: bool):
     """A test for the recorded moves the principal may see (`writing`: may undo). A tracked
-    move goes with the series as it is tracked now, a saved one with its folder."""
+    move goes with the series as it is tracked now. A saved one is its maker's (or the PC owner's):
+    it sets only where the maker's own chapters go, even when others can read the folder."""
     keys = visible_tracked_keys(principal, writing)
     folders = set() if ownership_service.guest_view(principal) else {
         (s["source"], s["series"]) for s in saved_comics_service.list_series(principal)}
+    anyones, me = ownership_service.may_override(principal), ownership_service.user_id(principal)
 
     def test(move) -> bool:
         old, new = (move["old_source"], move["old_series_id"]), (move["new_source"], move["new_series_id"])
         if move["kind"] == "saved":
-            return old in folders
+            return old in folders and (anyones or move["moved_by_user_id"] == me)
         return keys is None or (old if move["undone_at"] is not None else new) in keys
     return test
 

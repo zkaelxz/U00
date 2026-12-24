@@ -239,10 +239,12 @@ def delete_series_rows(conn, source: str, series_id: str) -> None:
 
 def forget_earlier_arrivals(conn, source: str, series_id: str) -> None:
     """Call before a series starts being tracked: a move that brought an earlier tracking of the same
-    series here is not this one's, and undoing it would replace this one."""
-    conn.execute("DELETE FROM series_migrations WHERE kind='tracked' AND new_source=? AND new_series_id=? "
+    series here is not this one's, and undoing it would replace this one. Nor is a move away from here
+    that was undone: whoever tracks the series next would see it."""
+    conn.execute("DELETE FROM series_migrations WHERE kind='tracked' AND ((new_source=? AND new_series_id=?) "
+                 "OR (undone_at IS NOT NULL AND old_source=? AND old_series_id=?)) "
                  "AND NOT EXISTS (SELECT 1 FROM tracked_series WHERE source=? AND series_id=?)",
-                 (source, series_id) * 2)
+                 (source, series_id) * 3)
 
 
 def untrack_series(source: str, series_id: str):

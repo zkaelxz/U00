@@ -771,6 +771,37 @@ def test_a_folder_chosen_at_the_pc_holds_only_for_members_who_could_read_it(clie
     assert saves.series_saved_by(b) == {("New", "Series T [n1]")}
 
 
+def test_people_who_share_a_folder_only_see_and_undo_their_own_move_of_it(client, root):
+    a, b = (auth_service.add_user(f"{n}@example.com")["id"] for n in ("a", "b"))
+    lost = ("Gone Site", "Lost Series [z9]")
+    _cbz(root, *lost, "0001 第1话")
+    for user in (a, b):
+        saves.record_saved_by(*lost, user)
+    _open_new(client)
+    by_a = moves.move_saved(*lost, "new", "n1", _member(a))["migration_id"]
+    by_owner = moves.move_saved(*lost, "new", "n1")["migration_id"]
+    assert moves.list_migrations(_member(b)) == []
+    for move_id in (by_owner, by_a):
+        with pytest.raises(NotFoundError):
+            moves.undo_move(move_id, _member(b))
+    with pytest.raises(NotFoundError):
+        moves.undo_move(by_owner, _member(a))
+    # The owner's later move of the folder doesn't stand in the way of a undoing theirs.
+    assert [(m["id"], m["can_undo"]) for m in moves.list_migrations(_member(a))] == [(by_a, True)]
+    moves.undo_move(by_a, _member(a))
+    assert [(m["id"], m["can_undo"]) for m in moves.list_migrations()] == [(by_owner, True), (by_a, False)]
+    assert _save(["b1"]) == ["skipped"]
+
+
+def test_an_undone_move_is_not_shown_to_whoever_tracks_the_series_next(client):
+    _tracked_old()
+    _open_new(client)
+    assert _undo(client, _move(client)["migration_id"]).status_code == 200
+    store.untrack_series("old", "o1")
+    store.track_series("old", "o1", "Old title", follower_id=9)
+    assert store.list_moves() == []
+
+
 def test_the_guest_profile_neither_sees_nor_makes_saved_moves(client, root, monkeypatch):
     _cbz(root, "Gone Site", "Lost Series [z9]", "0001 第1话")
     _open_new(client)

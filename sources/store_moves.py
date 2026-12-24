@@ -191,10 +191,12 @@ def _undo_refused(conn, move) -> str | None:
         return "undone"
     if move["blank"] or time.time() - move["moved_at"] > UNDO_SECONDS:
         return "expired"
-    # A tracked series moves on from its new ids; a saved folder is still the same folder.
+    # A tracked series moves on from its new ids; a saved folder is still the same folder, and
+    # each account chooses for itself where it is used.
     if conn.execute("SELECT 1 FROM series_migrations WHERE id > ? AND kind=? AND undone_at IS NULL "
-                    "AND old_source=? AND old_series_id=?",
-                    (move["id"], move["kind"], *(old if move["kind"] == "saved" else new))).fetchone():
+                    "AND old_source=? AND old_series_id=? AND (kind='tracked' OR moved_by_user_id IS ?)",
+                    (move["id"], move["kind"], *(old if move["kind"] == "saved" else new),
+                     move["moved_by_user_id"])).fetchone():
         return "again"
     if move["kind"] == "saved":
         return None if _save_folder(conn, *new, move["moved_by_user_id"]) == old else "gone"
