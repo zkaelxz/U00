@@ -24,6 +24,8 @@ if str(REPO_ROOT) not in sys.path:
 
 import cv2
 
+import memory_headroom
+import whisper_models
 from scanlate import scanlate_balloons, scanlate_checks, scanlate_render, scanlate_watermark
 from scanlate.scanlate import suggest_font_size
 
@@ -186,6 +188,12 @@ def main(argv=None) -> int:
     report, failing = {}, 0
     for stem, image, json_path in _pages(Path(args.samples)):
         regions = json.loads(json_path.read_text(encoding="utf-8")).get("regions", [])
+        try:
+            memory_headroom.wait_for_free_ram(f"page {len(report) + 1}", release=whisper_models.release_gpu_models,
+                                              say=lambda line: print(line, file=sys.stderr))
+        except memory_headroom.LowRamError as exc:
+            print(f"scanlate_regress: {exc}", file=sys.stderr)
+            return 2
         rows, typeset = check_page(image, regions, out_dir, stem, judge=args.detector_judge)
         before, after = cv2.imread(str(image)), cv2.imread(str(typeset))
         cv2.imwrite(str(out_dir / f"{stem}-sheet.jpg"), cv2.hconcat([before, after]))
