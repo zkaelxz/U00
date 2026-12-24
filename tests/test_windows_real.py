@@ -319,3 +319,20 @@ def test_a_file_windows_has_locked_is_left_out_of_a_backup_and_the_rest_is_in_it
     with zipfile.ZipFile(tmp_path / "b.zip") as zf:
         assert zf.testzip() is None
         assert [n for n in zf.namelist() if n.startswith("dramas/")] == [f"dramas/{did}/free.wav"]
+
+
+@windows_only
+def test_a_file_dated_before_1970_goes_into_a_backup(isolated_db, tmp_path):
+    """time.localtime refuses such a date on Windows, and a zip can't hold it."""
+    from services import library_backup_service as lbs
+    did = isolated_db.create_drama(title_en="Old")
+    path = os.path.join(isolated_db.drama_dir(did), "old.wav")
+    with open(path, "wb") as fh:
+        fh.write(b"RIFF")
+    os.utime(path, (-86400 * 400, -86400 * 400))
+    report = {}
+    assert lbs.write_backup_zip(str(tmp_path / "b.zip"), report=report) == []
+    assert report["note"] is None
+    with zipfile.ZipFile(tmp_path / "b.zip") as zf:
+        assert zf.testzip() is None
+        assert zf.read(f"dramas/{did}/old.wav") == b"RIFF"

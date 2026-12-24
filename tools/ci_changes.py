@@ -23,12 +23,13 @@ EVERYTHING_FILES = frozenset({
     "frontend/playwright.config.ts", "frontend/vite.config.ts",
 })
 EVERYTHING_PATTERNS = ("requirements*.txt",)
-# The Windows script checks run uninstall.bat, setup.bat and start.bat, and a library restore round
-# trip and undoing a failed upgrade (file locking, fsync and renames differ on Windows), so they need these (and the `.github/`
+# The Windows script checks run uninstall.bat, setup.bat and start.bat, a library backup and restore round
+# trip and undoing a failed upgrade (links, file locking, fsync and renames differ on Windows), so they need these (and the `.github/`
 # and requirements files above, which already run everything).
 WINDOWS_SCRIPT_PREFIXES = ("installer/",)
 WINDOWS_SCRIPT_FILES = frozenset({"check_setup.py", "tools/windows_script_checks.py",
-                                  "services/library_restore_service.py", "services/library_restore_sql.py",
+                                  "services/library_backup_service.py", "services/library_restore_service.py",
+                                  "services/library_restore_sql.py",
                                   "db/library_folder.py", "db/upgrade_snapshot.py", "tests/test_windows_real.py",
                                   "process_guard.py", "lib/proc_kill.py", "lib/file_lock.py"})
 WINDOWS_SCRIPT_PATTERNS = ("*.bat", "*.ps1")
@@ -71,8 +72,8 @@ def _starts(path, prefixes):
 
 
 def _reaches_browser(path):
-    """The Playwright specs drive the real API, which runs services and db. The restore code is
-    left out: the Windows script checks run it, and no spec does."""
+    """The Playwright specs drive the real API, which runs services and db. The backup and restore
+    code is left out: the Windows script checks run it, and no spec does."""
     return _starts(path, BROWSER_PREFIXES) and path not in WINDOWS_SCRIPT_FILES
 
 

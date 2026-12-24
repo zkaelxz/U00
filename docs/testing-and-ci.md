@@ -216,7 +216,8 @@ counts as passed for branch protection. `guards` runs on every PR.
 The table has two columns; a third output, `run_windows_scripts` (the `windows-scripts` job), is true for every row that says
 "everything" (a non-PR event, the `full-ci` label, a change under `.github/` or to the dependency files, an empty file list, a
 classifier error), and otherwise only when a changed file is under `installer/`, is a `*.bat` or `*.ps1` file, is `check_setup.py`,
-is `tools/windows_script_checks.py` or is the restore code (`services/library_restore_service.py`, `services/library_restore_sql.py`,
+is `tools/windows_script_checks.py` or is the backup and restore code (`services/library_backup_service.py`,
+`services/library_restore_service.py`, `services/library_restore_sql.py`,
 `db/library_folder.py`, `db/upgrade_snapshot.py`).
 
 | Rule | `run_e2e` (7 `e2e` jobs) | `run_full_pytest` (`test-shard`) |
@@ -225,7 +226,7 @@ is `tools/windows_script_checks.py` or is the restore code (`services/library_re
 | PR labelled `full-ci` | true | true |
 | PR without auto-merge on (applied after every other row) | false, with `e2e_deferred` true when another row said true | unchanged |
 | PR touches `.github/`, `tools/ci_changes.py`, `tests/conftest.py`, `run_tests.py`, `requirements*.txt` (top level), `constraints.txt`, `pytest.ini`, `frontend/package.json`, `frontend/package-lock.json`, `frontend/playwright.config.ts` or `frontend/vite.config.ts` | true | true |
-| No changed file under `frontend/`, `api/`, `services/` or `db/` (adapters, root modules, installer, scripts, tools, tests, docs..., and the restore code the Windows script checks run) | false | true |
+| No changed file under `frontend/`, `api/`, `services/` or `db/` (adapters, root modules, installer, scripts, tools, tests, docs..., and the backup and restore code the Windows script checks run) | false | true |
 | Every changed file is under `frontend/` or `docs/` | true if any is under `frontend/` | false: `test-shard` runs only the tests that mention `frontend` (found by `ci_changes.py --frontend-tests`) or read `docs/` (`--docs-tests`) plus `TestHostedCloningRemoved` |
 | Anything else | true | true |
 | The file list is empty or the classifier errors | true | true |
@@ -303,7 +304,7 @@ workflow step each:
   copy is removed as a link and what it points to survives. Restore copies with no library folder are never deleted, and a `!` in the
   folder path works.
 
-The job's last step runs `tests/test_windows_real.py`: Setup's real named mutexes, a real job object ended by name, and the real process-identity and file-lock calls, which the rest of the suite fakes.
+The job's last step runs `tests/test_windows_real.py`: Setup's real named mutexes, a real job object ended by name, the real process-identity and file-lock calls, which the rest of the suite fakes, and a library backup through a junction, a directory symlink, a locked file and a file dated before 1970.
 
 Needs the network only for the pip install that `windows-bootstrap.yml` already does. Not covered, still for a person on a real PC:
 a real GPU or driver, winget actually installing Git, Python, ffmpeg or Node.js (the `y` path of `setup.bat`), the desktop window and
