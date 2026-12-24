@@ -292,8 +292,7 @@ def test_a_full_list_drops_the_oldest_chapter_and_not_the_resting_one(saver, mon
         saver.check()
     store.set_save_pending("comicx", "s1", ["c1", "c10"])
     saver.fail["c1"] = DOWN
-    from sources import store_tracking
-    monkeypatch.setattr(store_tracking, "MAX_SAVE_PENDING", 1)
+    monkeypatch.setattr("sources.store_tracking.MAX_SAVE_PENDING", 1)
     saver.check()
     assert saver.calls == ["c1"] and saver.owed() == ["c10"]
 

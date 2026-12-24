@@ -19,7 +19,7 @@ _ONE_IS_NOT_ENOUGH = "Not checked: this site needs more than one request here."
 _NOTHING_TO_OPEN = "Not checked: there was nothing to open."
 _EMPTY = "The site's answer was empty, which doesn't tell whether this works."
 _KEPT_BACK = "Not checked: the work it opened is paid, hidden or needs the browser."
-_TURNED_AWAY = "Not checked: the site is turning requests away, so the check stopped."
+_STOPPED = "Not checked: the site is paused or turning requests away, so the check stopped."
 
 
 def _openable(series_ids) -> str | None:
@@ -65,7 +65,7 @@ def _check_stages(job_id: str, adapter, series_id: str | None) -> dict:
     stages = adapter.stages()
     for n, stage in enumerate(stages):
         if turned_away or (stage in _NEEDS and not opened.get(_NEEDS[stage])):
-            notes[stage] = _TURNED_AWAY if turned_away else _NOTHING_TO_OPEN
+            notes[stage] = _STOPPED if turned_away else _NOTHING_TO_OPEN
             continue
         background_jobs.update_progress(job_id, n / len(stages), "Checking the site...")
         adapter.client.requests_left = 1
@@ -83,7 +83,7 @@ def _check_stages(job_id: str, adapter, series_id: str | None) -> dict:
             turned_away = (isinstance(e, ChallengeDetected) or e.reason == FailureReason.RATE_LIMIT
                            or health.retry_after(adapter.name) is not None)
             if health.stage_error(e, adapter.allow_browser) is None:
-                notes[stage] = _TURNED_AWAY if turned_away else _KEPT_BACK
+                notes[stage] = _STOPPED if turned_away else _KEPT_BACK
     return notes
 
 
