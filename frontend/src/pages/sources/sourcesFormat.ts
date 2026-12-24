@@ -1,12 +1,14 @@
 // Pure logic and copy for the Sources page.
 // No React here, so everything is unit-tested in sourcesFormat.test.ts.
 import { failedWithLogHint, safeDetail } from '../../components/errorMessages'
-import { humanizeValue } from '../../components/labels'
+import { humanizeValue, type BadgeTone } from '../../components/labels'
+import { capFirst } from '../../labels'
 import type {
   SourceDetail,
   SourceErrorView,
   SourceHealth,
   SourcePace,
+  SourceStageHealth,
   SourceSummary,
   SourceTier,
   SourceTierResult,
@@ -294,6 +296,11 @@ const ERROR_CATEGORY_LABELS: Record<string, string> = {
   other: 'failed',
 }
 
+/** Plain words for the kind of failure the server names; null for none, or one that says nothing ("other"). */
+export function failureKind(category: string | null | undefined): string | null {
+  return category && category !== 'other' ? ERROR_CATEGORY_LABELS[category] ?? null : null
+}
+
 /** Plain-language reason for the last failure; the raw error type when the server sent no category. */
 export function errorCategoryLabel(h: SourceHealth): string | null {
   if (h.last_error_category) return ERROR_CATEGORY_LABELS[h.last_error_category] ?? 'failed'
@@ -315,6 +322,38 @@ export function healthLine(h: SourceHealth, nowMs = Date.now()): string {
   if (!parts.length) return 'No requests yet.'
   const line = parts.join(' · ')
   return line.charAt(0).toUpperCase() + line.slice(1)
+}
+
+const STAGE_LABELS: Record<SourceStageHealth['stage'], string> = {
+  search: 'Search',
+  series: 'Series page',
+  chapters: 'Chapter list',
+  pages: 'Chapter pages',
+}
+
+export const stageLabel = (s: SourceStageHealth): string => STAGE_LABELS[s.stage] ?? humanizeValue(s.stage)
+
+export function stageState(light: SourceStageHealth['light']): { text: string; tone: BadgeTone } {
+  if (light === 'green') return { text: 'Working', tone: 'ok' }
+  if (light === 'yellow') return { text: 'Last try failed', tone: 'warn' }
+  if (light === 'red') return { text: 'Failing', tone: 'bad' }
+  return { text: 'Not used yet', tone: 'neutral' }
+}
+
+/** "Last worked 2 h ago · last failed 3 d ago (site down)"; empty for a stage nobody has used. */
+export function stageLine(s: SourceStageHealth, nowMs = Date.now()): string {
+  const parts: string[] = []
+  if (s.last_success) parts.push(`last worked ${ago(s.last_success, nowMs)}`)
+  if (s.last_failure) {
+    const why = failureKind(s.last_error_category)
+    parts.push(`last failed ${ago(s.last_failure, nowMs)}${why ? ` (${why})` : ''}`)
+  }
+  return capFirst(parts.join(' · '))
+}
+
+/** Whether "Check now" may ask the site: it is on, answers plain requests, and is not paused. */
+export function canCheckStages(d: SourceDetail): boolean {
+  return d.enabled && !d.needs_browser && !d.extension_only && !pausedFor(d.health_detail.retry_after)
 }
 
 export function pausedFor(retryAfter: number | null | undefined): string | null {

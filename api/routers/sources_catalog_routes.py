@@ -25,6 +25,7 @@ from api.schemas import (SourceAttempt, SourceCacheClearRequest,
                          TrackedSeries, error_responses)
 from services import sources_move_service as moves
 from services import sources_registry_service as svc
+from services import sources_stage_check_service as stage_check
 from services import sources_tracking_service as tracking
 
 router = APIRouter(prefix="/api/sources", tags=["sources"])
@@ -240,6 +241,13 @@ def post_extension_only(payload: SourceExtensionOnlyRequest, request: Request, n
              summary="Clear a source's backoff window (an explicit user action)", responses=_ERR)
 def post_health_reset(name: str = _NAME):
     return svc.reset_health(name)
+
+
+@router.post("/{name}/health/check", dependencies=[require_permission("admin.settings")], response_model=SourcesJobStarted,
+             summary="Job: try each stage of a source with at most one paced request, never a browser (409 if one is running)",
+             responses=error_responses(400, 404, 409, 422, 503))
+def post_health_check(request: Request, name: str = _NAME):
+    return stage_check.start_stage_check(name, principal=request.state.principal)
 
 
 @router.get("/{name}/attempts", dependencies=[require_permission("admin.settings")], response_model=List[SourceAttempt],

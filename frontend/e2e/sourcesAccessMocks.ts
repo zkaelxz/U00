@@ -1,7 +1,7 @@
 import type { Page, Route } from '@playwright/test'
 
 import { DRAMAS } from './sourcesImportMocks'
-import type { MockState } from './sourcesMocks'
+import { stageHealth, type MockState } from './sourcesMocks'
 import { json } from './mockHelpers'
 
 // Mocks for Check now, the tracked-series drama link, sign-in, per-tier
@@ -17,6 +17,8 @@ interface AccessMockState {
   signin: 'none' | 'running' | 'done'
   tier: 'none' | 'running' | 'done'
   tierBody: Record<string, unknown>
+  // "Check now" on Beta: every part answers, apart from one the check could not try.
+  stages: 'none' | 'running' | 'done'
   proxyConfigured: boolean
   hasSignin: boolean
 }
@@ -25,7 +27,7 @@ const idle = (route: Route) => json(route, { job_id: '', status: 'idle', progres
 
 export async function mockAccess(page: Page, s: MockState, over: Partial<AccessMockState> = {}): Promise<AccessMockState> {
   const m: AccessMockState = {
-    check: 'none', signin: 'none', tier: 'none', proxyConfigured: false, hasSignin: true,
+    check: 'none', signin: 'none', tier: 'none', stages: 'none', proxyConfigured: false, hasSignin: true,
     tierBody: { kind: 'tier_test', source: 'beta', tier: 'static', ok: true, reason: null, detail: '' },
     ...over,
   }
@@ -104,6 +106,30 @@ export async function mockAccess(page: Page, s: MockState, over: Partial<AccessM
       return json(route, { job_id: 'sources_tiertest_beta', status: 'running', progress: 0.1, message: 'Testing...', result: null })
     }
     return json(route, { job_id: 'sources_tiertest_beta', status: 'done', progress: 1, message: null, result: m.tierBody })
+  })
+  await page.route(/\/api\/sources\/beta\/health\/check$/, (route) => {
+    record(route)
+    m.stages = 'running'
+    return json(route, { job_id: 'sources_stagecheck_beta' })
+  })
+  await page.route(/\/api\/sources\/jobs\/sources_stagecheck_beta\/result$/, (route) => {
+    record(route)
+    if (m.stages === 'none') return idle(route)
+    if (m.stages === 'running') {
+      m.stages = 'done'
+      return json(route, { job_id: 'sources_stagecheck_beta', status: 'running', progress: 0.5, message: 'Checking the site...', result: null })
+    }
+    return json(route, {
+      job_id: 'sources_stagecheck_beta', status: 'done', progress: 1, message: null,
+      result: {
+        kind: 'stage_check', source: 'beta', notes: { search: 'Not checked: a search needs more than one request.' },
+        health: {
+          light: 'green', consecutive_failures: 0, last_success: Date.now() / 1000, last_failure: null, last_error_type: null,
+          last_error: null, last_error_category: null, last_latency: 0.4, unavailable_until: null, retry_after: null,
+          stages: stageHealth({ last_success: Date.now() / 1000 }),
+        },
+      },
+    })
   })
   await page.route(/\/api\/sources\/settings\/proxy$/, (route) => {
     record(route)

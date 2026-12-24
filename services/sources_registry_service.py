@@ -126,8 +126,9 @@ def import_supported(adapter) -> bool:
     return bool(adapter.supports("get_pages") or adapter.supports("get_chapter_text"))
 
 
-def _health_view(name: str) -> dict:
+def health_view(name: str) -> dict:
     h = health.get(name)
+    used = health.stages(name)
     return {
         "light": _LIGHTS.get(health.light(name), "green"),
         "consecutive_failures": h["consecutive_failures"],
@@ -139,7 +140,15 @@ def _health_view(name: str) -> dict:
         "last_latency": h["last_latency"],
         "unavailable_until": h["unavailable_until"],
         "retry_after": health.retry_after(name),
+        "stages": [_stage_view(stage, used.get(stage, {})) for stage in require_source(name)().stages()],
     }
+
+
+def _stage_view(stage: str, went: dict) -> dict:
+    """`went` is empty for a stage nobody has used yet."""
+    return {"stage": stage, "light": _LIGHTS.get(went.get("light")), "last_success": went.get("last_success"),
+            "last_failure": went.get("last_failure"),
+            "last_error_category": health.category(went.get("last_error_type"))}
 
 
 def _summary(name: str, cls) -> dict:
@@ -206,7 +215,7 @@ def get_source(name: str) -> dict:
         # this never means "permitted".
         "terms": scrub_any(d["terms"]),
         "terms_enforced": False,
-        "health_detail": _health_view(name),
+        "health_detail": health_view(name),
         **extension_marker.view(name, tiers),
     })
     return out
@@ -323,6 +332,24 @@ def tracked_row(source: str, series_id: str, principal, writing: bool = True):
     return row
 
 
+def failed_chapter_view(row: dict) -> dict:
+    """A chapter in the retry list: what went wrong last, and how often in a row the site failed to give it."""
+    return {"chapter_id": row["chapter_id"], "title": scrub(row["title"] or ""), "error": scrub(row["error"] or ""),
+            "attempts": row["attempts"], "last_attempt": row["last_attempt"],
+            "error_category": health.category(row["error_kind"])}
+
+
+def _failing_saves(row: dict, failing: list, principal) -> list:
+    """The chapters of a tracked series that its CBZ auto-save keeps failing to get, for the account it
+    saves for only: anyone else's retry would save the chapter for themselves."""
+    from services.sources_url_service import without_urls
+    if not failing or not row.get("save_cbz") or row.get("save_cbz_by_user_id") != (principal or {}).get("user_id"):
+        return []
+    owed = store.save_pending_ids(row)
+    return [{**view, "error": without_urls({"message": view["error"]})["message"]}
+            for view in map(failed_chapter_view, failing) if view["chapter_id"] in owed]
+
+
 def list_tracked(principal=None) -> list:
     """The tracked series the principal may see: their own for a member, every one for the
     owner and admins. A linked drama the principal can't see is reported as `drama_id: None`,
@@ -335,20 +362,30 @@ def list_tracked(principal=None) -> list:
         return None
     marks = extension_marker.marked_sources()
     checks_on = store.get_setting("check_interval_hours")
+    failing = store.failing_saves()
 
     def next_check(row):
         skipped = row["source"] in marks or not registry.is_enabled(row["source"])
         return row["next_check_at"] if checks_on and not skipped else None
-    return [{"source": r["source"], "series_id": r["series_id"], "title": scrub(r["title"]),
-             "extension_only": r["source"] in marks,
-             "url": safe_url(r.get("url")), "drama_id": linked(r.get("drama_id")),
-             "last_checked": r.get("last_checked"),
-             "next_check_at": next_check(r),
-             "last_check_error": (registry.SOURCE_REMOVED if r["source"] in registry.REMOVED_SOURCES
-                                  else scrub(r.get("last_check_error"))),
-             "save_cbz": bool(r.get("save_cbz")),
-             "auto_import": None if r.get("auto_import") is None else bool(r["auto_import"])}
-            for r in store.list_tracked_series()
+
+    def check_error(row, stuck):
+        if row["source"] in registry.REMOVED_SOURCES:
+            return registry.SOURCE_REMOVED
+        return scrub(row.get("last_check_error")) or (
+            f"Saving as CBZ: {len(stuck)} chapter(s) keep failing. Open the series to try again." if stuck else None)
+
+    def view(r):
+        stuck = _failing_saves(r, failing.get((r["source"], r["series_id"]), []), principal)
+        return {"source": r["source"], "series_id": r["series_id"], "title": scrub(r["title"]),
+                "extension_only": r["source"] in marks,
+                "url": safe_url(r.get("url")), "drama_id": linked(r.get("drama_id")),
+                "last_checked": r.get("last_checked"),
+                "next_check_at": next_check(r),
+                "last_check_error": check_error(r, stuck),
+                "save_cbz": bool(r.get("save_cbz")),
+                "failing_saves": stuck,
+                "auto_import": None if r.get("auto_import") is None else bool(r["auto_import"])}
+    return [view(r) for r in store.list_tracked_series()
             if keys is None or (r["source"], r["series_id"]) in keys]
 
 
@@ -650,7 +687,7 @@ def move_proxy_signin_to_env(env_path=None) -> bool:
 def reset_health(name: str) -> dict:
     require_source(name)
     health.reset(name)
-    return _health_view(name)
+    return health_view(name)
 
 
 def clear_cache(confirm: bool) -> dict:

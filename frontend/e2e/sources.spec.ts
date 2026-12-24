@@ -439,6 +439,23 @@ test('source detail: last failure reads in plain words, raw type only in the too
   await expect(line).toBeVisible()
   await expect(line).toHaveAttribute('title', 'Error type: SERVER_ERROR')
   await expect(settings.locator('li.source-open')).not.toContainText('SERVER_ERROR')
+
+  // Part by part: search works, chapter pages fail and why. Check now asks the site and shows its answer.
+  const parts = settings.getByRole('group', { name: 'What works: Beta Novels' })
+  const part = (name: string) => parts.getByRole('listitem').filter({ hasText: name })
+  await expect(part('Search')).toContainText('Working')
+  await expect(part('Search')).toContainText('Last worked 2 h ago')
+  await expect(part('Chapter pages')).toContainText('Last try failed')
+  await expect(part('Chapter pages')).toContainText('Last worked 2 h ago · last failed 5 min ago (site down)')
+  // The same lines on a phone wrap inside the screen.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(part('Chapter pages')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await parts.getByRole('button', { name: 'Check now' }).click()
+  await expect(part('Chapter pages')).toContainText('Last worked just now')
+  await expect(part('Search')).toContainText('Not checked: a search needs more than one request.')
+  await expect(settings.getByText(/Last failure .* \(site down\)/)).toHaveCount(0)
+  expect(posted(s, '/api/sources/beta/health/check')).toHaveLength(1)
   expect(s.unmocked).toEqual([])
 })
 

@@ -308,10 +308,13 @@ class SiteDomains:
             health.record_success(self.source, 0.0)
             self._worked(final)
             return resp
-        if not found and not self.fixed:
+        # A client limited to so many requests has none to look with, and trying would use up the
+        # day's one look at the next numbers.
+        may_look = not self.fixed and self.client.requests_left is None
+        if not found and may_look:
             found = self._discover(redirected)
         by_numbers = False
-        if not found and not self.fixed:
+        if not found and may_look:
             by_numbers = found = self._try_next_numbers()
         self._log_summary(len(listed), len(redirected), found)
         msg = "Every domain on this source's list failed:\n" + "\n".join(errors)

@@ -22,16 +22,19 @@ one interface without either pretending to be the other.
 
 All network access goes through `self.client` (sources.http.SourceClient),
 so pacing, retries, challenge hand-off, health and caching apply to every
-adapter automatically -- an adapter can't forget them.
+adapter automatically -- an adapter can't forget them. How each stage of a
+fetch went is noted the same way, around the methods above.
 """
 
 import contextlib
+import functools
 import os
 import re
+import threading
 from urllib.parse import urlsplit
 
-from . import pacing, store
-from .http import PacingPolicy, SourceClient
+from . import health, pacing, store
+from .http import NotModified, PacingPolicy, SourceClient
 from .http_transport import header
 from .models import (FailureReason, NotSupportedError, Requirement, SourceCapabilities,
                      SourceError)
@@ -189,6 +192,57 @@ def _extension_from_bytes(content: bytes) -> str:
     return ""
 
 
+# Which stage of a fetch each adapter method is, for the source's per-stage health.
+_STAGE_OF = {"search": health.SEARCH, "get_series": health.SERIES, "get_chapters": health.CHAPTERS,
+             "get_pages": health.PAGES, "get_chapter_text": health.PAGES, "download_page": health.IMAGES}
+_in_stage = threading.local()
+
+
+def _noting(method, stage: str):
+    """`method`, leaving how each call went in the source's health."""
+    @functools.wraps(method)
+    def run(self, *args, **kwargs):
+        # A search that opens the series it found, or pages found through the chapter list, is one
+        # use of the stage that was asked for.
+        if getattr(_in_stage, "on", False):
+            return method(self, *args, **kwargs)
+        _in_stage.on = True
+        before = _traffic(self)
+        try:
+            result = method(self, *args, **kwargs)
+        except NotModified:
+            health.record_stage(self.name, stage)
+            raise
+        except Exception as e:
+            health.record_stage_error(self.name, stage, as_layout_change(e) or e, self.allow_browser)
+            raise
+        finally:
+            _in_stage.on = False
+        _note_result(self, stage, result, before)
+        return result
+    return run
+
+
+def _traffic(adapter) -> tuple:
+    stats = getattr(getattr(adapter, "client", None), "stats", {})
+    return stats.get("requests", 0), stats.get("cache_hits", 0)
+
+
+def _note_result(adapter, stage: str, result, before: tuple) -> None:
+    sent, cached = _traffic(adapter)
+    if stage == health.PAGES and not result:
+        health.record_stage(adapter.name, stage, FailureReason.LAYOUT_CHANGED.value)
+    elif stage == health.IMAGES and result[0][:64].lstrip()[:1] in (b"<", b"{"):
+        # An error page sent as a picture, with a 200.
+        health.record_stage(adapter.name, stage, FailureReason.HTTP_ERROR.value)
+    elif stage in (health.SEARCH, health.CHAPTERS) and not result:
+        pass   # nothing to list, or a page that no longer reads: only a caller that knows the work can tell
+    elif sent == before[0] and cached > before[1]:
+        pass   # a copy the app kept says nothing about the site now
+    else:
+        health.record_stage(adapter.name, stage)
+
+
 class SourceAdapter:
     #: Stable id, used as the key everywhere (health, capabilities, tracking).
     name = ""
@@ -245,6 +299,14 @@ class SourceAdapter:
     #: (no static-HTTP path to fall back on), so the Sources tab turns
     #: Search and Import off until the browser is available.
     needs_browser = False
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        for name, stage in _STAGE_OF.items():
+            method = getattr(cls, name)
+            # A mixin's method counts too; one a parent class already wrapped does not.
+            if method is not getattr(SourceAdapter, name) and not hasattr(method, "__wrapped__"):
+                setattr(cls, name, _noting(method, stage))
 
     def __init__(self, client: SourceClient | None = None, allow_adult: bool | None = None, **client_kwargs):
         if client is None:
@@ -348,6 +410,11 @@ class SourceAdapter:
         mine = getattr(type(self), method, None)
         base = getattr(SourceAdapter, method, None)
         return mine is not None and mine is not base
+
+    def stages(self) -> list:
+        """The stages of a fetch this source has, in the order a fetch takes them."""
+        return [s for s in health.STAGES
+                if any(self.supports(method) for method, stage in _STAGE_OF.items() if stage == s)]
 
     @classmethod
     def matches_url(cls, url: str) -> bool:

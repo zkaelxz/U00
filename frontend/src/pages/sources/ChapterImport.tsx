@@ -28,7 +28,8 @@ import { ExtractionReview } from './ExtractionReview'
 import type { ChapterImportState } from './useChapterImport'
 import { describeSourceError, sourceProgressPercent } from './sourcesFormat'
 import {
-  comicNote, importIds, importLabel, importReason, outcomeSummary, outcomeText, needsAiRows, outcomeTone, retryLabel, retryNote,
+  comicNote, importIds, importLabel, importReason, outcomeSummary, outcomeText, needsAiRows, outcomeTone, retryFailingLabel, retryLabel,
+  retryNote,
 } from './urlImportFormat'
 
 type SetupProps = {
@@ -70,11 +71,18 @@ export function ImportSetup({ imp, source, seriesId, display, comic, title, lang
       />
       <ErrorBanner error={dramas.error} />
       <ErrorBanner error={imp.importState.error} describe={{ serverText: true }} />
-      {imp.retry.length > 0 && (
+      {(imp.retry.length > 0 || imp.failing.length > 0) && (
         <div className="actions" data-testid="import-retry">
-          <button type="button" className={buttonClass('secondary')} disabled={running} onClick={imp.startRetry}>
-            {retryLabel(imp.retry.length)}
-          </button>
+          {imp.retry.length > 0 && (
+            <button type="button" className={buttonClass('secondary')} disabled={running} onClick={() => imp.startRetry(imp.retry)}>
+              {retryLabel(imp.retry.length)}
+            </button>
+          )}
+          {imp.failing.length > 0 && (
+            <button type="button" className={buttonClass('ghost')} disabled={running} onClick={() => imp.startRetry(imp.failing)}>
+              {retryFailingLabel(imp.failing.length)}
+            </button>
+          )}
           {retryNote(imp.retry.length) && <span className="muted">{retryNote(imp.retry.length)}</span>}
         </div>
       )}

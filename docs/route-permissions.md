@@ -831,6 +831,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/sources/{name}/cover` | library.read |
 | `POST /api/sources/{name}/enabled` | admin.settings |
 | `POST /api/sources/{name}/extension-only` | admin.settings |
+| `POST /api/sources/{name}/health/check` | admin.settings |
 | `POST /api/sources/{name}/health/reset` | admin.settings |
 | `POST /api/sources/{name}/import` | sources.import |
 | `GET /api/sources/{name}/import-state` | sources.import |

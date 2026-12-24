@@ -18605,6 +18605,33 @@ export interface components {
             /** Technical Protection */
             technical_protection: string | null;
         };
+        /**
+         * SourceFailedChapter
+         * @description A chapter an import or a save could not get.
+         */
+        SourceFailedChapter: {
+            /**
+             * Attempts
+             * @description How many times in a row the site failed to give this chapter.
+             */
+            attempts: number;
+            /** Chapter Id */
+            chapter_id: string;
+            /** Error */
+            error: string;
+            /**
+             * Error Category
+             * @description As in SourceHealth; null when the last failure was not the site's.
+             */
+            error_category: string | null;
+            /**
+             * Last Attempt
+             * @description When it last did; null when it never has.
+             */
+            last_attempt: number | null;
+            /** Title */
+            title: string;
+        };
         /** SourceHealth */
         SourceHealth: {
             /** Consecutive Failures */
@@ -18628,6 +18655,11 @@ export interface components {
             light: string;
             /** Retry After */
             retry_after: number | null;
+            /**
+             * Stages
+             * @description The stages this source has, in the order a fetch takes them.
+             */
+            stages: components["schemas"]["SourceStageHealth"][];
             /** Unavailable Until */
             unavailable_until: number | null;
         };
@@ -18852,6 +18884,32 @@ export interface components {
              * @default
              */
             url?: string;
+        };
+        /**
+         * SourceStageHealth
+         * @description How one stage of a fetch last went, from real use. `last_error_category` is the last failure's,
+         *     also after a success since.
+         */
+        SourceStageHealth: {
+            /**
+             * Last Error Category
+             * @description As in SourceHealth.
+             */
+            last_error_category: string | null;
+            /** Last Failure */
+            last_failure: number | null;
+            /** Last Success */
+            last_success: number | null;
+            /**
+             * Light
+             * @description green when the last try worked, yellow after a failure, red once it keeps failing; null while the stage has not been used.
+             */
+            light: ("green" | "yellow" | "red") | null;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "search" | "series" | "chapters" | "pages";
         };
         /** SourceSummary */
         SourceSummary: {
@@ -19261,10 +19319,30 @@ export interface components {
         };
         /** SourcesImportRetryRow */
         SourcesImportRetryRow: {
+            /**
+             * Attempts
+             * @description How many times in a row the site failed to give this chapter.
+             */
+            attempts: number;
             /** Chapter Id */
             chapter_id: string;
             /** Error */
             error: string;
+            /**
+             * Error Category
+             * @description As in SourceHealth; null when the last failure was not the site's.
+             */
+            error_category: string | null;
+            /**
+             * Keeps Failing
+             * @description The site failed to give it so often that it is retried only on its own.
+             */
+            keeps_failing: boolean;
+            /**
+             * Last Attempt
+             * @description When it last did; null when it never has.
+             */
+            last_attempt: number | null;
             /**
              * Status
              * @enum {string}
@@ -19279,7 +19357,7 @@ export interface components {
          *     ones the last imports left failed or not attempted. `retry` also lists
          *     "partial" chapters (interrupted mid-write: check before re-importing)
          *     and "needs_ai" ones (layout changed: waiting for an AI-recovery confirm);
-         *     `retry_count` counts only the retryable ones.
+         *     `retry_count` counts only the ones to retry together, so not those that keep failing.
          */
         SourcesImportState: {
             /** Drama Id */
@@ -20559,6 +20637,11 @@ export interface components {
              * @default false
              */
             extension_only: boolean;
+            /**
+             * Failing Saves
+             * @description Chapters those saves keep failing to get, so they are tried less and less often. Shown to the account that saves the series.
+             */
+            failing_saves: components["schemas"]["SourceFailedChapter"][];
             /** Last Check Error */
             last_check_error: string | null;
             /** Last Checked */

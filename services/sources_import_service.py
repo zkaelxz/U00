@@ -86,8 +86,8 @@ from lib.errors import (ConflictError, DependencyUnavailableError,
                                      InvalidInputError, NotFoundError,
                                      UnsupportedOperationError)
 from services.sources_extension_service import require_url_not_extension_only
-from services.sources_registry_service import (import_supported, require_source, scrub,
-                                              safe_url)
+from services.sources_registry_service import (failed_chapter_view, import_supported, require_source,
+                                              scrub, safe_url)
 from services.sources_search_service import (IMPORT_JOB_PREFIX, MAX_ID_LEN, SERIES_JOB_PREFIX, enabled_source,
                                              error_view, JobFailed, plain_text, clean_series_id,
                                              start_job)
@@ -218,10 +218,11 @@ def _import_result(chapters: list, cancelled: bool | None, handoff) -> dict:
             "cancelled": bool(cancelled), "handoff": handoff}
 
 
-def _save_manifest(name: str, series_id: str, drama_id: int, chapters: list):
+def _save_manifest(name: str, series_id: str, drama_id: int, chapters: list, raw: dict | None = None):
     """Remembers which chapters failed or were never attempted
     (redacted text only, as shown in the result), so the retry survives a
-    reload or a restart. Best effort: the import itself already happened."""
+    reload or a restart. `raw` is the pipeline's own result, which says which of them the
+    site failed to give. Best effort: the import itself already happened."""
     try:
         store.record_import_retry(
             name, series_id, drama_id,
@@ -230,7 +231,8 @@ def _save_manifest(name: str, series_id: str, drama_id: int, chapters: list):
              for c in chapters if c["outcome"] in store.MANIFEST_STATUSES],
             # A chapter no longer on the site can't be retried either.
             [c["chapter_id"] for c in chapters
-             if c["outcome"] in ("imported", "skipped", "not_found")])
+             if c["outcome"] in ("imported", "skipped", "not_found")],
+            failures=pipeline.site_failures((raw or {}).get("chapters") or []))
     except Exception:
         import applog
         applog.get_logger().warning("Could not save the import retry manifest", exc_info=True)
@@ -332,7 +334,7 @@ def _chapter_import_job(job_id: str, name: str, series_id: str, chapter_ids: lis
         # the chapters that failed or never ran in the retry manifest.
         raw = (background_jobs.get_status(job_id) or {}).get("result") or {}
         _save_manifest(name, series_id, drama_id,
-                       _chapter_outcomes(raw, wanted, [], skip=skip, crashed=True))
+                       _chapter_outcomes(raw, wanted, [], skip=skip, crashed=True), raw)
         raise
     raw = (background_jobs.get_status(job_id) or {}).get("result") or {}
     # Not after a cancel or an import that brought in nothing: the series page is a network call the
@@ -348,7 +350,7 @@ def _chapter_import_job(job_id: str, name: str, series_id: str, chapter_ids: lis
         handoff = {"reason": str(h.get("reason") or ""), "handoff": True,
                    "open_url": safe_url(h.get("url")),
                    "chapter_id": str(h.get("chapter_id") or "") or None}
-    _save_manifest(name, series_id, drama_id, chapters)
+    _save_manifest(name, series_id, drama_id, chapters, raw)
     background_jobs.set_result(job_id, _import_result(chapters, raw.get("cancelled"), handoff))
 
 
@@ -476,8 +478,9 @@ def _drama_created(drama: dict):
 def get_import_state(name, series_id, drama_id, principal=None) -> dict:
     """What the chapter picker marks before an import -- the
     chapters of this series already imported into this drama, and the ones
-    the last imports left failed or not attempted (the "Retry failed
-    chapters (N)" set). Reads sources.db only; fetches nothing. 404 unknown
+    the last imports left failed or not attempted. `retry_count` is the "Retry failed
+    chapters (N)" set, without the ones that keep failing: each of those is retried on its
+    own. Reads sources.db only; fetches nothing. 404 unknown
     source or a drama the principal can't edit; 422 bad ids."""
     name = str(name or "")
     require_source(name)
@@ -487,14 +490,14 @@ def get_import_state(name, series_id, drama_id, principal=None) -> dict:
     # Rows older than the drama belong to an earlier library whose drama had
     # the same id (a library reset starts ids at 1 again; sources.db stays).
     born = _drama_created(drama)
-    retry = [{"chapter_id": r["chapter_id"], "title": scrub(r["title"] or ""),
-              "status": r["status"], "error": scrub(r["error"] or "")}
+    retry = [{**failed_chapter_view(r), "status": r["status"],
+              "keeps_failing": r["status"] == "failed" and r["attempts"] >= store.KEEPS_FAILING_AFTER}
              for r in store.import_retry_rows(name, series_id, drama_id)
              if (born is None or float(r["updated_at"]) >= born)
              and r["status"] in store.MANIFEST_STATUSES]
     return {"source": name, "series_id": series_id, "drama_id": drama_id,
             "imported_chapter_ids": imported, "retry": retry,
-            "retry_count": sum(1 for r in retry if r["status"] in store.RETRY_STATUSES)}
+            "retry_count": sum(1 for r in retry if r["status"] in store.RETRY_STATUSES and not r["keeps_failing"])}
 
 
 # ---------------------------------------------------------------------------

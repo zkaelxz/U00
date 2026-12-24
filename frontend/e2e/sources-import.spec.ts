@@ -1,7 +1,7 @@
 import { expect as baseExpect, test } from '@playwright/test'
 
 import { runClock } from './mockHelpers'
-import { NOVEL_PREVIEW, VIDEO_PREVIEW, chapterImportResult, mockImports } from './sourcesImportMocks'
+import { NOVEL_PREVIEW, VIDEO_PREVIEW, chapterImportResult, chapterSaveResult, mockImports } from './sourcesImportMocks'
 import { SOURCES, mockSources, posted } from './sourcesMocks'
 
 // Sources imports (S-4/S-5), desktop: paste a link, preview it, then import
@@ -312,8 +312,14 @@ test('Track shows for a source without chapter import', async ({ page }) => {
 })
 
 test('save chosen chapters of a comic series as CBZ files, without a title', async ({ page }) => {
-  const s = await mockSources(page)
-  await mockImports(page, s)
+  // The series saves its new chapters by itself, and could not get two of them.
+  const failing = (n: number) => ({ chapter_id: `c${n}`, title: `Chapter ${n}`, error: '', attempts: 3, last_attempt: null, error_category: 'site_down' })
+  const tracked = {
+    source: 'alpha', series_id: 'a0', title: 'Heaven Book 1', url: '', drama_id: null, last_checked: 1, last_check_error: null,
+    save_cbz: true, failing_saves: [failing(4), failing(5)],
+  }
+  const s = await mockSources(page, { tracked: [tracked] })
+  const m = await mockImports(page, s)
   await page.goto('/#/sources')
   await page.getByRole('radio', { name: 'Paste a link' }).check()
   await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://alpha.example/a/c2')
@@ -334,6 +340,19 @@ test('save chosen chapters of a comic series as CBZ files, without a title', asy
   await expect(outcomes.getByText('1 saved · 1 already saved')).toBeVisible()
   await expect(outcomes.getByText('Saved · 20 pages')).toBeVisible()
   await expect(outcomes.getByText('Already saved', { exact: true })).toBeVisible()
+
+  // Those two are listed with the reason; Retry saves that one, and what came of it stays when it leaves the list.
+  const stuck = panel.getByTestId('save-failing')
+  await expect(stuck.getByText('2 chapters not saved as CBZ.')).toBeVisible()
+  await expect(stuck.getByRole('listitem').filter({ hasText: 'Chapter 4' })).toContainText('Keeps failing: site down · tried 3 times')
+  s.tracked = [{ ...tracked, failing_saves: [failing(5)] }]
+  m.saveBody = chapterSaveResult({ chapters: [{ chapter_id: 'c4', title: 'Chapter 4', outcome: 'saved', pages: 12 }], skipped_count: 0 })
+  await stuck.getByRole('button', { name: 'Retry saving Chapter 4' }).click()
+  await expect.poll(() => posted(s, '/api/sources/alpha/save')[1]?.body).toEqual({ series_id: 'a0', chapter_ids: ['c4'] })
+  await expect(stuck.getByText('Saved · 12 pages')).toBeVisible()
+  await expect(stuck.getByText('1 chapter not saved as CBZ.')).toBeVisible()
+  await expect(stuck.getByRole('button', { name: 'Retry saving Chapter 5' })).toBeEnabled()
+  await expect(stuck.getByRole('button', { name: 'Retry saving Chapter 4' })).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
 

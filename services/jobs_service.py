@@ -181,6 +181,7 @@ JOB_PAGE_BY_ID = {
 }
 JOB_PAGE_BY_PREFIX = {
     "sources_series_": "sources", "sources_signin_": "sources", "sources_tiertest_": "sources",
+    "sources_stagecheck_": "sources",
     "live_": "live",
 }
 

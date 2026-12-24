@@ -33,6 +33,7 @@ __all__ = [
     "DiscoverSearchLinks",
     "SourceSupports",
     "SourceSummary",
+    "SourceStageHealth",
     "SourceHealth",
     "SourceTierResult",
     "SourceDetail",
@@ -41,6 +42,7 @@ __all__ = [
     "SourcesSettings",
     "SourceProfileVersion",
     "SourceProfileDomain",
+    "SourceFailedChapter",
     "TrackedSeries",
     "SourceTrackedMoveRequest",
     "SourceMoveChapter",
@@ -201,6 +203,18 @@ class SourceSummary(BaseModel):
     filter_schema: Dict[str, List[str]] = Field(default_factory=dict, description="Available filter keys and their selectable values for popular/latest, empty when the source supports no filters.")
 
 
+class SourceStageHealth(BaseModel):
+    """How one stage of a fetch last went, from real use. `last_error_category` is the last failure's,
+    also after a success since."""
+    stage: Literal["search", "series", "chapters", "pages"]
+    light: Optional[Literal["green", "yellow", "red"]] = Field(
+        default=None, description="green when the last try worked, yellow after a failure, red once it "
+                                  "keeps failing; null while the stage has not been used.")
+    last_success: Optional[float] = None
+    last_failure: Optional[float] = None
+    last_error_category: Optional[str] = Field(default=None, description="As in SourceHealth.")
+
+
 class SourceHealth(BaseModel):
     light: str
     consecutive_failures: int
@@ -214,6 +228,7 @@ class SourceHealth(BaseModel):
     last_latency: Optional[float] = None
     unavailable_until: Optional[float] = None
     retry_after: Optional[float] = None
+    stages: List[SourceStageHealth] = Field(description="The stages this source has, in the order a fetch takes them.")
 
 
 class SourceTierResult(BaseModel):
@@ -325,6 +340,16 @@ class SourceProfileDomain(BaseModel):
     versions: List[SourceProfileVersion]
 
 
+class SourceFailedChapter(BaseModel):
+    """A chapter an import or a save could not get."""
+    chapter_id: str
+    title: str
+    error: str
+    attempts: int = Field(description="How many times in a row the site failed to give this chapter.")
+    last_attempt: Optional[float] = Field(description="When it last did; null when it never has.")
+    error_category: Optional[str] = Field(description="As in SourceHealth; null when the last failure was not the site's.")
+
+
 class TrackedSeries(BaseModel):
     source: str
     series_id: str
@@ -337,6 +362,7 @@ class TrackedSeries(BaseModel):
     extension_only: bool = Field(default=False, description="Scheduled checks skip this series: its source works only through the browser extension.")
     # New chapters are also saved as CBZ files (comic sources).
     save_cbz: bool = False
+    failing_saves: List[SourceFailedChapter] = Field(default_factory=list, description="Chapters those saves keep failing to get, so they are tried less and less often. Shown to the account that saves the series.")
     auto_import: Optional[bool] = Field(default=None, description="Import new chapters into the linked title; null follows the global Auto-import switch.")
 
 

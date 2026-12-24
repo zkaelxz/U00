@@ -37,6 +37,7 @@ check (services/chapter_check_service.py), which saves new chapters of a series 
 each write their own `.part`, and the rename keeps one whole file.
 """
 
+import logging
 import os
 import re
 import threading
@@ -54,9 +55,11 @@ from services.sources_import_service import parse_chapter_ids
 from services.sources_registry_service import scrub, safe_url
 from services.sources_search_service import (SAVE_JOB_ID, enabled_source, error_view,
                                              JobFailed, clean_series_id, start_job)
-from sources import base, chapter_order, ladder, registry, store
+from sources import base, chapter_order, health, ladder, registry, store
 from sources.http_transport import Cancelled
 from sources.models import ChallengeDetected, FailureReason, SourceError, TermsProhibited
+
+log = logging.getLogger(__name__)
 
 # The reader refuses a chapter with more pages than this, so saving one would
 # only produce a file that never opens.
@@ -391,7 +394,8 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
     is told as it goes. Errors before any chapter (terms, the chapter list,
     a cancel) raise; a chapter's own error is its row. A browser check, the
     terms or a cancel stop the run: the chapters after it are
-    "not_attempted", and a browser check's row carries `handoff`.
+    "not_attempted", and a browser check's row carries `handoff`. A chapter the site itself
+    failed to give carries `error_kind` (health.error_kind).
     `owner_user_id` is who the series is saved for (None: the PC owner);
     they get to read it once one of their chapters is saved or found saved."""
     root = root or save_root()
@@ -441,21 +445,22 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
             rows.append(_row(ch, "saved", pages=len(images)))
             mark_saved(path)
         except ChallengeDetected as e:
-            rows.append(_row(ch, "failed", error=scrub(str(e)),
+            rows.append(_row(ch, "failed", error=scrub(str(e)), error_kind=health.error_kind(e),
                              handoff={"reason": e.reason.value, "handoff": True,
                                       "open_url": safe_url(e.url),
                                       "chapter_id": str(ch.chapter_id)}))
             stopped = True
             break
         except TermsProhibited as e:
-            rows.append(_row(ch, "failed", error=scrub(str(e))))
+            rows.append(_row(ch, "failed", error=scrub(str(e)), error_kind=health.error_kind(e)))
             stopped = True
             break
         except Cancelled:
             stopped = cancelled = True
             break
         except SourceError as e:
-            rows.append(_row(ch, "failed", error=scrub(str(e)) or "Save failed."))
+            rows.append(_row(ch, "failed", error=scrub(str(e)) or "Save failed.",
+                             error_kind=health.error_kind(e, adapter.allow_browser)))
         except OSError as e:
             # str(e) carries the full file path; only the OS reason is safe to show.
             rows.append(_row(ch, "failed", error=scrub(e.strerror or "") or "Save failed."))
@@ -466,6 +471,26 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
     rows += [{"chapter_id": c, "title": "", "outcome": "not_found"}
              for c in chapter_ids if str(c) not in by_id]
     return rows, cancelled
+
+
+def failed_rows(exc, adapter, chapter_ids) -> list:
+    """save_series_chapters' rows for a run that raised before any chapter: each one failed, if the
+    site is why. None otherwise, as nothing was tried."""
+    kind = health.error_kind(exc, adapter.allow_browser)
+    return [{"chapter_id": str(c), "outcome": "failed", "error": scrub(str(exc)), "error_kind": kind}
+            for c in chapter_ids] if kind else []
+
+
+def settle_owed(name: str, series_id: str, owner_user_id, rows, asked_for: bool = False) -> None:
+    """Tells a tracked series' auto-save what became of these chapters. Best effort: a chapter it
+    still owes by mistake is found saved at the next check."""
+    try:
+        store.settle_saves(name, series_id, owner_user_id,
+                           [r["chapter_id"] for r in rows if r["outcome"] in ("saved", "skipped", "not_found")],
+                           [(r["chapter_id"], r["error"], r["error_kind"]) for r in rows if r.get("error_kind")],
+                           asked_for)
+    except Exception:
+        log.warning("Could not record what a CBZ save came to", exc_info=True)
 
 
 def _chapter_save_job(job_id: str, name: str, series_id: str, chapter_ids: list,
@@ -489,9 +514,13 @@ def _chapter_save_job(job_id: str, name: str, series_id: str, chapter_ids: list,
              for c in chapter_ids], True, None))
         return
     except Exception as e:
+        settle_owed(name, series_id, owner_user_id, failed_rows(e, adapter, chapter_ids), asked_for=True)
         err = error_view(e, name)
         background_jobs.set_result(job_id, {"kind": "chapter_save", "error": err})
         raise JobFailed(err["message"]) from None
+    settle_owed(name, series_id, owner_user_id, rows, asked_for=True)
+    for r in rows:
+        r.pop("error_kind", None)
     handoff = next((r.pop("handoff") for r in rows if "handoff" in r), None)
     background_jobs.set_result(job_id, _save_result(rows, cancelled, handoff))
 

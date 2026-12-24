@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { listTracked } from '../../api/sources'
 import { Badge } from '../../components/Badge'
 import { ButtonLink } from '../../components/Button'
 import { ErrorBanner } from '../../components/ErrorBanner'
@@ -14,7 +15,7 @@ import type { OpenSeries, SeriesResult, SourceSummary, TrackedSeries } from '../
 import { ImportBar, ImportSetup, TrackRow } from './ChapterImport'
 import { MoveHere } from './MoveHere'
 import { ReadFab, SeriesHero } from './SeriesHero'
-import { ChapterSave } from './ChapterSave'
+import { ChapterSave, FailingSaves } from './ChapterSave'
 import { useChapterImport } from './useChapterImport'
 import { SourceErrorLine } from './SearchPanel'
 import { browserStorage } from '../../hooks/usePersistedState'
@@ -118,6 +119,10 @@ export function SeriesPanel({
   const canTrack = !!result && !tracked && mayImport
   // Chapters already in the chosen drama are marked and left out of Select all.
   const selectable = selectableChapters(chapters, imp.importState.state)
+  // A save can settle a chapter the series' own saving kept failing to get, and only the server knows.
+  const saveEnded = () => {
+    if (tracked?.save_cbz) void listTracked().then((list) => onTracked?.(list), () => undefined)
+  }
 
   return (
     <section className="card sources-series" aria-label="Series">
@@ -283,6 +288,16 @@ export function SeriesPanel({
         <p className="muted">Importing chapters needs the Sources import right. Ask the admin to turn it on for you.</p>
       )}
 
+      {importing && sourceInfo?.supports.get_pages && (
+        <FailingSaves
+          source={open.source}
+          seriesId={open.series_id}
+          display={display}
+          failing={tracked?.failing_saves ?? []}
+          busy={imp.running}
+          onEnded={saveEnded}
+        />
+      )}
       {result?.notice && <p className="warn" role="status">{result.notice}</p>}
       {result && chapters.length > 0 && (
         <Section title="Chapters" count={chapters.length} defaultOpen storageKey="sources.chapters">
@@ -310,6 +325,7 @@ export function SeriesPanel({
             shown={shown}
             selected={importing ? selected : undefined}
             marks={importing ? chapterMarks(imp.importState.state) : undefined}
+            onRetry={(id) => imp.startRetry([id])}
             disabled={imp.running}
             onToggle={(id, on) => setSelected((cur) => toggleUrlId(cur, id, on))}
             read={canReadInApp(open.source) ? {
@@ -334,6 +350,7 @@ export function SeriesPanel({
           chapters={chapters}
           selected={selected}
           busy={imp.running}
+          onEnded={saveEnded}
         />
       )}
       {showBack && result && (
@@ -345,13 +362,14 @@ export function SeriesPanel({
   )
 }
 
-function ChapterList({ groups, shown, selected, marks, disabled, onToggle, read }: {
+function ChapterList({ groups, shown, selected, marks, onRetry, disabled, onToggle, read }: {
   groups: ReturnType<typeof groupChapters>
   shown: number
   // Import: tick boxes when given.
   selected?: string[]
   // Import: Imported / Failed / Not attempted in the chosen drama.
   marks?: Map<string, ChapterMark>
+  onRetry: (id: string) => void
   disabled?: boolean
   onToggle?: (id: string, on: boolean) => void
   // A site the app can read in place: a Read link on each chapter.
@@ -370,6 +388,7 @@ function ChapterList({ groups, shown, selected, marks, disabled, onToggle, read 
           <ul className={selected ? 'sources-pick' : undefined}>
             {g.chapters.map((c) => {
               const picked = !!selected?.includes(c.chapter_id)
+              const mark = marks?.get(c.chapter_id)
               return (
                 <li
                   key={c.chapter_id}
@@ -404,7 +423,15 @@ function ChapterList({ groups, shown, selected, marks, disabled, onToggle, read 
                     c.title || c.chapter_id
                   )}
                   {read && <a className="sources-read-link" href={read.href(c.chapter_id)} onClick={read.remember}>Read</a>}
-                  {marks?.has(c.chapter_id) && <MarkTag mark={marks.get(c.chapter_id)!} />}
+                  {mark && (
+                    <MarkTag mark={mark}>
+                      {mark.retry && (
+                        <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Retry ${c.title || c.chapter_id}`} disabled={disabled} onClick={() => onRetry(c.chapter_id)}>
+                          Retry
+                        </button>
+                      )}
+                    </MarkTag>
+                  )}
                 </li>
               )
             })}
@@ -415,10 +442,11 @@ function ChapterList({ groups, shown, selected, marks, disabled, onToggle, read 
   )
 }
 
-function MarkTag({ mark }: { mark: ChapterMark }) {
+function MarkTag({ mark, children }: { mark: ChapterMark; children?: ReactNode }) {
   return (
     <>
       <Badge tone={mark.tone}>{mark.label}</Badge>
+      {children}
       {mark.note && <span className="sources-mark-note">{mark.note}</span>}
     </>
   )
