@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { Breadcrumbs } from '../nav/BreadcrumbNav'
 import { PAGE_NAMES } from '../nav/navItems'
+import { featureOn } from '../api/features'
 import { listSavedChapters, listSavedSeries } from '../api/savedComics'
 import { ButtonLink } from '../components/Button'
 import { PageShell } from '../components/PageShell'
@@ -18,7 +19,11 @@ import type { SavedChapterList, SavedSeries } from '../types/savedComics'
 import { chapterCount, loadLastRead, mangaReadHref, mangaSeriesHref, seriesTitle, type LastRead } from './manga/mangaLogic'
 import { ago, isoTime } from './sources/sourcesFormat'
 import './manga/manga.css'
+import { useFeatures } from '../hooks/useFeatures'
+import { usePcOnly } from '../hooks/usePcOnly'
 import { browserStorage } from '../hooks/usePersistedState'
+import { canImportSources, useSession } from '../hooks/useSession'
+import { routeHref } from '../router'
 
 const lastReadOf = (source: string, series: string) => loadLastRead(browserStorage(), source, series)
 
@@ -80,6 +85,9 @@ export function SavedSeriesRows({ items }: { items: SavedSeries[] }) {
 }
 
 function ChapterList({ source, series }: { source: string; series: string }) {
+  const remote = usePcOnly() === 'remote'
+  const session = useSession()
+  const mayMove = featureOn('sources', useFeatures()) && (!remote || canImportSources(session))
   const [data, setData] = useState<SavedChapterList | null>(null)
   const [error, setError] = useState<unknown>(null)
   const load = useCallback(() => listSavedChapters(source, series).then(setData, setError), [source, series])
@@ -100,12 +108,19 @@ function ChapterList({ source, series }: { source: string; series: string }) {
           {data && ` · ${chapterCount(data.chapters.length)}`}
         </p>
       )}
-      actions={resume ? (
-        <ButtonLink variant="primary" href={resume}>Continue</ButtonLink>
-      ) : (
-        data?.chapters[0] && (
-          <ButtonLink variant="primary" href={mangaReadHref(source, series, data.chapters[0].chapter)}>Start reading</ButtonLink>
-        )
+      actions={(
+        <>
+          {resume ? (
+            <ButtonLink variant="primary" href={resume}>Continue</ButtonLink>
+          ) : (
+            data?.chapters[0] && (
+              <ButtonLink variant="primary" href={mangaReadHref(source, series, data.chapters[0].chapter)}>Start reading</ButtonLink>
+            )
+          )}
+          {mayMove && !!data?.chapters.length && (
+            <ButtonLink href={routeHref({ name: 'move-series', kind: 'saved', source, series_id: series })}>Continue from another site…</ButtonLink>
+          )}
+        </>
       )}
     >
       <ErrorBanner error={error} />
