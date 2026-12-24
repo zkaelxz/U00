@@ -39,8 +39,8 @@ def test_log_parsing_takes_failed_lines_and_ignores_flaky_and_timestamps():
 
 
 def test_repro_commands():
-    assert ci_failures.repro("[phone] a.spec.ts:7", "e2e (phone, 1, 2)") == "npx playwright test a.spec.ts:7 --project=phone"
-    assert ci_failures.repro("tests/t.py::x", "test-shard (3)") == "python -m pytest tests/t.py::x --splits 4 --group 3 -p no:xdist"
+    assert ci_failures.repro("[phone] a.spec.ts:7") == "npx playwright test a.spec.ts:7 --project=phone"
+    assert ci_failures.repro("tests/t.py::x") == "python -m pytest tests/t.py::x -p no:xdist"
 
 
 def test_counts_split_base_from_other_branches_and_count_retry_passes():
@@ -139,7 +139,7 @@ def test_report_is_under_two_kb_lists_repro_and_merges(monkeypatch):
     out = ci_failures.report("o/r", base_fail, 50)
     assert "merged since green push ccccccc: #4001" in out
     assert "FAIL [chromium] engine-gate.spec.ts:55 Gate › blocks" in out
-    assert "python -m pytest tests/test_alpha.py::test_one --splits 4 --group 2 -p no:xdist" in out
+    assert "python -m pytest tests/test_alpha.py::test_one -p no:xdist" in out
     assert len(out.encode()) <= ci_failures.MAX_BYTES
 
 
