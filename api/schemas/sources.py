@@ -45,6 +45,10 @@ __all__ = [
     "SourceTrackedMoveRequest",
     "SourceMoveChapter",
     "SourceMovePreview",
+    "SourceMovePair",
+    "SourceMoveDone",
+    "SourceSavedMoveRequest",
+    "SourceMigration",
     "SourceNotification",
     "SourceToggle",
     "SourcePaceRequest",
@@ -637,6 +641,16 @@ class SourceTrackedMoveRequest(BaseModel):
     series_id: str = Field(min_length=1, max_length=200)
     new_source: str = Field(min_length=1, max_length=60)
     new_series_id: str = Field(min_length=1, max_length=200)
+    mark_new_seen: StrictBool = Field(False, description="Chapters only the new source lists count as already seen instead of being announced. The preview ignores it.")
+
+
+class SourceSavedMoveRequest(BaseModel):
+    """Make the open series on a source save into an existing saved folder."""
+    model_config = ConfigDict(extra="forbid")
+    source_dir: str = Field(min_length=1, max_length=255, description="`source` of a saved series (GET /api/saved-comics/series).")
+    series_dir: str = Field(min_length=1, max_length=255, description="`series` of that saved series.")
+    new_source: str = Field(min_length=1, max_length=60)
+    new_series_id: str = Field(min_length=1, max_length=200)
 
 
 class SourceMoveChapter(BaseModel):
@@ -650,7 +664,33 @@ class SourceMovePreview(BaseModel):
     drama_id: Optional[int] = None
     matched: List[SourceMoveChapter] = Field(description="On both sources: kept as they are.")
     only_old: List[SourceMoveChapter] = Field(description="Only on the old source: stay saved, nothing new will come for them.")
-    new: List[SourceMoveChapter] = Field(description="Only on the new source: what the next check announces.")
+    new: List[SourceMoveChapter] = Field(description="Only on the new source: what the next check announces unless they are marked as seen.")
+    match_ratio: float = Field(description="Share of the old chapters that matched, 0 to 1.")
+    ambiguous: int = Field(description="Chapters left unmatched because their number is listed more than once.")
+    mark_new_seen_default: bool = Field(description="Suggested `mark_new_seen`: true for a poor match or a long list of new chapters.")
+    save_folder: Literal["adopt", "separate", "none"] = Field(description="adopt: new chapters are saved beside the old files; separate: the new source has a folder of its own; none: nothing is saved.")
+    warnings: List[str]
+
+
+class SourceMovePair(BaseModel):
+    old_chapter_id: str
+    new_chapter_id: str
+
+
+class SourceMoveDone(BaseModel):
+    tracked: List[TrackedSeries]
+    migration_id: int
+    pairs: List[SourceMovePair] = Field(description="Matched chapters, for moving a reading place; empty for a saved folder, whose files keep their names.")
+
+
+class SourceMigration(BaseModel):
+    id: int
+    kind: Literal["tracked", "saved"]
+    title: str
+    old_source: str = Field(description="A source name; for a saved series, the name of its source folder.")
+    new_source: str
+    moved_at: float
+    can_undo: bool
 
 
 class SourceTrackedAutoImportRequest(BaseModel):

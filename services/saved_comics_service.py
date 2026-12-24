@@ -31,7 +31,7 @@ from services import ownership_service
 from services import sources_save_service as saves
 from lib.errors import InvalidInputError, NotFoundError
 
-MAX_NAME_LEN = 255
+MAX_NAME_LEN = saves.MAX_NAME_LEN
 MAX_PAGES = saves.MAX_CHAPTER_PAGES
 MAX_PAGE_BYTES = 64 * 1024 * 1024
 _MEDIA_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
@@ -46,14 +46,6 @@ def _natural(name: str):
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name)]
 
 
-def _component(value, what: str) -> str:
-    text = value if isinstance(value, str) else ""
-    if (not text or len(text) > MAX_NAME_LEN or text in (".", "..") or text.startswith(".")
-            or any(c in text for c in "/\\:\0") or any(ord(c) < 32 for c in text)):
-        raise InvalidInputError(f"{what} is not a saved {what}.")
-    return text
-
-
 def _visible(principal):
     """None (every series) or the (source, series) names `principal` saved."""
     # The write rule, not the read one: on the household listener api.auth
@@ -64,7 +56,7 @@ def _visible(principal):
 
 
 def _series_dir(principal, root: str, source: str, series: str) -> str:
-    path = os.path.join(root, _component(source, "source"), _component(series, "series"))
+    path = os.path.join(root, saves.saved_component(source, "source"), saves.saved_component(series, "series"))
     visible = _visible(principal)
     if (not os.path.isdir(path) or not _inside(root, path)
             or (visible is not None and (source, series) not in visible)):
@@ -74,7 +66,7 @@ def _series_dir(principal, root: str, source: str, series: str) -> str:
 
 def _chapter_file(principal, root: str, source: str, series: str, chapter: str) -> str:
     path = os.path.join(_series_dir(principal, root, source, series),
-                        _component(chapter, "chapter") + ".cbz")
+                        saves.saved_component(chapter, "chapter") + ".cbz")
     if not os.path.isfile(path) or not _inside(root, path):
         raise NotFoundError("No such saved chapter.")
     return path

@@ -9,6 +9,9 @@ the requested ids, matched by id. Each chapter becomes one file:
 
     <save folder>/<source>/<series title>/<NNNN> <chapter title>.cbz
 
+A series moved from another source keeps saving into its old folder
+(`moved_folder`); nothing there is renamed.
+
 The save folder is `<data dir>/saved_comics` unless the owner picked another
 one on the PC (`set_save_folder`, e.g. a folder a comic server watches); a
 picked folder that has since gone missing falls back to the default.
@@ -45,7 +48,7 @@ import background_jobs
 import db
 import portable
 from lib.file_manager import NoDesktopError, open_folder as _launch
-from lib.safe_paths import is_device_name
+from lib.safe_paths import contained, is_device_name, plain_name
 from lib.errors import InvalidInputError, UnsupportedOperationError
 from services.sources_import_service import parse_chapter_ids
 from services.sources_registry_service import scrub, safe_url
@@ -67,6 +70,7 @@ SETTING = "comic_save"
 MAX_FOLDER_LEN = 1000
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif")
 MAX_NAME = 120
+MAX_NAME_LEN = 255   # any existing folder or file name; MAX_NAME is what a save writes
 _UNSAFE_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 _SAVED_FILE = re.compile(r"\d{4,} (.+)\.cbz", re.I)
 _NOT_ATTEMPTED = "Not attempted: the save stopped before this chapter."
@@ -169,10 +173,45 @@ def series_saved_by(owner_user_id) -> set:
             (owner_user_id,))}
 
 
+def saved_component(value, what: str) -> str:
+    """`value` when it can be one saved source, series or chapter name; 422 otherwise."""
+    text = value if isinstance(value, str) else ""
+    if (not text or len(text) > MAX_NAME_LEN or text in (".", "..") or text.startswith(".")
+            or any(c in text for c in "/\\:\0") or any(ord(c) < 32 for c in text)):
+        raise InvalidInputError(f"{what} is not a saved {what}.")
+    return text
+
+
+def checked_folder(root: str, folder) -> tuple | None:
+    """(source folder, series folder) when both names are safe to join onto the save folder and
+    stay inside it, else None. A restored database can hold any string."""
+    try:
+        source_dir, series_dir = (saved_component(folder[0], "source"),
+                                  saved_component(folder[1], "series"))
+    except InvalidInputError:
+        return None
+    if not plain_name(source_dir) or not plain_name(series_dir):
+        return None
+    return (source_dir, series_dir) if contained(root, os.path.join(root, source_dir, series_dir)) else None
+
+
+def moved_folder(root: str, source: str, series_id, owner_user_id) -> tuple | None:
+    """The folder a moved series keeps saving into for this account (None: the PC owner), or None
+    for its own. A choice made at the PC also holds for a member who can read that folder already;
+    nobody gets to read a folder because a series was pointed at it."""
+    folder = store.save_folder(source, series_id, owner_user_id)
+    if folder is None and owner_user_id is not None:
+        folder = store.save_folder(source, series_id)
+    if folder is None or (owner_user_id is not None and folder not in series_saved_by(owner_user_id)):
+        return None
+    return checked_folder(root, folder)
+
+
 def chapter_path(root: str, source_label: str, series_title: str, series_id, number: int,
-                 chapter_title: str) -> str:
-    folder = os.path.join(root, safe_name(source_label, "source"),
-                          series_folder_name(series_title, series_id))
+                 chapter_title: str, folder_names: tuple | None = None) -> str:
+    """`folder_names`: moved_folder's, in place of the folder named after the series."""
+    folder = os.path.join(root, *(folder_names or (safe_name(source_label, "source"),
+                                                   series_folder_name(series_title, series_id))))
     path = os.path.join(folder, f"{number:04d} {safe_name(chapter_title, 'chapter')}.cbz")
     real_root = os.path.realpath(root)
     if os.path.commonpath([real_root, os.path.realpath(path)]) != real_root:
@@ -371,6 +410,7 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
     wanted = [ch for ch in by_id.values() if str(ch.chapter_id) in requested]
     saved_chapters = _SavedChapters(by_id.values())
     label = adapter.display_name or name
+    folder_names = moved_folder(root, name, series_id, owner_user_id)
     rows, total = [], len(wanted)
     stopped = cancelled = recorded = False
 
@@ -385,7 +425,8 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
     for i, ch in enumerate(wanted, start=1):
         number = numbers[str(ch.chapter_id)]
         try:
-            path = chapter_path(root, label, series_title, series_id, number, ch.title or ch.chapter_id)
+            path = chapter_path(root, label, series_title, series_id, number,
+                                ch.title or ch.chapter_id, folder_names)
             if saved := saved_chapters.find(ch, path):
                 rows.append(_row(ch, "skipped"))
                 mark_saved(saved)

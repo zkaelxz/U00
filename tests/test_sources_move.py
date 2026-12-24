@@ -1,5 +1,9 @@
 """Moving a tracked series to another source: preview matching, history kept, a failed
-move changes nothing, permissions. Fake adapters; no network."""
+move changes nothing, permissions, the move record and undo, and which folder a moved series
+saves into. Fake adapters; no network."""
+import os
+import zipfile
+
 import pytest
 
 pytest.importorskip("fastapi")
@@ -12,14 +16,18 @@ import db
 from api import auth as api_auth
 from api.api_config import ApiSettings
 from api.server import create_app
-from services import auth_service
+from lib.errors import NotFoundError
+from services import auth_service, ownership_service, sources_list_cache
+from services import sources_move_service as moves
+from services import sources_save_service as saves
 from services import sources_search_service as search
+from services import sources_tracking_service as tracking
 from sources import chapter_order, registry, store
 from sources.base import SourceAdapter
 from sources.http import PacingPolicy
-from sources.models import ChapterInfo, SeriesInfo
+from sources.models import ChapterInfo, PageRef, SeriesInfo
 from tests.job_helpers import wait_for_job
-from tests.sources_helpers import ScriptedTransport
+from tests.sources_helpers import ScriptedTransport, png
 
 HOST = "https://fake.invalid"
 LISTINGS = {}      # (source, series_id) -> [(chapter_id, title)]
@@ -77,7 +85,7 @@ def client(world):
 def _tracked_old(drama_id=None, imported=("a1", "a2")):
     store.track_series("old", "o1", "Old title", "", drama_id, [
         ChapterInfo("old", "o1", cid, title, "") for cid, title in LISTINGS[("old", "o1")]])
-    for cid in imported:
+    for cid in imported if drama_id is not None else ():
         store.record_imported("old", "o1", cid, drama_id)
 
 
@@ -315,3 +323,534 @@ def test_move_refused_while_another_process_runs_the_import(client):
     r = client.post("/api/sources/tracked/move", json=BODY)
     assert r.status_code == 409
     assert [x["series_id"] for x in store.list_tracked_series()] == ["o1"]
+
+
+# ---------------------------------------------------------------------------
+# The move record and undo
+# ---------------------------------------------------------------------------
+
+def _dump(*tables):
+    """Every row of these sources.db tables, to compare before and after."""
+    with store.connect() as conn:
+        return {t: sorted(tuple(r) for r in conn.execute(f"SELECT * FROM {t}")) for t in tables}
+
+
+def _move(client, **extra):
+    r = client.post("/api/sources/tracked/move", json={**BODY, **extra})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _undo(client, move_id):
+    return client.post(f"/api/sources/tracked/migrations/{move_id}/undo")
+
+
+def _migrations(client):
+    r = client.get("/api/sources/tracked/migrations")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+SERIES_ROWS = ("tracked_series", "tracked_series_followers", "known_chapters", "chapter_notifications",
+               "imported_chapters", "import_retry", "series_save_folders")
+
+
+def test_undo_puts_every_old_row_back_exactly(client):
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did)
+    store.follow_series("old", "o1", 7)
+    store.set_tracked_save("old", "o1", True, by_user_id=7)
+    store.set_save_pending("old", "o1", ["a3"])
+    store.set_tracked_auto_import("old", "o1", False)
+    store.record_new_chapters("old", "o1", [ChapterInfo("old", "o1", "a5", "第5话", ""),
+                                            ChapterInfo("old", "o1", "a6", "第6话", "")])
+    # A notice dismissed for everyone before the move stays dismissed after an undo.
+    with store.connect() as conn:
+        conn.execute("UPDATE chapter_notifications SET dismissed=1 WHERE chapter_id='a5'")
+    store.mark_checked("old", "o1", error="site down", failed=True)
+    store.set_next_check("old", "o1", 12345.0, store.list_tracked_series()[0]["last_checked"])
+    before = _dump(*SERIES_ROWS)
+    _open_new(client)
+    done = _move(client)
+    assert [(p["old_chapter_id"], p["new_chapter_id"]) for p in done["pairs"]] == [
+        ("a1", "b1"), ("a2", "b2"), ("a5", "b5")]
+    assert [t["series_id"] for t in done["tracked"]] == ["n1"]
+    (m,) = _migrations(client)
+    assert (m["id"], m["kind"], m["title"], m["old_source"], m["new_source"], m["can_undo"]) == (
+        done["migration_id"], "tracked", "Old title", "old", "new", True)
+    r = _undo(client, m["id"])
+    assert r.status_code == 200 and [t["series_id"] for t in r.json()] == ["o1"]
+    assert _dump(*SERIES_ROWS) == before
+    assert _migrations(client)[0]["can_undo"] is False
+    assert _undo(client, m["id"]).status_code == 409
+
+
+def test_undo_keeps_what_was_imported_from_the_new_site_since(client):
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did)
+    store.record_imported("new", "n1", "b1", did)     # before the move: its own record
+    _open_new(client)
+    done = _move(client)
+    store.record_imported("new", "n1", "b4", did)
+    store.record_new_chapters("new", "n1", [ChapterInfo("new", "n1", "b4", "Chapter 4", "")])
+    store.follow_series("new", "n1", 9)
+    assert _undo(client, done["migration_id"]).status_code == 200
+    assert store.imported_chapter_ids("new", "n1", did) == {"b1", "b4"}
+    assert store.imported_chapter_ids("old", "o1", did) == {"a1", "a2"}
+    assert store.list_notifications(include_dismissed=True) == []
+    assert store.known_chapter_ids("new", "n1") == set()
+    # Whoever joined after the move keeps tracking the series.
+    assert store.followers() == {("old", "o1"): {0, 9}}
+
+
+def test_a_column_added_later_survives_a_move_and_an_undo(client):
+    _tracked_old()
+    with store.connect() as conn:
+        conn.execute("ALTER TABLE tracked_series ADD COLUMN later_setting TEXT NOT NULL DEFAULT 'x'")
+        conn.execute("UPDATE tracked_series SET later_setting='mine'")
+    _open_new(client)
+    done = _move(client)
+    assert store.list_tracked_series()[0]["later_setting"] == "mine"
+    assert _undo(client, done["migration_id"]).status_code == 200
+    assert store.list_tracked_series()[0]["later_setting"] == "mine"
+
+
+def test_the_old_sites_back_off_does_not_delay_the_new_site(client):
+    _tracked_old()
+    store.mark_checked("old", "o1", error="down", failed=True)
+    _open_new(client)
+    done = _move(client)
+    (row,) = store.list_tracked_series()
+    assert (row["check_failures"], row["next_check_at"], row["last_check_error"]) == (0, None, None)
+    assert _undo(client, done["migration_id"]).status_code == 200
+    assert store.list_tracked_series()[0]["check_failures"] == 1
+
+
+def test_undo_keeps_a_download_switch_changed_since_the_move(client):
+    _tracked_old()
+    store.set_tracked_save("old", "o1", True)
+    store.set_save_pending("old", "o1", ["a3"])
+    store.set_tracked_auto_import("old", "o1", True)
+    _open_new(client)
+    done = _move(client)
+    store.set_tracked_save("new", "n1", False)
+    store.set_tracked_auto_import("new", "n1", False)
+    assert _undo(client, done["migration_id"]).status_code == 200
+    (row,) = store.list_tracked_series()
+    assert (row["save_cbz"], row["auto_import"], row["save_pending"]) == (0, 0, "[]")
+
+
+@pytest.mark.parametrize("change,reason", [
+    (lambda did: store.set_tracked_drama("new", "n1", None), "CHANGED"),
+    (lambda did: store.untrack_series("new", "n1"), "GONE"),
+    (lambda did: store.unfollow_series("new", "n1", 0), "GONE"),
+    (lambda did: store.track_series("old", "o1", "Again"), "TAKEN"),
+    (lambda did: store.unlink_all_dramas(), "EXPIRED"),
+])
+def test_undo_is_refused_once_things_changed(client, change, reason):
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did)
+    _open_new(client)
+    done = _move(client)
+    change(did)
+    before = _dump(*SERIES_ROWS)
+    assert _migrations(client)[0]["can_undo"] is False
+    r = _undo(client, done["migration_id"])
+    assert r.status_code == 409 and r.json()["error"]["details"]["reason"] == reason
+    assert _dump(*SERIES_ROWS) == before
+
+
+def test_only_the_latest_move_can_be_undone_until_it_is_undone_itself(client):
+    _tracked_old()
+    _open_new(client)
+    first = _move(client)
+    LISTINGS[("old", "o9")] = LISTINGS[("old", "o1")]
+    _open_new(client, "old", "o9")
+    second = _move(client, source="new", series_id="n1", new_source="old", new_series_id="o9")
+    assert [m["can_undo"] for m in _migrations(client)] == [True, False]
+    r = _undo(client, first["migration_id"])
+    assert r.status_code == 409 and r.json()["error"]["details"]["reason"] == "AGAIN"
+    assert _undo(client, second["migration_id"]).status_code == 200
+    assert _undo(client, first["migration_id"]).status_code == 200
+    assert [r["series_id"] for r in store.list_tracked_series()] == ["o1"]
+
+
+def test_undo_is_offered_for_thirty_days_and_fifty_moves_are_kept(client, monkeypatch):
+    from sources import store_moves
+    _tracked_old()
+    _open_new(client)
+    done = _move(client)
+    with store.connect() as conn:
+        conn.execute("UPDATE series_migrations SET moved_at = moved_at - ?", (31 * 24 * 3600,))
+    assert _migrations(client)[0]["can_undo"] is False
+    assert _undo(client, done["migration_id"]).status_code == 409
+    for i in range(store_moves.MAX_MOVES):
+        assert isinstance(store.record_saved_move(("Old", f"S [{i}]"), "new", f"x{i}", "S"), int)
+    moves = store.list_moves()
+    assert len(moves) == store_moves.MAX_MOVES and done["migration_id"] not in {m["id"] for m in moves}
+
+
+def test_a_failed_undo_changes_nothing(client):
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did)
+    _open_new(client)
+    done = _move(client)
+    before = _dump(*SERIES_ROWS, "series_migrations")
+    with store.connect() as conn:
+        conn.execute("CREATE TRIGGER stop BEFORE UPDATE ON series_migrations "
+                     "BEGIN SELECT RAISE(ABORT, 'disk'); END")
+    assert _undo(client, done["migration_id"]).status_code >= 500
+    with store.connect() as conn:
+        conn.execute("DROP TRIGGER stop")
+    assert _dump(*SERIES_ROWS, "series_migrations") == before
+
+
+@pytest.mark.parametrize("job", ["sources_save", "sources_chapter_check", "sourceimport_{did}"])
+def test_move_and_undo_wait_for_a_running_save_check_or_import(client, job):
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did)
+    _open_new(client)
+    job = job.format(did=did)
+    db.save_job_record(job, "running")
+    assert client.post("/api/sources/tracked/move", json=BODY).status_code == 409
+    db.save_job_record(job, "done")
+    done = _move(client)
+    db.save_job_record(job, "running")
+    r = _undo(client, done["migration_id"])
+    assert r.status_code == 409 and "running" in r.json()["error"]["message"]
+    db.save_job_record(job, "done")
+    assert store.claim_check_cycle(__import__("time").time(), 3600) is not None
+    assert store.undo_move(done["migration_id"], 3600) == "busy"
+    assert [r["series_id"] for r in store.list_tracked_series()] == ["n1"]
+
+
+def test_new_chapters_marked_as_seen_are_known_but_not_imported(client):
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did)
+    store.record_import_retry("old", "o1", did, [("a3", "第3话", "failed", "x")])
+    LISTINGS[("new", "n1")].append(("b3", "Chapter 3"))
+    _open_new(client)
+    _move(client, mark_new_seen=True)
+    # Chapter 3 is still owed to the title, so it stays unknown and is announced.
+    assert store.known_chapter_ids("new", "n1") == {"b1", "b2", "b4", "b5"}
+    assert store.imported_chapter_ids("new", "n1", did) == {"b1", "b2"}
+
+
+def test_preview_suggests_announcing_only_a_good_match_with_few_new_chapters(client):
+    def preview(old, new):
+        LISTINGS[("old", "o1")] = [(f"a{i}", t) for i, t in enumerate(old)]
+        LISTINGS[("new", "n1")] = [(f"b{i}", t) for i, t in enumerate(new)]
+        store.untrack_series("old", "o1")
+        sources_list_cache.clear()
+        _tracked_old(imported=())
+        _open_new(client)
+        r = client.post("/api/sources/tracked/move/preview", json=BODY)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    def ch(*numbers):
+        return [f"Chapter {n}" for n in numbers]
+    p = preview(ch(*range(1, 11)), ch(*range(1, 9), *range(11, 31)))
+    assert (p["match_ratio"], p["mark_new_seen_default"], p["ambiguous"], p["warnings"]) == (0.8, False, 0, [])
+    p = preview(ch(*range(1, 11)), ch(*range(1, 32)))
+    assert (len(p["matched"]), len(p["new"]), p["mark_new_seen_default"]) == (10, 21, True), p
+    p = preview(ch(*range(1, 11)), ch(*range(1, 8)))
+    assert p["match_ratio"] == 0.7 and p["mark_new_seen_default"] is True and len(p["warnings"]) == 1
+    p = preview(ch(1, 2, 3, 4, 5, 6, 7, 8, 9, 10), ch(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10))
+    assert p["ambiguous"] == 2 and "share their number" in p["warnings"][0]
+    assert preview([], ch(1))["mark_new_seen_default"] is True
+
+
+# ---------------------------------------------------------------------------
+# Save folders
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def root(tmp_path, monkeypatch):
+    path = str(tmp_path / "saves")
+    monkeypatch.setattr(saves, "default_root", lambda: path)
+    monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+    return path
+
+
+def _cbz(root, *names):
+    path = os.path.join(root, *names) + ".cbz"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("001.png", png(20, 30))
+
+
+def _save(ids, owner=None):
+    cls = registry.adapter_classes()["new"]
+    cls.get_pages = lambda self, ch: [PageRef("new", ch.chapter_id, 0, f"{HOST}/p")]
+    cls.download_page = lambda self, page: (png(20, 30), ".png")
+    rows, _ = saves.save_series_chapters(cls(), "new", "n1", ids, owner_user_id=owner)
+    return [r["outcome"] for r in rows]
+
+
+def _files(root):
+    return sorted(os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
+                  for d, _, names in os.walk(root) for f in names)
+
+
+def test_a_moved_series_saves_beside_its_old_files(client, root):
+    _tracked_old()
+    # The site's title when it was saved, which need not be the tracked title.
+    _cbz(root, "Old", "Site title [o1]", "0001 第1话")
+    _open_new(client)
+    assert client.post("/api/sources/tracked/move/preview", json=BODY).json()["save_folder"] == "adopt"
+    done = _move(client)
+    assert _save(["b1", "b2"]) == ["skipped", "saved"]
+    assert _files(root) == ["Old/Site title [o1]/0001 第1话.cbz", "Old/Site title [o1]/0002 Chapter 2.cbz"]
+    assert _undo(client, done["migration_id"]).status_code == 200
+    assert store.save_folder("new", "n1") is None
+    assert len(_files(root)) == 2
+
+
+def test_a_folder_the_new_series_already_has_is_kept_apart(client, root):
+    _tracked_old()
+    _cbz(root, "Old", "Series T [o1]", "0001 第1话")
+    _cbz(root, "New", "Series T [n1]", "0002 Chapter 2")
+    _open_new(client)
+    p = client.post("/api/sources/tracked/move/preview", json=BODY).json()
+    assert p["save_folder"] == "separate" and "two folders" in p["warnings"][-1]
+    _move(client)
+    assert store.save_folder("new", "n1") is None
+    assert _save(["b1"]) == ["saved"]
+    assert "New/Series T [n1]/0001 Chapter 1.cbz" in _files(root)
+
+
+@pytest.mark.parametrize("names", [
+    ("..", "x"), ("Old", ".."), ("Old", "../../etc"), ("/etc", "x"), ("Old", "C:x"), ("Old", ""),
+    ("Old", ".hidden"), ("Old", "CON"), ("Old", "a\\b"), ("Old", "dots. "), ("Old", "x" * 256),
+])
+def test_a_crafted_folder_row_is_never_used(client, root, tmp_path, names):
+    with store.connect() as conn:
+        conn.execute("INSERT INTO series_save_folders VALUES('new', 'n1', 0, ?, ?)", names)
+    assert saves.checked_folder(root, names) is None
+    assert _save(["b1"]) == ["saved"]
+    assert _files(str(tmp_path)) == ["saves/New/Series T [n1]/0001 Chapter 1.cbz"]
+
+
+def test_a_folder_link_out_of_the_save_folder_is_never_used(client, root, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    os.makedirs(os.path.join(root, "Old"))
+    try:
+        os.symlink(outside, os.path.join(root, "Old", "Link [o1]"))
+    except OSError:
+        pytest.skip("this PC can't make links")
+    assert saves.checked_folder(root, ("Old", "Link [o1]")) is None
+
+
+def _saved_body(**extra):
+    return {"source_dir": "Gone Site", "series_dir": "Lost Series [z9]", "new_source": "new",
+            "new_series_id": "n1", **extra}
+
+
+def test_a_saved_series_moves_without_downloading(client, root):
+    _cbz(root, "Gone Site", "Lost Series [z9]", "0001 第1话")
+    _cbz(root, "Gone Site", "Lost Series [z9]", "0002 番外")
+    r = client.post("/api/sources/saved/move", json=_saved_body())
+    assert r.status_code == 409 and r.json()["error"]["details"]["reason"] == "SERIES_NOT_LOADED"
+    _open_new(client)
+    r = client.post("/api/sources/saved/move/preview", json=_saved_body())
+    assert r.status_code == 200 and root not in r.text
+    p = r.json()
+    assert [c["title"] for c in p["matched"]] == ["Chapter 1"]
+    assert [c["title"] for c in p["only_old"]] == ["番外"]
+    assert [c["title"] for c in p["new"]] == ["Chapter 2", "Chapter 4", "Chapter 5"]
+    r = client.post("/api/sources/saved/move", json=_saved_body())
+    assert r.status_code == 200 and r.json()["pairs"] == []
+    assert len(_files(root)) == 2
+    assert client.post("/api/sources/saved/move", json=_saved_body()).status_code == 422   # already here
+    (m,) = _migrations(client)
+    assert (m["kind"], m["old_source"], m["new_source"], m["can_undo"]) == ("saved", "Gone Site", "new", True)
+    assert _save(["b1", "b2"]) == ["skipped", "saved"]
+    assert "Gone Site/Lost Series [z9]/0002 Chapter 2.cbz" in _files(root)
+    assert _undo(client, m["id"]).status_code == 200
+    assert store.save_folder("new", "n1") is None and len(_files(root)) == 3
+
+
+def test_a_saved_series_never_takes_over_another_folder(client, root):
+    _cbz(root, "Gone Site", "Lost Series [z9]", "0001 第1话")
+    _cbz(root, "New", "Series T [n1]", "0001 Chapter 1")
+    _open_new(client)
+    r = client.post("/api/sources/saved/move", json=_saved_body())
+    assert r.status_code == 409 and r.json()["error"]["details"]["reason"] == "ALREADY_SAVED"
+    for bad in ({"series_dir": "../.."}, {"source_dir": "a/b"}, {"series_dir": ".x"}):
+        assert client.post("/api/sources/saved/move", json=_saved_body(**bad)).status_code == 422
+    assert client.post("/api/sources/saved/move",
+                       json=_saved_body(series_dir="Nothing here")).status_code == 404
+    assert _migrations(client) == []
+
+
+def test_a_member_cannot_move_or_undo_what_is_someone_elses(client, root):
+    c = TestClient(create_app(ApiSettings(auth_mode="on")), base_url="https://baihe.example.com",
+                   raise_server_exceptions=False)
+    mine, other = (auth_service.add_user(f"{n}@example.com") for n in ("a", "b"))
+    for user in (mine, other):
+        auth_service.grant_permission(user["id"], "sources.import")
+
+    def hdrs(user):
+        s = auth_service.create_session(user["id"])
+        return {"Cookie": f"{api_auth.COOKIE_NAME}={s['session_token']}",
+                api_auth.CSRF_HEADER: s["csrf_token"]}
+    a, b = hdrs(mine), hdrs(other)
+    _open_new(client)
+    store.track_series("old", "o1", "Old title", linked_by_user_id=mine["id"])
+    _cbz(root, "Old", "Series T [o1]", "0001 第1话")       # the PC owner's: not a's to adopt
+    _cbz(root, "Gone Site", "Lost Series [z9]", "0001 第1话")
+    saves.record_saved_by("Gone Site", "Lost Series [z9]", mine["id"])
+
+    assert c.post("/api/sources/saved/move/preview", json=_saved_body(), headers=b).status_code == 404
+    assert c.post("/api/sources/saved/move", json=_saved_body(), headers=b).status_code == 404
+    assert c.post("/api/sources/tracked/move", json=BODY, headers=b).status_code == 404
+    assert c.post("/api/sources/tracked/move/preview", json=BODY,
+                  headers=a).json()["save_folder"] == "none"
+    done = c.post("/api/sources/tracked/move", json=BODY, headers=a)
+    assert done.status_code == 200 and store.save_folder("new", "n1", mine["id"]) is None
+    saved = c.post("/api/sources/saved/move", json=_saved_body(), headers=a)
+    assert saved.status_code == 200, saved.text
+
+    listed = lambda h: c.get("/api/sources/tracked/migrations", headers=h).json()  # noqa: E731
+    assert [(m["kind"], m["can_undo"]) for m in listed(a)] == [("saved", True), ("tracked", True)]
+    assert listed(b) == []
+    for move in (done.json(), saved.json()):
+        path = f"/api/sources/tracked/migrations/{move['migration_id']}/undo"
+        assert c.post(path).status_code == 401
+        assert c.post(path, headers=b).status_code == 404
+    # Once someone else tracks the series too, undoing its move is an admin's call.
+    store.follow_series("new", "n1", other["id"])
+    assert _undo_as(c, a, done.json()).status_code == 409
+    store.unfollow_series("new", "n1", other["id"])
+    assert _undo_as(c, a, saved.json()).status_code == 200
+    assert _undo_as(c, a, done.json()).status_code == 200
+
+
+def _member(user_id):
+    return {"user_id": user_id, "is_admin": False, "is_local_owner": False}
+
+
+def test_an_undo_never_pairs_the_pc_owners_link_with_a_members_switch(client):
+    """A series no account linked downloads with the PC owner's browser sign-in."""
+    did = db.create_drama(title_en="Shared", media_type="manhua")
+    member = _member(auth_service.add_user("a@example.com")["id"])
+    store.track_series("old", "o1", "Old title", "", did, follower_id=member["user_id"])
+    _open_new(client)
+    done = moves.move_tracked("old", "o1", "new", "n1", member)
+    tracking.set_tracked_drama("new", "n1", None, member)
+    tracking.set_tracked_drama("new", "n1", did, member)
+    tracking.set_tracked_auto_import("new", "n1", True, member)
+    moves.undo_move(done["migration_id"], member)
+    (row,) = store.list_tracked_series()
+    assert (row["series_id"], row["auto_import"], row["linked_by_user_id"]) == ("o1", 1, member["user_id"])
+
+
+def test_one_persons_folder_choice_does_not_redirect_anyone_else(client, root):
+    a, b = (auth_service.add_user(f"{n}@example.com")["id"] for n in ("a", "b"))
+    _cbz(root, "Gone Site", "Lost Series [z9]", "0001 第1话")
+    saves.record_saved_by("Gone Site", "Lost Series [z9]", a)
+    _open_new(client)
+    lost = ("Gone Site", "Lost Series [z9]")
+    moves.move_saved(*lost, "new", "n1", _member(a))
+    assert _save(["b2"]) == ["saved"] and _save(["b1"], owner=b) == ["saved"]
+    assert "New/Series T [n1]/0002 Chapter 2.cbz" in _files(root)
+    assert saves.series_saved_by(b) == {("New", "Series T [n1]")}
+    assert _save(["b1"], owner=a) == ["skipped"]
+
+
+def test_a_folder_chosen_at_the_pc_holds_only_for_members_who_could_read_it(client, root):
+    a, b = (auth_service.add_user(f"{n}@example.com")["id"] for n in ("a", "b"))
+    _cbz(root, "Gone Site", "Lost Series [z9]", "0001 第1话")
+    saves.record_saved_by("Gone Site", "Lost Series [z9]", a)
+    _open_new(client)
+    moves.move_saved("Gone Site", "Lost Series [z9]", "new", "n1")
+    assert _save(["b1"], owner=a) == ["skipped"]
+    assert _save(["b1"], owner=b) == ["saved"]
+    assert saves.series_saved_by(b) == {("New", "Series T [n1]")}
+
+
+def test_the_guest_profile_neither_sees_nor_makes_saved_moves(client, root, monkeypatch):
+    _cbz(root, "Gone Site", "Lost Series [z9]", "0001 第1话")
+    _open_new(client)
+    done = moves.move_saved("Gone Site", "Lost Series [z9]", "new", "n1")
+    monkeypatch.setattr(ownership_service, "guest_view", lambda principal: True)
+    assert moves.list_migrations() == []
+    with pytest.raises(NotFoundError):
+        moves.undo_move(done["migration_id"])
+    with pytest.raises(NotFoundError):
+        moves.preview_saved_move("Gone Site", "Lost Series [z9]", "new", "n1")
+
+
+def test_tracking_a_series_afresh_is_not_tied_to_an_earlier_move_there(client):
+    _tracked_old()
+    _open_new(client)
+    first = _move(client)
+    LISTINGS[("old", "o9")] = LISTINGS[("old", "o1")]
+    _open_new(client, "old", "o9")
+    _move(client, source="new", series_id="n1", new_source="old", new_series_id="o9")
+    store.untrack_series("old", "o9")
+    store.track_series("new", "n1", "Someone else's", follower_id=9)
+    assert first["migration_id"] not in {m["id"] for m in store.list_moves()}
+    assert _undo(client, first["migration_id"]).status_code == 404
+    assert store.followers() == {("new", "n1"): {9}}
+
+
+def test_one_accounts_moves_do_not_push_out_anothers(client):
+    kept = store.record_saved_move(("Old", "S [1]"), "new", "x", "S", 5)
+    for i in range(51):
+        store.record_saved_move(("Old", "T [1]"), "new", f"y{i}", "T", 6)
+    listed = [m["id"] for m in store.list_moves()]
+    assert kept in listed and len(listed) == 51
+
+
+def test_moving_back_and_undoing_both_moves_keeps_the_notices(client):
+    _tracked_old()
+    store.record_new_chapters("old", "o1", [ChapterInfo("old", "o1", "a5", "第5话", "")])
+    before = _dump(*SERIES_ROWS)
+    _open_new(client)
+    first = _move(client)
+    _open_new(client, "old", "o1")
+    second = _move(client, source="new", series_id="n1", new_source="old", new_series_id="o1")
+    assert _undo(client, second["migration_id"]).status_code == 200
+    assert _undo(client, first["migration_id"]).status_code == 200
+    assert _dump(*SERIES_ROWS) == before
+
+
+def test_a_chapter_owed_a_cbz_save_is_announced_without_a_linked_title(client):
+    _tracked_old()
+    store.set_tracked_save("old", "o1", True)
+    store.set_save_pending("old", "o1", ["a1"])
+    _open_new(client)
+    p = client.post("/api/sources/tracked/move/preview", json=BODY).json()
+    assert "Chapter 1" in [c["title"] for c in p["new"]] and "not imported or saved" in "".join(p["warnings"])
+    _move(client)
+    assert store.known_chapter_ids("new", "n1") == {"b2"}
+
+
+def test_a_running_check_is_refused_before_the_chapters_are_compared(client, monkeypatch):
+    _tracked_old()
+    _open_new(client)
+    db.save_job_record("sources_chapter_check", "running")
+
+    def planned(*args):
+        raise AssertionError("compared while a check could still change the chapters")
+    monkeypatch.setattr(moves, "_move_plan", planned)
+    monkeypatch.setattr(moves, "_saved_plan", planned)
+    assert client.post("/api/sources/tracked/move", json=BODY).status_code == 409
+    assert client.post("/api/sources/saved/move", json=_saved_body()).status_code == 409
+
+
+def test_someone_who_stopped_tracking_since_the_move_is_not_brought_back(client):
+    _tracked_old()
+    store.follow_series("old", "o1", 7)
+    _open_new(client)
+    done = _move(client)
+    store.unfollow_series("new", "n1", 7)
+    assert _undo(client, done["migration_id"]).status_code == 200
+    assert store.followers() == {("old", "o1"): {0}}
+
+
+def _undo_as(c, headers, move):
+    return c.post(f"/api/sources/tracked/migrations/{move['migration_id']}/undo", headers=headers)

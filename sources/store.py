@@ -313,6 +313,33 @@ CREATE TABLE IF NOT EXISTS saved_series_owners (
     series_dir TEXT NOT NULL,
     owner_user_id INTEGER
 );
+-- A series moved to another source (sources/store_moves.py). kind 'tracked': old_* and new_* are source
+-- and series ids; 'saved': old_* are the save folder's two names. moved_by_user_id NULL is the PC owner.
+-- snapshot is what undo needs, '{}' once undo is impossible.
+CREATE TABLE IF NOT EXISTS series_migrations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    old_source TEXT NOT NULL,
+    old_series_id TEXT NOT NULL,
+    new_source TEXT NOT NULL,
+    new_series_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    moved_at REAL NOT NULL,
+    moved_by_user_id INTEGER,
+    snapshot TEXT NOT NULL,
+    undone_at REAL
+);
+-- The folder a moved series keeps saving into: folder names under the save folder, never paths.
+-- A series with no row saves into the folder named after its own source, title and id.
+-- Per account (user_id 0 is the PC): one person's choice must not redirect another's saves.
+CREATE TABLE IF NOT EXISTS series_save_folders (
+    source TEXT NOT NULL,
+    series_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    source_dir TEXT NOT NULL,
+    series_dir TEXT NOT NULL,
+    PRIMARY KEY (source, series_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS extraction_cache (
     kind TEXT NOT NULL,
     content_hash TEXT NOT NULL,
@@ -870,18 +897,20 @@ def recent_attempts(source: str | None = None, limit: int = 50) -> list:
              **json.loads(r["data"])} for r in rows]
 
 
-# Defined in sources/store_tracking.py and sources/store_domains.py; re-exported so
+# Defined in sources/store_tracking.py, store_moves.py and store_domains.py; re-exported so
 # `store.<name>` keeps working for every caller.
 from sources.store_tracking import (  # noqa: E402,F401
     _KEEP_LINK_OWNER, track_series, record_imported, imported_chapter_ids, RETRY_STATUSES,
     MANIFEST_STATUSES, record_import_retry, mark_text_in_flight, import_text_offset, has_text_retry_marker,
     import_retry_rows, set_tracked_drama, forget_drama_links, unlink_all_dramas, begin_unlink_all_dramas, set_tracked_save, set_tracked_auto_import, MAX_SAVE_PENDING, save_pending_ids,
-    set_save_pending, untrack_series, known_chapters, move_tracked_series, chapters_waiting, poll_validators,
+    set_save_pending, untrack_series, known_chapters, chapters_waiting, poll_validators,
     save_poll_validators, list_tracked_series, follow_series, unfollow_series, followers,
     known_chapter_ids, record_new_chapters, CHECK_CYCLE_LEASE_KEY, _setting_float,
     claim_check_cycle, release_check_cycle, mark_checked, chapter_arrivals, set_next_check,
     clear_check_schedule, list_notifications,
     dismiss_notification, restore_notification, new_chapter_counts_by_drama, followed_dramas)
+from sources.store_moves import (  # noqa: E402,F401
+    move_tracked_series, record_saved_move, undo_move, list_moves, save_folder, forget_move_undo)
 from sources.store_domains import (  # noqa: E402,F401
     remember_images, hashes_seen_elsewhere, get_extraction, put_extraction, delete_extraction,
     _domains_key, _last_good_key, domain_list, set_domain_list, last_good_domain,

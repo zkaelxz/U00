@@ -89,7 +89,7 @@ export function clearStoredRuns(storage: Storage | null = browserStorage()): voi
 const ACCOUNT_LOCAL = [
   // Typed names, reading places, and pointers to the last person's own run, stream and series.
   'baihe.pref.glossary.ui.', 'baihe.pref.makeSubtitles.run', 'baihe.pref.live.startedLink', 'baihe.pref.sources.lastSeries',
-  'baihe.pref.sources.lastRead.', 'baihe.pref.manga.last.', 'baihe.pref.review.at.',
+  'baihe.pref.sources.lastRead.', 'baihe.pref.sources.moveUndo.', 'baihe.pref.manga.last.', 'baihe.pref.review.at.',
   // Sent to whichever account is signed in. The phone lists go together with their sync cursor (phoneTracked, phoneTrackedGone,
   // phoneReads, phoneSync): a cursor from another account would skip rows. The PC keeps each account's synced copy.
   'baihe.pref.watch.at', 'baihe.pref.watch.serverSeen.', 'baihe.pref.browse.phoneTracked', 'baihe.pref.browse.phoneReads', 'baihe.pref.browse.phoneSync',
