@@ -539,6 +539,8 @@ def integrity_problem(path: str | None = None):
 def connect() -> sqlite3.Connection:
     path = os.path.abspath(db_path())
     if path not in _initialised or not os.path.exists(path):
+        if db.library_is_away(os.path.dirname(path)):
+            raise SourcesDatabaseBusy()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         _initialise(path)
     conn = _open(path)
