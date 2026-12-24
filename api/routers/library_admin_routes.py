@@ -79,7 +79,8 @@ def post_bulk_tags(body: LibraryBulkTagRequest):
              summary="Put several dramas in one series, or take them out (per-id results)")
 def post_bulk_series(body: LibraryBulkSeriesRequest, request: Request):
     return las.bulk_set_series(body.drama_ids, principal=request.state.principal,
-                               series_id=body.series_id, new_series_name=body.new_series_name)
+                               series_id=body.series_id, new_series_name=body.new_series_name,
+                               confirm_share=body.confirm_share)
 
 
 @router.post("/bulk/delete", dependencies=[local_only()], response_model=LibraryBulkDeleteResult,

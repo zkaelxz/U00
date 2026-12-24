@@ -62,6 +62,14 @@ def imported_chapter_ids(source: str, series_id: str, drama_id: int) -> set:
             "AND drama_id=?", (source, str(series_id), int(drama_id)))}
 
 
+def forget_imported(source: str, series_id: str, drama_id: int, chapter_ids) -> None:
+    """Takes record_imported back for chapters whose text is no longer in the drama."""
+    with connect() as conn:
+        conn.executemany("DELETE FROM imported_chapters WHERE source=? AND series_id=? AND "
+                         "drama_id=? AND chapter_id=?",
+                         [(source, str(series_id), int(drama_id), str(c)) for c in chapter_ids])
+
+
 RETRY_STATUSES = ("failed", "not_attempted")
 # "partial": the chapter an unexpected error interrupted mid-write -- some of
 # its pages or text may be in the drama already, so it is shown (check it

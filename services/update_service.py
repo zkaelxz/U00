@@ -994,6 +994,12 @@ def setup_busy() -> bool:
 SILENT_SETUP_ARGS = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RESTARTAPP=1")
 
 
+def _setup_folder_args() -> list:
+    """The folders this copy runs from and keeps its data in. Left to itself, Setup takes the
+    ones it remembers, and a data folder that isn't there any more would open an empty library."""
+    return [f"/DIR={os.path.dirname(_APP_DIR)}", f"/DATADIR={portable.data_dir()}"]
+
+
 def install(silent=False, own_backup=False) -> dict:
     """Starts the verified installer's Setup from a private copy, and
     nothing else: the server keeps running (Setup stops it). Visible unless
@@ -1080,7 +1086,7 @@ def _install(verified, silent=False) -> dict:
     try:
         # The server's job lets a child out only for the length of this call.
         with process_guard.breakaway_allowed():
-            setup = subprocess.Popen([copy, *(SILENT_SETUP_ARGS if silent else ())],
+            setup = subprocess.Popen([copy, *(SILENT_SETUP_ARGS if silent else ()), *_setup_folder_args()],
                                      cwd=folder, env=_setup_env(),
                                      creationflags=_CREATE_BREAKAWAY_FROM_JOB
                                      | _CREATE_NEW_PROCESS_GROUP, close_fds=True)

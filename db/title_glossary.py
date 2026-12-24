@@ -1,17 +1,52 @@
-"""The glossary a title keeps of its own: the link to its private series and the terms a run uses once the title joins another series."""
+"""The glossary a title keeps of its own: the series made for it, the link to that series, and the terms a run uses once the title joins another series."""
 
 import contextlib
 
 import db
+from lib import clock
 
 
-def link_title_glossary(drama_id: int, series_id: int) -> None:
-    """Records which series holds a title's own terms. First link wins, so a second
-    private series is never made for a title that already has one."""
+def make_title_series(drama_id: int, name: str) -> int | None:
+    """Makes a series for a title that is in none, moves the title into it and
+    records it as the one holding the title's own terms, in one transaction.
+    The title's owner and privacy are read there, because the caller may have
+    read the title long before. The terms of the series it had of its own
+    before come along, so an edit made here isn't outvoted by the old copy.
+    Returns the series the title is in, which is one chosen meanwhile if there
+    was one, or None for an unknown title. Raises sqlite3.IntegrityError when
+    the name is taken."""
+    now = clock.utcnow().isoformat()
     with contextlib.closing(db.get_conn()) as conn:
-        conn.execute("INSERT OR IGNORE INTO title_glossary_series (drama_id, series_id) VALUES (?, ?)",
-                     (drama_id, series_id))
+        conn.execute("BEGIN IMMEDIATE")
+        title = conn.execute("SELECT series_id, owner_user_id, COALESCE(is_private, 0) AS is_private "
+                             "FROM dramas WHERE id = ?", (drama_id,)).fetchone()
+        if title is None or title["series_id"] is not None:
+            return title and title["series_id"]
+        new = db.inserted_id(conn.execute(
+            "INSERT INTO series (name, created_at, owner_user_id, is_private) VALUES (?, ?, ?, ?)",
+            (name, now, title["owner_user_id"], title["is_private"])))
+        old = conn.execute("SELECT s.id, COALESCE(s.is_private, 0) AS is_private FROM title_glossary_series t "
+                           "JOIN series s ON s.id = t.series_id WHERE t.drama_id = ?", (drama_id,)).fetchone()
+        if old:
+            copied: dict[str, tuple[str, ...]] = {
+                "glossary_terms": db.TERM_COLUMNS, "word_replacements": ("find_text", "replace_text"),
+                "glossary_dismissals": ("term_original", "created_at")}
+            if old["is_private"]:
+                # The title is shared, or someone else's, by now, and outside that series it only
+                # showed what its terms are and how they translate. The notes, the other spellings
+                # and whatever else the series holds stay there.
+                copied = {"glossary_terms": ("term_original", "term_translation", "category", "policy",
+                                             "enforce_exact")}
+            for table, columns in copied.items():
+                cols = ", ".join(columns)
+                conn.execute(f"INSERT INTO {table} (series_id, {cols}) SELECT ?, {cols} FROM {table} "
+                             "WHERE series_id = ? ORDER BY id", (new, old["id"]))
+        conn.execute("UPDATE dramas SET series_id = ?, is_private = 0, updated_at = ? WHERE id = ?",
+                     (new, now, drama_id))
+        conn.execute("INSERT INTO title_glossary_series (drama_id, series_id) VALUES (?, ?) "
+                     "ON CONFLICT(drama_id) DO UPDATE SET series_id = excluded.series_id", (drama_id, new))
         conn.commit()
+    return new
 
 
 def get_title_glossary_series(drama_id: int) -> int | None:
