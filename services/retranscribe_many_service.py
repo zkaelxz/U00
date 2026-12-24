@@ -34,7 +34,8 @@ from services import (compare_transcription_service as compare, difficult_audio_
                       transcribe_pipeline, transcribe_service, translate_service, retranscribe_line_service,
                       transcribe_options_service)
 from services.retranscribe_worker import (apply_retranscribe_many_outcome, cpu_retry_args, MANY_USE_GPU_ARG,
-                                          retranscribe_many_worker, retranscribe_timeout_s)
+                                          retranscribe_many_worker, retranscribe_timeout_s,
+                                          SECOND_USE_GPU_ARG, second_engine_worker)
 from services.transcribe_options_service import ensure_no_active_jobs, require_audio_pipeline
 from lib.errors import (NoAudioError, ConflictError, InvalidInputError, NotFoundError,
                                      UnsupportedOperationError)
@@ -47,9 +48,31 @@ def _job_id(drama_id: int) -> str:
     return retranscribe_line_service.retranscribe_line_job_id(drama_id)
 
 
+SECOND_ENGINE = "second"
+
+
+def _second_engine_windows(picked, default_language: str, language: Optional[str]) -> list:
+    """The windows for the second engine, or InvalidInputError. Only blank lines
+    the gap helper added are accepted: this engine invents words as well as
+    finding missed ones, so it may fill an empty line but never replace text."""
+    import second_engine_asr
+    from services import transcribe_gap_service
+    if any((ln.zh or "").strip() or ln.flag != transcribe_gap_service.GAP_FLAG for ln in picked):
+        raise InvalidInputError("The second engine only fills blank lines added for a gap "
+                                "(use Transcribe this gap).")
+    problem = second_engine_asr.transformers_problem()
+    if problem:
+        raise InvalidInputError(problem)
+    windows = [(ln.id, float(ln.start), float(ln.end), language or ln.lang or default_language)
+               for ln in picked]
+    if any(w[3] not in second_engine_asr.LANGUAGES for w in windows):
+        raise InvalidInputError("The second engine hears Chinese, Japanese and Korean only.")
+    return windows
+
+
 def start_retranscribe_many(drama_id: int, line_ids: list, initial_prompt: str = "",
                             extra_names: str = "", whisper_size: Optional[str] = None,
-                            language: Optional[str] = None) -> dict:
+                            language: Optional[str] = None, engine: str = "whisper") -> dict:
     """Starts the GPU-queued job over these lines. Returns {job_id, drama_id,
     line_count}; poll GET /api/jobs/{job_id} (it shows counts only), then read
     the proposals with get_retranscribe_many_result.
@@ -78,6 +101,8 @@ def start_retranscribe_many(drama_id: int, line_ids: list, initial_prompt: str =
         raise UnsupportedOperationError("A chosen line has no timing window to re-transcribe.")
     if language is not None and language not in SOURCE_LANGUAGES:
         raise InvalidInputError("That language isn't one the app transcribes.")
+    if engine == SECOND_ENGINE:
+        return _start_second_engine(drama_id, drama, audio_path, picked, language)
     size = whisper_size or transcribe_options_service.stored_whisper_size(drama)
     if whisper_size:
         if whisper_size not in transcribe_options_service._allowed_whisper_sizes():
@@ -132,6 +157,43 @@ def start_retranscribe_many(drama_id: int, line_ids: list, initial_prompt: str =
     return {"job_id": job_id, "drama_id": drama_id, "line_count": len(windows)}
 
 
+def _start_second_engine(drama_id: int, drama: dict, audio_path: str, picked, language) -> dict:
+    import second_engine_asr
+    windows = _second_engine_windows(picked, drama.get("source_language") or "zh", language)
+    ensure_no_active_jobs(drama_id, retranscribe_line_service._RETRANSCRIBE_BLOCKING_PREFIXES,
+                          "Another job is changing this title's lines. Try again when it finishes.")
+    job_id = _job_id(drama_id)
+    bases = {ln.id: {"zh": ln.zh or "", "en": ln.en or "", "start": float(ln.start),
+                     "end": float(ln.end), "number": ln.idx + 1} for ln in picked}
+    scratch_dir = storage.new_workdir(job_id)
+    try:
+        from services import model_readiness_service
+        cached = model_readiness_service.second_engine_ready()
+        loading = ("Loading the second engine" if cached else
+                   f"Downloading the second engine (about {second_engine_asr.APPROX_DOWNLOAD_GB:g} GB, once)")
+        args = (transcribe_options_service.rehear_audio_path(
+                    drama, audio_path), windows, settings_service.get("use_gpu"), loading,
+                retranscribe_timeout_s(sum(w[2] - w[1] for w in windows), len(windows)), scratch_dir)
+        started = job_launch.start_process_job(
+            job_id, second_engine_worker, args=args,
+            cpu_retry_args=cpu_retry_args(args, SECOND_USE_GPU_ARG),
+            gpu_touching=True,
+            description=f"Hearing {len(windows)} gap lines with the second engine (title #{drama_id})",
+            kill_whole_tree=True, initial_result={"line_count": len(windows)},
+            start_method="spawn",
+            on_done=functools.partial(apply_retranscribe_many_outcome, drama_id=drama_id,
+                                      bases=bases),
+            on_finish=functools.partial(transcribe_pipeline._remove_scratch_dir, scratch_dir),
+            line_fields=())
+    except BaseException:
+        transcribe_pipeline._remove_scratch_dir(scratch_dir)
+        raise
+    if not started:
+        transcribe_pipeline._remove_scratch_dir(scratch_dir)
+        raise ConflictError("A re-transcription is already running for this title.")
+    return {"job_id": job_id, "drama_id": drama_id, "line_count": len(windows)}
+
+
 def _finished_run(drama_id: int) -> dict:
     compare._drama_or_404(drama_id)
     job = background_jobs.get_status(_job_id(drama_id)) or {}
@@ -159,6 +221,7 @@ def get_retranscribe_many_result(drama_id: int) -> dict:
         "unchanged_count": result.get("skipped_count", 0),
         "truncated": bool(result.get("truncated")),
         "device_notice": result.get("device_notice"),
+        "engine": result.get("engine") or "whisper",
     }
 
 

@@ -56,9 +56,11 @@ _ESTIMATES_MB = {
     # mms: an estimate from the 1.1 GB MMS_FA download plus activations, not a measurement.
     "aligner": {"qwen3": (2000, 2000), "mms": (1500, 1500)},
     "separation": {"separator": (3000, 3000)},
+    # VRAM: 5.5 GB measured on a V100 in float16. RAM (CPU run): the 4.3 GB bfloat16 weights plus margin, an estimate.
+    "second_engine": {"cohere-transcribe-2.0": (5600, 4800)},
 }
 _LABELS = {"whisper": "Whisper", "qwen_asr": "Qwen3-ASR", "aligner": "the Qwen3 forced aligner",
-           "separation": "vocal separation"}
+           "separation": "vocal separation", "second_engine": "the second speech engine"}
 _MEMORY_WORDS = {"vram": ("graphics memory (VRAM)", "Keep free graphics memory"),
                  "ram": ("RAM", "Keep free RAM")}
 
