@@ -45,11 +45,11 @@ def next_check_at(last_checked: float, arrivals: list, failures: int, floor_s: f
 
 def _mark_imported_elsewhere(source: str, series_id: str, drama_id: int | None, chapters: list,
                              new: list) -> None:
-    """Records as imported the new chapters the title already got from the site the series was
-    moved to before that move was undone. They are still announced and saved like any new one."""
+    """Records as imported the new chapters the title already got from another site, before or after
+    a move. They are still announced and saved like any new one."""
     if drama_id is None:
         return
-    had = store.imported_before_undo(source, series_id, drama_id)
+    had = store.imported_elsewhere(source, series_id, drama_id)
     new_ids = {c.chapter_id for c in new}
     pairs, _, _ = chapter_order.match_chapters(had, [c.title or "" for c in chapters])
     for _, j in pairs:

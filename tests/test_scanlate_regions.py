@@ -1767,12 +1767,38 @@ def _typeset(tmp_path, page, regions, cv2, **more):
 
 def test_erasing_and_lettering_leave_censored_pixels_as_they_were(tmp_path, cv2):
     page = _censor_page(cv2)
-    # The third box only reaches into the mosaic, so it is still lettered beside it.
+    # The third box only reaches into the mosaic, so it is still lettered, clear of it.
     out = _typeset(tmp_path, page, [_english(BAR), _english(MOSAIC),
                                     _english({"x": 500, "y": 120, "w": 190, "h": 150}, kind="sign")], cv2)
     mask = scanlate_censor.Protected(page, []).mask
     assert (out[mask] == page[mask]).all()
-    assert (out[90:270, 575:690] != page[90:270, 575:690]).any()
+    ys, xs = np.nonzero((out != page).any(axis=2))
+    assert len(xs) and not ((ys.min() < 187) & (ys.max() >= 90) & (xs.min() < 571) & (xs.max() >= 450))
+
+
+def test_a_caption_that_reaches_into_a_censored_area_is_set_beside_it(cv2):
+    room = scanlate_censor.Protected(_censor_page(cv2), []).clear_box({"x": 300, "y": 100, "w": 250, "h": 60})
+    assert (room["x"], room["w"]) == (300, 150)
+
+
+@pytest.mark.parametrize("caption, words, at, size", [
+    ((200, 300, 200, 34), "もう行くよ", (208, 306), 18),  # most of the caption is empty
+    ((200, 300, 400, 80), "です", (385, 330), 14),       # the words are a tiny share of it
+])
+def test_a_black_caption_is_not_a_censor_bar(cv2, caption, words, at, size):
+    from PIL import Image, ImageDraw, ImageFont
+
+    from tools.scanlate_bench import BUNDLED_FONT
+    page = np.full((600, 800, 3), 235, np.uint8)
+    for x in range(-600, 800, 14):
+        cv2.line(page, (x, 600), (x + 600, 0), (110,) * 3, 1)
+    x, y, w, h = caption
+    page[y:y + h, x:x + w] = 12
+    image = Image.fromarray(page)
+    ImageDraw.Draw(image).text(at, words, font=ImageFont.truetype(str(BUNDLED_FONT), size), fill=(255,) * 3)
+    page = np.array(image)
+    for box in (dict(zip("xywh", caption)), {"x": at[0] - 4, "y": at[1] - 4, "w": len(words) * size + 8, "h": size + 10}):
+        assert not scanlate_censor.Protected(page, [box]).covers(box)
 
 
 @pytest.mark.parametrize("by_hand", [{"kind_confidence": None}, {"locked": True}])

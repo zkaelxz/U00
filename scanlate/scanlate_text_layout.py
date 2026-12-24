@@ -317,6 +317,8 @@ def _layout_at_size(draw, words, mask, mh, font, hyphenate, pad_em=0.0, style=_P
         return _ink_width(draw, t, font)
 
     pad = int(pad_em * (natural - scanlate_tuning.TYPESET_LINE_GAP_PX))
+    # Lines with less room than the bare words need can't hold them; a tenth is left for letters that overlap.
+    needed = 0.9 * sum(width_of(word) for word in words)
     for n_lines in range(1, max(mh // line_height, 0) + 1):
         top0 = (mh - line_height * n_lines) // 2
         spans = []
@@ -328,7 +330,7 @@ def _layout_at_size(draw, words, mask, mh, font, hyphenate, pad_em=0.0, style=_P
             if band is None or band[1] - band[0] <= 2 * pad:
                 break
             spans.append((band[0] + pad, band[1] - pad))
-        if len(spans) != n_lines:
+        if len(spans) != n_lines or sum(right - left for left, right in spans) < needed:
             continue
         placed, queue, _ = _fill_spans(words, spans, [right - left for left, right in spans],
                                        width_of, hyphenate, top0, line_height)

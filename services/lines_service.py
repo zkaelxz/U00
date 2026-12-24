@@ -470,7 +470,7 @@ def add_note(drama_id: int, line_id: int, term: str, note_type: str, note: str) 
         raise InvalidInputError(f"note_type must be one of {sorted(translation_notes.NOTE_TYPES)}.")
     _, ln = load(drama_id, line_id)
     db.save_translation_notes(drama_id, [{"line_id": ln.id, "line_idx": ln.idx, "term": term,
-                                          "note_type": note_type, "note": note}])
+                                          "note_type": note_type, "note": note}], typed=True)
     for n in db.list_translation_notes(drama_id):
         if n["line_id"] == ln.id and n["term"] == term:
             return {k: n[k] for k in ("id", "line_id", "line_idx", "term", "note_type", "note")}

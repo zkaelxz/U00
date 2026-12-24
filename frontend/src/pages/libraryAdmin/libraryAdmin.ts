@@ -10,7 +10,7 @@ import type {
   LibraryStorageCleanResult,
   LibraryStorageScan,
 } from '../../types/libraryAdmin'
-import { statusLabel } from '../../labels'
+import { statusLabel, tagLabel } from '../../labels'
 import { deleteNotice } from '../libraryForm'
 
 // services/library_admin_service.MAX_BULK_IDS.
@@ -110,8 +110,17 @@ export const EXPORT_NEEDS = `a selected title with status ${new Intl.ListFormat(
 export const ORIGINALS_LABEL = 'With originals'
 export const ORIGINALS_HELP = 'Also zip the original video, audio, novel text and page scans (large).'
 
+const titles = (n: number) => `${n} title${n === 1 ? '' : 's'}`
+
 /** The narrow bar's sheet of actions. */
-export const actionsTitle = (n: number) => `Actions for ${n} title${n === 1 ? '' : 's'}`
+export const actionsTitle = (n: number) => `Actions for ${titles(n)}`
+
+/** A pick in the bar's Status… (a status) or Lists… ("add:Favorite") menu, as the question asked before it applies. */
+export function changeQuestion(menu: 'status' | 'lists', pick: string, n: number): string {
+  if (menu === 'status') return `Set ${titles(n)} to ${statusLabel(pick)}?`
+  const [action, tag] = pick.split(':')
+  return action === 'add' ? `Add ${titles(n)} to ${tagLabel(tag)}?` : `Remove ${titles(n)} from ${tagLabel(tag)}?`
+}
 
 const ERROR_WORDS: Record<string, string> = {
   not_found: 'not found',

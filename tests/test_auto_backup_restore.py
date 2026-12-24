@@ -12,11 +12,13 @@ import pytest
 import background_jobs
 from jobs import job_launch
 import db
+from core import Line
 from db.dramas import EDIT_LOG_TABLES
 from services import auto_backup_service as abs_
 from services import drama_restore_service as drs
 from services import library_admin_service as las
 from services import library_backup_service as lbs
+from services import restructure_service
 from lib.errors import ConflictError, InvalidInputError, NotFoundError, ServiceError
 from tests.auto_backup_helpers import (
     SERIES_CHILDREN, _LEGACY_BUG_REPORTS, _conn, _ddir, _delete_drama, _delete_series,
@@ -155,6 +157,50 @@ class TestRestoreBugReports:
         _restore(w["a"])
         with contextlib.closing(_conn()) as c:
             assert "bug_reports" not in _tables(c)
+
+
+def _on_lines(did):
+    """{line text: (its notes, its emotion tag)}: what must stay together under any ids."""
+    notes, tags = db.list_translation_notes(did), db.load_emotions(did)
+    return {r["zh"]: ([(n["term"], n["note"]) for n in notes if n["line_id"] == r["id"]],
+                      tags.get(r["idx"], {}).get("note")) for r in db.load_lines(did)}
+
+
+def _annotated_lines(did, texts):
+    db.save_lines(did, [Line(idx=i, start=i * 2.0, end=i * 2.0 + 1, zh=zh) for i, zh in enumerate(texts)])
+    # In one call each, as one Generate run leaves them: every note has the same time.
+    db.save_translation_notes(did, [{"line_idx": i, "term": zh[0], "note": f"about {zh}"}
+                                    for i, zh in enumerate(texts)])
+    db.save_emotions(did, {i: {"emotion": "sad", "intensity": 0.5, "note": f"in {zh}"}
+                           for i, zh in enumerate(texts)})
+
+
+@pytest.mark.parametrize("library", ["the same", "another"])
+@pytest.mark.parametrize("changed", ["one line deleted", "every line made again"])
+def test_history_of_a_restored_title_gives_each_line_its_own_notes(isolated_db, changed, library):
+    """The copies name lines, notes and tags by the ids they had in the backup; here those
+    ids are other rows, or none."""
+    did = db.create_drama(title_zh="D", source_language="zh")
+    _annotated_lines(did, ["甲句", "乙句", "丙句", "丁句"])
+    before = _on_lines(did)
+    if changed == "one line deleted":
+        ids = [r["id"] for r in db.load_lines(did)]
+        restructure_service.delete_line(did, ids[1], ids, confirm=True)
+    else:
+        db.save_line_history_snapshot(did, db.load_line_objects(did), "before re-transcribe")
+        _annotated_lines(did, ["新一", "新二", "新三"])
+    now = _on_lines(did)
+    _snap()
+    if library == "another":
+        _delete_drama(did)
+        with contextlib.closing(_conn()) as c:
+            c.execute("DELETE FROM sqlite_sequence")  # a new library numbers its rows from 1
+            c.commit()
+    new = _restore(did)["drama_id"]
+    assert _on_lines(new) == now
+    [copy] = db.list_line_history(new)
+    restructure_service.restore_version(new, copy["id"], [r["id"] for r in db.load_lines(new)])
+    assert _on_lines(new) == before
 
 
 class TestRestoreRoundTrip:

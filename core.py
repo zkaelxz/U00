@@ -85,6 +85,9 @@ class Line:
     # Ids of lines merged into this one since the last save -- db.save_lines
     # re-points their notes/emotions here before deleting their rows.
     merged_ids: list = field(default_factory=list, compare=False, repr=False)
+    # The saved copy's row this line was rebuilt from (lines_from_saved). The next full
+    # sync reads the id, notes and emotion tag it recorded, for a line it inserts again.
+    restored_from: dict | None = field(default=None, compare=False, repr=False)
 
 
 def normalize_line_lang(value):
@@ -165,7 +168,8 @@ def adopt_ids(restored, current, recorded=()) -> list:
     -- must not fall back to matching by position: idx numbering shifts
     after a merge, so that would silently reattach the snapshot's notes,
     emotions and flags to whatever unrelated line now sits at that
-    position. Such a line gets a fresh id instead (below)."""
+    position. Such a line is inserted again instead, by db.save_lines, under
+    the id its row recorded (`restored_from`) if that is still free."""
     by_id = {ln.id: ln for ln in current if getattr(ln, "id", None) is not None}
     by_idx = {ln.idx: ln for ln in current}
     used = set()
@@ -228,7 +232,8 @@ def lines_from_saved(rows) -> list:
                  lang=_stored_line_lang(r.get("lang")), id=r.get("id"),
                  reviewed=bool(r.get("reviewed")), ass_event=r.get("ass_event"),
                  confidence=r.get("confidence"), mark=_stored_line_mark(r.get("mark")),
-                 word_timings=words_for_text(r.get("word_timings"), r.get("zh") or ""))
+                 word_timings=words_for_text(r.get("word_timings"), r.get("zh") or ""),
+                 restored_from=r)
             for r in rows]
 
 
