@@ -940,7 +940,7 @@ stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapte
 in Browse) and **×** (Dismiss, with an Undo line); a channel row has **Open** (the Live page). **Check now**,
 at the top right, looks for new chapters; the list reloads by itself when a check ends. Under the list, **Update
 settings** holds the check interval and Auto-import, and **Checking for new chapters** lists each tracked series with its last check,
-"Auto-import into", "Save new chapters as CBZ" and "Untrack…". If a list fails to load, Updates says so with
+"Auto-import into", "Save new chapters as CBZ", "Move…" and "Untrack…". If a list fails to load, Updates says so with
 **Retry** instead of "Nothing new", and an empty Updates page links to **Browse for a series** (to **Follow a
 channel** when site search is off). **History** (the last tab of the Library | Series | History switch at the top of Library) lists the titles you opened under day headings with
 a button that opens the title the way its card does (**Watch**, **Listen** or **Read**), a search box and, on the PC, **Clear history…** (it keeps where you left off in each title); it moved
@@ -962,10 +962,14 @@ of them. New chapters are on the Updates page. "Auto-import
 into" (under Checking for new chapters there) picks the title that receives a series' new chapters; with it off they are only
 listed. A title that a tracked series is linked to shows a badge on its Library card ("3 new chapters") for the
 new chapters a check found; the badge goes when you dismiss them in Updates. "Untrack…" asks first. When a site
-dies, open the same series on another source and use "Move a tracked title here": "Compare chapters" shows
-which chapters match (they stay as they are), which are only on the old source (they stay saved) and which are
-new, and "Move here…" points the tracked title at the new source. Saved chapters and translated pages are
-never deleted, and a move that fails changes nothing. **Sites** is one list of folds: Sites (every
+dies or drops a series, use **Move…** on it (in Tracked series, or in Updates under Checking for new chapters),
+**Move to another site…** on its page when that fails to load, or **Continue from another site…** on a saved
+manga series. Baihe searches your other sites for the same series and ranks the matches; pick one, check which
+chapters match, which stay only on the old site and which are new, then confirm. The Library link, tracking,
+auto-import and CBZ settings, and your place in this browser carry over by chapter number; saved chapters stay
+where they are and new ones are saved beside them. Nothing is deleted, a failed move changes nothing, and
+**Undo move…** puts it back for 30 days. If the search misses it, open the series yourself on the other site and
+use **Move a tracked title here**. **Sites** is one list of folds: Sites (every
 site, including ones that only work through the browser extension, and adult works), Timing and cache (pacing
 between requests, advanced timing, the saved-pages cache with "Clear cache…", developer options), Network
 (proxy, which is the only proxy Sources uses: the Windows or environment proxy settings are ignored; and saved
