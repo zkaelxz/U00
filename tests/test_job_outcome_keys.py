@@ -6,11 +6,12 @@ pytest.importorskip("fastapi")
 import background_jobs
 from bulk import bulk_poll, bulk_providers as bp
 from engine_backends import engine_registry
-from jobs import job_results, job_runner, job_table
+from jobs import job_launch, job_results, job_runner, job_table
 from services import (benchmark_lab_service, benchmark_sweep_core, discover_lookup_service,
-                      real_model_check_service, scanlate_render_service, scanlate_typeset_all_service,
+                      notification_service, real_model_check_service, scanlate_render_service, scanlate_typeset_all_service,
                       translate_service, voice_clone_service)
 from tests.job_helpers import wait_for_job
+from tests.test_background_jobs import _install_fake_process, _wait_for_status
 from tests.test_benchmark_lab import EchoEngine
 from tests.test_bulk_translate import _claude_engine, _drama, _submit
 
@@ -20,6 +21,7 @@ JOB = "outcome_test"
 @pytest.fixture(autouse=True)
 def _jobs(isolated_db):
     background_jobs.clear_all_jobs()
+    notification_service._recent.clear()
     job_table._jobs[JOB] = {"status": "running", "progress": 0.0, "message": "",
                             "error": None, "cancel_requested": False, "result": None}
     yield
@@ -131,5 +133,48 @@ def test_benchmark_sweep(error, outcome):
     assert _outcome() == outcome
 
 
-def test_bell_does_not_ring_finished_for_a_cancelled_result():
-    assert "cancelled" in job_runner._soft_failure_text({"failed_reason": "cancelled"})
+_CANCELLED_RESULTS = [{"failed_reason": "cancelled"}, {"status": "cancelled"},
+                      {"bulk": {"cancelled": True}}]
+
+
+BELL_JOB = "bell_test"
+
+
+def _bell():
+    assert job_runner.wait_for_job_threads(5.0)
+    return [(e["kind"], e["text"]) for e in notification_service.list_recent()]
+
+
+@pytest.mark.parametrize("result", _CANCELLED_RESULTS)
+def test_a_done_job_with_a_cancelled_outcome_does_not_ring_the_bell(result):
+    assert job_launch.start_job(BELL_JOB, lambda: background_jobs.set_result(BELL_JOB, result))
+    assert _bell() == []
+    assert _outcome(BELL_JOB) == "cancelled"
+
+
+def test_a_job_that_raised_cancelled_does_not_ring_the_bell():
+    def work():
+        raise background_jobs.JobCancelled()
+    assert job_launch.start_job(BELL_JOB, work)
+    assert _bell() == []
+
+
+@pytest.mark.parametrize("result,kind,message", [
+    ({"failed_reason": "a_reason_with_no_sentence"}, "job_failed", "Failed: "),
+    ({"bulk": {"cancelled": True, "translated_count": 1}}, "job_done", "Finished: "),
+    ({"partial": True}, "job_done", "Finished: "),
+    ({}, "job_done", "Finished: "),
+])
+def test_other_endings_still_ring(result, kind, message):
+    assert job_launch.start_job(BELL_JOB, lambda: background_jobs.set_result(BELL_JOB, result),
+                                description="A job")
+    ((got_kind, got_message),) = _bell()
+    assert got_kind == kind and got_message.startswith(message + "A job")
+
+
+@pytest.mark.parametrize("result", _CANCELLED_RESULTS)
+def test_a_process_job_with_a_cancelled_outcome_does_not_ring_the_bell(monkeypatch, result):
+    _install_fake_process(monkeypatch, run_target_on_start=True)
+    job_launch.start_process_job(BELL_JOB, lambda queue: queue.put(("ok", result)), args=())
+    assert _wait_for_status(BELL_JOB, "running")["status"] == "done"
+    assert _bell() == []
