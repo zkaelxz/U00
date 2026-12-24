@@ -204,6 +204,28 @@ def _sentence_sources(fresh, groups) -> dict:
     return out
 
 
+def _correct_exact_terms(drama_id, lines, own_fresh, substitute_terms, sentence_source,
+                         spare_checked: bool, replace_checked_ids) -> None:
+    """Saves the exact-term substitution and mirrors it onto the run's own `lines`."""
+    correctable = [ln for ln in own_fresh if not kept_as_checked(
+        ln, spare_checked or (replace_checked_ids is not None and ln.id not in replace_checked_ids))]
+    substituted = _substitute(correctable, substitute_terms, sentence_source)
+    # Compare-and-set: an edit saved since the run's load is kept too.
+    guard = ("zh", "reviewed") if spare_checked or replace_checked_ids is not None else ("zh",)
+    for lid in db.save_lines(drama_id, correctable, fields=("en",), only_if_unchanged=True,
+                             guard_fields=guard):
+        substituted.pop(lid, None)
+    # The density check reads the run's own copies: give them
+    # the substituted English that is now in the database.
+    for ln in lines:
+        if ln.id in substituted:
+            ln.en = substituted[ln.id][1]
+    # The substitution is part of the machine translation: a line whose
+    # provenance matched before still matches, so it isn't mistaken for
+    # a hand-edited one.
+    db.carry_line_provenance(drama_id, substituted)
+
+
 def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, style_preset: str,
                            glossary_terms, errors, cancelled: bool = False,
                            summary_engine=None, summary_engine_choice: str | None = None,
@@ -212,7 +234,7 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
                            flags_needing_recheck: set | None = None, *, enforce_ids, embed_texts=None,
                            sentence_parts=(), stage_cb=None, judge=None, cancel_check=None,
                            character_names=None, keep_checked: bool = False,
-                           force_retranslate: bool = True) -> bool:
+                           force_retranslate: bool = True, replace_checked_ids=None) -> bool:
     """What happens after translate_pipeline.translate_lines_with_engine
     returns, shared by the translate jobs so they can't drift: applies
     enforce_exact glossary terms, flags reading-speed-dense lines, saves
@@ -266,6 +288,9 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
     substitution leaves Checked lines alone whatever keep_checked says: nobody asked
     that run to replace them. They are still checked for review flags.
 
+    replace_checked_ids: for a run of some lines only (a chapter range), the lines whose
+    Checked English may be replaced; Checked lines outside it are left alone. None = any.
+
     cancel_check, if given, is asked after the review flags: a cancel that arrived
     during them (the source-match check) skips the episode summary, though the
     finished translation is still saved as a version."""
@@ -288,22 +313,9 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
     for ln in lines:
         ln.en = kept.get(ln.id, ln.en)
     if fixes_text:
-        spare_checked = keep_checked or not force_retranslate
-        correctable = [ln for ln in own_fresh if not kept_as_checked(ln, spare_checked)]
-        substituted = _substitute(correctable, substitute_terms, _sentence_sources(fresh, sentence_parts))
-        # Compare-and-set: an edit saved since the load above is kept too.
-        for lid in db.save_lines(drama_id, correctable, fields=("en",), only_if_unchanged=True,
-                                 guard_fields=("zh", "reviewed") if spare_checked else ("zh",)):
-            substituted.pop(lid, None)
-        # The density check below reads the run's own copies: give them
-        # the substituted English that is now in the database.
-        for ln in lines:
-            if ln.id in substituted:
-                ln.en = substituted[ln.id][1]
-        # The substitution is part of the machine translation: a line whose
-        # provenance matched before still matches, so it isn't mistaken for
-        # a hand-edited one.
-        db.carry_line_provenance(drama_id, substituted)
+        _correct_exact_terms(drama_id, lines, own_fresh, substitute_terms,
+                             _sentence_sources(fresh, sentence_parts),
+                             keep_checked or not force_retranslate, replace_checked_ids)
 
     # Saved unconditionally: translate_lines_with_engine may already have set a content_blocked flag
     # on some lines, and that has to reach the database too, or it
