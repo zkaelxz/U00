@@ -184,14 +184,28 @@ class TestEnableRemote:
 
     def test_enable_grants_only_the_caddy_folders(self, on, layout):
         svc, win = on
-        folders = [layout.app_logs, layout.caddy_storage, layout.caddy_logs]
-        for folder in folders:
+        others = [layout.root, layout.data, layout.app_logs, layout.update_logs]
+        for folder in [*others, layout.caddy_storage, layout.caddy_logs]:
             win.take_over(folder)
-        before = len(win.commands("icacls.exe"))
+        before, kept = len(win.commands("icacls.exe")), [win.state(folder) for folder in others]
         svc.enable_remote(8610)
         assert {c[1] for c in win.commands("icacls.exe")[before:]} == {str(layout.caddy_dir)}
         assert win.access(layout.caddy_storage) == win.access(layout.caddy_logs) == _only("BaiheCaddy")
-        assert win.access(layout.app_logs) == {**_only("BaiheStudio"), PERSON: "F"}
+        assert [win.state(folder) for folder in others] == kept
+
+    def test_enable_refuses_a_link_before_it_touches_a_running_caddy(self, on, layout, tmp_path):
+        svc, win = on
+        svc.enable_remote(8610)
+        own, before = tmp_path / "own-sites.caddy", layout.caddyfile.read_text(encoding="utf-8")
+        shutil.move(layout.sites_file, own)
+        layout.sites_file.symlink_to(own)
+        calls = len(win.commands("sc.exe"))
+        with pytest.raises(service_layout.ServiceError, match="net stop BaiheCaddy"):
+            svc.enable_remote(8611)
+        assert svc.remote_state()["household_port"] == 8610
+        assert layout.caddyfile.read_text(encoding="utf-8") == before
+        assert win.services["BaiheCaddy"] == {**win.services["BaiheCaddy"], "state": "RUNNING", "start": "AUTO_START"}
+        assert {c[1] for c in win.commands("sc.exe")[calls:]} <= {"query", "qc"}
 
     def test_enable_never_adds_a_firewall_rule_and_tells_the_owner_how(self, on, layout):
         svc, win = on
@@ -1329,11 +1343,9 @@ class TestUpdateKeepsCaddyRunning:
 def fail_caddy_start_run(win, fn):
     """A runner that behaves like `win` but sends every command through `fn`."""
     class Wrapped:
-        open_object = win.open_object
-
         def __call__(self, cmd, timeout=120):
             return fn(cmd, timeout)
 
-        def log(self, text):
-            win.log(text)
+        def __getattr__(self, name):
+            return getattr(win, name)
     return Wrapped()

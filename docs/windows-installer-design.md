@@ -782,11 +782,15 @@ per-user.
   exactly that, with Administrators as the owner, whatever a person added or an
   older Setup left (`service_lock.reset_private_folder`). `icacls` can't: it
   changes only the accounts it names. Each file is opened as itself, never as
-  what a link points to, and changed through that open handle, so a junction
-  swapped in meanwhile can't turn the reset on another folder. A link, or a file
-  that also has a name elsewhere (a hard link), is left as it is and stops the
-  service step; the old service starts again. Uninstall takes the service off
-  these folders too, then deletes them the same way, a link as a link.
+  what a link points to, and by name from its folder, which is held open, so a
+  junction swapped in meanwhile can't turn the reset on another folder. It goes
+  over a folder until Windows reports exactly these rights for everything in it.
+  A link, or a file that also has a name elsewhere (a hard link), is left as it
+  is and stops the service step; so does a folder that isn't right after two
+  minutes, because a service that was taken over could keep changing it. The old
+  service then starts again. Windows checks rights only when a file is opened,
+  so a program that has one open keeps it until it closes it. Uninstall takes the
+  service off these folders too, then deletes them the same way, a link as a link.
   `update-logs` isn't one of them: it has Program Files' own rights
   (administrators and SYSTEM change it, everyone on the PC can read it).
 - **Environment and who can use it.** Every `BAIHE_API_*` setting is written
