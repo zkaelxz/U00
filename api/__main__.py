@@ -223,13 +223,13 @@ def _serve_library():
     import uvicorn
     import cuda_runtime_path
     import db
-    from lib.errors import UnfinishedRestoreError
+    from lib.errors import LibraryMissingError, UnfinishedRestoreError
     try:
         # First: the log below lives in the library folder, and a folder
         # created for it must not hide a library a restore set aside.
         for note in db.library_startup_notes(db.LIBRARY_DIR):
             print(f"NOTE: {note}", flush=True)
-    except UnfinishedRestoreError as e:
+    except (UnfinishedRestoreError, LibraryMissingError) as e:
         _refuse_to_start(e.message, log=False)
     _open_library(db)
     # A warning, not a refusal: the library itself is fine and the rest of

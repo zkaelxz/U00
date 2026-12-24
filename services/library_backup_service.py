@@ -221,6 +221,7 @@ def _chapter_manifests(library_dir: str) -> list:
 _BACKUP_FILES_SHARE = 0.95
 BACKUP_CHECK_FAILED = ("The backup failed its check, so it was removed. Earlier backups are "
                        "as they were.")
+SOURCES_LEFT_OUT = "sources.db (followed series and source settings) is damaged, so it is not in this backup."
 _BACKUP_PROGRESS_INTERVAL = 0.25
 # Already compressed: deflate costs CPU time on these (about 34 minutes for 100 GB on one
 # core) and makes them no smaller. The database, text and wav files still shrink.
@@ -345,13 +346,14 @@ def _check_backup_zip(path: str, on_read=None):
 
 def _backup_job(job_id):
     background_jobs.update_progress(job_id, 0.0, "Copying the database...")
-    skipped = []
+    skipped, left_out = [], []
 
     def write(dest):
         skipped.extend(write_backup_zip(
             dest,
             progress=lambda frac, msg: background_jobs.update_progress(job_id, frac, msg),
-            should_cancel=lambda: background_jobs.is_cancel_requested(job_id)))
+            should_cancel=lambda: background_jobs.is_cancel_requested(job_id),
+            left_out=left_out))
         background_jobs.update_progress(job_id, _BACKUP_FILES_SHARE, "Checking the backup...")
         last_report = 0.0
 
@@ -374,7 +376,8 @@ def _backup_job(job_id):
 
     name, size = _write_artifact("backup", ".zip", "The backup could not be written.", write)
     background_jobs.set_result(job_id, {"name": name, "size": size, "skipped_count": len(skipped)})
-    background_jobs.update_progress(job_id, 1.0, skipped_note("Backup ready.", len(skipped)))
+    done = skipped_note("Backup ready.", len(skipped))
+    background_jobs.update_progress(job_id, 1.0, f"{done} {SOURCES_LEFT_OUT}" if left_out else done)
 
 
 def skipped_note(message: str, skipped: int) -> str:

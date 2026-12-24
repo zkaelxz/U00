@@ -107,10 +107,14 @@ Close other work first: a restore is refused while any job runs. Restores are PC
 3. Find and pick the drama, type RESTORE, confirm. Keep the tab open.
 4. The drama keeps its id if free; otherwise it comes back as a new drama titled "... (restored <date>)". Other dramas are not touched. Files come back only from a copy made with media. The API result names the copy used (`snapshot`); the on-screen line does not, so note which copy you picked.
 5. "Delete a copy..." removes one copy (default: this library's oldest) or all of this library's copies; type DELETE. A not-managed copy is deleted only when picked by name or with "All copies, including N not managed" (API: `include_unmanaged: true`), with a warning. Deleting all needs `all: true` in the API. Refused while a restore, bulk delete or storage cleanup runs. No undo.
-**Whole library, from a .zip made by "Back up library"**
-1. Library -> Library tools -> "Backup" tab -> Restore -> choose the .zip, type RESTORE, press Restore. Keep the tab open.
-2. This replaces the whole library (dramas, lines, media) with the backup. Everyone is signed out. Sign-in accounts, source settings and this library's backup id and copy number are kept. "Back up library" first if unsure.
+**Whole library, from a .zip made by "Back up library" or the .db file from "Database only"**
+1. Library -> Library tools -> "Backup" tab -> Restore -> choose the file. It is read first: check its kind, date and number of titles against "This library", and which titles it does not have. Then type RESTORE and press Restore. Keep the tab open.
+2. This replaces the whole library (dramas, lines, media) with the backup. Everyone is signed out. Sign-in accounts, source settings and this library's backup id and copy number are kept. Spending limits saved in Settings and this month's spending go back to the backup's values, and auto-run waits for Continue. "Back up library" first if unsure.
 - A failed restore leaves the current library in place.
+- Titles and files the backup does not have stay in the previous library (Storage > Previous library). Delete it only once you have checked the restored one.
+- "holds one person's items only": the file is from "Back up just these items". Add its titles with "From a backup file..." instead.
+**Baihe doesn't start: "library.db ... is missing" or "The 'library' folder ... can't be found"**
+- Something moved or deleted part of the library. Baihe changes nothing until it is back: do what the message says. To put a backup's `library.db` there, first move `library.db-wal` and `library.db-shm` out of the folder, then take it out of the newest automatic copy (`library\backups\auto`); the media beside it is used again.
 
 ## 3b. Update a server install safely
 For an installed copy (Setup .exe) that serves household users. "Data folder" is `%LOCALAPPDATA%\Baihe Studio` unless you chose another in Setup. Steps marked *(not verified)* were read from the code, not run on Windows.

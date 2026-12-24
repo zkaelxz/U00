@@ -6532,13 +6532,21 @@ export interface components {
          *     `chapter_count`/`episode_number`, 0 clears the value; `series_id` 0
          *     takes the drama out of its series. `new_series_name` ("+ New series")
          *     moves it into the series of that name, created for the caller if none
-         *     exists; not together with `series_id`.
+         *     exists; not together with `series_id`. `expected` maps a field to the
+         *     value the client was shown: a mismatch is a 409 naming those fields, with
+         *     nothing saved. A private title joins a shared series only with
+         *     `confirm_share` (422, reason "confirm_share", without it).
          */
         DramaMetadataUpdate: {
             /** Author */
             author?: string | null;
             /** Chapter Count */
             chapter_count?: number | null;
+            /**
+             * Confirm Share
+             * @default false
+             */
+            confirm_share?: boolean;
             /** Custom Tags */
             custom_tags?: string | null;
             /** Default Female Pronouns */
@@ -6551,6 +6559,10 @@ export interface components {
             episode_number?: number | null;
             /** Episode Summary */
             episode_summary?: string | null;
+            /** Expected */
+            expected?: {
+                [key: string]: unknown;
+            } | null;
             /** Genre */
             genre?: string | null;
             /** Include Genre Notes */
@@ -6604,9 +6616,19 @@ export interface components {
         /**
          * DramaSeriesUpdate
          * @description Put a title in a series and nothing else: `series_id` (0 takes it out
-         *     of its series) or `new_series_name`, exactly one.
+         *     of its series) or `new_series_name`, exactly one. `expected` and
+         *     `confirm_share` as in DramaMetadataUpdate.
          */
         DramaSeriesUpdate: {
+            /**
+             * Confirm Share
+             * @default false
+             */
+            confirm_share?: boolean;
+            /** Expected */
+            expected?: {
+                [key: string]: unknown;
+            } | null;
             /** New Series Name */
             new_series_name?: string | null;
             /** Series Id */
@@ -9062,9 +9084,16 @@ export interface components {
         /**
          * LibraryBulkSeriesRequest
          * @description Puts every picked title in one series: `series_id` (0 takes them out)
-         *     or `new_series_name`, exactly one.
+         *     or `new_series_name`, exactly one. A private title that a shared series
+         *     would show to everyone needs `confirm_share`; without it that title's
+         *     result is the error "confirm_share".
          */
         LibraryBulkSeriesRequest: {
+            /**
+             * Confirm Share
+             * @default false
+             */
+            confirm_share?: boolean;
             /** Drama Ids */
             drama_ids: number[];
             /** New Series Name */
@@ -9352,6 +9381,29 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * LibraryRestoreCheck
+         * @description What an uploaded backup holds, beside this library, before a restore replaces it.
+         */
+        LibraryRestoreCheck: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "full" | "db-only" | "one-person";
+            /** Library Titles */
+            library_titles: number;
+            /** Made At */
+            made_at: string | null;
+            /** Refusal */
+            refusal: string | null;
+            /** Titles */
+            titles: number;
+            /** Titles Missing */
+            titles_missing: number;
+            /** Titles Missing Names */
+            titles_missing_names: string[];
+        };
         /** LibraryRestoreDone */
         LibraryRestoreDone: {
             /**
@@ -9364,6 +9416,11 @@ export interface components {
              * @default true
              */
             backup_has_accounts: boolean;
+            /**
+             * Files Left Behind
+             * @default 0
+             */
+            files_left_behind: number;
             /**
              * Folders Left Behind
              * @default []
@@ -9383,6 +9440,16 @@ export interface components {
             restored: boolean;
             /** Sessions Revoked */
             sessions_revoked: number;
+            /**
+             * Source Settings Reset
+             * @default false
+             */
+            source_settings_reset: boolean;
+            /**
+             * Titles Left Behind
+             * @default 0
+             */
+            titles_left_behind: number;
             /**
              * Titles Reassigned
              * @default 0
@@ -12825,6 +12892,8 @@ export interface components {
         };
         /** PhoneSyncRequest */
         PhoneSyncRequest: {
+            /** Now */
+            now?: number | null;
             /** Rows */
             rows?: components["schemas"]["PhoneSyncRow"][];
             /**
@@ -17218,6 +17287,8 @@ export interface components {
             owner_name: string;
             /** Owner User Id */
             owner_user_id: number | null;
+            /** Titles Moved */
+            titles_moved: number[];
         };
         /** SetPrivateRequest */
         SetPrivateRequest: {

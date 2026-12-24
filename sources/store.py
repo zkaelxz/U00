@@ -539,6 +539,8 @@ def integrity_problem(path: str | None = None):
 def connect() -> sqlite3.Connection:
     path = os.path.abspath(db_path())
     if path not in _initialised or not os.path.exists(path):
+        if db.library_is_away(os.path.dirname(path)):
+            raise SourcesDatabaseBusy()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         _initialise(path)
     conn = _open(path)
@@ -560,7 +562,8 @@ _ADDED_COLUMNS = (("tracked_series", "linked_by_user_id", "INTEGER"),
                   ("followed_channels", "nickname", "TEXT NOT NULL DEFAULT ''"),
                   ("followed_channels", "avatar_url", "TEXT NOT NULL DEFAULT ''"),
                   ("phone_sites", "popular_url", "TEXT NOT NULL DEFAULT ''"),
-                  ("phone_sites", "latest_url", "TEXT NOT NULL DEFAULT ''"))
+                  ("phone_sites", "latest_url", "TEXT NOT NULL DEFAULT ''"),
+                  ("phone_sites", "removed_at", "REAL"))
 
 
 def _add_missing_columns(conn) -> None:
@@ -935,7 +938,7 @@ def recent_attempts(source: str | None = None, limit: int = 50) -> list:
 # Defined in sources/store_tracking.py, store_moves.py and store_domains.py; re-exported so
 # `store.<name>` keeps working for every caller.
 from sources.store_tracking import (  # noqa: E402,F401
-    _KEEP_LINK_OWNER, track_series, record_imported, imported_chapter_ids, RETRY_STATUSES,
+    _KEEP_LINK_OWNER, track_series, record_imported, imported_chapter_ids, forget_imported, RETRY_STATUSES,
     MANIFEST_STATUSES, record_import_retry, mark_text_in_flight, import_text_offset, has_text_retry_marker,
     import_retry_rows, hide_retry_rows, show_retry_rows, set_tracked_drama, forget_drama_links, unlink_all_dramas, begin_unlink_all_dramas, set_tracked_save, set_tracked_auto_import, MAX_SAVE_PENDING, save_pending_ids,
     set_save_pending, untrack_series, known_chapters, chapters_waiting, poll_validators,
