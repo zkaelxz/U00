@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { writePref } from '../../hooks/usePersistedState'
-import { canReadInApp, loadReadList, neighbours, pagesAhead, READ_AHEAD, loadLastRead, saveLastRead, saveReadList } from './sourceReadLogic'
+import { canReadInApp, loadReadList, neighbours, pagesAhead, READ_AHEAD, loadLastRead, listWebReads, saveLastRead, saveReadInfo, saveReadList } from './sourceReadLogic'
 
 const memory = () => {
   const data = new Map<string, string>()
@@ -51,5 +51,36 @@ describe('last read place', () => {
     const s = memory()
     s.setItem('baihe.pref.sources.lastRead.rawkuma/s1', JSON.stringify({ chapter: '', page: 0 }))
     expect(loadLastRead(s, 'rawkuma', 's1')).toBeNull()
+  })
+})
+
+describe('what Read online lists', () => {
+  const memory = () => {
+    const data = new Map<string, string>()
+    return {
+      get length() { return data.size },
+      key: (i: number) => [...data.keys()][i] ?? null,
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    }
+  }
+
+  it('lists web reads newest first, with the title and site left by the series page', () => {
+    const s = memory()
+    saveReadInfo(s, 'mangak', 'a/b', { title: 'Owl Tales', site: 'MangaK' })
+    saveLastRead(s, 'mangak', 'a/b', { chapter: 'c1', page: 2 }, 100)
+    saveLastRead(s, 'rawkuma', 'x', { chapter: 'c9', page: 1 }, 200)
+    expect(listWebReads(s)).toEqual([
+      { source: 'rawkuma', series: 'x', chapter: 'c9', page: 1, at: 200, title: 'x', site: 'rawkuma' },
+      { source: 'mangak', series: 'a/b', chapter: 'c1', page: 2, at: 100, title: 'Owl Tales', site: 'MangaK' },
+    ])
+  })
+
+  it('leaves out places saved before reads were timed', () => {
+    const s = memory()
+    s.setItem('baihe.pref.sources.lastRead.mangak/old', JSON.stringify({ chapter: 'c1', page: 2 }))
+    expect(listWebReads(s)).toEqual([])
+    expect(loadLastRead(s, 'mangak', 'old')).toEqual({ chapter: 'c1', page: 2 })
   })
 })
