@@ -395,10 +395,12 @@ Raw and translated text side by side, for proofing and language learning.
 - **Search and bulk actions**: a global search over every drama's original and translated lines; bulk status,
   **Series…** (put every selected title in an existing or new series, or take them out; the library admin's
   bar, like status and lists), delete (typed confirm) and translate (skips dramas without a key, lines, or
-  already running). Deleting a title, alone or in bulk, waits for a file still uploading to it, pages still
-  being added, or novel text or an EPUB still being saved (bulk delete skips it as "an upload is in
-  progress"); someone else's save or job that lands on a title just deleted says it may have just been deleted
-  instead of failing with an error.
+  already running). After **Select**, click titles to pick them. **Shift+click** (or Shift+Space on a title)
+  picks every title from the last one you clicked to this one, or clears them when that last click un-picked
+  its title, up to 500 at a time. Deleting a title, alone or in bulk, waits for a file still uploading to it,
+  pages still being added, or novel text or an EPUB still being saved (bulk delete skips it as "an upload is
+  in progress"); someone else's save or job that lands on a title just deleted says it may have just been
+  deleted instead of failing with an error.
 - **Browse by series**: on the Library, open the **Series** link (or go to `#/series`) for a file-explorer
   style list: every series as a folder with its title count, sorted by name, with a search box once there are
   more than six. Click a series to see its titles; the breadcrumb on a series page leads back to the list.
