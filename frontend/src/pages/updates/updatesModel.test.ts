@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { LiveFollow } from '../../types/live'
 import type { SourceNotification, TrackedSeries } from '../../types/sources'
-import { buildUpdates, dayHeading, filterUpdates, groupByDay } from './updatesModel'
+import { buildUpdates, dayHeading, filterUpdates, groupByDay, upToDateRows, withNewText } from './updatesModel'
 
 const note = (id: number, series: string, at: number, extra: Partial<SourceNotification> = {}): SourceNotification => ({
   id, source: 'mh', series_id: series, chapter_id: `c${id}`, title: null, created_at: at, dismissed: false, ...extra,
@@ -21,10 +21,10 @@ describe('buildUpdates', () => {
     expect(items.map((i) => i.key)).toEqual(['chapter:mh:s2', 'live:1', 'chapter:mh:s1'])
   })
 
-  it('folds a series’ chapters into one row at its newest time and names the count', () => {
+  it('folds a series’ chapters into one row at its newest time and counts them', () => {
     const items = buildUpdates([note(1, 's1', 50), note(2, 's1', 80), note(3, 's1', 60)], tracked, [], display)
     expect(items).toHaveLength(1)
-    expect(items[0]).toMatchObject({ at: 80, title: 'Tracked name · 3 new chapters', sourceName: 'MH' })
+    expect(items[0]).toMatchObject({ at: 80, title: 'Tracked name', count: 3, sourceName: 'MH' })
   })
 
   it('starts Read at the oldest unseen chapter of a folded series', () => {
@@ -34,7 +34,7 @@ describe('buildUpdates', () => {
 
   it('names a single chapter and falls back to the series id for an unknown title', () => {
     const items = buildUpdates([note(1, 'zz', 5)], [], [], display)
-    expect(items[0].title).toBe('zz · new chapter')
+    expect(items[0]).toMatchObject({ title: 'zz', count: 1 })
   })
 
   it('leaves out dismissed chapters, other people’s channels and channels that are not live or scheduled', () => {
@@ -71,5 +71,41 @@ describe('filters and day headings', () => {
     expect([0, 1, 3, 6, 7].map((d) => dayHeading(at(d), noon))).toEqual(['Today', 'Yesterday', 'This week', 'This week', 'Earlier'])
     const rows = [0, 0, 1, 9].map((d, i) => ({ ...items[0], key: `k${i}`, at: at(d) }))
     expect(groupByDay(rows, noon).map((g) => [g.heading, g.items.length])).toEqual([['Today', 2], ['Yesterday', 1], ['Earlier', 1]])
+  })
+})
+
+describe('up to date and the new count', () => {
+  const kindOf = (source: string) => (source === 'nv' ? 'novels' : 'comics')
+  const all = [
+    ...tracked,
+    { source: 'nv', series_id: 'n1', title: '' },
+    { source: 'mh', series_id: 's3', title: 'Quiet one' },
+  ] as TrackedSeries[]
+
+  it('lists every tracked series with nothing new, in tracked order, and none that has a new row', () => {
+    const items = buildUpdates([note(1, 's1', 50)], all, [follow(1)], display, kindOf)
+    const rows = upToDateRows(all, items, display, kindOf)
+    expect(rows.map((r) => [r.key, r.title, r.sourceName, r.sourceKind])).toEqual([
+      ['nv:n1', 'n1', 'NV', 'novels'],
+      ['mh:s3', 'Quiet one', 'MH', 'comics'],
+    ])
+  })
+
+  it('a series whose new chapters were all dismissed is up to date again', () => {
+    const items = buildUpdates([note(1, 's1', 50, { dismissed: true })], all, [], display, kindOf)
+    expect(upToDateRows(all, items, display, kindOf).map((r) => r.key)).toContain('mh:s1')
+  })
+
+  it('narrows with the same filters, and Channels hides them all', () => {
+    const rows = upToDateRows(all, [], display, kindOf)
+    expect(filterUpdates(rows, 'novels').map((r) => r.key)).toEqual(['nv:n1'])
+    expect(filterUpdates(rows, 'comics').map((r) => r.key)).toEqual(['mh:s1', 'mh:s3'])
+    expect(filterUpdates(rows, 'channels')).toEqual([])
+  })
+
+  it('counts the series with new chapters, not the chapters or the channels', () => {
+    const items = buildUpdates([note(1, 's1', 50), note(2, 's1', 60), note(3, 's2', 70)], all, [follow(1)], display)
+    expect(withNewText(items)).toBe(' · 2 with new chapters')
+    expect(withNewText(buildUpdates([], all, [follow(1)], display))).toBe('')
   })
 })
