@@ -17,7 +17,7 @@ export async function openExportBlock(page: Page, title: string): Promise<void> 
   if ((await section.getAttribute('open')) === null) await section.locator('summary').first().click()
 }
 
-// Media and setup answers that let the three video exports start. The seeded titles have no source video,
+// Media and setup answers that let the video exports start. The seeded titles have no source video,
 // and ffmpeg may be missing on the machine running the specs.
 export async function mockExportReady(page: Page, over: { hasSourceVideo?: boolean; ffmpeg?: boolean } = {}): Promise<void> {
   await page.route('**/api/media/dramas/*/status', (route) =>
