@@ -600,6 +600,7 @@ def init_db():
     _init_benchmark_lab_schema()
     _migrate_gpu_lock_slots()
     _migrate_line_refs_to_ids()
+    _add_typed_note_column()
     _create_line_ref_indexes()
     _migrate_step26e_profiles()
     _migrate_chapter_marks_per_account()
@@ -625,7 +626,7 @@ from db.schema_system import (  # noqa: E402,F401
 from db.migrations import (  # noqa: E402,F401
     _grant_library_create_to_members, _grant_live_delayed_player_to_members, _grant_lines_read_for_reader_page, _migrate_auth_session_columns, _migrate_bulk_job_columns,
     _add_topic_chapters_column, _add_glossary_inbox_column, _add_media_hash_column, _add_run_summary_column, _migrate_chapter_marks_per_account, _migrate_profiles_per_account, _migrate_drama_columns, _migrate_gpu_lock_slots, _migrate_job_records_columns,
-    _create_account_reading_indexes, _create_line_ref_indexes, _migrate_line_columns, _migrate_line_refs_to_ids, _migrate_off_removed_test_engine, _migrate_min_silence_to_new_default, _migrate_clear_reading_speed_and_glossary_flags,
+    _add_typed_note_column, _create_account_reading_indexes, _create_line_ref_indexes, _migrate_line_columns, _migrate_line_refs_to_ids, _migrate_off_removed_test_engine, _migrate_min_silence_to_new_default, _migrate_clear_reading_speed_and_glossary_flags,
     _migrate_ownership_columns, _migrate_progress_view_prefs, _migrate_scanlate_columns,
     _migrate_series_and_character_columns, _migrate_step26e_profiles,
     _migrate_vocab_and_style_columns)
@@ -868,8 +869,8 @@ from db.shared_glossary import (  # noqa: E402,F401
 # ---------------------------------------------------------------------------
 
 from db.line_annotations import (  # noqa: E402,F401
-    delete_translation_note, line_emotion_ids, list_translation_notes, load_consistency_issues,
-    load_emotions,
+    attached_by_line, delete_translation_note, id_if_free, line_emotion_ids, list_translation_notes,
+    load_consistency_issues, load_emotions, move_clashing_notes, put_back_attached,
     save_consistency_issues, save_emotions, save_translation_notes)
 
 

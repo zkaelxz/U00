@@ -461,8 +461,8 @@ renamed "Baihe Default" and so on where the file already used that name. SRT, VT
 Undoing an import brings back the earlier lines with their own styling. Importing a subtitle file as source
 lines into a title that already has lines keeps the notes, emotion tags, speaker and flags of each line the
 file matches (same text, start within a second); the preview says how many lines keep them and how many lines
-have notes or emotion tags that nothing in the file matches. Those are deleted, and Undo brings back the old
-line text but not their notes or tags.
+have notes or emotion tags that nothing in the file matches. Those go with their lines, and Undo brings the
+lines back with them.
 
 **Exporting marks the title as Exported.** Downloading the whole title as a subtitle file (SRT, VTT, LRC or
 ASS) from the Export stage sets its Library status to Exported when the file has the English (English or

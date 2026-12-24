@@ -202,8 +202,7 @@ export function PictureTrackRead({ index, track }: { index: number; track: { cod
       {hasLines && (
         <label className="check">
           <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-          Replace the {drama.line_count} current lines (saved to history first). Notes and emotion tags on lines the
-          track doesn't match are deleted, and Undo cannot bring them back.
+          Replace the {drama.line_count} current lines (saved to history first, with their notes and emotion tags).
         </label>
       )}
       <button

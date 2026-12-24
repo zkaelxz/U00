@@ -28,7 +28,7 @@ import raw_transcript
 import segment_splitting
 from jobs import gpu_slots
 from services import transcribe_options_service, transcribe_pipeline, transcribe_service
-from services import settings_service
+from services import lines_service, restructure_service, settings_service, translation_version_service
 from lib.errors import (ConflictError, DependencyUnavailableError, InvalidInputError,
                                      NotFoundError, UnsupportedOperationError)
 from tests.saved_settings import patch_setting
@@ -2179,3 +2179,113 @@ def test_a_failed_raw_transcript_write_does_not_leave_new_lines_under_the_old_st
             f"new untranslated lines {texts} are saved but the title still says {status!r}")
     finally:
         _clear(job_id)
+
+
+class TestARunOverATitleWithNotes:
+    """A run replaces the title's lines, so what a person noted on them must be able to come
+    back from History, under the ids the saved translation versions know."""
+
+    ROWS = (("第一句", "One", 10.0), ("第二句", "Two", 100.0), ("第三句", "Three", 130.0))
+
+    def _title(self, db):
+        did, ddir = _drama_with_audio(db, transcript_mode="whisper")
+        db.save_lines(did, [core_module.Line(idx=i, start=s, end=s + 30.0, zh=zh, en=en)
+                            for i, (zh, en, s) in enumerate(self.ROWS)])
+        ids = [r["id"] for r in db.load_lines(did)]
+        lines_service.add_note(did, ids[0], "第一", "idiom", "typed by hand")
+        db.save_emotions(did, {1: {"emotion": "sad", "intensity": 0.7, "note": "quiet"}})
+        return did, ids
+
+    def _redo(self, monkeypatch, did, heard, **run):
+        """Starts a run as the Transcribe tab does and applies `heard` as what its worker sent back."""
+        captured = _capture_worker_start(monkeypatch)
+        transcribe_service.start_transcribe_run(did, **run)
+        job_id = captured["job_id"]
+        _seed_running_job(job_id)
+        outcome = {"lines": [core_module.Line(idx=i, start=s, end=e, zh=zh)
+                             for i, (s, e, zh) in enumerate(heard)],
+                   "segments": [{"start": s, "end": e, "text": zh} for s, e, zh in heard],
+                   "gpu_fallback_msgs": [], "forced_align_error": None, "raw_backend": "whisper",
+                   "raw_model": "small", "raw_mode": "whisper", "stage_seconds": {},
+                   "whisper_clock": {}, "device_msg": None, "word_align_error": None, "coverage_warning": None}
+        try:
+            captured["start_kwargs"]["on_done"](job_id, outcome)
+        finally:
+            _clear(job_id)
+            # The speech check a saved run starts: History can't restore while it runs.
+            assert job_runner.wait_for_job_threads(10, [f"speechcov_{did}"])
+
+    @staticmethod
+    def _attached(db, did):
+        return ([{k: n[k] for k in ("line_id", "term", "note_type", "note", "created_at")}
+                 for n in db.list_translation_notes(did)], db.load_emotions(did))
+
+    def test_history_gives_back_the_old_lines_with_their_ids_notes_and_tags(self, isolated_db,
+                                                                             monkeypatch):
+        did, ids = self._title(isolated_db)
+        rows, attached = isolated_db.load_lines(did), self._attached(isolated_db, did)
+        version = isolated_db.save_translation_version(
+            did, isolated_db.load_line_objects(did), "First try")
+        self._redo(monkeypatch, did, [(0.0, 5.0, "新的一句"), (5.0, 9.0, "新的两句")])
+        assert self._attached(isolated_db, did) == ([], {})
+        now = [r["id"] for r in isolated_db.load_lines(did)]
+        assert not set(now) & set(ids)
+
+        redone = isolated_db.list_line_history(did)[0]
+        assert redone["label"] == "before re-transcribe"
+        restructure_service.restore_version(did, redone["id"], now)
+
+        assert isolated_db.load_lines(did) == rows
+        assert self._attached(isolated_db, did) == attached
+        # Its translations are matched to lines by id.
+        assert translation_version_service.activate_version(did, version, confirm=True)["activated"]
+
+    def test_the_new_lines_come_back_too_with_what_was_noted_on_them(self, isolated_db, monkeypatch):
+        did, ids = self._title(isolated_db)
+        self._redo(monkeypatch, did, [(0.0, 5.0, "新的一句")])
+        [new] = [r["id"] for r in isolated_db.load_lines(did)]
+        lines_service.add_note(did, new, "新", "wordplay", "on the new line")
+        restructure_service.restore_version(did, isolated_db.list_line_history(did)[0]["id"], [new])
+        assert [n["note"] for n in isolated_db.list_translation_notes(did)] == ["typed by hand"]
+        restructure_service.restore_version(did, isolated_db.list_line_history(did)[0]["id"], ids)
+        assert [r["id"] for r in isolated_db.load_lines(did)] == [new]
+        assert [(n["line_id"], n["note"]) for n in isolated_db.list_translation_notes(did)] == [
+            (new, "on the new line")]
+
+    def test_start_at_keeps_the_lines_before_it(self, isolated_db, monkeypatch):
+        did, ids = self._title(isolated_db)
+        before = isolated_db.load_lines(did)
+        attached = self._attached(isolated_db, did)
+        self._redo(monkeypatch, did, [(120.0, 125.0, "新的一句"), (125.0, 131.0, "新的两句")],
+                   start_at_seconds=120.0)
+        rows = isolated_db.load_lines(did)
+        # The second line starts before 2:00 and runs past it: kept whole, since the new run
+        # didn't hear its start.
+        assert rows[:2] == before[:2]
+        assert [(r["idx"], r["start"], r["zh"], r["en"]) for r in rows[2:]] == [
+            (2, 120.0, "新的一句", ""), (3, 125.0, "新的两句", "")]
+        assert ids[2] not in [r["id"] for r in rows]
+        assert self._attached(isolated_db, did) == attached
+
+    def test_a_run_from_the_start_replaces_every_line(self, isolated_db, monkeypatch):
+        did, ids = self._title(isolated_db)
+        self._redo(monkeypatch, did, [(120.0, 125.0, "新的一句")])
+        assert [r["zh"] for r in isolated_db.load_lines(did)] == ["新的一句"]
+
+    def test_a_note_added_while_the_lines_are_replaced_is_in_the_history_copy(self, isolated_db,
+                                                                               monkeypatch):
+        did, ids = self._title(isolated_db)
+        real, late = isolated_db.save_line_history_snapshot, []
+
+        def note_lands(*a, **k):
+            out = real(*a, **k)
+            if not late:
+                late.append(lines_service.add_note(did, ids[2], "第三", "idiom", "just in time"))
+            return out
+        monkeypatch.setattr(isolated_db, "save_line_history_snapshot", note_lands)
+        self._redo(monkeypatch, did, [(0.0, 5.0, "新的一句")])
+        assert [r["zh"] for r in isolated_db.load_lines(did)] == ["新的一句"]
+        restructure_service.restore_version(did, isolated_db.list_line_history(did)[0]["id"],
+                                            [r["id"] for r in isolated_db.load_lines(did)])
+        assert [n["note"] for n in isolated_db.list_translation_notes(did)] == [
+            "typed by hand", "just in time"]

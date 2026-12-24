@@ -39,6 +39,7 @@ writes the database. Hardsub OCR, which already stops between frames,
 stays a thread job (_run_transcribe_and_apply_job).
 """
 import contextlib
+import dataclasses
 import functools
 import os
 from types import SimpleNamespace
@@ -591,7 +592,7 @@ def _start_worker_job(job_id, drama_id, drama, run) -> bool:
                 hf_token=run.hf_token, diarize_audio_path=run.diarize_audio_path,
                 expected_speakers=run.expected_speakers, min_speakers=run.min_speakers,
                 max_speakers=run.max_speakers, gpu_app_settings=run.gpu_app_settings,
-                diarize_requested=run.run_diarize),
+                diarize_requested=run.run_diarize, start_at=run.start_at),
             on_finish=functools.partial(transcribe_pipeline._remove_scratch_dir, scratch_dir,
                                         part_dir=os.path.dirname(run.audio_path)))
     except BaseException:
@@ -676,18 +677,30 @@ def _apply_on_done(job_id, outcome, **apply_kwargs):
 _REPLACE_ATTEMPTS = 5
 
 
-def _replace_lines(drama_id, lines) -> None:
-    """Snapshots the drama's lines and replaces them with `lines` (a full sync). An edit
+def _replace_lines(drama_id, lines, start_at=0.0) -> None:
+    """Snapshots the drama's lines and replaces them with `lines` (a full sync), except
+    those that begin before `start_at`: the run heard nothing before it, so they stay,
+    ahead of the new ones. An edit
     saved in between (Review's autosave takes no lock, and a cancelled line job may still
     be writing) would be in neither, so the pair is then done again rather than refused:
     the new lines don't depend on the old ones, and a refusal would waste the whole run.
+    So is a note or emotion tag added in between.
     ConflictError, with the title's lines kept, once every attempt met another edit."""
     for attempt in range(1, _REPLACE_ATTEMPTS + 1):
+        # Read before the copy, so whatever the copy may have missed is unknown to the save.
+        known = {"known_note_ids": {n["id"] for n in db.list_translation_notes(drama_id)},
+                 "known_emotion_ids": db.line_emotion_ids(drama_id)}
         existing = db.load_line_objects(drama_id)
         if existing:
             db.save_line_history_snapshot(drama_id, existing, "before re-transcribe")
+        for ln in lines:
+            ln.id = None   # a refused save took back the ids it gave them
+        # Copies: the save compares the lines as read with what is stored.
+        now = [dataclasses.replace(ln) for ln in existing if ln.start < start_at] + lines
+        for idx, ln in enumerate(now):
+            ln.idx = idx
         try:
-            db.save_lines(drama_id, lines, expect_unchanged=existing)
+            db.save_lines(drama_id, now, expect_unchanged=existing, **known)
             return
         except ConflictError:
             if attempt == _REPLACE_ATTEMPTS:
@@ -697,9 +710,9 @@ def _replace_lines(drama_id, lines) -> None:
 def _apply_transcription(job_id, drama_id, outcome, *, source_language, whisper_size, use_gpu,
                          transcript_mode, alignment_method, hf_token, diarize_audio_path,
                          expected_speakers, min_speakers=None, max_speakers=None,
-                         gpu_app_settings=None, diarize_requested=False) -> dict:
+                         gpu_app_settings=None, diarize_requested=False, start_at=0.0) -> dict:
     """Applies a _transcribe_pipeline outcome to the drama and returns the
-    job's result: replaces its lines (history snapshot first), writes the
+    job's result: replaces its lines from `start_at` on (history snapshot first), writes the
     raw transcript, marks it "aligned", chain-starts
     diarization when hf_token and diarize_audio_path are set, and records
     the run's speed. A failed outcome is returned unchanged and writes
@@ -746,7 +759,7 @@ def _apply_transcription(job_id, drama_id, outcome, *, source_language, whisper_
                    if diarize_requested else {})}
 
     background_jobs.cancel_line_jobs(drama_id)
-    _replace_lines(drama_id, lines)
+    _replace_lines(drama_id, lines, start_at)
     # Before the raw write: if that fails the new lines are still saved, and the old
     # Translated/Exported status must not describe them.
     db.update_drama(drama_id, status="aligned")

@@ -447,12 +447,12 @@ describe('undo of a structural edit', () => {
     const changed = new ApiError(409, { code: 'conflict', message: 'The lines were edited since that change' })
     expect(undoRefusal(changed)).toEqual({ text: UNDO_CHANGED_MESSAGE, keepOffer: false })
     expect(UNDO_CHANGED_MESSAGE).toContain('Records → Line history')
-    // Told apart by the server's reason, not its wording, and never sent to Records,
-    // whose restore would delete the note.
+    // Told apart by the server's reason, not its wording. Not offered the Records button:
+    // a restore would take the note off the title too.
     const noted = new ApiError(409, { code: 'conflict', message: 'anything', details: { reason: 'notes_on_removed_lines' } })
     expect(undoRefusal(noted)).toEqual({ text: UNDO_NOTES_MESSAGE, keepOffer: false })
     expect(UNDO_NOTES_MESSAGE).not.toContain('Line history')
-    expect(UNDO_NOTES_MESSAGE).toContain('move or copy the note first')
+    expect(UNDO_NOTES_MESSAGE).toContain('the snapshot saved first keeps it')
     const otherReason = new ApiError(409, { code: 'conflict', message: 'The lines were edited', details: { reason: 'other' } })
     expect(undoRefusal(otherReason)).toEqual({ text: UNDO_CHANGED_MESSAGE, keepOffer: false })
     const job = new ApiError(409, { code: 'conflict', message: 'A background job is still running for this title -- wait for it to finish or cancel it before restructuring lines.' })
@@ -462,12 +462,12 @@ describe('undo of a structural edit', () => {
     expect(undoRefusal(new ApiError(500, { code: 'error', message: 'x' }))).toBeNull()
   })
   it('warns how many noted lines a Records restore would remove', () => {
-    expect(restoreLossText(1)).toMatch(/^1 line this would remove has a note or emotion tag\. Restoring deletes them\./)
-    expect(restoreLossText(3)).toMatch(/^3 lines this would remove have notes or emotion tags\./)
+    expect(restoreLossText(1)).toMatch(/^1 line this would remove has a note or emotion tag, which goes with it\. The snapshot saved first keeps both\./)
+    expect(restoreLossText(3)).toMatch(/^3 lines this would remove have notes or emotion tags, which go with them\./)
   })
-  it('says what an undo of a delete or merge does not bring back', () => {
-    expect(undoDoneMessage('delete')).toContain('but not its notes or emotion tag')
-    expect(undoDoneMessage('merge')).toContain('notes and emotion tags stay on the line they were merged into, unless that line already had its own')
+  it('says an undo of a delete or merge brings back the notes and emotion tags', () => {
+    expect(undoDoneMessage('delete')).toContain('flag, notes and emotion tag')
+    expect(undoDoneMessage('merge')).toContain('each with its own notes and emotion tag')
     expect(undoDoneMessage('split')).toBe('Undone. The lines are back as they were before.')
     expect(undoDoneMessage('resplit')).toBe(undoDoneMessage('split'))
   })

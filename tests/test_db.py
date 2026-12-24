@@ -1018,6 +1018,7 @@ _INIT_DB_MIGRATED_COLUMNS = {
     "known_titles": ("created_by_user_id",),
     "progress": ("view_prefs", "page_at_ms", "audio_at_ms"),
     "translate_history": ("user_id",),
+    "translation_notes": ("typed",),
     "auth_sessions": ("device_label", "signed_in_at"),
     "benchmark_results": ("scorer", "ref_version", "timing", "judge_scores", "recognised_text",
                           "read_score"),

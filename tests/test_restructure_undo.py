@@ -3,6 +3,7 @@
 fingerprint refuses when anything restorable changed since."""
 import contextlib
 import dataclasses
+import json
 
 import pytest
 
@@ -286,50 +287,90 @@ def test_records_view_counts_only_lines_the_restore_removes():
         _undo(did, out)
 
 
-def test_what_undo_of_a_delete_or_merge_brings_back():
-    """Pins the wording of the undo confirmations: a deleted line comes back
-    with a fresh id and its own fields but not its notes or emotion tag; a
-    merge's notes and emotion tags stay on the line they were merged into
-    (that line had none of its own here)."""
+def _attached(did):
+    """What hangs on the title's lines, as stored: every note and every emotion tag."""
+    with contextlib.closing(db.get_conn()) as conn:
+        return [[tuple(r) for r in conn.execute(query, (did,))] for query in (
+            "SELECT id, line_id, term, note_type, note, created_at, typed "
+            "FROM translation_notes WHERE drama_id = ? ORDER BY id",
+            "SELECT id, line_id, emotion, intensity, note, created_at "
+            "FROM line_emotions WHERE drama_id = ? ORDER BY id")]
+
+
+def test_undo_of_a_delete_or_merge_brings_back_the_line_its_id_notes_and_tag():
     did, ids = _seed(ROWS)
     line = db.load_line_objects(did)[2]
     line.flag, line.flag_note, line.dub_filename = "check", "why", "c.wav"
     db.save_lines(did, [line], fields=("flag", "flag_note", "dub_filename"))
     lines_service.add_note(did, ids[2], "谢谢", "honorific", "n")
-    db.save_emotions(did, {2: {"emotion": "joy"}}, id_by_idx={2: ids[2]})
-    full = [{k: v for k, v in r.items() if k != "id"} for r in db.load_lines(did)]
-    deleted = svc.delete_line(did, ids[2], ids, confirm=True)
-    _undo(did, deleted)
-    back = db.load_lines(did)
-    assert [{k: v for k, v in r.items() if k != "id"} for r in back] == full
-    assert back[2]["id"] != ids[2]
-    assert db.list_translation_notes(did) == [] and _emotions(did) == set()
+    db.save_translation_notes(did, [{"line_id": ids[3], "term": "再见", "note": "generated"}])
+    db.save_emotions(did, {2: {"emotion": "joy"}, 3: {"emotion": "sad", "intensity": 0.8, "note": "low"}})
+    rows, attached = db.load_lines(did), _attached(did)
 
-    ids = [r["id"] for r in back]
-    lines_service.add_note(did, ids[3], "再见", "cultural", "n")
-    db.save_emotions(did, {3: {"emotion": "sad"}}, id_by_idx={3: ids[3]})
-    merged = svc.merge_lines(did, ids[2:], ids)
-    _undo(did, merged)
-    back = db.load_lines(did)
-    assert [{k: v for k, v in r.items() if k != "id"} for r in back] == full
-    assert back[2]["id"] == ids[2] and back[3]["id"] != ids[3]
-    assert [n["line_id"] for n in db.list_translation_notes(did)] == [ids[2]]
-    assert _emotions(did) == {ids[2]}
+    _undo(did, svc.delete_line(did, ids[2], ids, confirm=True))
+    assert db.load_lines(did) == rows and _attached(did) == attached
+
+    # The line merged into has no tag or note of its own for the absorbed ones to clash with...
+    _undo(did, svc.merge_lines(did, ids[:3], ids))
+    assert db.load_lines(did) == rows and _attached(did) == attached
+    # ...and here it has.
+    _undo(did, svc.merge_lines(did, ids[2:], ids))
+    assert db.load_lines(did) == rows and _attached(did) == attached
 
 
-def test_merge_keeps_the_heads_own_tag_and_same_term_note():
-    """Why the merge wording says "unless that line already had its own": one
-    emotion per line, one note per term, and the head's own wins."""
+def test_a_merge_keeps_both_lines_notes_on_the_same_term():
     did, ids = _seed(ROWS)
     db.save_emotions(did, {2: {"emotion": "joy"}, 3: {"emotion": "sad"}},
                      id_by_idx={2: ids[2], 3: ids[3]})
-    lines_service.add_note(did, ids[2], "好", "idiom", "head")
-    lines_service.add_note(did, ids[3], "好", "idiom", "absorbed, same term")
+    lines_service.add_note(did, ids[1], "好", "idiom", "head")
+    lines_service.add_note(did, ids[2], "好", "wordplay", "first absorbed")
+    lines_service.add_note(did, ids[3], "好", "idiom", "second absorbed")
     lines_service.add_note(did, ids[3], "再见", "cultural", "absorbed, other term")
-    svc.merge_lines(did, ids[2:], ids)
-    assert _emotions(did) == {ids[2]}
-    assert sorted((n["line_id"], n["note"]) for n in db.list_translation_notes(did)) == [
-        (ids[2], "absorbed, other term"), (ids[2], "head")]
+    attached = _attached(did)
+    merged = svc.merge_lines(did, ids[1:], ids)
+    assert _emotions(did) == {ids[1]}
+    assert sorted((n["line_id"], n["term"], n["note_type"], n["note"])
+                  for n in db.list_translation_notes(did)) == [
+        (ids[1], "再见", "cultural", "absorbed, other term"), (ids[1], "好", "idiom", "head"),
+        (ids[1], "好 (2)", "wordplay", "first absorbed"), (ids[1], "好 (3)", "idiom", "second absorbed")]
+    _undo(did, merged)
+    assert _attached(did) == attached
+
+
+def test_a_merge_does_not_keep_the_same_note_twice():
+    did, ids = _seed(ROWS)
+    for lid in ids[2:]:
+        lines_service.add_note(did, lid, "好", "idiom", "the same words")
+        db.save_translation_notes(did, [{"line_id": lid, "term": "", "note_type": "reflection",
+                                         "note": f"critique of {lid}"}])
+    attached = _attached(did)
+    merged = svc.merge_lines(did, ids[2:], ids)
+    assert [(n["line_id"], n["term"], n["note"]) for n in db.list_translation_notes(did)] == [
+        (ids[2], "好", "the same words"), (ids[2], "", f"critique of {ids[2]}")]
+    _undo(did, merged)
+    assert _attached(did) == attached
+
+
+def test_undo_of_a_merge_keeps_what_was_typed_since():
+    did, ids = _seed(ROWS)
+    lines_service.add_note(did, ids[1], "很好", "idiom", "as first typed")
+    merged = svc.merge_lines(did, ids[:2], ids)
+    lines_service.add_note(did, ids[0], "很好", "idiom", "reworded on the merged line")
+    lines_service.add_note(did, ids[0], "你", "honorific", "added on the merged line")
+    _undo(did, merged)
+    assert [(n["line_id"], n["term"], n["note"]) for n in db.list_translation_notes(did)] == [
+        (ids[0], "你", "added on the merged line"), (ids[1], "很好", "reworded on the merged line")]
+
+
+def test_a_restore_leaves_the_notes_of_a_line_that_was_here_all_along():
+    did, ids = _seed(ROWS)
+    kept = lines_service.add_note(did, ids[0], "你", "idiom", "before")
+    gone = lines_service.add_note(did, ids[0], "好", "idiom", "deleted by hand since")
+    out = svc.split_line(did, ids[1], ids, at_char=1, expected_zh="我很好")
+    lines_service.add_note(did, ids[0], "你", "idiom", "after")
+    lines_service.delete_note(did, gone["id"])
+    _undo(did, out)
+    assert [(n["id"], n["note"]) for n in db.list_translation_notes(did)] == [(kept["id"], "after")]
 
 
 def test_merge_short_carries_word_timings_for_the_merged_text():
@@ -399,3 +440,80 @@ def test_a_long_line_splits_over_the_api():
         "expected_line_ids": ids, "at_char": 1250, "expected_zh": zh,
         "en_at_char": 1500, "expected_en": en})
     assert r.status_code == 200 and len(r.json()["line_ids"]) == 2
+
+
+def _copy_of(did, change):
+    """A history copy of the title's lines whose stored rows went through `change`, as an
+    imported or hand-edited library can hold them."""
+    history_id = db.save_line_history_snapshot(did, db.load_line_objects(did), "copy")
+    rows = db.get_line_history_snapshot(history_id)
+    change(rows)
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("UPDATE line_history SET snapshot_json = ? WHERE id = ?",
+                     (json.dumps(rows), history_id))
+        conn.commit()
+    return history_id
+
+
+def _restore_after_delete(did, ids, history_id):
+    """Deletes the third line, then restores the copy; returns the lines' ids."""
+    left = svc.delete_line(did, ids[2], ids, confirm=True)["line_ids"]
+    return svc.restore_version(did, history_id, left)["line_ids"]
+
+
+def test_a_restored_line_never_takes_an_id_another_line_has():
+    did, ids = _seed(ROWS)
+    lines_service.add_note(did, ids[2], "谢谢", "honorific", "n")
+    other, other_ids = _seed(ROWS)
+    lines_service.add_note(other, other_ids[0], "你", "idiom", "another title's")
+
+    def another_titles_ids(rows):
+        rows[2]["id"] = other_ids[0]
+        rows[2]["attached"]["translation_notes"][0]["id"] = db.list_translation_notes(other)[0]["id"]
+    history_id = _copy_of(did, another_titles_ids)
+    before = db.load_lines(other), _attached(other)
+    back = _restore_after_delete(did, ids, history_id)
+    assert (db.load_lines(other), _attached(other)) == before
+    assert back[2] not in ids + other_ids
+    assert [(n["line_id"], n["note"]) for n in db.list_translation_notes(did)] == [(back[2], "n")]
+
+
+@pytest.mark.parametrize("bad_id", [2 ** 62, 0, -5, "x", 3.5])
+def test_a_copy_cannot_set_an_id_the_app_never_gave_out(bad_id):
+    """A huge one would leave no ids for the lines saved after it."""
+    did, ids = _seed(ROWS)
+    lines_service.add_note(did, ids[2], "谢谢", "honorific", "n")
+
+    def edited(rows):
+        rows[2]["id"] = bad_id
+        rows[2]["attached"]["translation_notes"][0]["id"] = bad_id
+    history_id = _copy_of(did, edited)
+    assert _restore_after_delete(did, ids, history_id) == [ids[0], ids[1], max(ids) + 1, ids[3]]
+    assert [n["id"] for n in db.list_translation_notes(did)] == [2]
+
+
+@pytest.mark.parametrize("attached", [
+    "x", ["x"], {"translation_notes": "x"}, {"translation_notes": ["x", None]},
+    {"translation_notes": [{"id": [1], "term": {"a": 1}, "note": "n"}]}, {"line_emotions": {"emotion": "joy"}},
+    {"lines": [{"id": 1, "zh": "x"}]}])
+def test_a_damaged_copy_still_restores_its_lines(attached):
+    did, ids = _seed(ROWS)
+    history_id = _copy_of(did, lambda rows: rows[2].update(attached=attached))
+    assert _restore_after_delete(did, ids, history_id) == ids
+    assert _attached(did) == [[], []]
+
+
+def test_a_note_is_not_taken_from_another_line_by_an_id_from_another_library():
+    """A title restored from a backup gets new note ids while its history copies keep the old
+    ones, so a copy's id can name another note, even one written in the same second."""
+    did, ids = _seed(ROWS)
+    db.save_translation_notes(did, [{"line_id": lid, "term": "好", "note": f"on {n}"}
+                                    for n, lid in enumerate(ids[:3])])
+    attached = _attached(did)
+
+    def shifted(rows):
+        for row in rows[:3]:
+            row["attached"]["translation_notes"][0]["id"] += 1
+    history_id = _copy_of(did, shifted)
+    assert _restore_after_delete(did, ids, history_id) == ids
+    assert [r[1:] for r in _attached(did)[0]] == [r[1:] for r in attached[0]]

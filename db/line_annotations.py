@@ -2,6 +2,7 @@
 wordplay, names, allusions), consistency-check results and emotion tags."""
 
 import contextlib
+import itertools
 from lib import clock
 import json
 
@@ -13,14 +14,18 @@ def _line_exists(conn, drama_id: int, line_id: int) -> bool:
                         (line_id, drama_id)).fetchone() is not None
 
 
-def save_translation_notes(drama_id: int, notes, id_by_idx: dict | None = None):
+def save_translation_notes(drama_id: int, notes, id_by_idx: dict | None = None,
+                           typed: bool = False) -> int:
     """notes: list of {line_idx, term, note_type, note} (or with line_id).
     Stored against the line's permanent id. id_by_idx: {line_idx: line_id}
     as of when the notes were generated -- a background job passes its
     own copy's mapping, since the user may have merged lines since. Without
     it, line_idx is resolved against the drama's lines as they are now.
     Existing notes for the same (drama, line, term) are updated rather
-    than duplicated."""
+    than duplicated, but a generated note never replaces a person's:
+    `typed` says these are a person's. Returns how many generated notes were
+    left out because a person's is there."""
+    left_out = 0
     with contextlib.closing(db.get_conn()) as conn:
         # Taken before the existence checks below, so a replace of the lines
         # cannot commit between a check and its insert and leave an orphan.
@@ -40,15 +45,21 @@ def save_translation_notes(drama_id: int, notes, id_by_idx: dict | None = None):
                 # uniqueness this ON CONFLICT relies on, so it would never
                 # match an earlier NULL row to update instead of insert.
                 continue
-            conn.execute("""
-                INSERT INTO translation_notes (drama_id, line_id, line_idx, term, note_type, note, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+            # typed is NULL on a note saved before it was recorded, which may be a person's.
+            # One without a term can't be: a person's note always names its term.
+            left_out += conn.execute("""
+                INSERT INTO translation_notes
+                    (drama_id, line_id, line_idx, term, note_type, note, created_at, typed)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(drama_id, line_id, term) DO UPDATE SET
                     note_type = excluded.note_type,
-                    note = excluded.note
+                    note = excluded.note,
+                    typed = excluded.typed
+                WHERE excluded.typed = 1 OR translation_notes.typed = 0 OR translation_notes.term = ''
             """, (drama_id, line_id, line_idx, n.get("term", ""), n.get("note_type", "cultural"),
-                  n.get("note", ""), now))
+                  n.get("note", ""), now, int(typed))).rowcount == 0
         conn.commit()
+    return left_out
 
 
 def list_translation_notes(drama_id: int):
@@ -69,6 +80,104 @@ def delete_translation_note(note_id: int):
     with contextlib.closing(db.get_conn()) as conn:
         conn.execute("DELETE FROM translation_notes WHERE id = ?", (note_id,))
         conn.commit()
+
+
+def move_clashing_notes(conn, drama_id: int, from_id: int, to_id: int):
+    """A merge's notes on a term the line merged into has a note on too. A line keeps one
+    note per term, so they move as "term (2)" and so on. One that says the same, or a
+    generated one without a term, is left to go with its line."""
+    def notes_on(line_id):
+        return conn.execute("SELECT id, term, note FROM translation_notes "
+                            "WHERE drama_id = ? AND line_id = ? ORDER BY id", (drama_id, line_id)).fetchall()
+    taken = {r["term"]: r["note"] for r in notes_on(to_id)}
+    for r in notes_on(from_id):
+        if not r["term"] or taken.get(r["term"]) == r["note"]:
+            continue
+        term = next(t for t in (f"{r['term']} ({n})" for n in itertools.count(2)) if t not in taken)
+        conn.execute("UPDATE translation_notes SET line_id = ?, term = ? WHERE id = ?",
+                     (to_id, term, r["id"]))
+        taken[term] = r["note"]
+
+
+# ---------------------------------------------------------------------------
+# Notes and emotion tags in a history copy of the lines
+# ---------------------------------------------------------------------------
+
+# What a copy records of each. A line holds one note per term and one emotion tag.
+_ATTACHED_COLUMNS = {
+    "translation_notes": ("id", "term", "note_type", "note", "created_at", "typed"),
+    "line_emotions": ("id", "emotion", "intensity", "note", "created_at"),
+}
+
+
+def attached_by_line(conn, drama_id: int) -> dict:
+    """{line id: {table: [rows]}} for the lines that have a note or an emotion tag, in the
+    shape a history copy keeps under a line's "attached" and put_back_attached reads."""
+    out: dict = {}
+    for table, columns in _ATTACHED_COLUMNS.items():
+        for r in conn.execute(f"SELECT line_id, {', '.join(columns)} FROM {table} "
+                              "WHERE drama_id = ? AND line_id IS NOT NULL ORDER BY id", (drama_id,)):
+            rows = out.setdefault(r["line_id"], {}).setdefault(table, [])
+            rows.append({c: r[c] for c in columns})
+    return out
+
+
+def _recorded_rows(ln, table: str) -> list:
+    """What the copy `ln` was rebuilt from recorded in `table`. The copy may come from an
+    imported backup, so anything attached_by_line can't have written is dropped."""
+    attached = (getattr(ln, "restored_from", None) or {}).get("attached")
+    rows = attached.get(table) if isinstance(attached, dict) else None
+    return [{c: r.get(c) for c in _ATTACHED_COLUMNS[table]}
+            for r in (rows if isinstance(rows, list) else [])
+            if isinstance(r, dict) and all(r.get(c) is None or isinstance(r.get(c), (str, int, float))
+                                           for c in _ATTACHED_COLUMNS[table])]
+
+
+def put_back_attached(conn, drama_id: int, lines, inserted: set):
+    """Gives lines rebuilt from a history copy the notes and emotion tag it recorded, where
+    the line has none on that term (or no tag) now. One a merge moved to another line comes
+    back as it reads today. One that is gone is written again, but only on a line this save
+    inserted: from a line that was here all along, a person deleted it."""
+    for table, columns in _ATTACHED_COLUMNS.items():
+        wanted = [(ln, row) for ln in lines for row in _recorded_rows(ln, table)]
+        if not wanted:
+            continue
+        # (line, term); an emotion tag has no term.
+        places = {(ln.id, row.get("term")) for ln, row in wanted}
+        now = {r["id"]: dict(r) for r in conn.execute(
+            f"SELECT * FROM {table} WHERE drama_id = ?", (drama_id,))}
+        taken = {(r["line_id"], r.get("term")) for r in now.values()}
+        for ln, row in wanted:
+            place = (ln.id, row.get("term"))
+            if place in taken:
+                continue
+            held = now.get(row["id"])
+            # created_at too: in a title restored from a backup the copy's note ids are another library's.
+            if (held is not None and held["created_at"] == row["created_at"]
+                    and (held["line_id"], held.get("term")) not in places):
+                values = {"line_id": ln.id, **({"term": row["term"]} if "term" in row else {})}
+                conn.execute(f"UPDATE {table} SET {', '.join(c + ' = ?' for c in values)} WHERE id = ?",
+                             [*values.values(), held["id"]])
+            elif ln.id in inserted:
+                values = {**row, "id": db.id_if_free(conn, table, row["id"]), "drama_id": drama_id,
+                          "line_id": ln.id, "line_idx": ln.idx}
+                conn.execute(f"INSERT INTO {table} ({', '.join(values)}) "
+                             f"VALUES ({', '.join('?' for _ in values)})", list(values.values()))
+            else:
+                continue
+            taken.add(place)
+
+
+def id_if_free(conn, table: str, row_id):
+    """`row_id`, for writing a deleted row of `table` again under its old id; None (a new id)
+    when another row has it by now. An id the table never gave out can only come from an edited
+    copy, and a huge one would use up the ids that are left."""
+    if isinstance(row_id, bool) or not isinstance(row_id, int):
+        return None
+    given_out = conn.execute("SELECT seq FROM sqlite_sequence WHERE name = ?", (table,)).fetchone()
+    if given_out is None or not 0 < row_id <= given_out[0]:
+        return None
+    return None if conn.execute(f"SELECT 1 FROM {table} WHERE id = ?", (row_id,)).fetchone() else row_id
 
 
 def save_consistency_issues(drama_id: int, issues):
