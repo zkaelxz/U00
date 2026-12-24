@@ -112,6 +112,19 @@ def test_look_alike_titles_are_never_matched(old, new):
     assert chapter_order.match_chapters([old], [new])[0] == []
 
 
+@pytest.mark.parametrize("title,key", [
+    ("Chapter 10", "n:0:10"), ("10", "n:0:10"), ("第十话", "n:0:10"), ("Ch. 10.0 Name", "n:0:10"),
+    ("Chapter 10.5", "n:0:10.5"), ("１０.５", "n:0:10.5"), ("１０．５", "n:0:10.5"),
+    ("제3화", "n:0:3"), ("Vol 2 Ch 5", "n:2:5"), ("第2卷 第5话", "n:2:5"),
+    ("Chapter 1234567", "n:0:1234567"),
+    ("Season 2 Episode 1", "t:season 2 episode 1"), ("第10话(上)", "t:第10话(上)"),
+    ("Chapter 3 Part 2", "t:chapter 3 part 2"), ("Prologue", "t:prologue"), ("番外 1", "t:番外 1"),
+    ("２０２４ Notice", "t:2024 notice"), ("", None), ("  ", None), (None, None),
+])
+def test_chapter_key(title, key):
+    assert chapter_order.chapter_key(title) == key
+
+
 def test_season_one_is_not_paired_with_a_newest_first_listing():
     old = [f"第{n}话" for n in range(1, 4)]
     new = [f"第{n}话" for n in (3, 2, 1)] + ["Season 2 Episode 1"]
