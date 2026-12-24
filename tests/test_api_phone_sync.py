@@ -113,3 +113,39 @@ def test_deleting_an_account_removes_its_rows(isolated_db):
     phone_sync.forget(1)
     assert phone_sync.rows_since(1, 0) == ([], 0, False)
     assert len(phone_sync.rows_since(2, 0)[0]) == 1
+
+
+def stored(client):
+    return {r["key"]: r for r in client.post(URL, json={"rows": []}).json()["rows"]}
+
+
+def test_untracking_a_series_removes_its_read_marks(client):
+    client.post(URL, json={"rows": [row(at=NOW), row("r:1:/series/owl", "reads", at=NOW, last="/c/2"),
+                                    row("r:1:/series/other", "reads", at=NOW, last="/c/9")]})
+    seq = client.post(URL, json={"rows": []}).json()["seq"]
+    client.post(URL, json={"rows": [row(at=NOW + 100, deleted=True)]})
+    have = stored(client)
+    assert have["r:1:/series/owl"]["deleted"] is True and have["r:1:/series/owl"]["payload"] == "{}"
+    assert have["r:1:/series/other"]["deleted"] is False
+    # Phones that synced before the untrack are sent the removal.
+    changed = client.post(URL, json={"since": seq, "rows": []}).json()["rows"]
+    assert {r["key"] for r in changed} == {"t:1:/series/owl", "r:1:/series/owl"}
+
+
+def test_read_marks_from_before_an_untrack_do_not_come_back(client):
+    # A phone sends its tracked removal and its older read marks in one call, removal first.
+    client.post(URL, json={"rows": [row(at=NOW + 100, deleted=True),
+                                    row("r:1:/series/owl", "reads", at=NOW, last="/c/2")]})
+    assert "r:1:/series/owl" not in stored(client)
+
+
+def test_reading_after_an_untrack_is_kept(client):
+    client.post(URL, json={"rows": [row(at=NOW, deleted=True)]})
+    client.post(URL, json={"rows": [row("r:1:/series/owl", "reads", at=NOW + 100, last="/c/3")]})
+    assert stored(client)["r:1:/series/owl"]["deleted"] is False
+
+
+def test_a_stale_untrack_leaves_newer_read_marks(client):
+    client.post(URL, json={"rows": [row("r:1:/series/owl", "reads", at=NOW + 100, last="/c/3")]})
+    client.post(URL, json={"rows": [row(at=NOW, deleted=True)]})
+    assert stored(client)["r:1:/series/owl"]["deleted"] is False
