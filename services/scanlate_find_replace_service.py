@@ -50,8 +50,10 @@ def _write(page_id: int, region_id: int, fields: dict, expected: dict) -> str:
         page = db.get_page(page_id)
         if page is None:
             return "skipped"
-        status, _rev = db.edit_region(page_id, region_id, fields, int(page.get("rev") or 0), expected=expected)
-        if status == "stale" and int(db.get_page(page_id).get("rev") or 0) != int(page.get("rev") or 0):
+        rev = int(page.get("rev") or 0)
+        status, _rev = db.edit_region(page_id, region_id, fields, rev, expected=expected)
+        now = db.get_page(page_id)
+        if status == "stale" and now is not None and int(now.get("rev") or 0) != rev:
             continue   # another write moved the rev between the read and the write: look again
         return {"saved": "saved", "unchanged": "unchanged"}.get(status, "skipped")
     return "skipped"
