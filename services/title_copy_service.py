@@ -90,10 +90,11 @@ def _line_map(conn, source_id: int, new_id: int) -> dict:
     return dict(zip(old, new))
 
 
-def _link_own_glossary(principal, source_id: int, new_id: int, owner_user_id) -> None:
-    """The copy translates with the terms the original keeps of its own."""
+def _link_own_glossary(source_id: int, new_id: int, owner_user_id) -> None:
+    """The copy translates with the terms the original keeps of its own, unless they are another
+    person's: the link would show them everything added there later."""
     own = db.get_title_glossary_series(source_id)
-    if own is not None and _series_for_copy(principal, {"series_id": own}, owner_user_id) is not None:
+    if own is not None and (db.get_item_ownership("series", own) or {}).get("owner_user_id", -1) == owner_user_id:
         db.link_title_glossary(new_id, own)
 
 
@@ -145,7 +146,7 @@ def duplicate_title(source_id: int, principal=None) -> dict:
             line_map = _line_map(conn, source_id, new_id)
             conn.commit()
         renumber_line_files(os.path.join(db.DRAMAS_DIR, str(new_id)), line_map)
-        _link_own_glossary(principal, source_id, new_id, owned["owner_user_id"])
+        _link_own_glossary(source_id, new_id, owned["owner_user_id"])
         db.update_drama(new_id, **finish)
     except Exception:
         db.delete_drama(new_id)

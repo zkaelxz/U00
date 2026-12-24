@@ -353,7 +353,7 @@ class TestRestoreRoundTrip:
         # The id names another series by now: that one's terms are not the title's.
         _delete_drama(a)
         with contextlib.closing(_conn()) as c:
-            c.execute("UPDATE series SET name = 'Something else' WHERE id = ?", (own,))
+            c.execute("UPDATE series SET name = 'Something else', created_at = 'later' WHERE id = ?", (own,))
             c.commit()
         _restore(a)
         assert db.get_title_glossary_series(a) is None

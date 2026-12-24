@@ -140,9 +140,35 @@ def test_a_titles_own_glossary_comes_with_it(isolated_db, tmp_path):
             "SELECT drama_id, series_id FROM title_glossary_series")]
     _snap()
     _delete_drama(title)
+    _run("UPDATE series SET name = 'Rain names' WHERE id = ?", own)
+    _restore(title)
+    assert _own_terms(title) == ["师姐"]
+    _delete_drama(title)
     _delete_series(own)
     _restore(title)
     assert _own_terms(title) == ["师姐"]
+
+
+def test_a_deleted_persons_private_series_comes_back_for_all_its_titles(isolated_db):
+    ann = db.auth_create_user("ann@example.com")
+    series = db.create_series("Diary", owner_user_id=ann, is_private=True)
+    titles = [db.create_drama(title_en=f"Page {n}", owner_user_id=ann, series_id=series) for n in range(2)]
+    _snap()
+    for title in titles:
+        _delete_drama(title)
+    _delete_series(series)
+    _run("DELETE FROM users WHERE id = ?", ann)
+    for title in titles:
+        _restore(title)
+    assert {db.get_drama(t)["series_id"] for t in titles} == {series}
+    assert db.get_item_ownership("series", series)["is_private"] == 1
+
+
+def test_a_copy_does_not_link_another_persons_own_glossary(isolated_db):
+    title, own = _title_with_own_glossary()
+    _run("UPDATE series SET owner_user_id = ? WHERE id = ?", db.auth_create_user("ann@example.com"), own)
+    copy = title_copy_service.duplicate_title(title)["id"]
+    assert db.get_title_glossary_series(copy) is None
 
 
 def test_a_deleted_series_comes_back_once_for_all_its_titles(isolated_db):

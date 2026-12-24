@@ -252,6 +252,9 @@ def _unlink_other_series(conn):
         conn.execute("UPDATE series_characters SET voice_bank_id = NULL")
     if "shared_group_id" in _cols(conn, "series"):
         conn.execute("UPDATE series SET shared_group_id = NULL")
+    # Auto-run spends as the account number it names, which is another person's in another library.
+    if "auto_pipeline" in _cols(conn, "series"):
+        conn.execute("UPDATE series SET auto_pipeline = NULL")
     if "series_id" in _cols(conn, "dramas"):
         conn.execute(f"UPDATE dramas SET series_id = NULL WHERE series_id IS NOT NULL "
                      f"AND NOT {_IN_SERIES}")

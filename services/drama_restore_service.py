@@ -195,8 +195,9 @@ def _renumber_clip_list(data: dict, line_map: dict) -> dict:
     return data
 
 
-# The files in a title's folder that name its lines by id. ear_marks.json is not one: it is
-# worked out again when the ids it was made for differ.
+# The files in a title's folder that name its lines by id. Not ear_marks.json, which is worked
+# out again when the ids it was made for differ, nor the raw transcripts, which stay as they were
+# written and are matched to lines by time.
 _LINE_FILES = {
     "audio_tags.json": _by_new_id,
     "voice_refs/candidates/manifest.json": _renumber_clip_list,
@@ -223,25 +224,27 @@ def renumber_line_files(folder: str | None, line_map: dict) -> None:
             if os.path.getsize(path) > _MAX_LINE_FILE_BYTES:
                 raise ValueError("too large")
             with open(path, encoding="utf-8") as fh:
-                data = renumber(json.load(fh), line_map)
+                data = json.dumps(renumber(json.load(fh), line_map), ensure_ascii=False).encode()
         except (ValueError, TypeError, AttributeError, RecursionError):
             os.remove(path)
             continue
-        atomic_write(path, json.dumps(data, ensure_ascii=False))
+        atomic_write(path, data, binary=True)
 
 
 def _renumber_failed_lines(dst, live_id: int, value, line_map: dict) -> None:
     """Gives the record of lines a translation run failed on the lines' new ids: "Retry failed
     lines" translates exactly the ids it names."""
+    if not value:
+        return
     try:
         entries = json.loads(value)
         for entry in entries:
             if isinstance(entry, dict) and "line_ids" in entry:
                 entry["line_ids"] = [line_map.get(i) for i in entry["line_ids"]]
+        renumbered = json.dumps(entries)
     except (ValueError, TypeError, RecursionError):
-        return   # readers take only a list, so this one is never used
-    dst.execute("UPDATE dramas SET last_translate_errors = ? WHERE id = ?",
-                (json.dumps(entries, ensure_ascii=False), live_id))
+        return   # not a record the readers can use
+    dst.execute("UPDATE dramas SET last_translate_errors = ? WHERE id = ?", (renumbered, live_id))
 
 
 def _account_profile_accounts(src, owners: dict) -> dict:
@@ -356,7 +359,7 @@ def _resolve_series(src, dst, series_id, drama_owner, owners, counts, import_as=
     if import_as is not None:
         join_id = import_as.get("join", {}).get(series.get("name"))
         if (series_id not in import_as["series"] and join_id is not None
-                and _may_join(dst, join_id, import_as["owner_user_id"])):
+                and _may_join(dst, join_id, import_as["owner_user_id"], bool(series.get("is_private")))):
             import_as["series"][series_id] = (join_id, _merge_into_series(
                 src, dst, series_id, join_id, counts))
             import_as.setdefault("joined", set()).add(series_id)
@@ -364,13 +367,17 @@ def _resolve_series(src, dst, series_id, drama_owner, owners, counts, import_as=
         return live_id, char_map, "recreated"
     live = dst.execute("SELECT id, owner_user_id, COALESCE(is_private, 0), name, created_at "
                        "FROM series WHERE id = ?", (series_id,)).fetchone()
-    if live is not None and live[2] and (
+    same = live is not None and (live[3] == series.get("name")
+                                 or (live[4] and live[4] == series.get("created_at")))
+    # The first of this person's titles to come back made the series the PC owner's, like itself.
+    came_back = (live is not None and same and live[1] is None and series.get("owner_user_id") is not None
+                 and owners.get(series["owner_user_id"]) is None)
+    if live is not None and live[2] and not came_back and (
             owner_unmatched or (drama_owner is not None and drama_owner != live[1])):
         # Checked on the id alone, whatever the name: never copy or re-share
         # a series that is now someone else's private series.
         return None, {}, "dropped_private"
-    if live is not None and (live[3] == series.get("name")
-                             or (live[4] and live[4] == series.get("created_at"))):
+    if same:
         return series_id, _live_characters(src, dst, series_id), "linked"
     live_id, char_map = _recreate_series(src, dst, series, owners, counts)
     return live_id, char_map, "recreated"
@@ -384,12 +391,13 @@ _SERIES_CHILD_KEYS = {"glossary_terms": "term_original", "series_characters": "c
                       "glossary_dismissals": "term_original"}
 
 
-def _may_join(dst, live_series_id, owner_user_id) -> bool:
-    """Re-checked inside the import's transaction: the series may have gone
+def _may_join(dst, live_series_id, owner_user_id, private_in_file: bool) -> bool:
+    """A series private in the file never joins a shared one, which would show its titles to
+    everyone. The rest is re-checked inside the import's transaction: the series may have gone
     private since the caller's ownership check (_resolve_series's rule)."""
     row = dst.execute("SELECT owner_user_id, COALESCE(is_private, 0) FROM series WHERE id = ?",
                       (live_series_id,)).fetchone()
-    if row is None:
+    if row is None or (private_in_file and not row[1]):
         return False
     return not (row[1] and owner_user_id is not None and owner_user_id != row[0])
 
@@ -603,10 +611,11 @@ def _set_accounts(row, drama, import_as, owners) -> None:
 def _relink_own_glossary(src, dst, old_id: int, live_id: int, owner, owners, counts,
                          import_as=None) -> None:
     """The private series holding a title's own terms outlives the title, so a restored title finds
-    it again: only while it is still there under the same id, name and owner, since an id can mean
-    another series after a whole-library restore. One that is gone comes back from the snapshot,
+    it again: only while it is still there under the same id and owner and the same name or creation
+    time, since an id can mean another series after a whole-library restore. One that is gone comes back from the snapshot,
     and an import brings its own copy."""
-    for link in table_rows(src, "title_glossary_series", "drama_id = ?", (old_id,)):
+    # One link per title: a crafted file's table need not have the key that says so.
+    for link in table_rows(src, "title_glossary_series", "drama_id = ? LIMIT 1", (old_id,)):
         for series in table_rows(src, "series", "id = ?", (link["series_id"],)):
             if import_as is not None:
                 # Merged into a series that was already here: that one isn't the title's own.
@@ -618,8 +627,9 @@ def _relink_own_glossary(src, dst, old_id: int, live_id: int, owner, owners, cou
             if not dst.execute("SELECT 1 FROM series WHERE id = ?", (series["id"],)).fetchone():
                 _recreate_series(src, dst, series, owners, counts)
             dst.execute("INSERT OR IGNORE INTO title_glossary_series (drama_id, series_id) "
-                        "SELECT ?, id FROM series WHERE id = ? AND name = ? AND owner_user_id IS ?",
-                        (live_id, series["id"], series["name"], owner))
+                        "SELECT ?, id FROM series WHERE id = ? AND (name = ? OR created_at = ?) "
+                        "AND owner_user_id IS ?",
+                        (live_id, series["id"], series["name"], series["created_at"], owner))
 
 
 def _copy_bubbles(src, dst, page_map: dict) -> int:

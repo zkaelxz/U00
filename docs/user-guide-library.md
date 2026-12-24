@@ -522,7 +522,8 @@ Raw and translated text side by side, for proofing and language learning.
   Baihe has used, or `library.db` is gone from a library that still has title files: Baihe says what to put
   back, or how to start empty. Importing titles with "From a backup file…" (Library tools >
   Backup) adds each series as a new "… (imported <date>)" series, unless you tick "Add each series to the one
-  of the same name here": then a series whose name matches one you may add titles to joins it, its new
+  of the same name here": then a series whose name matches one you may add titles to joins it (not one that is private in the
+  file while yours is shared), its new
   characters and glossary terms are added, a character with the same name stays yours with the two voice
   prints combined (a print from a different voice model is left out), and anything else you already have stays
   as it is. Two more tick boxes appear when the file has them. One adds the file's voice bank (a full backup
