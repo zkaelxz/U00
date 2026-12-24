@@ -33,8 +33,13 @@ runs:
           if ! download 60; then
             echo "::warning::The runner's Ubuntu mirror failed or was too slow; using archive.ubuntu.com."
             echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt
-            sudo timeout 120 apt-get update
-            download 300
+            # The package lists are filed under the mirror list, not the mirror, so they still fit. Only stale
+            # lists need a refresh, and then the old packages go: two versions of one would break dpkg -i.
+            if ! download 180; then
+              sudo timeout 60 apt-get update
+              sudo rm -f "$debs"/*.deb
+              download 180
+            fi
           fi
           sudo "${apt[@]}"
         fi
