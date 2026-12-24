@@ -17,13 +17,14 @@ class Protected:
         # Every channel of a black bar is dark. A JPEG keeps colours blurred across a mosaic's cells, but not their light.
         gray, light = page.max(axis=2), cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
         # The straight strokes of large lettering are bars too.
-        bars = [found for found in _bars(gray) if not any(_holds(b, *found) for b in regions)]
+        bars = [found for found in _bars(gray) if not any(_holds(b, *found) or _is_caption_with_room(gray, b, *found) for b in regions)]
         mask = np.zeros(gray.shape, np.uint8)
         self.boxes = []
         for x, y, patch in (*bars, *_mosaics(light)):
             h, w = patch.shape
             mask[y:y + h, x:x + w] |= patch
             self.boxes.append({"x": x, "y": y, "w": w, "h": h})
+        self._bar_boxes = self.boxes[:len(bars)]
         for b in regions:
             if _set_by_hand(b):
                 mask[_spot(b)] = 0
@@ -37,7 +38,7 @@ class Protected:
         turned bar does not half fill: there is no lettering to read in it."""
         inside = self.mask[_spot(b)]
         return bool(inside.any()) and (2 * int(inside.sum()) >= b["w"] * b["h"]
-                                       or any(_much_the_same(b, patch) for patch in self.boxes))
+                                       or any(_much_the_same(b, bar) for bar in self._bar_boxes))
 
     def room(self, b: dict, room):
         """`room` (a mask in the frame of the box `b`, None for all of it) less what is censored."""
@@ -49,6 +50,20 @@ class Protected:
         framed[max(0, -y):max(0, -y) + inside.shape[0], max(0, -x):max(0, -x) + inside.shape[1]] = inside
         left = ~framed if room is None else room & ~framed
         return left if left.any() else room
+
+    def clear_box(self, b: dict) -> dict:
+        """`b` cut to the largest part of it beside, above or below every censored patch it reaches."""
+        for patch in self.boxes:
+            left, top, right, bottom = b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"]
+            x0, y0, x1, y1 = patch["x"], patch["y"], patch["x"] + patch["w"], patch["y"] + patch["h"]
+            if min(right, x1) <= max(left, x0) or min(bottom, y1) <= max(top, y0) or not self.mask[_spot(b)].any():
+                continue
+            left, top, right, bottom = max(((left, top, min(right, x0), bottom), (max(left, x1), top, right, bottom),
+                                            (left, top, right, min(bottom, y0)), (left, max(top, y1), right, bottom)),
+                                           key=lambda s: max(0, s[2] - s[0]) * max(0, s[3] - s[1]))
+            if right > left and bottom > top:
+                b = {**b, "x": left, "y": top, "w": right - left, "h": bottom - top}
+        return b
 
     def put_back(self, page) -> None:
         """Gives the censored pixels of the BGR array `page` the colours they had."""
@@ -73,10 +88,25 @@ def _set_by_hand(b: dict) -> bool:
 
 
 def _holds(b: dict, x: int, y: int, patch) -> bool:
-    """Whether the patch lies wholly inside the box `b`, with room for more beside it."""
+    """Whether the patch lies inside the box `b`, with room for more beside it. A detector's box may end a
+    little inside the lettering it is round."""
     h, w = patch.shape
-    return (b["x"] <= x and b["y"] <= y and x + w <= b["x"] + b["w"] and y + h <= b["y"] + b["h"]
+    slack = scanlate_tuning.CENSOR_BOX_SLACK_PX
+    return (b["x"] <= x + slack and b["y"] <= y + slack
+            and x + w <= b["x"] + b["w"] + slack and y + h <= b["y"] + b["h"] + slack
             and not _much_the_same(b, {"x": x, "y": y, "w": w, "h": h}))
+
+
+def _is_caption_with_room(gray, b: dict, x: int, y: int, patch) -> bool:
+    """Whether the patch is the empty part of a black caption `b`: what is left of the box is black too, with light
+    lettering on it."""
+    h, w = patch.shape
+    rest = np.zeros(gray.shape, bool)
+    rest[_spot(b)] = True
+    rest[y:y + h, x:x + w] = False
+    level, t = gray[rest], scanlate_tuning
+    return (level.size > 0 and (level <= t.CENSOR_BAR_MAX_LEVEL).mean() >= 0.5
+            and int((level > 2 * t.CENSOR_BAR_MAX_LEVEL).sum()) >= t.CENSOR_BAR_LIGHT_PIXELS)
 
 
 def _much_the_same(a: dict, b: dict) -> bool:
@@ -168,7 +198,9 @@ def _is_censor_bar(gray, rect: tuple) -> bool:
     low, middle, high = np.percentile(inside, (10, 50, 90))
     if high - middle > t.CENSOR_BAR_MAX_SPREAD or middle - low > t.CENSOR_BAR_MAX_SPREAD:
         return False
-    if (inside > middle + t.CENSOR_BAR_MAX_LEVEL).mean() >= t.CENSOR_BAR_MAX_LIGHT:
+    # A word in a long caption is a tiny share of it, so its pixels are counted; art that runs into a bar is at its edge.
+    light = inside > middle + t.CENSOR_BAR_MAX_LEVEL
+    if light.mean() >= t.CENSOR_BAR_MAX_LIGHT or light[3:-3, 3:-3].sum() >= t.CENSOR_BAR_LIGHT_PIXELS:
         return False
     # The pixels right at the edge are the bar's own blur.
     sides = flat[:around - 2], flat[-around + 2:], flat[:, :around - 2], flat[:, -around + 2:]

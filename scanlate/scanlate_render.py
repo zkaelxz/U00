@@ -255,7 +255,7 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         to_render = _in_balloon_capitals([b for b in to_render if b.get("kind") != "caption"])
         to_render, art_signs = _split_art_signs(page, to_render)
         caption_styles = _caption_styles(page, captions)
-        caption_rooms = [scanlate_art_text.clear_of_decoration(page, b) for b in captions]
+        caption_rooms = [censored.clear_box(scanlate_art_text.clear_of_decoration(page, b)) for b in captions]
         letter_rooms = _letter_rooms(page, to_render)
         # The ink is read before the erase below removes it.
         inks, fades = _sampled_inks(page, to_render, match_color)
@@ -278,7 +278,7 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         _letter_balloons(pil_img, image_path, _in_rooms(to_render, letter_rooms), gray,
                          font_path, custom_fonts, inks, rect_layout, look, angles, fades, lines,
                          notes=notes, glows=glows, censored=censored)
-        _draw_glosses(pil_img, page, bubbles, art_signs if gloss_art else [], font_path)
+        _draw_glosses(pil_img, page, bubbles, art_signs if gloss_art else [], font_path, tuple(censored.boxes))
         censored.put_back_image(pil_img)
         pil_img.save(result_path, "PNG", compress_level=png_compress_level)
         replace_file(result_path, out_path)
@@ -615,12 +615,12 @@ def _split_art_signs(page, regions: list):
     return [b for b in regions if not any(b is a for a in art)], art
 
 
-def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path) -> None:
+def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path, censored: tuple = ()) -> None:
     """Sets beside each left-as-is sound effect its translation, and the same for each art
     sign, inside its panel and clear of every other region, whose lettering is still there."""
     for b in bubbles:
         if scanlate_sfx.is_glossed(b):
-            scanlate_sfx.draw_gloss(pil_img, b, font_path=font_path, page_bgr=page)
+            scanlate_sfx.draw_gloss(pil_img, b, font_path=font_path, avoid=censored, page_bgr=page)
     if not art_signs:
         return
     from scanlate.scanlate_panels import detect_panels
@@ -632,7 +632,7 @@ def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path) -> N
     for a in art_signs:
         index = _panel_for_box(a, panels)
         scanlate_sfx.draw_gloss(pil_img, a, font_path=font_path,
-                                avoid=tuple(b for b in bubbles if b is not a),
+                                avoid=(*(b for b in bubbles if b is not a), *censored),
                                 bounds=panels[index] if index is not None else None,
                                 page_bgr=page)
 
