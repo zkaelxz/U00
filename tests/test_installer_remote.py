@@ -554,8 +554,10 @@ class TestChosenPort:
         assert service_cli.main(["install", "--port", bad], services=svc, admin=True) == 2
         assert "Nothing was changed" in capsys.readouterr().err
         assert self._snapshot(layout) == before
-        assert {c[1] for c in win.calls[calls:]} <= {"query", "qc", "start"}
-        # The services Setup stopped run again as they were.
+        # The services Setup stopped run again as they were, with the right to read the program
+        # that Setup's unlocking took.
+        assert {c[1] for c in win.calls[calls:]} <= {"query", "qc", "start", str(layout.root)}
+        assert [c[2] for c in win.calls[calls:] if c[1] == str(layout.root)] == ["/grant"]
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
         assert win.services["BaiheCaddy"]["state"] == "STOPPED"     # it is disabled
         assert svc.api_port() == service_config.ADMIN_PORT

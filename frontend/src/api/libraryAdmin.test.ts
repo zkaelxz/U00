@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  artifactDownloadUrl, bulkDelete, bulkSetSeries, bulkSetStatus, bulkSetTag, bulkTranslate, cleanStorage, deletePreset,
+  artifactDownloadUrl, bulkDelete, bulkSetSeries, bulkSetStatus, bulkSetTag, bulkTranslate, checkBackup, cleanStorage, deletePreset,
   deleteVoiceBankEntry, getArtifactInfo, restoreBackup, scanStorage, startBackup, startExport,
   startUserBackup,
 } from './libraryAdmin'
@@ -82,6 +82,15 @@ describe('library admin api', () => {
     expect(form.get('file')).toBeInstanceOf(Blob)
     expect(localHeader(init)).toBe('1')
     expect(new Headers(init.headers).get('Content-Type')).toBeNull()
+  })
+
+  it('checking a backup sends only the file, with the PC-only header', async () => {
+    const { mock, f } = reply(200, { kind: 'full', titles: 1 })
+    await checkBackup(new Blob(['zip']), f)
+    const [url, init] = mock.mock.calls[0]
+    expect(url).toBe('/api/library/admin/restore/check')
+    expect([...(init.body as FormData).keys()]).toEqual(['file'])
+    expect(localHeader(init)).toBe('1')
   })
 
   it('scan, artifact info and download link', async () => {

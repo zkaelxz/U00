@@ -267,6 +267,7 @@ def _title_text_files(library_dir: str, refused: list) -> list:
 _BACKUP_FILES_SHARE = 0.95
 BACKUP_CHECK_FAILED = ("The backup failed its check, so it was removed. Earlier backups are "
                        "as they were.")
+SOURCES_LEFT_OUT = "sources.db (followed series and source settings) is damaged, so it is not in this backup."
 _BACKUP_PROGRESS_INTERVAL = 0.25
 _LOGGED_NAMES = 50
 # Already compressed: deflate costs CPU time on these (about 34 minutes for 100 GB on one
@@ -567,14 +568,15 @@ def _check_backup_zip(path: str, on_read=None):
 
 def _backup_job(job_id):
     background_jobs.update_progress(job_id, 0.0, "Copying the database...")
-    skipped = []
+    skipped, left_out = [], []
     report: dict = {}
 
     def write(dest):
         skipped.extend(write_backup_zip(
             dest,
             progress=lambda frac, msg: background_jobs.update_progress(job_id, frac, msg),
-            should_cancel=lambda: background_jobs.is_cancel_requested(job_id), report=report))
+            should_cancel=lambda: background_jobs.is_cancel_requested(job_id),
+            left_out=left_out, report=report))
         background_jobs.update_progress(job_id, _BACKUP_FILES_SHARE, "Checking the backup...")
         last_report = 0.0
 
@@ -596,7 +598,8 @@ def _backup_job(job_id):
             raise RuntimeError(BACKUP_CHECK_FAILED) from None
 
     name, size = _write_artifact("backup", ".zip", "The backup could not be written.", write)
-    note = joined_notes(removed_note(len(skipped)), report.get("note"))
+    note = joined_notes(removed_note(len(skipped)), report.get("note"),
+                        SOURCES_LEFT_OUT if left_out else None)
     background_jobs.set_result(job_id, {"name": name, "size": size, "skipped_count": len(skipped),
                                         **({"note": note} if note else {})})
     background_jobs.update_progress(job_id, 1.0, joined_notes("Backup ready.", note))
@@ -624,9 +627,6 @@ def start_backup() -> dict:
     return {"job_id": BACKUP_JOB_ID}
 
 
-SOURCES_NOT_IN_IT = "sources.db is damaged, so it is not in this backup."
-
-
 def _database_backup_job(job_id):
     left_out: list = []
     report: dict = {}
@@ -639,7 +639,7 @@ def _database_backup_job(job_id):
             raise RuntimeError(BACKUP_CHECK_FAILED) from None
 
     name, size = _write_artifact("database", ".zip", "The database backup could not be written.", write)
-    note = joined_notes(report.get("note"), SOURCES_NOT_IN_IT if left_out else None)
+    note = joined_notes(report.get("note"), SOURCES_LEFT_OUT if left_out else None)
     background_jobs.set_result(job_id, {"name": name, "size": size, **({"note": note} if note else {})})
     background_jobs.update_progress(job_id, 1.0, joined_notes("Database backup ready.", note))
 

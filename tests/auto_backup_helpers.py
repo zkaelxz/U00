@@ -3,6 +3,7 @@
 import collections
 import contextlib
 import datetime
+import io
 import json
 import os
 import re
@@ -12,6 +13,7 @@ import time
 import zipfile
 
 import background_jobs
+from comic import cast_pictures
 from jobs import job_table
 import db
 from services import auto_backup_copies as abc_
@@ -150,12 +152,27 @@ _LEGACY_BUG_REPORTS = """CREATE TABLE IF NOT EXISTS bug_reports (
     created_at TEXT, FOREIGN KEY (drama_id) REFERENCES dramas(id) ON DELETE CASCADE)"""
 
 
+def _face(shade: int) -> bytes:
+    """A cast picture as cast_pictures.cut makes one."""
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new("RGB", (40, 60), (shade, 90, 90)).save(out, "JPEG")
+    return out.getvalue()
+
+
+def _picture(c, sid, character_id, shade):
+    image = _face(shade)
+    return _insert(c, "series_character_pictures", series_id=sid, series_character_id=character_id,
+                   image=image, version=cast_pictures.version_of(image), updated_at="2026-01-05")
+
+
 def _seed_series(c, name="Saga"):
     sid = _insert(c, "series", name=name, created_at="2026-01-01T00:00:00",
                   instructions="series instructions")
     sc = {n: _insert(c, "series_characters", series_id=sid, character_name=n, aliases=f"{n}-alias",
                      notes=f"{n} notes", created_at="2026-01-02", gender="f")
           for n in ("Lin", "Mei")}
+    _picture(c, sid, sc["Lin"], 10)
     _insert(c, "glossary_terms", series_id=sid, term_original="师父", term_translation="Master",
             notes="n", category="title", policy="preserve")
     _insert(c, "glossary_terms", series_id=sid, term_original="剑", term_translation="sword")
@@ -253,8 +270,8 @@ def _seed_world():
     return {"a": a, "b": b, "series": sid, "sc": sc, "p1": p1, "p2": p2}
 
 
-SERIES_CHILDREN = ("glossary_terms", "series_characters", "translation_memory",
-                   "word_replacements", "glossary_dismissals")
+SERIES_CHILDREN = ("glossary_terms", "series_characters", "series_character_pictures",
+                   "translation_memory", "word_replacements", "glossary_dismissals")
 
 
 def _delete_drama(did):

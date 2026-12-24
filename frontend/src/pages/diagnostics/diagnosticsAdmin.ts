@@ -321,7 +321,10 @@ export function extensionToggleNote(r: ExtensionEnabledResult): string | null {
 export function extensionEngineNote(s: ExtensionEngineSettings): string {
   if (!s.engine) return 'No engine: pages come back with their original text only.'
   const name = s.engines.find((e) => e.name === s.engine)?.label || humanize('engine', s.engine)
-  if (!s.ready) return `No ${name} key is saved on this PC, so pages come back untranslated.`
+  if (!s.ready) {
+    const missing = s.engine === 'openai_compatible' ? `The ${name} server isn't set up` : `No ${name} key is saved`
+    return `${missing} on this PC, so pages come back untranslated.`
+  }
   return `Pages are translated with ${name}. The key stays on this PC.`
 }
 

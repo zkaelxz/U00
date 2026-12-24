@@ -100,7 +100,9 @@ function Ask({ index, question, context, title }: { index: GuideIndex; question:
 function Contents({ index, context, title, asked }: { index: GuideIndex; context: NavContext; title: number | undefined; asked: string }) {
   const [query, setQuery] = useState(asked)
   const visible = useMemo(() => (id: string) => !helpHidden(index, id, context), [index, context])
-  const hits = useMemo(() => searchGuide(index, query, visible).slice(0, SEARCH_RESULT_LIMIT), [index, query, visible])
+  const found = useMemo(() => searchGuide(index, query, visible), [index, query, visible])
+  const hits = found.slice(0, SEARCH_RESULT_LIMIT)
+  const count = found.length > hits.length ? `First ${hits.length} matches` : `${hits.length} ${hits.length === 1 ? 'match' : 'matches'}`
   const searching = query.trim() !== ''
   // The file's own heading names the file; its chapters are what a person picks from.
   const chapters = index.sections.filter((s) => s.level === 2 && visible(s.id))
@@ -116,7 +118,7 @@ function Contents({ index, context, title, asked }: { index: GuideIndex; context
       {searching ? (
         <section className="panel" aria-label="Search results">
           <Ask index={index} question={query.trim()} context={context} title={title} />
-          <p role="status" className="muted">{hits.length === 0 ? `Nothing in the guide matches “${query.trim()}”` : `${hits.length} ${hits.length === 1 ? 'match' : 'matches'}`}</p>
+          <p role="status" className="muted">{hits.length === 0 ? `Nothing in the guide matches “${query.trim()}”` : count}</p>
           <ul className="help-list">
             {hits.map((h) => (
               <li key={h.id}>

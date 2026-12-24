@@ -576,7 +576,8 @@ def test_restore_round_trip_keeps_backups_and_kept_entries(isolated_db):
         assert f.read() == b"signin"
     with open(os.path.join(db.LIBRARY_DIR, page_server.TOKEN_FILENAME), "rb") as f:
         assert f.read() == b"current-token"
-    assert not _leftovers()
+    # "Added later" is in no backup: the library set aside is the only place left that has it.
+    assert r["titles_left_behind"] == 1 and len(_leftovers()) == 1
 
 
 def test_backup_excludes_source_cache(isolated_db):
@@ -1377,7 +1378,7 @@ def test_a_file_the_backup_could_not_read_stays_when_it_is_restored(isolated_db,
         m.setattr(lbs, "add_file", in_use)
         data = _backup_bytes()
     _write(os.path.join("dramas", str(did), "audio.wav"), b"newer")
-    assert _restore(data)["previous_library_kept"] is False
+    _restore(data)
     assert open(video, "rb").read() == b"video" and open(audio, "rb").read() == b"backed up"
     # Another library's title can have the same number, and must not get this one's file.
     _restore(_with_db_change(data, "UPDATE dramas SET created_at = '2001-01-01T00:00:00'"))

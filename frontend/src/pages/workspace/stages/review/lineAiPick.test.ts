@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { TranslateEngine } from '../../../../types/translate'
 import {
-  CLOUD_NEEDS_REASON, engineBlockReason, loadPick, modelBlockReason, NEEDS_PAID_REASON, NO_KEY_REASON, NO_PICK, savePick, usablePick,
+  CLOUD_NEEDS_REASON, engineBlockReason, loadPick, modelBlockReason, NEEDS_PAID_REASON, NO_KEY_REASON, NO_PICK, NO_SERVER_REASON, savePick, usablePick,
 } from './lineAiPick'
 
 const eng = (over: Partial<TranslateEngine> = {}): TranslateEngine => ({
-  name: 'claude', label: 'Paid, cloud.', free: false, models: ['m1', 'm2'], key_configured: true, model_labels: {}, cloud_models: [], package_installed: true, ...over,
+  name: 'claude', label: 'Paid, cloud.', free: false, models: ['m1', 'm2'], key_configured: true, model_labels: {}, cloud_models: [], package_installed: true, price_unknown: false, ...over,
 })
 const claude = eng()
 const ollama = eng({ name: 'ollama', free: false, models: ['gemma', 'cloud-x'], cloud_models: ['cloud-x'] })
@@ -27,6 +27,12 @@ describe('engineBlockReason', () => {
     expect(engineBlockReason(eng({ key_configured: false }), true)).toBe(NO_KEY_REASON)
     expect(engineBlockReason(claude, false)).toBe(NEEDS_PAID_REASON)
     expect(engineBlockReason(claude, true)).toBeNull()
+  })
+  it('asks for a server, not a key, for the OpenAI-compatible engine, and holds a paid one to the permission', () => {
+    const compatible = eng({ name: 'openai_compatible', price_unknown: true })
+    expect(engineBlockReason({ ...compatible, key_configured: false }, true)).toBe(NO_SERVER_REASON)
+    expect(engineBlockReason(compatible, false)).toBe(NEEDS_PAID_REASON)
+    expect(engineBlockReason({ ...compatible, free: true, price_unknown: false }, false)).toBeNull()
   })
   it('lets Ollama through without the paid permission although it is billed, for every line AI tool', () => {
     expect(engineBlockReason(ollama, false)).toBeNull()

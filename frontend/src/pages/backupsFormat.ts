@@ -13,6 +13,7 @@ import type {
   SnapshotInfo,
   SnapshotKind,
 } from '../types/backups'
+import type { LibraryRestoreCheck, LibraryRestoreDone } from '../types/libraryAdmin'
 import { formatDecimalBytes } from './libraryAdmin/libraryAdmin'
 import { pluralLocale } from '../labels'
 
@@ -203,7 +204,81 @@ export function isoDay(now: Date = new Date()): string {
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`
 }
 
-/** The notes shown before the RESTORE confirm. */
+/** A chosen backup file, before it replaces the library ("Database only · 30 Sep 2026, 14:05 · 12 titles"). */
+export function describeBackupFile(c: LibraryRestoreCheck, opts: DateOpts = {}): string {
+  const kind = c.kind === 'one-person' ? "One person's items" : snapshotKindLabel(c.kind)
+  return [kind, formatWhen(c.made_at, opts) ?? 'date unknown', pluralLocale(c.titles, 'title')].join(' · ')
+}
+
+/** This library beside that file: how many titles, and which the file lacks. */
+export function describeLibraryBeside(c: LibraryRestoreCheck): string {
+  const all = pluralLocale(c.library_titles, 'title')
+  if (!c.titles_missing) return c.library_titles ? `${all}, all in this backup` : all
+  const names = c.titles_missing_names.map((n) => `“${n}”`)
+  const more = c.titles_missing - names.length
+  if (more > 0) names.push(`${more.toLocaleString('en-US')} more`)
+  return `${all}, ${c.titles_missing.toLocaleString('en-US')} not in this backup: ${names.join(', ')}`
+}
+
+/** What restoring the whole library changes, shown before the RESTORE confirm. */
+export function libraryRestoreNotes(c: LibraryRestoreCheck): string[] {
+  return [
+    'Replaces the whole library with this backup. Edits made since then are lost, also in titles it holds. Back up first if unsure.',
+    ...(c.kind === 'db-only' ? ['This backup has no media files: the titles it holds keep the ones they have now.',
+      "The novel text it has comes back; a different current text is kept in the title's kept_media folder."] : []),
+    ...(c.library_titles
+      ? ['Titles and files it does not have stay in the previous library beside this one (Storage > Previous library) until you delete that.']
+      : []),
+    "Spending limits and this month's spending go back to what they were in the backup. Auto-run waits until you press Continue.",
+    'Everyone needs to sign in again. Accounts come from the backup only when this library has none; otherwise the current accounts stay.',
+  ]
+}
+
+/** The result line after a whole-library restore. */
+export function describeLibraryRestore(r: LibraryRestoreDone): string {
+  const parts = ['Restored.']
+  if (r.media_kept) parts.push('Your media files were kept: this backup holds only the database.')
+  if (r.previous_library_kept) {
+    const left = [
+      ...(r.titles_left_behind ? [pluralLocale(r.titles_left_behind, 'title')] : []),
+      ...(r.files_left_behind ? [pluralLocale(r.files_left_behind, 'file')] : []),
+    ]
+    if (left.length) {
+      const one = (r.titles_left_behind ?? 0) + (r.files_left_behind ?? 0) === 1
+      parts.push(`${left.join(' and ')} that this backup does not have ${one ? 'is' : 'are'} in the previous library.`)
+    }
+    if (r.folders_left_behind?.length) {
+      parts.push(`Folders this backup does not have stayed in the previous library: ${r.folders_left_behind.join(', ')}.`)
+    }
+    parts.push(
+      'The previous library was kept in the folder ending in .pre_restore_ beside this one.' +
+        ' Check the library before you delete that folder (Storage > Previous library).',
+    )
+  }
+  if (r.source_settings_reset) {
+    parts.push("This PC's source settings were damaged, so they are back to the defaults.")
+  }
+  const accounts = r.accounts_restored ?? 0
+  if (accounts > 0) {
+    parts.push(
+      `This library had no accounts, so the ${pluralLocale(accounts, 'account')} in the backup` +
+        ` ${accounts === 1 ? 'was' : 'were'} restored as members. Make yourself an admin again with` +
+        ' python -m api grant-admin <email> at the PC, and give extra rights back on the People page.' +
+        ' A followed live channel set to "Captions start automatically" for one of these accounts turns to' +
+        ' "Notify me" at its next check; set it back on the Live page once you are an admin again.',
+    )
+  }
+  const moved = r.titles_reassigned ?? 0
+  if (moved > 0) {
+    parts.push(
+      `This library kept its own accounts, so ${pluralLocale(moved, 'title')} went to the account with the same` +
+        ' email, or to the PC owner where there was none.',
+    )
+  }
+  return parts.join(' ')
+}
+
+/** The notes shown before the RESTORE confirm of a single title. */
 export function restoreNotes(drama: SnapshotDrama, kind: SnapshotKind, today: string = isoDay()): string[] {
   const notes: string[] = []
   if (drama.exists_now) {

@@ -23,7 +23,7 @@ const setup = (ffmpeg: boolean, cuda: boolean | null): DiagnosticsSetupChecks =>
 })
 const gpu = (available: boolean): GpuStatus =>
   ({ available, name: null, vram_used_gb: null, vram_total_gb: null, torch_cuda_version: null, message: null })
-const engine = (name: string, key: boolean): TranslateEngine => ({ name, label: name, free: false, models: null, key_configured: key, model_labels: {}, cloud_models: [], package_installed: true })
+const engine = (name: string, key: boolean): TranslateEngine => ({ name, label: name, free: false, models: null, key_configured: key, model_labels: {}, cloud_models: [], package_installed: true, price_unknown: false })
 
 const allOk = (): PreflightInputs => ({
   presets: ok(presets(true)), setup: ok(setup(true, true)), gpu: ok(gpu(true)),
@@ -57,6 +57,12 @@ describe('preflightRows', () => {
     const rows = preflightRows(['gpu'], { ...allOk(), gpu: ok(gpu(false)), setup: ok(setup(true, false)) })
     expect(rows[0]).toMatchObject({ need: 'gpu', tone: 'info', blocking: false })
     expect(preflightReady(rows)).toBe(true)
+  })
+
+  it("asks for the OpenAI-compatible engine's server, not for a key", () => {
+    const rows = preflightRows(['key'], { ...allOk(), engines: ok([engine('openai_compatible', false)]), engine: 'openai_compatible' })
+    expect(rows[0]).toMatchObject({ need: 'key', label: 'OpenAI-compatible server', blocking: true })
+    expect(rows[0].state).not.toMatch(/key/i)
   })
 
   it('flags missing FFmpeg', () => {

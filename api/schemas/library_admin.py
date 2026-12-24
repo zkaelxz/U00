@@ -34,6 +34,7 @@ __all__ = [
     "LibraryExportStarted",
     "LibraryJobStarted",
     "LibraryArtifactInfo",
+    "LibraryRestoreCheck",
     "LibraryRestoreDone",
     "LibraryStorageCategory",
     "LibraryStorageDrama",
@@ -191,14 +192,34 @@ class LibraryArtifactInfo(BaseModel):
     size: int
 
 
+class LibraryRestoreCheck(BaseModel):
+    """What an uploaded backup holds, beside this library, before a restore replaces it."""
+    # "one-person": made with Back up just these items.
+    kind: Literal["full", "db-only", "one-person"]
+    # ISO time; null when the file doesn't say.
+    made_at: Optional[str] = None
+    titles: int
+    library_titles: int
+    # Titles of this library the backup lacks, and the newest few by name.
+    titles_missing: int
+    titles_missing_names: List[str]
+    # Why this file can't be restored here; null when it can.
+    refusal: Optional[str] = None
+
+
 class LibraryRestoreDone(BaseModel):
     restored: bool
     sessions_revoked: int
     # True when the backup held no media and the current media was kept.
     media_kept: bool = False
-    # The previous library stayed beside the restored one (something in it
-    # could not be moved across): the owner must check before deleting it.
+    # The previous library stayed beside the restored one: something in it is
+    # nowhere else, so the owner must check before deleting it.
     previous_library_kept: bool = False
+    # How many titles and files only the previous library holds.
+    titles_left_behind: int = 0
+    files_left_behind: int = 0
+    # This PC's sources.db was damaged: the source settings are the defaults.
+    source_settings_reset: bool = False
     # Accounts taken from the backup (only into a library that had none).
     accounts_restored: int = 0
     # Titles whose owner became the live account with the same email, or the

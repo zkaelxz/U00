@@ -19,6 +19,11 @@ test('phone: the preflight card stacks and its install button fits the screen', 
   await expect(page.getByRole('button', { name: 'Transcribe', exact: true })).toBeDisabled()
   expect((await hitHeight(install))).toBeGreaterThanOrEqual(44)
   expect(await page.evaluate(noSideScroll)).toBe(true)
+  // The second step shares the row: Cancel must not take the confirm button's width.
+  await install.click()
+  const [confirm, cancel] = await Promise.all([/^Confirm install/, 'Cancel'].map((name) => page.locator('#transcribe-not-installed').getByRole('button', { name }).boundingBox()))
+  expect(confirm!.width).toBeGreaterThan(cancel!.width)
+  expect(cancel!.height).toBe(32)
 
   await page.goto('/#/diagnostics?install=transcription')
   const block = page.getByTestId('transcription-missing').getByRole('button', { name: 'Install for Transcribe speech (Whisper)' })

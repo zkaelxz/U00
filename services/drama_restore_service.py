@@ -24,6 +24,7 @@ import db
 import segment_splitting
 import sensitivity_preset
 import storage
+from comic import cast_pictures
 from db import fsync_dir as _fsync_dir
 from db.dramas import EDIT_LOG_TABLES
 from db.migrations import HARDSUB_INTERVAL_MARKER
@@ -76,8 +77,9 @@ _PROFILE_TABLES = ("progress", "personal_notes", "reading_history")
 _ACCOUNT_TABLES = ("chapter_marks", "watch_bookmarks")
 _LINE_JSON = {"translation_versions": "lines_json", "line_history": "snapshot_json"}
 _MAX_LINES_JSON = 64 * 1024 ** 2    # older line_history values are gzip (db.PLAIN_SNAPSHOTS)
-SERIES_CHILDREN = ("glossary_terms", "series_characters", "translation_memory", "word_replacements",
-                   "glossary_dismissals")
+# The pictures come after the characters they belong to, whose live ids they are filed under.
+SERIES_CHILDREN = ("glossary_terms", "series_characters", "series_character_pictures",
+                   "translation_memory", "word_replacements", "glossary_dismissals")
 
 
 def columns(conn, table: str) -> list:
@@ -313,6 +315,7 @@ def _resolve_series(src, dst, series_id, drama_owner, owners, counts, import_as=
 # (each is UNIQUE with series_id): a row whose key the joined series already
 # has is left as it is there.
 _SERIES_CHILD_KEYS = {"glossary_terms": "term_original", "series_characters": "character_name",
+                      "series_character_pictures": "series_character_id",
                       "translation_memory": "source_text", "word_replacements": "find_text",
                       "glossary_dismissals": "term_original"}
 
@@ -371,9 +374,21 @@ def _merge_character(dst, live: dict, incoming: dict):
                     [*updates.values(), live["id"]])
 
 
+def _take_picture(child, char_map) -> bool:
+    """Files a copied reference picture under its character's live id. False for a row to skip:
+    its character wasn't copied, or its bytes aren't a picture (an imported file may be
+    hand-made, and these bytes are shown and sent to engines)."""
+    child["series_character_id"] = char_map.get(child.get("series_character_id"))
+    if child["series_character_id"] is None or not cast_pictures.is_usable(child.get("image")):
+        return False
+    child["version"] = cast_pictures.version_of(child["image"])
+    return True
+
+
 def _merge_into_series(src, dst, series_id, live_id, counts) -> dict:
-    """Adds the snapshot series' glossary, characters, memory, replacements
-    and dismissals to an existing series; {old series_character id: live id}.
+    """Adds the snapshot series' glossary, characters (with their pictures),
+    memory, replacements and dismissals to an existing series;
+    {old series_character id: live id}.
     What the live series already has wins: a character with the same name is
     the same character (its voice print blended), any other row with the
     same key is skipped."""
@@ -390,6 +405,8 @@ def _merge_into_series(src, dst, series_id, live_id, counts) -> dict:
         n = 0
         for child in table_rows(src, table, "series_id = ? ORDER BY id", (series_id,)):
             old = child.pop("id", None)
+            if table == "series_character_pictures" and not _take_picture(child, char_map):
+                continue
             existing = live_rows.get(child.get(key))
             if existing is not None:
                 if table == "series_characters":
@@ -425,6 +442,8 @@ def _insert_series(src, dst, series_id, row, counts) -> tuple:
             if table == "word_replacements" and n >= word_replacement_service.MAX_REPLACEMENTS:
                 break  # the editor refuses more, so a crafted file can't push a series past it
             old = child.pop("id", None)
+            if table == "series_character_pictures" and not _take_picture(child, char_map):
+                continue
             child["series_id"] = live_id
             if table == "series_characters":
                 child["voice_bank_id"] = None  # bank ids are per library; this id may name another voice here

@@ -118,6 +118,8 @@ def _canon(did):
                     d = dict(r)
                     d.pop("id")
                     d.pop("series_id")
+                    if "series_character_id" in d:
+                        d["series_character_id"] = sc_name.get(d["series_character_id"], "DANGLING")
                     rows.append(repr(sorted(d.items())))
                 out[t] = sorted(rows)
         else:
