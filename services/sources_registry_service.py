@@ -38,6 +38,8 @@ from sources import profiles as src_profiles
 from engine_backends.shared import redact_secrets, RELATIVE_QUERY, safe_url, strip_url_queries
 
 _LIGHTS = {health.GREEN: "green", health.YELLOW: "yellow", health.RED: "red"}
+# A site that refuses, asks for a sign-in or changed its pages did answer.
+_NO_ANSWER = ("HTTP_ERROR", "SERVER_ERROR", "TIMEOUT", "ALL_DOMAINS_UNREACHABLE")
 
 # Settings the API exposes (numbers/enums/bools only). http_proxy_url and
 # page_server_enabled are deliberately absent: a proxy URL is a secret-ish
@@ -321,10 +323,6 @@ def tracked_row(source: str, series_id: str, principal, writing: bool = True):
     if row is None or (keys is not None and (source, series_id) not in keys):
         raise NotFoundError("That series isn't tracked.")
     return row
-
-
-# A site that refuses, asks for a sign-in or changed its pages did answer.
-_NO_ANSWER = ("HTTP_ERROR", "SERVER_ERROR", "TIMEOUT", "ALL_DOMAINS_UNREACHABLE")
 
 
 def _site_trouble(row, light: str | None) -> dict:

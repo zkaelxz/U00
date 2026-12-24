@@ -814,6 +814,10 @@ html:has(.selection-bar.wide) { scroll-padding-bottom: 9rem; }
 .rename-form .field-item { flex: 1 1 12rem; min-width: 0; }
 .rename-form .error { flex-basis: 100%; margin: 0; }
 .confirm-button { display: inline-flex; align-items: center; gap: var(--space-2); }
+/* The second step names the item, so its label can be long. A red or blue one wraps as its container does, like the
+   plain first step: .btn's one line on desktop would push Cancel out of a narrow card or side pane. Secondary keeps
+   that line: its one label is short, and a row menu would shrink around a wrapped one. */
+.confirm-button > :is(.btn-danger, .btn-primary):not(.btn-sm) { white-space: inherit; }
 /* Cancel keeps its width beside a long name: the page's overflow-wrap: anywhere would squeeze it to one letter a line. */
 .confirm-button > button + button { flex: none; }
 .voice-play { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
