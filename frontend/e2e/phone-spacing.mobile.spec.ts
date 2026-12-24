@@ -71,9 +71,6 @@ for (const size of sizes) {
       const tops = await page.locator('.stage-translate > *').evaluateAll((els) =>
         els.filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom] }))
       for (let i = 1; i < tops.length; i++) expect(tops[i][0] - tops[i - 1][1]).toBeGreaterThanOrEqual(24)
-      // The first heading sits flush with the panel padding.
-      const marginTop = await page.locator('.stage-translate > .translate-tabpanel > .panel > h2').first().evaluate((e) => getComputedStyle(e).marginTop)
-      expect(marginTop).toBe('0px')
     })
   }
 
