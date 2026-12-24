@@ -16,8 +16,6 @@ import struct
 import time
 from typing import Optional
 
-import huggingface_hub
-
 import applog
 import memory_headroom
 import model_pins
@@ -113,6 +111,7 @@ class SecondEngine:
         problem = transformers_problem()
         if problem:
             raise qwen3_native.TransformersUnavailableError(problem)
+        import huggingface_hub
         import torch
         from transformers import AutoConfig, AutoModelForSpeechSeq2Seq, AutoProcessor
         memory_headroom.before_load("second_engine", NAME, use_gpu, False)
