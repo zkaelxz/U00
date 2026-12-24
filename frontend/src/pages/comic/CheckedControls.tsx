@@ -30,7 +30,7 @@ export function CheckedControls({ id, pages, ordinal, busy, go, onChanged }: {
   }
   const done = pages.filter((p) => p.checked).length
   return (
-    <>
+    <div className="ce-proof">
       {canEdit && (
         <button type="button" className={buttonClass()} aria-pressed={Boolean(page?.checked)} disabled={!page || saving || busy} title={`${done} of ${pages.length} pages checked`} onClick={toggle}>
           {page?.checked ? 'Checked' : 'Mark checked'}
@@ -41,6 +41,6 @@ export function CheckedControls({ id, pages, ordinal, busy, go, onChanged }: {
           Next unchecked
         </button>
       )}
-    </>
+    </div>
   )
 }
