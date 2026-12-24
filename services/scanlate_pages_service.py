@@ -353,6 +353,16 @@ def _include_chosen_sfx(values: dict):
         values["include_sfx"] = True
 
 
+def _follow_kind_face(changes: dict, current: dict):
+    """A box still lettered in its old kind's face takes the new kind's; any other face was picked by
+    hand, or is the one its own lettering suggested, and stays."""
+    from scanlate.scanlate_fonts import BALLOON_FONTS
+    face = BALLOON_FONTS.get(changes.get("kind", ""))
+    if (face and "font_category" not in changes
+            and current.get("font_category") == BALLOON_FONTS.get(current.get("kind", ""))):
+        changes["font_category"] = face
+
+
 def _check_inside_page(page: dict, box: dict):
     width, height = int(page.get("width") or 0), int(page.get("height") or 0)
     if (width and box["x"] + box["w"] > width) or (height and box["y"] + box["h"] > height):
@@ -397,6 +407,7 @@ def edit_region(drama_id: int, page_id: int, region_id: int, changes: dict,
     current = next((b for b in db.load_bubbles(page_id) if b["id"] == region_id), None)
     if current is None:
         raise NotFoundError("No such text box on this page.")
+    _follow_kind_face(changes, current)
     _check_inside_page(page, {k: int(changes.get(k, current.get(k) or 0))
                               for k in ("x", "y", "w", "h")})
     status, rev = db.edit_region(page_id, region_id, changes, expected_rev, expected,
