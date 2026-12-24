@@ -98,6 +98,7 @@ from sources import (adaptive, chapter_manifest, chapter_order, generic_import, 
                      registry, store)
 from sources.http_transport import Cancelled
 from sources.models import AccessTier, ChallengeDetected, ContentHidden, TermsProhibited
+from sources.store_tracking import forget_imported
 
 log = logging.getLogger(__name__)
 
@@ -346,7 +347,7 @@ def _chapter_import_job(job_id: str, name: str, series_id: str, chapter_ids: lis
     skip = requested & _imported(name, series_id, drama_id,
                                  [(cid, ch.title or "", ch.url or "") for cid, ch in by_id.items()])
     # A chapter still marked would be left out of the retry list if it fails now.
-    store.forget_imported(name, series_id, drama_id, requested - skip)
+    forget_imported(name, series_id, drama_id, requested - skip)
     try:
         pipeline.import_chapters(
             job_id, name, wanted, drama_id, adapter=adapter, skip_ids=skip,
