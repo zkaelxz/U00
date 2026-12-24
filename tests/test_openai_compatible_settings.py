@@ -19,9 +19,10 @@ from api.api_config import ApiSettings
 from api.server import create_app
 from engine_backends import compatible_server, engine_registry
 from lib import http
-from lib.errors import InvalidInputError, UnsupportedOperationError
+from lib.errors import ForbiddenError, InvalidInputError, UnsupportedOperationError
 from services import (auth_service, benchmark_judge_service, benchmark_lab_service, compare_transcription_service,
-                      engine_routing_service, live_follow_poller, live_spend_service, model_reeval_service,
+                      diagnostics_gaps_service, engine_routing_service, glossary_extract_service,
+                      live_follow_poller, live_spend_service, model_reeval_service, page_run_service,
                       paid_job_service, queue_night, queue_service, quick_video_service, scanlate_pages_service,
                       settings_service, translate_run_service, translate_service)
 from tests.job_helpers import wait_for_job
@@ -167,6 +168,28 @@ def test_clearing_the_address_takes_the_key_with_it(env):
     out = settings_service.clear_endpoint_url(URL_NAME)
     assert out == {"name": URL_NAME, "url": None, "configured": False, "key_removed": True}
     assert KEY not in env.read_text() and compatible_server.saved_server() is None
+
+
+def test_a_key_from_the_pcs_environment_goes_only_to_an_address_from_there(env, monkeypatch):
+    monkeypatch.setenv("BAIHE_OPENAI_COMPATIBLE_KEY", KEY)
+    _save(PUBLIC, key=None)
+    assert compatible_server.saved_server().headers == {} and settings_service.key_status()[NAME] is False
+    assert KEY in diagnostics_gaps_service._bundle_secrets()     # unused, but still hidden in Send logs
+    settings_service.clear_endpoint_url(URL_NAME)
+    monkeypatch.setenv("BAIHE_OPENAI_COMPATIBLE_URL", HOME)
+    server = compatible_server.saved_server()
+    assert (server.address, server.key) == (HOME, KEY) and settings_service.key_status()[NAME] is True
+    # A server saved in Settings takes over from both.
+    assert settings_service.set_endpoint_url(URL_NAME, PUBLIC)["key_removed"] is True
+    assert compatible_server.saved_server().headers == {}
+
+
+def test_a_key_typed_for_an_address_from_the_pcs_environment_is_used_with_it(env, monkeypatch):
+    monkeypatch.setenv("BAIHE_OPENAI_COMPATIBLE_URL", HOME)
+    monkeypatch.setenv("BAIHE_OPENAI_COMPATIBLE_KEY", "an-older-key")
+    assert settings_service.set_engine_key(NAME, KEY)["configured"] is True
+    server = compatible_server.saved_server()
+    assert (server.address, server.key) == (HOME, KEY)
 
 
 def test_openais_own_key_is_never_used_for_another_server(env, monkeypatch):
@@ -331,6 +354,22 @@ def test_a_member_with_a_monthly_limit_cannot_use_an_engine_that_limit_cannot_co
         assert engine_registry.get_engine(NAME).model == MODEL
 
 
+def test_a_member_is_stopped_when_the_server_becomes_a_paid_one_after_the_run_was_let_through(env):
+    _save(HOME)
+    member = _member()
+    with db.spending_for(member["id"]):
+        assert engine_registry.get_engine(NAME).model == MODEL
+        settings_service.set_endpoint_url(URL_NAME, PUBLIC)
+        with pytest.raises(ForbiddenError) as err:
+            engine_registry.get_engine(NAME)
+        assert str(err.value) == paid_limits.NOT_ALLOWED_MESSAGE
+        auth_service.grant_permission(member["id"], "engines.paid")
+        assert engine_registry.get_engine(NAME).model == MODEL
+        auth_service.deactivate_user(member["id"])
+        with pytest.raises(ForbiddenError):
+            engine_registry.get_engine(NAME)
+
+
 def test_a_run_on_a_public_server_stops_at_a_used_up_cap_and_shows_no_price(env, requests_sent):
     _save(PUBLIC)
     did = _title()
@@ -389,32 +428,57 @@ def _unattended_starts(did):
         "a quick video": lambda: refused(
             lambda: quick_video_service.start(None, "https://example.com/v", preset, False,
                                               holds_paid=True, at_pc=True), InvalidInputError),
+        "names after an import": lambda: refused(
+            lambda: page_run_service.start_step(None, db.get_drama(did), queue_service.NAMES,
+                                                {"source": "novel", "engine": NAME}), UnsupportedOperationError),
+        "translating after an import": lambda: refused(
+            lambda: page_run_service.start_step(None, db.get_drama(did), queue_service.RUN_TRANSLATE,
+                                                {"engine": NAME, "capped": True}), UnsupportedOperationError),
     }
 
 
-def test_unattended_work_is_refused_on_a_public_server_even_with_a_cap(env, monkeypatch, requests_sent):
+@pytest.fixture
+def no_real_starts(monkeypatch):
+    """The downloads and runs those starts would begin."""
     from services import url_media_service
     monkeypatch.setattr(url_media_service, "check_link", lambda url: url)
     monkeypatch.setattr(url_media_service, "start_url_download", lambda drama_id, *a, **kw: {"job_id": "d"})
+    started = []
+    for service, name in ((glossary_extract_service, "start_novel_glossary_run"),
+                          (glossary_extract_service, "start_lines_glossary_run"),
+                          (translate_run_service, "start_translate_run")):
+        monkeypatch.setattr(service, name, lambda did, engine_name=None, _name=name, **kw:
+                            started.append((_name, engine_name)) or {"job_id": "j"})
+    return started
+
+
+def test_unattended_work_is_refused_on_a_public_server_even_with_a_cap(env, no_real_starts, requests_sent):
     did = _title()
     settings_service.set_settings({"monthly_cap_usd": 50, "default_engine": NAME})
     _save(PUBLIC)
     titles = len(db.list_dramas())
-    assert {name: refused() for name, refused in _unattended_starts(did).items()} == {
-        "a batch or series": True, "the queue": True, "a live follow": True, "a quick video": True}
-    assert len(db.list_dramas()) == titles
+    starts = _unattended_starts(did)
+    assert {name: refused() for name, refused in starts.items()} == dict.fromkeys(starts, True)
+    assert len(db.list_dramas()) == titles and no_real_starts == []
     assert queue_night._paid_check() is None and requests_sent[0] == []
 
 
-def test_unattended_work_runs_on_a_home_server_without_a_cap(env, monkeypatch, requests_sent):
-    from services import url_media_service
-    monkeypatch.setattr(url_media_service, "check_link", lambda url: url)
-    monkeypatch.setattr(url_media_service, "start_url_download", lambda drama_id, *a, **kw: {"job_id": "d"})
+def test_unattended_work_runs_on_a_home_server_without_a_cap(env, no_real_starts):
     did = _title()
     settings_service.set_settings({"monthly_cap_usd": 0, "default_engine": NAME})
     _save(HOME)
-    assert {name: refused() for name, refused in _unattended_starts(did).items()} == {
-        "a batch or series": False, "the queue": False, "a live follow": False, "a quick video": False}
+    starts = _unattended_starts(did)
+    assert {name: refused() for name, refused in starts.items()} == dict.fromkeys(starts, False)
+
+
+def test_a_run_a_person_starts_goes_ahead_on_a_public_server_as_on_any_paid_engine(env, no_real_starts):
+    # Its steps go through the queue too, but someone chose the engine and pressed the button.
+    _save(PUBLIC)
+    settings_service.set_settings({"monthly_cap_usd": 0})
+    drama = db.get_drama(_title())
+    page_run_service.start_step(None, drama, queue_service.NAMES, {})
+    page_run_service.start_step(None, drama, queue_service.RUN_TRANSLATE, {"engine": NAME})
+    assert no_real_starts == [("start_lines_glossary_run", NAME), ("start_translate_run", NAME)]
 
 
 def test_a_live_spend_limit_is_not_promised_for_an_engine_it_cannot_count(env):

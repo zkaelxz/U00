@@ -30,9 +30,10 @@ key too.
 - **The price isn't known.** Baihe can't see what a provider charges, so for a paid server it shows "price not
   known", counts the tokens and logs $0. The monthly cap therefore can't stop this engine's own spending (it
   does stop the engine once your other engines have used the cap up), so set a limit with the provider. For the
-  same reason work that runs with nobody watching refuses a paid server: the Jobs queue, Library batches, Quick
-  video translate, followed live channels, reading ahead in a comic and the scheduled re-evaluation, for
-  example. An account with a monthly limit of its own can't use one at all.
+  same reason work that runs with nobody watching refuses a paid server: Translate on the Jobs queue, Library
+  batches, Quick video translate, followed live channels, translating after a chapter import, reading ahead in a
+  comic and the scheduled re-evaluation, for example. A run you start yourself goes ahead, **Make English
+  subtitles** included. An account with a monthly limit of its own can't use one at all.
 - **Not used for** reading pictures, tagging speakers in a novel, episode summaries, half-price batches or
   translating chapters side by side. Baihe never picks it for you as the cheapest engine.
 - **Model names and memory.** If a server names its model by a file path, give the model a short alias on the

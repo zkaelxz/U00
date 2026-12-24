@@ -12,6 +12,7 @@ from lib import http, settings_schema, url_guard
 from lib.errors import InvalidInputError
 
 from .local import is_ollama_cloud_model, scrub_error_text
+from .redaction import redact_secrets, redact_sent_credentials
 from .shared import SDK_REQUEST_TIMEOUT, ProviderRedirected, provider_error
 
 NAME = "openai_compatible"
@@ -35,6 +36,15 @@ MODEL_LIST_TIMEOUT = 15
 # OpenRouter's list describes hundreds of models at length.
 MODEL_LIST_MAX_BYTES = 8 * 1024 * 1024
 
+# What scrub_error_text leaves, because it has no http:// in front: an IP address, name:port and
+# host='name'. A proxy at home may name another machine there ("Cannot connect to host nas:8000").
+_ADDRESS_RE = re.compile(r"(?<![\w:.])(?:::ffff:)?\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?(?!\w)"
+                         r"|(?<![\w:.])(?!\d\d:\d\d:\d\d\b)(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])"
+                         r"|(?<![\w.-])(?=[\w.-]*[a-z])[\w.-]+:\d{3,5}\b"
+                         r"|(?<=\bhost=)['\"]?[\w.-]+['\"]?", re.IGNORECASE)
+# A refusal can be as long as the whole reply, and only the start of it is kept.
+_QUOTED_MAX_CHARS = 4000
+
 
 @dataclass(frozen=True)
 class Server:
@@ -55,11 +65,23 @@ class Server:
         return {"guard": None if self.at_home else http.check_public, "trust_env": False}
 
 
-def saved_server(env_path: str | None = None) -> Optional[Server]:
-    """The saved address with its key, from one read of .env: a key looked up on its own could
-    end up with the address that replaced the one it was saved for. None without a usable address."""
+def _address_and_key(env_path: str | None) -> tuple[str, str]:
+    """Both from .env or both from the PC's environment, in one read. Looked up on its own, a key
+    could go to an address it was not meant for: the one that replaced its own in Settings, or one
+    set in the other place."""
     env = env_reader.read_env_file(env_path)
-    address, key = (env.get(name) or os.environ.get(name) or "" for name in (_URL_ENV, _KEY_ENV))
+    place = env if env.get(_URL_ENV) or not os.environ.get(_URL_ENV) else os.environ
+    return place.get(_URL_ENV) or "", place.get(_KEY_ENV) or ""
+
+
+def saved_key(env_path: str | None = None) -> Optional[str]:
+    """The key that goes with the saved address, or None."""
+    return _address_and_key(env_path)[1] or None
+
+
+def saved_server(env_path: str | None = None) -> Optional[Server]:
+    """The saved address with its key. None without a usable address."""
+    address, key = _address_and_key(env_path)
     try:
         return Server(address.rstrip("/"), key, url_guard.is_home_server(address))
     except url_guard.UnsafeURLError:
@@ -82,24 +104,31 @@ def runs_free(env_path: str | None = None) -> bool:
     return server is not None and server.at_home and not is_ollama_cloud_model(saved_model())
 
 
-def explained(error):
-    """A provider_error with what to check. A member can see a job's error, so the server's
-    address and file paths come out of its text."""
+def quoted(text: str, sent_headers: dict) -> str:
+    """The server's own words, fit to store and to show a member: without the key that was sent,
+    addresses and file paths, and no longer than an error."""
+    # Each cut comes after what it could split: half a key or address is not recognised as one.
+    text = redact_secrets(redact_sent_credentials(text, sent_headers)[:_QUOTED_MAX_CHARS])
+    return scrub_error_text(_ADDRESS_RE.sub("[address]", text))
+
+
+def explained(error, sent_headers: dict):
+    """A provider_error with what to check."""
     import requests
-    text = scrub_error_text(str(error))
+    text = quoted(str(error), sent_headers)
     hint = _HINTS.get(error.response.status_code)
     return requests.HTTPError(f"{text}{'' if text.endswith('.') else '.'} {hint}" if hint else text,
                               response=error.response)
 
 
-def reach(send):
+def reach(server: Server, send):
     """send(), one lib.http or post_json call to the server, with each way it can fail put in
     words the PC owner can act on."""
     import requests
     try:
         return send()
     except requests.HTTPError as exc:
-        raise explained(exc) from None
+        raise explained(exc, server.headers) from None
     except InvalidInputError:
         raise InvalidInputError(LEADS_HOME) from None
     except ProviderRedirected:
@@ -122,7 +151,7 @@ def list_models(server: Server) -> tuple[list, int]:
             raise ProviderRedirected(REDIRECTED)
         return json.loads(resp.body)
 
-    data = reach(ask)
+    data = reach(server, ask)
     rows = data.get("data") if isinstance(data, dict) else None
     if not isinstance(rows, list):
         raise http.FetchError(NOT_COMPATIBLE)

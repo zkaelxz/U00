@@ -203,14 +203,17 @@ def _in_openai_shape(data, sent_headers: dict) -> dict:
         # OpenRouter answers 200 and reports a failure of the model behind it in the body.
         code = _object(error).get("code")
         status = code if isinstance(code, int) and 400 <= code < 600 else 502
-        raise provider_error(http.Response(status, {}, json.dumps({"error": error}).encode(), ""),
-                             compatible_server.LABEL, sent_headers)
+        body = json.dumps({"error": error}).encode()[:ERROR_BODY_MAX_BYTES]
+        raise provider_error(http.Response(status, {}, body, ""), compatible_server.LABEL, sent_headers)
     if not isinstance(choices, list):
         raise ValueError("no choices")
     message, usage = _object(choice.get("message")), _object(reply.get("usage"))
+    refusal = message.get("refusal")
+    if refusal:  # kept with every line it was given for, so it is cleaned like an error
+        refusal = compatible_server.quoted(str(refusal), sent_headers) or "refused"
     return {"usage": {k: _tokens(usage.get(k)) for k in ("prompt_tokens", "completion_tokens")},
             "choices": [{"message": {"content": _reply_text(message.get("content")),
-                                     "refusal": message.get("refusal")},
+                                     "refusal": refusal},
                          "finish_reason": choice.get("finish_reason")}] if choices else []}
 
 
@@ -250,4 +253,4 @@ class OpenAICompatibleEngine(OpenAIEngine):
                                 label=compatible_server.LABEL, error_detail_bytes=ERROR_BODY_MAX_BYTES,
                                 **self.server.request_rules)
             return _in_openai_shape(data, self.server.headers)
-        return compatible_server.reach(send)
+        return compatible_server.reach(self.server, send)

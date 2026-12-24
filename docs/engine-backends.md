@@ -70,10 +70,11 @@ KeyError. The only trace left is a DeepL key pattern in
 One server of the PC owner's choice with OpenAI's Chat Completions API. The rules that differ from the other
 engines, and why:
 
-- **Address and key go together.** Both are in `.env` (`BAIHE_OPENAI_COMPATIBLE_URL`, `_KEY`) and
-  `compatible_server.saved_server` reads them in one go. Saving an address with another scheme, host or port,
-  or clearing it, removes the key in the same rewrite (`settings_service._move_compatible_server`), so a key
-  never reaches a server it wasn't typed for. The engine ignores the `api_key` it is handed for that reason.
+- **Address and key go together.** `compatible_server.saved_server` reads them in one go, both from `.env`
+  (`BAIHE_OPENAI_COMPATIBLE_URL`, `_KEY`) or both from the PC's environment, never one from each. Saving an
+  address with another scheme, host or port, or clearing it, removes the key in the same rewrite
+  (`settings_service._move_compatible_server`). So a key never reaches a server it wasn't typed for, and the
+  engine ignores the `api_key` it is handed for the same reason.
 - **Home or public is judged from the text** (`url_guard.is_home_server`): `localhost` or a private IP address
   is home, any other name is public whatever it resolves to, and link-local, multicast and reserved addresses
   are refused. A public server is checked and pinned on every request (`http.check_public`), so its name can't
@@ -84,12 +85,17 @@ engines, and why:
 - **The price is not known** on a public server (`engine_registry.price_unknown`, `pricing.UNPRICED_ENGINES`):
   tokens are logged at $0. An estimate is then `None` with `price_unknown: true`, never 0, which the UI shows
   as "free"; Benchmark Lab's totals stay numbers with the flag beside them. No cap can hold such a run back, so
-  `require_cap_for_unattended` always refuses it, and an account with a monthly limit of its own is refused in
-  `require_engines_allowed` and again in `get_engine` (`beyond_own_limit`).
+  `require_cap_for_unattended` always refuses it. A run a person starts goes ahead, as on any paid engine with
+  no cap set, also when its steps pass through the queue (`page_run_service.start_step`: only the chain after an
+  import is unattended).
+- **Who may use it is checked twice**: in `require_engines_allowed`, and again in `get_engine`, because a home
+  server can become a public one while a run waits. An account needs `engines.paid` (`paid_limits.may_use_paid`)
+  and no monthly limit of its own (`beyond_own_limit`), which could never fill up.
 - **One model**, the one saved in Settings (`openai_compatible_model`). A request naming another is refused:
   with no prices to go by, only the owner chooses what a run costs. A restored backup keeps this PC's model.
-- **Its errors can say anything**, so `shared.provider_error` takes the key that was sent out of the text by
-  value (`redact_sent_credentials`), and `compatible_server.explained` takes out addresses and file paths.
+- **Its errors and refusals can say anything**, and both are stored where a member can read them, so
+  `compatible_server.quoted` takes out the key that was sent, by value (`redact_sent_credentials`), addresses
+  (URLs, IP addresses, `name:port`, `host='name'`) and file paths.
 - Replies go through `shared.request_checked_translations`, as Ollama's do: a small model may answer in Chinese
   or be cut off.
 

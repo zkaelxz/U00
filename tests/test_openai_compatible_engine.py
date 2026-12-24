@@ -39,6 +39,10 @@ class Reply(StreamedBody):
         return self._body if isinstance(self._body, bytes) else json.dumps(self._body).encode()
 
 
+def _refuses(refusal):
+    return Reply(200, {"choices": [{"message": {"content": None, "refusal": refusal}, "finish_reason": "stop"}]})
+
+
 def _says(content, finish="stop", **extra):
     return Reply(200, {"choices": [{"message": {"content": content}, "finish_reason": finish}],
                        "usage": {"prompt_tokens": 100, "completion_tokens": 20}, **extra})
@@ -206,6 +210,41 @@ def test_an_error_names_no_address_and_no_file_of_the_server(server):
         _engine().chat([])
     assert "192.168" not in str(err.value) and "alex" not in str(err.value)
     assert "returned HTTP 404" in str(err.value) and "its model in Settings" in str(err.value)
+
+
+@pytest.mark.parametrize("said, kept", [
+    ("Cannot connect to host nas:8000 [Connect call failed ('192.168.1.20', 8000)]",
+     "Cannot connect to host [address] [Connect call failed ('[address]', 8000)]"),
+    ("HTTPConnectionPool(host='nas.lan', port=8000) failed", "HTTPConnectionPool(host=[address], port=8000) failed"),
+    ("dial tcp 10.0.0.7:11434 refused, dial tcp [fe80::1] refused, ::ffff:10.0.0.7 refused",
+     "dial tcp [address] refused, dial tcp [[address]] refused, [address] refused"),
+    # What only looks like an address stays, or the message would lose its point.
+    ("model 'qwen2.5:14b' needs 8192 tokens, asked at 12:30:45 for 9001 (std::bad_alloc)",
+     "model 'qwen2.5:14b' needs 8192 tokens, asked at 12:30:45 for 9001 (std::bad_alloc)"),
+])
+def test_an_error_names_no_other_machine_of_the_home_network(server, said, kept):
+    server.replies.append(Reply(500, {"error": {"message": said}}))
+    with pytest.raises(requests.HTTPError) as err:
+        _engine().chat([])
+    assert str(err.value) == f"The OpenAI-compatible server returned HTTP 500: {kept}"
+
+
+@pytest.mark.parametrize("refusal, kept", [
+    (f"Not this one. {KEY} asked {HOME}/x about /home/alex/x.gguf", "Not this one. [REDACTED] asked [url] about [path]"),
+    ({"why": KEY}, "{'why': '[REDACTED]'}"),
+    ("  \n", "refused"),
+    ("no" * 5000, "no" * 150),
+])
+def test_a_refusal_is_kept_with_its_line_as_short_and_clean_as_an_error(server, refusal, kept):
+    did = db.create_drama(title_zh="D", source_language="zh")
+    db.save_lines(did, [core.Line(idx=0, start=0, end=1, zh="你好", en="")])
+    server.answer = lambda body: _refuses(refusal)
+    settings_service.set_settings({"translate_alignment_check": False, "episode_brief": False})
+    job = translate_run_service.start_translate_run(did, engine_name="openai_compatible")
+    result = wait_for_job(job["job_id"], timeout=20)
+    line, = db.load_lines(did)
+    assert (line["en"], line["flag"], line["flag_note"]) == ("", "content_blocked", f"openai_compatible: {kept}")
+    assert KEY not in json.dumps(result, default=str)
 
 
 def test_a_server_that_does_not_answer_is_reported_without_its_address(server):

@@ -32,6 +32,7 @@ import diagnostics
 import diagnostics_report
 from diagnostics_report import redact_for_support
 import diagnostics_torch as gpu_torch
+import env_reader
 from lib.errors import ConflictError
 from sources import store as sources_store
 
@@ -225,7 +226,10 @@ def _bundle_secrets() -> list:
     from services import settings_service
     names = [k for k in settings_service.ENV_NAMES
              if k not in (*settings_service.ENDPOINT_NAMES, "monthly_cap_usd")]
-    return [v for v in (settings_service.resolve_key(k) for k in names) if v]
+    values = [settings_service.resolve_key(k) for k in names]
+    # resolve_key leaves this one out while it is set but not used.
+    values.append(env_reader.resolve_env_names(settings_service.ENV_NAMES["openai_compatible"]))
+    return [v for v in values if v]
 
 
 def _bundle_hosts() -> list:

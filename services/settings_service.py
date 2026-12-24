@@ -57,6 +57,8 @@ def resolve_key(settings_key: str, env_path: str | None = None) -> Optional[str]
     the return value over an API response -- callers that report status
     over HTTP must use key_status()/get_settings_overview() instead.
     """
+    if settings_key == compatible_server.NAME:
+        return compatible_server.saved_key(env_path)
     return env_reader.resolve_env_names(ENV_NAMES.get(settings_key, ()), env_path)
 
 
@@ -751,14 +753,23 @@ def _compatible_address(value: str) -> str:
 def _move_compatible_server(address: Optional[str], env_path: str) -> bool:
     """Saves the server's address, or clears it with None. The key was typed for the server it
     was saved with, so it goes when that one does, in the same rewrite of .env: nothing in
-    between can send it to the new one. Returns whether a key was removed."""
-    before = resolve_key("openai_compatible_url", env_path)
-    moved = not address or bool(
-        before and url_guard.referer_origin(before) != url_guard.referer_origin(address))
-    key_names = ENV_NAMES[compatible_server.NAME] if moved else ()
-    removes_key = any(env_reader.read_env_file(env_path).get(name) for name in key_names)
-    set_env_vars({ENV_NAMES["openai_compatible_url"][0]: address, **dict.fromkeys(key_names)}, env_path)
-    return removes_key
+    between can send it to the new one. Returns whether there was a key that is no longer used."""
+    with _ENV_LOCK:
+        before, had_key = resolve_key("openai_compatible_url", env_path), resolve_key(compatible_server.NAME, env_path)
+        moved = not address or bool(
+            before and url_guard.referer_origin(before) != url_guard.referer_origin(address))
+        key_names = ENV_NAMES[compatible_server.NAME] if moved else ()
+        set_env_vars({ENV_NAMES["openai_compatible_url"][0]: address, **dict.fromkeys(key_names)}, env_path)
+        return bool(had_key) and not resolve_key(compatible_server.NAME, env_path)
+
+
+def _write_compatible_key(value: str, env_path: str) -> None:
+    """A key is used only with an address from the same place (.env or the PC's environment), so
+    the address it was typed for is saved beside it."""
+    with _ENV_LOCK:
+        server = compatible_server.saved_server(env_path)
+        address = {ENV_NAMES["openai_compatible_url"][0]: server.address} if server else {}
+        set_env_vars({**address, ENV_NAMES[compatible_server.NAME][0]: value}, env_path)
 
 
 def set_endpoint_url(name: str, value: str, env_path: str | None = None) -> dict:
@@ -823,7 +834,8 @@ def _validate_key_value(value) -> str:
     return value
 
 
-_ENV_LOCK = threading.Lock()
+# Reentrant: a caller holds it to write what depends on what it just read.
+_ENV_LOCK = threading.RLock()
 
 
 def _rewrite_env(env_path: str, transform):
@@ -883,7 +895,10 @@ def set_engine_key(engine: str, value: str, env_path: str | None = None) -> dict
     _validate_engine(engine)
     value = _validate_key_value(value)
     env_path = env_path or env_reader.default_env_path()
-    write_env_var(ENV_NAMES[engine][0], value, env_path)
+    if engine == compatible_server.NAME:
+        _write_compatible_key(value, env_path)
+    else:
+        write_env_var(ENV_NAMES[engine][0], value, env_path)
     _forget_engine_test(engine)
     return {"engine": engine, "configured": bool(resolve_key(engine, env_path))}
 

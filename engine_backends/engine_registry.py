@@ -3,7 +3,7 @@
 import inspect
 import re
 from pathlib import Path
-from lib.errors import DependencyUnavailableError, MissingPackageError, UnsupportedOperationError
+from lib.errors import DependencyUnavailableError, ForbiddenError, MissingPackageError, UnsupportedOperationError
 from lib import settings_schema
 from . import compatible_server, pricing
 from .claude import ClaudeEngine
@@ -451,11 +451,16 @@ def effective_tier(tier_key: str):
 def get_engine(engine_name: str, api_key: str | None = None, model: str | None = None,
                free_tier: bool = False, base_url: str | None = None):
     cls = ENGINES[engine_name]
-    import db
-    import paid_limits
-    # Here because no run can start without its engine.
-    if beyond_own_limit(engine_name, db.current_spender()):
-        raise UnsupportedOperationError(paid_limits.PRICE_UNKNOWN_MESSAGE)
+    if price_unknown(engine_name):
+        import db
+        import paid_limits
+        # Here because no run can start without its engine, and the server may have become a
+        # paid one since the run was let through.
+        spender = db.current_spender()
+        if not paid_limits.may_use_paid(spender):
+            raise ForbiddenError(paid_limits.NOT_ALLOWED_MESSAGE)
+        if beyond_own_limit(engine_name, spender):
+            raise UnsupportedOperationError(paid_limits.PRICE_UNKNOWN_MESSAGE)
     model = drop_removed_model(engine_name, model) or model_override_for_default(engine_name)
     kwargs = {}
     if engine_name == "gemini":

@@ -20,7 +20,7 @@ test('settings toggles round-trip and keys are yes/no only', async ({ page }) =>
   await Promise.all([saved(), box.click()]) // restore
   await expect(box).toBeChecked({ checked: before })
   for (const dd of await page.locator('[data-testid^="key-"]').all())
-    await expect(dd).toHaveText(/^(Set|Missing|Not needed)$/) // set/missing only, never a key
+    await expect(dd).toHaveText(/^(Set|Missing|Not needed|Set up|Not set up)$/) // a fixed word, never a key
 })
 
 test('a failed update rolls the toggle back and shows an error', async ({ page }) => {

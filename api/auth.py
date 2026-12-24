@@ -85,11 +85,6 @@ _GENERIC_403 = "Not allowed."
 # A remote admin who reaches a PC-only action otherwise sees only "Not allowed." and
 # cannot tell it is a place problem, not a rights problem.
 _PC_ONLY_403 = "This can only be done on the PC that runs Baihe, not from another device."
-# Says why, unlike the generic text: a member who picks a paid engine (or leaves
-# the default, which resolves to one) otherwise gets no way forward.
-_PAID_ENGINE_403 = ("That engine costs money and your account can't use paid engines. "
-                    "Pick Ollama, which your account can use, or ask the owner to allow "
-                    "\"Paid engines\" for you.")
 
 
 class CsrfFailedError(ForbiddenError):
@@ -428,7 +423,7 @@ def require_engines_allowed(request: Request, *engine_names, model=None):
     if not holds(request, "engines.paid"):
         if any(not name or not open_to_all_accounts(name) for name in engine_names):
             _refuse_if_paid_limit_reached(principal)
-            raise ForbiddenError(_PAID_ENGINE_403)
+            raise ForbiddenError(paid_limits.NOT_ALLOWED_MESSAGE)
     elif any(beyond_own_limit(name, principal.get("user_id")) for name in engine_names):
         raise ForbiddenError(paid_limits.PRICE_UNKNOWN_MESSAGE)
     require_cloud_model_allowed(request, *[(name, model) for name in engine_names])
