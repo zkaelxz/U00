@@ -723,18 +723,50 @@ def test_a_change_to_a_field_the_save_leaves_alone_does_not_refuse_it(isolated_d
         ds.update_drama_metadata(did, author="C", expected={"author": "B", "summary": "newer"})
 
 
-def test_a_change_that_lands_during_the_save_is_not_overwritten(isolated_db, monkeypatch):
-    did = db.create_drama(title_en="T", summary="first")
+def _meanwhile(monkeypatch, did, **newer):
+    """Someone else saves `newer` after a save has read the title and before it writes."""
     write = db.update_drama_if
 
     def after_someone_else(*a, **kw):
-        write(did, {"summary": "newer"}, {})
+        write(did, newer, {})
         return write(*a, **kw)
     monkeypatch.setattr(db, "update_drama_if", after_someone_else)
+
+
+def test_a_change_that_lands_during_the_save_is_not_overwritten(isolated_db, monkeypatch):
+    did = db.create_drama(title_en="T", summary="first")
+    _meanwhile(monkeypatch, did, summary="newer")
     with pytest.raises(ConflictError) as refused:
         ds.update_drama_metadata(did, summary="mine", expected={"summary": "first"})
     assert refused.value.details == {"fields": ["summary"]}
     assert db.get_drama(did)["summary"] == "newer"
+
+
+@pytest.mark.parametrize("to", [{"series_id": 1}, {"new_series_name": "Shared"}])
+def test_a_save_refused_for_newer_text_does_not_move_the_title_either(isolated_db, monkeypatch, to):
+    """The answer is "nothing was saved": the title must not be in a shared series by then."""
+    assert db.create_series("Shared") == 1
+    did = db.create_drama(title_en="T", summary="first", is_private=1)
+    _meanwhile(monkeypatch, did, summary="newer")
+    with pytest.raises(ConflictError) as refused:
+        ds.update_drama_metadata(did, summary="mine", author="B", confirm_share=True,
+                                 expected={"summary": "first", "series_id": 0}, **to)
+    assert refused.value.details == {"fields": ["summary"]}
+    row = db.get_drama(did)
+    assert (row["summary"], row["author"], row["series_id"], row["is_private"]) == ("newer", None, None, 1)
+
+
+@pytest.mark.parametrize("to", [{"series_id": 2}, {"series_id": 0}, {"new_series_name": "Two"},
+                                {"new_series_name": "Four"}])
+def test_a_series_change_that_lands_during_the_save_is_not_overwritten(isolated_db, monkeypatch, to):
+    assert [db.create_series(n) for n in ("One", "Two", "Three")] == [1, 2, 3]
+    did = db.create_drama(title_en="T", series_id=1)
+    _meanwhile(monkeypatch, did, series_id=3)
+    with pytest.raises(ConflictError) as refused:
+        ds.update_drama_metadata(did, author="B", expected={"author": "", "series_id": 1}, **to)
+    assert refused.value.details == {"fields": ["series_id"]}
+    row = db.get_drama(did)
+    assert (row["series_id"], row["author"]) == (3, None)
 
 
 def test_a_series_change_is_refused_when_the_series_changed_meanwhile(isolated_db):

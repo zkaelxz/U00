@@ -83,42 +83,37 @@ _OTHERS_DRAMA_SQL = "d.owner_user_id IS NOT s.owner_user_id"
 
 
 def assign_drama_series(drama_id: int, series_id: int, allow_others_dramas: bool = False,
-                        share_private: bool = False) -> bool:
+                        share_private: bool = False, fields: dict | None = None,
+                        was: dict | None = None) -> bool:
     """Moves a drama into a series in one conditional write,
     so it can't race either of them being made private. Refused (False) when
     the series is private and the drama belongs to someone other than the
     series owner, and when a private drama would join a shared series, where
     everyone sees it. Also clears the drama's own private flag (user decision
     4). False also for an unknown drama. `allow_others_dramas` (an admin)
-    skips the first refusal, `share_private` (the person agreed) the second."""
-    sql = "UPDATE dramas SET series_id = ?, is_private = 0, updated_at = ? WHERE id = ?"
-    params = [series_id, clock.utcnow().isoformat(), drama_id]
+    skips the first refusal, `share_private` (the person agreed) the second.
+    `fields` are saved with the move or not at all, and only while `was`
+    holds (db.update_drama_if)."""
+    refusals, params = [], []
     if not allow_others_dramas:
-        sql += (" AND NOT EXISTS (SELECT 1 FROM series s, dramas d WHERE s.id = ? AND d.id = ? "
-                f"AND COALESCE(s.is_private, 0) = 1 AND {_OTHERS_DRAMA_SQL})")
+        refusals.append("NOT EXISTS (SELECT 1 FROM series s, dramas d WHERE s.id = ? AND d.id = ? "
+                        f"AND COALESCE(s.is_private, 0) = 1 AND {_OTHERS_DRAMA_SQL})")
         params += [series_id, drama_id]
     if not share_private:
-        sql += (" AND NOT (EXISTS (SELECT 1 FROM series s WHERE s.id = ? AND COALESCE(s.is_private, 0) = 0) "
-                "AND (COALESCE(is_private, 0) = 1 OR EXISTS (SELECT 1 FROM series s "
-                "WHERE s.id = dramas.series_id AND COALESCE(s.is_private, 0) = 1)))")
+        refusals.append("NOT (EXISTS (SELECT 1 FROM series s WHERE s.id = ? AND COALESCE(s.is_private, 0) = 0) "
+                        "AND (COALESCE(is_private, 0) = 1 OR EXISTS (SELECT 1 FROM series s "
+                        "WHERE s.id = dramas.series_id AND COALESCE(s.is_private, 0) = 1)))")
         params.append(series_id)
-    with contextlib.closing(db.get_conn()) as conn:
-        cur = conn.execute(sql, params)
-        conn.commit()
-        return cur.rowcount > 0
+    return db.update_drama_if(drama_id, {**(fields or {}), "series_id": series_id}, was or {},
+                              " AND ".join(refusals), params)
 
 
-def unassign_drama_series(drama_id: int) -> bool:
+def unassign_drama_series(drama_id: int, fields: dict | None = None, was: dict | None = None) -> bool:
     """Parity P11: takes a drama out of its series in one write. A drama
     leaving a private series becomes private itself (assigning cleared its
     own flag, so otherwise it would turn visible to everyone). False for an
-    unknown drama."""
-    with contextlib.closing(db.get_conn()) as conn:
-        cur = conn.execute(
-            f"UPDATE dramas SET {db.PRIVATE_ON_LEAVING_SQL}, series_id = NULL, "
-            "updated_at = ? WHERE id = ?", (clock.utcnow().isoformat(), drama_id))
-        conn.commit()
-        return cur.rowcount > 0
+    unknown drama. `fields` and `was`: as in assign_drama_series."""
+    return db.update_drama_if(drama_id, {**(fields or {}), "series_id": None}, was or {})
 
 
 def set_item_private(kind: str, item_id: int, private: bool,

@@ -365,16 +365,19 @@ def update_drama_metadata(drama_id, *, principal=None, expected=None, confirm_sh
     if named is not None:
         wanted["series_id"] = named
     _refuse_stale(_changed_since(drama, expected, wanted))
-    moved = _move_series(principal, drama_id, fields.pop("series_id", None), new_series_name, confirm_share)
     if "source_url" in fields:
         fields["source_url"], fields["source_url_full"] = \
             source_link_service.split_source_url(fields["source_url"])
-    if fields:
-        # Compared again in the write itself, against the values just read.
-        was = {k: drama.get(k) for k in expected if k in fields}
-        if not db.update_drama_if(drama_id, fields, was):
-            now = library_service.get_library_drama(drama_id)   # 404 when it was deleted meanwhile
-            _refuse_stale(_changed_since(now, expected, wanted) or sorted(was))
+    # Compared again in the write itself, against the values just read.
+    was = {k: drama.get(k) for k in expected}
+    moved = None
+    if "series_id" in fields or new_series_name is not None:
+        written, moved = _move_series(principal, drama_id, fields, was, new_series_name, confirm_share)
+    else:
+        written = not fields or db.update_drama_if(drama_id, fields, was)
+    if not written:
+        now = library_service.get_library_drama(drama_id)   # 404 when it was deleted meanwhile
+        _refuse_stale(_changed_since(now, expected, wanted) or sorted(was))
     if moved is not None:
         _inherit_series_defaults("inherit_moved", drama_id, moved)
     return library_service.get_library_drama(drama_id)
@@ -427,9 +430,12 @@ def _drama_owner_id(drama_id):
     return drama.get("owner_user_id")
 
 
-def _move_series(principal, drama_id, series_id, new_series_name, confirm_share):
-    """Applies a series change; returns the series the drama moved into, or
-    None when it stayed put or left its series."""
+def _move_series(principal, drama_id, fields, was, new_series_name, confirm_share) -> tuple:
+    """Applies a series change together with the other `fields`, in one write
+    that a change of `was` refuses. Returns (whether it was written, the
+    series the drama moved into or None when it stayed put or left its series)."""
+    fields = dict(fields)
+    series_id = fields.pop("series_id", None)
     if new_series_name is not None:   # first: a refused move writes nothing
         # Checked before the series exists: assign_drama_series refuses later,
         # which would leave a freshly named series empty.
@@ -438,14 +444,10 @@ def _move_series(principal, drama_id, series_id, new_series_name, confirm_share)
             ownership_service.require_share_confirmed(drama_id, ownership_service.new_item_defaults(principal))
         series_id = ownership_service.get_or_create_series_for(principal, new_series_name)
     if series_id == 0:
-        ownership_service.unassign_drama_series(principal, drama_id)
-        return None
-    if series_id is None:
-        return None
+        return ownership_service.unassign_drama_series(principal, drama_id, fields, was), None
     moved = (series_id if ownership_service.require_drama(drama_id).get("series_id") != series_id
              else None)
-    ownership_service.assign_drama_series(principal, drama_id, series_id, confirm_share)
-    return moved
+    return ownership_service.assign_drama_series(principal, drama_id, series_id, confirm_share, fields, was), moved
 
 
 def _inherit_series_defaults(how, drama_id, series_id, **kw) -> None:

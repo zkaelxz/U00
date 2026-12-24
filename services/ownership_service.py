@@ -450,9 +450,11 @@ def set_owner(principal, kind: str, item_id, owner_user_id) -> dict:
         raise ConflictError(_OWNER_CHANGED_MESSAGE)
     from services import auth_service
     titles = changed["titles_moved"]
-    auth_service.write_audit(user_id(principal), "sharing.set_owner",
-                             f"{kind} {item_id}: owner={owner_user_id}"
-                             + (f", titles={','.join(map(str, titles))}" if titles else ""))
+    # A log line is cut at 500 characters, so a long list of ids goes on in more of them.
+    lists = [f", titles={','.join(map(str, titles[i:i + 30]))}" for i in range(0, len(titles), 30)]
+    for moved in lists or [""]:
+        auth_service.write_audit(user_id(principal), "sharing.set_owner",
+                                 f"{kind} {item_id}: owner={owner_user_id}, was={row.get('owner_user_id')}{moved}")
     owner = db.auth_get_user(owner_user_id) if owner_user_id is not None else None
     name = owner_name({"owner_user_id": owner_user_id,
                         "owner_found": owner and owner["id"],
@@ -495,7 +497,8 @@ def require_share_confirmed(drama_id: int, target: dict) -> None:
         raise InvalidInputError(_CONFIRM_SHARE_MESSAGE, details={"reason": CONFIRM_SHARE})
 
 
-def assign_drama_series(principal, drama_id, series_id, confirm_share: bool = False) -> None:
+def assign_drama_series(principal, drama_id, series_id, confirm_share: bool = False,
+                        fields: dict | None = None, was: dict | None = None) -> bool:
     """Moves an existing drama into a series under `check_series_assignment`,
     with the private-series rule re-checked in the same write. Clears the
     drama's own private flag (user decision 4). The title must be one the
@@ -503,7 +506,9 @@ def assign_drama_series(principal, drama_id, series_id, confirm_share: bool = Fa
     the PC must not be able to publish a member's private title this way.
     `confirm_share`: see require_share_confirmed; also decided in the write.
     A title being created passes it: its private flag is only the default it
-    got a moment ago, not something anyone chose."""
+    got a moment ago, not something anyone chose. `fields` are saved in that
+    write too, so a refused one leaves nothing half done; False when it was
+    refused because the title no longer holds `was` (db.update_drama_if)."""
     require_editable(principal, "drama", drama_id)
     drama = db.get_item_ownership("drama", _item_id(drama_id))
     if not drama:
@@ -515,24 +520,36 @@ def assign_drama_series(principal, drama_id, series_id, confirm_share: bool = Fa
     # member's series only while it is shared, and it may go private meanwhile.
     unguarded = _admin_anywhere(principal) and (
         may_override(principal) or _owns(principal, series.get("owner_user_id"), True))
-    if not db.assign_drama_series(drama["id"], series_id, allow_others_dramas=unguarded,
-                                  share_private=confirm_share):
-        now = db.get_item_ownership("series", series_id)
-        if now and not confirm_share:
-            require_share_confirmed(drama["id"], now)
-        raise ConflictError(_PRIVATE_SERIES_MESSAGE)   # the series went private meanwhile
+    if db.assign_drama_series(drama["id"], series_id, allow_others_dramas=unguarded,
+                              share_private=confirm_share, fields=fields, was=was):
+        return True
+    if _changed(drama["id"], was):
+        return False
+    now = db.get_item_ownership("series", series_id)
+    if now and not confirm_share:
+        require_share_confirmed(drama["id"], now)
+    raise ConflictError(_PRIVATE_SERIES_MESSAGE)   # the series went private meanwhile
 
 
-def unassign_drama_series(principal, drama_id) -> None:
+def _changed(drama_id: int, was: dict | None) -> bool:
+    row = db.get_drama(drama_id) or {}
+    return any(row.get(k) != v for k, v in (was or {}).items())
+
+
+def unassign_drama_series(principal, drama_id, fields: dict | None = None, was: dict | None = None) -> bool:
     """Takes a drama the principal can see out of its series (parity P11).
-    Leaving a private series keeps the drama private (db.unassign_drama_series)."""
+    Leaving a private series keeps the drama private (db.unassign_drama_series).
+    `fields`, `was` and the answer: as in assign_drama_series."""
     drama = db.get_item_ownership("drama", _item_id(drama_id))
     if not drama or not _visible(principal, "drama", drama):
         raise NotFoundError("Title not found.")
     if not _visible(principal, "drama", drama, writing=True):
         raise ForbiddenError(_ADMIN_CHANGE_AT_PC)
-    if not db.unassign_drama_series(drama["id"]):
-        raise NotFoundError("Title not found.")
+    if db.unassign_drama_series(drama["id"], fields, was):
+        return True
+    if _changed(drama["id"], was):
+        return False
+    raise NotFoundError("Title not found.")
 
 
 def check_new_series_assignment(principal, name: str, drama_owner_user_id) -> None:

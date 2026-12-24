@@ -28,12 +28,15 @@ def make_title_series(drama_id: int, name: str) -> int | None:
         old = conn.execute("SELECT s.id, COALESCE(s.is_private, 0) AS is_private FROM title_glossary_series t "
                            "JOIN series s ON s.id = t.series_id WHERE t.drama_id = ?", (drama_id,)).fetchone()
         if old:
-            copied: dict[str, tuple[str, ...]] = {"glossary_terms": db.TERM_COLUMNS}
-            if not old["is_private"]:
-                # Outside that series the title only ever showed its terms. What else a private one
-                # holds stays there: this title may be shared, or someone else's, by now.
-                copied.update(word_replacements=("find_text", "replace_text"),
-                              glossary_dismissals=("term_original", "created_at"))
+            copied: dict[str, tuple[str, ...]] = {
+                "glossary_terms": db.TERM_COLUMNS, "word_replacements": ("find_text", "replace_text"),
+                "glossary_dismissals": ("term_original", "created_at")}
+            if old["is_private"]:
+                # The title is shared, or someone else's, by now, and outside that series it only
+                # showed what its terms are and how they translate. The notes, the other spellings
+                # and whatever else the series holds stay there.
+                copied = {"glossary_terms": ("term_original", "term_translation", "category", "policy",
+                                             "enforce_exact")}
             for table, columns in copied.items():
                 cols = ", ".join(columns)
                 conn.execute(f"INSERT INTO {table} (series_id, {cols}) SELECT ?, {cols} FROM {table} "

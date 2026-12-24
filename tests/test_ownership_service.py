@@ -852,7 +852,23 @@ def test_giving_a_private_series_away_gives_its_old_owners_titles_too(people):
     assert (_owner(other), _owner(solo)) == (a_id, a_id)
     assert own.can_see_drama(people["a"], other) and own.can_see_drama(people["a"], solo)
     row = next(r for r in db.auth_list_audit(50) if r["action"] == "sharing.set_owner")
-    assert row["detail_redacted"] == f"series {series}: owner={b_id}, titles={first},{second}"
+    assert row["detail_redacted"] == f"series {series}: owner={b_id}, was={a_id}, titles={first},{second}"
+
+
+def test_the_activity_log_names_every_title_a_big_series_took_along(people):
+    """A log line is cut at 500 characters: ids lost there, or cut into another title's, could not be undone."""
+    a_id, b_id = people["a_id"], people["b_id"]
+    series = db.create_series("A's", owner_user_id=a_id, is_private=True)
+    first = 2_000_000_000   # as long as an id gets
+    with db.get_conn() as conn:
+        conn.executemany("INSERT INTO dramas (id, title_zh, owner_user_id, series_id) VALUES (?, 't', ?, ?)",
+                         [(first + n, a_id, series) for n in range(120)])
+    moved = own.set_owner(people["admin"], "series", series, b_id)["titles_moved"]
+    assert len(moved) == 120
+    rows = [r["detail_redacted"] for r in db.auth_list_audit(50) if r["action"] == "sharing.set_owner"]
+    head = f"series {series}: owner={b_id}, was={a_id}, titles="
+    assert all(r.startswith(head) for r in rows)
+    assert sorted(int(i) for r in rows for i in r[len(head):].split(",")) == moved
 
 
 def test_giving_a_private_series_to_the_pc_gives_the_titles_too(people):

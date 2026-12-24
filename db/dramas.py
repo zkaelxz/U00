@@ -67,10 +67,12 @@ def update_drama(drama_id: int, **fields):
         db.update_drama_if(drama_id, fields, {})
 
 
-def update_drama_if(drama_id: int, fields: dict, was: dict) -> bool:
+def update_drama_if(drama_id: int, fields: dict, was: dict, only_if: str = "", params=()) -> bool:
     """update_drama, only while every `was` column still holds the value the
     caller read, in one statement, so a change saved in between is never
-    overwritten. False when one was, or the title is gone."""
+    overwritten. `only_if` is a further condition on the row, SQL fixed by the
+    caller, with its `params`. False when one of them fails, or the title is
+    gone."""
     fields = dict(fields)
     if fields.get("series_id") is not None:
         fields["is_private"] = 0    # as in create_drama
@@ -82,8 +84,9 @@ def update_drama_if(drama_id: int, fields: dict, was: dict) -> bool:
         if "series_id" in fields and "is_private" not in fields:
             sets.append(db.PRIVATE_ON_LEAVING_SQL)
         unchanged = "".join(f" AND {k} IS ?" for k in was)
-        cur = conn.execute(f"UPDATE dramas SET {', '.join(sets)} WHERE id = ?{unchanged}",
-                           [*fields.values(), drama_id, *was.values()])
+        also = f" AND ({only_if})" if only_if else ""
+        cur = conn.execute(f"UPDATE dramas SET {', '.join(sets)} WHERE id = ?{unchanged}{also}",
+                           [*fields.values(), drama_id, *was.values(), *params])
         conn.commit()
         return cur.rowcount > 0
 

@@ -258,6 +258,28 @@ def test_a_title_shared_after_it_left_does_not_go_back_to_its_old_private_series
     assert db.list_word_replacements(now["series_id"]) == []
 
 
+def test_what_only_a_private_series_showed_stays_there_when_its_title_is_shared(household):
+    """Outside its series a title shows what its terms are and how they translate. Their notes and
+    other spellings were never there for the household to read."""
+    alex, _blair = household
+    d = _title_of(alex, private=1)
+    _add(d, "小明", "Xiaoming", notes="named after a neighbour", aliases=["明明"],
+         banned_translations=["Ming"], category="honorific", policy="keep_pinyin", enforce_exact=True)
+    private = db.get_drama(d)["series_id"]
+    kept = glossary_service.list_glossary_terms(d)
+    ownership_service.unassign_drama_series(alex, d)
+    ownership_service.set_private(alex, "drama", d, False)
+
+    _add(d, "大白", "Dabai")
+
+    shared = db.get_drama(d)["series_id"]
+    copy = next(t for t in db.list_glossary_terms(shared) if t["term_original"] == "小明")
+    assert (copy["term_translation"], copy["category"], copy["policy"], copy["enforce_exact"]) \
+        == ("Xiaoming", "honorific", "keep_pinyin", 1)
+    assert not (copy["notes"] or copy["aliases"] or copy["banned_translations"])
+    assert [glossary_service._serialize(t) for t in db.list_glossary_terms(private)] == kept
+
+
 def test_a_title_given_away_does_not_go_back_to_its_old_owners_series(household):
     alex, blair = household
     d = _title_of(alex, private=1)
