@@ -254,7 +254,7 @@ def series_content_counts(series_id: int, visible_to=None):
     count} for its titles) and `title_translated` (the same, lines with
     English), or None for an unknown series. `visible_to`: a
     non-admin user id; `title_lines` then holds only the titles that user
-    may see (db.drama_visible_sql), and `visible_titles` their number."""
+    may see (db.drama_visible_sql)."""
     vis_sql, vis_params = ("1", []) if visible_to is None \
         else db.drama_visible_sql("d", visible_to)
     with contextlib.closing(db.get_conn()) as conn:
@@ -268,7 +268,6 @@ def series_content_counts(series_id: int, visible_to=None):
             (series_id, *vis_params)).fetchall()
     out["title_lines"] = {r["id"]: r["n"] for r in lines}
     out["title_translated"] = {r["id"]: r["done"] for r in lines}
-    out["visible_titles"] = len(out["title_lines"])
     return out
 
 

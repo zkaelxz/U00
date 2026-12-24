@@ -110,6 +110,72 @@ class TestPage:
         assert len(svc.get_series_page(people["a"], s)["titles"]) == 2
 
 
+class TestList:
+    def test_each_viewer_gets_only_the_counts_and_cover_they_may_see(self, people):
+        a, b = people["a_id"], people["b_id"]
+        shared = db.create_series("Shared", owner_user_id=a)
+        theirs = db.create_series("Theirs", owner_user_id=b, is_private=True)
+        empty = db.create_series("Empty", owner_user_id=a)
+
+        def title(series_id, owner, cover="cover.jpg"):
+            return db.create_drama(title_en="T", series_id=series_id, owner_user_id=owner,
+                                   cover_art_filename=cover)
+
+        def make_legacy_private(drama_id):   # from before the flag was cleared on joining
+            with contextlib.closing(db.get_conn()) as conn:
+                conn.execute("UPDATE dramas SET is_private = 1 WHERE id = ?", (drama_id,))
+                conn.commit()
+
+        hidden = title(shared, b)   # the oldest title with cover art
+        make_legacy_private(hidden)
+        title(shared, a, cover="")
+        open_cover = title(shared, a)
+        secret = title(theirs, b)
+        title(theirs, a)            # a's own title, inside b's private series
+        title(None, a)
+        db.upsert_glossary_term(shared, "林", "Lin")
+        db.upsert_glossary_term(shared, "王", "Wang")
+        db.upsert_glossary_term(theirs, "秘", "Secret")
+
+        def seen(principal):
+            return [(s["id"], s["title_count"], s["glossary_term_count"], s["cover_title_id"])
+                    for s in svc.list_series(principal)]
+
+        everything = [(empty, 0, 0, None), (shared, 3, 2, hidden), (theirs, 2, 1, secret)]
+        assert seen(None) == everything
+        assert seen(people["admin"]) == everything
+        # The series' owner sees every title in it, but not another user's private series.
+        assert seen(people["a"]) == everything[:2]
+        assert seen(people["b"]) == everything   # b owns the private title and the private series
+        outsider = _p(db.auth_create_user("c@example.com"))
+        assert seen(outsider) == [(empty, 0, 0, None), (shared, 2, 2, open_cover)]
+
+    def test_the_number_of_queries_does_not_grow_with_the_series(self, people, monkeypatch):
+        statements = []
+        real = db.get_conn
+
+        def traced():
+            conn = real()
+            conn.set_trace_callback(statements.append)
+            return conn
+        monkeypatch.setattr(db, "get_conn", traced)
+
+        def queries():
+            statements.clear()
+            svc.list_series(people["a"])
+            return len(statements)
+
+        def add_series(name):
+            s = db.create_series(name, owner_user_id=people["a_id"])
+            db.create_drama(title_en=name, series_id=s, owner_user_id=people["a_id"])
+
+        add_series("One")
+        with_one = queries()
+        for i in range(5):
+            add_series(f"More {i}")
+        assert queries() == with_one
+
+
 # --- speaker mode -------------------------------------------------------------
 
 class TestSpeakerMode:
