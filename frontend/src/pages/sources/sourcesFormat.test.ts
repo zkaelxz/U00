@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ApiError } from '../../api/client'
 import type { SourcesSettings, SourceSummary } from '../../types/sources'
-import { browserHeldSources, excludedAfterBulkPick, ago, describeSourceError, paceHelp, errorCategoryLabel, healthLine, healthTooltip, healthText, healthTone, looksLikeUrl, FAST_NOTE, paceOptionLabel, PACE_LABELS, pageSummary, pausedFor, sourceProgressPercent, resultsHeader, searchDisabledReason, searchInSummary, searchSourcesParam, until, groupSourcesByKindAndLanguage, searchableSources, selectedSources, sortSourcesByKindAndLanguage, accessMethodLabel, isoDay, sourceStatusLabel, tierLines } from './sourcesFormat'
+import { browserHeldSources, excludedAfterBulkPick, ago, describeSourceError, paceHelp, errorCategoryLabel, healthLine, healthTooltip, healthText, healthTone, looksLikeUrl, FAST_NOTE, paceOptionLabel, PACE_LABELS, pageSummary, pausedFor, sourceProgressPercent, resultsHeader, searchAction, searchDisabledReason, searchInSummary, searchSourcesParam, until, groupSourcesByKindAndLanguage, searchableSources, selectedSources, sortSourcesByKindAndLanguage, accessMethodLabel, isoDay, sourceStatusLabel, tierLines } from './sourcesFormat'
 import { groupChapters, limitGroups, seriesSafeHref, seriesView, type SeriesJobLike, seriesLinks, seriesMeta } from './sourcesSeries'
 import { cacheLabel, draftFrom, fieldProblem, CHECK_FIELD, pacingErrors, pacingSummary, profileLine, settingsChanges, settingsSummary } from './sourcesSettings'
 
@@ -49,17 +49,37 @@ describe('search form', () => {
     expect(looksLikeUrl('Heaven Official')).toBe(false)
   })
 
-  it('explains a disabled Search in order', () => {
-    expect(searchDisabledReason('  ', 2, 2, false)).toBe('Still needed: a title.')
-    expect(searchDisabledReason('https://x', 2, 2, false)).toBe('Enter a title, not a link.')
-    expect(searchDisabledReason('abc', 0, 0, false)).toBe(
+  it('searches a title and opens a link from the one box', () => {
+    expect(searchAction('Heaven', true)).toEqual({ link: false, label: 'Search', reason: null })
+    expect(searchAction(' https://alpha.example/a/c2 ', true)).toEqual({ link: true, label: 'Open link', reason: null })
+    // Looks like a link, but can't be opened as it stands.
+    expect(searchAction('www.alpha.example/a', true)).toEqual({
+      link: true, label: 'Open link', reason: 'Enter a link that starts with http:// or https://.',
+    })
+  })
+
+  it('without the import right a link says why, and a title still searches', () => {
+    expect(searchAction('https://alpha.example/a/c2', false)).toEqual({
+      link: false, label: 'Search',
+      reason: 'Importing from a link needs the Sources import right. Ask the admin to turn it on for you.',
+    })
+    expect(searchAction('Heaven', false).reason).toBeNull()
+  })
+
+  it('asks only for what the viewer may use when the box is empty', () => {
+    expect(searchAction('  ', true).reason).toBe('Still needed: a title or a link.')
+    expect(searchAction('', false).reason).toBe('Still needed: a title.')
+  })
+
+  it('explains why a title cannot be searched, in order', () => {
+    expect(searchDisabledReason(0, 0, false)).toBe(
       'Still needed: a source that can search. Turn one on in Sites.',
     )
-    expect(searchDisabledReason('abc', 0, 0, true)).toBe(
+    expect(searchDisabledReason(0, 0, true)).toBe(
       'Still needed: a source that can search. Turn one on in Sites on the main PC.',
     )
-    expect(searchDisabledReason('abc', 2, 0, false)).toBe('Still needed: at least one source.')
-    expect(searchDisabledReason('abc', 2, 1, false)).toBeNull()
+    expect(searchDisabledReason(2, 0, false)).toBe('Still needed: at least one source.')
+    expect(searchDisabledReason(2, 1, false)).toBeNull()
   })
 
   it('lists enabled sources that can search, and remembers unticked ones only', () => {
