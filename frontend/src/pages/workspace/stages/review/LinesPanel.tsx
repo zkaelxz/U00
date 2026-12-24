@@ -8,7 +8,6 @@ import type { PlayerMediaKind } from '../../../../api/media'
 import { listAllLines } from '../../../../api/restructure'
 import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { RetryBanner } from '../../../../components/RetryBanner'
-import { readSectionOpen, writeSectionOpen } from '../../../../components/sectionStorage'
 import { buttonClass } from '../../../../components/uiClasses'
 import { useMediaQuery } from '../../../../hooks/useMediaQuery'
 import { usePersistedState } from '../../../../hooks/usePersistedState'
@@ -61,7 +60,6 @@ import { useTmByLine } from './useTmByLine'
 import { useSpeakerFill } from './useSpeakerFill'
 import { JumpTo, LineStepButtons } from './LineStepButtons'
 import { lineNumber } from '../../../../lineNumber'
-import { browserStorage } from '../../../../hooks/usePersistedState'
 
 interface Props {
   dramaId: number
@@ -91,6 +89,9 @@ interface Props {
   onRetranscribeLines?: (lineIds: number[] | null, fill?: boolean) => void
   // Opens Records → Line history, which the Undo notice and its refusals point to.
   onOpenHistory?: () => void
+  // Find and replace: whether it is open, and how often it was asked for on this visit.
+  replace: { open: boolean; ask: number }
+  onReplace: (open: boolean) => void
   goTo?: { target: LineTarget; seq: number; resolve: (message: string | null) => void } | null
   // Whether Simple's check queue is showing, and whether it has a card open beside the tools (the This line tab).
   onQueue?: (on: boolean) => void
@@ -123,7 +124,7 @@ function LineCounts({ data, matching }: { data: { total: number; flagged_count: 
   )
 }
 
-export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind, hasAudio = false, sourceLanguage, translationEngine = null, prose = false, onLineCount, onFlaggedCount, onCompareSelected, onRetimeSelected, onRetranscribeLines, onOpenHistory, goTo, onQueue, onLineTab, lineDock = null, watchDock = null }: Props) {
+export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind, hasAudio = false, sourceLanguage, translationEngine = null, prose = false, onLineCount, onFlaggedCount, onCompareSelected, onRetimeSelected, onRetranscribeLines, onOpenHistory, replace, onReplace, goTo, onQueue, onLineTab, lineDock = null, watchDock = null }: Props) {
   const isPhone = useMediaQuery(PHONE)
   const simple = useSimple(), titleLang = useTitleTextLang()
   const isWide = useMediaQuery(WIDE) // tablets and wider: a source video gets its own sticky card beside the lines
@@ -155,7 +156,6 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   const [keysOpen, setKeysOpen] = useState(false)
   // Row density is a per-viewer choice, remembered in localStorage.
   const [compact, setCompact] = usePersistedState('review.compact', false)
-  const [replaceOpen, setReplaceOpen] = useState(() => readSectionOpen(browserStorage(), 'review.findreplace', false))
 
   const player = useRef<PlayerHandle>(null)
   // Phones and windows under 900px tall start with the waveform folded away (open, it pushed the first line off a
@@ -307,10 +307,10 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
   const queue = useCheckQueue({ dramaId, simple, filter, searching, isPhone, jobRunning, canRetranscribeLine, retranscribeNeed, data, dataFilter, settled, loadError: error, loading, allTotal, shown, activeId, page, pages, ctl, pending, listRef, st, changeFilter, onChanged, setError, mediaToggle: media.toggle })
   useKeepPlace(place, { dramaId, activeId, shown, filter, searching, term, editing: edit?.lineId ?? null, queue: queue.on, page, listRef, ownPickRef, goToLine, setStatus, setJumpedId })
   const mediaFolded = queue.foldsMedia && media.folds
-  const toggleReplace = () => {
-    const next = !replaceOpen
-    setReplaceOpen(next)
-    writeSectionOpen(browserStorage(), 'review.findreplace', next)
+  const closeReplace = () => {
+    onReplace(false)
+    // Its button, or the More that holds its entry.
+    sectionRef.current?.querySelector<HTMLElement>('.review-replace-toggle, .review-more-toggle, .review-more-menu > summary')?.focus()
   }
 
   // Lines to offer the stronger engine for (no engine call).
@@ -353,6 +353,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
     sheetOpen: sheet !== null, keysOpen, page, pages, searching, limited, active, edit, ai,
     setAi, setKeysOpen, setStatus, queue: queue.on, noSpeakerCount: queue.on ? 0 : fill.stepCount, activeGuesses: fill.activeGuesses,
     unreviewedCount: queue.on ? 0 : data?.unreviewed_count ?? 0, onGap: gapStep,
+    openReplace: queue.on || emptyDrama ? null : () => onReplace(true),
   })
   // The read goes in as an unsaved edit of the source text, so the usual Save,
   // Undo and conflict check still apply.
@@ -436,8 +437,8 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           showPager={showPager}
           onPage={(p) => void ctl.goPage(p, 'first')}
           onGoTo={(n) => void goToNumber(n)}
-          replaceOpen={replaceOpen}
-          onToggleReplace={toggleReplace}
+          replaceOpen={replace.open}
+          onToggleReplace={() => (replace.open ? closeReplace() : onReplace(true))}
           onKeys={() => setKeysOpen(true)}
           compact={compact}
           onCompact={setCompact}
@@ -471,7 +472,7 @@ export function LinesPanel({ dramaId, reloads, onChanged, jobRunning, mediaKind,
           <SourceSuspectPanel dramaId={dramaId} items={suspects.items} misheard={suspects.misheard} onGoTo={(n) => void goToNumber(n)} onListen={mediaKind ? (l) => player.current?.playLine(l) : undefined} onChanged={onChanged} onClose={() => setSuspectOpen(false)} />
         )}
         {setSpeaker.node}
-        {replaceOpen && <FindReplacePanel dramaId={dramaId} onChanged={onChanged} onClose={toggleReplace} />}
+        {replace.open && <FindReplacePanel dramaId={dramaId} seed={input} ask={replace.ask} onChanged={onChanged} onClose={closeReplace} />}
         {undo && <UndoNotice message={undo.message} busy={busy} onUndo={() => void edits.doUndo()} onDismiss={() => setUndo(null)} onOpenHistory={onOpenHistory} />}
         {sameFix.node}
 

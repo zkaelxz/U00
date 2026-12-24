@@ -54,6 +54,15 @@ export function staleLabels(staleIds: number[], matches: ReviewMatch[]): string[
   })
 }
 
+// Ties the toolbar's button to the panel it opens.
+export const REPLACE_PANEL_ID = 'review-findreplace'
+
+/** What to put in Find when Find and replace opens: the searched words, or null to leave Find as it is. */
+export function findSeed(search: string, find: string): string | null {
+  const words = search.trim()
+  return find === '' && words !== '' ? words : null
+}
+
 export const AI_STALE_MESSAGE = 'The line changed after this suggestion was made. Ask again.'
 
 // A suggestion is applied like any other edit: only "en" is sent, with the

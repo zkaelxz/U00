@@ -382,8 +382,8 @@ def test_undo_puts_every_old_row_back_exactly(client):
         ("a1", "b1"), ("a2", "b2"), ("a5", "b5")]
     assert [t["series_id"] for t in done["tracked"]] == ["n1"]
     (m,) = _migrations(client)
-    assert (m["id"], m["kind"], m["title"], m["old_source"], m["new_source"], m["can_undo"]) == (
-        done["migration_id"], "tracked", "Old title", "old", "new", True)
+    assert (m["id"], m["kind"], m["title"], m["can_undo"]) == (done["migration_id"], "tracked", "Old title", True)
+    assert (m["old_source"], m["old_series_id"], m["new_source"], m["new_series_id"]) == ("old", "o1", "new", "n1")
     r = _undo(client, m["id"])
     assert r.status_code == 200 and [t["series_id"] for t in r.json()] == ["o1"]
     assert _dump(*SERIES_ROWS) == before
@@ -407,6 +407,39 @@ def test_undo_keeps_what_was_imported_from_the_new_site_since(client):
     assert store.known_chapter_ids("new", "n1") == set()
     # Whoever joined after the move keeps tracking the series.
     assert store.followers() == {("old", "o1"): {0, 9}}
+
+
+def test_after_an_undo_the_old_site_does_not_import_what_the_other_site_already_gave(client, monkeypatch):
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did)
+    _open_new(client)
+    done = _move(client)
+    store.record_new_chapters("new", "n1", [ChapterInfo("new", "n1", "b4", "Chapter 4", ""),
+                                            ChapterInfo("new", "n1", "b5", "Chapter 5", "")])
+    store.record_imported("new", "n1", "b4", did)      # chapter 5 was announced but never imported
+    assert _undo(client, done["migration_id"]).status_code == 200
+
+    LISTINGS[("old", "o1")] += [("a5", "第4话"), ("a6", "第5话")]
+    monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+    store.set_tracked_auto_import("old", "o1", True)
+    imports = []
+    monkeypatch.setattr("sources.pipeline.job_launch.start_job",
+                        lambda job_id, fn, _job, source, chapters, drama_id, skip_ids, **kw: imports.append(
+                            [c.chapter_id for c in chapters if c.chapter_id not in skip_ids]) or True)
+    summary = chapter_check_service.run_check_cycle(adapter_factory=lambda n: registry.adapter_classes()[n]())
+    assert summary["new"] == 2                         # still announced, and still saved as files
+    assert imports == [["a6"]]
+
+
+@pytest.mark.parametrize("path", ["move/preview", "move"])
+def test_a_series_is_not_moved_to_a_list_with_chapters_left_out(client, monkeypatch, path):
+    _tracked_old()
+    monkeypatch.setattr(registry.adapter_classes()["new"], "chapter_notice", "Some volumes could not be loaded.",
+                        raising=False)
+    _open_new(client)
+    r = client.post(f"/api/sources/tracked/{path}", json=BODY)
+    assert r.status_code == 409 and "Some volumes could not be loaded" in r.json()["error"]["message"]
+    assert [r["source"] for r in store.list_tracked_series()] == ["old"]
 
 
 def test_a_column_added_later_survives_a_move_and_an_undo(client):

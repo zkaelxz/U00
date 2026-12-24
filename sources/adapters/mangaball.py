@@ -137,6 +137,7 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
     host_aliases = {host: HOST for host in SITE_HOSTS}
     default_headers = {"Referer": REFERER, "Accept": "application/json"}
     images_only = True
+    chapter_ids_change = True
     default_page_ext = ".webp"
     chapter_notice = ""
     supports_adult_toggle = True
@@ -287,7 +288,8 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
                 number, cid = _number(chapter), chapter.get("id")
                 if number is not None:
                     numbers.append(number)
-                # The same chapter appears once per scan site; the first copy listed is kept.
+                # The same chapter appears once per scan site; the first copy listed is kept
+                # (chapter_ids_change: which one that is can differ from one read to the next).
                 if number is None or not _ID.fullmatch(str(cid or "")) or number in state.by_number:
                     continue
                 state.by_number[number] = cid
