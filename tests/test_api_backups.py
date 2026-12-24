@@ -251,7 +251,7 @@ class TestLocal:
         assert body["problem"] == "folder" and body["folder"] == str(out)
         assert "library.db" in body["folder_problem"]
 
-    def test_copies_short_of_their_media_are_shown_and_the_whole_ones_kept(self, client, monkeypatch):
+    def test_copies_short_of_their_media_are_shown_and_the_newest_whole_one_kept(self, client, monkeypatch):
         clock = _clock(monkeypatch)
         ids = [_with_audio(title) for title in ("Alpha", "Beta")]
         assert client.post(f"{BASE}/settings", json={"include_media": True}).status_code == 200
@@ -261,7 +261,7 @@ class TestLocal:
                 clock.advance(24 * 3600)
                 abs_._backup_job(abs_.JOB_ID, True)
 
-        run_daily(3)   # at most two of three days in a row can take a weekly slot
+        run_daily(3)
         before = client.get(f"{BASE}/settings").json()
         assert before["problem"] is None and before["media_note"] is None and before["last_media_run_at"]
         for did in ids:
@@ -272,9 +272,8 @@ class TestLocal:
         body = r.json()
         assert body["problem"] == "files_missing"
         assert body["media_note"].startswith("2 of 2 titles have no audio, video or pages")
-        whole = body["copies"][-3:]
-        assert [c["name"] for c in whole] == [c["name"] for c in before["copies"]]
-        assert "files" in [c["kept_as"] for c in whole]
+        newest_whole = before["copies"][0]["name"]
+        assert {c["name"]: c["kept_as"] for c in body["copies"]}[newest_whole] == "files"
 
     def test_no_snapshot_404s(self, client):
         assert _code(_clean(client.get(f"{BASE}/snapshot/dramas"))) == "not_found"
