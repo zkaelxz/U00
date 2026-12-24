@@ -861,8 +861,9 @@ class TestNamesStayWithTheirVoices:
         diarization_service.apply_diarization_result(did, {"model": "m", "segments": self._turns(**voices)})
 
     def _transcribed_again(self, db, did):
-        db.save_line_history_snapshot(did, db.load_line_objects(did), "before re-transcribe")
-        self._transcribed(db, did)
+        from services import transcribe_service
+        transcribe_service._replace_lines(did, [
+            Line(idx=i, start=i * 5.0, end=i * 5.0 + 4, zh=str(i), en="") for i in range(6)])
 
     def test_a_larger_voice_merged_into_a_speaker_does_not_take_the_name(self, isolated_db):
         from services import characters_service

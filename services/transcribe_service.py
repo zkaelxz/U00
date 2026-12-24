@@ -685,7 +685,7 @@ def _replace_lines(drama_id, lines) -> None:
     for attempt in range(1, _REPLACE_ATTEMPTS + 1):
         existing = db.load_line_objects(drama_id)
         if existing:
-            db.save_line_history_snapshot(drama_id, existing, diarization_service.RETRANSCRIBE_LABEL)
+            db.save_line_history_snapshot(drama_id, existing, "before re-transcribe")
         try:
             db.save_lines(drama_id, lines, expect_unchanged=existing)
             return

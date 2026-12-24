@@ -28,7 +28,7 @@ from lib.errors import (NoAudioError, ConflictError, DependencyUnavailableError,
 
 
 HISTORY_LABEL = "before detecting speakers"
-RETRANSCRIBE_LABEL = "before re-transcribe"
+RETRANSCRIBE_LABEL = "before re-transcribe"  # The label transcribe_service gives its copy.
 
 
 def speaker_time_summary(drama_id: int) -> Optional[dict]:
