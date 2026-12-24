@@ -61,11 +61,18 @@ describe('sharing helpers', () => {
     expect(canChangeOwners({ status: 'ready', me: me(['admin.users.read']) })).toBe(false)
     expect(canChangeOwners({ status: 'loading' })).toBe(false)
     const rows = [item({ id: 1 }), item({ id: 2 })]
-    const toPc = applyOwner(rows, { kind: 'drama', id: 1, owner_user_id: null, owner_name: 'PC owner' })
+    const toPc = applyOwner(rows, { kind: 'drama', id: 1, owner_user_id: null, owner_name: 'PC owner', titles_moved: [] })
     expect(toPc[0]).toMatchObject({ owner_user_id: null, owner_name: 'PC owner', created_at_pc: true })
     expect(toPc[1]).toEqual(rows[1])
-    const toBo = applyOwner(toPc, { kind: 'drama', id: 1, owner_user_id: 3, owner_name: 'Bo' })
+    const toBo = applyOwner(toPc, { kind: 'drama', id: 1, owner_user_id: 3, owner_name: 'Bo', titles_moved: [] })
     expect(toBo[0]).toMatchObject({ owner_user_id: 3, owner_name: 'Bo', created_at_pc: false })
+  })
+
+  it('moves the titles a private series took along, and only those', () => {
+    const rows = [item({ kind: 'series', id: 7 }), item({ id: 7 }), item({ id: 8, series_id: 7 }), item({ id: 9, series_id: 7 })]
+    const got = applyOwner(rows, { kind: 'series', id: 7, owner_user_id: 3, owner_name: 'Bo', titles_moved: [8] })
+    expect(got.map((i) => i.owner_name === 'Bo')).toEqual([true, false, true, false])
+    expect(got[2]).toMatchObject({ owner_user_id: 3, created_at_pc: false })
   })
 
   it('a title in a series follows the series', () => {

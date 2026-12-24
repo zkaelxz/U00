@@ -10,6 +10,7 @@ import type {
   LibraryExportStarted,
   LibraryJobStarted,
   LibraryListTag,
+  LibraryRestoreCheck,
   LibraryRestoreDone,
   LibraryStatus,
   LibraryStorageCleanResult,
@@ -34,7 +35,9 @@ export const bulkSetStatus = (drama_ids: number[], status: LibraryStatus, f?: Fe
 export const bulkSetTag = (drama_ids: number[], tag: LibraryListTag, present: boolean, f?: Fetch) =>
   postJson<LibraryBulkResult>(`${BASE}/bulk/tags`, { drama_ids, tag, present }, f)
 
-export const bulkSetSeries = (drama_ids: number[], series: { series_id: number } | { new_series_name: string }, f?: Fetch) =>
+// confirm_share: put private titles in a series everyone sees; without it each such title comes back as "confirm_share".
+export type BulkSeries = ({ series_id: number } | { new_series_name: string }) & { confirm_share?: boolean }
+export const bulkSetSeries = (drama_ids: number[], series: BulkSeries, f?: Fetch) =>
   postJson<LibraryBulkResult>(`${BASE}/bulk/series`, { drama_ids, ...series }, f)
 
 export const bulkTranslate = (drama_ids: number[], f?: Fetch) =>
@@ -68,6 +71,13 @@ export const getArtifactInfo = (kind: ArtifactKind, f?: Fetch) =>
 
 // A plain download link (PC-only GET; the browser streams it).
 export const artifactDownloadUrl = (kind: ArtifactKind) => apiUrl(`${BASE}/artifacts/${kind}`)
+
+// What the file holds, beside this library. Changes nothing.
+export function checkBackup(file: File | Blob, f?: Fetch) {
+  const form = new FormData()
+  form.append('file', file)
+  return postMultipart<LibraryRestoreCheck>(`${BASE}/restore/check`, form, pcOnlyFetch(f))
+}
 
 export function restoreBackup(file: File | Blob, f?: Fetch) {
   const form = new FormData()

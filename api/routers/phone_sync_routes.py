@@ -17,4 +17,4 @@ router = APIRouter(prefix="/api/sources/phone-sync", tags=["sources"])
              summary="Sync this phone's followed titles and read marks with the PC", responses=error_responses(422))
 def post_phone_sync(body: PhoneSyncRequest, request: Request):
     # The local owner (no sign-in) shares account 0, like the notification list.
-    return svc.sync(principal_user_id(request) or 0, body.since, [r.model_dump() for r in body.rows])
+    return svc.sync(principal_user_id(request) or 0, body.since, [r.model_dump() for r in body.rows], body.now)

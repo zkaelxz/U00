@@ -117,7 +117,7 @@ export function SeriesPanel({
   const { readiness } = useReadiness()
   const browserNeed = sourceInfo?.needs_browser ? browserTierNeed(readiness) : null
   const canImport = !!sourceInfo?.import_supported && mayImport && !browserNeed
-  const imp = useChapterImport(open.source, open.series_id, !!sourceInfo?.supports.get_pages, canImport)
+  const imp = useChapterImport(open.source, open.series_id, !!sourceInfo?.supports.get_pages, canImport, !!result)
   const importing = !!result && chapters.length > 0 && canImport
   const importBarShown = importing && (selected.length > 0 || imp.running)
   // Tracking (R4) works for any source, not only those with import; same remote rule.

@@ -8,7 +8,8 @@ URLs from the client: the job re-fetches the series' chapter list itself
 (the adapter builds every URL) and keeps the requested ids, matched by id,
 never by position. An id the list doesn't have is "not_found"; an id
 already imported into this drama (sources.store.imported_chapters) is
-"skipped", so re-importing is idempotent per (chapter, drama).
+"skipped", so re-importing is idempotent per (chapter, drama), unless a
+novel's text for it is gone (_imported).
 
 It never creates a drama (POST /api/dramas is `admin.library`; the client
 creates one first). Writes are the pipeline's append-only ones: comic pages
@@ -93,7 +94,8 @@ from services.sources_search_service import (IMPORT_JOB_PREFIX, MAX_ID_LEN, SERI
                                              start_job)
 from services.sources_url_service import (check_public_url, fail_job, handoff_error,
                                           require_import_allowed, source_client)
-from sources import adaptive, chapter_order, generic_import, ladder, novel_follow, pipeline, registry, store
+from sources import (adaptive, chapter_manifest, chapter_order, generic_import, ladder, novel_follow, pipeline,
+                     registry, store)
 from sources.http_transport import Cancelled
 from sources.models import AccessTier, ChallengeDetected, ContentHidden, TermsProhibited
 
@@ -265,13 +267,19 @@ def _chapter_outcomes(raw: dict, wanted: list, missing_ids: list, skip=(),
                        for c in missing_ids]
 
 
+def _opened_series(name: str, series_id: str) -> dict | None:
+    """The series view the person just opened (sources_search_service), or None."""
+    status = background_jobs.get_status(SERIES_JOB_PREFIX + name) or {}
+    result = status.get("result") if status.get("status") == "done" else None
+    return result if isinstance(result, dict) and result.get("series_id") == series_id else None
+
+
 def _series_page_url(name: str, series_id: str) -> str:
     """The series' own page, from the series view the person just opened or
     else the tracked-series row; "" when neither is known. No new fetch."""
-    status = background_jobs.get_status(SERIES_JOB_PREFIX + name) or {}
-    result = status.get("result") if status.get("status") == "done" else None
-    if isinstance(result, dict) and result.get("series_id") == series_id:
-        return str((result.get("info") or {}).get("url") or "")
+    opened = _opened_series(name, series_id)
+    if opened is not None:
+        return str((opened.get("info") or {}).get("url") or "")
     try:
         for row in store.list_tracked_series():
             if row["source"] == name and row["series_id"] == series_id:
@@ -279,6 +287,22 @@ def _series_page_url(name: str, series_id: str) -> str:
     except Exception as exc:
         log.warning("Tracked series lookup failed: %s", redact_secrets(str(exc)))
     return ""
+
+
+def _imported(name: str, series_id: str, drama_id: int, listed=None) -> set:
+    """The chapters of a series marked as imported into a drama, without those
+    a novel's text no longer has: the marks are in sources.db, so they outlive
+    text that was removed, replaced or lost in a restore. `listed` is
+    [(id, title, link)] from the site, else the series view just opened."""
+    marked = store.imported_chapter_ids(name, series_id, drama_id)
+    if ((db.get_drama(drama_id) or {}).get("media_type") or "").lower() not in NOVEL_MEDIA_TYPES:
+        return marked
+    if chapter_manifest.safe_file(drama_id, chapter_manifest.RAW_NOVEL_FILENAME) is None:
+        return set()
+    if listed is None:
+        listed = [(c["chapter_id"], c["title"] or "", c["url"] or "")
+                  for c in (_opened_series(name, series_id) or {}).get("chapters") or []]
+    return marked - chapter_manifest.not_held(drama_id, listed)
 
 
 def _fill_cover(adapter, series_id: str, drama_id: int) -> None:
@@ -321,8 +345,10 @@ def _chapter_import_job(job_id: str, name: str, series_id: str, chapter_ids: lis
     requested = set(chapter_ids)
     wanted = [ch for ch in chapter_order.reading_order(adapter, by_id.values())
               if str(ch.chapter_id) in requested]
-    already = store.imported_chapter_ids(name, series_id, drama_id)
-    skip = {c for c in chapter_ids if c in already}
+    skip = requested & _imported(name, series_id, drama_id,
+                                 [(cid, ch.title or "", ch.url or "") for cid, ch in by_id.items()])
+    # A chapter still marked would be left out of the retry list if it fails now.
+    store.forget_imported(name, series_id, drama_id, requested - skip)
     try:
         pipeline.import_chapters(
             job_id, name, wanted, drama_id, adapter=adapter, skip_ids=skip,
@@ -480,13 +506,13 @@ def get_import_state(name, series_id, drama_id, principal=None) -> dict:
     chapters of this series already imported into this drama, and the ones
     the last imports left failed or not attempted. `retry_count` is the "Retry failed
     chapters (N)" set, without the ones that keep failing: each of those is retried on its
-    own. Reads sources.db only; fetches nothing. 404 unknown
+    own. Fetches nothing. 404 unknown
     source or a drama the principal can't edit; 422 bad ids."""
     name = str(name or "")
     require_source(name)
     series_id = clean_series_id(series_id)
     drama = require_drama(drama_id, principal)
-    imported = sorted(store.imported_chapter_ids(name, series_id, drama_id))
+    imported = sorted(_imported(name, series_id, drama_id))
     # Rows older than the drama belong to an earlier library whose drama had
     # the same id (a library reset starts ids at 1 again; sources.db stays).
     born = _drama_created(drama)
