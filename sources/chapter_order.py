@@ -36,6 +36,12 @@ _MARKER_NUM = re.compile(
     re.I)
 _BARE_NUM = re.compile(r"([0-9]+(?:\.[0-9]+)?)")
 _VOLUME = re.compile(r"(?:第\s*([0-9]+|[" + _CN_CHARS + r"]+)\s*[卷部])|(?:vol(?:ume)?\.?\s*([0-9]+))", re.I)
+_DRAWN_NUMERAL = re.compile(r"(?<=\d)(?=[¹²³¼-¾⁰-⁹⅐-ↈ①-⒛⓪-⓿❶-➓㉑-㉟㊱-㊿])")
+
+
+def _normal(title: str) -> str:
+    """NFKC, which on its own reads 5① as 51 and 5½ as 51/2."""
+    return unicodedata.normalize("NFKC", _DRAWN_NUMERAL.sub(" ", title or ""))
 
 
 def cn_to_int(s: str):
@@ -74,7 +80,7 @@ def number_value(tok: str):
 
 def chapter_number(title: str):
     """The chapter's number, or None if the title has none."""
-    t = unicodedata.normalize("NFKC", title or "")
+    t = _normal(title)
     # A volume marker's number isn't the chapter number ("第2卷 第5话" is chapter 5).
     stripped = _VOLUME.sub(" ", t)
     for m in _MARKER_NUM.finditer(stripped):
@@ -86,7 +92,7 @@ def chapter_number(title: str):
 
 
 def volume_number(title: str):
-    t = unicodedata.normalize("NFKC", title or "")
+    t = _normal(title)
     m = _VOLUME.search(t)
     if not m:
         return None
@@ -99,7 +105,7 @@ def sort_key(title: str, position: int = 0) -> tuple:
     if they have one, else where the source listed them). `position` is
     the entry's original index, which keeps ties and unnumbered entries
     stable."""
-    t = unicodedata.normalize("NFKC", title or "")
+    t = _normal(title)
     num = chapter_number(t)
     vol = volume_number(t)
     vol = vol if vol is not None else 0.0
@@ -155,8 +161,8 @@ def sort_chapters_grouped(chapters):
 
 
 # A title that names a season or one half of a split chapter says more than its number, so
-# it is only ever matched as exact text.
-_SPLIT = re.compile(r"season|第\s*\S{1,4}\s*[季期]|\bs\d+\s*e\d+|[(（\[]\s*[上中下前后後]|part\s*\d|[上中下前后後]篇|[上中下]\s*$", re.I)
+# it is only ever matched as exact text. other_part tells the halves apart that this can't see.
+_SPLIT = re.compile(r"season|第\s*\S{1,4}\s*[季期]|\bs\d+\s*e\d+|[(（\[]\s*[上中下前后後]|part\s*\d|[上中下前后後][篇編编]|[상중하전후]편|[上中下]\s*$", re.I)
 
 
 # Text past either limit is no chapter title. Normalizing it and the number patterns take quadratic
@@ -175,7 +181,7 @@ def chapter_key(title: str) -> str | None:
     if not listed:
         return None
     # One character can normalize to eighteen, so both lengths count.
-    t = listed if len(listed) > _MAX_TITLE else " ".join(unicodedata.normalize("NFKC", listed).split())
+    t = listed if len(listed) > _MAX_TITLE else " ".join(_normal(listed).split())
     if len(t) > _MAX_TITLE:
         return f"t:{listed.casefold()}"
     text_key = f"t:{t.casefold()}"
@@ -195,11 +201,62 @@ def _plain_number(value: float) -> str:
     return str(int(value)) if value.is_integer() else repr(value)
 
 
-def match_chapters(old_titles, new_titles, key=chapter_key):
-    """Pairs two chapter lists by `key`. Takes titles in listing order and returns
+# How a title says which part of its chapter it is, once _words has read it: 1, b, 前, first.
+_PART = re.compile(r"[0-9]{1,2}|[a-z]|[上中下前後상중하전후]|first|second|latter")
+# What stands beside that: 前編, その2, パート2, 전편, half of.
+_BESIDE_PART = frozenset("編编篇集部半巻卷편반부そのノ其之パート파트") | {"part", "pt", "half", "of"}
+_READ_AS = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "one": "1", "two": "2", "three": "3",
+            "four": "4", "后": "後"}
+# v2 is the same chapter released again, so it stays one word that is no part.
+_WORD = re.compile(r"v[0-9]+|[0-9]+|[" + _CN_CHARS + r"]+|[a-z]+|[^\W\d_]")
+
+
+def _words(title: str) -> list:
+    """What a title says besides its chapter's number, numerals as digits."""
+    t = _normal(title[:_MAX_TITLE]).casefold()
+    if len(t) > _MAX_TITLE or _TOO_MANY_DIGITS.search(t) or _BARE_NUM.fullmatch(t.strip()):
+        return []
+    words = _WORD.findall(_MARKER_NUM.sub(" ", _VOLUME.sub(" ", t), count=1))
+    # 弐 and ❷ are numerals too, one at a time.
+    return [_READ_AS.get(w) or (str(cn_to_int(w)) if w[0] in _CN_CHARS else
+                                f"{unicodedata.numeric(w):g}" if len(w) == 1 and w.isnumeric() else w) for w in words]
+
+
+def _only_part(words: list) -> bool:
+    return (any(_PART.fullmatch(w) for w in words)
+            and all(w in _BESIDE_PART or _PART.fullmatch(w) for w in words))
+
+
+def other_part(a: str, b: str) -> bool:
+    """Whether two titles with one chapter_key are different parts of a split chapter, or one of them a
+    part of the other: nothing differs but 前編 and 後編, ① and ②, or a (2) only one of them has. An
+    arc's numbers, which another site's title can leave out along with its name, don't count."""
+    ours, theirs = _difference(a, b)
+    return _only_part(ours + theirs)
+
+
+def _difference(a: str, b: str) -> tuple[list, list]:
+    x, y = _words(a), _words(b)
+    head, tail = _same_ends(x, y)
+    return x[head:len(x) - tail], y[head:len(y) - tail]
+
+
+def _same_ends(a, b) -> tuple[int, int]:
+    """How many items two lists share from the start, and how many of the rest from the end."""
+    shortest = min(len(a), len(b))
+    head = next((i for i in range(shortest) if a[i] != b[i]), shortest)
+    return head, next((i for i in range(shortest - head) if a[-1 - i] != b[-1 - i]), shortest - head)
+
+
+def match_chapters(old_titles, new_titles):
+    """Pairs two chapter lists by chapter_key. Takes titles in listing order and returns
     (pairs, old_only, new_only) as index lists into them. A key that appears more than once
     on either side pairs nothing: the two sites list in different orders, so guessing which
-    is which could mark an unsaved chapter as saved."""
+    is which could mark an unsaved chapter as saved. Nor do two parts of one chapter pair."""
+    return _pair_up(old_titles, new_titles, chapter_key, other_part)
+
+
+def _pair_up(old_titles, new_titles, key, differ=lambda a, b: False):
     def index(titles):
         by_key = {}
         for i, t in enumerate(titles):
@@ -209,7 +266,8 @@ def match_chapters(old_titles, new_titles, key=chapter_key):
         return by_key
     old_by, new_by = index(old_titles), index(new_titles)
     pairs = sorted((o[0], new_by[k][0]) for k, o in old_by.items()
-                   if len(o) == 1 and len(new_by.get(k, ())) == 1)
+                   if len(o) == 1 and len(new_by.get(k, ())) == 1
+                   and not differ(old_titles[o[0]], new_titles[new_by[k][0]]))
     paired_old = {i for i, _ in pairs}
     paired_new = {j for _, j in pairs}
     return (pairs, [i for i in range(len(old_titles)) if i not in paired_old],
@@ -238,9 +296,7 @@ def follow_renumbering(old_titles, new_titles):
     that one renamed. None when too little of the list still reads the same: a site that renamed
     everything would otherwise look like one full of new chapters."""
     old, new = [_folded(t) for t in old_titles], [_folded(t) for t in new_titles]
-    shortest = min(len(old), len(new))
-    head = next((i for i in range(shortest) if old[i] != new[i]), shortest)
-    tail = next((i for i in range(shortest - head) if old[-1 - i] != new[-1 - i]), shortest - head)
+    head, tail = _same_ends(old, new)
     was: list = [None] * len(new)
     was[:head] = range(head)
     was[len(new) - tail:] = range(len(old) - tail, len(old))
@@ -262,7 +318,7 @@ def follow_renumbering(old_titles, new_titles):
 
     # A chapter put somewhere else looks like one gone from there and one new here.
     gone, come = [i for olds, _ in changed for i in olds], [j for _, news in changed for j in news]
-    pairs, left_out, _ = match_chapters([old[i] for i in gone], [new[j] for j in come], _folded)
+    pairs, left_out, _ = _pair_up([old[i] for i in gone], [new[j] for j in come], _folded)
     for o, n in pairs:
         was[come[n]] = gone[o]
     unmatched = {gone[o] for o in left_out}
@@ -280,7 +336,7 @@ def follow_renumbering(old_titles, new_titles):
             renamed += zip(fresh, left)
         elif left:
             unsure.update(fresh)
-    if 2 * sum(i is not None for i in was) < shortest:
+    if 2 * sum(i is not None for i in was) < min(len(old), len(new)):
         return None
     for j, i in renamed:
         was[j] = i
@@ -293,9 +349,10 @@ def _folded(title: str) -> str | None:
 
 
 def _name(title: str) -> str | None:
-    """A title without its chapter number, or all of it when nothing else is in it."""
-    t = unicodedata.normalize("NFKC", (title or "")[:_MAX_TITLE])
-    if len(t) > _MAX_TITLE or _TOO_MANY_DIGITS.search(t):
+    """A title without its chapter number, or all of it when nothing else is in it, or only which part
+    of that chapter it is."""
+    t = _normal((title or "")[:_MAX_TITLE])
+    if len(t) > _MAX_TITLE or _TOO_MANY_DIGITS.search(t) or _only_part(_words(title or "")):
         return _folded(title)
     bare = _LEADING_NUM.sub(" ", _MARKER_NUM.sub(" ", t), count=1)
     return _folded(re.sub(r"^[\W_]+|[\W_]+$", "", bare)) or _folded(title)
@@ -305,7 +362,12 @@ def _renamed(old: str, new: str) -> bool:
     """Whether a title standing in another's place still names the same chapter: by its number, or by
     the old title with something added or taken away."""
     a, b = chapter_key(old), chapter_key(new)
-    if a is None or b is None or a == b:
+    if a is None or b is None:
+        return True
+    ours, theirs = _difference(old, new)
+    if ours and theirs and _only_part(ours + theirs):
+        return False
+    if a == b:
         return True
     shorter, longer = sorted((a, b), key=len)
     # A word or two can be in any title.
