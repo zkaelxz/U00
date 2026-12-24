@@ -503,9 +503,10 @@ def test_a_new_chapter_with_a_saved_ones_number_is_saved(fakes, root):
     # The site put one in the middle and gave every later chapter the next number.
     assert _save_listing(fakes, root, ["Chapter 4", "Chapter 5: Rain", "Chapter 6: Sun"]) == ["saved"] * 3
     assert _save_listing(fakes, root, ["Chapter 4", "Chapter 5: Snow", "Chapter 6: Rain", "Chapter 7: Sun"]) == [
-        "skipped", "saved", "skipped", "skipped"]
-    assert _saved_files(root) == ["0001 Chapter 4.cbz", "0002 Chapter 5 Rain.cbz", "0002 Chapter 5 Snow.cbz",
-                                  "0003 Chapter 6 Sun.cbz"]
+        "skipped", "saved", "saved", "saved"]
+    # The later ones have files under their new numbers now, so once is enough.
+    assert _save_listing(fakes, root, ["Chapter 4", "Chapter 5: Snow", "Chapter 6: Rain", "Chapter 7: Sun"]) == [
+        "skipped"] * 4
 
 
 @pytest.mark.parametrize("saved, listed, outcomes", [
@@ -514,6 +515,9 @@ def test_a_new_chapter_with_a_saved_ones_number_is_saved(fakes, root):
     (["Chapter 5: Rain"], ["Chapter 5", "Chapter 6: Sun"], ["skipped", "saved"]),
     # The last chapter so far lost its "End", and the real last one has it now.
     (["Chapter 40 End"], ["Chapter 40", "Chapter 80 End"], ["skipped", "saved"]),
+    # Only the newest chapter is called that, until its real name is known.
+    (["Chapter 9: Wind", "Chapter 10 RAW"], ["Chapter 9: Wind", "Chapter 10: Rain", "Chapter 11 RAW"],
+     ["skipped", "saved", "saved"]),
     # A name two chapters share says nothing.
     (["Chapter 5: Rain"], ["Chapter 5: Snow", "Chapter 6: Rain", "Chapter 7: Rain"], ["skipped", "saved", "saved"]),
     # Both are listed with their own number.
