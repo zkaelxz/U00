@@ -775,6 +775,20 @@ per-user.
   Uninstall takes the account off both folders again and removes the admin
   folder (files still loaded are moved aside, inside Program Files, and
   deleted at the next restart).
+- **Private folders.** `app-logs` (raw server output), `caddy-data`
+  (certificates, the ACME key, `extra-sites.caddy`) and `caddy-logs` are for
+  SYSTEM, administrators and the one service that writes there. Every Setup run
+  (and `enable-remote`, for Caddy's two) resets them and everything in them to
+  exactly that, with Administrators as the owner, whatever a person added or an
+  older Setup left (`service_lock.reset_private_folder`). `icacls` can't: it
+  changes only the accounts it names. Each file is opened as itself, never as
+  what a link points to, and changed through that open handle, so a junction
+  swapped in meanwhile can't turn the reset on another folder. A link, or a file
+  that also has a name elsewhere (a hard link), is left as it is and stops the
+  service step; the old service starts again. Uninstall takes the service off
+  these folders too, then deletes them the same way, a link as a link.
+  `update-logs` isn't one of them: it has Program Files' own rights
+  (administrators and SYSTEM change it, everyone on the PC can read it).
 - **Environment and who can use it.** Every `BAIHE_API_*` setting is written
   into the service, so a machine-wide variable can't add a listener or change
   the port. **Any account on the PC can open `http://127.0.0.1:8600` while
@@ -936,9 +950,8 @@ writes the Caddyfile from the template with the domain and port filled in (no
 secret goes in it), and starts Caddy; any failure turns it all off again.
 `disable-remote` undoes it. An update keeps remote access on if its settings
 still pass and the household listener comes back, else turns it off and says
-so. Uninstall removes both services, Caddy's folders and `app-logs` (with
-`rmtree` before the rest of the admin folder, so a link a service made in them
-is never followed)
+so. Uninstall removes both services, then Caddy's folders and `app-logs`
+("Private folders" above) before the rest of the admin folder,
 and tells the owner the command to delete a rule they added.
 
 *Reproducible Caddy build.* The same `go build -trimpath -buildvcs=false`

@@ -121,7 +121,8 @@ from installer.service_control import (
     start_service,
     stop_service,
 )
-from installer.service_lock import (lock_commands, remove_marker, set_root_security, tree_problem,
+from installer.service_lock import (HeldObject, lock_commands, remove_marker, remove_private_folder,
+                                    reset_private_folder, set_root_security, tree_problem,
                                     unlock_commands, write_marker)
 from installer.service_layout import (
     ADMIN_FOLDER_NAME,
@@ -156,6 +157,7 @@ class Services:
 
     tree_check = staticmethod(tree_problem)
     lock_root = staticmethod(set_root_security)
+    open_object = HeldObject
 
     def __init__(self, layout: Layout, run, health=health_ok, port_check=port_answers,
                  is_baihe=household_is_baihe, sleep=time.sleep, source=None):
@@ -342,13 +344,26 @@ class Services:
         lay = self.layout
         for folder in (() if caddy_only else (lay.root, lay.data)):
             refuse_reparse_point(folder)
-        for folder in (*(() if caddy_only else (lay.app_logs,)), lay.caddy_storage, lay.caddy_logs):
+        for folder, name in lay.private_folders(caddy_only):
             refuse_reparse_point(folder)
             folder.mkdir(exist_ok=True)
+            self._reset_private(folder, name)
         self.run.log("Granting folder permissions" + ("." if caddy_only else
                      " (the data folder can take a while)."))
         for cmd, timeout in grant_commands(lay, caddy_only):
             _check(self.run(cmd, timeout=timeout), "Setting folder permissions")
+
+    def _reset_private(self, folder, name: str) -> None:
+        self.run.log(f"Resetting {folder} to SYSTEM, administrators and {name}.")
+        try:
+            links = reset_private_folder(folder, service_sid(name), self.open_object)
+        except OSError as e:
+            raise ServiceError(f"Setting folder permissions failed on {e.filename or folder}: "
+                               f"{e.strerror or e}") from e
+        if links:
+            raise ServiceError(f"{links[0]} is a link, or a file that also has another name, so "
+                               "its permissions weren't changed. Delete it in an administrator "
+                               "prompt, then try again.")
 
     def _lock_install_folder(self) -> None:
         """Admin-owned, users read and run: BaiheUpdate runs as LocalSystem and
@@ -902,13 +917,16 @@ class Services:
                     problems.append(f"taking the service off {cmd[1]} (exit code {result.returncode})")
         left = []
         if lay.admin.exists():
-            # The services can write to these folders, so they go first, with
-            # rmtree, which removes a junction without following it; the
-            # walk in remove_admin_folder never goes where they pointed.
-            writable = (lay.app_logs, lay.caddy_storage, lay.caddy_logs)
-            for folder in writable:
-                shutil.rmtree(folder, ignore_errors=True)
-            left = [str(f) for f in writable if os.path.lexists(f)]
+            # The services can write to these folders, so they go first and
+            # never through a link; the walk in remove_admin_folder never goes
+            # where they pointed.
+            private = [folder for folder, _ in lay.private_folders()]
+            for folder in private:
+                try:
+                    remove_private_folder(folder, self.open_object)
+                except (OSError, ServiceError) as e:
+                    self.run.log(f"Couldn't remove {folder}: {e}")
+            left = [str(f) for f in private if os.path.lexists(f)]
             if not left:
                 remove_admin_folder(lay.admin)
         errors = []

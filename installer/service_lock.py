@@ -1,12 +1,16 @@
-"""Makes the per-user install folder admin-owned (users read and run, nothing more) so the
-LocalSystem updater never writes into a folder an unelevated process could swap under it.
+"""Who may change which folder: makes the per-user install folder admin-owned (users read and
+run, nothing more) so the LocalSystem updater never writes into a folder an unelevated process
+could swap under it, and resets the private folders (logs, Caddy's certificates) to SYSTEM,
+administrators and their one service.
 
 Standard library only: this runs elevated from the admin folder.
 """
 
 import contextlib
+import functools
 import os
 import re
+import stat
 from pathlib import Path
 
 from installer.service_control import (ADMINISTRATORS_SID, DATA_GRANT_TIMEOUT,
@@ -302,3 +306,197 @@ def locked_problem(layout: Layout, owner=owner_sid, sddl=None):
                 return (f"{path}: {problem}, so the install folder can't be trusted. "
                         "Run the full installer to lock it again.")
     return None
+
+
+# Read, write and delete: what icacls calls M. SDDL has no letters for it.
+_CHANGE = "0x1301bf"
+
+
+def private_sddl(sid, is_folder: bool, inside: bool) -> str:
+    """The owner and whole DACL of a private folder, or (`inside`) of
+    something in it: SYSTEM and administrators everything, the service `sid`
+    (None: no service) read, write and delete, nobody else anything. What is
+    inside gets the folder's entries marked as inherited, as Windows passes
+    them down. ARAI is how AI is asked for: Windows drops a lone AI."""
+    flags = ("OICI" if is_folder else "") + ("ID" if inside else "")
+    entries = [("FA", "SY"), ("FA", "BA"), *([(_CHANGE, sid)] if sid else [])]
+    return (f"O:BAD:{'' if inside else 'P'}ARAI"
+            + "".join(f"(A;{flags};{rights};;;{who})" for rights, who in entries))
+
+
+@functools.lru_cache(maxsize=None)
+def _windows_calls():
+    """kernel32, advapi32 and ntdll, once this process may open any file. An
+    administrator has that right but must turn it on, as icacls does for
+    itself; without it, entries that shut administrators out would keep a
+    folder from being reset. If Windows refuses, opening such a folder fails
+    and so does the reset."""
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32.CreateFileW.restype = kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    token = wintypes.HANDLE()
+    # TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES
+    if advapi32.OpenProcessToken(wintypes.HANDLE(kernel32.GetCurrentProcess()), 0x8 | 0x20,
+                                 ctypes.byref(token)):
+        for name in ("SeBackupPrivilege", "SeRestorePrivilege"):
+            # TOKEN_PRIVILEGES holding one: the count, its LUID (two of these), SE_PRIVILEGE_ENABLED
+            wanted = (wintypes.DWORD * 4)(1, 0, 0, 2)
+            if advapi32.LookupPrivilegeValueW(None, name, ctypes.byref(wanted, 4)):
+                advapi32.AdjustTokenPrivileges(token, False, wanted, 0, None, None)
+        kernel32.CloseHandle(token)
+    return kernel32, advapi32, ctypes.WinDLL("ntdll")
+
+
+def _plain(path: str) -> str:
+    """For a person to read: without the prefix that lets Windows take a path of any length."""
+    return path.removeprefix("\\\\?\\")
+
+
+class HeldObject:
+    """One file or folder held open, to set its permissions or (`delete`) to
+    delete it: the thing itself, never what a link there points to. Whatever
+    its path leads to a moment later, what was checked is what is changed."""
+
+    def __init__(self, path, delete: bool = False):
+        if os.name != "nt":
+            raise ServiceError("Folder permissions can be reset only on Windows.")
+        import ctypes
+        from ctypes import wintypes
+        self._asked = str(path)
+        kernel32 = _windows_calls()[0]
+        # FILE_READ_ATTRIBUTES, and DELETE or WRITE_DAC | WRITE_OWNER; shared with everyone;
+        # OPEN_EXISTING; FILE_FLAG_BACKUP_SEMANTICS (folders too, and past entries that shut
+        # administrators out) | FILE_FLAG_OPEN_REPARSE_POINT
+        handle = kernel32.CreateFileW(self._asked, 0x80 | (0x10000 if delete else 0xc0000), 7, None,
+                                      3, 0x02000000 | 0x00200000, None)
+        if handle in (None, ctypes.c_void_p(-1).value):
+            raise self._error(ctypes.get_last_error())
+        self._handle = wintypes.HANDLE(handle)
+        try:
+            info = (wintypes.DWORD * 13)()      # the size and shape of BY_HANDLE_FILE_INFORMATION
+            real = ctypes.create_unicode_buffer(32768)
+            if (not kernel32.GetFileInformationByHandle(self._handle, info)
+                    or not 0 < kernel32.GetFinalPathNameByHandleW(self._handle, real, len(real), 0)
+                    < len(real)):
+                raise self._error(ctypes.get_last_error())
+            self.attributes, self.links, self.path = info[0], info[10], real.value
+        except BaseException:
+            self.__exit__()
+            raise
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        _windows_calls()[0].CloseHandle(self._handle)
+
+    def _error(self, code: int) -> OSError:
+        import ctypes
+        return OSError(0, ctypes.FormatError(code).strip(), _plain(self._asked), code)
+
+    def set_security(self, sddl: str) -> None:
+        """Sets the owner and DACL of this one object. SetSecurityInfo, the
+        usual call for files, would also rewrite whatever it finds in a folder
+        by name, down to a system file somebody gave a second name there."""
+        import ctypes
+        kernel32, advapi32, ntdll = _windows_calls()
+        descriptor = ctypes.c_void_p()
+        if not advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl, 1, ctypes.byref(descriptor), None):
+            raise self._error(ctypes.get_last_error())
+        try:
+            # OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION
+            status = ntdll.NtSetSecurityObject(self._handle, 0x1 | 0x4, descriptor)
+        finally:
+            kernel32.LocalFree(descriptor)
+        if status < 0:
+            raise self._error(ntdll.RtlNtStatusToDosError(status))
+
+    def delete(self) -> None:
+        """Deletes it: a link as a link, and only this name of a file that has several."""
+        import ctypes
+        kernel32 = _windows_calls()[0]
+        # FileDispositionInfoEx: delete, gone as soon as this handle closes even if a virus
+        # scanner still has the file open, read-only or not. An older Windows 10 may refuse
+        # it; FileDispositionInfo is the plain form.
+        for kind, value in ((21, ctypes.c_ulong(0x1 | 0x2 | 0x10)), (4, ctypes.c_ubyte(1))):
+            if kernel32.SetFileInformationByHandle(self._handle, kind, ctypes.byref(value),
+                                                   ctypes.sizeof(value)):
+                return
+        raise self._error(ctypes.get_last_error())
+
+
+def _leads_elsewhere(item) -> bool:
+    """A link, or a file that also has a name in another place (a hard link),
+    where a change made here would show too."""
+    return bool(item.attributes & FILE_ATTRIBUTE_REPARSE_POINT
+                or item.links > 1 and not item.attributes & stat.FILE_ATTRIBUTE_DIRECTORY)
+
+
+def _unless_gone(path, action):
+    """`action()`, or None if `path` was deleted or renamed since its folder
+    was listed: Setup leaves a running Caddy alone, and Caddy replaces files."""
+    try:
+        return action()
+    except OSError:
+        if os.path.lexists(path):
+            raise
+        return None
+
+
+def _each_in(folder, open_object):
+    """`folder` and everything in it, never through a link: (item, whether it
+    is inside the folder rather than the folder itself), each held open while
+    the caller has it. A folder is listed only after the caller is done with
+    it, so once it is reset nobody who had rights there can still add to it.
+    The service keeps its rights and could swap a subfolder for a junction at
+    any moment, so an item that proves to be outside `folder` once it is open
+    is refused."""
+    waiting, top = [str(folder)], None
+    while waiting:
+        path = waiting.pop()
+        item = _unless_gone(path, lambda: open_object(path))
+        if item is None:
+            continue
+        with item:
+            top = top or item.path
+            if item.path != top and not item.path.startswith(top + os.sep):
+                if not os.path.lexists(path):
+                    continue        # deleted while it was being opened
+                raise ServiceError(f"{_plain(path)} led out of {folder} while its permissions were "
+                                   "being set. Nothing outside was changed.")
+            yield item, item.path != top
+        if item.attributes & stat.FILE_ATTRIBUTE_DIRECTORY and not _leads_elsewhere(item):
+            names = _unless_gone(item.path, lambda: os.listdir(item.path)) or []
+            waiting += [os.path.join(item.path, name) for name in names]
+
+
+def reset_private_folder(folder, sid, open_object=HeldObject) -> list:
+    """Gives `folder` and everything in it back to SYSTEM, administrators and
+    the service `sid` (None: no service), with administrators as the owner,
+    whatever was added, taken away or taken over by hand. Each file and folder
+    changes in one step, so a running service never loses its own access.
+    Returns the links it found, which it leaves as they are."""
+    links = []
+    for item, inside in _each_in(folder, open_object):
+        if _leads_elsewhere(item):
+            links.append(_plain(item.path))
+        else:
+            is_folder = bool(item.attributes & stat.FILE_ATTRIBUTE_DIRECTORY)
+            item.set_security(private_sddl(sid, is_folder, inside))
+    return links
+
+
+def remove_private_folder(folder, open_object=HeldObject) -> None:
+    """Deletes `folder` and everything in it, once only SYSTEM and
+    administrators can get in. A link goes as a link. shutil.rmtree deletes by
+    path on Windows, so a program that still has a folder open could swap it
+    for a junction and have files deleted elsewhere; here each file is deleted
+    through the handle it was checked by. What can't be deleted stays."""
+    reset_private_folder(folder, None, open_object)
+    for path in reversed([item.path for item, _ in _each_in(folder, open_object)]):
+        with contextlib.suppress(OSError), open_object(path, delete=True) as item:
+            if item.path == path:
+                item.delete()
