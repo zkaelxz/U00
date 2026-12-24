@@ -34,7 +34,7 @@ test('the three transcript modes are all inside the screen, including "Read burn
     return route.fulfill({ response: resp, json: { ...config, transcript_mode_options: ['have_transcript', 'whisper', 'hardsub_ocr'] } })
   })
   await gotoMedia(page, 'add')
-  const group = mediaPanel(page, 'add').getByRole('radiogroup', { name: 'Where the lines come from' })
+  const group = mediaPanel(page, 'add').getByRole('radiogroup', { name: 'Lines come from' })
   const labels = group.locator('label')
   await expect(labels).toHaveCount(3)
   const view = page.viewportSize()!

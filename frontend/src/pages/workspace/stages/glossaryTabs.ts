@@ -24,10 +24,8 @@ export function instructionsSummary(text: string): string {
 const NEEDS_SERIES = 'Add this title to a series first; the glossary belongs to the series.'
 
 // Shown in place of a tab's content when it has nothing to act on; null when the tab has its own
-// content. Find terms has no message: its bar names what each source still needs.
-// termCount is null until the terms are read, so a message never flashes while loading.
-export function emptyTabText(tab: GlossaryTab, ctx: { hasSeries: boolean; termCount: number | null }): string | null {
-  if (tab === 'terms') return !ctx.hasSeries && ctx.termCount === 0 ? `No terms yet. ${NEEDS_SERIES}` : null
-  if (tab === 'retranslate') return ctx.hasSeries ? null : NEEDS_SERIES
-  return null
+// content. Find terms has no message: its bar names what each source still needs. Terms has none
+// either: the Series banner there already says what a title outside a series can do.
+export function emptyTabText(tab: GlossaryTab, ctx: { hasSeries: boolean }): string | null {
+  return tab === 'retranslate' && !ctx.hasSeries ? NEEDS_SERIES : null
 }

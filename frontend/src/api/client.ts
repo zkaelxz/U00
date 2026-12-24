@@ -264,11 +264,18 @@ export function withTimeout(ms: number, fetchImpl: Fetch = fetch): Fetch {
 
 // HEAD status of a full API URL (no body read; a 401 here is reported, not
 // treated as signed out). A network failure or a timeout throws.
-export async function headStatus(url: string, fetchImpl: Fetch = fetch): Promise<number> {
+export const headStatus = (url: string, fetchImpl: Fetch = fetch) => statusOf(url, 'HEAD', fetchImpl)
+
+/** Like headStatus, for a route with no HEAD. The body is read through, so the browser can keep it for the same address. */
+export const getStatus = (url: string, fetchImpl: Fetch = fetch) => statusOf(url, 'GET', fetchImpl)
+
+async function statusOf(url: string, method: 'GET' | 'HEAD', fetchImpl: Fetch): Promise<number> {
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), REQUEST_TIMEOUT_MS)
   try {
-    return (await fetchImpl(url, { method: 'HEAD', signal: ctl.signal })).status
+    const res = await fetchImpl(url, { method, signal: ctl.signal })
+    if (method === 'GET') await res.arrayBuffer()
+    return res.status
   } finally {
     clearTimeout(timer)
   }

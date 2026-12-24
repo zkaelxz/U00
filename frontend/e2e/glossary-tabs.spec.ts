@@ -95,7 +95,8 @@ test('a row action on Terms opens its panel on Names', async ({ page }) => {
 
 test('tabs with nothing to act on say why', async ({ page }) => {
   await open(page, { terms: [], series: false })
-  await expect(region(page).getByRole('status').filter({ hasText: 'No terms yet. Add this title to a series first' })).toBeVisible()
+  await expect(region(page).getByRole('note').filter({ hasText: "This title isn't in a series" })).toBeVisible()
+  await expect(region(page).getByText('No terms yet. Add this title to a series first')).toHaveCount(0)
   await glossaryTab(page, 'Re-translate')
   await expect(region(page).getByRole('status').filter({ hasText: 'Add this title to a series first' })).toBeVisible()
   await glossaryTab(page, 'Instructions')

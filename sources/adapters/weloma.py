@@ -32,9 +32,11 @@ import re
 from html import unescape
 from urllib.parse import quote, urlsplit
 
-from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only
+from ..base import (PlainImageDownload, SourceAdapter, first_block, https_only, img_attrs, last_match,
+                    layout_changed_class)
 from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, PageRef,
                       SearchResult, SeriesInfo)
+from ..pacing import PaceLevel, PacingProfile
 from ..registry import register
 
 BASE_URL = "https://weloma.net"
@@ -42,17 +44,19 @@ REFERER = BASE_URL + "/"
 HOST = "weloma.net"
 
 _CODE = re.compile(r"[A-Za-z0-9]{3,16}")
-_TITLE = re.compile(r"<li class=\"breadcrumb-item active\"[^>]*>(.*?)</li>", re.S)
-_COVER = re.compile(r"<img class=\"thumbnail\"[^>]*\bsrc=\"(https://[^\"]+)\"")
-_ITEM = r"<b>(?:<i[^>]*></i>\s*)*\s*{label}</b>\s*:(.*?)</li>"
-_AUTHOR_ITEM = re.compile(_ITEM.format(label=r"Author\(s\)"), re.S)
-_GENRE_ITEM = re.compile(_ITEM.format(label=r"Genre\(s\)"), re.S)
-_STATUS_ITEM = re.compile(_ITEM.format(label="Status"), re.S)
-_ITEM_LINK = re.compile(r"<a [^>]*>([^<]+)</a>")
-_CHAPTER_LIST = re.compile(r"<ul class=\"list-chapters at-series\">(.*?)</ul>", re.S)
+_TITLE = re.compile(r"<li class=\"breadcrumb-item active\"[^<>]*>")
+_COVER_SRC = re.compile(r"\bsrc=\"(https://[^\"]+)\"")
+_ITEM = r"<b>(?:\s*<i[^<>]*></i>)*\s*{label}</b>\s*:"
+_AUTHOR_ITEM = re.compile(_ITEM.format(label=r"Author\(s\)"))
+_GENRE_ITEM = re.compile(_ITEM.format(label=r"Genre\(s\)"))
+_STATUS_ITEM = re.compile(_ITEM.format(label="Status"))
+_ITEM_END = re.compile(r"</li>")
+_ITEM_LINK = re.compile(r"<a [^<>]*>([^<>]+)</a>")
+_CHAPTER_LIST = re.compile(r"<ul class=\"list-chapters at-series\">")
+_CHAPTER_LIST_END = re.compile(r"</ul>")
 _CHAPTER_LINK = re.compile(r"<a href=\"/c/([A-Za-z0-9]+)\" title=\"([^\"]*)\"")
-_PAGE_IMG = re.compile(r"<img\b[^>]*\bclass='chapter-img[^']*'[^>]*\bdata-img='([A-Za-z0-9+/=]+)'", re.S)
-_TAGS = re.compile(r"<[^>]+>")
+_PAGE_IMG_DATA = re.compile(r"\bdata-img='([A-Za-z0-9+/=]+)'")
+_TAGS = re.compile(r"<[^<>]+>")
 
 LayoutChanged = layout_changed_class("Weloma")
 
@@ -76,8 +80,8 @@ def _decode_image_url(encoded: str) -> str:
 
 
 def _item_values(pattern, html: str) -> list:
-    m = pattern.search(html)
-    return [unescape(v).strip() for v in dict.fromkeys(_ITEM_LINK.findall(m.group(1)))] if m else []
+    item = first_block(pattern, _ITEM_END, html)
+    return [unescape(v).strip() for v in dict.fromkeys(_ITEM_LINK.findall(item))]
 
 
 @register
@@ -88,8 +92,15 @@ class WelomaSource(PlainImageDownload, SourceAdapter):
     content_types = [ContentType.MANGA.value]
     languages = ["ja"]
     url_patterns = [r"weloma\.net/m/[A-Za-z0-9]"]
-    # robots.txt has no Crawl-delay and the site has no terms page to vet, so Fast stays off.
+    # The 2.5 s floor is kept under every level; Fast only drops the longer random waits and the
+    # session breaks.
     host_min_interval = {HOST: 2.5}
+    pacing_profile = PacingProfile(
+        fast=PaceLevel(min_delay=2.5, max_delay=4.0, max_concurrent=1, session_breaks=False),
+        evidence=("robots.txt fetched 2026-12-23: User-agent * with Allow: / and no Crawl-delay; "
+                  "footer links only a privacy page, no terms page; its AI-training reservation "
+                  "does not cover fetching pages to read."),
+        fast_allowed=True)
     default_headers = {"Referer": REFERER}
     images_only = True
 
@@ -123,24 +134,22 @@ class WelomaSource(PlainImageDownload, SourceAdapter):
 
     def get_series(self, series_id: str):
         html = self._series_html(series_id)
-        title_m = _TITLE.search(html)
-        title = _text(title_m.group(1)) if title_m else ""
+        title = _text(first_block(_TITLE, _ITEM_END, html))
         if not title:
             raise LayoutChanged("this series's title")
-        status_m = _STATUS_ITEM.search(html)
-        status_text = _text(status_m.group(1)).lower() if status_m else ""
+        status_text = _text(first_block(_STATUS_ITEM, _ITEM_END, html)).lower()
         status = "completed" if "complete" in status_text else "ongoing" if status_text else "unknown"
-        cover = _COVER.search(html)
+        cover = next((last_match(_COVER_SRC, a) for a in img_attrs(html) if 'class="thumbnail"' in a), "")
         return SeriesInfo(
-            self.name, series_id, title, f"{BASE_URL}/m/{series_id}", cover.group(1) if cover else "",
+            self.name, series_id, title, f"{BASE_URL}/m/{series_id}", cover,
             authors=_item_values(_AUTHOR_ITEM, html), genres=_item_values(_GENRE_ITEM, html),
             status=status, content_type=ContentType.MANGA.value, language="ja")
 
     def get_chapters(self, series_id: str):
         html = self._series_html(series_id)
-        block = _CHAPTER_LIST.search(html)
+        block = first_block(_CHAPTER_LIST, _CHAPTER_LIST_END, html)
         rows, seen = [], set()
-        for code, title in _CHAPTER_LINK.findall(block.group(1) if block else ""):
+        for code, title in _CHAPTER_LINK.findall(block):
             if code in seen or not _CODE.fullmatch(code):
                 continue
             seen.add(code)
@@ -154,7 +163,8 @@ class WelomaSource(PlainImageDownload, SourceAdapter):
     def get_pages(self, chapter):
         code = _safe_code(chapter.chapter_id, "chapter id")
         html = self.client.get(f"{BASE_URL}/c/{code}", action=f"Loading chapter {chapter.title}").text
-        urls = list(dict.fromkeys(u for u in map(_decode_image_url, _PAGE_IMG.findall(html)) if u))
+        encoded = (last_match(_PAGE_IMG_DATA, a) for a in img_attrs(html) if "class='chapter-img" in a)
+        urls = list(dict.fromkeys(u for u in map(_decode_image_url, encoded) if u))
         if not urls:
             raise LayoutChanged("any page images in this chapter")
         return [PageRef(self.name, chapter.chapter_id, i, u, headers={"Referer": REFERER})
