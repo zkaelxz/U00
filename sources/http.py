@@ -155,6 +155,9 @@ class PacingPolicy:
     max_retries: int = 3
     backoff_base: float = 2.0
     host_min_interval: dict = field(default_factory=dict)   # host -> seconds
+    # host -> the host whose clock it shares: one site answering on two addresses is paced as one,
+    # so switching address never makes requests come faster than the declared gap.
+    host_aliases: dict = field(default_factory=dict)
     # A longer, occasional pause on top of the ordinary per-request gap --
     # picked once per `session_break_min/max_requests` requests, mimicking a
     # person setting the app down and coming back. 0 (either bound) disables
@@ -165,7 +168,8 @@ class PacingPolicy:
     session_break_max_delay: float = 90.0
 
     @classmethod
-    def from_settings(cls, host_min_interval: dict | None = None) -> "PacingPolicy":
+    def from_settings(cls, host_min_interval: dict | None = None,
+                      host_aliases: dict | None = None) -> "PacingPolicy":
         s = store.all_settings()
         lo = max(0.0, float(s["pace_min_delay"]))
         hi = max(lo, float(s["pace_max_delay"]))
@@ -178,6 +182,7 @@ class PacingPolicy:
                    max_retries=max(0, int(s["max_retries"])),
                    backoff_base=max(0.0, float(s["backoff_base"])),
                    host_min_interval=dict(host_min_interval or {}),
+                   host_aliases={str(k).lower(): str(v).lower() for k, v in (host_aliases or {}).items()},
                    session_break_min_requests=break_lo, session_break_max_requests=break_hi,
                    session_break_min_delay=break_delay_lo, session_break_max_delay=break_delay_hi)
 
@@ -359,6 +364,7 @@ class SourceClient:
         bulk; never slower than the person's own pace, it skips the session
         break, and a Retry-After, a slowdown and a declared host interval
         still apply."""
+        host = self.policy.host_aliases.get(host, host)
         # Real-time polling (not self.sleep) so a cancel still interrupts a
         # thread queued behind another one's wait on the same lock.
         with cancellable_lock.hold(st["break_lock"], self._check_cancel):
