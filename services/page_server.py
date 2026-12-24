@@ -355,10 +355,11 @@ def _detect_notes(notes, member: bool, backend: str) -> list:
     from engine_backends import shared as engine_shared
     from scanlate import scanlate_detect, scanlate_koharu
     notes = notes or []
-    # The detector's timing line is for the PC owner's troubleshooting, not a reader's problem.
+    # The detector's timing line and the areas left out on purpose are for the PC owner's troubleshooting,
+    # not a reader's problem.
     shown = [[n[0], "some text may not have been read" if member
               else engine_shared.redact_secrets(str(n[1]))] for n in notes
-             if not (member and str(n[1]).startswith(scanlate_koharu.STATS_PREFIX))]
+             if not (member and str(n[1]).startswith((scanlate_koharu.STATS_PREFIX, "Left out ")))]
     if backend == "koharu" and any(scanlate_koharu.FALLBACK_SENTENCE in str(n[1]) for n in notes):
         backend = "auto"
     if backend == "auto" and not scanlate_detect.bubble_ml_weights_cached():

@@ -482,14 +482,14 @@ GUESS_MAX_CONFIDENCE = 0.5
 
 # A guess is read only when something in it is built like lettering (scanlate_text_gate): a connected part
 # whose stroke is this share of its longer side (hatching is thinner, a leaf or a shadow thicker) and this
-# many times as long as the part's diagonal (a straight line is 1). So few straight strokes can still be a
-# short kana (ソ, ニ, い), so they pass on their width alone. Parts under MIN_PART px are specks, a crop with
+# many times as long as the part's diagonal (a straight line is 1). So few straight strokes can still be
+# kana (い, シーン, ハッハッハッ), so they pass on their width alone. Parts under MIN_PART px are specks, a crop with
 # a side under MIN_SIDE px is too small to judge and is read, and a cut that makes less or more of the crop
 # ink than this shows nothing. Set so that no lettering a person can read is turned away.
 TEXT_GATE_MIN_STROKE = 0.05
 TEXT_GATE_MAX_STROKE = 0.5
 TEXT_GATE_MIN_BEND = 1.1
-TEXT_GATE_FEW_PARTS = 4
+TEXT_GATE_FEW_PARTS = 20
 TEXT_GATE_MIN_PART = 6
 TEXT_GATE_MIN_SIDE = 16
 TEXT_GATE_MIN_INK = 0.01

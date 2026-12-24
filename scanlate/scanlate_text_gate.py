@@ -12,8 +12,10 @@ _CUTS = (0.2, 0.35, 0.5, 0.65, 0.8)
 
 
 def is_wrong_guess(gray, region: dict) -> bool:
-    """True for a region the classifier only guessed at and that cannot hold text."""
+    """True for a region the classifier only guessed at, on a box the detector was not sure of either, that
+    cannot hold text."""
     return (region.get("kind_rule") in _GUESS_RULES
+            and (region.get("confidence") or 0.0) < scanlate_tuning.GUESS_MAX_CONFIDENCE
             and region["kind_confidence"] <= scanlate_tuning.GUESS_MAX_CONFIDENCE
             and not looks_like_text(gray, region))
 

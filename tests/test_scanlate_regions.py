@@ -1013,15 +1013,25 @@ def test_a_drawing_is_not_taken_for_lettering(cv2, name):
     assert not scanlate_text_gate.looks_like_text(page, _whole(page))
 
 
-@pytest.mark.parametrize("label, read", [("text_free", ["sign"]), ("bubble", ["sign", "drawing"])])
-def test_only_a_guessed_area_with_no_lettering_is_left_out_before_it_is_read(tmp_path, monkeypatch, cv2, label, read):
+def test_an_effect_of_straight_strokes_only_is_worth_reading(cv2):
+    page = _ground(cv2, "flat", 260, 100)      # ハハハ, which the bundled font has no glyphs for
+    for x in (30, 105, 180):
+        cv2.line(page, (x + 14, 20), (x, 75), 15, 8)
+        cv2.line(page, (x + 32, 20), (x + 48, 75), 15, 8)
+    assert scanlate_text_gate.looks_like_text(page, _whole(page))
+
+
+@pytest.mark.parametrize("label, score, read", [
+    ("text_free", 0.4, ["sign"]), ("text_free", 0.7, ["sign", "drawing"]), ("bubble", 0.7, ["sign", "drawing"])])
+def test_only_a_guessed_area_with_no_lettering_is_left_out_before_it_is_read(
+        tmp_path, monkeypatch, cv2, label, score, read):
     page = np.full((600, 800), 235, np.uint8)
     word = _with_letters(cv2, "です", 60, "flat")
     page[60:60 + word.shape[0], 60:60 + word.shape[1]], page[400:520, 500:720] = word, _drawing(cv2, "hatching")
     path = _write(tmp_path / "p.png", (page * 0.6).astype(np.uint8))   # on grey: a light box reads as a balloon
     monkeypatch.setattr(scanlate, "detect_bubbles", lambda p, backend="auto", **kw: [
         {"x": 60, "y": 60, "w": word.shape[1], "h": word.shape[0], "label": "text_free", "confidence": 0.4},
-        {"x": 500, "y": 400, "w": 220, "h": 120, "label": label, "confidence": 0.7}])
+        {"x": 500, "y": 400, "w": 220, "h": 120, "label": label, "confidence": score}])
     sent = []
     monkeypatch.setattr(scanlate, "ocr_box_region",
                         lambda p, b, *a, **kw: sent.append("sign" if b["x"] < 300 else "drawing") or "です")
