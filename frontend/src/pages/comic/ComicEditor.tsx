@@ -375,7 +375,6 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                 {t[0].toUpperCase() + t.slice(1)}
               </button>
             ))}
-            <CompareButton compare={compare} disabled={!info?.has_rendered || showOriginal} />
             {tool === 'remove' && <RemoveControls brush={brush} busy={busy} allowed={canRedo} />}
           </div>
           {info && detail && (
@@ -396,6 +395,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                 draggable={false}
                 src={comicImageUrl(id, info.id, variant, info.image_version)}
               />
+              <CompareButton compare={compare} disabled={!info?.has_rendered || showOriginal} />
               {compare.on && variant === 'rendered' && <CompareLayer compare={compare} src={comicImageUrl(id, info.id, 'original', info.image_version)} />}
               {regions.map((r, i) => {
                 const b = shownBox(r)

@@ -4,7 +4,7 @@ import { buttonClass } from '../../components/uiClasses'
 
 export function CompareButton({ compare, disabled }: { compare: Compare; disabled: boolean }) {
   return (
-    <button type="button" className={buttonClass('secondary', 'sm')} aria-pressed={compare.on && !disabled} disabled={disabled} onClick={() => compare.setOn(!compare.on)}>
+    <button type="button" className={`${buttonClass('secondary', 'sm')} ce-compare-btn`} onPointerDown={(e) => e.stopPropagation()} aria-pressed={compare.on && !disabled} disabled={disabled} onClick={() => compare.setOn(!compare.on)}>
       Compare
     </button>
   )
