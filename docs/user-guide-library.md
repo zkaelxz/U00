@@ -691,7 +691,8 @@ title.
 
 **Add a Comic** (on the Comic page) makes a comic title and fills it from a pasted **Link**, picked
 **Images**, a **CBZ** file or a whole **Folder** (a folder's pictures are added in name order, subfolders
-included; images, CBZ and folder need upload rights), and sets the **Reading mode** the title opens in. A CBZ
+included, except folders whose name starts with a dot and the thumbnail, recycle and snapshot folders a NAS
+adds; images, CBZ and folder need upload rights), and sets the **Reading mode** the title opens in. A CBZ
 that unpacks to more than 20 GB is refused.
 1. Upload page images or PDFs (PC only; optionally "Slice tall strips").
 2. Pick, when the title has chapters, this chapter or all chapters. Advanced holds the **AI engine** and
@@ -756,7 +757,8 @@ leaves sound effects it finds alone; one you set to `sfx` here is translated and
 the page) lets you drag a rectangle for a new text box, up to 200 on a page, which is then selected; a new box
 is a `bubble` until you pick another **Kind** and press **Apply**; **Brush** (under Draw) drags the same
 rectangle over a bubble the run missed, then reads and translates it (two **Undo** steps: the read, then the
-box); **Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
+box); **Mark checked** ticks the page as proofread (the mark stays on the page, **Checked** takes it off) and **Next unchecked** jumps to the next page not ticked yet;
+**Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
 was), **Show Original** shows the page without the typeset text, **Previous** and **Next** change page, and
 **Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page, and asks first if
 a box has text you haven't applied.

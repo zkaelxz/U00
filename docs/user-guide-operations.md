@@ -228,7 +228,8 @@ except jobs sent from the browser extension, which are held like a member's.
   ntfy still work, and its summary leaves the pop-up out; otherwise the card's summary counts it with Discord
   and ntfy, and the notes about the ntfy address and where secrets are saved sit inside the channel form they
   belong to), Jellyfin, Web search, Watch folder (off by default: audio and video files dropped into one
-  folder on the PC become titles, once they have stopped changing, and their Transcribe goes on the Jobs
+  folder on the PC become titles, once they have stopped changing (on Windows, one that another program
+  still has open for writing goes on waiting, and the card names it), and their Transcribe goes on the Jobs
   queue, or the series' own auto-run takes over when you pick a series; the originals are never deleted, and
   only moved into a Done folder if you tick that), Weekly log copy (off by default: once a week the cleaned
   Send logs zip is saved into a folder you pick on the PC, and the last 4 are kept), Quick read cache (what the finished Quick read pages take on the PC and how old the oldest is, with **Clear now** and **Clear older pages** for pages older than the days you type; no confirmation, saved titles are not touched), Browser extension. **Updates:** one Updates card with

@@ -1006,7 +1006,7 @@ _INIT_DB_MIGRATED_COLUMNS = {
     "bubbles": ("font_category", "kind", "kind_confidence", "confidence", "language",
                 "orientation", "panel_id", "include_sfx", "text_color", "locked", "align", "outline",
                 "line_spacing"),
-    "pages": ("rev", "context_summary", "run_notes", "edit_history", "erase_marks"),
+    "pages": ("rev", "context_summary", "run_notes", "edit_history", "erase_marks", "checked"),
     "bulk_jobs": ("kind", "stage", "pipeline_id", "estimated_usd", "user_id"),
     "bulk_job_lines": ("result_text", "state_at_submit"),
     "vocab_lookups": ("export_rich", "first_seen_line_id"),
