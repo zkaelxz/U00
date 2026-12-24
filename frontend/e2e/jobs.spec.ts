@@ -318,10 +318,10 @@ test('the Jobs page and the header popover share one list and one read', async (
   await page.clock.install()
   await page.goto('/#/jobs')
   await expect(rows(page)).toHaveCount(2)
-  await expect(page.getByRole('button', { name: 'Jobs (2 jobs running)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Jobs, 2 active' })).toBeVisible()
   // The popover only reads the list the page already holds.
-  await page.getByRole('button', { name: 'Jobs (2 jobs running)' }).click()
-  await expect(page.getByRole('region', { name: 'Jobs' }).locator('.jobs-item')).toHaveCount(5)
+  await page.getByRole('button', { name: 'Jobs, 2 active' }).click()
+  await expect(page.getByRole('region', { name: 'Jobs' }).locator('.jobs-item')).toHaveCount(2)
   expect(reads).toBe(1)
 })
 
@@ -534,9 +534,7 @@ test('a done job whose outcome failed reads Failed in the row, the details, the 
   await expect(page.getByTestId('job-details-transcribe_3').locator('p.error')).toHaveCount(1)
 
   await page.getByRole('button', { name: /^Jobs/ }).click()
-  const panel = page.locator('.jobs-panel')
-  const item = panel.locator('li', { hasText: 'Transcription - Signal' })
-  await expect(item.locator('.pill')).toHaveText('Failed')
+  await expect(page.locator('.jobs-panel').getByRole('link', { name: '2 jobs need attention' })).toBeVisible()
 })
 
 test('"Finished" is said once, titles are named by their name, and a pip instruction points at Diagnostics', async ({ page }) => {

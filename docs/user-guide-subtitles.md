@@ -264,7 +264,8 @@ them all** and **Mark the rest as checked…**; **Read them all** (or **In conte
 the check** in the steps panel (only while lines need a look) goes back to the queue; once a
 line is marked, **Marked** is among All's filters there. The player is folded away there too, with its
 **Player** button in the header's **More** panel, and the Review tools are behind one **Checks and tools**
-button (a running job still shows above it; a link to a tools group or a button that needs a tool opens it).
+button, as in any Review on a phone (a running job still shows above it; a link to a tools group or a button
+that needs a tool opens it).
 The header's **More** button, at the right of the title, opens **Add media**, **Redo transcription**,
 **Glossary**, **Search**, Open folder, the source link and **Player**; the steps, the main button (on the
 Review step while something may need a look; under All **Back to the check** takes its place) and the Guided / All tools switch are behind the **Step 4 of 5 ·
@@ -709,9 +710,14 @@ time**, **Seek to line #N** and **Subtitles**. Under it, and scrolling away with
 your choice; its row has ‹ › − + and a ⋯ with **Centre on line**, **Find shot changes** and **Split at
 word**, with a strip above the loudness for the line's word marks. On a phone the pinned row is a filter
 button ("All 120 ▾", which opens the filters as a list), a search button that opens the box in its place, the
-pager when there is more than one page, and **More**, a sheet with Player, Jump to and Tools sections
-(**Find and replace…** is the first of the tools). A translation that stops on its engine's errors before writing
-any English ends as Failed with the first problem, not Done, and pressing Translate again right after Cancel
+pager when there is more than one page, and **More**, a sheet with **Checks and tools** at the top, then Player,
+Jump to and Tools sections (**Find and replace…** is the first of the tools). The bar at the bottom plays the
+open line, steps to the one before or after it, goes to the next line of the kind Jump to is set to, on any page
+(**Next flagged ›**, **Next unchecked ›** or **Next no speaker ›**), and opens the line's editor; messages such
+as "No more flagged lines." show in it, above the buttons. The tools under the lines start folded behind their
+**Checks and tools** button, which also says how many coverage notes there are; while they are open,
+**↑ Back to lines** beside it goes back to the open line. A translation that stops on its engine's errors
+before writing any English ends as Failed with the first problem, not Done, and pressing Translate again right after Cancel
 says the previous AI request is still finishing until the engine's own answer comes back or times out. The
 stage's Next link drops to its own line on tablet-width windows instead of covering the Export tab. With the
 keyboard, the second Tab stop on Review is **Skip to lines**, which jumps past the menu, header and toolbar to
@@ -1158,7 +1164,8 @@ translating.
 
 ### Hardsub OCR (captions burned into a video; experimental)
 
-Choose "Read burned-in subtitles" as the transcript source (needs a video file). It samples frames, finds the
+Choose "Read burned-in subtitles" as the transcript source (needs a video file). It samples a frame every half second
+(the "Hardsub interval", 0.5 s by default; titles still on the old 1 s default moved to 0.5 s), finds the
 caption row band (with RapidOCR also captions elsewhere on screen, such as a second speaker's at the top or
 two side by side, each timed on its own, so their lines can overlap), OCRs it with the same backends and collapses repeats into timed lines; reads of one caption
 that differ by a misread character (6 or more characters long) count as the same caption, and the line keeps the
@@ -1182,7 +1189,8 @@ Claude, so captions at the top, sides or moving around are read, not just one ba
 text changed are sent, plus one at least every 10 seconds; RapidOCR decides what changed, and without it frames are
 compared by their pixels, which sends many more. Each caption becomes its own line with its own times, so lines can
 overlap. Text that stays unchanged for 20 seconds or more (a show title, a question card) is left out, so a real
-caption held that long is left out too. The most it can cost shows under the switch before you start; it uses your Claude
+caption held that long is left out too. The most it can cost shows under the switch before you start (every frame at the
+title's Hardsub interval, so about twice the old 1 s figure); it uses your Claude
 model setting and counts toward the monthly spending cap. If the cap (or your own limit) is reached, or Claude
 fails part way, the lines already read are kept, the result says what was not read, and the old lines are in History.
 Cancel keeps nothing, but requests already sent are still billed.
