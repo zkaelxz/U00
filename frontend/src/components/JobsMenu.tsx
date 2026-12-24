@@ -1,10 +1,11 @@
 /*
- * The header Jobs button: a running-count badge (hidden at zero) and a small
- * panel with the active jobs, then the latest finished ones, with Cancel for
- * the jobs the viewer may stop, and an admin's GPU line on top. Permanent delete lives on the Jobs page.
+ * The header Jobs button: what is running now. A count badge (hidden at zero) and a
+ * small panel with the running and waiting jobs, with Cancel for the ones the viewer
+ * may stop, an admin's GPU line on top and a link to the jobs that need a look. What
+ * finished is the bell's; the record, and permanent delete, are the Jobs page's.
  *
  * The list comes from the shared useJobs hook, the same one the Jobs page
- * reads. Errors are quiet: a failed read keeps the last list, and a refusal
+ * reads. A failed read keeps the last list and says so; a refusal
  * (401/403) or a server without the route (404) hides the button.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -18,14 +19,14 @@ import { useHolds } from '../hooks/useHolds'
 import { useQuickReadRuns } from '../hooks/useQuickReadRuns'
 import { runLabel } from '../pages/jobs/quickReadLabel'
 import { cancelsAnyJob, useSession } from '../hooks/useSession'
-import { isActive, jobDetail, jobStatusLabel, jobTitledName, plainJobText } from '../pages/diagnosticsFormat'
-import { jobLinks } from '../pages/jobs/jobsFilter'
+import { jobDetail, jobStatusLabel, jobTitledName, plainJobText } from '../pages/diagnosticsFormat'
+import { attentionJobs, jobLinks } from '../pages/jobs/jobsFilter'
 import { GpuLine } from '../pages/libraryParity/GpuLine'
 import { routeHref, type Route } from '../router'
 import { CANCEL_RULE_NOTE, FORCE_STOP_HINT, cancelHint, offersCancel, offersForceStop, shownStatus, type JobRecord } from '../types/jobs'
 import { Badge } from './Badge'
 import { statusTone } from './labels'
-import { activeCount, badgeText, elapsedText, jobsButtonLabel, menuJobs, timeLeftText } from './jobsMenuState'
+import { attentionLinkText, badgeText, elapsedText, jobsButtonLabel, menuJobs, timeLeftText } from './jobsMenuState'
 import { buttonClass } from './uiClasses'
 import { iconProps } from './iconProps'
 import './jobsMenu.css'
@@ -60,9 +61,9 @@ export function JobsMenu() {
   const button = useRef<HTMLButtonElement>(null)
   const panelId = useId()
 
-  const running = activeCount(jobs) + quickRuns.length
-  // Elapsed times keep counting while the panel shows a running job.
-  const now = useNow(open && running > 0)
+  const active = menuJobs(jobs)
+  const running = active.length + quickRuns.length
+  const now = useNow(open)
 
   // Names of the titles the jobs run on, read once when the panel first opens; a failed read leaves the plain job names.
   const titlesAsked = useRef(false)
@@ -80,8 +81,8 @@ export function JobsMenu() {
   usePopoverDismiss(open, wrap, button, closePanel)
 
   if (jobsRefusal(error) !== null) return null
-  const shown = menuJobs(jobs)
-  const cancellable = (j: JobRecord) => isActive(j.status) && offersCancel(j, anyJob)
+  const attention = open ? attentionJobs(jobs, now).length : 0
+  const cancellable = (j: JobRecord) => offersCancel(j, anyJob)
 
   const toggle = () => {
     if (!open) setAlignStart(panelFitsLeftwards(button.current) === false)
@@ -156,11 +157,11 @@ export function JobsMenu() {
               </p>
             </section>
           )}
-          {shown.length === 0 && quickRuns.length > 0 ? null : shown.length === 0 ? (
-            <p className="muted jobs-empty">{loaded !== null ? 'No jobs yet.' : error ? 'Could not load jobs.' : 'Loading…'}</p>
+          {active.length === 0 && quickRuns.length > 0 ? null : active.length === 0 ? (
+            <p className="muted jobs-empty">{loaded !== null ? 'Nothing running or waiting.' : error ? 'Could not load jobs.' : 'Loading…'}</p>
           ) : (
             <ul className="jobs-list">
-              {shown.map((j) => {
+              {active.map((j) => {
                 const name = jobTitledName(j, titles)
                 const detail = jobDetail(j)
                 return (
@@ -178,7 +179,7 @@ export function JobsMenu() {
                         </button>
                       )}
                     </div>
-                    {isActive(j.status) && offersForceStop(j, anyJob) && (
+                    {offersForceStop(j, anyJob) && (
                       <div className="jobs-item-meta">
                         <ConfirmButton name={name} label="Force stop…" verb="force stop" confirmLabel="Confirm force stop" onConfirm={() => void cancel(j.job_id, forceStopJob)} />
                         <span className="muted jobs-note">{FORCE_STOP_HINT}</span>
@@ -190,7 +191,13 @@ export function JobsMenu() {
               })}
             </ul>
           )}
-          {shown.some((j) => isActive(j.status) && !cancellable(j)) && <p className="jobs-note">{CANCEL_RULE_NOTE}</p>}
+          {active.some((j) => !cancellable(j)) && <p className="jobs-note">{CANCEL_RULE_NOTE}</p>}
+          {loaded !== null && error != null && <p className="jobs-note" role="status">Couldn't refresh. This list may be out of date.</p>}
+          {attention > 0 && (
+            <p className="jobs-foot">
+              <a href={routeHref({ name: 'jobs', view: 'attention' })} onClick={() => setOpen(false)}>{attentionLinkText(attention)}</a>
+            </p>
+          )}
           <p className="jobs-foot">
             <a href={routeHref({ name: 'jobs' })} onClick={() => setOpen(false)}>
               All jobs
