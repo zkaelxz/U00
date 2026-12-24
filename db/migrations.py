@@ -731,6 +731,18 @@ def _migrate_line_refs_to_ids():
         conn.close()
 
 
+def _add_typed_note_column():
+    # 1: a person typed the note. 0: generated. NULL: saved before this was recorded, so it may be a person's.
+    # Its own step after _migrate_line_refs_to_ids, whose rebuild would drop it from a very old library's table.
+    conn = db.get_conn()
+    try:
+        if "typed" not in {r[1] for r in conn.execute("PRAGMA table_info(translation_notes)")}:
+            db._safe_alter(conn, "ALTER TABLE translation_notes ADD COLUMN typed INTEGER")
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def _create_line_ref_indexes():
     """A full sync deletes or unlinks these per removed line, by line_id alone.
     Created after _migrate_line_refs_to_ids: an old library has no line_id
