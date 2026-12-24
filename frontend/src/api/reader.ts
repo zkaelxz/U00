@@ -8,6 +8,7 @@ import type {
   EarMarks,
   EarMarksStarted,
   ReaderAnswer,
+  ReaderAskAnswer,
   ReaderChatTurn,
   ReaderEngineFields,
   ReaderLookupRequest,
@@ -143,5 +144,5 @@ export const readerApi = {
   ) => postJson<ReaderWikiUpdateResult>(`${root(id)}/wiki/update`, body, f),
   clearWiki: (id: number, f?: Fetch) => postJson<ReaderWikiClearResult>(`${root(id)}/wiki/clear`, { confirm: true }, f),
   ask: (id: number, body: ReaderEngineFields & { question: string; chat_history: ReaderChatTurn[] }, f?: Fetch) =>
-    postJson<ReaderAnswer>(`${root(id)}/ask`, body, f),
+    postJson<ReaderAskAnswer>(`${root(id)}/ask`, body, f),
 }
