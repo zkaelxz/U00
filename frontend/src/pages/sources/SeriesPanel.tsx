@@ -10,6 +10,7 @@ import { useReadiness } from '../../hooks/useReadiness'
 import { ExternalLink } from '../discover/ExternalLink'
 import { browserTierNeed } from '../readiness/needs'
 import { NeedsInstall } from '../readiness/NeedsInstall'
+import { routeHref } from '../../router'
 import type { OpenSeries, SeriesResult, SourceSummary, TrackedSeries } from '../../types/sources'
 import { ImportBar, ImportSetup, TrackRow } from './ChapterImport'
 import { MoveHere } from './MoveHere'
@@ -53,8 +54,8 @@ type Props = {
   preselect?: string | null
   phone?: boolean
   onTracked?: (list: TrackedSeries[]) => void
-  // Tracked series that could move to this series (empty: no Move section).
-  moveCandidates?: { tracked: TrackedSeries; label: string }[]
+  // Tracked series that could move to this series, each with its site's name (empty: no Move section).
+  moveCandidates?: { tracked: TrackedSeries; site: string }[]
 }
 
 // A long description is clamped to 3 lines with More/Less.
@@ -180,7 +181,9 @@ export function SeriesPanel({
       {cleared && <p className="muted">Chapter list cleared; reload it to use the new setting.</p>}
 
       {!cleared && view.status === 'error' && !!view.error && (
-        <SourceErrorLine copy={{ ...describeSourceError(view.error, display, remote), retry: true }} onRetry={onReload} />
+        <SourceErrorLine copy={{ ...describeSourceError(view.error, display, remote), retry: true }} onRetry={onReload}>
+          {tracked && mayImport && <>{' '}<a href={routeHref({ name: 'move-series', kind: 'tracked', source: open.source, series_id: open.series_id })}>Move to another site…</a></>}
+        </SourceErrorLine>
       )}
 
       {open.source === 'fanjiao' && <FanjiaoSubtitleHint />}
@@ -269,14 +272,8 @@ export function SeriesPanel({
       {!importing && canTrack && (
         <TrackRow source={open.source} seriesId={open.series_id} dramaId={null} onTracked={(list) => onTracked?.(list)} />
       )}
-      {canTrack && chapters.length > 0 && (
-        <MoveHere
-          source={open.source}
-          seriesId={open.series_id}
-          title={title}
-          candidates={moveCandidates}
-          onMoved={(list) => onTracked?.(list)}
-        />
+      {result && mayImport && chapters.length > 0 && (
+        <MoveHere to={open} site={display} candidates={tracked ? [] : moveCandidates} onTracked={(list) => onTracked?.(list)} />
       )}
       {result && chapters.length > 0 && browserNeed && sourceInfo?.import_supported && <NeedsInstall need={browserNeed} />}
       {result && chapters.length > 0 && !canImport && sourceInfo?.import_supported && remote && (
