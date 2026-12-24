@@ -122,6 +122,18 @@ class TestBulkStatusTags:
         assert r.json()["updated"] == 2
         assert db.get_drama(a)["series_id"] == db.get_drama(b)["series_id"] is not None
 
+    def test_series_asks_before_it_shares_a_private_title(self, client):
+        private = _new("A")
+        db.set_item_private("drama", private, True)
+        sid = db.get_or_create_series("Saga")
+        body = {"drama_ids": [private], "series_id": sid}
+        r = client.post(f"{BASE}/bulk/series", json=body)
+        assert r.status_code == 200, r.text
+        assert r.json()["results"][0]["error"] == "confirm_share"
+        assert client.post(f"{BASE}/bulk/series", json={**body, "confirm_share": "yes"}).status_code == 422
+        r = client.post(f"{BASE}/bulk/series", json={**body, "confirm_share": True})
+        assert r.json()["updated"] == 1 and db.get_drama(private)["series_id"] == sid
+
     @pytest.mark.parametrize("body", [
         {"drama_ids": [1]},
         {"drama_ids": [1], "series_id": 1, "new_series_name": "X"},

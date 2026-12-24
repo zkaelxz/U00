@@ -33,10 +33,12 @@ describe('library admin api', () => {
     const { mock, f } = reply(200, { results: [], updated: 0 })
     await bulkSetSeries([1, 2], { series_id: 5 }, f)
     await bulkSetSeries([3], { new_series_name: 'Saga' }, f)
-    const [[u1, i1], [, i2]] = mock.mock.calls
+    await bulkSetSeries([4], { series_id: 5, confirm_share: true }, f)
+    const [[u1, i1], [, i2], [, i3]] = mock.mock.calls
     expect(u1).toBe('/api/library/admin/bulk/series')
     expect(JSON.parse(i1.body)).toEqual({ drama_ids: [1, 2], series_id: 5 })
     expect(JSON.parse(i2.body)).toEqual({ drama_ids: [3], new_series_name: 'Saga' })
+    expect(JSON.parse(i3.body)).toEqual({ drama_ids: [4], series_id: 5, confirm_share: true })
   })
 
   it('bulk translate posts the ids', async () => {

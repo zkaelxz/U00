@@ -2,7 +2,7 @@
 import pytest
 
 import db
-from services import glossary_service, workspace_job_service as wjs
+from services import glossary_service, ownership_service, workspace_job_service as wjs
 
 
 class _Line:
@@ -178,3 +178,126 @@ def test_live_hints_for_a_title_include_its_own_terms(isolated_db):
     hints = live_service._hint_function(db.get_drama(d)["series_id"], None, "zh",
                                         glossary_title=db.get_drama(d))
     assert hints(["達洛赫"])
+
+
+LOCAL = {"user_id": None, "is_admin": True, "is_local_owner": True}
+
+
+@pytest.fixture
+def household(isolated_db):
+    """Alex and Blair: two members, neither an admin."""
+    def member(email):
+        return {"user_id": db.auth_create_user(email), "is_admin": False,
+                "is_local_owner": False, "admin_override": False}
+    return member("alex@example.com"), member("blair@example.com")
+
+
+def _title_of(member, private=0):
+    return db.create_drama(title_en="VOD", content_mode="streamer_vod",
+                           owner_user_id=member["user_id"], is_private=private)
+
+
+def test_a_title_made_private_does_not_go_back_to_its_old_shared_series(household):
+    alex, blair = household
+    d = _title_of(alex)
+    _add(d, "小明", "Xiaoming")
+    shared = db.get_drama(d)["series_id"]
+    ownership_service.unassign_drama_series(alex, d)
+    ownership_service.set_private(alex, "drama", d, True)
+
+    _add(d, "大白", "Dabai")
+
+    assert not ownership_service.can_see_drama(blair, d)
+    now = db.get_item_ownership("drama", d)
+    assert now["series_id"] != shared
+    assert (now["series_owner_user_id"], now["series_is_private"]) == (alex["user_id"], 1)
+
+
+def test_the_new_private_series_keeps_the_titles_own_glossary_and_its_edits_count(household):
+    alex, _blair = household
+    d = _title_of(alex)
+    _add(d, "小明", "Xiaoming", aliases=["明明"], enforce_exact=True)
+    shared = db.get_drama(d)["series_id"]
+    db.save_word_replacement(shared, "colour", "color")
+    db.add_glossary_dismissals(shared, ["路人"])
+    ownership_service.unassign_drama_series(alex, d)
+    ownership_service.set_private(alex, "drama", d, True)
+    _add(d, "大白", "Dabai")
+
+    own = db.get_drama(d)["series_id"]
+    rows = {t["term_original"]: t for t in db.list_glossary_terms(own)}
+    assert set(rows) == {"小明", "大白"}
+    assert (rows["小明"]["aliases"], rows["小明"]["enforce_exact"]) == ("明明", 1)
+    assert [(r["find_text"], r["replace_text"]) for r in db.list_word_replacements(own)] == [("colour", "color")]
+    assert set(db.list_dismissed_glossary_terms(own, ["路人"])) == {"路人"}
+    # The old series' copy no longer stands in for the term edited here.
+    _add(d, "小明", "Ming")
+    assert "小明 / 明明 -> Ming" in _run_terms(d, "小明和大白")
+    # Leaving again brings it back to this series, not to a third one.
+    ownership_service.unassign_drama_series(alex, d)
+    _add(d, "师尊", "Shizun")
+    assert db.get_drama(d)["series_id"] == own
+
+
+def test_a_title_shared_after_it_left_does_not_go_back_to_its_old_private_series(household):
+    alex, blair = household
+    d = _title_of(alex, private=1)
+    _add(d, "小明", "Xiaoming")
+    private = db.get_drama(d)["series_id"]
+    db.save_word_replacement(private, "Real Name", "R.")
+    ownership_service.unassign_drama_series(alex, d)
+    ownership_service.set_private(alex, "drama", d, False)
+
+    _add(d, "大白", "Dabai")
+
+    assert ownership_service.can_see_drama(blair, d)
+    now = db.get_item_ownership("drama", d)
+    assert now["series_id"] != private and not now["series_is_private"]
+    assert {t["term_original"] for t in db.list_glossary_terms(now["series_id"])} == {"小明", "大白"}
+    # The terms were already shown with the title; the private series' replacements never were.
+    assert db.list_word_replacements(now["series_id"]) == []
+
+
+def test_a_title_given_away_does_not_go_back_to_its_old_owners_series(household):
+    alex, blair = household
+    d = _title_of(alex, private=1)
+    _add(d, "小明", "Xiaoming")
+    ownership_service.unassign_drama_series(alex, d)
+    ownership_service.set_owner(LOCAL, "drama", d, blair["user_id"])
+
+    _add(d, "大白", "Dabai")
+
+    assert ownership_service.can_see_drama(blair, d) and not ownership_service.can_see_drama(alex, d)
+    now = db.get_item_ownership("drama", d)
+    assert (now["series_owner_user_id"], now["series_is_private"]) == (blair["user_id"], 1)
+    text = _run_terms(d, "小明和大白")
+    assert "小明 -> Xiaoming" in text and "大白 -> Dabai" in text
+
+
+def test_a_job_that_read_the_title_before_it_was_made_private_keeps_it_private(household):
+    from services import glossary_common
+
+    alex, blair = household
+    d = _title_of(alex)
+    read_by_the_job = db.get_drama(d)
+    ownership_service.set_private(alex, "drama", d, True)
+
+    sid = glossary_common._series_id(read_by_the_job, required=True)
+
+    assert not ownership_service.can_see_drama(blair, d)
+    assert db.get_drama(d)["series_id"] == sid == read_by_the_job["series_id"]
+    assert db.get_item_ownership("series", sid)["is_private"] == 1
+
+
+def test_a_title_joins_a_series_unasked_only_with_the_same_owner_and_privacy(household):
+    alex, blair = household
+    d = _title_of(alex, private=1)
+    for other in (db.create_series("Alex, shared", owner_user_id=alex["user_id"]),
+                  db.create_series("Blair, private", owner_user_id=blair["user_id"], is_private=True),
+                  db.create_series("PC, private", is_private=True), 10**6):
+        assert not db.dramas.assign_series_if_none(d, other)
+    row = db.get_item_ownership("drama", d)
+    assert (row["series_id"], row["is_private"]) == (None, 1)
+    same = db.create_series("Alex, private", owner_user_id=alex["user_id"], is_private=True)
+    assert db.dramas.assign_series_if_none(d, same)
+    assert db.get_drama(d)["series_id"] == same

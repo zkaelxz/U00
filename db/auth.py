@@ -82,19 +82,26 @@ def get_item_ownership(kind: str, item_id: int):
 _OTHERS_DRAMA_SQL = "d.owner_user_id IS NOT s.owner_user_id"
 
 
-def assign_drama_series(drama_id: int, series_id: int, allow_others_dramas: bool = False) -> bool:
+def assign_drama_series(drama_id: int, series_id: int, allow_others_dramas: bool = False,
+                        share_private: bool = False) -> bool:
     """Moves a drama into a series in one conditional write,
-    so it can't race the series being made private. Refused (False) when
+    so it can't race either of them being made private. Refused (False) when
     the series is private and the drama belongs to someone other than the
-    series owner. Also clears the drama's own private flag (user decision
+    series owner, and when a private drama would join a shared series, where
+    everyone sees it. Also clears the drama's own private flag (user decision
     4). False also for an unknown drama. `allow_others_dramas` (an admin)
-    skips the private-series refusal."""
+    skips the first refusal, `share_private` (the person agreed) the second."""
     sql = "UPDATE dramas SET series_id = ?, is_private = 0, updated_at = ? WHERE id = ?"
     params = [series_id, clock.utcnow().isoformat(), drama_id]
     if not allow_others_dramas:
         sql += (" AND NOT EXISTS (SELECT 1 FROM series s, dramas d WHERE s.id = ? AND d.id = ? "
                 f"AND COALESCE(s.is_private, 0) = 1 AND {_OTHERS_DRAMA_SQL})")
         params += [series_id, drama_id]
+    if not share_private:
+        sql += (" AND NOT (EXISTS (SELECT 1 FROM series s WHERE s.id = ? AND COALESCE(s.is_private, 0) = 0) "
+                "AND (COALESCE(is_private, 0) = 1 OR EXISTS (SELECT 1 FROM series s "
+                "WHERE s.id = dramas.series_id AND COALESCE(s.is_private, 0) = 1)))")
+        params.append(series_id)
     with contextlib.closing(db.get_conn()) as conn:
         cur = conn.execute(sql, params)
         conn.commit()
@@ -108,10 +115,8 @@ def unassign_drama_series(drama_id: int) -> bool:
     unknown drama."""
     with contextlib.closing(db.get_conn()) as conn:
         cur = conn.execute(
-            "UPDATE dramas SET is_private = CASE WHEN EXISTS (SELECT 1 FROM series s "
-            "WHERE s.id = dramas.series_id AND COALESCE(s.is_private, 0) = 1) THEN 1 "
-            "ELSE COALESCE(is_private, 0) END, series_id = NULL, updated_at = ? WHERE id = ?",
-            (clock.utcnow().isoformat(), drama_id))
+            f"UPDATE dramas SET {db.dramas.PRIVATE_ON_LEAVING_SQL}, series_id = NULL, "
+            "updated_at = ? WHERE id = ?", (clock.utcnow().isoformat(), drama_id))
         conn.commit()
         return cur.rowcount > 0
 
@@ -142,14 +147,18 @@ def set_item_private(kind: str, item_id: int, private: bool,
         return cur.rowcount > 0
 
 
-def set_item_owner(kind: str, item_id: int, owner_user_id, expected_owner_user_id) -> bool:
+def set_item_owner(kind: str, item_id: int, owner_user_id, expected_owner_user_id) -> dict | None:
     """Field-scoped write of owner_user_id only, applied only while the owner
     is still `expected_owner_user_id` (the one the caller's rule was checked
     on), so a change made in between is never overwritten. A drama is also
     never given to someone other than the owner of the private series it is
     in, checked in the same write so a series made private (or a move into
-    one) in between can't slip past. False for an unknown item, an owner that
-    changed, or that series."""
+    one) in between can't slip past. A private series takes along the dramas
+    its old owner has in it: only its owner sees what it holds, so a drama
+    left behind would vanish for the person who still owns it. Other people's
+    dramas, and those made at the PC, keep their owner. Returns
+    {"titles_moved": those dramas' ids}, or None for an unknown item, an
+    owner that changed, or that series."""
     table = {"series": "series", "drama": "dramas"}.get(kind)
     if table is None:
         raise ValueError(f"unknown ownership kind: {kind!r}")
@@ -159,10 +168,19 @@ def set_item_owner(kind: str, item_id: int, owner_user_id, expected_owner_user_i
         sql += (" AND NOT EXISTS (SELECT 1 FROM series s WHERE s.id = dramas.series_id "
                 "AND COALESCE(s.is_private, 0) = 1 AND s.owner_user_id IS NOT ?)")
         params.append(owner_user_id)
+    titles = []
     with contextlib.closing(db.get_conn()) as conn:
-        cur = conn.execute(sql, params)
+        if conn.execute(sql, params).rowcount == 0:
+            return None
+        if kind == "series" and expected_owner_user_id not in (None, owner_user_id):
+            titles = [r["id"] for r in conn.execute(
+                "SELECT d.id FROM dramas d JOIN series s ON s.id = d.series_id WHERE s.id = ? "
+                "AND COALESCE(s.is_private, 0) = 1 AND d.owner_user_id = ? ORDER BY d.id",
+                (item_id, expected_owner_user_id))]
+            conn.executemany("UPDATE dramas SET owner_user_id = ? WHERE id = ?",
+                             [(owner_user_id, t) for t in titles])
         conn.commit()
-        return cur.rowcount > 0
+    return {"titles_moved": titles}
 
 
 def series_has_unowned_drama(series_id: int) -> bool:
@@ -282,10 +300,8 @@ def delete_series(series_id: int, expected=None):
                 conn.execute("ROLLBACK")
                 return None if counts is None else {"deleted": False, "counts": counts}
             conn.execute(
-                "UPDATE dramas SET is_private = CASE WHEN EXISTS (SELECT 1 FROM series s "
-                "WHERE s.id = dramas.series_id AND COALESCE(s.is_private, 0) = 1) THEN 1 "
-                "ELSE COALESCE(is_private, 0) END, series_id = NULL, updated_at = ? "
-                "WHERE series_id = ?", (clock.utcnow().isoformat(), series_id))
+                f"UPDATE dramas SET {db.dramas.PRIVATE_ON_LEAVING_SQL}, series_id = NULL, "
+                "updated_at = ? WHERE series_id = ?", (clock.utcnow().isoformat(), series_id))
             conn.execute(f"UPDATE characters SET series_character_id = NULL WHERE "
                          f"series_character_id IN {sc_ids}", (series_id,))
             conn.execute(f"DELETE FROM voice_suggestion_dismissals WHERE "

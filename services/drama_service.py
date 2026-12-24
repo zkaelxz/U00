@@ -87,6 +87,7 @@ _RELEASE_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _UPDATABLE = frozenset(_TEXT_FIELDS + _INT_FIELDS + _BOOL_FIELDS
                        + ("media_type", "publication_status", "series_id",
                           "new_series_name", "release_date"))
+_EXPECTABLE = _UPDATABLE - {"new_series_name"}
 
 
 def _check_text(name, value):
@@ -244,7 +245,8 @@ def create_drama(*, source_language, title_en="", title_zh="", author="", studio
     if new_series_name is not None:
         try:
             series_id = ownership_service.get_or_create_series_for(principal, new_series_name)
-            ownership_service.assign_drama_series(principal, new_id, series_id)
+            # Its private flag is only the default a moment ago, not something anyone relied on.
+            ownership_service.assign_drama_series(principal, new_id, series_id, confirm_share=True)
         except Exception:
             db.delete_drama(new_id)
             raise
@@ -275,7 +277,38 @@ def _preset_defaults(preset) -> dict | None:
     }
 
 
-def update_drama_metadata(drama_id, *, principal=None, **partial) -> dict:
+def _as_shown(name, value):
+    """A stored value the way the title's page shows it, so one sent back
+    unchanged always matches however it was stored: every kind of empty is
+    the same, tags are a list and a link is its cleaned form."""
+    if name in _INT_FIELDS or name in _BOOL_FIELDS or name == "series_id":
+        return value or 0
+    text = str(value or "").strip()
+    if name == "custom_tags":
+        return library_service.split_custom_tags({"custom_tags": text})
+    if name == "source_url":
+        return source_link_service.split_source_url(text)[0]
+    return text or ("audio_drama" if name == "media_type" else "")
+
+
+def _changed_since(drama: dict, expected: dict, wanted: dict) -> list:
+    """The fields of `expected` that hold something else by now. One that
+    already holds what is being saved isn't among them: that is the same save
+    sent again after its answer was lost."""
+    def differs(name, value):
+        return _as_shown(name, drama.get(name)) != _as_shown(name, value)
+    return sorted(k for k, seen in expected.items()
+                  if differs(k, seen) and (k not in wanted or differs(k, wanted[k])))
+
+
+def _refuse_stale(fields: list) -> None:
+    if fields:
+        raise ConflictError("This title's details changed since you opened them.",
+                            details={"fields": fields})
+
+
+def update_drama_metadata(drama_id, *, principal=None, expected=None, confirm_share=False,
+                          **partial) -> dict:
     """Field-scoped partial update of the whitelisted metadata columns.
     Only fields passed (value not None) are validated and written; text
     fields may be cleared with "", and `chapter_count`/`episode_number`
@@ -290,13 +323,22 @@ def update_drama_metadata(drama_id, *, principal=None, **partial) -> dict:
     clear, as for the counts; a drama leaving a private series stays
     private). `new_series_name` ("+ New series") moves it into the series
     of that name, creating it for the principal if none exists; it can't be
-    combined with `series_id`."""
+    combined with `series_id`.
+
+    `expected` maps a field to the value the caller was shown (`series_id` 0
+    for none). When one of them holds something else by now the whole save is
+    a ConflictError naming those fields, so a form opened before a change
+    made elsewhere never saves over it. `confirm_share`: see
+    ownership_service.require_share_confirmed."""
     if isinstance(drama_id, int) and not isinstance(drama_id, bool) and drama_id > lib_ids.MAX_ID:
         raise InvalidInputError("drama_id is out of range.")
-    library_service.get_library_drama(drama_id)  # id check + existence
+    drama = library_service.get_library_drama(drama_id)  # id check + existence
     for key in partial:
         if key not in _UPDATABLE:
             raise InvalidInputError("That field cannot be updated here.")
+    expected = {} if expected is None else expected
+    if not isinstance(expected, dict) or set(expected) - _EXPECTABLE:
+        raise InvalidInputError("expected may only name fields that can be updated here.")
     if partial.get("keep_original") is not None:
         # The pin decides what a backup carries, so only the title's maker or an admin may flip it.
         ownership_service.require_own_drama(principal, drama_id)
@@ -319,23 +361,34 @@ def update_drama_metadata(drama_id, *, principal=None, **partial) -> dict:
                 or fields.get("title_zh", current.get("title_zh") or "").strip()):
             raise InvalidInputError("A title needs an English or original name.")
 
-    moved = _move_series(principal, drama_id, fields.pop("series_id", None), new_series_name)
+    wanted = dict(fields)
+    named = db.get_series_id_by_name(new_series_name) if new_series_name is not None else None
+    if named is not None:
+        wanted["series_id"] = named
+    _refuse_stale(_changed_since(drama, expected, wanted))
+    moved = _move_series(principal, drama_id, fields.pop("series_id", None), new_series_name, confirm_share)
     if "source_url" in fields:
         fields["source_url"], fields["source_url_full"] = \
             source_link_service.split_source_url(fields["source_url"])
     if fields:
-        db.update_drama(drama_id, **fields)
+        # Compared again in the write itself, against the values just read.
+        was = {k: drama.get(k) for k in expected if k in fields}
+        if not db.update_drama_if(drama_id, fields, was):
+            now = library_service.get_library_drama(drama_id)   # 404 when it was deleted meanwhile
+            _refuse_stale(_changed_since(now, expected, wanted) or sorted(was))
     if moved is not None:
         _inherit_series_defaults("inherit_moved", drama_id, moved)
     return library_service.get_library_drama(drama_id)
 
 
-def set_drama_series(drama_id, *, principal=None, series_id=None, new_series_name=None) -> dict:
+def set_drama_series(drama_id, *, principal=None, series_id=None, new_series_name=None,
+                     expected=None, confirm_share=False) -> dict:
     """The series half of `update_drama_metadata`, with the same checks."""
     if (series_id is None) == (new_series_name is None):
         raise InvalidInputError("Pass series_id or new_series_name.")
     return update_drama_metadata(drama_id, principal=principal, series_id=series_id,
-                                 new_series_name=new_series_name)
+                                 new_series_name=new_series_name, expected=expected,
+                                 confirm_share=confirm_share)
 
 
 def _checked_metadata_value(key, value, drama_id, principal):
@@ -375,13 +428,15 @@ def _drama_owner_id(drama_id):
     return drama.get("owner_user_id")
 
 
-def _move_series(principal, drama_id, series_id, new_series_name):
+def _move_series(principal, drama_id, series_id, new_series_name, confirm_share):
     """Applies a series change; returns the series the drama moved into, or
     None when it stayed put or left its series."""
     if new_series_name is not None:   # first: a refused move writes nothing
         # Checked before the series exists: assign_drama_series refuses later,
         # which would leave a freshly named series empty.
         ownership_service.require_editable(principal, "drama", drama_id)
+        if not confirm_share and db.get_series_id_by_name(new_series_name) is None:
+            ownership_service.require_share_confirmed(drama_id, ownership_service.new_item_defaults(principal))
         series_id = ownership_service.get_or_create_series_for(principal, new_series_name)
     if series_id == 0:
         ownership_service.unassign_drama_series(principal, drama_id)
@@ -390,7 +445,7 @@ def _move_series(principal, drama_id, series_id, new_series_name):
         return None
     moved = (series_id if ownership_service.require_drama(drama_id).get("series_id") != series_id
              else None)
-    ownership_service.assign_drama_series(principal, drama_id, series_id)
+    ownership_service.assign_drama_series(principal, drama_id, series_id, confirm_share)
     return moved
 
 

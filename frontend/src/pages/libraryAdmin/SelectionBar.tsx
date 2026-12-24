@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '../../api/client'
 import { addQueueBulk } from '../../api/queue'
 import { listAllSeries, type SeriesListItem } from '../../api/series'
-import { bulkDelete, bulkSetSeries, bulkSetStatus, bulkSetTag, bulkTranslate, startExport } from '../../api/libraryAdmin'
+import { bulkDelete, bulkSetSeries, bulkSetStatus, bulkSetTag, bulkTranslate, startExport, type BulkSeries } from '../../api/libraryAdmin'
 import type { DramaSummary } from '../../api/types'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { TypedConfirm } from '../../components/TypedConfirm'
@@ -21,7 +21,7 @@ import { ADD_STEP_LABELS, QUEUE_REPLACES_LINES, type AddStep } from '../jobs/que
 import { AdminJobLine } from './AdminJobLine'
 import {
   EXPORT_NEEDS, ORIGINALS_HELP, ORIGINALS_LABEL, TRANSLATE_NEEDS, describeBulkResult, describeDeleteResult, describeNoKeySkips, describeQueueAdd, describeTranslateSkips,
-  exportableIds, titleOf, translatableIds,
+  exportableIds, shareQuestion, titleOf, translatableIds,
 } from './libraryAdmin'
 import { useAdminJob, type AdminJob } from './useAdminJob'
 
@@ -101,18 +101,24 @@ export function SelectionBar({
   }, [canEdit])
 
   // A move applies the series' defaults to the titles; moving back does not undo them.
-  const [pendingSeries, setPendingSeries] = useState<{ text: string, call: () => ReturnType<typeof bulkSetSeries> } | null>(null)
-  const askSeries = (target: string, call: () => ReturnType<typeof bulkSetSeries>) => {
+  const [pendingSeries, setPendingSeries] = useState<{ text: string, titles: number[], series: BulkSeries } | null>(null)
+  const askSeries = (target: string, series: BulkSeries) => {
     setPendingSeries({
       text: target === ''
         ? `Take ${n} title${n === 1 ? '' : 's'} out of their series? Their glossaries stop being shared with it.`
         : `Move ${n} title${n === 1 ? '' : 's'} into ${target}? They take the series' defaults for settings left blank, and moving them out again does not undo that.`,
-      call,
+      titles: ids,
+      series,
     })
   }
   const confirmSeries = () => {
     if (!pendingSeries) return
-    run(pendingSeries.call, describeBulkResult)
+    const { titles, series } = pendingSeries
+    run(() => bulkSetSeries(titles, series), (r) => {
+      const unshared = r.results.filter((x) => x.error === 'confirm_share').map((x) => x.drama_id)
+      if (unshared.length) setPendingSeries({ text: shareQuestion(unshared, name), titles: unshared, series: { ...series, confirm_share: true } })
+      return describeBulkResult(r)
+    })
     setPendingSeries(null)
     setSeriesChoice('')
     setNewSeriesName('')
@@ -252,7 +258,7 @@ export function SelectionBar({
           onChange={(e) => {
             const v = e.target.value
             if (v === NEW_SERIES || v === '') setSeriesChoice(v)
-            else askSeries(v === '0' ? '' : (seriesList.find((x) => String(x.id) === v)?.name ?? 'that series'), () => bulkSetSeries(ids, { series_id: Number(v) }))
+            else askSeries(v === '0' ? '' : (seriesList.find((x) => String(x.id) === v)?.name ?? 'that series'), { series_id: Number(v) })
           }}
         >
           <option value="">Series…</option>
@@ -265,7 +271,7 @@ export function SelectionBar({
             <input aria-label="New series name" value={newSeriesName} maxLength={300} placeholder="Series name"
               onChange={(e) => setNewSeriesName(e.target.value)} />
             <button type="button" disabled={busy || !n || !newSeriesName.trim()}
-              onClick={() => askSeries(`“${newSeriesName.trim()}”`, () => bulkSetSeries(ids, { new_series_name: newSeriesName.trim() }))}>
+              onClick={() => askSeries(`“${newSeriesName.trim()}”`, { new_series_name: newSeriesName.trim() })}>
               Create and add
             </button>
           </>

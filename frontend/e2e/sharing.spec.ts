@@ -66,7 +66,7 @@ async function mockSharing(page: Page, me: MeBody) {
       const body = r.postDataJSON() as { owner_user_id: number | null }
       posts.push({ path, body })
       const name = body.owner_user_id === null ? 'PC owner' : body.owner_user_id === 3 ? 'Bo' : 'Ann'
-      return route.fulfill({ json: { kind: owner[1] === 'series' ? 'series' : 'drama', id: Number(owner[2]), owner_user_id: body.owner_user_id, owner_name: name } })
+      return route.fulfill({ json: { kind: owner[1] === 'series' ? 'series' : 'drama', id: Number(owner[2]), owner_user_id: body.owner_user_id, owner_name: name, titles_moved: [] } })
     }
     const m = path.match(/^\/api\/sharing\/(dramas|series)\/(\d+)\/private$/)
     if (m && r.method() === 'POST') {

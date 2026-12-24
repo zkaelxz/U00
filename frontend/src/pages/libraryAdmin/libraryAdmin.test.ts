@@ -12,7 +12,7 @@ import { SelectionBar } from './SelectionBar'
 import {
   MAX_SELECTION, TRANSLATE_NEEDS, anyJobActive, describeBulkResult, describeClean, describeDeleteResult,
   describeNoKeySkips, describeQueueAdd, describeScan, describeTranslateSkips, exportableCount, exportableIds, formatDecimalBytes, adminPercent,
-  pruneSelection, selectAllVisible, toggleLibraryId, translatableIds, allSelected, selectIds, visibleTitles,
+  pruneSelection, selectAllVisible, shareQuestion, toggleLibraryId, translatableIds, allSelected, selectIds, visibleTitles,
 } from './libraryAdmin'
 
 // Every permission is held unless a test lists it here.
@@ -68,6 +68,13 @@ describe('result lines', () => {
       updated: 2,
       results: [item({ drama_id: 1, ok: true }), item({ drama_id: 2, ok: true }), item({ drama_id: 9, ok: false, error: 'not_found' })],
     })).toBe('2 updated, 1 not found.')
+    expect(describeBulkResult({ updated: 0, results: [item({ drama_id: 1, ok: false, error: 'confirm_share' })] }))
+      .toBe('0 updated, 1 private and not moved.')
+  })
+
+  it('names one private title in the question before it is shared, and counts more', () => {
+    expect(shareQuestion([4], names)).toBe('“T4” is private. Adding it to a shared series lets everyone see it.')
+    expect(shareQuestion([4, 5], names)).toBe('2 of these titles are private. Adding them to a shared series lets everyone see them.')
   })
 
   it('bulk delete names skipped titles and keeps left-behind warnings', () => {

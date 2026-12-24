@@ -40,6 +40,7 @@ User decisions applied (2026-09-29):
   drama's own flag is cleared whenever it gets a series (db layer), and
   `check_series_assignment`/`assign_drama_series` keep other users'
   dramas out of a private series, for everyone but admins (`_admin_anywhere`).
+  A private drama joins a shared series only with `confirm_share`.
 """
 
 import contextlib
@@ -61,6 +62,8 @@ _NEW_SERIES_PRIVATE_MESSAGE = (
     "A new series starts private, so it can't take someone else's title. Create the series "
     "first and share it in Settings > Sharing, then add the title; or pick a shared series.")
 _OWNER_IN_PRIVATE_SERIES_MESSAGE = "Move it out of the private series first."
+CONFIRM_SHARE = "confirm_share"
+_CONFIRM_SHARE_MESSAGE = "This title is private. Adding it to a shared series lets everyone see it."
 _OWNER_CHANGED_MESSAGE = "Someone changed the owner just now. Reload and try again."
 _KINDS = ("drama", "series")
 
@@ -415,7 +418,10 @@ def set_owner(principal, kind: str, item_id, owner_user_id) -> dict:
     """An admin gives an item to another account, or to the PC (None).
     Away from the PC an admin changes only what set_private lets them flip
     there (their own items and PC-made ones), so another member's item still
-    changes owner only at the PC (2026-09-30 rule)."""
+    changes owner only at the PC (2026-09-30 rule). A private series takes
+    its old owner's titles along (db.set_item_owner): they could not see them
+    any more, and a title can't be given away on its own while it is in
+    someone else's private series."""
     if kind not in _KINDS:
         raise InvalidInputError("Unknown item kind.")
     if not _admin_anywhere(principal):
@@ -434,7 +440,8 @@ def set_owner(principal, kind: str, item_id, owner_user_id) -> dict:
             raise InvalidInputError("Pick an active account, or the PC.")
     if _in_others_private_series(kind, row, owner_user_id):
         raise ConflictError(_OWNER_IN_PRIVATE_SERIES_MESSAGE)
-    if not db.set_item_owner(kind, item_id, owner_user_id, row.get("owner_user_id")):
+    changed = db.set_item_owner(kind, item_id, owner_user_id, row.get("owner_user_id"))
+    if not changed:
         now = db.get_item_ownership(kind, item_id)
         if now is None:
             raise _not_found(kind)
@@ -442,13 +449,16 @@ def set_owner(principal, kind: str, item_id, owner_user_id) -> dict:
             raise ConflictError(_OWNER_IN_PRIVATE_SERIES_MESSAGE)
         raise ConflictError(_OWNER_CHANGED_MESSAGE)
     from services import auth_service
+    titles = changed["titles_moved"]
     auth_service.write_audit(user_id(principal), "sharing.set_owner",
-                             f"{kind} {item_id}: owner={owner_user_id}")
+                             f"{kind} {item_id}: owner={owner_user_id}"
+                             + (f", titles={','.join(map(str, titles))}" if titles else ""))
     owner = db.auth_get_user(owner_user_id) if owner_user_id is not None else None
     name = owner_name({"owner_user_id": owner_user_id,
                         "owner_found": owner and owner["id"],
                         "owner_display_name": owner and owner.get("display_name")})
-    return {"kind": kind, "id": item_id, "owner_user_id": owner_user_id, "owner_name": name}
+    return {"kind": kind, "id": item_id, "owner_user_id": owner_user_id, "owner_name": name,
+            "titles_moved": titles}
 
 
 def check_series_assignment(principal, series_id, drama_owner_user_id) -> int:
@@ -472,12 +482,26 @@ def check_series_assignment(principal, series_id, drama_owner_user_id) -> int:
     return series_id
 
 
-def assign_drama_series(principal, drama_id, series_id) -> None:
+def require_share_confirmed(drama_id: int, target: dict) -> None:
+    """A private title is there for everyone to see once it is in a shared
+    series, so that move waits until the person has said yes: 422, with
+    details.reason "confirm_share", which the caller answers by sending
+    `confirm_share`. Asked here and not in each picker, because a page can't
+    know: its list may be out of date, and at the PC sign-in is off even when
+    a household can see the library. `target`: the series' own fields, or
+    `new_item_defaults` for one not made yet."""
+    row = db.get_item_ownership("drama", drama_id)
+    if row and (row["is_private"] or row["series_is_private"]) and not target["is_private"]:
+        raise InvalidInputError(_CONFIRM_SHARE_MESSAGE, details={"reason": CONFIRM_SHARE})
+
+
+def assign_drama_series(principal, drama_id, series_id, confirm_share: bool = False) -> None:
     """Moves an existing drama into a series under `check_series_assignment`,
     with the private-series rule re-checked in the same write. Clears the
     drama's own private flag (user decision 4). The title must be one the
     principal may change: moving it clears that flag, so an admin away from
-    the PC must not be able to publish a member's private title this way."""
+    the PC must not be able to publish a member's private title this way.
+    `confirm_share`: see require_share_confirmed; also decided in the write."""
     require_editable(principal, "drama", drama_id)
     drama = db.get_item_ownership("drama", _item_id(drama_id))
     if not drama:
@@ -489,7 +513,11 @@ def assign_drama_series(principal, drama_id, series_id) -> None:
     # member's series only while it is shared, and it may go private meanwhile.
     unguarded = _admin_anywhere(principal) and (
         may_override(principal) or _owns(principal, series.get("owner_user_id"), True))
-    if not db.assign_drama_series(drama["id"], series_id, allow_others_dramas=unguarded):
+    if not db.assign_drama_series(drama["id"], series_id, allow_others_dramas=unguarded,
+                                  share_private=confirm_share):
+        now = db.get_item_ownership("series", series_id)
+        if now and not confirm_share:
+            require_share_confirmed(drama["id"], now)
         raise ConflictError(_PRIVATE_SERIES_MESSAGE)   # the series went private meanwhile
 
 

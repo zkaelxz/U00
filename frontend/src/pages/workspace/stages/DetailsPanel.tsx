@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { hasStatus } from '../../../api/client'
+import { api, hasStatus } from '../../../api/client'
 import { refreshCoverFromSite, refreshSourceProgress } from '../../../api/metadata'
 import { setDramaSeries, updateDramaMetadata } from '../../../api/library'
 import { listAllSeries, type SeriesListItem } from '../../../api/series'
@@ -10,12 +10,16 @@ import { ErrorBanner } from '../../../components/ErrorBanner'
 import { Field } from '../../../components/Field'
 import { humanize, humanizeValue } from '../../../components/labels'
 import { Section } from '../../../components/Section'
+import { ShareConfirm } from '../../../components/ShareConfirm'
+import type { DramaMetadataUpdate } from '../../../types/library'
 import { SOURCE_LANGUAGES } from '../../libraryForm'
 import {
   buildDetailsPayload,
+  expectedValues,
   FIELD_LABELS,
   formFromDrama,
   isEmptyPayload,
+  needsShareConfirm,
   reseedForm,
   mediaKind,
   mediaTypeOptions,
@@ -23,10 +27,14 @@ import {
   NEW_SERIES,
   PUBLICATION_STATUSES,
   serverFieldErrors,
+  staleFields,
+  startingValues,
   unsavedTabs,
   validateDetails,
+  valueText,
   type DetailsErrors,
   type DetailsForm,
+  type DetailsPayload,
 } from '../detailsForm'
 import type { MediaTab } from '../mediaTabs'
 import { ADD_SOURCE_LINK_EVENT, SOURCE_URL_FIELD_ID } from '../AddSourceLink'
@@ -42,7 +50,7 @@ import { SERIES_HELP } from '../../../helpText'
 import { useCancellableEffect } from '../../../hooks/useCancellableEffect'
 import { useHolds } from '../../../hooks/useHolds'
 import { browserStorage, readPref, writePref } from '../../../hooks/usePersistedState'
-import { changedKeys, useStageDraft } from '../../../hooks/useStageDraft'
+import { changedKeys, isRecord, pickDraft, useStageDraft } from '../../../hooks/useStageDraft'
 import { buttonClass } from '../../../components/uiClasses'
 
 interface Props {
@@ -63,19 +71,38 @@ const PROGRESS_NOTICE: Record<string, string> = {
   unreachable: "The site couldn't be reached.",
 }
 const DETAILS_READ_ONLY = 'You can look at these details but not change them. Ask an admin for edit rights.'
+const CHANGED_TEXT = 'These details changed after you started editing. What they say now is below; yours are still in the form. Save again if you still want yours.'
+const CHANGED_UNREAD_TEXT = 'These details changed after you started editing, and the newer details could not load. Yours are still in the form. Try Save again soon.'
+
+// Everything but the source language goes in one request, and goes first, so a refused save changes nothing.
+async function saveDetails(
+  dramaId: number, { metadata, sourceLanguage }: DetailsPayload, guards: Pick<DramaMetadataUpdate, 'expected' | 'confirm_share'>,
+) {
+  const keys = Object.keys(metadata)
+  // The series alone goes to its own route so a phone can still change it.
+  const write = keys.every((k) => k === 'series_id' || k === 'new_series_name') ? setDramaSeries : updateDramaMetadata
+  if (keys.length) await write(dramaId, { ...metadata, ...guards })
+  if (sourceLanguage) await updateSourceConfig(dramaId, { source_language: sourceLanguage })
+}
 
 export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
   const { dramaId, drama, refetchDrama } = useStage()
   const ro = !useHolds('lines.edit')
-  const [initial, setInitial] = useState<DetailsForm>(() => formFromDrama(drama))
-  // Edits not yet saved survive a stage switch or reload, like the Translate form's.
-  const { draft, save: saveDraft, clear: clearDraft } = useStageDraft(dramaId, 'details', initial)
-  const [form, setForm] = useState<DetailsForm>(() => ({ ...initial, ...draft }))
+  const [loaded] = useState<DetailsForm>(() => formFromDrama(drama))
+  // Edits not yet saved survive a stage switch or reload, like the Translate form's, with the values they started from.
+  const { draft, raw, save: saveDraft, clear: clearDraft } = useStageDraft(dramaId, 'details', loaded)
+  const [form, setForm] = useState<DetailsForm>(() => ({ ...loaded, ...draft }))
+  // What the title holds, except for an edited field: that keeps what it held when the edit began.
+  const [initial, setInitial] = useState<DetailsForm>(() =>
+    startingValues(form, { ...loaded, ...pickDraft(isRecord(raw?.startedFrom) ? raw.startedFrom : null, loaded) }, loaded))
   const [errors, setErrors] = useState<DetailsErrors>({})
   const [series, setSeries] = useState<Pick<SeriesListItem, 'id' | 'name'>[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // The fields the last save was refused for; `read` once `initial` holds what they say now.
+  const [changed, setChanged] = useState<{ fields: (keyof DetailsForm)[]; read: boolean } | null>(null)
+  const [askShare, setAskShare] = useState(false)
   const [seriesReloads, setSeriesReloads] = useState(0)
   const [moreSignal, setMoreSignal] = useState(0)
   const [creditsSignal, setCreditsSignal] = useState(0)
@@ -107,7 +134,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
     setSeededFrom(drama)
     const next = formFromDrama(drama)
     setForm(reseedForm(form, initial, next))
-    setInitial(next)
+    setInitial(startingValues(form, initial, next))
   }
 
   useCancellableEffect((cancelled) => {
@@ -121,7 +148,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
   const dirty = !isEmptyPayload(payload)
   const unsaved = unsavedTabs(form, initial)
   useEffect(() => {
-    if (dirty) saveDraft(changedKeys(form, initial))
+    if (dirty) saveDraft({ ...changedKeys(form, initial), startedFrom: changedKeys(initial, form) })
     else clearDraft()
   }, [dirty, form, initial, saveDraft, clearDraft])
   useEffect(() => {
@@ -130,6 +157,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
 
   const set = (k: keyof DetailsForm) => (e: { target: { value: string } }) => {
     setNotice(null)
+    setAskShare(false) // it asked about the form as it was
     setErrors((x) => ({ ...x, [k]: undefined }))
     setForm((f) => ({ ...f, [k]: e.target.value }))
   }
@@ -161,7 +189,14 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
     refreshSourceProgress(dramaId).then((r) => { if (r.outcome === 'updated') refetchDrama() }, () => undefined)
   }, [dramaId, canReadProgress, drama.publication_status, refetchDrama])
 
-  const save = () => {
+  // From here on the edits count as started from what the form shows as the newer details, so Save again replaces them.
+  const showNewer = async (fields: (keyof DetailsForm)[]) => {
+    const now = await api.getDrama(dramaId).then(formFromDrama, () => null)
+    if (now) setInitial((i) => ({ ...i, ...Object.fromEntries(fields.map((k) => [k, now[k]])) }))
+    setChanged({ fields, read: now !== null })
+  }
+
+  const save = (confirmShare = false) => {
     const bad = validateDetails(form, initial)
     setErrors(bad)
     // An error on a field inside "More details" must not stay hidden.
@@ -169,16 +204,13 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
     if (Object.keys(bad).length || !dirty) return
     const sent = form
     setBusy(true)
-    const writes: Promise<unknown>[] = []
-    // The series pair goes to its own route so a phone can still change it.
-    const { series_id, new_series_name, ...rest } = payload.metadata
-    if (Object.keys(rest).length) writes.push(updateDramaMetadata(dramaId, rest))
-    if (series_id !== undefined || new_series_name !== undefined) writes.push(setDramaSeries(dramaId, { series_id, new_series_name }))
-    if (payload.sourceLanguage) writes.push(updateSourceConfig(dramaId, { source_language: payload.sourceLanguage }))
-    Promise.all(writes).then(
+    setAskShare(false)
+    const guards = { expected: expectedValues(payload.metadata, initial), ...(confirmShare && { confirm_share: true }) }
+    saveDetails(dramaId, payload, guards).then(
       () => {
         setBusy(false)
         setError(null)
+        setChanged(null)
         setNotice('Details saved.')
         if (payload.metadata.new_series_name) setSeriesReloads((n) => n + 1)
         // What was sent is now saved: the next drama read replaces those
@@ -193,11 +225,15 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
           refreshCoverFromSite(dramaId).then(() => refetchDrama(), () => undefined)
         }
       },
-      (e: unknown) => {
-        setBusy(false)
+      async (e: unknown) => {
         const fields = hasStatus(e, 422) ? serverFieldErrors(e.details, e.message) : {}
-        if (Object.keys(fields).length) setErrors(fields)
+        const stale = staleFields(e)
+        setError(null)
+        if (stale.length) await showNewer(stale)
+        else if (needsShareConfirm(e)) setAskShare(true)
+        else if (Object.keys(fields).length) setErrors(fields)
         else setError(e)
+        setBusy(false)
         refetchDrama() // one of two writes may have landed
       },
     )
@@ -229,6 +265,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
     setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Credits"] input[name="author"]')?.focus(), 50)
   }
 
+  const stillChanged = changed?.fields.filter((k) => form[k] !== initial[k]) ?? []
   // Both forms start with the same Save; the notice and error show under the first only, so they are not said twice.
   const saveBar = (label: string, feedback: boolean) => (
     <>
@@ -242,6 +279,18 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
       {feedback && (
         <>
           <p role="status" hidden={!notice}>{notice}</p>
+          {askShare && <ShareConfirm busy={busy} onConfirm={() => save(true)} onCancel={() => setAskShare(false)} />}
+          {stillChanged.length > 0 && <p className="error" role="alert">{changed?.read ? CHANGED_TEXT : CHANGED_UNREAD_TEXT}</p>}
+          {changed?.read && stillChanged.map((k) => (
+            <div key={k} data-testid={`details-changed-${k}`}>
+              <strong>{FIELD_LABELS[k]}</strong>
+              <p className="result">{valueText(k, initial[k], series)}</p>
+              <button type="button" className={buttonClass('ghost', 'sm')} aria-label={`Use this instead: ${FIELD_LABELS[k]}`}
+                onClick={() => set(k)({ target: { value: initial[k] } })}>
+                Use this instead
+              </button>
+            </div>
+          ))}
           <ErrorBanner error={error} onDismiss={() => setError(null)} />
         </>
       )}

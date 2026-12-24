@@ -238,10 +238,13 @@ class DuplicateGroups(BaseModel):
 
 class DramaSeriesUpdate(BaseModel):
     """Put a title in a series and nothing else: `series_id` (0 takes it out
-    of its series) or `new_series_name`, exactly one."""
+    of its series) or `new_series_name`, exactly one. `expected` and
+    `confirm_share` as in DramaMetadataUpdate."""
     model_config = ConfigDict(extra="forbid")
     series_id: Optional[int] = Field(default=None, ge=0, le=2147483647)
     new_series_name: Optional[str] = Field(default=None, max_length=300)
+    expected: Optional[Dict[str, Any]] = None
+    confirm_share: StrictBool = False
 
 
 class DramaMetadataUpdate(BaseModel):
@@ -250,7 +253,10 @@ class DramaMetadataUpdate(BaseModel):
     `chapter_count`/`episode_number`, 0 clears the value; `series_id` 0
     takes the drama out of its series. `new_series_name` ("+ New series")
     moves it into the series of that name, created for the caller if none
-    exists; not together with `series_id`."""
+    exists; not together with `series_id`. `expected` maps a field to the
+    value the client was shown: a mismatch is a 409 naming those fields, with
+    nothing saved. A private title joins a shared series only with
+    `confirm_share` (422, reason "confirm_share", without it)."""
     model_config = ConfigDict(extra="forbid")
     title_en: Optional[str] = Field(default=None, max_length=300)
     title_zh: Optional[str] = Field(default=None, max_length=300)
@@ -276,6 +282,8 @@ class DramaMetadataUpdate(BaseModel):
     publication_status: Optional[str] = None
     series_id: Optional[int] = Field(default=None, ge=0, le=2147483647)
     new_series_name: Optional[str] = Field(default=None, max_length=300)
+    expected: Optional[Dict[str, Any]] = None
+    confirm_share: StrictBool = False
 
 
 class DramaPresetDefaults(BaseModel):
