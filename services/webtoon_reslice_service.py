@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import sqlite3
 import time
 
 from comic import comic_chapters
@@ -205,8 +206,10 @@ def reslice(drama_id: int, chapter_id=None, confirm: bool = False) -> dict:
             # A run that fails stops the re-cut, and the runs already swapped stay swapped.
             done = [item for item in plan if "new_ids" in item]
             if done:
-                _keep_reading_place(drama_id, before, done)
-                _trash_scans(drama_id, [name for item in done for name in item["scans"]])
+                try:
+                    _keep_reading_place(drama_id, before, done)
+                finally:
+                    _trash_scans(drama_id, [name for item in done for name in item["scans"]])
     return {**summary, "applied": True}
 
 
@@ -257,9 +260,13 @@ def _swap(drama_id: int, item: dict) -> None:
         pipeline._warn("Could not move a re-cut chapter's label")
         return
     item["scans"] = scans
+    originals = {p["filename"] for p in db.list_pages(drama_id)}.union(scans)
     for name in rendered:
-        with contextlib.suppress(OSError):
-            os.remove(os.path.join(db.drama_dir(drama_id), name))
+        # The name can come from an imported library, so it is checked before anything is deleted by it.
+        found = comic_view_service.safe_file(drama_id, name)
+        if found and name not in originals:
+            with contextlib.suppress(OSError):
+                os.remove(found[0])
 
 
 def _trash_scans(drama_id: int, names: list) -> None:
@@ -274,15 +281,17 @@ def _trash_scans(drama_id: int, names: list) -> None:
     try:
         os.mkdir(folder)
         for n, name in enumerate(names, start=1):
+            found = comic_view_service.safe_file(drama_id, name)
+            if found is None:
+                continue
             # Windows refuses to move a picture someone has open: it stays where it is, unused.
             with contextlib.suppress(OSError):
-                os.rename(os.path.join(title_dir, name),
-                          os.path.join(folder, f"{n:04d}{os.path.splitext(name)[1]}"))
+                os.rename(found[0], os.path.join(folder, f"{n:04d}{os.path.splitext(name)[1]}"))
         with hold._changing("Comic re-cut"):
             data_dir = os.path.dirname(os.path.abspath(db.LIBRARY_DIR))
-            parts, real, found = disk_usage._inspect_for_change(os.path.relpath(folder, data_dir), "moving it")
-            trash._move_to_trash(parts, real, found)
-    except (OSError, ValueError, ServiceError):
+            parts, real, described = disk_usage._inspect_for_change(os.path.relpath(folder, data_dir), "moving it")
+            trash._move_to_trash(parts, real, described)
+    except (OSError, ValueError, ServiceError, sqlite3.Error):
         pipeline._warn("The pictures from before a re-cut stay in the title's folder")
 
 

@@ -348,20 +348,86 @@ def test_the_original_scans_go_to_the_trash_and_can_be_put_back(title):
     assert sorted(set(scans) & set(_files_under(folder).values())) == sorted(set(scans))
 
 
-def test_the_original_scans_stay_with_the_title_while_the_trash_is_busy(title):
-    import db
-    import services.webtoon_reslice_service as svc
+def _a_job_runs(_monkeypatch):
     from jobs import job_table
-    from services import disk_usage_trash_service
-    folder = db.drama_dir(title)
-    scans = _files_under(os.path.join(folder, "pages"))
     with job_table._lock:
         job_table._jobs["transcribe_999"] = {"status": "running", "progress": 0.0, "message": "", "result": None,
                                              "error": None, "started_at": 0.0, "finished_at": None}
+
+
+def _the_job_list_cannot_be_read(monkeypatch):
+    import sqlite3
+    from services import disk_usage_hold
+
+    def locked():
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(disk_usage_hold, "_busy_under_hold", locked)
+
+
+@pytest.mark.parametrize("trash_refuses", [_a_job_runs, _the_job_list_cannot_be_read])
+def test_the_original_scans_stay_with_the_title_while_the_trash_is_busy(title, monkeypatch, trash_refuses):
+    import db
+    import services.webtoon_reslice_service as svc
+    from services import disk_usage_trash_service
+    folder = db.drama_dir(title)
+    scans = _files_under(os.path.join(folder, "pages"))
+    trash_refuses(monkeypatch)
     assert svc.reslice(title, confirm=True)["applied"] is True
     assert disk_usage_trash_service.trash_list()["items"] == []
     assert set(scans.values()) <= set(_files_under(folder).values())
     assert not any(os.path.exists(path) for path in scans)
+
+
+def test_the_original_scans_are_kept_when_the_reading_place_cannot_be_moved(title, monkeypatch):
+    import db
+    import services.webtoon_reslice_service as svc
+    from services import disk_usage_trash_service
+
+    def fail(*_a, **_k):
+        raise RuntimeError("could not save")
+    monkeypatch.setattr(db, "remap_last_pages", fail)
+    with pytest.raises(RuntimeError, match="could not save"):
+        svc.reslice(title, confirm=True)
+    [item] = disk_usage_trash_service.trash_list()["items"]
+    assert item["file_count"] == 5
+
+
+def test_only_the_file_that_was_checked_is_moved(isolated_db, tmp_path):
+    """A stored name can lead through a link: opening it follows its cleaned form, a move would not."""
+    import db
+    import services.webtoon_reslice_service as svc
+    title = isolated_db.create_drama(title_en="W", media_type="manhwa")
+    pipeline.add_page_images(title, _slices(_strip(3200, [(1000, 1050), (2300, 2330)]), 700))
+    folder = db.drama_dir(title)
+    page = db.list_pages(title)[0]
+    outside = tmp_path / "elsewhere"
+    (outside / "inner").mkdir(parents=True)
+    (outside / "pages").mkdir()
+    theirs = outside / "pages" / os.path.basename(page["filename"])
+    theirs.write_bytes(b"not this title's")
+    try:
+        os.symlink(outside / "inner", os.path.join(folder, "link"), target_is_directory=True)
+    except OSError:
+        pytest.skip("links need a permission this account lacks")
+    db.update_page(page["id"], filename=f"link/../{page['filename']}")
+    assert svc.reslice(title, confirm=True)["pages_before"] == 5
+    assert theirs.read_bytes() == b"not this title's"
+
+
+def test_a_scan_recorded_as_a_typeset_picture_is_not_deleted(title):
+    import db
+    import services.webtoon_reslice_service as svc
+    from services import disk_usage_trash_service
+    pages = db.list_pages(title)
+    voice = os.path.join(db.drama_dir(title), "voice.wav")
+    with open(voice, "wb") as f:
+        f.write(b"x")
+    db.update_page(pages[0]["id"], rendered_filename=pages[1]["filename"])
+    db.update_page(pages[1]["id"], rendered_filename="voice.wav")
+    assert svc.reslice(title, confirm=True)["applied"] is True
+    assert os.path.exists(voice)
+    [item] = disk_usage_trash_service.trash_list()["items"]
+    assert item["file_count"] == len(pages)
 
 
 def test_replace_pages_keeps_place_and_remaps_source_records(isolated_db):

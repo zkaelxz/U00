@@ -1309,6 +1309,14 @@ def test_clean_note_handles_spaces_in_paths():
     assert "Alex Example" not in pages_svc.clean_note("bad /home/Alex Example/lib/p.png")
 
 
+@pytest.mark.parametrize("path", [r"C:\Users\Alex Example\Baihe\p.png", r"\\NAS-EXAMPLE\Alex Example\Baihe\p.png"])
+def test_clean_note_removes_a_windows_path_as_an_error_prints_it(path):
+    """str() of an OSError doubles every backslash of the file it names."""
+    error = PermissionError(13, "Access is denied", path, None, path)
+    note = pages_svc.clean_note(f"Typesetting failed: {error}; try again")
+    assert note == "Typesetting failed: [Errno 13] Access is denied: '<path>' -> '<path>'; try again"
+
+
 def test_prepared_page_over_50mb_is_refused(client, monkeypatch):
     from services import comic_view_service
     did = _drama()
