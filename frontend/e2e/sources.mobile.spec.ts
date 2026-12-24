@@ -167,11 +167,14 @@ test('phone: paste a chapter link, open the series, import from the sticky bar',
   await panel.getByRole('combobox', { name: 'Import into' }).selectOption({ label: 'Alpha Comic' })
   await panel.getByRole('checkbox', { name: 'Chapter 5', exact: true }).check()
 
-  // The Import bar stays at the bottom of the screen while scrolling the list.
+  // The Import bar stays at the bottom of the screen while scrolling the list, all of it above the menu bar.
   const bar = panel.getByTestId('import-bar')
   await panel.getByRole('checkbox', { name: 'Chapter 40', exact: true }).scrollIntoViewIfNeeded()
+  const menu = (await page.locator('.phone-bar').boundingBox())!
+  const button = (await bar.getByRole('button', { name: 'Import 2 chapters' }).boundingBox())!
+  expect(button.y + button.height, 'Import is under the menu bar').toBeLessThanOrEqual(menu.y)
   const box = (await bar.boundingBox())!
-  expect(box.y + box.height).toBeLessThanOrEqual(844 + 1)
+  expect(box.y + box.height, 'part of the Import bar is under the menu bar').toBeLessThanOrEqual(menu.y + 1)
   expect(box.y + box.height).toBeGreaterThan(844 - 120)
   await expectNoSidewaysScroll(page)
   await tallImportTargets(page)
@@ -180,6 +183,16 @@ test('phone: paste a chapter link, open the series, import from the sticky bar',
   await expect(panel.getByTestId('import-outcomes').getByText('1 imported · 1 already there · 1 failed')).toBeVisible({ timeout: 15_000 })
   await expectNoSidewaysScroll(page)
   await tallImportTargets(page)
+
+  // With the menu moved to the top, the bar goes down to the edge of the screen.
+  await page.evaluate(() => {
+    localStorage.setItem('baihe.navPosition', 'top')
+    dispatchEvent(new StorageEvent('storage', { key: 'baihe.navPosition' }))
+  })
+  await expect(page.locator('.app-shell')).toHaveClass(/nav-top/)
+  await panel.getByRole('checkbox', { name: 'Chapter 40', exact: true }).scrollIntoViewIfNeeded()
+  const edge = (await bar.boundingBox())!
+  expect(edge.y + edge.height).toBeGreaterThan(844 - 2)
   expect(s.unmocked).toEqual([])
 })
 
