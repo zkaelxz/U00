@@ -98,6 +98,8 @@ export const propsOf = (el: FakeElement | null) => {
 export function installFakeDom() {
   const stored = new Map<string, string>()
   const localStorage = {
+    get length() { return stored.size },
+    key: (i: number) => [...stored.keys()][i] ?? null,
     getItem: (k: string) => stored.get(k) ?? null,
     setItem: (k: string, v: string) => { stored.set(k, v) },
     removeItem: (k: string) => { stored.delete(k) },
