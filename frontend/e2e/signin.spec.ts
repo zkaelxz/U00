@@ -245,6 +245,7 @@ test('coming back to a tab: signed out elsewhere shows the overlay with the draf
   await overlay.getByRole('button', { name: "I've signed in" }).click()
   await expect(overlay).toHaveCount(0)
   await expect(title).toHaveValue('Unsaved draft title')
+  expect(await keptDrafts(page)).toEqual(KEPT)
   s.me = { ...ME.signedIn, user: { ...USER, id: 8, email: 'sam@example.com', display_name: 'Sam' } }
   const reloaded = page.waitForEvent('load')
   await shown()
@@ -252,6 +253,7 @@ test('coming back to a tab: signed out elsewhere shows the overlay with the draf
   await expect(page.locator('details.you-menu summary')).toHaveAttribute('aria-label', 'You: Sam')
   await expect(title).toHaveCount(0)
   expect(await page.evaluate(() => sessionStorage.getItem('baihe.review.draft.1.2'))).toBeNull()
+  expect(await keptDrafts(page)).toEqual([])
   expect(s.unmocked).toEqual([])
 })
 
