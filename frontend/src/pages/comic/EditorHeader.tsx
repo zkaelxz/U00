@@ -30,11 +30,13 @@ export function EditorHeader({ id, page, heading, status, onFollow, children }: 
       <header className="ce-top">
         <div>
           <h1 className="ce-title">{[title, heading].filter(Boolean).join(' · ')}</h1>
-          {status}
+          <div className="ce-status">
+            {status}
+            <FindReplace id={id} />
+          </div>
         </div>
         <div className="ce-actions">
           <ButtonLink href={reader} onClick={(e) => onFollow(reader, e)}>Back to reader</ButtonLink>
-          <FindReplace id={id} />
           {children}
         </div>
       </header>

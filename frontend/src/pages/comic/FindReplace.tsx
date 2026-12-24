@@ -55,7 +55,7 @@ export function FindReplace({ id }: { id: number }) {
   })
   return (
     <>
-      <button type="button" className={buttonClass()} onClick={() => setOpen(true)}>
+      <button type="button" className="ce-find" onClick={() => setOpen(true)}>
         Find and replace
       </button>
       <Sheet open={open} title="Find and replace" onClose={() => setOpen(false)}>
