@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { json } from './mockHelpers'
 import { mockAccess } from './sourcesAccessMocks'
 import { enableDeveloperMode, nextFrames } from './sourceHelpers'
-import { SERIES_LINKS, SETTINGS, mockSources, openManage, posted, searchResult } from './sourcesMocks'
+import { SERIES_LINKS, SETTINGS, SILENT_SERIES, mockMoves, mockSources, openManage, posted, searchResult } from './sourcesMocks'
 
 // Sources page (#/sources), desktop. Every search/series/job/settings write
 // is mocked (sourcesMocks.ts); nothing here reaches a real site.
@@ -286,6 +286,80 @@ test('tracked series: save as CBZ and two-step untrack', async ({ page }) => {
   await box.getByRole('button', { name: 'Confirm untrack Old Book' }).click()
   await expect(box.getByText('Old Book')).toHaveCount(0)
   expect(posted(s, '/api/sources/tracked')[0].body).toEqual({ source: 'beta', series_id: 'b0', tracked: false })
+  expect(s.unmocked).toEqual([])
+})
+
+test('a tracked series whose site went silent: find it on another site, compare, move, and undo from the page and from its row', async ({ page }) => {
+  const s = await mockSources(page, { tracked: [SILENT_SERIES] })
+  const moves = await mockMoves(page, s)
+  await page.goto('/#/updates')
+  await page.evaluate(() => localStorage.setItem('baihe.pref.sources.lastRead.alpha/a0', JSON.stringify({ chapter: 'c4', page: 2, at: 5 })))
+  const place = (series: string) => page.evaluate((k) => localStorage.getItem(`baihe.pref.sources.lastRead.${k}`), series)
+  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
+  await expect(page.getByText(/Alpha Comics hasn't answered since .* Move this series to another site\./)).toBeVisible()
+  await page.getByRole('link', { name: 'Move Heaven Book 1' }).click()
+
+  // Find: the stored name is searched as it is, so every name kept for the series counts.
+  await expect(page).toHaveURL(/#\/move-series\?source=alpha&series=a0$/)
+  await expect(page.getByRole('searchbox', { name: 'Name to search for' })).toHaveValue('Heaven Book 1')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page.getByText(/Asked 14 of 19 sites/)).toBeVisible()
+  expect(posted(s, '/api/sources/tracked/migrate/search').map((c) => c.body)).toEqual([{ kind: 'tracked', source: 'alpha', series_id: 'a0' }])
+  moves.finish()
+
+  // Pick: the weak match and the site that did not answer are folded.
+  const matches = page.getByRole('region', { name: 'Matches' })
+  await expect(matches.getByText('2 close matches')).toBeVisible()
+  await expect(matches.getByRole('listitem').first()).toContainText('Strong match Same title · same author · 118 of 120 chapters match')
+  await expect(matches.getByRole('button', { name: 'Open it to compare: Heaven Book, Beta Novels' })).toBeVisible()
+  await expect(matches.getByText('Heaven Side Stories')).toBeHidden()
+  await matches.getByText('Show weaker matches (1)').click()
+  await expect(matches.getByText('Heaven Side Stories')).toBeVisible()
+  await matches.getByText("1 site didn't answer").click()
+  await expect(matches.getByText('Gamma Video is paused after repeated failures. Try again in 4 min.')).toBeVisible()
+
+  // Back from a comparison returns to the match it was opened from.
+  const strong = matches.getByRole('button', { name: 'Compare: Heaven Book 1, Beta Novels' })
+  await strong.click()
+  const review = page.getByRole('region', { name: 'Review the move' })
+  await expect(review.getByRole('heading', { name: 'Heaven Book 1' })).toBeFocused()
+  await review.getByRole('button', { name: '‹ Other matches' }).click()
+  await expect(strong).toBeFocused()
+  await strong.click()
+
+  // Review, then a move in two presses.
+  await expect(review.getByText('118 chapters match and stay as they are.')).toBeVisible()
+  await expect(review.getByText('2 are only on Alpha Comics. What you have of them stays.')).toBeVisible()
+  await expect(review.getByText('3 are new on Beta Novels.')).toBeVisible()
+  await expect(review.getByRole('radio', { name: /^Announce them/ })).toBeChecked()
+  await review.getByRole('radio', { name: 'Mark them as already seen' }).check()
+  const move = async () => {
+    await review.getByRole('button', { name: 'Move Heaven Book 1' }).click()
+    await review.getByRole('button', { name: 'Confirm move Heaven Book 1' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Moved to Beta Novels.' })).toBeFocused()
+  }
+  await move()
+  expect(posted(s, '/api/sources/tracked/move').map((c) => c.body)).toEqual([
+    { source: 'alpha', series_id: 'a0', new_source: 'beta', new_series_id: 'b0', mark_new_seen: true },
+  ])
+  await expect(page.getByRole('link', { name: 'Open the series' })).toHaveAttribute('href', /#\/sources\?source=beta&series=b0/)
+  expect(await place('beta/b0')).toContain('"chapter":"n4","page":2')
+
+  // Undone here, the series and the reading place are back and the matches are still listed.
+  await page.getByRole('button', { name: 'Undo move Heaven Book 1' }).click()
+  await page.getByRole('button', { name: 'Confirm undo the move of Heaven Book 1' }).click()
+  await expect(page.getByText('The move was undone.')).toBeFocused()
+  expect(await place('alpha/a0')).toContain('"chapter":"c4","page":2')
+
+  // Moved again, its row says where it is now and takes the move back too.
+  await strong.click()
+  await move()
+  await page.goto('/#/updates')
+  await expect(page.getByText('Heaven Book 1 · Beta Novels')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo move Heaven Book 1' }).click()
+  await page.getByRole('button', { name: 'Confirm undo the move of Heaven Book 1' }).click()
+  await expect(page.getByText('Heaven Book 1 · Alpha Comics')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Undo move Heaven Book 1' })).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
 

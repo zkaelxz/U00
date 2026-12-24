@@ -225,7 +225,7 @@ def _save_new(adapter, row, new, summary, withheld=None):
         summary["saved"].append(row["title"])
     if failed:
         _note_error(summary, row, (f"Saving as CBZ: {len(failed)} chapter(s) not saved, "
-                                           f"retried next check ({failed[0].get('error') or 'failed'})"))
+                                   f"a later check tries again ({failed[0].get('error') or 'failed'})"))
 
 
 def _interval_seconds() -> float:

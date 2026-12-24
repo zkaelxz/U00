@@ -196,7 +196,7 @@ def test_the_auto_save_leaves_a_chapter_alone_once_it_keeps_failing(saver):
     [shown] = saver.shown()
     assert (shown["chapter_id"], shown["title"], shown["attempts"]) == ("c2", "第2章", 3)
     assert shown["error_category"] == "site_down" and HOST not in str(shown) and SECRET not in str(shown)
-    assert "1 chapter(s) keep failing" in sources_registry_service.list_tracked()[0]["last_check_error"]
+    assert sources_registry_service.list_tracked()[0]["last_check_error"] is None
 
     # Each wait is longer than the last.
     saver.later(DAY)
@@ -209,7 +209,6 @@ def test_the_auto_save_leaves_a_chapter_alone_once_it_keeps_failing(saver):
     saver.fail.clear()
     assert saver.check()["saved"] == ["Series T"]
     assert saver.row() is None and saver.owed() == [] and saver.shown() == []
-    assert sources_registry_service.list_tracked()[0]["last_check_error"] is None
 
 
 def test_a_resting_chapter_does_not_hold_back_a_new_one(saver):
@@ -336,7 +335,6 @@ def test_only_the_account_the_series_is_saved_for_sees_what_fails(saver):
     assert [c["chapter_id"] for c in saver.shown(member)] == ["c2"]
     # Someone who follows it too, the PC owner (whose Retry would save it for themselves), and a stranger.
     assert saver.shown(friend) == [] and saver.shown() == [] and saver.shown(other) is None
-    assert sources_registry_service.list_tracked(_person(friend))[0]["last_check_error"] is None
 
 
 def test_someone_elses_save_or_one_nobody_owes_leaves_the_record_alone(saver, client):

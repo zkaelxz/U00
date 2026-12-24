@@ -284,3 +284,33 @@ def test_tracked_next_check_is_listed_and_an_interval_change_clears_it(isolated_
 def test_the_tracked_list_answers_next_check_at(client, isolated_db):
     store.track_series("demo", "1", "Series")
     assert client.get("/api/sources/tracked").json()[0]["next_check_at"] is None
+
+
+def test_a_tracked_series_says_why_it_may_need_another_site(client, isolated_db):
+    from sources import extension_marker
+    removed = min(registry.REMOVED_SOURCES)
+
+    def trouble(source="demo"):
+        (row,) = [t for t in client.get("/api/sources/tracked").json() if t["source"] == source]
+        return row["site_trouble"], row["silent_since"]
+
+    for name in ("demo", "read_by_extension", removed):
+        store.track_series(name, "1", "Series")
+    assert trouble() == (None, None) and trouble(removed) == ("removed", None)
+    # A page that is gone: the site itself still answers.
+    health.record_success("demo", 0.1, now=1000.0)
+    store.mark_checked("demo", "1", error="gone", failed=True)
+    assert trouble() == ("unreadable", None)
+    health.record_failure("demo", "TIMEOUT", "slow")
+    assert trouble() == ("silent", 1000.0)
+    # One slow answer since, but this series was read.
+    store.mark_checked("demo", "1")
+    assert trouble() == (None, None)
+    for _ in range(2):
+        health.record_failure("demo", "TIMEOUT", "slow")
+    assert trouble() == ("silent", 1000.0)
+    # The checks leave these out, so they say nothing about the site.
+    extension_marker.mark("read_by_extension")
+    for _ in range(3):
+        health.record_failure("read_by_extension", "TIMEOUT", "slow")
+    assert trouble("read_by_extension") == (None, None)

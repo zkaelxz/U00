@@ -389,7 +389,8 @@ def list_migrations(principal=None) -> list:
             return False
         return writable(move)
     return [{"id": m["id"], "kind": m["kind"], "title": scrub(m["title"]), "old_source": scrub(m["old_source"]),
-             "new_source": scrub(m["new_source"]), "moved_at": m["moved_at"], "can_undo": can_undo(m)}
+             "old_series_id": m["old_series_id"], "new_source": scrub(m["new_source"]),
+             "new_series_id": m["new_series_id"], "moved_at": m["moved_at"], "can_undo": can_undo(m)}
             for m in store.list_moves() if seen(m)]
 
 

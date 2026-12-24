@@ -351,6 +351,19 @@ def _failing_saves(row: dict, failing: list, principal) -> list:
             for view in map(failed_chapter_view, failing) if view["chapter_id"] in owed]
 
 
+def _site_trouble(row, light: str | None) -> dict:
+    """Why a tracked series may need another source (`light` None: checks skip it on purpose)."""
+    trouble = since = None
+    if row["source"] in registry.REMOVED_SOURCES:
+        trouble = "removed"
+    elif light == health.RED or (light == health.YELLOW and row["check_failures"]):
+        trouble, since = "silent", health.get(row["source"])["last_success"]
+    elif light and row["check_failures"]:
+        # Health counts what the site didn't answer; a page that is gone from it doesn't count there.
+        trouble = "unreadable"
+    return {"site_trouble": trouble, "silent_since": since}
+
+
 def list_tracked(principal=None) -> list:
     """The tracked series the principal may see: their own for a member, every one for the
     owner and admins. A linked drama the principal can't see is reported as `drama_id: None`,
@@ -363,31 +376,25 @@ def list_tracked(principal=None) -> list:
         return None
     marks = extension_marker.marked_sources()
     checks_on = store.get_setting("check_interval_hours")
+    rows = [r for r in store.list_tracked_series() if keys is None or (r["source"], r["series_id"]) in keys]
+    lights = {source: health.light(source) for source in {r["source"] for r in rows} - marks.keys()}
     failing = store.failing_saves()
 
     def next_check(row):
         skipped = row["source"] in marks or not registry.is_enabled(row["source"])
         return row["next_check_at"] if checks_on and not skipped else None
-
-    def check_error(row, stuck):
-        if row["source"] in registry.REMOVED_SOURCES:
-            return registry.SOURCE_REMOVED
-        return scrub(row.get("last_check_error")) or (
-            f"Saving as CBZ: {len(stuck)} chapter(s) keep failing. Open the series to try again." if stuck else None)
-
-    def view(r):
-        stuck = _failing_saves(r, failing.get((r["source"], r["series_id"]), []), principal)
-        return {"source": r["source"], "series_id": r["series_id"], "title": scrub(r["title"]),
-                "extension_only": r["source"] in marks,
-                "url": safe_url(r.get("url")), "drama_id": linked(r.get("drama_id")),
-                "last_checked": r.get("last_checked"),
-                "next_check_at": next_check(r),
-                "last_check_error": check_error(r, stuck),
-                "save_cbz": bool(r.get("save_cbz")),
-                "failing_saves": stuck,
-                "auto_import": None if r.get("auto_import") is None else bool(r["auto_import"])}
-    return [view(r) for r in store.list_tracked_series()
-            if keys is None or (r["source"], r["series_id"]) in keys]
+    return [{"source": r["source"], "series_id": r["series_id"], "title": scrub(r["title"]),
+             "extension_only": r["source"] in marks,
+             "url": safe_url(r.get("url")), "drama_id": linked(r.get("drama_id")),
+             "last_checked": r.get("last_checked"),
+             "next_check_at": next_check(r),
+             "last_check_error": (registry.SOURCE_REMOVED if r["source"] in registry.REMOVED_SOURCES
+                                  else scrub(r.get("last_check_error"))),
+             "save_cbz": bool(r.get("save_cbz")),
+             "failing_saves": _failing_saves(r, failing.get((r["source"], r["series_id"]), []), principal),
+             "auto_import": None if r.get("auto_import") is None else bool(r["auto_import"]),
+             **_site_trouble(r, lights.get(r["source"]))}
+            for r in rows]
 
 
 def notice_follower_filter(principal):

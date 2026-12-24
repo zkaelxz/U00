@@ -1,5 +1,5 @@
-// Pure helpers for the remote-access health banner (RemoteHealthBanner.tsx)
-// and the Diagnostics line: when to show the banner, what it says, and the
+// Pure helpers for the remote-access health notice (useRemoteHealthNotice.tsx)
+// and the Diagnostics line: when to show the notice, what it says, and the
 // dismissal, which lasts only until the state changes. Unit-tested in
 // remoteHealthModel.test.ts.
 import type { RemoteHealth, RemoteHealthState } from '../types/diagnostics'

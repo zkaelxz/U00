@@ -3969,6 +3969,87 @@ export interface components {
             /** Expected Rev */
             expected_rev: number;
         };
+        /** ComicReplaceApplied */
+        ComicReplaceApplied: {
+            /** Changed */
+            changed: components["schemas"]["ComicReplaceChange"][];
+            /** Render Started */
+            render_started: boolean;
+            /** Skipped */
+            skipped: number;
+        };
+        /** ComicReplaceApplyRequest */
+        ComicReplaceApplyRequest: {
+            /**
+             * Case Sensitive
+             * @default false
+             */
+            case_sensitive?: boolean;
+            /** Expected Matches */
+            expected_matches: number;
+            /** Find */
+            find: string;
+            /** Replace */
+            replace: string;
+            /**
+             * Whole Word
+             * @default false
+             */
+            whole_word?: boolean;
+        };
+        /** ComicReplaceChange */
+        ComicReplaceChange: {
+            /** After */
+            after: string;
+            /** Before */
+            before: string;
+            /** Page Id */
+            page_id: number;
+            /** Region Id */
+            region_id: number;
+        };
+        /** ComicReplacePreview */
+        ComicReplacePreview: {
+            /** Matches */
+            matches: number;
+            /** Pages */
+            pages: number;
+            /** Samples */
+            samples: components["schemas"]["ComicReplaceChange"][];
+            /** Too Many */
+            too_many: boolean;
+        };
+        /** ComicReplaceRequest */
+        ComicReplaceRequest: {
+            /**
+             * Case Sensitive
+             * @default false
+             */
+            case_sensitive?: boolean;
+            /** Find */
+            find: string;
+            /** Replace */
+            replace: string;
+            /**
+             * Whole Word
+             * @default false
+             */
+            whole_word?: boolean;
+        };
+        /** ComicReplaceUndoRequest */
+        ComicReplaceUndoRequest: {
+            /** Changes */
+            changes: components["schemas"]["ComicReplaceChange"][];
+        };
+        /** ComicReplaceUndone */
+        ComicReplaceUndone: {
+            /** Render Started */
+            render_started: boolean;
+            /** Restored */
+            restored: number;
+            /** Skipped */
+            skipped: number;
+        };
         /**
          * ComicResliceRequest
          * @description Re-cut the pages a site sliced through a drawing; without `confirm` only says what would change.
@@ -18750,8 +18831,15 @@ export interface components {
             kind: "tracked" | "saved";
             /** Moved At */
             moved_at: number;
+            /** New Series Id */
+            new_series_id: string;
             /** New Source */
             new_source: string;
+            /**
+             * Old Series Id
+             * @description A series id; for a saved series, the name of its folder.
+             */
+            old_series_id: string;
             /**
              * Old Source
              * @description A source name; for a saved series, the name of its source folder.
@@ -20735,6 +20823,16 @@ export interface components {
             save_cbz: boolean;
             /** Series Id */
             series_id: string;
+            /**
+             * Silent Since
+             * @description When a silent site last answered; null when it never has.
+             */
+            silent_since: number | null;
+            /**
+             * Site Trouble
+             * @description Why the series may need another source. removed: its source is gone; silent: the site doesn't answer; unreadable: the site answers, but the last check could not read this series.
+             */
+            site_trouble: ("removed" | "silent" | "unreadable") | null;
             /** Source */
             source: string;
             /** Title */

@@ -10,7 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = ["ComicRegionFields", "ComicRegionEditRequest", "ComicRegionUndoRequest",
            "ComicRegionNew", "ComicRegionCreateRequest", "MAX_REGION_TEXT_CHARS",
-           "ComicEraseStroke", "ComicEraseRequest", "ComicPageCheckedRequest", "ComicPageChecked"]
+           "ComicEraseStroke", "ComicEraseRequest", "ComicPageCheckedRequest", "ComicPageChecked", "ComicReplaceRequest",
+           "ComicReplaceApplyRequest", "ComicReplaceChange", "ComicReplacePreview", "ComicReplaceApplied",
+           "ComicReplaceUndoRequest", "ComicReplaceUndone"]
 
 MAX_REGION_TEXT_CHARS = 2000
 _PIXELS = 100_000
@@ -94,3 +96,47 @@ class ComicEraseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_rev: int = Field(ge=0, le=2**31 - 1)
     strokes: list[ComicEraseStroke] = Field(min_length=1, max_length=50)
+
+
+class ComicReplaceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    find: str = Field(min_length=1, max_length=200)
+    replace: str = Field(max_length=MAX_REGION_TEXT_CHARS)
+    case_sensitive: bool = False
+    whole_word: bool = False
+
+
+class ComicReplaceApplyRequest(ComicReplaceRequest):
+    # The match count the person previewed; the apply is refused when it moved.
+    expected_matches: int = Field(ge=0, le=100_000)
+
+
+class ComicReplaceChange(BaseModel):
+    page_id: int
+    region_id: int
+    before: str
+    after: str
+
+
+class ComicReplacePreview(BaseModel):
+    matches: int
+    pages: int
+    samples: list[ComicReplaceChange]
+    too_many: bool
+
+
+class ComicReplaceApplied(BaseModel):
+    changed: list[ComicReplaceChange]
+    skipped: int
+    render_started: bool
+
+
+class ComicReplaceUndoRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    changes: list[ComicReplaceChange] = Field(min_length=1, max_length=500)
+
+
+class ComicReplaceUndone(BaseModel):
+    restored: int
+    skipped: int
+    render_started: bool
