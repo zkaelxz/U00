@@ -683,11 +683,16 @@ def lookup_page_definitions(drama_id: int, page: int, chapter_size: int = DEFAUL
             package = e.name or "a word-splitting package"
             raise DependencyUnavailableError(
                 f"Looking up words needs {package}, which isn't installed (see Diagnostics).") from None
+        # A saved word is never overwritten, so asking again would be paid for and thrown away.
+        saved = {r["word"]: {"reading": r.get("reading"), "definitions": r["definitions"]}
+                 for r in db.list_vocab_lookups(drama_id) if r["definitions"]}
         defs, needs_llm = {}, []
         for w in dict.fromkeys(words):
             hit = dictionary.lookup_cedict(w) if lang == "zh" else None
             if hit:
                 defs[w] = {"reading": hit["pinyin"], "definitions": hit["definitions"][:3]}
+            elif w in saved:
+                defs[w] = saved[w]
             else:
                 needs_llm.append(w)
         if needs_llm and engine is not None:
@@ -860,6 +865,7 @@ def relationship_map(drama_id: int, up_to_line_idx: int | None = None,
     has_chars = bool(rel.get("characters"))
     return {"drama_id": drama_id, "characters": rel.get("characters") or [],
             "relationships": rel.get("relationships") or [],
+            "first_lines_only": story_context.MAP_MAX_LINES if len(scoped) > story_context.MAP_MAX_LINES else None,
             "mermaid": story_context.relationship_map_to_mermaid(rel) if has_chars else ""}
 
 
@@ -868,9 +874,11 @@ def relationship_map(drama_id: int, up_to_line_idx: int | None = None,
 # ---------------------------------------------------------------------------
 
 def _wiki_row(e: dict) -> dict:
+    attributes = e.get("attributes")
     return {"id": e.get("id"), "entry_type": e.get("entry_type"), "name": e.get("name"),
             "aliases": e.get("aliases"), "description": e.get("description"),
-            "attributes": e.get("attributes") or {},
+            # A row saved before the model's reply was checked can hold a list here.
+            "attributes": attributes if isinstance(attributes, dict) else {},
             "first_seen_line_idx": e.get("first_seen_line_idx"),
             "known_through_line_idx": e.get("known_through_line_idx")}
 
@@ -985,4 +993,5 @@ def ask_about_drama(drama_id: int, question: str, chat_history: list | None = No
     finally:
         # Written for a failed request too: a paid provider may have billed it.
         paid_calls.record_chat_calls(engine, name, "reader_ask", logged, drama_id=drama_id)
-    return {"drama_id": drama_id, "answer": answer}
+    return {"drama_id": drama_id, "answer": answer,
+            "first_lines_only": qa.ASK_MAX_LINES if len(lines) > qa.ASK_MAX_LINES else None}

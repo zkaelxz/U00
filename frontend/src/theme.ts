@@ -58,10 +58,19 @@ export function resolveTheme(pref: ThemePref, systemDark: boolean): ThemeLook {
   return pref === 'system' ? (systemDark ? 'dark' : 'light') : pref
 }
 
+/** Gives the browser's own bars (a phone's address bar, the installed app's status bar) the page's background. */
+export function syncThemeColor(): void {
+  const meta = globalThis.document?.querySelector('meta[name="theme-color"]')
+  const bg = meta && getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+  // Empty when the stylesheet did not load: boot.js's colour is then the better one.
+  if (bg) meta.setAttribute('content', bg)
+}
+
 export function applyTheme(pref: ThemePref, root: HTMLElement | null = globalThis.document?.documentElement ?? null): void {
   if (!root) return
   if (pref === 'system') root.removeAttribute('data-theme')
   else root.setAttribute('data-theme', pref)
+  syncThemeColor()
 }
 
 // Shared state so every control shows the same choice at once.
@@ -86,10 +95,13 @@ export function reportShellTheme(pref: ThemePref): void {
   setShellLook(look)
 }
 
-/** Keeps the phone app's top bar in step with the page, including when the phone's own setting flips under "Match this device". */
+/** Keeps the phone app's top bar and the browser's bars in step with the page, including when the phone's own setting flips under "Match this device". */
 export function watchShellTheme(): void {
   reportShellTheme(loadTheme())
-  globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', () => reportShellTheme(getThemePref()))
+  globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    reportShellTheme(getThemePref())
+    syncThemeColor()
+  })
 }
 
 // Set while an account is signed in, so a choice made here is also saved on the server.

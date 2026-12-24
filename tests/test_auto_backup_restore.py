@@ -343,6 +343,23 @@ class TestRestoreRoundTrip:
             ("A1", restored.id, None), ("A2", None, None)]
         assert len(db.list_edit_samples(limit=-1)) == 2
 
+    def test_a_restored_title_finds_its_own_glossary_again(self, isolated_db):
+        own = db.create_series("A (title 1)", is_private=True)
+        db.upsert_glossary_term(own, "师姐", "Senior Sister")
+        a = db.create_drama(title_en="A", series_id=db.create_series("Shared"))
+        db.link_title_glossary(a, own)
+        _snap()
+        _delete_drama(a)
+        _restore(a)
+        assert [t["term_original"] for t in db.title_only_terms(db.get_drama(a))] == ["师姐"]
+        # The id names another series by now: that one's terms are not the title's.
+        _delete_drama(a)
+        with contextlib.closing(_conn()) as c:
+            c.execute("UPDATE series SET name = 'Something else' WHERE id = ?", (own,))
+            c.commit()
+        _restore(a)
+        assert db.get_title_glossary_series(a) is None
+
     def test_unowned_user_cleared(self, isolated_db):
         from services import auth_service
         u = auth_service.add_user("kid@example.com")

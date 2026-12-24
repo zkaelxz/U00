@@ -39,8 +39,9 @@ Click the extension on a page you're reading:
 
 - **Translate this page** — the largest page-sized image on screen.
 - **Everything visible** — a spread, or a whole visible strip. For a whole chapter in a scrolling reader, see *Capturing a whole chapter* below.
-- **Send pages to** — which drama they land in. Remembered per site, so
-  reading a long series isn't a per-page decision.
+- **Send pages to** — which drama they land in. Remembered per site as soon
+  as you pick it (picking Auto forgets it), so reading a long series isn't a
+  per-page decision.
 - **Auto (the default when no drama is picked)** — the app finds or
   creates the title the page belongs to, so nothing needs picking first.
   The page's titles (sharing title, first heading, tab title) are cleaned

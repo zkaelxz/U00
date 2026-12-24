@@ -21,6 +21,7 @@ import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 import { RowMenu } from '../../components/RowMenu'
 import { humanize, humanizeValue } from '../../components/labels'
+import { spendLevel } from '../../components/spendBannerLevel'
 import { buttonClass } from '../../components/uiClasses'
 import { usePcOnly } from '../../hooks/usePcOnly'
 import type { EndpointName, SettingsOverview, SettingsSchemaRow } from '../../types/settings'
@@ -39,6 +40,7 @@ import { runInstallJob } from '../diagnostics/installJob'
 import { useInstallPlan } from '../diagnostics/useInstallPlan'
 import { formatSizeMb } from '../../labels'
 import { SchemaCard } from './SchemaCard'
+import { useCardAttention } from './settingsAttention'
 import { SourceMatchModel } from './SourceMatchModel'
 
 const grid = { display: 'grid', gap: 'var(--space-3)' } as const
@@ -94,6 +96,7 @@ export function DefaultsCard({ schema, settings, onSettings }: Props) {
 export function SpendingCard(props: Props) {
   const { schema, settings, onSettings } = props
   const remote = usePcOnly() === 'remote'
+  useCardAttention('spending', spendLevel(settings.month_spend_counted_usd, settings.preferences.spend_warning_usd) ? 1 : 0)
   return (
     <SchemaCard
       schema={schema}

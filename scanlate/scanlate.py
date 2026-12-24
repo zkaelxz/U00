@@ -843,8 +843,10 @@ def join_caption_across_pages(previous: dict, bubbles: list, engine,
     badly alone. Translates the pair as one line and splits the English back
     between the pages by the share of source each held, changing both regions
     in place; `save_fn(page_id, bubbles)`, when given, saves the previous page
-    again with its half. A failed translation keeps both per-page translations;
-    a memory refusal, a cancel or a stopped run is raised, as for a page."""
+    again with its half. A pair with a locked half is left alone: that half keeps
+    its words, and the other can't carry the joined line on its own. A failed
+    translation keeps both per-page translations; a memory refusal, a cancel or a
+    stopped run is raised, as for a page."""
     from scanlate import scanlate_art_text
     from engine_backends.run_limits import TranslateRunStopped
     from engine_backends.shared import LLMTaskTimeout, TranslationCancelled
@@ -858,7 +860,8 @@ def join_caption_across_pages(previous: dict, bubbles: list, engine,
         return context
     upper = max(uppers, key=lambda b: b["y"] + b["h"])
     lower = min(lowers, key=lambda b: b["y"])
-    if not scanlate_art_text.continues_across_pages(upper, lower, previous["height"]):
+    if (upper.get("locked") or lower.get("locked")
+            or not scanlate_art_text.continues_across_pages(upper, lower, previous["height"])):
         return context
     joined = {"kind": "caption", "skip": False, "include_sfx": False,
               "source_text": upper["source_text"] + lower["source_text"], "translated_text": ""}

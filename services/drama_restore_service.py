@@ -27,6 +27,7 @@ import storage
 from comic import cast_pictures
 from db import fsync_dir as _fsync_dir
 from db.dramas import EDIT_LOG_TABLES
+from db.migrations import HARDSUB_INTERVAL_MARKER
 from lib import gzip_text
 from lib.safe_paths import stored_file_ref
 from services import delete_service, word_replacement_service
@@ -108,6 +109,19 @@ def _insert(dst, table: str, row: dict, live_cols) -> int:
     cur = dst.execute(f'INSERT INTO "{table}" ({names}) VALUES ({marks})',
                       [row[c] for c in cols])
     return cur.lastrowid
+
+
+def _older_row(src, drama: dict) -> dict:
+    """The snapshot's dramas row with the one-time default changes init_db made to the live library.
+    The hard-sub interval: a snapshot that migration never ran on (an older backup) still holds the
+    old 1.0 s default, and one from before the column holds none (the live column's own default is
+    that same 1.0); both follow the current default instead."""
+    row = sensitivity_preset.older_row(drama)
+    value = row.get("hardsub_interval_sec")
+    migrated = has_table(src, "app_settings") and src.execute(
+        "SELECT 1 FROM app_settings WHERE key = ?", (HARDSUB_INTERVAL_MARKER,)).fetchone() is not None
+    row["hardsub_interval_sec"] = 0.5 if value == 1.0 and not migrated else value
+    return row
 
 
 def table_rows(src, table: str, where: str, args) -> list:
@@ -515,6 +529,17 @@ def _set_accounts(row, drama, import_as, owners) -> None:
         row["created_by_user_id"] = owners.get(drama.get("created_by_user_id"))
 
 
+def _relink_own_glossary(src, dst, old_id: int, live_id: int, owner) -> None:
+    """The private series holding a title's own terms outlives the title, so a restored title finds
+    it again: only while it is still there under the same id, name and owner, since an id can mean
+    another series after a whole-library restore."""
+    for link in table_rows(src, "title_glossary_series", "drama_id = ?", (old_id,)):
+        for series in table_rows(src, "series", "id = ?", (link["series_id"],)):
+            dst.execute("INSERT OR IGNORE INTO title_glossary_series (drama_id, series_id) "
+                        "SELECT ?, id FROM series WHERE id = ? AND name = ? AND owner_user_id IS ?",
+                        (live_id, series["id"], series["name"], owner))
+
+
 def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owners=None) -> tuple:
     """Inserts the drama and its children into dst (inside the caller's
     transaction). new_id None = a fresh id. Returns (live id, counts,
@@ -537,7 +562,7 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
     drama = drama[0]
     counts = {}
     profiles = _live_ids(dst, "profiles")
-    row = sensitivity_preset.older_row(drama)
+    row = _older_row(src, drama)
     owners = owners or {}
     account_profiles = _account_profile_accounts(src, owners)
     _set_accounts(row, drama, import_as, owners)
@@ -562,6 +587,8 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
     row["updated_at"] = clock.utcnow().isoformat()
     live_id = _insert(dst, "dramas", row, columns(dst, "dramas"))
     counts["dramas"] = 1
+    if import_as is None and not owner_unmatched:
+        _relink_own_glossary(src, dst, old_id, live_id, row["owner_user_id"])
 
     line_map, page_map, line_by_idx = {}, {}, {}
     for table in CHILD_TABLES:
