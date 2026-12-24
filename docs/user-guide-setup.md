@@ -241,7 +241,8 @@ again after, and the Diagnostics page says when Baihe goes down for the install 
   links inside the service's private folders (`app-logs`, `caddy-data` and `caddy-logs` in
   `%ProgramFiles%\Baihe Studio Services`): it stops at one and starts the old service again. In an administrator
   prompt, run the `net stop` command the message gives, delete the link (`rmdir` for a folder, `del` for a file),
-  then run Setup again.
+  then run Setup again. If the link is `extra-sites.caddy`, put a copy of the file it leads to in its place first, or
+  the other sites Caddy serves for you stop working.
 - **Service commands** (what the menu runs; `service.py --help` lists them): from an administrator prompt, run
   `"%ProgramFiles%\Baihe Studio Services\helper\python\python.exe" -I -S "%ProgramFiles%\Baihe Studio Services\helper\lib\installer\service.py" COMMAND`
   with `status` (no admin needed), `set-port N`, `enable-remote [--household-port N]`, `disable-remote`,

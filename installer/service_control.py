@@ -89,7 +89,8 @@ class Runner:
         if not self.log_path:
             return
         try:
-            with open(self.log_path, "a", encoding="utf-8") as f:
+            # A file name can hold half of a character's pair, which UTF-8 can't write.
+            with open(self.log_path, "a", encoding="utf-8", errors="backslashreplace") as f:
                 f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {text}\n")
         except OSError:
             pass

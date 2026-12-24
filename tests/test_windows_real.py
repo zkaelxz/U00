@@ -3,6 +3,7 @@ import contextlib
 import ctypes
 import os
 import stat
+import struct
 import subprocess
 import sys
 import time
@@ -294,6 +295,18 @@ class TestPrivateFolders:
         subprocess.run([str(part) for part in command], check=True, capture_output=True, timeout=60)
 
     @staticmethod
+    def _may_do():
+        """What Windows lets a program do that is started now."""
+        return subprocess.run(["whoami", "/priv", "/fo", "csv", "/nh"], check=True,
+                              capture_output=True, timeout=60).stdout
+
+    @pytest.fixture(scope="class", autouse=True)
+    @classmethod
+    def may_do_at_first(cls):
+        """Before the first test here: a right that leaked would stay for the later ones."""
+        return cls._may_do()
+
+    @staticmethod
     @contextlib.contextmanager
     def _held(path, share=7, access=0x80000000, flags=0):
         """`path` opened by some program until the end of the block: to read it and shared with
@@ -329,6 +342,18 @@ class TestPrivateFolders:
         for later, reset in ((sub / "later", sub), (sub / "later.log", log)):
             assert (service_lock.security_sddl(later).partition("D:")[2]
                     == service_lock.security_sddl(reset).partition("D:")[2])
+
+    def test_rights_that_windows_has_no_text_for_are_undone_too(self, tree):
+        folder, sub, log = tree
+        # One entry, an ACCESS_DENIED_CALLBACK_OBJECT_ACE for Everyone: Windows keeps it, but can't write it as SDDL.
+        entry = struct.pack("<BBHII", 0xC, 0, 24, 0x2, 0) + bytes([1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0])
+        acl = struct.pack("<BBHHH", 4, 0, 8 + len(entry), 1, 0) + entry
+        # SE_SELF_RELATIVE | SE_DACL_PRESENT, for DACL_SECURITY_INFORMATION
+        descriptor = struct.pack("<BBHIIII", 1, 0, 0x8004, 0, 0, 0, 20) + acl
+        assert ctypes.windll.advapi32.SetFileSecurityW(str(log), 0x4, descriptor)
+        assert service_lock.security_sddl(log) is None
+        assert service_lock.reset_private_folder(folder, self.SERVICE) == []
+        assert service_lock.security_sddl(log) == self._rights("AI", "ID")
 
     def test_links_and_what_they_lead_to_are_left_alone(self, tree, outside):
         folder, sub, log = tree
@@ -383,16 +408,17 @@ class TestPrivateFolders:
         for file in (log, sub / "older.log"):
             assert service_lock.security_sddl(file) == self._rights("AI", "ID")
 
-    def test_a_program_started_meanwhile_may_not_open_any_file(self, tree, monkeypatch):
-        def rights():
-            return subprocess.run(["whoami", "/priv", "/fo", "csv", "/nh"], check=True,
-                                  capture_output=True, timeout=60).stdout
-        before, meanwhile = rights(), []
-        self._just_before(monkeypatch, "x.log", lambda: meanwhile.append(rights()))
+    def test_a_program_started_meanwhile_may_not_open_any_file(self, tree, monkeypatch, may_do_at_first):
+        meanwhile = []
+        self._just_before(monkeypatch, "x.log", lambda: meanwhile.append(self._may_do()))
         service_lock.reset_private_folder(tree[0], self.SERVICE)
-        assert meanwhile == [before] == [rights()]
+        assert meanwhile == [may_do_at_first] == [self._may_do()]
+        # Nor does this thread keep it: it has no token of its own again (ERROR_NO_TOKEN).
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        assert not advapi32.OpenThreadToken(ctypes.c_void_p(-2), 0x8, True, ctypes.byref(ctypes.c_void_p()))
+        assert ctypes.get_last_error() == 1008
 
-    def test_a_file_in_use_is_reset_and_goes_once_it_is_closed(self, tree):
+    def test_a_file_in_use_is_reset_and_goes_once_it_is_shared_or_closed(self, tree):
         folder, sub, log = tree
         with self._held(log, share=0):
             assert service_lock.reset_private_folder(folder, self.SERVICE) == []
@@ -400,8 +426,10 @@ class TestPrivateFolders:
             with pytest.raises(PermissionError, match="x.log"):
                 service_lock.remove_private_folder(folder)
             assert log.exists()
-        service_lock.remove_private_folder(folder)
-        assert not folder.exists()
+        # Virus scanners share what they read, and keep neither the file nor its folder.
+        with self._held(log):
+            service_lock.remove_private_folder(folder)
+            assert not folder.exists()
 
     def test_a_deleted_file_that_is_still_open_somewhere_is_waited_for(self, tree):
         folder, sub, log = tree
@@ -442,14 +470,14 @@ class TestPrivateFolders:
         log.chmod(stat.S_IREAD)
         deep = "\\\\?\\" + os.path.join(str(folder), *["d" * 100] * 3)
         os.makedirs(deep)
-        odd = deep + "\\ends with a dot."
+        odd = [deep + "\\ends with a dot.", deep + "\\half a pair \ud800"]
         # More than Windows lists in one go.
-        many = [f"{sub}\\{'n' * 200} {number}" for number in range(400)]
-        for name in (odd, *many):
+        many = [f"\\\\?\\{sub}\\{'n' * 200} {number}" for number in range(400)]
+        for name in (*odd, *many):
             with open(name, "w", encoding="utf-8"):
                 pass
         assert service_lock.reset_private_folder(folder, self.SERVICE) == []
-        for name in (odd, *many):
+        for name in (*odd, *many):
             assert service_lock.security_sddl(name) == self._rights("AI", "ID")
         service_lock.remove_private_folder(folder)
         assert not folder.exists()

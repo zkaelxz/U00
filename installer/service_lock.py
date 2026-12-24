@@ -472,7 +472,8 @@ class HeldObject:
             kernel32.CloseHandle(listing)
 
     def security(self) -> str:
-        """Its owner and DACL now, as SDDL text."""
+        """Its owner and DACL now, as SDDL text; "" when they hold an entry
+        that Windows has no text for."""
         kernel32, advapi32, _ = _windows()
         descriptor, text = ctypes.c_void_p(), ctypes.c_wchar_p()
         # SE_FILE_OBJECT; OWNER | DACL
@@ -483,7 +484,7 @@ class HeldObject:
         try:
             if not advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW(
                     descriptor, 1, 0x1 | 0x4, ctypes.byref(text), None):
-                raise self._error(ctypes.get_last_error())
+                return ""
             try:
                 return text.value or ""
             finally:
@@ -561,12 +562,10 @@ def _each_in(item, depth: int = 0):
         raise ServiceError(f"{item.path} is too many folders deep.")
     for name in item.names():
         try:
-            inner = item.open(name)
+            with item.open(name) as inner:
+                yield from _each_in(inner, depth + 1)
         except FileNotFoundError:
             yield None
-            continue
-        with inner:
-            yield from _each_in(inner, depth + 1)
 
 
 def reset_private_folder(folder, sid, open_folder=open_admin_folder) -> list:

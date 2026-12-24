@@ -946,7 +946,8 @@ sign-in settings and a `BAIHE_PUBLIC_URL` that is just `https://` and an ASCII
 DNS name on the default port, and the port is free and not one of Baihe's own
 (`service.household_port_problem`: 8600, 8601, 8756 and the service's own
 port). The server doesn't refuse to start over a bad household setting (it
-skips the household listener and keeps the PC one), so these checks run first. Then it sets the household
+skips the household listener and keeps the PC one), so these checks run first. Next it resets Caddy's
+private folders, so that a link there stops it while remote access is still as it was. Then it sets the household
 port in the `BaiheStudio` service definition (the only place it can come
 from: every other `BAIHE_API_*` value is blanked), restarts the service,
 waits for the household listener to answer `/api/meta` for the public name,

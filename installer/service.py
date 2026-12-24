@@ -140,6 +140,7 @@ from installer.service_layout import (
     ServiceError,
     _norm,
     data_folder_contents_problem,
+    is_reparse_point,
     refuse_reparse_point,
     remove_admin_folder,
 )
@@ -346,8 +347,6 @@ class Services:
         for folder in (() if caddy_only else (lay.root, lay.data)):
             refuse_reparse_point(folder)
         for folder, name in lay.private_folders(caddy_only):
-            refuse_reparse_point(folder)
-            folder.mkdir(exist_ok=True)
             self._reset_private(folder, name)
         self.run.log("Granting folder permissions" + ("." if caddy_only else
                      " (the data folder can take a while)."))
@@ -358,16 +357,19 @@ class Services:
         self.run.log(f"Resetting {folder} to SYSTEM, administrators and {name}.")
         delete = ""
         try:
+            if not is_reparse_point(folder):
+                folder.mkdir(exist_ok=True)
             links = reset_private_folder(folder, service_sid(name), self.open_folder)
             if not links:
                 return
-            problem = (f"{links[0]} is a link, or a file that also has another name, so its "
-                       "permissions weren't changed")
-            delete = " delete the link,"
+            more = f" and {len(links) - 20} more" if len(links) > 20 else ""
+            problem = ("Links, and files that also have another name, aren't allowed in the service's "
+                       f"private folders: {', '.join(links[:20])}{more}")
+            delete = " delete them,"
         except OSError as e:
             problem = f"Setting folder permissions failed on {e.filename or folder}: {e.strerror or e}"
         except ServiceError as e:
-            problem = str(e)
+            problem, delete = str(e), " delete what doesn't belong there,"
         # The service first: one that was taken over could put the link back or keep Setup waiting.
         raise ServiceError(f'{problem.rstrip(".")}. In an administrator prompt, run '
                            f'"net stop {name}",{delete} then try again.')
@@ -754,6 +756,13 @@ class Services:
                     start_service(name, self.run, sleep=self.sleep)
                 except Exception:
                     pass
+        if APP_SERVICE not in created:
+            # Setup's last page can start Baihe Studio, which is a second server on the same
+            # library as long as the service doesn't answer.
+            try:
+                self._start_and_wait()
+            except Exception:
+                pass
 
     def set_port(self, requested) -> str:
         """Moves the installed service to port `requested`: stored in the
@@ -946,7 +955,7 @@ class Services:
                           + " failed; its permission is still on that folder.")
         if left:
             errors.append(" and ".join(left) + f" couldn't be removed, so {lay.admin} is left "
-                          "in place; run uninstall again.")
+                          "in place; run uninstall again, or delete that folder yourself first.")
         if errors:
             raise ServiceError(" ".join(errors))
         message = "Removed Baihe Studio's services."
@@ -975,6 +984,8 @@ class Services:
         if self.remote_state().get("household_port") != port and self.port_check(port):
             raise ConfigRefused(f"Port {port} on this PC is already in use by another program; "
                                 "choose another with --household-port. Nothing was changed.")
+        # Before anything is written or stopped: a link there must not cost a remote access that works.
+        self._grant(caddy_only=True)
         try:
             self._write_state(port)
             self._write_app_xml(port)
@@ -989,7 +1000,6 @@ class Services:
             self._write_caddyfile(config)
             lay.wrapper_xml(CADDY_SERVICE).write_text(caddy_service_xml(lay), encoding="utf-8")
             self._create_service(CADDY_SERVICE, "auto")
-            self._grant(caddy_only=True)
             start_service(CADDY_SERVICE, self.run, sleep=self.sleep)
             if not wait_until(lambda: self.port_check(HTTPS_PORT), CADDY_WAIT_SECONDS,
                               sleep=self.sleep):

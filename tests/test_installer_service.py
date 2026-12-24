@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -96,6 +97,7 @@ class FakeObject:
 
     def set_security(self, sddl):
         assert not self.for_delete, "opened to delete it, not to change its permissions"
+        assert self.attributes & 0x10 or self.links == 1, "the file's other name has the same permissions"
         self.win.resetting(Path(self.path))
         owner, protected, aces = re.fullmatch(r"O:(\w+)D:(P?)AI((?:\([^()]*\))+)", sddl).groups()
         inherits = not protected
@@ -990,13 +992,46 @@ class TestPrivateFolders:
             planted.symlink_to(outside[0] if plant == "folder link" else outside[2])
         with pytest.raises(service_layout.ServiceError) as refusal:
             self._setup_again(svc)
-        assert f"{planted} is a link" in str(refusal.value)
+        assert str(planted) in str(refusal.value)
         # Stopped first, or a service that was taken over puts the link back.
-        assert f'run "net stop {service_name}", delete the link' in str(refusal.value)
+        assert f'run "net stop {service_name}", delete them' in str(refusal.value)
         assert self._state(win, outside) == before
         # The rest is reset all the same, and the service that was there runs again.
         assert self._state(win, inside) == dict.fromkeys(inside, (_only(service_name), ADMINISTRATORS))
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
+
+    @pytest.mark.parametrize("target", ["outside", "nowhere"])
+    def test_a_private_folder_that_became_a_link_stops_setup_too(self, installed, private, tmp_path, target):
+        win, svc, inside = installed
+        outside = self._fill(tmp_path / "outside")
+        before = self._state(win, outside)
+        shutil.rmtree(inside[0])
+        inside[0].symlink_to(tmp_path / target, target_is_directory=True)
+        with pytest.raises(service_layout.ServiceError) as refusal:
+            self._setup_again(svc)
+        assert f'{inside[0]}. In an administrator prompt, run "net stop {private[1]}"' in str(refusal.value)
+        assert self._state(win, outside) == before and not (tmp_path / "nowhere").exists()
+
+    def test_setup_names_the_links_it_finds_in_one_go(self, installed, private):
+        # One a run would mean a Setup run for each.
+        win, svc, inside = installed
+        planted = [inside[1] / f"link {number:02}" for number in range(25)]
+        for link in planted:
+            link.symlink_to(inside[2])
+        with pytest.raises(service_layout.ServiceError) as refusal:
+            self._setup_again(svc)
+        named = [link for link in planted if str(link) in str(refusal.value)]
+        assert named == planted[:20] and "and 5 more" in str(refusal.value)
+
+    def test_a_refused_setup_ends_only_once_the_old_service_answers(self, installed):
+        # Setup's last page can start Baihe Studio, until then as a second server on the same library.
+        win, svc, inside = installed
+        (inside[0] / "link").symlink_to(inside[1])
+        answers = [False, False, True]
+        svc.health = lambda port: answers.pop(0)
+        with pytest.raises(service_layout.ServiceError, match="Links"):
+            self._setup_again(svc)
+        assert answers == []
 
     def test_a_folder_swapped_for_a_link_while_setup_works_is_not_followed(self, installed, tmp_path):
         win, svc, inside = installed
@@ -1008,7 +1043,7 @@ class TestPrivateFolders:
                 shutil.rmtree(inside[1])
                 inside[1].symlink_to(outside[1], target_is_directory=True)
         win.opening = swap
-        with pytest.raises(service_layout.ServiceError, match=re.escape(f"{inside[1]} is a link")):
+        with pytest.raises(service_layout.ServiceError, match=re.escape(f"{inside[1]}. In an administrator prompt")):
             self._setup_again(svc)
         assert self._state(win, outside) == before
 
@@ -1039,13 +1074,15 @@ class TestPrivateFolders:
         self._setup_again(svc)
         assert self._state(win, [older]) == {older: (_only(private[1]), ADMINISTRATORS)}
 
-    def test_one_file_windows_refuses_to_change_stops_setup(self, installed):
+    @pytest.mark.parametrize("when", ["opening", "resetting"])
+    def test_one_file_windows_refuses_to_change_stops_setup(self, installed, when):
         win, svc, inside = installed
+        win.take_over(inside[2])
 
-        def refuse(path, delete):
+        def refuse(path, delete=False):
             if path == inside[2]:
                 raise PermissionError(13, "Access is denied.", str(path))
-        win.opening = refuse
+        setattr(win, when, refuse)
         with pytest.raises(service_layout.ServiceError, match=f"{re.escape(str(inside[2]))}: Access is denied. In"):
             self._setup_again(svc)
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
@@ -1065,17 +1102,20 @@ class TestPrivateFolders:
             self._setup_again(svc)
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
 
-    def test_folders_without_end_stop_setup(self, installed):
+    def test_folders_without_end_stop_setup(self, installed, private, monkeypatch):
         win, svc, inside = installed
+        monkeypatch.setattr(service_lock, "_DEEPEST", 5)     # Windows may refuse to make a longer path
 
         def deeper(path, delete):
             assert len(path.parts) < 1000, "it goes on for ever"
-            if path.is_dir():
+            if path.is_dir() and inside[0] in path.parents:
                 (path / "f").mkdir(exist_ok=True)
         win.opening = deeper
-        with pytest.raises(service_layout.ServiceError, match="too many folders deep"):
+        with pytest.raises(service_layout.ServiceError, match="too many folders deep") as refusal:
             self._setup_again(svc)
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
+        # Trying again is no use while they are there.
+        assert f'run "net stop {private[1]}", delete what doesn\'t belong there' in str(refusal.value)
 
     def test_a_file_that_goes_by_itself_stops_neither_setup_nor_uninstall(self, layout, installed, private):
         # Setup leaves a running Caddy alone, and Caddy writes its files as a temporary one first.
@@ -1154,8 +1194,22 @@ class TestPrivateFolders:
         win.opening = refuse
         with pytest.raises(service_layout.ServiceError, match=re.escape(f"{inside[0]} couldn't be removed")):
             svc.uninstall()
-        assert any(str(inside[2]) in line and "another process" in line for line in win.logs)
+        assert any(inside[2].name in line and "another process" in line for line in win.logs)
         assert inside[2].is_file() and not other.exists()
+
+    def test_uninstall_gives_up_on_a_folder_that_takes_too_long(self, installed, monkeypatch):
+        win, svc, inside = installed
+        other, now = inside[1] / "y.log", [0.0]
+        other.write_text("y", encoding="utf-8")
+        monkeypatch.setattr(service_lock, "time", SimpleNamespace(monotonic=lambda: now[0]))
+
+        def wait(path, delete):
+            if delete and path == inside[2]:
+                now[0] += 1000
+        win.opening = wait
+        with pytest.raises(service_layout.ServiceError, match=re.escape(f"{inside[0]} couldn't be removed")):
+            svc.uninstall()
+        assert other.is_file() and win.services == {}
 
     def test_uninstall_has_nothing_to_say_about_a_private_folder_that_is_not_there(self, layout, installed):
         win, svc, inside = installed
@@ -1163,6 +1217,13 @@ class TestPrivateFolders:
         svc.uninstall()
         assert not layout.admin.exists()
         assert not [line for line in win.logs if "Couldn't remove" in line]
+
+
+def test_a_file_name_that_is_no_valid_text_still_reaches_the_log(tmp_path):
+    # Windows takes any 16-bit units as a name, half of a character's pair too.
+    log = tmp_path / "service.log"
+    service_control.Runner(log).log("a link: \ud800")
+    assert "a link: \\ud800" in log.read_text(encoding="utf-8")
 
 
 class TestRemoveAdminFolder:
