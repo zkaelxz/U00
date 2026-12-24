@@ -67,6 +67,11 @@ class NotModified(Exception):
     parse. Only ever raised inside conditional_poll()."""
 
 
+class RequestLimitReached(Exception):
+    """The caller allowed only so many requests (SourceClient.requests_left) and the fetch needs more.
+    Not a SourceError: it says nothing about the site, and must not send a fetch on to the next mirror."""
+
+
 # A validator longer than this, or holding a control character, is not
 # stored or sent (an ETag is a short quoted token; a date is ~29 chars).
 MAX_VALIDATOR_LENGTH = 256
@@ -314,6 +319,12 @@ class SourceClient:
         self.stats = {"requests": 0, "cache_hits": 0, "retries": 0,
                       "current_action": "Idle", "current_delay": 0.0,
                       "access_method": "Normal HTTP"}
+        # How many more requests may be sent, retries included; None for no limit. A limited client
+        # opens no browser either: one render is many requests.
+        self.requests_left: int | None = None
+        # Off: a failed fetch is not added to the failures in a row that pause the source. A browser check
+        # still is: that one waits for the person.
+        self.counts_failures = True
         self.attempts = []   # AttemptRecord per failed/succeeded request, for diagnostics
         self.last_page = None   # (final url, text) of the last successful HTML GET
 
@@ -345,6 +356,16 @@ class SourceClient:
     def _check_cancel(self):
         if self.cancel_check and self.cancel_check():
             raise Cancelled("Cancelled.")
+
+    def record_failure(self, error_type: str, error: str) -> None:
+        if self.counts_failures:
+            health.record_failure(self.source, error_type, error)
+
+    def _spend_request(self):
+        if self.requests_left is not None:
+            if self.requests_left <= 0:
+                raise RequestLimitReached()
+            self.requests_left -= 1
 
     def _sleep_cancellable(self, seconds: float):
         end = self.clock() + seconds
@@ -471,6 +492,7 @@ class SourceClient:
         attempt_no = 0
         slowed = False
         while True:
+            self._spend_request()
             with st["sem"].at(self.policy.max_concurrent, self._check_cancel):
                 self._wait_turn(host, st, image_pace)
                 self._status(action or f"Fetching {safe_url(url) or 'page'}", 0.0)
@@ -560,7 +582,7 @@ class SourceClient:
 
             self.attempts.append(attempt)
             slowed = self._note_pushback(pacing.pushback_kind(attempt.reason or ""), resp, slowed, host)
-            if retryable and attempt_no < self.policy.max_retries:
+            if retryable and attempt_no < self.policy.max_retries and self.requests_left != 0:
                 backoff = min(self.policy.backoff_base * (2 ** attempt_no), MAX_SINGLE_BACKOFF)
                 retry_hdr = (resp.headers if resp is not None else {})
                 ra = {k.lower(): v for k, v in retry_hdr.items()}.get("retry-after")
@@ -577,8 +599,7 @@ class SourceClient:
                 continue
 
             if record_health and attempt.reason != FailureReason.NOT_FOUND.value:
-                health.record_failure(self.source, attempt.reason or "UNKNOWN",
-                                      attempt.describe())
+                self.record_failure(attempt.reason or "UNKNOWN", attempt.describe())
             self._status("Idle", 0.0)
             raise FetchFailed(attempt.describe(), FailureReason(attempt.reason), attempt)
 
@@ -599,6 +620,8 @@ class SourceClient:
         requests, so a higher ladder tier can't be used to hit a source
         faster."""
         self._check_cancel()
+        if self.requests_left is not None:
+            raise RequestLimitReached()
         poll = _active_poll()
         if poll is not None:
             poll.other_requests += 1
@@ -658,7 +681,7 @@ class SourceClient:
                     errors.append(f"{base}: {e}")
                     continue
                 if e.reason != FailureReason.NOT_FOUND:
-                    health.record_failure(self.source, e.reason.value, str(e))
+                    self.record_failure(e.reason.value, str(e))
                 raise
             except ChallengeDetected as e:
                 health.record_failure(self.source, e.reason.value, str(e))
@@ -668,5 +691,5 @@ class SourceClient:
             st["good_mirror"] = base
             return resp
         msg = "Every configured mirror failed:\n" + "\n".join(errors)
-        health.record_failure(self.source, FailureReason.HTTP_ERROR.value, msg)
+        self.record_failure(FailureReason.HTTP_ERROR.value, msg)
         raise SourceUnavailable(msg, FailureReason.HTTP_ERROR)

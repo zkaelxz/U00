@@ -42,6 +42,14 @@ def test_import_replace_swaps_everything(client):
     assert store.get_setting("import_allowed_hosts") == ["new.example.test"]
 
 
+def test_replace_keeps_the_id_of_a_site_that_stays(client):
+    """Followed titles are synced under the site's id."""
+    ids = [client.post("/api/sources/phone-sites", json=s).json()["id"] for s in (SITE_A, SITE_B)]
+    for sites in ([{**SITE_B, "name": "Renamed"}], [SITE_B, SITE_A]):
+        client.post("/api/sources/phone-setup/import", json={"file": _file(sites), "replace": True})
+    assert [(s["id"], s["name"]) for s in phone_sites.rows()] == list(zip(ids, ("Site A", "Site B")))
+
+
 def test_a_bad_row_leaves_everything_as_it_was(client):
     client.post("/api/sources/phone-sites", json=SITE_A)
     store.set_setting("import_allowed_hosts", ["keep.example.test"])

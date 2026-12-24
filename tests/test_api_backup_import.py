@@ -443,6 +443,21 @@ def test_join_series_never_joins_someone_else_s_private_series(isolated_db):
                          % ",".join("?" * len(live_series)), list(live_series)).fetchone()[0] == 1
 
 
+def test_a_private_series_never_joins_a_shared_one(local_client):
+    a, b, g = _world()
+    with _conn() as c:
+        c.execute("UPDATE series SET is_private = 1")
+        c.commit()
+    data = _manual_zip()
+    with _conn() as c:
+        c.execute("UPDATE series SET is_private = 0")
+        c.commit()
+    r = _post_import(local_client, data, [a], join_series="true")
+    assert r.status_code == 200, r.text
+    with _conn() as c:
+        assert sorted(p for (p,) in c.execute("SELECT is_private FROM series")) == [0, 1]
+
+
 def test_join_series_rechecks_privacy_inside_the_import(isolated_db, monkeypatch):
     # The series can go private between the ownership check and the write.
     other = db.auth_create_user("other@example.com")
@@ -945,6 +960,30 @@ def test_database_only_import_clears_file_references(local_client):
     assert not detail["has_novel_reference"]
 
 
+def test_a_database_only_zip_brings_a_novels_text_and_no_media_names(local_client):
+    a, b, g = _world()
+    _legit_media(a)
+    text = {"raw_novel_context.txt": "第1章\n\n正文".encode(), "novel_reference.txt": b"reference"}
+    for name, body in text.items():
+        with open(os.path.join(db.DRAMAS_DIR, str(a), name), "wb") as fh:
+            fh.write(body)
+    dest = os.path.join(db.LIBRARY_DIR, "x.zip")
+    lbs.write_backup_zip(dest, include_media=False)
+    with open(dest, "rb") as fh:
+        data = fh.read()
+    listed = _post_list(local_client, data).json()
+    assert not listed["media_available"] and not any(d["has_media"] for d in listed["dramas"])
+    r = _post_import(local_client, data, [a, g])
+    assert r.status_code == 200, r.text
+    first, second = r.json()["imported"]
+    assert first["media_imported"] is False and second["media_imported"] is False
+    folder = os.path.join(db.DRAMAS_DIR, str(first["drama_id"]))
+    assert {n: open(os.path.join(folder, n), "rb").read() for n in os.listdir(folder)} == text
+    refs = _refs(first["drama_id"])
+    assert refs.pop(("dramas", "novel_reference_filename")) == {"novel_reference.txt"}
+    assert all(v == {None} for v in refs.values()), refs
+
+
 def test_zip_without_this_dramas_media_clears_file_references(local_client):
     a, b, g = _world()
     _legit_media(a)
@@ -1053,7 +1092,8 @@ _ENDLESS = ("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) "
             "SELECT i AS drama_id FROM n")
 
 
-@pytest.mark.parametrize("table", ["lines", "characters", "glossary_terms", "bubbles"])
+@pytest.mark.parametrize("table", ["lines", "characters", "glossary_terms", "bubbles",
+                                   "title_glossary_series"])
 def test_view_in_place_of_a_table_is_rejected(local_client, table):
     a, b, g = _world()
 
@@ -1126,9 +1166,11 @@ def test_row_limit_counts_series_tables_and_bubbles(local_client, monkeypatch):
         pid = _ins(c, "pages", drama_id=g, idx=0)
         for i in range(10):
             _ins(c, "bubbles", page_id=pid, idx=i)
+        own_terms = _ins(c, "dramas", title_en="Has its own glossary", created_at="x", updated_at="x")
+        _ins(c, "title_glossary_series", drama_id=own_terms, series_id=sid)
         c.commit()
     data = _manual_zip()
-    for did in (a, g):
+    for did in (a, g, own_terms):
         r = _post_import(local_client, data, [did])
         assert r.status_code == 422 and "too many rows" in r.text, did
 

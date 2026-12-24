@@ -6,6 +6,7 @@ this module first, because it needs `sources.store` fully defined.
 """
 
 import json
+import math
 import time
 
 from sources.store import connect, stored_key_url, stored_text, stored_url
@@ -62,6 +63,14 @@ def imported_chapter_ids(source: str, series_id: str, drama_id: int) -> set:
             "AND drama_id=?", (source, str(series_id), int(drama_id)))}
 
 
+def forget_imported(source: str, series_id: str, drama_id: int, chapter_ids) -> None:
+    """Takes record_imported back for chapters whose text is no longer in the drama."""
+    with connect() as conn:
+        conn.executemany("DELETE FROM imported_chapters WHERE source=? AND series_id=? AND "
+                         "drama_id=? AND chapter_id=?",
+                         [(source, str(series_id), int(drama_id), str(c)) for c in chapter_ids])
+
+
 RETRY_STATUSES = ("failed", "not_attempted")
 # "partial": the chapter an unexpected error interrupted mid-write -- some of
 # its pages or text may be in the drama already, so it is shown (check it
@@ -69,26 +78,48 @@ RETRY_STATUSES = ("failed", "not_attempted")
 # "needs_ai": the page loaded but the adapter's layout no longer matches; it
 # waits for the person to confirm an AI recovery, so it is not retried either.
 MANIFEST_STATUSES = RETRY_STATUSES + ("partial", "needs_ai")
+# A chapter the site failed to give this many times in a row "keeps failing": it is no longer
+# retried along with the others.
+KEEPS_FAILING_AFTER = 3
+# import_retry's drama_id for a chapter the CBZ auto-save owes, which belongs to no title (ids start at 1).
+CBZ_SAVES = 0
 
 
-def record_import_retry(source: str, series_id: str, drama_id: int, pending, done_ids=()):
+def record_import_retry(source: str, series_id: str, drama_id: int, pending, done_ids=(), failures=None):
     """The failed-chapter manifest for one (series, drama). `pending`
     is (chapter_id, title, status, error) per chapter that failed or was not
     attempted (status in MANIFEST_STATUSES; title and error already redacted by
     the caller); `done_ids` are chapters this import imported or skipped,
-    which leave the manifest."""
-    now = time.time()
+    which leave the manifest. `failures` is {chapter_id: error kind (health.error_kind)} for the
+    `pending` ones the site itself failed to give, each counted as one more try."""
     with connect() as conn:
-        conn.executemany("DELETE FROM import_retry WHERE source=? AND series_id=? AND "
-                         "drama_id=? AND chapter_id=?",
-                         [(source, str(series_id), int(drama_id), str(c)) for c in done_ids])
-        conn.executemany(
-            "INSERT INTO import_retry(source, series_id, drama_id, chapter_id, title, status, "
-            "error, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source, series_id, "
-            "drama_id, chapter_id) DO UPDATE SET title=excluded.title, status=excluded.status, "
-            "error=excluded.error, updated_at=excluded.updated_at",
-            [(source, str(series_id), int(drama_id), str(cid), title or "", status, error or "",
-              now) for cid, title, status, error in pending if status in MANIFEST_STATUSES])
+        _drop_retry_rows(conn, source, series_id, drama_id, done_ids)
+        # Only a person asks for a chapter that keeps failing to import.
+        _put_retry_rows(conn, source, series_id, drama_id, pending, failures or {}, asked_for=True)
+
+
+def _drop_retry_rows(conn, source: str, series_id: str, drama_id: int, chapter_ids) -> None:
+    conn.executemany("DELETE FROM import_retry WHERE source=? AND series_id=? AND "
+                     "drama_id=? AND chapter_id=?",
+                     [(source, str(series_id), int(drama_id), str(c)) for c in chapter_ids])
+
+
+def _put_retry_rows(conn, source: str, series_id: str, drama_id: int, pending, failures: dict,
+                    asked_for: bool) -> None:
+    """`asked_for`: a person asked for these chapters, so one that kept failing counts from one again."""
+    now = time.time()
+    key = (source, str(series_id), int(drama_id))
+    conn.executemany(
+        "INSERT INTO import_retry(source, series_id, drama_id, chapter_id, title, status, "
+        "error, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source, series_id, "
+        "drama_id, chapter_id) DO UPDATE SET title=excluded.title, status=excluded.status, "
+        "error=excluded.error, updated_at=excluded.updated_at, error_kind=NULL",
+        [(*key, str(cid), title or "", status, stored_text(error) or "", now)
+         for cid, title, status, error in pending if status in MANIFEST_STATUSES])
+    conn.executemany(
+        "UPDATE import_retry SET attempts=CASE WHEN ? AND attempts >= ? THEN 1 ELSE attempts + 1 END, "
+        "error_kind=?, last_attempt=? WHERE source=? AND series_id=? AND drama_id=? AND chapter_id=?",
+        [(asked_for, KEEPS_FAILING_AFTER, kind, now, *key, str(cid)) for cid, kind in failures.items()])
 
 
 def mark_text_in_flight(source: str, series_id: str, drama_id: int, chapter_id: str,
@@ -145,14 +176,24 @@ def show_retry_rows(conn, source: str, series_id: str, drama_id: int) -> None:
                  "AND status LIKE ? || '%'", (len(_MOVED) + 1, source, str(series_id), drama_id, _MOVED))
 
 
+def _with_tries(row) -> dict:
+    """The row, its tries as numbers: a restored backup file can hold anything in those columns."""
+    out = dict(row)
+    count, at = out["attempts"], out["last_attempt"]
+    out["attempts"] = count if isinstance(count, int) else 0
+    out["last_attempt"] = at if isinstance(at, (int, float)) and math.isfinite(at) else None
+    return out
+
+
 def import_retry_rows(source: str, series_id: str, drama_id: int) -> list:
     """The manifest's chapters still waiting for a retry, oldest first. A
     chapter imported since (by any path, e.g. the auto-import) is left out, and
     so are the rows of a series moved to another source unless it is tracked for
     the drama again."""
     with connect() as conn:
-        return [dict(r) for r in conn.execute(
-            "SELECT chapter_id, title, replace(status, ?, '') AS status, error, updated_at FROM import_retry r "
+        return [_with_tries(r) for r in conn.execute(
+            "SELECT chapter_id, title, replace(status, ?, '') AS status, error, updated_at, attempts, "
+            "error_kind, last_attempt FROM import_retry r "
             "WHERE source=? AND series_id=? AND drama_id=? AND (status NOT LIKE ? || '%' OR EXISTS (SELECT 1 "
             "FROM tracked_series t WHERE t.source=r.source AND t.series_id=r.series_id AND "
             "t.drama_id=r.drama_id)) AND NOT EXISTS (SELECT 1 FROM "
@@ -177,12 +218,12 @@ def set_tracked_drama(source: str, series_id: str, drama_id,
 def forget_drama_links(conn) -> None:
     """Drops every link from a followed series to a title, and the records of
     which chapters went into which title. Title ids are only meaningful
-    inside the library.db they came from; once that library is gone or
-    replaced, a new title can be handed the same id, and the next chapter
-    check would import into it."""
+    inside the library.db they came from; once that library is replaced,
+    the same id can be another title's, and the next chapter check would
+    import into it."""
     conn.execute("UPDATE tracked_series SET drama_id=NULL, linked_by_user_id=NULL")
     conn.execute("DELETE FROM imported_chapters")
-    conn.execute("DELETE FROM import_retry")
+    conn.execute("DELETE FROM import_retry WHERE drama_id != ?", (CBZ_SAVES,))
     from sources.store import forget_move_undo
     forget_move_undo(conn)
 
@@ -215,6 +256,8 @@ def set_tracked_save(source: str, series_id: str, on: bool, by_user_id: int | No
                            "save_pending=CASE WHEN ? THEN save_pending ELSE '[]' END "
                            "WHERE source=? AND series_id=?",
                            (1 if on else 0, by_user_id, 1 if on else 0, source, series_id))
+        if not on:
+            _forget_failed_saves(conn, source, series_id)
         return cur.rowcount > 0
 
 
@@ -249,6 +292,56 @@ def set_save_pending(source: str, series_id: str, chapter_ids) -> None:
                      (json.dumps(ids), source, series_id))
 
 
+def settle_saves(source: str, series_id: str, by_user_id: int | None, done_ids, failed,
+                 asked_for: bool = False) -> None:
+    """What saving some of a tracked series' chapters as CBZ files came to, for the ones its auto-save
+    owes; any other leaves no record. `done_ids` are owed no longer, and `failed` is (chapter_id, error,
+    error kind) per chapter the site failed to give, each one more try (`asked_for`: a person
+    asked for it, not the check). When the series is saved for someone other than `by_user_id`, only
+    the failures of the ones that are done are forgotten."""
+    with connect() as conn:
+        # The list is read and written back, and a check can be adding to it meanwhile.
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT save_pending FROM tracked_series WHERE source=? AND series_id=? "
+                           "AND save_cbz=1 AND save_cbz_by_user_id IS ?",
+                           (source, series_id, by_user_id)).fetchone()
+        if row is None:
+            # The next check then tries them for the account that is owed them, and finds them saved.
+            _drop_retry_rows(conn, source, series_id, CBZ_SAVES, done_ids)
+            return
+        done = {str(c) for c in done_ids}
+        owed = [c for c in save_pending_ids(dict(row)) if c not in done]
+        conn.execute("UPDATE tracked_series SET save_pending=? WHERE source=? AND series_id=?",
+                     (json.dumps(owed), source, series_id))
+        failed = [f for f in failed if str(f[0]) in owed]
+        _put_retry_rows(conn, source, series_id, CBZ_SAVES,
+                        [(cid, "", "failed", error) for cid, error, _ in failed],
+                        {str(cid): kind for cid, _, kind in failed}, asked_for)
+        _drop_retry_rows(conn, source, series_id, CBZ_SAVES, [
+            r["chapter_id"] for r in conn.execute(
+                "SELECT chapter_id FROM import_retry WHERE source=? AND series_id=? AND drama_id=?",
+                (source, series_id, CBZ_SAVES)).fetchall() if r["chapter_id"] not in owed])
+
+
+def failing_saves() -> dict:
+    """{(source, series_id): [row, ...]} of the chapters the CBZ auto-save keeps failing to get."""
+    out: dict = {}
+    with connect() as conn:
+        for r in conn.execute("SELECT r.source, r.series_id, r.chapter_id, k.title, r.error, r.error_kind, "
+                              "r.attempts, r.last_attempt FROM import_retry r LEFT JOIN known_chapters k "
+                              "ON k.source=r.source AND k.series_id=r.series_id AND k.chapter_id=r.chapter_id "
+                              "WHERE r.drama_id=? ORDER BY r.rowid", (CBZ_SAVES,)):
+            row = _with_tries(r)
+            if row["attempts"] >= KEEPS_FAILING_AFTER:
+                out.setdefault((r["source"], r["series_id"]), []).append(row)
+    return out
+
+
+def _forget_failed_saves(conn, source: str, series_id: str) -> None:
+    conn.execute("DELETE FROM import_retry WHERE source=? AND series_id=? AND drama_id=?",
+                 (source, series_id, CBZ_SAVES))
+
+
 _SERIES_TABLES = ("tracked_series", "known_chapters", "chapter_poll_validators",
                   "tracked_series_followers")
 
@@ -256,6 +349,7 @@ _SERIES_TABLES = ("tracked_series", "known_chapters", "chapter_poll_validators",
 def delete_series_rows(conn, source: str, series_id: str) -> None:
     for table in _SERIES_TABLES:
         conn.execute(f"DELETE FROM {table} WHERE source=? AND series_id=?", (source, series_id))
+    _forget_failed_saves(conn, source, series_id)
 
 
 def forget_earlier_arrivals(conn, source: str, series_id: str) -> None:

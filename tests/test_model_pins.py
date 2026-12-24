@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Modules that download from the Hub. dub.py (frozen) and diarize.py (pyannote,
 # gated behind the owner's own token) are not pinned yet.
-LOADER_MODULES = ("whisper_models.py", "qwen3_native.py", "image_ocr/ocr.py", "scanlate/scanlate_detect.py",
+LOADER_MODULES = ("whisper_models.py", "qwen3_native.py", "second_engine_asr.py", "image_ocr/ocr.py", "scanlate/scanlate_detect.py",
                   "scanlate/scanlate_lama.py")
 DOWNLOAD_CALLS = {"from_pretrained", "snapshot_download", "hf_hub_download",
                   "try_to_load_from_cache"}
@@ -28,6 +28,7 @@ DOWNLOAD_CALLS = {"from_pretrained", "snapshot_download", "hf_hub_download",
 def _repos_the_loaders_name():
     from image_ocr import ocr
     import qwen3_native
+    import second_engine_asr
     from scanlate import scanlate_detect
     from scanlate import scanlate_lama
     from services import transcribe_options_service
@@ -41,6 +42,7 @@ def _repos_the_loaders_name():
     repos.add(whisper_models.ANIME_WHISPER_PIN["repo"])
     repos |= {qwen3_native.asr_repo_id(size) for size in qwen3_native.APPROX_DOWNLOAD_GB
               if size != "aligner"}
+    repos.add(second_engine_asr.REPO)
     repos |= {qwen3_native.ALIGNER_REPO, ocr.MANGA_OCR_REPO, ocr.HAYAI_OCR_REPO, ocr._PADDLE_VL_MANGA_REPO,
               ocr._PADDLE_VL_PROCESSOR_REPO, scanlate_detect._BUBBLE_ML_REPO,
               scanlate_lama._LAMA_ML_REPO}

@@ -30,7 +30,7 @@ from comic import comic_chapters
 import db
 from engine_backends.redaction import redact_secrets
 
-from . import base, chapter_manifest, ladder, registry, store
+from . import base, chapter_manifest, health, ladder, registry, store
 from .cache import RawCache
 from .http_transport import Cancelled
 from .models import (ChallengeDetected, ChapterInfo, FailureReason, SourceError,
@@ -537,9 +537,15 @@ def _record_unfinished(source: str, drama_id: int, chapters, results, skip_ids):
                 status, error = "failed", redact_secrets(row.get("error") or "")
             store.record_import_retry(
                 source, ch.series_id, drama_id,
-                [(ch.chapter_id, redact_secrets(ch.title or ""), status, error)])
+                [(ch.chapter_id, redact_secrets(ch.title or ""), status, error)],
+                failures=site_failures([row] if row else []))
     except Exception:
         _warn("Could not record the chapters an import left out")
+
+
+def site_failures(rows) -> dict:
+    """{chapter_id: error kind} of the import outcomes where the site itself failed to give the chapter."""
+    return {str(r["chapter_id"]): r["error_kind"] for r in rows if r.get("error_kind")}
 
 
 def import_chapters(job_id: str, source: str, chapters, drama_id: int, adapter=None,
@@ -622,13 +628,13 @@ def import_chapters(job_id: str, source: str, chapters, drama_id: int, adapter=N
             except ChallengeDetected as e:
                 handoff = {"url": e.url, "reason": e.reason.value, "chapter": ch.title,
                            "chapter_id": ch.chapter_id}
-                results.append(_chapter_result(ch, False, error=str(e)))
+                results.append(_fetch_failed(adapter, ch, e, str(e)))
                 break
             except TermsProhibited as e:
-                results.append(_chapter_result(ch, False, error=f"{e.reason.value}: {e}"))
+                results.append(_fetch_failed(adapter, ch, e, f"{e.reason.value}: {e}"))
                 break
             except SourceError as e:
-                results.append(_chapter_result(ch, False, error=f"{e.reason.value}: {e}"))
+                results.append(_fetch_failed(adapter, ch, e, f"{e.reason.value}: {e}"))
     except Cancelled:
         cancelled = True
     finally:
@@ -646,6 +652,12 @@ def import_chapters(job_id: str, source: str, chapters, drama_id: int, adapter=N
 
 def _chapter_result(ch, ok: bool, **extra) -> dict:
     return {"chapter_id": ch.chapter_id, "title": ch.title, "ok": ok, **extra}
+
+
+def _fetch_failed(adapter, ch, exc, error: str) -> dict:
+    # Optional: a passed-in adapter needn't subclass SourceAdapter.
+    kind = health.error_kind(exc, getattr(adapter, "allow_browser", False))
+    return _chapter_result(ch, False, error=error, error_kind=kind)
 
 
 def _finish_chapter(source: str, ch, drama_id: int, recorded: bool, outcome: dict) -> dict:

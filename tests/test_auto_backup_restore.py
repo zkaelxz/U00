@@ -3,9 +3,12 @@
 import collections
 import contextlib
 import datetime
+import errno
+import io
 import json
 import os
 import sqlite3
+import zipfile
 
 import pytest
 
@@ -15,14 +18,18 @@ import db
 from core import Line
 from db.dramas import EDIT_LOG_TABLES
 from services import auto_backup_service as abs_
+from services import backup_novel_text
 from services import drama_restore_service as drs
 from services import library_admin_service as las
+from services import library_backup_restore_service as lbr
 from services import library_backup_service as lbs
+from services import novel_files_service
 from services import restructure_service
+from sources import chapter_manifest, pipeline
 from lib.errors import ConflictError, InvalidInputError, NotFoundError, ServiceError
 from tests.auto_backup_helpers import (
     SERIES_CHILDREN, _LEGACY_BUG_REPORTS, _conn, _ddir, _delete_drama, _delete_series,
-    _dump_all, _enable, _insert, _put_job, _read, _restore, _seed_world, _series_rows, _snap,
+    _dump_all, _enable, _insert, _put_file, _put_job, _read, _restore, _seed_world, _series_rows, _snap,
     _state, _tables,
 )
 
@@ -270,7 +277,7 @@ class TestRestoreRoundTrip:
                 for (js,) in c.execute(f'SELECT "{col}" FROM "{t}" WHERE drama_id = ?', (a,)):
                     assert {it["id"] for it in json.loads(js)} == new_line_ids, t
             series_id = c.execute("SELECT series_id FROM dramas WHERE id = ?", (a,)).fetchone()[0]
-            assert series_id is not None and series_id != w["series"]
+            assert series_id == w["series"]   # so its other titles find it when they are restored
             new_sc = {r[0] for r in c.execute("SELECT id FROM series_characters WHERE series_id = ?",
                                               (series_id,))}
             for t in ("characters", "voice_suggestion_dismissals"):
@@ -390,10 +397,10 @@ class TestRestoreRoundTrip:
         assert len(db.list_edit_samples(limit=-1)) == 2
 
     def test_a_restored_title_finds_its_own_glossary_again(self, isolated_db):
-        own = db.create_series("A (title 1)", is_private=True)
+        a = db.create_drama(title_en="A", is_private=1)
+        own = db.make_title_series(a, "A (title 1)")
         db.upsert_glossary_term(own, "师姐", "Senior Sister")
-        a = db.create_drama(title_en="A", series_id=db.create_series("Shared"))
-        db.link_title_glossary(a, own)
+        db.update_drama(a, series_id=db.create_series("Shared"))
         _snap()
         _delete_drama(a)
         _restore(a)
@@ -401,7 +408,7 @@ class TestRestoreRoundTrip:
         # The id names another series by now: that one's terms are not the title's.
         _delete_drama(a)
         with contextlib.closing(_conn()) as c:
-            c.execute("UPDATE series SET name = 'Something else' WHERE id = ?", (own,))
+            c.execute("UPDATE series SET name = 'Something else', created_at = 'later' WHERE id = ?", (own,))
             c.commit()
         _restore(a)
         assert db.get_title_glossary_series(a) is None
@@ -869,3 +876,170 @@ def test_a_restored_titles_chapter_marks_go_to_the_live_accounts_they_belong_to(
     assert drs._account_marks(old, owners) == [
         {"drama_id": 1, "user_id": 0, "chapter_id": "c1", "read_at": "2026-01-03", "bookmarked": 1},
         {"drama_id": 1, "user_id": 0, "chapter_id": "c2", "read_at": None, "bookmarked": 1}]
+
+
+def _folder_files(did):
+    """{path inside the title's folder: bytes}."""
+    out = {}
+    for root, _dirs, names in os.walk(_ddir(did)):
+        for name in names:
+            path = os.path.join(root, name)
+            out[os.path.relpath(path, _ddir(did)).replace(os.sep, "/")] = _read(path)
+    return out
+
+
+class TestNovelTextInADatabaseOnlyCopy:
+    """A novel's text is only in its title folder, and its chapters stay marked
+    as imported, so a copy without the text could never get it back."""
+
+    RAW, LIST, REFERENCE = "raw_novel_context.txt", "raw_novel_chapters.json", "novel_reference.txt"
+    # The text that is translated (pasted, uploaded or read from pictures), and what of it has no lines yet.
+    SOURCE, WAITING = "novel_narration_source.txt", "novel_pending_lines.json"
+
+    def _novel(self):
+        did = db.create_drama(title_en="Novel", media_type="novel", source_language="zh")
+        for n in (1, 2):
+            pipeline.save_novel_text(did, f"第{n}章的正文。", append=True, heading=f"第{n}章")
+        novel_files_service.save_reference_text(did, "The published translation.")
+        _put_file(did, self.SOURCE, "第1章的正文。第2章的正文。".encode())
+        _put_file(did, self.WAITING, b'{"chars": 7, "length": 14}')
+        return did
+
+    def _whole(self, data):
+        return lbr.restore_backup(data, confirm=True, confirm_text="RESTORE")
+
+    def _chapters(self, did):
+        return [c["title"] for c in chapter_manifest.load(did)["chapters"]]
+
+    def test_the_text_travels_apart_from_the_media(self, isolated_db):
+        """Not under dramas/: an older app would take it for media, and a restore
+        there would then leave the library's current media behind."""
+        a = self._novel()
+        _put_file(a, "audio.wav")
+        with zipfile.ZipFile(_snap()) as zf:
+            assert set(zf.namelist()) == {"library.db", "manifest.json"} | {
+                f"novel_text/{a}/{name}"
+                for name in (self.RAW, self.LIST, self.REFERENCE, self.SOURCE, self.WAITING)}
+        with zipfile.ZipFile(_snap(include_media=True)) as zf:
+            names = zf.namelist()
+        assert f"dramas/{a}/{self.RAW}" in names and not [n for n in names if n.startswith("novel_text/")]
+
+    def test_one_title_comes_back_with_its_text(self, isolated_db):
+        a = self._novel()
+        before = _folder_files(a)
+        _snap()
+        _delete_drama(a)
+        assert not os.path.exists(_ddir(a))
+        res = _restore(a)
+        assert res["drama_id"] == a and res["media_restored"] is False
+        assert _folder_files(a) == before
+        assert self._chapters(a) == ["第1章", "第2章"]
+
+    def test_one_title_restored_beside_the_live_one(self, isolated_db):
+        a = self._novel()
+        before = _folder_files(a)
+        _snap()
+        pipeline.save_novel_text(a, "第3章的正文。", append=True, heading="第3章")
+        live = _folder_files(a)
+        new = _restore(a)["drama_id"]
+        assert new != a and _folder_files(new) == before and _folder_files(a) == live
+
+    def test_the_whole_library_gets_the_text_back_beside_its_media(self, isolated_db):
+        a = self._novel()
+        plain = db.create_drama(title_en="Audio")
+        audio = _put_file(plain, "audio.wav", b"RIFF")
+        before = _folder_files(a)
+        data = _read(_snap())
+        _put_file(a, "cover.jpg", b"cover")
+        for name in before:
+            os.remove(os.path.join(_ddir(a), name))
+        r = self._whole(data)
+        assert r["media_kept"] is True and r["previous_library_kept"] is False
+        assert r["folders_left_behind"] == []
+        assert _folder_files(a) == {**before, "cover.jpg": b"cover"}
+        assert _read(audio) == b"RIFF"
+        assert not os.path.exists(os.path.join(db.LIBRARY_DIR, "novel_text"))
+
+    def test_newer_text_is_kept_aside_when_the_library_goes_back(self, isolated_db):
+        """The database and the imported marks go back too, so text from after the
+        copy would sit there with no chapter knowing it."""
+        a = self._novel()
+        before = _folder_files(a)
+        data = _read(_snap())
+        pipeline.save_novel_text(a, "第3章的正文。", append=True, heading="第3章")
+        _put_file(a, self.SOURCE, "第3章的正文。".encode())
+        newer = _folder_files(a)
+        self._whole(data)
+        after = _folder_files(a)
+        assert {n: after[n] for n in before} == before and self._chapters(a) == ["第1章", "第2章"]
+        kept = [v for n, v in after.items() if n.startswith("kept_media/")]
+        assert sorted(kept) == sorted([newer[self.RAW], newer[self.SOURCE]])
+
+    def test_the_same_text_is_left_as_it_is(self, isolated_db):
+        a = self._novel()
+        before = _folder_files(a)
+        self._whole(_read(_snap()))
+        assert _folder_files(a) == before
+
+    def test_text_without_a_list_drops_the_current_list(self, isolated_db):
+        """An old title's text has no chapter list; the current one describes other text."""
+        a = self._novel()
+        os.remove(os.path.join(_ddir(a), self.LIST))
+        os.remove(os.path.join(_ddir(a), self.WAITING))
+        before = _folder_files(a)
+        data = _read(_snap())
+        _put_file(a, self.SOURCE, "新的正文".encode())
+        _put_file(a, self.WAITING, b'{"chars": 4, "length": 4}')
+        novel_files_service.save_raw_novel_text(a, "第一章 开始\n\n新的正文\n\n第二章 结束\n\n更多正文")
+        assert os.path.exists(os.path.join(_ddir(a), self.LIST))
+        self._whole(data)
+        after = {n: v for n, v in _folder_files(a).items() if not n.startswith("kept_media/")}
+        assert after == before
+
+    def test_text_of_a_title_the_restored_library_lacks_is_dropped(self, isolated_db):
+        a = self._novel()
+        with zipfile.ZipFile(_snap()) as zf:
+            members = {i.filename: zf.read(i) for i in zf.infolist()}
+        members["novel_text/999/raw_novel_context.txt"] = b"nobody's"
+        members[f"novel_text/{a}/audio.wav"] = b"not a text file"
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            for name, body in members.items():
+                zf.writestr(name, body)
+        self._whole(buf.getvalue())
+        assert sorted(os.listdir(db.DRAMAS_DIR)) == [str(a)]
+        assert "audio.wav" not in _folder_files(a)
+
+    def test_text_of_a_title_without_a_date_comes_back_too(self, isolated_db):
+        a = self._novel()
+        with contextlib.closing(_conn()) as c:
+            c.execute("UPDATE dramas SET created_at = NULL")
+            c.commit()
+        before = _folder_files(a)
+        self._whole(_read(_snap()))
+        assert _folder_files(a) == before
+
+    def test_text_that_cannot_be_put_back_is_not_lost(self, isolated_db, monkeypatch):
+        a = self._novel()
+        text = _read(os.path.join(_ddir(a), self.RAW))
+        data = _read(_snap())
+        for name in (self.RAW, self.LIST, self.REFERENCE):
+            os.remove(os.path.join(_ddir(a), name))
+
+        def full(*a, **k):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        monkeypatch.setattr(backup_novel_text, "atomic_write", full)
+        r = self._whole(data)
+        assert r["previous_library_kept"] is True
+        assert _read(os.path.join(db.LIBRARY_DIR, "novel_text", str(a), self.RAW)) == text
+
+    def test_into_an_empty_library(self, isolated_db, tmp_path):
+        a = self._novel()
+        before = _folder_files(a)
+        data = _read(_snap())
+        fresh = tmp_path / "new-pc" / "library"
+        fresh.mkdir(parents=True)
+        db.configure_library_dir(str(fresh))
+        db.init_db()
+        self._whole(data)
+        assert _folder_files(a) == before and self._chapters(a) == ["第1章", "第2章"]

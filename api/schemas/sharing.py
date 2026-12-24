@@ -58,6 +58,8 @@ class SetOwnerResult(BaseModel):
     id: int
     owner_user_id: Optional[int]
     owner_name: str
+    # A private series' titles that went to the new owner with it.
+    titles_moved: List[int]
 
 
 class ShareByDefault(BaseModel):

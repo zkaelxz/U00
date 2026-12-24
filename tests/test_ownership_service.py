@@ -599,7 +599,7 @@ def test_drama_private_flag_cleared_when_it_gets_a_series(people):
     sid = db.get_or_create_series("Open", owner_user_id=people["b_id"])
     solo = db.create_drama(title_zh="x", owner_user_id=people["b_id"])
     own.set_private(b, "drama", solo, True)
-    own.assign_drama_series(b, solo, sid)
+    own.assign_drama_series(b, solo, sid, confirm_share=True)
     assert db.get_item_ownership("drama", solo)["is_private"] == 0
     other = db.create_drama(title_zh="y", owner_user_id=people["b_id"], is_private=1)
     db.update_drama(other, series_id=sid)                     # raw path too
@@ -608,6 +608,48 @@ def test_drama_private_flag_cleared_when_it_gets_a_series(people):
     assert db.get_item_ownership("drama", other)["is_private"] == 1
     assert own.can_see_drama(b, other) and not own.can_see_drama(people["a"], other)
     assert other not in _visible_sql(people["a_id"])
+
+
+def _titles_with_linked_speakers(series_id, count=1, **fields):
+    """Titles whose speakers are linked to two people of the series, renamed and given pronouns since."""
+    lan, wei = db.insert_series_character(series_id, "Lan"), db.insert_series_character(series_id, "Wei")
+    titles = [db.create_drama(title_en=f"T{n}", series_id=series_id, **fields) for n in range(count)]
+    for d in titles:
+        db.upsert_character(d, "S1", character_name="Lan", series_character_id=lan)
+        db.upsert_character(d, "S2", character_name="Wei", series_character_id=wei, pronouns="they/them")
+    db.update_series_character(lan, character_name="Lan Wei", gender="she/her")
+    db.update_series_character(wei, gender="he/him")
+    return [lan, wei], titles
+
+
+def _links(drama_id):
+    return [c["series_character_id"] for c in db.list_characters(drama_id)]
+
+
+@pytest.mark.parametrize("to_another", [True, False])
+def test_a_title_that_changes_series_lets_go_of_the_old_series_people(people, to_another):
+    linked, (moved, stays) = _titles_with_linked_speakers(db.create_series("Old"), count=2)
+    if to_another:
+        own.assign_drama_series(LOCAL, moved, db.create_series("New"))
+    else:
+        own.unassign_drama_series(LOCAL, moved)
+    # Still linked, picking a voice here would change the voice of the old series' other titles.
+    assert _links(moved) == [None, None] and _links(stays) == linked
+    # What the speakers showed through the link stays on them.
+    assert [(c["character_name"], c["pronouns"]) for c in db.list_characters_with_series_names(moved)] == [
+        ("Lan Wei", "she/her"), ("Wei", "they/them")]
+
+
+def test_speakers_stay_linked_when_the_series_does_not_change(people):
+    private = db.create_series("Mine", owner_user_id=people["a_id"], is_private=True)
+    shared = db.create_series("Shared")
+    linked, [title] = _titles_with_linked_speakers(private, owner_user_id=people["a_id"])
+    with pytest.raises(InvalidInputError):   # asks before sharing a private title
+        own.assign_drama_series(people["a"], title, shared)
+    assert own.assign_drama_series(people["a"], title, shared, confirm_share=True, was={"series_id": shared}) is False
+    db.update_drama(title, summary="New text")
+    own.assign_drama_series(people["a"], title, private)
+    assert _links(title) == linked
 
 
 def test_the_job_list_reads_ownership_once_and_agrees_with_the_per_job_rule(people, monkeypatch):
@@ -823,3 +865,127 @@ def test_set_owner_refuses_when_the_series_turned_private_after_it_was_read(peop
     assert db.get_item_ownership("drama", title)["owner_user_id"] == people["a_id"]
     assert not db.set_item_owner("drama", title, people["b_id"], people["a_id"])
     assert db.set_item_owner("drama", title, None, people["a_id"])
+
+
+def _owner(title):
+    return db.get_item_ownership("drama", title)["owner_user_id"]
+
+
+def test_giving_a_private_series_away_gives_its_old_owners_titles_too(people):
+    """Only a private series' owner sees what is in it, so a title left behind
+    would vanish for the person who still owns it."""
+    a_id, b_id = people["a_id"], people["b_id"]
+    c_id = db.auth_create_user("c@example.com")
+    series = db.create_series("A's", owner_user_id=a_id, is_private=True)
+    elsewhere = db.create_series("A's other", owner_user_id=a_id, is_private=True)
+    first, second = (db.create_drama(title_zh=t, owner_user_id=a_id, series_id=series) for t in "12")
+    other = db.create_drama(title_zh="o", owner_user_id=a_id, series_id=elsewhere)
+    solo = db.create_drama(title_zh="s", owner_user_id=a_id, is_private=1)
+    at_the_pc = db.create_drama(title_zh="pc", series_id=series)
+    c_title = db.create_drama(title_zh="c", owner_user_id=c_id, series_id=series)
+
+    out = own.set_owner(people["admin"], "series", series, b_id)
+
+    assert (out["owner_user_id"], out["titles_moved"]) == (b_id, [first, second])
+    assert (_owner(first), _owner(second)) == (b_id, b_id)
+    assert own.can_see_drama(people["b"], first)
+    # Only the titles that went with it: not the ones of anyone else, nor A's outside it.
+    assert (_owner(at_the_pc), _owner(c_title)) == (None, c_id)
+    assert (_owner(other), _owner(solo)) == (a_id, a_id)
+    assert own.can_see_drama(people["a"], other) and own.can_see_drama(people["a"], solo)
+    row = next(r for r in db.auth_list_audit(50) if r["action"] == "sharing.set_owner")
+    assert row["detail_redacted"] == f"series {series}: owner={b_id}, was={a_id}, titles={first},{second}"
+
+
+def test_the_activity_log_names_every_title_a_big_series_took_along(people):
+    """A log line is cut at 500 characters: ids lost there, or cut into another title's, could not be undone."""
+    a_id, b_id = people["a_id"], people["b_id"]
+    series = db.create_series("A's", owner_user_id=a_id, is_private=True)
+    first = 2_000_000_000   # as long as an id gets
+    with db.get_conn() as conn:
+        conn.executemany("INSERT INTO dramas (id, title_zh, owner_user_id, series_id) VALUES (?, 't', ?, ?)",
+                         [(first + n, a_id, series) for n in range(120)])
+    moved = own.set_owner(people["admin"], "series", series, b_id)["titles_moved"]
+    assert len(moved) == 120
+    rows = [r["detail_redacted"] for r in db.auth_list_audit(50) if r["action"] == "sharing.set_owner"]
+    head = f"series {series}: owner={b_id}, was={a_id}, titles="
+    assert all(r.startswith(head) for r in rows)
+    assert sorted(int(i) for r in rows for i in r[len(head):].split(",")) == moved
+
+
+def test_giving_a_private_series_to_the_pc_gives_the_titles_too(people):
+    series = db.create_series("A's", owner_user_id=people["a_id"], is_private=True)
+    title = db.create_drama(title_zh="t", owner_user_id=people["a_id"], series_id=series)
+    assert own.set_owner(LOCAL, "series", series, None)["titles_moved"] == [title]
+    assert _owner(title) is None
+
+
+def test_giving_a_shared_series_or_one_made_at_the_pc_leaves_its_titles_alone(people):
+    """Nobody loses sight of a title there: a shared series shows it to everyone, and the PC sees everything."""
+    a_id, b_id = people["a_id"], people["b_id"]
+    shared = db.create_series("Open", owner_user_id=a_id)
+    title = db.create_drama(title_zh="t", owner_user_id=a_id, series_id=shared)
+    assert own.set_owner(people["admin"], "series", shared, b_id)["titles_moved"] == []
+    assert _owner(title) == a_id and own.can_see_drama(people["a"], title)
+    made_at_pc = db.create_series("PC", is_private=True)
+    pc_title = db.create_drama(title_zh="p", series_id=made_at_pc)
+    assert own.set_owner(people["admin"], "series", made_at_pc, b_id)["titles_moved"] == []
+    assert _owner(pc_title) is None and own.can_see_drama(people["b"], pc_title)
+
+
+def test_titles_go_with_a_series_made_private_after_it_was_read(people, monkeypatch):
+    series = db.create_series("A's", owner_user_id=people["a_id"])
+    title = db.create_drama(title_zh="t", owner_user_id=people["a_id"], series_id=series)
+    real_get_user = db.auth_get_user
+
+    def made_private_meanwhile(uid):
+        db.set_item_private("series", series, True)
+        return real_get_user(uid)
+
+    monkeypatch.setattr(db, "auth_get_user", made_private_meanwhile)
+    own.set_owner(people["admin"], "series", series, people["b_id"])
+    assert _owner(title) == people["b_id"]
+
+
+def test_no_title_moves_when_the_series_was_given_away_meanwhile(people):
+    series = db.create_series("A's", owner_user_id=people["a_id"], is_private=True)
+    title = db.create_drama(title_zh="t", owner_user_id=people["a_id"], series_id=series)
+    assert not db.set_item_owner("series", series, people["b_id"], None)
+    assert _owner(title) == people["a_id"]
+
+
+def test_a_title_that_leaves_a_private_series_by_a_plain_update_stays_private(people):
+    series = db.create_series("A's", owner_user_id=people["a_id"], is_private=True)
+    title = db.create_drama(title_zh="t", owner_user_id=people["a_id"], series_id=series)
+    db.update_drama(title, series_id=None)
+    assert not own.can_see_drama(people["b"], title) and own.can_see_drama(people["a"], title)
+    shared = db.create_series("Open", owner_user_id=people["a_id"])
+    open_title = db.create_drama(title_zh="o", owner_user_id=people["a_id"], series_id=shared)
+    db.update_drama(open_title, series_id=None)
+    assert own.can_see_drama(people["b"], open_title)
+
+
+def test_a_private_title_is_not_shared_by_a_move_judged_before_it_was_private(isolated_db):
+    # Decided inside the write, so a title or a series that changed after it was read is still asked about.
+    a_id = db.auth_create_user("a@example.com")
+    shared = db.create_series("Open", owner_user_id=a_id)
+    hidden = db.create_series("Hidden", owner_user_id=a_id, is_private=True)
+    alone = db.create_drama(title_en="Alone", owner_user_id=a_id, is_private=1)
+    inside = db.create_drama(title_en="Inside", owner_user_id=a_id, series_id=hidden)
+    for title, was_in in ((alone, None), (inside, hidden)):
+        assert not db.assign_drama_series(title, shared)
+        assert db.get_drama(title)["series_id"] == was_in
+        with pytest.raises(InvalidInputError) as refused:
+            own.assign_drama_series(LOCAL, title, shared)
+        assert refused.value.details == {"reason": "confirm_share"}
+        own.assign_drama_series(LOCAL, title, shared, confirm_share=True)
+        assert db.get_drama(title)["series_id"] == shared
+
+
+def test_a_member_is_told_nothing_about_a_private_title_they_cannot_see(isolated_db):
+    a_id = db.auth_create_user("a@example.com")
+    b_id = db.auth_create_user("b@example.com")
+    shared = db.create_series("Open", owner_user_id=b_id)
+    hidden = db.create_drama(title_en="Hidden", owner_user_id=a_id, is_private=1)
+    with pytest.raises(NotFoundError):
+        own.assign_drama_series({"user_id": b_id, "is_admin": False, "is_local_owner": False}, hidden, shared)

@@ -13,6 +13,8 @@ import { buttonClass } from '../components/uiClasses'
 import { useDetailsMenu } from '../hooks/useDetailsMenu'
 import { usePcProfile } from '../hooks/usePcProfile'
 import { canSignOut, menuUser, signOut, type SessionState } from '../hooks/useSession'
+import { canFetchList } from '../phoneList'
+import { syncPhone } from '../phoneSync'
 import { ReportProblemHost } from '../report/ReportProblem'
 import { openReportDialog } from '../report/reportDialogStore'
 import { routeHref, type Route } from '../router'
@@ -70,6 +72,8 @@ function AccountRows({ user, compact = false }: { user: AuthUser | null; compact
     setBusy(true)
     setError(null)
     try {
+      // The next person to sign in here clears this phone's lists, and only their owner's session can still send them.
+      if (canFetchList()) await syncPhone()
       await signOut()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't sign out. Please try again.")

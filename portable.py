@@ -32,8 +32,7 @@ backends) must not be imported anywhere before this runs either.
 
 Installed copies (the Windows installer) keep their data out of
 the program folder: an INSTALLED marker file next to this one says so,
-and its first line names the per-user data folder (default
-%LOCALAPPDATA%\\Baihe Studio). data_dir() is where db.py puts library/,
+and its first line names the data folder. data_dir() is where db.py puts library/,
 settings_service.py puts .env, and -- for an installed copy --
 activate_portable_mode() points the model caches (model_cache/). A
 source checkout has no marker, so data_dir() stays this folder, exactly
@@ -47,7 +46,6 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 _MARKER_PATH = os.path.join(APP_DIR, "PORTABLE")
 _INSTALLED_MARKER_PATH = os.path.join(APP_DIR, "INSTALLED")
 DATA_DIR_ENV = "BAIHE_DATA_DIR"
-INSTALLED_DATA_DIR_NAME = "Baihe Studio"
 
 # Everything this mode redirects lives under one folder, so "copy this
 # whole app folder" really does carry every downloaded model with it.
@@ -132,12 +130,17 @@ def app_update_version():
     return version if isinstance(version, str) else None
 
 
-def default_installed_data_dir() -> str:
-    """%LOCALAPPDATA%\\Baihe Studio: per-user, writable without admin
-    rights, and separate from the program files an update replaces."""
-    base = os.environ.get("LOCALAPPDATA") or os.path.join(
-        os.path.expanduser("~"), "AppData", "Local")
-    return os.path.join(base, INSTALLED_DATA_DIR_NAME)
+class UnknownDataDirError(RuntimeError):
+    """The INSTALLED marker doesn't name a data folder. Setup always writes one, so the file is
+    damaged (a power cut can leave it empty). Never guessed: at the folder Setup offers by default
+    there may be nothing, or another library than the one this copy has been using."""
+
+    def __init__(self):
+        super().__init__(
+            "Baihe Studio can't tell where your library is: the file INSTALLED in its app folder, which names "
+            "your data folder, can't be read. Start Baihe Studio again. If it still says this, run the Baihe "
+            "Studio installer again and choose the same data folder; your library is kept. Nothing was created "
+            "or changed.")
 
 
 def _marker_data_dir() -> str:
@@ -152,7 +155,7 @@ def _marker_data_dir() -> str:
                 if not line or line.startswith("#"):
                     continue
                 return line if os.path.isabs(line) else ""
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         pass
     return ""
 
@@ -160,13 +163,17 @@ def _marker_data_dir() -> str:
 def data_dir() -> str:
     """Where this copy keeps its user data (library/, .env and, when
     installed, model_cache/): BAIHE_DATA_DIR if set; else, for an
-    installed copy, the folder its INSTALLED marker names (or the
-    per-user default); else this app folder, as it always was."""
+    installed copy, the folder its INSTALLED marker names
+    (UnknownDataDirError when it names none); else this app folder, as
+    it always was."""
     override = os.environ.get(DATA_DIR_ENV, "").strip()
     if override:
         return os.path.abspath(override)
     if is_installed():
-        return _marker_data_dir() or default_installed_data_dir()
+        folder = _marker_data_dir()
+        if not folder:
+            raise UnknownDataDirError()
+        return folder
     return APP_DIR
 
 
@@ -176,17 +183,43 @@ def server_lock_path() -> str:
     return os.path.join(data_dir(), "launcher", "server.lock")
 
 
+def _holds_only_the_service_log(folder: str) -> bool:
+    """True for a data folder a background service brought back: set up before its log moved
+    out of the data folder, the service makes <data>/library/logs/service before it starts
+    Baihe. Setup leaves its own launcher folder in every data folder, so a real one has more."""
+    for name in ("library", "logs", "service"):
+        try:
+            if os.listdir(folder) != [name]:
+                return False
+        except OSError:
+            return False
+        folder = os.path.join(folder, name)
+    return True
+
+
 def missing_data_dir_message() -> str:
     """Why Baihe must not start: its data folder isn't there, most often because the drive it
     is on isn't connected. "" when the folder exists, which for a source checkout is always.
     Starting anyway would make an empty library where the real one belongs. The path is for
     the PC owner's own console or message box only."""
-    folder = data_dir()
-    if os.path.isdir(folder):
+    try:
+        folder = data_dir()
+    except UnknownDataDirError as e:
+        return str(e)
+    if _holds_only_the_service_log(folder):
+        problem = "holds only the background service's log, not your library."
+    elif os.path.isdir(folder):
         return ""
-    return (f"Baihe Studio's data folder ({folder}) can't be found. If it is on a USB, external or "
-            "network drive, connect it and start Baihe Studio again. If you deleted it and want an empty library, "
-            "create the folder again first. Nothing was created or changed.")
+    else:
+        problem = ("can't be found. If it is on a USB, external or network drive, connect it and start Baihe "
+                   "Studio again.")
+    if is_installed():
+        way_out = ("If you moved or renamed your data folder, run the Baihe Studio installer again and enter the "
+                   "folder it is in now. If you deleted it and want an empty library, run the installer again and "
+                   "answer Yes.")
+    else:
+        way_out = "If you deleted it and want an empty library, create the folder again first."
+    return f"Baihe Studio's data folder ({folder}) {problem} {way_out} Nothing was created or changed."
 
 
 def activate_portable_mode() -> bool:

@@ -17,7 +17,7 @@ from api import auth as api_auth
 from api.server import create_app
 from core import Line
 from services import glossary_retranslate_service as svc
-from services import settings_service, translate_run_service
+from services import lines_service, settings_service, translate_run_service
 from translate import line_provenance
 from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
                                       UnsupportedOperationError)
@@ -192,6 +192,32 @@ class TestStart:
         [hist] = db.list_line_history(did)
         snap = db.get_line_history_snapshot(hist["id"])
         assert "my edit" in repr(snap)
+
+    def test_a_checked_line_is_left_out_unless_included(self, isolated_db):
+        did, _sid, rows = _seed([("林晚一", "old one"), ("林晚二", "right as it is")], terms=[LIN])
+        lines_service.set_reviewed(did, rows[1]["id"], True)
+        p, ids = _preview_ids(did)
+        got = _by_zh(p)
+        assert (got["林晚二"]["hand_edited"], got["林晚二"]["checked"]) == (True, True)
+        assert got["林晚一"]["checked"] is False and p["hand_edited_count"] == 1
+        out = svc.start_affected_retranslate(did, ids, p["preview_hash"], engine_name="fake")
+        assert out["line_ids"] == [rows[0]["id"]] and out["skipped_hand_edited_count"] == 1
+        wait_for_job(out["job_id"], timeout=20.0)
+        assert [(r["en"], r["reviewed"]) for r in db.load_lines(did)] == [
+            ("[TEST] 林晚一", 0), ("right as it is", 1)]
+        p, ids = _preview_ids(did)
+        out = svc.start_affected_retranslate(did, ids, p["preview_hash"], include_hand_edited=True,
+                                             engine_name="fake")
+        wait_for_job(out["job_id"], timeout=20.0)
+        assert db.load_lines(did)[1]["en"] == "[TEST] 林晚二"
+
+    def test_a_line_ticked_checked_while_the_job_runs_is_kept(self, isolated_db, monkeypatch):
+        did, _sid, rows = _seed([("林晚", "machine")], terms=[LIN])
+        fake_engine.tick_while_translating(monkeypatch, did, rows[0]["id"])
+        p, ids = _preview_ids(did)
+        out = svc.start_affected_retranslate(did, ids, p["preview_hash"], engine_name="fake")
+        wait_for_job(out["job_id"], timeout=20.0)
+        assert [(r["en"], r["reviewed"]) for r in db.load_lines(did)] == [("machine", 1)]
 
     def test_only_hand_edited_chosen_is_refused(self, isolated_db):
         did, _sid, rows = _seed([("林晚", "my edit")], terms=[LIN], machine=set())

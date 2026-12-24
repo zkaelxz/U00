@@ -407,6 +407,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/library/admin/bulk/translate` | jobs.start |
 | `POST /api/library/admin/export` | local_only() |
 | `POST /api/library/admin/restore` | local_only() |
+| `POST /api/library/admin/restore/check` | local_only() |
 | `GET /api/library/admin/storage` | admin.library |
 | `POST /api/library/admin/storage/clean` | local_only() |
 | `POST /api/library/admin/typeset-comics` | local_only() |
@@ -843,6 +844,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/sources/{name}/cover` | library.read |
 | `POST /api/sources/{name}/enabled` | admin.settings |
 | `POST /api/sources/{name}/extension-only` | admin.settings |
+| `POST /api/sources/{name}/health/check` | admin.settings |
 | `POST /api/sources/{name}/health/reset` | admin.settings |
 | `POST /api/sources/{name}/import` | sources.import |
 | `GET /api/sources/{name}/import-state` | sources.import |

@@ -8,6 +8,7 @@ import shutil
 import db
 from novel import novel_text
 from services import drama_service, ownership_service
+from services.drama_restore_service import renumber_line_files
 from lib.errors import ConflictError, ForbiddenError, ServiceError
 
 log = logging.getLogger(__name__)
@@ -82,6 +83,21 @@ def _copy_bubbles(conn, source_id: int, new_id: int) -> None:
                      f"SELECT ?, {names} FROM bubbles WHERE page_id = ? ORDER BY id", (new, old))
 
 
+def _line_map(conn, source_id: int, new_id: int) -> dict:
+    """{line id of the original: of the copy}; the copy's were inserted in id order."""
+    old, new = ([r[0] for r in conn.execute("SELECT id FROM lines WHERE drama_id = ? ORDER BY id", (d,))]
+                for d in (source_id, new_id))
+    return dict(zip(old, new))
+
+
+def _link_own_glossary(source_id: int, new_id: int, owner_user_id) -> None:
+    """The copy translates with the terms the original keeps of its own, unless they are another
+    person's: the link would show them everything added there later."""
+    own = db.get_title_glossary_series(source_id)
+    if own is not None and (db.get_item_ownership("series", own) or {}).get("owner_user_id", -1) == owner_user_id:
+        db.link_title_glossary(new_id, own)
+
+
 def _copy_folder(source_id: int, new_id: int) -> None:
     src = os.path.join(db.DRAMAS_DIR, str(source_id))
     if not os.path.isdir(src):
@@ -127,7 +143,10 @@ def duplicate_title(source_id: int, principal=None) -> dict:
         _copy_folder(source_id, new_id)
         with contextlib.closing(db.get_conn()) as conn:
             _copy_rows(conn, source_id, new_id)
+            line_map = _line_map(conn, source_id, new_id)
             conn.commit()
+        renumber_line_files(os.path.join(db.DRAMAS_DIR, str(new_id)), line_map)
+        _link_own_glossary(source_id, new_id, owned["owner_user_id"])
         db.update_drama(new_id, **finish)
     except Exception:
         db.delete_drama(new_id)

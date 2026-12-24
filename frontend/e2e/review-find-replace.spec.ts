@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { expect, test } from './fixtures'
-import { openTab } from './reviewFolds'
+import { openFoldFor, openTab } from './reviewFolds'
 import { clearDrama3Lines, python } from './reviewResultsSeed'
 import { openReviewMore } from './reviewToolbar'
 
@@ -58,6 +58,31 @@ test('H carries the searched words into Find, Apply changes the lines, and closi
   await expect(panel).toHaveCount(0)
   await expect(button(page)).toBeFocused()
   await expect(button(page)).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('Preview shows a match inside a longer word, Whole words leaves it out, and Line history holds the lines from before', async ({ page }) => {
+  seed(['The other one said he would.', 'Is he here?'])
+  await open(page, 2)
+  await button(page).click()
+  const panel = panelOf(page)
+  await panel.getByLabel('Find', { exact: true }).fill('he')
+  await panel.getByLabel('Replace with').fill('she')
+  await panel.getByRole('button', { name: 'Preview' }).click()
+  const after = panel.getByTestId('fr-matches').locator('ins')
+  await expect(after).toHaveText(['Tshe otsher one said she would.', 'Is she shere?'])
+  // The list was made without it, so it goes: Apply can only take what a new Preview shows.
+  await panel.getByRole('switch', { name: 'Whole words' }).click()
+  await expect(panel.getByRole('button', { name: 'Apply 0 changes' })).toBeDisabled()
+  await panel.getByRole('button', { name: 'Preview' }).click()
+  await expect(after).toHaveText(['The other one said she would.', 'Is she here?'])
+  await panel.getByRole('button', { name: 'Apply 2 changes' }).click()
+  await expect(rows(page).getByTestId('line-en')).toHaveText(['The other one said she would.', 'Is she here?'])
+
+  await openFoldFor(page, 'Records')
+  await page.getByTestId('history-list').getByRole('button', { name: /^Restore version: before find and replace/ }).first().click()
+  await page.getByLabel('Type restore to confirm').fill('restore')
+  await page.getByRole('button', { name: 'Restore snapshot' }).click()
+  await expect(rows(page).getByTestId('line-en')).toHaveText(['The other one said he would.', 'Is he here?'])
 })
 
 test('the button opens it with the cursor in Find, says what Preview needs, and leaves the lines on the screen', async ({ page }) => {

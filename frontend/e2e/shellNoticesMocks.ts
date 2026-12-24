@@ -32,6 +32,8 @@ export const TEXT = {
 export async function mockNotices(page: Page, given: Partial<NoticeState>): Promise<{ state: NoticeState; unmocked: string[] }> {
   const state: NoticeState = { remote: 'off', backup: null, spend: 0, paidLimit: false, ...given }
   const unmocked = await mockAppShell(page)
+  // The server is shared, and a job another test finished there would add ", 1 new" to the bell's name.
+  await page.route((u) => u.pathname === '/api/notifications', (route) => json(route, { items: [] }))
   await page.route((u) => u.pathname === '/api/diagnostics/remote-health', (route) => {
     if (state.remote === 'off') return json(route, REMOTE_HEALTH_OFF)
     const now = Math.floor(Date.now() / 1000)

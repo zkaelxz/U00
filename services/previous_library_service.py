@@ -1,11 +1,12 @@
 """
 services/previous_library_service.py -- the copies of the library kept beside
 the library folder: the previous library a restore left
-(<library>.pre_restore_*: the media of titles added since a database-only
-backup, and anything else it could not carry across), a restore's unfinished
-staging folder (.restore_staging_*), and the copy kept before a Reset library
+(<library>.pre_restore_*: titles and files the backup did not have, and
+anything it could not carry across), a restore's unfinished staging folder
+(.restore_staging_*), and the copy kept before a Reset library
 (<library>.pre_reset_*). Disk usage lists them as one entry and deletes them
-together after a typed confirm.
+together after a typed confirm, but not while a title still needs a file that
+is only in one of them.
 
 Routes: api/routers/disk_usage_routes.py. Every response is sizes and counts,
 never a path.
@@ -21,13 +22,14 @@ from jobs import job_launch
 import db
 from services import disk_usage_measure as measure
 from services import disk_usage_trash_service as trash_svc
+from services import library_copy_media
 from lib.errors import ConflictError, InvalidInputError, ServiceError
 
 LABEL = "Previous library kept after a restore or reset"
 DELETE_WORD = "DELETE"
 PRE_RESET_MARKER = ".pre_reset_"
 STAGING_PREFIX = ".restore_staging_"
-# tempfile.mkdtemp's random suffix: the restore names its staging folder that way.
+# The restore's random suffix; before 0.3.4 it was tempfile.mkdtemp's, which adds "_".
 _STAGING_RE = re.compile(re.escape(STAGING_PREFIX) + r"[a-z0-9_]+", re.ASCII)
 # A restore writes into its staging folder throughout; one quiet this long died.
 STAGING_STALE_SECONDS = 6 * 3600
@@ -36,6 +38,8 @@ NO_LIBRARY = ("The library is missing or fails a check, so the previous library 
               "only good copy. Restart Baihe; if that doesn't bring the library back, close it "
               "and rename that folder to the library folder's name.")
 CHANGED = "The previous library changed since you looked. Check again."
+NEEDED = ("Nothing was deleted: only the previous library still has files of {users}. To bring them back, make a "
+          "Database only backup now and restore it. If you don't need them, delete them from your library first.")
 RESET_COPY_FAILED = ("A copy of the library could not be kept before the reset (the disk may be "
                      "full, or a file is in use); nothing was reset.")
 
@@ -53,6 +57,20 @@ def is_previous_library_name(name: str) -> bool:
 
 def _is_staging(name: str) -> bool:
     return _STAGING_RE.fullmatch(os.path.normcase(name)) is not None
+
+
+def copies(library_dir: str) -> list:
+    """The paths of the libraries a restore or reset set aside beside `library_dir`, newest first."""
+    parent, base = os.path.split(os.path.abspath(library_dir))
+    found = []
+    for marker in (db.PRE_RESTORE_MARKER, PRE_RESET_MARKER):
+        for name in os.listdir(parent):
+            path = os.path.join(parent, name)
+            if db.is_kept_copy_name(base, name, marker) and os.path.isdir(path) and not os.path.islink(path):
+                stamp = int(name[len(base + marker):])
+                # A restore stamps its copy in seconds, a reset in milliseconds.
+                found.append((stamp if marker == db.PRE_RESTORE_MARKER else stamp / 1000, path))
+    return [path for _stamp, path in sorted(found, reverse=True)]
 
 
 def _folders() -> list:
@@ -138,13 +156,29 @@ def summary() -> dict:
             "folder_count": len(folders), "partial": bool(budget.hit)}
 
 
+def _refuse_if_needed() -> None:
+    """ConflictError while a live title names a file that only a kept copy has: a restore cut short, or one whose
+    media Baihe could not match, leaves the media there and nowhere else."""
+    titles, clips = library_copy_media.still_needed(db.LIBRARY_DIR, copies(db.LIBRARY_DIR))
+    users = []
+    if titles:
+        row = db.get_drama(int(titles[0])) or {}
+        users.append(library_copy_media.in_words(
+            [row.get("title_en") or row.get("title_zh") or "Untitled", *titles[1:]]))
+    if clips:
+        users.append(f"{clips} saved voice or test clip{'' if clips == 1 else 's'}")
+    if users:
+        raise ConflictError(NEEDED.format(users=" and ".join(users)))
+
+
 def delete(confirm_text=None, expected_size_bytes=None) -> dict:
     """PERMANENT DELETE of every kept copy, except a staging folder another
     process's restore may still be writing (_stale). Needs the typed word and
     the size the owner saw; refused while anything holds the library, while a
-    restore may be between its renames, and while the live library is
-    missing, damaged or an empty one standing in for a set-aside library
-    (_library_checks_out)."""
+    restore may be between its renames, while the live library is missing,
+    damaged or an empty one standing in for a set-aside library
+    (_library_checks_out), and while a title needs a file only a copy has
+    (_refuse_if_needed)."""
     if confirm_text != DELETE_WORD:
         raise InvalidInputError(f'Type {DELETE_WORD} to delete the previous library.')
     if not job_launch.acquire_exclusive("Previous library delete"):
@@ -156,6 +190,7 @@ def delete(confirm_text=None, expected_size_bytes=None) -> dict:
         try:
             if not _library_checks_out():
                 raise ConflictError(NO_LIBRARY)
+            _refuse_if_needed()
             seen = summary()
             if expected_size_bytes is not None and seen["size_bytes"] != expected_size_bytes:
                 raise ConflictError(CHANGED)

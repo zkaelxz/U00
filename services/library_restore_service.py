@@ -6,20 +6,29 @@ ever destroying the current library if anything fails
 (services/library_backup_restore_service.restore_backup is the caller).
 """
 
+import contextlib
+import errno
+import io
 import logging
 import os
 import re
+import secrets
+import shutil
 import sqlite3
+import tempfile
 import time
+import zipfile
 
 from comic import comic_chapters
 import db
-from lib import settings_schema
+from lib import settings_schema, sqlite_check
 from lib.atomic_write import atomic_write
-from lib.errors import NewerDatabaseError
+from lib.errors import ConflictError, InvalidInputError, NewerDatabaseError, ServiceError
+from services.library_admin_service import has_disk_room
 from services.library_restore_sql import (_current_state_marker, _fsync_dir, _open_carry_conn,
                                           _ro_uri, _schema_sql_allowed, _table_names)
-from services import auth_service, library_restore_sql
+from services import (auth_service, backup_novel_text, library_copy_media, library_restore_sql,
+                      previous_library_service)
 
 
 # Restore-a-backup guardrails -- generous, not tight, since a
@@ -34,8 +43,9 @@ MAX_RESTORE_TOTAL_BYTES = 200 * 1024 ** 3  # 200 GiB, expanded total
 
 # Top-level library entries a restore never takes from an upload and
 # instead carries across from the current library: saved backups/exports,
-# saved site sign-ins, approved source profiles and the browser-extension
-# token, plus the temp folder of in-flight work. (Upload members under these names are skipped, so a planted
+# saved site sign-ins, approved source profiles, the browser-extension
+# token and the downloads kept with "Keep originals" (a backup has none of
+# them), plus the temp folder of in-flight work. (Upload members under these names are skipped, so a planted
 # backups/exports/x.zip can never become the "latest export".)
 def restore_kept_names():
     from services import page_server, quick_read_cache, quick_read_keep
@@ -43,7 +53,12 @@ def restore_kept_names():
     from sources import store as src_store
     return ("backups", src_store.BROWSER_PROFILES_DIRNAME, "source_profiles",
             page_server.TOKEN_FILENAME, storage.TEMP_DIRNAME, quick_read_cache.DIRNAME,
-            quick_read_keep.DIRNAME)
+            quick_read_keep.DIRNAME, os.path.basename(src_store.cache_dir()))
+
+
+# sources.db tables taken from the current library: this PC's source settings, and the
+# list of the downloads in source_cache/, which stays this PC's (restore_kept_names).
+_RESTORE_LIVE_SOURCES_TABLES = ("settings", "cache_index")
 
 
 # Who may sign in and what they may do: never from the upload (auth_service).
@@ -105,14 +120,16 @@ _RESTORE_KEPT_APP_SETTINGS = ("auto_backup.identity", "auto_backup.settings",
 # none: a database-only backup still names these files.
 _RESTORE_MEDIA_DIRS = ("dramas", "voice_bank", "benchmark_cases")
 
-# Library folders the app rebuilds on its own: a zip without them doesn't
-# keep the previous library just for them.
-_REBUILDABLE_DIRS = ("logs", "source_cache", "source_review_tmp", "updates", "piper_voices")
+# Library entries the app rebuilds or downloads again on its own: a zip
+# without them doesn't keep the previous library just for them.
+_REBUILDABLE = ("logs", "source_review_tmp", "updates", "piper_voices", "cedict.txt")
 
+DATABASES = ("library.db", "sources.db")
 # SQLite side files a restore never extracts: the validated library.db /
 # sources.db image must be exactly what goes live.
-_RESTORE_SKIPPED_SIDECARS = tuple(f"{base}{ext}" for base in ("library.db", "sources.db")
+_RESTORE_SKIPPED_SIDECARS = tuple(f"{base}{ext}" for base in DATABASES
                                   for ext in ("-wal", "-shm", "-journal"))
+_SQLITE_MAGIC = b"SQLite format 3\x00"
 
 
 BAD_LIBRARY_DB = ("The backup's library.db is not a readable Baihe library "
@@ -128,6 +145,13 @@ RESTORE_NOT_PUT_BACK = ("The restore failed and the previous library could not b
                         "is in the folder ending in .pre_restore_ beside the library folder. "
                         "Don't delete it; if a restart doesn't bring your library back, close "
                         "Baihe and rename that folder to the library folder's name.")
+LIVE_LIBRARY_UNREADABLE = ("This PC's own library.db could not be read (it may be damaged), so its accounts and "
+                           "settings can't be carried into the restored library; nothing was changed. Restart "
+                           "Baihe: if the library is damaged, it says how to put a backup in its place.")
+ONE_PERSON_BACKUP = ("This backup holds one person's items only. Restoring it would remove everything else here, "
+                     "including {missing}. Nothing was changed. To add its titles to this library, use Saved "
+                     "automatic copies > From a backup file.")
+NO_DISK_ROOM = "Not enough free disk space to restore this backup."
 RESTORE_DISK_FULL = ("The disk ran out of space while the backup was being prepared; nothing "
                      "was changed. Free some space and try again.")
 BACKUP_FROM_NEWER_APP = ("The backup was made by a newer version of Baihe than this one; "
@@ -140,8 +164,6 @@ def _ran_out_of_disk(exc) -> bool:
     """Whether a failed database rebuild was the disk filling up, which the
     rebuild's own errors report as a bad backup. Follows the chain that
     `raise ... from None` keeps in __context__."""
-    import errno
-    import sqlite3
     # Both the constant and sqlite_errorcode are Python 3.11+; 13 is SQLite's own code.
     full = getattr(sqlite3, "SQLITE_FULL", 13)
     while exc is not None:
@@ -199,37 +221,70 @@ def validate_staged_library_db(db_path: str) -> None:
     _check_uploaded_db(db_path, BAD_LIBRARY_DB, need_table="dramas")
 
 
-def _rebuild_from_upload(fresh_path: str, upload_path: str, skip_tables=(),
-                         live_path: str | None = None, live_tables=(), message: str = ""):
-    """fresh_path already holds the app's own schema. Copies rows from the
-    (validated) upload for every app table except skip_tables, and rows
-    from the live database for live_tables, never taking a table
-    definition from either. Raises ValueError(message) on any SQLite
-    error."""
-    import sqlite3
+def check_uploaded_databases(folder: str) -> None:
+    """validate_staged_library_db for both databases of an upload, extracted to
+    `folder`; it may hold no sources.db."""
+    validate_staged_library_db(os.path.join(folder, "library.db"))
+    sources = os.path.join(folder, "sources.db")
+    if os.path.lexists(sources):
+        _check_uploaded_db(sources, BAD_SOURCES_DB)
+
+
+def _has_media(names) -> bool:
+    """chapters.json alone doesn't count: a database-only backup has it too (_extract_to_staging)."""
+    return any(n.split("/", 1)[0] in _RESTORE_MEDIA_DIRS and not n.endswith("/") and not _MANIFEST_MEMBER.fullmatch(n)
+               for n in names)
+
+
+def backup_kind(names, db_path: str) -> str:
+    """"one-person" (Back up just these items), "db-only" or "full", from
+    a zip's member names and its extracted, checked library.db. One person's
+    zip carries no mark of its own: it is the one whose accounts, settings and
+    jobs are all empty, since the app writes some of those from its first start."""
+    names = [n.replace("\\", "/") for n in names]
+    if not {"sources.db", "manifest.json"} & set(names):
+        with contextlib.closing(sqlite3.connect(_ro_uri(db_path) + "&immutable=1", uri=True)) as conn:
+            tables = set(_table_names(conn, "main"))
+            alone = {"users", "app_settings", "job_records"}
+            if alone <= tables and all(conn.execute(f'SELECT 1 FROM "{t}" LIMIT 1').fetchone() is None for t in alone):
+                return "one-person"
+    return "full" if _has_media(names) else "db-only"
+
+
+def one_person_refusal(names, db_path: str, library_dir: str) -> str | None:
+    """Why a zip of one person's items can't be restored here: it would remove
+    the titles it lacks, which are everyone else's."""
+    missing = library_copy_media.titles_lacked_by(db_path, library_dir)
+    if not missing or backup_kind(names, db_path) != "one-person":
+        return None
+    return ONE_PERSON_BACKUP.format(missing=library_copy_media.in_words(missing))
+
+
+def _copy_tables(fresh_path: str, source_path: str, wanted, immutable: bool = False) -> None:
+    """Replaces the rows of fresh_path's tables that `wanted(name)` accepts with
+    those of source_path, in one transaction. fresh_path already holds the
+    app's own schema; a table definition is never taken. Raises sqlite3.Error."""
+    conn = _open_carry_conn(fresh_path)
     try:
-        conn = _open_carry_conn(fresh_path)
-        try:
-            conn.execute("ATTACH DATABASE ? AS up", (_ro_uri(upload_path) + "&immutable=1",))
-            if live_path and os.path.isfile(live_path):
-                conn.execute("ATTACH DATABASE ? AS cur", (_ro_uri(live_path),))
-            else:
-                live_path = None
-            conn.execute("BEGIN")
-            up_tables = set(_table_names(conn, "up"))
-            cur_tables = set(_table_names(conn, "cur")) if live_path else set()
-            if "bug_reports" in up_tables:
-                db.ensure_legacy_bug_reports(conn)
-            for t in _table_names(conn, "main"):
-                if t in live_tables:
-                    if t in cur_tables:
-                        library_restore_sql.copy_rows(conn, "cur", t)
-                elif t not in skip_tables and t in up_tables:
-                    library_restore_sql.copy_rows(conn, "up", t)
-            db.settle_copied_marks(conn)
-            conn.execute("COMMIT")
-        finally:
-            conn.close()
+        conn.execute("ATTACH DATABASE ? AS src", (_ro_uri(source_path) + ("&immutable=1" if immutable else ""),))
+        conn.execute("BEGIN")
+        there = set(_table_names(conn, "src"))
+        if "bug_reports" in there and wanted("bug_reports"):
+            db.ensure_legacy_bug_reports(conn)
+        for t in _table_names(conn, "main"):
+            if t in there and wanted(t):
+                library_restore_sql.copy_rows(conn, "src", t)
+        db.settle_copied_marks(conn)
+        conn.execute("COMMIT")
+    finally:
+        conn.close()
+
+
+def _rebuild_from_upload(fresh_path: str, upload_path: str, skip_tables, message: str) -> None:
+    """The (validated) upload's rows for every app table except skip_tables.
+    Raises ValueError(message) on any SQLite error."""
+    try:
+        _copy_tables(fresh_path, upload_path, lambda t: t not in skip_tables, immutable=True)
     except sqlite3.Error:
         raise ValueError(message) from None
 
@@ -273,45 +328,41 @@ def _carry_app_settings(conn, live_path: str):
         conn.execute("DETACH DATABASE cur")
 
 
-def _build_staged_databases(staging_dir: str, library_dir: str) -> tuple:
+def _build_staged_databases(staging_dir: str, library_dir: str) -> dict:
     """Replaces the uploaded library.db / sources.db in staging with fresh
     files built from the app's own schema (db.migrate_database_file /
     sources.store.migrate_file) and filled with the upload's rows -- except
     the auth tables (current rows, sessions emptied: every session is
     revoked; a live library without accounts takes the upload's accounts,
     as members with no more than the household rights)
-    and the sources settings table (current rows). When the live accounts
+    and the sources settings and download index (current rows). When the live accounts
     are kept, the restored rows' owners, the upload's tracked-series links
     and extension-only marks included, are matched to them by email
     (library_restore_sql.owner_map) and the upload's followed channels
     pass to the PC owner with automatic checks off. Either way a tracked
     series that would fetch with the PC owner's browser login comes back
     with import and CBZ saving off, and new account ids start above every
-    id the staged sources.db names. Returns (accounts
-    taken from the upload, titles that changed owner, whether the upload
-    held a readable account). An upload
+    id the staged sources.db names. Returns accounts_restored,
+    titles_reassigned, backup_has_accounts and source_settings_reset (see
+    restore_library_backup). An upload
     without sources.db gets a snapshot of the live one instead, migrated
     the same way, its drama links dropped and, when the upload's accounts
     are taken, every account it names passed to the PC (forget_live_accounts);
     either sources.db must pass quick_check. Running and
-    queued job_records rows are marked cancelled, gpu_lock is cleared and
+    queued job_records rows are marked cancelled, gpu_lock is cleared,
     the job queue's start time is dropped (a backup can only hold stale
-    ones). The uploaded files never become a live schema: they are only
-    ATTACHed read-only after _check_uploaded_db."""
-    accounts_restored, titles_reassigned, backup_has_accounts, from_upload, owners = \
-        _stage_library_db(staging_dir, library_dir)
-    _stage_sources_db(staging_dir, library_dir, from_upload, owners)
-    return accounts_restored, titles_reassigned, backup_has_accounts
+    ones) and auto-run waits for Continue. The uploaded files never become a
+    live schema: they are only ATTACHed read-only after _check_uploaded_db."""
+    outcome, from_upload, owners = _stage_library_db(staging_dir, library_dir)
+    settings_kept = _stage_sources_db(staging_dir, library_dir, from_upload, owners)
+    return {**outcome, "source_settings_reset": not settings_kept}
 
 
 def _stage_library_db(staging_dir: str, library_dir: str) -> tuple:
-    """The library.db half of _build_staged_databases. Returns (accounts taken from the upload,
-    titles that changed owner, whether the upload held a readable account, whether the upload's
-    accounts were taken, the email owner map for the sources step)."""
-    import shutil
-    import sqlite3
+    """The library.db half of _build_staged_databases. Returns (the account counts of its answer,
+    whether the upload's accounts were taken, the email owner map for the sources step)."""
     from jobs import gpu_slots
-    from services import queue_service
+    from services import queue_service, series_auto_service
     staged = os.path.join(staging_dir, "library.db")
     upload = os.path.join(staging_dir, ".uploaded_library.db")
     os.replace(staged, upload)
@@ -336,17 +387,15 @@ def _stage_library_db(staging_dir: str, library_dir: str) -> tuple:
         live_lib = os.path.join(library_dir, "library.db")
         from_upload = not library_restore_sql.has_accounts(live_lib)
         taken = auth_service.RESTORE_ACCOUNT_TABLES if from_upload else ()
-        accounts_restored = titles_reassigned = 0
-        backup_has_accounts = True
+        live_tables = [t for t in auth_service.RESTORE_LIVE_TABLES if t not in taken] + list(_RESTORE_LIVE_USAGE_TABLES)
+        outcome = {"accounts_restored": 0, "titles_reassigned": 0, "backup_has_accounts": True}
         owners = {}
         _rebuild_from_upload(staged, scratch,
-                             skip_tables=[t for t in _RESTORE_KEPT_AUTH_TABLES if t not in taken]
-                             + list(_RESTORE_EMPTIED_TABLES),
-                             live_path=live_lib,
-                             live_tables=[t for t in auth_service.RESTORE_LIVE_TABLES
-                                          if t not in taken] + list(_RESTORE_LIVE_USAGE_TABLES),
-                             message=BAD_LIBRARY_DB)
+                             [t for t in _RESTORE_KEPT_AUTH_TABLES if t not in taken]
+                             + live_tables + list(_RESTORE_EMPTIED_TABLES), BAD_LIBRARY_DB)
         try:
+            if os.path.isfile(live_lib):
+                _copy_tables(staged, live_lib, lambda t: t in live_tables)
             conn = _open_carry_conn(staged)
             try:
                 conn.execute("UPDATE job_records SET status = 'cancelled', "
@@ -356,35 +405,58 @@ def _stage_library_db(staging_dir: str, library_dir: str) -> tuple:
                              (time.time(),))
                 gpu_slots.clear(conn)
                 queue_service.clear_schedule(conn)
+                series_auto_service.hold_restored(conn)
                 _carry_app_settings(conn, live_lib)
                 library_restore_sql.clear_unsafe_file_names(conn)
-                library_restore_sql.settle_accounts(conn, live_lib)
+                library_restore_sql.keep_id_counters(conn, upload, live_lib)
+                library_restore_sql.settle_accounts(conn)
                 if from_upload:
                     library_restore_sql.limit_restored_accounts(
                         conn, auth_service.HOUSEHOLD_DEFAULT_PERMISSIONS)
-                    accounts_restored = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                    outcome["accounts_restored"] = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
                 else:
                     owners = library_restore_sql.owner_map(conn, scratch)
-                    backup_has_accounts = library_restore_sql.backup_has_usable_accounts(scratch)
-                    titles_reassigned = library_restore_sql.match_owners(conn, owners)
+                    outcome["backup_has_accounts"] = library_restore_sql.backup_has_usable_accounts(scratch)
+                    outcome["titles_reassigned"] = library_restore_sql.match_owners(conn, owners)
+                    library_restore_sql.keep_job_limits(conn, live_lib)
+                    queue_service.match_accounts(conn, owners)
+                    series_auto_service.match_accounts(conn, owners)
                 conn.execute("PRAGMA journal_mode = DELETE")
             finally:
                 conn.close()
-        except sqlite3.Error:
+        except sqlite3.Error as exc:
+            if not _ran_out_of_disk(exc) and sqlite_check.damaged(live_lib):
+                raise ConflictError(LIVE_LIBRARY_UNREADABLE) from None
             raise ValueError(BAD_LIBRARY_DB) from None
     finally:
         for path in (upload, scratch, scratch + "-wal", scratch + "-shm"):
             if os.path.lexists(path):
                 os.remove(path)
-    return accounts_restored, titles_reassigned, backup_has_accounts, from_upload, owners
+    return outcome, from_upload, owners
 
 
-def _stage_sources_db(staging_dir: str, library_dir: str, from_upload: bool, owners: dict):
-    """The sources.db half of _build_staged_databases."""
-    import sqlite3
+def _keep_live_source_rows(staged_src: str, live_src: str) -> bool:
+    """This PC's own rows for _RESTORE_LIVE_SOURCES_TABLES. False when a damaged sources.db here
+    couldn't give one of them: the restored library then starts with the default source settings.
+    Raises ValueError when the file is sound but couldn't be read."""
+    kept = True
+    for table in _RESTORE_LIVE_SOURCES_TABLES if os.path.isfile(live_src) else ():
+        try:
+            _copy_tables(staged_src, live_src, lambda t, table=table: t == table)
+        except sqlite3.Error as exc:
+            if _ran_out_of_disk(exc) or not sqlite_check.damaged(live_src):
+                raise ValueError(SOURCES_DB_NOT_CARRIED) from None
+            logging.getLogger(__name__).warning("Restore: this PC's sources.db is damaged; %s was not kept", table)
+            kept = False
+    return kept
+
+
+def _stage_sources_db(staging_dir: str, library_dir: str, from_upload: bool, owners: dict) -> bool:
+    """The sources.db half of _build_staged_databases. Whether this PC's source settings were kept."""
     from sources import store as src_store
     staged_src = os.path.join(staging_dir, "sources.db")
     live_src = os.path.join(library_dir, "sources.db")
+    settings_kept = True
     if os.path.lexists(staged_src):
         message = BAD_SOURCES_DB
         upload_src = os.path.join(staging_dir, ".uploaded_sources.db")
@@ -394,8 +466,8 @@ def _stage_sources_db(staging_dir: str, library_dir: str, from_upload: bool, own
                 src_store.migrate_file(staged_src)
             except sqlite3.Error:
                 raise ValueError(message) from None
-            _rebuild_from_upload(staged_src, upload_src, skip_tables=("settings",),
-                                 live_path=live_src, live_tables=("settings",), message=message)
+            _rebuild_from_upload(staged_src, upload_src, _RESTORE_LIVE_SOURCES_TABLES, message)
+            settings_kept = _keep_live_source_rows(staged_src, live_src)
             # An older backup has no followers table: fill it from the rows just copied, before
             # the account ids in it are matched. The staged file was created current, so the
             # row scrub is forced: the rows are the upload's, which may predate it.
@@ -422,7 +494,7 @@ def _stage_sources_db(staging_dir: str, library_dir: str, from_upload: bool, own
         message = SOURCES_DB_NOT_CARRIED
         try:
             if not src_store.snapshot_to(staged_src, source=live_src):
-                return
+                return True   # there is none here either
             src_store.migrate_file(staged_src)
             # The live links name the replaced library's titles, not the restored ones.
             library_restore_sql.unlink_dramas(staged_src)
@@ -431,6 +503,7 @@ def _stage_sources_db(staging_dir: str, library_dir: str, from_upload: bool, own
         except sqlite3.Error:
             raise ValueError(message) from None
     _require_quick_check(staged_src, message)
+    return settings_kept
 
 
 def account_counts(outcome) -> str:
@@ -456,16 +529,19 @@ def _require_quick_check(path: str, message: str) -> None:
         raise ValueError(message)
 
 
-def _put_back(old_dir, library_dir: str, failed_dir: str | None = None) -> None:
-    from lib.errors import ServiceError
-    try:
-        if failed_dir:
-            _rename_dir(library_dir, failed_dir)
-        if old_dir:
-            os.rename(old_dir, library_dir)
-    except OSError as e:
-        logging.getLogger(__name__).exception("Restore: the previous library was not put back")
-        raise ServiceError(RESTORE_NOT_PUT_BACK) from e
+def _staging_path(library_dir: str) -> str:
+    """A free name beside the library; previous_library_service lists what a crash leaves under it."""
+    parent = os.path.dirname(os.path.abspath(library_dir))
+    return os.path.join(parent, f"{previous_library_service.STAGING_PREFIX}{secrets.token_hex(4)}")
+
+
+def _aside_path(library_dir: str) -> str:
+    """The name the live library is renamed to: the time, or the next second
+    no kept copy has yet."""
+    stamp = int(time.time())
+    while os.path.lexists(f"{library_dir}{db.PRE_RESTORE_MARKER}{stamp}"):
+        stamp += 1
+    return f"{library_dir}{db.PRE_RESTORE_MARKER}{stamp}"
 
 
 def _rename_dir(src: str, dst: str, attempts: int = 5) -> None:
@@ -486,16 +562,105 @@ def _rename_dir(src: str, dst: str, attempts: int = 5) -> None:
             time.sleep(0.2)
 
 
+def _clear_the_way(library_dir: str) -> None:
+    """Moves aside a library folder something made while the library was
+    renamed away, under a name Storage > Previous library lists. One with
+    nothing but logs and empty folders is removed."""
+    if not os.path.lexists(library_dir):
+        return
+    stray = _staging_path(library_dir)
+    os.rename(library_dir, stray)
+    if db.library_is_missing(stray):
+        shutil.rmtree(stray, ignore_errors=True)
+    else:
+        logging.getLogger(__name__).warning(
+            "Restore: something wrote into the library folder during the swap; it was kept as %s.",
+            os.path.basename(stray))
+
+
+def _rename_into_place(src: str, library_dir: str, attempts: int = 25) -> None:
+    """Gives `src` the library folder's name. No library is in place until
+    this works, so it is tried for longer than the rename away: a virus
+    scanner can hold a file of `src` open, and something can have made the
+    folder again (db.library_is_away)."""
+    for attempt in range(attempts):
+        try:
+            _clear_the_way(library_dir)
+            os.rename(src, library_dir)
+            return
+        except OSError as e:
+            in_the_way = isinstance(e, (PermissionError, FileExistsError)) or e.errno == errno.ENOTEMPTY
+            if not in_the_way or attempt == attempts - 1:
+                raise
+            time.sleep(0.2)
+
+
+def _put_back(old_dir, library_dir: str, failed_dir: str | None = None) -> None:
+    try:
+        if failed_dir:
+            _rename_dir(library_dir, failed_dir)
+        if old_dir:
+            _rename_into_place(old_dir, library_dir)
+    except OSError as e:
+        logging.getLogger(__name__).exception("Restore: the previous library was not put back")
+        raise ServiceError(RESTORE_NOT_PUT_BACK) from e
+
+
+def _swap_in(staging_dir: str, library_dir: str):
+    """Renames the live library aside and the staged one into its place, and
+    puts the live one back if that fails or the staged database doesn't check
+    out there. The path it was set aside to (None: there was no library).
+    The caller holds the restore lock."""
+    old_dir = None
+    if os.path.exists(library_dir):
+        old_dir = _aside_path(library_dir)
+        _rename_dir(library_dir, old_dir)
+    try:
+        _rename_into_place(staging_dir, library_dir)
+    except Exception:
+        _put_back(old_dir, library_dir)
+        raise
+    _fsync_dir(os.path.dirname(os.path.abspath(library_dir)))
+    try:
+        _require_quick_check(os.path.join(library_dir, "library.db"), RESTORED_DB_FAILED)
+    except ValueError:
+        _put_back(old_dir, library_dir, staging_dir)
+        raise
+    return old_dir
+
+
 def _remove_entry(path: str):
-    import shutil
     if os.path.isdir(path) and not os.path.islink(path):
         shutil.rmtree(path)
     else:
         os.remove(path)
 
 
-def restore_library_backup(zip_bytes: bytes, library_dir: str, before_swap=None) -> dict:
-    """Validate an uploaded backup zip and swap it in for
+@contextlib.contextmanager
+def as_backup_zip(source):
+    """`source` (bytes, or a seekable binary file, which is never read whole)
+    as an open zip file. What "Database only" saves is a bare library.db: it is
+    put into a zip, so it goes through the same checks and steps as any other
+    backup."""
+    fh = io.BytesIO(source) if isinstance(source, (bytes, bytearray)) else source
+    fh.seek(0)
+    bare = fh.read(len(_SQLITE_MAGIC)) == _SQLITE_MAGIC
+    size = fh.seek(0, os.SEEK_END)
+    fh.seek(0)
+    if not bare:
+        yield fh
+        return
+    if not has_disk_room(tempfile.gettempdir(), size):
+        raise InvalidInputError(NO_DISK_ROOM)
+    with tempfile.TemporaryFile() as wrapped:
+        with zipfile.ZipFile(wrapped, "w") as zf, zf.open("library.db", "w", force_zip64=True) as member:
+            shutil.copyfileobj(fh, member, 1024 * 1024)
+        wrapped.seek(0)
+        yield wrapped
+
+
+def restore_library_backup(source, library_dir: str, before_swap=None) -> dict:
+    """Validate an uploaded backup (as_backup_zip) and swap it in for
     library_dir, without ever destroying the existing library if the
     upload turns out to be invalid.
 
@@ -503,57 +668,51 @@ def restore_library_backup(zip_bytes: bytes, library_dir: str, before_swap=None)
     to a staging directory, skipping kept names and SQLite side files,
     then deleting anything the filesystem resolves to a kept name (case,
     trailing dots); check the uploaded library.db (and sources.db) with
-    SQLite (quick_check, only plain tables/indexes, dramas table); build
+    SQLite (quick_check, only plain tables/indexes, dramas table); refuse
+    one person's items beside other titles; build
     FRESH databases from the app's own schema and copy the upload's rows
     into them (_build_staged_databases -- the upload never becomes a live
     schema, and auth rows and sources settings come from the current
     library), so an unusable upload is refused here rather than after the
     swap; then before_swap() and a check that the live
-    auth/settings state didn't change meanwhile. Only then is library_dir
-    renamed aside and the staging directory renamed in (the original is
-    renamed back on failure). The current kept entries (backups/, browser
-    profiles, source profiles, extension token) are then moved into the
-    restored library; if one can't be moved, the previous library is left
-    beside the restored one instead of being deleted. Raises (ValueError,
-    zipfile.BadZipFile, OSError, ServiceError, ...) with nothing changed
-    if any check fails.
+    auth/settings state didn't change meanwhile. Only then are the two
+    folders swapped (_swap_in, which puts the original back on failure), and
+    what the backup lacks is brought over (_carry_from_previous). Raises
+    (ValueError, zipfile.BadZipFile, OSError, ServiceError, ...) with nothing
+    changed if any check fails.
 
     before_swap: optional callable run right before the rename; if it
     raises, nothing is changed and the exception propagates.
 
-    Returns {media_kept: the zip held no media and the current media was
-    kept, previous_library_kept: it was left beside the restored one,
-    accounts_restored: how many accounts came from the backup (only into a
+    Returns _carry_from_previous's answer and
+    {accounts_restored: how many accounts came from the backup (only into a
     library that had none), titles_reassigned: how many titles' owners
     became a live account of the same email or the PC owner (only when the
     live accounts were kept), backup_has_accounts: False when the backup
     holds no readable account (always True when its accounts were taken),
-    folders_left_behind: names of the previous library's other
-    folders the zip lacks, which stay in the previous library}.
+    source_settings_reset: this PC's sources.db was damaged, so the restored
+    library has the default source settings}.
     """
-    import io
-    import shutil
-    import tempfile
-    import zipfile
-
-    from lib.errors import ConflictError
-
     kept = restore_kept_names()
-    staging_dir = None
+    staging_dir = _staging_path(library_dir)
     try:
-        with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+        with as_backup_zip(source) as fh, zipfile.ZipFile(fh) as zf:
             infos = _checked_members(zf)
-            parent_dir = os.path.dirname(os.path.abspath(library_dir)) or "."
-            staging_dir = tempfile.mkdtemp(prefix=".restore_staging_", dir=parent_dir)
+            # Not tempfile.mkdtemp: this folder becomes the library, and mkdtemp's opens only for the
+            # account that made it, which on Windows locks out a service running as another one.
+            os.mkdir(staging_dir)
             zipped, manifests = _extract_to_staging(zf, infos, staging_dir, kept)
-        validate_staged_library_db(os.path.join(staging_dir, "library.db"))
-        staged_src = os.path.join(staging_dir, "sources.db")
-        if os.path.lexists(staged_src):
-            _check_uploaded_db(staged_src, BAD_SOURCES_DB)
+        check_uploaded_databases(staging_dir)
+        names, staged_db = [i.filename for i in infos], os.path.join(staging_dir, "library.db")
+        refusal = one_person_refusal(names, staged_db, library_dir)
+        if refusal:
+            raise ConflictError(refusal)
+        # It holds no settings, shared terms or saved voices, even where it has every title.
+        only_titles = (backup_kind(names, staged_db) == "one-person"
+                       and library_copy_media.count_titles(os.path.join(library_dir, "library.db"), live=True) > 0)
         marker = _current_state_marker(library_dir)
         try:
-            accounts_restored, titles_reassigned, backup_has_accounts = \
-                _build_staged_databases(staging_dir, library_dir)
+            outcome = _build_staged_databases(staging_dir, library_dir)
         except (ValueError, OSError) as exc:
             if _ran_out_of_disk(exc):
                 raise ValueError(RESTORE_DISK_FULL) from None
@@ -571,43 +730,28 @@ def restore_library_backup(zip_bytes: bytes, library_dir: str, before_swap=None)
         if holder is None:
             raise ConflictError("Baihe is starting in another window; try again in a moment.")
         try:
-            old_dir = None
-            if os.path.exists(library_dir):
-                old_dir = f"{library_dir}{db.PRE_RESTORE_MARKER}{int(time.time())}"
-                _rename_dir(library_dir, old_dir)
-            try:
-                os.rename(staging_dir, library_dir)
-            except Exception:
-                _put_back(old_dir, library_dir)
-                raise
-            failed_dir, staging_dir = staging_dir, None
-            _fsync_dir(parent_dir)
-            try:
-                _require_quick_check(os.path.join(library_dir, "library.db"), RESTORED_DB_FAILED)
-            except ValueError:
-                _put_back(old_dir, library_dir, failed_dir)
-                staging_dir = failed_dir
-                raise
+            old_dir = _swap_in(staging_dir, library_dir)
             library_restore_sql.flush_tree(library_dir)
-            media_kept, carried, left = _carry_from_previous(old_dir, library_dir, zipped, kept, manifests)
-            return {"media_kept": media_kept,
-                    "previous_library_kept": old_dir is not None and not carried,
-                    "accounts_restored": accounts_restored,
-                    "titles_reassigned": titles_reassigned,
-                    "backup_has_accounts": backup_has_accounts,
-                    "folders_left_behind": left}
+            answer = _nothing_brought(old_dir)
+            try:
+                answer = _carry_from_previous(old_dir, library_dir, infos, zipped, kept, manifests,
+                                              outcome["source_settings_reset"] or only_titles)
+            except (OSError, sqlite3.Error):
+                # The backup is in place, so "nothing was changed" would be wrong by now.
+                logging.getLogger(__name__).exception("Restore: the previous library's files were not all brought over")
+            return {**outcome, **answer}
         finally:
             db.release_restore_lock(holder)
     finally:
-        if staging_dir is not None:
-            shutil.rmtree(staging_dir, ignore_errors=True)
+        # Gone already once it was swapped in; back under this name when it failed there.
+        shutil.rmtree(staging_dir, ignore_errors=True)
 
 
 def _checked_members(zf) -> list:
     """The zip's members, refused (ValueError) unless it holds library.db, every name is a
-    plain relative path (no symlink entry), it stays within the member count and size limits
-    and it reads back without a CRC error. The caller's own name check is repeated here so a
-    second caller can't extract an unchecked zip."""
+    plain relative path (no symlink entry) and it stays within the member count and size
+    limits. The caller's own name check is repeated here so a second caller can't extract an
+    unchecked zip; extracting a member checks its CRC."""
     if "library.db" not in zf.namelist():
         raise ValueError("This doesn't look like a Baihe library "
                           "backup (no library.db found inside the zip).")
@@ -633,8 +777,6 @@ def _checked_members(zf) -> list:
                 f"Backup zip would expand to more than "
                 f"{MAX_RESTORE_TOTAL_BYTES / 1024 ** 3:.0f} GiB total -- "
                 "this looks corrupted or unsafe to extract.")
-    if zf.testzip() is not None:
-        raise ValueError("Backup zip is corrupted.")
     return infos
 
 
@@ -671,6 +813,9 @@ def _extract_to_staging(zf, infos, staging_dir: str, kept) -> tuple:
         zf.extract(info, staging_dir)
     if not media_under_dramas:
         zipped.discard("dramas")
+    # Never a folder of the library: one in the previous library is text an earlier
+    # restore could not put back, which must not be deleted with it.
+    zipped.discard(backup_novel_text.ZIP_DIR)
     # Whatever the filesystem maps to a kept name (./backups, BACKUPS,
     # "extension_token.txt." on Windows) is removed from staging.
     for name in kept + _RESTORE_SKIPPED_SIDECARS:
@@ -686,7 +831,7 @@ def _put_chapter_manifests(library_dir: str, manifests: dict | None) -> None:
     if not manifests:
         return
     try:
-        titles = library_restore_sql.titles_in(os.path.join(library_dir, "library.db"))
+        titles = library_restore_sql.titles_in(_ro_uri(os.path.join(library_dir, "library.db")))
     except sqlite3.Error:
         logging.getLogger(__name__).warning("Restore: could not read the titles to put chapter lists back.")
         return
@@ -711,21 +856,45 @@ def _fsync_staged(staging_dir: str):
     _fsync_dir(staging_dir)
 
 
-def _carry_from_previous(old_dir, library_dir: str, zipped: set, kept, manifests=None) -> tuple:
-    """Moves the kept entries (and the media a backup without media left out) from the previous
-    library into the restored one, and deletes the previous library once nothing is left in it.
-    Returns (media kept, everything carried, folders left behind)."""
-    import shutil
-    if old_dir is None:
-        _put_chapter_manifests(library_dir, manifests)
-        return False, False, []
-    # A backup without media must not delete the current media.
+def _nothing_brought(old_dir) -> dict:
+    """_carry_from_previous's answer when it stopped half way: the previous library is still there."""
+    return {"media_kept": False, "previous_library_kept": old_dir is not None, "titles_left_behind": 0,
+            "files_left_behind": 0, "folders_left_behind": []}
+
+
+def _carry_from_previous(old_dir, library_dir: str, infos, zipped: set, kept, manifests, keep: bool) -> dict:
+    """Moves what this PC keeps, and the media the backup left out, into the
+    restored library: from the previous one, and media also from the copies
+    earlier restores and resets kept. Then deletes the previous library,
+    unless `keep`, or it still holds a title or a file the restored one lacks.
+
+    Returns {media_kept: the zip held no media and the current media was
+    kept, previous_library_kept: it was left beside the restored one,
+    titles_left_behind and files_left_behind: how many only it holds,
+    folders_left_behind: names of its other folders the zip lacks}."""
     media = tuple(n for n in _RESTORE_MEDIA_DIRS if n not in zipped)
-    media_kept, carried = library_restore_sql.carry_across(old_dir, library_dir, kept + media, media)
+    media_kept, carried = False, True
+    if old_dir is not None:
+        # Title folders are matched one by one: their names are ids, which repeat across libraries.
+        shared = tuple(n for n in media if n != "dramas")
+        media_kept, carried = library_restore_sql.carry_across(old_dir, library_dir, kept + shared, shared)
+    brought = library_copy_media.bring_back(library_dir, previous_library_service.copies(library_dir),
+                                            whole="dramas" in media)
+    media_kept = (media_kept or brought) and len(media) == len(_RESTORE_MEDIA_DIRS)
     _put_chapter_manifests(library_dir, manifests)
-    left = library_restore_sql.folders_left_behind(
-        old_dir, zipped | set(_RESTORE_MEDIA_DIRS + _REBUILDABLE_DIRS))
-    carried = carried and not left
-    if carried:
-        shutil.rmtree(old_dir, ignore_errors=True)
-    return media_kept, carried, left
+    # A full backup has its text in the title folders; put_back would lay older text over it.
+    if "dramas" in media:
+        carried = backup_novel_text.put_back(library_dir) and carried
+    answer = {**_nothing_brought(None), "media_kept": media_kept}
+    if old_dir is None:
+        return answer
+    library_restore_sql.raise_drama_sequence(os.path.join(library_dir, "library.db"), os.path.join(old_dir, "dramas"))
+    left = library_restore_sql.folders_left_behind(old_dir, zipped | set(_RESTORE_MEDIA_DIRS + _REBUILDABLE))
+    titles, files = library_copy_media.only_in(
+        old_dir, library_dir, {*DATABASES, *_RESTORE_SKIPPED_SIDECARS, *_REBUILDABLE, *kept},
+        {info.filename.replace("\\", "/"): info for info in infos})
+    if keep or left or titles or files or titles is None or not carried:
+        return {**answer, "previous_library_kept": True, "titles_left_behind": titles or 0,
+                "files_left_behind": files, "folders_left_behind": left}
+    shutil.rmtree(old_dir, ignore_errors=True)
+    return answer

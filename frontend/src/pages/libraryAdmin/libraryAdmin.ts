@@ -134,6 +134,7 @@ const ERROR_WORDS: Record<string, string> = {
   no_server: "its engine's server isn't set up",
   not_allowed: 'not yours to move',
   conflict: 'refused by that series',
+  confirm_share: 'private and not moved',
 }
 const reasonText = (code: string | null | undefined) => ERROR_WORDS[code ?? ''] ?? 'failed'
 
@@ -147,6 +148,12 @@ export function describeBulkResult(r: LibraryBulkResult): string {
   for (const x of failed) counts.set(reasonText(x.error), (counts.get(reasonText(x.error)) ?? 0) + 1)
   return `${r.updated} updated, ${[...counts].map(([why, n]) => `${n} ${why}`).join(', ')}.`
 }
+
+/** Asked before private titles join a series everyone sees; the server leaves them where they are until then. */
+export const shareQuestion = (ids: readonly number[], names: Names): string =>
+  ids.length === 1
+    ? `“${names(ids[0])}” is private. Adding it to a shared series lets everyone see it.`
+    : `${ids.length} of these titles are private. Adding them to a shared series lets everyone see them.`
 
 function skippedList(items: { id: number; why: string }[], names: Names): string {
   return items.map((x) => `${names(x.id)} (${x.why})`).join(', ')
@@ -230,3 +237,10 @@ export const anyJobActive = (jobs: readonly JobLike<'status'>[]) =>
 /** "40%" from a 0..1 progress, or '' when unknown. */
 export const adminPercent = (p: number | null | undefined) =>
   p == null ? '' : `${Math.round(Math.min(Math.max(p, 0), 1) * 100)}%`
+
+/** Asked before a bulk move; an empty target takes the titles out of their series. */
+export function seriesQuestion(target: string, n: number): string {
+  return target === ''
+    ? `Take ${titles(n)} out of their series? Their glossaries stop being shared with it.`
+    : `Move ${titles(n)} into ${target}? They take the series' defaults for settings left blank, and moving them out again does not undo that.`
+}

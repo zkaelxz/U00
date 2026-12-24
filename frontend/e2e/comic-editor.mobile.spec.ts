@@ -33,7 +33,7 @@ test('choose a Kind and Apply on a phone', async ({ page }) => {
   const s = await mockEditor(page)
   await page.goto('/#/comic/7/edit?page=1')
   await page.getByTestId('ce-box-11').tap()
-  const kind = page.getByLabel('Kind')
+  const kind = page.getByLabel('Kind', { exact: true })
   await expect(kind).toBeVisible()
   await expectNoSidewaysScroll(page)
   await kind.selectOption('caption')

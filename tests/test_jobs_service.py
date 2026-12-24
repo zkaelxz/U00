@@ -518,6 +518,7 @@ class TestJobPage:
         ("sources_search", "sources"), ("sources_series_nyaa", "sources"),
         ("sources_url_preview", "sources"), ("sources_save", "sources"),
         ("sources_signin_site", "sources"), ("sources_tiertest_site", "sources"),
+        ("sources_stagecheck_site", "sources"),
         ("sources_url_preflight", "sources"), ("sources_url_identify", "sources"),
         ("sources_chapter_check", "sources"),
         ("discover_bulk_extract", "discover"), ("discover_navigation_help", "discover"),

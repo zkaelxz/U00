@@ -180,7 +180,8 @@ class GlossaryTerm(BaseModel):
 
 class GlossaryTermUpsert(BaseModel):
     """With `id` the term is updated in place (omitted fields keep their
-    stored value); without it the term is keyed on term_original.
+    stored value); without it the term is new, and a 409 names the one that
+    already has that term_original (details: reason term_exists, term_id).
     term_original/term_translation are required for a new term (the
     service enforces that)."""
     model_config = {"extra": "forbid"}
