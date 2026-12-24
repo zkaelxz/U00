@@ -29,7 +29,7 @@ export function PhoneTracked({ view, query }: { view: FollowView; query: string 
   const [latest, setLatest] = useState<Record<string, number>>({})
   const [checking, setChecking] = useState(false)
   if (!canFetchList() || tracked.length === 0) return null
-  if (open) return <PhoneSeries url={open.series.url} name={open.series.title} site={open.series.site} openChapter={open.resume ? RESUME : undefined} onBack={() => setOpen(null)} />
+  if (open) return <PhoneSeries url={open.series.url} name={open.series.title} site={open.series.site} openChapter={open.resume ? RESUME : undefined} onBack={() => { reload(); setOpen(null) }} />
 
   const touch = (url: string) => {
     const now = Date.now()
