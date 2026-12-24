@@ -213,7 +213,7 @@ def start_audiobook_export(drama_id: int) -> dict:
     return {"job_id": job_id}
 
 
-def _burned_video_job(job_id, drama_id, video_path, ass_text, ext, language):
+def _burned_video_job(job_id, drama_id, video_path, ass_text, fps, ext, language):
     background_jobs.update_progress(job_id, 0.1, "Rendering video...")
     with _fixed_write_errors(), storage.job_workdir(job_id) as tmp:
         # A fixed, plain subtitle filename in the working folder means the
@@ -222,8 +222,8 @@ def _burned_video_job(job_id, drama_id, video_path, ass_text, ext, language):
             f.write(ass_text)
         out_name = f"out{ext}"
         cmd = ["ffmpeg", "-y", *video_export.local_input(), "-i", video_path,
-               "-vf", "subtitles=subs.ass", *video_export.burn_video_codec_args(ext),
-               "-c:a", "copy", out_name]
+               "-vf", f"fps={video_export.burn_video_fps(fps)},subtitles=subs.ass",
+               *video_export.burn_video_codec_args(ext), "-c:a", "copy", out_name]
         _run_video_ffmpeg(job_id, cmd, tmp)
         final = artifact_service.output_path(drama_id, "video", f"burned_video_{drama_id}{ext}")
         _move_labelled(drama_id, "video", os.path.join(tmp, out_name), final, language)
@@ -236,8 +236,9 @@ def start_burned_video_export(drama_id: int, **ass_options) -> dict:
     kind "video". ass_options are export_service.generate_ass_text's
     keyword arguments (field, style, preset, speaker_colors, ...), validated
     there. Raises NotFoundError (unknown drama), InvalidInputError (no
-    lines, no source video, bad style), DependencyUnavailableError (ffmpeg
-    missing), ConflictError (already running). Returns {"job_id": ...}."""
+    lines, no source video or one with no picture, bad style),
+    DependencyUnavailableError (ffmpeg or ffprobe missing), ConflictError
+    (already running). Returns {"job_id": ...}."""
     drama = _get_drama(drama_id)
     if not db.load_line_objects(drama_id):
         raise InvalidInputError("This title has no lines to export.")
@@ -245,12 +246,14 @@ def start_burned_video_export(drama_id: int, **ass_options) -> dict:
     ass_text = export_service.generate_ass_text(
         drama_id, frame_aspect=export_service.video_frame_aspect(video_path), **ass_options)
     _require_ffmpeg()
+    # This also refuses a sound file with cover art, on which ffmpeg's fps step never ends.
+    fps = _probe_source(video_path).fps
     job_id = f"burned_video_{drama_id}"
     ext = os.path.splitext(video_path)[1].lower()
     if ext not in VIDEO_EXTENSIONS:
         ext = ".mp4"
     return _start_video_job(drama_id, job_id, _burned_video_job, job_id, drama_id, video_path,
-                            ass_text, ext,
+                            ass_text, fps, ext,
                             export_service.field_language(drama, ass_options.get("field", "en")),
                             description=f"Burned-in video export (title #{drama_id})")
 
