@@ -10,6 +10,7 @@ import type {
   LibraryStorageCleanResult,
   LibraryStorageScan,
 } from '../../types/libraryAdmin'
+import { statusLabel } from '../../labels'
 import { deleteNotice } from '../libraryForm'
 
 // services/library_admin_service.MAX_BULK_IDS.
@@ -102,13 +103,15 @@ export const exportableIds = (items: readonly Pick<DramaSummary, 'id' | 'status'
 export const exportableCount = (byStatus: Record<string, number> | undefined) =>
   EXPORTABLE.reduce((n, s) => n + (byStatus?.[s] ?? 0), 0)
 
-export const TRANSLATE_NEEDS = "Translate is off. Still needed: a selected title with status 'aligned'."
+// Each finishes DisabledReason's "Still needed: …", with a status named as the Status menu names it.
+export const TRANSLATE_NEEDS = `a selected title with status ${statusLabel('aligned')}.`
+export const EXPORT_NEEDS = `a selected title with status ${new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(EXPORTABLE.map(statusLabel))}.`
 // Originals can be many GB; the finished zip's size shows before the download link.
 export const ORIGINALS_LABEL = 'With originals'
 export const ORIGINALS_HELP = 'Also zip the original video, audio, novel text and page scans (large).'
 
-export const EXPORT_NEEDS =
-  "Export is off. Still needed: a selected title with status 'translated', 'dubbed' or 'exported'."
+/** The narrow bar's sheet of actions. */
+export const actionsTitle = (n: number) => `Actions for ${n} title${n === 1 ? '' : 's'}`
 
 const ERROR_WORDS: Record<string, string> = {
   not_found: 'not found',

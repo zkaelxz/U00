@@ -49,7 +49,7 @@ test('phone: the bell sits on the title row and its panel fits the screen', asyn
   await expect(page.getByRole('button', { name: 'Alerts', exact: true })).toBeVisible()
 })
 
-test('phone: the Open link of a waiting row is a 44px target and opens the Jobs page', async ({ page }) => {
+test('phone: the links of the panel are 44px targets, and a waiting row opens the Jobs page', async ({ page }) => {
   const now = Math.floor(Date.now() / 1000)
   await page.route((u) => u.pathname === '/api/notifications', (route) =>
     route.fulfill({
@@ -58,6 +58,7 @@ test('phone: the Open link of a waiting row is a 44px target and opens the Jobs 
       body: JSON.stringify({
         items: [
           { id: 1, at: now - 60, kind: 'waiting', text: 'Waiting for you: The queue stopped because an item failed. Start the queue to go on.', target: { page: 'jobs' } },
+          { id: 2, at: now - 30, kind: 'job_failed', text: 'Failed: Translation', job_id: 'translate_1' },
         ],
       }),
     }),
@@ -65,11 +66,13 @@ test('phone: the Open link of a waiting row is a 44px target and opens the Jobs 
   await page.goto('/#/library')
   await page.getByRole('button', { name: /^Alerts/ }).tap()
   const panel = page.getByRole('region', { name: 'Recent alerts' })
-  const open = panel.getByRole('link', { name: 'Open' })
-  await expect(open).toBeVisible()
-  const box = (await open.boundingBox())!
-  expect(box.height).toBeGreaterThanOrEqual(44)
-  expect(box.width).toBeGreaterThanOrEqual(44)
+  const open = panel.getByRole('link', { name: 'Open', exact: true })
+  for (const link of [open, panel.getByRole('link', { name: 'See details' }), panel.getByRole('link', { name: 'Open Jobs' })]) {
+    await expect(link).toBeVisible()
+    const box = (await link.boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    expect(box.width).toBeGreaterThanOrEqual(44)
+  }
   await expectNoSidewaysScroll(page)
   for (const width of [360, 320]) {
     await page.setViewportSize({ width, height: 844 })

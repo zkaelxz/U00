@@ -406,7 +406,10 @@ Raw and translated text side by side, for proofing and language learning.
   bar, like status and lists), delete (typed confirm) and translate (skips dramas without a key, lines, or
   already running). After **Select**, click titles to pick them. **Shift+click** (or Shift+Space on a title)
   picks every title from the last one you clicked to this one, or clears them when that last click un-picked
-  its title, up to 500 at a time. Deleting a title, alone or in bulk, waits for a file still uploading to it,
+  its title, up to 500 at a time. The bar at the bottom has two groups: **Change** (status, lists, series) and
+  **Run** (**Translate**, **Add to queue…**, which asks for the step and Tonight, and **Export .zip**, with the
+  originals if you turn that on). A button that is off says under it what is still needed. On a phone or in a
+  narrow window the bar keeps to the count, **Actions** and **Clear**; **Actions** lists all of this. Deleting a title, alone or in bulk, waits for a file still uploading to it,
   pages still being added, or novel text or an EPUB still being saved (bulk delete skips it as "an upload is
   in progress"); someone else's save or job that lands on a title just deleted says it may have just been
   deleted instead of failing with an error.
@@ -907,7 +910,8 @@ save is running asks whether to add it to the queue or open it now; the queue ho
 in one list and each row names its site, and a page added while a save runs starts by itself when that save
 ends. In Grab, Save chapters > Add to queue lines up this chapter (and the ones after it, up to 20) to be saved after
 the grab that is running; the queue runs one after another until you press Cancel or Stop, or until the PC
-refuses a chapter (a spent monthly cap or a refused key), which stops it and keeps its chapters waiting, and
+refuses a chapter (a spent monthly cap or a refused key) or the phone cannot reach the PC or the site, which
+stops it and keeps its chapters waiting, the one that found no connection first, and
 More > Queue and history opens a page of its own (it also lists the Quick reads still working on the PC, each
 with Drop, which stops its pages that have not started): what is waiting (a small cross to remove, Start the queue beside the title, Back as the arrow)
 and the last 50 runs with how each ended (Clear history at the right of the heading, with Undo for five seconds), tap a row to go back to where it started, and Read

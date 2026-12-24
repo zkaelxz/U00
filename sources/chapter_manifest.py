@@ -75,7 +75,8 @@ def safe_file(drama_id: int, filename: str):
     as not present, so readers that return file contents can't be pointed
     outside the folder."""
     base = os.path.realpath(os.path.join(db.DRAMAS_DIR, str(int(drama_id))))
-    joined = os.path.join(base, filename)
+    # normpath: on Windows realpath gives "pages\x.png" for a stored "pages/x.png".
+    joined = os.path.normpath(os.path.join(base, filename))
     real = os.path.realpath(joined)
     try:
         inside = os.path.commonpath([base, real]) == base

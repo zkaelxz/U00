@@ -1,18 +1,24 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 
 import { ApiError } from '../../api/client'
 import { addQueueBulk } from '../../api/queue'
 import { listAllSeries, type SeriesListItem } from '../../api/series'
 import { bulkDelete, bulkSetSeries, bulkSetStatus, bulkSetTag, bulkTranslate, startExport, type BulkSeries } from '../../api/libraryAdmin'
 import type { DramaSummary } from '../../api/types'
+import { DisabledReason } from '../../components/DisabledReason'
 import { ErrorBanner } from '../../components/ErrorBanner'
+import { Field } from '../../components/Field'
 import { ShareConfirm } from '../../components/ShareConfirm'
+import { Sheet } from '../../components/Sheet'
+import { Toggle } from '../../components/Toggle'
 import { TypedConfirm } from '../../components/TypedConfirm'
 import { routeHref } from '../../router'
 import { useCancellableEffect } from '../../hooks/useCancellableEffect'
 import { buttonClass } from '../../components/uiClasses'
 import { useHolds } from '../../hooks/useHolds'
 import type { PcMode } from '../../hooks/usePcOnly'
+import { usePublishedHeight } from '../../hooks/usePublishedHeight'
 import { statusLabel, tagLabel } from '../../labels'
 import { NEW_SERIES } from '../workspace/detailsForm'
 import {
@@ -21,7 +27,7 @@ import {
 import { ADD_STEP_LABELS, QUEUE_REPLACES_LINES, type AddStep } from '../jobs/queueModel'
 import { AdminJobLine } from './AdminJobLine'
 import {
-  EXPORT_NEEDS, ORIGINALS_HELP, ORIGINALS_LABEL, TRANSLATE_NEEDS, describeBulkResult, describeDeleteResult, describeNoKeySkips, describeQueueAdd, describeTranslateSkips,
+  EXPORT_NEEDS, ORIGINALS_HELP, ORIGINALS_LABEL, TRANSLATE_NEEDS, actionsTitle, describeBulkResult, describeDeleteResult, describeNoKeySkips, describeQueueAdd, describeTranslateSkips,
   exportableIds, shareQuestion, titleOf, translatableIds,
 } from './libraryAdmin'
 import { useAdminJob, type AdminJob } from './useAdminJob'
@@ -32,6 +38,8 @@ type Props = {
   items: DramaSummary[]
   pc: PcMode
   phone: boolean
+  // Too narrow for the actions: they are in a sheet behind one button.
+  compact: boolean
   // The page-level export job (shared with the Backup tab).
   exporter: AdminJob
   onClear: () => void
@@ -58,9 +66,9 @@ const NO_EDIT_NOTE = 'Changing status and lists is for the library admin.'
 // PC-only calls (delete, export): a 403 means "not at the main PC".
 const PC_ONLY_ERR = { pcOnly: true, serverText: true } as const
 
-/** The sticky bar shown while at least one drama is selected (desktop), or in select mode (phone). */
+/** The bar shown while at least one drama is selected (desktop), or in select mode (phone). */
 export function SelectionBar({
-  selected, items, pc, phone, exporter, onClear, onDone, onChanged, onDeleted, onResult, result,
+  selected, items, pc, phone, compact, exporter, onClear, onDone, onChanged, onDeleted, onResult, result,
 }: Props) {
   const [busy, setBusy] = useState(false)
   // admin.library calls (status, lists): default error copy.
@@ -69,14 +77,14 @@ export function SelectionBar({
   const [deleteError, setDeleteError] = useState<unknown>(null)
   const [deleting, setDeleting] = useState(false)
   const [skips, setSkips] = useState<string | null>(null)
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [sheet, setSheet] = useState<'actions' | 'queue' | null>(null)
   const [withOriginals, setWithOriginals] = useState(false)
   const [queueStep, setQueueStep] = useState<AddStep>('translate')
   const [queueTonight, setQueueTonight] = useState(false)
   const [queueMsg, setQueueMsg] = useState<string | null>(null)
   const [queueError, setQueueError] = useState<unknown>(null)
-  const menuRef = useRef<HTMLDetailsElement>(null)
-  const summaryRef = useRef<HTMLElement>(null)
+  const stepRef = useRef<HTMLSelectElement>(null)
+  const barRef = usePublishedHeight('--selbar-h')
   const translate = useAdminJob(ADMIN_JOB_IDS.translate)
   const [seriesList, setSeriesList] = useState<SeriesListItem[]>([])
   const [seriesChoice, setSeriesChoice] = useState('')
@@ -111,6 +119,7 @@ export function SelectionBar({
       titles: ids,
       series,
     })
+    closeSheet()
   }
   const confirmSeries = () => {
     if (!pendingSeries) return
@@ -125,29 +134,10 @@ export function SelectionBar({
     setNewSeriesName('')
   }
 
-  const closeMenu = (refocus: boolean) => {
-    // Close the element itself too: its toggle event (which sets menuOpen)
-    // may not have run yet, and then setMenuOpen(false) changes nothing.
-    if (menuRef.current) menuRef.current.open = false
-    setMenuOpen(false)
-    if (refocus) summaryRef.current?.focus()
-  }
-
-  // Phone menu: an outside tap closes it and returns focus to Actions.
-  useEffect(() => {
-    if (!menuOpen) return
-    const onDown = (e: PointerEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) {
-        setMenuOpen(false)
-        summaryRef.current?.focus()
-      }
-    }
-    document.addEventListener('pointerdown', onDown)
-    return () => document.removeEventListener('pointerdown', onDown)
-  }, [menuOpen])
+  const closeSheet = () => setSheet(null)
 
   const run = <T,>(call: () => Promise<T>, done: (r: T) => string) => {
-    closeMenu(false)
+    closeSheet()
     setBusy(true)
     setAdminError(null)
     onResult(null)
@@ -165,7 +155,7 @@ export function SelectionBar({
   }
 
   const addToQueue = () => {
-    closeMenu(false)
+    closeSheet()
     setBusy(true)
     setQueueMsg(null)
     setQueueError(null)
@@ -181,7 +171,14 @@ export function SelectionBar({
     )
   }
 
+  // Where a title that Translate or Export can't take yet goes instead. The narrow bar's sheet already shows the queue fields.
+  const queueInstead = {
+    label: 'Add to queue instead',
+    onClick: () => (compact ? stepRef.current?.focus() : setSheet('queue')),
+  }
+
   const startTranslate = () => {
+    closeSheet()
     setSkips(null)
     void translate.start(() => bulkTranslate(toTranslate)).then((r) => {
       if (r) setSkips(describeTranslateSkips(r.skipped, name))
@@ -209,17 +206,11 @@ export function SelectionBar({
   const n = selected.length
   const translateMsg = translateError(translate.startError)
   const noKeyNote = translate.done ? describeNoKeySkips(translate.job?.result, name) : null
-  // Reasons sit under their buttons in the phone menu, in the bar's lines on desktop.
-  const reason = (show: boolean, id: string, text: string): ReactNode =>
-    show ? <p className="muted" id={id} title={text}>{text}</p> : null
-  const translateReason = reason(canTranslate && !toTranslate.length && n > 0, 'translate-needs', TRANSLATE_NEEDS)
-  const exportReason = reason(local && !toExport.length && n > 0, 'export-needs', EXPORT_NEEDS)
-  const editReason = reason(!canEdit, 'no-edit-note', NO_EDIT_NOTE)
 
-  const actions = (
-    <div className="bar-actions">
-      {canEdit && <div className="bar-cluster">
-      <div className="bar-group">
+  // Every button and field is written once; the wide bar and the narrow bar's sheet only place them differently.
+  const change = canEdit
+    ? (
+      <>
         <select
           aria-label="Set status"
           value=""
@@ -231,8 +222,6 @@ export function SelectionBar({
           <option value="">Status…</option>
           {LIBRARY_STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
         </select>
-      </div>
-      <div className="bar-group">
         <select
           aria-label="Lists"
           value=""
@@ -250,8 +239,6 @@ export function SelectionBar({
             {LIBRARY_LIST_TAGS.map((t) => <option key={t} value={`remove:${t}`}>Remove from {tagLabel(t)}</option>)}
           </optgroup>
         </select>
-      </div>
-      <div className="bar-group">
         <select
           aria-label="Series"
           value={seriesChoice}
@@ -271,82 +258,72 @@ export function SelectionBar({
           <>
             <input aria-label="New series name" value={newSeriesName} maxLength={300} placeholder="Series name"
               onChange={(e) => setNewSeriesName(e.target.value)} />
-            <button type="button" disabled={busy || !n || !newSeriesName.trim()}
+            <button type="button" className={buttonClass('secondary')} disabled={busy || !n || !newSeriesName.trim()}
               onClick={() => askSeries(`“${newSeriesName.trim()}”`, { new_series_name: newSeriesName.trim() })}>
               Create and add
             </button>
           </>
         )}
-      </div>
-      </div>}
-      {phone && editReason}
-      <div className="bar-cluster">
-      {canTranslate && (
-        <div className="bar-group">
-          <select
-            aria-label="Queue step"
-            value={queueStep}
-            disabled={busy || !n}
-            onChange={(e) => setQueueStep(e.target.value as AddStep)}
-          >
-            {(['transcribe', 'translate', 'export', 'all'] as const).map((s) => (
-              <option key={s} value={s}>{ADD_STEP_LABELS[s]}</option>
-            ))}
-          </select>
-          <label>
-            <input type="checkbox" checked={queueTonight} disabled={busy || !n} onChange={(e) => setQueueTonight(e.target.checked)} /> Tonight
-          </label>
-          <button type="button" disabled={busy || !n} onClick={addToQueue}>Add to queue</button>
-          {(queueStep === 'transcribe' || queueStep === 'all') && <span className="muted">{QUEUE_REPLACES_LINES}</span>}
-        </div>
-      )}
-      <div className="bar-group">
-        {canTranslate && (
-          <button
-            type="button"
-            disabled={!toTranslate.length || translate.active}
-            aria-describedby={!toTranslate.length ? 'translate-needs' : undefined}
-            onClick={startTranslate}
-          >
-            Translate {toTranslate.length}
-          </button>
-        )}
-        {phone && translateReason}
-        {local && (
-          <button
-            type="button"
-            disabled={!toExport.length || exporter.active}
-            aria-describedby={!toExport.length ? 'export-needs' : undefined}
-            onClick={() => void exporter.start(() => startExport(toExport, undefined, withOriginals))}
-          >
-            Export .zip ({toExport.length})
-          </button>
-        )}
-        {local && (
-          <label className="muted" title={ORIGINALS_HELP}>
-            <input type="checkbox" checked={withOriginals} onChange={(e) => setWithOriginals(e.target.checked)} />{' '}
-            {ORIGINALS_LABEL}
-          </label>
-        )}
-        {phone && exportReason}
-      </div>
-      </div>
-      {local && (
-        <div className="bar-cluster bar-danger">
-          <button
-            type="button"
-            className={buttonClass('danger')}
-            disabled={busy || !n}
+      </>
+    )
+    : null
+  const noEdit = <p className="bar-label" id="no-edit-note">{NO_EDIT_NOTE}</p>
+  const translateOff = !toTranslate.length && n > 0
+  const translateButton = canTranslate && (
+    <button type="button" className={buttonClass('secondary')} disabled={!toTranslate.length || translate.active}
+            aria-describedby={translateOff ? 'translate-needs' : undefined} onClick={startTranslate}>
+      Translate {toTranslate.length}
+    </button>
+  )
+  const translateReason = canTranslate && translateOff && <DisabledReason id="translate-needs" fix={queueInstead}>{TRANSLATE_NEEDS}</DisabledReason>
+  const exportOff = !toExport.length && n > 0
+  const exportButton = local && (
+    <button type="button" className={buttonClass('secondary')} disabled={!toExport.length || exporter.active}
+            aria-describedby={exportOff ? 'export-needs' : undefined}
             onClick={() => {
-              closeMenu(false)
-              setDeleting(true)
-            }}
-          >
-            Delete…
-          </button>
-        </div>
-      )}
-    </div>
+              closeSheet()
+              void exporter.start(() => startExport(toExport, undefined, withOriginals))
+            }}>
+      Export .zip ({toExport.length})
+    </button>
+  )
+  const exportReason = local && exportOff && <DisabledReason id="export-needs" fix={canTranslate ? queueInstead : undefined}>{EXPORT_NEEDS}</DisabledReason>
+  const originals = local && (
+    <label className="bar-toggle" title={ORIGINALS_HELP}>
+      <Toggle checked={withOriginals} onChange={setWithOriginals} /> {ORIGINALS_LABEL}
+    </label>
+  )
+  const queueFields = (
+    <>
+      <Field label="Step">
+        <select ref={stepRef} value={queueStep} disabled={busy || !n} onChange={(e) => setQueueStep(e.target.value as AddStep)}>
+          {(['transcribe', 'translate', 'export', 'all'] as const).map((s) => (
+            <option key={s} value={s}>{ADD_STEP_LABELS[s]}</option>
+          ))}
+        </select>
+      </Field>
+      <label className="bar-toggle">
+        <Toggle checked={queueTonight} disabled={busy || !n} onChange={setQueueTonight} /> Tonight
+      </label>
+      {(queueStep === 'transcribe' || queueStep === 'all') && <p className="muted">{QUEUE_REPLACES_LINES}</p>}
+    </>
+  )
+  const queueSubmit = (variant: 'primary' | 'secondary') => (
+    <button type="button" className={buttonClass(variant)} disabled={busy || !n} onClick={addToQueue}>Add {n} to queue</button>
+  )
+  const deleteButton = local && (
+    <button
+      type="button"
+      className={buttonClass('danger')}
+      disabled={busy || !n}
+      onClick={() => {
+        // The sheet gives the focus back to Actions as it closes, so it closes before the question takes the focus.
+        flushSync(closeSheet)
+        setDeleting(true)
+      }}
+    >
+      Delete…
+    </button>
   )
 
   const statusLines = (
@@ -398,47 +375,85 @@ export function SelectionBar({
     </>
   )
 
-  if (phone) {
-    return (
-      <section className="selection-bar phone" aria-label="Selection">
-        <div className="bar-row">
-          <strong data-testid="selected-count">{n} selected</strong>
-          <details
-            ref={menuRef}
-            className="bar-menu"
-            open={menuOpen}
-            onToggle={(e) => setMenuOpen(e.currentTarget.open)}
-            onKeyDown={(e) => {
-              if (e.currentTarget.open && e.key === 'Escape') {
-                e.stopPropagation()
-                closeMenu(true)
-              }
-            }}
-          >
-            <summary ref={summaryRef}>Actions</summary>
-            <div className="bar-menu-body">
-              {actions}
-              <button type="button" className="link" onClick={() => { closeMenu(true); onClear() }}>Clear</button>
-            </div>
-          </details>
-          <button type="button" onClick={onDone}>Done</button>
+  const clearButton = <button type="button" className={buttonClass('secondary')} onClick={onClear}>Clear</button>
+
+  return (
+    <>
+      <section ref={barRef} className={phone ? 'selection-bar phone' : 'selection-bar wide'} aria-label="Selection">
+        <div className={compact ? 'bar-row' : 'bar-row is-wide'}>
+          <strong className="bar-count" data-testid="selected-count">{n} selected</strong>
+          {compact ? (
+            <>
+              <button type="button" className={buttonClass('secondary')} aria-haspopup="dialog" onClick={() => setSheet('actions')}>Actions</button>
+              {clearButton}
+              {phone && <button type="button" className={buttonClass('secondary')} onClick={onDone}>Done</button>}
+            </>
+          ) : (
+            <>
+              {clearButton}
+              {change ? (
+                <div className="bar-group" role="group" aria-label="Change">
+                  <span className="bar-label" aria-hidden="true">Change</span>
+                  {change}
+                </div>
+              ) : noEdit}
+              <div className="bar-group bar-end">
+                {(canTranslate || local) && (
+                  <div className="bar-group" role="group" aria-label="Run">
+                    <span className="bar-label" aria-hidden="true">Run</span>
+                    {canTranslate && (
+                      <div className="bar-cell">
+                        <div className="bar-group">
+                          {translateButton}
+                          <button type="button" className={buttonClass('secondary')} aria-haspopup="dialog" disabled={!n} onClick={() => setSheet('queue')}>
+                            Add to queue…
+                          </button>
+                        </div>
+                        {translateReason}
+                      </div>
+                    )}
+                    {local && (
+                      <div className="bar-cell">
+                        <div className="bar-group">{exportButton}{originals}</div>
+                        {exportReason}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {deleteButton}
+              </div>
+            </>
+          )}
         </div>
         {statusLines}
       </section>
-    )
-  }
-
-  return (
-    <section className="selection-bar wide" aria-label="Selection">
-      <div className="bar-row">
-        <div className="bar-count">
-          <strong data-testid="selected-count">{n} selected</strong>
-          <button type="button" className="link" onClick={onClear}>Clear</button>
+      <Sheet open={compact && sheet === 'actions'} title={actionsTitle(n)} onClose={closeSheet}>
+        <div className="bar-sheet">
+          {change ? (
+            <section aria-label="Change">
+              <h3 aria-hidden="true">Change</h3>
+              {change}
+            </section>
+          ) : noEdit}
+          {(canTranslate || local) && (
+            <section aria-label="Run">
+              <h3 aria-hidden="true">Run</h3>
+              {translateButton}
+              {translateReason}
+              {canTranslate && queueFields}
+              {canTranslate && queueSubmit('secondary')}
+              {exportButton}
+              {exportReason}
+              {originals}
+            </section>
+          )}
+          {deleteButton}
         </div>
-        {actions}
-      </div>
-      {(translateReason || exportReason || editReason) && <div className="bar-hints">{translateReason}{exportReason}{editReason}</div>}
-      {statusLines}
-    </section>
+      </Sheet>
+      <Sheet open={sheet === 'queue'} title="Add to queue" onClose={closeSheet}>
+        {queueFields}
+        <div className="actions">{queueSubmit('primary')}</div>
+      </Sheet>
+    </>
   )
 }

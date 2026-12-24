@@ -328,6 +328,32 @@ def test_a_gpu_engine_that_cannot_load_keeps_the_cpu(helpers):
     assert not ocr_worker._gpu.alive() and len(helpers.starts) == 2
 
 
+@pytest.mark.parametrize("last_words", [[], [EOFError()], [("gpu_failed", "bad driver")]])
+def test_a_gpu_helper_that_crashes_while_loading_is_not_started_again_by_every_read(helpers, last_words):
+    gpu = _FakeConn([], held={0})
+    helpers.scripts += [gpu, _FakeConn([("ok", ("cpu",), None, None)] * 3)]
+    helpers.monkeypatch.setattr(ocr_worker, "_gpu_allowed", lambda key: ocr_worker._gpu_off_reason is None)
+    ocr_worker.read("medium", "/fake/a.png")
+    child = ocr_worker._gpu.child
+    assert child is not None
+    child[0].alive = False
+    gpu.replies += last_words
+    gpu.release()
+    for _ in range(2):
+        assert ocr_worker.read("medium", "/fake/b.png").txts == ("cpu",)
+    assert len(helpers.starts) == 2 and ocr_worker._gpu_off_reason is not None
+
+
+def test_a_gpu_helper_that_loaded_and_left_for_being_idle_is_loaded_again(helpers):
+    helpers.scripts += [_FakeConn([("ready",)]), _FakeConn([("ok", ("cpu",), None, None)] * 2), _FakeConn([], held={0})]
+    ocr_worker.read("medium", "/fake/a.png")
+    child = ocr_worker._gpu.child
+    assert child is not None
+    child[0].alive = False
+    ocr_worker.read("medium", "/fake/b.png")
+    assert len(helpers.starts) == 3 and ocr_worker._gpu_off_reason is None
+
+
 def test_a_card_that_fills_while_loading_is_asked_again_later(helpers):
     helpers.scripts += [_FakeConn([("gpu_later",)]), _FakeConn([("ok", ("cpu",), None, None)] * 2)]
     ocr_worker.read("medium", "/fake/a.png")
