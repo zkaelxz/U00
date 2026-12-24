@@ -98,40 +98,54 @@ def test_transformers_problem_names_the_minimum(monkeypatch):
     assert second_engine_asr.transformers_problem() is None
 
 
-def test_load_keeps_the_stored_dtype_in_ram_and_converts_on_the_move(monkeypatch):
-    """float16 passed to from_pretrained converted the whole 4.3 GB checkpoint in RAM (measured
-    4.4 GB private + 4.2 GB file pages) and took the owner's server down; the stored dtype stays
-    memory-mapped and the cast happens parameter by parameter in .to()."""
-    import sys
-    import types
+def test_weights_are_read_one_tensor_at_a_time_without_mapping_the_file(tmp_path):
+    """from_pretrained maps the whole 4.3 GB file, which took the owner's server down; the
+    loader reads each tensor with ordinary reads, renames it by transformers' table and
+    refuses a file whose tensors don't fit the model."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    import json
+    import struct
 
-    seen = {}
+    class Rename:
+        def rename_source_key(self, key):
+            return key.replace("lin_", "linear."), None
 
-    class FakeModel:
-        def to(self, device, dtype=None):
-            seen["to"] = (device, dtype)
-            return self
+    class Tiny(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.model = torch.nn.ModuleDict({"linear": torch.nn.Linear(2, 2)})
 
-        def eval(self):
-            return self
+    def write(entries):
+        header, blob = {}, b""
+        for name, tensor in entries.items():
+            raw = tensor.numpy().tobytes()
+            header[name] = {"dtype": "F32", "shape": list(tensor.shape),
+                            "data_offsets": [len(blob), len(blob) + len(raw)]}
+            blob += raw
+        head = json.dumps(header).encode()
+        path = tmp_path / "w.safetensors"
+        path.write_bytes(struct.pack("<Q", len(head)) + head + blob)
+        return str(path)
 
-    class FakeAuto:
-        @staticmethod
-        def from_pretrained(repo, **kw):
-            seen.setdefault("calls", []).append(kw)
-            return FakeModel() if "dtype" in kw else object()
-
-    fake_torch = types.SimpleNamespace(
-        float16="fp16", bfloat16="bf16",
-        cuda=types.SimpleNamespace(is_bf16_supported=lambda including_emulation=False: False))
-    fake_tf = types.SimpleNamespace(AutoModelForSpeechSeq2Seq=FakeAuto, AutoProcessor=FakeAuto)
-    monkeypatch.setitem(sys.modules, "torch", fake_torch)
-    monkeypatch.setitem(sys.modules, "transformers", fake_tf)
-    monkeypatch.setattr(second_engine_asr, "transformers_problem", lambda: None)
-    second_engine_asr.SecondEngine.load(use_gpu=True)
-    model_call = next(c for c in seen["calls"] if "dtype" in c)
-    assert model_call["dtype"] == "auto"
-    assert seen["to"] == ("cuda", "fp16")   # no native bfloat16 on a V100: float16 on the GPU
+    import transformers.conversion_mapping as mapping
+    stages = []
+    weight, bias = torch.arange(4.0).reshape(2, 2), torch.tensor([5.0, 6.0])
+    model = Tiny()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(mapping, "get_model_conversion_mapping", lambda m: [Rename()])
+        second_engine_asr._read_weights_into(
+            model, write({"lin_weight": weight, "lin_bias": bias,
+                          "preprocessor.featurizer.fb": weight}), torch, stages.append)
+        assert torch.equal(model.model["linear"].weight, weight)
+        assert torch.equal(model.model["linear"].bias, bias)
+        with pytest.raises(RuntimeError, match="lack 1 tensors"):
+            second_engine_asr._read_weights_into(
+                model, write({"lin_weight": weight}), torch, stages.append)
+        with pytest.raises(RuntimeError, match="no place"):
+            second_engine_asr._read_weights_into(
+                model, write({"lin_weight": weight, "lin_bias": bias, "stray": bias}),
+                torch, stages.append)
 
 
 def test_the_keep_free_check_knows_the_second_engine():
