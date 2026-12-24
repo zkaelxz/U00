@@ -3,6 +3,7 @@
 import collections
 import contextlib
 import datetime
+import errno
 import io
 import json
 import os
@@ -16,6 +17,7 @@ from jobs import job_launch
 import db
 from db.dramas import EDIT_LOG_TABLES
 from services import auto_backup_service as abs_
+from services import backup_novel_text
 from services import drama_restore_service as drs
 from services import library_admin_service as las
 from services import library_backup_restore_service as lbr
@@ -829,7 +831,7 @@ def test_a_restored_titles_chapter_marks_go_to_the_live_accounts_they_belong_to(
 
 
 def _folder_files(did):
-    """{path inside the title's folder: bytes}, except the phone-saves counter."""
+    """{path inside the title's folder: bytes}."""
     out = {}
     for root, _dirs, names in os.walk(_ddir(did)):
         for name in names:
@@ -950,6 +952,29 @@ class TestNovelTextInADatabaseOnlyCopy:
         self._whole(buf.getvalue())
         assert sorted(os.listdir(db.DRAMAS_DIR)) == [str(a)]
         assert "audio.wav" not in _folder_files(a)
+
+    def test_text_of_a_title_without_a_date_comes_back_too(self, isolated_db):
+        a = self._novel()
+        with contextlib.closing(_conn()) as c:
+            c.execute("UPDATE dramas SET created_at = NULL")
+            c.commit()
+        before = _folder_files(a)
+        self._whole(_read(_snap()))
+        assert _folder_files(a) == before
+
+    def test_text_that_cannot_be_put_back_is_not_lost(self, isolated_db, monkeypatch):
+        a = self._novel()
+        text = _read(os.path.join(_ddir(a), self.RAW))
+        data = _read(_snap())
+        for name in (self.RAW, self.LIST, self.REFERENCE):
+            os.remove(os.path.join(_ddir(a), name))
+
+        def full(*a, **k):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        monkeypatch.setattr(backup_novel_text, "atomic_write", full)
+        r = self._whole(data)
+        assert r["previous_library_kept"] is True
+        assert _read(os.path.join(db.LIBRARY_DIR, "novel_text", str(a), self.RAW)) == text
 
     def test_into_an_empty_library(self, isolated_db, tmp_path):
         a = self._novel()

@@ -8,13 +8,14 @@ because a restore takes any file under dramas/ for the library's media and
 then leaves the current media behind.
 """
 
+import contextlib
 import logging
 import os
 import shutil
 import sqlite3
 
 from lib.atomic_write import atomic_write, remove_file
-from services import library_restore_sql
+from services.library_restore_sql import _ro_uri
 from sources.chapter_manifest import MANIFEST_FILENAME, RAW_NOVEL_FILENAME
 
 log = logging.getLogger(__name__)
@@ -44,7 +45,9 @@ def put_back(library_dir: str) -> bool:
     if not os.path.isdir(brought):
         return True
     try:
-        titles = library_restore_sql.titles_in(os.path.join(library_dir, "library.db"))
+        # Not library_restore_sql.titles_in, which leaves out a title that has no date.
+        with contextlib.closing(sqlite3.connect(_ro_uri(os.path.join(library_dir, "library.db")), uri=True)) as conn:
+            titles = {str(did) for (did,) in conn.execute("SELECT id FROM dramas")}
         names = os.listdir(brought)
     except (OSError, sqlite3.Error):
         log.warning("Restore: the novel text could not be put back; it is in the library's %s folder.", ZIP_DIR)

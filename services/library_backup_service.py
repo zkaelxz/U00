@@ -355,7 +355,8 @@ class MissedFiles:
         """add_file, noting a file it could not take. The file's library
         folder is then checked too: once the drive behind it is gone, each
         file left in there would fail as well, after a wait of its own."""
-        top, nested, _ = arcname.partition("/")
+        # Not from arcname: novel text has a folder of its own in the zip (backup_novel_text).
+        top, nested, _ = _archive_name(full, self.library_dir).partition("/")
         if nested and top in self.unreachable:
             return
         try:

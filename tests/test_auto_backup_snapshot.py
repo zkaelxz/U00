@@ -845,6 +845,21 @@ class TestOneBadFile:
         assert f"dramas/{b}/audio.wav" in names and f"dramas/{a}/audio.wav" not in names
         assert "audio.wav (Broken)" in abs_.settings_overview()["media_note"]
 
+    def test_one_locked_novel_text_is_the_only_one_left_out(self, isolated_db, monkeypatch):
+        """The text has a folder of its own in the zip that the library doesn't have."""
+        for n in range(3):
+            _put_file(db.create_drama(title_en=f"Novel {n}", media_type="novel"), "raw_novel_context.txt")
+        locked, *others = os.listdir(db.DRAMAS_DIR)      # the first one the copy comes to
+        _refuse_open(monkeypatch, os.path.join(_ddir(locked), "raw_novel_context.txt"))
+        names = _names(_snap())
+        assert {n for n in names if n.startswith("novel_text/")} == {
+            f"novel_text/{did}/raw_novel_context.txt" for did in others}
+        ov = abs_.settings_overview()
+        assert ov["problem"] is None
+        title = db.get_drama(int(locked))["title_en"]
+        assert ov["last_note"] == ("1 file could not be read and is not in this backup: "
+                                   f"raw_novel_context.txt ({title}).")
+
     @pytest.mark.parametrize("year", [1970, 2120])
     def test_a_date_a_zip_cannot_hold_is_no_reason_to_leave_a_file_out(self, isolated_db, year):
         a = _with_audio()
