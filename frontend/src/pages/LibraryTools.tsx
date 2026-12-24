@@ -43,7 +43,7 @@ import './libraryParity/libraryParity.css'
 import { listSavedSeries } from '../api/savedComics'
 import { SavedSeriesRows } from './SavedManga'
 import './manga/manga.css'
-import { SERIES_HELP } from '../helpText'
+import { plusUnpriced, SERIES_HELP } from '../helpText'
 import { PageShell } from '../components/PageShell'
 import { Breadcrumbs } from '../nav/BreadcrumbNav'
 import { routeCrumbs } from '../nav/breadcrumbs'
@@ -460,6 +460,7 @@ export default function LibraryToolsPage() {
   const organizeReady = settled(series, presets, voices, saved)
   const activityReady = settled(costs)
   const totalCost = costs.data?.items.reduce((sum, c) => sum + c.estimated_cost_usd, 0)
+  const totalUnpriced = costs.data?.items.reduce((sum, c) => sum + (c.unpriced_calls ?? 0), 0)
   return (
     <PageShell
       width="standard"
@@ -572,7 +573,7 @@ export default function LibraryToolsPage() {
           ready={activityReady}
           first={firstOf(activityShown) === 0}
           count={costs.data?.items.length}
-          summary={totalCost !== undefined ? `$${totalCost.toFixed(2)} in all` : undefined}
+          summary={totalCost !== undefined ? `$${totalCost.toFixed(2)} in all${plusUnpriced(totalUnpriced)}` : undefined}
           error={costs.error}
         >
           <ul className="tool-list scroll-box" tabIndex={0} aria-label="Cost by title list">

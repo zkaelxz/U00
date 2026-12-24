@@ -40,3 +40,5 @@ export type TranslationVersionDeleteResult = Schemas['TranslationVersionDeleteRe
 export type SeriesCharacterDeleteResult = Schemas['SeriesCharacterDeleteResult']
 
 export type SeriesCharacter = Schemas['CharactersSeriesEntry']
+
+export type SeriesPersonPicture = Schemas['SeriesPersonPicture']

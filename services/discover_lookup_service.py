@@ -18,7 +18,7 @@ Rules (spec sections 3 and 5):
   - Nothing here writes except `bulk_commit` (known_titles only, deduped).
 
 Paid-engine spending: see PAID_ENGINE_FUNCTIONS. They spend only when the
-chosen engine is not in `engine_registry.FREE_ENGINES`.
+chosen engine is not free (`engine_registry.is_free_engine`).
 """
 import logging
 import threading
@@ -36,7 +36,8 @@ from engine_backends import engine_registry
 from engine_backends import shared as engine_shared
 from engine_backends import paid_calls
 from services import discover_catalog_service as _catalog
-from services import engine_failure_service, metadata_service, ownership_service, safe_fetch, settings_service
+from services import (engine_failure_service, metadata_service, ownership_service, safe_fetch, settings_service,
+                      translate_service)
 from lib.errors import (
     DependencyUnavailableError,
     InvalidInputError,
@@ -101,7 +102,7 @@ def _build_engine(engine_name: str):
             "ollama", "local", base_url=settings_service.ollama_url())
     if engine_name in engine_registry.FREE_ENGINES:
         return engine_registry.get_engine(engine_name, None)
-    api_key = settings_service.resolve_key(engine_name)
+    api_key = translate_service.resolve_api_key(engine_name)
     if not api_key:
         raise MissingKeyError(engine_name)
     return engine_registry.get_engine(
