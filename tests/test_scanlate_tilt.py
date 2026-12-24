@@ -142,3 +142,21 @@ def test_vertical_lettering_is_set_level_even_when_its_ink_scores_a_slant():
     box = dict(BOX, orientation="vertical")
     assert scanlate_render._tilts_and_lines(page, [box])[0] == [0.0]
     assert scanlate_render._tilts_and_lines(page, [dict(BOX)])[0][0] != 0.0
+
+
+def test_a_boxs_own_tilt_replaces_the_read_angle_and_zero_means_level():
+    from scanlate import scanlate_render
+    page = _page_with_blocks(25)
+    read = scanlate_render._tilts_and_lines(page, [dict(BOX)])[0][0]
+    assert read != 0.0
+    assert scanlate_render._tilts_and_lines(page, [dict(BOX, tilt=-10.0)])[0] == [-10.0]
+    assert scanlate_render._tilts_and_lines(page, [dict(BOX, tilt=0.0)])[0] == [0.0]
+    # A box without a tilt reads its angle exactly as before.
+    assert scanlate_render._tilts_and_lines(page, [dict(BOX, tilt=None)])[0] == [read]
+
+
+def test_a_sign_with_its_own_tilt_skips_the_band_reading():
+    from scanlate import scanlate_render
+    page = _page_with_blocks(25)
+    angles, lines = scanlate_render._tilts_and_lines(page, [dict(BOX, kind="sign", tilt=5.0)])
+    assert (angles, lines) == ([5.0], [None])

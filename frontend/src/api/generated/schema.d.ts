@@ -3930,6 +3930,8 @@ export interface components {
             source_text?: string | null;
             /** Text Color */
             text_color?: string | null;
+            /** Tilt */
+            tilt?: number | null;
             /** Translated Text */
             translated_text?: string | null;
             /** W */
@@ -16394,6 +16396,8 @@ export interface components {
             source_text: string;
             /** Text Color */
             text_color: string | null;
+            /** Tilt */
+            tilt: number | null;
             /** Translated Text */
             translated_text: string;
             /** W */

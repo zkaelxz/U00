@@ -33,7 +33,7 @@ export type ScanlateEraseStroke = Schemas['ComicEraseStroke']
 
 // The fields a box edit may change; only the ones present count.
 export type ScanlateRegionFields = Partial<
-  Pick<ScanlateRegion, 'translated_text' | 'source_text' | 'x' | 'y' | 'w' | 'h' | 'font_size' | 'font_category' | 'kind' | 'text_color' | 'locked' | 'align' | 'outline' | 'line_spacing'>
+  Pick<ScanlateRegion, 'translated_text' | 'source_text' | 'x' | 'y' | 'w' | 'h' | 'font_size' | 'font_category' | 'kind' | 'text_color' | 'locked' | 'align' | 'outline' | 'line_spacing' | 'tilt'>
 >
 
 export interface ScanlateRegionEdit {

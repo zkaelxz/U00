@@ -69,7 +69,7 @@ def get_page(page_id: int, drama_id: int | None = None):
 BUBBLE_EDIT_FIELDS = ("x", "y", "w", "h", "source_text", "translated_text", "font_size",
                       "skip", "font_category", "kind", "kind_confidence", "confidence",
                       "language", "orientation", "panel_id", "include_sfx", "text_color", "locked",
-                      "align", "outline", "line_spacing")
+                      "align", "outline", "line_spacing", "tilt")
 _BUBBLE_TEXT_FIELDS = ("source_text", "translated_text", "font_category", "kind",
                        "language", "orientation", "text_color", "align", "outline")
 _BUBBLE_BOOL_FIELDS = ("skip", "include_sfx", "locked")
@@ -82,14 +82,14 @@ def _bubble_row_values(b: dict) -> tuple:
             b.get("kind") or "bubble", b.get("kind_confidence"), b.get("confidence"),
             b.get("language"), b.get("orientation"), b.get("panel_id"),
             int(bool(b.get("include_sfx"))), b.get("text_color"), int(bool(b.get("locked"))),
-            b.get("align"), b.get("outline"), b.get("line_spacing"))
+            b.get("align"), b.get("outline"), b.get("line_spacing"), b.get("tilt"))
 
 
 _BUBBLE_INSERT_SQL = (
     "INSERT INTO bubbles (page_id, idx, x, y, w, h, source_text, translated_text, "
     "font_size, skip, font_category, kind, kind_confidence, confidence, language, "
-    "orientation, panel_id, include_sfx, text_color, locked, align, outline, line_spacing) "
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    "orientation, panel_id, include_sfx, text_color, locked, align, outline, line_spacing, tilt) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
 
 
 def _bump_page_rev(conn, page_id: int):
@@ -614,7 +614,7 @@ def save_bubbles(page_id: int, bubbles):
     """bubbles: list of dicts with x,y,w,h,source_text,translated_text,font_size,skip,
     font_category (one of scanlate.FONT_CATEGORIES -- "regular" if unset), plus the
     region fields kind ("bubble" if unset), kind_confidence, confidence,
-    language, orientation, panel_id, include_sfx, text_color, locked, align, outline, line_spacing. List order is reading order (idx).
+    language, orientation, panel_id, include_sfx, text_color, locked, align, outline, line_spacing, tilt. List order is reading order (idx).
     Replaces all bubbles for this page -- so a caller rebuilding the list must carry
     every one of these fields through, or they're wiped."""
     conn = db.get_conn()
@@ -624,15 +624,15 @@ def save_bubbles(page_id: int, bubbles):
         conn.executemany(
             "INSERT INTO bubbles (page_id, idx, x, y, w, h, source_text, translated_text, "
             "font_size, skip, font_category, kind, kind_confidence, confidence, language, "
-            "orientation, panel_id, include_sfx, text_color, locked, align, outline, line_spacing) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "orientation, panel_id, include_sfx, text_color, locked, align, outline, line_spacing, tilt) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [(page_id, i, b["x"], b["y"], b["w"], b["h"], b.get("source_text", ""),
               b.get("translated_text", ""), b.get("font_size", 18), int(b.get("skip", False)),
               b.get("font_category") or "regular", b.get("kind") or "bubble",
               b.get("kind_confidence"), b.get("confidence"), b.get("language"),
               b.get("orientation"), b.get("panel_id"), int(bool(b.get("include_sfx"))),
               b.get("text_color"), int(bool(b.get("locked"))),
-              b.get("align"), b.get("outline"), b.get("line_spacing"))
+              b.get("align"), b.get("outline"), b.get("line_spacing"), b.get("tilt"))
              for i, b in enumerate(bubbles)]
         )
         conn.commit()

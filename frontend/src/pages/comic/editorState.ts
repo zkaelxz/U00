@@ -31,7 +31,7 @@ export interface EditorState {
   error: unknown
 }
 
-const FIELDS = ['translated_text', 'source_text', 'x', 'y', 'w', 'h', 'font_size', 'font_category', 'kind', 'text_color', 'locked', 'align', 'outline', 'line_spacing'] as const
+const FIELDS = ['translated_text', 'source_text', 'x', 'y', 'w', 'h', 'font_size', 'font_category', 'kind', 'text_color', 'locked', 'align', 'outline', 'line_spacing', 'tilt'] as const
 
 /** Only the fields that differ from the box as the editor last saw it. */
 export function changedFields(region: ScanlateRegion, next: ScanlateRegionFields): ScanlateRegionFields {
@@ -172,10 +172,11 @@ export interface Draft {
   align: string | null
   outline: string | null
   spacing: string
+  tilt: string
 }
 
 export function draftOf(r: ScanlateRegion): Draft {
-  return { text: r.translated_text, source: r.source_text, fontCategory: r.font_category, kind: r.kind, size: String(r.font_size), color: r.text_color, locked: r.locked, align: r.align, outline: r.outline, spacing: r.line_spacing === null ? '' : String(r.line_spacing) }
+  return { text: r.translated_text, source: r.source_text, fontCategory: r.font_category, kind: r.kind, size: String(r.font_size), color: r.text_color, locked: r.locked, align: r.align, outline: r.outline, spacing: r.line_spacing === null ? '' : String(r.line_spacing), tilt: r.tilt === null ? '' : String(r.tilt) }
 }
 
 /** The size as a whole number the server accepts, or null. */
@@ -192,8 +193,15 @@ export function parseSpacing(spacing: string): number | null | undefined {
   return Number.isFinite(n) && n >= 0.7 && n <= 1.6 ? n : undefined
 }
 
+/** The tilt in degrees the server accepts (0 sets the lettering level), null for the automatic one, undefined if it is not a number in range. */
+export function parseTilt(tilt: string): number | null | undefined {
+  if (tilt.trim() === '') return null
+  const n = Number(tilt)
+  return Number.isFinite(n) && n >= -45 && n <= 45 ? n : undefined
+}
+
 export function draftValid(d: Draft): boolean {
-  return d.text.length <= MAX_REGION_TEXT_CHARS && d.source.length <= MAX_REGION_TEXT_CHARS && parseSize(d.size) !== null && parseSpacing(d.spacing) !== undefined
+  return d.text.length <= MAX_REGION_TEXT_CHARS && d.source.length <= MAX_REGION_TEXT_CHARS && parseSize(d.size) !== null && parseSpacing(d.spacing) !== undefined && parseTilt(d.tilt) !== undefined
 }
 
 /** Whether the draft holds text or settings Apply has not saved yet. */
@@ -225,7 +233,7 @@ export async function renderWhenFree(
 
 /** What Apply sends for a valid draft (changedFields drops what did not change). */
 export function draftFields(d: Draft): ScanlateRegionFields {
-  return { translated_text: d.text, source_text: d.source, font_category: d.fontCategory, kind: d.kind, font_size: parseSize(d.size) ?? undefined, text_color: d.color, locked: d.locked, align: d.align, outline: d.outline, line_spacing: parseSpacing(d.spacing) ?? null }
+  return { translated_text: d.text, source_text: d.source, font_category: d.fontCategory, kind: d.kind, font_size: parseSize(d.size) ?? undefined, text_color: d.color, locked: d.locked, align: d.align, outline: d.outline, line_spacing: parseSpacing(d.spacing) ?? null, tilt: parseTilt(d.tilt) ?? null }
 }
 
 export type PictureStatus = { kind: 'current' | 'undrawn' | 'failed' } | { kind: 'drawing'; message: string }
