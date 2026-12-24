@@ -170,6 +170,24 @@ test('admin: share-new-items switch, every item with its owner in People and acc
   expect(unmocked).toEqual([])
 })
 
+test('admin: a private series given away takes its owner\'s titles along, and the page says so', async ({ page }) => {
+  await mockSharing(page, ADMIN_ME)
+  const inVault = { kind: 'drama', is_private: false, series_id: 8, series_name: 'Vault', series_is_private: true }
+  await page.route('**/api/sharing/items*', (route) => route.fulfill({ json: { total: 3, offset: 0, limit: 200, items: [
+    { ...ITEMS[1], id: 8, title: 'Vault', is_private: true },
+    { ...inVault, id: 6, title: 'Vault Ep 1', owner_name: 'Ann', owner_user_id: 2, created_at_pc: false },
+    { ...inVault, id: 7, title: 'Vault Ep 2', owner_name: 'PC owner', owner_user_id: null, created_at_pc: true },
+  ] } }))
+  await page.route('**/api/sharing/series/8/owner', (route) =>
+    route.fulfill({ json: { kind: 'series', id: 8, owner_user_id: 3, owner_name: 'Bo', titles_moved: [6] } }))
+  await page.goto('/#/sharing')
+  const card = page.getByRole('tabpanel', { name: 'Sharing' })
+  await card.getByRole('combobox', { name: 'Owner of series “Vault”' }).selectOption({ label: 'Bo' })
+  await expect(card.getByRole('status')).toHaveText('“Vault” is private, so the title Ann had in it went to Bo too.')
+  await expect(card.getByTestId('sharing-drama:6')).toContainText('Owner: Bo')
+  await expect(card.getByTestId('sharing-drama:7')).toContainText('Owner: PC owner')
+})
+
 test('household member: only their own share-new-items switch, no item list, fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const { listCalls, unmocked } = await mockSharing(page, ME.signedIn)

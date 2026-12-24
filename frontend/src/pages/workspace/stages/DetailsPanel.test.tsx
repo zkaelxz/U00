@@ -77,6 +77,7 @@ async function open(first: DramaDetail = drama) {
     return box.find((e) => e.getAttribute('id') === (found?.getAttribute('for') ?? 'no such field'))!
   }
   const button = (text: string) => box.find((e) => e.tagName === 'BUTTON' && e.textContent === text)
+  const form = (saveLabel: string) => box.find((e) => e.tagName === 'FORM' && e.textContent.includes(saveLabel))!
   return {
     show, refetchDrama,
     text: () => box.textContent,
@@ -84,7 +85,8 @@ async function open(first: DramaDetail = drama) {
     set: (label: string, value: string) => act(async () => { propsOf(labelled(label)).onChange({ target: { value } } as never) }),
     has: (text: string) => button(text) !== null,
     press: (text: string) => act(async () => { propsOf(button(text)).onClick() }),
-    save: () => act(async () => { propsOf(box.find((e) => e.tagName === 'FORM')).onSubmit({ preventDefault() {} } as never) }),
+    formText: (saveLabel: string) => form(saveLabel).textContent,
+    save: (saveLabel = 'Save details') => act(async () => { propsOf(form(saveLabel)).onSubmit({ preventDefault() {} } as never) }),
   }
 }
 
@@ -119,6 +121,20 @@ it('shows the newer text beside the typed one, and saving again replaces it', as
   expect(api.updateDramaMetadata).toHaveBeenLastCalledWith(1, { summary: 'Mine', expected: { summary: 'Theirs' } })
   expect(page.text()).toContain('Details saved.')
   expect(page.text()).not.toContain('These details changed after you started editing.')
+})
+
+it('answers beside the Save that was pressed, because the other form can be folded away', async () => {
+  const page = await open()
+  await page.set('Author', 'Blair Example')
+  api.updateDramaMetadata.mockRejectedValueOnce(changed('author'))
+  api.getDrama.mockResolvedValue({ ...drama, author: 'Casey Example' })
+  await page.save('Save credits')
+  expect(page.formText('Save credits')).toContain('These details changed after you started editing.')
+  expect(page.formText('Save credits')).toContain('Casey Example')
+  expect(page.formText('Save details')).not.toContain('These details changed after you started editing.')
+  await page.save('Save credits')
+  expect(page.formText('Save credits')).toContain('Details saved.')
+  expect(page.formText('Save details')).not.toContain('Details saved.')
 })
 
 it('can take the newer text instead', async () => {

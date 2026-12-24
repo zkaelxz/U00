@@ -64,7 +64,7 @@ PRIVATE_ON_LEAVING_SQL = (
 
 def update_drama(drama_id: int, **fields):
     if fields:
-        update_drama_if(drama_id, fields, {})
+        db.update_drama_if(drama_id, fields, {})
 
 
 def update_drama_if(drama_id: int, fields: dict, was: dict) -> bool:
@@ -80,7 +80,7 @@ def update_drama_if(drama_id: int, fields: dict, was: dict) -> bool:
         _check_columns(conn, was)
         sets = [f"{k} = ?" for k in fields]
         if "series_id" in fields and "is_private" not in fields:
-            sets.append(PRIVATE_ON_LEAVING_SQL)
+            sets.append(db.PRIVATE_ON_LEAVING_SQL)
         unchanged = "".join(f" AND {k} IS ?" for k in was)
         cur = conn.execute(f"UPDATE dramas SET {', '.join(sets)} WHERE id = ?{unchanged}",
                            [*fields.values(), drama_id, *was.values()])

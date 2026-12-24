@@ -28,7 +28,7 @@ def make_title_series(drama_id: int, name: str) -> int | None:
         old = conn.execute("SELECT s.id, COALESCE(s.is_private, 0) AS is_private FROM title_glossary_series t "
                            "JOIN series s ON s.id = t.series_id WHERE t.drama_id = ?", (drama_id,)).fetchone()
         if old:
-            copied = {"glossary_terms": db.auth._TERM_COLUMNS}
+            copied: dict[str, tuple[str, ...]] = {"glossary_terms": db.TERM_COLUMNS}
             if not old["is_private"]:
                 # Outside that series the title only ever showed its terms. What else a private one
                 # holds stays there: this title may be shared, or someone else's, by now.

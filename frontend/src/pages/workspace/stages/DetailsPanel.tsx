@@ -103,6 +103,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
   // The fields the last save was refused for; `read` once `initial` holds what they say now.
   const [changed, setChanged] = useState<{ fields: (keyof DetailsForm)[]; read: boolean } | null>(null)
   const [askShare, setAskShare] = useState(false)
+  const [pressed, setPressed] = useState<'details' | 'credits'>('details')
   const [seriesReloads, setSeriesReloads] = useState(0)
   const [moreSignal, setMoreSignal] = useState(0)
   const [creditsSignal, setCreditsSignal] = useState(0)
@@ -266,17 +267,18 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
   }
 
   const stillChanged = changed?.fields.filter((k) => form[k] !== initial[k]) ?? []
-  // Both forms start with the same Save; the notice and error show under the first only, so they are not said twice.
-  const saveBar = (label: string, feedback: boolean) => (
+  // Both forms start with the same Save. The answer shows under the one that was pressed only: it is not said twice, and the
+  // other form may be folded away.
+  const saveBar = (which: 'details' | 'credits') => (
     <>
       <div className="actions">
         <button type="submit" className={buttonClass('primary')} disabled={!dirty || busy}>
-          {label}
+          Save {which}
         </button>
         {reason && <span className="muted">{reason}</span>}
       </div>
       {ro && <p className="muted">{DETAILS_READ_ONLY}</p>}
-      {feedback && (
+      {pressed === which && (
         <>
           <p role="status" hidden={!notice}>{notice}</p>
           {askShare && <ShareConfirm busy={busy} onConfirm={() => save(true)} onCancel={() => setAskShare(false)} />}
@@ -296,14 +298,15 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
       )}
     </>
   )
-  const formProps = {
+  const formProps = (which: 'details' | 'credits') => ({
     className: 'source-panel',
     noValidate: true,
     onSubmit: (e: { preventDefault: () => void }) => {
       e.preventDefault()
+      setPressed(which)
       save()
     },
-  }
+  })
   const creditsSummary = [form.author, form.studio].filter(Boolean).join(' · ') || 'none yet'
 
   return (
@@ -311,8 +314,8 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
       <MediaTabPanel id="details" active={tab}>
         <section className="panel" aria-label="Edit details">
           <Section storageKey="source.details" defaultOpen openSignal={moreSignal + linkSignal} title="Edit details" summary={`${title} · ${modeLabel(form.media_type)} · ${humanize('language', form.source_language)}`}>
-            <form {...formProps}>
-              {saveBar('Save details', true)}
+            <form {...formProps('details')}>
+              {saveBar('details')}
               <div className="source-grid">
                 {text('title_en')}
                 {text('title_zh')}
@@ -428,8 +431,8 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
       <MediaTabPanel id="credits" shownOn="details" active={tab}>
         <section className="panel" aria-label="Credits">
           <Section storageKey="source.credits" openSignal={creditsSignal} title="Credits" summary={creditsSummary}>
-            <form {...formProps}>
-              {ro ? <p className="muted">You can look at the credits but not change them.</p> : saveBar('Save credits', false)}
+            <form {...formProps('credits')}>
+              {ro ? <p className="muted">You can look at the credits but not change them.</p> : saveBar('credits')}
               <div className="source-grid">
                 {text('author')}
                 {kind !== 'novel' && text('studio')}

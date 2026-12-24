@@ -312,9 +312,10 @@ Raw and translated text side by side, for proofing and language learning.
   choose the picture and drag a cover-shaped box over it. The folder list at **Library > Series** shows the cover of each series' first
   title that has one.
 - **Metadata**: cover, genre, publication status, chapter count, custom tags, private notes, reading/listening
-  time estimates. **Save details** never replaces newer text you haven't seen: if a field you edited was changed
-  after you started (in another tab, by someone else or by a run), nothing is saved, your text stays in the form
-  and what the field says now is shown below it. Save again to keep yours, or press **Use this instead**.
+  time estimates. **Save details** and **Save credits** never replace newer text you haven't seen: if a field you
+  edited was changed after you started (in another tab, by someone else or by a run), nothing is saved, your text
+  stays in the form and what the field says now shows under the button. Save again to keep yours, or press **Use
+  this instead**.
 - **Stream / release date**: set it in a title's Media > Details (empty = unknown; Baihe never guesses it from
   the date added). The Library can sort by it (titles without a date last) and **Group by** series, media type
   or status (the quick row's **By series**, **By media type**, **By status**), with each series' titles oldest first so you can watch in order; a series page has its own **Sort

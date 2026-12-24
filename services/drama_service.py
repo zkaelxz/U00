@@ -245,7 +245,6 @@ def create_drama(*, source_language, title_en="", title_zh="", author="", studio
     if new_series_name is not None:
         try:
             series_id = ownership_service.get_or_create_series_for(principal, new_series_name)
-            # Its private flag is only the default a moment ago, not something anyone relied on.
             ownership_service.assign_drama_series(principal, new_id, series_id, confirm_share=True)
         except Exception:
             db.delete_drama(new_id)

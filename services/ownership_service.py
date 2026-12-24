@@ -501,7 +501,9 @@ def assign_drama_series(principal, drama_id, series_id, confirm_share: bool = Fa
     drama's own private flag (user decision 4). The title must be one the
     principal may change: moving it clears that flag, so an admin away from
     the PC must not be able to publish a member's private title this way.
-    `confirm_share`: see require_share_confirmed; also decided in the write."""
+    `confirm_share`: see require_share_confirmed; also decided in the write.
+    A title being created passes it: its private flag is only the default it
+    got a moment ago, not something anyone chose."""
     require_editable(principal, "drama", drama_id)
     drama = db.get_item_ownership("drama", _item_id(drama_id))
     if not drama:

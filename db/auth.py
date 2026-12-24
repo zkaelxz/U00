@@ -115,7 +115,7 @@ def unassign_drama_series(drama_id: int) -> bool:
     unknown drama."""
     with contextlib.closing(db.get_conn()) as conn:
         cur = conn.execute(
-            f"UPDATE dramas SET {db.dramas.PRIVATE_ON_LEAVING_SQL}, series_id = NULL, "
+            f"UPDATE dramas SET {db.PRIVATE_ON_LEAVING_SQL}, series_id = NULL, "
             "updated_at = ? WHERE id = ?", (clock.utcnow().isoformat(), drama_id))
         conn.commit()
         return cur.rowcount > 0
@@ -300,7 +300,7 @@ def delete_series(series_id: int, expected=None):
                 conn.execute("ROLLBACK")
                 return None if counts is None else {"deleted": False, "counts": counts}
             conn.execute(
-                f"UPDATE dramas SET {db.dramas.PRIVATE_ON_LEAVING_SQL}, series_id = NULL, "
+                f"UPDATE dramas SET {db.PRIVATE_ON_LEAVING_SQL}, series_id = NULL, "
                 "updated_at = ? WHERE series_id = ?", (clock.utcnow().isoformat(), series_id))
             conn.execute(f"UPDATE characters SET series_character_id = NULL WHERE "
                          f"series_character_id IN {sc_ids}", (series_id,))
@@ -444,8 +444,8 @@ def apply_series_settings(series_id: int, plan: dict, allowed: frozenset) -> boo
     return True
 
 
-_TERM_COLUMNS = ("term_original", "term_translation", "notes", "category", "policy",
-                 "enforce_exact", "aliases", "banned_translations")
+TERM_COLUMNS = ("term_original", "term_translation", "notes", "category", "policy",
+                "enforce_exact", "aliases", "banned_translations")
 
 
 def copy_series_terms(series_id: int, terms, key, replacements=()) -> dict:
@@ -469,13 +469,13 @@ def copy_series_terms(series_id: int, terms, key, replacements=()) -> dict:
                     skipped += 1
                     continue
                 taken.add(k)
-                values = [t.get(c) for c in _TERM_COLUMNS]
+                values = [t.get(c) for c in db.TERM_COLUMNS]
                 values[1] = values[1] or ""
                 values[2] = values[2] or ""
                 values[5] = int(bool(values[5]))
                 cur = conn.execute(
-                    f"INSERT INTO glossary_terms (series_id, {', '.join(_TERM_COLUMNS)}) "
-                    f"VALUES (?{', ?' * len(_TERM_COLUMNS)}) "
+                    f"INSERT INTO glossary_terms (series_id, {', '.join(db.TERM_COLUMNS)}) "
+                    f"VALUES (?{', ?' * len(db.TERM_COLUMNS)}) "
                     "ON CONFLICT(series_id, term_original) DO NOTHING", (series_id, *values))
                 added += cur.rowcount
                 skipped += 1 - cur.rowcount

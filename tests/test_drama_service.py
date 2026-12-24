@@ -728,7 +728,7 @@ def test_a_change_that_lands_during_the_save_is_not_overwritten(isolated_db, mon
     write = db.update_drama_if
 
     def after_someone_else(*a, **kw):
-        db.update_drama(did, summary="newer")
+        write(did, {"summary": "newer"}, {})
         return write(*a, **kw)
     monkeypatch.setattr(db, "update_drama_if", after_someone_else)
     with pytest.raises(ConflictError) as refused:
