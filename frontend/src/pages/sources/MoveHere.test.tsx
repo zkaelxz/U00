@@ -6,7 +6,7 @@ import { MoveHere } from './MoveHere'
 
 const t: TrackedSeries = {
   source: 'old', series_id: 'o1', title: 'Old title', url: '', drama_id: 3, last_checked: null, next_check_at: null,
-  last_check_error: null, save_cbz: false, auto_import: null, extension_only: false, site_trouble: null, silent_since: null,
+  last_check_error: null, save_cbz: false, failing_saves: [], auto_import: null, extension_only: false, site_trouble: null, silent_since: null,
 }
 const show = (candidates: { tracked: TrackedSeries; site: string }[]) =>
   renderToStaticMarkup(<MoveHere to={{ source: 'new', series_id: 'n1', title: 'New' }} site="New Site" candidates={candidates} onTracked={() => {}} />)

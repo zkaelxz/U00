@@ -15,7 +15,7 @@ import { UndoMove } from '../moveSeries/UndoMove'
 import { trackedDramaChoices } from '../sources/sourcesSettings'
 import { dramaLabel } from '../sources/urlImportFormat'
 import { useDramaList } from '../sources/useDramaList'
-import { checkLine, type FollowingRow } from './followingModel'
+import { checkLine, failingSaves, type FollowingRow } from './followingModel'
 
 type Props = {
   // null while the list of sites is unknown, `sitesFailed` when it could not be read.
@@ -43,12 +43,18 @@ export function FollowOptions({ row, sources, sitesFailed, moves, canAct, onTrac
   const source = sources?.find((s) => s.name === t.source)
   const trouble = siteTrouble(t, source?.display_name ?? t.source)
   const move = cameBy(moves, t)
+  const failing = failingSaves(t)
   const change = useAction(async (send: () => Promise<TrackedSeries[]>) => onTracked(await send()))
   const untrack = useAction(async () => onUntracked(row, await untrackSeries(t.source, t.series_id)))
   return (
     <>
       <p className={`following-note ${t.last_check_error && !t.extension_only ? 'warn' : 'muted'}`}>{checkLine(t)}</p>
       {trouble && <p className="following-note warn">{trouble}{canAct && ' Move this series to another site.'}</p>}
+      {failing && (
+        <p className="following-note warn">
+          {failing}. <a href={routeHref({ name: 'sources', open: { source: t.source, series_id: t.series_id, title: row.title } })}>Open the series</a> to try again.
+        </p>
+      )}
       <ErrorBanner error={change.error ?? untrack.error} onDismiss={change.error ? change.clearError : untrack.clearError} describe={{ serverText: true, conflictAsTitle: true }} />
       {canAct && (source || sources === null) && (
         <ImportInto series={t} source={source} sitesFailed={sitesFailed} busy={change.busy} onPick={(id) => void change.run(() => setTrackedDrama(t.source, t.series_id, id))} />
