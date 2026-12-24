@@ -160,11 +160,16 @@ matches stay below; if no engine is available it says so and search still works.
   A lost PIN is cleared with `python -m api clear-pc-pin`. This hides titles from view in the app; it does not
   lock the files; Guest keeps every owner power (Settings, backups, People and so on), someone who knows a
   title's direct address can still open it, and it works only for the PC window with sign-in off, which is how
-  the installed app runs. At the main PC, People's **+ Add person** opens a form (email, an optional name, and
-  an "Also allow the browser extension and Baihe Grab" switch): the person gets the household rights
-  (including playing audio and video) and their first Google sign-in links the account; nobody can sign in
-  before they are added here, the same as `python -m api add-user`. It is not offered away from the PC, and it
-  never makes an admin. Each person in People is one row (name, email and a short status); click it to open
+  the installed app runs. At the main PC, People's **+ Add person** opens a form (a name, their Google email, **What can
+  they do?**, and an "Also allow the browser extension and Baihe Grab" switch). **Household member** (the
+  default) gives the household rights (including playing audio and video); **Member + paid AI** adds Paid
+  engines up to the monthly limit you type there; **Admin** makes an admin account, the same as `python -m api
+  grant-admin` (press **Add ‹name› as admin…** twice; it goes in the Activity log). Their first Google sign-in
+  links the account; nobody can sign in before they are added here, the same as `python -m api add-user`. It is
+  not offered away from the PC. After **Add**, a card shows the link to send them (the public name saved in
+  Remote access; if Baihe has not restarted since you saved it, the card says to restart first) with **Copy**,
+  the two steps for their phone, and the Google test-user reminder; **Done** closes it.
+  There is no QR code yet. Each person in People is one row (name, email and a short status); click it to open
   their details, fields and buttons. There are no Save buttons: a field saves when you press Enter or leave
   it, shows **✓ Saved** once the PC has answered, and on a refusal turns red with the reason and keeps what
   you typed (Esc puts the saved value back). The **Name** field (empty clears it) works for any account, from
@@ -175,7 +180,7 @@ matches stay below; if no engine is available it says so and search still works.
   new person; their titles and series stay in the library (Sharing shows their owner as "Removed user" until
   you give them to someone), and the delete goes in the Activity log. A backup of one person's items can't be
   made for a deleted account, so make it (or give their items to someone) first. Admin accounts and active
-  accounts can't be deleted. The form reminds you that, while your Google app is in testing, the same email
+  accounts can't be deleted. The card after Add reminds you that, while your Google app is in testing, the same email
   must also be on its test users list in Google Cloud; the "isn't on this household's list" sign-in message
   only asks the person to have the PC owner add them, since Google itself turns away an email that is missing
   from that list. Below the people, **Rights** is one grid: a row per right and a column per active member
