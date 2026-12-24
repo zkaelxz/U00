@@ -345,20 +345,6 @@ PROXY_USER_ENV = "BAIHE_SOURCES_PROXY_USER"
 PROXY_PASSWORD_ENV = "BAIHE_SOURCES_PROXY_PASSWORD"
 
 
-def split_proxy_signin(url: str) -> tuple[str, str | None, str | None]:
-    """(address without the sign-in, user, password) of a proxy URL. The
-    user and password are the raw userinfo halves (percent-encoding kept);
-    a half that is not there is None, an empty password after the colon is
-    ""."""
-    parts = urlsplit(url)
-    if "@" not in parts.netloc:
-        return url, None, None
-    userinfo, hostport = parts.netloc.rsplit("@", 1)
-    user, sep, password = userinfo.partition(":")
-    address = f"{parts.scheme}://{hostport}{parts.path}"
-    return address, user or None, password if sep else None
-
-
 # What a sign-in half may hold raw in a URL: its own percent-escapes and the
 # sub-delims. Everything else (/ ? # @ : and quotes) is escaped, so a value
 # written by hand into .env can neither move the proxy host nor be cut by the
