@@ -14,7 +14,7 @@ export interface SourceChangedSeen {
   runs: Record<string, unknown>[]
 }
 
-export async function mockSourceChanged(page: Page): Promise<SourceChangedSeen> {
+export async function mockSourceChanged(page: Page, checked = 0): Promise<SourceChangedSeen> {
   const seen: SourceChangedSeen = { keeps: [], runs: [] }
   let flagged = [1, 3]
   const lines = () => [1, 2, 3].map((id) => line(id, flagged.includes(id) ? 'source_changed' : null))
@@ -27,7 +27,7 @@ export async function mockSourceChanged(page: Page): Promise<SourceChangedSeen> 
     })
   })
   await page.route('**/api/review/dramas/3/source-changed', (route) =>
-    route.fulfill({ json: { count: flagged.length, line_ids: flagged } }))
+    route.fulfill({ json: { count: flagged.length, line_ids: flagged, checked_count: checked } }))
   await page.route('**/api/lines/dramas/3/source-changed/keep-english', (route) => {
     const body = route.request().postDataJSON() as { line_ids: number[] }
     seen.keeps.push(body)

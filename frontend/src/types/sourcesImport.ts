@@ -2,6 +2,7 @@
 // the paste-a-URL preview, the novel-text URL import, the chapter
 // import, tracking (existing TrackedSeries shape) and the Workspace
 // video-URL download. Server text is scrubbed; URLs are scheme+host+path.
+import type { components } from '../api/generated/schema'
 
 export type UrlContentType = 'video' | 'novel' | 'comic' | 'unknown'
 type UrlRoute = 'series' | 'chapter' | 'video' | 'page'
@@ -133,14 +134,9 @@ export type VideoHeight = (typeof VIDEO_HEIGHTS)[number]
 // GET /api/sources/{name}/import-state?series_id=&drama_id= --
 // which chapters of a series are already in a drama, and the ones the last
 // imports left failed or not attempted ("Retry failed chapters (N)").
-export interface ImportRetryRow {
-  chapter_id: string
-  title: string
-  // partial: interrupted mid-write -- shown, never retried automatically
-  // needs_ai: layout changed -- waits for an AI-recovery confirm, never retried automatically
-  status: 'failed' | 'not_attempted' | 'partial' | 'needs_ai'
-  error: string
-}
+// status partial: interrupted mid-write -- shown, never retried automatically
+// status needs_ai: layout changed -- waits for an AI-recovery confirm, never retried automatically
+export type ImportRetryRow = components['schemas']['SourcesImportRetryRow']
 
 export interface ImportState {
   source: string

@@ -26,6 +26,7 @@ class AdminUser(BaseModel):
     # Logged paid-engine spending for this account this month (counted like the
     # monthly cap), and a member's own monthly limit (None: none; always None for an admin).
     month_paid_spend_usd: float = 0.0
+    month_unpriced_calls: int = 0  # price unknown, so not in month_paid_spend_usd
     monthly_paid_cap_usd: Optional[float] = None
     # Epoch seconds of the newest request from any of their devices; None with no sign-in on record.
     last_seen_at: Optional[float] = None

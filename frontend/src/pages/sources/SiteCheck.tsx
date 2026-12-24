@@ -1,5 +1,5 @@
 /*
- * SiteCheck (SO02): "Will this site work?" next to the link box. One paced
+ * SiteCheck (SO02): "Will this site work?" for the link in Browse's box. One paced
  * fetch on the PC (job sources_url_preflight): is the page reachable, does
  * its text pass the same checks an import uses, can chapters be followed,
  * do the site's terms allow it. Imports nothing.

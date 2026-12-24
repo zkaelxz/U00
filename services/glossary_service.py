@@ -223,11 +223,11 @@ def upsert_glossary_term(drama_id: int, term_fields: dict) -> dict:
     """Create or update a term in the drama's series glossary.
 
     With an "id" the term is updated in place (its original text may be
-    corrected); without one it is keyed on (series, term_original). Omitted
-    optional fields keep their stored value on update -- including when no
-    "id" is given but a term with that original text already exists in the
-    series (it is then an update of that term, not a reset to defaults);
-    a brand-new term gets fresh defaults. Returns the saved term."""
+    corrected) and omitted optional fields keep their stored value. Without
+    one the term is new: when the glossary already has that original text,
+    nothing is written and the ConflictError's details name the term
+    ({"reason": "term_exists", "term_id": ...}), so adding never replaces
+    what someone saved. Returns the saved term."""
     drama = _drama(drama_id)
     sid = _series_id(drama, required=False)   # a series is made only once the fields check out
     if not isinstance(term_fields, dict):
@@ -237,14 +237,7 @@ def upsert_glossary_term(drama_id: int, term_fields: dict) -> dict:
         existing = _owned_term(sid, term_fields["id"]) if sid else _owned_term(0, term_fields["id"])
     else:
         existing = None
-    base = _serialize(existing) if existing else {}
-    if existing is None and sid and isinstance(term_fields.get("term_original"), str):
-        key = term_fields["term_original"].strip()
-        match = next((r for r in db.list_glossary_terms(sid) if r["term_original"] == key), None)
-        if match:
-            base = _serialize(match)
-
-    fields = clean_term_fields(term_fields, base)
+    fields = clean_term_fields(term_fields, _serialize(existing) if existing else {})
 
     sid = sid or _series_id(drama, required=True)
     if existing:
@@ -255,9 +248,12 @@ def upsert_glossary_term(drama_id: int, term_fields: dict) -> dict:
         db.update_glossary_term(existing["id"], *fields)
         saved_id = existing["id"]
     else:
-        db.upsert_glossary_term(sid, *fields)
+        added = db.insert_glossary_term_if_absent(sid, *fields)
         saved_id = next(r["id"] for r in db.list_glossary_terms(sid)
                         if r["term_original"] == fields[0])
+        if not added:
+            raise ConflictError("The glossary already has that term. Edit it in Terms instead.",
+                                details={"reason": "term_exists", "term_id": saved_id})
     return _serialize(_owned_term(sid, saved_id))
 
 

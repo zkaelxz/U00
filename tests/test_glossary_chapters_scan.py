@@ -75,6 +75,21 @@ def test_each_chapter_is_scanned_and_new_terms_are_added_without_overwriting(loc
     assert by == {"沈清": "Shen Qing (mine)", "青云宗": "Qingyun Sect"}   # 师尊 appears once: left out
 
 
+def test_a_term_typed_while_a_chapter_is_scanned_is_kept(local_client, isolated_db, monkeypatch, fake_engine):
+    did, sid = _novel(isolated_db, CHAPTERS)
+
+    def fake_extract(*a, **k):
+        if not isolated_db.list_glossary_terms(sid):   # saved by the person while the engine was answering
+            isolated_db.upsert_glossary_term(sid, "青云宗", "Azure Cloud Sect", notes="mine")
+        return [_prop("青云宗", "Qingyun Sect")]
+    monkeypatch.setattr(glossary_extract, "extract_terms_llm", fake_extract)
+    assert local_client.post(f"/api/glossary/dramas/{did}/from-chapters").status_code == 200
+    wait_for_job(f"chapters_glossary_{did}", timeout=4.0)
+    assert "added 0 terms" in local_client.get(f"/api/glossary/dramas/{did}/from-chapters").json()["message"]
+    [term] = isolated_db.list_glossary_terms(sid)
+    assert (term["term_translation"], term["notes"]) == ("Azure Cloud Sect", "mine")
+
+
 def test_an_ignored_term_is_not_added(local_client, isolated_db, monkeypatch, fake_engine):
     did, sid = _novel(isolated_db, CHAPTERS)
     isolated_db.add_glossary_dismissals(sid, ["青云宗"])

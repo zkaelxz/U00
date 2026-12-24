@@ -198,3 +198,22 @@ for (const view of ['full', 'simple'] as const) test(`the proposals are still th
   await expect(page.getByTestId('retranscribe-lines').getByTestId('retranscribe-lines-row')).toHaveCount(2)
   expect(seen.starts).toHaveLength(1)
 })
+
+test('the second engine is off until chosen and then starts the run with engine "second"', async ({ page }) => {
+  const ids = seedLines(4)
+  const seen = await mockRetranscribeLines(page, [
+    { line_id: ids[1], number: 2, base_zh: '', proposed_zh: '新听到的', had_english: false },
+  ])
+  await page.goto('/#/drama/3/review')
+  await expect(page.locator('.review-line:not(.review-skeleton)')).toHaveCount(4)
+  await tickBox(page, 2).check()
+  await action(page).click()
+  const panel = page.getByTestId('retranscribe-lines')
+  const box = panel.getByTestId('retranscribe-lines-second-engine')
+  await expect(box).not.toBeChecked()
+  await box.check()
+  await expect(panel.getByTestId('retranscribe-lines-second-engine-note')).toContainText('one-time download')
+  await panel.getByRole('button', { name: 'Re-transcribe selected' }).click()
+  // The selection bar's button already started a Whisper run when it opened the panel.
+  await expect.poll(() => seen.starts).toEqual([{ line_ids: [ids[1]] }, { line_ids: [ids[1]], engine: 'second' }])
+})

@@ -20,7 +20,7 @@ export type NotificationChannelResult = Schemas['NotificationChannelResult']
 export type NotificationTestResult = Schemas['NotificationTestResult']
 
 // GET /api/notifications: the header bell's list (in memory on the server,
-// lost on restart). Newest first, at most 50. No job id, link or path.
+// lost on restart). Newest first, at most 50. A job's entry carries its job id; no link or path.
 export type NotificationKind = 'job_done' | 'job_failed' | 'chapters' | 'remote' | 'resource' | 'live' | 'waiting' | 'device_token'
 
 // A "waiting" entry's place to open: a page and the id it needs; the bell builds the link.

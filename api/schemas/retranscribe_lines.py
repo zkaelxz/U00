@@ -2,7 +2,7 @@
 ("Re-transcribe selected") and the untranscribed-gap helpers.
 """
 
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
@@ -33,6 +33,8 @@ class RetranscribeManyRequest(BaseModel):
     # Both optional: left out, the run hears with the title's saved model and each line's own language.
     whisper_size: Optional[str] = Field(None, max_length=100)
     language: Optional[str] = Field(None, max_length=10)
+    # "second" hears blank gap lines with the second engine (second_engine_asr) instead of Whisper.
+    engine: Literal["whisper", "second"] = "whisper"
 
 
 class RetranscribeManyStarted(BaseModel):
@@ -66,6 +68,7 @@ class RetranscribeManyResult(BaseModel):
     unchanged_count: int
     truncated: bool
     device_notice: Optional[str] = None
+    engine: Literal["whisper", "second"] = "whisper"
 
 
 class RetranscribeManyApplyItem(BaseModel):

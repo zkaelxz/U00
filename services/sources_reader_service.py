@@ -6,11 +6,11 @@ import threading
 import time
 from collections import OrderedDict
 
-from lib.errors import DependencyUnavailableError, InvalidInputError, NotFoundError, UnsupportedOperationError
+from lib.errors import DependencyUnavailableError, NotFoundError, UnsupportedOperationError
 from services import sources_search_service as search
 from services.sources_extension_service import require_not_extension_only
-from sources import ladder, registry, store
-from sources.models import ChapterInfo
+from sources import health, ladder, registry, store
+from sources.models import ChapterInfo, FailureReason, SourceError
 
 # Only sites whose picture host answers a plain GET with the site's Referer; a source joins this list once it has been checked to.
 READER_SOURCES = ("mangak", "rawkuma")
@@ -153,11 +153,17 @@ def _download(adapter, ref, owner: str, source: str, series_id: str, chapter_id:
     client.max_image_bytes = MAX_PAGE_BYTES
     # A block page answered with 200 is otherwise read up to the larger page cap before it is refused.
     client.max_page_bytes = MAX_PAGE_BYTES
-    data = client.get(ref.url, classify_body=False, headers=ref.headers, action=f"Loading page {index + 1}",
-                      image_pace=READER_IMAGE_PACE).content
-    kind = _sniff(data or b"")
-    if kind is None or len(data) > MAX_PAGE_BYTES:
-        raise InvalidInputError("The page did not come back as a picture.")
+    try:
+        data = client.get(ref.url, classify_body=False, headers=ref.headers, action=f"Loading page {index + 1}",
+                          image_pace=READER_IMAGE_PACE).content
+        kind = _sniff(data or b"")
+        if kind is None or len(data) > MAX_PAGE_BYTES:
+            raise SourceError("The page did not come back as a picture.", FailureReason.HTTP_ERROR)
+    except SourceError as e:
+        health.record_stage_error(source, health.IMAGES, e)
+        raise
+    # Not through the adapter's download_page, which would note this itself.
+    health.record_stage(source, health.IMAGES)
     ext, media_type = kind
     folder = reader_dir()
     os.makedirs(folder, exist_ok=True)
@@ -168,6 +174,13 @@ def _download(adapter, ref, owner: str, source: str, series_id: str, chapter_id:
     os.replace(tmp, path)
     _trim(folder)
     return path, media_type
+
+
+def _refuse_recent_failure(failed_key: tuple) -> None:
+    with _lock:
+        failed_at = _failed.get(failed_key)
+    if failed_at and time.time() - failed_at < _RETRY_AFTER_FAILURE:
+        raise NotFoundError("No such page.")
 
 
 def page_file(owner: str, source: str, series_id: str, chapter_id: str, index: int):
@@ -185,18 +198,20 @@ def page_file(owner: str, source: str, series_id: str, chapter_id: str, index: i
     kept = _kept(owner, source, series_id, chapter_id, index)
     if kept:
         return kept
+    failed_key = key + (index,)
+    # Before queueing, so a page that is known to be missing is never answered as busy.
+    _refuse_recent_failure(failed_key)
     lock = _take_turn(owner, source)
     try:
-        failed_key = key + (index,)
-        with _lock:
-            failed_at = _failed.get(failed_key)
-        if failed_at and time.time() - failed_at < _RETRY_AFTER_FAILURE:
-            raise NotFoundError("No such page.")
+        # And again: the request ahead in the queue may have just failed on this page.
+        _refuse_recent_failure(failed_key)
         kept = _kept(owner, source, series_id, chapter_id, index)
         if kept:
             return kept
         try:
             return _download(registry.get_adapter(source), refs[index], owner, source, series_id, chapter_id, index)
+        except store.SourcesDatabaseBusy:
+            raise  # answered 503: the PC was busy, which says nothing about the page
         except Exception:
             with _lock:
                 _failed[failed_key] = time.time()

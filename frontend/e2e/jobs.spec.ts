@@ -128,7 +128,7 @@ test('empty: no jobs ever, with a link to Library', async ({ page }) => {
   await mockJobsApi(page, [], true)
   await page.goto('/#/jobs')
   const empty = page.getByTestId('jobs-empty')
-  await expect(empty).toContainText('No jobs yet. Jobs appear here when you transcribe, translate or export.')
+  await expect(empty).toContainText('No jobs yet: they appear here when you transcribe, translate or export.')
   await expect(empty.getByRole('link', { name: 'Go to Library' })).toHaveAttribute('href', '#/library')
 })
 
@@ -155,14 +155,14 @@ test('error on the first read: a banner, not a blank page', async ({ page }) => 
 test('404: an older server says it does not list jobs, and the header button hides', async ({ page }) => {
   await page.route((u) => u.pathname === '/api/jobs', (route) => route.fulfill(error(404, 'Not found')))
   await page.goto('/#/jobs')
-  await expect(page.getByTestId('jobs-refused')).toHaveText("This server doesn't list jobs.")
+  await expect(page.getByTestId('jobs-refused').getByRole('status')).toHaveText("This server doesn't list jobs.")
   await expect(page.getByRole('button', { name: /^Jobs/ })).toHaveCount(0)
 })
 
 test('403: says the viewer cannot see jobs here', async ({ page }) => {
   await page.route((u) => u.pathname === '/api/jobs', (route) => route.fulfill(error(403, 'No.')))
   await page.goto('/#/jobs')
-  await expect(page.getByTestId('jobs-refused')).toHaveText("You can't see jobs here.")
+  await expect(page.getByTestId('jobs-refused').getByRole('status')).toHaveText("You can't see jobs here.")
 })
 
 test('Cancel stops a running job; a refused cancel shows the server message', async ({ page }) => {
@@ -318,10 +318,10 @@ test('the Jobs page and the header popover share one list and one read', async (
   await page.clock.install()
   await page.goto('/#/jobs')
   await expect(rows(page)).toHaveCount(2)
-  await expect(page.getByRole('button', { name: 'Jobs (2 jobs running)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Jobs, 2 active' })).toBeVisible()
   // The popover only reads the list the page already holds.
-  await page.getByRole('button', { name: 'Jobs (2 jobs running)' }).click()
-  await expect(page.getByRole('region', { name: 'Jobs' }).locator('.jobs-item')).toHaveCount(5)
+  await page.getByRole('button', { name: 'Jobs, 2 active' }).click()
+  await expect(page.getByRole('region', { name: 'Jobs' }).locator('.jobs-item')).toHaveCount(2)
   expect(reads).toBe(1)
 })
 
@@ -534,9 +534,7 @@ test('a done job whose outcome failed reads Failed in the row, the details, the 
   await expect(page.getByTestId('job-details-transcribe_3').locator('p.error')).toHaveCount(1)
 
   await page.getByRole('button', { name: /^Jobs/ }).click()
-  const panel = page.locator('.jobs-panel')
-  const item = panel.locator('li', { hasText: 'Transcription - Signal' })
-  await expect(item.locator('.pill')).toHaveText('Failed')
+  await expect(page.locator('.jobs-panel').getByRole('link', { name: '2 jobs need attention' })).toBeVisible()
 })
 
 test('"Finished" is said once, titles are named by their name, and a pip instruction points at Diagnostics', async ({ page }) => {

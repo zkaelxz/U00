@@ -253,7 +253,7 @@ class TestHardening:
 # Each Fast site and the date its vetting evidence must carry.
 FAST_EVIDENCE_DATE = {"52shuku": "2026-10-09", "xbanxia": "2026-10-09", "piaotian": "2026-10-09",
                       "zerosumonline": "2026-10-09", "mangak": "2026-12-02",
-                      "baozimh": "2026-12-23"}
+                      "baozimh": "2026-12-23", "weloma": "2026-12-23", "kuaikan": "2026-12-23"}
 FAST_VETTED = set(FAST_EVIDENCE_DATE)
 
 

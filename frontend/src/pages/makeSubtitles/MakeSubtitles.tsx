@@ -129,7 +129,9 @@ export function FilePlan({ run, onChooseFile, onOnlyAdd, onClear }: {
       {file && (
         <div className="add-box-found">
           <p data-testid="add-found"><strong>Found:</strong> {foundForFile(file)}</p>
-          <p data-testid="add-plan">{planForFile({ pc, language: LANGUAGES.includes(language) ? language : 'zh', engine })}</p>
+          <p data-testid="add-plan">
+            {planForFile({ pc, language: LANGUAGES.includes(language) ? language : 'zh', engine, priceUnknown: list.find((e) => e.name === engine)?.price_unknown })}
+          </p>
         </div>
       )}
       <RetryBanner error={engines.error} what="the translators" onRetry={run.retryEngines} />

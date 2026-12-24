@@ -7,6 +7,8 @@ import java.util.List;
 final class QuickReadSession {
     private static final List<String> names = new ArrayList<>();
     private static boolean complete = true;
+    // Counts Quick reads, so work started in one can tell that another has begun.
+    private static int generation;
     private static boolean abandoned;
     private static boolean cancelled;
     // The reader was left while the grab was still running: the grab carries on without it.
@@ -28,6 +30,7 @@ final class QuickReadSession {
     private QuickReadSession() {}
 
     static synchronized void begin() {
+        generation++;
         names.clear();
         complete = false;
         abandoned = false;
@@ -39,6 +42,10 @@ final class QuickReadSession {
         total = 0;
         nextHook = null;
         newestFrom = 0;
+    }
+
+    static synchronized int generation() {
+        return generation;
     }
 
     /** More pages are on their way (a chapter, or the next part of one). */

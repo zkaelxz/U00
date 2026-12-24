@@ -1,10 +1,15 @@
 """A cross-process lock on a file, for work two Baihe processes must not do at once
-(a model download that installs into one shared folder)."""
+(a model download that installs into one shared folder), and an open that tells when
+another program is still writing the file."""
 import contextlib
 import os
 import time
 
 POLL_SECONDS = 0.2
+
+_GENERIC_READ = 0x80000000
+_FILE_SHARE_READ = 1
+_OPEN_EXISTING = 3
 
 
 def _try_lock(fd: int) -> bool:
@@ -56,3 +61,27 @@ def hold(path: str, poll: float = POLL_SECONDS, timeout: float | None = None):
             _unlock(fd)
     finally:
         os.close(fd)
+
+
+def open_without_writers(path: str):
+    """`path` open for reading, with new writers kept out until it is closed. On Windows this raises
+    PermissionError while another program has the file open for writing; a plain open() succeeds there
+    whenever that program lets others read. Other systems have no such lock, so there it is a plain
+    open()."""
+    if os.name != "nt":
+        return open(path, "rb")
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    def opener(name, flags):
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                         wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+        kernel32.CreateFileW.restype = wintypes.HANDLE
+        handle = kernel32.CreateFileW(name, _GENERIC_READ, _FILE_SHARE_READ, None, _OPEN_EXISTING, 0, None)
+        if handle in (None, ctypes.c_void_p(-1).value):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return msvcrt.open_osfhandle(handle, flags)
+
+    return open(path, "rb", opener=opener)

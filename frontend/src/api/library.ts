@@ -90,7 +90,7 @@ export const updateDramaMetadata = (id: number, body: DramaMetadataUpdate, f?: F
 
 // Series only, so an admin can use it from away (library.create); the metadata
 // update above needs admin.library, which the remote listener drops.
-export const setDramaSeries = (id: number, body: Pick<DramaMetadataUpdate, 'series_id' | 'new_series_name'>, f?: Fetch) =>
+export const setDramaSeries = (id: number, body: Pick<DramaMetadataUpdate, 'series_id' | 'new_series_name' | 'expected' | 'confirm_share'>, f?: Fetch) =>
   postJson<DramaDetail>(`/api/dramas/${id}/series`, body, f)
 
 // Makes an independent test copy of a title (library.create, so it works from away).
@@ -105,6 +105,10 @@ export const getSourceLink = (id: number, f?: Fetch) =>
 // PC only: opens the title's folder in the PC's file manager.
 export const openDramaFolder = (id: number, f?: Fetch) =>
   postJson<{ opened: boolean; folder?: string | null }>(`/api/dramas/${id}/folder/open`, {}, pcOnlyFetch(f))
+
+// PC only: opens the folder inside the title's own that holds what Export video made.
+export const openExportVideoFolder = (id: number, f?: Fetch) =>
+  postJson<{ opened: boolean; folder?: string | null }>(`/api/dramas/${id}/folder/open`, { export: 'export_video' }, pcOnlyFetch(f))
 
 // The API refuses unless both confirmation params match; the typed-word
 // check in the UI is a second gate on top of that.

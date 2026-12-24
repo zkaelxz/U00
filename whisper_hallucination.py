@@ -234,7 +234,8 @@ def _stock_key(text):
 
 
 def _first_loop(key):
-    """The earliest loop in `key` (letters only) as a match, or None."""
+    """The earliest loop in `key` (letters and digits only) as a match, or None. A unit of digits
+    alone is a number such as 100,000,000, never a loop."""
     best = None
     for rx in _LOOP_RES:
         pos = 0
@@ -242,7 +243,8 @@ def _first_loop(key):
             single = rx is _LOOP_RES[0]
             # A run of one letter is the single-character rule's to judge, not
             # a two-letter "phrase" that happens to fit it.
-            if single or (len(set(m.group(1))) > 1 and m.end() - m.start() > LOOP_MIN_PHRASE_RUN_CHARS):
+            if any(ch.isalpha() for ch in m.group(1)) and (
+                    single or (len(set(m.group(1))) > 1 and m.end() - m.start() > LOOP_MIN_PHRASE_RUN_CHARS)):
                 if best is None or m.start() < best.start():
                     best = m
                 break
@@ -253,12 +255,12 @@ def _first_loop(key):
 def collapse_phrase_loop(text):
     """`text` with each run of a phrase repeated past the LOOP_* counts cut
     down to its first copy; punctuation between copies is ignored when
-    matching and dropped with the run. Only letters count, so a number such as
-    100,000,000 is never a loop. Other text is untouched."""
+    matching and dropped with the run. Digits are compared too: "10 minutes left,
+    9 minutes left" is a countdown, not a repeat. Other text is untouched."""
     while True:
         # Case-folded per character so the key keeps one entry per kept character.
         kept = [(i, ch.lower() if len(ch.lower()) == 1 else ch)
-                for i, ch in enumerate(text) if ch.isalpha()]
+                for i, ch in enumerate(text) if ch.isalnum()]
         m = _first_loop("".join(ch for _, ch in kept))
         if m is None:
             return text

@@ -10,7 +10,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = ["ComicRegionFields", "ComicRegionEditRequest", "ComicRegionUndoRequest",
            "ComicRegionNew", "ComicRegionCreateRequest", "MAX_REGION_TEXT_CHARS",
-           "ComicEraseStroke", "ComicEraseRequest"]
+           "ComicEraseStroke", "ComicEraseRequest", "ComicPageCheckedRequest", "ComicPageChecked", "ComicReplaceRequest",
+           "ComicReplaceApplyRequest", "ComicReplaceChange", "ComicReplacePreview", "ComicReplaceApplied",
+           "ComicReplaceUndoRequest", "ComicReplaceUndone",
+           "ComicLayoutLine", "ComicLayoutRegion", "ComicLayoutPreview"]
 
 MAX_REGION_TEXT_CHARS = 2000
 _PIXELS = 100_000
@@ -52,6 +55,16 @@ class ComicRegionUndoRequest(BaseModel):
     expected_rev: int = Field(ge=0, le=2**31 - 1)
 
 
+class ComicPageCheckedRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    checked: bool
+
+
+class ComicPageChecked(BaseModel):
+    page_id: int
+    checked: bool
+
+
 class ComicRegionNew(BaseModel):
     """A text box the user drew: x, y, w, h required, the rest optional
     (empty English, size 18, regular style, a bubble, automatic colour)."""
@@ -84,3 +97,72 @@ class ComicEraseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_rev: int = Field(ge=0, le=2**31 - 1)
     strokes: list[ComicEraseStroke] = Field(min_length=1, max_length=50)
+
+
+class ComicReplaceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    find: str = Field(min_length=1, max_length=200)
+    replace: str = Field(max_length=MAX_REGION_TEXT_CHARS)
+    case_sensitive: bool = False
+    whole_word: bool = False
+
+
+class ComicReplaceApplyRequest(ComicReplaceRequest):
+    # The match count the person previewed; the apply is refused when it moved.
+    expected_matches: int = Field(ge=0, le=100_000)
+
+
+class ComicReplaceChange(BaseModel):
+    page_id: int
+    region_id: int
+    before: str
+    after: str
+
+
+class ComicReplacePreview(BaseModel):
+    matches: int
+    pages: int
+    samples: list[ComicReplaceChange]
+    too_many: bool
+
+
+class ComicReplaceApplied(BaseModel):
+    changed: list[ComicReplaceChange]
+    skipped: int
+    render_started: bool
+
+
+class ComicReplaceUndoRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    changes: list[ComicReplaceChange] = Field(min_length=1, max_length=500)
+
+
+class ComicReplaceUndone(BaseModel):
+    restored: int
+    skipped: int
+    render_started: bool
+
+
+class ComicLayoutLine(BaseModel):
+    """One line of English in page pixels, level; it is turned about its own middle by the region's angle."""
+    text: str
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class ComicLayoutRegion(BaseModel):
+    """tiny: the text fits only at a size that is hard to read. angle: degrees clockwise."""
+    id: int
+    size: int
+    tiny: bool
+    angle: float
+    lines: list[ComicLayoutLine]
+
+
+class ComicLayoutPreview(BaseModel):
+    page_id: int
+    width: int
+    height: int
+    regions: list[ComicLayoutRegion]

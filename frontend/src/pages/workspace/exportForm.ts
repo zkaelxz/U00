@@ -1,9 +1,10 @@
-// Pure form logic for the Export stage (no React): turns the ASS form into
-// an API request, honouring the caps the API enforces.
+// Pure form logic for the Export stage (no React): turns the ASS and Export
+// video forms into API requests, honouring the caps the API enforces.
 import type {
   AssExportRequest,
   AssStyleOptions,
   AssStyleOverrides,
+  ExportVideoRequest,
   SubtitleField,
 } from '../../types/export'
 
@@ -172,6 +173,63 @@ export function buildAssRequest(
     if (form.karaoke) request.karaoke = true
   }
   return { request }
+}
+
+/** The Export video form: everything it sends but the ASS style. */
+export type VideoChoices = Required<Omit<ExportVideoRequest, 'ass'>>
+
+export const DEFAULT_VIDEO_CHOICES: VideoChoices = {
+  container: 'mp4', subtitles: 'soft', field: 'en', subtitle_format: 'srt', dub: 'none', default_audio: 'original',
+}
+
+const VIDEO_OPTIONS: { [K in keyof VideoChoices]: readonly VideoChoices[K][] } = {
+  container: ['mp4', 'mkv'],
+  subtitles: ['soft', 'burned'],
+  field: ['en', 'zh', 'both'],
+  subtitle_format: ['srt', 'ass'],
+  dub: ['none', 'add', 'replace'],
+  default_audio: ['original', 'dub'],
+}
+
+/** The remembered choices, or null when nothing usable was kept; a value that is not an option falls back to its default. */
+export function parseVideoChoices(raw: unknown): VideoChoices | null {
+  if (!raw || typeof raw !== 'object') return null
+  const kept = raw as Record<string, unknown>
+  return Object.fromEntries(
+    Object.entries(VIDEO_OPTIONS).map(([key, options]) => [
+      key, (options as readonly unknown[]).includes(kept[key]) ? kept[key] : DEFAULT_VIDEO_CHOICES[key as keyof VideoChoices],
+    ]),
+  ) as unknown as VideoChoices
+}
+
+/**
+ * What the form shows and sends. A choice another one rules out falls back here rather than in what is
+ * remembered, so it is back once it is possible again.
+ */
+export function usableVideoChoices(kept: VideoChoices, hasDub: boolean): VideoChoices {
+  const burned = kept.subtitles === 'burned'
+  const dub = hasDub ? kept.dub : 'none'
+  return {
+    ...kept,
+    field: burned && kept.field === 'both' ? 'en' : kept.field,
+    subtitle_format: burned || kept.container === 'mp4' ? 'srt' : kept.subtitle_format,
+    dub,
+    default_audio: dub === 'add' ? kept.default_audio : 'original',
+  }
+}
+
+export const videoUsesAssStyle = (v: VideoChoices) => v.subtitles === 'burned' || v.subtitle_format === 'ass'
+
+/** The language the ASS style options are for. With both, the source: a reading line and karaoke are left off the English track. */
+export const videoAssField = (v: VideoChoices): SubtitleField => (v.field === 'en' ? 'en' : 'zh')
+
+export function buildVideoRequest(
+  v: VideoChoices,
+  assRequest: (field: SubtitleField) => ReturnType<typeof buildAssRequest>,
+): { request: ExportVideoRequest; error?: undefined } | { request?: undefined; error: string } {
+  if (!videoUsesAssStyle(v)) return { request: v }
+  const ass = assRequest(videoAssField(v))
+  return ass.request ? { request: { ...v, ass: ass.request } } : { error: ass.error }
 }
 
 /** The language a reading line is written for (pinyin or kana), or null: Korean is written in Hangul, which already

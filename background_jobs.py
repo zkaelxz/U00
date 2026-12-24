@@ -257,7 +257,7 @@ def cancel_line_jobs(drama_id):
 DRAMA_JOB_PREFIXES = LINE_WRITING_JOB_PREFIXES + (
     "transcribe_", "consistency_", "emotion_", "notes_", "resegment_",
     "dub_", "resplit_", "picsub_", "autotune_", "sensevoice_", "diarize_", "narration_", "ocrchapter_",
-    "audiobook_", "burned_video_", "softsub_video_", "dubbed_video_", "bulk_translate_", "novel_glossary_", "extract_audio_",
+    "audiobook_", "burned_video_", "softsub_video_", "dubbed_video_", "export_video_", "bulk_translate_", "novel_glossary_", "extract_audio_",
     "sourceimport_", "urlmedia_", "voiceref_", "lines_glossary_", "chapters_glossary_", "spelling_suggest_", "burnpreview_",
     "bulk_consistency_", "bulk_emotion_", "bulk_notes_", "bulk_flag_", "resegpreview_", "scanlate_",
     "lncrawl_",

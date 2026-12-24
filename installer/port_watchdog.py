@@ -23,7 +23,7 @@ PAUSE_FLAG_NAME = "watchdog-pause.flag"
 PAUSE_EXPIRE_SECONDS = 1800
 CLOCK_SKEW_SECONDS = 60
 # A first start of a new version may compile its .pyc files for minutes
-# (installer/service_update.py HEALTH_WAIT_SECONDS is 300 s), and the service
+# (installer/service_checks.py HEALTH_WAIT_SECONDS is 300 s), and the service
 # reads RUNNING from the moment its process exists, so an outage reported in
 # that window would be noise.
 START_PROTECT_SECONDS = 360

@@ -45,7 +45,8 @@ from services.auto_backup_files import (_fsync_file, _manifest_bytes, _move_copi
                                         _place_copy, _verify_snapshot)
 from services.auto_backup_settings import (FREQUENCIES, SETTINGS_KEY, _check_folder, _get_state,
                                            _iso, _now, _parse, _target_dir, _update_state,
-                                           folder_path, get_settings, is_due, next_run_at, problem,
+                                           folder_path, folder_refusal, get_settings, is_due,
+                                           last_media_at, next_run_at, problem,
                                            same_drive_as_library, same_drive_note_due)
 from services import auto_backup_settings as abt
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
@@ -130,12 +131,18 @@ def settings_overview() -> dict:
     settings = get_settings()
     state = _get_state()
     nxt = next_run_at(settings, state)
+    last_media = last_media_at(state)
     return {**settings,
             "frequencies": list(FREQUENCIES),
+            "folder_problem": folder_refusal(settings["folder"]),
             "last_run_at": state.get("last_success_at"),
+            "last_media_run_at": _iso(last_media) if last_media else None,
             "last_attempt_at": state.get("last_attempt_at"),
             "last_error": state.get("last_error"),
-            "last_note": SOURCES_LEFT_OUT if state.get("last_sources_left_out") else None,
+            "last_note": lbs.joined_notes(
+                SOURCES_LEFT_OUT if state.get("last_sources_left_out") else None,
+                state.get("last_text_note")) or None,
+            "media_note": state.get("last_media_note"),
             "next_run_at": _iso(nxt) if nxt else None,
             "running": job_running(),
             "same_drive_as_library": same_drive_as_library(settings["folder"]),
@@ -158,8 +165,23 @@ def job_running() -> bool:
     return bool(job and job.get("status") in ("running", "queued"))
 
 
-class _LowSpace(Exception):
-    pass
+class _NotStarted(Exception):
+    """Nothing was written; the text says why, for the owner."""
+
+
+def _record_success(now, include_media: bool, size: int, sources_left_out: bool, report: dict):
+    started, note = _iso(now), report["note"]
+    # Written by every run, so an older app's state gets its own date for media too.
+    counted = now if include_media and report["reached"] else last_media_at(_get_state())
+    media = {"last_media_success_at": _iso(counted) if counted else None}
+    if include_media:
+        media.update(last_media_attempt_at=started, last_media_note=note,
+                     last_media_whole=report["media"]["whole"])
+    _update_state(last_success_at=started, last_error=None, last_copy_size=size,
+                  last_copy_kind=space.copy_kind(include_media),
+                  last_sources_left_out=sources_left_out,
+                  last_out_of_reach=not report["reached"],
+                  last_text_note=None if include_media else note, **media)
 
 
 def _backup_job(job_id, include_media: bool, scheduled: bool = False):
@@ -168,9 +190,12 @@ def _backup_job(job_id, include_media: bool, scheduled: bool = False):
     _update_state(last_attempt_at=started)
     tmp = None
     try:
+        refusal = folder_refusal(get_settings()["folder"])
+        if refusal:
+            raise _NotStarted(refusal)
         target = _target_dir(create=True)
         if not space.has_room(target, include_media, _get_state()):
-            raise _LowSpace()
+            raise _NotStarted(space.LOW_SPACE)
         fd, tmp = tempfile.mkstemp(prefix=".baihe_snapshot.partial-", suffix=".zip",
                                    dir=target)
         os.close(fd)
@@ -187,13 +212,14 @@ def _backup_job(job_id, include_media: bool, scheduled: bool = False):
             foreign_above = floor > ident["sequence"]
             owner = _identity(bump_from=floor)
         background_jobs.update_progress(job_id, 0.1, "Writing the backup...")
-        left_out = []
+        left_out: list = []
+        report: dict = {}
         skipped = lbs.write_backup_zip(tmp, include_media=include_media,
                                        manifest=lambda snap: _manifest_bytes(
-                                           snap, include_media, owner, bool(left_out)),
+                                           snap, include_media, owner, bool(left_out), report),
                                        should_cancel=lambda: background_jobs.is_cancel_requested(
                                            job_id),
-                                       left_out=left_out)
+                                       left_out=left_out, report=report)
         background_jobs.update_progress(job_id, 0.8, "Checking the backup...")
         _verify_snapshot(tmp)
         # On disk before any old copy is deleted: a power cut must not
@@ -234,7 +260,7 @@ def _backup_job(job_id, include_media: bool, scheduled: bool = False):
             _update_state(last_cancelled_at=started)
         raise
     except Exception as exc:
-        error = space.LOW_SPACE if isinstance(exc, _LowSpace) else _FAILED
+        error = str(exc) if isinstance(exc, _NotStarted) else _FAILED
         log.warning("Automatic backup failed: %s", type(exc).__name__)
         _update_state(last_error=error)
         raise RuntimeError(error) from None
@@ -242,16 +268,14 @@ def _backup_job(job_id, include_media: bool, scheduled: bool = False):
         if tmp is not None:
             with contextlib.suppress(OSError):
                 os.remove(tmp)
-    kind = space.copy_kind(include_media)
     sources_left_out = bool(left_out)
-    _update_state(last_success_at=started, last_error=None, last_copy_size=size,
-                  last_copy_kind=kind, last_sources_left_out=sources_left_out)
-    background_jobs.set_result(job_id, {"size": size, "kind": kind,
+    _record_success(now, include_media, size, sources_left_out, report)
+    background_jobs.set_result(job_id, {"size": size, "kind": space.copy_kind(include_media),
                                         "skipped_count": len(skipped),
                                         "sources_left_out": sources_left_out})
-    done = lbs.skipped_note("Backup ready.", len(skipped))
-    background_jobs.update_progress(job_id, 1.0,
-                                    f"{done} {SOURCES_LEFT_OUT}" if sources_left_out else done)
+    background_jobs.update_progress(job_id, 1.0, lbs.joined_notes(
+        "Backup ready.", lbs.removed_note(len(skipped)), report["note"],
+        SOURCES_LEFT_OUT if sources_left_out else None))
 
 
 def _start(include_media: bool, scheduled: bool = False) -> bool:
@@ -343,8 +367,11 @@ def cleanup_stale_leftovers(max_age: float = STALE_LEFTOVER_SECONDS, now: float 
     except Exception:
         idle = False   # not knowing means a job may be writing: keep the slow rule
     partial_age = min(max_age, ORPHAN_PARTIAL_SECONDS) if idle else max_age
-    targets = [(folder_path(get_settings()["folder"]), ".baihe_snapshot.partial-", False, partial_age),
-               (db.DRAMAS_DIR, ".restoring-", True, max_age)]
+    targets = [(db.DRAMAS_DIR, ".restoring-", True, max_age)]
+    folder = get_settings()["folder"]
+    # A folder that looks like another library's may hold a copy that library is writing.
+    if not folder_refusal(folder):
+        targets.append((folder_path(folder), ".baihe_snapshot.partial-", False, partial_age))
     targets += [(os.path.join(db.LIBRARY_DIR, *sub), ".partial_", False, partial_age)
                 for sub in las.ARTIFACT_SUBDIRS.values()]
     for folder, prefix, is_dir, age in targets:

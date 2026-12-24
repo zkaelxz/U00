@@ -587,6 +587,20 @@ class TestLineTextNeedsLinesRead:
         auth_service.revoke_permission(u["id"], "jobs.start")
         assert c.post(read, json={}, headers=_h(s)).status_code == 403
 
+    def test_a_video_export_needs_jobs_start_and_a_title_the_member_can_see(self, isolated_db):
+        other = auth_service.add_user("other@example.com")
+        shared = db.create_drama(title_en="Show")
+        private = db.create_drama(title_en="Private", owner_user_id=other["id"], is_private=1)
+        c = _remote(_app())
+        u, s = _user()
+
+        def start(did):
+            return c.post(f"/api/export/dramas/{did}/export-video", json={}, headers=_h(s)).status_code
+        assert start(shared) == 422      # let in: this title just has no video
+        assert start(private) == 404
+        auth_service.revoke_permission(u["id"], "jobs.start")
+        assert start(shared) == 403
+
     def test_household_default_role_reads_line_text(self, isolated_db):
         """A new household member keeps every permission these routes need."""
         u = auth_service.add_user("new@example.com")

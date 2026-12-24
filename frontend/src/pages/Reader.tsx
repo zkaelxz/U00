@@ -43,7 +43,6 @@ import { ChapterJump } from './reader/ReaderChapters'
 import { SaveBookCard } from './reader/SaveBookCard'
 import { ReaderTermPanels } from './reader/ReaderTermTools'
 import { lineEditPatch } from './reader/readerLineEdit'
-import { LINES_CHANGED_MESSAGE } from './workspace/stages/review/reviewLogic'
 import { stageLabel } from './workspace/stages'
 import { titleKind } from './workspace/titleKind'
 import { sendWhenKnown, useSession } from '../hooks/useSession'
@@ -70,6 +69,7 @@ import './reader/reader.css'
 import { browserStorage } from '../hooks/usePersistedState'
 
 const PROGRESS_DELAY_MS = 1000
+const DRAFT_KEPT_MESSAGE = 'Not saved: this line changed since you opened it. Your text is kept. Press the line’s pencil again to save it over the new text.'
 
 // The Reader then asks the server which page holds the line, since pages follow a novel's chapters.
 function goToLine(id: number, line: number) {
@@ -225,6 +225,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
   const [sourceLanguage, setSourceLanguage] = useState('und')
   const [mediaType, setMediaType] = useState<string | null>(null)
   const [sourceStage, setSourceStage] = useState<string | null>(null) // null until the title loads: the name depends on its kind
+  const [narrated, setNarrated] = useState(false)
   const [overview, setOverview] = useState<ReaderOverview | null>(null)
   const [data, setData] = useState<ReaderPageData | null>(null)
   // The iframe's document URL, set with the counts it belongs to, so a failed
@@ -243,6 +244,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
   const [pageTick, setPageTick] = useState(0)
   const [loadTick, setLoadTick] = useState(0)
   const [initialPage] = useState(routePage)
+  const [turned, setTurned] = useState(false)
   const [vocabTick, setVocabTick] = useState(0)
   const [toolsOpen, setToolsOpen] = useState(false)
 
@@ -264,6 +266,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
         if (d.source_language) setSourceLanguage(d.source_language)
         setMediaType(d.media_type)
         setSourceStage(stageLabel('source', titleKind(d.media_type, d.content_mode)))
+        setNarrated(d.content_mode === 'novel_narration')
       },
       (e) => {
         if (cancelled) return
@@ -331,8 +334,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
         await patchLine(id, lineId, patch)
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
-          setEditNote(LINES_CHANGED_MESSAGE)
-          setEditing((cur) => (cur?.lineId === lineId ? null : cur))
+          setEditNote(DRAFT_KEPT_MESSAGE)
           setPageTick((n) => n + 1)
           return
         }
@@ -355,8 +357,14 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
       if (m?.baiheReader !== 'edit' || typeof m.lineId !== 'number' || page === null) return
       const lineId = m.lineId
       const seen = typeof m.en === 'string' ? m.en : ''
-      // An open draft is never replaced by another line's pencil, and nothing opens while a save is out.
-      setEditing((cur) => (cur && (cur.en !== cur.seen || save.busy) ? cur : { lineId, seen, en: seen, page }))
+      // An open draft is never replaced by another line's pencil, and nothing opens while a save is out. Its own
+      // pencil takes the text the page shows now, so a draft refused because the line changed can be saved over it.
+      setEditing((cur) => {
+        if (!cur || cur.page !== page) return { lineId, seen, en: seen, page }
+        if (save.busy) return cur
+        if (cur.en === cur.seen) return { lineId, seen, en: seen, page }
+        return cur.lineId === lineId ? { ...cur, seen } : cur
+      })
       setEditNote(null)
     }
     window.addEventListener('message', onMessage)
@@ -401,17 +409,18 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
   }, [id, params, overviewReady, empty, pageTick])
 
   // Save progress a second after a page shows; it also tells us the page's
-  // exact last line for the spoiler boundary.
+  // exact last line for the spoiler boundary. A page named by the address waits
+  // for a turn: an old tab would overwrite a newer place just by loading.
   const shownPage = data?.page ?? null
   const chapterSize = prefs.chapterSize
+  const reading = initialPage === null || turned
   const progressToSave = useMemo(
-    () => (shownPage === null ? null : { id, page: shownPage, size: chapterSize }),
-    [id, shownPage, chapterSize],
+    () => (shownPage === null || !reading ? null : { id, page: shownPage, size: chapterSize }),
+    [id, shownPage, chapterSize, reading],
   )
-  useDelayedSave(progressToSave, PROGRESS_DELAY_MS, (p, leaving) => {
-    const at = Date.now()
+  useDelayedSave(progressToSave, PROGRESS_DELAY_MS, (p, leaving, shownAt) => {
     // Leaving the page: the reply has nowhere to go, but the save must still reach the server.
-    sendWhenKnown(`reader.progress.${p.id}`, (f) => void readerApi.saveProgress(p.id, p.page, p.size, at, leaving ? keepaliveFetch : f).then(
+    sendWhenKnown(`reader.progress.${p.id}`, (f) => void readerApi.saveProgress(p.id, p.page, p.size, shownAt, leaving ? keepaliveFetch : f).then(
       (r) => {
         if (leaving) return
         setLastIdx({ page: p.page, size: p.size, idx: r.last_line_idx })
@@ -456,6 +465,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
     else setPageTick((n) => n + 1)
   }
   const onGo = (n: number) => {
+    setTurned(true)
     setResumed(null)
     setPageFailure(null)
     setEditing(null)
@@ -530,7 +540,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
         </section>
       ) : (
         <>
-          <ListenWatch dramaId={id} media={media} setMedia={setMedia} sourceLanguage={sourceLanguage} />
+          <ListenWatch dramaId={id} narrated={narrated} media={media} setMedia={setMedia} sourceLanguage={sourceLanguage} />
           {!phone && page !== null && (
             <div className="reader-bar">
               <Pager page={page} count={count} loading={pageLoading} onGo={onGo} goTo chapters={<ChapterJump dramaId={id} page={page} starts={starts} onGo={onGo} />} />

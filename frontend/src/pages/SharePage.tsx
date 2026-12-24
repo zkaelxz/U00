@@ -3,6 +3,7 @@
  * until one of the choices is pressed, so a mistaken share costs nothing.
  */
 import { ButtonLink } from '../components/Button'
+import { EmptyState } from '../components/EmptyState'
 import { PageShell } from '../components/PageShell'
 import { canOpenGrab } from '../components/appVersionText'
 import { useHolds } from '../hooks/useHolds'
@@ -23,8 +24,10 @@ export default function SharePage({ url }: { url: string | null }) {
   const inPhoneApp = typeof navigator !== 'undefined' && canOpenGrab(navigator.userAgent)
   if (!url) {
     return (
-      <PageShell width="narrow" title="Share to Baihe" meta="No web link was found in what was shared.">
-        <ButtonLink href={routeHref({ name: 'sources' })}>Open {PAGE_NAMES.online}</ButtonLink>
+      <PageShell width="narrow" title="Share to Baihe">
+        <EmptyState variant="blocked" action={<ButtonLink href={routeHref({ name: 'sources' })}>Open {PAGE_NAMES.online}</ButtonLink>}>
+          No web link was found in what was shared.
+        </EmptyState>
       </PageShell>
     )
   }
