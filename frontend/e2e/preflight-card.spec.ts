@@ -31,6 +31,17 @@ test('installs Whisper in place, then Transcribe is available', async ({ page })
   await expect(page.locator('#transcribe-not-installed')).toHaveCount(0)
 })
 
+test('phone width: the confirm step keeps its shape beside a full-width Cancel', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockTranscription(page, false)
+  await page.goto('/#/drama/1/source?tab=transcribe')
+  await card(page).getByRole('button', { name: /Install \(about 80 MB\)/ }).click()
+  const confirm = (await card(page).getByRole('button', { name: 'Confirm install 1 package (approx. 80 MB)' }).boundingBox())!
+  const cancel = (await card(page).getByRole('button', { name: 'Cancel', exact: true }).boundingBox())!
+  expect(confirm.width, 'the confirm button is the wider one').toBeGreaterThan(cancel.width)
+  expect(confirm.height, 'its label wraps by word').toBeLessThan(120)
+})
+
 test('a failed install shows an error and a retry', async ({ page }) => {
   await mockTranscription(page, false)
   let ok = false
