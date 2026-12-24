@@ -178,7 +178,9 @@ except jobs sent from the browser extension, which are held like a member's.
   stopped, say), it says so in one banner with Retry, which reloads the settings and their list together.
   Settings has seven sections (Engines and keys, Costs, Transcription and jobs, Alerts and connections,
   Updates, My account and look, Advanced), listed down the left with the one you pick shown on the right (on a
-  phone the list comes first, and the section you tap opens on its own page), and a search box that opens the
+  phone the list comes first, and the section you tap opens on its own page; in a window up to 900 pixels
+  wide with the menu docked at the side, the sections are rows above the one you pick, as they are on
+  Diagnostics, Library tools and People and access), and a search box that opens the
   tab and card it finds; a
   search for something kept on Diagnostics, Library tools or People and access (models, packages, backup now,
   storage, sign-in accounts, activity log, address check) also lists links to it under "On other pages". A

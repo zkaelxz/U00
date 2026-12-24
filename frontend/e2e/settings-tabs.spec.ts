@@ -168,3 +168,21 @@ test('Advanced lists the keys-file settings as set or not set, never a value', a
   await expect(card.getByText('BAIHE_PUBLIC_URL')).toBeVisible()
   await expect(card.getByText('Not set').first()).toBeVisible()
 })
+
+for (const style of ['frost', 'soft'] as const) {
+  test(`with Larger text, a ${style} window just wider than a phone keeps Settings readable beside the docked menu`, async ({ page }) => {
+    await page.addInitScript((chosen) => {
+      localStorage.setItem('baihe.navDock', 'docked')
+      localStorage.setItem('baihe.textSize', 'larger')
+      localStorage.setItem('baihe.style', chosen)
+    }, style)
+    await page.goto('/#/settings')
+    const section = page.getByRole('tabpanel', { name: 'Engines and keys' })
+    await expect(section).toBeVisible()
+    for (const width of [660, 680, 700, 880]) {
+      await page.setViewportSize({ width, height: 720 })
+      await expect.poll(() => section.evaluate((el) => el.clientWidth), { message: `${width}px` }).toBeGreaterThan(300)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width}px`).toBeLessThanOrEqual(0)
+    }
+  })
+}
