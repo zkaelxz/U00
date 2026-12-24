@@ -22,6 +22,11 @@ LATEST = f"{API}/title/recently-updated?page=%d&limit=24&adult_mode=no_18"
 POPULAR = f"{API}/title/search-advanced?sort=views_week&order=desc&page=1&limit=24&adult_mode=no_18"
 
 
+@pytest.fixture(autouse=True)
+def _forget_redirect(monkeypatch):
+    monkeypatch.setitem(mangaball._api_root, "value", mangaball.API)
+
+
 def js(body, status=200):
     return Response(status, {"content-type": "application/json"}, json.dumps(body).encode(), "")
 
@@ -200,3 +205,44 @@ def test_the_terms_finding_is_recorded():
     caps = mangaball.MangaBallSource(client=None).capabilities()
     assert caps.automation_permission == "EXPLICITLY_RESTRICTED"
     assert "/api/" in caps.terms["robots_txt"] and "prohibited" in caps.terms["read"]
+
+
+class TestRedirectAndLoop:
+    def test_a_redirect_target_is_called_directly_afterwards_and_keeps_the_floor(self):
+        other = "https://mangaball.net/api/v1"
+        first = Response(200, {"content-type": "application/json"},
+                         json.dumps({"status": "success", "data": {"id": SID, "name": "Test"}}).encode(),
+                         f"{other}/title/{SID}")
+        a, t = _adapter({f"{API}/title/{SID}": first,
+                         f"{other}/chapter-detail?chapter_id={C1}": js(
+                             {"status": "success", "data": {"chapter": {"pages": ["https://i.example/1.webp"]}}})})
+        a.get_series(SID)
+        a.get_pages(ChapterInfo("mangaball", SID, C1, "Chapter 1"))
+        assert t.urls() == [f"{API}/title/{SID}", f"{other}/chapter-detail?chapter_id={C1}"]
+        assert set(mangaball.MangaBallSource.host_min_interval) == {"mangaball.com", "mangaball.net"}
+
+    def test_a_redirect_to_another_site_is_not_followed_up(self):
+        a, t = _adapter({f"{API}/title/{SID}": Response(
+            200, {"content-type": "application/json"},
+            json.dumps({"status": "success", "data": {"id": SID, "name": "Test"}}).encode(),
+            "https://elsewhere.example/api/v1/title/x")})
+        a.get_series(SID)
+        assert mangaball._api_root["value"] == mangaball.API
+
+    def test_a_page_of_repeated_rows_ends_the_list(self):
+        def page(n):
+            return js({"status": "success", "data": [_chapter(C1, 1), _chapter(C2, 2)],
+                       "pagination": {"page": n, "total_pages": 400}})
+        a, t = _adapter({f"{API}/title/chapter-listing?title_id={SID}&limit=100&page={n}": page(n)
+                         for n in range(1, 6)})
+        assert [c.chapter_id for c in a.get_chapters(SID)] == [C1, C2]
+        assert len(t.calls) == 2
+
+    def test_an_empty_page_ends_the_list(self):
+        def page(n, rows):
+            return js({"status": "success", "data": rows,
+                       "pagination": {"page": n, "total_pages": 400}})
+        a, t = _adapter({
+            f"{API}/title/chapter-listing?title_id={SID}&limit=100&page=1": page(1, [_chapter(C1, 1)]),
+            f"{API}/title/chapter-listing?title_id={SID}&limit=100&page=2": page(2, [])})
+        assert len(a.get_chapters(SID)) == 1 and len(t.calls) == 2
