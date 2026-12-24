@@ -13,7 +13,7 @@ export function TextPreviewButton({ preview, ready, dirty, onToggle }: { preview
   return (
     <button
       type="button"
-      className={buttonClass()}
+      className={`${buttonClass()} ce-preview-btn`}
       aria-pressed={preview.on}
       disabled={!ready || dirty}
       aria-describedby={dirty ? REASON_ID : undefined}
