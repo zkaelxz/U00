@@ -80,7 +80,7 @@ def test_preserves_other_lines_replaces_in_place_and_makes_the_file_private(env_
     if os.name == "posix":
         # A group-readable file is tightened, not preserved: a saved key must not stay readable by others.
         assert stat.S_IMODE(os.stat(env_file).st_mode) == 0o600
-    assert [p.name for p in env_file.parent.iterdir()] == [".env"]
+    assert [p.name for p in env_file.parent.iterdir() if p.is_file()] == [".env"]
 
 
 def test_new_file_and_append(env_file):
@@ -255,7 +255,20 @@ def test_concurrent_writes_keep_both_keys(env_file):
     assert not errors
     assert sorted(env_file.read_text().splitlines()) == [
         "BAIHE_CLAUDE_KEY=k-claude", "BAIHE_GROQ_KEY=k-groq"]
-    assert [p.name for p in env_file.parent.iterdir()] == [".env"]
+    assert [p.name for p in env_file.parent.iterdir() if p.is_file()] == [".env"]
+
+
+def test_the_server_clears_a_save_that_was_cut_off(env_file, isolated_db, monkeypatch):
+    import api.background as bg
+    monkeypatch.setattr(bg, "start_background_services", lambda *_: {})
+    monkeypatch.setattr(bg, "start_gpu_queue_poller", lambda: None)
+    monkeypatch.setattr(bg, "stop_gpu_queue_poller", lambda: None)
+    env_file.write_text("A=1\n")
+    left = env_file.parent / ".env.ab12cd_9.tmp"
+    left.write_text(f"A=1\nBAIHE_CLAUDE_KEY={SECRET}\n")
+    with TestClient(create_app(ApiSettings(background_services=True))):
+        assert not left.exists()
+    assert env_file.read_text() == "A=1\n"
 
 
 def test_temp_file_removed_on_failure(env_file, monkeypatch):
@@ -264,5 +277,5 @@ def test_temp_file_removed_on_failure(env_file, monkeypatch):
     with pytest.raises(OSError):
         settings_service.set_engine_key("claude", "k", env_path=str(env_file))
     monkeypatch.undo()
-    assert [p.name for p in env_file.parent.iterdir()] == [".env"]
+    assert [p.name for p in env_file.parent.iterdir() if p.is_file()] == [".env"]
     assert env_file.read_text() == "A=1\n"

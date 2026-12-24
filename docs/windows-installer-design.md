@@ -51,8 +51,8 @@ Why a separate data folder: the program folder is replaced on every upgrade
 and removed on uninstall, and a multi-GB growing library doesn't belong next
 to code. The user can choose another drive for the data folder. Setup refuses
 a folder inside the install folder or a whole drive, and one it can't write
-to (checked on the page and again in `PrepareToInstall`, because silent
-installs skip the page); `postinstall.py` checks the same rules as a backstop.
+to (checked on the page and again in `PrepareToInstall`, because a silent run
+asks nothing on its pages); `postinstall.py` checks the same rules as a backstop.
 
 **Data folder permissions.** A folder inside the user's profile is already
 private. A **new** folder Setup creates elsewhere (say `D:\Baihe`) would
@@ -74,7 +74,10 @@ redoes it nor repeats the warning.
 2. Otherwise, for an installed copy (an `app\INSTALLED` marker exists; only
    the marker counts, so a source checkout is never taken for an install), the
    first non-comment line of that marker (an absolute path; UTF-8 with BOM, so
-   non-ASCII user names work), falling back to `%LOCALAPPDATA%\Baihe Studio`.
+   non-ASCII user names work). A marker that can't be read or names no such
+   path is refused (`UnknownDataDirError`): the folder is never guessed, since
+   the default one may be empty or hold another library. Setup repairs it from
+   the folder it remembers.
    An install whose marker is missing (an interrupted upgrade) is refused by
    the launcher ("run the installer again to repair it"), so it never falls
    back to keeping its library in the program folder (§4 relies on this).
@@ -88,7 +91,11 @@ Portable mode (the `PORTABLE` marker) is unchanged.
 
 **Keys stay on the PC.** The payload never contains a `.env` (see §3). Keys
 the user types into Settings are written by the running app to `<data>\.env`,
-server-side only, as for a source checkout. Nothing in the installer reads,
+server-side only, as for a source checkout. A save holds `<data>\launcher\env.lock`
+from reading the file until its new version is in place, so two processes can't undo
+each other's change. The copy that a cut-off save leaves beside `.env` is removed when
+the server starts, and by `postinstall.py` before the service step refuses the data
+folder for holding a file it doesn't know. Nothing in the installer reads,
 copies or uploads them. The launcher starts the server on loopback
 (`BAIHE_API_HOST=127.0.0.1`, forced) with the PC-only key form enabled, the
 same as `start.bat`.
@@ -175,11 +182,17 @@ of the diff.
    `python\` or `app\` folder Baihe Studio didn't put there (its
    `manifest.json` must name the product and this AppId, or this app's
    uninstall entry must point at the folder).
-2. `PrepareToInstall`: check both folders again, note whether the data folder
+2. `PrepareToInstall`: check both folders again, refuse a silent run whose
+   data folder is gone (below), note whether the data folder
    is new, check it can be written (a probe file is written and deleted, so an unplugged
    drive stops Setup before anything is replaced), and stop the background service (§11) and
    any server a previous install started (`launcher.py --stop`) so its files
    can be replaced.
+   A data folder this install already used but that isn't there (renamed, or
+   its drive isn't connected) is never made again unasked, because that opens an
+   empty library: the data folder page asks, with No as the default, and a silent
+   run stops with exit code 7. One that holds only an older service's
+   `library\logs\service` (§11) counts as missing too.
 3. Copy files. The wheels go to `{app}\wheels` and stay there (an update
    replaces the folder): when a Diagnostics install fails and its restore
    must put a core package back, `pending_install.restore_commands` takes that
@@ -327,7 +340,8 @@ Running a newer `BaiheStudio-Setup-<v>.exe`:
 
 - It keeps the same `AppId`, so Windows sees one app. The install folder is
   reused (`UsePreviousAppDir`), and the data folder is reused through
-  `GetPreviousData('DataDir')` (`/DATADIR=` overrides it).
+  `GetPreviousData('DataDir')` (`/DATADIR=` overrides it). The app's own update
+  passes both folders it is running with (`/DIR=`, `/DATADIR=`).
 - It stops the background service and any running server first
   (`PrepareToInstall` → `launcher.py --stop`); the service is restarted after
   the files are replaced (§11).
@@ -631,7 +645,7 @@ Settings → Apps → Baihe Studio → Uninstall (or `unins000.exe`):
    box (library, settings by name, models, shared caches, Ollama, winget programs); a silent one
    only logs it. The
    launcher's own files (`launcher\server.pid`, `shutdown.token`, `starting.lock`, `server.lock`,
-   `server.log`, `install.log`) are always removed by name, then `launcher\` if it is empty.
+   `env.lock`, `server.log`, `install.log`) are always removed by name, then `launcher\` if it is empty.
    The data folder itself is removed only if it is then empty.
 5. **A silent uninstall (`/VERYSILENT`) never deletes user data**, unless
    `/CLEAN` is also passed.
@@ -696,6 +710,9 @@ CUDA drivers, and Hugging Face/torch caches outside the data folder.
     the server's Job Object (`--stop` must end it and every install-folder
     process) and, with `--breakaway-check`, confirms the job refuses
     `CREATE_BREAKAWAY_FROM_JOB` except inside `breakaway_allowed()`.
+  - **Missing data folder.** With the data folder renamed, or holding only an older
+    service's log, the launcher and a silent Setup refuse and make nothing; with an
+    emptied marker the launcher refuses and Setup repairs it.
   - **Clean-uninstall check.** A second install is removed with `/CLEAN`: its
     folders and a `%TEMP%\baihe_*` folder must be gone while a non-Baihe
     temp folder, a neighbouring file and the first install's data are untouched.
@@ -889,7 +906,9 @@ its log folder before it starts the program and would bring part of a missing
 data folder back before the app can refuse to start without it. `app-logs` is
 raw server output, so only administrators and the service can read it. Logs
 from before this move stay in the data folder's `library\logs\service`, which
-the service no longer uses.
+the service no longer uses. A service set up before the move still makes that
+folder until Setup runs again, so a data folder that holds nothing else counts as
+missing (`portable.missing_data_dir_message`, `DataDirMissing` in `baihe.iss`).
 
 **One at a time with Setup.** `set-port`, `enable-remote` and
 `disable-remote` take Setup's own mutex (`SetupMutex` in `baihe.iss`, both
