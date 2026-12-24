@@ -16505,7 +16505,7 @@ export interface components {
         /**
          * SavedComicsFolder
          * @description PC only: where chapters saved as CBZ go. `custom`: the owner picked
-         *     it; `picked_missing`: a picked folder is gone, so the default is used.
+         *     it; `picked_missing`: a picked folder is gone, so nothing is saved until it is back.
          */
         SavedComicsFolder: {
             /** Custom */

@@ -363,6 +363,9 @@ body {
    between pages. The routes with no shell (title workspace, readers) sit in .app-bounded. */
 .app-bounded { max-width: var(--content-max); margin-inline: auto; }
 
+/* The page runs edge to edge (viewport-fit=cover in index.html). On a phone held sideways this keeps everything in it clear of the notch and the round corners; what is fixed to the screen adds the same room itself. */
+.app-shell { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+
 /* ---- header + top nav ---- */
 /* --app-header-h is the header's measured height (nav/useHeaderHeight); --bar-h is what other sticky pieces offset
    from, and a page with its own sticky strip (Workspace) redefines it as header + strip. */
@@ -761,7 +764,7 @@ input[type='file'] { color: var(--muted); max-width: 100%; }
 /* The messages under the row; an empty live region takes no room. */
 .selection-bar > :not(.bar-row, :empty) { margin-top: var(--space-2); }
 /* Fixed to the bottom, not in the flow: opening select mode, or the bar changing height, must not push the list around, and a top bar would cover the page header. The page keeps room below its last row for the bar's height (SelectionBar publishes --selbar-h), so no row is stuck under it. */
-.selection-bar.wide { position: fixed; bottom: calc(var(--page-inset-bottom, 0px) + var(--space-3)); left: var(--page-inset-left, var(--space-4)); right: var(--page-inset-right, var(--space-4)); max-width: 80rem; margin-inline: auto; padding: 6px var(--space-3); box-shadow: var(--shadow-pop); }
+.selection-bar.wide { position: fixed; bottom: calc(var(--page-inset-bottom, 0px) + max(var(--space-3), env(safe-area-inset-bottom, 0px))); left: calc(var(--page-inset-left, var(--space-4)) + env(safe-area-inset-left, 0px)); right: calc(var(--page-inset-right, var(--space-4)) + env(safe-area-inset-right, 0px)); max-width: 80rem; margin-inline: auto; padding: 6px var(--space-3); box-shadow: var(--shadow-pop); }
 html:has(.selection-bar.wide) { scroll-padding-bottom: calc(var(--selbar-h, 0px) + var(--space-6)); }
 .app-shell:has(.selection-bar.wide) .app-content { padding-bottom: calc(var(--selbar-h, 0px) + var(--space-5)); }
 .selection-bar.phone { grid-column: 1 / -1; bottom: env(safe-area-inset-bottom, 0); box-shadow: var(--shadow-pop); }
