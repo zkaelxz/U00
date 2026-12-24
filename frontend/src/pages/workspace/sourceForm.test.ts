@@ -19,7 +19,7 @@ import {
 } from './sourceForm'
 
 const base: AdvancedValues = {
-  beam_size: '5', min_silence_ms: '1000', min_pause_sec: '0.35', vad_threshold: '0.5', hallucination_silence_sec: '0', hardsub_interval_sec: '1',
+  beam_size: '5', min_silence_ms: '1000', min_pause_sec: '0.35', vad_threshold: '0.5', hallucination_silence_sec: '0', hardsub_interval_sec: '0.5',
   alignment_method: 'whisper_diff', asr_backend_choice: 'whisper', separation_backend: 'auto',
   separate_vocals_first: false, realign_long_segments: false, whisper_fast_mode: false,
   whisper_repeat_guard: false, split_by_sentences: false, vocabulary_hint: false, use_groq: false, prompt: '',
@@ -56,6 +56,7 @@ describe('advancedSummary', () => {
     expect(advancedSummary(v, false)).toBe('Groq · 4 developer options changed')
     expect(advancedSummary({ ...base, separation_backend: 'audio_separator' }, false)).toBe('1 developer option changed')
     expect(advancedSummary({ ...base, hardsub_interval_sec: '2' }, true)).toBe('hardsub every 2 s')
+    expect(advancedSummary({ ...base, hardsub_interval_sec: '1' }, true)).toBe('hardsub every 1 s')
     expect(advancedSummary(v, true)).toBe('beam 8 · VAD 0.6 · repeat guard · Groq · hardsub OCR paddle')
   })
   it('does not count knobs at their defaults', () => {

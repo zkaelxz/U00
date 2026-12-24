@@ -226,6 +226,23 @@ test('resumes at the saved page and saves progress', async ({ page }) => {
   await expect(page).toHaveURL(/page=3$/)
 })
 
+test('an old tab whose address names a page saves nothing until a page is turned', async ({ page }) => {
+  python('db.save_progress(2, last_line_idx=89, last_page=3, percent_complete=100)')
+  const posts: number[] = []
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/reader/dramas/2/progress') && r.method() === 'POST') posts.push((r.postDataJSON() as { page: number }).page)
+  })
+  await page.goto('/#/read/2?page=1')
+  await expect(label(page)).toHaveText('Page 1 of 3')
+  await expect(frameRows(page)).toHaveCount(40)
+  // Proving a non-event: a page that is shown would be saved after a second.
+  await page.waitForTimeout(1800)
+  expect(posts).toEqual([])
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(label(page)).toHaveText('Page 2 of 3')
+  await expect.poll(() => posts, { timeout: 5000 }).toEqual([2])
+})
+
 test('an empty title says so and links to Source', async ({ page }) => {
   await page.goto('/#/read/1')
   await expect(page.getByText('No lines to read yet.')).toBeVisible()

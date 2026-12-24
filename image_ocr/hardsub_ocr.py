@@ -1099,7 +1099,7 @@ def _claude_cues(claude_reader, video_path, language, chinese_script, sample_int
 
 
 def extract_hardsub_subtitles(video_path: str, language: str = "zh",
-                               sample_interval: float = 1.0,
+                               sample_interval: float = ocr_module.DEFAULT_HARDSUB_INTERVAL_SEC,
                                ocr_backend: str = "tesseract",
                                chinese_script: str = "simplified",
                                progress_cb=None, tmp_dir=None, tesseract_cmd: str | None = None,

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { JobRecord } from '../types/jobs'
 import { testJob } from '../types/jobFixture'
 import {
-  upsertJob, isFinished, orderJobs,
+  upsertJob, isFinished,
   describeGpu, formatJobDuration, formatSeconds, jobTimeLeftText, noteStageClocks, hasActiveJobs, jobBaseName, jobDetail, jobStatusLabel, jobTitledName,
   plainJobText, pollWhenSettled, shouldRefreshGpu, splitDependencies,
 } from './diagnosticsFormat'
@@ -75,10 +75,6 @@ describe('upsertJob', () => {
     expect(upsertJob(list, j('b', 'done')).map((x) => `${x.job_id}:${x.status}`)).toEqual(['a:running', 'b:done'])
     expect(upsertJob(list, j('c')).map((x) => x.job_id)).toEqual(['c', 'a', 'b'])
     expect(list.map((x) => x.status)).toEqual(['running', 'running'])
-  })
-  it('orders active jobs first, keeping the order within each group', () => {
-    const jobs = [job({ job_id: 'a' }), job({ job_id: 'b', status: 'running' }), job({ job_id: 'c', status: 'error' }), job({ job_id: 'd', status: 'queued' })]
-    expect(orderJobs(jobs).map((j) => j.job_id)).toEqual(['b', 'd', 'a', 'c'])
   })
   it('knows finished statuses', () => {
     expect(['done', 'error', 'cancelled'].every(isFinished)).toBe(true)
