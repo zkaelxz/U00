@@ -229,6 +229,15 @@ def test_a_change_to_the_pipeline_code_changes_the_cache_key(monkeypatch):
     assert bridge._quick_read_key(image, job) != before
 
 
+def test_retyping_a_title_as_manga_is_not_answered_with_the_old_reading_order():
+    job = {"drama_id": 1, "source_language": "zh", "typeset": True, "typeset_style": None, "media_type": "manhua",
+           "typeset_max_width": None, "glossary_version": "", "cover_pages": frozenset(), "store": False, "member": False}
+    image = {"content": b"page"}
+    for key in (bridge._quick_read_key, bridge._read_key):
+        assert key(image, job) != key(image, {**job, "media_type": "manga"})
+        assert key(image, job) == key(image, {**job, "media_type": ""})
+
+
 @pytest.mark.parametrize("constant", ["READ_VERSION", "DRAW_VERSION"])
 def test_a_page_cached_before_the_caption_and_lettering_fixes_is_not_served_again(monkeypatch, constant):
     job = {"drama_id": None, "source_language": "", "typeset": True, "typeset_style": None,
