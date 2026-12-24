@@ -31,7 +31,8 @@ from tests.job_helpers import wait_for_job
 
 _REAL_STREAM_TREE = proc.stream_tree
 _PROBE = {"format": {"duration": "4.0"},
-          "streams": [{"index": 0, "codec_type": "video", "codec_name": "h264", "width": 1920, "height": 1080},
+          "streams": [{"index": 0, "codec_type": "video", "codec_name": "h264", "width": 1920, "height": 1080,
+                       "r_frame_rate": "25/1"},
                       {"index": 1, "codec_type": "audio", "codec_name": "aac", "channels": 2}]}
 
 
@@ -626,6 +627,15 @@ def test_a_backslash_in_a_line_is_kept_from_reading_as_a_line_break(
     _add_video(isolated_db, drama)
     assert _export_video(local_client, drama, container=container)["status"] == "done"
     assert f"It is in {written}\n" in fake_ffmpeg.texts["subs0.srt"]
+
+
+@pytest.mark.parametrize("named,rate", [("1000/1", ["60"]), ("30000/1001", [])])
+def test_burning_in_a_browser_recording_gives_it_a_normal_frame_rate(
+        local_client, drama, isolated_db, fake_ffmpeg, named, rate):
+    fake_ffmpeg.probe["streams"][0]["r_frame_rate"] = named
+    _add_video(isolated_db, drama, "source.webm")
+    assert _export_video(local_client, drama, subtitles="burned")["status"] == "done"
+    assert _values(fake_ffmpeg.calls[0][0], "-r") == rate
 
 
 def test_export_video_burns_in_one_language_with_the_ass_style(local_client, drama, isolated_db, fake_ffmpeg):

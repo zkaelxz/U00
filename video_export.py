@@ -179,13 +179,13 @@ KEPT_AUDIO_CODECS = {
 }
 
 
-def export_video_cmd(video_path: str, out_path: str, *, video_codec: str | None, audio_codecs: list,
-                     subtitles: list, burn: bool = False, dub_path: str | None = None,
+def export_video_cmd(video_path: str, out_path: str, *, video_codec: str | None, fps: float | None,
+                     audio_codecs: list, subtitles: list, burn: bool = False, dub_path: str | None = None,
                      dub_language: str = "und", keep_original: bool = True, dub_first: bool = False,
                      chapters_path: str | None = None) -> list:
     """The ffmpeg argument list the API's "Export video" job runs, for a .mp4 or .mkv `out_path`.
 
-    video_codec and audio_codecs are the source's, as ffprobe names them. subtitles is a list of
+    video_codec, fps and audio_codecs are the source's, as ffprobe gives them. subtitles is a list of
     (.srt or .ass file, ISO 639-2 language): a track each with the first one on, or with `burn` one .ass
     file drawn into the picture. That file's name goes into a filter string unescaped, so it must be a plain
     name in ffmpeg's working folder. The dub joins the source's sound, or stands in for it when keep_original
@@ -221,10 +221,13 @@ def export_video_cmd(video_path: str, out_path: str, *, video_codec: str | None,
 
     if burn:
         # The crop only acts on an odd width or height, which H.264 refuses; padding it instead leaves a black line.
-        # A browser recording names no frame rate and ffmpeg then assumes 1000 a second: marked too fast for most
-        # phones and TVs, and in an MP4 with about 30 copies of every picture.
-        picture = ["-vf", f"subtitles={subtitles[0][0]},crop=trunc(iw/2)*2:trunc(ih/2)*2", "-fpsmax", "60",
+        picture = ["-vf", f"subtitles={subtitles[0][0]},crop=trunc(iw/2)*2:trunc(ih/2)*2",
                    *burn_video_codec_args(ext)]
+        if not fps or fps > 60:
+            # A browser recording counts as 1000 a second: marked too fast for most phones and TVs, and in an MP4 with
+            # about 30 copies of every picture. Other sources get no fixed rate, because it would move the pictures of
+            # a phone's uneven one.
+            picture += ["-r", "60"]
         text = []
     else:
         picture = ["-c:v", "copy"]

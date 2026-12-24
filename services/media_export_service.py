@@ -495,8 +495,8 @@ def start_export_video(drama_id: int, container: str = "mp4", subtitles: str = "
     return _start_video_job(
         drama_id, job_id, _export_video_job, job_id, drama_id, video_path, f".{container}",
         _video_seconds(drama_id, drama, source), list(zip(texts, languages)), sub_format,
-        {"video_codec": source.video_codec, "audio_codecs": [t.codec for t in source.audio_tracks],
-         "burn": burn, "dub_path": dub_path,
+        {"video_codec": source.video_codec, "fps": source.fps,
+         "audio_codecs": [t.codec for t in source.audio_tracks], "burn": burn, "dub_path": dub_path,
          "dub_language": ISO_639_2.get(export_service.narration_language(drama), "und"),
          "keep_original": dub != "replace", "dub_first": default_audio == "dub"},
         export_service.field_language(drama, "bilingual" if field == "both" else field),

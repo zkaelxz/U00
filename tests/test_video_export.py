@@ -355,7 +355,7 @@ def test_dub_mix_does_not_normalize_and_limits_without_makeup_gain(tmp_path):
 
 
 def _export(out="out.mp4", **over):
-    options = {"video_codec": "h264", "audio_codecs": ["aac"], "subtitles": [("subs0.srt", "eng")], **over}
+    options = {"video_codec": "h264", "fps": 25.0, "audio_codecs": ["aac"], "subtitles": [("subs0.srt", "eng")], **over}
     return ve.export_video_cmd("in.mkv", out, **options)
 
 
@@ -414,9 +414,11 @@ class TestExportVideoCommand:
         assert _values(cmd, "-i") == ["in.mkv"] and _values(cmd, "-map") == ["0:V:0", "0:a:0"]
         assert "-c:s" not in cmd and _values(cmd, "-c:a:0") == ["copy"]
 
-    def test_burning_in_caps_a_frame_rate_the_source_does_not_name(self):
-        assert _values(_export(subtitles=[("subs0.ass", "eng")], burn=True), "-fpsmax") == ["60"]
-        assert "-fpsmax" not in _export()   # a copied picture has nothing to cap, and ffmpeg refuses it there
+    @pytest.mark.parametrize("fps,rate", [(None, ["60"]), (1000.0, ["60"]), (60.0, []), (29.97, [])])
+    def test_burning_in_caps_only_a_frame_rate_that_is_missing_or_over_60(self, fps, rate):
+        # A fixed rate moves the pictures of a source with an uneven one, so no other source gets it.
+        assert _values(_export(subtitles=[("subs0.ass", "eng")], burn=True, fps=fps), "-r") == rate
+        assert "-r" not in _export(fps=fps)     # a copied picture keeps its own times
 
     @pytest.mark.parametrize("dub_first,maps,codecs,flags", [
         # The source's own flag says which of its tracks plays, and that need not be its first.
@@ -490,7 +492,9 @@ def test_export_video_with_real_ffmpeg(tmp_path, out, burn, picture, tracks):
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{name}.srt", f"{name}.ass"],
                        cwd=tmp_path, check=True, timeout=60)
     ext = "ass" if burn or out == "out.mkv" else "srt"
-    cmd = ve.export_video_cmd(src, out, video_codec="vp9", audio_codecs=["opus"], burn=burn,
+    source = media_inspect.analysis_from_probe(media_inspect.run_ffprobe(src), "source.webm")
+    cmd = ve.export_video_cmd(src, out, video_codec=source.video_codec, fps=source.fps,
+                              audio_codecs=[t.codec for t in source.audio_tracks], burn=burn,
                               subtitles=[(f"subs0.{ext}", "eng"), (f"subs1.{ext}", "jpn")][:1 if burn else 2],
                               dub_path=dub, dub_language="eng", dub_first=True)
     result = subprocess.run(cmd, cwd=tmp_path, capture_output=True, timeout=60)
