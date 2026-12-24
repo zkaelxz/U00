@@ -1235,12 +1235,15 @@ def test_an_export_draws_a_page_that_only_has_brushed_strokes_once(client, drawn
     assert _exported_widths(client, did)[0] == [1] and len(drawn) == 1
 
 
-def test_a_cancelled_export_stops_at_the_page_it_was_drawing(client, monkeypatch):
+def test_a_cancelled_export_stops_at_the_page_it_was_drawing(client, drawn, monkeypatch):
+    """It doesn't go on with the page's older picture, as it does when the drawing fails."""
     import background_jobs
     from services import scanlate_render_service as render_svc
     did = _drama()
     pid = _page(did)
     db.save_bubbles(pid, [_region(5, translated_text="First")])
+    assert _exported_widths(client, did)[0] == [5]
+    _retype(pid, "Second try")
 
     def cancelled(*a, **kw):
         raise background_jobs.JobCancelled("scanlate")
