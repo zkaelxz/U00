@@ -423,6 +423,38 @@ test('a failed saved-page read never overwrites it; moving still saves', async (
   expect(v.unmocked).toEqual([])
 })
 
+test('an old tab whose address names a page saves nothing until a page is turned', async ({ page }) => {
+  // The save is debounced by a timer; a fake clock lets the test run it out without waiting.
+  await page.clock.install()
+  await singlePage(page, 17)
+  const s = await mockComic(page, { id: 17, mediaType: 'manga', pageCount: 6, lastPage: 5 })
+  await page.goto('/#/comic/17?page=2')
+  await expect(label(page)).toHaveText('Page 2 of 6')
+  await expect(page.getByTestId('comic-page').locator('img')).toHaveJSProperty('complete', true)
+  // Proving a non-event: the place saved since (page 5) must stay the newest.
+  await page.clock.runFor(2500)
+  expect(s.progressPosts).toEqual([])
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(label(page)).toHaveText('Page 3 of 6')
+  await expect.poll(() => s.progressPosts, { timeout: 5000 }).toEqual([3])
+  expect(s.unmocked).toEqual([])
+})
+
+test('a page the layout alone moved to is not a reading place, one scrolled to is', async ({ page }) => {
+  await page.clock.install()
+  // Short pages: with page 3 put at the top, page 4 is the one across the middle of the window.
+  const s = await mockComic(page, { id: 18, mediaType: 'manhua', pageCount: 12, width: 800, height: 120, lastPage: 11 })
+  await page.goto('/#/comic/18?page=3')
+  await expect(label(page)).toHaveText('Page 4 of 12')
+  await page.clock.runFor(2500)
+  expect(s.progressPosts).toEqual([])
+  await page.mouse.move(600, 400)
+  await page.mouse.wheel(0, 400)
+  await expect(label(page)).toHaveText(/Page [6-8] of 12/)
+  await expect.poll(async () => `Page ${s.progressPosts.at(-1)} of 12` === (await label(page).textContent()), { timeout: 5000 }).toBe(true)
+  expect(s.unmocked).toEqual([])
+})
+
 test('a 403 image says media playback permission is needed', async ({ page }) => {
   const s = await mockComic(page, { id: 12, imagesForbidden: true, lastPage: null })
   await page.goto('/#/comic/12')

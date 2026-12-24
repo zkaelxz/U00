@@ -24,6 +24,7 @@ import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
 import { usePcOnly, usePcPendingNote } from '../../hooks/usePcOnly'
 import type { UpdateStatus } from '../../types/update'
+import { useCardAttention } from './settingsAttention'
 import {
   APP_APPLY_NOTE, APP_RESTARTING_LINE, BACKING_UP_LINE, AUTO_CHECK_HELP, CUSTOM_SOURCE_NOTE, PRERELEASES_HELP, SERVICE_AUTO_APPLY_HELP, HASH_NOTE, INSTALL_NOTE, SMARTSCREEN_NOTE,
   appApplyTarget, appDownloadLine, appUpdateLine, canDownload, canDownloadApp, checkLine,
@@ -73,6 +74,7 @@ function AppUpdatesControls() {
     getUpdateStatus().then(setStatus, setError)
   }, [])
 
+  useCardAttention('updates', status?.installed && status.update_available ? 1 : 0)
   const downloading = status != null && isDownloading(status)
   useInterval(() => {
     // A later good poll means the failure was transient; leaving it would sit beside a progressing download.

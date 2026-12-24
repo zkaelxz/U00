@@ -68,6 +68,8 @@ export type ReaderRichExportResult = Schemas['ReaderRichExportResult']
 
 export type ReaderAnswer = Schemas['ReaderAnswer']
 
+export type ReaderAskAnswer = Schemas['ReaderAskAnswer']
+
 export type ReaderRecap = Schemas['ReaderRecap']
 
 export type ReaderRelationshipMap = Schemas['ReaderRelationshipMap']

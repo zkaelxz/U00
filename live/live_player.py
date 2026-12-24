@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 import background_jobs
 from lib.no_window import NO_WINDOW
 from live import live_fetch
+from live.live_resolve import LiveCaptureError
 
 SEGMENT_SECONDS = 4
 # The page can delay up to 90 s; the rest is slack for the player to start behind.
@@ -45,6 +46,16 @@ def muxed_ladder(height: int) -> list:
     best combined H.264 rendition up to `height` (MPEG-TS and browsers need H.264, and Twitch may
     also list HEVC or AV1), else any up to `height`, else the smallest."""
     return [(f"best[height<={int(height)}][vcodec^=avc1]/best[height<={int(height)}]/worst", None)]
+
+
+def is_format_missing(exc: Exception) -> bool:
+    """True when yt-dlp found the page but not the picture format asked for (as opposed to a
+    stream that is offline, private or behind YouTube's sign-in check, which another format
+    cannot cure)."""
+    from live.live_resolve import OFFLINE_MESSAGE, SIGN_IN_CHECK_MESSAGE
+    text = str(exc)
+    return "requested format is not available" in text.lower() and not (
+        text.startswith(SIGN_IN_CHECK_MESSAGE) or text.startswith(OFFLINE_MESSAGE))
 
 
 def is_muxed_site(url: str) -> bool:
@@ -198,11 +209,25 @@ def start_if_possible(height, url, audio_url, out_dir, note, should_stop, stream
     if not height:
         return None
     from live.live_translate import _run_abortable, resolve_stream_url
+    from live.live_whisper import log_failure
+
+    def resolve(ladder):
+        return _run_abortable(lambda: resolve_stream_url(
+            url, cookies_browser=cookies_browser, cookies_file=cookies_file, proxy=proxy, ladder=ladder,
+            on_failure=lambda fmt, client, exc: log_failure(
+                f"delayed player lookup ({fmt}, {client or 'default'} client)", exc)), should_stop)
+
     try:
         muxed = is_muxed_site(url)
-        video_url = _run_abortable(lambda: resolve_stream_url(
-            url, cookies_browser=cookies_browser, cookies_file=cookies_file, proxy=proxy,
-            ladder=muxed_ladder(height) if muxed else video_ladder(height)), should_stop)
+        try:
+            video_url = resolve(muxed_ladder(height) if muxed else video_ladder(height))
+        except LiveCaptureError as exc:
+            # A YouTube live offers only combined picture-and-sound renditions to some
+            # lookups (a signed-in one, for instance), with no video-only format to pick.
+            if muxed or not is_format_missing(exc):
+                raise
+            muxed = True
+            video_url = resolve(muxed_ladder(height))
         if stream_url_check is not None:
             stream_url_check(video_url)
         if muxed:
@@ -211,7 +236,6 @@ def start_if_possible(height, url, audio_url, out_dir, note, should_stop, stream
     except background_jobs.JobCancelled:
         raise
     except Exception as exc:
-        from live.live_whisper import log_failure
         log_failure("delayed player not started", exc)
         note(UNAVAILABLE_NOTE, "player")
         return None

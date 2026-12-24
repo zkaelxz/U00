@@ -921,7 +921,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
           break;
         case "rememberDrama": {
           const { dramaBySite } = await settings();
-          dramaBySite[message.site] = message.dramaId;
+          if (message.dramaId) dramaBySite[message.site] = message.dramaId;
+          else delete dramaBySite[message.site];
           await chrome.storage.local.set({ dramaBySite });
           respond({ ok: true });
           break;

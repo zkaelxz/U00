@@ -234,7 +234,10 @@ function DiagnosticsContent() {
         </p>
       )}
     >
-      <SidePane nav={(
+      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <ErrorBanner error={jobsError} />
+      <ErrorBanner error={cacheError} />
+      <SidePane phoneList openKey={route.name === 'diagnostics' ? (route.card ?? route.tab ?? null) : null} nav={(
         <Tabs
           side
           label="Diagnostics"
@@ -244,10 +247,6 @@ function DiagnosticsContent() {
           onSelect={selectTab}
         />
       )}>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
-      <ErrorBanner error={jobsError} />
-      <ErrorBanner error={cacheError} />
-
       {panel('setup', (
         <>
         {/* Each install shows only while its tool is missing, so what needs fixing comes first. */}
