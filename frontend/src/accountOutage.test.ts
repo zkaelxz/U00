@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AuthMe } from './api/auth'
-import { ApiError, keepaliveFetch } from './api/client'
+import { ApiError, getJson, keepaliveFetch } from './api/client'
 import { draftFromLine } from './pages/workspace/stages/review/reviewDraft'
 import type { EditState } from './pages/workspace/stages/review/LineRow'
 import { parkDraft, readParkedDraft } from './pages/workspace/stages/review/useDraftGuard'
@@ -295,6 +295,55 @@ describe('places and phone lists written while /me fails', () => {
     signInAs('sam-1')
     await openAs(sam)
     expect([PLACE, READS, TRACKED].filter((k) => local.m.has(k))).toEqual([])
+  })
+})
+
+describe('a session that lapses', () => {
+  const lapse = () => getJson('/api/library/dramas', async () => new Response('{}', { status: 401 })).catch(() => null)
+  const keep = () => {
+    writeDraft(browserStorage(), 1, 'transcribe', { extraNames: 'typed by Alex' })
+    writeStored(browserStorage(), 'translate.text', 'typed by Alex')
+  }
+  const kept = () => [...local.m.keys()].filter((k) => /^baihe\.(draft|run)\./.test(k)).length
+
+  it('leaves the typed text for the same person, on the open page and on a fresh one', async () => {
+    await openAs(alex)
+    keep()
+    await lapse()
+    signInAs('alex-2')
+    await recheckSession(says(alex))
+    expect(kept()).toBe(2)
+    await lapse()
+    signInAs('alex-3')
+    await openAs(alex)
+    expect(kept()).toBe(2)
+  })
+  it('leaves it when /me is the one to say so', async () => {
+    await openAs(alex)
+    keep()
+    await recheckSession(says({ ...alex, signed_in: false, user: null }))
+    expect(kept()).toBe(2)
+  })
+  it('hands nothing to the next person to sign in, on the open page or on a fresh one', async () => {
+    for (const next of [() => recheckSession(says(sam)), () => openAs(sam)]) {
+      signInAs('alex-1')
+      await openAs(alex)
+      keep()
+      await lapse()
+      signInAs('sam-1')
+      await next()
+      expect(kept()).toBe(0)
+      local.m.clear()
+    }
+  })
+  it('hands on nothing from a browser that never noted whose it was', async () => {
+    keep()
+    local.m.delete(OWNER)
+    resetSessionForTests()
+    await lapse()
+    signInAs('sam-1')
+    await openAs(sam)
+    expect(kept()).toBe(0)
   })
 })
 

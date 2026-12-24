@@ -12,8 +12,9 @@
  * Any 401 from any call (api/client.ts onUnauthorized) marks the session
  * signed out. App shows the Login page, or, if the app was already on screen,
  * a sign-in overlay above it so unsaved drafts stay mounted. Sign out always
- * shows the Login page, so nothing stays behind on a shared device. A 401 also
- * forgets the stored answers (clearStoredRuns), as Sign out does. The overlay lifts
+ * shows the Login page and forgets the stored answers and drafts (clearStoredRuns), so
+ * nothing stays behind on a shared device. A session that only lapsed keeps them for the
+ * same person; anyone else signing in clears them (claimAccountStorage). The overlay lifts
  * only for the person who was signed in; for anyone else the page starts over.
  * Another tab can change the account too, so a tab asks /me again when it is shown
  * and when the browser's copies change owner (ownerChanged) or a save finds that
@@ -160,9 +161,10 @@ export function markSignedOut(expired = false): void {
   })
 }
 
-// The one place the app learns the session is gone: the answers kept in the browser go with it.
+// The one place the app learns the session is gone. A lapse is not a sign-out: what the person typed stays for them.
 onUnauthorized(() => {
-  clearStoredRuns()
+  // A call can be refused before the app shows, when set() does not do this yet.
+  disownUnnotedStorage()
   markSignedOut(true)
 })
 
@@ -425,7 +427,6 @@ function applyMe(me: AuthMe, token: string | null): void {
     return
   } else if (state.status === 'ready' && gateView(state) === 'app') {
     // Signed out in another tab: the same as a 401 here.
-    clearStoredRuns()
     markSignedOut(true)
     return
   }

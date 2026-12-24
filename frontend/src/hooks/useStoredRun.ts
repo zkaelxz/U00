@@ -67,7 +67,7 @@ export function removeStored(storage: DraftStorage | null, key: string): void {
   }
 }
 
-function removeByPrefix(storage: Storage | null, prefixes: readonly string[]): void {
+export function removeByPrefix(storage: Storage | null, prefixes: readonly string[]): void {
   if (!storage) return
   try {
     const keys: string[] = []
@@ -81,7 +81,7 @@ function removeByPrefix(storage: Storage | null, prefixes: readonly string[]): v
   }
 }
 
-/** Forget every stored result and the stage drafts; called when the person signs out. */
+/** Forget every stored result and the stage drafts; called when the person signs out, not when a session lapses. */
 export function clearStoredRuns(storage: Storage | null = rawStorage()): void {
   removeByPrefix(storage, [RUN_KEY_PREFIX, 'baihe.draft.'])
 }
@@ -215,7 +215,7 @@ export function disownUnnotedStorage(): void {
 
 /**
  * Forget what the last person left in this browser, for when someone else signs in. More than clearStoredRuns, which
- * also runs when a session expires: the same person may come back to their parked edits then. The page still open may
+ * runs at Sign out: the same person may come back to their parked edits then. The page still open may
  * write some of it back before it goes, so the stores are left for the next page to clear again. A store noted
  * as `keepFor`'s is left as it is, and with `keepUnnoted` so is one never noted as anyone's.
  */

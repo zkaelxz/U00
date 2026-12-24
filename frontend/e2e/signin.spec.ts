@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 import { ME, USER, maybeScreenshot, mockAuth } from './authMocks'
 import { openNewTitle } from './addBoxMocks'
@@ -157,6 +157,14 @@ test('a 401 mid-visit shows a sign-in overlay above the still-mounted app', asyn
   expect(s.unmocked).toEqual([])
 })
 
+// What the stage forms, the Text page and the Reader tools keep in the browser, beside the text still on screen.
+const keepDrafts = (page: Page) => page.evaluate(() => {
+  localStorage.setItem('baihe.draft.1.transcribe', JSON.stringify({ v: 1, values: { extraNames: 'Alex' } }))
+  localStorage.setItem('baihe.run.translate.text', JSON.stringify({ v: 1, value: 'Typed text' }))
+})
+const KEPT = ['baihe.draft.1.transcribe', 'baihe.run.translate.text']
+const keptDrafts = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => /^baihe\.(draft|run)\./.test(k)).sort())
+
 test('a 401 with a draft open keeps the draft for the same person signing back in; for someone else the page starts over', async ({ page }) => {
   // + Add, and with it New title, is for sessions that hold library.create.
   const s = await mockAuth(page, { ...ME.signedIn, permissions: [...ME.signedIn.permissions, 'library.create'] })
@@ -166,6 +174,7 @@ test('a 401 with a draft open keeps the draft for the same person signing back i
   await openNewTitle(page)
   const title = page.getByRole('dialog', { name: 'New title' }).getByLabel('English title')
   await title.fill('Unsaved draft title')
+  await keepDrafts(page)
   // The session ends on the server; the next jobs read (on focus) gets the 401.
   s.unauthorizedPaths.add('/api/jobs')
   s.me = ME.signedOut
@@ -183,6 +192,7 @@ test('a 401 with a draft open keeps the draft for the same person signing back i
   await overlay.getByRole('button', { name: "I've signed in" }).click()
   await expect(overlay).toHaveCount(0)
   await expect(title).toHaveValue('Unsaved draft title')
+  expect(await keptDrafts(page)).toEqual(KEPT)
   await title.fill('Unsaved draft title, still editable')
   // The session ends again, and this time someone else signs in: the page starts over at the root without the draft.
   s.unauthorizedPaths.add('/api/jobs')
@@ -212,6 +222,7 @@ test('a 401 with a draft open keeps the draft for the same person signing back i
   await expect(title).toHaveCount(0)
   expect(asked).toBe(false)
   expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => /draft/.test(k)))).toEqual([])
+  expect(await keptDrafts(page)).toEqual([])
   expect(s.loginUrls).toEqual([])
   expect(s.unmocked).toEqual([])
 })
@@ -223,6 +234,7 @@ test('coming back to a tab: signed out elsewhere shows the overlay with the draf
   const title = page.getByRole('dialog', { name: 'New title' }).getByLabel('English title')
   await title.fill('Unsaved draft title')
   await page.evaluate(() => sessionStorage.setItem('baihe.review.draft.1.2', 'x'))
+  await keepDrafts(page)
   const shown = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
   const overlay = page.getByRole('dialog', { name: "You've been signed out" })
   s.me = ME.signedOut

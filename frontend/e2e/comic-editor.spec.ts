@@ -158,6 +158,7 @@ test('a refused write shows the error and reloads the page', async ({ page }) =>
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
   await expect.poll(() => s.pageGets).toBeGreaterThan(before)
+  await expect(page.getByLabel('English')).toHaveValue('Changed')
   // The reloaded rev (2) is what the next write carries.
   await page.getByLabel('English').fill('Changed again')
   await page.getByRole('button', { name: 'Apply' }).click()
@@ -238,6 +239,65 @@ test('leaving a changed page renders it, and unapplied text asks first', async (
   await bar.getByRole('button', { name: 'Apply' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Page 2 of 4$/)
   expect(s.patches).toHaveLength(patches + 1)
+})
+
+test('text typed but not applied stays when its box is moved, and Apply still saves it', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 11).click()
+  await page.getByLabel('English').fill('Typed, not applied')
+  await dragBy(page, box(page, 11), 48, 24)
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  // The move saves the new place alone.
+  expect(s.patches).toHaveLength(1)
+  expect(Object.keys(s.patches[0].body.changes).sort()).toEqual(['x', 'y'])
+  await expect(page.getByLabel('English')).toHaveValue('Typed, not applied')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect.poll(() => s.patches.length).toBe(2)
+  expect(s.patches[1].body).toEqual({
+    expected_rev: 2,
+    expected: { translated_text: 'I told you not to open that door.' },
+    changes: { translated_text: 'Typed, not applied' },
+  })
+})
+
+test('text typed in two boxes stays while each is worked on, and leaving saves both', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 11).click()
+  await page.getByLabel('English').fill('First, not applied')
+  await dragBy(page, box(page, 12), 24, 24)
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  await page.getByLabel('English').fill('Second, not applied')
+  await box(page, 11).click()
+  await expect(page.getByLabel('English')).toHaveValue('First, not applied')
+
+  // Nothing selected, yet leaving still asks, and says which boxes.
+  await page.getByTestId('ce-stage').click({ position: { x: 5, y: 5 } })
+  await expect(page.getByLabel('English')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Next' }).click()
+  const bar = page.getByRole('group', { name: 'Unapplied text' })
+  await expect(bar).toContainText('Text boxes 1 and 2')
+  await bar.getByRole('button', { name: 'Apply' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Page 2 of 4$/)
+  expect(s.patches.slice(1).map((p) => [p.path.split('/').at(-1), p.body.expected_rev, p.body.changes])).toEqual([
+    ['11', 2, { translated_text: 'First, not applied' }],
+    ['12', 3, { translated_text: 'Second, not applied' }],
+  ])
+  await expect(bar).toHaveCount(0)
+})
+
+test('Discard forgets the typed text and does not ask again on the next page', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 11).click()
+  await page.getByLabel('English').fill('Typed, not applied')
+  await page.getByRole('button', { name: 'Next' }).click()
+  const bar = page.getByRole('group', { name: 'Unapplied text' })
+  await bar.getByRole('button', { name: 'Discard' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Page 2 of 4$/)
+  await page.getByRole('button', { name: 'Previous' }).click()
+  await box(page, 11).click()
+  await expect(page.getByLabel('English')).toHaveValue('I told you not to open that door.')
+  await expect(bar).toHaveCount(0)
+  expect(s.patches).toHaveLength(0)
 })
 
 test('Back to reader and the trail ask before dropping unapplied text', async ({ page }) => {
