@@ -14,6 +14,7 @@ adapter's (the site's) order and sorts only for adapters that opt out.
 
 import re
 import unicodedata
+from collections import Counter
 
 _CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "兩": 2, "三": 3, "四": 4,
               "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
@@ -201,3 +202,11 @@ def match_chapters(old_titles, new_titles):
     paired_new = {j for _, j in pairs}
     return (pairs, [i for i in range(len(old_titles)) if i not in paired_old],
             [j for j in range(len(new_titles)) if j not in paired_new])
+
+
+def ambiguous_count(old_titles, new_titles) -> int:
+    """How many of the new list's chapters match_chapters left out only because their key is
+    listed more than once on either side."""
+    old = Counter(chapter_key(t) for t in old_titles)
+    new = Counter(chapter_key(t) for t in new_titles)
+    return sum(n for k, n in new.items() if k is not None and old[k] and (n > 1 or old[k] > 1))

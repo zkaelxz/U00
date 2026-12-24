@@ -63,3 +63,22 @@ export function loadLastRead(storage: StorageLike | null, source: string, series
     ? { chapter: raw.chapter, page: raw.page as number }
     : null
 }
+
+type SeriesKey = { source: string; series_id: string }
+
+/**
+ * After a series moved to another source: this browser's place follows to the matching chapter, at the same page.
+ * The old place is kept under the move's id, so undoing the move can put it back. A chapter the new source
+ * doesn't have leaves the new series without a place rather than at a wrong one.
+ */
+export function moveLastRead(
+  storage: StorageLike | null, from: SeriesKey, to: SeriesKey,
+  done: { migration_id: number; pairs: { old_chapter_id: string; new_chapter_id: string }[] },
+): void {
+  const at = loadLastRead(storage, from.source, from.series_id)
+  if (!at) return
+  writePref(storage, `sources.moveUndo.${done.migration_id}`, { source: from.source, series_id: from.series_id, at })
+  const chapter = done.pairs.find((p) => p.old_chapter_id === at.chapter)?.new_chapter_id
+  if (chapter) saveLastRead(storage, to.source, to.series_id, { chapter, page: at.page })
+  writePref(storage, lastKey(from.source, from.series_id), null)
+}

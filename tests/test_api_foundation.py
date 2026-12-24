@@ -998,7 +998,7 @@ def test_auth_module_imports_no_router():
 
 
 def test_only_the_facades_import_their_split_modules():
-    """api.auth_gates, sources.store_tracking and sources.store_domains need their
+    """api.auth_gates, sources.store_tracking, store_moves and store_domains need their
     facade (api.auth, sources.store) fully defined, and the facade re-exports
     them at its end, so importing one of them first raises a circular
     ImportError. Everything else imports the names from the facade. Retired if
@@ -1007,7 +1007,7 @@ def test_only_the_facades_import_their_split_modules():
     import os
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     allowed = {"api.auth_gates": "api/auth.py", "sources.store_tracking": "sources/store.py",
-               "sources.store_domains": "sources/store.py",
+               "sources.store_domains": "sources/store.py", "sources.store_moves": "sources/store.py",
                "services.translate_bulk_run_service": "services/translate_run_service.py"}
     split_files = {m.replace(".", "/") + ".py" for m in allowed}
     offenders = []

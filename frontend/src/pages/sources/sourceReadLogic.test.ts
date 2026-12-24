@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { writePref } from '../../hooks/usePersistedState'
-import { canReadInApp, loadReadList, neighbours, pagesAhead, READ_AHEAD, loadLastRead, saveLastRead, saveReadList, holdsPicture } from './sourceReadLogic'
+import { canReadInApp, holdsPicture, loadReadList, neighbours, pagesAhead, READ_AHEAD, loadLastRead, moveLastRead, saveLastRead, saveReadList } from './sourceReadLogic'
 
 const memory = () => {
   const data = new Map<string, string>()
@@ -51,6 +51,36 @@ describe('last read place', () => {
     const s = memory()
     s.setItem('baihe.pref.sources.lastRead.rawkuma/s1', JSON.stringify({ chapter: '', page: 0 }))
     expect(loadLastRead(s, 'rawkuma', 's1')).toBeNull()
+  })
+})
+
+describe('a moved series', () => {
+  const from = { source: 'old', series_id: 'o1' }
+  const to = { source: 'new', series_id: 'n1' }
+  const done = { migration_id: 7, pairs: [{ old_chapter_id: 'a1', new_chapter_id: 'b1' }, { old_chapter_id: 'a2', new_chapter_id: 'b2' }] }
+
+  it('takes the reading place to the matching chapter at the same page and keeps the old one for undo', () => {
+    const s = memory()
+    saveLastRead(s, 'old', 'o1', { chapter: 'a2', page: 4 })
+    moveLastRead(s, from, to, done)
+    expect(loadLastRead(s, 'new', 'n1')).toEqual({ chapter: 'b2', page: 4 })
+    expect(loadLastRead(s, 'old', 'o1')).toBeNull()
+    expect(JSON.parse(s.getItem('baihe.pref.sources.moveUndo.7') ?? '')).toEqual({ ...from, at: { chapter: 'a2', page: 4 } })
+  })
+
+  it('leaves the new series without a place when the chapter has no match', () => {
+    const s = memory()
+    saveLastRead(s, 'old', 'o1', { chapter: 'a9', page: 2 })
+    moveLastRead(s, from, to, done)
+    expect(loadLastRead(s, 'new', 'n1')).toBeNull()
+    expect(s.getItem('baihe.pref.sources.moveUndo.7')).toContain('a9')
+  })
+
+  it('writes nothing for a series never read here', () => {
+    const s = memory()
+    moveLastRead(s, from, to, done)
+    expect(s.getItem('baihe.pref.sources.moveUndo.7')).toBeNull()
+    expect(s.getItem('baihe.pref.sources.lastRead.old/o1')).toBeNull()
   })
 })
 

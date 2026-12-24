@@ -18614,6 +18614,29 @@ export interface components {
             /** Unavailable Until */
             unavailable_until: number | null;
         };
+        /** SourceMigration */
+        SourceMigration: {
+            /** Can Undo */
+            can_undo: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tracked" | "saved";
+            /** Moved At */
+            moved_at: number;
+            /** New Source */
+            new_source: string;
+            /**
+             * Old Source
+             * @description A source name; for a saved series, the name of its source folder.
+             */
+            old_source: string;
+            /** Title */
+            title: string;
+        };
         /** SourceMoveChapter */
         SourceMoveChapter: {
             /**
@@ -18624,10 +18647,44 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** SourceMoveDone */
+        SourceMoveDone: {
+            /** Migration Id */
+            migration_id: number;
+            /**
+             * Pairs
+             * @description Matched chapters, for moving a reading place; empty for a saved folder, whose files keep their names.
+             */
+            pairs: components["schemas"]["SourceMovePair"][];
+            /** Tracked */
+            tracked: components["schemas"]["TrackedSeries"][];
+        };
+        /** SourceMovePair */
+        SourceMovePair: {
+            /** New Chapter Id */
+            new_chapter_id: string;
+            /** Old Chapter Id */
+            old_chapter_id: string;
+        };
         /** SourceMovePreview */
         SourceMovePreview: {
+            /**
+             * Ambiguous
+             * @description Chapters left unmatched because their number is listed more than once.
+             */
+            ambiguous: number;
             /** Drama Id */
             drama_id: number | null;
+            /**
+             * Mark New Seen Default
+             * @description Suggested `mark_new_seen`: true for a poor match or a long list of new chapters.
+             */
+            mark_new_seen_default: boolean;
+            /**
+             * Match Ratio
+             * @description Share of the old chapters that matched, 0 to 1.
+             */
+            match_ratio: number;
             /**
              * Matched
              * @description On both sources: kept as they are.
@@ -18635,7 +18692,7 @@ export interface components {
             matched: components["schemas"]["SourceMoveChapter"][];
             /**
              * New
-             * @description Only on the new source: what the next check announces.
+             * @description Only on the new source: what the next check announces unless they are marked as seen.
              */
             new: components["schemas"]["SourceMoveChapter"][];
             /**
@@ -18643,10 +18700,18 @@ export interface components {
              * @description Only on the old source: stay saved, nothing new will come for them.
              */
             only_old: components["schemas"]["SourceMoveChapter"][];
+            /**
+             * Save Folder
+             * @description adopt: new chapters are saved beside the old files; separate: the new source has a folder of its own; none: nothing is saved.
+             * @enum {string}
+             */
+            save_folder: "adopt" | "separate" | "none";
             /** Series Id */
             series_id: string;
             /** Source */
             source: string;
+            /** Warnings */
+            warnings: string[];
         };
         /** SourceNotification */
         SourceNotification: {
@@ -18722,6 +18787,26 @@ export interface components {
             outcome: string;
             /** Publication Status */
             publication_status: string | null;
+        };
+        /**
+         * SourceSavedMoveRequest
+         * @description Make the open series on a source save into an existing saved folder.
+         */
+        SourceSavedMoveRequest: {
+            /** New Series Id */
+            new_series_id: string;
+            /** New Source */
+            new_source: string;
+            /**
+             * Series Dir
+             * @description `series` of that saved series.
+             */
+            series_dir: string;
+            /**
+             * Source Dir
+             * @description `source` of a saved series (GET /api/saved-comics/series).
+             */
+            source_dir: string;
         };
         /** SourceSigninForgetRequest */
         SourceSigninForgetRequest: {
@@ -18969,6 +19054,12 @@ export interface components {
          * @description Move a tracked series to the open series on another source.
          */
         SourceTrackedMoveRequest: {
+            /**
+             * Mark New Seen
+             * @description Chapters only the new source lists count as already seen instead of being announced. The preview ignores it.
+             * @default false
+             */
+            mark_new_seen?: boolean;
             /** New Series Id */
             new_series_id: string;
             /** New Source */

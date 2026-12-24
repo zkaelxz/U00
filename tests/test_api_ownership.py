@@ -78,6 +78,8 @@ OWNERSHIP_EXEMPT_PARAMS = {
     "device_token_id": "an extension device token: the own route scopes it to the caller's "
                        "user id from their session (404 otherwise); the route for "
                        "everyone's tokens is local_only()",
+    "migration_id": "a recorded series move: sources_move_service._seen_by hides a move from anyone who may not "
+                    "change the series or didn't make the saved move (404 otherwise)",
     "follow_id": "a followed Live channel: live_follow_service._require shows it only to its "
                  "owner (and the local owner and admins) via can_see_job, 404 otherwise",
 }

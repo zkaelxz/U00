@@ -340,6 +340,7 @@ _RESTORED_ACCOUNT_ID_COLUMNS = tuple(c for c in _ACCOUNT_ID_COLUMNS
 _SOURCES_ACCOUNT_ID_COLUMNS = (("tracked_series", "linked_by_user_id"),
                                ("tracked_series", "save_cbz_by_user_id"),
                                ("saved_series_owners", "owner_user_id"),
+                               ("series_migrations", "moved_by_user_id"),
                                ("source_extension_only", "marked_by_user_id"))
 
 
@@ -484,11 +485,13 @@ def match_source_owners(sources_path: str, mapping: dict) -> None:
     conn = _open_carry_conn(sources_path)
     try:
         remap_owners(conn, mapping, _SOURCES_ACCOUNT_ID_COLUMNS)
+        _forget_move_undo(conn)
         _match_dismissal_accounts(conn, mapping)
         _match_follower_accounts(conn, mapping)
         _match_follower_accounts(conn, mapping, "phone_sync", drop_unmatched=True)
         _match_follower_accounts(conn, mapping, "phone_sync_seq", drop_unmatched=True)
         _match_follower_accounts(conn, mapping, "grab_last_pages", drop_unmatched=True)
+        _match_follower_accounts(conn, mapping, "series_save_folders", drop_unmatched=True)
     finally:
         conn.close()
 
@@ -498,7 +501,8 @@ def _match_follower_accounts(conn, mapping: dict, table: str = "tracked_series_f
     names, or to the PC (0) for an account it doesn't name, like the series' other account columns.
     `table` is always one of this module's own table names. With `drop_unmatched`, rows of an account the
     mapping doesn't name are deleted instead (personal data, like the reading marks, must not be mixed into the PC's own)."""
-    assert table in ("tracked_series_followers", "phone_sync", "phone_sync_seq", "grab_last_pages")
+    assert table in ("tracked_series_followers", "phone_sync", "phone_sync_seq", "grab_last_pages",
+                     "series_save_folders")
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone():
         return
     conn.execute("CREATE TEMP TABLE follower_map (old INTEGER PRIMARY KEY, new INTEGER)")
@@ -535,6 +539,14 @@ def _match_dismissal_accounts(conn, mapping: dict) -> None:
         conn.commit()
     finally:
         conn.execute("DROP TABLE temp.dismissal_map")
+
+
+def _forget_move_undo(conn) -> None:
+    """An undo would write the snapshot's title and account ids, and its download switches, over
+    everything the restore just settled, and a backup file can come from anywhere."""
+    from sources import store as src_store
+    if "series_migrations" in _table_names(conn, "main"):
+        src_store.forget_move_undo(conn)
 
 
 def hand_follows_to_pc_owner(sources_path: str) -> None:
@@ -576,6 +588,7 @@ def stop_owner_login_fetches(sources_path: str) -> None:
         if "tracked_series" in _table_names(conn, "main"):
             conn.execute("UPDATE tracked_series SET auto_import = 0, save_cbz = 0 "
                          "WHERE linked_by_user_id IS NULL AND save_cbz_by_user_id IS NULL")
+        _forget_move_undo(conn)
     finally:
         conn.close()
 
@@ -584,7 +597,8 @@ def stop_owner_login_fetches(sources_path: str) -> None:
 _SOURCES_ACCOUNT_COLUMNS = (*_SOURCES_ACCOUNT_ID_COLUMNS,
                             ("tracked_series_followers", "user_id"), ("phone_sync", "user_id"),
                             ("phone_sync_seq", "user_id"), ("chapter_notification_dismissals", "user_id"),
-                            ("grab_last_pages", "user_id"), ("followed_channels", "owner_user_id"))
+                            ("grab_last_pages", "user_id"),
+                            ("series_save_folders", "user_id"), ("followed_channels", "owner_user_id"))
 
 
 def raise_account_floor(library_path: str, sources_path: str) -> None:
