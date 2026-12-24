@@ -27,6 +27,11 @@ import sqlite3
 import zipfile
 import zlib
 
+try:
+    import lzma
+except ImportError:     # Python built without it: zipfile then refuses such an entry itself
+    lzma = None
+
 from jobs import job_launch, job_runner
 import db
 import storage
@@ -138,6 +143,12 @@ def _read_every_member(zf: zipfile.ZipFile, infos, on_read) -> None:
                 on_read(done, total)
 
 
+# What reading a damaged zip raises, beside a bzip2 entry's OSError without a number.
+_DAMAGED_ZIP = (zipfile.BadZipFile, EOFError, ValueError, RuntimeError, zlib.error)
+if lzma is not None:
+    _DAMAGED_ZIP += (lzma.LZMAError,)
+
+
 def _validate_zip(source, size: int, check_disk: bool, check_limits: bool = True,
                   on_read=None, read_all: bool = True) -> None:
     try:
@@ -148,6 +159,11 @@ def _validate_zip(source, size: int, check_disk: bool, check_limits: bool = True
                                         "or unsafe to extract.")
             if "library.db" not in zf.namelist():
                 raise InvalidInputError(_BAD_ZIP + " (no library.db inside).")
+            names = [n.replace("\\", "/").casefold() for n in zf.namelist()]
+            if any(names.count(n) > 1 for n in lrs.DATABASES):
+                # Windows ignores case: the last one extracted would win, not the one that was checked.
+                raise InvalidInputError("The backup contains two databases with one name; it looks "
+                                        "unsafe to restore.")
             total_cap = (min(lrs.MAX_RESTORE_TOTAL_BYTES, _restore_total_cap(size))
                          if check_limits else None)
             total = 0
@@ -165,17 +181,15 @@ def _validate_zip(source, size: int, check_disk: bool, check_limits: bool = True
                                             "corrupted or unsafe to extract.")
             # The rebuild writes a scratch copy and a fresh file of each
             # database beside the extracted one.
-            rebuild = 2 * sum(i.file_size for i in infos
-                              if i.filename in ("library.db", "sources.db"))
+            rebuild = 2 * sum(i.file_size for i in infos if i.filename in lrs.DATABASES)
             if check_disk and not has_disk_room(os.path.dirname(os.path.abspath(db.LIBRARY_DIR)),
                                                  total + rebuild):
-                raise InvalidInputError("Not enough free disk space to restore this backup.")
+                raise InvalidInputError(lrs.NO_DISK_ROOM)
             if on_read is not None:
                 _read_every_member(zf, infos, on_read)
             elif read_all and zf.testzip() is not None:
                 raise InvalidInputError("The backup zip is corrupted.")
-    except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, ValueError, NotImplementedError,
-            RuntimeError, zlib.error):
+    except _DAMAGED_ZIP:
         raise InvalidInputError(_BAD_ZIP) from None
 
 
@@ -187,8 +201,12 @@ def _plain_refusals():
         yield
     except ServiceError:
         raise
-    except (ValueError, zipfile.BadZipFile, RuntimeError, zlib.error) as e:
+    except _DAMAGED_ZIP as e:
         raise InvalidInputError(str(e) if str(e) in lrs.RESTORE_DB_ERRORS else _BAD_ZIP) from None
+    except OSError as e:
+        if e.errno is not None:     # the disk's trouble, not the file's
+            raise
+        raise InvalidInputError(_BAD_ZIP) from None
 
 
 _MAX_MANIFEST_BYTES = 16 * 1024 * 1024
@@ -215,19 +233,35 @@ def _made_at(zf: zipfile.ZipFile, db_path: str) -> str | None:
 _NAMED_TITLES = 5
 
 
+@contextlib.contextmanager
+def _no_restore_now():
+    """The check's temp folder is in the library: making it between a restore's two renames would
+    put the library folder back in the way of the restored one."""
+    if not job_launch.enter_maintenance():
+        raise ConflictError("A restore is in progress. Try again when it finishes.")
+    try:
+        yield
+    finally:
+        job_launch.exit_maintenance()
+
+
 def check_backup(source) -> dict:
     """What an uploaded backup (as restore_backup takes it) holds beside what
     this library holds, for the confirm: a restore replaces everything, and
     the wrong file looks like any other. Changes nothing, and refuses a file
     restore_backup would refuse, short of reading all of it."""
-    with _plain_refusals(), lrs.as_backup_zip(source) as fh, storage.job_workdir("restore_check") as tmp:
+    with _no_restore_now(), _plain_refusals(), lrs.as_backup_zip(source) as fh, \
+            storage.job_workdir("restore_check") as tmp:
         validate_backup_zip(fh, read_all=False)
         path = os.path.join(tmp, "library.db")
         with zipfile.ZipFile(fh) as zf:
-            with zf.open("library.db") as member, open(path, "wb") as out:
-                shutil.copyfileobj(member, out, _CRC_CHUNK)
-            lrs.validate_staged_library_db(path)
-            names, made_at = zf.namelist(), _made_at(zf, path)
+            names = zf.namelist()
+            for name in lrs.DATABASES:
+                if name in names:
+                    with zf.open(name) as member, open(os.path.join(tmp, name), "wb") as out:
+                        shutil.copyfileobj(member, out, _CRC_CHUNK)
+            lrs.check_uploaded_databases(tmp)
+            made_at = _made_at(zf, path)
         missing = library_copy_media.titles_lacked_by(path, db.LIBRARY_DIR)
         return {"kind": lrs.backup_kind(names, path), "made_at": made_at,
                 "titles": library_copy_media.count_titles(path),

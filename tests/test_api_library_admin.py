@@ -9,6 +9,7 @@ import io
 import os
 import shutil
 import time
+import types
 import zipfile
 
 import pytest
@@ -476,6 +477,24 @@ class TestRestore:
         r = client.post(f"{BASE}/restore", content=body(),
                         headers={**LOCAL_HDR, "Content-Type": "multipart/form-data; boundary=x"})
         assert r.status_code == 422 and no_swap == []
+
+    @pytest.mark.parametrize("path", ["restore", "restore/check"])
+    def test_an_upload_the_disk_has_no_room_for_is_refused_unread(self, client, monkeypatch, path):
+        """The form is spooled to the temp folder, on the drive Windows itself needs room on."""
+        monkeypatch.setattr(shutil, "disk_usage", lambda _folder: types.SimpleNamespace(free=0))
+        monkeypatch.setattr(library_admin_routes, "read_capped_form", lambda *_a, **_k: pytest.fail("the body was read"))
+        r = client.post(f"{BASE}/{path}", files={"file": ("b.zip", b"abc")}, headers=LOCAL_HDR)
+        assert r.status_code == 422 and "disk space" in error_of(r)["message"]
+
+    @pytest.mark.parametrize("path", ["restore", "restore/check"])
+    def test_no_upload_while_a_restore_runs(self, client, path):
+        assert job_launch.acquire_exclusive("Library restore")
+        try:
+            r = client.post(f"{BASE}/{path}", files={"file": ("b.zip", _db_only_zip())}, headers=LOCAL_HDR,
+                            data={"confirm": "true", "confirm_text": "RESTORE"} if path == "restore" else {})
+        finally:
+            job_launch.release_exclusive()
+        assert r.status_code == 409
 
     @pytest.mark.parametrize("path,service", [("restore", "restore_backup"), ("restore/check", "check_backup")])
     def test_the_upload_is_handed_on_as_a_file(self, client, monkeypatch, path, service):

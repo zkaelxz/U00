@@ -23,7 +23,8 @@ from comic import comic_chapters
 import db
 from lib import settings_schema, sqlite_check
 from lib.atomic_write import atomic_write
-from lib.errors import ConflictError, NewerDatabaseError, ServiceError
+from lib.errors import ConflictError, InvalidInputError, NewerDatabaseError, ServiceError
+from services.library_admin_service import has_disk_room
 from services.library_restore_sql import (_current_state_marker, _fsync_dir, _open_carry_conn,
                                           _ro_uri, _schema_sql_allowed, _table_names)
 from services import auth_service, library_copy_media, library_restore_sql, previous_library_service
@@ -120,10 +121,10 @@ _RESTORE_MEDIA_DIRS = ("dramas", "voice_bank", "benchmark_cases")
 # without them doesn't keep the previous library just for them.
 _REBUILDABLE = ("logs", "source_review_tmp", "updates", "piper_voices", "cedict.txt")
 
-_DATABASES = ("library.db", "sources.db")
+DATABASES = ("library.db", "sources.db")
 # SQLite side files a restore never extracts: the validated library.db /
 # sources.db image must be exactly what goes live.
-_RESTORE_SKIPPED_SIDECARS = tuple(f"{base}{ext}" for base in _DATABASES
+_RESTORE_SKIPPED_SIDECARS = tuple(f"{base}{ext}" for base in DATABASES
                                   for ext in ("-wal", "-shm", "-journal"))
 _SQLITE_MAGIC = b"SQLite format 3\x00"
 
@@ -147,6 +148,7 @@ LIVE_LIBRARY_UNREADABLE = ("This PC's own library.db could not be read (it may b
 ONE_PERSON_BACKUP = ("This backup holds one person's items only. Restoring it would remove everything else here, "
                      "including {missing}. Nothing was changed. To add its titles to this library, use Saved "
                      "automatic copies > From a backup file.")
+NO_DISK_ROOM = "Not enough free disk space to restore this backup."
 RESTORE_DISK_FULL = ("The disk ran out of space while the backup was being prepared; nothing "
                      "was changed. Free some space and try again.")
 BACKUP_FROM_NEWER_APP = ("The backup was made by a newer version of Baihe than this one; "
@@ -214,6 +216,15 @@ def validate_staged_library_db(db_path: str) -> None:
     SQLite, passes quick_check, holds only plain tables/indexes and has a
     dramas table."""
     _check_uploaded_db(db_path, BAD_LIBRARY_DB, need_table="dramas")
+
+
+def check_uploaded_databases(folder: str) -> None:
+    """validate_staged_library_db for both databases of an upload, extracted to
+    `folder`; it may hold no sources.db."""
+    validate_staged_library_db(os.path.join(folder, "library.db"))
+    sources = os.path.join(folder, "sources.db")
+    if os.path.lexists(sources):
+        _check_uploaded_db(sources, BAD_SOURCES_DB)
 
 
 def _has_media(names) -> bool:
@@ -627,10 +638,13 @@ def as_backup_zip(source):
     fh = io.BytesIO(source) if isinstance(source, (bytes, bytearray)) else source
     fh.seek(0)
     bare = fh.read(len(_SQLITE_MAGIC)) == _SQLITE_MAGIC
+    size = fh.seek(0, os.SEEK_END)
     fh.seek(0)
     if not bare:
         yield fh
         return
+    if not has_disk_room(tempfile.gettempdir(), size):
+        raise InvalidInputError(NO_DISK_ROOM)
     with tempfile.TemporaryFile() as wrapped:
         with zipfile.ZipFile(wrapped, "w") as zf, zf.open("library.db", "w", force_zip64=True) as member:
             shutil.copyfileobj(fh, member, 1024 * 1024)
@@ -681,12 +695,8 @@ def restore_library_backup(source, library_dir: str, before_swap=None) -> dict:
             # account that made it, which on Windows locks out a service running as another one.
             os.mkdir(staging_dir)
             zipped, manifests = _extract_to_staging(zf, infos, staging_dir, kept)
-        staged_db = os.path.join(staging_dir, "library.db")
-        validate_staged_library_db(staged_db)
-        staged_src = os.path.join(staging_dir, "sources.db")
-        if os.path.lexists(staged_src):
-            _check_uploaded_db(staged_src, BAD_SOURCES_DB)
-        refusal = one_person_refusal([i.filename for i in infos], staged_db, library_dir)
+        check_uploaded_databases(staging_dir)
+        refusal = one_person_refusal([i.filename for i in infos], os.path.join(staging_dir, "library.db"), library_dir)
         if refusal:
             raise ConflictError(refusal)
         marker = _current_state_marker(library_dir)
@@ -864,7 +874,7 @@ def _carry_from_previous(old_dir, library_dir: str, infos, zipped: set, kept, ma
     library_restore_sql.raise_drama_sequence(os.path.join(library_dir, "library.db"), os.path.join(old_dir, "dramas"))
     left = library_restore_sql.folders_left_behind(old_dir, zipped | set(_RESTORE_MEDIA_DIRS + _REBUILDABLE))
     titles, files = library_copy_media.only_in(
-        old_dir, library_dir, {*_DATABASES, *_RESTORE_SKIPPED_SIDECARS, *_REBUILDABLE, *kept},
+        old_dir, library_dir, {*DATABASES, *_RESTORE_SKIPPED_SIDECARS, *_REBUILDABLE, *kept},
         {info.filename.replace("\\", "/"): info for info in infos})
     if keep or left or titles or files or titles is None or not carried:
         return {**answer, "previous_library_kept": True, "titles_left_behind": titles or 0,

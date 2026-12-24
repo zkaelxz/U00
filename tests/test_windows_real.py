@@ -273,3 +273,33 @@ def test_a_failed_library_upgrade_is_undone_with_the_files_really_open(isolated_
     monkeypatch.setattr(isolated_db, "_running_app_version", lambda: "2.0.0")
     entry._open_library(isolated_db)
     assert [d["title_en"] for d in isolated_db.list_dramas()] == ["Kept"]
+
+
+@windows_only
+@pytest.mark.parametrize("connected", [True, False])
+def test_a_title_folder_moved_away_with_a_junction_is_restored_as_the_junction(isolated_db, tmp_path, connected):
+    """mklink /J needs no special right, so this is how a folder ends up on another drive."""
+    import _winapi
+
+    from services import library_backup_restore_service as lbr
+    from services import library_backup_service as lbs
+    title = isolated_db.create_drama(title_en="On another drive")
+    isolated_db.update_drama(title, audio_filename="source.wav")
+    folder, outside = os.path.join(isolated_db.DRAMAS_DIR, str(title)), str(tmp_path / "other drive")
+    os.makedirs(outside)
+    with open(os.path.join(outside, "source.wav"), "wb") as f:
+        f.write(b"RIFF")
+    os.makedirs(isolated_db.DRAMAS_DIR, exist_ok=True)
+    _winapi.CreateJunction(outside, folder)
+    backup = str(tmp_path / "backup.zip")
+    lbs.write_backup_zip(backup, include_media=False)
+    if not connected:
+        os.rename(outside, outside + " unplugged")
+    with open(backup, "rb") as f:
+        result = lbr.restore_backup(f, confirm=True, confirm_text="RESTORE")
+    if not connected:
+        os.rename(outside + " unplugged", outside)
+    assert os.path.isjunction(folder)
+    with open(os.path.join(folder, "source.wav"), "rb") as f:
+        assert f.read() == b"RIFF"
+    assert result["previous_library_kept"] is False

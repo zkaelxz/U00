@@ -728,6 +728,17 @@ class TestRun:
         if library_there:
             assert (data / "library" / "library.db").read_bytes() == b"titles"
 
+    @pytest.mark.parametrize("copy,made", [
+        ("library.pre_restore_1700000000", False),      # a restore cut short: the app puts it back
+        ("library.pre_reset_1700000000000", True)])     # an uninstall that deletes the library keeps this one
+    def test_no_empty_library_in_place_of_one_a_restore_set_aside(self, tmp_path, copy, made):
+        app, wheels, data = self._layout(tmp_path)
+        (data / "browser-extension").mkdir(parents=True)
+        (data / copy).mkdir()
+        postinstall.run(wheels, str(data), python_exe="py", app_dir=app, runner=lambda *a: 0,
+                        restrict=lambda *a: False, first_install=True)
+        assert (data / "library").exists() is made
+
     def test_key_writes_on_sets_one_line_and_keeps_the_rest(self, tmp_path):
         app, wheels, data = self._layout(tmp_path)
         data.mkdir()

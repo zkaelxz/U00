@@ -1,13 +1,17 @@
 """What a whole-library restore must never lose: titles and files the backup lacks, media waiting in a kept copy, and the
 library folder itself while the restore swaps it."""
 import datetime
+import errno
 import io
 import json
 import os
 import shutil
+import sqlite3
 import stat
 import threading
 import time
+import types
+import zipfile
 
 import pytest
 
@@ -15,6 +19,7 @@ import applog
 import background_jobs
 import db
 from db import library_folder
+from jobs import job_launch, job_runner
 from lib.errors import ConflictError, InvalidInputError, ServiceError
 from services import auth_service, library_copy_media, previous_library_service, series_auto_service
 from services import library_admin_service as las
@@ -25,7 +30,7 @@ from sources import store as src_store
 from sources.cache import RawCache
 from tests.job_helpers import wait_for_job
 from tests.test_library_admin_service import (_backup_bytes, _db_only_backup, _leftovers, _new, _restore, _rewrite,
-                                              _write, _zip)
+                                              _write, _zip, _zip_db)
 
 
 def _audio(drama_id, body=b"RIFF", name="source.wav"):
@@ -259,6 +264,39 @@ class TestLookingAtABackupFirst:
                 lbr.check_backup(io.BytesIO(junk))
         assert not os.path.isdir(os.path.join(db.LIBRARY_DIR, "tmp")) or not os.listdir(os.path.join(db.LIBRARY_DIR, "tmp"))
 
+    def test_it_waits_while_a_restore_holds_the_library(self, isolated_db):
+        """Its temp folder is in the library, so it would put the folder back in the middle of the swap."""
+        _new("Backed up")
+        data = _backup_bytes()
+        assert job_launch.acquire_exclusive("Library restore")
+        try:
+            with pytest.raises(ConflictError):
+                lbr.check_backup(data)
+        finally:
+            job_launch.release_exclusive()
+        assert lbr.check_backup(data)["titles"] == 1
+        assert _restore(data)["restored"] is True      # nothing is still held
+
+    def test_a_damaged_sources_db_is_refused_as_the_restore_would(self, isolated_db):
+        _new("Backed up")
+        src_store.connect().close()
+        data = _rewrite(_backup_bytes(), replace={"sources.db": b"not a database" * 400})
+        with pytest.raises(InvalidInputError) as refused:
+            lbr.check_backup(data)
+        assert refused.value.message == lrs.BAD_SOURCES_DB == _restore_refused(data)
+
+    def test_titles_it_cannot_match_count_as_missing(self, isolated_db):
+        _new("Here")
+        data = _backup_bytes()
+        path = _zip_db(data)
+        conn = sqlite3.connect(path)
+        conn.execute("ALTER TABLE dramas RENAME COLUMN created_at TO made")
+        conn.commit()
+        conn.close()
+        seen = lbr.check_backup(_rewrite(data, replace={"library.db": _read(path)}))
+        os.remove(path)
+        assert (seen["titles"], seen["titles_missing"]) == (1, 1)
+
 
 # ---- media waiting in a kept copy ------------------------------------------------------
 
@@ -379,6 +417,98 @@ class TestDeletingTheCopyThatHoldsTheMedia:
         _new("Something else")
         db.delete_drama(did)
         assert _delete_previous()["deleted"] == 1
+
+
+@pytest.mark.skipif(os.name == "nt", reason="most Windows accounts may not make a symbolic link")
+class TestFoldersOnAnotherDrive:
+    """A folder moved to another drive with a link in its place. No backup follows links."""
+
+    @staticmethod
+    def _move_out(folder, outside):
+        os.rename(folder, outside)
+        os.symlink(outside, folder, target_is_directory=True)
+
+    @pytest.mark.parametrize("backup", [_backup_bytes, _db_only_backup])
+    @pytest.mark.parametrize("connected", [True, False])
+    def test_a_linked_title_folder_comes_back_as_the_link(self, isolated_db, tmp_path, backup, connected):
+        _audio(_new("On this drive"))
+        did = _new("On another drive")
+        _audio(did)
+        outside = str(tmp_path / "other drive")
+        self._move_out(os.path.dirname(_media(did)), outside)
+        data = backup()
+        if not connected:
+            os.rename(outside, outside + " unplugged")
+        _restore(data)
+        assert os.path.islink(os.path.dirname(_media(did)))
+        if not connected:
+            os.rename(outside + " unplugged", outside)
+        assert _read(_media(did)) == b"RIFF"
+        assert not _kept()
+
+    def test_an_empty_folder_does_not_keep_the_link_out(self, isolated_db, tmp_path):
+        did = _new("On another drive")
+        _audio(did)
+        self._move_out(os.path.dirname(_media(did)), str(tmp_path / "other drive"))
+        data = _rewrite(_db_only_backup(), extra={f"dramas/{did}/reader_cache/cover_320.webp": b"thumb"})
+        _restore(data)
+        assert os.path.islink(os.path.dirname(_media(did)))
+        assert _read(_media(did)) == b"RIFF"
+
+    def test_a_linked_file_no_title_names_keeps_the_previous_library(self, isolated_db, tmp_path):
+        did = _new("Has notes")
+        _audio(did)
+        data = _backup_bytes()
+        notes = tmp_path / "notes.txt"
+        notes.write_text("mine")
+        os.symlink(notes, _media(did, "notes.txt"))
+        result = _restore(data)
+        assert (result["previous_library_kept"], result["files_left_behind"]) == (True, 1)
+        [kept] = _kept()
+        assert _read(os.path.join(kept, "dramas", str(did), "notes.txt")) == b"mine"
+
+    @pytest.mark.parametrize("connected", [True, False])
+    def test_all_media_behind_one_link_keeps_the_previous_library(self, isolated_db, tmp_path, monkeypatch, connected):
+        """The title folders can't be renamed across drives, so the link is the only way back to them."""
+        did = _new("On another drive")
+        _audio(did)
+        outside = str(tmp_path / "other drive")
+        self._move_out(db.DRAMAS_DIR, outside)
+        data = _db_only_backup()
+        rename = os.rename
+
+        def across_drives(src, dst, **kwargs):
+            if os.path.realpath(os.path.dirname(src)).startswith(os.path.realpath(outside)):
+                raise OSError(errno.EXDEV, "Invalid cross-device link")
+            return rename(src, dst, **kwargs)
+        monkeypatch.setattr(os, "rename", across_drives)
+        if not connected:
+            rename(outside, outside + " unplugged")
+        result = _restore(data)
+        if not connected:
+            rename(outside + " unplugged", outside)
+        assert (result["previous_library_kept"], result["files_left_behind"]) == (True, 1)
+        [kept] = _kept()
+        assert _read(os.path.join(kept, "dramas", str(did), "source.wav")) == b"RIFF"
+        with pytest.raises(ConflictError):
+            _delete_previous()
+
+    @pytest.mark.parametrize("connected", [True, False])
+    def test_delete_is_refused_while_a_title_needs_a_link_in_the_copy(self, isolated_db, tmp_path, connected):
+        did = _new("On another drive")
+        _audio(did)
+        outside = str(tmp_path / "other drive")
+        self._move_out(os.path.dirname(_media(did)), outside)
+        aside = db.LIBRARY_DIR + ".pre_restore_100"
+        db.close_this_threads_connections()
+        os.makedirs(aside)
+        db.snapshot_database(os.path.join(aside, "library.db"))
+        os.rename(db.DRAMAS_DIR, os.path.join(aside, "dramas"))
+        if not connected:
+            os.rename(outside, outside + " unplugged")
+        with pytest.raises(ConflictError):
+            _delete_previous()
+        assert os.path.islink(os.path.join(aside, "dramas", str(did)))
 
 
 # ---- a library that isn't there ----------------------------------------------------------
@@ -624,6 +754,7 @@ class TestWhatComesBack:
     def test_a_damaged_library_here_is_not_blamed_on_the_backup(self, isolated_db):
         _new("Backed up")
         data = _backup_bytes()
+        assert job_runner.wait_for_job_threads(10.0)    # its last writes would repair part of the damage
         db.close_this_threads_connections()
         with open(db.DB_PATH, "r+b") as f:
             f.seek(4096)
@@ -693,3 +824,50 @@ class TestWhatIsAccepted:
     def test_an_upload_may_hold_as_many_files_as_the_restore_takes(self):
         """The upload had a lower limit, so a large library's own backup was refused."""
         assert lbr.RESTORE_MAX_MEMBERS == lrs.MAX_RESTORE_MEMBERS
+
+    @pytest.mark.parametrize("twin", ["LIBRARY.DB", "Library.db", "SOURCES.DB"])
+    def test_two_databases_with_one_name_are_refused(self, isolated_db, twin):
+        """Windows keeps the one extracted last, which is not the one the confirm described."""
+        did = _new("Still here")
+        src_store.connect().close()
+        data = _rewrite(_backup_bytes(), extra={twin: b"another one"})
+        for use in (lbr.check_backup, _restore):
+            with pytest.raises(InvalidInputError):
+                use(data)
+        assert db.get_drama(did) and not _leftovers()
+
+    @pytest.mark.parametrize("method", ["ZIP_DEFLATED", "ZIP_BZIP2", "ZIP_LZMA"])
+    @pytest.mark.parametrize("damage", ["cut short", "changed"])
+    def test_a_damaged_file_inside_is_refused_in_plain_words(self, isolated_db, method, damage):
+        did = _new("Still here")
+        path = _zip_db(_backup_bytes())
+        raw = io.BytesIO()
+        with zipfile.ZipFile(raw, "w", getattr(zipfile, method)) as zf:
+            zf.write(path, "library.db")
+        os.remove(path)
+        with zipfile.ZipFile(raw) as zf:
+            size = zf.getinfo("library.db").compress_size
+        data = bytearray(raw.getvalue())
+        start = 30 + len("library.db")
+        if damage == "changed":
+            data[start + size // 2:start + size // 2 + 400] = b"\xff" * 400
+        else:
+            # The entry still claims its full length, but the compressed stream ends early.
+            data[start + size // 2:start + size] = b"\x00" * (size - size // 2)
+        for use in (lbr.check_backup, _restore):
+            with pytest.raises(InvalidInputError) as refused:
+                use(bytes(data))
+            assert "library backup" in refused.value.message or "corrupted" in refused.value.message
+        assert db.get_drama(did) and not _leftovers()
+
+    def test_a_bare_database_needs_room_for_its_second_copy(self, isolated_db, monkeypatch):
+        did = _new("Still here")
+        path = _zip_db(_backup_bytes())
+        raw = _read(path)
+        os.remove(path)
+        monkeypatch.setattr(las.shutil, "disk_usage", lambda _folder: types.SimpleNamespace(free=len(raw)))
+        for use in (lbr.check_backup, _restore):
+            with pytest.raises(InvalidInputError) as refused:
+                use(io.BytesIO(raw))
+            assert "disk space" in refused.value.message
+        assert db.get_drama(did) and not _leftovers()

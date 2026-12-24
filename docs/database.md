@@ -399,11 +399,13 @@ What they skip or keep:
   copies earlier restores and resets kept. A title is the same one when its id
   and `created_at` both match. Where a copy's database doesn't know the id (an
   empty one replaced a lost one), the recorded file hashes decide, or, without
-  any, whether the folder holds every file the title was made from.
+  any, whether the folder holds every file the title was made from. A title
+  folder that is a link or junction (moved to another drive) comes back as the
+  link; no backup holds what a symbolic link points to.
 - **The previous library** (`<library>.pre_restore_<time>`) is deleted only when
   the restored one lacks nothing it holds. It stays when it has a title or a
   file the restored library doesn't (`titles_left_behind`, `files_left_behind`:
-  missing, or changed since the backup), a folder the zip lacks other than media and what
+  missing, or changed since the backup; a link to a folder counts as one file), a folder the zip lacks other than media and what
   the app rebuilds (`folders_left_behind`), something that couldn't be moved, or
   a damaged `sources.db`. Disk usage lists it, an unfinished
   `.restore_staging_*` folder and the copy kept before a Reset library

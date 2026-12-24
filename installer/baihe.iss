@@ -870,7 +870,8 @@ begin
   // it, or an earlier install did): only then may a clean uninstall
   // remove the folder itself. Read before the old marker is replaced.
   OldDir := ReadMarker(ExpandConstant('{app}\app\INSTALLED'), ExpandConstant('{app}'), OldCreated);
-  FirstInstall := OldDir = '';
+  // A Setup stopped halfway has removed the marker, but not what an earlier run recorded.
+  FirstInstall := (OldDir = '') and (GetPreviousData('DataDir', '') = '');
   DataDirIsNew := not DirExists(DataDir());
   if DataDirIsNew then
     NewDataDir := DataDir();

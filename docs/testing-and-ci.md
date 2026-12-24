@@ -217,7 +217,7 @@ The table has two columns; a third output, `run_windows_scripts` (the `windows-s
 "everything" (a non-PR event, the `full-ci` label, a change under `.github/` or to the dependency files, an empty file list, a
 classifier error), and otherwise only when a changed file is under `installer/`, is a `*.bat` or `*.ps1` file, is `check_setup.py`,
 is `tools/windows_script_checks.py` or is the restore code (`services/library_restore_service.py`, `services/library_restore_sql.py`,
-`db/library_folder.py`, `db/upgrade_snapshot.py`).
+`services/library_copy_media.py`, `db/library_folder.py`, `db/upgrade_snapshot.py`).
 
 | Rule | `run_e2e` (7 `e2e` jobs) | `run_full_pytest` (`test-shard`) |
 |---|---|---|
@@ -304,7 +304,7 @@ workflow step each:
   copy is removed as a link and what it points to survives. Restore copies with no library folder are never deleted, and a `!` in the
   folder path works.
 
-The job's last step runs `tests/test_windows_real.py`: Setup's real named mutexes, a real job object ended by name, and the real process-identity and file-lock calls, which the rest of the suite fakes.
+The job's last step runs `tests/test_windows_real.py`: Setup's real named mutexes, a real job object ended by name, and the real process-identity and file-lock calls, which the rest of the suite fakes. It also restores a library whose title folder is a junction.
 
 Needs the network only for the pip install that `windows-bootstrap.yml` already does. Not covered, still for a person on a real PC:
 a real GPU or driver, winget actually installing Git, Python, ffmpeg or Node.js (the `y` path of `setup.bat`), the desktop window and

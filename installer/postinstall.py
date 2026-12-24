@@ -272,9 +272,12 @@ def make_missing_library(data_dir: Path, log) -> None:
     folder Baihe Studio has used before (it has the extension's folder).
     Without one the app refuses to start there, taking the library for lost
     (db/library_folder.py), but removing Baihe Studio with its library
-    leaves the data folder in just that state."""
+    leaves the data folder in just that state. Beside a copy a restore kept,
+    which goes with a removed library, the library is lost: the app puts the
+    copy back."""
     library = data_dir / "library"
-    if os.path.lexists(library) or not (data_dir / "browser-extension").is_dir():
+    if (os.path.lexists(library) or not (data_dir / "browser-extension").is_dir()
+            or any(data_dir.glob("library.pre_restore_*"))):
         return
     try:
         library.mkdir()

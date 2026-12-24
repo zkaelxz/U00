@@ -9,6 +9,7 @@ import contextlib
 import filecmp
 import logging
 import os
+import shutil
 import sqlite3
 import time
 import zlib
@@ -78,6 +79,10 @@ class _Library:
         return os.path.join(self.folder, "dramas", title)
 
 
+def _is_link(path: str) -> bool:
+    return os.path.islink(path) or getattr(os.path, "isjunction", lambda _p: False)(path)
+
+
 def _has_files(folder: str) -> bool:
     for _root, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if d != _VIEW_CACHE and not is_junk(d)]
@@ -86,12 +91,17 @@ def _has_files(folder: str) -> bool:
     return False
 
 
+def _may_hold_files(folder: str) -> bool:
+    """A link into a drive that isn't connected now counts: what is there can't be seen."""
+    return _has_files(folder) or (_is_link(folder) and not os.path.isdir(folder))
+
+
 def _lacking(live: _Library, copy: _Library, title: str, whole: bool) -> tuple:
     """(everything, names): whether all of the title's folder in `copy` should come back, else which of its files.
     A live title without any file lacks everything there, unless the copy's rows name a file the live ones don't: the
     copy's title then went on after the live one's state (an older backup was restored), and nothing is missing here."""
     here, there = live.folder_of(title), copy.folder_of(title)
-    if not _has_files(here) and _has_files(there) and (
+    if not _has_files(here) and _may_hold_files(there) and (
             whole or copy.names.get(title, set()) <= live.names.get(title, set())):
         return True, []
     return False, [n for n in sorted(live.names.get(title, ()))
@@ -105,7 +115,7 @@ def _titles_lacking(live: _Library, copy: _Library, whole: bool) -> dict:
     found = {}
     for title, made in (live.titles or {}).items():
         folder = copy.folder_of(title)
-        if (title in known and (not made or known[title] != made)) or os.path.islink(folder) or not os.path.isdir(folder):
+        if (title in known and (not made or known[title] != made)) or not (os.path.isdir(folder) or _is_link(folder)):
             continue
         everything, names = _lacking(live, copy, title, whole)
         if everything or names:
@@ -153,7 +163,7 @@ def _merge(src: str, dst: str) -> None:
         return
     for name in os.listdir(src):
         a, b = os.path.join(src, name), os.path.join(dst, name)
-        if os.path.isdir(a) and not os.path.islink(a):
+        if os.path.isdir(a) and not _is_link(a):
             _merge(a, b)
         elif not os.path.lexists(b):
             os.rename(a, b)
@@ -163,6 +173,9 @@ def _merge(src: str, dst: str) -> None:
 
 def _move(src: str, dst: str, everything: bool, names) -> None:
     if everything:
+        if _is_link(src) and os.path.isdir(dst):
+            # Moved as it is, not entered: it often points to another drive. `dst` holds no file (_lacking).
+            shutil.rmtree(dst)
         _merge(src, dst)
     for name in names:
         os.makedirs(os.path.dirname(os.path.join(dst, name)), exist_ok=True)
@@ -228,9 +241,11 @@ def count_titles(db_path: str, live: bool = False) -> int:
 
 def titles_lacked_by(db_path: str, library_dir: str) -> list:
     """Names of the titles in the library at `library_dir` that the library.db at `db_path` (a backup's, already
-    checked) doesn't hold, newest first."""
-    try:
+    checked) doesn't hold, newest first: all of them when its titles can't be read."""
+    there = {}
+    with contextlib.suppress(sqlite3.Error):
         there = titles_in(untouched_uri(db_path))
+    try:
         with contextlib.closing(sqlite3.connect(_ro_uri(os.path.join(library_dir, "library.db")), uri=True)) as conn:
             rows = conn.execute("SELECT id, created_at, title_en, title_zh FROM dramas ORDER BY id DESC").fetchall()
     except sqlite3.Error:
@@ -283,9 +298,13 @@ def only_in(copy_dir: str, library_dir: str, skip, entries) -> tuple:
     for root, dirs, names in os.walk(copy_dir):
         skipped = (_VIEW_CACHE, *(skip if root == copy_dir else ()))
         dirs[:] = [d for d in dirs if d not in skipped and not is_junk(d)]
+        links = [d for d in dirs if _is_link(os.path.join(root, d))]
+        # A link is the only way back to what it points to, so it counts as one file whatever that is.
+        files += sum(_may_hold_files(os.path.join(root, d)) for d in links)
+        dirs[:] = [d for d in dirs if d not in links]
         for name in names:
             path = os.path.join(root, name)
-            if name in skipped or is_junk(name) or os.path.islink(path):
+            if name in skipped or is_junk(name):
                 continue
             name = os.path.relpath(path, copy_dir)
             files += not _unchanged(path, os.path.join(library_dir, name), entries.get(name.replace("\\", "/")))

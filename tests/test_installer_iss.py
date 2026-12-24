@@ -432,8 +432,10 @@ class TestUninstall:
 
     def test_a_first_install_is_told_from_an_update_before_the_old_marker_goes(self, iss):
         # [InstallDelete] removes {app}\\app, marker included, before the install step runs.
+        # A Setup stopped after that step leaves no marker either, but what an earlier run recorded stays.
         prepare = _func(iss, "PrepareToInstall")
-        assert prepare.index("OldDir := ReadMarker(") < prepare.index("FirstInstall := OldDir = '';")
+        assert prepare.index("OldDir := ReadMarker(") < prepare.index(
+            "FirstInstall := (OldDir = '') and (GetPreviousData('DataDir', '') = '');")
         post = _func(iss, "RunPostInstall")
         assert re.search(r"if FirstInstall then\s*Params := Params \+ ' --first-install';", post)
 

@@ -12,6 +12,7 @@ streamed from an already-open file handle.
 """
 
 import os
+import tempfile
 from typing import Optional
 
 from fastapi import APIRouter, Path, Query, Request
@@ -35,7 +36,7 @@ from services import library_backup_restore_service as lbr
 from services import library_backup_service as lbs
 from services import library_user_backup_service as lub
 from services import media_upload_service
-from lib.capped_request import read_capped_form
+from lib.capped_request import check_content_length, read_capped_form
 from lib.errors import InvalidInputError, NotFoundError
 from lib import storage_errors
 
@@ -193,8 +194,10 @@ async def _restore_form(request: Request, max_fields: int):
     # folder before the handler runs, so a body of any size would land there
     # first. The Content-Length is checked before any of it is read.
     limit = media_upload_service.max_upload_bytes()
-    return await read_capped_form(request, limit + _MULTIPART_OVERHEAD, "the backup file",
-                                  _restore_too_large(limit), _RESTORE_FORM_HELP,
+    what = (limit + _MULTIPART_OVERHEAD, "the backup file", _restore_too_large(limit))
+    check_content_length(request, *what)
+    media_upload_service.check_room_for(tempfile.gettempdir(), int(request.headers["content-length"]))
+    return await read_capped_form(request, *what, _RESTORE_FORM_HELP,
                                   max_files=1, max_fields=max_fields, max_part_size=1024)
 
 
@@ -211,7 +214,7 @@ def _backup_in(form):
 
 
 @router.post("/restore/check", dependencies=[local_only()], response_model=LibraryRestoreCheck,
-             openapi_extra=_CHECK_BODY, responses=error_responses(413, 422),
+             openapi_extra=_CHECK_BODY, responses=error_responses(409, 413, 422),
              summary="What an uploaded backup holds, beside this library; changes nothing")
 async def post_restore_check(request: Request):
     form = await _restore_form(request, max_fields=0)
