@@ -147,6 +147,17 @@ def clear_source_video(drama_id: int, name: str) -> None:
         conn.commit()
 
 
+def save_run_summary(drama_id: int, summary: str, *, replacing: str | None) -> None:
+    """Stores the episode summary a translation run wrote, only while the title still holds
+    `replacing`, so one typed while the engine was answering stays. episode_summary_by_run
+    keeps the same text: a stored summary that differs from it is the person's."""
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("UPDATE dramas SET episode_summary = ?, episode_summary_by_run = ?, updated_at = ? "
+                     "WHERE id = ? AND episode_summary IS ?",
+                     (summary, summary, clock.utcnow().isoformat(), drama_id, replacing))
+        conn.commit()
+
+
 def assign_series_if_none(drama_id: int, series_id: int) -> bool:
     """Puts a drama in a series only while it is in none, in one statement,
     so a series chosen meanwhile elsewhere is never replaced. Nobody picked

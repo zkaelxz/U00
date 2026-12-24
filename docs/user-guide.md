@@ -190,7 +190,9 @@ matches stay below; if no engine is available it says so and search still works.
   too, grouped into Shared and Private (**Order**: Shared then private, Owner or Title; **Show**: Everything,
   Shared, Private or Private, created at the PC; and an **Owner** filter), with an **Owner** picker on each row once someone besides the PC owner
   has been added: give the item to another active account, or to "PC owner"; away from the PC it works on your
-  own items and the ones made at the PC. A title in someone else's private series can't be given to another
+  own items and the ones made at the PC. Giving someone a private series also gives them the titles its owner
+  had in it (the page says how many), since that person could not see them there any more; titles in it that
+  are someone else's or were made at the PC keep their owner. A title in someone else's private series can't be given to another
   person ("Move it out of the private series first."), and if the owner changed at the same moment, the picker
   says "Someone changed the owner just now. Reload and try again." Items made at the PC or with sign-in off
   belong to the PC owner and start private. Each member row also shows what that person's paid-engine requests

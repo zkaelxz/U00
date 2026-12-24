@@ -31,7 +31,8 @@ speakers is refused with "Wait for the running translation to finish, or stop it
 instead of stopping it. On a title that already has a narration, lines whose text didn't change keep their
 times and audio when you split again or add chapters; new or changed lines have none until you choose **Make
 the narration again** in the Reader's Listen section. So does a line you moved in the text if its audio no longer
-fits where it now sits.
+fits where it now sits. A character name you typed for a speaker stays when you split again or add chapters, and new
+lines the AI marks with that name go to that speaker, so they get its voice.
 
 **Prompt wording by content type.** The translator's prompt follows the title's content mode: audio dramas and
 ASMR get spoken-line rules (one breath, delivery cues kept), novels get prose rules (English a native novelist
@@ -563,10 +564,14 @@ profiles in groups; tap one to choose it.
   besides the previous episode's summary.
 - **Generate summary** (Media > Details tab > More details, under Running episode summary) writes the episode
   summary from the translated lines with the engine you pick there. It fills the box; press Save to keep it. A
-  translate run that writes no summary says why in its Jobs result ("Summary skipped: no claude key is saved;
-  choose an engine in Settings or add the key"), and the engine used for it is set in Settings (Claude by
-  default; the summary no longer runs on a local Ollama model, and an Ollama choice saved earlier now reads as
-  Claude). Each line is sent with its speaker's name when known, so the summary keeps who did what straight.
+  finished translate run writes this summary by itself, but only into an empty box or over the text an earlier
+  run wrote there: a summary you typed, changed or saved yourself is never replaced (one stored before this rule
+  counts as yours). Press Generate summary to get a new one, or clear the box and save to leave it to the next
+  run that translates lines. A translate run that writes no summary says why in its Jobs result ("Summary
+  skipped: no claude key is saved; choose an engine in Settings or add the key"), and the engine used for it is
+  set in Settings (Claude by default; the summary no longer runs on a local Ollama model, and an Ollama choice
+  saved earlier now reads as Claude). Each line is sent with its speaker's name when known, so the summary
+  keeps who did what straight.
 - **Topic chapters** (Media > Details tab > More details, under Topic chapters): **Make topic chapters** asks
   the engine you pick there (the summary engine by default) to split a long stream into timed chapters, each a
   start time and a short English title, and saves them at once; it costs one request on a cloud engine, **Make

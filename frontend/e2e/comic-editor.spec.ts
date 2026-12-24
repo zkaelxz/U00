@@ -436,6 +436,25 @@ test('a drawn box starts as a bubble and takes the Kind chosen after it', async 
   expect(s.posts.map((p) => p.method)).toEqual(['POST'])
 })
 
+test('Mark checked sends the proofreader mark for this page and needs no page rev', async ({ page }) => {
+  const sent: unknown[] = []
+  await open(page)
+  await page.route(/\/api\/scanlate\/dramas\/7\/pages\/\d+\/checked$/, (route) => {
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({ json: { page_id: pageIdOf(7, 0), checked: true } })
+  })
+  await page.getByRole('button', { name: 'Mark checked' }).click()
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toEqual({ checked: true })
+})
+
+test('a failed Mark checked says so instead of doing nothing', async ({ page }) => {
+  await open(page)
+  await page.route(/\/api\/scanlate\/dramas\/7\/pages\/\d+\/checked$/, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'no' } } }))
+  await page.getByRole('button', { name: 'Mark checked' }).click()
+  await expect(page.getByText('Could not save the mark. Try again.')).toBeVisible()
+})
+
 test('an answer that arrives after Next belongs to the old page and is not drawn on the new one', async ({ page }) => {
   const s = await mockEditor(page)
   s.history.push(structuredClone(s.regions)) // gives page 1 something to undo
@@ -463,4 +482,30 @@ test('an answer that arrives after Next belongs to the old page and is not drawn
   await page.waitForTimeout(300)
   await expect(box(page, 51)).toBeVisible()
   await expect(box(page, 11)).toHaveCount(0)
+})
+
+test('Find and replace previews first, applies the previewed count, and undo sends back what changed', async ({ page }) => {
+  await open(page)
+  const change = { page_id: pageIdOf(7, 0), region_id: 11, before: 'Door', after: 'Gate' }
+  const sent: { path: string; body: Record<string, unknown> }[] = []
+  await page.route(/\/api\/scanlate\/dramas\/7\/replace-text(\/preview|\/undo)?$/, (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/scanlate/dramas/7/replace-text', '') || '/'
+    sent.push({ path, body: route.request().postDataJSON() })
+    if (path === '/preview') return route.fulfill({ json: { matches: 1, pages: 1, samples: [change], too_many: false } })
+    if (path === '/undo') return route.fulfill({ json: { restored: 1, skipped: 0, render_started: true } })
+    return route.fulfill({ json: { changed: [change], skipped: 0, render_started: true } })
+  })
+  await page.getByRole('button', { name: 'Find and replace' }).click()
+  await page.getByLabel('Find', { exact: true }).fill('door')
+  await page.getByLabel('Replace with').fill('gate')
+  await expect(page.getByRole('button', { name: 'Replace all' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Preview' }).click()
+  await expect(page.getByTestId('replace-preview')).toContainText('1 text boxes on 1 pages would change')
+  await page.getByRole('button', { name: 'Replace all' }).click()
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('Changed 1 text boxes')
+  await page.getByRole('button', { name: 'Undo last replace' }).click()
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('Put back 1 text boxes')
+  expect(sent.map((s) => s.path)).toEqual(['/preview', '/', '/undo'])
+  expect(sent[1].body).toMatchObject({ find: 'door', replace: 'gate', expected_matches: 1 })
+  expect(sent[2].body).toEqual({ changes: [change] })
 })

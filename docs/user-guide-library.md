@@ -36,7 +36,7 @@ Raw and translated text side by side, for proofing and language learning.
   beside it (under it on a narrower screen); the list follows the sound inside its own scroll area with the
   coming lines in view, waits a few seconds while you scroll it yourself, and clicking a line plays from
   there. While no one is speaking and the next line is at least four seconds away (an intro, music, a long
-  pause), **Skip quiet** appears under the player and plays on from just before that line. On a video, the translator's note for the line being spoken (idioms, wordplay, cultural items) shows at the top of the picture when the title has one and you may use Review. A **Translator's notes** card under the line lets you hide that overlay (remembered in this browser) and, if you may edit lines, add, change or delete the current line's notes. When the lines have
+  pause), **Skip quiet** appears under the player and plays on from just before that line. On a video, the translator's note for the line being spoken (idioms, wordplay, cultural items) shows at the top of the picture when the title has one and you may use Review. A **Translator's notes** card under the line lets you hide that overlay (remembered in this browser) and, if you may edit lines, add, change or delete the current line's notes; each note needs its term (the word it is about), and a line keeps one note per term. When the lines have
   speakers, each line shows its speaker's name in that speaker's own colour with a bar of it beside the line
   (the first six speakers get different colours, a seventh repeats the first). **Listen** replays the line. If
   you may edit lines, **Fix Line**, a click on the English or the E key pauses the sound and opens that line's
@@ -312,7 +312,9 @@ Raw and translated text side by side, for proofing and language learning.
   choose the picture and drag a cover-shaped box over it. The folder list at **Library > Series** shows the cover of each series' first
   title that has one.
 - **Metadata**: cover, genre, publication status, chapter count, custom tags, private notes, reading/listening
-  time estimates.
+  time estimates. **Save details** never replaces newer text you haven't seen: if a field you edited was changed
+  after you started (in another tab, by someone else or by a run), nothing is saved, your text stays in the form
+  and what the field says now is shown below it. Save again to keep yours, or press **Use this instead**.
 - **Stream / release date**: set it in a title's Media > Details (empty = unknown; Baihe never guesses it from
   the date added). The Library can sort by it (titles without a date last) and **Group by** series, media type
   or status (the quick row's **By series**, **By media type**, **By status**), with each series' titles oldest first so you can watch in order; a series page has its own **Sort
@@ -358,9 +360,11 @@ Raw and translated text side by side, for proofing and language learning.
   kept and become "No series", while the series glossary, series characters, instructions, translation memory,
   dismissed suggestions and learned style profile are deleted with it. A series holding anything needs DELETE
   typed; an empty one a second press. It is refused while a job runs for any of its titles, and no files are
-  touched). A title with no series gets a private series of its own the first time you save a glossary term or
+  touched). A title with no series gets a series of its own, shared or private as the title is, the first time you save a glossary term or
   series instructions, so a single novel can have a glossary; pick a series, or "New series…", in its Glossary
-  to share one between titles. The Series page's **Defaults** tab holds default title settings (translation
+  to share one between titles. A title you take out of its own series goes back to it with the next term you
+  save, unless the title was made private, shared or given to someone else since: then it gets a new one with
+  its terms copied, so saving a term never changes who can see a title. The Series page's **Defaults** tab holds default title settings (translation
   engine, the Translate toggles and the Transcribe tuning; never API keys, Groq transcription or Thinking,
   which only someone allowed to use paid engines may switch on for a title): a new title in the series starts
   with them, a title moved into it gets them only for settings it has no value for, and **Apply to all titles
@@ -393,12 +397,15 @@ Raw and translated text side by side, for proofing and language learning.
   default, or from Settings because the title has none. A series default or a profile is copied onto a title
   when you apply it, so a profile's values show as the title's own.
 - **Search and bulk actions**: a global search over every drama's original and translated lines; bulk status,
-  **Series…** (put every selected title in an existing or new series, or take them out; the library admin's
+  **Series…** (put every selected title in an existing or new series, or take them out; private titles going
+  into a shared series are asked about first; the library admin's
   bar, like status and lists), delete (typed confirm) and translate (skips dramas without a key, lines, or
-  already running). Deleting a title, alone or in bulk, waits for a file still uploading to it, pages still
-  being added, or novel text or an EPUB still being saved (bulk delete skips it as "an upload is in
-  progress"); someone else's save or job that lands on a title just deleted says it may have just been deleted
-  instead of failing with an error.
+  already running). After **Select**, click titles to pick them. **Shift+click** (or Shift+Space on a title)
+  picks every title from the last one you clicked to this one, or clears them when that last click un-picked
+  its title, up to 500 at a time. Deleting a title, alone or in bulk, waits for a file still uploading to it,
+  pages still being added, or novel text or an EPUB still being saved (bulk delete skips it as "an upload is
+  in progress"); someone else's save or job that lands on a title just deleted says it may have just been
+  deleted instead of failing with an error.
 - **Browse by series**: on the Library, open the **Series** link (or go to `#/series`) for a file-explorer
   style list: every series as a folder with its title count, sorted by name, with a search box once there are
   more than six. Click a series to see its titles; the breadcrumb on a series page leads back to the list.
@@ -410,7 +417,8 @@ Raw and translated text side by side, for proofing and language learning.
 - **Series in the details popup**: a title's details show its series (linked to the series page) or "No series
   (no shared glossary)". **Add to series…** / **Change…** picks an existing series, creates one ("+ New
   series…") or removes the title from its series; it works from away for an admin, and members don't see the
-  button.
+  button. Here, in Edit details and in the title's Glossary, a private title joins a shared series only after you
+  press **Add and share**, because everyone can see it there.
 - **Last capture in the details popup**: after the browser extension saves a chapter into a title, its details
   show the line the capture ended with (for example "Saved 69 of 69 pages…") and when, so you can read it
   after the extension popup is gone. **Earlier captures** lists up to four before it; only the newest five are
@@ -691,7 +699,8 @@ title.
 
 **Add a Comic** (on the Comic page) makes a comic title and fills it from a pasted **Link**, picked
 **Images**, a **CBZ** file or a whole **Folder** (a folder's pictures are added in name order, subfolders
-included; images, CBZ and folder need upload rights), and sets the **Reading mode** the title opens in. A CBZ
+included, except folders whose name starts with a dot and the thumbnail, recycle and snapshot folders a NAS
+adds; images, CBZ and folder need upload rights), and sets the **Reading mode** the title opens in. A CBZ
 that unpacks to more than 20 GB is refused.
 1. Upload page images or PDFs (PC only; optionally "Slice tall strips").
 2. Pick, when the title has chapters, this chapter or all chapters. Advanced holds the **AI engine** and
@@ -756,7 +765,9 @@ leaves sound effects it finds alone; one you set to `sfx` here is translated and
 the page) lets you drag a rectangle for a new text box, up to 200 on a page, which is then selected; a new box
 is a `bubble` until you pick another **Kind** and press **Apply**; **Brush** (under Draw) drags the same
 rectangle over a bubble the run missed, then reads and translates it (two **Undo** steps: the read, then the
-box); **Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
+box); **Mark checked** ticks the page as proofread (the mark stays on the page, **Checked** takes it off) and **Next unchecked** jumps to the next page not ticked yet;
+**Find and replace** (top right) changes the English in every text box of the title: type the text, press **Preview** to see how many boxes on how many pages would change, then **Replace all**; **Undo last replace** puts back the boxes it changed unless you edited them since (the changed pages are drawn again);
+**Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
 was), **Show Original** shows the page without the typeset text, **Previous** and **Next** change page, and
 **Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page, and asks first if
 a box has text you haven't applied.

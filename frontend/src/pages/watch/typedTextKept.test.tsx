@@ -3,11 +3,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { installFakeDom, propsOf, type FakeElement } from '../../testDom'
-import type { ReviewLine, ReviewNote } from '../../types/review'
+import type { LineNoteCreate, ReviewLine, ReviewNote } from '../../types/review'
 
 const { doc } = installFakeDom()
 const api = vi.hoisted(() => ({
-  addNote: vi.fn(async () => undefined),
+  // As the server answers: a term the line already has rewrites that note (77) and keeps its id.
+  addNote: vi.fn(async (_id: number, n: LineNoteCreate) => ({ ...n, id: n.line_id === 5 && n.term === 't' ? 77 : 78 })),
   deleteNote: vi.fn(async () => undefined),
   sendLineFeedback: vi.fn(async () => ({ id: 5, en: 'Five', mark: 'wrong' })),
 }))
@@ -37,6 +38,9 @@ const mount = () => {
     type: (text: string) => act(async () => {
       propsOf(box.find((e) => e.tagName === 'TEXTAREA')!).onChange({ target: { value: text } } as never)
     }),
+    term: (text: string) => act(async () => {
+      propsOf(box.find((e) => e.getAttribute('aria-label') === 'Note term')!).onChange({ target: { value: text } } as never)
+    }),
   }
 }
 const notesOn = (at: ReviewLine | null) => createElement(NotesCard, { dramaId: 1, line: at, notes, canEdit: true })
@@ -52,18 +56,20 @@ it('saves an edited note on its own line after the sound has moved on', async ()
   expect(page.box.textContent).toContain('Your note is for the line “Five”.')
   await page.press('Save note')
   expect(api.addNote).toHaveBeenCalledWith(1, { line_id: 5, term: 't', note_type: 'wordplay', note: 'new' })
-  expect(api.deleteNote).toHaveBeenCalledWith(1, 77)
+  expect(api.deleteNote).not.toHaveBeenCalled()
 })
 
 it('saves a new note on the line the typing started on, and the next one on the line playing then', async () => {
   const page = mount()
   await page.show(notesOn(five))
   await page.type('first')
+  await page.term('one')
   await page.show(notesOn(null))
   await page.show(notesOn(six))
   await page.press('Add note')
   expect(api.addNote).toHaveBeenLastCalledWith(1, expect.objectContaining({ line_id: 5, note: 'first' }))
   await page.type('second')
+  await page.term('two')
   await page.press('Add note')
   expect(api.addNote).toHaveBeenLastCalledWith(1, expect.objectContaining({ line_id: 6, note: 'second' }))
 })
@@ -75,6 +81,7 @@ it('forgets the line when the text is emptied again', async () => {
   await page.type('')
   await page.show(notesOn(six))
   await page.type('y')
+  await page.term('word')
   await page.press('Add note')
   expect(api.addNote).toHaveBeenLastCalledWith(1, expect.objectContaining({ line_id: 6 }))
 })

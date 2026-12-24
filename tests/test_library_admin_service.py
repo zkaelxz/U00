@@ -11,10 +11,12 @@ import pytest
 import background_jobs
 from jobs import job_launch, job_runner
 import db
+from lib import acting
 from services import library_admin_service as las
 from services import library_backup_restore_service as lbr
 from services import library_backup_service as lbs
 from services import library_restore_service as lrs
+from services import profile_service
 from services import workspace_job_service as wjs
 from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
                                      ServiceError)
@@ -196,6 +198,46 @@ def test_bulk_translate_uses_existing_job(isolated_db, monkeypatch):
     assert captured["args"][1] == [a]
     with pytest.raises(InvalidInputError):
         las.start_bulk_translate([b])
+
+
+@pytest.mark.parametrize("permissions,remembered,runs_on", [
+    (["library.edit", "jobs.start"], "gpt-oss:120b-cloud", "gemma4:31b-cloud"),
+    (["library.edit", "jobs.start", "engines.paid"], "gpt-oss:120b-cloud", "gpt-oss:120b-cloud"),
+])
+def test_bulk_translate_runs_on_a_model_the_caller_may_use(isolated_db, monkeypatch, permissions,
+                                                           remembered, runs_on):
+    """The title remembers the hosted model of an earlier run by someone else."""
+    monkeypatch.setattr(las.settings_service, "get_monthly_cap_usd", lambda *a, **k: 50.0)
+    db.set_app_setting("pref.ollama_cloud_default", True)
+    did = _new("A", translated=True)
+    db.update_drama(did, translation_engine="ollama")
+    profile_service.remember_run(
+        did, db.get_drama(did), on_title_engine=True, model=remembered, style_preset="audio_drama",
+        style_note="", locale="en-US", batch_size=None, context_window=1, context_window_ahead=1)
+    used = []
+    monkeypatch.setattr(wjs, "_start_bulk_title",
+                        lambda did, drama, rows, plan, *a: used.append(plan["engine"].model) and False)
+    token = acting.bind_request()
+    try:
+        acting.note_acting_principal({"user_id": 7, "permissions": permissions})
+        started = las.start_bulk_translate([did])
+    finally:
+        acting.unbind_request(token)
+    assert wait_for_job(started["job_id"])["status"] == "done"
+    assert used == [runs_on]
+
+
+def test_bulk_translate_stops_using_hosted_defaults_once_they_are_switched_off(isolated_db, monkeypatch):
+    did = _new("A", translated=True)
+    db.update_drama(did, translation_engine="ollama")
+    db.set_app_setting("pref.ollama_cloud_default", False)
+    used = []
+    monkeypatch.setattr(wjs, "_start_bulk_title",
+                        lambda did, drama, rows, plan, *a: used.append(plan["engine"].model) and False)
+    # The model settled at the start, while the setting was still on.
+    wjs.run_bulk_series_translate_job("bulk_t", [did], {}, models={(did, "ollama"): "gpt-oss:120b-cloud"},
+                                      monthly_cap=50.0)
+    assert used == ["gemma4:31b-cloud"]
 
 
 # ---- export / backup jobs -------------------------------------------------
