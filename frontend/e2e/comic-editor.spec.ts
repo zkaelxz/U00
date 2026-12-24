@@ -179,6 +179,35 @@ test('Show Original swaps the picture; Save page starts the render', async ({ pa
   expect(s.renders[0]).toEqual({ page_id: 701 })
 })
 
+test('Preview text draws the lines over the page and follows an edit', async ({ page }) => {
+  const s = await open(page)
+  const button = page.getByRole('button', { name: 'Preview text' })
+  const layer = page.getByTestId('ce-layout')
+  await page.getByRole('button', { name: 'Show Original' }).click()
+  await button.click()
+  await expect(page.getByRole('button', { name: 'Show Original' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByText('Preview on: 2 boxes placed, 1 at a tiny size.')).toBeVisible()
+  await expect(layer.locator('text')).toHaveText(['I told you not to open that door.', 'Then who is standing behind you?'])
+  await page.getByRole('button', { name: 'Show next tiny box' }).click()
+  await expect(box(page, 12)).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByLabel('English').fill('Who is there?')
+  await expect(layer).toHaveCount(0)
+  await expect(button).toBeDisabled()
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(button).toBeEnabled()
+  s.layoutFails = true
+  await button.click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(layer.locator('text').nth(1)).toHaveText('Who is there?')
+  const before = s.layouts
+  await dragBy(page, box(page, 11), 48, 24)
+  await expect.poll(() => s.layouts).toBe(before + 1)
+  expect(s.comic.unmocked).toEqual([])
+})
+
 test('Compare shows the original left of a divider without moving the stage', async ({ page }) => {
   await open(page)
   const stage = page.getByTestId('ce-stage')

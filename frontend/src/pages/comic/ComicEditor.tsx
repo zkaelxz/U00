@@ -34,9 +34,11 @@ import { LeaveBar } from './LeaveBar'
 import { PictureStatusLine } from './PictureStatusLine'
 import { CheckedControls } from './CheckedControls'
 import { InkLayer, RemoveControls } from './RemoveBrush'
+import { TextPreviewButton, TextPreviewLayer, TextPreviewNote, TextPreviewReason } from './TextPreview'
 import { useBoxDrafts } from './useBoxDrafts'
 import { useRemoveBrush } from './useRemoveBrush'
 import { useStageTouchLock } from './useStageTouchLock'
+import { useTextPreview } from './useTextPreview'
 import { useLeaveRender } from './useLeaveRender'
 import './comicEditor.css'
 
@@ -159,6 +161,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   if (leaving !== null && !dirty) setLeaving(null)
   // On a page change one render still holds the last page's detail, whose rev must not be filed under the new page.
   const leave = useLeaveRender({ id, pageId, rev: detail && detail.id === pageId ? detail.rev : null, dirty, jobId, onStarted: setJobId, onError: setJobError })
+  const preview = useTextPreview(id, pageId, detail && detail.id === pageId ? detail.rev : null, dirty)
   const drawTool = tool !== 'select'
   useStageTouchLock(stageRef, drawTool, detail)
 
@@ -325,21 +328,23 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
         page={ordinal}
         heading={heading}
         onFollow={guardLink}
-        status={
+        status={<>
           <PictureStatusLine
             failed={(jobError ?? job.error) !== null}
             drawing={rendering}
             message={isActiveStatus(job.status) ? (job.job?.message ?? '') : ''}
             undrawn={leave.unrendered || (info?.has_rendered === false && regions.length > 0)}
             loaded={detail !== null} retryDisabled={busy || pageId === null} onRetry={save} />
-        }
+          {dirty && <TextPreviewReason />}
+        </>}
       >
           <button type="button" className={buttonClass()} disabled={busy || !detail || detail.undo_depth === 0} onClick={() => run(undoEdit)}>
             Undo
           </button>
-          <button type="button" className={buttonClass()} aria-pressed={showOriginal} onClick={() => setShowOriginal((v) => !v)}>
+          <button type="button" className={buttonClass()} aria-pressed={showOriginal} onClick={() => { preview.setOn(false); setShowOriginal((v) => !v) }}>
             Show Original
           </button>
+          <TextPreviewButton preview={preview} ready={detail !== null} dirty={dirty} onToggle={() => setShowOriginal(false)} />
           {pages && <CheckedControls id={id} pages={pages.pages} ordinal={ordinal} busy={busy} go={go} onChanged={loadPages} />}
           <button type="button" className={buttonClass()} disabled={ordinal <= 1} onClick={() => go(ordinal - 1)}>
             Previous
@@ -368,6 +373,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
           setJobError(null)
         }}
       />
+      <TextPreviewNote preview={preview} selectedId={selectedId} onSelect={setSelectedId} />
       {detail && regions.length === 0 && <p className="ce-hint">No text boxes on this page. Use Draw or Brush to add one.</p>}
       <div className="ce-body">
         <div className="ce-canvas">
@@ -384,6 +390,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
               ref={stageRef}
               className="ce-stage"
               data-tool={tool}
+              data-preview={preview.on || undefined}
               data-testid="ce-stage"
               style={{ aspectRatio: `${detail.width} / ${detail.height}`, width: `min(100%, calc(72vh * ${detail.width} / ${detail.height}))` }}
               onPointerDown={(e) => (tool === 'remove' ? brush.begin(e) : drawTool ? beginDraw(e) : setSelectedId(null))}
@@ -391,12 +398,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
               onPointerUp={tool === 'remove' ? brush.end : drawTool ? endDraw : undefined}
               onPointerCancel={tool === 'remove' ? brush.cancel : drawTool ? cancelDraw : undefined}
             >
-              <img
-                className="ce-img"
-                alt=""
-                draggable={false}
-                src={comicImageUrl(id, info.id, variant, info.image_version)}
-              />
+              <img className="ce-img" alt="" draggable={false} src={comicImageUrl(id, info.id, variant, info.image_version)} />
               <CompareButton compare={compare} disabled={!info?.has_rendered || showOriginal} />
               {compare.on && variant === 'rendered' && <CompareLayer compare={compare} src={comicImageUrl(id, info.id, 'original', info.image_version)} />}
               {regions.map((r, i) => {
@@ -437,13 +439,10 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                   </div>
                 )
               })}
+              {preview.layout && <TextPreviewLayer layout={preview.layout} />}
               <InkLayer brush={brush} width={detail.width} height={detail.height} />
               {drawing && (
-                <div
-                  className="ce-drawing"
-                  data-testid="ce-drawing"
-                  style={placed(drawing, detail)}
-                />
+                <div className="ce-drawing" data-testid="ce-drawing" style={placed(drawing, detail)} />
               )}
             </div>
           )}
