@@ -1,7 +1,7 @@
 // Settings > "Which engine does what" (api/routers/engine_routing_routes.py).
 // Reading is admin.settings; choosing an engine and Test are PC only, so the
 // writes go through pcOnlyFetch (a 403 marks the tab remote).
-import type { CapabilityRoute, EngineRouteStatus, EngineRouting } from '../types/engineRouting'
+import type { CapabilityRoute, CompatibleModelList, EngineRouteStatus, EngineRouting } from '../types/engineRouting'
 import { getJson, postJson, type Fetch } from './client'
 import { pcOnlyFetch } from './pcOnly'
 
@@ -16,3 +16,7 @@ export const setCapabilityEngine = (capability: string, engine: string | null, f
 /** One short real call with the key saved on the PC (can take up to ~45 s). */
 export const testEngine = (engine: string, f?: Fetch) =>
   postJson<EngineRouteStatus>(`${BASE}/engines/${encodeURIComponent(engine)}/test`, {}, pcOnlyFetch(f))
+
+/** The models the saved OpenAI-compatible server lists; `hidden` more have names Baihe can't use. */
+export const listCompatibleModels = (f?: Fetch) =>
+  postJson<CompatibleModelList>(`${BASE}/compatible-models`, {}, pcOnlyFetch(f))

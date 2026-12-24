@@ -110,4 +110,8 @@ describe('keyRows', () => {
       { engine: 'mistral', label: 'Mistral', writable: false },
     ])
   })
+
+  it("leaves out the OpenAI-compatible server, whose key is set beside its address on its own card", () => {
+    expect(keyRows({ openai_compatible: true, openai_compatible_url: true, openai: true }).map((r) => r.engine)).toEqual(['openai'])
+  })
 })

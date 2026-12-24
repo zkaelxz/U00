@@ -38,6 +38,8 @@ from sources import profiles as src_profiles
 from engine_backends.shared import redact_secrets, RELATIVE_QUERY, safe_url, strip_url_queries
 
 _LIGHTS = {health.GREEN: "green", health.YELLOW: "yellow", health.RED: "red"}
+# A site that refuses, asks for a sign-in or changed its pages did answer.
+_NO_ANSWER = ("HTTP_ERROR", "SERVER_ERROR", "TIMEOUT", "ALL_DOMAINS_UNREACHABLE")
 
 # Settings the API exposes (numbers/enums/bools only). http_proxy_url and
 # page_server_enabled are deliberately absent: a proxy URL is a secret-ish
@@ -356,11 +358,12 @@ def _site_trouble(row, light: str | None) -> dict:
     trouble = since = None
     if row["source"] in registry.REMOVED_SOURCES:
         trouble = "removed"
-    elif light == health.RED or (light == health.YELLOW and row["check_failures"]):
-        trouble, since = "silent", health.get(row["source"])["last_success"]
-    elif light and row["check_failures"]:
-        # Health counts what the site didn't answer; a page that is gone from it doesn't count there.
-        trouble = "unreadable"
+    elif light == health.RED or (light and row["check_failures"]):
+        last = health.get(row["source"])
+        if last["last_error_type"] in _NO_ANSWER and last["last_failure"] > (last["last_success"] or 0):
+            trouble, since = "silent", last["last_success"]
+        elif row["check_failures"]:
+            trouble = "unreadable"
     return {"site_trouble": trouble, "silent_since": since}
 
 

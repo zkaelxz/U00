@@ -46,7 +46,7 @@ def _compile(mapping: Dict[str, str]):
     return re.compile("|".join(parts))
 
 
-def _rewrite(drama_id: int, mapping: Dict[str, str]) -> dict:
+def _rewrite(drama_id: int, mapping: Dict[str, str], only_ids=None) -> dict:
     changed_lines, replacements, counts = [], 0, {}
     if not any(k != v for k, v in mapping.items()):
         return {"lines_changed": 0, "replacements": 0}
@@ -58,7 +58,7 @@ def _rewrite(drama_id: int, mapping: Dict[str, str]) -> dict:
         drama_id, [novel_line_chapters_service.norm(ln.zh) for ln in lines])}
     for pos, ln in enumerate(lines):
         text = ln.zh or ""
-        if not text or ln.sfx or pos in title_positions:
+        if not text or ln.sfx or pos in title_positions or (only_ids is not None and ln.id not in only_ids):
             continue
         count = 0
 
@@ -84,17 +84,20 @@ def _rewrite(drama_id: int, mapping: Dict[str, str]) -> dict:
     return {"lines_changed": len(changed_lines), "replacements": replacements}
 
 
-def apply_known_aliases(drama_id: int) -> dict:
+def apply_known_aliases(drama_id: int, only_ids=None) -> dict:
     """Rewrite spellings saved as aliases. Offline and free. Nothing goes in the edit
-    log: the lines are new transcription output, not corrections."""
+    log: the lines are new transcription output, not corrections.
+    only_ids: just these lines."""
     terms = glossary_service.effective_glossary_terms(drama_id)
-    return _rewrite(drama_id, _replacement_map(terms))
+    return _rewrite(drama_id, _replacement_map(terms), only_ids)
 
 
-def after_transcription(drama_id: int) -> dict:
-    """The transcription's hook: a failure here must never lose the new lines."""
+def after_transcription(drama_id: int, new_line_ids=None) -> dict:
+    """The transcription's hook: a failure here must never lose the new lines.
+    new_line_ids: the lines the run made. A line it kept may be translated already, and
+    nothing would mark its translation as out of date."""
     try:
-        return apply_known_aliases(drama_id)
+        return apply_known_aliases(drama_id, new_line_ids)
     except Exception:
         log.exception("Name fixes after transcription failed for drama %s", drama_id)
         return {"lines_changed": 0, "replacements": 0}

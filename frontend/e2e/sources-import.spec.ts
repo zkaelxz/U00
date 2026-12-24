@@ -334,6 +334,7 @@ test('save chosen chapters of a comic series as CBZ files, without a title', asy
 
   // The followed series says so too, and leads back to that list.
   await page.goto('/#/following')
+  await expect(page.getByRole('listitem').filter({ hasText: 'Heaven Book 1' })).toContainText('1 chapter keeps failing to save as CBZ')
   await page.getByRole('button', { name: 'Options for Heaven Book 1' }).click()
   const options = page.getByRole('dialog', { name: 'Heaven Book 1' })
   await expect(options).toContainText('1 chapter keeps failing to save as CBZ.')

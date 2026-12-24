@@ -3,6 +3,7 @@
 import type { BadgeTone } from '../../components/labels'
 import { humanize } from '../../components/labels'
 import { keyRows } from '../settingsKeys'
+import { COMPATIBLE_CARD, COMPATIBLE_ENGINE } from './openaiCompatible'
 import type { CapabilityRoute, EngineRouteStatus, EngineRouting, EngineStatus } from '../../types/engineRouting'
 import type { SetupReadiness } from '../../types/setup'
 import type { Need } from '../readiness/needs'
@@ -46,7 +47,8 @@ export function testedText(iso: string | null | undefined, now: number = Date.no
 /** Why Test can't run for this engine right now, or null when it can. */
 export function testBlockedReason(e: EngineRouteStatus): string | null {
   if (e.test_blocked) return e.test_blocked
-  return e.status === 'not_configured' ? 'Set its key first.' : null
+  if (e.status !== 'not_configured') return null
+  return e.engine === COMPATIBLE_ENGINE ? 'Set up its server first.' : 'Set its key first.'
 }
 
 // The <select> value: '' is the "Use default" option (sent as null).
@@ -83,7 +85,8 @@ export const unsetOptionLabel = (c: CapabilityRoute, engineLabel: (e: string) =>
   c.unset_label ?? `Use default (${engineLabel(c.default_engine)})`
 
 
-export type KeyState = 'set' | 'missing' | 'none'
+// The OpenAI-compatible engine needs a server where the others need a key; its key is optional.
+export type KeyState = 'set' | 'missing' | 'none' | 'server' | 'no_server'
 
 /** One row of the merged "Engines and keys" list. `status` is null for a key that no routed engine uses (Groq, Hugging Face) or while routing is still loading. */
 interface EngineRow {
@@ -98,9 +101,10 @@ interface EngineRow {
 // Keys with no routed engine behind them.
 const KEY_ONLY_COST: Record<string, string> = { groq: 'Paid', hf_token: 'Free' }
 
-export function costText(e: EngineRouteStatus): string {
+export function costText(e: EngineRouteStatus, serverFree: boolean | null = null): string {
   // Ollama needs no key in Baihe, but it runs only hosted models, billed per token.
   if (e.engine === 'ollama') return 'Paid · billed by Ollama'
+  if (e.engine === COMPATIBLE_ENGINE) return serverFree === null ? '' : serverFree ? 'Free · your own server' : 'Paid · price not known'
   if (e.tags.includes('local')) return 'Free · runs on this PC'
   return e.needs_key ? 'Paid' : 'Free'
 }
@@ -108,9 +112,10 @@ export function costText(e: EngineRouteStatus): string {
 /**
  * Every routed engine in routing order, then the keys no routed engine uses.
  * Key state comes from the settings overview (it updates the moment a key is
- * saved); before routing loads, only the key rows show.
+ * saved); before routing loads, only the key rows show. `serverFree` is whether the saved
+ * OpenAI-compatible server is free to use; null without one.
  */
-export function engineRows(routing: EngineRouting | null, engineKeys: Record<string, boolean>): EngineRow[] {
+export function engineRows(routing: EngineRouting | null, engineKeys: Record<string, boolean>, serverFree: boolean | null = null): EngineRow[] {
   const keyed = keyRows(engineKeys)
   const routed: EngineRow[] = (routing?.engines ?? []).map((e) => {
     const configured = engineKeys[e.engine] ?? e.key_configured
@@ -118,9 +123,10 @@ export function engineRows(routing: EngineRouting | null, engineKeys: Record<str
       engine: e.engine,
       label: humanize('engine', e.engine),
       status: e,
-      keyState: e.needs_key ? (configured ? 'set' : 'missing') : 'none',
+      keyState: e.engine === COMPATIBLE_ENGINE ? (e.key_configured ? 'server' : 'no_server')
+        : e.needs_key ? (configured ? 'set' : 'missing') : 'none',
       writable: e.needs_key && keyed.some((k) => k.engine === e.engine && k.writable),
-      cost: costText(e),
+      cost: costText(e, serverFree),
     }
   })
   const seen = new Set(routed.map((r) => r.engine))
@@ -137,14 +143,15 @@ export function engineRows(routing: EngineRouting | null, engineKeys: Record<str
   return [...routed, ...extra]
 }
 
-/** Working engines first, then a key set but untested, then missing keys, then engines that need none. */
+/** Working engines first, then ones set up but untested, then missing keys, then engines that need none. */
 export function engineOrder(rows: EngineRow[]): string[] {
-  const rank = (r: EngineRow) => (r.status?.status === 'working' ? 0 : r.keyState === 'set' ? 1 : r.keyState === 'missing' ? 2 : 3)
+  const rank = (r: EngineRow) =>
+    r.status?.status === 'working' ? 0 : ['set', 'server'].includes(r.keyState) ? 1 : r.keyState === 'missing' ? 2 : 3
   return rows.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map(({ r }) => r.engine)
 }
 
 export function keysSetCount(rows: EngineRow[]): { set: number; total: number } {
-  const keyed = rows.filter((r) => r.keyState !== 'none')
+  const keyed = rows.filter((r) => r.keyState === 'set' || r.keyState === 'missing')
   return { set: keyed.filter((r) => r.keyState === 'set').length, total: keyed.length }
 }
 
@@ -172,6 +179,12 @@ export function taskEngineNeed(cap: CapabilityRoute, rows: EngineRow[], readines
       id: 'task_ollama', label: 'Ollama', action: 'recheck', packages: [],
       reason: "Ollama isn't answering on this PC. Start it, then check again.",
       link: { href: 'https://ollama.com/download', label: 'Get Ollama' },
+    }
+  }
+  if (row.keyState === 'no_server') {
+    return {
+      id: 'task_server', label: row.label, action: 'settings', packages: [], card: COMPATIBLE_CARD,
+      reason: "The OpenAI-compatible server isn't set up yet, so this task can't run.",
     }
   }
   if (row.keyState === 'missing') {

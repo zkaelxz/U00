@@ -227,7 +227,7 @@ class TestReviewFixes:
         svc.add_candidate("fake_good")
         svc.set_settings(True, 30, tier="public", set_name="g", max_cost_usd=0.0)
         _enabled_days_ago(31)
-        monkeypatch.setattr(svc, "estimate_run", lambda capability="translation": {"estimated_cost_usd": 1.0})
+        monkeypatch.setattr(svc, "estimate_run", lambda capability="translation": {"estimated_cost_usd": 1.0, "price_unknown": False})
         assert svc.run_if_due() is False
         assert "limit set for scheduled runs" in svc.report()["error"]
 
@@ -322,7 +322,7 @@ class TestSpendAndBusyGuards:
         svc.set_settings(True, 30, tier="public", set_name="g")
         _enabled_days_ago(31)
         self._no_cap(monkeypatch)          # the cap was cleared after enabling
-        monkeypatch.setattr(svc, "estimate_run", lambda capability="translation": {"estimated_cost_usd": 0.01})
+        monkeypatch.setattr(svc, "estimate_run", lambda capability="translation": {"estimated_cost_usd": 0.01, "price_unknown": False})
         monkeypatch.setattr(svc, "run_now", lambda **kw: pytest.fail("ran without a limit"))
         assert svc.run_if_due() is False
         assert db.get_app_setting(svc._LAST_ATTEMPT_KEY) is None

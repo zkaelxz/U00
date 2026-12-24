@@ -42,7 +42,7 @@ from scanlate.scanlate_regions import (analyze_page_regions, detect_script_langu
                               split_separate_lettering, strip_stray_sfx_mark,
                               lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
-from scanlate.scanlate_fonts import sample_text_style
+from scanlate.scanlate_fonts import BALLOON_FONTS, sample_text_style
 from scanlate.scanlate_translate import translate_page_bubbles
 from scanlate.scanlate_watermark import flag_site_marks, looks_like_site_mark, reads_as_stamp
 
@@ -519,7 +519,6 @@ def _detected_boxes(image_path: str, detect_backend: str, hf_token, page, notes:
 
 
 BALLOON_KINDS = SHAPE_FITTED_KINDS + ("narration",)
-BALLOON_FONT_CATEGORY = "bold"
 
 
 _VOICE_WHISPER_RATIO = 0.6
@@ -546,11 +545,7 @@ def _adjust_voice_hints(bubbles: list) -> None:
 
 
 def _font_category(region: dict, style: dict) -> str:
-    """Speech, thought and narration all take one face: furigana and mixed glyph
-    sizes read as handwriting to the style guess, so a page's balloons swapped
-    between two faces at random. Signs, effects and lettering on the art keep
-    the face their own lettering suggests."""
-    return BALLOON_FONT_CATEGORY if region.get("kind") in BALLOON_KINDS else style["suggested_style"]
+    return BALLOON_FONTS.get(region.get("kind", "")) or style["suggested_style"]
 
 
 # The small circles that trail a thought balloon's tail are read as the letters

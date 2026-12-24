@@ -171,11 +171,29 @@ def test_add_months_overflow_is_a_422_not_a_crash():
         svc._add_months(datetime.datetime(9999, 12, 1), 1)
 
 
+def test_calls_with_no_known_price_are_counted_apart_wherever_rows_are_merged(isolated_db):
+    when, unpriced = datetime.datetime(2026, 10, 4), {"engine": "openai_compatible"}    # no server is saved
+    for _ in range(2):
+        _log(0.0, when, db.create_drama(title_en="Same name"), **unpriced)
+    for i in range(svc.MAX_BREAKDOWN_ROWS):
+        _log(1.0, when, op=f"op_{i}")
+    _log(0.0, when, op="not_in_the_top_rows", **unpriced)
+    h = svc.get_spend_history(now=NOW)
+    month, = h["months"]
+    assert (month["cost_usd"], month["calls"], month["unpriced_calls"]) == (
+        svc.MAX_BREAKDOWN_ROWS, svc.MAX_BREAKDOWN_ROWS + 3, 3)
+    assert h["by_operation"][-1]["label"] == "Other" and h["by_operation"][-1]["unpriced_calls"] == 3
+    assert _by(h["by_title"])["Same name"]["unpriced_calls"] == 2
+    assert _by(h["by_engine_model"])["claude / m"]["unpriced_calls"] == 0
+
+
 def test_csv(isolated_db):
     _log(1.25, datetime.datetime(2026, 10, 2), inp=3, out=4)
+    _log(0.0, datetime.datetime(2026, 10, 2), engine="openai_compatible", inp=1, out=1)
     lines = svc.export_months_csv(now=NOW).splitlines()
-    assert lines[0].startswith("month,estimated_cost_usd,calls")
-    assert lines[1] == "2026-10,1.250000,1,3,4,0,"
+    assert lines[0] == ("month,estimated_cost_usd,calls,input_tokens,output_tokens,cache_read_tokens,"
+                        "cap_counted_usd,unpriced_calls")
+    assert lines[1] == "2026-10,1.250000,2,4,5,0,,1"
 
 
 def _client(local=True):

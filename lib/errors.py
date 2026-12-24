@@ -107,8 +107,12 @@ class MissingKeyError(DependencyUnavailableError):
     503 as any missing dependency, but `details` lets a UI say "add the key"
     instead of "install something"."""
 
+    # This one can run without a key: what it lacks is a server.
+    _NO_SERVER = {"openai_compatible": "The OpenAI-compatible server is not set up. "
+                                       "Add its address and model in Settings."}
+
     def __init__(self, engine: str, kind: str = "key"):
-        super().__init__(f"No {engine} {kind} is configured. Add it in Settings.",
+        super().__init__(self._NO_SERVER.get(engine) or f"No {engine} {kind} is configured. Add it in Settings.",
                          details={"reason": f"no_{kind}", "engine": engine})
 
 

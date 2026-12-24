@@ -15,8 +15,8 @@ afterEach(() => vi.unstubAllGlobals())
 
 const guided = () =>
   renderToStaticMarkup(
-    <ExportChoices.Provider value={{ main: 'softsub_video' }}>
-      <ExportBlock id="softsub_video" opening>main body</ExportBlock>
+    <ExportChoices.Provider value={{ main: 'export_video' }}>
+      <ExportBlock id="export_video" opening>main body</ExportBlock>
       <ExportBlock id="subtitles" opening={false} hint="SRT, VTT, LRC or ASS">other body</ExportBlock>
     </ExportChoices.Provider>,
   )

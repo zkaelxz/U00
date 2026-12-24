@@ -481,7 +481,7 @@ class TestJobKindAndDramaId:
         ("translate_5", "translate"), ("bulk_translate_5", "translate"),
         ("retranscribe_5", "transcribe"), ("transcribe_5", "transcribe"),
         ("fixflag_5", "review"), ("burned_video_5", "export"),
-        ("dubbed_video_5", "export"),
+        ("dubbed_video_5", "export"), ("export_video_5", "export"),
         ("sourceimport_5", "import"), ("resplit_5", "align"),
     ])
     def test_known_ids(self, job_id, kind):

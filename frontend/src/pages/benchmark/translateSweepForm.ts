@@ -28,6 +28,7 @@ export function translateStartLabel(est: TranslateSweepEstimate | null): string 
 
 /** What the estimate says about money, in one line. */
 export function costLine(est: TranslateSweepEstimate): string {
+  if (est.price_unknown) return 'Price not known: the provider bills every pass, and the monthly cap can\'t stop it.'
   if (!est.cap_applies) return `Cost ${formatCost(est.estimated_cost_usd)}: this engine is free to use, so the monthly cap doesn't apply.`
   const left = est.remaining_usd == null ? '' : ` of the ${formatCost(est.remaining_usd)} left this month`
   return `Cost up to ${formatCost(est.estimated_cost_usd)}${left}. Every pass is also held to the monthly cap while it runs.`

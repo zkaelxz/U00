@@ -17,7 +17,7 @@ export function castLabel(state: CastStatus['state'] | null): string {
     case 'unsupported':
       return 'The subtitled copy is not an .mp4, which most TVs refuse. You can still save it to your phone.'
     case 'missing':
-      return 'Casting and saving use a copy with the English subtitles burned in. Make it once, then cast or save.'
+      return 'Casting and saving use their own copy with the English subtitles burned in, not a file from Export video. Make it once, then cast or save.'
     default:
       return ''
   }

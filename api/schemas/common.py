@@ -89,6 +89,8 @@ class TranslateEngine(BaseModel):
     name: str
     label: str
     free: bool
+    # It costs money its server counts and Baihe can't.
+    price_unknown: bool = False
     models: Optional[List[str]] = None
     # Label for an offered model that has no built-in entry (id -> text).
     model_labels: Dict[str, str] = Field(default_factory=dict)
@@ -371,6 +373,7 @@ class BenchmarkJudgeEstimate(BaseModel):
     engine: str
     model: Optional[str] = None
     estimated_cost_usd: float
+    price_unknown: bool = False
     cap_applies: bool
     same_as_tested: List[str] = Field(default_factory=list)
     warning: Optional[str] = None
@@ -380,6 +383,7 @@ class BenchmarkConfigEstimate(BaseModel):
     engine: str
     model: Optional[str] = None
     estimated_cost_usd: float
+    price_unknown: bool = False
     cap_applies: bool
 
 
@@ -388,6 +392,8 @@ class BenchmarkEstimate(BaseModel):
     case_count: int
     configs: List[BenchmarkConfigEstimate]
     estimated_cost_usd: float
+    # An engine's price is not known, so its part is missing from the figure above.
+    price_unknown: bool = False
     monthly_cap_usd: float
     month_spend_usd: float
     remaining_usd: Optional[float] = None
