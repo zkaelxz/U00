@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { json } from './mockHelpers'
+import { placeholderSpare } from './placeholderFits'
 import { mockAccess } from './sourcesAccessMocks'
 import { enableDeveloperMode, nextFrames } from './sourceHelpers'
 import { SERIES_LINKS, SETTINGS, SILENT_SERIES, browseBox, mockMoves, mockSources, openManage, posted, searchResult } from './sourcesMocks'
@@ -721,3 +722,21 @@ test('browse an English site: the heart tracks the series for the Tracked series
   expect(followed).toEqual([{ source: 'alpha', series_id: 'p1', tracked: true }])
   expect(s.unmocked).toEqual([])
 })
+
+for (const style of ['frost', 'soft'] as const) {
+  test(`with Larger text, the ${style} search hint is never cut beside the docked menu`, async ({ page }) => {
+    await page.addInitScript((chosen) => {
+      localStorage.setItem('baihe.navDock', 'docked')
+      localStorage.setItem('baihe.textSize', 'larger')
+      localStorage.setItem('baihe.style', chosen)
+    }, style)
+    await mockSources(page)
+    await page.goto('/#/sources')
+    const box = page.getByRole('searchbox', { name: 'Search sources' })
+    await expect(box).toBeVisible()
+    for (const width of [650, 700, 760, 800, 801, 900]) {
+      await page.setViewportSize({ width, height: 800 })
+      expect(await placeholderSpare(box), `${width}px`).toBeGreaterThanOrEqual(0)
+    }
+  })
+}

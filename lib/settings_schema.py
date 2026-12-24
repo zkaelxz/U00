@@ -342,7 +342,7 @@ SETTINGS = (
           tab="system", section="Advanced"),
     _pref("gpu_guard_stop_minutes", "int", 2, min=0, max=60, label="Stop a running job after", unit="min",
           placeholder="2",
-          help="If the GPU stays short of memory or hot this long, a running transcription, speaker detection or local-model translation stops and starts again by itself once the card is clear. 0 never stops a running job.",
+          help="If the GPU stays short of memory or hot this long, a running transcription or speaker detection stops and starts again by itself once the card is clear. A translation is never stopped. 0 never stops a running job.",
           tab="system", section="Advanced"),
     _pref("ollama_num_ctx_override", "int", 0, min=0, max=_NUM_CTX_MAX,
           label="Ollama context window", unit="tokens", placeholder="Auto",
