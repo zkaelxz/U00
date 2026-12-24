@@ -239,7 +239,7 @@ def _loose_sign_page():
     page[40:160, 50:58] = 0
     page[40:48, 50:90] = 0
     mask = page[:, :, 0] == 0
-    page[60:140, 180:220] = 90
+    page[40:160, 150:250] = 90
     return page, mask
 
 
@@ -257,7 +257,7 @@ def test_a_loose_sign_box_loses_its_lettering_and_keeps_the_figure_beside_it(kin
     page, mask = _loose_sign_page()
     scanlate_render.erase_lettering("p.png", {**_LOOSE, "kind": kind}, page, None, text_mask=mask)
     assert page[mask].min() > 200
-    assert (page[60:140, 180:220] == 90).all()
+    assert (page[40:160, 150:250] == 90).all()
 
 
 def test_a_sign_box_filled_by_its_lettering_is_still_painted_whole(monkeypatch):
@@ -270,18 +270,62 @@ def test_a_sign_box_filled_by_its_lettering_is_still_painted_whole(monkeypatch):
     assert len(whole) == 1
 
 
+def _two_words():
+    page, found, missed = np.full((200, 300, 3), 230, np.uint8), np.zeros((200, 300), bool), np.zeros((200, 300), bool)
+    for x in range(50, 250, 40):
+        found[50:80, x:x + 8] = missed[110:140, x:x + 8] = True
+    page[found | missed] = 0
+    return page, found, missed
+
+
+@pytest.mark.parametrize("kind", ["sign", "sfx"])
+def test_a_word_the_model_missed_in_a_sign_is_still_erased(kind):
+    page, found, missed = _two_words()
+    whole = page.copy()
+    scanlate_render.erase_lettering("p.png", {**_LOOSE, "kind": kind}, whole, None)
+    assert whole[missed].mean() > 150, "the old erase already leaves a sound effect's edges alone"
+    scanlate_render.erase_lettering("p.png", {**_LOOSE, "kind": kind}, page, None, text_mask=found)
+    assert (page == whole).all()
+
+
+def test_a_speck_of_mask_does_not_stand_in_for_a_signs_lettering():
+    page, found, missed = _two_words()
+    page[100:180, 180:260] = 0
+    speck = np.zeros(found.shape, bool)
+    speck[100:103, 100:103] = True
+    assert not tm.lettering_beside_a_drawing(page, speck, _LOOSE)
+
+
+def test_a_black_ground_is_not_a_drawing_beside_white_lettering():
+    page, found, _missed = _two_words()
+    assert not tm.lettering_beside_a_drawing(255 - page, found, _LOOSE)
+
+
+def test_lettering_that_spans_a_loose_box_is_all_of_it():
+    page = np.full((200, 300, 3), 230, np.uint8)
+    found = np.zeros((200, 300), bool)
+    found[25:55, 35:43] = found[145:175, 255:263] = True
+    page[found] = 0
+    page[90:93, 60:240] = 90            # thin art between the letters
+    assert tm.lettering_beside_a_drawing(page, found, _LOOSE)
+
+
 def test_a_guessed_sign_without_lettering_is_art_and_is_not_erased():
     page = np.full((200, 300, 3), 230, np.uint8)
     empty, lettered = np.zeros((200, 300), bool), np.zeros((200, 300), bool)
     lettered[60:120, 60:70] = True
-    guess = {**_LOOSE, "kind_confidence": 0.3}
-    sure = {**_LOOSE, "kind_confidence": 0.95}
-    for kind in ("sign", "sfx"):
-        assert scanlate_render._split_art_signs(page, [{**guess, "kind": kind}], empty)[0] == []
-        assert scanlate_render._split_art_signs(page, [{**guess, "kind": kind}], lettered)[1] == []
-        assert scanlate_render._split_art_signs(page, [{**sure, "kind": kind}], empty)[1] == []
-        assert scanlate_render._split_art_signs(page, [{**guess, "kind": kind}])[1] == []
-    assert scanlate_render._split_art_signs(page, [{**guess, "kind": "bubble"}], empty)[1] == []
+    guess = {**_LOOSE, "kind_confidence": 0.3, "source_text": "..."}
+
+    def art(mask=empty, **changes):
+        return scanlate_render._split_art_signs(page, [{**guess, **changes}], mask)[1]
+    assert len(art()) == 1
+    assert art(lettered) == [] and art(None) == []
+    assert art(source_text="BOOM") == [], "the model misses lettering that the text reader has read"
+    assert art(kind_confidence=0.95) == []
+    assert art(kind_confidence=0.0) == [], "a box the person drew"
+    beside_a_sign = [{**guess, "kind": "sfx"}, {**guess, "kind_confidence": 0.95}]
+    assert scanlate_render._split_art_signs(page, beside_a_sign, empty)[1] == [], "a sound effect here was chosen"
+    assert art(kind="bubble") == []
 
 
 def test_a_caption_erase_leaves_the_line_that_runs_past_its_box(monkeypatch):

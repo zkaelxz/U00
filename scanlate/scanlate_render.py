@@ -615,15 +615,17 @@ def _draw_with_rim_glow(pil_img, b: dict, shape_mask, size: int, draw, ink, rim)
 
 def _split_art_signs(page, regions: list, text_mask=None):
     """(regions to erase and letter, regions that are art mistaken for signs). The art is
-    not erased: its translation is set beside it, as a sound effect's is. A guessed sign or sound
-    effect that `text_mask` (the page's Hi-SAM lettering mask) finds no lettering in is art too."""
-    if not any(b.get("kind") in ("sign", "sfx") for b in regions):
+    not erased: its translation is set beside it, as a sound effect's is. A guessed sign that
+    neither the text reader nor `text_mask` (the page's Hi-SAM lettering mask) finds a letter in is art
+    too. One of them is not enough: both miss real lettering at times."""
+    if not any(b.get("kind") == "sign" for b in regions):
         return regions, []
     import cv2
     gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
     art = [b for b in regions if is_art_mistaken_for_sign(gray, b) or (
-        text_mask is not None and b.get("kind") in ("sign", "sfx")
-        and float(b.get("kind_confidence") or 0.0) <= scanlate_tuning.ART_SIGN_MAX_CONFIDENCE
+        text_mask is not None and b.get("kind") == "sign"
+        and 0.0 < float(b.get("kind_confidence") or 0.0) <= scanlate_tuning.ART_SIGN_MAX_CONFIDENCE
+        and not any(c.isalnum() for c in b.get("source_text") or "")
         and not scanlate_text_mask.holds_lettering(text_mask, b))]
     return [b for b in regions if not any(b is a for a in art)], art
 
@@ -666,9 +668,11 @@ def _fill_balloon(pil_img, box: dict, mask, share: float) -> None:
 
 def _erase_site_stamps(page, bubbles: list) -> None:
     """Paints out each skipped region that is a site's stamp, logo included."""
+    # Any other balloon is erased and lettered anew, and the stamp should not stay on it.
+    kept = [b for b in bubbles if not is_site_mark_region(b) and not (b.get("translated_text") or "").strip()]
     for b in bubbles:
         if is_site_mark_region(b):
-            erase_stamp(page, b)
+            erase_stamp(page, b, kept)
 
 
 def _erase_lettering_of(image_path: str, regions: list, page, gray, notes, grow: float = 1.0,
@@ -833,7 +837,7 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
     # A sign's or sound effect's box is painted whole below, which fits lettering that fills it. In a
     # loose box (a cover title with a figure beside it) that would paint out the art too.
     if text_mask is not None and b.get("kind") in ("sign", "sfx") and \
-            scanlate_text_mask.lettering_share(text_mask, b) < scanlate_tuning.LOOSE_BOX_MAX_LETTERING_SHARE and \
+            scanlate_text_mask.lettering_beside_a_drawing(page, text_mask, b) and \
             scanlate_text_mask.erase_region(page, b, text_mask):
         return
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS

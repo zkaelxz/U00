@@ -51,10 +51,10 @@ def clean(page, box: dict, before, inside=None) -> int:
     # A patch reaching the box edge goes on beyond it (the page outside a balloon, a picture): not a ghost.
     border = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
     # A mark the erase left as it was is a drawing (a balloon's outline, a line behind the lettering) unless
-    # it is a speck clear of the area's edge, which is lettering the erase missed.
+    # it is small for the area and clear of its edge, which is lettering the erase missed.
     longest = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT])
     edge = np.unique(labels[cv2.erode(area.astype(np.uint8), np.ones((3, 3), np.uint8), borderValue=1) == 0])
-    drawn = longest > t.MOPUP_SPECK_PX
+    drawn = longest > max(t.MOPUP_SPECK_PX, t.MOPUP_SPECK_SHARE * min(area.shape))
     drawn[edge] = True
     changed = np.bincount(labels[worked].astype(np.intp), minlength=count)
     drawn &= changed < 0.5 * stats[:, cv2.CC_STAT_AREA]

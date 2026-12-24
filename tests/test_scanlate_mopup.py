@@ -111,3 +111,9 @@ def test_a_balloon_outline_running_along_its_inside_is_not_cut():
     inside[10:90, 10:100] = True                       # ends inside the outline's own ink
     _clean(before, after, inside=inside)
     assert after[44:60, 108:110].max() == 20
+
+
+def test_a_character_the_erase_missed_is_cleaned_whole():
+    before, after = _erased([(slice(60, 66), slice(40, 70), (20, 20, 20))])     # 30 px, over the speck size
+    assert _clean(before, after) > 0
+    assert int(np.abs(after.astype(int) - _page().astype(int)).max()) <= 3

@@ -415,5 +415,44 @@ def test_ink_beside_a_stamp_as_strong_as_itself_is_kept():
     page[400:404, 60:180] = 60              # a drawn line that comes in from outside
     page[420:432, 150:156] = 60             # and a stroke that stands alone inside the area
     before = page.copy()
-    wm.erase_stamp(page, _STAMP)
+    assert wm.erase_stamp(page, _STAMP)
+    assert page[505:525, 100:240].min() > 230, "the stamp itself is still there"
     assert (page[395:440, 90:200] == before[395:440, 90:200]).all()
+
+
+def test_a_black_stamp_beside_a_panel_border_is_erased():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    page = np.full((600, 400, 3), 245, np.uint8)
+    for x in range(105, 235, 12):
+        page[508:522, x:x + 4] = 20
+    page[542:546, :] = 0                    # the border, just below the stamp
+    assert wm.erase_stamp(page, _STAMP)
+    assert page[500:530, 95:245].min() > 235
+    assert (page[542:546] == 0).all()
+
+
+def test_a_panel_border_through_a_black_stamp_keeps_both():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    page = np.full((600, 400, 3), 245, np.uint8)
+    for x in range(105, 235, 12):
+        page[508:522, x:x + 4] = 20
+    page[514:517, :] = 0
+    wm.erase_stamp(page, _STAMP)
+    assert (page[514:517] == 0).all()
+
+
+def test_pale_lettering_of_a_balloon_beside_a_stamp_is_kept():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    from scanlate import scanlate_render
+    page = np.full((600, 400, 3), 235, np.uint8)
+    page[430:450, 160:166] = 175
+    page[430:450, 180:186] = 175
+    for x in range(105, 235, 16):
+        page[508:522, x:x + 4] = 195
+    before = page.copy()
+    scanlate_render._erase_site_stamps(page, [dict(_STAMP), _r("a", x=150, y=420, w=60, h=40)])
+    assert (page[420:460, 150:210] == before[420:460, 150:210]).all()
+    assert page[505:525, 100:240].min() > 230

@@ -341,8 +341,8 @@ def _lacks_site_name_line(region: dict) -> bool:
 
 
 # A stamp is mostly printed half see-through, so it changes a pixel less than drawn ink does. An opaque one,
-# or a white one on a dark page, is as strong as ink: its address strip shows how strong. That is trusted
-# only where nothing is drawn round the stamp, or ink of the same strength would go with it.
+# or a white one on a dark page, is as strong as ink: its address strip shows how strong. For its logo that
+# is trusted only where nothing is drawn round the stamp, or ink of the same strength would go with it.
 _STAMP_MAX_CONTRAST = 90
 _STAMP_MAX_OF_STRIP = 1.5
 _STAMP_MIN_CONTRAST = 6         # JPEG noise stays under this
@@ -383,7 +383,8 @@ def _continued_ground(image, known):
 
 
 def _drawn_marks(contrast, inside, strip):
-    """(marks that run on past the area, the contrasts of the marks in the stamp's address strip)."""
+    """(marks that run on past the area, the marks of the stamp's address strip, whether a mark crosses
+    the strip: a line drawn through it, not only its letters)."""
     import cv2
     count, labels = cv2.connectedComponents((contrast >= _STAMP_MARK_CONTRAST).astype(np.uint8), connectivity=8)
     marks = labels.astype(np.intp)
@@ -391,7 +392,14 @@ def _drawn_marks(contrast, inside, strip):
     runs_on[marks[~inside]] = True
     runs_on[marks[strip]] = False       # joined to the stamp's own lettering
     runs_on[0] = False
-    return runs_on[marks], contrast[strip][marks[strip] > 0]
+    round_strip = np.ones(marks.shape, bool)
+    slack = (strip[0].stop - strip[0].start) // 2 + 1
+    round_strip[max(0, strip[0].start - slack):strip[0].stop + slack,
+                max(0, strip[1].start - slack):strip[1].stop + slack] = False
+    of_strip = np.zeros(count, bool)
+    of_strip[marks[strip]] = True
+    of_strip[0] = False
+    return runs_on[marks], of_strip[marks], bool((of_strip[marks] & round_strip).any())
 
 
 def _on_a_drawing(contrast, ground, inside, strong, drawn) -> bool:
@@ -407,9 +415,9 @@ def _on_a_drawing(contrast, ground, inside, strong, drawn) -> bool:
                 or (margin.any() and (contrast[margin] > _CALM_MARGIN_CONTRAST).mean() > _CALM_MAX_MARGIN_SHARE))
 
 
-def erase_stamp(page, region: dict) -> bool:
+def erase_stamp(page, region: dict, balloons: Sequence[dict] = ()) -> bool:
     """Paints the stamp of `region`, logo included, out of `page` (BGR, in place) with the ground round
-    it, and keeps the drawing it touches. False, with the page unchanged, where the stamp lies on a
+    it, and keeps the drawing it touches and the lettering of `balloons`. False, with the page unchanged, where the stamp lies on a
     drawing: a faint stamp is better than a smeared face."""
     import cv2
     page_h, page_w = page.shape[:2]
@@ -433,15 +441,19 @@ def erase_stamp(page, region: dict) -> bool:
     trim = int(region["h"]) // 4
     strip = (slice(max(0, region["y"] - y0 + trim), region["y"] - y0 + region["h"] - trim),
              slice(max(0, region["x"] - x0 + trim), region["x"] - x0 + region["w"] - trim))
-    drawn, of_strip = _drawn_marks(contrast, inside, strip)
-    limit = float(_STAMP_MAX_CONTRAST)
-    if of_strip.size and not (ink & ~inside).any():
-        limit = max(limit, _STAMP_MAX_OF_STRIP * float(np.median(of_strip)))
-    strong = contrast > limit
+    drawn, address, crossed = _drawn_marks(contrast, inside, strip)
+    strong = contrast > _STAMP_MAX_CONTRAST
+    alone = not (ink & ~inside).any()
+    if address[strip].any() and (alone or not crossed):     # a logo joined to its address is no line through it
+        limit = _STAMP_MAX_OF_STRIP * float(np.median(contrast[strip][address[strip]]))
+        strong &= (contrast > limit) | ~(address | alone)
     if _on_a_drawing(contrast, ground, inside, strong, drawn):
         return False
     paint = inside & _grown(contrast >= _STAMP_MIN_CONTRAST, _STAMP_SOFT_EDGE_PX) \
         & ~_grown(_grown(strong, 5) | drawn, 3)
+    for b in balloons:
+        paint[max(0, int(b["y"]) - y0):max(0, int(b["y"]) + int(b["h"]) - y0),
+              max(0, int(b["x"]) - x0):max(0, int(b["x"]) + int(b["w"]) - x0)] = False
     alpha = (cv2.GaussianBlur(paint.astype(np.float32), (0, 0), 0.8) * inside)[..., None]
     window[:] = (image * (1 - alpha) + ground * alpha).round().astype(np.uint8)
     return True

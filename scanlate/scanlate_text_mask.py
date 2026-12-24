@@ -160,6 +160,9 @@ def region_erase_mask(page_mask: np.ndarray, box: dict) -> np.ndarray:
 
 _CONTEXT_PX = 12  # untouched art round the lettering that the fill continues from
 _MIN_MASK_PX = 20  # fewer pixels are specks, not lettering
+_LOOSE_BOX_SHARE = 0.5  # a box the grown lettering covers less of than this holds something else too
+_LOOSE_BOX_SPAN = 0.8  # of the box's width and height, from the first letter to the last
+_SOLID_RADIUS_SHARE = 0.2  # of the box's short side; even a single bold character's strokes are thinner
 
 
 _STROKE_CONTRAST = 60  # an ink mark differs from its flat ground by at least this
@@ -331,10 +334,22 @@ def holds_lettering(page_mask: np.ndarray, box: dict) -> bool:
     return int(_box_of(page_mask, box).sum()) >= _MIN_MASK_PX
 
 
-def lettering_share(page_mask: np.ndarray, box: dict) -> float:
-    """The share of `box` that the grown lettering mask covers."""
-    grown = region_erase_mask(page_mask, box)
-    return float(grown.mean()) if grown.size else 0.0
+def lettering_beside_a_drawing(page: np.ndarray, page_mask: np.ndarray, box: dict) -> bool:
+    """Whether `box` holds a drawing as well as lettering, and the mask can be trusted to have all of the
+    lettering: it spans the box, or the rest of the box is too solid to be letters. Anything less can be
+    a word the model missed, which only an erase of the whole box removes."""
+    import cv2
+
+    own, area = _box_of(page_mask, box), _box_of(page, box)
+    if int(own.sum()) < _MIN_MASK_PX or region_erase_mask(page_mask, box).mean() >= _LOOSE_BOX_SHARE:
+        return False
+    rows, columns = np.flatnonzero(own.any(axis=1)), np.flatnonzero(own.any(axis=0))
+    if min(np.ptp(rows) / own.shape[0], np.ptp(columns) / own.shape[1]) >= _LOOSE_BOX_SPAN:
+        return True
+    _level, dark = cv2.threshold(cv2.cvtColor(area, cv2.COLOR_BGR2GRAY), 0, 1, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    same_tone = dark if dark[own].mean() >= 0.5 else 1 - dark
+    radius = float(cv2.distanceTransform(same_tone, cv2.DIST_L2, 5).max())
+    return radius >= _SOLID_RADIUS_SHARE * min(own.shape)
 
 
 def without_art(page: np.ndarray, page_mask: np.ndarray, mask: np.ndarray, box: dict) -> np.ndarray:
