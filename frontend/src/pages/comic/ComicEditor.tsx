@@ -81,8 +81,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const drag = useRef<Drag | null>(null)
   const inFlight = useRef(false)
   const canRedo = useHolds('jobs.start')
-  // A page number, or the address of a link out of the editor.
-  const [leaving, setLeaving] = useState<number | string | null>(null)
+  const [leaving, setLeaving] = useState<number | string | null>(null) // a page number, or the address of a link out of the editor
 
   const loadPages = useCallback(() => {
     comicApi.pages(id).then(
@@ -157,12 +156,14 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const drawTool = tool !== 'select'
   useStageTouchLock(stageRef, drawTool, detail)
 
+  const apiNow = useRef(api); apiNow.current = api // Next stays usable while a write answers; that answer is of the old page
   const run = async (op: (state: EditorState, api: EditorApi) => Promise<EditorState>): Promise<EditorState | null> => {
     if (!api || inFlight.current) return null
     inFlight.current = true
     setBusy(true)
     try {
       const next = await op(ed, api)
+      if (apiNow.current !== api) return null
       setEd(next)
       return next
     } finally {

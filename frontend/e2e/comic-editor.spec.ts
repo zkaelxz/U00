@@ -454,3 +454,32 @@ test('a failed Mark checked says so instead of doing nothing', async ({ page }) 
   await page.getByRole('button', { name: 'Mark checked' }).click()
   await expect(page.getByText('Could not save the mark. Try again.')).toBeVisible()
 })
+
+test('an answer that arrives after Next belongs to the old page and is not drawn on the new one', async ({ page }) => {
+  const s = await mockEditor(page)
+  s.history.push(structuredClone(s.regions)) // gives page 1 something to undo
+  await page.goto('/#/comic/7/edit?page=1')
+  await expect(box(page, 11)).toBeVisible()
+  const pageTwo = pageIdOf(7, 1)
+  await page.route(new RegExp(`/api/scanlate/dramas/7/pages/${pageTwo}$`), (route) =>
+    route.fulfill({
+      json: {
+        id: pageTwo, drama_id: 7, ordinal: 2, width: 800, height: 1200, rev: 1, undo_depth: 0, has_rendered: true, run_notes: [],
+        regions: [{ id: 51, idx: 0, x: 50, y: 50, w: 200, h: 100, translated_text: 'Page two only.', source_text: '第二页', kind: 'bubble', skip: false, font_size: 0, font: null, color: null, locked: false, align: null, outline: null, line_spacing: null, include_sfx: false }],
+      },
+    }))
+  let release: () => void = () => {}
+  const held = new Promise<void>((r) => (release = r))
+  await page.route(/\/pages\/\d+\/undo$/, async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  // Next is not disabled while the write answers; the page changes under it.
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(box(page, 51)).toBeVisible()
+  release()
+  await page.waitForTimeout(300)
+  await expect(box(page, 51)).toBeVisible()
+  await expect(box(page, 11)).toHaveCount(0)
+})

@@ -20,8 +20,6 @@
   .jobs-search { margin-left: 0; }
   .jobs-filters select { width: 100%; }
 }
-.jobs-empty { display: grid; gap: var(--space-2); justify-items: start; }
-.jobs-empty p { margin: 0; }
 .jobs-skeleton { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .jobs-skeleton li { display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 
