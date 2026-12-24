@@ -4,7 +4,7 @@
 // may change member accounts from away, and the server refuses (403) any
 // other change to an admin account there, and adding a person.
 import type {
-  AdminAddUserRequest, AdminDevice, AdminSessionsRevoked, AdminUser, AdminUserDeleted, AdminUserList, AuditPage, AuditQuery,
+  AdminAddUserRequest, AdminDevice, AdminHouseholdLink, AdminSessionsRevoked, AdminUser, AdminUserDeleted, AdminUserList, AuditPage, AuditQuery,
 } from '../types/adminUsers'
 import { deleteJson, getJson, postJson, type Fetch } from './client'
 
@@ -15,9 +15,12 @@ const AUDIT_PAGE_SIZE = 25
 
 export const listAdminUsers = (f?: Fetch) => getJson<AdminUserList>(`${BASE}/users`, f)
 
-/** Allowlists an email with the household rights (main PC only). */
+/** Adds a person as a household member, paid member or admin (main PC only). */
 export const addAdminUser = (body: AdminAddUserRequest, f?: Fetch) =>
   postJson<AdminUser>(`${BASE}/users`, body, f)
+
+/** The address to send a person just added; "" when Baihe has no public name yet (main PC only). */
+export const getHouseholdLink = (f?: Fetch) => getJson<AdminHouseholdLink>(`${BASE}/household-link`, f)
 
 /** Deletes a deactivated member account for good. */
 export const deleteAdminUser = (id: number, f?: Fetch) =>

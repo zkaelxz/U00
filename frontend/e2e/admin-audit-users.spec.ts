@@ -530,19 +530,48 @@ test('People: on the PC, adds a person; away from the PC there is no form', asyn
     }
     return r.fulfill({ json: { users, member_permissions: RIGHTS } })
   })
+  await page.route('**/api/admin/household-link', (r) =>
+    r.fulfill({ json: { public_url: 'https://baihe-home.example.net', restart_needed: true } }))
   await page.goto('/#/admin')
+  // '+ Add person' both opens and closes the form.
   await page.getByRole('button', { name: '+ Add person' }).click()
   const form = page.getByRole('form', { name: 'Add a person' })
-  const submit = form.getByRole('button', { name: 'Add person' })
-  await expect(submit).toBeDisabled()
-  await form.getByLabel('Email').fill('PC2@example.com')
-  await form.getByLabel('Name (optional)').fill('Second PC')
+  await expect(form).toBeVisible()
+  await page.getByRole('button', { name: '+ Add person' }).click()
+  await expect(form).toHaveCount(0)
+  await page.getByRole('button', { name: '+ Add person' }).click()
+  await expect(form.getByRole('button', { name: 'Add person' })).toBeDisabled()
+  await form.getByLabel('Google email', { exact: true }).fill('PC2@example.com')
+  await form.getByLabel('Name', { exact: true }).fill('Second PC')
+  const presets = form.getByRole('radiogroup', { name: 'What can they do?' })
+  await expect(presets.getByRole('radio', { name: 'Household member' })).toBeChecked()
+  // An admin holds every right, so the extension switch goes, and adding one takes a second press.
+  await presets.getByText('Admin', { exact: true }).click()
+  await expect(form.getByRole('switch', { name: 'Also allow the browser extension and Baihe Grab' })).toHaveCount(0)
+  await expect(form.getByRole('button', { name: /^Add Second PC as admin…/ })).toBeVisible()
+  // The paid preset needs its own limit before it is sent.
+  await presets.getByText('Member + paid AI', { exact: true }).click()
+  const submit = form.getByRole('button', { name: 'Add Second PC' })
+  await submit.click()
+  await expect(form.getByRole('alert')).toContainText('Enter their paid limit a month')
+  expect(bodies).toEqual([])
+  await form.getByLabel('Paid limit a month (USD)', { exact: true }).fill('5')
   await form.getByRole('switch', { name: 'Also allow the browser extension and Baihe Grab' }).click()
   await submit.click()
-  await expect(page.getByTestId('admin-users')).toContainText('pc2@example.com was added.')
+  // The hand-off card: the link to send, Copy, the two steps and the Google test-user reminder.
+  const card = page.getByTestId('admin-added')
+  await expect(card).toContainText('Second PC can sign in now.')
+  await expect(card).toContainText('pc2@example.com was added.')
+  await expect(card.getByRole('textbox', { name: 'Link to send them' })).toHaveValue('https://baihe-home.example.net')
+  // Saved in Remote access but not loaded yet: the link is right, it only needs a restart.
+  await expect(card).toContainText('Restart Baihe before they open it')
+  await expect(card.getByRole('listitem')).toHaveText(['Open it on their phone and sign in with Google.', 'Add it to the home screen, or install the app.'])
+  await expect(card).toContainText('also add the same email to its test users')
   await expect(page.getByRole('list', { name: 'People' }).locator(':scope > li')).toHaveCount(3)
   await expect(form).toHaveCount(0)
-  expect(bodies).toEqual([{ email: 'PC2@example.com', display_name: 'Second PC', extension_send: true }])
+  expect(bodies).toEqual([{ email: 'PC2@example.com', display_name: 'Second PC', preset: 'paid', extension_send: true, monthly_paid_cap_usd: 5 }])
+  await card.getByRole('button', { name: 'Done' }).click()
+  await expect(card).toHaveCount(0)
   expect(unmocked).toEqual([])
 
   await mockPage(page, ['admin.users.read', 'admin.users'], false)
@@ -551,6 +580,59 @@ test('People: on the PC, adds a person; away from the PC there is no form', asyn
   await expect(page.getByRole('button', { name: '+ Add person' })).toHaveCount(0)
   // Away from the PC: People and Activity only.
   await expect(page.getByRole('tablist', { name: 'People and access' }).getByRole('tab')).toHaveText(['People3', 'Sharing', 'Activity log'])
+})
+
+test('People: adds an admin on the second press; with no address, or a failed read, the card says where to set it up', async ({ page }) => {
+  const unmocked = await guard(page)
+  await mockPage(page, ['admin.users.read', 'admin.users'])
+  const added = user({ id: 6, email: 'pc3@example.com', display_name: 'Third PC', has_google_binding: false,
+    active_sessions: 0, is_admin: true })
+  let users = [ME_ADMIN, KID]
+  const bodies: unknown[] = []
+  await page.route('**/api/admin/users', (r) => {
+    if (r.request().method() === 'POST') {
+      bodies.push(r.request().postDataJSON())
+      users = [ME_ADMIN, KID, added]
+      return r.fulfill({ json: added })
+    }
+    return r.fulfill({ json: { users, member_permissions: RIGHTS } })
+  })
+  let reads = 0
+  await page.route('**/api/admin/household-link', (r) => {
+    reads += 1
+    return reads === 1
+      ? r.fulfill({ json: { public_url: '', restart_needed: false } })
+      : r.fulfill({ status: 500, json: { error: { message: 'Something went wrong.' } } })
+  })
+  await page.goto('/#/admin')
+  await page.getByRole('button', { name: '+ Add person' }).click()
+  const form = page.getByRole('form', { name: 'Add a person' })
+  await form.getByLabel('Google email', { exact: true }).fill('pc3@example.com')
+  await form.getByLabel('Name', { exact: true }).fill('Third PC')
+  await form.getByRole('radiogroup', { name: 'What can they do?' }).getByText('Admin', { exact: true }).click()
+  await form.getByRole('button', { name: /^Add Third PC as admin…/ }).click()
+  expect(bodies).toEqual([])
+  await form.getByRole('button', { name: 'Confirm add as admin Third PC' }).click()
+  const card = page.getByTestId('admin-added')
+  await expect(card).toContainText('Third PC can sign in now.')
+  expect(bodies).toEqual([{ email: 'pc3@example.com', display_name: 'Third PC', preset: 'admin' }])
+  const noAddress = async () => {
+    await expect(card).toContainText('There is no address to send yet')
+    await expect(card.getByRole('link', { name: 'set up remote access' })).toHaveAttribute('href', '#/admin?card=remote')
+    await expect(card.getByRole('textbox', { name: 'Link to send them' })).toHaveCount(0)
+    await card.getByRole('button', { name: 'Done' }).click()
+    await expect(card).toHaveCount(0)
+  }
+  await noAddress()
+
+  // A failed read: the person is added all the same, and the card falls back to the same line.
+  await page.getByRole('button', { name: '+ Add person' }).click()
+  await form.getByLabel('Google email', { exact: true }).fill('pc3@example.com')
+  await form.getByRole('button', { name: 'Add person' }).click()
+  await expect(card).toContainText('pc3@example.com was added.')
+  await noAddress()
+  expect(reads).toBe(2)
+  expect(unmocked).toEqual([])
 })
 
 test('People: with 8 or more people a search narrows the list and the grid', async ({ page }) => {

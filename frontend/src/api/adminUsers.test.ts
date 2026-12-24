@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { addAdminUser, auditQuery, listAdminUsers, listAudit, revokeUserAdmin, revokeUserSessions, setUserActive, setUserPermission } from './adminUsers'
+import { addAdminUser, auditQuery, getHouseholdLink, listAdminUsers, listAudit, revokeUserAdmin, revokeUserSessions, setUserActive, setUserPermission } from './adminUsers'
 import { ApiError } from './client'
 import { getPcMode, resetPcModeForTests } from './pcOnly'
 
@@ -20,6 +20,13 @@ describe('admin users api', () => {
     await listAudit({}, f)
     expect(mock.mock.calls.map(([u]) => u)).toEqual(['/api/admin/users', '/api/admin/audit?limit=25'])
     for (const [, init] of mock.mock.calls) expect(init.method ?? 'GET').toBe('GET')
+  })
+
+  it('the household link is a GET', async () => {
+    const { mock, f } = reply(200, { public_url: 'https://baihe-home.example.net', restart_needed: false })
+    expect(await getHouseholdLink(f)).toEqual({ public_url: 'https://baihe-home.example.net', restart_needed: false })
+    expect(mock.mock.calls[0][0]).toBe('/api/admin/household-link')
+    expect(mock.mock.calls[0][1].method ?? 'GET').toBe('GET')
   })
 
   it('writes are bodyless POSTs to the right action', async () => {

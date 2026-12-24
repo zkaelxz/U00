@@ -100,7 +100,7 @@ export interface components {
         };
         /**
          * AdminAddUserRequest
-         * @description People > Add a person. The service checks the email's shape.
+         * @description People > Add a person. The service checks the email, and that only `paid` has a limit (it needs one).
          */
         AdminAddUserRequest: {
             /**
@@ -115,6 +115,14 @@ export interface components {
              * @default false
              */
             extension_send?: boolean;
+            /** Monthly Paid Cap Usd */
+            monthly_paid_cap_usd?: number | null;
+            /**
+             * Preset
+             * @default member
+             * @enum {string}
+             */
+            preset?: "member" | "paid" | "admin";
         };
         /** AdminDevice */
         AdminDevice: {
@@ -186,6 +194,17 @@ export interface components {
         AdminDisplayNameRequest: {
             /** Display Name */
             display_name: string;
+        };
+        /**
+         * AdminHouseholdLink
+         * @description The address a new person opens on their phone; "" when Baihe has no public name yet.
+         *     `restart_needed`: it was saved in Remote access but Baihe has not loaded it yet.
+         */
+        AdminHouseholdLink: {
+            /** Public Url */
+            public_url: string;
+            /** Restart Needed */
+            restart_needed: boolean;
         };
         /** AdminSessionsRevoked */
         AdminSessionsRevoked: {

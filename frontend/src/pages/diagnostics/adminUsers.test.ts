@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AuthMe } from '../../api/auth'
 import type { AdminUser } from '../../types/adminUsers'
 import {
-  activeAdminCount, ADMIN_PC_ONLY, adminTargetBlock, auditActionLabel, auditActor,
+  activeAdminCount, ADD_PRESETS, addPersonLabel, addPersonRequest, ADMIN_PC_ONLY, adminTargetBlock, auditActionLabel, auditActor,
   auditTime, canChangeUsers, MAX_PAID_LIMIT_USD, paidSpendText, parsePaidLimit, canViewUsers, deactivateBlock, holds, revokeAdminBlock, revokeBlock, rowBlocks,
   rightAbout, rightName, sessionsText, showDeleteUser, showRevokeAdmin, showRights, userName,
   jobsTodayText, lastSeenText, parseJobLimit, matchesPerson, personShortName, personStatus, readDisplayName, readJobLimit, readPaidLimit,
@@ -249,5 +249,41 @@ describe('People rows', () => {
     expect(matchesPerson(sam, 'sam@')).toBe(true)
     expect(matchesPerson(sam, 'jordan')).toBe(false)
     expect(matchesPerson(sam, '  ')).toBe(true)
+  })
+})
+
+describe('add a person', () => {
+  const form = { email: ' kim@example.com ', name: ' Kim ', preset: 'member' as const, paidLimit: '', extension: true }
+
+  it('offers the three presets, Household member first', () => {
+    expect(ADD_PRESETS.map((p) => p.label)).toEqual(['Household member', 'Member + paid AI', 'Admin'])
+  })
+
+  it('a household member gets the extension switch and no limit', () => {
+    expect(addPersonRequest(form)).toEqual({ value: { email: 'kim@example.com', display_name: 'Kim', preset: 'member', extension_send: true } })
+  })
+
+  it('a paid member needs their own limit, sent as dollars', () => {
+    expect(addPersonRequest({ ...form, preset: 'paid', paidLimit: '$12.50' })).toEqual({
+      value: { email: 'kim@example.com', display_name: 'Kim', preset: 'paid', extension_send: true, monthly_paid_cap_usd: 12.5 },
+    })
+    for (const bad of ['', '0', 'five', String(MAX_PAID_LIMIT_USD + 1)]) {
+      expect(addPersonRequest({ ...form, preset: 'paid', paidLimit: bad })).toHaveProperty('problem')
+    }
+  })
+
+  it('an admin sends neither the extension switch nor a limit', () => {
+    expect(addPersonRequest({ ...form, preset: 'admin', paidLimit: '5' })).toEqual({
+      value: { email: 'kim@example.com', display_name: 'Kim', preset: 'admin' },
+    })
+  })
+
+  it('the button names the person once a name is typed', () => {
+    expect(addPersonLabel('  Kim   Example ')).toBe('Add Kim Example')
+    expect(addPersonLabel(' ')).toBe('Add person')
+  })
+
+  it('names the new audit action', () => {
+    expect(auditActionLabel('user.grant_admin')).toBe('Added as an admin on the PC')
   })
 })

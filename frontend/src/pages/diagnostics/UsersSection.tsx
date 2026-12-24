@@ -1,29 +1,31 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
 import {
-  addAdminUser, deleteAdminUser, listAdminUsers, revokeUserAdmin, revokeUserSessions, setUserActive, setUserDisplayName, setUserJobLimit, setUserPaidLimit, setUserPermission,
+  addAdminUser, deleteAdminUser, getHouseholdLink, listAdminUsers, revokeUserAdmin, revokeUserSessions, setUserActive, setUserDisplayName, setUserJobLimit, setUserPaidLimit, setUserPermission,
 } from '../../api/adminUsers'
 import { removeUserOllamaKey } from '../../api/memberKey'
 import { Badge } from '../../components/Badge'
+import { copyText } from '../../components/clipboard'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
-import { HelpTip } from '../../components/HelpTip'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { WarnBar } from '../../components/WarnBar'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import type { PcMode } from '../../hooks/usePcOnly'
 import { useSession } from '../../hooks/useSession'
 import { routeHref } from '../../router'
-import type { AdminUser } from '../../types/adminUsers'
+import type { AdminHouseholdLink, AdminUser } from '../../types/adminUsers'
 import {
+  ADD_PRESETS, addPersonLabel, addPersonRequest, type AddPreset,
   canChangeUsers, canViewUsers, CHANGES_AT_PC, FIND_PEOPLE_AT, MAX_DISPLAY_NAME_CHARS, MAX_EMAIL_CHARS, matchesPerson, paidSpendText, personStatus,
   revokeAdminBlock, jobsTodayText, lastSeenText, rowBlocks, showDeleteUser, showRevokeAdmin, rightAbout, rightName, showRights,
 } from './adminUsers'
 import { MemberDevices } from './MemberDevices'
 import { PersonFields } from './PeopleFields'
 import { RightsGrid } from './RightsGrid'
-import { useDetailsOpen } from './diagnosticsAdmin'
+import { copyFallbackText, useDetailsOpen } from './diagnosticsAdmin'
 import { buttonClass } from '../../components/uiClasses'
 
 type Action = 'active' | 'revoke' | 'admin' | 'ollama-key' | 'delete'
@@ -53,6 +55,7 @@ function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; 
   const [pendingRight, setPendingRight] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [adding, setAdding] = useState(false)
+  const [added, setAdded] = useState<AdminUser | null>(null)
   const [find, setFind] = useState('')
   const [openRef, open] = useDetailsOpen()
 
@@ -144,7 +147,10 @@ function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; 
             )}
             {canChange && pc === 'local' && (
               <button type="button" className={buttonClass('secondary', 'sm')} aria-expanded={adding}
-                onClick={() => setAdding((a) => !a)}>+ Add person</button>
+                onClick={() => {
+                  setAdded(null)
+                  setAdding((a) => !a)
+                }}>+ Add person</button>
             )}
           </div>
         )}
@@ -152,10 +158,12 @@ function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; 
           <AddPersonForm busy={busy !== null} onAdded={(u) => {
             setError(null)
             setAdding(false)
-            setNote(`${u.email} was added. Their first Google sign-in links the account.`)
+            setNote('')
+            setAdded(u)
             load()
           }} />
         )}
+        {added && !adding && <AddedCard user={added} onDone={() => setAdded(null)} />}
         {users === null ? (
           !error && <p className="muted">Loading…</p>
         ) : users.length === 0 ? (
@@ -261,63 +269,169 @@ function PersonRow({ user: u, users, pc, busy, canChange, onRun, onName, onPaidL
   )
 }
 
-/** Allowlists an email with the household rights; `python -m api add-user` from the page. */
+/** Adds a person as a household member, a member with paid engines up to their own limit, or an admin;
+ * `python -m api add-user` (and, for an admin, `grant-admin`) from the page. */
 function AddPersonForm({ busy, onAdded }: { busy: boolean; onAdded: (user: AdminUser) => void }) {
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
+  const [preset, setPreset] = useState<AddPreset>('member')
+  const [paidLimit, setPaidLimit] = useState('')
   const [extension, setExtension] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [touched, setTouched] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const presetLabel = useId()
+  const request = addPersonRequest({ email, name, preset, paidLimit, extension })
+  const problem = 'problem' in request ? request.problem : null
   const submit = async () => {
+    setTouched(true)
+    if (!('value' in request) || adding) return
     setAdding(true)
     setError(null)
     try {
-      const u = await addAdminUser({ email: email.trim(), display_name: name.trim(), extension_send: extension })
-      setEmail('')
-      setName('')
-      setExtension(false)
-      onAdded(u)
+      onAdded(await addAdminUser(request.value))
     } catch (e) {
       setError(e)
     } finally {
       setAdding(false)
     }
   }
+  const label = addPersonLabel(name)
+  const blocked = busy || adding || !email.trim()
   return (
     <form className="admin-add-user" aria-label="Add a person" onSubmit={(e) => {
       e.preventDefault()
-      if (email.trim() && !adding) void submit()
+      if (email.trim() && preset !== 'admin') void submit()
     }}>
-      <div className="field-label-row">
-        <h3 className="subhead">Add a person</h3>
-        <HelpTip label="Add a person" id="admin-add-user-help">
-          They sign in with Google using this email. They start with the household rights (see the library, read and
-          edit subtitles, start and stop jobs, use Review, play audio and video, add their own titles, and import
-          chapters from novel and comic sites); switch on more in Rights once they are added.
-        </HelpTip>
+      <h3 className="subhead">Add a person</h3>
+      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <Field label="Name">
+        <input type="text" autoComplete="off" maxLength={MAX_DISPLAY_NAME_CHARS}
+          value={name} disabled={adding} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field label="Google email">
+        <input type="email" required autoComplete="off" spellCheck={false} maxLength={MAX_EMAIL_CHARS}
+          value={email} disabled={adding} onChange={(e) => setEmail(e.target.value)} />
+      </Field>
+      <div className="field-item">
+        <div className="field-label-row"><span id={presetLabel}>What can they do?</span></div>
+        <div className="field-control">
+          <div className="segmented" role="radiogroup" aria-labelledby={presetLabel}>
+            {ADD_PRESETS.map((p) => (
+              <label key={p.value}>
+                <input type="radio" name={`${presetLabel}-preset`} value={p.value} checked={preset === p.value}
+                  disabled={adding} onChange={() => setPreset(p.value)} />
+                <span>{p.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
       </div>
-      {/* Left visible: without it the person's first sign-in fails before it reaches Baihe. */}
+      <dl className="admin-add-presets">
+        {ADD_PRESETS.map((p) => (
+          <div key={p.value}>
+            <dt>{p.label}</dt>
+            <dd>
+              {p.about}
+              {p.value === 'paid' && preset === 'paid' && (
+                <Field label="Paid limit a month (USD)" help="Paid engines stop for them once this month's spending reaches it. You can change it on their row later."
+                  error={touched ? problem : null}>
+                  <input type="text" inputMode="decimal" autoComplete="off" placeholder="5"
+                    value={paidLimit} disabled={adding} onChange={(e) => setPaidLimit(e.target.value)} />
+                </Field>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {preset !== 'admin' && (
+        <Field label="Also allow the browser extension and Baihe Grab" help={rightAbout('extension.send') ?? undefined}>
+          <Toggle checked={extension} disabled={adding} onChange={setExtension} />
+        </Field>
+      )}
+      <div className="actions">
+        {preset === 'admin' ? (
+          // Making an admin can't be undone from away from the PC, so it takes a second press.
+          <ConfirmButton name={name.trim() || email.trim()} label={`${label} as admin…`} verb="add as admin" tone="primary"
+            firstClass={buttonClass('primary')} busy={adding} disabled={blocked} onConfirm={() => void submit()} />
+        ) : (
+          <button type="submit" className={buttonClass('primary')} disabled={blocked}>
+            {adding ? 'Adding…' : label}
+          </button>
+        )}
+      </div>
+    </form>
+  )
+}
+
+/** After Add: the address to send the new person, how they get in, and the Google test-user reminder. No QR
+ * code: the app has no QR library, and the code must not come from a web service. */
+function AddedCard({ user, onDone }: { user: AdminUser; onDone: () => void }) {
+  const touch = useMediaQuery('(pointer: coarse)')
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [found, setFound] = useState<AdminHouseholdLink | null>(null)
+  const [announce, setAnnounce] = useState('')
+  useEffect(() => {
+    let live = true
+    // A failed read leaves only the link out; the person was added either way.
+    getHouseholdLink().then((r) => live && setFound(r), () => live && setFound({ public_url: '', restart_needed: false }))
+    return () => {
+      live = false
+    }
+  }, [])
+  const link = found?.public_url ?? ''
+  const copy = async () => {
+    if (link && await copyText(link)) {
+      setAnnounce('Copied.')
+    } else {
+      inputRef.current?.focus()
+      setAnnounce(copyFallbackText(touch))
+    }
+  }
+  const who = user.display_name || user.email
+  return (
+    <div className="diag-stack admin-added" role="group" aria-label={`${who} was added`} data-testid="admin-added">
+      <p>
+        <strong>{`${who} can sign in now.`}</strong>{' '}
+        <span className="muted">{`${user.email} was added. Their first Google sign-in links the account.`}</span>
+      </p>
+      {found === null ? (
+        <div className="token-row">
+          <span className="muted">Loading…</span>
+          <button type="button" className={buttonClass('ghost')} onClick={onDone}>Done</button>
+        </div>
+      ) : link ? (
+        <>
+          <span className="muted">Send them this link:</span>
+          <div className="token-row">
+            <input ref={inputRef} readOnly value={link} autoComplete="off" spellCheck={false}
+              aria-label="Link to send them" onFocus={(e) => e.currentTarget.select()} />
+            <button type="button" className={buttonClass('secondary')} onClick={() => void copy()}>Copy</button>
+            <button type="button" className={buttonClass('ghost')} onClick={onDone}>Done</button>
+          </div>
+          {found.restart_needed && (
+            <span className="muted">Restart Baihe before they open it: this address was saved in Remote access and is not live yet.</span>
+          )}
+          <span className="muted" aria-live="polite">{announce}</span>
+        </>
+      ) : (
+        <div className="token-row">
+          <span className="muted">
+            There is no address to send yet: <a href={routeHref({ name: 'admin', card: 'remote' })}>set up remote access</a>,
+            then send them its public name.
+          </span>
+          <button type="button" className={buttonClass('ghost')} onClick={onDone}>Done</button>
+        </div>
+      )}
+      <ol className="admin-added-steps">
+        <li>Open it on their phone and sign in with Google.</li>
+        <li>Add it to the home screen, or install the app.</li>
+      </ol>
+      {/* Without it the person's first sign-in fails before it reaches Baihe. */}
       <p className="muted">
         While your Google app is in testing, also add the same email to its test users (Google Cloud Console, OAuth
         consent screen), or Google refuses the sign-in before it reaches Baihe.
       </p>
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
-      <Field label="Email">
-        <input type="email" required autoComplete="off" spellCheck={false} maxLength={MAX_EMAIL_CHARS}
-          value={email} disabled={adding} onChange={(e) => setEmail(e.target.value)} />
-      </Field>
-      <Field label="Name (optional)">
-        <input type="text" autoComplete="off" maxLength={MAX_DISPLAY_NAME_CHARS}
-          value={name} disabled={adding} onChange={(e) => setName(e.target.value)} />
-      </Field>
-      <Field label="Also allow the browser extension and Baihe Grab" help={rightAbout('extension.send') ?? undefined}>
-        <Toggle checked={extension} disabled={adding} onChange={setExtension} />
-      </Field>
-      <div className="actions">
-        <button type="submit" className={buttonClass('primary')} disabled={busy || adding || !email.trim()}>
-          {adding ? 'Adding…' : 'Add person'}
-        </button>
-      </div>
-    </form>
+    </div>
   )
 }
