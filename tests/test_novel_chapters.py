@@ -412,6 +412,22 @@ def test_a_list_that_does_not_fit_the_text_is_not_carried_on(isolated_db):
     assert _titles(did) == ["Earlier text (not split)", "第3章 标题"]
 
 
+def test_a_paragraph_added_by_hand_does_not_shift_the_chapters(isolated_db):
+    """A blank line of the longer text can sit exactly where the list ends."""
+    did = _drama()
+    for n in (1, 2, 3):
+        _import(did, n)
+    size = os.path.getsize(_raw(did))
+    with open(_raw(did), "rb") as f:
+        text = f.read()
+    last = text.rindex(b"\n\n")
+    added = "字".encode() * ((size - last) // 3) + b"x" * ((size - last) % 3)
+    with open(_raw(did), "wb") as f:
+        f.write(added + text)
+    _import(did, 4)
+    assert _titles(did) == ["Earlier text (not split)", "第4章 标题"]
+
+
 def _full_disk(monkeypatch, module, path, after):
     """Writing `path` through `module` stops with a full disk once `after` bytes or characters are in."""
     real_open = open

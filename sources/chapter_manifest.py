@@ -318,6 +318,17 @@ def _as_written(text: str) -> bytes:
     return text.replace("\n", os.linesep).encode("utf-8")
 
 
+def _still_there(f, chapters: list) -> bool:
+    """Whether the last titled chapter still starts with its title. A text made
+    longer by hand can have a blank line where the list ends by chance."""
+    last = next((c for c in reversed(chapters) if c["title"]), None)
+    if last is None:
+        return True
+    title = "".join(last["title"].split())
+    head = slice_text(f, last["start"], last["length"], 0, 2 * _MAX_TITLE)
+    return "".join(head.split()).startswith(title)
+
+
 def _record(drama_id, pre_size, post_size, content_start, content_length, content_chars,
             title, source, url):
     known = _read(drama_id)
@@ -333,7 +344,7 @@ def _record(drama_id, pre_size, post_size, content_start, content_length, conten
             f.seek(listed)
             # The list is only behind when the text goes on where it ends, as an append writes it. That
             # happens when the list could not be saved for a chapter: another program had it open.
-            if chapters and listed < pre_size and f.read(len(gap)) == gap:
+            if chapters and listed < pre_size and f.read(len(gap)) == gap and _still_there(f, chapters):
                 start = listed + len(gap)
             else:
                 chapters, start = [], 0
