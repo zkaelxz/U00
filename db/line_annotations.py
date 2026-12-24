@@ -87,11 +87,16 @@ def move_clashing_notes(conn, drama_id: int, from_id: int, to_id: int):
     note per term, so they move as "term (2)" and so on. One that says the same, or a
     generated one without a term, is left to go with its line."""
     def notes_on(line_id):
-        return conn.execute("SELECT id, term, note FROM translation_notes "
+        return conn.execute("SELECT id, term, note, typed FROM translation_notes "
                             "WHERE drama_id = ? AND line_id = ? ORDER BY id", (drama_id, line_id)).fetchall()
     taken = {r["term"]: r["note"] for r in notes_on(to_id)}
     for r in notes_on(from_id):
-        if not r["term"] or taken.get(r["term"]) == r["note"]:
+        if not r["term"]:
+            continue
+        if taken.get(r["term"]) == r["note"]:
+            # The one that stays is a person's if either was.
+            conn.execute("UPDATE translation_notes SET typed = ? WHERE drama_id = ? AND line_id = ? "
+                         "AND term = ? AND typed = 0", (r["typed"], drama_id, to_id, r["term"]))
             continue
         term = next(t for t in (f"{r['term']} ({n})" for n in itertools.count(2)) if t not in taken)
         conn.execute("UPDATE translation_notes SET line_id = ?, term = ? WHERE id = ?",
@@ -103,10 +108,10 @@ def move_clashing_notes(conn, drama_id: int, from_id: int, to_id: int):
 # Notes and emotion tags in a history copy of the lines
 # ---------------------------------------------------------------------------
 
-# What a copy records of each. A line holds one note per term and one emotion tag.
+# What a copy records of each, besides its id. A line holds one note per term and one emotion tag.
 _ATTACHED_COLUMNS = {
-    "translation_notes": ("id", "term", "note_type", "note", "created_at", "typed"),
-    "line_emotions": ("id", "emotion", "intensity", "note", "created_at"),
+    "translation_notes": {"term": str, "note_type": str, "note": str, "created_at": str, "typed": int},
+    "line_emotions": {"emotion": str, "intensity": float, "note": str, "created_at": str},
 }
 
 
@@ -115,11 +120,20 @@ def attached_by_line(conn, drama_id: int) -> dict:
     shape a history copy keeps under a line's "attached" and put_back_attached reads."""
     out: dict = {}
     for table, columns in _ATTACHED_COLUMNS.items():
-        for r in conn.execute(f"SELECT line_id, {', '.join(columns)} FROM {table} "
+        for r in conn.execute(f"SELECT line_id, id, {', '.join(columns)} FROM {table} "
                               "WHERE drama_id = ? AND line_id IS NOT NULL ORDER BY id", (drama_id,)):
             rows = out.setdefault(r["line_id"], {}).setdefault(table, [])
-            rows.append({c: r[c] for c in columns})
+            rows.append({c: r[c] for c in ("id", *columns)})
     return out
+
+
+def _storable(value, kind) -> bool:
+    if value is None:
+        return True
+    if kind is str:
+        return isinstance(value, str)
+    # SQLite's integers end at 2 ** 63.
+    return isinstance(value, (int, float)) and abs(value) < 2 ** 63
 
 
 def _recorded_rows(ln, table: str) -> list:
@@ -127,10 +141,12 @@ def _recorded_rows(ln, table: str) -> list:
     imported backup, so anything attached_by_line can't have written is dropped."""
     attached = (getattr(ln, "restored_from", None) or {}).get("attached")
     rows = attached.get(table) if isinstance(attached, dict) else None
-    return [{c: r.get(c) for c in _ATTACHED_COLUMNS[table]}
-            for r in (rows if isinstance(rows, list) else [])
-            if isinstance(r, dict) and all(r.get(c) is None or isinstance(r.get(c), (str, int, float))
-                                           for c in _ATTACHED_COLUMNS[table])]
+    kinds, out = _ATTACHED_COLUMNS[table], []
+    for r in rows if isinstance(rows, list) else []:
+        row = {c: r.get(c) for c in kinds} if isinstance(r, dict) else {}
+        if any(v is not None for v in row.values()) and all(_storable(v, kinds[c]) for c, v in row.items()):
+            out.append({"id": r.get("id") if isinstance(r.get("id"), int) else None, **row})
+    return out
 
 
 def put_back_attached(conn, drama_id: int, lines, inserted: set):
@@ -138,23 +154,21 @@ def put_back_attached(conn, drama_id: int, lines, inserted: set):
     the line has none on that term (or no tag) now. One a merge moved to another line comes
     back as it reads today. One that is gone is written again, but only on a line this save
     inserted: from a line that was here all along, a person deleted it."""
-    for table, columns in _ATTACHED_COLUMNS.items():
+    for table in _ATTACHED_COLUMNS:
         wanted = [(ln, row) for ln in lines for row in _recorded_rows(ln, table)]
         if not wanted:
             continue
-        # (line, term); an emotion tag has no term.
-        places = {(ln.id, row.get("term")) for ln, row in wanted}
         now = {r["id"]: dict(r) for r in conn.execute(
             f"SELECT * FROM {table} WHERE drama_id = ?", (drama_id,))}
+        # (line, term); an emotion tag has no term.
         taken = {(r["line_id"], r.get("term")) for r in now.values()}
         for ln, row in wanted:
             place = (ln.id, row.get("term"))
             if place in taken:
                 continue
             held = now.get(row["id"])
-            # created_at too: in a title restored from a backup the copy's note ids are another library's.
-            if (held is not None and held["created_at"] == row["created_at"]
-                    and (held["line_id"], held.get("term")) not in places):
+            # created_at too: restoring the whole library lets a deleted note's id be given out again.
+            if held is not None and held["created_at"] == row["created_at"]:
                 values = {"line_id": ln.id, **({"term": row["term"]} if "term" in row else {})}
                 conn.execute(f"UPDATE {table} SET {', '.join(c + ' = ?' for c in values)} WHERE id = ?",
                              [*values.values(), held["id"]])

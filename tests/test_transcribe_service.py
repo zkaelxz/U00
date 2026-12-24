@@ -6,6 +6,7 @@ its "job does everything" start_transcribe_run action.
 The job body (_run_transcribe_and_apply_job) is called directly, and
 transcribe_for_timing is mocked throughout, so no real model/GPU/audio is involved.
 """
+import contextlib
 import functools
 import multiprocessing
 import json
@@ -2267,8 +2268,26 @@ class TestARunOverATitleWithNotes:
         assert ids[2] not in [r["id"] for r in rows]
         assert self._attached(isolated_db, did) == attached
 
-    def test_a_run_from_the_start_replaces_every_line(self, isolated_db, monkeypatch):
+    def test_a_line_that_begins_at_the_start_time_is_heard_again(self, isolated_db, monkeypatch):
         did, ids = self._title(isolated_db)
+        self._redo(monkeypatch, did, [(100.0, 105.0, "新的一句")], start_at_seconds=100.0)
+        assert [r["zh"] for r in isolated_db.load_lines(did)] == ["第一句", "新的一句"]
+
+    def test_saved_name_fixes_leave_the_kept_lines_alone(self, isolated_db, monkeypatch):
+        """They may be translated, and nothing would say that their source text changed."""
+        did, ids = self._title(isolated_db)
+        isolated_db.update_drama(did, series_id=(sid := isolated_db.get_or_create_series("S")))
+        isolated_db.upsert_glossary_term(sid, "沈清", "Shen Qing", aliases="一句")
+        self._redo(monkeypatch, did, [(120.0, 125.0, "新的一句")], start_at_seconds=120.0)
+        assert [r["zh"] for r in isolated_db.load_lines(did)] == ["第一句", "第二句", "新的沈清"]
+
+    @pytest.mark.parametrize("start", [None, -1.0])
+    def test_a_run_from_the_start_replaces_every_line(self, isolated_db, monkeypatch, start):
+        """Even one whose time no editor could have set."""
+        did, ids = self._title(isolated_db)
+        with contextlib.closing(isolated_db.get_conn()) as conn:
+            conn.execute("UPDATE lines SET start = ? WHERE id = ?", (start, ids[0]))
+            conn.commit()
         self._redo(monkeypatch, did, [(120.0, 125.0, "新的一句")])
         assert [r["zh"] for r in isolated_db.load_lines(did)] == ["新的一句"]
 

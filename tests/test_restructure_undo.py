@@ -495,7 +495,9 @@ def test_a_copy_cannot_set_an_id_the_app_never_gave_out(bad_id):
 @pytest.mark.parametrize("attached", [
     "x", ["x"], {"translation_notes": "x"}, {"translation_notes": ["x", None]},
     {"translation_notes": [{"id": [1], "term": {"a": 1}, "note": "n"}]}, {"line_emotions": {"emotion": "joy"}},
-    {"lines": [{"id": 1, "zh": "x"}]}])
+    {"lines": [{"id": 1, "zh": "x"}]}, {"translation_notes": [{}], "line_emotions": [{"id": 3}]},
+    {"translation_notes": [{"term": 5, "note": "n"}, {"term": "5", "note": 5}]},
+    {"line_emotions": [{"emotion": "joy", "intensity": 10 ** 30}]}])
 def test_a_damaged_copy_still_restores_its_lines(attached):
     did, ids = _seed(ROWS)
     history_id = _copy_of(did, lambda rows: rows[2].update(attached=attached))
@@ -503,17 +505,41 @@ def test_a_damaged_copy_still_restores_its_lines(attached):
     assert _attached(did) == [[], []]
 
 
-def test_a_note_is_not_taken_from_another_line_by_an_id_from_another_library():
-    """A title restored from a backup gets new note ids while its history copies keep the old
-    ones, so a copy's id can name another note, even one written in the same second."""
+def test_a_note_that_was_given_a_deleted_notes_id_stays_on_its_line():
+    """A whole-library restore sets the id counter back to the highest id in the backup."""
     did, ids = _seed(ROWS)
-    db.save_translation_notes(did, [{"line_id": lid, "term": "好", "note": f"on {n}"}
-                                    for n, lid in enumerate(ids[:3])])
-    attached = _attached(did)
-
-    def shifted(rows):
-        for row in rows[:3]:
-            row["attached"]["translation_notes"][0]["id"] += 1
-    history_id = _copy_of(did, shifted)
+    lines_service.add_note(did, ids[2], "谢谢", "honorific", "the deleted one")
+    [deleted] = db.list_translation_notes(did)
+    history_id = db.save_line_history_snapshot(did, db.load_line_objects(did), "copy")
+    db.delete_translation_note(deleted["id"])
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("UPDATE sqlite_sequence SET seq = 0 WHERE name = 'translation_notes'")
+        conn.commit()
+    lines_service.add_note(did, ids[0], "你", "idiom", "written later")
+    assert [n["id"] for n in db.list_translation_notes(did)] == [deleted["id"]]
     assert _restore_after_delete(did, ids, history_id) == ids
-    assert [r[1:] for r in _attached(did)[0]] == [r[1:] for r in attached[0]]
+    assert [(n["line_id"], n["note"]) for n in db.list_translation_notes(did)] == [
+        (ids[0], "written later"), (ids[2], "the deleted one")]
+
+
+def test_a_note_a_merge_moved_goes_back_to_its_line_alone():
+    did, ids = _seed(ROWS)
+    for lid, note in zip(ids, ("deleted before the merge", "moved by the merge")):
+        lines_service.add_note(did, lid, "好", "idiom", note)
+    history_id = db.save_line_history_snapshot(did, db.load_line_objects(did), "copy")
+    db.delete_translation_note(db.list_translation_notes(did)[0]["id"])
+    merged = svc.merge_lines(did, ids[:2], ids)
+    assert [(n["line_id"], n["term"]) for n in db.list_translation_notes(did)] == [(ids[0], "好")]
+    svc.restore_version(did, history_id, merged["line_ids"])
+    assert [(n["line_id"], n["note"]) for n in db.list_translation_notes(did)] == [
+        (ids[1], "moved by the merge")]
+
+
+def test_the_same_note_typed_and_generated_stays_a_persons_when_merged():
+    did, ids = _seed(ROWS)
+    db.save_translation_notes(did, [{"line_id": ids[0], "term": "好", "note_type": "idiom", "note": "same"}])
+    lines_service.add_note(did, ids[1], "好", "idiom", "same")
+    svc.merge_lines(did, ids[:2], ids)
+    db.save_translation_notes(did, [{"line_id": ids[0], "term": "好", "note": "another run's"}])
+    assert [(n["line_id"], n["term"], n["note"]) for n in db.list_translation_notes(did)] == [
+        (ids[0], "好", "same")]

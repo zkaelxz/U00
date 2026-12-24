@@ -696,7 +696,7 @@ def _replace_lines(drama_id, lines, start_at=0.0) -> None:
         for ln in lines:
             ln.id = None   # a refused save took back the ids it gave them
         # Copies: the save compares the lines as read with what is stored.
-        now = [dataclasses.replace(ln) for ln in existing if ln.start < start_at] + lines
+        now = [dataclasses.replace(ln) for ln in existing if start_at and (ln.start or 0) < start_at] + lines
         for idx, ln in enumerate(now):
             ln.idx = idx
         try:
@@ -837,7 +837,7 @@ def _run_after_save_hooks(job_id, drama_id: int, outcome: dict) -> None:
     gets the name fixes and drops the old lines' check state, but starts no check."""
     cancelled = background_jobs.is_cancel_requested(job_id)
     timing_check_service.after_run(drama_id, outcome, start=not cancelled)
-    name_fix_service.after_transcription(drama_id)
+    name_fix_service.after_transcription(drama_id, {ln.id for ln in outcome["lines"]})
     if cancelled:
         return
     speech_coverage_service.after_run(drama_id)

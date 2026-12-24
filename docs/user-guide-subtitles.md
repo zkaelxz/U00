@@ -942,7 +942,7 @@ title): **Add media** (**Lines come from**, **Add audio or video by** upload (wi
 or URL, import a subtitle file, Keep original files; while **Upload** or **Import** is waiting on you, a **Still needed** line under it says for what and takes you there; the media file box also takes a dropped file, and a
 dropped `.srt`, `.vtt`, `.ass` or `.lrc` lands in Import subtitle file), **Run** (the language and the
 Transcribe button come first, with the time estimate, any Still needed line and the last run; the model,
-Chinese script, transcript text and Detect speakers sit under **More options** (so does **Start at**, in Guided too: type 12:30 or seconds to skip a long intro; the run hears the audio only from there and makes no lines before it, lines you already have before it stay, it is not saved with the title, and a supplied transcript ignores it), whose closed line names the
+Chinese script, transcript text and Detect speakers sit under **More options** (so does **Start at**, in Guided too: type 12:30 or seconds to skip a long intro; the run hears the audio only from there and makes no lines before it, lines you already have before it stay (Detect speakers still goes over the whole title), it is not saved with the title, and a supplied transcript ignores it), whose closed line names the
 current choices; Advanced options, Auto-tune and Speech coverage sit under **Tools**; both folds remember how
 you left them) and **Details** (titles, language, media type, series, status, episode, summary, link and tags,
 then the credits (folded until you open them, or press Add credits): author, studio, director, cast, genre, the cover and romanized names, Fill in details; an
