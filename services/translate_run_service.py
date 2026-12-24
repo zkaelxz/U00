@@ -194,6 +194,7 @@ def get_translate_config(drama_id: int) -> dict:
         # The form shows it as "X of $cap" (what the cap counts, since any
         # reset) or, with no cap, as the month's real spend.
         "month_spend": db.get_month_spend(since_reset=monthly_cap > 0),
+        "confirm_paid_run_usd": float(settings_service.get("confirm_paid_run_usd") or 0),
         "cap_applies_by_engine": {name: engine_cap_applies(name, free_tier, None)
                                   for name in engine_registry.ENGINES},
         "bulk_supported_engines": [e for e in bulk_translate.BULK_ENGINES
@@ -379,7 +380,23 @@ def estimate_translate_cost(drama_id: int, engine_name: str | None = None, model
         "estimate_above_cap": bool(estimated is not None and effective_cap is not None
                                    and estimated > effective_cap),
         "balance_too_low": check_balance and translate_run_options.balance_too_low(engine_name, estimated),
+        "confirm_above_usd": None if free else confirm_above_usd(monthly_cap, spend),
     }
+
+
+CONFIRM_SHARE_OF_LEFT = 0.1
+
+
+def confirm_above_usd(monthly_cap: float, spend: float) -> Optional[float]:
+    """What a paid Translate run may cost above which it asks first: the Settings amount, or 10% of what is
+    left of the monthly cap when that is lower, so a nearly spent cap asks about small runs too.
+    None when the setting is 0."""
+    amount = float(settings_service.get("confirm_paid_run_usd") or 0)
+    if amount <= 0:
+        return None
+    if monthly_cap > 0:
+        amount = min(amount, CONFIRM_SHARE_OF_LEFT * max(0.0, monthly_cap - spend))
+    return round(amount, 2)
 
 
 def load_novel_reference(drama_id: int, drama: dict) -> Optional[str]:

@@ -200,6 +200,8 @@ class TranslateRunConfig(BaseModel):
     monthly_cap_usd: float
     month_spend: float
     cap_applies_by_engine: Dict[str, bool]
+    # Settings > Costs' "Confirm Translate runs above"; 0: Translate starts without asking.
+    confirm_paid_run_usd: float = 0.0
     bulk_supported_engines: List[str]
     # Never the URL. None when the drama's engine isn't Ollama
     # (not probed).
@@ -243,6 +245,8 @@ class TranslateRunEstimate(BaseModel):
     estimate_above_cap: bool
     # DeepSeek's prepaid balance is below the estimate; the run still starts.
     balance_too_low: bool = False
+    # The page asks before starting a run estimated above this; None when it never asks (free, or the setting is 0).
+    confirm_above_usd: Optional[float] = None
 
 
 class TranslateFallbackEngine(BaseModel):

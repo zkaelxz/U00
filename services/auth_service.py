@@ -311,6 +311,13 @@ def admin_list_users(actor_id=None, now: float | None = None) -> list:
     return [_admin_view(u, actor_id, now, with_key, spend) for u in list_users()]
 
 
+def at_pc_month_spend() -> float:
+    """This month's counted spend logged for no account: the owner at the PC (lib.acting logs them as None).
+    Taken as the whole counted spend less every account's, which get_month_spend_by_user counts the same way."""
+    left = db.get_month_spend() - sum(db.get_month_spend_by_user().values())
+    return round(max(0.0, left), 6)
+
+
 def _users_with_own_key() -> set:
     from services import member_key_service   # it imports this module
     return member_key_service.user_ids_with_key()

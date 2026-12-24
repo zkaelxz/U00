@@ -251,6 +251,11 @@ export interface components {
         /** AdminUserList */
         AdminUserList: {
             /**
+             * At Pc Month Paid Spend Usd
+             * @default 0
+             */
+            at_pc_month_paid_spend_usd: number;
+            /**
              * Member Permissions
              * @default []
              */
@@ -17251,6 +17256,11 @@ export interface components {
              * @default
              */
             comic_glossary_custom: string;
+            /**
+             * Confirm Paid Run Usd
+             * @default 0
+             */
+            confirm_paid_run_usd: number;
             /** Cookies Browser */
             cookies_browser: string | null;
             /** Cookies File */
@@ -17705,6 +17715,8 @@ export interface components {
             claude_reasoning?: string | null;
             /** Comic Glossary Custom */
             comic_glossary_custom?: string | null;
+            /** Confirm Paid Run Usd */
+            confirm_paid_run_usd?: number | null;
             /** Cookies Browser */
             cookies_browser?: string | null;
             /** Cookies File */
@@ -21441,6 +21453,11 @@ export interface components {
             };
             /** Checked Count */
             checked_count: number;
+            /**
+             * Confirm Paid Run Usd
+             * @default 0
+             */
+            confirm_paid_run_usd: number;
             /** Default Female Pronouns */
             default_female_pronouns: boolean | null;
             /**
@@ -21563,6 +21580,8 @@ export interface components {
             balance_too_low: boolean;
             /** Cap Applies */
             cap_applies: boolean;
+            /** Confirm Above Usd */
+            confirm_above_usd: number | null;
             /** Effective Cap Usd */
             effective_cap_usd: number | null;
             /** Engine */

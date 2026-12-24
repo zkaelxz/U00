@@ -344,6 +344,7 @@ class SettingsPreferences(TimingPreferences):
     episode_summary_engine: str
     monthly_cap_usd: Optional[float] = None
     spend_warning_usd: float = 20.0
+    confirm_paid_run_usd: float = 0.0
     narration_pace: float = 0.9
     max_upload_mb: int = 20480
     member_upload_mb: int = 1024
@@ -474,6 +475,7 @@ class SettingsUpdateRequest(TimingPreferencesUpdate):
     episode_summary_engine: Optional[StrictStr] = Field(None, max_length=40)
     monthly_cap_usd: Optional[Union[StrictInt, StrictFloat]] = None
     spend_warning_usd: Optional[Union[StrictInt, StrictFloat]] = None
+    confirm_paid_run_usd: Optional[Union[StrictInt, StrictFloat]] = None
     narration_pace: Optional[Union[StrictInt, StrictFloat]] = None
     max_upload_mb: Optional[StrictInt] = None
     member_upload_mb: Optional[StrictInt] = None

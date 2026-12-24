@@ -52,6 +52,9 @@ class AdminUserList(BaseModel):
     users: List[AdminUser]
     # The rights an admin can give or take on a member account, in display order.
     member_permissions: List[str] = []
+    # This month's paid spend logged for no account (the owner at the PC), counted like month_paid_spend_usd,
+    # so the people's figures and this add up to the month's counted spend.
+    at_pc_month_paid_spend_usd: float = 0.0
 
 
 class AdminSessionsRevoked(BaseModel):

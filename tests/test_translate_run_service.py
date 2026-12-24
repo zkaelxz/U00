@@ -171,6 +171,22 @@ def test_monthly_refusal_and_above_cap(isolated_db, cap):
     assert r["effective_cap_usd"] == 1000.0 and r["estimate_above_cap"] is False
 
 
+def test_confirm_amount_is_the_setting_or_a_tenth_of_what_is_left(isolated_db, cap, free_engine):
+    did = _drama()
+    _seed(did, [("你好", "")])
+    cap(0.0)
+    assert svc.estimate_translate_cost(did, "claude")["confirm_above_usd"] is None
+    assert svc.get_translate_config(did)["confirm_paid_run_usd"] == 0.0
+    settings_service.set_settings({"confirm_paid_run_usd": 0.5})
+    assert svc.get_translate_config(did)["confirm_paid_run_usd"] == 0.5
+    assert svc.estimate_translate_cost(did, "claude")["confirm_above_usd"] == 0.5
+    cap(60.0, spend=36.4)
+    assert svc.estimate_translate_cost(did, "claude")["confirm_above_usd"] == 0.5
+    cap(60.0, spend=58.0)
+    assert svc.estimate_translate_cost(did, "claude")["confirm_above_usd"] == 0.2
+    assert svc.estimate_translate_cost(did, free_engine)["confirm_above_usd"] is None
+
+
 @pytest.mark.parametrize("engine", ["deepl", "google", "libretranslate", "nllb"])
 def test_a_removed_engine_is_refused_with_a_clear_message(isolated_db, engine):
     did = _drama()
