@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { readPref } from './hooks/usePersistedState'
 import { loadReads, parseReads, type PhoneReads } from './phoneReads'
-import { GONE_KEY, TRACKED_KEY, parseGone, parseTracked, untrack, type TrackedPhoneSeries } from './phoneTracked'
+import { GONE_KEY, TRACKED_KEY, parseGone, parseTracked, noteGone, type TrackedPhoneSeries } from './phoneTracked'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -50,7 +50,7 @@ describe('stored phone preferences', () => {
   it('keeps only the 300 latest removals', () => {
     const old = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`https://a.example/s/${i}`, i + 1]))
     const { stored } = stubStorage({ [GONE_KEY]: old })
-    untrack([owl], owl.url)
+    noteGone(owl.url)
     const gone = stored(GONE_KEY)
     expect(Object.keys(gone)).toHaveLength(300)
     expect(gone[owl.url]).toBeGreaterThan(300)
