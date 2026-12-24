@@ -269,7 +269,7 @@ test('with "Confirm Translate runs above" set, a paid run asks first; Cancel, a 
     : route.fulfill({ json: {
       engine: real.translation_engine, model: null, estimated_usd: 1.0, alignment_check_usd: 0.1, target_line_count: 3,
       free: false, cap_applies: true, effective_cap_usd: 60, monthly_refusal: false, estimate_above_cap: false,
-      balance_too_low: false, confirm_above_usd: 0.5,
+      balance_too_low: false, price_unknown: false, confirm_above_usd: 0.5,
     } })))
   const bodies: Record<string, unknown>[] = []
   // A refusal ends each started run at once, so no job is polled.

@@ -736,7 +736,7 @@ describe('confirmRunText', () => {
   const est = (over: Partial<TranslateRunEstimate>): TranslateRunEstimate => ({
     engine: 'claude', model: null, estimated_usd: 1.0, alignment_check_usd: 0.1, target_line_count: 480, free: false,
     cap_applies: true, effective_cap_usd: 60, monthly_refusal: false, estimate_above_cap: false,
-    balance_too_low: false, confirm_above_usd: 0.5, ...over,
+    balance_too_low: false, price_unknown: false, confirm_above_usd: 0.5, ...over,
   })
 
   it('asks when the run may cost more than the amount, judge and a quarter\'s margin included', () => {
