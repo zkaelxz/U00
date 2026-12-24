@@ -592,8 +592,8 @@ def _usage_key(row) -> tuple:
 
 def _clean_usage_row(row: dict):
     """The row as this library stores it, or None when it can't be a usage
-    row (no usable or a future time stamp, or a cost that isn't a finite
-    non-negative number). Text stays as written (only cut to length) so the
+    row (no usable or a future time stamp, or a cost that is neither missing
+    nor a finite non-negative number). Text stays as written (only cut to length) so the
     row still matches its original when deduplicating."""
     try:
         created = datetime.datetime.fromisoformat(str(row.get("created_at") or ""))
@@ -611,7 +611,8 @@ def _clean_usage_row(row: dict):
     if created > clock.utcnow() + _USAGE_CLOCK_SKEW:
         return None
     text = {k: row[k][:n] if isinstance(row.get(k), str) else None for k, n in _USAGE_TEXT.items()}
-    return {**text, **numbers, "estimated_cost_usd": costs[0],
+    return {**text, **numbers,
+            "estimated_cost_usd": None if row.get("estimated_cost_usd") is None else costs[0],
             "estimated_cost_usd_before_recost": costs[1] if len(costs) > 1 else None,
             "created_at": created.isoformat()}
 

@@ -5,7 +5,9 @@ import { openSettingsGroups } from './settingsNav'
 test('spending: reset this month\'s counter with a confirm, then undo', async ({ page }) => {
   const settingsRoute = '**/api/settings'
   let resetAt: string | null = null
+  let unpriced = 0
   const status = () => ({
+    month_unpriced_calls: unpriced,
     month_spend_usd: 12.5,
     month_spend_counted_usd: resetAt ? 0 : 12.5,
     month_spend_reset_at: resetAt,
@@ -38,4 +40,8 @@ test('spending: reset this month\'s counter with a confirm, then undo', async ({
   await box.getByRole('button', { name: 'Undo reset' }).click()
   await expect(page.getByTestId('month-spend')).toHaveText('This month: $12.50 · cap $20.00')
   await expect(page.getByTestId('month-reset-at')).toHaveCount(0)
+  // Calls the cap can't count are named beside the amount.
+  unpriced = 3
+  await page.reload()
+  await expect(page.getByTestId('month-spend')).toHaveText('This month: $12.50, plus 3 calls with no known price · cap $20.00')
 })

@@ -73,7 +73,8 @@ def month_cap_usd() -> float:
 def engine_cap_applies(engine_name: str, gemini_free_tier: bool, model) -> bool:
     """`model` has no default so a caller cannot forget it; pass None only where
     the engine runs its default model."""
-    return engine_name in _CAP_ENGINES and not (engine_name == "gemini" and gemini_free_tier)
+    return (engine_name in _CAP_ENGINES and not (engine_name == "gemini" and gemini_free_tier)
+            and not engine_registry.is_free_engine(engine_name))
 
 
 def refuse_when_cap_spent(engine_name: str, gemini_free_tier: bool, model) -> None:
@@ -301,7 +302,9 @@ def estimate_translate_cost(drama_id: int, engine_name: str | None = None, model
     would translate). batch_size (optional): the run's own batch size, which
     sets how many times the instructions are sent; omitted, the engine's default.
     style_preset (optional): the Style the form picked; omitted, the title's own.
-    keep_checked: translate_run_options.select_lines's."""
+    keep_checked: translate_run_options.select_lines's.
+    price_unknown: the run costs money the engine's server sets, so every dollar
+    figure is None."""
     reflect = reflect and engine_registry.REFLECT_RUNS_ENABLED
     gemini_free_tier = settings_service.resolve_gemini_free_tier(gemini_free_tier)
     drama = ownership_service.require_drama(drama_id)
@@ -326,7 +329,8 @@ def estimate_translate_cost(drama_id: int, engine_name: str | None = None, model
     free_tier = engine_name == "gemini" and gemini_free_tier
     resolved_model = model or engine_registry.effective_default_model(engine_name)
     cap_applies = engine_cap_applies(engine_name, gemini_free_tier, resolved_model)
-    free = (engine_name in engine_registry.FREE_ENGINES and not cap_applies) or free_tier
+    free = (engine_registry.is_free_engine(engine_name) and not cap_applies) or free_tier
+    price_unknown = engine_registry.price_unknown(engine_name)
 
     lines = db.load_lines(drama_id)
     targets = [ln for ln in lines if (ln.get("zh") or "").strip()
@@ -337,7 +341,7 @@ def estimate_translate_cost(drama_id: int, engine_name: str | None = None, model
         targets = [ln for ln in targets if ln["id"] not in kept]
 
     estimated = None
-    if targets:
+    if targets and not price_unknown:
         # The helpers only read name/model/free_tier, so a stand-in avoids
         # constructing a real engine (SDK import, key, network).
         stand_in = SimpleNamespace(name=engine_name, model=resolved_model, free_tier=free_tier)
@@ -355,7 +359,7 @@ def estimate_translate_cost(drama_id: int, engine_name: str | None = None, model
         if bulk and not reflect and cap_applies:
             estimated *= bulk_translate.BATCH_PRICE_FACTOR
     alignment_usd = (_alignment_check_estimate(engine_name, resolved_model, targets)
-                     if targets and not bulk and not free else None)
+                     if targets and not bulk and not free and not price_unknown else None)
 
     monthly_cap = month_cap_usd() if cap_applies else 0.0
     spend = db.get_month_spend() if monthly_cap else 0.0
@@ -365,6 +369,8 @@ def estimate_translate_cost(drama_id: int, engine_name: str | None = None, model
         effective_cap, refusal = pricing.resolve_cost_cap(
             job_cost_cap_usd, monthly_cap, spend)
         monthly_refusal = bool(refusal)
+    if price_unknown:
+        effective_cap = None  # this run's own cost can never reach it
 
     return {
         "engine": engine_name,
@@ -373,6 +379,7 @@ def estimate_translate_cost(drama_id: int, engine_name: str | None = None, model
         "alignment_check_usd": alignment_usd,
         "target_line_count": len(targets),
         "free": free,
+        "price_unknown": price_unknown,
         "cap_applies": cap_applies,
         "effective_cap_usd": effective_cap,
         "monthly_refusal": monthly_refusal,
@@ -780,7 +787,8 @@ def _record_started_run(drama_id, drama, opts, include_genre_notes, default_fema
         return
     save_style_toggles(drama_id, include_genre_notes, default_female_pronouns)
     profile_service.remember_run(
-        drama_id, drama, on_title_engine=opts.engine_name == opts.title_engine, model=opts.model,
+        drama_id, drama, on_title_engine=opts.engine_name == opts.title_engine,
+        model=engine_registry.model_to_save(opts.engine_name, opts.model),
         style_preset=opts.style_preset, style_note=opts.style_note, locale=opts.locale,
         batch_size=opts.chosen_batch_size, context_window=opts.context_window,
         context_window_ahead=opts.context_window_ahead)

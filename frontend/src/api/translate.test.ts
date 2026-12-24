@@ -53,6 +53,7 @@ const engine = (name: string, key_configured: boolean) => ({
   model_labels: {},
   cloud_models: [],
   package_installed: true,
+  price_unknown: false,
 })
 
 function fakeFetch(status: number, body: unknown, calls: { url: string; init?: RequestInit }[] = []) {

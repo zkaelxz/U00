@@ -14,7 +14,7 @@ from typing import Optional
 from translate import translation_finish
 import db
 import diagnostics
-from engine_backends import engine_registry, pricing
+from engine_backends import compatible_server, engine_registry, pricing
 from engine_backends import local as engine_local
 from engine_backends import standalone as engine_standalone
 from engine_backends import shared as engine_shared
@@ -34,6 +34,7 @@ from lib.errors import (
 #     at a locally-run server, not a hosted API that requires an account
 #     key. There's nothing meaningful to "configure" in the same sense as an
 #     API key, so it's reported as configured too.
+# openai_compatible needs an address and a model, not a key (compatible_server.is_set_up).
 # Everything else (claude/deepseek/gemini/openai) maps directly onto
 # services.settings_service.key_status(), which is keyed by the same engine
 # name for these three.
@@ -68,7 +69,7 @@ def _saved_ollama_models() -> list:
 
 def list_engines(env_path: Optional[str] = None, probe_ollama: bool = False) -> list:
     """One entry per engine_registry.ENGINES key: name, display label,
-    whether it's free (engine_registry.FREE_ENGINES), its selectable
+    whether it's free (engine_registry.is_free_engine), its selectable
     model keys (or None if the engine has no model picker), and whether it
     can run (a key/endpoint is configured, its SDK is installed, a local server answers; never the key value itself -- see
     services.settings_service.key_status). The Gemini label reflects the
@@ -89,6 +90,8 @@ def list_engines(env_path: Optional[str] = None, probe_ollama: bool = False) -> 
             key_configured = translate_run_service.ollama_reachable()
         elif name in _NO_KEY_REQUIRED_ENGINES:
             key_configured = True
+        elif name == compatible_server.NAME:
+            key_configured = compatible_server.is_set_up(env_path)
         else:
             # A key for an engine whose SDK is missing would only fail at the first call.
             key_configured = bool(key_status.get(name, False)) and package_installed
@@ -113,7 +116,8 @@ def list_engines(env_path: Optional[str] = None, probe_ollama: bool = False) -> 
         engines.append({
             "name": name,
             "label": engine_registry.engine_picker_label(name, gemini_free_tier),
-            "free": name in engine_registry.FREE_ENGINES,
+            "free": engine_registry.is_free_engine(name),
+            "price_unknown": engine_registry.price_unknown(name),
             "models": models,
             "model_labels": labels,
             "cloud_models": cloud,
@@ -137,11 +141,15 @@ def resolve_api_key(engine_name: str, env_path: Optional[str] = None) -> Optiona
     engine:
       - ollama: a resolved key/URL if configured, else the literal "local"
         (it points at a locally-run server).
+      - openai_compatible: a word saying that its server is set up, or None.
+        The engine reads the key itself, together with the address it is for.
       - everything else: whatever services.settings_service.resolve_key
         finds, or None if nothing is configured.
     """
     if engine_name in engine_registry.KEYLESS_ENGINES:
         return settings_service.resolve_key(engine_name, env_path) or "local"
+    if engine_name == compatible_server.NAME:
+        return "set up" if compatible_server.is_set_up(env_path) else None
     return settings_service.resolve_key(engine_name, env_path)
 
 
@@ -328,7 +336,7 @@ def estimate(text: str, engine_name: str, source_language: str, target_language:
     """What translate() would cost, for the Translate page to show before the
     owner presses the button. Read-only: no key is needed and nothing is sent
     or logged. cap_left_usd is None when the engine isn't capped or no monthly
-    cap is set."""
+    cap is set; estimated_usd is None when the engine's price is not known."""
     use_free_tier = _checked_request(
         text, engine_name, source_language, target_language, model, free_tier)
     priced = types.SimpleNamespace(
@@ -336,14 +344,18 @@ def estimate(text: str, engine_name: str, source_language: str, target_language:
         free_tier=use_free_tier)
     chunks = engine_standalone.chunk_standalone_text(text)
     requests = engine_standalone.standalone_requests(text, REQUEST_CHUNKS)
-    estimated = sum(pricing.estimate_translation_cost(priced, r) for r in requests)
+    price_unknown = engine_registry.price_unknown(engine_name)
+    estimated = None if price_unknown else sum(
+        pricing.estimate_translation_cost(priced, r) for r in requests)
     cap_applies = translate_run_service.engine_cap_applies(engine_name, use_free_tier, priced.model)
     monthly = translate_run_service.month_cap_usd() if cap_applies else 0
     cap_left = max(0.0, monthly - db.get_month_spend()) if monthly else None
     return {"engine": engine_name, "model": priced.model or None, "chunks": len(chunks),
-            "requests": len(requests), "estimated_usd": estimated, "cap_applies": cap_applies,
+            "requests": len(requests), "estimated_usd": estimated, "price_unknown": price_unknown,
+            "cap_applies": cap_applies,
             "monthly_cap_usd": float(monthly) if monthly else None, "cap_left_usd": cap_left,
-            "fits_cap": cap_left is None or estimated <= cap_left}
+            # With no estimate, all that can be said is whether any of the cap is left.
+            "fits_cap": cap_left is None or (cap_left > 0 if estimated is None else estimated <= cap_left)}
 
 
 def clear_history(confirm: bool = False) -> dict:

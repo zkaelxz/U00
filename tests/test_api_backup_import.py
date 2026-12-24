@@ -1735,6 +1735,17 @@ def test_unusable_usage_rows_in_the_file_are_left_out(local_client):
     assert rows == [("2026-10-01T00:00:00", 0.5, None)]
 
 
+def test_a_call_with_no_known_price_is_imported_without_one(local_client):
+    a, b, g = _world()
+
+    def unpriced(c):
+        c.execute("DELETE FROM usage_log")
+        _usage(c, a, "2026-10-01T01:00:00", None, engine="openai_compatible")
+    assert _post_import(local_client, _db_bytes(unpriced), [a]).json()["counts"]["usage_log"] == 1
+    usage = db.get_usage_summary()
+    assert (usage["call_count"], usage["unpriced_calls"], usage["estimated_cost_usd"]) == (1, 1, 0)
+
+
 def test_two_real_calls_with_the_same_stamp_are_both_imported(local_client):
     a, b, g = _world()
 

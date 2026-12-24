@@ -203,7 +203,7 @@ def default_engine(engines: list | None = None) -> str:
     the run is refused for the missing key as before."""
     import types
     from engine_backends.engine_registry import FREE_ENGINES, effective_default_model
-    from engine_backends.pricing import estimate_cost_for_engine
+    from engine_backends.pricing import UNPRICED_ENGINES, estimate_cost_for_engine
     from services import settings_service, translate_service
     engines = translate_service.list_engines() if engines is None else engines
     usable = [e["name"] for e in engines if e["key_configured"]]
@@ -225,7 +225,9 @@ def default_engine(engines: list | None = None) -> str:
     # ranking only decides among the rest.
     if "openai" in usable:
         return "openai"
-    return min(usable, key=price, default=chosen)
+    # An engine without a price can't be ranked, and a server someone added for one job
+    # is not a default they chose.
+    return min((e for e in usable if e not in UNPRICED_ENGINES), key=price, default=chosen)
 
 
 def get_config(drama_id: int) -> dict:

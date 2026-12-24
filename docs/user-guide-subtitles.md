@@ -13,8 +13,37 @@ Part of the [user guide](user-guide.md).
 | `gemini` | Paid, cheap (Flash-Lite tier); key from aistudio.google.com | Strong on Chinese/Japanese. Translation only: transcription still uses Whisper. Lineup changes often; see `GEMINI_MODELS`. |
 | `openai` | Paid per token; `BAIHE_OPENAI_KEY` | GPT models (default `gpt-6-luna`; also `gpt-6.1-terra` and `gpt-6.1-sol`) over Chat Completions; a saved `gpt-5`, `gpt-5-mini` or `gpt-5-nano` runs as `gpt-6-luna`. Newer GPT-6+ models appear in the picker after Diagnostics > Model status with "Also offer models … that this app doesn't know yet" ticked, costed at a high ceiling ($5 in / $40 out per 1M tokens) because their real price is unknown; see `OPENAI_MODELS`. |
 | `ollama` | Hosted by Ollama, billed per token | Starts on Ollama's hosted Gemma 4 31B (`gemma4:31b-cloud`), which sends the text to Ollama's servers (sign in with `ollama signin`), is billed per token and counts toward your monthly cap. TranslateGemma 27B and 12B are no longer offered; the model pickers (Translate and Live) list every chat model you have pulled in Ollama (embedding models are left out), and a saved title, preset or default that names a removed model runs on Gemma 4 31B instead, as does a saved default or browser-extension model that names any local model (a tag not ending in -cloud). The first start of 0.2.0 clears every saved local model once (in titles, presets, the default and tier models, the browser extension, queued items, the assistant and the re-evaluation baseline), so each follows the default Ollama model; hosted models are kept, and the log says how many were cleared. Settings > Translation > "Allow a hosted Ollama model as the default" (on by default) carries a title's own hosted model into re-runs, queued runs and Library batches; off, those run on Gemma 4 31B, and a hosted default saved earlier in Diagnostics > Model status is ignored. Any account may use gemma4:31b-cloud (on the PC's Ollama account, counted toward the monthly cap); an account without paid-engine permission cannot pick any other hosted model. |
+| `openai_compatible` | Free on your PC or home network; anywhere else paid, at the provider's own prices | One server of your choice with OpenAI's API, such as OpenRouter, LM Studio, vLLM or a llama.cpp server, set up in Settings; see "Another provider, or a server of your own" below. |
 
-Claude, DeepSeek, Gemini, OpenAI and Ollama can tag speakers for novel-narration mode and take the novel
+**Another provider, or a server of your own.** On the PC, open Settings > Engines and keys > **OpenAI-compatible
+server**. Enter the base address from the service's or program's own page (most end in `/v1`) and add a key if
+the server asks for one. Then press **List models** and pick one, or type its name exactly as the server spells
+it. **Test connection** sends one short request; the first answer can take a few minutes while a server loads
+its model. "OpenAI-compatible" is then in the engine lists, and every run on it uses that one model. The key is
+sent only to the server it was saved for: saving another server's address, or removing the address, removes the
+key too.
+
+- **Free or paid.** A server on this PC or your home network is free and open to every account. Enter it as
+  `localhost` or by its IP address, such as `http://192.168.1.20:8000/v1`. An address with any other name counts
+  as a paid service on the internet, needs the paid-engine permission, and is refused if the name leads to your
+  home network.
+- **The price isn't known.** Baihe can't see what a provider charges, so for a paid server it shows "price not
+  known" and counts the tokens only. Amounts spent leave those calls out and say so beside the figure, such as
+  "plus 5 calls with no known price". The monthly cap therefore can't stop this engine's own spending (it does
+  stop the engine once your other engines have used the cap up), so set a limit with the provider. For the same
+  reason work that runs with nobody watching refuses a paid server: Translate on the Jobs queue, Quick video
+  translate, followed live channels, translating after a chapter import, reading ahead in a comic and the
+  scheduled re-evaluation, for example. A Library batch leaves such titles out, names them and runs the rest. A
+  run you start yourself goes ahead, **Make English subtitles** included. An account with a monthly limit of its
+  own can't use one at all.
+- **Not used for** reading pictures, tagging speakers in a novel, the episode summary after a run, half-price
+  batches or translating chapters side by side. Baihe never picks it for you as the cheapest engine.
+- **Model names and memory.** If a server names its model by a file path, give the model a short alias on the
+  server first. A server on this PC shares the graphics card with Baihe, whose limit on GPU jobs doesn't count
+  it.
+
+Claude, DeepSeek, Gemini, OpenAI and Ollama can tag speakers for novel-narration mode and, like the
+OpenAI-compatible engine, take the novel
 reference; an engine that can't follow instructions tags everything "Narrator". **Split and name speakers**
 with no AI key set still cuts the pasted text into lines of up to 200 characters and marks every one
 "Narrator" without any AI call, and says so; add a key in Settings and run it again to tag speakers. Its

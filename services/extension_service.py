@@ -36,7 +36,7 @@ import zipfile
 
 import db
 from services import page_server
-from engine_backends import engine_registry
+from engine_backends import compatible_server, engine_registry
 from services import settings_service, translate_service
 from lib import file_manager
 from lib.errors import InvalidInputError, NotFoundError, UnsupportedOperationError
@@ -179,6 +179,15 @@ def reveal_token(confirm=False) -> dict:
 
 
 def _saved_engine() -> tuple:
+    engine, model = _chosen_engine()
+    if engine == compatible_server.NAME:
+        # By name, because a remembered page or text is found by its model: the last model's
+        # translation must not come back for the one now in Settings.
+        model = compatible_server.saved_model()
+    return engine, model
+
+
+def _chosen_engine() -> tuple:
     """(engine, model) from app settings. Never saved: Scanlate's default
     engine, so a first page is translated without a trip to Settings. Saved as
     "no engine" (OCR only), unknown to this build, or unreadable: (None, None).
@@ -296,6 +305,7 @@ def set_translation_settings(engine, model=None) -> dict:
         # Kept as a saved choice, so "no engine" is not mistaken for "never chosen".
         db.set_app_setting(ENGINE_SETTING, {"engine": None, "model": None})
     else:
-        db.set_app_setting(ENGINE_SETTING, {"engine": engine, "model": model})
+        db.set_app_setting(ENGINE_SETTING, {"engine": engine,
+                                            "model": engine_registry.model_to_save(engine, model)})
     push_translation_config()
     return get_translation_settings()

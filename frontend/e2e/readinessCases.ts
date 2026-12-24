@@ -11,7 +11,7 @@ const FIELDS = [
   'anthropic', 'yt_dlp', 'pypdf', 'genanki', 'ebooklib', 'cv2', 'jieba', 'sudachi', 'kiwi', 'nagisa', 'soynlp', 'pytesseract',
   'paddle_ocr', 'transformers_ok', 'qwen3_asr', 'ffmpeg', 'ffmpeg_libass', 'js_runtime', 'tesseract_program', 'gpu_found',
   'manga_ocr', 'plyer', 'trafilatura', 'playwright', 'browser_found',
-  'torch_cuda', 'hf_token_configured', 'speaker_token_needed', 'key_claude', 'key_deepseek', 'key_gemini', 'key_openai', 'key_groq', 'ollama_reachable',
+  'torch_cuda', 'hf_token_configured', 'speaker_token_needed', 'key_claude', 'key_deepseek', 'key_gemini', 'key_openai', 'key_groq', 'openai_compatible_set_up', 'ollama_reachable',
   'ollama_model_pulled',
 ]
 const ALL = (on: boolean) => Object.fromEntries(FIELDS.map((f) => [f, on]))

@@ -23,6 +23,7 @@ import { RowMenu } from '../../components/RowMenu'
 import { humanize, humanizeValue } from '../../components/labels'
 import { spendLevel } from '../../components/spendBannerLevel'
 import { buttonClass } from '../../components/uiClasses'
+import { plusUnpriced } from '../../helpText'
 import { usePcOnly } from '../../hooks/usePcOnly'
 import type { EndpointName, SettingsOverview, SettingsSchemaRow } from '../../types/settings'
 import {
@@ -143,6 +144,7 @@ function MonthCounter({ settings, onSettings, remote }: Props & { remote: boolea
       <p data-testid="month-spend">
         This month: ${settings.month_spend_usd.toFixed(2)}
         {imported > 0 ? ` (includes $${imported.toFixed(2)} imported)` : ''}
+        {plusUnpriced(settings.month_unpriced_calls)}
         {resetAt ? `, counted toward the cap since reset: $${settings.month_spend_counted_usd.toFixed(2)}` : ''}
         {cap > 0 ? ` · cap $${cap.toFixed(2)}` : ' · no cap'}
       </p>
