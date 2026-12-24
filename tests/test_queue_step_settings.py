@@ -70,11 +70,17 @@ def test_translate_panel_opens_when_no_line_is_waiting(isolated_db, lines):
     assert _rows(panel)["Cost"] == "No estimate yet; costs money" and panel["fields"]
 
 
-def test_translate_panel_says_geminis_free_tier_is_free(isolated_db):
+def test_geminis_free_tier_is_free_in_the_panel_and_on_the_waiting_row(isolated_db):
     did = _drama(engine="gemini")
-    assert _rows(q.step_settings(None, did, "translate"))["Cost"].startswith("About $")
+    q.add_item(None, did, "translate", True, at_pc=True)
+
+    def shown():
+        return _rows(q.step_settings(None, did, "translate"))["Cost"], q.get_queue(None)["items"][0]["paid"]
+
+    cost, paid = shown()
+    assert cost.startswith("About $") and paid is True
     settings_service.set_settings({"gemini_free_tier": True})
-    assert _rows(q.step_settings(None, did, "translate"))["Cost"] == "Free"
+    assert shown() == ("Free", False)
 
 
 def test_translate_panel_lists_each_toggle_the_run_applies(isolated_db, seen_run):

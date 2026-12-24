@@ -359,7 +359,8 @@ def _view_item(principal, item: dict, drama: Optional[dict], owner_of, night_wai
     if item["step"] == "translate" and drama:
         engine = _translate_engine(drama)
         out["engine"] = engine
-        out["paid"] = engine not in engine_registry.FREE_ENGINES
+        out["paid"] = translate_run_service.engine_cap_applies(
+            engine, settings_service.resolve_gemini_free_tier(None), None)
     return out
 
 
