@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { TranslatePresetApplied, TranslateRunConfig, WorkflowTierApplied } from '../../types/translateStage'
+import type { TranslatePresetApplied, TranslateRunConfig, TranslateRunEstimate, WorkflowTierApplied } from '../../types/translateStage'
 import {
   memberEngine,
   memberRunForm,
@@ -46,6 +46,7 @@ import {
   withPresetEngine,
   withSavedEngine,
   defaultBatchSize,
+  confirmRunText,
 } from './translateForm'
 
 const config = {
@@ -728,5 +729,33 @@ describe('a member\'s run', () => {
     expect(memberEngine('claude', engines, false)).toBe('ollama')
     expect(memberEngine('claude', engines, true)).toBe('claude')
     expect(memberEngine('ollama', engines, false)).toBe('ollama')
+  })
+})
+
+describe('confirmRunText', () => {
+  const est = (over: Partial<TranslateRunEstimate>): TranslateRunEstimate => ({
+    engine: 'claude', model: null, estimated_usd: 1.0, alignment_check_usd: 0.1, target_line_count: 480, free: false,
+    cap_applies: true, effective_cap_usd: 60, monthly_refusal: false, estimate_above_cap: false,
+    balance_too_low: false, confirm_above_usd: 0.5, ...over,
+  })
+
+  it('asks when the run may cost more than the amount, judge and a quarter\'s margin included', () => {
+    expect(confirmRunText(est({}), 0.5)).toBe(
+      'This run may cost up to $1.38 (likely about $1.10). Runs that may cost more than $0.50 ask first.')
+    // Likely $0.90 is under $1.00, but with the margin it may cost more.
+    expect(confirmRunText(est({ estimated_usd: 0.9, alignment_check_usd: null, confirm_above_usd: 1 }), 1)).toContain('likely about $0.90')
+    expect(confirmRunText(est({ estimated_usd: 0.2 }), 0.5)).toBeNull()
+  })
+
+  it('says when the amount is a tenth of what is left of the cap rather than the one set', () => {
+    expect(confirmRunText(est({ confirm_above_usd: 0.2 }), 0.5)).toBe(
+      'This run may cost up to $1.38 (likely about $1.10). Runs that may cost more than $0.20 (a tenth of what is left of the monthly cap) ask first.')
+  })
+
+  it('never asks when the setting is off, the run is free or unpriced, or the cap refuses it anyway', () => {
+    expect(confirmRunText(est({ confirm_above_usd: null }), 0)).toBeNull()
+    expect(confirmRunText(est({ free: true }), 0.5)).toBeNull()
+    expect(confirmRunText(est({ estimated_usd: null }), 0.5)).toBeNull()
+    expect(confirmRunText(est({ monthly_refusal: true }), 0.5)).toBeNull()
   })
 })

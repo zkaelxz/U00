@@ -9,6 +9,7 @@ import type {
   TranslatePresetApplied,
   TranslatePresetBody,
   TranslateRunConfig,
+  TranslateRunEstimate,
   TranslateRunStartBody,
   WorkflowTierApplied,
 } from '../../types/translateStage'
@@ -129,6 +130,26 @@ export function loadPresetStart(dramaId: number): PresetStart {
   } catch {
     return {}
   }
+}
+
+// Estimates can be off by about a quarter, and nothing stops a run at its estimate, so the question
+// compares what the run may cost, not its likely cost.
+const ESTIMATE_MARGIN = 1.25
+
+/**
+ * The question asked before a Translate run that may cost more than the amount that asks first, else null.
+ * `settingUsd` is Settings > Costs' "Confirm Translate runs above"; when the server's amount is lower, it
+ * is a tenth of what is left of the monthly cap, and the question says so rather than naming a figure
+ * nobody set. A run the monthly cap refuses is left to the server's own refusal instead of a question.
+ */
+export function confirmRunText(e: TranslateRunEstimate, settingUsd: number): string | null {
+  const above = e.confirm_above_usd ?? null
+  if (above === null || e.free || e.estimated_usd === null || e.monthly_refusal) return null
+  const likely = e.estimated_usd + (e.alignment_check_usd ?? 0)
+  const most = likely * ESTIMATE_MARGIN
+  if (most <= above) return null
+  const why = above < settingUsd ? ' (a tenth of what is left of the monthly cap)' : ''
+  return `This run may cost up to $${most.toFixed(2)} (likely about $${likely.toFixed(2)}). Runs that may cost more than $${above.toFixed(2)}${why} ask first.`
 }
 
 // With "Review glossary before translating" on, the button first scans.
