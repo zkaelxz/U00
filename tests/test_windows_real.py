@@ -261,23 +261,56 @@ class TestPrivateFolders:
         service_lock.remove_private_folder(folder)
         assert not folder.exists()
 
+    @staticmethod
+    def _just_before(monkeypatch, wanted, act):
+        """Runs `act` once, when the reset or the removal is about to open the file `wanted`."""
+        real, waiting = service_lock.HeldObject.open, [act]
+
+        def open_(folder, name, delete=False):
+            if waiting and name == wanted:
+                waiting.pop()()
+            return real(folder, name, delete)
+        monkeypatch.setattr(service_lock.HeldObject, "open", open_)
+
     @pytest.mark.parametrize("deleting", [False, True])
-    def test_a_folder_swapped_for_a_junction_is_not_followed(self, tree, outside, tmp_path, deleting):
+    def test_a_folder_swapped_for_a_junction_is_not_followed(self, tree, outside, tmp_path, monkeypatch, deleting):
         folder, sub, log = tree
         aside = tmp_path / "aside"
 
-        def open_object(path, delete=False):
-            if path.endswith("\\sub\\x.log") and delete == deleting and not aside.exists():
-                sub.rename(aside)
-                self._run("cmd", "/c", "mklink", "/J", sub, outside)
-            return service_lock.HeldObject(path, delete)
+        def swap():
+            sub.rename(aside)
+            self._run("cmd", "/c", "mklink", "/J", sub, outside)
         if deleting:
-            service_lock.remove_private_folder(folder, open_object)
+            service_lock.reset_private_folder(folder, None)
+            monkeypatch.setattr(service_lock, "reset_private_folder", lambda *a: [])
+        self._just_before(monkeypatch, "x.log", swap)
+        if deleting:
+            service_lock.remove_private_folder(folder)
             assert not folder.exists()
         else:
-            with pytest.raises(service_layout.ServiceError, match="led out of"):
-                service_lock.reset_private_folder(folder, self.SERVICE, open_object)
+            assert service_lock.reset_private_folder(folder, self.SERVICE) == [str(sub)]
         assert aside.exists()
+
+    def test_a_file_that_gets_another_name_just_then_is_reset_too(self, tree, monkeypatch):
+        folder, sub, log = tree
+        self._run("icacls", log, "/grant", "*S-1-5-32-545:F")
+
+        def rotate():
+            log.rename(sub / "older.log")
+            log.write_text("new", encoding="utf-8")
+        self._just_before(monkeypatch, "x.log", rotate)
+        assert service_lock.reset_private_folder(folder, self.SERVICE) == []
+        for file in (log, sub / "older.log"):
+            assert service_lock.security_sddl(file) == self._rights("AI", "ID")
+
+    def test_a_program_started_meanwhile_may_not_open_any_file(self, tree, monkeypatch):
+        def rights():
+            return subprocess.run(["whoami", "/priv", "/fo", "csv", "/nh"], check=True,
+                                  capture_output=True, timeout=60).stdout
+        before, meanwhile = rights(), []
+        self._just_before(monkeypatch, "x.log", lambda: meanwhile.append(rights()))
+        service_lock.reset_private_folder(tree[0], self.SERVICE)
+        assert meanwhile == [before] == [rights()]
 
     def test_a_file_in_use_is_reset_and_goes_once_it_is_closed(self, tree):
         folder, sub, log = tree
@@ -295,16 +328,20 @@ class TestPrivateFolders:
         service_lock.remove_private_folder(folder)
         assert not folder.exists()
 
-    def test_read_only_long_and_oddly_named_files_go_too(self, tree):
+    def test_read_only_long_many_and_oddly_named_files_go_too(self, tree):
         folder, sub, log = tree
         log.chmod(stat.S_IREAD)
         deep = "\\\\?\\" + os.path.join(str(folder), *["d" * 100] * 3)
         os.makedirs(deep)
         odd = deep + "\\ends with a dot."
-        with open(odd, "w", encoding="utf-8"):
-            pass
+        # More than Windows lists in one go.
+        many = [f"{sub}\\{'n' * 200} {number}" for number in range(400)]
+        for name in (odd, *many):
+            with open(name, "w", encoding="utf-8"):
+                pass
         assert service_lock.reset_private_folder(folder, self.SERVICE) == []
-        assert service_lock.security_sddl(odd) == self._rights("AI", "ID")
+        for name in (odd, *many):
+            assert service_lock.security_sddl(name) == self._rights("AI", "ID")
         service_lock.remove_private_folder(folder)
         assert not folder.exists()
 
