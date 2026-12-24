@@ -271,6 +271,7 @@ class TestCensor:
             assert not page.censored[y:y + h, x:x + w].any()
 
     def test_every_patch_is_lettered_over_and_one_changed_pixel_is_not_all_kept(self, tmp_path, monkeypatch):
+        pytest.importorskip("cv2")
         from scanlate import scanlate_render
         page, path, detected = _drawn(tmp_path, "ko", "censor")
         lettered = []
