@@ -271,7 +271,7 @@ OUT_OF_CREDIT_NOTICE = ("DeepSeek is out of credit. Top up at platform.deepseek.
 
 _TOP_UP_PAGES = {"deepseek": "platform.deepseek.com"}
 _ENGINE_LABELS = {"deepseek": "DeepSeek", "claude": "Claude", "gemini": "Gemini", "openai": "OpenAI",
-                  "ollama": "Ollama"}
+                  "openai_compatible": "OpenAI-compatible server", "ollama": "Ollama"}
 
 
 def out_of_credit_notice(from_engine: str, to_engine: str, to_model=None,

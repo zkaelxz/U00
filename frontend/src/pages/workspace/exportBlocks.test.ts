@@ -25,7 +25,7 @@ const unknown: ExportInputs = { kind: 'video', hasSourceVideo: null, hasDub: nul
 
 describe('exportBlockOrder', () => {
   it.each([
-    ['video', ['softsub_video', 'subtitles', 'burned_video', 'dubbed_video']],
+    ['video', ['export_video', 'subtitles', 'softsub_video', 'burned_video', 'dubbed_video']],
     ['audio', ['audiobook', 'subtitles']],
     ['novel', ['epub', 'audiobook', 'subtitles']],
     ['comic', []],
@@ -36,11 +36,11 @@ describe('exportBlockOrder', () => {
 
   it('adds an export that does not fit the kind once the title has what it works from', () => {
     expect(exportBlockOrder('audio', { hasSourceVideo: true, hasDub: false, hasNarration: true })).toEqual([
-      'audiobook', 'dubbed_video', 'softsub_video', 'burned_video', 'subtitles',
+      'audiobook', 'export_video', 'dubbed_video', 'softsub_video', 'burned_video', 'subtitles',
     ])
     expect(exportBlockOrder('comic', { hasSourceVideo: true, hasDub: true, hasNarration: true })).toEqual([])
     expect(exportBlockOrder('subtitle', { hasSourceVideo: false, hasDub: true, hasNarration: true })).toEqual(['subtitles', 'audiobook', 'dubbed_video'])
-    expect(exportBlockOrder('video', { hasNarration: true })).toEqual(['softsub_video', 'subtitles', 'burned_video', 'dubbed_video', 'audiobook'])
+    expect(exportBlockOrder('video', { hasNarration: true })).toEqual(['export_video', 'subtitles', 'softsub_video', 'burned_video', 'dubbed_video', 'audiobook'])
   })
 
   it('shows EPUB only on a novel in novel-narration mode', () => {
@@ -66,21 +66,21 @@ describe('exportBlockReason', () => {
     }
   })
 
-  it('names the missing source video for the three video exports', () => {
+  it('names the missing source video for every video export', () => {
     const i = { ...ready, hasSourceVideo: false }
-    for (const id of ['softsub_video', 'burned_video', 'dubbed_video'] as const) expect(exportBlockReason(id, i)).toBe(noSourceVideo('video'))
+    for (const id of ['export_video', 'softsub_video', 'burned_video', 'dubbed_video'] as const) expect(exportBlockReason(id, i)).toBe(noSourceVideo('video'))
     expect(exportBlockReason('audiobook', i)).toBeNull()
   })
 
   it('names a missing dub or narration', () => {
     expect(exportBlockReason('dubbed_video', { ...ready, hasDub: false })).toBe(NO_DUB)
-    expect(exportBlockReason('softsub_video', { ...ready, hasDub: false })).toBeNull()
+    for (const id of ['export_video', 'softsub_video'] as const) expect(exportBlockReason(id, { ...ready, hasDub: false })).toBeNull()
     expect(exportBlockReason('audiobook', { ...ready, hasNarration: false })).toBe(NO_NARRATION)
   })
 
   it('names missing ffmpeg for every media job and not for text exports', () => {
     const i = { ...ready, ffmpegFound: false }
-    for (const id of ['softsub_video', 'burned_video', 'dubbed_video', 'audiobook'] as const) expect(exportBlockReason(id, i)).toBe(NO_FFMPEG)
+    for (const id of ['export_video', 'softsub_video', 'burned_video', 'dubbed_video', 'audiobook'] as const) expect(exportBlockReason(id, i)).toBe(NO_FFMPEG)
     expect(exportBlockReason('subtitles', i)).toBeNull()
     expect(exportBlockReason('epub', i)).toBeNull()
   })
@@ -119,7 +119,7 @@ describe('openingExportBlock', () => {
   it('shows the fitting blocks in Full and the two most titles need in Simple, in the kind order', () => {
     expect(shownExportBlocks('video', false)).toEqual(exportBlockOrder('video'))
     expect(shownExportBlocks('audio', true)).toEqual(['subtitles'])
-    expect(shownExportBlocks('audio', true, { hasSourceVideo: true })).toEqual(['softsub_video', 'subtitles'])
+    expect(shownExportBlocks('audio', true, { hasSourceVideo: true })).toEqual(['export_video', 'subtitles'])
     expect(shownExportBlocks('subtitle', true)).toEqual(['subtitles'])
   })
 
@@ -127,8 +127,8 @@ describe('openingExportBlock', () => {
     expect(opens('audio', true, noVideo)).toBe('subtitles')
   })
 
-  it('opens the subtitle-track video in Simple on an audio title with a video, and the subtitle file while nothing is known', () => {
-    expect(opens('audio', true, ready)).toBe('softsub_video')
+  it('opens Export video in Simple on an audio title with a video, and the subtitle file while nothing is known', () => {
+    expect(opens('audio', true, ready)).toBe('export_video')
     expect(opens('audio', true, unknown)).toBe('subtitles')
   })
 
@@ -137,7 +137,7 @@ describe('openingExportBlock', () => {
   })
 
   it('skips blocks that cannot run in Full, keeping the order', () => {
-    expect(opens('audio', false, { ...ready, hasNarration: false, hasDub: false })).toBe('softsub_video')
+    expect(opens('audio', false, { ...ready, hasNarration: false, hasDub: false })).toBe('export_video')
     expect(opens('audio', false, { ...noVideo, hasNarration: false })).toBe('subtitles')
     // The subtitle file now precedes the audiobook, and it can run without a source video.
     expect(opens('video', false, noVideo)).toBe('subtitles')

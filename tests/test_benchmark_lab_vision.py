@@ -193,7 +193,7 @@ class TestBounds:
         calls = []
         release = threading.Event()
 
-        def slow(engine, prompt, data, mime, max_tokens=0):
+        def slow(engine, prompt, data, mime, max_tokens=0, references=()):
             calls.append(1)
             release.wait(8)
             return REFERENCE, {}

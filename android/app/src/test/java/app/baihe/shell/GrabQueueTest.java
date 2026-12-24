@@ -47,6 +47,28 @@ public class GrabQueueTest {
     }
 
     @Test
+    public void onlyAPcThatIsNotThereCountsAsNoConnection() {
+        for (int status : new int[] {0, 502, 504}) assertTrue(GrabQueue.noConnection(status));
+        for (int status : new int[] {200, 401, 403, 409, 422, 429, 500, 503}) assertFalse(GrabQueue.noConnection(status));
+    }
+
+    @Test
+    public void aPageTheSiteAnsweredIsNotAMissingConnection() {
+        // ERROR_HOST_LOOKUP, ERROR_CONNECT, ERROR_TIMEOUT; then unknown, redirect loop, certificate and bad address.
+        for (int code : new int[] {-2, -6, -8}) assertTrue(GrabQueue.pageNotReached(code));
+        for (int code : new int[] {-1, -9, -11, -12}) assertFalse(GrabQueue.pageNotReached(code));
+    }
+
+    @Test
+    public void theClosingLineSaysTheChapterWasKept() {
+        assertEquals("Could not reach Baihe. The queue stopped here and kept this chapter.",
+                GrabQueue.keptMessage("Could not reach Baihe.", false));
+        assertEquals("The page did not load. The phone is offline, so the queue stopped here and kept this chapter.",
+                GrabQueue.keptMessage("The page did not load", true));
+        assertEquals("The queue stopped here and kept this chapter.", GrabQueue.keptMessage("", false));
+    }
+
+    @Test
     public void nameFallsBackToTheHostAndStaysShort() {
         assertEquals("My Comic", GrabQueue.nameFor("  My Comic ", "https://a.example/x"));
         assertEquals("a.example", GrabQueue.nameFor("", "https://a.example/x"));

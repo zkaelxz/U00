@@ -27,7 +27,8 @@ def save_line_history_snapshot(drama_id: int, lines, label: str, keep_last: int 
 
     Each line's stored word timings are read from its row and kept only when
     they were computed for the snapshot's own text (up to
-    MAX_SNAPSHOT_WORD_BYTES in all), so a restore brings back real pauses."""
+    MAX_SNAPSHOT_WORD_BYTES in all), so a restore brings back real pauses.
+    Its notes and emotion tag are copied too: removing the line deletes them."""
     from segment_splitting import words_for_text
     snapshot = [
         {"id": getattr(ln, "id", None), "idx": ln.idx, "start": ln.start, "end": ln.end,
@@ -50,8 +51,11 @@ def save_line_history_snapshot(drama_id: int, lines, label: str, keep_last: int 
         stored = dict(conn.execute(
             "SELECT id, word_timings FROM lines WHERE drama_id = ? AND word_timings IS NOT NULL",
             (drama_id,)).fetchall())
+        attached = db.attached_by_line(conn, drama_id)
         budget = db.MAX_SNAPSHOT_WORD_BYTES
         for row in snapshot:
+            if row["id"] in attached:
+                row["attached"] = attached[row["id"]]
             words = words_for_text(stored.get(row["id"]), row["zh"])
             if words is not None and len(words) <= budget:
                 row["word_timings"] = words

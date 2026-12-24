@@ -561,7 +561,7 @@ def bulk_title_model(drama: dict, engine_choice: str):
         translate_run_service._require_offered_model(engine_choice, model)
     except InvalidInputError:
         model = None    # no longer offered: the engine's default
-    return model or engine_registry.effective_default_model(engine_choice)
+    return engine_registry.model_to_save(engine_choice, model or engine_registry.effective_default_model(engine_choice))
 
 
 def run_bulk_series_translate_job(job_id, drama_ids, api_keys: dict, default_locale: str = "en-US",
@@ -710,9 +710,9 @@ def _plan_bulk_title(results, did, drama, api_keys, models, expected_engines,
     # that spend too.
     cap_applies = translate_run_service.engine_cap_applies(engine_choice, gemini_free_tier, model)
     cost_cap = None
-    if cap_applies and not monthly_cap:
+    if cap_applies and (not monthly_cap or engine_registry.price_unknown(engine_choice)):
         # Unattended spend needs a ceiling; the start refuses without one,
-        # so this is a cap removed since.
+        # so this is a cap removed, or a server changed, since.
         results["skipped_cap"].append(did)
         return None
     if cap_applies and monthly_cap:

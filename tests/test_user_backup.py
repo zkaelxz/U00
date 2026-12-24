@@ -171,6 +171,8 @@ def _build_library():
                 _seed_row(conn, t, {"series_id": sid}, marker)
             chars[sid] = conn.execute("SELECT id FROM series_characters WHERE series_id = ?",
                                       (sid,)).fetchone()[0]
+            _seed_row(conn, "series_character_pictures",
+                      {"series_id": sid, "series_character_id": chars[sid]}, marker)
         series_of = {did: sid for did, sid in conn.execute("SELECT id, series_id FROM dramas")}
         drama_tables = [t for t in _tables(conn)
                         if t != "dramas" and "drama_id" in _cols(conn, t)]
@@ -201,7 +203,7 @@ def _build_library():
             for t in ("progress", "personal_notes", "reading_history"):
                 _seed_row(conn, t, {"drama_id": did, "profile_id": other_profile}, OTHER)
             _seed_row(conn, "chapter_marks", {"drama_id": did, "user_id": b}, OTHER)  # B's marks on A's dramas
-        seeded = set(drama_tables) | {"series_characters", "glossary_terms", "bubbles",
+        seeded = set(drama_tables) | {"series_characters", "series_character_pictures", "glossary_terms", "bubbles",
                                       "translation_memory", "glossary_dismissals", "word_replacements", "translate_history",
                                       "style_profile", "profiles", "dramas", "series", "users",
                                       "user_permissions", "auth_sessions", "audit_log"}
@@ -366,7 +368,8 @@ def test_user_backup_round_trip(isolated_db, tmp_path):
         # Only what the restored library's first open writes: the version stamp and the
         # data-migration markers (the line rescoring's included), no carried-over setting.
         assert sorted(r[0] for r in conn.execute("SELECT key FROM app_settings")) == \
-            [db.APP_VERSION_SETTING, "backfills.per_line_confidence", db.CHANGED_BY_SETTING, "migrations.members_library_create",
+            [db.APP_VERSION_SETTING, "backfills.per_line_confidence", db.CHANGED_BY_SETTING,
+             "migrations.hardsub_interval_half_second", "migrations.members_library_create",
              "migrations.members_live_delayed_player",
              "migrations.min_silence_unset", "migrations.reading_speed_glossary_flags_cleared",
              "migrations.separate_vocals_unset"]

@@ -1714,6 +1714,7 @@ begin
       DeleteFile(UninstDataDir + '\launcher\server.pid');
       DeleteFile(UninstDataDir + '\launcher\shutdown.token');
       DeleteFile(UninstDataDir + '\launcher\starting.lock');
+      DeleteFile(UninstDataDir + '\launcher\server.lock');
       DeleteFile(UninstDataDir + '\launcher\server.log');
       DeleteFile(UninstDataDir + '\launcher\install.log');
       RemoveDir(UninstDataDir + '\launcher');

@@ -13,7 +13,7 @@ const ENGINE_PACKAGES: Record<string, string> = { claude: 'anthropic', deepseek:
 /** What the gate reads of an engine, so a list that is not the full engine list (one engine's, or Narration's own) can be checked too. */
 export type GateEngine = Pick<TranslateEngine, 'name' | 'key_configured'> & Partial<Pick<TranslateEngine, 'package_installed'>>
 
-type EngineGateId = 'engine_package' | 'engine_key' | 'engine_ollama'
+type EngineGateId = 'engine_package' | 'engine_key' | 'engine_server' | 'engine_ollama'
 
 export interface EngineGate extends Need {
   id: EngineGateId
@@ -44,6 +44,12 @@ export function engineGate(
       id: 'engine_ollama', label: 'Ollama', action: 'recheck', packages: [],
       reason: "Ollama isn't answering on this PC. Start it, then check again.",
       link: { href: 'https://ollama.com/download', label: 'Get Ollama' },
+    }
+  }
+  if (engine.key_configured === false && engine.name === 'openai_compatible') {
+    return {
+      id: 'engine_server', label: who, action: 'settings', packages: [], card: 'openai-compatible',
+      reason: "The OpenAI-compatible server isn't set up yet, so this can't run.",
     }
   }
   if (engine.key_configured === false) {

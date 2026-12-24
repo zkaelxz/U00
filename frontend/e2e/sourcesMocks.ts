@@ -373,3 +373,25 @@ export async function openManage(page: Page, area?: ManageTabName) {
   await page.goto(area ? `/#/sources/manage?tab=${area}` : '/#/sources?tab=manage')
   return page.locator('.sources-manage-panel')
 }
+
+/** Opens a long series on a site the app reads itself, so its page has the floating Start button. */
+export async function openReadableSeries(page: Page) {
+  const site = { ...SOURCES[0], name: 'mangak', display_name: 'MangaK' }
+  await page.route(/\/api\/sources(\?.*)?$/, (route) => json(route, [...SOURCES, site]))
+  await page.route(/\/api\/sources\/mangak\/import-state\?.*$/, (route) => json(route, { source: 'mangak', series_id: 'a0', drama_id: 12, imported_chapter_ids: [], retry: [], retry_count: 0 }))
+  await page.route(/\/api\/sources\/mangak\/series$/, (route) => json(route, { job_id: 'sources_series_mangak' }))
+  await page.route(/\/api\/sources\/jobs\/sources_series_mangak\/result$/, (route) => json(route, {
+    job_id: 'sources_series_mangak', status: 'done', progress: 1, message: null, source: 'mangak', series_id: 'a0', result: { ...seriesResult(), source: 'mangak' },
+  }))
+  await page.goto('/#/sources?source=mangak&series=a0&title=Heaven%20Book%201')
+}
+
+/** Browse's one box: a title to search, or a link to open. */
+export const browseBox = (page: Page) => page.getByRole('searchbox', { name: 'Search sources' })
+
+/** Pastes a link into Browse's box and opens it; returns its preview card. */
+export async function openLink(page: Page, url: string) {
+  await browseBox(page).fill(url)
+  await page.getByRole('button', { name: 'Open link' }).click()
+  return page.getByRole('article', { name: 'Link preview' })
+}

@@ -42,7 +42,7 @@ test('delete, then Undo; the next structural edit replaces the offer', async ({ 
   await page.getByTestId('undo-notice').getByRole('button', { name: 'Undo' }).click()
   await expect(rows(page)).toHaveCount(3)
   expect(await zhTexts(page)).toEqual(BEFORE)
-  await expect(page.getByRole('status').filter({ hasText: 'but not its notes or emotion tag' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'flag, notes and emotion tag.' })).toBeVisible()
   await expect(rows(page).nth(2)).toBeFocused()
 
   // Delete again, then split: the split's offer replaces the delete's, and Undo undoes the split.
@@ -75,13 +75,13 @@ test('a change in another panel retires the Lines Undo', async ({ page }) => {
   await expect(page.getByTestId('undo-notice')).toHaveCount(0)
 })
 
-test('Undo refused for a note added since says so, and Records warns before deleting it', async ({ page }) => {
+test('Undo refused for a note added since says so, and Records warns before removing its line', async ({ page }) => {
   await openReview(page, 3)
   await splitSecondLine(page)
   noteBehindTheUi('朋友')
   await page.getByTestId('undo-notice').getByRole('button', { name: 'Undo' }).click()
   const refused = page.getByRole('status').filter({ hasText: 'A note or emotion tag was added to a line this undo would remove' })
-  await expect(refused).toContainText('Restoring from Records would delete it: move or copy the note first.')
+  await expect(refused).toContainText('Restoring from Records would take it off the title too, but the snapshot saved first keeps it.')
   await expect(page.getByTestId('undo-notice')).toHaveCount(0)
   expect(await zhTexts(page)).toEqual(['你好', '再见', '朋友', '谢谢'])
 
@@ -89,7 +89,7 @@ test('Undo refused for a note added since says so, and Records warns before dele
   await unfold(page.locator('summary').filter({ has: page.locator('.section-title', { hasText: /^Records$/ }) }))
   await page.getByTestId('history-list').getByRole('button', { name: /^Restore version:/ }).first().click()
   await expect(page.getByTestId('restore-loss')).toHaveText(
-    '1 line this would remove has a note or emotion tag. Restoring deletes them. Move or copy the note first to keep it.')
+    '1 line this would remove has a note or emotion tag, which goes with it. The snapshot saved first keeps both.')
 })
 
 test('Undo is refused, and says why, when the lines were edited elsewhere in the meantime', async ({ page }) => {

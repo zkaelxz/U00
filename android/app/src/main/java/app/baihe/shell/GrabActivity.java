@@ -232,6 +232,10 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 // The next chapter has loaded; the delay lets its reader start drawing pages.
                 if (!loadingNext) return;
                 loadingNext = false;
+                if (fromQueue && pageNotReached) {
+                    finishGrab("The page did not load.", false, true);
+                    return;
+                }
                 web.postDelayed(() -> {
                     if (chaptersLeft > 0 && !grabbing) {
                         startGrab(followingParts);
@@ -239,6 +243,11 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                         if (!grabbing && followingParts) cancelGrab();
                     }
                 }, 2500);
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+                if (request.isForMainFrame() && GrabQueue.pageNotReached(error.getErrorCode())) pageNotReached = true;
             }
 
             @Override
@@ -919,6 +928,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         if (!grabbing && !betweenParts) return;
         cancelRequested = true;
         queueRunning = false;
+        fromQueue = false;
         chaptersLeft = 0;
         loadingNext = false;
         followingParts = false;
@@ -965,12 +975,23 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         return item;
     }
 
+    /** Stops the queue with the chapter in hand, and the ones still to follow it, first in it again. */
+    private void backToQueue() {
+        GrabStore.putBack(prefs(), new GrabQueue.Item(pageUrl, Math.max(1, chaptersLeft), runName));
+        queueRunning = false;
+        fromQueue = false;
+    }
+
     /** Opens a waiting chapter; the page-finished hook starts the grab, as it does for the next chapter of a series. */
     private void launchQueued(GrabQueue.Item item) {
         runName = item.name;
         runUrl = item.url;
+        pageUrl = item.url;
+        fromQueue = true;
         chaptersLeft = item.chapters;
         loadingNext = true;
+        pageNotReached = false;
+        int load = ++queueLoads;
         GrabKeepAlive.start(getApplicationContext());
         showChapterState();
         int more = GrabStore.queue(prefs()).size();
@@ -978,7 +999,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         web.loadUrl(item.url);
         // A page that never finishes loading must not hold the rest of the queue.
         web.postDelayed(() -> {
-            if (loadingNext && !grabbing && item.name.equals(runName)) {
+            if (loadingNext && !grabbing && load == queueLoads) {
                 loadingNext = false;
                 finishGrab("The page did not load.");
             }
@@ -1416,11 +1437,13 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     /** Pressing Chapters asks how many to follow; pressing it again while following stops. */
     private void toggleChapters() {
         if (chaptersLeft > 0) {
+            // A page that is still loading is off the queue with nothing of it saved.
+            if (fromQueue && !grabbing) backToQueue();
             chaptersLeft = 0;
             loadingNext = false;
             queueRunning = false;
             runOnUiThread(this::showChapterState);
-            say("Stopped after this chapter.");
+            say(grabbing ? "Stopped after this chapter." : "Stopped.");
             return;
         }
         // A save that is running only blocks Start now; a chapter can still be queued behind it.
@@ -1524,6 +1547,10 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     }
 
     private void finishGrab(String message, boolean sent) {
+        finishGrab(message, sent, false);
+    }
+
+    private void finishGrab(String message, boolean sent, boolean noConnection) {
         grabbing = false;
         awayStartedAt = 0;
         GrabKeepAlive.clearWaiting(getApplicationContext());
@@ -1534,6 +1561,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         uploading = false;
         bridge.cancel();
         strips.clear();
+        boolean phoneOffline = fromQueue && !sent && offline();
+        if (fromQueue && (noConnection || phoneOffline)) {
+            // Every later chapter would end the same way, and each start takes one off the queue.
+            backToQueue();
+            message = GrabQueue.keptMessage(message, phoneOffline);
+        }
         String next = null;
         if (chaptersLeft > 0) {
             boolean toEnd = GrabQueue.untilEnd(chaptersLeft);
@@ -1562,6 +1595,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
         GrabQueue.Item queued = null;
         if (next == null && chaptersLeft == 0) {
             recordDone(message);
+            fromQueue = false;
             queued = takeQueued();
         }
         if (next == null && queued == null) GrabKeepAlive.stop(getApplicationContext());
@@ -1575,6 +1609,9 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             chip.show(shown, GrabUi.kindOf(shown, sent));
             if (go != null) {
                 loadingNext = true;
+                queueLoads++;
+                pageNotReached = false;
+                pageUrl = go;
                 web.loadUrl(go);
             } else if (following != null) {
                 launchQueued(following);
@@ -1587,6 +1624,12 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
     private volatile boolean quickAfterLoad;
     private volatile boolean quickStarting;
     private volatile boolean queueRunning;
+    // The chapter in hand was taken off the queue, so it goes back there when it finds no connection.
+    private volatile boolean fromQueue;
+    // Tells one queued page load from a later one, of the same chapter too, when its timeout fires. Main thread only.
+    private int queueLoads;
+    // The page being loaded for a run never arrived; its browser error page has no chapter to save. Main thread only.
+    private boolean pageNotReached;
     private volatile String runName = "";
     private static final long QUEUE_PAGE_LOAD_MS = 2 * 60 * 1000;
     private static final int MAX_CHAPTERS = GrabQueue.MAX_CHAPTERS;
@@ -1964,7 +2007,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 novelAdded = 0;
             }
         } catch (BaiheClient.BridgeException e) {
-            endSend(cancelRequested ? "Cancelled." : e.getMessage(), false, GrabQueue.refusesTheRest(e.status));
+            endSend(cancelRequested ? "Cancelled." : e.getMessage(), false, GrabQueue.refusesTheRest(e.status), GrabQueue.noConnection(e.status));
         } catch (Exception e) {
             finishGrab("Could not save the chapter.");
         }
@@ -2577,6 +2620,7 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
             String firstError = "";
             String englishProblem = "";
             boolean refused = false;
+            boolean pcGone = false;
             for (int i = 0; i < batches.size() && !cancelRequested; i++) {
                 say("Sending " + (i + 1) + " of " + batches.size());
                 try {
@@ -2594,6 +2638,10 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                         refused = true;
                         break;
                     }
+                    if (fromQueue && GrabQueue.noConnection(e.status) && !answers(client)) {
+                        pcGone = true;
+                        break;
+                    }
                 }
             }
             failed += unreadable;
@@ -2608,18 +2656,36 @@ public class GrabActivity extends Activity implements GrabBridge.Listener {
                 GrabStore.markDone(prefs(), url);
             }
             // A chapter where every page was refused must not send the chain on to the next.
-            endSend(out.toString(), stored > 0, refused);
+            endSend(out.toString(), stored > 0, refused, pcGone);
         } catch (BaiheClient.BridgeException e) {
-            endSend(e.getMessage(), false, GrabQueue.refusesTheRest(e.status));
+            endSend(e.getMessage(), false, GrabQueue.refusesTheRest(e.status), GrabQueue.noConnection(e.status));
         } catch (Exception e) {
             finishGrab("Could not send the pages.");
         }
     }
 
-    private void endSend(String message, boolean sent, boolean refused) {
+    /** Tells a PC that is gone from one that is only slow with a batch. */
+    private static boolean answers(BaiheClient client) {
+        try {
+            client.health();
+            return true;
+        } catch (BaiheClient.BridgeException e) {
+            return !GrabQueue.noConnection(e.status);
+        }
+    }
+
+    private boolean offline() {
+        try {
+            return getSystemService(android.net.ConnectivityManager.class).getActiveNetwork() == null;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private void endSend(String message, boolean sent, boolean refused, boolean pcGone) {
         boolean moreDue = chaptersLeft > 1 || (queueRunning && !GrabStore.queue(prefs()).isEmpty());
         GrabQueue.AfterSend end = GrabQueue.afterSend(message, sent, refused, queueRunning, moreDue);
         queueRunning = end.queueRunning;
-        finishGrab(end.message, end.goOn);
+        finishGrab(end.message, end.goOn && !pcGone, pcGone);
     }
 }

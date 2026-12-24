@@ -43,9 +43,11 @@ test('the Add tabs move between Add and Discover, and Updates and History are Li
     await expect(rail.locator('[aria-current="page"]')).toHaveCount(1)
   }
 
-  // Browse's Paste a link still points to Discover.
+  // Browse still points to Discover, for a title with no link yet.
   await rail.getByRole('link', { name: 'Online', exact: true }).click()
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
+  // The floating menu closes a moment after the pointer leaves it. A click before that lands on the menu and keeps it open.
+  await page.mouse.move(0, 0)
+  await expect(page.locator('.app-rail')).not.toHaveClass(/is-open/)
   await page.getByRole('main').getByRole('link', { name: 'Discover', exact: true }).last().click()
   await expect(page).toHaveURL(/#\/discover$/)
 })

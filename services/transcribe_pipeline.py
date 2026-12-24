@@ -38,6 +38,7 @@ import storage
 import whisper_hallucination
 from asr_backend import coverage_warning
 from core import Line
+from image_ocr.ocr import DEFAULT_HARDSUB_INTERVAL_SEC
 from line_alignment import align_transcript_to_timing, split_user_transcript
 from whisper_transcribe import transcribe_for_timing
 from diarization.diarize import select_device
@@ -933,7 +934,7 @@ def _transcribe_pipeline(rep, audio_path, transcript_mode, transcript_text, sour
                          whisper_fast_mode, use_groq, groq_api_key, initial_prompt, use_gpu,
                          asr_backend_choice, alignment_method, local_model_path=None,
                          qwen_batch_size=1, video_path=None, hardsub_ocr_backend=None,
-                         hardsub_interval=1.0, tesseract_cmd=None, vocals_work_dir=None,
+                         hardsub_interval=DEFAULT_HARDSUB_INTERVAL_SEC, tesseract_cmd=None, vocals_work_dir=None,
                          vad_refine_timing=False, mixed_languages=False,
                          hallucination_silence_sec=whisper_transcribe.DEFAULT_HALLUCINATION_SILENCE_SEC,
                          min_pause_sec=segment_splitting.MIN_WORD_GAP_SECONDS, repeat_guard=False,

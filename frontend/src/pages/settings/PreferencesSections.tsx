@@ -21,7 +21,9 @@ import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 import { RowMenu } from '../../components/RowMenu'
 import { humanize, humanizeValue } from '../../components/labels'
+import { spendLevel } from '../../components/spendBannerLevel'
 import { buttonClass } from '../../components/uiClasses'
+import { plusUnpriced } from '../../helpText'
 import { usePcOnly } from '../../hooks/usePcOnly'
 import type { EndpointName, SettingsOverview, SettingsSchemaRow } from '../../types/settings'
 import {
@@ -39,6 +41,7 @@ import { runInstallJob } from '../diagnostics/installJob'
 import { useInstallPlan } from '../diagnostics/useInstallPlan'
 import { formatSizeMb } from '../../labels'
 import { SchemaCard } from './SchemaCard'
+import { useCardAttention } from './settingsAttention'
 import { SourceMatchModel } from './SourceMatchModel'
 
 const grid = { display: 'grid', gap: 'var(--space-3)' } as const
@@ -57,7 +60,7 @@ type AdvancedProps = Props & { openSignal?: number; uploadsSignal?: number }
 
 const TRANSLATION_STYLE_GROUPS = [
   { title: 'Style', keys: ['default_locale', 'default_style_note'] },
-  { title: 'Comics', keys: ['scanlate_chapter_brief', 'scanlate_page_image', 'scanlate_sfx_gloss', 'scanlate_match_text_color', 'scanlate_rect_layout', 'scanlate_hisam_erase', 'scanlate_ja_reader', 'scanlate_detector'] },
+  { title: 'Comics', keys: ['scanlate_chapter_brief', 'scanlate_page_image', 'scanlate_cast_pictures', 'scanlate_sfx_gloss', 'scanlate_match_text_color', 'scanlate_rect_layout', 'scanlate_hisam_erase', 'scanlate_ja_reader', 'scanlate_detector'] },
   { title: 'Checks', keys: ['translate_alignment_check', 'translate_reply_guard'] },
   { title: 'Speed', keys: ['scene_aware_batches', 'episode_brief', 'stream_plain_prompt', 'novel_parallel_chapters'] },
   { title: 'Model reasoning', keys: ['ollama_cloud_default', 'claude_reasoning', 'openai_reasoning'] },
@@ -94,6 +97,7 @@ export function DefaultsCard({ schema, settings, onSettings }: Props) {
 export function SpendingCard(props: Props) {
   const { schema, settings, onSettings } = props
   const remote = usePcOnly() === 'remote'
+  useCardAttention('spending', spendLevel(settings.month_spend_counted_usd, settings.preferences.spend_warning_usd) ? 1 : 0)
   return (
     <SchemaCard
       schema={schema}
@@ -140,6 +144,7 @@ function MonthCounter({ settings, onSettings, remote }: Props & { remote: boolea
       <p data-testid="month-spend">
         This month: ${settings.month_spend_usd.toFixed(2)}
         {imported > 0 ? ` (includes $${imported.toFixed(2)} imported)` : ''}
+        {plusUnpriced(settings.month_unpriced_calls)}
         {resetAt ? `, counted toward the cap since reset: $${settings.month_spend_counted_usd.toFixed(2)}` : ''}
         {cap > 0 ? ` · cap $${cap.toFixed(2)}` : ' · no cap'}
       </p>

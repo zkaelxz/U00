@@ -433,6 +433,10 @@ def _migrate_scanlate_columns(conn):
         # The proofreader's "this page is done" mark; it is not content, so it never bumps rev or
         # enters the editor's undo list, and no render or job rewrites it.
         db._safe_alter(conn, "ALTER TABLE pages ADD COLUMN checked INTEGER NOT NULL DEFAULT 0")
+    if "rendered_rev" not in page_cols:
+        # The rev the typeset picture was drawn from. An edit bumps rev and leaves the picture, so a
+        # difference means the picture shows older text; NULL is a picture from before this was kept.
+        db._safe_alter(conn, "ALTER TABLE pages ADD COLUMN rendered_rev INTEGER")
 
 
 def _migrate_bulk_job_columns(conn):
@@ -641,6 +645,19 @@ def _migrate_min_silence_to_new_default(conn):
         conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, 'true')", (marker,))
 
 
+HARDSUB_INTERVAL_MARKER = "migrations.hardsub_interval_half_second"
+
+
+def _migrate_hardsub_interval_to_new_default(conn):
+    # The default went from 1.0 to 0.5 s and the owner asked for titles still on the old default to
+    # move with it. A stored 1.0 can't be told from a chosen 1.0, so all of them move; any other value
+    # was chosen and stays. The marker keeps a 1.0 chosen afterwards.
+    if conn.execute("SELECT 1 FROM app_settings WHERE key = ?", (HARDSUB_INTERVAL_MARKER,)).fetchone() is None:
+        conn.execute("UPDATE dramas SET hardsub_interval_sec = 0.5 WHERE hardsub_interval_sec = 1.0")
+        conn.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, 'true')",
+                     (HARDSUB_INTERVAL_MARKER,))
+
+
 def _migrate_clear_reading_speed_and_glossary_flags(conn):
     # Review no longer flags reading speed or glossary names (the owner asked for both to stop), so the
     # flags already saved go too. Only these two reasons: every other flag, and the note of a source-match
@@ -714,6 +731,18 @@ def _migrate_line_refs_to_ids():
         if conn.in_transaction:
             conn.execute("ROLLBACK")
         raise
+    finally:
+        conn.close()
+
+
+def _add_typed_note_column():
+    # 1: a person typed the note. 0: generated. NULL: saved before this was recorded, so it may be a person's.
+    # Its own step after _migrate_line_refs_to_ids, whose rebuild would drop it from a very old library's table.
+    conn = db.get_conn()
+    try:
+        if "typed" not in {r[1] for r in conn.execute("PRAGMA table_info(translation_notes)")}:
+            db._safe_alter(conn, "ALTER TABLE translation_notes ADD COLUMN typed INTEGER")
+        conn.commit()
     finally:
         conn.close()
 

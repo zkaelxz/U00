@@ -1017,7 +1017,8 @@ _INIT_DB_MIGRATED_COLUMNS = {
     "bubbles": ("font_category", "kind", "kind_confidence", "confidence", "language",
                 "orientation", "panel_id", "include_sfx", "text_color", "locked", "align", "outline",
                 "line_spacing"),
-    "pages": ("rev", "context_summary", "run_notes", "edit_history", "erase_marks", "checked"),
+    "pages": ("rev", "context_summary", "run_notes", "edit_history", "erase_marks", "checked",
+              "rendered_rev"),
     "bulk_jobs": ("kind", "stage", "pipeline_id", "estimated_usd", "user_id"),
     "bulk_job_lines": ("result_text", "state_at_submit"),
     "vocab_lookups": ("export_rich", "first_seen_line_id"),
@@ -1029,6 +1030,7 @@ _INIT_DB_MIGRATED_COLUMNS = {
     "known_titles": ("created_by_user_id",),
     "progress": ("view_prefs", "page_at_ms", "audio_at_ms"),
     "translate_history": ("user_id",),
+    "translation_notes": ("typed",),
     "auth_sessions": ("device_label", "signed_in_at"),
     "benchmark_results": ("scorer", "ref_version", "timing", "judge_scores", "recognised_text",
                           "read_score"),
@@ -1432,6 +1434,22 @@ class TestInitDbSchema:
         isolated_db.update_drama(old, min_silence_ms=300)   # a later choice of 300
         isolated_db.init_db()
         assert isolated_db.get_drama(old)["min_silence_ms"] == 300
+
+    def test_stored_old_default_hardsub_interval_moves_to_half_second_once(self, isolated_db):
+        old = isolated_db.create_drama(title_en="A")
+        custom = isolated_db.create_drama(title_en="B", hardsub_interval_sec=2.0)
+        unset = isolated_db.create_drama(title_en="C")
+        with contextlib.closing(sqlite3.connect(isolated_db.DB_PATH)) as conn:
+            conn.execute("UPDATE dramas SET hardsub_interval_sec = 1.0 WHERE id = ?", (old,))
+            conn.execute("DELETE FROM app_settings WHERE key = 'migrations.hardsub_interval_half_second'")
+            conn.commit()
+        isolated_db.init_db()
+        assert isolated_db.get_drama(old)["hardsub_interval_sec"] == 0.5
+        assert isolated_db.get_drama(custom)["hardsub_interval_sec"] == 2.0
+        assert isolated_db.get_drama(unset)["hardsub_interval_sec"] is None
+        isolated_db.update_drama(old, hardsub_interval_sec=1.0)   # a later choice of 1 s
+        isolated_db.init_db()
+        assert isolated_db.get_drama(old)["hardsub_interval_sec"] == 1.0
 
     def test_saved_reading_speed_and_glossary_flags_are_cleared_once_and_other_flags_stay(self, isolated_db):
         from core import Line

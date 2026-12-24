@@ -33,7 +33,8 @@ export function FindMatches({ moving, own, display, remote, hidden, onPick }: Pr
   // The id is one for the whole PC, so the run found here can be a search for another series.
   const job = useSourcesJob<MigrateResult>(MIGRATE_JOB_ID, { reattachOn409: false })
   const other = job.runningFor !== null && !sameSeries(job.runningFor, moving)
-  const running = job.status === 'running' && !other
+  const busy = job.status === 'running'
+  const running = busy && !other
   const result = job.status === 'done' && !other ? job.result : null
   const lost = job.startedHere ? job.error : null
   const search = () => job.start(() => startMigrateSearch(moving, typedName(name, own)))
@@ -41,7 +42,7 @@ export function FindMatches({ moving, own, display, remote, hidden, onPick }: Pr
   return (
     <div className="move-find" hidden={hidden}>
       <Card>
-        <form role="search" aria-label="Search your other sites" className="sources-search" onSubmit={(e) => { e.preventDefault(); if (!running) search() }}>
+        <form role="search" aria-label="Search your other sites" className="sources-search" onSubmit={(e) => { e.preventDefault(); if (!busy) search() }}>
           <p className="muted">
             Baihe looks for this series on your other sites and compares its chapters with the closest matches. Nothing moves until you confirm.
           </p>
@@ -51,10 +52,10 @@ export function FindMatches({ moving, own, display, remote, hidden, onPick }: Pr
               aria-label="Name to search for" placeholder="Name to search for"
               value={name} onChange={(e) => setName(e.target.value)}
             />
-            <button type="submit" className={buttonClass('primary')} disabled={running}>Search</button>
+            <button type="submit" className={buttonClass('primary')} disabled={busy}>Search</button>
           </div>
         </form>
-        {job.status === 'running' && other && (
+        {busy && other && (
           <p className="warn" role="status">
             Baihe is still searching for another series.{' '}
             <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => void job.cancel()}>Cancel it</button>

@@ -1195,6 +1195,62 @@ async function popupControls() {
   return { quick, save, stored, toTab };
 }
 
+// The real popup and worker over one store: picks are made, the popup closes without running anything (any click on the
+// page closes it), and what the next one shows is read back.
+async function popupPicks() {
+  const stored = { token: "t" };
+  const dramas = [{ id: 5, title: "Five" }, { id: 6, title: "Six" }];
+  const reply = (data) => new Response(JSON.stringify({ ok: true, ...data }), { status: 200, headers: { "content-type": "application/json" } });
+  const worker = loadBackground({ granted: () => true, stored,
+    fetchImpl: async (url) => reply(url.endsWith("/title") ? { drama_id: 6, title: "Six", created: false } : { dramas, engine_configured: true }) });
+  worker.sandbox.chrome.storage.local.set = async (values) => { Object.assign(stored, JSON.parse(JSON.stringify(values))); };
+
+  const noop = () => {};
+  const html = read("popup.html");
+  const optionsOf = (id) => {
+    const select = html.match(new RegExp(`<select id="${id}">([\\s\\S]*?)</select>`));
+    return select ? [...select[1].matchAll(/<option value="([^"]*)"/g)].map((m) => ({ value: m[1] })) : [];
+  };
+  const open = async (site) => {
+    const byId = new Map();
+    const el = (id) => {
+      if (!byId.has(id)) byId.set(id, { listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; }, options: optionsOf(id),
+        classList: { toggle: noop }, appendChild(option) { this.options.push(option); }, setAttribute: noop, querySelector: () => null,
+        value: "", checked: true, textContent: "", hidden: false, disabled: false });
+      return byId.get(id);
+    };
+    const sandbox = {
+      document: { getElementById: el, querySelectorAll: () => [], createElement: () => ({}) }, window: { confirm: () => false },
+      chrome: { runtime: { sendMessage: (m) => worker.ask(m), onMessage: { addListener: noop }, getManifest: () => ({ version: "0" }) },
+                storage: worker.sandbox.chrome.storage, scripting: { executeScript: async () => {} },
+                tabs: { query: async () => [{ id: 3, url: `https://${site}/chapter/1` }],
+                        sendMessage: async (_tab, m) => ({ ok: true, data: m.type === "pageFacts" ? { url: `https://${site}/`, titles: ["Six"] } : { pages: [] } }) } },
+      console, JSON, URL, Promise, Math, Object, Array, Number, String, Error, Map, Set,
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(`${read("shared.js")}\n${read("site_access.js")}\n${read("popup.js")}\n;this.__run = run;`, sandbox);
+    await new Promise((r) => setTimeout(r, 30));
+    const pick = async (id, value) => { el(id).value = value; await el(id).listeners.change?.(); };
+    return { pick, run: () => sandbox.__run(false), shows: () => Object.fromEntries(["drama", "textDirection", "typesetFont"].map((id) => [id, el(id).value])) };
+  };
+
+  const first = await open("comics.example.com");
+  const before = first.shows();
+  await first.pick("drama", "5");
+  await first.pick("textDirection", "ja:en");
+  await first.pick("typesetFont", "wild_words");
+  const again = await open("comics.example.com");
+  const kept = again.shows();
+  const elsewhere = (await open("other.example.com")).shows().drama;
+  await again.pick("drama", "");
+  const auto = await open("comics.example.com");
+  const backToAuto = auto.shows().drama;
+  await auto.run();
+  const autoFound = auto.shows().drama;
+  const afterAutoRun = (await open("comics.example.com")).shows().drama;
+  return { before, kept, elsewhere, backToAuto, autoFound, afterAutoRun };
+}
+
 // Two presses of "Subtitle this video" while the first is on its way, then the result line and link.
 async function popupVideo() {
   const noop = () => {};
@@ -1345,6 +1401,7 @@ const handlers = {
   popup_expression: async (e) => popupExpression(e),
   popup_video: async () => popupVideo(),
   popup_controls: async () => popupControls(),
+  popup_picks: async () => popupPicks(),
   content_expression: async (e) => JSON.parse(await contentExpression(e)),
   batching,
   reload_after_update: reloadAfterUpdate,

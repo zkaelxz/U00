@@ -49,6 +49,7 @@ const ENGINE_DISPLAY_NAMES: Record<string, string> = {
   deepseek: 'DeepSeek',
   gemini: 'Gemini',
   openai: 'OpenAI',
+  openai_compatible: 'OpenAI-compatible',
   ollama: 'Ollama',
   nllb: 'NLLB (removed)', // still shown for old history rows
 }
@@ -70,9 +71,12 @@ export function engineOptionLabel(engine: Pick<TranslateEngine, 'name' | 'key_co
   return `${engineShortName(engine)} (${engineOffReason(engine)})`
 }
 
-// Say which fix applies: a missing SDK is installed, a local server is started, anything else needs a key.
+// Say which fix applies: a missing SDK is installed, a local server is started, a compatible server is
+// given an address and a model, anything else needs a key.
 export function engineOffReason(engine: Pick<TranslateEngine, 'name'> & { package_installed?: boolean }): string {
-  return engine.package_installed === false ? 'not installed' : engine.name === 'ollama' ? 'not running' : 'no key'
+  if (engine.package_installed === false) return 'not installed'
+  if (engine.name === 'openai_compatible') return 'not set up'
+  return engine.name === 'ollama' ? 'not running' : 'no key'
 }
 
 export function engineNotesHelp(engines: Pick<TranslateEngine, 'name' | 'label'>[]): string {

@@ -560,7 +560,8 @@ _ADDED_COLUMNS = (("tracked_series", "linked_by_user_id", "INTEGER"),
                   ("followed_channels", "nickname", "TEXT NOT NULL DEFAULT ''"),
                   ("followed_channels", "avatar_url", "TEXT NOT NULL DEFAULT ''"),
                   ("phone_sites", "popular_url", "TEXT NOT NULL DEFAULT ''"),
-                  ("phone_sites", "latest_url", "TEXT NOT NULL DEFAULT ''"))
+                  ("phone_sites", "latest_url", "TEXT NOT NULL DEFAULT ''"),
+                  ("phone_sites", "removed_at", "REAL"))
 
 
 def _add_missing_columns(conn) -> None:
@@ -945,7 +946,7 @@ from sources.store_tracking import (  # noqa: E402,F401
     clear_check_schedule, check_running, delete_series_rows, forget_earlier_arrivals, list_notifications,
     dismiss_notification, restore_notification, new_chapter_counts_by_drama, followed_dramas)
 from sources.store_moves import (  # noqa: E402,F401
-    move_tracked_series, record_saved_move, undo_move, imported_before_undo, list_moves, save_folder, forget_move_undo, MAX_MOVES)
+    move_tracked_series, record_saved_move, undo_move, imported_elsewhere, list_moves, save_folder, forget_move_undo, MAX_MOVES)
 from sources.store_domains import (  # noqa: E402,F401
     remember_images, hashes_seen_elsewhere, get_extraction, put_extraction, delete_extraction,
     _domains_key, _last_good_key, domain_list, set_domain_list, last_good_domain,

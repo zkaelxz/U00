@@ -5,9 +5,9 @@ services/notification_service.list_recent.
 
 - `GET /api/notifications` (`library.read`): the last few job-ended and
   new-chapter events kept in memory, newest first. A job event is listed
-  only for a caller who can see that job (the same rule as /api/jobs);
-  new-chapter events are household-wide, like the Sources notifications.
-  Never a URL, path, job id or line text.
+  only for a caller who can see that job (the same rule as /api/jobs), with
+  its job id; new-chapter events are household-wide, like the Sources
+  notifications. Never a URL, path or line text.
 """
 
 from fastapi import APIRouter, Request

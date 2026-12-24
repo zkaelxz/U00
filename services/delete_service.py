@@ -156,6 +156,7 @@ def remove_raw_novel(drama_id, confirm=False) -> dict:
         # The page lock every raw-novel writer holds (chapter appends, moving
         # chapters between titles), so the removal never lands mid-move.
         # Dropped first so a manifest that can't be removed never outlives the file.
+        known = chapter_manifest.load(drama_id)
         if not chapter_manifest.drop(drama_id):
             raise ConflictError("The saved chapter list is in use and could not be removed. "
                                 "Close anything using it and try again.")
@@ -163,6 +164,7 @@ def remove_raw_novel(drama_id, confirm=False) -> dict:
             os.remove(path)
         except OSError as e:
             log.exception("Could not remove raw novel text for drama %s", drama_id)
+            chapter_manifest.put_back(drama_id, known)
             if storage_errors.classify(e) in (storage_errors.PERMISSION_DENIED,
                                               storage_errors.READ_ONLY):
                 raise  # its own sentence: the file can't be changed, not that it is open

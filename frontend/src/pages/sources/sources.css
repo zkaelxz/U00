@@ -73,16 +73,6 @@ ul.source-results > li {
 .sources-rows { list-style: none; margin: 0; padding: 0 !important; display: grid; gap: var(--space-1); }
 .sources-rows > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
 .sources-rows > li > span:first-child { min-width: 0; flex: 1 1 14rem; }
-/* A tracked series: the title (which may be long) on its own lines, then the controls, wrapping as a group. */
-.sources-tracked > li { display: grid; justify-content: stretch; gap: var(--space-2); min-width: 0; padding-block: var(--space-2); border-top: 1px solid var(--border); }
-.sources-tracked-title { min-width: 0; overflow-wrap: anywhere; }
-.sources-tracked-title > p { margin: 0; }
-.sources-tracked-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-width: 0; }
-.sources-tracked-controls > .banner { flex: 1 1 100%; }
-@media (max-width: 640px) {
-  /* Move, Undo move and Untrack share a line; index.css gives a confirm button one of its own. */
-  .sources-tracked-controls .confirm-button { display: inline-flex; flex: 0 1 auto; }
-}
 
 /* Source settings */
 .sources-subsection { display: grid; gap: var(--space-2); min-width: 0; margin-block: var(--space-3); }
@@ -135,18 +125,17 @@ ul.source-cards > li {
   .sources-series a, .source-error a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 @media (max-width: 640px) {
-  .sources-search-row { flex-wrap: wrap; }
-  .sources-search-row input { flex: 1 1 12rem; }
+  .sources-search-row { flex-direction: column; }
 }
 .sources-busy { display: grid; gap: var(--space-2); }
 .sources-busy p { margin: 0; }
 
-/* Import (S-4/S-5): paste-a-link box, preview card, chapter import. */
+/* Import (S-4/S-5): what a link in the box shows (site check, preview card), chapter import. */
 .sources-url { display: grid; gap: var(--space-2); }
 .sources-url > * { margin: 0; }
-.sources-url-row { align-items: flex-end; }
-.sources-url-row .field-item { flex: 1 1 auto; min-width: 0; margin: 0; }
-.sources-url-row input { width: 100%; }
+.sources-url-tools { display: flex; align-items: flex-start; gap: var(--space-2); }
+.sources-url-tools > .sources-sitecheck { flex: 1 1 auto; min-width: 0; }
+.sources-url-tools > .btn { flex: none; }
 .sources-url-running { display: grid; gap: var(--space-1); }
 .sources-url-running progress { width: 100%; }
 .sources-card {
@@ -191,7 +180,8 @@ ul.source-cards > li {
 .sources-pick > li:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sources-import-bar {
   position: sticky;
-  bottom: 0;
+  /* The menu can be fixed over the bottom of the screen, so this bar stops above it. */
+  bottom: var(--page-inset-bottom, 0px);
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
@@ -204,7 +194,8 @@ ul.source-cards > li {
 /* .panel scrolls sideways (overflow-x: auto), which would make the series
    panel the sticky bar's scroll box; on a phone the page scrolls instead. */
 .sources-page:not(.wide) .sources-series { overflow: clip visible; }
-.sources-import-bar.phone { padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); }
+/* With the menu at the top this bar is at the screen's edge, so it keeps clear of the safe area itself. */
+.nav-top .sources-import-bar.phone { padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); }
 .sources-import-bar.phone button { flex: 1 1 100%; }
 .sources-outcomes { display: grid; gap: var(--space-1); }
 .sources-outcomes p { margin: 0; }
@@ -219,31 +210,21 @@ ul.source-cards > li {
   .sources-pick label, .sources-select-all { min-height: 44px; }
 }
 @media (max-width: 640px) {
-  .sources-url-row { flex-wrap: wrap; }
-  .sources-url-row button { flex: 1 1 100%; }
   .sources-preview .actions > button { flex: 1 1 100%; }
 }
 
-/* Check now, tracked series' auto-import drama, access tests and sign-in, proxy. */
+/* Check now, access tests and sign-in, proxy. */
 .sources-check { display: grid; gap: var(--space-1); }
 .sources-check details ul { margin: 0; padding-left: 1.2rem; }
-.sources-check p, .sources-auto-help { margin: 0; }
-.sources-autoimport { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); min-width: 0; max-width: 100%; }
-.sources-autoimport span { min-width: 0; overflow-wrap: anywhere; }
-.sources-autoimport input[type='checkbox'] { flex: 0 0 auto; width: auto; }
-.sources-autoimport select { max-width: 14rem; min-width: 0; }
+.sources-check p { margin: 0; }
 .source-access, .source-signin, .sources-proxy { display: grid; gap: var(--space-2); min-width: 0; }
 .source-access > *, .source-signin > *, .sources-proxy > * { margin: 0; }
 .source-access input[type='url'], .sources-proxy input[type='url'] { width: 100%; }
 .source-signin h2 { margin: 0; }
 @media (pointer: coarse), (max-width: 640px) {
-  .sources-autoimport { min-height: 44px; }
   .sources-manage-link a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 @media (max-width: 640px) {
-  .sources-autoimport { flex: 1 1 100%; justify-content: space-between; }
-  .sources-autoimport select { flex: 1 1 auto; max-width: none; }
-  .sources-autoimport:has(input[type='checkbox']) { justify-content: flex-start; }
   .source-access .actions > button, .source-signin .actions > button { flex: 1 1 100%; }
 }
 .sources-find details.section { margin-bottom: 0; }
@@ -287,8 +268,6 @@ ul.source-cards > li {
 .browse-segment { display: inline-flex; width: fit-content; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
 .browse-segment button { min-height: 44px; min-width: 6rem; border: 0; border-radius: 0; background: none; }
 .browse-segment button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent, #fff); }
-.browse-global-search { display: flex; gap: var(--space-2); margin-block-end: var(--space-3); }
-.browse-global-search input[type='search'] { flex: 1; min-width: 0; }
 .browse-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
 .browse-filter-chip { min-height: 36px; padding-inline: var(--space-3); border-radius: 999px; border: 1px solid var(--border); background: none; font: inherit; color: inherit; cursor: pointer; }
 .browse-filter-chip[aria-pressed='true'] { background: var(--accent); color: var(--on-accent, #fff); border-color: var(--accent); }
@@ -304,7 +283,6 @@ ul.source-cards > li {
 .browse-heart { position: absolute; inset-block-start: 0; inset-inline-end: 0; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font-size: var(--text-xl); color: #fff; text-shadow: 0 0 4px #000; }
 .browse-search { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .browse-search input[type='search'] { flex: 1 1 12rem; min-height: 44px; }
-.browse-all { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; }
 
 /* Series top: cover beside the add and read buttons */
 .series-hero { display: flex; align-items: flex-start; gap: var(--space-3); }
@@ -312,7 +290,7 @@ ul.source-cards > li {
 .series-hero-actions { display: grid; gap: var(--space-2); align-content: start; flex: 1 1 auto; min-width: 0; }
 .series-hero-actions > * { min-height: 44px; }
 .read-fab {
-  position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 5; display: inline-flex; align-items: center; gap: var(--space-2);
+  position: fixed; right: var(--page-inset-right, var(--space-4)); bottom: calc(var(--page-inset-bottom, 0px) + var(--space-4)); z-index: 5; display: inline-flex; align-items: center; gap: var(--space-2);
   min-height: 48px; padding: 0 var(--space-4); border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent);
   font-weight: 600; text-decoration: none; box-shadow: var(--shadow-pop);
 }
