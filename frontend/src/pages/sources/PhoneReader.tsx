@@ -26,8 +26,10 @@ export function PhoneReader({ url, title, onBack, onNext, onPrev, onRead }: {
     told.current = true
     onRead?.()
   }
+  const [lastLoaded, setLastLoaded] = useState(false)
   // Reaching the bottom is what counts as read, as in a comic reader; a phone without observers counts it on Next.
-  const ready = pages !== null && pages.count > 0
+  // Not before the last picture is there: until then the end can be on screen with nothing read.
+  const ready = pages !== null && lastLoaded
   useEffect(() => {
     if (!ready || !end.current || typeof IntersectionObserver === 'undefined') return
     const seen = new IntersectionObserver((hits) => { if (hits.some((h) => h.isIntersecting)) finish() })
@@ -48,7 +50,7 @@ export function PhoneReader({ url, title, onBack, onNext, onPrev, onRead }: {
       {pages !== null && pages.count > 0 && (
         <div data-testid="phone-pages">
           {Array.from({ length: pages.count }, (_, n) => (
-            <img key={n} src={phonePagePath(pages.id, n)} alt={`Page ${n + 1}`} loading="lazy" decoding="async" style={{ display: 'block', width: '100%', height: 'auto' }} />
+            <img key={n} src={phonePagePath(pages.id, n)} alt={`Page ${n + 1}`} loading="lazy" decoding="async" className="phone-page" onLoad={n === pages.count - 1 ? () => setLastLoaded(true) : undefined} />
           ))}
           <div ref={end} data-testid="phone-end" aria-hidden="true" />
           {!pages.complete && <p className="muted">The phone may not have found every page of this chapter.</p>}

@@ -265,3 +265,20 @@ describe('watch party links', () => {
     expect(parseRoute('#/watch/7?party=has%20space%20in%20it')).toEqual({ name: 'watch', id: 7 })
   })
 })
+
+describe('move to another site', () => {
+  it('round-trips a tracked series and a saved folder, whatever their names hold', () => {
+    const tracked = { name: 'move-series', kind: 'tracked', source: 'site.a', series_id: 'a/b?c=1&d' } as const
+    const saved = { name: 'move-series', kind: 'saved', source: 'Old Site #2', series_id: '猫と 100% & co' } as const
+    for (const r of [tracked, saved]) expect(parseRoute(routeHref(r))).toEqual(r)
+    expect(routeHref({ ...tracked, series_id: '12' })).toBe('#/move-series?source=site.a&series=12')
+  })
+
+  it('falls back to the library when it names no series', () => {
+    const long = 'x'.repeat(301)
+    for (const q of ['', '?source=a', '?series=1', '?source=has%20space&series=1', `?source=a&series=${long}`, `?kind=saved&source=a&series=${long}`]) {
+      expect(parseRoute(`#/move-series${q}`), q).toEqual({ name: 'library' })
+    }
+    expect(parseRoute('#/move-series/x?source=a&series=1')).toEqual({ name: 'library' })
+  })
+})

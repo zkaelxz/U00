@@ -560,24 +560,26 @@ dd { margin: 0; }
 .error-banner { border-color: var(--bad); color: var(--bad); }
 /* A long message must not squeeze Dismiss into a one-letter column. */
 .error-banner > button.link { flex-shrink: 0; white-space: nowrap; align-self: flex-start; }
-/* WarnBar (components/WarnBar.tsx): one thin line. With a mouse a long message is cut short and its full text is the
-   tooltip; a touch screen can't hover, so there it wraps instead. */
+/* WarnBar (components/WarnBar.tsx): the whole message, wrapped, with its link and × beside it. */
 .warn-bar { display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); background: var(--warn-bar-bg); color: var(--text); font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: var(--leading-tight); }
 .warn-bar-bad { background: var(--bad-soft); box-shadow: inset 3px 0 0 var(--bad); }
-.warn-bar-shell { margin: var(--space-3) 0; }
 .warn-bar-text { flex: 1 1 auto; min-width: 0; }
 .warn-bar-action { flex: none; white-space: nowrap; }
 .warn-bar-close { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--text-lg); cursor: pointer; }
 .warn-bar-close:hover:not(:disabled) { background: none; color: var(--text); }
-@media (hover: hover) and (min-width: 641px) {
-  .warn-bar-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-}
 @media (hover: none) {
   .warn-bar-action > :is(a, button), .warn-bar-close { min-height: 44px; display: inline-flex; align-items: center; }
 }
 @media (max-width: 640px) {
   .warn-bar-action > :is(a, button), .warn-bar-close { min-height: 44px; display: inline-flex; align-items: center; }
 }
+/* NoticeHost (components/NoticeHost.tsx): the shell's notices above the page, lined up with the page's edges. */
+.notice-host { display: flex; flex-wrap: wrap; align-items: start; justify-content: end; gap: 0 var(--space-2); margin: var(--space-3) 0; }
+.notice-list { flex: 1 1 20rem; display: grid; gap: var(--space-2); min-width: 0; }
+.notice-host .warn-bar-action > a, .notice-host .warn-bar-close, .notice-host .notice-more { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.notice-host .warn-bar-close { margin-inline-end: calc(-1 * var(--space-2)); }
+/* As wide for "+2 more" as for "Show less", so the bars beside it keep their width; the margin is a bar's own padding, which puts it level with the first one. */
+.notice-host .notice-more { min-width: 6rem; margin-block: var(--space-1); }
 
 .stage-source { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 
@@ -1159,23 +1161,21 @@ html:not([data-style='soft']) .setting-list > .field-item:not(:first-child), htm
 .toolbar-row { display: flex; align-items: center; gap: var(--space-3); flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
 /* The search box starts wide enough for its whole placeholder, so the row wraps before the text is cut. */
 .toolbar-row > .toolbar-search { flex: 1 1 21rem; max-width: 28rem; }
-.filters-menu { position: relative; }
-.filters-menu > summary { list-style: none; cursor: pointer; }
-.filters-menu > summary::-webkit-details-marker { display: none; }
-.filters-menu > summary::after { content: '▾'; margin-left: var(--space-1); }
-.filters-menu-panel { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 20; display: grid; gap: var(--space-3); width: max-content; max-width: min(34rem, 90vw); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-pop); }
+.toolbar-menu { position: relative; }
+.toolbar-menu > summary { list-style: none; cursor: pointer; }
+.toolbar-menu > summary::-webkit-details-marker { display: none; }
+.toolbar-menu > summary::after { content: '▾'; margin-left: var(--space-1); }
+.toolbar-menu-panel { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 20; display: grid; gap: var(--space-3); width: max-content; max-width: min(34rem, 90vw); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-pop); }
 /* Closed, the panel still has a box in Chrome's details layout and would widen the page. */
-.filters-menu:not([open]) .filters-menu-panel { display: none; }
-.filters-menu.align-end .filters-menu-panel { left: auto; right: 0; }
-.filters-menu-panel .filters select { width: 15rem; }
-.quick-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.toolbar-menu:not([open]) .toolbar-menu-panel { display: none; }
+.toolbar-menu.align-end .toolbar-menu-panel { left: auto; right: 0; }
+.toolbar-menu-panel .filters select { width: 15rem; }
 /* Selects in a toolbar row keep a natural width: the global 100% would make each one a full-width row. */
 .toolbar-row select { width: auto; flex: 0 1 15rem; min-width: 10rem; }
-/* The sort icon's select is an invisible layer over the 44px icon, so it takes the icon's size. */
-.toolbar-row .sort-icon select { min-width: 0; }
 .toolbar-end { display: flex; align-items: center; gap: var(--space-1); margin-left: auto; }
 /* More filters: a closed summary sits in the row; open, it becomes its own full-width row below. */
 .list-count { margin: 0; }
+.list-counts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
 .empty-note { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .empty-note p { margin: 0; }
 .empty-state { display: grid; justify-items: start; gap: var(--space-2); }

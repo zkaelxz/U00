@@ -41,6 +41,7 @@ test('video plays behind live while running and is removed on Stop', async ({ pa
   expect(await ytFrame(page)!.evaluate(() => (window as unknown as { __cmds: { func: string; args: number[] }[] }).__cmds[0]))
     .toMatchObject({ func: 'seekTo', args: [285, true] })
   await expect(live.getByTestId('live-video-note')).toHaveText('Playing about 15 s behind live.')
+  await expect(live.getByTestId('live-video-sign-in-note')).toContainText('Delayed player')
   await page.screenshot({ path: `${SCREENS}/desktop-video.png`, fullPage: true })
 
   // Moving the slider seeks again.
