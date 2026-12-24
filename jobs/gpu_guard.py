@@ -337,32 +337,41 @@ def cancel_restart(job_id: str) -> bool:
     """Ends job_id's pending restart because the user cancelled it. A run the guard
     stopped reads "cancelled" already; one waiting for room is still queued, with no
     thread and no place in the GPU queue to end it, so it is ended here. False when a
-    run is left for the caller to cancel: none was pending, the stopped run is
-    still running or finished first, or a newer run took its place."""
+    run is left for the caller to cancel (end_restart_locked)."""
     import background_jobs
+    hooks = []
     # Both steps under one hold of _lock: a tick already past reading _pending
     # would otherwise find the run still queued and start it.
     with _lock:
-        with _guard_lock:
-            entry = _pending.get(job_id)
-            if entry is None:
-                return False
-            entry["cancelled"] = True   # for a restart already under way (refuse_cancelled_restart_locked)
-            del _pending[job_id]
-        run = entry["run"]
-        if _jobs.get(job_id) is not run:
-            return False   # run again by hand since: the Cancel is for that run
-        text = f"Stopped: {entry['why']}. Cancelled, so it was not started again."
-        if run.get("status") not in ("queued", "cancelled"):
-            run["stop_message"] = text   # what it says if it does stop, rather than finish
+        if not end_restart_locked(job_id):
             return False
-        run["message"] = text
-        if entry.get("room_mb") and _waiting_locked(job_id, run):
-            hooks = background_jobs._cancel_queued_locked(job_id, run)
-        else:
-            hooks = []
-            _mirror_locked(job_id)
+        if _jobs[job_id].get("status") == "queued":
+            hooks = background_jobs._cancel_queued_locked(job_id, _jobs[job_id])
     background_jobs._run_finish_hooks(hooks)
+    return True
+
+
+def end_restart_locked(job_id: str) -> bool:
+    """Caller holds job_table._lock and cancels job_id for the user. Drops its pending
+    restart, refusing one already under way (refuse_cancelled_restart_locked), and says
+    so on the run; a run still waiting for room is left queued for the caller to end.
+    False when none was pending, the stopped run is still running or finished first,
+    or a newer run took its place."""
+    with _guard_lock:
+        entry = _pending.pop(job_id, None)
+        if entry is None:
+            return False
+        entry["cancelled"] = True
+    run = entry["run"]
+    if _jobs.get(job_id) is not run:
+        return False   # run again by hand since: the Cancel is for that run
+    text = f"Stopped: {entry['why']}. Cancelled, so it was not started again."
+    if run.get("status") not in ("queued", "cancelled"):
+        run["stop_message"] = text   # what it says if it does stop, rather than finish
+        return False
+    run["message"] = text
+    if run.get("status") == "cancelled":
+        _mirror_locked(job_id)
     return True
 
 
@@ -522,8 +531,7 @@ def _end_waiting(job_id: str, entry: dict, note: str) -> None:
     the wait: Failed with its own sentence, and the failure notification."""
     from jobs.job_settings import _notify_job_finished
     run = entry["run"]
-    with _guard_lock:
-        _pending.pop(job_id, None)
+    _drop_pending(job_id, entry)
     with _lock:
         if not _waiting_locked(job_id, run):
             return
@@ -541,8 +549,7 @@ def _room_step(job_id: str, entry: dict, state: dict, now: float) -> None:
     with _lock:
         waiting = _waiting_locked(job_id, run)
     if not waiting or job_launch.is_stopping():
-        with _guard_lock:
-            _pending.pop(job_id, None)
+        _drop_pending(job_id, entry)
         return
     free, floor = state["free_mb"], state["min_free_mb"]
     if free is None or state["short"] or state["hot"] or free < floor + room:
@@ -602,12 +609,10 @@ def _restart_pending(state: dict, now: float) -> None:
             continue   # still stopping; a run stopped this tick starts again on the next
         if run.get("status") != "cancelled":
             # It finished (or failed) before the stop took: nothing to start again.
-            with _guard_lock:
-                _pending.pop(job_id, None)
+            _drop_pending(job_id, entry)
             continue
         if job_launch.is_stopping():
-            with _guard_lock:
-                _pending.pop(job_id, None)
+            _drop_pending(job_id, entry)
             continue
         if entry["restarts"] >= MAX_RESTARTS:
             if _drop_pending(job_id, entry):

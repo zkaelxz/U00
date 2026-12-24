@@ -334,7 +334,7 @@ def cancel_job(job_id: str, principal=None) -> dict:
     # bulk_series_translate...) may have been restarted by someone else.
     # A finished run of this id here says nothing about another process's
     # run, which job_store's owner check covers.
-    if not background_jobs.request_cancel(job_id, owner_user_id=owner) or (
+    if not background_jobs.request_cancel(job_id, owner_user_id=owner, end_restart=True) or (
             not job_store.request_cancel(job_id, owner_user_id=owner)
             and _restarted_by_someone_else(job_id, owner)):
         raise ConflictError(_RESTARTED)
