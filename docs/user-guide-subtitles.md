@@ -906,7 +906,8 @@ Whisper often mishears proper nouns in Chinese without it showing. In order of v
    a power cut, Cancel), starting Transcribe again on the same title with the same file and settings continues
    after the last finished two minutes of audio instead of starting over; any changed setting or a different
    file starts from the beginning, and fast mode, Groq, Mixed languages and the Qwen3 speech-detection
-   backends always start over. Groq takes audio up to 25 MB on its free plan and 100 MB on a paid plan: a file
+   backends always start over. Cancel pressed just after the new lines are saved keeps them, and starts no speaker
+   detection or follow-up check. Groq takes audio up to 25 MB on its free plan and 100 MB on a paid plan: a file
    over 100 MB is refused before anything is uploaded, with a message to use local Whisper.
 7. **Indonesian and Thai** (source languages, Whisper only: the Qwen3 backends and the forced aligner do not
    cover them). Indonesian uses large-v3 with the speech detector off, for titles and Live, because on a test
