@@ -211,6 +211,9 @@ except jobs sent from the browser extension, which are held like a member's.
   why when it can't). Server addresses (Ollama, Jellyfin, web search) and the Watch folder save on Enter only, so a half-typed one is never kept by clicking away. There are no Save or Undo changes buttons on plain fields; engine keys, webhooks and the
   Google sign-in secret keep their own save step. "My Gemini key is free-tier" sits under the Gemini row once
   Gemini has a key, and the engine list's second heading reads "Keys". The engines are listed working first, then key set but untested, then missing keys, then engines that need none; the order is fixed when the page opens so a row never jumps while you use it.
+  A Settings page left open takes in what another tab or window saved when you come back to it. A saved default
+  engine that was removed from Baihe is named under Which engine does what, and work set to it stops with a
+  message until you pick another; it never moves to a paid engine by itself.
 - The top of Settings, and of Diagnostics, shows this copy's version and release date in one line on every
   device ("Baihe 0.1.6 · released 22 Nov 2026"; a source copy shows "source copy" and its commit date). On Diagnostics that line is joined with the
   setup status and the remote-access status into one line under the title.
@@ -491,8 +494,8 @@ renamed "Baihe Default" and so on where the file already used that name. SRT, VT
 Undoing an import brings back the earlier lines with their own styling. Importing a subtitle file as source
 lines into a title that already has lines keeps the notes, emotion tags, speaker and flags of each line the
 file matches (same text, start within a second); the preview says how many lines keep them and how many lines
-have notes or emotion tags that nothing in the file matches. Those are deleted, and Undo brings back the old
-line text but not their notes or tags.
+have notes or emotion tags that nothing in the file matches. Those go with their lines, and Undo brings the
+lines back with them.
 
 **Exporting marks the title as Exported.** Downloading the whole title as a subtitle file (SRT, VTT, LRC or
 ASS) from the Export stage sets its Library status to Exported when the file has the English (English or
@@ -568,7 +571,8 @@ Frontend checks, from `frontend/` after `npm ci`: `npm run lint`, `npm test` (vi
 ### Diagnostics ("Check my setup")
 
 At the main PC, a problem with remote access or with automatic backups shows as a yellow bar above every page
-(red when remote access is not working), with one link (Diagnostics or Backups) and an × that hides it. The same
+(red when remote access is not working), with one link (Diagnostics or Backups) and an × that hides it. What you
+hide stays in the alerts bell, under **Dismissed notices**, for as long as it applies. The same
 bar warns when the month's cloud spending nears its warning amount (red once it is reached), and tells a member
 when their paid limit is used up. When there is more than one, the most urgent shows in full, with any other red
 one under it, and a button such as **+2 more** opens the rest; **Show less** or going to another page folds them

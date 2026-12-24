@@ -511,6 +511,16 @@ def _choices_for(key: str):
     return _SCHEMA_CHOICES[setting.choices]() if setting.choices else None
 
 
+def _readable_choices(key: str):
+    choices = _choices_for(key)
+    if choices is None or settings_schema.BY_KEY[key].choices != "engines":
+        return choices
+    # A saved engine Baihe no longer has reads as itself, so a run with it is refused by name.
+    # The schema default would move the work to Claude, which costs money, without a word.
+    from engine_backends import engine_registry
+    return (*choices, *engine_registry.REMOVED_ENGINES)
+
+
 def read_once():
     """A block in which each stored setting is read from the database once:
     for read-only views that consult the same settings many times."""
@@ -522,7 +532,7 @@ def get(key: str):
     """The one reader of a declared setting (lib/settings_schema.py), as a typed
     value. A missing, unreadable or invalid stored value reads as the schema
     default. Keys held in .env are secrets and go through resolve_key instead."""
-    return stored_settings.read(key, lambda: _choices_for(key))
+    return stored_settings.read(key, lambda: _readable_choices(key))
 
 
 def is_saved(key: str) -> bool:

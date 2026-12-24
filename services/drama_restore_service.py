@@ -160,8 +160,24 @@ def _sanitise_file_refs(table: str, row: dict, import_as):
         row["media_hash"] = None  # a backup file must not make a title with no media block a file
 
 
-def _remap_json_lines(value, line_map, import_as=None):
-    """Points the saved lines' ids at the new lines. import_as (see
+def _new_id(ids: dict, old):
+    return ids.get(old) if isinstance(old, int) else None
+
+
+def _remap_attached(attached, new_ids: dict):
+    """Points a history copy's notes and emotion tags (db.attached_by_line) at the copied
+    rows. One that was gone by the time of the backup has no row: its old id may be
+    another's here."""
+    for table in ("translation_notes", "line_emotions"):
+        rows = attached.get(table) if isinstance(attached, dict) else None
+        for row in rows if isinstance(rows, list) else []:
+            if isinstance(row, dict):
+                row["id"] = _new_id(new_ids[table], row.get("id"))
+
+
+def _remap_json_lines(value, new_ids: dict, import_as=None):
+    """Points the saved lines' ids, and their notes' and emotion tags', at the
+    new rows. import_as (see
     _copy_drama): each saved dub_filename is sanitised like lines'
     (restoring the version writes it back into lines), and a value that
     isn't a list of lines becomes an empty list."""
@@ -171,10 +187,15 @@ def _remap_json_lines(value, line_map, import_as=None):
         return value if import_as is None else "[]"
     if not isinstance(items, list):
         return value if import_as is None else "[]"
-    for item in items:
-        if isinstance(item, dict) and "id" in item:
-            item["id"] = line_map.get(item["id"])
-        if import_as is not None and isinstance(item, dict) and "dub_filename" in item:
+    for n, item in enumerate(items, 1):
+        if not isinstance(item, dict):
+            continue
+        if item.get("id") is not None:
+            # An id no line has, for one that was gone by then: without any, core.adopt_ids takes
+            # it for a copy from before lines had ids and gives it whichever line is at its place.
+            item["id"] = _new_id(new_ids["lines"], item["id"]) or -n
+        _remap_attached(item.get("attached"), new_ids)
+        if import_as is not None and "dub_filename" in item:
             item["dub_filename"] = _import_file_ref(import_as.get("media_dir"),
                                                     item["dub_filename"], "dub_clips")
     return json.dumps(items, ensure_ascii=False)
@@ -521,6 +542,18 @@ def _relink_own_glossary(src, dst, old_id: int, live_id: int, owner) -> None:
                         (live_id, series["id"], series["name"], owner))
 
 
+def _copy_bubbles(src, dst, page_ids: dict) -> int:
+    live_cols = columns(dst, "bubbles")
+    n = 0
+    for old_page, new_page in page_ids.items():
+        for bubble in table_rows(src, "bubbles", "page_id = ?", (old_page,)):
+            bubble.pop("id", None)
+            bubble["page_id"] = new_page
+            _insert(dst, "bubbles", bubble, live_cols)
+            n += 1
+    return n
+
+
 def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owners=None) -> tuple:
     """Inserts the drama and its children into dst (inside the caller's
     transaction). new_id None = a fresh id. Returns (live id, counts,
@@ -571,7 +604,8 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
     if import_as is None and not owner_unmatched:
         _relink_own_glossary(src, dst, old_id, live_id, row["owner_user_id"])
 
-    line_map, page_map, line_by_idx = {}, {}, {}
+    line_by_idx, new_ids = {}, {t: {} for t in ("lines", "pages", "translation_notes", "line_emotions")}
+    line_map = new_ids["lines"]
     for table in CHILD_TABLES:
         if table == "bug_reports" and not has_table(dst, table) and has_table(src, table):
             db.ensure_legacy_bug_reports(dst)
@@ -600,26 +634,18 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
                     continue
             if table in _LINE_JSON:
                 col = _LINE_JSON[table]
-                child[col] = _remap_json_lines(child.get(col), line_map, import_as)
+                child[col] = _remap_json_lines(child.get(col), new_ids, import_as)
             _drop_unstorable_words(table, child)
             new = _insert(dst, table, child, live_cols)
             if table == "lines":
                 _note_copied_line(line_map, line_by_idx, child, old, new)
-            elif table == "pages":
-                page_map[old] = new
+            elif table in new_ids:
+                new_ids[table][old] = new
             n += 1
         counts[table] = n
     db.settle_copied_marks(dst, live_id)
-    if page_map and has_table(src, "bubbles"):
-        live_cols = columns(dst, "bubbles")
-        n = 0
-        for old_page, new_page in page_map.items():
-            for bubble in table_rows(src, "bubbles", "page_id = ?", (old_page,)):
-                bubble.pop("id", None)
-                bubble["page_id"] = new_page
-                _insert(dst, "bubbles", bubble, live_cols)
-                n += 1
-        counts["bubbles"] = n
+    if new_ids["pages"] and has_table(src, "bubbles"):
+        counts["bubbles"] = _copy_bubbles(src, dst, new_ids["pages"])
     return live_id, counts, series_outcome
 
 
