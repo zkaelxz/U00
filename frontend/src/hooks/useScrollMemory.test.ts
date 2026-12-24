@@ -77,6 +77,30 @@ describe('watchScroll', () => {
     expect(browser.win.scrollTo).not.toHaveBeenCalled()
   })
 
+  it('holds the place while rows above are still loading, then leaves the page alone', () => {
+    browser.win.height = 1980
+    browser.back()
+    browser.frame()
+    browser.win.height = 2000
+    browser.win.scrollY = 920
+    browser.frame()
+    expect(browser.win.scrollY).toBe(900)
+    vi.advanceTimersByTime(600)
+    browser.frame()
+    browser.win.scrollY = 300
+    browser.frame()
+    expect(browser.win.scrollY).toBe(300)
+  })
+
+  it('stops holding the place once the person scrolls', () => {
+    browser.back()
+    browser.frame()
+    browser.fire('wheel')
+    browser.win.scrollY = 400
+    browser.frame()
+    expect(browser.win.scrollY).toBe(400)
+  })
+
   it('stops as soon as the person touches the page', () => {
     browser.win.height = 600
     browser.back()

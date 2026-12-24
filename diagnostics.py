@@ -33,7 +33,7 @@ OPTIONAL_DEPENDENCIES = {
     "ctranslate2": ("ctranslate2", "Whisper GPU detection (installed with faster-whisper)", "feature"),
     "cv2": ("cv2", "Scanlate bubble detection/inpainting", "feature"),
     "anthropic": ("anthropic", "Claude translation engine", "engine"),
-    "openai": ("openai", "DeepSeek and OpenAI-compatible translation engines", "engine"),
+    "openai": ("openai", "DeepSeek and OpenAI translation engines", "engine"),
     "requests": ("requests", "outbound HTTP (lib.http), metadata lookup/navigator", "required"),
     "bs4": ("bs4", "metadata lookup, navigator, bulk import", "feature"),
     "pyannote.audio": ("pyannote.audio", "speaker diarization", "feature"),

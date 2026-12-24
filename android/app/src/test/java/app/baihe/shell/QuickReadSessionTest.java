@@ -17,6 +17,19 @@ public class QuickReadSessionTest {
     }
 
     @Test
+    public void onlyANewQuickReadChangesTheGeneration() {
+        open(10);
+        int first = QuickReadSession.generation();
+        QuickReadSession.reached(9);
+        QuickReadSession.resume();
+        QuickReadSession.add("page-10.jpg");
+        QuickReadSession.finish();
+        assertEquals(first, QuickReadSession.generation());
+        QuickReadSession.begin();
+        assertTrue(first != QuickReadSession.generation());
+    }
+
+    @Test
     public void nextChapterIsFetchedOnceWhenTheLastPagesAreNear() {
         open(10);
         QuickReadSession.reached(5);

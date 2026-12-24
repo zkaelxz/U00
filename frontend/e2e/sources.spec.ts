@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { json } from './mockHelpers'
 import { mockAccess } from './sourcesAccessMocks'
 import { enableDeveloperMode, nextFrames } from './sourceHelpers'
-import { SERIES_LINKS, SETTINGS, mockSources, openManage, posted, searchResult } from './sourcesMocks'
+import { SERIES_LINKS, SETTINGS, SILENT_SERIES, browseBox, mockMoves, mockSources, openManage, posted, searchResult } from './sourcesMocks'
 
 // Sources page (#/sources), desktop. Every search/series/job/settings write
 // is mocked (sourcesMocks.ts); nothing here reaches a real site.
@@ -37,25 +37,25 @@ test('nav, header, empty-state and disabled reasons', async ({ page }) => {
   await expect(page.getByTestId('sources-summary').locator('.pill-warn')).toHaveText('1 paused')
   await page.getByRole('tab', { name: 'Sources' }).click()
   await expect(page).toHaveURL(/#\/sources$/)
-  // One card, one input at a time: Search by title first, Paste a link one tap away.
-  await expect(page.getByRole('radio', { name: 'Search by title' })).toBeChecked()
-  await expect(page.getByRole('textbox', { name: 'Paste a link' })).toBeHidden()
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await expect(page.getByRole('textbox', { name: 'Paste a link' })).toBeVisible()
-  await expect(page.getByRole('searchbox', { name: 'Title' })).toBeHidden()
-  await page.getByRole('radio', { name: 'Search by title' }).check()
-
   const search = page.getByRole('button', { name: 'Search', exact: true })
   await expect(search).toBeDisabled()
-  await expect(page.getByText('Still needed: a title.')).toBeVisible()
+  await expect(page.getByText('Still needed: a title or a link.')).toBeVisible()
 
-  await page.getByRole('searchbox', { name: 'Title' }).fill('https://x')
-  await expect(page.getByText('Enter a title, not a link.')).toBeVisible()
-  await page.getByRole('searchbox', { name: 'Title' }).press('Enter')
-  expect(posted(s, '/api/sources/search')).toHaveLength(0)
+  // One box: a link turns Search into Open link. Typing one fetches nothing, and Clear link empties the box.
+  await expect(page.getByRole('searchbox')).toHaveCount(1)
+  await browseBox(page).fill('https://alpha.example/a/c2')
+  await expect(page.getByRole('button', { name: 'Open link' })).toBeEnabled()
+  await expect(search).toHaveCount(0)
+  await page.getByRole('button', { name: 'Clear link' }).click()
+  await expect(browseBox(page)).toHaveValue('')
+  await expect(browseBox(page)).toBeFocused()
+  expect(s.calls.filter((c) => c.method === 'POST')).toEqual([])
 
-  // Search in: untick both searchable sources.
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
+  // Search in starts closed, with its state on the row: untick both searchable sources.
+  await browseBox(page).fill('Heaven')
+  await expect(page.getByRole('switch', { name: 'Alpha Comics' })).toBeHidden()
+  await expect(page.getByText('All 2 searchable sources')).toBeVisible()
+  await page.getByText('Search in', { exact: true }).click()
   await page.getByRole('switch', { name: 'Alpha Comics' }).click()
   await page.getByRole('switch', { name: 'Beta Novels' }).click()
   await expect(page.getByRole('switch', { name: 'Beta Novels' })).not.toBeChecked()
@@ -72,8 +72,8 @@ test('nav, header, empty-state and disabled reasons', async ({ page }) => {
 test('search: running line, cancel, results, per-source errors, series', async ({ page }) => {
   const s = await mockSources(page, { tracked: [{ source: 'alpha', series_id: 'a0', title: 'Heaven Book 1', url: '', drama_id: null, last_checked: null, last_check_error: null }] })
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
-  await page.getByRole('searchbox', { name: 'Title' }).press('Enter')
+  await browseBox(page).fill('Heaven')
+  await browseBox(page).press('Enter')
   await expect(page.getByText(/Searching… 10%/)).toBeVisible()
   await expect(page.getByText('Each source is paced, so this can take a minute.')).toBeVisible()
   // All sources ticked: `sources` is left out.
@@ -151,7 +151,7 @@ test('browse a site: Popular with covers from the app, the next page, and a row 
   await expect(page.getByRole('region', { name: 'Series' })).toBeVisible()
 })
 
-test('browse a site: Search looks in the picked site only and shows its covers in the same grid', async ({ page }) => {
+test('browse a site: Search points the one box at that site, and Search all sources widens it again', async ({ page }) => {
   const s = await mockSources(page)
   const sites = (await import('./sourcesMocks')).SOURCES.map((x) => (x.name === 'alpha' ? { ...x, supports: { ...x.supports, popular: true } } : x))
   await page.route(/\/api\/sources(\?.*)?$/, (route) => json(route, sites))
@@ -163,16 +163,21 @@ test('browse a site: Search looks in the picked site only and shows its covers i
   await page.goto('/#/sources')
   const panel = page.getByRole('region', { name: 'Browse a site' })
   await panel.getByRole('button', { name: 'Alpha Comics', exact: true }).click()
-  await panel.getByRole('button', { name: 'Search', exact: true }).click()
-  await panel.getByRole('searchbox', { name: 'Search Alpha Comics' }).fill('Heaven')
-  await panel.getByRole('button', { name: 'Search', exact: true }).last().click()
-  s.search = 'done'
-  await expect(panel.getByRole('button', { name: 'Heaven Book 2', exact: true })).toBeVisible()
-  // Only this site's entries; the other site's copy of Book 1 is not in the grid.
-  await expect(panel.getByTestId('browse-results').locator('li')).toHaveCount(3)
+  await panel.getByRole('button', { name: 'Search Alpha Comics' }).click()
+  await expect(browseBox(page)).toBeFocused()
+  await expect(browseBox(page)).toBeInViewport()
+  await expect(page.getByText('Searching only Alpha Comics.')).toBeVisible()
+  await browseBox(page).fill('Heaven')
+  await browseBox(page).press('Enter')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByTestId('search-results')).toBeVisible()
   expect(posted(s, '/api/sources/search')[0].body).toEqual({ query: 'Heaven', sources: ['alpha'] })
-  // The Search in list below does not show the same results again.
-  await expect(page.getByTestId('search-results')).toBeHidden()
+
+  await page.getByRole('button', { name: 'Search all sources' }).click()
+  await expect(page.getByText('Searching only Alpha Comics.')).toHaveCount(0)
+  await browseBox(page).press('Enter')
+  await expect.poll(() => posted(s, '/api/sources/search').length).toBe(2)
+  expect(posted(s, '/api/sources/search')[1].body).toEqual({ query: 'Heaven' })
 })
 
 test('browse a site: a pinned site stays pinned after a reload and the last one opened is marked', async ({ page }) => {
@@ -201,8 +206,8 @@ test('series: posted download links are listed to open, never fetched', async ({
     if (/baidu|lanzou/.test(r.url())) lockers.push(r.url())
   })
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
-  await page.getByRole('searchbox', { name: 'Title' }).press('Enter')
+  await browseBox(page).fill('Heaven')
+  await browseBox(page).press('Enter')
   await page.getByRole('button', { name: 'Cancel' }).click()
   await page.getByRole('button', { name: 'Open on Alpha Comics' }).first().click()
   const links = page.getByRole('region', { name: 'Series' }).getByRole('group', { name: 'Download links' })
@@ -229,7 +234,7 @@ test('a 409 on start reattaches; a done job survives a reload; Clear empties', a
     })
   })
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
+  await browseBox(page).fill('Heaven')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page.getByText(/Searching…/)).toBeVisible()
   await expect(page.getByRole('alert').filter({ hasText: 'already' })).toHaveCount(0)
@@ -248,44 +253,84 @@ test('a 409 on start reattaches; a done job survives a reload; Clear empties', a
   await expect(page.getByTestId('search-results')).toHaveCount(0)
 })
 
-test('tracked series: save as CBZ and two-step untrack', async ({ page }) => {
-  const tracked = [{ source: 'alpha', series_id: 'a0', title: 'Heaven Book 1', url: '', drama_id: null, last_checked: 1, last_check_error: null, save_cbz: false },
-    { source: 'beta', series_id: 'b0', title: 'Old Book', url: '', drama_id: null, last_checked: 1, last_check_error: 'Timed out.', save_cbz: false }]
-  const s = await mockSources(page, {
-    tracked,
-    notifications: [{ id: 7, source: 'alpha', series_id: 'a0', chapter_id: 'c125', title: 'Chapter 125', created_at: Date.now() / 1000 - 7200, dismissed: false }],
-  })
-  await page.route(/\/api\/sources\/notifications\/7\/dismiss$/, (route) => {
-    s.calls.push({ method: 'POST', path: '/api/sources/notifications/7/dismiss', body: null })
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ id: 7, dismissed: true }) })
-  })
-  await page.route(/\/api\/sources\/tracked$/, (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(tracked) })
-    s.calls.push({ method: 'POST', path: '/api/sources/tracked', body: route.request().postDataJSON() })
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify([tracked[0]]) })
-  })
-  await page.goto('/#/updates')
-  const box = page.getByRole('main')
-  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
-  await expect(box.getByText('· last check failed: Timed out.')).toBeVisible()
+test('a tracked series whose site went silent: find it on another site, compare, move, and undo from the page and from its options', async ({ page }) => {
+  const s = await mockSources(page, { tracked: [SILENT_SERIES] })
+  const moves = await mockMoves(page, s)
+  await page.goto('/#/following')
+  await page.evaluate(() => localStorage.setItem('baihe.pref.sources.lastRead.alpha/a0', JSON.stringify({ chapter: 'c4', page: 2, at: 5 })))
+  const place = (series: string) => page.evaluate((k) => localStorage.getItem(`baihe.pref.sources.lastRead.${k}`), series)
+  const card = page.getByRole('listitem').filter({ hasText: 'Heaven Book 1' })
+  const options = page.getByRole('dialog', { name: 'Heaven Book 1' })
+  await expect(card).toContainText('Site not answering')
+  await card.getByRole('button', { name: 'Options for Heaven Book 1' }).click()
+  await expect(options.getByText(/Alpha Comics hasn't answered since .* Move this series to another site\./)).toBeVisible()
+  await options.getByRole('link', { name: 'Move Heaven Book 1' }).click()
 
-  // Saving new chapters as CBZ: comic sources only.
-  await page.route(/\/api\/sources\/tracked\/save-cbz$/, (route) => {
-    const body = route.request().postDataJSON()
-    s.calls.push({ method: 'POST', path: '/api/sources/tracked/save-cbz', body })
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ ...tracked[0], save_cbz: body.save_cbz }, tracked[1]]) })
-  })
-  const saveCbz = box.getByRole('checkbox', { name: 'Save new chapters as CBZ' })
-  await expect(saveCbz).toHaveCount(1)
-  await saveCbz.click()
-  await expect(saveCbz).toBeChecked()
-  expect(posted(s, '/api/sources/tracked/save-cbz')[0].body).toEqual({ source: 'alpha', series_id: 'a0', save_cbz: true })
+  // Find: the stored name is searched as it is, so every name kept for the series counts.
+  await expect(page).toHaveURL(/#\/move-series\?source=alpha&series=a0$/)
+  await expect(page.getByRole('searchbox', { name: 'Name to search for' })).toHaveValue('Heaven Book 1')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page.getByText(/Asked 14 of 19 sites/)).toBeVisible()
+  expect(posted(s, '/api/sources/tracked/migrate/search').map((c) => c.body)).toEqual([{ kind: 'tracked', source: 'alpha', series_id: 'a0' }])
+  moves.finish()
 
-  await box.getByRole('button', { name: 'Untrack Old Book' }).click()
-  expect(posted(s, '/api/sources/tracked')).toHaveLength(0)
-  await box.getByRole('button', { name: 'Confirm untrack Old Book' }).click()
-  await expect(box.getByText('Old Book')).toHaveCount(0)
-  expect(posted(s, '/api/sources/tracked')[0].body).toEqual({ source: 'beta', series_id: 'b0', tracked: false })
+  // Pick: the weak match and the site that did not answer are folded.
+  const matches = page.getByRole('region', { name: 'Matches' })
+  await expect(matches.getByText('2 close matches')).toBeVisible()
+  await expect(matches.getByRole('listitem').first()).toContainText('Strong match Same title · same author · 118 of 120 chapters match')
+  await expect(matches.getByRole('button', { name: 'Open it to compare: Heaven Book, Beta Novels' })).toBeVisible()
+  await expect(matches.getByText('Heaven Side Stories')).toBeHidden()
+  await matches.getByText('Show weaker matches (1)').click()
+  await expect(matches.getByText('Heaven Side Stories')).toBeVisible()
+  await matches.getByText("1 site didn't answer").click()
+  await expect(matches.getByText('Gamma Video is paused after repeated failures. Try again in 4 min.')).toBeVisible()
+
+  // Back from a comparison returns to the match it was opened from.
+  const strong = matches.getByRole('button', { name: 'Compare: Heaven Book 1, Beta Novels' })
+  await strong.click()
+  const review = page.getByRole('region', { name: 'Review the move' })
+  await expect(review.getByRole('heading', { name: 'Heaven Book 1' })).toBeFocused()
+  await review.getByRole('button', { name: '‹ Other matches' }).click()
+  await expect(strong).toBeFocused()
+  await strong.click()
+
+  // Review, then a move in two presses.
+  await expect(review.getByText('118 chapters match and stay as they are.')).toBeVisible()
+  await expect(review.getByText('2 are only on Alpha Comics. What you have of them stays.')).toBeVisible()
+  await expect(review.getByText('3 are new on Beta Novels.')).toBeVisible()
+  await expect(review.getByRole('radio', { name: /^Announce them/ })).toBeChecked()
+  await review.getByRole('radio', { name: 'Mark them as already seen' }).check()
+  const move = async () => {
+    await review.getByRole('button', { name: 'Move Heaven Book 1' }).click()
+    await review.getByRole('button', { name: 'Confirm move' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Moved to Beta Novels.' })).toBeFocused()
+  }
+  await move()
+  expect(posted(s, '/api/sources/tracked/move').map((c) => c.body)).toEqual([
+    { source: 'alpha', series_id: 'a0', new_source: 'beta', new_series_id: 'b0', mark_new_seen: true },
+  ])
+  await expect(page.getByRole('link', { name: 'Open the series' })).toHaveAttribute('href', /#\/sources\?source=beta&series=b0/)
+  expect(await place('beta/b0')).toContain('"chapter":"n4","page":2')
+
+  // Undone here, the series and the reading place are back and the matches are still listed.
+  await page.getByRole('button', { name: 'Undo move Heaven Book 1' }).click()
+  await page.getByRole('button', { name: 'Confirm undo the move of Heaven Book 1' }).click()
+  await expect(page.getByText('The move was undone.')).toBeFocused()
+  expect(await place('alpha/a0')).toContain('"chapter":"c4","page":2')
+
+  // Moved again, its card says where it is now and its options take the move back too.
+  await strong.click()
+  await move()
+  await page.goto('/#/following')
+  await expect(card).toContainText('Beta Novels')
+  await card.getByRole('button', { name: 'Options for Heaven Book 1' }).click()
+  await options.getByRole('button', { name: 'Undo move Heaven Book 1' }).click()
+  await options.getByRole('button', { name: 'Confirm undo the move of Heaven Book 1' }).click()
+  await expect(card).toContainText('Alpha Comics')
+  await expect(card.getByRole('button', { name: 'Options for Heaven Book 1' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(options.getByRole('link', { name: 'Move Heaven Book 1' })).toBeVisible()
+  await expect(options.getByRole('button', { name: 'Undo move Heaven Book 1' })).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
 
@@ -314,8 +359,8 @@ test('remote: tapping a source in the Sources list searches just that source', a
   await page.getByRole('tab', { name: 'Sites' }).click()
   await page.getByRole('list', { name: 'Sources' }).getByRole('button', { name: 'Search Alpha Comics' }).click()
   await expect(page.getByText('Searching only Alpha Comics.')).toBeVisible()
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
-  await page.getByRole('searchbox', { name: 'Title' }).press('Enter')
+  await browseBox(page).fill('Heaven')
+  await browseBox(page).press('Enter')
   await expect.poll(() => posted(s, '/api/sources/search').length).toBe(1)
   expect(posted(s, '/api/sources/search')[0].body).toEqual({ query: 'Heaven', sources: ['alpha'] })
 })
@@ -323,8 +368,8 @@ test('remote: tapping a source in the Sources list searches just that source', a
 test('series B on the same source while A is still running never shows A', async ({ page }) => {
   const s = await mockSources(page, { searchBody: { ...searchResult(3), errors: {} }, seriesHold: true })
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
-  await page.getByRole('searchbox', { name: 'Title' }).press('Enter')
+  await browseBox(page).fill('Heaven')
+  await browseBox(page).press('Enter')
   // The mocked start sets the search running; finishing it before that
   // request is handled would leave it running forever. ("Searching…" shows
   // while the start is still in flight, so it is not the signal.)
@@ -339,7 +384,7 @@ test('series B on the same source while A is still running never shows A', async
   expect(posted(s, '/api/sources/alpha/series')).toHaveLength(1)
 
   // Opening A again while it loads just goes to it: no new start, progress kept.
-  await page.getByRole('searchbox', { name: 'Title' }).focus()
+  await browseBox(page).focus()
   await page.getByRole('button', { name: 'Open on Alpha Comics' }).nth(0).click()
   await expect(panel.getByRole('heading', { level: 2, name: 'Heaven Book 1' })).toBeFocused()
   await expect(panel.getByText(/Loading the series/)).toBeVisible()
@@ -432,13 +477,41 @@ test('on load, a running job for the remembered series shows its loading line', 
 
 test('source detail: last failure reads in plain words, raw type only in the tooltip', async ({ page }) => {
   const s = await mockSources(page)
-  await mockAccess(page, s)
+  const access = await mockAccess(page, s)
   const settings = await openManage(page)
   await settings.locator('ul.source-cards > li', { hasText: 'Beta Novels' }).getByRole('button', { name: 'Details' }).click()
   const line = settings.getByText(/Last failure .* \(site down\)/)
   await expect(line).toBeVisible()
   await expect(line).toHaveAttribute('title', 'Error type: SERVER_ERROR')
   await expect(settings.locator('li.source-open')).not.toContainText('SERVER_ERROR')
+
+  // Part by part: search works, chapter pages fail and why. Check now asks the site and shows its answer.
+  const parts = settings.getByRole('group', { name: 'What works: Beta Novels' })
+  const part = (name: string) => parts.getByRole('listitem').filter({ hasText: name })
+  await expect(part('Search')).toContainText('Working')
+  await expect(part('Search')).toContainText('Last worked 2 h ago')
+  await expect(part('Chapter pages')).toContainText('Last try failed')
+  await expect(part('Chapter pages')).toContainText('Last worked 2 h ago · last failed 5 min ago (site error)')
+  // The same lines on a phone wrap inside the screen.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(part('Chapter pages')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await parts.getByRole('button', { name: 'Check now' }).click()
+  await expect(part('Chapter pages')).toContainText('Last worked just now')
+  await expect(part('Search')).toContainText('Not checked: this site needs more than one request here.')
+  await expect(settings.getByText(/Last failure .* \(site down\)/)).toHaveCount(0)
+  expect(posted(s, '/api/sources/beta/health/check')).toHaveLength(1)
+
+  // A check that was already going when the details open updates them too, and its notes go once the pause is ended.
+  const details = settings.getByRole('button', { name: 'Details: Beta Novels' })
+  await details.click()
+  await expect(parts).toHaveCount(0)
+  Object.assign(access, { stages: 'running', stagesPause: 290 })
+  await details.click()
+  await expect(part('Chapter pages')).toContainText('Last worked just now')
+  await expect(part('Search')).toContainText('Not checked')
+  await settings.getByRole('button', { name: 'Try again now' }).click()
+  await expect(part('Search')).not.toContainText('Not checked')
   expect(s.unmocked).toEqual([])
 })
 
@@ -610,8 +683,8 @@ test('manage sources, Timing & cache: Developer Mode shows the demo and diagnost
 test('open series with many rows scrolls with the page, no inner scrollbar', async ({ page }) => {
   const s = await mockSources(page, { searchBody: { ...searchResult(12), errors: {} }, series: 'done' })
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
-  await page.getByRole('searchbox', { name: 'Title' }).press('Enter')
+  await browseBox(page).fill('Heaven')
+  await browseBox(page).press('Enter')
   await expect(page.getByText(/Searching…/)).toBeVisible()
   s.search = 'done'
   await page.getByRole('button', { name: 'Open on Alpha Comics' }).first().click()

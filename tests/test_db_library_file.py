@@ -11,6 +11,7 @@ import threading
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import db
+import portable
 from core import Line
 
 
@@ -374,6 +375,50 @@ def test_the_server_refuses_a_damaged_library_db_with_a_plain_message(
         db.configure_library_dir(previous)
     assert str(err.value) == f"ERROR: {db.DAMAGED_LIBRARY_MESSAGE}"
     assert (library / "library.db").read_bytes() == damaged
+
+
+class TestOneServerPerLibrary:
+    """A second server's start-up sweeps would close the first one's running
+    jobs and stop its queue long before it found the port taken."""
+
+    @pytest.fixture
+    def entry(self, tmp_path, monkeypatch):
+        import api.__main__ as entry
+        monkeypatch.setenv(portable.DATA_DIR_ENV, str(tmp_path))
+        monkeypatch.setattr(entry, "SERVER_LOCK_SECONDS", 0)
+        return entry
+
+    def test_a_second_server_refuses_before_it_looks_at_the_library(self, entry, tmp_path, monkeypatch):
+        from lib import file_lock
+        monkeypatch.setattr(db, "library_startup_notes", lambda *a: pytest.fail("looked at the library folder"))
+        monkeypatch.setattr(entry, "_open_library", lambda *a: pytest.fail("opened the library"))
+        (tmp_path / "launcher").mkdir()
+        with file_lock.hold(portable.server_lock_path()):
+            with pytest.raises(SystemExit) as err:
+                entry._serve()
+        assert "already" in str(err.value) and str(tmp_path) not in str(err.value)
+
+    @pytest.mark.parametrize("folder", ["missing", "a file"])
+    def test_the_lock_is_held_while_it_runs_and_a_data_folder_without_one_still_starts(
+            self, entry, tmp_path, monkeypatch, folder):
+        from lib import file_lock
+        if folder == "a file":
+            (tmp_path / "launcher").write_text("in the way")
+        seen = []
+
+        def opened(*a):
+            if folder == "missing":
+                with pytest.raises(file_lock.LockTimeout), file_lock.hold(portable.server_lock_path(), timeout=0):
+                    pass
+            seen.append(1)
+            raise SystemExit("far enough")
+        monkeypatch.setattr(entry, "_open_library", opened)
+        with pytest.raises(SystemExit, match="far enough"):
+            entry._serve()
+        assert seen == [1]
+        if folder == "missing":
+            with file_lock.hold(portable.server_lock_path(), timeout=0):
+                pass   # let go of when the server ends
 
 
 class TestInterruptedRestoreRecovery:

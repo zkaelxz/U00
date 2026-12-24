@@ -80,6 +80,7 @@ class SeriesDeletePreview(BaseModel):
     character_count: int
     translation_memory_count: int
     dismissal_count: int
+    word_replacement_count: int
     style_profile_count: int = Field(description="The learned style profile (0 or 1).")
     has_instructions: bool
     needs_typed_confirm: bool = Field(description="It holds something: confirm_text DELETE.")
@@ -254,7 +255,9 @@ class SeriesAutoRunCeiling(BaseModel):
 class ConsistencyTitleLines(BaseModel):
     drama_id: int
     line_count: int
-    line_ids: List[int] = Field(description="Empty unless the rendering is flagged; capped.")
+    line_ids: List[int] = Field(description=(
+        "The lines a redo takes: empty unless the rendering is flagged, without the ones marked "
+        "Checked; capped."))
 
 
 class ConsistencyExample(BaseModel):

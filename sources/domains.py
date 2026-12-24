@@ -290,7 +290,7 @@ class SiteDomains:
                     errors.append(_probe_line(hostport(base), e))
                     continue
                 if e.reason != FailureReason.NOT_FOUND:
-                    health.record_failure(self.source, e.reason.value, str(e))
+                    self.client.record_failure(e.reason.value, str(e))
                 raise
             except ChallengeDetected as e:
                 health.record_failure(self.source, e.reason.value, str(e))
@@ -308,10 +308,13 @@ class SiteDomains:
             health.record_success(self.source, 0.0)
             self._worked(final)
             return resp
-        if not found and not self.fixed:
+        # A client limited to so many requests has none to look with, and trying would use up the
+        # day's one look at the next numbers.
+        may_look = not self.fixed and self.client.requests_left is None
+        if not found and may_look:
             found = self._discover(redirected)
         by_numbers = False
-        if not found and not self.fixed:
+        if not found and may_look:
             by_numbers = found = self._try_next_numbers()
         self._log_summary(len(listed), len(redirected), found)
         msg = "Every domain on this source's list failed:\n" + "\n".join(errors)
@@ -319,5 +322,5 @@ class SiteDomains:
             msg += ("\nA possible new address was found" + (" by trying the next numbers" if by_numbers else "")
                     + ". Confirm it on this PC under "
                     "Sources to add it to the list.")
-        health.record_failure(self.source, FailureReason.ALL_DOMAINS_UNREACHABLE.value, msg)
+        self.client.record_failure(FailureReason.ALL_DOMAINS_UNREACHABLE.value, msg)
         raise SourceUnavailable(msg, FailureReason.ALL_DOMAINS_UNREACHABLE)

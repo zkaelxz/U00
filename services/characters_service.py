@@ -133,7 +133,7 @@ def _character_dict(drama_id: int, row: dict, line_count: int, sample_lines: lis
         "series_character_id": row.get("series_character_id"),
         "series_character_name": row.get("series_character_name") or "",
         # The linked series character's pronouns: shown as the default
-        # when this drama sets none, never copied into this drama's row.
+        # when this drama sets none.
         "series_pronouns": tguide.normalize_pronouns(row.get("series_pronouns")),
         "line_count": line_count,
         "sample_lines": list(sample_lines),
@@ -230,15 +230,18 @@ def update_character(drama_id: int, speaker_label: str, *, character_name: str |
 
 
 def list_series_characters(series_id: int) -> list:
-    """A series' characters (id, name, aliases, notes, pronouns). No
-    fingerprint data. Empty list for an unknown series."""
+    """A series' characters (id, name, aliases, notes, pronouns, and the
+    version of their reference picture, "" for none). No fingerprint data.
+    Empty list for an unknown series."""
     check_id("series_id", series_id)
+    pictures = db.series_character_picture_versions(series_id)
     return [{
         "id": r["id"],
         "character_name": r["character_name"],
         "aliases": r.get("aliases") or "",
         "notes": r.get("notes") or "",
         "pronouns": r.get("gender") or "",
+        "picture_version": pictures.get(r["id"], ""),
     } for r in _db_list_series_characters(series_id)]
 
 
@@ -690,6 +693,18 @@ def undo_rename_speaker(drama_id: int, undo: dict) -> dict:
 
 
 # --- Set or swap the speaker of many lines -------------------------------------
+
+def save_detected_speakers(drama_id: int, lines, history_label: str | None) -> None:
+    """Saves the speakers a detection gave `lines`, only where the database still holds what was
+    loaded: a speaker set meanwhile is kept. history_label: the Line history copy taken first when
+    a line that has a speaker gets another; None for a caller that took its own."""
+    if history_label:
+        current = db.load_line_objects(drama_id)
+        given = {ln.id: ln.speaker for ln in lines}
+        if any(ln.speaker and given.get(ln.id, ln.speaker) != ln.speaker for ln in current):
+            db.save_line_history_snapshot(drama_id, current, history_label)
+    db.save_lines(drama_id, lines, fields=("speaker", "speaker_manual"), only_if_unchanged=True)
+
 
 MAX_SPEAKER_CHANGE_LINES = 10000
 

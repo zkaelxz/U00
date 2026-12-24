@@ -50,6 +50,17 @@ def test_groups_renderings_across_episodes_and_flags_the_odd_one(saga):
     assert report["summary"]["titles_scanned"] == 2 and report["summary"]["lines_scanned"] == 6
 
 
+def test_a_checked_line_is_counted_but_never_handed_to_a_redo(saga):
+    did = _episode(saga, 1, [("答罗说话", "Yasoch speaks."), ("答罗又说", "Yasoch speaks again."),
+                             ("答罗好", "Yaso is fine.")])
+    first, second, _ = db.load_line_objects(did)
+    first.reviewed = True
+    db.save_lines(did, [first], fields=("reviewed",))
+    drift = next(r for r in _term(svc.build_report(LOCAL, saga))["renderings"] if r["text"] == "Yasoch")
+    assert drift["count"] == 2
+    assert drift["titles"] == [{"drama_id": did, "line_count": 2, "line_ids": [second.id]}]
+
+
 def test_consistent_series_has_nothing_flagged(saga):
     _episode(saga, 1, [("答罗来了", "Yaso is here.")])
     _episode(saga, 2, [("答罗走了", "Yaso left.")])

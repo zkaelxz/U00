@@ -11,6 +11,14 @@ export function sourceChangedText(n: number): string {
     : `${n} lines changed in the source since they were translated`
 }
 
+// Why "Retranslate these" takes fewer lines than are listed, or none.
+export function checkedStayText(count: number, checked: number): string {
+  const which = checked < count ? `${checked} of them ${checked === 1 ? 'is' : 'are'}` : count === 1 ? 'It is' : 'They are all'
+  return checked === 1
+    ? `${which} Checked, so Retranslate leaves it as it is. Untick Checked to retranslate it.`
+    : `${which} Checked, so Retranslate leaves them as they are. Untick Checked on a line to retranslate it.`
+}
+
 // "Retranslate these" runs with what the Translate form starts from: the title's
 // engine, saved toggles and last run (style, note, English variant, sizes), else the
 // Settings defaults and the stage's batch sizes. The model is left to the server, which

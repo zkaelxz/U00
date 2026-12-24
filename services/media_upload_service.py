@@ -42,6 +42,7 @@ returned.
 No FastAPI import: takes a binary file-like object.
 """
 import contextlib
+import errno
 import hashlib
 import json
 import math
@@ -86,7 +87,8 @@ _BAD_TYPE = "Unsupported file type. Upload an audio or video file."
 _NOT_AUDIO = ("That file isn't audio Baihe can read, though its name says it is. Nothing was "
               "changed. Upload the audio file itself.")
 _KEPT_VIDEO = "The uploaded video was kept in this title's folder; the title's audio is unchanged."
-_EXTRACT_FAILED = f"Could not read audio from that video file. {_KEPT_VIDEO}"
+SOUND_UNREADABLE = "Could not read audio from that video file."
+_EXTRACT_FAILED = f"{SOUND_UNREADABLE} {_KEPT_VIDEO}"
 FFMPEG_MISSING = "ffmpeg is not installed or not on PATH."
 _SAVE_FAILED = ("Could not put the upload in place as this title's media. The uploaded file was "
                 "kept in this title's folder and is counted with the old copies; the title's "
@@ -261,14 +263,17 @@ def _check_disk_room(folder, fileobj):
     check_room_for(folder, size)
 
 
+def _has_room(folder, size=0) -> bool:
+    try:
+        return shutil.disk_usage(folder).free >= size + _DISK_MARGIN_BYTES
+    except OSError:
+        return True
+
+
 def check_room_for(folder, size):
     """Same refusal for a size known up front (a Content-Length)."""
-    try:
-        free = shutil.disk_usage(folder).free
-    except OSError:
-        return
-    if free < size + _DISK_MARGIN_BYTES:
-        raise InvalidInputError(_NO_DISK_ROOM)
+    if not _has_room(folder, size):
+        raise InvalidInputError(_NO_DISK_ROOM, details={"reason": "no_disk_room"})
 
 
 def _safe_extension(client_filename) -> str:
@@ -367,6 +372,11 @@ def _move_no_clobber(src, candidates) -> str:
             os.rename(src, dst)
         except FileExistsError:
             continue
+        except OSError as exc:
+            if exc.errno != errno.EXDEV:
+                raise
+            # `library/dramas` can be a link to another drive, and a download starts on the library's own.
+            storage.move_into_place(src, dst)
         return dst
     raise OSError("no free file name")
 
@@ -516,8 +526,8 @@ def install_media(drama_id, new_files, transcribe_new_audio=False, origin_link=N
     new files were downloaded from, recorded beside them (ORIGIN_NAME); any
     other install forgets the record. discard_replaced: a replaced file that
     the record says came from origin_link, and is still that very file, is
-    deleted instead of kept, because it can be fetched again; one that
-    can't be deleted is kept."""
+    deleted instead of kept when the new download has that kind of file too;
+    one that can't be deleted is kept."""
     # Ear marks may be reading the old file (a Watch visit); on Windows an open file can't be
     # moved. A new one can't start meanwhile: the caller's job or title hold refuses it.
     if not background_jobs.stop_side_jobs(drama_id):
@@ -566,6 +576,10 @@ def install_media(drama_id, new_files, transcribe_new_audio=False, origin_link=N
         db.clear_media_hash(drama_id)
     named = {fields[f] for f in _MEDIA_FIELDS}
     refetchable = _downloaded_from(ddir, origin_link) if discard_replaced and origin_link else {}
+    # An audio-only download brings no video, so the old video is not replaced by it.
+    for field in _MEDIA_FIELDS:
+        if field not in new_files:
+            refetchable.pop(old.get(field) or "", None)
     for name in {old.get(f) for f in _MEDIA_FIELDS} - named:
         try:
             if not (name in refetchable and _still_that_file(ddir, name, refetchable[name])
@@ -650,7 +664,8 @@ def recover_stale_uploads(drama_id, now=None) -> int:
     left in the drama folder into kept_media/: staged uploads
     (`.upload_*<ext>`, only once older than EXTRACT_TIMEOUT_SECONDS) as
     failed-upload-*, and in-place media files the drama doesn't name (only
-    once untouched for UNNAMED_MIN_AGE_SECONDS) as unreferenced-*. Nothing
+    once untouched for UNNAMED_MIN_AGE_SECONDS) as unreferenced-*. An upload
+    of that age that was cut off (`.upload_*.part`) is deleted. Nothing
     while a job runs for the drama, so a live extraction's input or a job's
     not-yet-recorded file is never moved; the caller holds the drama's
     upload claim for the same reason. The claim only covers this process
@@ -669,10 +684,14 @@ def recover_stale_uploads(drama_id, now=None) -> int:
     for name in names:
         ext = os.path.splitext(name)[1].lower()
         path = os.path.join(ddir, name)
-        if not _is_staged_upload(name):
+        cut_off = name.startswith(".upload_") and ext == ".part"
+        if not cut_off and not _is_staged_upload(name):
             continue
         try:
             if os.path.islink(path) or now - os.lstat(path).st_mtime < EXTRACT_TIMEOUT_SECONDS:
+                continue
+            if cut_off:
+                os.remove(path)
                 continue
         except OSError:
             continue
@@ -761,6 +780,14 @@ def _save_upload(drama_id, client_filename, fileobj, confirm_replace_audio=False
 _STDERR_TAIL_CHARS = 1500
 
 
+def _ffmpeg_gave_up(exc) -> bool:
+    """Whether ffmpeg ended by itself with an error, which is a verdict on the file. Being killed, a crash or the
+    time limit is none: 255 is its own answer to a signal, a negative code is a signal, and 0xC... is a crash on
+    Windows, where its errors are negative numbers read as unsigned ones (0xFFFFFFEA)."""
+    return (isinstance(exc, subprocess.CalledProcessError) and exc.returncode > 0
+            and exc.returncode != 255 and exc.returncode >> 28 != 0xC)
+
+
 def ffmpeg_missing(exc, cmd) -> bool:
     """True when running `cmd` failed because its program (ffmpeg) is not
     there, rather than because it could not read the file. Windows'
@@ -839,7 +866,7 @@ def upload_media(drama_id, client_filename, fileobj, transcribe_options=None,
                 _keep_failed_upload(ddir, staged, ext)
                 if isinstance(exc, (OSError, sqlite3.Error)):
                     _log_media_failure(drama_id, exc)
-                    raise ConflictError(_SAVE_FAILED) from None
+                    raise ConflictError(_SAVE_FAILED, details={"reason": "save_failed"}) from None
                 raise
             result = {"name": name, "size": size, "kind": "audio", "job_id": None}
             if transcribe_options is not None:  # started while the claim is still held
@@ -904,6 +931,7 @@ def _extract_audio(job_id, drama_id, ext, staged, transcribe_options, media_hash
                       transcribe_new_audio=transcribe_options is None, media_hash=media_hash)
         _release_hash(media_hash, drama_id)  # recorded now; a transcribe run below can take long
     except BaseException as exc:
+        had_room = _has_room(ddir)  # asked before the partial file goes: a full disk ends ffmpeg too
         if os.path.exists(part_path):
             os.remove(part_path)
         # The upload may be the user's only copy, so a failure or cancel keeps it.
@@ -911,8 +939,12 @@ def _extract_audio(job_id, drama_id, ext, staged, transcribe_options, media_hash
         if isinstance(exc, (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError,
                             sqlite3.Error)):
             _log_media_failure(drama_id, exc)
+            # The watch folder reads the reason: only "not_audio" blames the video, anything else is tried again.
             if failed == _EXTRACT_FAILED and ffmpeg_missing(exc, cmd):
+                background_jobs.set_result(job_id, {"failed_reason": "dependency_missing"})
                 raise RuntimeError(f"{FFMPEG_MISSING} {_KEPT_VIDEO}") from None
+            if failed == _EXTRACT_FAILED and had_room and _ffmpeg_gave_up(exc):
+                background_jobs.set_result(job_id, {"failed_reason": "not_audio"})
             raise RuntimeError(failed) from None
         raise
     if transcribe_options is None:

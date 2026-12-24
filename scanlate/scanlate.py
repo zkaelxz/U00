@@ -37,12 +37,12 @@ from scanlate.scanlate_box_merge import merge_fragment_boxes
 from scanlate.scanlate_detect import BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv, inset_box_for_ocr
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_panels import split_webtoon_strip
-from scanlate import scanlate_tuning
+from scanlate import scanlate_text_gate, scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
                               lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
-from scanlate.scanlate_fonts import sample_text_style
+from scanlate.scanlate_fonts import BALLOON_FONTS, sample_text_style
 from scanlate.scanlate_translate import translate_page_bubbles
 from scanlate.scanlate_watermark import flag_site_marks, looks_like_site_mark, reads_as_stamp
 
@@ -222,7 +222,8 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
 # ---------------------------------------------------------------------------
 
 def bulk_find_replace_preview(items: list, find: str, replace: str, text_field: str = "translated_text",
-                               case_sensitive: bool = False, use_regex: bool = False) -> list:
+                               case_sensitive: bool = False, use_regex: bool = False,
+                               whole_word: bool = False) -> list:
     """
     Previews a bulk find-and-replace across an already-translated
     project's text before anything is applied -- same "don't silently
@@ -239,6 +240,8 @@ def bulk_find_replace_preview(items: list, find: str, replace: str, text_field: 
     bubble (the default, unchanged from before this parameter existed),
     "en" for a drama's translated lines. Returns only the items that
     actually change, each as the original dict plus "old_text"/"new_text".
+    whole_word leaves out a match that starts or ends inside a longer word
+    ("he" in "The").
     Nothing here touches the database -- the caller applies each match
     (by whichever id field it needs) only after the person reviews this
     list.
@@ -249,6 +252,11 @@ def bulk_find_replace_preview(items: list, find: str, replace: str, text_field: 
         return []
     flags = 0 if case_sensitive else re.IGNORECASE
     pattern = find if use_regex else re.escape(find)
+    if whole_word:
+        # Not between two word characters. Unlike \b, this lets text that itself starts or
+        # ends with punctuation ("Mr.") match next to a space.
+        edge = r"(?!(?<=\w)\w)"
+        pattern = f"{edge}(?:{pattern}){edge}"
     try:
         compiled = re.compile(pattern, flags)
     except re.error as exc:
@@ -454,10 +462,13 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
             return [], notes
 
     bubbles = []
-    ocr_failed = 0
+    ocr_failed = left_out = 0
     for region in analyze_page_regions(image_path, boxes, source_language, page_id=page_id,
                                        image=page, right_to_left=right_to_left):
         b = region.to_bubble()
+        if gray is not None and scanlate_text_gate.is_wrong_guess(gray, b):
+            left_out += 1
+            continue
         # ocr_box_region() pads or insets the box as the reader needs.
         try:
             b["source_text"] = _ocr_scored(
@@ -488,6 +499,9 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         bubbles.append(b)
     for order, b in enumerate(bubbles):
         b["reading_order"] = order
+    if left_out:
+        notes.append(("info", "Left out 1 area that does not look like text." if left_out == 1
+                      else f"Left out {left_out} areas that do not look like text."))
     _post_classify_flags(bubbles, source_language, notes, gray)
     if art_captions and _within_caption_limit(_balloons_with_lines(bubbles), art_captions_max_regions):
         if captions is None:
@@ -519,7 +533,6 @@ def _detected_boxes(image_path: str, detect_backend: str, hf_token, page, notes:
 
 
 BALLOON_KINDS = SHAPE_FITTED_KINDS + ("narration",)
-BALLOON_FONT_CATEGORY = "bold"
 
 
 _VOICE_WHISPER_RATIO = 0.6
@@ -546,11 +559,7 @@ def _adjust_voice_hints(bubbles: list) -> None:
 
 
 def _font_category(region: dict, style: dict) -> str:
-    """Speech, thought and narration all take one face: furigana and mixed glyph
-    sizes read as handwriting to the style guess, so a page's balloons swapped
-    between two faces at random. Signs, effects and lettering on the art keep
-    the face their own lettering suggests."""
-    return BALLOON_FONT_CATEGORY if region.get("kind") in BALLOON_KINDS else style["suggested_style"]
+    return BALLOON_FONTS.get(region.get("kind", "")) or style["suggested_style"]
 
 
 # The small circles that trail a thought balloon's tail are read as the letters
@@ -843,8 +852,10 @@ def join_caption_across_pages(previous: dict, bubbles: list, engine,
     badly alone. Translates the pair as one line and splits the English back
     between the pages by the share of source each held, changing both regions
     in place; `save_fn(page_id, bubbles)`, when given, saves the previous page
-    again with its half. A failed translation keeps both per-page translations;
-    a memory refusal, a cancel or a stopped run is raised, as for a page."""
+    again with its half. A pair with a locked half is left alone: that half keeps
+    its words, and the other can't carry the joined line on its own. A failed
+    translation keeps both per-page translations; a memory refusal, a cancel or a
+    stopped run is raised, as for a page."""
     from scanlate import scanlate_art_text
     from engine_backends.run_limits import TranslateRunStopped
     from engine_backends.shared import LLMTaskTimeout, TranslationCancelled
@@ -858,7 +869,8 @@ def join_caption_across_pages(previous: dict, bubbles: list, engine,
         return context
     upper = max(uppers, key=lambda b: b["y"] + b["h"])
     lower = min(lowers, key=lambda b: b["y"])
-    if not scanlate_art_text.continues_across_pages(upper, lower, previous["height"]):
+    if (upper.get("locked") or lower.get("locked")
+            or not scanlate_art_text.continues_across_pages(upper, lower, previous["height"])):
         return context
     joined = {"kind": "caption", "skip": False, "include_sfx": False,
               "source_text": upper["source_text"] + lower["source_text"], "translated_text": ""}

@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { openSettingsGroups } from './settingsNav'
 import { hitHeight, installHitArea } from './hitArea'
+import { expectNoSidewaysScroll } from './mockHelpers'
+import { mockNotices } from './shellNoticesMocks'
 
 test.beforeEach(async ({ page }) => {
   await installHitArea(page)
@@ -62,6 +64,26 @@ for (const width of [360, 390]) {
     await expect(page).toHaveURL(/#\/settings/)
   })
 }
+
+test('a section with something to look at says so in words, on its row and on its Back row', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await mockNotices(page, { spend: 17 })
+  await page.route('**/api/setup/readiness', async (r) => {
+    const response = await r.fetch()
+    return r.fulfill({ response, json: { ...(await response.json()), gpu_found: false, torch_cuda: false } })
+  })
+  await page.goto('/#/settings')
+  const rows = page.getByRole('tab')
+  await expect(rows.filter({ hasText: 'to look at' })).toHaveText(['Costs1 to look at›', 'Transcription and jobs1 to look at›'])
+  await expectNoSidewaysScroll(page)
+  for (const name of ['Costs', 'Transcription and jobs']) {
+    await rows.filter({ hasText: name }).tap()
+    await expect(page.locator('.ui-phone-back-current')).toHaveText(name)
+    await expect(page.locator('.ui-phone-back .pill')).toHaveText('1 to look at')
+    await expectNoSidewaysScroll(page)
+    await page.getByRole('button', { name: 'Settings', exact: true }).tap()
+  }
+})
 
 // The phone follows its own screen for width, spacing and the nav, but text size and style still apply there.
 test('Settings shows only Text size and Style of Display on a phone', async ({ page }) => {

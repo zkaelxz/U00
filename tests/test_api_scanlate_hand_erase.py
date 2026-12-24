@@ -122,3 +122,14 @@ def test_render_all_includes_a_page_that_has_only_strokes(client, renders):
     db.save_bubbles(pid, [])
     db.add_erase_marks(pid, [STROKE], _rev(pid), 300)
     assert render_svc._pages_with_work(did) == {pid}
+
+
+def test_checked_mark_sets_clears_and_leaves_the_rev_alone(client, renders):
+    did, pid, _ids = _page()
+    rev = _rev(pid)
+    url = f"/api/scanlate/dramas/{did}/pages/{pid}/checked"
+    assert client.post(url, json={"checked": True}).json() == {"page_id": pid, "checked": True}
+    assert db.get_page(pid).get("checked") == 1 and _rev(pid) == rev
+    assert client.get(f"/api/scanlate/dramas/{did}/pages").json()["pages"][0]["checked"] is True
+    assert client.post(url, json={"checked": False}).json()["checked"] is False
+    assert client.post(f"/api/scanlate/dramas/{did}/pages/{pid + 99}/checked", json={"checked": True}).status_code == 404

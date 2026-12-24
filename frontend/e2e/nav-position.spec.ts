@@ -1,5 +1,7 @@
 import { expect, test } from './fixtures'
 import { openSettingsGroups } from './settingsNav'
+import { mockImports } from './sourcesImportMocks'
+import { mockSources, openReadableSeries } from './sourcesMocks'
 
 const rail = (page: import('@playwright/test').Page) => page.locator('.app-rail')
 
@@ -65,4 +67,23 @@ test('the Library selection bar stays clear of a docked nav at every edge', asyn
       expect(bar.x + bar.width, `${position}, ${dock}`).toBeLessThanOrEqual(page.viewportSize()!.width)
     }
   }
+})
+
+test('Start and Import on an online series stay above a menu docked at the bottom', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('baihe.navPosition', 'bottom')
+    localStorage.setItem('baihe.navDock', 'docked')
+  })
+  await mockImports(page, await mockSources(page))
+  await openReadableSeries(page)
+  const start = page.getByRole('link', { name: 'Start reading' })
+  await expect(start).toBeVisible()
+  // The docked menu is a few pixels taller than the room it reserves, so a button may touch its edge: hence the + 1.
+  const nav = (await rail(page).boundingBox())!
+  const startBox = (await start.boundingBox())!
+  expect(startBox.y + startBox.height).toBeLessThanOrEqual(nav.y + 1)
+  const series = page.getByRole('region', { name: 'Series' })
+  await series.getByRole('checkbox', { name: 'Chapter 5', exact: true }).check()
+  const importBox = (await series.getByRole('button', { name: 'Import 1 chapter' }).boundingBox())!
+  expect(importBox.y + importBox.height).toBeLessThanOrEqual(nav.y + 1)
 })

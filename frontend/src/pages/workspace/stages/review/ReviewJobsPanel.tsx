@@ -307,7 +307,7 @@ export function ReviewJobsPanel({ dramaId, reloads, onChanged, onGoTo, flaggedCo
   const fixCard = (
     <fieldset className="review-fix" aria-label="Fix flagged lines">
       <legend>Fix flagged lines</legend>
-      <p className="muted review-fix-hint">Redoes the source and English of every flagged line.</p>
+      <p className="muted review-fix-hint">Redoes the source and English of every flagged line, except the ones you marked Checked.</p>
       <div className="review-actions">
         <button type="button" className={buttonClass('secondary')} disabled={busy || noFlagged || noEdit || fixGate !== null} onClick={startFix}>
           Fix flagged lines

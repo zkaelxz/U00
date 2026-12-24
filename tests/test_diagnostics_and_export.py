@@ -213,7 +213,7 @@ class TestLineHistory:
         did = isolated_db.create_drama(title_en="Test")
         lines = [Line(idx=0, start=0, end=1, zh="a", en="b")]
         for i in range(15):
-            isolated_db.save_line_history_snapshot(did, lines, f"snapshot {i}", keep_last=5)
+            isolated_db.save_line_history_snapshot(did, lines, "before translation", keep_last=5)
         history = isolated_db.list_line_history(did)
         assert len(history) == 5
 

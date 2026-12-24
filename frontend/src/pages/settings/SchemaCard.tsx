@@ -77,6 +77,7 @@ export function SchemaCard(props: SchemaCardProps) {
   const fromSettings = (s: SettingsOverview): Draft =>
     Object.fromEntries(rows.map((r) => [r.key, toDraftValue(r, savedValue(s, r.key))]))
 
+  // Only the fields the person changed: a copy of the others would be saved over newer text from another tab.
   const [draft, setDraft] = useState<Draft | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
@@ -130,15 +131,15 @@ export function SchemaCard(props: SchemaCardProps) {
     )
   }
   const set = (key: string, value: string | boolean, now = false) => {
-    const next = { ...current, [key]: value }
-    setDraft(next)
+    setDraft((cur) => ({ ...cur, [key]: value }))
     setNote(null)
     setProblem(null)
-    if (now) commit(next, key)
+    if (now) commit({ ...current, [key]: value }, key)
   }
   // Not held back while another save is in flight: a field left meanwhile is saved too, never dropped.
   const leave = () => {
     if (dirty) commit(current, null)
+    else setDraft(null)
   }
 
   return (

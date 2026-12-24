@@ -2,16 +2,20 @@
 Tests for services/narration_service.py + /api/narration (Migration Slice
 33). The LLM is a fake engine; the job body is called directly. No network.
 """
+import json
 import os
 
 import pytest
 
 import background_jobs
+from engine_backends import engine_registry
 from jobs import job_launch, job_table
+from lib import acting
 from voice import dub_narration
-from services import narration_service, settings_service
+from services import characters_service, narration_service, restructure_service, settings_service
 from lib.errors import (ConflictError,
                                      InvalidInputError, NotFoundError)
+from tests.job_helpers import wait_for_job
 
 NOVEL = "他说：你好。\n\n夜很深了。风很大。"
 
@@ -63,7 +67,30 @@ class TestStart:
         monkeypatch.setattr(job_launch, "start_job",
                             lambda job_id, target, *a, **k: calls.append((job_id, a)) or True)
         assert narration_service.start_narration_run(did) == {"job_id": f"narration_{did}"}
-        assert calls[0][1][3:] == ("claude", "sk-secret", None)
+        assert calls[0][1][3:] == ("claude", "sk-secret", engine_registry.effective_default_model("claude"))
+
+    @pytest.mark.parametrize("asked", [None, "translategemma:27b"])   # the second is no longer offered
+    @pytest.mark.parametrize("permissions,runs_on", [
+        (["lines.edit"], "gemma4:31b-cloud"), (["lines.edit", "engines.paid"], "gpt-oss:120b-cloud")])
+    def test_runs_on_a_default_model_the_caller_may_use(self, isolated_db, key, monkeypatch, permissions, runs_on,
+                                                        asked):
+        isolated_db.set_app_setting("pref.ollama_cloud_default", True)
+        isolated_db.set_app_setting(engine_registry.MODEL_OVERRIDE_DEFAULTS_KEY, {"ollama": "gpt-oss:120b-cloud"})
+        monkeypatch.setattr(narration_service, "TAG_ENGINES", ("ollama",))
+        did, used = _drama(isolated_db), []
+
+        def no_engine(name, api_key, model=None, **kwargs):
+            used.append(model)
+            raise RuntimeError("no engine here")
+        monkeypatch.setattr(engine_registry, "get_engine", no_engine)
+        token = acting.bind_request()
+        try:
+            acting.note_acting_principal({"user_id": 7, "permissions": permissions})
+            started = narration_service.start_narration_run(did, "ollama", model=asked)
+        finally:
+            acting.unbind_request(token)
+        wait_for_job(started["job_id"])
+        assert used == [runs_on]
 
     def test_duplicate_conflict(self, isolated_db, key, monkeypatch):
         did = _drama(isolated_db)
@@ -843,6 +870,24 @@ def test_rerunning_split_keeps_a_fully_translated_title_translated(isolated_db, 
     assert isolated_db.get_drama(did)["status"] == "translated"
 
 
+def test_history_gives_back_the_noted_lines_a_resplit_removed(isolated_db, monkeypatch):
+    from services import lines_service, restructure_service
+    did = _drama(isolated_db)
+    _fake_tagger(monkeypatch)
+    _split(did, NOVEL)
+    before = isolated_db.load_line_objects(did)
+    for ln in before:
+        lines_service.add_note(did, ln.id, "词", "idiom", f"on {ln.zh}")
+    isolated_db.save_emotions(did, {before[-1].idx: {"emotion": "sad", "intensity": 0.5, "note": ""}})
+    noted = isolated_db.list_translation_notes(did), isolated_db.load_emotions(did)
+    _split(did, "全新的一章。\n\n没有一句相同。")
+    assert isolated_db.list_translation_notes(did) == []
+    [history] = isolated_db.list_line_history(did)
+    restructure_service.restore_version(did, history["id"], [r["id"] for r in isolated_db.load_lines(did)])
+    assert [ln.id for ln in isolated_db.load_line_objects(did)] == [ln.id for ln in before]
+    assert (isolated_db.list_translation_notes(did), isolated_db.load_emotions(did)) == noted
+
+
 def test_a_repeated_line_added_by_a_resplit_does_not_take_the_old_ones_clip(isolated_db, monkeypatch):
     text = "甲。\n\n乙。\n\n嗯。\n\n丁。"
     did = _drama(isolated_db, novel=text)
@@ -926,3 +971,152 @@ def test_a_moved_line_whose_clip_also_spoke_a_removed_line_is_narrated_again(iso
     _split(did, "甲。\n\n丙。\n\n丁。")
     _split(did, "丙。\n\n丁。\n\n甲。")
     assert {ln.zh: ln for ln in isolated_db.load_line_objects(did)}["甲。"].dub_filename is None
+
+
+# ---- adding chapters after the saved lines or the names were changed -----------------------------
+
+class _Tagger:
+    """An engine whose replies go through the real tagging, so the batches a try pays for can be counted."""
+
+    def __init__(self, monkeypatch, label):
+        from engine_backends import engine_registry, llm_tasks
+        self.calls, self.label = [], label
+        monkeypatch.setattr(engine_registry, "get_engine", lambda *a, **k: _Engine())
+        monkeypatch.setattr(llm_tasks, "call_llm_json", self._reply)
+
+    def _reply(self, engine, prompt, **kwargs):
+        self.calls.append(prompt)
+        return json.dumps({str(i): self.label for i in range(50)})
+
+
+def _add_chapter(db, did, added="\n\n第二章\n\n新的一章。"):
+    from novel import novel_text
+    folder = db.drama_dir(did)
+    path = os.path.join(folder, novel_text.NOVEL_SOURCE_FILENAME)
+    with open(path, encoding="utf-8") as f:
+        text = f.read() + added
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    novel_text.write_pending_lines(folder, len(added), len(text))
+    return text
+
+
+def _append(did, text):
+    narration_service._run_narration_job(
+        f"narration_{did}", did, narration_service._pending_tail(did, text), "claude", "k", None, append=True)
+
+
+@pytest.mark.parametrize("edit", ["delete", "merge"])
+def test_a_chapter_is_added_after_a_line_was_deleted_or_merged_in_review(isolated_db, monkeypatch, edit):
+    book = "甲。\n\n乙。\n\n丙。\n\n丁。"
+    did = _drama(isolated_db, novel=book)
+    _fake_tagger(monkeypatch)
+    _split(did, book)
+    ids = [ln.id for ln in isolated_db.load_line_objects(did)]
+    if edit == "delete":
+        restructure_service.delete_line(did, ids[1], ids, confirm=True)
+    else:
+        restructure_service.merge_lines(did, ids[1:3], ids)
+    before = [(ln.id, ln.zh) for ln in isolated_db.load_line_objects(did)]
+    text = _add_chapter(isolated_db, did)
+
+    _append(did, text)
+
+    after = isolated_db.load_line_objects(did)
+    assert [(ln.id, ln.zh) for ln in after[:len(before)]] == before
+    assert [ln.zh for ln in after[len(before):]] == ["第二章", "新的一章。"]
+    assert [ln.idx for ln in after] == list(range(len(after)))
+    assert all(a.end <= b.start for a, b in zip(after, after[1:]))
+
+
+def test_the_copy_kept_before_adding_chapters_holds_the_lines_as_they_were(isolated_db, monkeypatch):
+    book = "甲。\n\n乙。\n\n丙。"
+    did = _drama(isolated_db, novel=book)
+    _fake_tagger(monkeypatch)
+    _split(did, book)
+    ids = [ln.id for ln in isolated_db.load_line_objects(did)]
+    restructure_service.delete_line(did, ids[0], ids, confirm=True)
+    before = [(ln.id, ln.start, ln.end) for ln in isolated_db.load_line_objects(did)]
+    text = _add_chapter(isolated_db, did)
+
+    _append(did, text)
+
+    copy_id = next(h["id"] for h in isolated_db.list_line_history(did) if h["label"] == "before adding chapters")
+    kept = isolated_db.get_line_history_snapshot(copy_id)
+    assert [(r["id"], r["start"], r["end"]) for r in kept] == before
+
+
+@pytest.mark.parametrize("how", ["append", "whole_text", "chosen_chapters"])
+def test_a_typed_character_name_survives_new_lines_for_that_speaker(isolated_db, monkeypatch, how):
+    book = "第一章\n\n沈清说：你好。\n\n第二章\n\n沈清说：再见。"
+    did = _drama(isolated_db, novel=book)
+    _Tagger(monkeypatch, "沈清")
+    _split(did, book)
+    characters_service.update_character(did, "沈清", character_name="Shen Qing", voice_design="calm")
+
+    if how == "append":
+        _append(did, _add_chapter(isolated_db, did))
+    else:
+        _split(did, book, (2, 2) if how == "chosen_chapters" else None)
+
+    rows = {c["speaker_label"]: c for c in isolated_db.list_characters(did)}
+    assert (rows["沈清"]["character_name"], rows["沈清"]["voice_design"]) == ("Shen Qing", "calm")
+
+
+def test_a_speaker_without_a_name_is_named_after_its_label(isolated_db, monkeypatch):
+    did = _drama(isolated_db)
+    isolated_db.upsert_character(did, "沈清", voice_design="calm")
+    _Tagger(monkeypatch, "沈清")
+    _split(did, NOVEL)
+    row = next(c for c in isolated_db.list_characters(did) if c["speaker_label"] == "沈清")
+    assert (row["character_name"], row["voice_design"]) == ("沈清", "calm")
+
+
+def test_a_reply_that_uses_the_typed_name_goes_to_the_speaker_it_was_typed_for(isolated_db, monkeypatch):
+    """The tagger is told the typed names, so it answers with them; as new labels they would be a second
+    speaker without the first one's voice."""
+    did = _drama(isolated_db)
+    _Tagger(monkeypatch, "沈清")
+    _split(did, NOVEL)
+    characters_service.update_character(did, "沈清", character_name="Shen Qing")
+    _Tagger(monkeypatch, "Shen Qing")
+
+    _append(did, _add_chapter(isolated_db, did))
+
+    assert {ln.speaker for ln in isolated_db.load_line_objects(did)} == {"沈清"}
+    assert [c["speaker_label"] for c in isolated_db.list_characters(did)] == ["沈清"]
+
+
+def test_a_speakers_own_label_wins_over_a_name_typed_for_another(isolated_db, monkeypatch):
+    did = _drama(isolated_db)
+    isolated_db.upsert_character(did, "沈清", character_name="Shen Qing")
+    isolated_db.upsert_character(did, "Shen Qing", character_name="Her sister")
+    _Tagger(monkeypatch, "Shen Qing")
+    _split(did, NOVEL)
+    assert {ln.speaker for ln in isolated_db.load_line_objects(did)} == {"Shen Qing"}
+
+
+def test_a_refused_save_does_not_pay_for_the_tagging_again(isolated_db, monkeypatch):
+    did = _drama(isolated_db)
+    _Tagger(monkeypatch, "Narrator")
+    _split(did, NOVEL)
+    text = _add_chapter(isolated_db, did)
+    with monkeypatch.context() as m:
+        _Tagger(m, "沈清")
+        real = isolated_db.save_lines
+
+        def edited_meanwhile(drama_id, lines, **kw):
+            saved = isolated_db.load_line_objects(drama_id)
+            saved[0].en = "typed just now"
+            real(drama_id, saved, fields=("en",))
+            return real(drama_id, lines, **kw)
+        m.setattr(isolated_db, "save_lines", edited_meanwhile)
+        with pytest.raises(ConflictError):
+            _append(did, text)
+    retry = _Tagger(monkeypatch, "someone else")
+
+    _append(did, text)
+
+    assert retry.calls == []
+    after = isolated_db.load_line_objects(did)
+    assert after[0].en == "typed just now" and after[-1].speaker == "沈清"

@@ -893,7 +893,15 @@ def _save_fix_to_glossary(principal, target, source, english) -> None:
     kind, item_id = target
     ownership_service.require_editable(principal, kind, item_id)
     if kind == "drama":
-        glossary_service.upsert_glossary_term(item_id, {"term_original": source, "term_translation": english})
+        fix = {"term_original": source, "term_translation": english}
+        try:
+            glossary_service.upsert_glossary_term(item_id, fix)
+        except ConflictError as exc:
+            term_id = (exc.details or {}).get("term_id")
+            if term_id is None:
+                raise
+            # A fix is meant to correct the term the glossary has; its notes and other fields stay.
+            glossary_service.upsert_glossary_term(item_id, {**fix, "id": term_id})
         return
     # A series' own term keeps its notes and other fields; only the translation changes.
     match = next((r for r in db.list_glossary_terms(item_id) if r["term_original"] == source), None)

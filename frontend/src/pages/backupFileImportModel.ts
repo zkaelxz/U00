@@ -37,7 +37,7 @@ export function importNotes(list: BackupFileDramaList, chosen: readonly BackupFi
     notes.push("The file's voice bank entries are added; one you already have with the same name and clip is skipped.")
   }
   if (settings) {
-    notes.push("Your translation style and engine defaults take the file's values. API keys, the monthly cap, the Gemini free-tier switch, the comic page picture switch, the hosted Ollama default, the job pop-up, the sharing default, folders, app updates and hardware settings stay as they are here.")
+    notes.push("Your translation style and engine defaults take the file's values. API keys, the monthly cap, the Gemini free-tier switch, the comic page and cast picture switches, the hosted Ollama default, the job pop-up, the sharing default, folders, app updates and hardware settings stay as they are here.")
   }
   if (list.schema_differs) {
     notes.push('The file is from a different version; anything this version does not know is left out.')
@@ -54,6 +54,6 @@ export function describeImport(r: ImportDramasDone): string {
   if (r.series_joined) parts.push(`Added to ${r.series_joined} existing series.`)
   if (r.voice_bank_imported) parts.push(`${pluralLocale(r.voice_bank_imported, 'voice')} added to the voice bank.`)
   if (r.settings_imported) parts.push(`${pluralLocale(r.settings_imported, 'setting')} taken from the file.`)
-  parts.push(r.media_imported ? `Files for ${pluralLocale(r.media_imported, 'title')}.` : 'No files were imported.')
+  parts.push(r.media_imported ? `Files for ${pluralLocale(r.media_imported, 'title')}.` : 'No audio, video or pages were imported.')
   return [...parts, ...(r.notes ?? [])].join(' ')
 }

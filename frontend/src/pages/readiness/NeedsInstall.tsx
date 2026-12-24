@@ -58,7 +58,11 @@ export function NeedsInstall({ need, onInstalled, onSetKey }: { need: Need; onIn
             onFinished={() => { void refreshReadiness(); onInstalled?.() }} />
         ) : null
       case 'settings':
-        return <ButtonLink variant="secondary" size="sm" href={routeHref({ name: 'settings' })}>Add in Settings</ButtonLink>
+        return (
+          <ButtonLink variant="secondary" size="sm" href={routeHref({ name: 'settings', ...(need.card ? { card: need.card } : {}) })}>
+            {need.card ? 'Set up in Settings' : 'Add in Settings'}
+          </ButtonLink>
+        )
       default:
         return <ButtonLink variant="secondary" size="sm" href={packagesHref(need)}>Open Diagnostics</ButtonLink>
     }

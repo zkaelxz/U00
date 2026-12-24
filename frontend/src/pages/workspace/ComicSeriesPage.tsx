@@ -21,7 +21,7 @@ export function ComicSeriesPage({ id, drama, onView }: { id: number; drama: Dram
   const { lineCount, translatedCount } = useTitleProgress(id, true)
   const [jobsEnded, setJobsEnded] = useState(0)
   const [menu, setMenu] = useState(false)
-  const stage = (s: string, tab?: 'add' | 'glossary' | 'details') => routeHref({ name: 'drama', id, stage: s, ...(tab ? { tab } : {}) })
+  const stage = (s: string, tab?: 'add' | 'glossary' | 'characters' | 'details') => routeHref({ name: 'drama', id, stage: s, ...(tab ? { tab } : {}) })
 
   return (
     <section className="workspace novel-title series-page" aria-label={`Title ${id} workspace`}>
@@ -43,6 +43,7 @@ export function ComicSeriesPage({ id, drama, onView }: { id: number; drama: Dram
         <div className="comic-more">
           <ButtonLink href={stage('source', 'add')}>Add pages</ButtonLink>
           <ButtonLink href={stage('translate', 'glossary')}>Glossary and characters</ButtonLink>
+          <ButtonLink href={stage('translate', 'characters')}>Cast</ButtonLink>
           <ButtonLink href={stage('export')}>Export…</ButtonLink>
           <ButtonLink href={stage('source', 'details')}>Edit details</ButtonLink>
           <OpenFolderButton open={() => openDramaFolder(id)} title="Show this title's files on the PC" />
