@@ -859,7 +859,7 @@ from db.glossary import (  # noqa: E402,F401
 from db.misheard import add_misheard_keep, clear_misheard_keeps, list_misheard_keeps  # noqa: E402,F401
 
 from db.title_glossary import (  # noqa: E402,F401
-    get_title_glossary_series, link_existing_private_series, list_run_glossary_terms,
+    get_title_glossary_series, link_existing_private_series, link_title_glossary, list_run_glossary_terms,
     make_title_series, title_only_terms)
 
 from db.shared_glossary import (  # noqa: E402,F401
