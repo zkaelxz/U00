@@ -239,6 +239,8 @@ class _Steps:
         offsets = [int(round(k * cell)) for k in range(5)]
         span = offsets[-1] + 1 + 2 * reach
         n = lines.shape[1] - span + 1
+        if n < 1:
+            return np.zeros((lines.shape[0], tiles), np.float32)
         on_lines = [lines[:, reach + o:reach + o + n] for o in offsets]
         share = sum(on_lines) / np.maximum(self.total[:, span:] - self.total[:, :n], 1e-3)
         by_chance = 5 * (1 + 2 * reach) / span
