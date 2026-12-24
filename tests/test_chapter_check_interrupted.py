@@ -322,6 +322,29 @@ def test_an_import_by_hand_goes_by_the_list_it_was_picked_from(env):
     assert store.imported_chapter_ids("alpha", SERIES, did) == {"1", "3"}
 
 
+def _by_hand(did, *ids):
+    sources_import_service.start_chapter_import("alpha", SERIES, list(ids), did)
+    wait_for_job(pipeline.import_job_id(did))
+
+
+def test_a_retitled_last_chapter_still_waits_to_be_looked_at_after_an_import_by_hand(env):
+    did = _numbered(env, "Dawn", "Noon", "Dusk")
+    _now_lists(env, "Dawn", "Noon", "The long evening", "Night")
+    _by_hand(did, "4")
+    _cycle_then_wait(did)
+    assert _waiting(did) == [("3", "partial")] and env["alpha"].calls == ["4"]
+
+
+def test_a_chapter_imported_by_hand_is_not_imported_again_after_the_list_changed_twice(env):
+    did = _numbered(env, "Dawn", "Noon", "Dusk")
+    _now_lists(env, "Dawn", "Noon", "Dusk", "Night")
+    _by_hand(did, "4")
+    _now_lists(env, "Dawn", "A letter", "Noon", "Dusk", "Night")
+    _by_hand(did, "2")
+    _cycle_then_wait(did)
+    assert _waiting(did) == [("5", "partial")] and env["alpha"].calls == ["4", "2"]
+
+
 def test_no_chapter_gets_another_number_while_an_import_runs(env, monkeypatch):
     did = _numbered(env, "Dawn", "Noon", "Dusk")
     _now_lists(env, "Dawn", "A letter", "Noon", "Dusk")

@@ -556,10 +556,7 @@ def record_new_chapters(source: str, series_id: str, chapters, ids_are_places: b
         drama_id = import_into(row) if import_into else None
         if drama_id is not None:
             # One the title has, or that was tried by hand before the check saw it, says how it went.
-            told = {r["chapter_id"] for r in conn.execute(
-                "SELECT chapter_id FROM imported_chapters WHERE source=? AND series_id=? AND drama_id=? UNION "
-                "SELECT chapter_id FROM import_retry WHERE source=? AND series_id=? AND drama_id=?",
-                (*key, drama_id) * 2)}
+            told = _told(conn, *key, drama_id)
             _put_retry_rows(conn, *key, drama_id, [
                 (c.chapter_id, redact_for_storage(c.title or ""),
                  *(("partial", CHECK_FIRST_TEXT) if c.chapter_id in unsure else ("not_attempted", "")))
@@ -593,10 +590,29 @@ def _mark_imported_elsewhere(conn, row: dict, listed, new) -> None:
 
 def follow_places(source: str, series_id: str, chapters) -> None:
     """For an import by hand on a site whose ids are places: brings what is recorded of the series' chapters
-    in line with the list the import goes by. Its marks would otherwise be taken for the earlier list's."""
+    in line with the list the import goes by. Its marks would otherwise be taken for the earlier list's.
+    What may be a chapter the linked title has waits there to be looked at: the next check compares with
+    this list, and could no longer tell."""
+    key = (source, series_id)
     with connect() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        _follow_places(conn, source, series_id, chapters)
+        row = conn.execute("SELECT drama_id FROM tracked_series WHERE source=? AND series_id=?", key).fetchone()
+        if row is None:
+            return
+        unsure = _follow_places(conn, source, series_id, chapters)
+        if row["drama_id"] is not None:
+            told = _told(conn, *key, row["drama_id"])
+            _put_retry_rows(conn, *key, row["drama_id"], [
+                (c.chapter_id, redact_for_storage(c.title or ""), "partial", CHECK_FIRST_TEXT)
+                for c in chapters if c.chapter_id in unsure and c.chapter_id not in told], {}, asked_for=False)
+
+
+def _told(conn, source: str, series_id: str, drama_id: int) -> set:
+    """The chapters a title has, or that were tried for it: it is recorded how those went."""
+    return {r["chapter_id"] for r in conn.execute(
+        "SELECT chapter_id FROM imported_chapters WHERE source=? AND series_id=? AND drama_id=? UNION "
+        "SELECT chapter_id FROM import_retry WHERE source=? AND series_id=? AND drama_id=?",
+        (source, series_id, drama_id) * 2)}
 
 
 def _follow_places(conn, source: str, series_id: str, chapters) -> set:
