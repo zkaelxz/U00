@@ -25,6 +25,7 @@ POPULAR = f"{API}/title/search-advanced?sort=views_week&order=desc&page=1&limit=
 @pytest.fixture(autouse=True)
 def _forget_redirect(monkeypatch):
     monkeypatch.setitem(mangaball._api_root, "value", mangaball.API)
+    mangaball._saved_lists.clear()
 
 
 def js(body, status=200):
@@ -219,7 +220,8 @@ class TestRedirectAndLoop:
         a.get_series(SID)
         a.get_pages(ChapterInfo("mangaball", SID, C1, "Chapter 1"))
         assert t.urls() == [f"{API}/title/{SID}", f"{other}/chapter-detail?chapter_id={C1}"]
-        assert set(mangaball.MangaBallSource.host_min_interval) == {"mangaball.com", "mangaball.net"}
+        assert mangaball.MangaBallSource.host_aliases == {"mangaball.com": "mangaball.com",
+                                                          "mangaball.net": "mangaball.com"}
 
     def test_a_redirect_to_another_site_is_not_followed_up(self):
         a, t = _adapter({f"{API}/title/{SID}": Response(
@@ -260,7 +262,7 @@ class TestPartialList:
         a, _ = _adapter(routes)
         chapters = a.get_chapters(SID)
         assert len(chapters) == 2
-        assert "first 2 of 5 pages" in a.chapter_notice and "Try again" in a.chapter_notice
+        assert "first 2 of 5 pages" in a.chapter_notice and "carry on" in a.chapter_notice
 
     def test_a_complete_list_has_no_notice_and_a_second_call_clears_an_old_one(self):
         a, _ = _adapter({f"{API}/title/chapter-listing?title_id={SID}&limit=100&page=1": self._page(1, total=1)})
@@ -281,3 +283,43 @@ class TestPartialList:
         a, t = _adapter(routes)
         assert len(a.get_chapters(SID)) == 1 and len(t.calls) == 1
         assert "taking too long" in a.chapter_notice
+
+
+class TestCarryingOn:
+    @staticmethod
+    def _page(n, total=4, newest_first=True):
+        a, b = (n * 2 - 1, n * 2) if not newest_first else (100 - n * 2 + 1, 100 - n * 2)
+        return js({"status": "success",
+                   "data": [_chapter(f"6b0e10bddf2ada302cf{n}{i:04d}", x) for i, x in enumerate((a, b))],
+                   "pagination": {"page": n, "total_pages": total}})
+
+    def _routes(self, upto, **kw):
+        return {f"{API}/title/chapter-listing?title_id={SID}&limit=100&page={n}": self._page(n, **kw)
+                for n in range(1, upto + 1)}
+
+    def test_a_stopped_list_carries_on_from_the_next_page_and_says_the_order(self):
+        a, t = _adapter(self._routes(2))
+        short = a.get_chapters(SID)
+        assert len(short) == 4 and "newest chapters are listed" in a.chapter_notice
+        assert "first 2 of 4 pages" in a.chapter_notice and "carry on" in a.chapter_notice
+        t.routes.update(self._routes(4))
+        t.calls.clear()
+        full = a.get_chapters(SID)
+        assert len(full) == 8 and a.chapter_notice == ""
+        # The last page already read is read again, so rows that shifted are not lost.
+        assert [c["url"].split("page=")[1] for c in t.calls] == ["2", "3", "4"]
+        assert mangaball._saved_lists == {}
+
+    def test_an_oldest_first_list_says_so(self):
+        a, _ = _adapter(self._routes(2, newest_first=False))
+        a.get_chapters(SID)
+        assert "oldest chapters are listed" in a.chapter_notice
+
+    def test_a_kept_list_is_dropped_after_half_an_hour(self):
+        a, t = _adapter(self._routes(2))
+        a.get_chapters(SID)
+        t.clock.t += mangaball.RESUME_SECONDS + 1
+        t.routes.update(self._routes(4))
+        t.calls.clear()
+        a.get_chapters(SID)
+        assert t.calls[0]["url"].endswith("page=1")
