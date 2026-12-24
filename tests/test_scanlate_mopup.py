@@ -89,3 +89,25 @@ def test_a_patch_reaching_the_box_edge_is_the_page_beyond_not_a_ghost():
     kept = after.copy()
     assert _clean(before, after) == 0
     assert (after == kept).all()
+
+
+def test_a_drawn_line_the_erase_did_not_touch_keeps_its_ink():
+    before, after = _erased([(slice(64, 67), slice(40, 80), (20, 20, 20))])
+    kept = after.copy()
+    assert _clean(before, after) == 0
+    assert (after == kept).all()
+
+
+def test_a_long_leftover_the_erase_half_painted_is_still_cleaned():
+    before, after = _erased([(slice(64, 68), slice(40, 80), (20, 20, 20))])
+    after[64:68, 40:80] = (150, 140, 130)              # a ghost: changed by the erase, but not gone
+    assert _clean(before, after) > 0
+    assert int(np.abs(after.astype(int) - _page().astype(int)).max()) <= 3
+
+
+def test_a_balloon_outline_running_along_its_inside_is_not_cut():
+    before, after = _erased([(slice(44, 60), slice(108, 110), (20, 20, 20))])
+    inside = np.zeros((100, 120), bool)
+    inside[10:90, 10:100] = True                       # ends inside the outline's own ink
+    _clean(before, after, inside=inside)
+    assert after[44:60, 108:110].max() == 20

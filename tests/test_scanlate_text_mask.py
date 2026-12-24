@@ -122,6 +122,111 @@ def test_a_small_balloon_on_a_black_panel_loses_the_whole_stroke(monkeypatch):
     assert page[84:112, 140:160].min() > 200
 
 
+def _page_with_art_under_the_grown_mask(monkeypatch, ground=(255, 255, 255)):
+    """A letter stroke with a drawn line starting under its grown mask, and a model that notes what it is asked to fill."""
+    asked = []
+
+    def fill(roi, mask, allow_download=False):
+        asked.append(mask > 0)
+        out = roi.copy()
+        out[mask > 0] = ground
+        return out
+    monkeypatch.setattr("scanlate.scanlate_lama.lama_ml_weights_cached", lambda: True)
+    monkeypatch.setattr("scanlate.scanlate_lama._run_ml_inpaint", fill)
+    page = np.full((200, 300, 3), ground, np.uint8)
+    page[70:100, 150:154] = 0
+    page_mask = page[:, :, 0] < 100
+    page[80:83, 157:210] = 0
+    return page, page_mask, asked
+
+
+def test_a_drawn_line_beside_the_lettering_is_not_cut(monkeypatch):
+    page, page_mask, _ = _page_with_art_under_the_grown_mask(monkeypatch)
+    assert tm.region_erase_mask(page_mask, BOX)[80 - 50, 158 - 80]
+    assert tm.erase_region(page, BOX, page_mask)
+    assert page[80:83, 157:210].max() == 0
+    assert page[70:100, 150:154].min() == 255
+
+
+def test_clean_ground_is_kept_for_the_fill_only_where_art_is_in_the_way(monkeypatch):
+    page, page_mask, asked = _page_with_art_under_the_grown_mask(monkeypatch)
+    plain = page.copy()
+    plain[80:83, 157:210] = 255
+    assert tm.erase_region(page, BOX, page_mask) and tm.erase_region(plain, BOX, page_mask)
+    beside_art, without_art = asked
+    assert beside_art.sum() < 0.8 * without_art.sum()  # far more than the line's own few pixels
+    assert without_art.sum() == tm.region_erase_mask(page_mask, BOX).sum()
+
+
+def test_a_halo_goes_with_its_lettering_even_beside_art(monkeypatch):
+    page, page_mask, asked = _page_with_art_under_the_grown_mask(monkeypatch, ground=(120, 120, 120))
+    glow = cv2.dilate(page_mask.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0
+    page[glow & (page[:, :, 0] == 120)] = 200
+    assert tm.erase_region(page, BOX, page_mask)
+    assert asked[0].sum() == tm.region_erase_mask(page_mask, BOX).sum()
+    assert (page[66:104, 145:158] == 120).all()
+
+
+def _page_with_lettering_over_two_colours(noise=0):
+    page = np.full((200, 300, 3), (180, 190, 240), np.uint8)
+    page[:, 150:] = (248, 254, 252)
+    if noise:
+        page = (page - np.random.default_rng(0).integers(0, noise, page.shape)).astype(np.uint8)
+    erase = np.zeros((200, 300), bool)
+    erase[80:110, 110:190] = True
+    page[erase] = 0
+    art = np.zeros((200, 300), bool)
+    art[70:78, 140:160] = True
+    page[art] = 30
+    return page, erase, art
+
+
+def test_lettering_across_two_flat_colours_leaves_a_clean_edge():
+    page, erase, art = _page_with_lettering_over_two_colours()
+    filled, left = tm._fill_two_tones(page, erase, art)
+    assert (filled[85:110, 110:146] == (180, 190, 240)).all()
+    assert (filled[85:110, 154:190] == (248, 254, 252)).all()
+    assert (filled[~erase] == page[~erase]).all()
+    assert not left[82:].any()
+
+
+def test_the_rim_beside_art_is_left_for_the_model():
+    page, erase, art = _page_with_lettering_over_two_colours()
+    art[76:80, 140:160] = True
+    _, left = tm._fill_two_tones(page, erase, art)
+    assert left[80, 150] and not left[90, 150]
+
+
+def test_drawn_ground_is_never_filled_flat():
+    page, erase, art = _page_with_lettering_over_two_colours(noise=120)
+    filled, left = tm._fill_two_tones(page, erase, art)
+    assert filled is page and left is erase
+
+
+def test_paper_that_is_a_little_uneven_is_left_to_the_model():
+    page, erase, art = _page_with_lettering_over_two_colours()
+    page[~erase & ~art] = 250
+    page[:, 150:][~(erase | art)[:, 150:]] = 243
+    filled, left = tm._fill_two_tones(page, erase, art)
+    assert filled is page and left is erase
+
+
+def test_an_erase_across_two_colours_asks_the_model_for_the_rim_only(monkeypatch):
+    page, page_mask, _ = _page_with_lettering_over_two_colours()
+    page[40:79, 146:152] = 30  # the drawing the grown mask reaches
+    asked = []
+
+    def fill(roi, mask, allow_download=False):
+        asked.append(int((mask > 0).sum()))
+        return roi
+    monkeypatch.setattr("scanlate.scanlate_lama.lama_ml_weights_cached", lambda: True)
+    monkeypatch.setattr("scanlate.scanlate_lama._run_ml_inpaint", fill)
+    assert tm.erase_region(page, {"x": 90, "y": 50, "w": 120, "h": 90, "kind": "bubble"}, page_mask)
+    assert (page[85:110, 110:146] == (180, 190, 240)).all()
+    assert (page[85:110, 154:190] == (248, 254, 252)).all()
+    assert asked[0] < 0.1 * page_mask.sum()
+
+
 def test_balloon_shape_limits_the_erase():
     page, mask = _page_with_lettering()
     inside = np.zeros((80, 140), bool)  # nothing inside the balloon: nothing erased

@@ -508,3 +508,5 @@ MOPUP_GROW_PX = 2
 # Leftovers count only this close to the pixels the erase changed: ghosts sit beside the strokes it painted out.
 MOPUP_REACH_PX = 14
 MOPUP_MIN_AREA_PX = 400
+# An untouched mark longer than this is a drawing, not a dot or stroke of lettering the erase missed.
+MOPUP_SPECK_PX = 24
