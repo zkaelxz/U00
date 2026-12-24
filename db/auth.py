@@ -234,6 +234,7 @@ _SERIES_COUNTS_SQL = (
     "(SELECT COUNT(*) FROM series_characters WHERE series_id = s.id) AS characters, "
     "(SELECT COUNT(*) FROM translation_memory WHERE series_id = s.id) AS translation_memory, "
     "(SELECT COUNT(*) FROM glossary_dismissals WHERE series_id = s.id) AS dismissals, "
+    "(SELECT COUNT(*) FROM word_replacements WHERE series_id = s.id) AS word_replacements, "
     "(SELECT COUNT(*) FROM style_profile WHERE scope = 'series:' || s.id) AS style_profiles, "
     "TRIM(COALESCE(s.instructions, '')) != '' AS has_instructions "
     "FROM series s WHERE s.id = ?")
@@ -253,7 +254,7 @@ def series_content_counts(series_id: int, visible_to=None):
     count} for its titles) and `title_translated` (the same, lines with
     English), or None for an unknown series. `visible_to`: a
     non-admin user id; `title_lines` then holds only the titles that user
-    may see (db.drama_visible_sql), and `visible_titles` their number."""
+    may see (db.drama_visible_sql)."""
     vis_sql, vis_params = ("1", []) if visible_to is None \
         else db.drama_visible_sql("d", visible_to)
     with contextlib.closing(db.get_conn()) as conn:
@@ -267,7 +268,6 @@ def series_content_counts(series_id: int, visible_to=None):
             (series_id, *vis_params)).fetchall()
     out["title_lines"] = {r["id"]: r["n"] for r in lines}
     out["title_translated"] = {r["id"]: r["done"] for r in lines}
-    out["visible_titles"] = len(out["title_lines"])
     return out
 
 
@@ -302,7 +302,7 @@ def delete_series(series_id: int, expected=None):
             conn.execute(f"DELETE FROM voice_suggestion_dismissals WHERE "
                          f"series_character_id IN {sc_ids}", (series_id,))
             for table in ("glossary_terms", "series_characters", "translation_memory",
-                          "glossary_dismissals"):
+                          "glossary_dismissals", "word_replacements"):
                 conn.execute(f"DELETE FROM {table} WHERE series_id = ?", (series_id,))
             conn.execute("DELETE FROM style_profile WHERE scope = ?", (f"series:{series_id}",))
             conn.execute("DELETE FROM series WHERE id = ?", (series_id,))

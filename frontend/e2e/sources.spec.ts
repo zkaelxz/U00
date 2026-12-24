@@ -477,13 +477,41 @@ test('on load, a running job for the remembered series shows its loading line', 
 
 test('source detail: last failure reads in plain words, raw type only in the tooltip', async ({ page }) => {
   const s = await mockSources(page)
-  await mockAccess(page, s)
+  const access = await mockAccess(page, s)
   const settings = await openManage(page)
   await settings.locator('ul.source-cards > li', { hasText: 'Beta Novels' }).getByRole('button', { name: 'Details' }).click()
   const line = settings.getByText(/Last failure .* \(site down\)/)
   await expect(line).toBeVisible()
   await expect(line).toHaveAttribute('title', 'Error type: SERVER_ERROR')
   await expect(settings.locator('li.source-open')).not.toContainText('SERVER_ERROR')
+
+  // Part by part: search works, chapter pages fail and why. Check now asks the site and shows its answer.
+  const parts = settings.getByRole('group', { name: 'What works: Beta Novels' })
+  const part = (name: string) => parts.getByRole('listitem').filter({ hasText: name })
+  await expect(part('Search')).toContainText('Working')
+  await expect(part('Search')).toContainText('Last worked 2 h ago')
+  await expect(part('Chapter pages')).toContainText('Last try failed')
+  await expect(part('Chapter pages')).toContainText('Last worked 2 h ago · last failed 5 min ago (site error)')
+  // The same lines on a phone wrap inside the screen.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(part('Chapter pages')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await parts.getByRole('button', { name: 'Check now' }).click()
+  await expect(part('Chapter pages')).toContainText('Last worked just now')
+  await expect(part('Search')).toContainText('Not checked: this site needs more than one request here.')
+  await expect(settings.getByText(/Last failure .* \(site down\)/)).toHaveCount(0)
+  expect(posted(s, '/api/sources/beta/health/check')).toHaveLength(1)
+
+  // A check that was already going when the details open updates them too, and its notes go once the pause is ended.
+  const details = settings.getByRole('button', { name: 'Details: Beta Novels' })
+  await details.click()
+  await expect(parts).toHaveCount(0)
+  Object.assign(access, { stages: 'running', stagesPause: 290 })
+  await details.click()
+  await expect(part('Chapter pages')).toContainText('Last worked just now')
+  await expect(part('Search')).toContainText('Not checked')
+  await settings.getByRole('button', { name: 'Try again now' }).click()
+  await expect(part('Search')).not.toContainText('Not checked')
   expect(s.unmocked).toEqual([])
 })
 

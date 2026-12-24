@@ -30,6 +30,36 @@ test('seven tabs in one row, and no other tab row inside the Glossary', async ({
   await expect(region(page).getByRole('tab', { name: 'Terms', exact: true })).toHaveAttribute('aria-selected', 'true')
 })
 
+test('adding a term the glossary has opens that term with everything saved on it', async ({ page }) => {
+  const saved = { ...TERM, notes: 'the priest', aliases: ['耶蘇'] }
+  const posts: { id?: number }[] = []
+  await open(page)
+  await page.route('**/api/glossary/dramas/1/terms', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [saved] })
+    const body = route.request().postDataJSON() as { id?: number }
+    posts.push(body)
+    return body.id
+      ? route.fulfill({ json: { ...saved, ...body } })
+      : route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'The glossary already has that term.', details: { reason: 'term_exists', term_id: saved.id } } } })
+  })
+  await region(page).getByRole('searchbox').fill('nothing like it')
+  await region(page).getByRole('button', { name: 'Add term' }).click()
+  const add = page.getByRole('group', { name: 'Add term' })
+  await add.getByRole('textbox', { name: 'Original', exact: true }).fill('ヤソ')
+  await add.getByRole('textbox', { name: 'Translation', exact: true }).fill('Jesus')
+  await add.getByRole('button', { name: 'Save term' }).click()
+  await expect(add.getByRole('alert')).toHaveText('“ヤソ” is already in the glossary as “Yaso”.')
+
+  await add.getByRole('button', { name: 'Edit the existing term' }).click()
+  const edit = page.getByRole('group', { name: 'Edit term' })
+  await expect(edit.getByRole('textbox', { name: 'Translation', exact: true })).toHaveValue('Jesus')
+  await expect(edit.getByRole('textbox', { name: 'Notes' })).toHaveValue('the priest')
+  expect(posts).toHaveLength(1)
+  await edit.getByRole('button', { name: 'Save term' }).click()
+  await expect(edit).toHaveCount(0)
+  expect(posts[1]).toMatchObject({ id: saved.id, term_translation: 'Jesus', notes: 'the priest', aliases: ['耶蘇'] })
+})
+
 test('the last tab is remembered for the title, and another title starts on Terms', async ({ page }) => {
   await open(page)
   await glossaryTab(page, 'Names')

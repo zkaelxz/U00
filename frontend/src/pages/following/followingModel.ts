@@ -1,4 +1,5 @@
 // Tracked series: which group each one belongs to, and what its card and its options say. No React here, so it is unit-tested.
+import { pluralLocale } from '../../labels'
 import type { SourceNotification, SourceSummary, TrackedSeries } from '../../types/sources'
 import { ago, until } from '../sources/sourcesFormat'
 import type { LastRead, ReadChapter } from '../sources/sourceReadLogic'
@@ -39,9 +40,17 @@ const TROUBLE: Record<NonNullable<TrackedSeries['site_trouble']>, string> = {
  */
 export function followStatus(t: TrackedSeries, autoImport: boolean | null): { text: string; warn: boolean } {
   if (t.site_trouble) return { text: TROUBLE[t.site_trouble], warn: true }
+  const failing = failingSaves(t)
+  if (failing) return { text: failing, warn: true }
   if (t.drama_id == null) return { text: t.save_cbz ? 'Not in your Library · Saves CBZ' : 'Not in your Library', warn: false }
   const on = t.auto_import ?? autoImport
   return { text: on === null ? 'Linked to a title' : on ? 'Downloads new chapters' : 'Not downloading', warn: false }
+}
+
+/** "2 chapters keep failing to save as CBZ", or null. Only the account the series is saved for is told. */
+export function failingSaves(t: TrackedSeries): string | null {
+  const n = t.failing_saves?.length ?? 0
+  return n === 0 ? null : `${pluralLocale(n, 'chapter')} ${n === 1 ? 'keeps' : 'keep'} failing to save as CBZ`
 }
 
 /** When a series was last looked at and when it is next. */

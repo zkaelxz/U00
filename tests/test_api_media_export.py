@@ -200,7 +200,7 @@ def test_burned_video_runs_and_writes_artifact(local_client, drama, isolated_db,
     assert artifact_service.get_artifact(drama, "video")["name"] == f"burned_video_{drama}.mp4"
     cmd, kwargs = fake_ffmpeg.calls[0]
     assert cmd[0] == "ffmpeg" and isinstance(cmd, list) and "shell" not in kwargs
-    assert cmd[cmd.index("-vf") + 1] == "subtitles=subs.ass"
+    assert cmd[cmd.index("-vf") + 1] == "fps=25.0,subtitles=subs.ass"
     assert kwargs["cwd"]
     assert local_client.get(f"/api/artifacts/dramas/{drama}/video").status_code == 200
 
@@ -219,6 +219,27 @@ def test_burned_video_pins_an_8_bit_encoder_per_container(
     assert cmd[cmd.index("-pix_fmt") + 1] == "yuv420p"
     assert ("+faststart" in cmd) is faststart
     assert cmd[-1] == f"out{os.path.splitext(name)[1]}"
+
+
+@pytest.mark.parametrize("named,rate", [("1/1", "25"), ("30/1", "30.0")])
+def test_burned_video_has_enough_pictures_for_every_line(
+        local_client, drama, isolated_db, fake_ffmpeg, named, rate):
+    fake_ffmpeg.probe["streams"][0]["r_frame_rate"] = named
+    _add_video(isolated_db, drama)
+    assert local_client.post(f"/api/export/dramas/{drama}/burned-video").status_code == 200
+    assert wait_for_job(f"burned_video_{drama}", timeout=6.0)["status"] == "done"
+    cmd, _ = fake_ffmpeg.calls[0]
+    # Before the lines are drawn: one picture a second would leave out every line that falls between two.
+    assert _values(cmd, "-vf") == [f"fps={rate},subtitles=subs.ass"]
+
+
+def test_burned_video_refuses_a_sound_file_with_cover_art(local_client, drama, isolated_db, fake_ffmpeg):
+    # ffmpeg never finishes a frame-rate step on cover art, so the run must not start.
+    fake_ffmpeg.probe["streams"][0]["disposition"] = {"attached_pic": 1}
+    _add_video(isolated_db, drama)
+    r = local_client.post(f"/api/export/dramas/{drama}/burned-video")
+    assert r.status_code == 422 and error_of(r)["message"] == "The source file has no picture, only sound."
+    assert not fake_ffmpeg.calls and background_jobs.get_status(f"burned_video_{drama}") is None
 
 
 def test_burned_video_keeps_overlapping_cues(local_client, drama, isolated_db, monkeypatch):

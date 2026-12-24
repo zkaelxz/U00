@@ -27,7 +27,8 @@ from lib.errors import ConflictError, InvalidInputError, NewerDatabaseError, Ser
 from services.library_admin_service import has_disk_room
 from services.library_restore_sql import (_current_state_marker, _fsync_dir, _open_carry_conn,
                                           _ro_uri, _schema_sql_allowed, _table_names)
-from services import auth_service, library_copy_media, library_restore_sql, previous_library_service
+from services import (auth_service, backup_novel_text, library_copy_media, library_restore_sql,
+                      previous_library_service)
 
 
 # Restore-a-backup guardrails -- generous, not tight, since a
@@ -407,7 +408,8 @@ def _stage_library_db(staging_dir: str, library_dir: str) -> tuple:
                 series_auto_service.hold_restored(conn)
                 _carry_app_settings(conn, live_lib)
                 library_restore_sql.clear_unsafe_file_names(conn)
-                library_restore_sql.settle_accounts(conn, live_lib)
+                library_restore_sql.keep_id_counters(conn, upload, live_lib)
+                library_restore_sql.settle_accounts(conn)
                 if from_upload:
                     library_restore_sql.limit_restored_accounts(
                         conn, auth_service.HOUSEHOLD_DEFAULT_PERMISSIONS)
@@ -416,6 +418,9 @@ def _stage_library_db(staging_dir: str, library_dir: str) -> tuple:
                     owners = library_restore_sql.owner_map(conn, scratch)
                     outcome["backup_has_accounts"] = library_restore_sql.backup_has_usable_accounts(scratch)
                     outcome["titles_reassigned"] = library_restore_sql.match_owners(conn, owners)
+                    library_restore_sql.keep_job_limits(conn, live_lib)
+                    queue_service.match_accounts(conn, owners)
+                    series_auto_service.match_accounts(conn, owners)
                 conn.execute("PRAGMA journal_mode = DELETE")
             finally:
                 conn.close()
@@ -808,6 +813,9 @@ def _extract_to_staging(zf, infos, staging_dir: str, kept) -> tuple:
         zf.extract(info, staging_dir)
     if not media_under_dramas:
         zipped.discard("dramas")
+    # Never a folder of the library: one in the previous library is text an earlier
+    # restore could not put back, which must not be deleted with it.
+    zipped.discard(backup_novel_text.ZIP_DIR)
     # Whatever the filesystem maps to a kept name (./backups, BACKUPS,
     # "extension_token.txt." on Windows) is removed from staging.
     for name in kept + _RESTORE_SKIPPED_SIDECARS:
@@ -874,6 +882,9 @@ def _carry_from_previous(old_dir, library_dir: str, infos, zipped: set, kept, ma
                                             whole="dramas" in media)
     media_kept = (media_kept or brought) and len(media) == len(_RESTORE_MEDIA_DIRS)
     _put_chapter_manifests(library_dir, manifests)
+    # A full backup has its text in the title folders; put_back would lay older text over it.
+    if "dramas" in media:
+        carried = backup_novel_text.put_back(library_dir) and carried
     answer = {**_nothing_brought(None), "media_kept": media_kept}
     if old_dir is None:
         return answer

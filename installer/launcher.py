@@ -547,7 +547,13 @@ def stop_server(python_exe=None, open_proc=open_process, shutdown=request_clean_
     during the stop, never leads to that program being signalled. Returns a
     plain-words result; never raises for "nothing to stop"."""
     python_exe = python_exe or console_python()
-    ldir = launcher_dir()
+    try:
+        ldir = launcher_dir()
+    except portable.UnknownDataDirError as e:
+        # No pid file to find, but Setup runs this just before it repairs the marker,
+        # and it can't replace files a leftover process holds.
+        end_group(group_name())
+        return str(e)
     pid, port = _read_pid_file()
     proc = open_proc(pid) if pid is not None else None
     how = None

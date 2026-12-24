@@ -17,6 +17,7 @@ import requests
 
 import env_reader
 import db
+import portable
 from lib import capped_body
 from services import update_service as us
 from lib.errors import (ConflictError, DependencyUnavailableError,
@@ -718,7 +719,10 @@ def test_install_starts_a_private_copy_with_fixed_args_outside_the_job(verified,
     (args, kw), = FakePopen.calls
     (folder,) = _setup_copies()
     copy = os.path.join(us.tempfile.gettempdir(), folder, NAME)
-    assert args == [copy] and kw["cwd"] == os.path.dirname(copy) and copy != verified
+    # The folders this copy uses: the ones Setup remembers can be another install's, or gone.
+    assert args == [copy, f"/DIR={os.path.dirname(us._APP_DIR)}", f"/DATADIR={portable.data_dir()}"]
+    assert portable.data_dir().endswith("data")
+    assert kw["cwd"] == os.path.dirname(copy) and copy != verified
     with open(copy, "rb") as fh:
         assert fh.read() == PAYLOAD
     assert "shell" not in kw and kw["close_fds"] is True
@@ -1417,7 +1421,7 @@ def test_a_signed_full_update_downloads_and_runs_setup_silently(signed, auto_set
     assert us.status()["verified"] is True and FakePopen.calls == []
     us.auto_install_tick()
     (args, kw), = FakePopen.calls
-    assert args[1:] == list(us.SILENT_SETUP_ARGS) and args[0].endswith(NAME)
+    assert args[1:] == [*us.SILENT_SETUP_ARGS, *us._setup_folder_args()] and args[0].endswith(NAME)
 
 
 def test_setup_waits_while_a_job_runs_or_outside_the_quiet_hours(signed, auto_setup, monkeypatch):

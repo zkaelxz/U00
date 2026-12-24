@@ -19,8 +19,8 @@ from services import library_admin_service as las
 from services import library_backup_service as lbs
 from lib.errors import InvalidInputError, ServiceError
 from tests.auto_backup_helpers import (
-    UTC, _conn, _copy_names, _default_dir, _default_path, _delete_drama, _enable, _patch_now,
-    _put_job, _read, _restore, _snap, _state, _wait_job,
+    UTC, _at, _conn, _copy_names, _default_dir, _default_path, _delete_drama, _enable, _patch_now,
+    _put_job, _read, _restore, _run_at, _snap, _state, _wait_job,
 )
 
 
@@ -405,15 +405,11 @@ class TestApiBackgroundHooks:
 
 
 class TestLeadReviewFollowUps:
-    def test_stored_folder_inside_library_falls_back_to_default(self, isolated_db):
-        """L1: a folder setting brought in by a whole-library restore is
-        re-checked on every read."""
-        inside = os.path.join(db.LIBRARY_DIR, "dramas")
-        db.set_app_setting(abt_.SETTINGS_KEY, {**abt_.DEFAULT_SETTINGS, "folder": inside})
-        assert abt_.get_settings()["folder"] == ""
-        assert abt_._target_dir(create=False) == _default_dir()
-        db.set_app_setting(abt_.SETTINGS_KEY, {**abt_.DEFAULT_SETTINGS, "folder": "relative"})
-        assert abt_.get_settings()["folder"] == ""
+    def test_a_stored_value_that_is_no_folder_path_reads_as_the_default(self, isolated_db):
+        for value in ("relative", "a\x00b", "x" * 2000):
+            db.set_app_setting(abt_.SETTINGS_KEY, {**abt_.DEFAULT_SETTINGS, "folder": value})
+            assert abt_.get_settings()["folder"] == ""
+            assert abt_._target_dir(create=False) == _default_dir()
 
     def test_stored_missing_folder_outside_library_is_kept(self, isolated_db, tmp_path):
         missing = str(tmp_path / "unplugged-drive")
@@ -567,3 +563,136 @@ class TestProblem:
             "st_dev": 2 if "elsewhere" in str(p) else 1})())
         assert abt_.same_drive_as_library("") is True
         assert abt_.same_drive_as_library(os.path.abspath("elsewhere")) is False
+
+
+class TestTheMediaSchedule:
+    """With "Include media" on, only a copy with media counts as that schedule's run."""
+
+    def test_a_database_only_copy_does_not_put_off_the_media_copy(self, isolated_db, monkeypatch):
+        """An app update writes a database-only copy first; with an update every
+        few days the weekly media copy would never come due."""
+        _enable(frequency="weekly", include_media=True)
+        _run_at(monkeypatch, _at(2), include_media=True)
+        for day in (5, 8):
+            _run_at(monkeypatch, _at(day))
+        assert not abt_.is_due(now=_at(8, hour=4))
+        assert abt_.next_run_at() == _at(9)
+        assert abt_.is_due(now=_at(9))
+        ov = abs_.settings_overview()
+        assert ov["last_run_at"] == abt_._iso(_at(8)) and ov["last_media_run_at"] == abt_._iso(_at(2))
+
+    def test_the_media_schedule_goes_stale_on_its_own(self, isolated_db, monkeypatch):
+        _enable(frequency="weekly", include_media=True)
+        _run_at(monkeypatch, _at(2), include_media=True)
+        _run_at(monkeypatch, _at(20))
+        assert abs_.settings_overview()["problem"] == "stale"
+        abs_.set_settings(include_media=False)
+        assert abs_.settings_overview()["problem"] is None
+
+    def test_without_media_any_copy_counts(self, isolated_db, monkeypatch):
+        _enable(frequency="weekly")
+        _run_at(monkeypatch, _at(2))
+        _run_at(monkeypatch, _at(8), include_media=True)
+        assert abt_.next_run_at() == _at(15)
+
+    @pytest.mark.parametrize("kind,due", [("full", False), ("db-only", True), (None, False)])
+    def test_state_saved_before_media_had_its_own_date(self, isolated_db, monkeypatch, kind, due):
+        _enable(frequency="weekly", include_media=True)
+        _state(last_success_at=abt_._iso(_at(2)), last_attempt_at=abt_._iso(_at(2)), last_copy_kind=kind)
+        _patch_now(monkeypatch, lambda: _at(3))
+        assert abt_.is_due() is due
+        assert abs_.settings_overview()["problem"] is None
+
+    def test_a_media_copy_with_files_missing_still_counts_as_the_run(self, isolated_db, monkeypatch):
+        """A library whose media is gone for good would otherwise write a full copy every day."""
+        _enable(frequency="monthly", include_media=True)
+        did = db.create_drama(title_en="Gone")
+        db.update_drama(did, audio_filename="audio.wav")
+        _run_at(monkeypatch, _at(2), include_media=True)
+        assert abs_.settings_overview()["problem"] == "files_missing"
+        assert not abt_.is_due(now=_at(20))
+
+
+class TestAFolderThatBreaksTheRules:
+    """The damaged-library message sends people to the backup folder to take a
+    library.db out of a copy; one left there makes it look like another library's."""
+
+    def _chosen(self, tmp_path):
+        out = tmp_path / "backup-drive" / "baihe"
+        out.mkdir(parents=True)
+        _enable(folder=str(out), frequency="daily")
+        _snap()
+        return out
+
+    @pytest.mark.parametrize("above", [False, True])
+    def test_it_is_kept_and_shown_and_nothing_goes_elsewhere(self, isolated_db, tmp_path, above):
+        out = self._chosen(tmp_path)
+        stray = (out.parent if above else out) / "library.db"
+        stray.write_bytes(b"")
+        ov = abs_.settings_overview()
+        assert ov["folder"] == str(out) and ov["problem"] == "folder"
+        assert "library.db" in ov["folder_problem"] and str(tmp_path) not in ov["folder_problem"]
+        assert [c["name"] for c in ov["copies"]] == _copy_names(out)
+        # Saving another setting used to store the emptied folder for good.
+        abs_.set_settings(include_media=True)
+        assert db.get_app_setting(abt_.SETTINGS_KEY)["folder"] == str(out)
+        with pytest.raises(RuntimeError) as e:
+            abs_._backup_job(abs_.JOB_ID, False)
+        assert str(e.value) == abt_._get_state()["last_error"] == ov["folder_problem"]
+        assert _copy_names() == [] and len(_copy_names(out)) == 1
+        stray.unlink()
+        _snap()
+        ov = abs_.settings_overview()
+        assert ov["problem"] is None and ov["folder_problem"] is None and len(ov["copies"]) == 2
+
+    def test_the_copies_can_still_be_moved_to_a_good_folder(self, isolated_db, tmp_path):
+        out = self._chosen(tmp_path)
+        (out / "library.db").write_bytes(b"")
+        name = _copy_names(out)[0]
+        good = tmp_path / "good"
+        good.mkdir()
+        assert abs_.set_settings(folder=str(good))["problem"] is None
+        assert _copy_names(good) == [name] and _copy_names(out) == []
+
+    def test_a_folder_inside_the_library_is_shown_too(self, isolated_db):
+        inside = os.path.join(db.LIBRARY_DIR, "dramas")
+        db.set_app_setting(abt_.SETTINGS_KEY, {**abt_.DEFAULT_SETTINGS, "folder": inside})
+        ov = abs_.settings_overview()
+        assert ov["folder"] == inside and ov["problem"] == "folder"
+        assert db.LIBRARY_DIR not in ov["folder_problem"]
+
+    @pytest.mark.skipif(os.name != "posix", reason="symlinks")
+    @pytest.mark.parametrize("sub", ["", "backups"])
+    def test_a_folder_behind_the_linked_media_folder_is_refused(self, isolated_db, tmp_path, sub):
+        """A backup with media goes through that link: each copy would hold every copy before it."""
+        db.drama_dir(db.create_drama(title_en="Linked"))
+        drive = tmp_path / "drive"
+        os.rename(db.DRAMAS_DIR, drive)
+        os.symlink(drive, db.DRAMAS_DIR)
+        inside = drive / sub
+        inside.mkdir(exist_ok=True)
+        with pytest.raises(InvalidInputError) as e:
+            abs_.set_settings(folder=str(inside))
+        assert "its own backups" in str(e.value) and str(tmp_path) not in str(e.value)
+        # The link can also be made after the folder was chosen.
+        db.set_app_setting(abt_.SETTINGS_KEY, {**abt_.DEFAULT_SETTINGS, "folder": str(inside)})
+        assert abs_.settings_overview()["problem"] == "folder"
+        with pytest.raises(RuntimeError):
+            abs_._backup_job(abs_.JOB_ID, True)
+        assert _copy_names(inside) == []
+
+    def test_another_programs_partial_file_there_is_left_alone(self, isolated_db, tmp_path):
+        """The folder may really be another library's: its running backup is not ours to sweep."""
+        out = self._chosen(tmp_path)
+        (out / "library.db").write_bytes(b"")
+        partial = out / ".baihe_snapshot.partial-other.zip"
+        partial.write_bytes(b"x")
+        old = time.time() - 48 * 3600
+        os.utime(partial, (old, old))
+        abs_.cleanup_stale_leftovers()
+        assert partial.exists()
+
+    def test_backups_turned_off_are_not_a_problem(self, isolated_db, tmp_path):
+        out = self._chosen(tmp_path)
+        (out / "library.db").write_bytes(b"")
+        assert abs_.set_settings(enabled=False)["problem"] is None

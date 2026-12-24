@@ -189,7 +189,7 @@ function ClusterCard({ cluster, hasSeries, onCreated }: {
           <p className="muted">
             Original “{cluster.suggested_original}”{others.length ? `, aliases ${others.map((s) => s.text).join(', ')}` : ', no aliases'}.
           </p>
-          <ErrorBanner error={error} onDismiss={() => setError(null)} />
+          <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ conflictAsTitle: true }} />
           <div className="actions">
             <button type="button" className={buttonClass('primary', 'sm')} disabled={!!blocker || saving} onClick={create}>
               {saving ? 'Creating…' : 'Create term'}

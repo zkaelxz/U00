@@ -610,7 +610,8 @@ export function CharactersPanel({ focusReady, defaultOpen }: { focusReady?: bool
     return () => {
       cancelled = true
     }
-  }, [dramaId])
+    // A title that changes series lets go of the old series' people.
+  }, [dramaId, drama.series_id])
 
   const comic = isComicType(drama.media_type)
   const cast = drama.series_id ? (

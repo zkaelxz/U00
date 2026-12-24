@@ -689,6 +689,21 @@ test('an open draft is kept when another pencil is clicked', async ({ page }) =>
   await expect(page.getByTestId('reader-edit-box')).toHaveValue('My draft')
 })
 
+test('Replace everywhere changes the selected words, not a longer one that starts the same', async ({ page }) => {
+  await page.goto('/#/read/2')
+  const frame = await turnOnEdit(page)
+  await frame.locator('#ln1 .en-text').selectText()
+  await frame.locator('body').dispatchEvent('mouseup')
+  const panel = page.getByRole('form', { name: 'Replace everywhere' })
+  await panel.getByLabel('With').fill('First words')
+  await panel.getByRole('button', { name: 'Preview' }).click()
+  // "Line 10" to "Line 19" hold the text "Line 1" too.
+  await panel.getByRole('button', { name: 'Replace in 1 lines' }).click()
+  await expect(panel).toContainText('Replaced in 1 lines.')
+  await expect(frame.locator('#ln1 .en-text')).toHaveText('First words')
+  await expect(frame.locator('#ln10 .en-text')).toHaveText('Line 10')
+})
+
 test('a save over text that changed meanwhile is refused and the typed text is kept', async ({ page }) => {
   let body: { en?: string; expected?: { en?: string } } | null = null
   await page.route(/\/lines\/\d+$/, (route) => {
@@ -777,3 +792,31 @@ for (const [name, config, reason] of [
     await expect(page.getByRole('status').filter({ hasText: reason })).toBeVisible()
   })
 }
+
+test('Add as term opens the term the glossary already has instead of replacing it', async ({ page }) => {
+  const saved = { id: 5, term_original: '姑姑', term_translation: 'Aunt', notes: 'Gugu', category: 'honorific', policy: null, enforce_exact: false, aliases: ['姑'], banned_translations: [] }
+  const posts: { id?: number }[] = []
+  await page.route('**/api/glossary/dramas/2/terms', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [saved] })
+    const body = route.request().postDataJSON() as { id?: number }
+    posts.push(body)
+    return body.id
+      ? route.fulfill({ json: { ...saved, ...body } })
+      : route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'The glossary already has that term.', details: { reason: 'term_exists', term_id: saved.id } } } })
+  })
+  await page.goto('/#/read/2?page=1')
+  const frame = await turnOnEdit(page)
+  await frame.locator('body').evaluate(() => window.parent.postMessage({ baiheReader: 'select', text: 'Auntie' }, '*'))
+  await page.getByRole('button', { name: 'Add as term' }).click()
+  const editor = page.getByRole('form', { name: 'Edit term' })
+  await editor.getByRole('textbox', { name: 'Original' }).fill('姑姑')
+  await editor.getByRole('button', { name: 'Save changes' }).click()
+  await expect(editor.getByRole('alert')).toContainText('“姑姑” is already in the glossary as “Aunt”.')
+
+  await editor.getByRole('button', { name: 'Edit the existing term' }).click()
+  await expect(editor.getByRole('textbox', { name: 'Translated name' })).toHaveValue('Auntie')
+  await expect(editor.getByRole('textbox', { name: 'Notes' })).toHaveValue('Gugu')
+  await editor.getByRole('button', { name: 'Save changes' }).click()
+  await expect(editor).toHaveCount(0)
+  expect(posts[1]).toEqual({ id: 5, term_original: '姑姑', term_translation: 'Auntie', category: 'honorific', notes: 'Gugu' })
+})

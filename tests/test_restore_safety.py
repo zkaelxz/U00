@@ -241,14 +241,12 @@ class TestLookingAtABackupFirst:
         assert sorted(os.listdir(os.path.dirname(db.LIBRARY_DIR))) == before
         assert len(db.list_dramas()) == 3
 
-    def test_the_database_only_file_is_told_apart(self, isolated_db):
-        from services import library_backup_service as lbs
+    @pytest.mark.parametrize("bare", [False, True])
+    def test_the_database_only_file_is_told_apart(self, isolated_db, bare):
         _audio(_new("Backed up"))
-        assert wait_for_job(lbs.start_database_backup()["job_id"])["status"] == "done"
-        with open(las.admin_artifact_path("database")["path"], "rb") as f:
-            seen = lbr.check_backup(f)
+        seen = lbr.check_backup(_database_only_file(bare))
         assert (seen["kind"], seen["titles"], seen["titles_missing"]) == ("db-only", 1, 0)
-        made = datetime.datetime.fromisoformat(seen["made_at"])
+        made = datetime.datetime.fromisoformat(seen["made_at"]).astimezone()
         assert abs((datetime.datetime.now(datetime.timezone.utc) - made).total_seconds()) < 600
 
     def test_an_automatic_copy_gives_its_own_date(self, isolated_db):
@@ -851,6 +849,19 @@ class _NeverWhole(io.BytesIO):
         return super().read(size)
 
 
+def _database_only_file(bare: bool):
+    """What "Database only" downloads. `bare`: as older versions made it, the database itself without a zip."""
+    from services import library_backup_service as lbs
+    assert wait_for_job(lbs.start_database_backup()["job_id"])["status"] == "done"
+    path = las.admin_artifact_path("database")["path"]
+    background_jobs.clear_all_jobs()
+    if bare:
+        with zipfile.ZipFile(path) as zf:
+            return io.BytesIO(zf.read("library.db"))
+    with open(path, "rb") as f:
+        return io.BytesIO(f.read())
+
+
 class TestWhatIsAccepted:
     def test_a_backup_is_read_from_its_file_not_from_memory(self, isolated_db):
         did = _new("Backed up")
@@ -858,18 +869,13 @@ class TestWhatIsAccepted:
         assert _restore(_NeverWhole(data))["restored"] is True
         assert db.get_drama(did)
 
-    def test_the_database_only_file_restores_and_keeps_the_media(self, isolated_db):
-        from services import library_backup_service as lbs
+    @pytest.mark.parametrize("bare", [False, True])
+    def test_the_database_only_file_restores_and_keeps_the_media(self, isolated_db, bare):
         did = _new("Backed up")
         _audio(did)
-        st = wait_for_job(lbs.start_database_backup()["job_id"])
-        assert st["status"] == "done"
-        path = las.admin_artifact_path("database")["path"]
-        assert path.endswith(".db")
-        background_jobs.clear_all_jobs()
+        saved = _database_only_file(bare)
         db.update_drama(did, title_en="Renamed since")
-        with open(path, "rb") as f:
-            result = _restore(f)
+        result = _restore(saved)
         assert result["media_kept"] is True
         assert db.get_drama(did)["title_en"] == "Backed up"
         assert _read(_media(did)) == b"RIFF"

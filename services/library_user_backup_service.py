@@ -18,13 +18,15 @@ import zipfile
 import background_jobs
 from jobs import job_launch
 from lib import ids as lib_ids
+from lib.atomic_write import flush_to_disk
 import db
 from novel import novel_text
 import storage
 from services import auth_service
 from services.library_admin_service import (USER_BACKUP_JOB_ID, _artifact_dir, _refuse_duplicate,
                                             refuse_during_maintenance)
-from services.library_backup_service import _sanitized_snapshot, _write_artifact, backup_compress_type
+from services.library_backup_service import (MissedFiles, _sanitized_snapshot, _write_artifact,
+                                             backup_report, joined_notes, removed_note)
 from lib.errors import ConflictError, NotFoundError
 
 log = logging.getLogger(__name__)
@@ -41,6 +43,7 @@ log = logging.getLogger(__name__)
 #   drama: rows of a kept drama only (a NULL drama_id is nobody's: dropped)
 #   page: rows of a kept page only; series: rows of a kept series only
 #   series_character: kept drama and kept series character only
+#   drama_series: rows of a kept drama and a kept series only
 #   user: rows of the owner only, user column cleared
 #   drama_spend: rows of a kept drama only, user column cleared (who spent
 #       it is an id from this install, meaningless in the target one)
@@ -79,8 +82,7 @@ USER_BACKUP_TABLES = {
     "shared_glossary_groups": ("empty", "household-wide groups; a copy would link series to ids "
                                         "of another library"),
     "shared_glossary_terms": ("empty", "belongs to shared_glossary_groups"),
-    "title_glossary_series": ("empty", "a link to a series id of this library; the private series "
-                                       "itself is copied with the owner's series"),
+    "title_glossary_series": ("drama_series", "a title's own glossary; both keep their ids in the copy"),
     "translate_history": ("user", "the owner's standalone translations"),
     "profiles": ("profiles", "reader data is per library, on the default profile"),
     "style_profile": ("style_scope", "the global profile is learned from everyone's edits"),
@@ -143,6 +145,10 @@ def _user_backup_filter(path: str, owner_id) -> list:
                          "WHERE owner_user_id IS ?", (owner_id,))
             conn.execute("INSERT INTO temp.keep_series SELECT id FROM series "
                          "WHERE owner_user_id IS ?", (owner_id,))
+            # A title in someone else's private series loses that series below, and with it the
+            # only thing that kept it private.
+            conn.execute("UPDATE dramas SET is_private = 1 WHERE series_id IN (SELECT id FROM series "
+                         "WHERE is_private = 1 AND id NOT IN (SELECT id FROM temp.keep_series))")
             default_profile = source_profile = None
             if "profiles" in tables:
                 default_profile = conn.execute("SELECT MIN(id) FROM profiles").fetchone()[0]
@@ -172,7 +178,8 @@ def _user_backup_filter(path: str, owner_id) -> list:
 _IN_DRAMAS = "drama_id IN (SELECT id FROM temp.keep_dramas)"
 _IN_SERIES = "series_id IN (SELECT id FROM temp.keep_series)"
 # The column a rule filters on; a table without it has no row to keep.
-_RULE_COLUMN = {"drama": "drama_id", "drama_spend": "drama_id", "series_character": "drama_id", "page": "page_id",
+_RULE_COLUMN = {"drama": "drama_id", "drama_spend": "drama_id", "series_character": "drama_id",
+                "drama_series": "drama_id", "page": "page_id",
                 "series": "series_id", "user": "user_id", "profile_drama": "profile_id", "user_drama": "user_id"}
 
 
@@ -207,6 +214,8 @@ def _filter_by_own_rule(conn, t: str, rule: str, owner_id, default_profile, sour
         conn.execute(f'UPDATE "{t}" SET owner_user_id = NULL')
     elif rule in ("drama", "series"):
         _keep_only(conn, t, _IN_DRAMAS if rule == "drama" else _IN_SERIES)
+    elif rule == "drama_series":
+        _keep_only(conn, t, f"{_IN_DRAMAS} AND {_IN_SERIES}")
     elif rule == "drama_spend":
         _keep_only(conn, t, _IN_DRAMAS)
         if "user_id" in _cols(conn, t):
@@ -239,9 +248,15 @@ def _filter_by_kept_rows(conn, rules: dict, default_profile):
 
 def _unlink_other_series(conn):
     """A kept drama in someone else's series stays without that series and its characters.
-    The groups are not copied, so a kept series' link to one is cleared too."""
+    Neither the groups nor the voice bank are copied, so a kept series' link to a group and its
+    characters' bank voices are cleared too: the ids would name other ones later."""
+    if "voice_bank_id" in _cols(conn, "series_characters"):
+        conn.execute("UPDATE series_characters SET voice_bank_id = NULL")
     if "shared_group_id" in _cols(conn, "series"):
         conn.execute("UPDATE series SET shared_group_id = NULL")
+    # Auto-run spends as the account number it names, which is another person's in another library.
+    if "auto_pipeline" in _cols(conn, "series"):
+        conn.execute("UPDATE series SET auto_pipeline = NULL")
     if "series_id" in _cols(conn, "dramas"):
         conn.execute(f"UPDATE dramas SET series_id = NULL WHERE series_id IS NOT NULL "
                      f"AND NOT {_IN_SERIES}")
@@ -292,7 +307,10 @@ def write_user_backup_zip(dest: str, owner_id=None, cancelled=None):
     folder (voice bank, benchmark files, sources.db, other dramas'
     folders) is included. The live library is only read. `cancelled`, if
     given, is polled between files; when it returns True the job stops
-    with background_jobs.JobCancelled (the caller removes the partial file)."""
+    with background_jobs.JobCancelled (the caller removes the partial file).
+    Returns (what the zip lacks: files that were gone or can't be read, for
+    the owner, or None; whether an older backup may hold files this one
+    should have had)."""
     def check():
         if cancelled is not None and cancelled():
             raise background_jobs.JobCancelled()
@@ -301,21 +319,28 @@ def write_user_backup_zip(dest: str, owner_id=None, cancelled=None):
         snap = os.path.join(snapdir, "library.db")
         _sanitized_snapshot(snap)
         kept = _user_backup_filter(snap, owner_id)
+        missed = MissedFiles(db.LIBRARY_DIR, [])
         with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as zf:
             for did in kept:
                 for full, arcname in _drama_media_files(did):
                     check()
-                    zf.write(full, arcname, compress_type=backup_compress_type(arcname))
+                    missed.add(zf, full, arcname)
+            report = backup_report(snap, zf.namelist(), missed)
             zf.write(snap, "library.db")
     check()
+    return (joined_notes(removed_note(len(missed.removed)), report["note"]),
+            bool(missed.unreadable) or not report["media"]["whole"])
 
 
-_USER_BACKUP_NAME = re.compile(r"baihe_my_items_backup_\d{8}_\d{6}\.zip")
+def _name_ending(owner_id) -> str:
+    """Whose backup a file is, by account number: a file name never carries a name or email."""
+    return f"_{'pc' if owner_id is None else owner_id}.zip"
 
 
-def _remove_older_user_backups(keep: str):
-    """Only the newest per-person backup is kept: each one holds a person's
-    private items. Only regular files with the generated name are removed."""
+def _remove_older_user_backups(keep: str, owner_id):
+    """Only a person's newest backup is kept: each one holds their private items.
+    Only regular files with the name generated for this person are removed."""
+    own_name = re.compile(r"baihe_my_items_backup_\d{8}_\d{6}" + re.escape(_name_ending(owner_id)))
     folder = _artifact_dir("user_backup", create=False)
     try:
         names = os.listdir(folder)
@@ -323,7 +348,7 @@ def _remove_older_user_backups(keep: str):
         return
     for name in names:
         path = os.path.join(folder, name)
-        if (name == keep or not _USER_BACKUP_NAME.fullmatch(name) or os.path.islink(path)
+        if (name == keep or not own_name.fullmatch(name) or os.path.islink(path)
                 or not os.path.isfile(path)):
             continue
         try:
@@ -333,13 +358,23 @@ def _remove_older_user_backups(keep: str):
 
 
 def _user_backup_job(job_id, owner_id):
-    name, size = _write_artifact(
-        "user_backup", ".zip", "The backup could not be written.",
-        lambda dest: write_user_backup_zip(
-            dest, owner_id, cancelled=lambda: background_jobs.is_cancel_requested(job_id)))
-    _remove_older_user_backups(name)
-    background_jobs.set_result(job_id, {"name": name, "size": size})
-    background_jobs.update_progress(job_id, 1.0, "Backup ready.")
+    note, older_has_more = None, False
+
+    def write(dest):
+        nonlocal note, older_has_more
+        note, older_has_more = write_user_backup_zip(
+            dest, owner_id, cancelled=lambda: background_jobs.is_cancel_requested(job_id))
+        # The person's previous backup is removed next, so this one must really be on the disk.
+        # r+b: Windows can't flush a handle opened read-only.
+        with open(dest, "r+b") as fh:
+            flush_to_disk(fh)
+
+    name, size = _write_artifact("user_backup", _name_ending(owner_id),
+                                 "The backup could not be written.", write)
+    if not older_has_more:
+        _remove_older_user_backups(name, owner_id)
+    background_jobs.set_result(job_id, {"name": name, "size": size, **({"note": note} if note else {})})
+    background_jobs.update_progress(job_id, 1.0, joined_notes("Backup ready.", note))
 
 
 def start_user_backup(user_id=None) -> dict:

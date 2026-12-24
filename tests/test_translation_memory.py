@@ -118,13 +118,18 @@ class TestTranslationMemoryStorage:
         isolated_db.bump_translation_memory_use(row["id"])
         assert isolated_db.list_translation_memory(sid)[0]["use_count"] == 2
 
+    def _copy(self, db, sid):
+        did = db.create_drama(title_zh="D", series_id=sid)
+        return did, db.save_line_history_snapshot(did, [], "before find and replace")
+
     def test_replace_updates_matching_rows_only_in_that_series(self, isolated_db):
         sid = isolated_db.get_or_create_series("S")
         other = isolated_db.get_or_create_series("Other")
+        _, copy_id = self._copy(isolated_db, sid)
         isolated_db.record_translation_memory(sid, "鲍勃", "Bob")
         isolated_db.record_translation_memory(sid, "你好", "Hello")
         isolated_db.record_translation_memory(other, "鲍勃", "Bob")
-        assert isolated_db.update_translation_memory_after_replace(sid, "Bob ", "Alice") == 1
+        assert isolated_db.replace_in_translation_memory(sid, [("Bob ", "Alice")], copy_id) == 1
         by_src = {r["source_text"]: r["translation"] for r in isolated_db.list_translation_memory(sid)}
         assert by_src == {"鲍勃": "Alice", "你好": "Hello"}
         assert isolated_db.list_translation_memory(other)[0]["translation"] == "Bob"
@@ -132,8 +137,63 @@ class TestTranslationMemoryStorage:
     def test_replace_that_empties_the_translation_drops_the_row(self, isolated_db):
         sid = isolated_db.get_or_create_series("S")
         isolated_db.record_translation_memory(sid, "嗯", "Um")
-        isolated_db.update_translation_memory_after_replace(sid, "Um", "")
+        isolated_db.replace_in_translation_memory(sid, [("Um", "")], self._copy(isolated_db, sid)[1])
         assert isolated_db.list_translation_memory(sid) == []
+
+    def test_one_lines_replacement_is_not_replaced_again_by_the_next_lines(self, isolated_db):
+        sid = isolated_db.get_or_create_series("S")
+        isolated_db.record_translation_memory(sid, "一", "he")
+        isolated_db.record_translation_memory(sid, "二", "she")
+        isolated_db.replace_in_translation_memory(sid, [("he", "she"), ("she", "sshe")], self._copy(isolated_db, sid)[1])
+        assert {r["source_text"]: r["translation"] for r in isolated_db.list_translation_memory(sid)} == {
+            "一": "she", "二": "sshe"}
+
+    def test_going_back_to_the_copy_puts_the_entries_back(self, isolated_db):
+        sid = isolated_db.get_or_create_series("S")
+        for source, en in (("一", "he"), ("二", "Um"), ("三", "his")):
+            isolated_db.record_translation_memory(sid, source, en)
+        before = {r["source_text"]: (r["translation"], r["use_count"])
+                  for r in isolated_db.list_translation_memory(sid)}
+        did, copy_id = self._copy(isolated_db, sid)
+        # Two parts of one replace; the second one empties an entry.
+        isolated_db.replace_in_translation_memory(sid, [("he", "she"), ("his", "her")], copy_id)
+        isolated_db.replace_in_translation_memory(sid, [("Um", "")], copy_id)
+        isolated_db.put_back_translation_memory(isolated_db.memory_changes_since(did, copy_id))
+        assert {r["source_text"]: (r["translation"], r["use_count"])
+                for r in isolated_db.list_translation_memory(sid)} == before
+
+    def test_going_back_keeps_an_entry_changed_since(self, isolated_db):
+        sid = isolated_db.get_or_create_series("S")
+        isolated_db.record_translation_memory(sid, "一", "he")
+        isolated_db.record_translation_memory(sid, "二", "Um")
+        did, copy_id = self._copy(isolated_db, sid)
+        isolated_db.replace_in_translation_memory(sid, [("he", "she"), ("Um", "")], copy_id)
+        isolated_db.record_translation_memory(sid, "一", "The boy")
+        isolated_db.record_translation_memory(sid, "二", "Hmm")
+        isolated_db.put_back_translation_memory(isolated_db.memory_changes_since(did, copy_id))
+        assert {r["source_text"]: r["translation"] for r in isolated_db.list_translation_memory(sid)} == {
+            "一": "The boy", "二": "Hmm"}
+
+    def test_going_back_leaves_a_series_the_title_has_left_alone(self, isolated_db):
+        sid = isolated_db.get_or_create_series("S")
+        isolated_db.record_translation_memory(sid, "一", "he")
+        did, copy_id = self._copy(isolated_db, sid)
+        isolated_db.replace_in_translation_memory(sid, [("he", "she")], copy_id)
+        isolated_db.update_drama(did, series_id=isolated_db.get_or_create_series("Other"))
+        assert isolated_db.memory_changes_since(did, copy_id) == []
+
+    def test_going_back_past_two_replaces_undoes_both(self, isolated_db):
+        sid = isolated_db.get_or_create_series("S")
+        isolated_db.record_translation_memory(sid, "一", "he")
+        did, first = self._copy(isolated_db, sid)
+        isolated_db.replace_in_translation_memory(sid, [("he", "she")], first)
+        second = isolated_db.save_line_history_snapshot(did, [], "before find and replace")
+        isolated_db.replace_in_translation_memory(sid, [("she", "they")], second)
+        isolated_db.put_back_translation_memory(isolated_db.memory_changes_since(did, second))
+        assert isolated_db.list_translation_memory(sid)[0]["translation"] == "she"
+        isolated_db.replace_in_translation_memory(sid, [("she", "they")], second)
+        isolated_db.put_back_translation_memory(isolated_db.memory_changes_since(did, first))
+        assert isolated_db.list_translation_memory(sid)[0]["translation"] == "he"
 
 
 

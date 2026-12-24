@@ -14,7 +14,8 @@ recorded translate run produced (line_provenance.machine_made_ids).
 Nothing marks a person's edit as such, so every line without that record --
 a Review edit, find & replace, an import, a restore, an older line from
 before provenance was kept, or a machine path that records none -- is
-treated as hand-edited and left out unless the caller includes them.
+treated as hand-edited and left out unless the caller includes them. A line
+marked Checked is a person's too, whoever wrote its English, and goes with them.
 
 `start_affected_retranslate` recomputes the affected set, refuses a stale
 preview (ConflictError) and ids outside the set, drops hand-edited ids
@@ -89,7 +90,8 @@ def _affected(drama_id: int, drama: dict, term_ids) -> tuple:
     lines = [{
         "id": row["id"], "idx": row["idx"], "start": row.get("start"), "end": row.get("end"),
         "zh": row.get("zh") or "", "en": row.get("en") or "",
-        "hand_edited": row["id"] not in machine,
+        "hand_edited": row["id"] not in machine or bool(row.get("reviewed")),
+        "checked": bool(row.get("reviewed")),
         "matched_terms": [{"term_id": tid, "term_original": by_id[tid].get("term_original") or "",
                            "term_translation": by_id[tid].get("term_translation") or "",
                            "reason": reason}
@@ -172,7 +174,8 @@ def start_affected_retranslate(drama_id: int, line_ids, preview_hash: str,
     keep = sorted(i for i in wanted if include_hand_edited or not affected[i]["hand_edited"])
     if not keep:
         raise UnsupportedOperationError(
-            "Every chosen line is hand-edited. Tick 'Include hand-edited lines' to replace them.")
+            "Every chosen line is hand-edited or Checked. Tick 'Include hand-edited and Checked lines' "
+            "to replace them.")
     started = translate_run_service.start_translate_run(
         drama_id, engine_name=engine_name, model=model, style_preset=style_preset,
         style_note=style_note, locale=locale, force_retranslate=True,
@@ -181,8 +184,9 @@ def start_affected_retranslate(drama_id: int, line_ids, preview_hash: str,
         job_cost_cap_usd=job_cost_cap_usd, fallback_chain=fallback_chain, reflect=reflect,
         default_female_pronouns=default_female_pronouns,
         include_genre_notes=include_genre_notes, allow_paid_summary=allow_paid_summary,
-        own_lines_only=True, expected_en={i: affected[i]["en"] for i in keep})
-    # A line edited after the recompute above is dropped by the run and is
-    # hand-edited now, so it counts as skipped.
+        own_lines_only=True, expected_en={i: affected[i]["en"] for i in keep},
+        keep_checked=not include_hand_edited)
+    # A line edited or ticked Checked after the recompute above is dropped by the
+    # run and is the person's now, so it counts as skipped.
     ran = started.get("line_ids", keep)
     return {**started, "line_ids": ran, "skipped_hand_edited_count": len(wanted) - len(ran)}

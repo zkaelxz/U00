@@ -18,6 +18,7 @@ subtitle onto its audio, so split_timing_flags drops them before any call.
 """
 import db
 import source_change
+from core import kept_as_checked
 from en_cleanup import drop_em_dashes
 from engine_backends import engine_registry, flag_reasons, shared, pricing
 from engine_backends import line_text
@@ -43,6 +44,13 @@ TIMING_FLAGS = frozenset({"timing_uncertain", "timing_overlap", "timing_drift"})
 # The line's source was changed under its English, possibly by hand, so hearing
 # it again could overwrite what the user typed. Only the English is redone.
 KEEP_SOURCE_FLAGS = frozenset({source_change.SOURCE_CHANGED_FLAG, "bulk_source_changed"})
+
+
+def split_checked(flagged: list):
+    """(not Checked, checked_skipped_count). Ticking Checked leaves a line's flag, so a
+    flagged line can be one a person has already found right."""
+    rest = [ln for ln in flagged if not kept_as_checked(ln, True)]
+    return rest, len(flagged) - len(rest)
 
 
 def split_timing_flags(flagged: list):

@@ -52,6 +52,8 @@ _SERIES_KEEP_SECONDS = 300
 BROWSE_KINDS = ("popular", "latest")
 MAX_BROWSE_PAGE = 50
 SERIES_JOB_PREFIX = "sources_series_"
+# Trying one source's stages (sources_stage_check_service), one run per source.
+STAGE_CHECK_JOB_PREFIX = "sources_stagecheck_"
 # Chapter import (S-4) and pasted-URL novel import (S-5), one per drama.
 IMPORT_JOB_PREFIX = "sourceimport_"
 # Paste-a-URL preview (S-5), one at a time in the process.
@@ -496,8 +498,9 @@ def _is_ours(job_id: str, local: bool = False) -> bool:
     if signin.is_pc_only_job(job_id):
         # Sign-in and tier-test outcomes are for the owner at the PC.
         return local
-    if job_id.startswith(SERIES_JOB_PREFIX):
-        return len(job_id) > len(SERIES_JOB_PREFIX)
+    for prefix in (SERIES_JOB_PREFIX, STAGE_CHECK_JOB_PREFIX):
+        if job_id.startswith(prefix):
+            return len(job_id) > len(prefix)
     return (job_id.startswith(IMPORT_JOB_PREFIX)
             and job_id[len(IMPORT_JOB_PREFIX):].isdigit())
 

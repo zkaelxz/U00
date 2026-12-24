@@ -8,6 +8,8 @@ API calls.
 """
 
 import contextlib
+import functools
+import hashlib
 import os
 import re
 import sqlite3
@@ -429,6 +431,8 @@ APP_VERSION_SETTING = "app_version_last_opened"
 # stamp above: an app-only update's trial start keeps that at the old version,
 # so that the old one can open the library again.
 CHANGED_BY_SETTING = "library_changed_by_version"
+# The table code a source checkout last ran on this library (_schema_fingerprint).
+SCHEMA_SETTING = "library_schema_fingerprint"
 # Ends the stamp's JSON while the two differ. Every version reads it as the
 # same stamp, and an older release's start writes the stamp without it.
 _TRIAL_MARK = " "
@@ -512,9 +516,31 @@ def _refuse_newer_database(stored, running):
             "backups folder inside your Baihe data folder.")
 
 
+def _schema_fingerprint() -> str | None:
+    """What a source checkout goes by, since its version text stays the same from one pull to the
+    next: a digest of the modules here that make or alter tables. None for an installed copy, whose
+    version says it."""
+    return None if _running_app_version() else _table_code_digest()
+
+
+@functools.lru_cache(maxsize=1)
+def _table_code_digest() -> str:
+    """Not this file, which changes with most pulls and holds only the tables of one old migration:
+    a copy for each of those would push out the ones that matter."""
+    digest = hashlib.sha256()
+    folder = os.path.dirname(os.path.abspath(__file__))
+    for name in sorted(n for n in os.listdir(folder) if n.endswith(".py") and n != "__init__.py"):
+        with open(os.path.join(folder, name), encoding="utf-8") as fh:   # text: git may change line ends
+            source = fh.read()
+        if "CREATE TABLE" in source or "ALTER TABLE" in source:
+            digest.update(f"{name}\0{source}\0".encode())
+    return digest.hexdigest()
+
+
 def _write_versions(conn, stamp, code):
     mark = _TRIAL_MARK if code and code != stamp else ""
-    for key, version, end in ((APP_VERSION_SETTING, stamp, mark), (CHANGED_BY_SETTING, code, "")):
+    for key, version, end in ((APP_VERSION_SETTING, stamp, mark), (CHANGED_BY_SETTING, code, ""),
+                              (SCHEMA_SETTING, _schema_fingerprint(), "")):
         if version:
             conn.execute("""
                 INSERT INTO app_settings (key, value) VALUES (?, ?)
@@ -526,12 +552,13 @@ def _snapshot_before_upgrade(conn, code) -> bool:
     """Copies an existing library aside when `code` is about to change it for
     the first time. Not for a staged restore, whose live library stays as it is."""
     old = library_changed_by(conn)
-    if getattr(_path_override, "path", None) or not code or code == old:
+    pulled = _schema_fingerprint() not in (None, stored_app_version(conn, SCHEMA_SETTING))
+    if getattr(_path_override, "path", None) or not (pulled or (code and code != old)):
         return False
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     if old is None and "dramas" not in tables:
         return False
-    taken = take_upgrade_snapshot(old, code)
+    taken = take_upgrade_snapshot(old, code or old or portable.SOURCE_VERSION)
     if "app_settings" in tables:
         # Before the first change, so a start killed half-way still shows whose changes are in here.
         _write_versions(conn, stored_app_version(conn), code)
@@ -570,6 +597,7 @@ def init_db():
         _migrate_job_records_columns(conn)
         _create_auth_tables(conn)
         _migrate_line_columns(conn)
+        _add_line_history_columns(conn)
         _migrate_drama_columns(conn)
         _add_topic_chapters_column(conn)
         _add_glossary_inbox_column(conn)
@@ -627,7 +655,7 @@ from db.schema_system import (  # noqa: E402,F401
 
 from db.migrations import (  # noqa: E402,F401
     _grant_library_create_to_members, _grant_live_delayed_player_to_members, _grant_lines_read_for_reader_page, _migrate_auth_session_columns, _migrate_bulk_job_columns,
-    _add_topic_chapters_column, _add_glossary_inbox_column, _add_media_hash_column, _add_run_summary_column, _migrate_chapter_marks_per_account, _migrate_profiles_per_account, _migrate_drama_columns, _migrate_gpu_lock_slots, _migrate_job_records_columns,
+    _add_line_history_columns, _add_topic_chapters_column, _add_glossary_inbox_column, _add_media_hash_column, _add_run_summary_column, _migrate_chapter_marks_per_account, _migrate_profiles_per_account, _migrate_drama_columns, _migrate_gpu_lock_slots, _migrate_job_records_columns,
     _add_typed_note_column, _create_account_reading_indexes, _create_line_ref_indexes, _migrate_line_columns, _migrate_line_refs_to_ids, _migrate_off_removed_test_engine, _migrate_min_silence_to_new_default, _migrate_hardsub_interval_to_new_default, _migrate_clear_reading_speed_and_glossary_flags,
     _migrate_ownership_columns, _migrate_progress_view_prefs, _migrate_scanlate_columns,
     _migrate_series_and_character_columns, _migrate_step26e_profiles,
@@ -737,7 +765,7 @@ from db.upgrade_snapshot import (  # noqa: E402,F401
 
 from db.dramas import (  # noqa: E402,F401
     count_dramas_owned_by, create_drama, delete_drama, drama_has_translated_lines, drama_visible_sql, earlier_episode_summaries,
-    get_drama, has_at_least_dramas, series_cover_title_id,
+    get_drama, has_at_least_dramas, series_title_stats,
     get_library_stats, line_progress_by_drama, list_dramas, list_dramas_by_series, list_dramas_by_series_ids,
     list_dramas_recently_active,
     search_lines_globally, set_status_if, set_status_unless, promote_to_translated, LATER_THAN_TRANSLATED, set_media_hash_if_unchanged, clear_media_hash, restore_source_video, clear_source_video, save_run_summary, update_drama, update_drama_if, ORGANIZATIONAL_TAGS, MERGED_TAG, PRIVATE_ON_LEAVING_SQL,
@@ -760,7 +788,7 @@ from db.speakers import (  # noqa: F401
     upsert_character,
     name_unnamed_speakers,
     list_characters,
-    clear_character_series_link,
+    clear_character_series_link, unlink_speakers_of_other_series,
     prune_unused_speaker_rows,
     rename_speaker_atomic,
     set_line_speakers_atomic,
@@ -851,7 +879,7 @@ from db.known_titles import (  # noqa: E402,F401
 from db.glossary import (  # noqa: E402,F401
     bump_translation_memory_use, create_series, get_or_create_series, get_series_id_by_name,
     import_translation_memory, insert_glossary_term_if_absent, list_series, list_translation_memory,
-    list_translation_memory_for_sources, translation_memory_stamp, record_translation_memory, update_glossary_term, update_translation_memory_after_replace,
+    list_translation_memory_for_sources, translation_memory_stamp, memory_changes_since, put_back_translation_memory, record_translation_memory, replace_in_translation_memory, update_glossary_term,
     upsert_glossary_term, count_glossary_terms_by_series, list_glossary_terms, list_glossary_dismissals,
     list_dismissed_glossary_terms, add_glossary_dismissals, remove_glossary_dismissals,
     delete_glossary_term, list_word_replacements, save_word_replacement, delete_word_replacement)
@@ -859,7 +887,7 @@ from db.glossary import (  # noqa: E402,F401
 from db.misheard import add_misheard_keep, clear_misheard_keeps, list_misheard_keeps  # noqa: E402,F401
 
 from db.title_glossary import (  # noqa: E402,F401
-    get_title_glossary_series, link_existing_private_series, list_run_glossary_terms,
+    get_title_glossary_series, link_existing_private_series, link_title_glossary, list_run_glossary_terms,
     make_title_series, title_only_terms)
 
 from db.shared_glossary import (  # noqa: E402,F401
@@ -1053,12 +1081,29 @@ from db.benchmark import (  # noqa: F401
 # Full reset -- wipes everything, for starting over during testing
 # ---------------------------------------------------------------------------
 
+def id_counters(conn, schema: str = "main") -> dict:
+    """{table: the highest id it ever gave out}, for raise_id_counters."""
+    if not conn.execute(f"SELECT 1 FROM {schema}.sqlite_master WHERE name = 'sqlite_sequence'").fetchone():
+        return {}
+    return dict(conn.execute(f"SELECT name, seq FROM {schema}.sqlite_sequence").fetchall())
+
+
+def raise_id_counters(conn, counters: dict) -> None:
+    """New rows of `conn`'s main database get ids above `counters`, those of a library it replaces. What outlives that
+    library (sources.db, the Trash) names titles and accounts by id, so a second one with an old id would get its
+    leftovers. The caller commits."""
+    for table, seq in counters.items():
+        conn.execute("INSERT INTO main.sqlite_sequence (name, seq) SELECT ?1, 0 WHERE NOT EXISTS "
+                     "(SELECT 1 FROM main.sqlite_sequence WHERE name = ?1)", (table,))
+        conn.execute("UPDATE main.sqlite_sequence SET seq = MAX(seq, ?) WHERE name = ?", (seq, table))
+
+
 def reset_library():
     """
     Deletes the database, every drama's files, and the cached CC-CEDICT
-    dictionary, then reinitializes an empty schema. Irreversible --
-    callers must get explicit confirmation before calling this; nothing
-    here asks again.
+    dictionary, then reinitializes an empty schema, whose ids go on from
+    the old ones. Irreversible -- callers must get explicit confirmation
+    before calling this; nothing here asks again.
 
     Closes any connections this process still holds open first (WAL mode
     leaves -wal/-shm files that must go too, or a stale one can confuse
@@ -1071,6 +1116,8 @@ def reset_library():
     """
     import shutil
 
+    with contextlib.closing(get_conn()) as conn:
+        counters = id_counters(conn)
     _close_leaked_connections()
     # The calling thread's own leftovers too: an open handle blocks removing
     # the files on Windows.
@@ -1089,6 +1136,9 @@ def reset_library():
         os.remove(cedict_path)
     os.makedirs(DRAMAS_DIR, exist_ok=True)
     init_db()
+    with contextlib.closing(get_conn()) as conn:
+        raise_id_counters(conn, counters)
+        conn.commit()
 
 
 from db.auth import (  # noqa: F401

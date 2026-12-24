@@ -124,6 +124,17 @@ CREATE TABLE IF NOT EXISTS source_health (
     last_latency REAL,
     unavailable_until REAL
 );
+-- How each part of a fetch last went, so one part failing shows while the rest of the site works. Only the kind of
+-- error is kept, never its text: these rows outlive the fetch, and the text can name what someone was reading.
+CREATE TABLE IF NOT EXISTS source_stage_health (
+    source TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+    last_success REAL,
+    last_failure REAL,
+    last_error_type TEXT,
+    PRIMARY KEY (source, stage)
+);
 CREATE TABLE IF NOT EXISTS source_capabilities (
     source TEXT PRIMARY KEY,
     data TEXT NOT NULL,
@@ -555,6 +566,9 @@ _ADDED_COLUMNS = (("tracked_series", "linked_by_user_id", "INTEGER"),
                   ("tracked_series", "save_cbz", "INTEGER NOT NULL DEFAULT 0"),
                   ("tracked_series", "save_pending", "TEXT NOT NULL DEFAULT '[]'"),
                   ("import_retry", "text_offset", "INTEGER"),
+                  ("import_retry", "attempts", "INTEGER NOT NULL DEFAULT 0"),
+                  ("import_retry", "error_kind", "TEXT"),
+                  ("import_retry", "last_attempt", "REAL"),
                   ("tracked_series", "save_cbz_by_user_id", "INTEGER"),
                   ("tracked_series", "auto_import", "INTEGER"),
                   ("tracked_series", "next_check_at", "REAL"),
@@ -939,7 +953,8 @@ def recent_attempts(source: str | None = None, limit: int = 50) -> list:
 # `store.<name>` keeps working for every caller.
 from sources.store_tracking import (  # noqa: E402,F401
     _KEEP_LINK_OWNER, track_series, record_imported, imported_chapter_ids, forget_imported, RETRY_STATUSES,
-    MANIFEST_STATUSES, record_import_retry, mark_text_in_flight, import_text_offset, has_text_retry_marker,
+    MANIFEST_STATUSES, KEEPS_FAILING_AFTER, CBZ_SAVES, record_import_retry, mark_text_in_flight, import_text_offset,
+    has_text_retry_marker, settle_saves, failing_saves,
     import_retry_rows, hide_retry_rows, show_retry_rows, set_tracked_drama, forget_drama_links, unlink_all_dramas, begin_unlink_all_dramas, set_tracked_save, set_tracked_auto_import, MAX_SAVE_PENDING, save_pending_ids,
     set_save_pending, untrack_series, known_chapters, chapters_waiting, poll_validators,
     save_poll_validators, list_tracked_series, follow_series, unfollow_series, followers,

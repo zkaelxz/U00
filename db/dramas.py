@@ -89,6 +89,8 @@ def update_drama_if(drama_id: int, fields: dict, was: dict, only_if: str = "", p
         also = f" AND ({only_if})" if only_if else ""
         cur = conn.execute(f"UPDATE dramas SET {', '.join(sets)} WHERE id = ?{unchanged}{also}",
                            [*fields.values(), drama_id, *was.values(), *params])
+        if cur.rowcount and "series_id" in fields:
+            db.unlink_speakers_of_other_series(conn, drama_id)
         conn.commit()
         return cur.rowcount > 0
 
@@ -570,13 +572,15 @@ def set_custom_tag(drama_id: int, tag: str, present: bool):
     db.update_drama(drama_id, custom_tags=", ".join(tags))
 
 
-def series_cover_title_id(series_id: int, visible_to=None):
-    """The id of the oldest title in the series that has cover art and that
-    `visible_to` may see (same filter as series_content_counts), or None."""
+def series_title_stats(visible_to=None) -> dict:
+    """{series_id: (number of its titles `visible_to` may see, id of the oldest of those with cover
+    art or None)}, for every series that has such a title."""
     vis_sql, vis_params = ("1", []) if visible_to is None \
         else db.drama_visible_sql("d", visible_to)
     with contextlib.closing(db.get_conn()) as conn:
-        row = conn.execute(
-            "SELECT d.id FROM dramas d WHERE d.series_id = ? AND COALESCE(d.cover_art_filename, '') != '' "
-            f"AND {vis_sql} ORDER BY d.id LIMIT 1", (series_id, *vis_params)).fetchone()
-    return row["id"] if row else None
+        rows = conn.execute(
+            "SELECT d.series_id, COUNT(*), "
+            "MIN(CASE WHEN COALESCE(d.cover_art_filename, '') != '' THEN d.id END) "
+            f"FROM dramas d WHERE d.series_id IS NOT NULL AND {vis_sql} GROUP BY d.series_id",
+            vis_params).fetchall()
+    return {r[0]: (r[1], r[2]) for r in rows}
