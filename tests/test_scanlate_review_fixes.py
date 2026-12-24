@@ -37,6 +37,9 @@ def test_a_16_bit_grey_page_keeps_its_drawing(tmp_path):
     cv2.imwrite(path, grey.astype(np.uint16) * 257)
     page = scanlate_page_decode.decode_page(path)
     assert page.shape == (1, 4, 3) and page.dtype == np.uint8 and page[:, :, 0].tolist() == grey.tolist()
+    with Image.open(path) as im:
+        im.save(path, transparency=0)
+    assert scanlate_page_decode.decode_page(path)[:, :, 0].tolist() == [[255, 40, 200, 255]]
 
 
 def test_cjk_punctuation_is_replaced_before_typesetting():
