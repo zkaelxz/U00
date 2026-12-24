@@ -9,8 +9,10 @@ copied, so a copy in progress or a file another program holds is left for a late
 tell that a file is open for writing, and not when the writer runs on the NAS itself: there a copy that
 stalls for longer than STABLE_SECONDS looks finished. The folder may be a slow network share, so files
 already dealt with are told from the folder listing alone. Originals are never changed or deleted; with
-"move" on they are moved into a `Done` sub-folder after the title exists. The inbox never queues Translate
-itself: that can spend money, and only a series' auto-run has a ceiling for it.
+"move" on they are moved into a `Done` sub-folder once they are added, which for a video is when its audio
+is out. A file refused for itself gets no other look until it changes; one that failed for something that
+passes is tried again, less and less often. The title made for either is deleted. The inbox never queues
+Translate itself: that can spend money, and only a series' auto-run has a ceiling for it.
 """
 
 import contextlib
@@ -18,10 +20,9 @@ import errno
 import hashlib
 import logging
 import os
-import shutil
 import threading
 import time
-from typing import Optional
+from typing import NamedTuple, Optional
 
 import background_jobs
 import db
@@ -34,27 +35,61 @@ from services import drama_service, media_upload_service, series_service, settin
 KEY = "inbox"
 # Windows can go on showing a network share's old size and time for 10 s, so keep this well above that.
 STABLE_SECONDS = 20.0
+# How long a file waits for its next try, doubled after each one that fails: a try can be a whole copy over a
+# slow network share.
+RETRY_SECONDS = 5 * 60.0
+RETRY_MAX_SECONDS = 60 * 60.0
 DONE_FOLDER = "Done"
 SEEN_CAP = 5000
 MAX_PATH = 1024
 MEDIA_EXTENSIONS = media_upload_service.AUDIO_EXTENSIONS + media_upload_service.VIDEO_EXTENSIONS
 LANGUAGES = ("zh", "ja", "ko")
+_AGAIN = "It will be tried again."
+_NOT_SAVED = "Baihe could not put it in the library."
+
+
+class _Taken(NamedTuple):
+    """A file taken from the folder and the title made for it."""
+    name: str
+    path: str
+    mark: tuple[int, int]  # its (size, modified time) then
+    title: dict  # the row as it was created
+    job_id: Optional[str] = None
+
+
+class _Failed(NamedTuple):
+    mark: tuple[int, int]
+    text: str
+    wait: float  # 0 for a file refused for itself
+    next_try: float
+
 
 _log = logging.getLogger(__name__)
 _lock = threading.Lock()
 _worker: Optional[threading.Thread] = None
 # name -> (size, mtime_ns, first time seen with these values); a pass that sees different values restarts it.
 _candidates: dict = {}
-# Video titles whose audio is still being extracted: drama_id -> job_id. Lost on restart, which leaves a
-# title with its media and no queue item; the Queue page adds it by hand.
+# Videos whose audio is still being extracted: drama_id -> _Taken. Lost on restart: the file, not remembered yet,
+# is taken again, and the title whose extraction was cut off stays, without audio.
 _awaiting: dict = {}
+# Titles of files that were not added which could not be deleted yet: drama_id -> _Taken.
+_unwanted: dict = {}
+# name -> _Failed, while the file stays in the folder as it is. Apart from the last event's message, so that the next
+# file added doesn't take the word about this one off the card.
+_failed: dict = {}
 # "in_use" names the file the last pass left because it could not be opened. It is kept apart from the last event's
 # message, so neither overwrites the other and it goes when the file does.
 _status = {"message": "", "in_use": "", "last_title_id": None, "imported": 0}
+_last_pass = 0.0  # when it began
 
 
 def _clock() -> float:
     return time.monotonic()
+
+
+def _log_text(exc: Exception) -> str:
+    # An OSError's own text holds the path, and so the title's name, and app.log goes into Send logs.
+    return engine_shared.redact_secrets((exc.strerror if isinstance(exc, OSError) else str(exc)) or type(exc).__name__)
 
 
 def _empty() -> dict:
@@ -119,8 +154,15 @@ def get_state() -> dict:
     cfg = _read()
     # Off, nothing is tried again, and a pass that was still running when it was turned off may name a file last.
     in_use = _status["in_use"] if cfg["on"] else ""
-    message = (f"\"{in_use}\" is still open in another program or can't be read. It will be tried again."
+    message = (f"\"{in_use}\" is still open in another program or can't be read. {_AGAIN}"
                if in_use else _status["message"])
+    failed = list(_failed.values())
+    if failed:
+        # One that waits goes first: what holds it up can be put right.
+        shown = next((f for f in failed if f.wait), failed[0])
+        message = " ".join(filter(None, (
+            shown.text, _AGAIN if shown.wait and cfg["on"] else "",
+            f"In all, {len(failed)} files were not added." if len(failed) > 1 else "", message)))
     return {"on": cfg["on"], "folder_set": bool(cfg["path"]),
             "folder_name": os.path.basename(cfg["path"].rstrip("\\/")), "source_language": cfg["source_language"],
             "series_id": cfg["series_id"], "move": cfg["move"], "message": message,
@@ -148,6 +190,7 @@ def configure(on, path, source_language, series_id, move) -> dict:
     db.update_app_setting(KEY, change, {})
     with _lock:
         _candidates.clear()
+        _failed.clear()
         _status["message"] = _status["in_use"] = ""
     return get_state()
 
@@ -203,7 +246,10 @@ def _eligible(root: str, cfg: dict, now: float) -> Optional[tuple]:
         _status.update(message=f"The watch folder can't be read: {exc.strerror or 'error'}.", in_use="")
         return None
     seen = set(cfg["seen"])
-    names = set()
+    # A file whose title isn't settled yet, or whose next try isn't due, costs a pass no more than one already added.
+    seen.update(_fingerprint(taken.name, taken.mark[0]) for taken in (*_awaiting.values(), *_unwanted.values()))
+    seen.update(_fingerprint(name, *f.mark) for name, f in list(_failed.items()) if not f.wait or now < f.next_try)
+    names, marks = set(), {}
     ready, in_use = None, ""
     for entry in entries:
         name = entry.name
@@ -213,12 +259,13 @@ def _eligible(root: str, cfg: dict, now: float) -> Optional[tuple]:
             if entry.is_symlink() or not entry.is_file(follow_symlinks=False):
                 continue
             info = entry.stat(follow_symlinks=False)
-            if _dealt_with(seen, name, info.st_size, info.st_mtime_ns):
+            marks[name] = (info.st_size, info.st_mtime_ns)
+            if _dealt_with(seen, name, *marks[name]):
                 continue
             path = plain_file_in(root, name)
             if path is None:
                 continue
-            mark = _mark(path)
+            marks[name] = mark = _mark(path)
         except OSError:
             continue
         if mark[0] <= 0 or _dealt_with(seen, name, *mark):
@@ -233,6 +280,9 @@ def _eligible(root: str, cfg: dict, now: float) -> Optional[tuple]:
     _status["in_use"] = in_use
     for gone in set(_candidates) - names:
         del _candidates[gone]
+    for name, failed in list(_failed.items()):
+        if marks.get(name) != failed.mark:
+            _failed.pop(name, None)
     return ready
 
 
@@ -244,42 +294,106 @@ def _move_to_done(root: str, name: str, path: str) -> None:
     while os.path.exists(target):
         n += 1
         target = os.path.join(folder, f"{stem}-{n}{ext}")
-    shutil.move(path, target)
+    # Not shutil.move, which copies the file when it can't be renamed: a video is moved on the queue runner's thread.
+    os.rename(path, target)
 
 
-def _import(root: str, cfg: dict, name: str, path: str, mark: tuple[int, int]) -> None:
+def _import(cfg: dict, name: str, path: str, mark: tuple[int, int]) -> None:
     title = os.path.splitext(name)[0][:200] or "Dropped file"
     created = drama_service.create_drama(
         source_language=cfg["source_language"], title_en=title, series_id=cfg["series_id"],
         media_type="video_drama" if os.path.splitext(name)[1].lower()
         in media_upload_service.VIDEO_EXTENSIONS else "audio_drama")
-    drama_id = created["id"]
+    taken = _Taken(name, path, mark, created)
     try:
         with open(path, "rb") as fh:
-            result = media_upload_service.upload_media(drama_id, name, _SettledFile(fh, path, mark))
+            result = media_upload_service.upload_media(created["id"], name, _SettledFile(fh, path, mark))
     except BaseException:
-        # Nothing was stored for it, so an empty title would only clutter the library.
-        with contextlib.suppress(Exception):
-            drama_service.delete_drama(drama_id, confirm=True, confirm_text="DELETE")
+        _drop_title(taken)
         raise
-    _remember(_fingerprint(name, mark[0]))
+    if result.get("job_id"):
+        # Its audio may turn out to be unreadable, so it isn't added, nor the original moved, before that job ends.
+        _awaiting[created["id"]] = taken._replace(job_id=result["job_id"])
+    else:
+        _added(cfg, taken)
+
+
+def _added(cfg: dict, taken: _Taken) -> None:
+    drama_id, name = taken.title["id"], taken.name
+    _remember(_fingerprint(name, taken.mark[0]))
     with _lock:
+        _awaiting.pop(drama_id, None)
+        _failed.pop(name, None)
         _status["imported"] += 1
         _status["last_title_id"] = drama_id
-        _status["message"] = f"Added \"{title}\"."
-        if result.get("job_id"):
-            _awaiting[drama_id] = result["job_id"]
-    if cfg["series_id"] is None and not result.get("job_id"):
+        _status["message"] = f"Added \"{taken.title['title_en']}\"."
+    if taken.title["series_id"] is None:
         _queue_transcribe(drama_id)
     if cfg["move"]:
         try:
-            _move_to_done(root, name, path)
+            if _mark(taken.path) == taken.mark:  # else it is another version by now, not the one that was added
+                _move_to_done(os.path.dirname(taken.path), name, taken.path)
         except OSError as exc:
-            # Not the name or str(exc), which holds the path: the file name is
-            # the title's name, and app.log goes into Send logs.
             _log.warning("Inbox: could not move a %s file (%d bytes) to Done: %s",
-                         os.path.splitext(name)[1] or "no-extension", mark[0],
-                         exc.strerror or type(exc).__name__)
+                         os.path.splitext(name)[1] or "no-extension", taken.mark[0], _log_text(exc))
+
+
+def _not_added(name: str, mark: tuple[int, int], why: str, can_pass: bool) -> None:
+    last = _failed.get(name)
+    wait = min(max(RETRY_SECONDS, 2 * last.wait if last else 0.0), RETRY_MAX_SECONDS) if can_pass else 0.0
+    # Counted from the last pass, not from the one that started this try: the copy alone can take longer than the wait.
+    _failed[name] = _Failed(mark, f"\"{name}\" was not added: {why}", wait, _last_pass + wait)
+    if not can_pass:
+        # Retrying a refused file every pass would repeat the same refusal.
+        _remember(_fingerprint(name, *mark))
+
+
+def _drop_title(taken: _Taken) -> None:
+    """Deletes the title made for a file that was not added, since an empty one looks like a success, unless
+    something would be lost with it."""
+    drama_id, created = taken.title["id"], taken.title
+    first_try = _unwanted.pop(drama_id, None) is None
+    try:
+        row = db.get_drama(drama_id)
+        if row is None:
+            return
+        # Also true of another title that a restored library has under this id.
+        if row["updated_at"] != created["updated_at"] or _has_additions(drama_id):
+            kept = "it has been edited"
+        elif not _still_there(taken) and any(files for _dir, _dirs, files in os.walk(db.drama_dir(drama_id))):
+            kept = "its folder has the only copy of the file"
+        else:
+            drama_service.delete_drama(drama_id, confirm=True, confirm_text="DELETE")
+            return
+        with _lock:
+            _status["message"] = (f"\"{taken.name}\" was not added, but the title \"{created['title_en']}\" "
+                                  f"was kept: {kept}.")
+    except Exception as exc:
+        # A backup is reading the library, or Windows has one of its files open: the next pass tries again.
+        _unwanted[drama_id] = taken
+        if first_try:
+            _log.warning("Inbox: title %d could not be deleted yet: %s", drama_id, _log_text(exc))
+
+
+def _has_additions(drama_id: int) -> bool:
+    """Whether something was put into the title, which can be opened and edited from the moment it is made. Lines,
+    notes and a pasted novel text leave the title's own row as it was."""
+    with contextlib.closing(db.get_conn()) as conn:
+        for table, column in conn.execute(
+                "SELECT t.name, k.\"from\" FROM sqlite_master t JOIN pragma_foreign_key_list(t.name) k "
+                "WHERE t.type = 'table' AND k.\"table\" = 'dramas'").fetchall():
+            if conn.execute(f"SELECT 1 FROM {table} WHERE {column} = ? LIMIT 1", (drama_id,)).fetchone():
+                return True
+    # A failed upload itself leaves only its kept copy, or a hidden name when that could not be moved aside.
+    return any(name != media_upload_service.KEPT_DIRNAME and not name.startswith(".")
+               for name in os.listdir(db.drama_dir(drama_id)))
+
+
+def _still_there(taken: _Taken) -> bool:
+    try:
+        return _mark(taken.path) == taken.mark
+    except OSError:
+        return False
 
 
 def _queue_transcribe(drama_id: int) -> None:
@@ -290,57 +404,82 @@ def _queue_transcribe(drama_id: int) -> None:
         _status["message"] = f"Title {drama_id} was added but could not be queued: {exc.message}"
 
 
+def _why_no_audio(job: dict) -> tuple[str, bool]:
+    """(what the card says, whether a later try can work) for an extraction that failed. Not the job's own error:
+    that speaks of a copy kept in the title's folder, and the title is deleted."""
+    if job.get("status") == "cancelled" and not job.get("cancelled_by_stop"):
+        return "Its audio extraction was cancelled.", False
+    reason = (job.get("result") or {}).get("failed_reason")
+    if reason == "not_audio":
+        return media_upload_service.SOUND_UNREADABLE, False
+    return (media_upload_service.FFMPEG_MISSING if reason == "dependency_missing" else _NOT_SAVED), True
+
+
 def _finish_extractions(cfg: dict) -> None:
-    for drama_id, job_id in list(_awaiting.items()):
-        job = background_jobs.get_status(job_id)
-        if job is not None and job.get("status") == "running":
+    for taken in list(_unwanted.values()):
+        _drop_title(taken)
+    for drama_id, taken in list(_awaiting.items()):
+        job = background_jobs.get_status(taken.job_id) or {}
+        if job.get("status") in ("queued", "running"):
             continue
-        del _awaiting[drama_id]
-        if job is not None and job.get("status") == "done" and cfg["series_id"] is None:
-            _queue_transcribe(drama_id)
+        try:
+            row = db.get_drama(drama_id)
+            # The audio can be there although the job failed on something after it, or its record was cleared.
+            if job.get("status") == "done" or (row and media_upload_service.has_media(row, drama_id)):
+                _added(cfg, taken)
+                continue
+            _not_added(taken.name, taken.mark, *_why_no_audio(job))
+            _drop_title(taken)
+            _awaiting.pop(drama_id, None)
+        except Exception as exc:
+            # The next pass tries this one again; the others and the folder don't wait for it.
+            _log.warning("Inbox: a video could not be settled: %s", _log_text(exc))
 
 
-def _run(cfg: dict, root: str, name: str, path: str, mark: tuple[int, int]) -> None:
-    global _worker
+def _can_pass(exc: ServiceError) -> bool:
+    """Whether the same file may be accepted later. An invalid input is the file's own fault and any other refusal
+    the moment's, with one exception each way."""
+    reason = (exc.details or {}).get("reason")
+    if isinstance(exc, InvalidInputError):
+        return reason == "no_disk_room"
+    return reason != "duplicate_media"
+
+
+def _run(cfg: dict, name: str, path: str, mark: tuple[int, int]) -> None:
     try:
-        _import(root, cfg, name, path, mark)
+        _import(cfg, name, path, mark)
     except ServiceError as exc:
-        with _lock:
-            _status["message"] = f"\"{name}\" was not added: {exc.message}"
-        # Retrying a refused file every pass would repeat the same refusal.
-        _remember(_fingerprint(name, *mark))
+        # The upload's own words for this one speak of a copy kept in the title's folder, as in _why_no_audio.
+        not_saved = (exc.details or {}).get("reason") == "save_failed"
+        _not_added(name, mark, _NOT_SAVED if not_saved else exc.message, _can_pass(exc))
     except Exception as exc:
-        # An OSError's own text holds the path, and so the title's name, as in _import.
-        reason = (exc.strerror if isinstance(exc, OSError) else str(exc)) or type(exc).__name__
-        _log.warning("Inbox import of a dropped file failed: %s", engine_shared.redact_secrets(reason))
+        _log.warning("Inbox import of a dropped file failed: %s", _log_text(exc))
         with _lock:
-            _status["message"] = f"\"{name}\" could not be read. It will be tried again."
-        _candidates.pop(name, None)
+            _status["message"] = f"\"{name}\" could not be read. {_AGAIN}"
 
 
 def scan(now: Optional[float] = None) -> None:
     """One pass, on the queue runner's thread. A file's copy into the library runs on its own
     thread so a large file doesn't hold up the queue. Never raises."""
-    global _worker
+    global _worker, _last_pass
     try:
         # Asked before the settings are read: an import that ends later may not be in this pass's "seen" list.
         importing = _worker is not None and _worker.is_alive()
+        _last_pass = now = _clock() if now is None else now
         cfg = _read()
-        if not cfg["on"] or not cfg["path"]:
-            return
+        # Also once it is turned off: a title made before that still has to end up added or gone.
         _finish_extractions(cfg)
-        if importing:
+        if importing or not cfg["on"] or not cfg["path"]:
             return
         if not os.path.isdir(cfg["path"]):
             _status.update(message="The watch folder is missing.", in_use="")
             return
-        root = os.path.realpath(cfg["path"])
-        found = _eligible(root, cfg, _clock() if now is None else now)
+        found = _eligible(os.path.realpath(cfg["path"]), cfg, now)
         if found is None:
             return
-        name, path, mark = found
-        _worker = threading.Thread(target=_run, args=(cfg, root, name, path, mark),
-                                   daemon=True, name="api-inbox-import")
+        # Whatever comes of this try, the file has to settle again before another one.
+        _candidates.pop(found[0], None)
+        _worker = threading.Thread(target=_run, args=(cfg, *found), daemon=True, name="api-inbox-import")
         _worker.start()
     except Exception as exc:
-        _log.warning("Inbox scan failed: %s", engine_shared.redact_secrets(str(exc)))
+        _log.warning("Inbox scan failed: %s", _log_text(exc))

@@ -1,20 +1,43 @@
 """services/inbox_service.py: the watch folder. Uploads are real (a tiny .mp3 body); the queue is
 checked through its saved document, and time is passed in so no test sleeps."""
 import os
+import sqlite3
+import subprocess
 import threading
+import time
+from types import SimpleNamespace
 
 import pytest
 
+import core
 import db
-from lib.errors import InvalidInputError
+from jobs import job_launch
+from lib.errors import ConflictError, InvalidInputError
 from services import inbox_service as inbox, queue_service as q
+from tests.job_helpers import wait_for_job
 
 
 @pytest.fixture
-def folder(isolated_db, tmp_path):
+def folder(isolated_db, tmp_path, monkeypatch):
     root = tmp_path / "drop"
     root.mkdir()
+    # Title ids start at 1 again in every test, so nothing may be left over from the one before.
+    for name in ("_candidates", "_awaiting", "_unwanted", "_failed"):
+        monkeypatch.setattr(inbox, name, {})
+    monkeypatch.setattr(inbox, "_status", {"message": "", "in_use": "", "last_title_id": None, "imported": 0})
     return root
+
+
+@pytest.fixture
+def made(monkeypatch):
+    """The name of each title the watch folder makes: one per try, whatever comes of it."""
+    names, create = [], inbox.drama_service.create_drama
+
+    def noted(**fields):
+        names.append(fields["title_en"])
+        return create(**fields)
+    monkeypatch.setattr(inbox.drama_service, "create_drama", noted)
+    return names
 
 
 def _on(folder, **kw):
@@ -50,6 +73,44 @@ def _titles():
 
 def _stored_size(title):
     return os.path.getsize(os.path.join(db.drama_dir(title["id"]), title["audio_filename"]))
+
+
+def _message():
+    return inbox.get_state()["message"]
+
+
+def _free_space(monkeypatch, free):
+    monkeypatch.setattr(inbox.media_upload_service.shutil, "disk_usage", lambda path: SimpleNamespace(free=free))
+
+
+def _database_locked(*args, **kw):
+    raise sqlite3.OperationalError("database is locked")
+
+
+def _no_sound(cmd):
+    return subprocess.CalledProcessError(1, cmd, stderr=b"Output file does not contain any stream")
+
+
+def _no_ffmpeg(cmd):
+    return FileNotFoundError(2, "No such file or directory", cmd[0])
+
+
+def _ffmpeg(monkeypatch, error=None, first=lambda: None):
+    """Stands in for the ffmpeg run that takes the audio out of a dropped video: writes it, or raises `error`."""
+    def run(job_id, cmd, **kw):
+        first()
+        with open(cmd[-1], "wb") as fh:
+            fh.write(b"fLaC")
+        if error is not None:
+            raise error(cmd)
+    monkeypatch.setattr(inbox.background_jobs, "run_cancellable", run)
+
+
+def _scan_after_extraction(now):
+    """One pass once the audio extractions under way have ended: a pass is what notices their end."""
+    for title in _titles():
+        wait_for_job(f"extract_audio_{title['id']}", missing_ok=True)
+    _scan(now)
 
 
 def _in_use(path):
@@ -399,6 +460,22 @@ def test_a_failed_move_logs_no_file_name(folder, monkeypatch, caplog):
     assert "moonlit_example_garden" not in caplog.text and str(folder) not in caplog.text
 
 
+def test_an_original_that_cannot_be_renamed_into_done_is_not_copied_there(folder, monkeypatch):
+    """A copy of a large video would hold up the job queue, whose thread moves it."""
+    _on(folder, move=True)
+    path = _drop(folder)
+    rename = os.rename
+
+    def refuse(source, target):
+        if source == str(path):
+            raise PermissionError(13, "Permission denied", source)
+        return rename(source, target)
+    monkeypatch.setattr(inbox.os, "rename", refuse)
+    _scan_until_started()
+    assert path.exists() and os.listdir(folder / inbox.DONE_FOLDER) == []
+    assert _message() == 'Added "ep1".'
+
+
 def test_series_mode_adds_to_the_series_and_queues_nothing_itself(folder):
     sid = db.get_or_create_series("Show")
     _on(folder, series_id=sid)
@@ -442,3 +519,320 @@ def test_routes_are_pc_only_and_never_return_the_path(folder):
     remote = TestClient(create_app(ApiSettings(auth_mode="on", serve_frontend=False)),
                         base_url="https://baihe.example.com", raise_server_exceptions=False)
     assert remote.get("/api/inbox").status_code in (401, 403)
+
+
+def test_a_full_disk_holds_a_file_up_only_until_there_is_room(folder, made, monkeypatch):
+    _on(folder)
+    _drop(folder)
+    with monkeypatch.context() as m:
+        _free_space(m, 0)
+        _scan_until_started()   # tried at 1021
+    waiting = _message()
+    assert _titles() == []
+    assert waiting.startswith('"ep1.mp3" was not added: There is not enough free disk space')
+    assert waiting.endswith("It will be tried again.")
+    for now in (1030.0, 1060.0, 1020.0 + inbox.RETRY_SECONDS):   # there is room by now
+        _scan(now)
+    assert made == ["ep1"] and _message() == waiting   # not on every pass, and the card goes on saying why
+    _scan_until_started(1021.0 + inbox.RETRY_SECONDS)
+    assert [t["title_en"] for t in _titles()] == ["ep1"]
+    assert _message() == 'Added "ep1".'
+
+
+def test_a_file_that_goes_on_failing_is_tried_less_and_less_often(folder, made, monkeypatch):
+    """A try can be a whole copy of a large video over a slow share."""
+    _on(folder)
+    _drop(folder)
+    _free_space(monkeypatch, 0)
+    tried = []
+    for minute in range(205):
+        before = len(made)
+        _scan(minute * 60.0)
+        tried += [minute] * (len(made) - before)
+    # Each wait, and the minute until the pass after it has found the file still unchanged.
+    assert [b - a for a, b in zip(tried, tried[1:])] == [5 + 1, 10 + 1, 20 + 1, 40 + 1, 60 + 1, 60 + 1]
+    assert _titles() == []
+
+
+def test_the_wait_starts_when_a_try_ends_however_long_it_took(folder, made, monkeypatch):
+    copied = threading.Event()
+
+    def slow_and_refused(*args):
+        copied.wait(10)
+        raise ConflictError("Another upload is in progress for this title.")
+    monkeypatch.setattr(inbox.media_upload_service, "upload_media", slow_and_refused)
+    _on(folder)
+    _drop(folder)
+    for now in (1000.0, 1021.0, 5000.0):   # still copying at 5000
+        inbox.scan(now)
+    copied.set()
+    inbox._worker.join(10)
+    for now in (5030.0, 5060.0, 5000.0 + inbox.RETRY_SECONDS - 1):
+        _scan(now)
+    assert made == ["ep1"]
+    _scan_until_started(5000.0 + inbox.RETRY_SECONDS)
+    assert made == ["ep1", "ep1"]
+
+
+def _held_by_a_virus_scanner(*args):
+    raise PermissionError(13, "Permission denied")
+
+
+@pytest.mark.parametrize("module, name, refuse", [
+    (db, "update_drama", _database_locked),
+    (inbox.media_upload_service, "_move_no_clobber", _held_by_a_virus_scanner),
+])
+def test_a_file_that_could_not_be_put_in_place_is_tried_again(folder, monkeypatch, module, name, refuse):
+    _on(folder)
+    _drop(folder)
+    with monkeypatch.context() as m:
+        m.setattr(module, name, refuse)
+        _scan_until_started()
+    assert _titles() == []
+    # Not in the upload's own words, which speak of a copy kept in the title that is gone.
+    assert _message() == '"ep1.mp3" was not added: Baihe could not put it in the library. It will be tried again.'
+    _scan_until_started(1021.0 + inbox.RETRY_SECONDS)
+    assert [t["title_en"] for t in _titles()] == ["ep1"] and _message() == 'Added "ep1".'
+
+
+def test_a_file_dropped_during_a_restore_is_added_after_it_and_leaves_no_second_title(folder, made, monkeypatch):
+    """The restore refuses the audio extraction, and the deleting of the title that was made for it."""
+    _ffmpeg(monkeypatch)
+    _on(folder)
+    _drop(folder, "ep1.mkv")
+    assert job_launch.acquire_exclusive("restore")
+    for now in (1000.0, 5000.0, 10000.0):   # long past the wait
+        _scan_until_started(now)
+    assert made == ["ep1"] and len(_titles()) == 1
+    assert _message().startswith('"ep1.mkv" was not added') and _message().endswith("It will be tried again.")
+    job_launch.release_exclusive()
+    _scan(20000.0)
+    assert _titles() == []
+    _scan_until_started(20030.0)
+    _scan_after_extraction(20060.0)
+    assert [t["title_en"] for t in _titles()] == ["ep1"] and _message() == 'Added "ep1".'
+
+
+@pytest.mark.parametrize("name, body, why", [
+    ("copy.mp3", b"abc" * 100, "exact file"),   # ep1.mp3 under another name
+    ("long.mp3", b"xyz" * 1000, "larger than"),
+])
+def test_a_file_refused_for_itself_is_not_tried_again(folder, made, monkeypatch, name, body, why):
+    monkeypatch.setenv("BAIHE_MAX_UPLOAD_MB", "0.001")
+    _on(folder)
+    _drop(folder)
+    _scan_until_started()
+    _drop(folder, name, body)
+    for now in (2000.0, 10000.0, 20000.0):
+        _scan_until_started(now)
+    assert made == ["ep1", name[:-4]] and [t["title_en"] for t in _titles()] == ["ep1"]
+    assert _message().startswith(f'"{name}" was not added: ') and why in _message()
+    assert "tried again" not in _message()
+
+
+def test_the_card_goes_on_naming_a_file_that_was_not_added_while_others_are(folder, monkeypatch):
+    _on(folder)
+    upload = inbox.media_upload_service.upload_media
+    refusals = {"a.mp3": InvalidInputError("This file has no audio in it."),
+                "b.mp3": ConflictError("Another upload is in progress for this title.")}
+
+    def some_refused(drama_id, name, fh):
+        if name in refusals:
+            raise refusals[name]
+        return upload(drama_id, name, fh)
+    monkeypatch.setattr(inbox.media_upload_service, "upload_media", some_refused)
+    paths = [_drop(folder, name, name.encode() * 50) for name in ("a.mp3", "b.mp3", "c.mp3")]
+    for now in (1000.0, 1021.0, 1026.0, 1031.0):   # one file per pass
+        _scan(now)
+    waits = '"b.mp3" was not added: Another upload is in progress for this title. It will be tried again.'
+    assert _message() == f'{waits} In all, 2 files were not added. Added "c".'
+    paths[1].unlink()
+    _scan(1036.0)
+    assert _message() == '"a.mp3" was not added: This file has no audio in it. Added "c".'
+    paths[0].unlink()
+    _scan(1041.0)
+    assert _message() == 'Added "c".'
+
+
+@pytest.mark.parametrize("move", [False, True])
+def test_a_video_counts_as_added_once_its_audio_is_out(folder, made, monkeypatch, move):
+    audio_is_out = threading.Event()
+    _ffmpeg(monkeypatch, first=lambda: audio_is_out.wait(10))
+    _on(folder, move=move)
+    path = _drop(folder, "ep1.mkv")
+    _scan_until_started()
+    for now in (2000.0, 3000.0):   # still at it
+        _scan(now)
+    state = inbox.get_state()
+    assert (state["message"], state["imported"]) == ("", 0) and path.exists()
+    assert q._load()["items"] == []
+    audio_is_out.set()
+    for now in (4000.0, 5000.0, 6000.0):
+        _scan_after_extraction(now)
+    [title] = _titles()
+    state = inbox.get_state()
+    assert (state["message"], state["imported"], state["last_title_id"]) == ('Added "ep1".', 1, title["id"])
+    assert made == ["ep1"]
+    assert [(i["drama_id"], i["step"]) for i in q._load()["items"]] == [(title["id"], "transcribe")]
+    assert path.exists() is not move and (folder / inbox.DONE_FOLDER / "ep1.mkv").exists() is move
+
+
+def test_a_video_without_readable_audio_is_reported_and_leaves_no_title(folder, made, monkeypatch):
+    _on(folder, move=True)
+    path = _drop(folder, "ep1.mkv")
+    with monkeypatch.context() as m:
+        _ffmpeg(m, _no_sound)
+        _scan_until_started()
+        _scan_after_extraction(1030.0)
+    assert _titles() == [] and os.listdir(db.DRAMAS_DIR) == [] and q._load()["items"] == []
+    assert path.read_bytes() == b"abc" * 100 and not (folder / inbox.DONE_FOLDER).exists()
+    state = inbox.get_state()
+    assert state["message"] == '"ep1.mkv" was not added: Could not read audio from that video file.'
+    assert state["imported"] == 0 and state["last_title_id"] is None
+    _ffmpeg(monkeypatch)
+    for now in (5000.0, 10000.0):
+        _scan_until_started(now)
+    assert made == ["ep1"]
+    path.write_bytes(b"xyz" * 100)
+    os.utime(path, ns=(0, path.stat().st_mtime_ns + 10**9))
+    _scan_until_started(20000.0)
+    _scan_after_extraction(20030.0)
+    assert [t["title_en"] for t in _titles()] == ["ep1"] and _message() == 'Added "ep1".'
+
+
+def _ffmpeg_is_missing(monkeypatch):
+    _ffmpeg(monkeypatch, _no_ffmpeg)
+
+
+def _the_database_is_locked(monkeypatch):
+    _ffmpeg(monkeypatch)
+    monkeypatch.setattr(db, "update_drama", _database_locked)
+
+
+def _the_disk_fills_up_meanwhile(monkeypatch):
+    """ffmpeg fails as it does for a file without sound, and there is room again once its part of a file is gone."""
+    _ffmpeg(monkeypatch, _no_sound)
+
+    def usage(folder):
+        return SimpleNamespace(free=0 if os.path.exists(os.path.join(folder, ".audio.extract.flac")) else 10**12)
+    monkeypatch.setattr(inbox.media_upload_service.shutil, "disk_usage", usage)
+
+
+@pytest.mark.parametrize("held_up, why", [
+    (_ffmpeg_is_missing, "ffmpeg is not installed or not on PATH."),
+    (_the_database_is_locked, "Baihe could not put it in the library."),
+    (_the_disk_fills_up_meanwhile, "Baihe could not put it in the library."),
+])
+def test_a_video_held_up_by_something_that_passes_is_tried_again(folder, made, monkeypatch, held_up, why):
+    _on(folder)
+    _drop(folder, "ep1.mkv")
+    with monkeypatch.context() as m:
+        held_up(m)
+        _scan_until_started()
+        _scan_after_extraction(1030.0)
+    assert _titles() == []
+    assert _message() == f'"ep1.mkv" was not added: {why} It will be tried again.'
+    _ffmpeg(monkeypatch)
+    _scan(1060.0)
+    assert made == ["ep1"]
+    _scan_until_started(1030.0 + inbox.RETRY_SECONDS)
+    _scan_after_extraction(2000.0)
+    assert [t["title_en"] for t in _titles()] == ["ep1"] and _message() == 'Added "ep1".'
+
+
+@pytest.mark.parametrize("stopping", [False, True])
+def test_an_extraction_someone_cancelled_stays_cancelled_but_not_one_the_stop_cut_off(
+        folder, made, monkeypatch, stopping):
+    def until_cancelled(job_id, cmd, **kw):
+        while not inbox.background_jobs.is_cancel_requested(job_id):
+            time.sleep(0.01)
+        raise inbox.background_jobs.JobCancelled(job_id)
+    _on(folder)
+    _drop(folder, "ep1.mkv")
+    with monkeypatch.context() as m:
+        m.setattr(inbox.background_jobs, "run_cancellable", until_cancelled)
+        _scan_until_started()
+        m.setattr(job_launch, "_stopping", stopping)
+        inbox.background_jobs.request_cancel(f"extract_audio_{_titles()[0]['id']}")
+        _scan_after_extraction(1030.0)
+    assert _titles() == []
+    assert ("Its audio extraction was cancelled." in _message()) is not stopping
+    _ffmpeg(monkeypatch)
+    _scan_until_started(5000.0)
+    assert made == ["ep1"] * (2 if stopping else 1)
+
+
+@pytest.mark.parametrize("since", [os.unlink, lambda path: path.write_bytes(b"a newer version")])
+def test_a_title_that_holds_the_only_copy_of_a_video_is_kept(folder, monkeypatch, since):
+    _on(folder)
+    path = _drop(folder, "ep1.mkv")
+    _ffmpeg(monkeypatch, _no_sound, first=lambda: since(path))
+    _scan_until_started()
+    _scan_after_extraction(1030.0)
+    [title] = _titles()
+    kept = os.path.join(db.drama_dir(title["id"]), "kept_media")
+    [copy] = os.listdir(kept)
+    with open(os.path.join(kept, copy), "rb") as fh:
+        assert fh.read() == b"abc" * 100
+    assert _message() == ('"ep1.mkv" was not added, but the title "ep1" was kept: '
+                          'its folder has the only copy of the file.')
+
+
+def _write(path, text):
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+@pytest.mark.parametrize("edit", [
+    lambda drama_id: db.update_drama(drama_id, summary="Typed in while the audio was still being taken out."),
+    lambda drama_id: db.save_lines(drama_id, [core.Line(idx=0, start=0.0, end=1.0, zh="A pasted line")]),
+    lambda drama_id: db.save_personal_notes(drama_id, "Recommended by Alex Example."),
+    lambda drama_id: _write(os.path.join(db.drama_dir(drama_id), "raw_novel_context.txt"), "The pasted novel."),
+])
+def test_a_title_someone_has_worked_on_is_kept(folder, monkeypatch, edit):
+    edited = threading.Event()
+    _on(folder)
+    _drop(folder, "ep1.mkv")
+    _ffmpeg(monkeypatch, _no_sound, first=lambda: edited.wait(10))
+    _scan_until_started()
+    edit(_titles()[0]["id"])
+    edited.set()
+    _scan_after_extraction(1030.0)
+    assert len(_titles()) == 1
+    assert _message().endswith('but the title "ep1" was kept: it has been edited.')
+
+
+def test_a_video_is_settled_although_the_watch_was_turned_off_meanwhile(folder, monkeypatch):
+    _ffmpeg(monkeypatch, _no_ffmpeg)
+    _on(folder)
+    _drop(folder, "ep1.mkv")
+    _scan_until_started()
+    _on(folder, on=False)
+    _scan_after_extraction(2000.0)
+    assert _titles() == []
+    assert _message() == '"ep1.mkv" was not added: ffmpeg is not installed or not on PATH.'   # nor promised another try
+
+
+def test_a_video_that_cannot_be_settled_yet_is_looked_at_again(folder, monkeypatch):
+    def out_of_reach(row, drama_id):
+        raise PermissionError(13, "Permission denied", str(folder / "moonlit_example_garden_01.mkv"))
+    _ffmpeg(monkeypatch, _no_sound)
+    _on(folder)
+    _drop(folder, "moonlit_example_garden_01.mkv")
+    _scan_until_started()
+    with monkeypatch.context() as m:
+        m.setattr(inbox.media_upload_service, "has_media", out_of_reach)
+        _scan_after_extraction(1030.0)
+    assert len(_titles()) == 1 and _message() == ""
+    assert job_launch.acquire_exclusive("restore")   # now its title can't be deleted
+    for now in (1035.0, 1040.0, 1045.0):
+        _scan(now)
+    job_launch.release_exclusive()
+    _scan(1050.0)
+    assert _titles() == [] and "Could not read audio" in _message()
+    with open(os.path.join(db.LIBRARY_DIR, "logs", "app.log"), encoding="utf-8") as fh:
+        log = fh.read()
+    assert "could not be settled: Permission denied" in log
+    assert log.count("could not be deleted yet") == 1   # not once per pass
+    # The file's name is the title's, and app.log goes into Send logs.
+    assert "moonlit_example_garden" not in log and str(folder) not in log

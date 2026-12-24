@@ -86,7 +86,8 @@ _BAD_TYPE = "Unsupported file type. Upload an audio or video file."
 _NOT_AUDIO = ("That file isn't audio Baihe can read, though its name says it is. Nothing was "
               "changed. Upload the audio file itself.")
 _KEPT_VIDEO = "The uploaded video was kept in this title's folder; the title's audio is unchanged."
-_EXTRACT_FAILED = f"Could not read audio from that video file. {_KEPT_VIDEO}"
+SOUND_UNREADABLE = "Could not read audio from that video file."
+_EXTRACT_FAILED = f"{SOUND_UNREADABLE} {_KEPT_VIDEO}"
 FFMPEG_MISSING = "ffmpeg is not installed or not on PATH."
 _SAVE_FAILED = ("Could not put the upload in place as this title's media. The uploaded file was "
                 "kept in this title's folder and is counted with the old copies; the title's "
@@ -261,14 +262,17 @@ def _check_disk_room(folder, fileobj):
     check_room_for(folder, size)
 
 
+def _has_room(folder, size=0) -> bool:
+    try:
+        return shutil.disk_usage(folder).free >= size + _DISK_MARGIN_BYTES
+    except OSError:
+        return True
+
+
 def check_room_for(folder, size):
     """Same refusal for a size known up front (a Content-Length)."""
-    try:
-        free = shutil.disk_usage(folder).free
-    except OSError:
-        return
-    if free < size + _DISK_MARGIN_BYTES:
-        raise InvalidInputError(_NO_DISK_ROOM)
+    if not _has_room(folder, size):
+        raise InvalidInputError(_NO_DISK_ROOM, details={"reason": "no_disk_room"})
 
 
 def _safe_extension(client_filename) -> str:
@@ -839,7 +843,7 @@ def upload_media(drama_id, client_filename, fileobj, transcribe_options=None,
                 _keep_failed_upload(ddir, staged, ext)
                 if isinstance(exc, (OSError, sqlite3.Error)):
                     _log_media_failure(drama_id, exc)
-                    raise ConflictError(_SAVE_FAILED) from None
+                    raise ConflictError(_SAVE_FAILED, details={"reason": "save_failed"}) from None
                 raise
             result = {"name": name, "size": size, "kind": "audio", "job_id": None}
             if transcribe_options is not None:  # started while the claim is still held
@@ -904,6 +908,7 @@ def _extract_audio(job_id, drama_id, ext, staged, transcribe_options, media_hash
                       transcribe_new_audio=transcribe_options is None, media_hash=media_hash)
         _release_hash(media_hash, drama_id)  # recorded now; a transcribe run below can take long
     except BaseException as exc:
+        had_room = _has_room(ddir)  # asked before the partial file goes: a full disk ends ffmpeg too
         if os.path.exists(part_path):
             os.remove(part_path)
         # The upload may be the user's only copy, so a failure or cancel keeps it.
@@ -911,8 +916,12 @@ def _extract_audio(job_id, drama_id, ext, staged, transcribe_options, media_hash
         if isinstance(exc, (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError,
                             sqlite3.Error)):
             _log_media_failure(drama_id, exc)
+            # The watch folder reads the reason: only "not_audio" blames the video, anything else is tried again.
             if failed == _EXTRACT_FAILED and ffmpeg_missing(exc, cmd):
+                background_jobs.set_result(job_id, {"failed_reason": "dependency_missing"})
                 raise RuntimeError(f"{FFMPEG_MISSING} {_KEPT_VIDEO}") from None
+            if failed == _EXTRACT_FAILED and had_room and isinstance(exc, subprocess.SubprocessError):
+                background_jobs.set_result(job_id, {"failed_reason": "not_audio"})
             raise RuntimeError(failed) from None
         raise
     if transcribe_options is None:
