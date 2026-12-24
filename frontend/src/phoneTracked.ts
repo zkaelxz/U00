@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 
 import { isRecord, readPref } from './hooks/usePersistedState'
 import { accountStorage, changeAccountPref } from './hooks/useSession'
-import { canFetchList, type PhoneSeries } from './phoneList'
+import type { PhoneSeries } from './phoneList'
 
 /** A series followed on this phone only: kept in this phone's storage, never sent to the server. */
 export type TrackedPhoneSeries = {
@@ -91,10 +91,4 @@ export function noteSeen(list: TrackedPhoneSeries[], url: string, seen: { known?
   if (seen.title) change.title = seen.title
   if (seen.cover) change.cover = seen.cover
   return update(list, url, change, now)
-}
-
-/** How many series are tracked on this phone; 0 outside the app, where they are not shown. */
-export function usePhoneTrackedCount(): number {
-  const { tracked } = usePhoneTracked()
-  return canFetchList() ? tracked.length : 0
 }

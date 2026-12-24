@@ -238,23 +238,26 @@ test('phone: moving a series fits the screen, with Move in reach above the menu 
   expect(s.unmocked).toEqual([])
 })
 
-test('phone: a tracked series with a long title wraps and its controls stay inside the screen', async ({ page }) => {
+test('phone: a tracked series with a long title wraps, and its options stay inside the screen', async ({ page }) => {
   const title = `A very long tracked series title that would not fit on one line of a phone screen ${'LongUnbrokenWord'.repeat(6)}`
   const s = await mockSources(page, {
     tracked: [{ source: 'alpha', series_id: 'a0', title, url: '', drama_id: null, last_checked: 1, last_check_error: 'Timed out waiting for the site to answer, try again later.', save_cbz: false }],
   })
   await mockAccess(page, s)
-  await page.goto('/#/updates')
-  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
-  const row = page.locator('.sources-tracked > li')
-  await expect(row.getByText(title)).toBeVisible()
-  const cbz = row.getByText('Save new chapters as CBZ')
-  await expect(cbz).toBeVisible()
-  const box = await cbz.boundingBox()
-  expect(box!.x + box!.width, 'CBZ label runs off the right edge').toBeLessThanOrEqual(390)
-  expect((await row.getByText(title).boundingBox())!.height, 'title wraps').toBeGreaterThan(30)
-  expect((await row.getByText(title).boundingBox())!.width, 'title inside the screen').toBeLessThanOrEqual(390)
+  await page.goto('/#/following')
+  const card = page.getByRole('list', { name: 'Online only' }).getByRole('listitem')
+  const name = card.getByText(title, { exact: true })
+  await expect(name).toBeVisible()
+  const box = (await name.boundingBox())!
+  expect(box.height, 'title wraps').toBeGreaterThan(30)
+  expect(box.x + box.width, 'title inside the screen').toBeLessThanOrEqual(390)
   await expectNoSidewaysScroll(page)
-  await tallTargets(page)
+  await card.getByRole('button', { name: `Options for ${title}` }).click()
+  const sheet = page.getByRole('dialog', { name: title })
+  await expect(sheet.getByRole('switch', { name: 'Save new chapters as CBZ' })).toBeVisible()
+  // The confirm step carries the whole title.
+  await sheet.getByRole('button', { name: `Untrack ${title}` }).click()
+  expect(await sheet.evaluate((d) => d.scrollWidth - d.clientWidth), 'sheet scrolls sideways').toBeLessThanOrEqual(0)
+  await tallTargets(page, 'dialog.sheet[open]')
   expect(s.unmocked).toEqual([])
 })
