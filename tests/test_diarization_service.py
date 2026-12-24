@@ -915,6 +915,42 @@ class TestNamesStayWithTheirVoices:
         self._again(did, SPEAKER_00=self.LING, SPEAKER_01=self.CHEN)
         assert self._names(isolated_db, did) == ["Doctor", "Doctor", "Ling", "Ling", None, None]
 
+    @pytest.mark.parametrize("transcribed_again", [False, True])
+    def test_a_few_detected_lines_do_not_name_a_voice_renamed_by_hand(self, isolated_db, transcribed_again):
+        from services import characters_service
+        did, ddir = self._detected(isolated_db)
+        self._again(did, SPEAKER_00=(0.0, 25.0), SPEAKER_01=(25.0, 30.0))
+        characters_service.rename_speaker(did, "SPEAKER_00", "Doctor")
+        if transcribed_again:
+            self._transcribed_again(isolated_db, did)
+        self._again(did, SPEAKER_00=(0.0, 30.0))
+        assert self._names(isolated_db, did)[:5] == ["Doctor"] * 5
+        assert {t["speaker"] for t in diarize.load_turns(ddir)} == {"Doctor"}
+
+    def test_a_copy_from_before_the_last_run_does_not_undo_a_swap(self, isolated_db):
+        from services import characters_service
+        did, _ = self._detected(isolated_db)
+        self._transcribed_again(isolated_db, did)
+        turns = {"SPEAKER_00": self.LING, "SPEAKER_01": self.CHEN}
+        self._again(did, **turns)
+        characters_service.swap_speakers(did, "SPEAKER_00", "SPEAKER_01")
+        self._again(did, **turns)
+        self._transcribed(isolated_db, did)  # An import: new lines and no copy from a transcription.
+        self._again(did, **turns)
+        assert self._names(isolated_db, did)[:4] == ["Chen", "Chen", "Ling", "Ling"]
+
+    def test_a_named_guest_does_not_name_a_solo_creator(self, isolated_db):
+        did, _ = self._detected(isolated_db)
+        voices = {"SPEAKER_00": (0.0, 5.0), "SPEAKER_01": (5.0, 30.0)}
+        self._again(did, **voices)
+        isolated_db.upsert_character(did, "SPEAKER_01", character_name="")
+        series = isolated_db.get_or_create_series("Solo")
+        isolated_db.update_drama(did, series_id=series)
+        isolated_db.set_series_speaker_mode(series, "solo")
+        self._transcribed_again(isolated_db, did)
+        self._again(did, **voices)
+        assert {ln.speaker for ln in isolated_db.load_line_objects(did)} == {"SPEAKER_01"}
+
     @pytest.mark.parametrize("known_by", ["name", "line"])
     def test_a_new_voice_never_gets_a_number_that_is_somebodys(self, isolated_db, known_by):
         did, _ = self._detected(isolated_db)

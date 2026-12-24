@@ -749,6 +749,11 @@ def load_turns(drama_dir: str):
     return _read_turns_file(drama_dir).get("turns")
 
 
+def turns_saved_at(drama_dir: str) -> str:
+    """When the stored turns were saved (naive UTC ISO), or "" if detection hasn't run."""
+    return _read_turns_file(drama_dir).get("created_at") or ""
+
+
 def load_last_speaker_count(drama_dir: str):
     """The `num_speakers` used for the last real detection run on this
     drama, or None if detection hasn't run yet (or that run used

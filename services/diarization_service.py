@@ -165,14 +165,7 @@ def _limit_to_count(drama_id: int, result: dict, count: int) -> None:
                                         "it can't split voices.")
 
 
-def _known_labels(drama_id: int, lines) -> set:
-    """The speaker labels in use: on a line, or with a name, a voice or the like stored under them."""
-    return {ln.speaker for ln in lines if ln.speaker} | {
-        c["speaker_label"] for c in db.list_characters(drama_id)
-        if any(c.get(field) for field in db.MERGE_ROW_FIELDS)}
-
-
-def _series_turns(drama_id: int, lines, turns: list, embeddings: dict):
+def _series_turns(drama_id: int, lines, lines_before: list, turns: list, embeddings: dict):
     """(turns, main_character) as the drama's series wants them: a solo series
     collapses the clusters to its one creator (voice_id.solo_turns). Applied
     when merging, not when saving, so the saved turns stay what pyannote found
@@ -184,26 +177,35 @@ def _series_turns(drama_id: int, lines, turns: list, embeddings: dict):
     # One creator talks in a solo series, so a line the model was unsure between two of
     # its clusters still belongs to that person: the confidence cutoff would only blank it.
     turns = [{k: v for k, v in t.items() if k != "confidence"} for t in turns]
+    known = {ln.speaker for ln in lines if ln.speaker} or {r["speaker"] for r in lines_before if r.get("speaker")}
     return voice_id.solo_turns(turns, embeddings, db.list_series_characters(series_id),
-                               known_labels=frozenset(_known_labels(drama_id, lines)))
+                               known_labels=frozenset(known))
 
 
 def _speakers_heard(rows) -> tuple:
     """Two lists of (start, end, speaker) from line dicts: the lines a detection labelled, then the
-    ones set by hand. A hand-set line can hold another voice (a merge, a correction), so it counts
-    only for a voice no detected line speaks for, and next to the lines that have no speaker, so
-    that one line set by hand doesn't name a whole voice."""
+    ones set by hand. A hand-set line can hold another voice (a merge, a correction), so the first
+    list has it without a name: it names nobody there, but a few detected lines don't speak for a
+    voice that is mostly set by hand (a rename). The second list has the lines with no speaker too,
+    so that one line set by hand doesn't name a whole voice."""
     detected, by_hand = [], []
     for r in rows:
-        label = r.get("speaker") or ""
-        (detected if label and not r.get("speaker_manual") else by_hand).append((r["start"], r["end"], label))
+        start, end, label = r["start"], r["end"], r.get("speaker") or ""
+        manual = bool(label and r.get("speaker_manual"))
+        if label:
+            detected.append((start, end, "" if manual else label))
+        if manual or not label:
+            by_hand.append((start, end, label))
     return detected, by_hand
 
 
 def _lines_before_transcribing(drama_id: int) -> list:
-    """The newest copy a new transcription took of lines that had speakers: it carries the renames
-    and swaps made since the last run, which that run's own turns don't."""
+    """The newest copy a new transcription took, since the last run, of lines that had speakers: it
+    carries the renames and swaps made after that run, which the run's own turns don't."""
+    last_run_at = diarize.turns_saved_at(db.drama_dir(drama_id))
     for copy in db.list_line_history(drama_id):
+        if copy["created_at"] < last_run_at:
+            break
         if copy["label"] == RETRANSCRIBE_LABEL:
             rows = db.get_line_history_snapshot(copy["id"]) or []
             if any(r.get("speaker") for r in rows):
@@ -211,15 +213,17 @@ def _lines_before_transcribing(drama_id: int) -> list:
     return []
 
 
-def _with_known_labels(drama_id: int, lines, turns: list, embeddings: dict) -> tuple:
+def _with_known_labels(drama_id: int, lines, lines_before: list, turns: list, embeddings: dict) -> tuple:
     """(turns, embeddings) of a new run under the labels this title knows its voices by: those on its
     lines, then those its lines had before a new transcription, then the last run's."""
     now = [{"start": ln.start, "end": ln.end, "speaker": ln.speaker, "speaker_manual": ln.speaker_manual}
            for ln in lines]
     last_run = [(t["start"], t["end"], t["speaker"]) for t in diarize.load_turns(db.drama_dir(drama_id)) or []]
     labels = diarize.labels_as_before(
-        turns, (*_speakers_heard(now), *_speakers_heard(_lines_before_transcribing(drama_id)), last_run),
-        taken=_known_labels(drama_id, lines))
+        turns, (*_speakers_heard(now), *_speakers_heard(lines_before), last_run),
+        taken={ln.speaker for ln in lines if ln.speaker} | {
+            c["speaker_label"] for c in db.list_characters(drama_id)
+            if any(c.get(field) for field in db.MERGE_ROW_FIELDS)})
     return ([{**t, "speaker": labels[t["speaker"]]} for t in turns],
             {labels[voice]: vector for voice, vector in embeddings.items() if voice in labels})
 
@@ -276,7 +280,8 @@ def apply_diarization_result(drama_id: int, result: dict,
             _limit_to_count(drama_id, result, expected_speakers)
             turns = result["segments"]
     lines = db.load_line_objects(drama_id)
-    turns, embeddings = _with_known_labels(drama_id, lines, turns, result.get("embeddings") or {})
+    lines_before = _lines_before_transcribing(drama_id)
+    turns, embeddings = _with_known_labels(drama_id, lines, lines_before, turns, result.get("embeddings") or {})
     diarize.save_turns(db.drama_dir(drama_id), turns, num_speakers=expected_speakers or None,
                        model=result.get("model"), embeddings=embeddings,
                        min_speakers=min_speakers or None, max_speakers=max_speakers or None,
@@ -287,7 +292,7 @@ def apply_diarization_result(drama_id: int, result: dict,
         then = (speakers_at_start or {}).get(ln.id)
         if then is not None:
             ln.orig = {**(ln.orig or {}), **then}
-    merge_turns, main_character = _series_turns(drama_id, lines, turns, embeddings)
+    merge_turns, main_character = _series_turns(drama_id, lines, lines_before, turns, embeddings)
     diarize.merge_speakers(lines, merge_turns, overwrite_manual=overwrite_manual)
     for label in sorted({ln.speaker for ln in lines if ln.speaker}):
         db.upsert_character(drama_id, label)
@@ -319,7 +324,7 @@ def relabel_from_saved_turns(drama_id: int, only_ids=None) -> dict:
     if turns is None:
         raise ConflictError("No saved speaker detection for this title; run Detect speakers first.")
     lines = db.load_line_objects(drama_id)
-    turns, main_character = _series_turns(drama_id, lines, turns,
+    turns, main_character = _series_turns(drama_id, lines, _lines_before_transcribing(drama_id), turns,
                                           diarize.load_embeddings(db.drama_dir(drama_id)))
     if only_ids is not None:
         keep = set(only_ids)
