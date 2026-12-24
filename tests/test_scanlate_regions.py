@@ -1737,6 +1737,11 @@ def test_dark_and_toned_art_is_not_censored(cv2, name):
     assert not scanlate_censor.Protected(page, []).mask.any()
 
 
+@pytest.mark.parametrize("h, w", [(20, 30), (120, 78), (40, 2000)])
+def test_a_tiny_page_has_nothing_censored(h, w):
+    assert not scanlate_censor.Protected(np.full((h, w, 3), 235, np.uint8), []).mask.any()
+
+
 def test_a_straight_stroke_inside_a_text_box_is_lettering(cv2):
     page = _censor_page(cv2)
     around = {"x": 60, "y": 60, "w": 200, "h": 180}
