@@ -814,6 +814,10 @@ html:has(.selection-bar.wide) { scroll-padding-bottom: 9rem; }
 .rename-form .field-item { flex: 1 1 12rem; min-width: 0; }
 .rename-form .error { flex-basis: 100%; margin: 0; }
 .confirm-button { display: inline-flex; align-items: center; gap: var(--space-2); }
+/* The second step names the item, so its label can be long. A red or blue one wraps as its container does, like the
+   plain first step: .btn's one line on desktop would push Cancel out of a narrow card or side pane. Secondary keeps
+   that line: its one label is short, and a row menu would shrink around a wrapped one. */
+.confirm-button > :is(.btn-danger, .btn-primary):not(.btn-sm) { white-space: inherit; }
 .voice-play { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
 .voice-play-error { white-space: normal; font-size: var(--text-sm); }
 .admin-block { display: grid; gap: var(--space-2); }
@@ -1161,23 +1165,21 @@ html:not([data-style='soft']) .setting-list > .field-item:not(:first-child), htm
 .toolbar-row { display: flex; align-items: center; gap: var(--space-3); flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
 /* The search box starts wide enough for its whole placeholder, so the row wraps before the text is cut. */
 .toolbar-row > .toolbar-search { flex: 1 1 21rem; max-width: 28rem; }
-.filters-menu { position: relative; }
-.filters-menu > summary { list-style: none; cursor: pointer; }
-.filters-menu > summary::-webkit-details-marker { display: none; }
-.filters-menu > summary::after { content: '▾'; margin-left: var(--space-1); }
-.filters-menu-panel { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 20; display: grid; gap: var(--space-3); width: max-content; max-width: min(34rem, 90vw); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-pop); }
+.toolbar-menu { position: relative; }
+.toolbar-menu > summary { list-style: none; cursor: pointer; }
+.toolbar-menu > summary::-webkit-details-marker { display: none; }
+.toolbar-menu > summary::after { content: '▾'; margin-left: var(--space-1); }
+.toolbar-menu-panel { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 20; display: grid; gap: var(--space-3); width: max-content; max-width: min(34rem, 90vw); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-pop); }
 /* Closed, the panel still has a box in Chrome's details layout and would widen the page. */
-.filters-menu:not([open]) .filters-menu-panel { display: none; }
-.filters-menu.align-end .filters-menu-panel { left: auto; right: 0; }
-.filters-menu-panel .filters select { width: 15rem; }
-.quick-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.toolbar-menu:not([open]) .toolbar-menu-panel { display: none; }
+.toolbar-menu.align-end .toolbar-menu-panel { left: auto; right: 0; }
+.toolbar-menu-panel .filters select { width: 15rem; }
 /* Selects in a toolbar row keep a natural width: the global 100% would make each one a full-width row. */
 .toolbar-row select { width: auto; flex: 0 1 15rem; min-width: 10rem; }
-/* The sort icon's select is an invisible layer over the 44px icon, so it takes the icon's size. */
-.toolbar-row .sort-icon select { min-width: 0; }
 .toolbar-end { display: flex; align-items: center; gap: var(--space-1); margin-left: auto; }
 /* More filters: a closed summary sits in the row; open, it becomes its own full-width row below. */
 .list-count { margin: 0; }
+.list-counts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
 .empty-note { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .empty-note p { margin: 0; }
 .empty-state { display: grid; justify-items: start; gap: var(--space-2); }

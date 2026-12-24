@@ -57,6 +57,11 @@ HARDSUB_OCR_BACKEND_OPTIONS = ["tesseract", "paddle", "rapidocr", "qwen3_vl_4b",
 QWEN3_VL_REPOS = {"qwen3_vl_4b": "Qwen/Qwen3-VL-4B-Instruct", "qwen3_vl_8b": "Qwen/Qwen3-VL-8B-Instruct"}
 
 
+# Seconds between the video frames a burned-in caption read samples. At 1 s, captions shown
+# between two samples were missed; 0.5 s caught more of them in hand-checked videos.
+DEFAULT_HARDSUB_INTERVAL_SEC = 0.5
+
+
 def default_hardsub_backend(source_language: str) -> str:
     """Auto for Chinese, Korean and Japanese, so RapidOCR (on real hard-sub frames it read Chinese
     captions as well as PaddleOCR and kept lines whole where PaddleOCR split them) is used

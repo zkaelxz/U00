@@ -2,11 +2,12 @@
 live one: brings back the media live titles lack, says which titles still need the copy, and counts what only it holds.
 
 A title is the same one in two libraries when its id and its creation time both match. Ids alone repeat: every library
-counts from 1. Where a copy's database is lost or empty, see _own_folders.
+counts from 1. Where a copy's database is lost, empty or older than its folders, see _own_folders.
 """
 
 import contextlib
 import filecmp
+import glob
 import logging
 import os
 import shutil
@@ -24,6 +25,8 @@ log = logging.getLogger(__name__)
 # The files a title was made from, as opposed to what Baihe made for it.
 _SOURCE_COLUMNS = {("dramas", "audio_filename"), ("dramas", "source_video_filename"),
                    ("dramas", "novel_reference_filename"), ("pages", "filename")}
+# Clean storage removes these (storage.CLEANABLE_CATEGORIES) and the rows go on naming them.
+_CLEANED_COLUMNS = {("lines", "dub_filename"), ("pages", "rendered_filename")}
 _HASHED_SAMPLES = 3
 # In a title's folder, made again whenever a cover or page is viewed.
 _VIEW_CACHE = "reader_cache"
@@ -39,6 +42,8 @@ class _Library:
         self.titles: dict | None = {}
         self.names: dict = {}      # id -> files in the title's folder that its rows name
         self.sources: dict = {}    # id -> those of them it was made from
+        self.cleaned: dict = {}    # id -> those of them Clean storage may have removed
+        self.aside: dict = {}      # id -> folder a new title that was given the same id moved aside
         self.hashes: dict = {}     # id -> (file, its SHA-256)
         self.clips: dict = {}      # shared folder -> files its rows name
         path = os.path.join(folder, "library.db")
@@ -64,6 +69,8 @@ class _Library:
                         self.names.setdefault(str(title), set()).add(ref)
                         if (table, column) in _SOURCE_COLUMNS:
                             self.sources.setdefault(str(title), set()).add(ref)
+                        if (table, column) in _CLEANED_COLUMNS:
+                            self.cleaned.setdefault(str(title), set()).add(ref)
         if "media_hash" in _columns(conn, "dramas"):
             for title, digest, video, audio in conn.execute(
                     "SELECT id, media_hash, source_video_filename, audio_filename FROM dramas WHERE media_hash > ''"):
@@ -76,24 +83,30 @@ class _Library:
                     f'SELECT "{column}" FROM main."{folder}" WHERE "{column}" > \'\'') if (ref := stored_file_ref(value))}
 
     def folder_of(self, title: str) -> str:
-        return os.path.join(self.folder, "dramas", title)
+        return self.aside.get(title) or os.path.join(self.folder, "dramas", title)
+
+    def look_aside(self, title: str) -> None:
+        """Takes the folder db.claim_new_drama_folder renamed for the title's own, if there is one."""
+        found = sorted(glob.glob(os.path.join(glob.escape(self.folder), "dramas", f"{title}.orphan-*")))
+        if found:
+            self.aside[title] = found[0]
 
 
 def _is_link(path: str) -> bool:
     return os.path.islink(path) or getattr(os.path, "isjunction", lambda _p: False)(path)
 
 
-def _has_files(folder: str) -> bool:
+def _has_files(folder: str, but=()) -> bool:
     for _root, dirs, files in os.walk(folder):
-        dirs[:] = [d for d in dirs if d != _VIEW_CACHE and not is_junk(d)]
+        dirs[:] = [d for d in dirs if d != _VIEW_CACHE and d not in but and not is_junk(d)]
         if any(not is_junk(name) for name in files):
             return True
     return False
 
 
-def _may_hold_files(folder: str) -> bool:
+def _may_hold_files(folder: str, but=()) -> bool:
     """A link into a drive that isn't connected now counts: what is there can't be seen."""
-    return _has_files(folder) or (_is_link(folder) and not os.path.isdir(folder))
+    return _has_files(folder, but) or (_is_link(folder) and not os.path.isdir(folder))
 
 
 def _lacking(live: _Library, copy: _Library, title: str, whole: bool) -> tuple:
@@ -109,13 +122,18 @@ def _lacking(live: _Library, copy: _Library, title: str, whole: bool) -> tuple:
 
 
 def _titles_lacking(live: _Library, copy: _Library, whole: bool) -> dict:
-    """{id: _lacking} of the live titles with something to bring back from `copy`. A title the copy's database knows
-    as another one is left out; one it doesn't know at all is still in (_own_folders)."""
+    """{id: _lacking} of the live titles with something to bring back from `copy`. For a title the copy's database
+    knows as another one, only a folder that one moved aside is looked at; one it doesn't know at all is still in
+    (_own_folders)."""
     known = copy.titles or {}
     found = {}
     for title, made in (live.titles or {}).items():
+        if title in known and (not made or known[title] != made):
+            copy.look_aside(title)
+            if title not in copy.aside:
+                continue
         folder = copy.folder_of(title)
-        if (title in known and (not made or known[title] != made)) or not (os.path.isdir(folder) or _is_link(folder)):
+        if not (os.path.isdir(folder) or _is_link(folder)):
             continue
         everything, names = _lacking(live, copy, title, whole)
         if everything or names:
@@ -145,7 +163,7 @@ def _own_folders(live: _Library, copy: _Library, titles) -> set:
     doesn't (an empty database was put in place of a lost one), a file name proves little, since every library has a
     source.mp3: recorded hashes decide for the whole copy, and without any, a title's folder must hold every file the
     title was made from."""
-    known = copy.titles or {}
+    known = (copy.titles or {}).keys() - copy.aside.keys()
     own = {t for t in titles if t in known}
     unknown = [t for t in titles if t not in known]
     alike = _numbered_alike(live, copy, unknown) if unknown else None
@@ -224,7 +242,10 @@ def still_needed(library_dir: str, copies) -> tuple:
     titles, clips = set(), set()
     for folder in copies:
         copy = _Library(folder)
-        titles |= set(_titles_lacking(live, copy, whole=False))
+        for title, (everything, names) in _titles_lacking(live, copy, whole=False).items():
+            if (_may_hold_files(copy.folder_of(title), but=("dub_clips",)) if everything
+                    else set(names) - live.cleaned.get(title, set())):
+                titles.add(title)
         for shared in SHARED_FILE_COLUMNS:
             clips |= {(shared, n) for n in _clips_lacking(live, copy, shared)}
     return sorted(titles, key=int), len(clips)
@@ -308,4 +329,8 @@ def only_in(copy_dir: str, library_dir: str, skip, entries) -> tuple:
                 continue
             name = os.path.relpath(path, copy_dir)
             files += not _unchanged(path, os.path.join(library_dir, name), entries.get(name.replace("\\", "/")))
+    # A saved voice whose clip was carried along with its folder: only the copy's rows name it now.
+    for folder, names in copy.clips.items():
+        files += sum(not os.path.lexists(os.path.join(copy_dir, folder, name))
+                     for name in names - live.clips.get(folder, set()))
     return titles, files

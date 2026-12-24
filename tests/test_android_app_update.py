@@ -1,5 +1,7 @@
 """The Android shell's update routes: the build the server holds, and who may fetch it."""
 
+import time
+
 import pytest
 
 pytest.importorskip("fastapi")
@@ -22,6 +24,8 @@ REMOTE = "https://baihe.example.com"
 def folder(tmp_path, monkeypatch):
     monkeypatch.setenv("BAIHE_DATA_DIR", str(tmp_path))
     (tmp_path / "android").mkdir()
+    # Asking for the version starts a real GitHub fetch in the background, which holds the lock the later tests need.
+    monkeypatch.setattr(svc, "_last_refresh", time.monotonic())
     return tmp_path / "android"
 
 

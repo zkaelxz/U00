@@ -577,8 +577,8 @@ def _clear_the_way(library_dir: str) -> None:
 def _rename_into_place(src: str, library_dir: str, attempts: int = 25) -> None:
     """Gives `src` the library folder's name. No library is in place until
     this works, so it is tried for longer than the rename away: a virus
-    scanner can hold a file of `src` open, and another program can have made
-    the folder again (Baihe itself doesn't, see db.library_is_away)."""
+    scanner can hold a file of `src` open, and something can have made the
+    folder again (db.library_is_away)."""
     for attempt in range(attempts):
         try:
             _clear_the_way(library_dir)
@@ -699,9 +699,13 @@ def restore_library_backup(source, library_dir: str, before_swap=None) -> dict:
             os.mkdir(staging_dir)
             zipped, manifests = _extract_to_staging(zf, infos, staging_dir, kept)
         check_uploaded_databases(staging_dir)
-        refusal = one_person_refusal([i.filename for i in infos], os.path.join(staging_dir, "library.db"), library_dir)
+        names, staged_db = [i.filename for i in infos], os.path.join(staging_dir, "library.db")
+        refusal = one_person_refusal(names, staged_db, library_dir)
         if refusal:
             raise ConflictError(refusal)
+        # It holds no settings, shared terms or saved voices, even where it has every title.
+        only_titles = (backup_kind(names, staged_db) == "one-person"
+                       and library_copy_media.count_titles(os.path.join(library_dir, "library.db"), live=True) > 0)
         marker = _current_state_marker(library_dir)
         try:
             outcome = _build_staged_databases(staging_dir, library_dir)
@@ -727,7 +731,7 @@ def restore_library_backup(source, library_dir: str, before_swap=None) -> dict:
             answer = _nothing_brought(old_dir)
             try:
                 answer = _carry_from_previous(old_dir, library_dir, infos, zipped, kept, manifests,
-                                              outcome["source_settings_reset"])
+                                              outcome["source_settings_reset"] or only_titles)
             except (OSError, sqlite3.Error):
                 # The backup is in place, so "nothing was changed" would be wrong by now.
                 logging.getLogger(__name__).exception("Restore: the previous library's files were not all brought over")

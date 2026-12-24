@@ -61,7 +61,7 @@ import sensitivity_preset as presets
 import storage
 from engine_backends import paid_calls
 from asr_backend import audio_coverage_fraction, coverage_warning  # noqa: F401 (re-exported)
-from image_ocr.ocr import CLAUDE_READ_BACKEND, default_hardsub_backend
+from image_ocr.ocr import CLAUDE_READ_BACKEND, DEFAULT_HARDSUB_INTERVAL_SEC, default_hardsub_backend
 import job_timing
 from services import difficult_audio_service as difficult
 from services import site_captions_service
@@ -216,7 +216,7 @@ def get_transcribe_config(drama_id: int) -> dict:
         "has_video_source": source["has_video_source"],
         "hardsub_ocr_backend": drama.get("hardsub_ocr_backend")
                                or default_hardsub_backend(source["source_language"]),
-        "hardsub_interval_sec": drama.get("hardsub_interval_sec") or 1.0,
+        "hardsub_interval_sec": drama.get("hardsub_interval_sec") or DEFAULT_HARDSUB_INTERVAL_SEC,
         "auto_initial_prompt": _auto_prompt_for_run(drama_id),
         "source_language": source["source_language"],
         "chinese_script": source["chinese_script"],
@@ -245,7 +245,7 @@ def claude_read_estimate(drama_id: int) -> dict:
     """What reading this title's captions with Claude would cost at most, shown before it is started."""
     drama = ownership_service.require_drama(drama_id)
     return hardsub_claude_read_service.estimate(
-        drama_id, _drama_video_path(drama_id, drama), drama.get("hardsub_interval_sec") or 1.0)
+        drama_id, _drama_video_path(drama_id, drama), drama.get("hardsub_interval_sec") or DEFAULT_HARDSUB_INTERVAL_SEC)
 
 
 def update_transcribe_config(drama_id: int, **fields) -> dict:
@@ -506,7 +506,7 @@ def _start_hardsub_job(job_id, drama_id, drama, run, tesseract_cmd) -> bool:
         bool(drama.get("use_groq")), run.groq_api_key, run.hf_token, run.expected_speakers,
         run.prompt, run.video_path,
         backend,
-        drama.get("hardsub_interval_sec") or 1.0,
+        drama.get("hardsub_interval_sec") or DEFAULT_HARDSUB_INTERVAL_SEC,
         tesseract_cmd or settings_service.get("tesseract_cmd") or None, run.diarize_audio_path,
         run.use_gpu, run.asr_backend_choice, run.alignment_method,
         min_speakers=run.min_speakers, max_speakers=run.max_speakers,
@@ -610,7 +610,7 @@ def _run_transcribe_and_apply_job(job_id, drama_id, audio_path, transcript_mode,
                                    separation_backend, realign_long_segments, whisper_fast_mode,
                                    use_groq, groq_api_key, hf_token, expected_speakers,
                                    initial_prompt="", video_path=None, hardsub_ocr_backend=None,
-                                   hardsub_interval=1.0, tesseract_cmd=None,
+                                   hardsub_interval=DEFAULT_HARDSUB_INTERVAL_SEC, tesseract_cmd=None,
                                    diarize_audio_path=None, use_gpu=False,
                                    asr_backend_choice="whisper", alignment_method="whisper_diff",
                                    min_speakers=None, max_speakers=None,

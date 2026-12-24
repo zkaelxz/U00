@@ -121,8 +121,8 @@ def library_is_missing(library_dir: str) -> bool:
 
 def library_is_away(library_dir: str) -> bool:
     """No library folder, and one a restore set aside beside it: the restore
-    is between its two renames, or died there. Making the folder again would
-    put an empty library in the restored one's place, so nothing may."""
+    is between its two renames, or died there. A folder made again now is in
+    the way of the second, so whatever writes there all the time asks first."""
     return not os.path.lexists(library_dir) and bool(_set_aside(library_dir))
 
 
@@ -197,10 +197,11 @@ def _refuse_missing_library(library_dir: str) -> None:
         raise LibraryMissingError(
             f"library.db, the database with all your titles and translations, is missing from the '{base}' folder, "
             f"but the files of {left} {'title' if left == 1 else 'titles'} are still there. Put library.db back where "
-            "it was. If it is lost or damaged, take the library.db out of your newest backup (automatic ones are zip "
-            "files in the library folder, under backups, then auto) and put it there. Then start Baihe again. To start "
-            "with an empty library instead, first move the 'dramas' folder out of the library folder. Nothing was "
-            "created or changed.")
+            "it was. If it is lost or damaged, move library.db-wal and library.db-shm out of the folder if they are "
+            "there (a backup can't be opened beside them), then take the library.db out of your newest backup "
+            "(automatic ones are zip files in the library folder, under backups, then auto) and put it there. Then "
+            "start Baihe again. To start with an empty library instead, first move the 'dramas' folder out of the "
+            "library folder. Nothing was created or changed.")
 
 
 def settle_library_folder(library_dir: str):

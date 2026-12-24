@@ -430,11 +430,12 @@ What they skip or keep:
   the marker; letters, digits and `_` after `.restore_staging_`): a folder
   someone else named `<library>.pre_restore_...` is never put back, listed or
   deleted, and Setup still treats it as foreign (`db.is_kept_copy_name`).
-- **The library folder is never made again while it is away.** Between a
-  restore's two renames there is no library folder, and a read of `sources.db`
-  or a log line that recreated it would block the second one. Both ask
+- **`sources.db` and the log don't make the library folder again while it is
+  away.** Between a restore's two renames there is no library folder, and one
+  made in that moment is in the way of the second. Both ask
   `db.library_is_away` first, and a second process waits for the restore
-  (`db.settle_library_folder`).
+  (`db.settle_library_folder`). Anything else that makes it (a temp file) is
+  moved out of the way by the swap.
 - **A missing library is refused, not replaced** (`LibraryMissingError`, on the
   first use of the database): no library folder in a data folder that has
   `browser-extension/` (every server start writes it), or no `library.db` beside

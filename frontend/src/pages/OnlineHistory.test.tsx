@@ -1,6 +1,8 @@
+import { act } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { installFakeDom, propsOf, type FakeElement } from '../testDom'
 import OnlineHistoryPage from './OnlineHistory'
 
 afterEach(() => { vi.unstubAllGlobals() })
@@ -36,5 +38,44 @@ describe('OnlineHistoryPage', () => {
   it('hides what was read before the history was cleared', () => {
     stubStorage(undefined, { 'sources.lastRead.mangak/s1': { chapter: 'c2', page: 4, at: 5 }, 'readOnline.clearedAt': 10 })
     expect(renderToStaticMarkup(<OnlineHistoryPage />)).toContain('Nothing read yet')
+  })
+
+  it('lists a series first after reading it, and continues at the chapter reached', async () => {
+    const { doc, win, stored } = installFakeDom()
+    const chapters = [1, 2, 3].map((n) => ({ url: `https://a.example/s/owl/${n}`, title: `Ch. ${n}` }))
+    const opened = (title: string, minutesAgo: number) => ({
+      read: {}, last: chapters[0].url, lastAt: Date.now() - minutesAgo * 60_000,
+      info: { title, cover: '', site: { name: 'Site', url: 'https://a.example/list', lang: 'en' }, chapter: chapters[0].url },
+    })
+    stored.set('baihe.pref.browse.phoneReads', JSON.stringify({
+      'https://a.example/s/owl': opened('Owl Tales', 2), 'https://a.example/s/salt': opened('Salt Road', 1),
+    }))
+    const phone = Object.assign(win, {
+      __baiheSaveKey: 'k',
+      __baiheSeriesDone: (_id: string, _json: string) => {},
+      BaiheShell: {
+        fetchList: () => {},
+        fetchSeries: (_key: string, id: string) => phone.__baiheSeriesDone(id, JSON.stringify({ title: 'Owl Tales', chapters })),
+      },
+    })
+    const { createRoot } = await import('react-dom/client')
+    const page = doc.body.appendChild(doc.createElement('div')) as FakeElement
+    const root = createRoot(page as unknown as Element)
+    const press = (label: string) => act(async () => {
+      propsOf(page.find((e) => e.tagName === 'BUTTON' && (e.getAttribute('aria-label') ?? e.textContent) === label)).onClick()
+    })
+    const first = (tag: string) => page.find((e) => e.tagName === tag)?.textContent
+
+    await act(async () => root.render(<OnlineHistoryPage />))
+    expect(first('STRONG')).toBe('Salt Road')
+    await press('Continue Owl Tales')
+    expect(first('H2')).toBe('Ch. 1')
+    await press('Next chapter')
+    await press('Back to the chapters')
+    await press('Back to the list')
+    expect(first('STRONG')).toBe('Owl Tales')
+    await press('Continue Owl Tales')
+    expect(first('H2')).toBe('Ch. 2')
+    await act(async () => root.unmount())
   })
 })

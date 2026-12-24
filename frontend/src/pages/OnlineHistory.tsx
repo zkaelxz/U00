@@ -1,5 +1,5 @@
 /* Online History (#/online-history): chapters opened on this device, newest first, grouped by day. Tap to continue. */
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 
 import { ButtonLink } from '../components/Button'
 import { ConfirmButton } from '../components/ConfirmButton'
@@ -21,16 +21,19 @@ const day = (at: number) => new Date(at).toLocaleDateString(undefined, { weekday
 // Chapters opened in the phone app and in the web reader are stored differently.
 type Row = { at: number } & ({ phone: HistoryRow } | { web: WebRead })
 
+const readRows = (): Row[] => [
+  ...historyRows(loadReads()).map((phone) => ({ at: phone.at, phone })),
+  ...listWebReads(browserStorage()).map((web) => ({ at: web.at, web })),
+].sort((a, b) => b.at - a.at)
+
 export default function OnlineHistoryPage() {
   // Clearing only hides what is older: places to resume from and read marks stay as they were.
   const [clearedAt, setClearedAt] = usePersistedState('readOnline.clearedAt', 0)
-  const all = useMemo<Row[]>(() => [
-    ...historyRows(loadReads()).map((phone) => ({ at: phone.at, phone })),
-    ...listWebReads(browserStorage()).map((web) => ({ at: web.at, web })),
-  ].sort((a, b) => b.at - a.at), [])
+  const [all, setAll] = useState(readRows)
   const rows = all.filter((r) => r.at > clearedAt)
   const [open, setOpen] = useState<HistoryRow | null>(null)
-  if (open) return <PhoneSeries url={open.url} name={open.title} site={open.site} openChapter={open.chapter} onBack={() => setOpen(null)} />
+  // This page stays mounted under an open series, and what is read there changes the rows.
+  if (open) return <PhoneSeries url={open.url} name={open.title} site={open.site} openChapter={open.chapter} onBack={() => { setAll(readRows()); setOpen(null) }} />
   const groups: { label: string; rows: Row[] }[] = []
   for (const r of rows) {
     const label = day(r.at)

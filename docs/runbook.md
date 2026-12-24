@@ -114,7 +114,7 @@ Close other work first: a restore is refused while any job runs. Restores are PC
 - Titles and files the backup does not have stay in the previous library (Storage > Previous library). Delete it only once you have checked the restored one.
 - "holds one person's items only": the file is from "Back up just these items". Add its titles with "From a backup file..." instead.
 **Baihe doesn't start: "library.db ... is missing" or "The 'library' folder ... can't be found"**
-- Something moved or deleted part of the library. Baihe changes nothing until it is back: do what the message says. To put a `library.db` back, take it out of the newest automatic copy (`library\backups\auto`); the media beside it is used again.
+- Something moved or deleted part of the library. Baihe changes nothing until it is back: do what the message says. To put a backup's `library.db` there, first move `library.db-wal` and `library.db-shm` out of the folder, then take it out of the newest automatic copy (`library\backups\auto`); the media beside it is used again.
 
 ## 3b. Update a server install safely
 For an installed copy (Setup .exe) that serves household users. "Data folder" is `%LOCALAPPDATA%\Baihe Studio` unless you chose another in Setup. Steps marked *(not verified)* were read from the code, not run on Windows.
