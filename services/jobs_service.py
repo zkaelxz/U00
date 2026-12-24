@@ -44,15 +44,16 @@ def _unsaved_run(job_id, record: Optional[dict], live: Optional[dict]) -> Option
     if not live:
         return None
     started = live.get("started_at") or 0
-    saved = live.get("status") not in job_store.ACTIVE and not live.get("sync_error")
+    finished = live.get("status") not in job_store.ACTIVE
     if record is None:
-        if saved:
+        if finished and not live.get("sync_error"):
             return None     # its row was deleted
     elif record.get("owner_instance") == job_store.INSTANCE_ID:
         # Not "older than": the clock may have been set back between the two runs.
         if started == (record.get("started_at") or 0):
             return None
-    elif started <= (record.get("started_at") or 0) or (saved and record.get("status") in job_store.ACTIVE):
+    elif started <= (record.get("started_at") or 0) or (
+            finished and record.get("status") in job_store.ACTIVE):
         return None
     return {**{key: live.get(key) for key in (
                 "status", "progress", "message", "error", "description", "gpu_touching", "started_at",

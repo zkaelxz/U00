@@ -891,16 +891,48 @@ class TestARunWhoseRowIsNotSavedYet:
         with pytest.raises(NotFoundError):
             jobs_service.delete_job("sources_search", confirm=True, principal=member)
 
-    def test_deleting_it_keeps_another_processes_active_row(self, start):
+    @pytest.mark.parametrize("offset", [5, -5], ids=["started later", "started earlier"])
+    def test_deleting_it_keeps_another_processes_active_row(self, start, offset):
         import background_jobs
         from lib.errors import ConflictError
         start("unsaved")()
         _set_row("unsaved", status="running", owner_instance="another-server",
-                 started_at=background_jobs.get_status("unsaved")["started_at"] + 5)
+                 started_at=background_jobs.get_status("unsaved")["started_at"] + offset)
         with pytest.raises(ConflictError):
             jobs_service.delete_job("unsaved", confirm=True)
         assert db.get_job_record("unsaved")["status"] == "running"
+        assert background_jobs.get_status("unsaved")["status"] == "done"
         assert jobs_service.queue_summary()["running"] == 1
+
+    def test_a_retry_landing_during_the_delete_leaves_no_row(self, start, monkeypatch):
+        """A heartbeat retry's older copy (still running) lands after the delete read the row."""
+        import background_jobs
+        from jobs import job_store
+        start("unsaved")()
+        real = job_store.read_row
+
+        def then_retry_lands(job_id):
+            row = real(job_id)
+            _set_row(job_id, status="running", owner_instance=job_store.INSTANCE_ID,
+                     started_at=background_jobs.get_status(job_id)["started_at"])
+            return row
+        monkeypatch.setattr(job_store, "read_row", then_retry_lands)
+        assert jobs_service.delete_job("unsaved", confirm=True)["deleted"]
+        assert db.get_job_record("unsaved") is None
+
+    def test_deleting_a_saved_run_keeps_another_processes_later_result(self, isolated_db):
+        """The other run started first but finished last, so the row is its result."""
+        import background_jobs
+        from jobs import job_launch, job_runner
+        from lib.errors import ConflictError
+        assert job_launch.start_job("shared", lambda: None)
+        job_runner.wait_for_job_threads(5, ["shared"])
+        _set_row("shared", owner_instance="another-server",
+                 started_at=background_jobs.get_status("shared")["started_at"] - 5)
+        with pytest.raises(ConflictError):
+            jobs_service.delete_job("shared", confirm=True)
+        assert db.get_job_record("shared") is not None
+        background_jobs.clear_all_jobs()
 
     def test_queue_counts_include_unsaved_running_and_waiting_jobs(self, start, monkeypatch):
         import diagnostics_torch

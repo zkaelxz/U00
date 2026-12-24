@@ -667,8 +667,8 @@ def clear_finished_job(job_id: str, started_at=_ANY_RUN) -> bool:
         hooks = _clear_job_locked(job_id)
     try:
         import db
-        if job is not None and row is not None and job_store.superseded(row, job):
-            job_store.delete_exact_row(row)
+        if job is not None:
+            job_store.delete_left_behind(job_id, job, row)
         removed = (db.delete_finished_job_record(job_id) if started_at is _ANY_RUN
                    else db.delete_finished_job_record(job_id, started_at))
     except sqlite3.Error:
