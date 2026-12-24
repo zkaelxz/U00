@@ -388,7 +388,7 @@ def test_a_page_of_speech_sends_the_request_it_always_sent(requests_sent, transl
     translate(unmarked, picture)
     (with_kinds, items), (without, _items) = requests_sent
     assert with_kinds == without and "kind" not in with_kinds.split("Regions on this page (JSON)")[1]
-    assert not any(f"- {mark}: " in with_kinds for mark in MARKS.values())
+    assert 'A "kind"' not in with_kinds and not any(f"- {mark}: " in with_kinds for mark in MARKS.values())
     assert all(set(item) <= {"id", "text", "box"} for item in items)
 
 
