@@ -140,6 +140,10 @@ export function QuickVideoLinkPlan({ url, onStarted, onOnlyAdd, onClear }: {
           <Field label="Watch once">
             <Toggle checked={watchOnce} onChange={setWatchOnce} />
           </Field>
+          <p className="muted">
+            Deleted after 48 hours, unless you work on it: edit or check a line, name it in English, tag it, turn on Keep original files
+            or put it in a series. It goes to Trash, so you can still restore it.
+          </p>
           <div className="actions">
             {profile && <p className="muted">Profile: {profile.name}</p>}
             {summary.length > 0 && (

@@ -229,6 +229,17 @@ def delete_drama(drama_id: int):
         shutil.rmtree(d)
 
 
+def has_hand_work(drama_id: int) -> bool:
+    """Whether a person changed, checked or annotated a title that a single run made. line_history counts
+    because a title's first run has no earlier lines to put there."""
+    with contextlib.closing(db.get_conn()) as conn:
+        if conn.execute("SELECT 1 FROM lines WHERE drama_id = ? AND (reviewed = 1 OR mark IS NOT NULL) LIMIT 1",
+                        (drama_id,)).fetchone():
+            return True
+        return any(conn.execute(f"SELECT 1 FROM {table} WHERE drama_id = ? LIMIT 1", (drama_id,)).fetchone()
+                   for table in (*EDIT_LOG_TABLES, "line_history", "personal_notes", "watch_bookmarks"))
+
+
 # Every drama row also carries its series' instructions as
 # series_instructions, so any drama_meta handed to the translation prompt
 # already has both levels -- Workspace, CLI and bulk translate all build

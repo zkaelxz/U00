@@ -179,6 +179,8 @@ def _write_manifest(entry: str, parts, item: dict) -> None:
     data = {"version": 1, "original_path": "/".join(parts), "kind": item["kind"],
             "size_bytes": item["size_bytes"], "file_count": item["file_count"],
             "trashed_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    if item.get("title"):               # a whole title: services/title_trash_service.py
+        data.update(title=item["title"], private=item["private"])
     with open(os.path.join(entry, TRASH_MANIFEST), "x", encoding="utf-8") as fh:
         json.dump(data, fh)
 
@@ -206,8 +208,11 @@ def _read_manifest(entry: str):
     if not parts or kind not in ("file", "folder") or size is None or files is None:
         return None
     at = data.get("trashed_at")
-    return {"parts": parts, "kind": kind, "size_bytes": size, "file_count": files,
-            "trashed_at": at if isinstance(at, str) else None}
+    out = {"parts": parts, "kind": kind, "size_bytes": size, "file_count": files,
+           "trashed_at": at if isinstance(at, str) else None}
+    if isinstance(data.get("title"), str):
+        out.update(title=data["title"], private=data.get("private") is not False)
+    return out
 
 
 def _measure_payload(entry: str, budget: _Budget, parts=()) -> dict:
