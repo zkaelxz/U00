@@ -42,6 +42,7 @@ import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import background_jobs
 import db
@@ -587,8 +588,7 @@ def _translate_with_image(by_key: dict, page_image, engine, drama: dict, context
     from scanlate import scanlate_translate
     data, mime, scale = page_image
     regions = [{"id": key, "text": b["source_text"],
-                "box": {name: round(b[name] * scale) for name in ("x", "y", "w", "h")},
-                **({"sound_effect": True} if b.get("kind") == "sfx" else {})}
+                "box": {name: round(b[name] * scale) for name in ("x", "y", "w", "h")}, "kind": b.get("kind")}
                for key, b in by_key.items()]
     gemma = getattr(engine, "model", None) == PAGE_IMAGE_OLLAMA_MODEL
     result, new_context = None, context
@@ -670,7 +670,11 @@ def _translate(bubbles: list, engine, engine_name: str, drama: dict, glossary, c
     if memory is not None:
         character_notes = "\n\n".join(p for p in (character_notes, memory.prompt_block(glossary)) if p)
 
-    usage_cb = paid_calls.usage_logger(drama_id, engine_name, engine, "scanlate_translate")
+    # What the text request and every retry of it are told besides the text.
+    told: dict[str, Any] = {
+        "previous_context": context, "glossary_terms": glossary, "character_notes": character_notes,
+        "chapter_brief": chapter_brief, "kinds_by_id": {key: b.get("kind") for key, b in by_key.items()},
+        "usage_cb": paid_calls.usage_logger(drama_id, engine_name, engine, "scanlate_translate")}
 
     result, new_context = None, context
     if page_image is not None:
@@ -680,9 +684,7 @@ def _translate(bubbles: list, engine, engine_name: str, drama: dict, glossary, c
     try:
         if result is None:
             result, new_context = scanlate_translate.translate_regions_by_id(
-                keyed, engine, drama, previous_context=context, usage_cb=usage_cb,
-                glossary_terms=glossary, character_notes=character_notes,
-                chapter_brief=chapter_brief, names_out=found if memory is not None else None)
+                keyed, engine, drama, names_out=found if memory is not None else None, **told)
     except (HeadroomError, LLMTaskTimeout, TranslateRunStopped):
         # The Ollama check refuses on every page, and a timed-out request is
         # still running and would refuse the next page's call: stop the job once.
@@ -692,10 +694,7 @@ def _translate(bubbles: list, engine, engine_name: str, drama: dict, glossary, c
                                  "text was saved; use Redo this page to try again."))
         return False, None
     if result is None:
-        result = scanlate_translate.retry_missing_regions(
-            keyed, {}, engine, drama, previous_context=context, usage_cb=usage_cb,
-            glossary_terms=glossary, character_notes=character_notes,
-            chapter_brief=chapter_brief) or None
+        result = scanlate_translate.retry_missing_regions(keyed, {}, engine, drama, **told) or None
         new_context = context
     if result is None:
         notes.append(("warning", "The translation answer could not be matched to this page's "
@@ -703,13 +702,8 @@ def _translate(bubbles: list, engine, engine_name: str, drama: dict, glossary, c
                                  "use Redo this page to try again."))
         return False, None
     if len(result) < len(by_key):
-        result = scanlate_translate.retry_missing_regions(
-            keyed, result, engine, drama, previous_context=context, usage_cb=usage_cb,
-            glossary_terms=glossary, character_notes=character_notes,
-            chapter_brief=chapter_brief)
-    result, leaking = scanlate_translate.recheck_source_script(
-        keyed, result, engine, drama, previous_context=context, usage_cb=usage_cb,
-        glossary_terms=glossary, character_notes=character_notes, chapter_brief=chapter_brief)
+        result = scanlate_translate.retry_missing_regions(keyed, result, engine, drama, **told)
+    result, leaking = scanlate_translate.recheck_source_script(keyed, result, engine, drama, **told)
     if leaking:
         notes.append(("warning", f"{len(leaking)} of {len(by_key)} regions still contain "
                                  "Japanese, Chinese or Korean characters after a second try. "

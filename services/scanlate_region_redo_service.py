@@ -63,7 +63,8 @@ def redo_region(drama_id: int, page_id: int, region_id: int, expected_rev: int,
         {str(region_id): source}, engine, drama,
         previous_context=run_svc._predecessor_context(drama_id, page_id),
         usage_cb=paid_calls.usage_logger(drama_id, name, engine, "scanlate_translate"),
-        glossary_terms=glossary, character_notes=character_notes)
+        glossary_terms=glossary, character_notes=character_notes,
+        kinds_by_id={str(region_id): region.get("kind")})
     translated = (result or {}).get(str(region_id))
     if not isinstance(translated, str) or not translated.strip():
         raise DependencyUnavailableError(_NO_ANSWER)

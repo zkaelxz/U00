@@ -252,6 +252,36 @@ def test_prefer_whole_words_replaces_a_cut_word_when_whole_words_fit_a_little_sm
     assert kept[0].size * 1.25 >= cut[0].size
 
 
+def _set_as(kind, category, w, h, start, text="HANAKO-SAN, WAIT FOR ME!", mask=True, **kw):
+    """(height of the first line's letters, size reported) of `text` lettered as `kind`."""
+    image, report = Image.new("RGB", (w, h), "white"), {}
+    scanlate_text_layout.render_text_in_box(image, {"x": 0, "y": 0, "w": w, "h": h, "kind": kind}, text, font_size=start,
+                                            font_category=category, mask=_oval(w, h) if mask else None, report=report, **kw)
+    rows = np.flatnonzero((np.asarray(image.convert("L")) < 128).any(axis=1))
+    return len(np.split(rows, np.flatnonzero(np.diff(rows) > 1) + 1)[0]), report["size"]
+
+
+@pytest.mark.parametrize("w, h, start, mask", [
+    (300, 200, 20, True),        # roomy: drawn at the size it starts at
+    (300, 200, 20, False),
+    (110, 170, 37, True),        # tight: held at the comfortable size
+    (100, 80, 37, False),
+    (105, 120, 37, True),        # a cut word is kept rather than shrunk further than speech would be
+])
+def test_a_thought_is_set_as_tall_as_speech_in_its_lighter_face(w, h, start, mask):
+    speech, thought = (_set_as(kind, face, w, h, start, mask=mask) for kind, face in (("bubble", "bold"), ("thought", "regular")))
+    assert abs(speech[0] - thought[0]) <= 1 and abs(speech[1] - thought[1]) <= 1
+
+
+def test_only_a_thought_in_its_own_face_is_set_larger():
+    height = _set_as("bubble", "regular", 300, 200, 20)[0]
+    assert height < _set_as("bubble", "bold", 300, 200, 20)[0]
+    # One face for everything (a look with its own font, or text only the CJK font can draw) has nothing to even out.
+    path = scanlate_text_layout._find_font(None, "regular")
+    assert _set_as("thought", "regular", 300, 200, 20, font_path=path)[0] == height
+    assert _set_as("thought", "bold", 300, 200, 20) == _set_as("bubble", "bold", 300, 200, 20)
+
+
 def _narrow_oval(w=64, h=120):
     yy, xx = np.mgrid[0:h, 0:w]
     return ((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2 <= 1

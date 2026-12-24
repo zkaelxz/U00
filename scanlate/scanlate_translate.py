@@ -5,6 +5,7 @@ Chunks a page's regions into engine calls, matches the answers back by id, and
 carries a short context string from page to page.
 """
 
+import json
 import re
 import unicodedata
 
@@ -82,6 +83,33 @@ _TONE_NOTE = (" Keep the source's flavour: follow the glossary's forms of addres
 # still come out "he" when the source dropped the subject.
 _SEEN_NOTE = (" The source often drops who is meant: decide he or she from the art, the cast "
               "list and the context; when none of them shows it, use the name or \"they\".")
+
+
+# Each kind of region that is not speech: its name in the request, and how to word it. Speech has no
+# entry because the prompt already describes it, so a page of balloons sends no word about kinds.
+_KIND_NOTES = {
+    "thought": ("thought", "a character's inner voice; no quotation marks"),
+    "narration": ("narration", "the narrator's box; a neutral voice, in complete sentences"),
+    # Set small beside the drawn effect, where a sentence would not fit.
+    "sfx": ("sound_effect", "onomatopoeia drawn on the art; one short English sound word (for example "
+                            "\"thud\"), not a sentence"),
+    "sign": ("sign", "a sign or label in the scene; translate it as a label and add nothing"),
+    "caption": ("art_text", "lettering drawn into the art; keep it short"),
+}
+
+# Unless a person set it, a kind is a guess from the pixels: a wide line at the page's edge is called
+# narration and lettering that fits nothing else a sign, so either can be speech.
+_KIND_NOTE = ("\n\nA \"kind\" says what a region looks like when it is not ordinary speech. It was judged from "
+              "the drawing, so where the words plainly are something else, follow the words:\n")
+
+
+def _regions_block(items: list, kinds: list) -> str:
+    """The prompt's list of regions. `items` are what it sends for each, `kinds` their stored kinds."""
+    used = dict(_KIND_NOTES[kind] for kind in _KIND_NOTES if kind in kinds)
+    note = _KIND_NOTE + "\n".join(f"- {name}: {wording}" for name, wording in used.items()) if used else ""
+    marked = [{**item, "kind": _KIND_NOTES[kind][0]} if kind in _KIND_NOTES else item
+              for item, kind in zip(items, kinds)]
+    return f"{note}\n\nRegions on this page (JSON):\n{json.dumps(marked, ensure_ascii=False)}\n\n"
 
 
 # A chapter read page by page, several pages at once, spelled one name three ways; the names
@@ -202,10 +230,13 @@ def _keep_chapter_names(found: dict, chapter_names: dict, source_texts) -> None:
 def translate_regions_by_id(texts_by_id: dict, engine, drama_meta: dict,
                             previous_context: str = "", usage_cb=None, glossary_terms=None,
                             character_notes: str = "", chapter_brief: str = "",
-                            names_out: dict | None = None, summary: bool = True):
+                            names_out: dict | None = None, summary: bool = True,
+                            kinds_by_id: dict | None = None):
     """Id-keyed page translation: translate_page_bubbles (and so the
     extension bridge) and the API jobs go through this. `texts_by_id` maps
-    each region's id to its source text. Returns ({id: translation},
+    each region's id to its source text. `kinds_by_id` maps ids to the regions'
+    stored kinds, so a sign or a thought isn't worded as speech; an id it
+    lacks counts as speech. Returns ({id: translation},
     new_context), or (None, previous_context) when nothing could be applied.
 
     LLM engines get the regions in reading-order chunks of at most
@@ -248,11 +279,12 @@ def translate_regions_by_id(texts_by_id: dict, engine, drama_meta: dict,
         return out, previous_context
 
     items = list(zip(ids, texts_by_id.values()))
+    kinds = {str(k): kind for k, kind in (kinds_by_id or {}).items()}
     got, context = {}, previous_context
     for start in range(0, len(items), REGIONS_PER_CALL):
         chunk_got, context = _translate_region_chunk(
             items[start:start + REGIONS_PER_CALL], engine, drama_meta, context,
-            usage_cb, glossary_terms, character_notes, chapter_brief, names_out, summary)
+            usage_cb, glossary_terms, character_notes, chapter_brief, names_out, summary, kinds)
         got.update(chunk_got or {})
     if not got:
         return None, previous_context
@@ -268,11 +300,10 @@ def _terms_for(glossary_terms, texts) -> list:
 def _translate_region_chunk(items: list, engine, drama_meta: dict, previous_context: str,
                             usage_cb, glossary_terms, character_notes: str = "",
                             chapter_brief: str = "", names_out: dict | None = None,
-                            summary: bool = True):
+                            summary: bool = True, kinds: dict | None = None):
     """One LLM call for [(id, text), ...]. Returns ({id: translation},
     new_context), or (None, previous_context) when the answer doesn't name
     exactly the ids sent, each with a string."""
-    import json
     from core import LANGUAGE_NAMES
     from engine_backends.llm_tasks import call_llm_json
     from translate.translation_guide import build_glossary_block
@@ -290,7 +321,6 @@ def _translate_region_chunk(items: list, engine, drama_meta: dict, previous_cont
     if chapter_brief:
         glossary_block += ("\n\nBrief of the whole chapter (who is speaking, names and what "
                            f"happens), for consistency across pages: {chapter_brief}")
-    payload = json.dumps([{"id": k, "text": t} for k, t in items], ensure_ascii=False)
     # OCR of stylised lettering drops Korean word spaces and swaps look-alike
     # characters (불이 read as 붙이 turned "the school caught fire" into "got into
     # school"), so the model is told the text is machine-read, not authoritative.
@@ -303,7 +333,8 @@ def _translate_region_chunk(items: list, engine, drama_meta: dict, previous_cont
         "character voice and plot consistent with the context below if any. They are listed in reading "
         "order; each has an id." + _NAMES_NOTE + _ENGLISH_ONLY_NOTE + _BLIND_NOTE + _FLOW_NOTE + _TONE_NOTE
         + ocr_note
-        + glossary_block + context_block + f"\n\nRegions on this page (JSON):\n{payload}\n\n"
+        + glossary_block + context_block
+        + _regions_block([{"id": k, "text": t} for k, t in items], [(kinds or {}).get(k) for k in ids])
         + _answer_format(names_out is not None, summary)
     )
     max_tokens = min(max(1500, 200 * len(ids)), _MAX_TOKENS_PER_CALL)
@@ -367,7 +398,8 @@ _MAX_SOLO_RETRIES = 6
 
 def retry_missing_regions(texts_by_id: dict, got: dict, engine, drama_meta: dict,
                           previous_context: str = "", usage_cb=None, glossary_terms=None,
-                          character_notes: str = "", chapter_brief: str = "") -> dict:
+                          character_notes: str = "", chapter_brief: str = "",
+                          kinds_by_id: dict | None = None) -> dict:
     """`got` plus a text-only retry for the ids of `texts_by_id` it lacks: first
     the missing ones together, then (if some are still missing) a few alone, so
     one region the model keeps tripping on cannot hold back the others. Returns
@@ -391,7 +423,8 @@ def retry_missing_regions(texts_by_id: dict, got: dict, engine, drama_meta: dict
             answer, _ = translate_regions_by_id(
                 group, engine, drama_meta, previous_context=previous_context,
                 usage_cb=usage_cb, glossary_terms=glossary_terms,
-                character_notes=character_notes, chapter_brief=chapter_brief)
+                character_notes=character_notes, chapter_brief=chapter_brief,
+                kinds_by_id=kinds_by_id)
         except (TranslationCancelled, TranslateRunStopped, LLMTaskTimeout, HeadroomError):
             # A cancel, a spend limit, a timed-out request still running or a refused
             # memory check must stop the page, not cost one more paid call per group.
@@ -408,13 +441,13 @@ def translate_regions_with_image(regions: list, image: bytes, mime: str, engine,
                                  names_out: dict | None = None, summary: bool = True):
     """The id-keyed page translation of translate_regions_by_id, with the page
     itself sent along. `regions` is [{"id", "text", "box": {x, y, w, h}}] with
-    the boxes in the pixels of `image`. The model reads the picture to correct
+    the boxes in the pixels of `image`, each with its stored "kind" when it is
+    not speech. The model reads the picture to correct
     what the OCR got wrong, who is speaking and what the art shows; its answer
     is still applied only by id. Returns ({id: translation}, new_context), or
     (None, previous_context) when the answer is unusable. Raises RuntimeError
     for an engine that takes no pictures, and whatever the provider raises, so
     the caller can fall back to the text-only path."""
-    import json
     from core import LANGUAGE_NAMES
     from engine_backends.vision import ask_about_image_logged
     from translate.translation_guide import build_glossary_block
@@ -429,17 +462,9 @@ def translate_regions_with_image(regions: list, image: bytes, mime: str, engine,
     if chapter_brief:
         reference += ("\n\nBrief of the whole chapter (who is speaking, names and what "
                       f"happens), for consistency across pages: {chapter_brief}")
-    if any(r.get("sound_effect") for r in regions):
-        # The answer is set small beside the art, so a sentence would not fit.
-        reference += ("\n\nRegions marked sound_effect are onomatopoeia that stay on the art: "
-                      "answer each with one short English sound word (for example \"thud\"), "
-                      "not a sentence.")
     context_block = f"\n\nContext from previous pages: {previous_context}" if previous_context else ""
-    payload = json.dumps(
-        [{"id": r["id"], "text": r["text"],
-          "box": [r["box"]["x"], r["box"]["y"], r["box"]["w"], r["box"]["h"]],
-          **({"sound_effect": True} if r.get("sound_effect") else {})} for r in regions],
-        ensure_ascii=False)
+    items = [{"id": r["id"], "text": r["text"],
+              "box": [r["box"]["x"], r["box"]["y"], r["box"]["w"], r["box"]["h"]]} for r in regions]
     # The OCR text is kept in the request as a cheap anchor (boxes in x, y,
     # width, height), but the picture is what the model is told to trust: OCR
     # drops Korean word spaces and swaps look-alike characters.
@@ -454,7 +479,7 @@ def translate_regions_with_image(regions: list, image: bytes, mime: str, engine,
         "a site watermark, logo or address strip is not dialogue: answer \"\" (an empty string) for "
         "it, never a note about it, because your answer is typeset onto the page as written."
         + _NAMES_NOTE + _ENGLISH_ONLY_NOTE + _SEEN_NOTE + _FLOW_NOTE + _TONE_NOTE + reference + context_block
-        + f"\n\nRegions on this page (JSON):\n{payload}\n\n"
+        + _regions_block(items, [r.get("kind") for r in regions])
         + _answer_format(names_out is not None, summary))
     max_tokens = min(max(1500, 200 * len(ids)), _MAX_TOKENS_PER_CALL)
     text, _usage = ask_about_image_logged(engine, prompt, image, mime, usage_cb, max_tokens=max_tokens)
@@ -543,7 +568,8 @@ def _redo_unusable_with_picture(by_key: dict, result: dict, page_image, engine, 
 
 def recheck_source_script(texts_by_id: dict, result: dict, engine, drama_meta: dict,
                           previous_context: str = "", usage_cb=None, glossary_terms=None,
-                          character_notes: str = "", chapter_brief: str = "", summary: bool = True):
+                          character_notes: str = "", chapter_brief: str = "", summary: bool = True,
+                          kinds_by_id: dict | None = None):
     """(result, still_leaking_ids): `result` with one text-only retry for the answers that
     still contain Japanese, Chinese or Korean characters. A retried answer replaces the
     first only when it has fewer such characters, so the retry can never make a region
@@ -569,7 +595,7 @@ def recheck_source_script(texts_by_id: dict, result: dict, engine, drama_meta: d
                 {k: texts_by_id[k] for k in leaking}, engine, drama_meta,
                 previous_context=previous_context, usage_cb=usage_cb,
                 glossary_terms=glossary_terms, character_notes=notes,
-                chapter_brief=chapter_brief, summary=summary)
+                chapter_brief=chapter_brief, summary=summary, kinds_by_id=kinds_by_id)
         except (TranslationCancelled, TranslateRunStopped, LLMTaskTimeout, HeadroomError):
             raise
         except Exception:
@@ -631,8 +657,7 @@ def _translate_with_page_image(by_key: dict, page_image: dict, engine, drama_met
     chunk answered by the first reader that gives a usable answer."""
     scale = page_image["scale"]
     regions = [{"id": k, "text": b["source_text"],
-                "box": {n: round(b[n] * scale) for n in ("x", "y", "w", "h")},
-                **({"sound_effect": True} if b.get("kind") == "sfx" else {})}
+                "box": {n: round(b[n] * scale) for n in ("x", "y", "w", "h")}, "kind": b.get("kind")}
                for k, b in by_key.items()]
     readers = list(page_image.get("readers") or [
         {"engine": page_image.get("engine"), "usage_cb": page_image.get("usage_cb")}])
@@ -720,6 +745,7 @@ def translate_page_bubbles(bubbles: list, engine, drama_meta: dict, previous_con
     # key -> region map (translate_regions_by_id): a short, reordered or
     # padded answer applies nothing, never a shifted one.
     by_key = {str(i): b for i, b in enumerate(eligible)}
+    kinds = {k: b.get("kind") for k, b in by_key.items()}
     result = None
     new_context = previous_context
     if page_image is not None:
@@ -732,14 +758,14 @@ def translate_page_bubbles(bubbles: list, engine, drama_meta: dict, previous_con
         text_result, new_context = translate_regions_by_id(
             unanswered, engine, drama_meta,
             previous_context=new_context, usage_cb=usage_cb, glossary_terms=glossary_terms,
-            character_notes=character_notes, names_out=found_names, summary=summary)
+            character_notes=character_notes, names_out=found_names, summary=summary, kinds_by_id=kinds)
         if text_result is not None:
             result = {**(result or {}), **text_result}
     if result is not None:
         result, _ = recheck_source_script(
             {k: b["source_text"] for k, b in by_key.items()}, result, engine, drama_meta,
             previous_context=previous_context, usage_cb=usage_cb, glossary_terms=glossary_terms,
-            character_notes=character_notes, summary=summary)
+            character_notes=character_notes, summary=summary, kinds_by_id=kinds)
     if result is not None:
         result = _redo_unusable_with_picture(
             by_key, result, page_image, engine, drama_meta, previous_context, usage_cb,

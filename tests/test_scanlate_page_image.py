@@ -82,7 +82,8 @@ def test_a_page_translation_applies_the_answer_and_scales_the_boxes(monkeypatch)
                                      "", 1, notes, page_image=(b"x", "image/png", 0.5))
     assert ok and context == "ctx" and notes == []
     assert bubbles[0]["translated_text"] == "EN hello" and bubbles[1]["translated_text"] == ""
-    assert seen["regions"] == [{"id": "0", "text": "你好", "box": {"x": 50, "y": 100, "w": 20, "h": 10}}]
+    assert seen["regions"] == [{"id": "0", "text": "你好", "box": {"x": 50, "y": 100, "w": 20, "h": 10},
+                                "kind": "bubble"}]
 
 
 def test_a_failed_picture_request_falls_back_to_the_text_request(monkeypatch):
@@ -324,6 +325,104 @@ def test_both_prompts_ask_for_natural_dialogue_and_only_the_blind_one_forbids_gu
         assert "romanised" in sent[key]
     assert "never guess he or she" in sent["text_only"]
     assert "never guess he or she" not in sent["picture"]
+
+
+# What each kind of region is called in the request; speech is not marked.
+MARKS = {"thought": "thought", "narration": "narration", "sfx": "sound_effect", "sign": "sign",
+         "caption": "art_text"}
+
+
+class _Requests(list):
+    """Every request as (prompt, its regions). Each id asked for is answered, unless `answers` holds
+    something for that call."""
+
+    def __init__(self):
+        super().__init__()
+        self.answers = []
+
+    def reply(self, prompt):
+        items = json.loads(prompt.split("(JSON):\n", 1)[1].split("\n\n", 1)[0])
+        self.append((prompt, items))
+        return _answer(self.answers.pop(0) if self.answers
+                       else {item["id"]: f"English {item['id']}" for item in items})
+
+
+@pytest.fixture
+def requests_sent(monkeypatch):
+    from engine_backends import llm_tasks
+    sent = _Requests()
+    monkeypatch.setattr(llm_tasks, "call_llm_json", lambda engine, prompt, **kw: sent.reply(prompt)[0])
+    monkeypatch.setattr(vision, "ask_about_image", lambda engine, prompt, *a, **kw: sent.reply(prompt))
+    monkeypatch.setattr(run_svc, "picture_readers", lambda engine, name: [(engine, name)])
+    monkeypatch.setattr(run_svc.paid_calls, "usage_logger", lambda *a, **k: None)
+    return sent
+
+
+def _run(bubbles, picture=False):
+    return run_svc._translate(bubbles, _Engine(), "claude", {"source_language": "ja"}, None, "", 1, [],
+                              page_image=(b"x", "image/png", 1.0) if picture else None)
+
+
+def _quick_read(bubbles, picture=False):
+    return scanlate_translate.translate_page_bubbles(
+        bubbles, _Engine(), {"source_language": "ja"},
+        page_image={"data": b"x", "mime": "image/png", "scale": 1.0} if picture else None)
+
+
+@pytest.mark.parametrize("picture", [False, True])
+@pytest.mark.parametrize("translate", [_run, _quick_read])
+def test_only_regions_that_are_not_speech_are_marked_and_explained(requests_sent, translate, picture):
+    kinds = ["bubble", *MARKS]
+    translate([_region(f"文{i}", kind=kind, include_sfx=True) for i, kind in enumerate(kinds)], picture)
+    [(prompt, items)] = requests_sent
+    assert [item.get("kind") for item in items] == [None, *MARKS.values()]
+    before_regions = prompt.split("Regions on this page (JSON)")[0]
+    assert all(f"- {mark}: " in before_regions for mark in MARKS.values())
+
+
+@pytest.mark.parametrize("picture", [False, True])
+@pytest.mark.parametrize("translate", [_run, _quick_read])
+def test_a_page_of_speech_sends_the_request_it_always_sent(requests_sent, translate, picture):
+    translate([_region("一"), _region("二")], picture)
+    unmarked = [{k: v for k, v in _region(text).items() if k != "kind"} for text in "一二"]
+    translate(unmarked, picture)
+    (with_kinds, items), (without, _items) = requests_sent
+    assert with_kinds == without and "kind" not in with_kinds.split("Regions on this page (JSON)")[1]
+    assert 'A "kind"' not in with_kinds and not any(f"- {mark}: " in with_kinds for mark in MARKS.values())
+    assert all(set(item) <= {"id", "text", "box"} for item in items)
+
+
+def test_only_the_kinds_on_the_page_are_explained(requests_sent):
+    _run([_region("一"), _region("営業中", kind="sign")])
+    prompt = requests_sent[0][0]
+    assert "- sign: " in prompt and "follow the words" in prompt     # speech on dark art is called a sign too
+    assert not any(f"- {mark}: " in prompt for mark in MARKS.values() if mark != "sign")
+
+
+@pytest.mark.parametrize("first_answer", [{"0": "Hello"}, {"0": "Hello", "1": "営業中 sign"}],
+                         ids=["an id is missing", "source characters are left in"])
+def test_asking_again_still_says_what_the_region_is(requests_sent, first_answer):
+    requests_sent.answers.append(first_answer)
+    bubbles = [_region("一"), _region("営業中です", kind="sign")]
+    _run(bubbles)
+    _prompt, asked_again = requests_sent[-1]
+    assert len(requests_sent) > 1
+    assert {item["id"]: item.get("kind") for item in asked_again}["1"] == "sign"
+    assert bubbles[1]["translated_text"] == "English 1"
+
+
+def test_an_answer_that_misses_an_id_applies_nothing_on_a_page_with_kinds(requests_sent):
+    requests_sent.answers.append({"0": "only one"})
+    got, context = scanlate_translate.translate_regions_by_id(
+        {"0": "一", "1": "営業中"}, _Engine(), {}, previous_context="keep", kinds_by_id={"0": "bubble", "1": "sign"})
+    assert got is None and context == "keep"
+
+
+def test_a_kind_reaches_its_region_whatever_type_the_id_is(requests_sent):
+    scanlate_translate.translate_regions_by_id({7: "一", 8: "営業中"}, _Engine(), {},
+                                               kinds_by_id={8: "sign", 9: "thought", 7: "not a kind"})
+    [(_prompt, items)] = requests_sent
+    assert [(item["id"], item.get("kind")) for item in items] == [("7", None), ("8", "sign")]
 
 
 class _AnswersByCall:
