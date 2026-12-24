@@ -691,14 +691,15 @@ def labels_as_before(turns, earlier, taken) -> dict:
     a speaker's name and voice are stored under the label, so a voice takes back the one it had: the
     label it shares the most time with, when no other voice shares more with that label (so the
     smaller part of a split voice takes nobody's name). earlier: lists of (start, end, label), the
-    better evidence first. A voice with no match never takes a label in `taken`: it is someone else's."""
+    better evidence first; a blank label is speech known to be nobody's yet. A voice with no match
+    never takes a label in `taken`: it is someone else's."""
     kept: dict = {}
     for spans in earlier:
         shared = _seconds_together(turns, spans)
         for voice, heard in shared.items():
             label = max(heard, key=lambda name: heard[name])
             closest = max(shared, key=lambda v: shared[v].get(label, 0.0))
-            if voice == closest and voice not in kept and label not in kept.values():
+            if label and voice == closest and voice not in kept and label not in kept.values():
                 kept[voice] = label
     used = {*taken, *kept.values()}
     for voice in sorted({t["speaker"] for t in turns} - kept.keys()):

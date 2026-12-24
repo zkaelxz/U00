@@ -857,6 +857,98 @@ class TestNamesStayWithTheirVoices:
             SPEAKER_00=(10.0, 30.0), SPEAKER_01=self.LING)})
         assert self._names(isolated_db, did) == ["Ling", "Ling"] + ["Doctor"] * 4
 
+    def _again(self, did, **voices):
+        diarization_service.apply_diarization_result(did, {"model": "m", "segments": self._turns(**voices)})
+
+    def _transcribed_again(self, db, did):
+        db.save_line_history_snapshot(did, db.load_line_objects(did), "before re-transcribe")
+        self._transcribed(db, did)
+
+    def test_a_larger_voice_merged_into_a_speaker_does_not_take_the_name(self, isolated_db):
+        from services import characters_service
+        did, ddir = self._detected(isolated_db)
+        merged = (10.0, 30.0)
+        self._again(did, SPEAKER_00=self.LING, SPEAKER_01=merged)
+        characters_service.merge_speakers(did, "SPEAKER_01", "SPEAKER_00")
+        lines = isolated_db.load_line_objects(did)
+        assert [ln.speaker for ln in lines] == ["SPEAKER_00"] * 6
+        self._again(did, SPEAKER_00=self.LING, SPEAKER_01=merged)
+        assert self._names(isolated_db, did) == ["Ling"] * 6
+        # Still two voices, so the lines can be told apart again.
+        assert [t["speaker"] for t in diarize.load_turns(ddir)] == ["SPEAKER_00", "SPEAKER_01"]
+
+    def test_lines_moved_by_hand_do_not_swap_the_names(self, isolated_db):
+        did, _ = self._detected(isolated_db)
+        self._again(did, SPEAKER_00=(0.0, 5.0), SPEAKER_01=(5.0, 30.0))
+        lines = isolated_db.load_line_objects(did)
+        for ln in lines[1:4]:
+            ln.speaker, ln.speaker_manual = "SPEAKER_00", True
+        isolated_db.save_lines(did, lines, fields=("speaker", "speaker_manual"))
+        self._again(did, SPEAKER_01=(0.0, 5.0), SPEAKER_00=(5.0, 30.0))
+        assert self._names(isolated_db, did) == ["Ling"] * 4 + ["Chen"] * 2
+
+    @pytest.mark.parametrize("detected_before", [False, True])
+    def test_one_line_set_by_hand_does_not_name_a_whole_voice(self, isolated_db, detected_before):
+        if detected_before:
+            did, _ = self._detected(isolated_db)
+        else:
+            did, _ = _drama_with_audio(isolated_db)
+        self._transcribed(isolated_db, did)
+        lines = isolated_db.load_line_objects(did)
+        lines[2].speaker, lines[2].speaker_manual = "Shopkeeper", True
+        isolated_db.save_lines(did, lines, fields=("speaker", "speaker_manual"))
+        self._again(did, SPEAKER_01=self.LING, SPEAKER_00=(10.0, 30.0))
+        ling, chen = ("Ling", "Chen") if detected_before else ("SPEAKER_01", "SPEAKER_00")
+        assert self._names(isolated_db, did) == [ling, ling, "Shopkeeper", chen, chen, chen]
+
+    def test_a_rename_and_a_swap_outlive_a_new_transcription(self, isolated_db):
+        from services import characters_service
+        did, _ = self._detected(isolated_db)
+        characters_service.rename_speaker(did, "SPEAKER_01", "Doctor")
+        self._transcribed_again(isolated_db, did)
+        self._again(did, SPEAKER_01=self.LING, SPEAKER_00=self.CHEN)
+        assert self._names(isolated_db, did) == ["Ling", "Ling", "Doctor", "Doctor", None, None]
+        characters_service.swap_speakers(did, "SPEAKER_00", "Doctor")
+        self._transcribed_again(isolated_db, did)
+        self._transcribed_again(isolated_db, did)  # This copy has no speakers.
+        self._again(did, SPEAKER_00=self.LING, SPEAKER_01=self.CHEN)
+        assert self._names(isolated_db, did) == ["Doctor", "Doctor", "Ling", "Ling", None, None]
+
+    @pytest.mark.parametrize("known_by", ["name", "line"])
+    def test_a_new_voice_never_gets_a_number_that_is_somebodys(self, isolated_db, known_by):
+        did, _ = self._detected(isolated_db)
+        self._transcribed(isolated_db, did)
+        if known_by == "line":
+            isolated_db.upsert_character(did, "SPEAKER_01", character_name="")
+            lines = isolated_db.load_line_objects(did)
+            lines[5].speaker, lines[5].speaker_manual = "SPEAKER_01", True
+            isolated_db.save_lines(did, lines, fields=("speaker", "speaker_manual"))
+        self._again(did, SPEAKER_00=(0.0, 20.0), SPEAKER_01=self.NEW)
+        assert isolated_db.load_line_objects(did)[4].speaker == "SPEAKER_02"
+
+    @pytest.mark.parametrize("voice", [None, [1.0, 0.0]])
+    def test_a_solo_creator_keeps_the_name_when_the_other_half_is_bigger(self, isolated_db, voice):
+        did, _ = _drama_with_audio(isolated_db)
+        series = isolated_db.get_or_create_series("Solo")
+        isolated_db.update_drama(did, series_id=series)
+        isolated_db.set_series_speaker_mode(series, "solo")
+        if voice:
+            char = isolated_db.insert_series_character(series, "Creator")
+            isolated_db.update_series_character_voice_fingerprint(char, voice)
+        self._transcribed(isolated_db, did)
+        result = {"model": "m", "segments": self._turns(SPEAKER_00=(0.0, 14.0), SPEAKER_01=(14.0, 30.0)),
+                  "embeddings": {"SPEAKER_00": [1.0, 0.0], "SPEAKER_01": [1.0, 0.0]}}
+        diarization_service.apply_diarization_result(did, result)
+        label = isolated_db.load_line_objects(did)[0].speaker
+        isolated_db.upsert_character(did, label, character_name="Ling", voice_design="a soft voice")
+        for turns in (result["segments"], self._turns(SPEAKER_00=(0.0, 16.0), SPEAKER_01=(16.0, 30.0)),
+                      self._turns(SPEAKER_00=(0.0, 14.0), SPEAKER_01=(14.0, 17.0), SPEAKER_02=(17.0, 30.0))):
+            diarization_service.apply_diarization_result(did, {
+                **result, "segments": turns, "embeddings": {t["speaker"]: [1.0, 0.0] for t in turns}})
+            assert self._names(isolated_db, did) == ["Ling"] * 6
+        row, = [c for c in isolated_db.list_characters(did) if c["character_name"]]
+        assert row["voice_design"] == "a soft voice"
+
     def test_the_old_speakers_can_be_brought_back(self, isolated_db):
         did, _ = self._detected(isolated_db)
         assert isolated_db.list_line_history(did) == []  # The first run had nothing to replace.

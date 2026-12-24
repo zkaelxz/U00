@@ -1242,9 +1242,10 @@ line Nemotron is unsure about (its confidence below 0.8) gets no speaker rather 
 more blank speakers to fill in by hand and fewer wrong ones; pyannote runs and solo series are unaffected, and
 lines whose speaker you set by hand are kept unless you choose to replace them. Titles detected before this
 change keep their labels until you run Detect speakers again. Running it again keeps each name and voice with
-the right person: every voice it finds takes back the speaker its lines had, and a voice heard for the first
-time gets a new SPEAKER number. If the speaker of any line changes, the lines as they were go into Records →
-Line history first (also for Reassign speakers and for speakers read from on-screen captions).
+the right person: every voice it finds takes back the speaker its lines had (after a new transcription, the
+speaker they had before it), and a voice heard for the first time gets a new SPEAKER number. If the speaker of
+any line changes, the lines as they were go into Records → Line history first (also for Reassign speakers and
+for speakers read from on-screen captions).
 
 ### Live (experimental)
 
