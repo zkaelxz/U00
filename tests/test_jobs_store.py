@@ -204,9 +204,10 @@ class TestAFailedWriteIsVisibleAndRetried:
         job = bg.get_status("st_fail")
         assert job["sync_error"] and "SECRET1234567890" not in job["sync_error"]
         assert job["detail_state"] == "unknown"
-        # The last written status stands, and the list says why.
+        # The row still says running; the list shows how the job ended, and that it isn't saved.
+        assert db.get_job_record("st_fail")["status"] == "running"
         listed = {j["job_id"]: j for j in client.get("/api/jobs").json()["items"]}["st_fail"]
-        assert listed["status"] == "running"
+        assert (listed["status"], listed["outcome"]) == ("done", "ok")
         assert "Job state could not be saved (" in listed["message"]
         assert "showing the in-memory state" in listed["message"]
         assert "SECRET1234567890" not in str(listed)

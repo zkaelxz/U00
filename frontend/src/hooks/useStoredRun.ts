@@ -5,7 +5,7 @@ import { browserSession } from '../api/sessionStore'
 import { accountStorage, accountUnsure, writeForAccount } from './useSession'
 import { useReattachJob } from './useReattachJob'
 import { useStageDraft, type DraftStorage } from './useStageDraft'
-import { browserStorage } from './usePersistedState'
+import { ACCOUNT_KEYS, rawStorage } from './usePersistedState'
 
 /*
  * Results and forms that survive leaving a page and coming back.
@@ -82,18 +82,10 @@ function removeByPrefix(storage: Storage | null, prefixes: readonly string[]): v
 }
 
 /** Forget every stored result and the stage drafts; called when the person signs out. */
-export function clearStoredRuns(storage: Storage | null = browserStorage()): void {
+export function clearStoredRuns(storage: Storage | null = rawStorage()): void {
   removeByPrefix(storage, [RUN_KEY_PREFIX, 'baihe.draft.'])
 }
 
-const ACCOUNT_LOCAL = [
-  // Typed names, reading places, and pointers to the last person's own run, stream and series.
-  'baihe.pref.glossary.ui.', 'baihe.pref.makeSubtitles.run', 'baihe.pref.live.startedLink', 'baihe.pref.sources.lastSeries',
-  'baihe.pref.sources.lastRead.', 'baihe.pref.sources.moveUndo.', 'baihe.pref.manga.last.', 'baihe.pref.review.at.',
-  // Sent to whichever account is signed in. The phone lists go together with their sync cursor (phoneTracked, phoneTrackedGone,
-  // phoneReads, phoneSync): a cursor from another account would skip rows. The PC keeps each account's synced copy.
-  'baihe.pref.watch.at', 'baihe.pref.watch.serverSeen.', 'baihe.pref.browse.phoneTracked', 'baihe.pref.browse.phoneReads', 'baihe.pref.browse.phoneSync',
-]
 // Parked line edits, undo handles and dismissed suggestions. The tab's other keys describe the device, not the person.
 const ACCOUNT_SESSION = ['baihe.review.', 'baihe.watch.draft.', 'baihe.characters.']
 
@@ -138,7 +130,7 @@ function nameEdits(signIn: string, owner: string): void {
 }
 
 const accountStores = (): [Storage | null, readonly string[]][] => [
-  [browserStorage(), [RUN_KEY_PREFIX, 'baihe.draft.', ...ACCOUNT_LOCAL]],
+  [rawStorage(), ACCOUNT_KEYS],
   [browserSession(), ACCOUNT_SESSION],
 ]
 
@@ -171,9 +163,15 @@ const heldByOther = (storage: Storage | null, owner: string, signIn: string): bo
 
 /** Whose localStorage's copies were last noted to be; under another sign-in that no account was known for, no one's here. */
 export function notedOwner(signIn: string): string | null {
-  const storage = browserStorage()
+  const storage = rawStorage()
   const unnamed = readNote(storage, SIGN_IN_KEY)
   return readOwner(storage) ?? (unnamed !== null && unnamed !== signIn ? NO_OWNER : null)
+}
+
+/** Are localStorage's copies `owner`'s? Undefined when nobody was noted. */
+export function localCopiesOf(owner: string): boolean | undefined {
+  const noted = readOwner(rawStorage())
+  return noted === null ? undefined : noted === owner
 }
 
 /** Does this browser hold copies left by someone other than `owner`, signed in as `signIn`? False when it never noted
@@ -190,13 +188,13 @@ export function claimAccountStorage(owner: string, signIn: string): void {
   }
   nameEdits(signIn, owner)
   // An account without a token cannot be told from a visitor who is not signed in.
-  writeNote(browserStorage(), SIGN_IN_KEY, signIn === NO_TOKEN && owner !== PC_OWNER ? null : signIn)
+  writeNote(rawStorage(), SIGN_IN_KEY, signIn === NO_TOKEN && owner !== PC_OWNER ? null : signIn)
 }
 
 /** May a page /me has not named an account for save to localStorage? Only when the store was last noted under the same
  * sign-in, or is nobody's: then it is noted as this sign-in's, so the next account to sign in doesn't get it. */
 export function takesUnnamedSaves(signIn: string): boolean {
-  const storage = browserStorage()
+  const storage = rawStorage()
   const noted = readNote(storage, SIGN_IN_KEY)
   if (noted === null && readOwner(storage) === null) {
     writeNote(storage, SIGN_IN_KEY, signIn)

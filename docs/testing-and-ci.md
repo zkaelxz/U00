@@ -42,6 +42,8 @@ access), and ownership checks. When in doubt, treat a PR as risky. Release tags 
 2. **The order.** Once the independent review passes (and, for a risky PR, the security review), the owning thread checks the lane
    (step 3), merges the base in first if the lane is overlap, and turns auto-merge on; GitHub merges it when the checks are
    green. No typed "Merge NNNN" or other word from the owner is needed, and none is a merge order.
+   After a push, wait until its Tests run has started before turning auto-merge on: the two share a concurrency group,
+   so a push's run that arrives second cancels the one with the browser tests (turning auto-merge off and on restarts them).
 3. **The lane**, decided when the merge is about to happen:
    - **Clear lane.** The PR shares no changed file with anything merged into `baihe-subtitler` since the PR last merged the
      base (the user guide files don't count, below), and changes none of the files under "Always the overlap lane" below.

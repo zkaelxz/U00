@@ -1,6 +1,6 @@
 // Where the viewer is in each title: kept in this browser and on the server, under the account it was reached by.
 import { readerApi } from '../../api/reader'
-import { browserStorage, PREF_KEY_PREFIX, readPref, writePref } from '../../hooks/usePersistedState'
+import { PREF_KEY_PREFIX, rawStorage, readPref, writePref } from '../../hooks/usePersistedState'
 import { accountKnown, accountStorage, sendWhenKnown, writeForAccount } from '../../hooks/useSession'
 import { hasMoved, positionKey, positionTimeKey, serverSeenKey, type SavedPlace } from './watchLogic'
 
@@ -49,7 +49,7 @@ export function savePlace(id: number, seconds: number, toServer = true): boolean
   keep(id, seconds, at)
   if (!toServer) return false
   return sendWhenKnown(`watch.place.${id}`, (f) => {
-    const store = browserStorage()
+    const store = rawStorage()
     if (keptAt(id, store) > at) return
     writePref(store, serverSeenKey(id), seconds)
     void readerApi.saveWatchPosition(id, seconds, at, f).catch(() => undefined)
