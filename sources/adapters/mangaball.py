@@ -24,7 +24,7 @@ from urllib.parse import quote, urlsplit
 
 from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only
 from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, FetchFailed,
-                      PageRef, SearchResult, SeriesInfo)
+                      PageRef, SearchResult, SeriesInfo, SourceError)
 from ..registry import register
 
 BASE_URL = "https://mangaball.com"
@@ -48,6 +48,9 @@ CHAPTER_PAGE_LIMIT = 50
 # size drops back to the 50 the site is known to honour.
 LARGE_CHAPTER_PAGE_LIMIT = 100
 MAX_CHAPTER_PAGES = 400
+# A list that is still loading after this long is handed back as it stands, marked partial, so a
+# very long series gives the person something instead of nothing.
+MAX_LIST_SECONDS = 600.0
 
 _ID = re.compile(r"[0-9a-f]{24}")
 _COVER_HOST = "https://bulbasaur.poke-black-and-white.net/covers"
@@ -106,6 +109,7 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
     default_headers = {"Referer": REFERER, "Accept": "application/json"}
     images_only = True
     default_page_ext = ".webp"
+    chapter_notice = ""
     supports_adult_toggle = True
     # Covers sit on a picture server of their own; the API host keeps its 5 s floor above.
     cover_pace = (0.3, 0.9)
@@ -187,6 +191,8 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
 
     def get_chapters(self, series_id: str):
         series_id = _safe_id(series_id, "series id")
+        # Read by the caller after the call: the list alone can't say that it is short.
+        self.chapter_notice = ""
         for limit in (LARGE_CHAPTER_PAGE_LIMIT, CHAPTER_PAGE_LIMIT):
             try:
                 by_number = self._chapters_at(series_id, limit)
@@ -206,9 +212,18 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
 
     def _chapters_at(self, series_id: str, limit: int) -> dict:
         by_number, seen, page, total = {}, set(), 1, 1
+        started = self.client.clock()
         while page <= min(total, MAX_CHAPTER_PAGES):
-            data = self._json(f"/title/chapter-listing?title_id={series_id}&limit={limit}&page={page}",
-                              f"Loading the chapter list (page {page})")
+            try:
+                data = self._json(f"/title/chapter-listing?title_id={series_id}&limit={limit}&page={page}",
+                                  f"Loading the chapter list (page {page})")
+            except SourceError:
+                # A cancel is not a SourceError and still stops the job. A first page that
+                # fails is a plain failure; a later one keeps what was read, marked partial.
+                if page == 1:
+                    raise
+                self._mark_partial(page - 1, total, "the site stopped answering or asked for a check")
+                break
             rows = data.get("data")
             pagination = data.get("pagination")
             if not isinstance(rows, list) or not isinstance(pagination, dict):
@@ -231,7 +246,16 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
                     continue
                 by_number[number] = cid
             page += 1
+            if page <= min(total, MAX_CHAPTER_PAGES) and self.client.clock() - started > MAX_LIST_SECONDS:
+                self._mark_partial(page - 1, total, "it was taking too long")
+                break
         return by_number
+
+    def _mark_partial(self, read: int, total: int, why: str) -> None:
+        # The notice (not the exception text) reaches the person: fixed words, nothing from the
+        # site or the request.
+        self.chapter_notice = (f"Only the first {read} of {total} pages of this chapter list were read "
+                               f"({why}), so some chapters are missing. Try again later.")
 
     def get_pages(self, chapter):
         chapter_id = _safe_id(chapter.chapter_id, "chapter id")

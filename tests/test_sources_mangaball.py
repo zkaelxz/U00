@@ -246,3 +246,38 @@ class TestRedirectAndLoop:
             f"{API}/title/chapter-listing?title_id={SID}&limit=100&page=1": page(1, [_chapter(C1, 1)]),
             f"{API}/title/chapter-listing?title_id={SID}&limit=100&page=2": page(2, [])})
         assert len(a.get_chapters(SID)) == 1 and len(t.calls) == 2
+
+
+class TestPartialList:
+    @staticmethod
+    def _page(n, total=5):
+        return js({"status": "success", "data": [_chapter(f"6b0e10bddf2ada302cf0000{n}", n)],
+                   "pagination": {"page": n, "total_pages": total}})
+
+    def test_a_later_page_that_fails_keeps_what_was_read_and_says_so(self):
+        routes = {f"{API}/title/chapter-listing?title_id={SID}&limit=100&page={n}": self._page(n)
+                  for n in (1, 2)}
+        a, _ = _adapter(routes)
+        chapters = a.get_chapters(SID)
+        assert len(chapters) == 2
+        assert "first 2 of 5 pages" in a.chapter_notice and "Try again" in a.chapter_notice
+
+    def test_a_complete_list_has_no_notice_and_a_second_call_clears_an_old_one(self):
+        a, _ = _adapter({f"{API}/title/chapter-listing?title_id={SID}&limit=100&page=1": self._page(1, total=1)})
+        a.chapter_notice = "old"
+        a.get_chapters(SID)
+        assert a.chapter_notice == ""
+
+    def test_a_first_page_that_fails_is_still_a_failure(self):
+        a, _ = _adapter({})
+        with pytest.raises(SourceError):
+            a.get_chapters(SID)
+        assert a.chapter_notice == ""
+
+    def test_a_list_taking_too_long_is_handed_back_partial(self, monkeypatch):
+        monkeypatch.setattr(mangaball, "MAX_LIST_SECONDS", -1.0)
+        routes = {f"{API}/title/chapter-listing?title_id={SID}&limit=100&page={n}": self._page(n)
+                  for n in (1, 2, 3)}
+        a, t = _adapter(routes)
+        assert len(a.get_chapters(SID)) == 1 and len(t.calls) == 1
+        assert "taking too long" in a.chapter_notice
