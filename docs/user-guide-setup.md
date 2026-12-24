@@ -26,7 +26,7 @@ optional packages from Diagnostics afterwards.
    ```
    .\setup.bat
    ```
-   It checks for Git, Python 3.12 or newer (it installs 3.13 if none is found), ffmpeg (with the subtitles
+   It checks for Git, Python 3.13 or newer (it installs 3.13 if none is found), ffmpeg (with the subtitles
    filter) and, only if the app's screens still have to be built, Node.js 22 or newer (it warns if your Node
    is older than 22.23.4, 24.22.1 or 26.12.1, which have a security fix, and offers to update it with
    `winget`), and installs what is missing with `winget` (it may ask for permission; the script needs no admin
@@ -123,15 +123,16 @@ real library location if `BAIHE_DATA_DIR` is set.
   prints the same warning for an unpatched Node. In a fresh git clone (no `frontend\dist` yet) a plain
   `start.bat` builds them the first time when `npm` is on PATH; without Node.js it stops and says to install
   it and run `start.bat` again.
-- **Python version.** When it creates the virtual environment, `start.bat` stops if Python is older than 3.12
+- **Python version.** When it creates the virtual environment, `start.bat` stops if Python is older than 3.13
   and warns (then carries on) if it is newer than 3.13, since only 3.13 is tested. The check is skipped once
-  the environment exists, so `--python-version 3.13` only takes effect for a new one.
+  the environment exists, so `--python-version 3.13` only takes effect for a new one. An environment made on
+  3.12 still starts but the setup check warns: delete the `venv` folder and run `start.bat` again.
 - **Flags.** `--portable`, `--server-only` (don't open a window), `--ci`, `--no-update`, `--build-frontend`,
   and `--python-version 3.13` (or a `PYTHON_VERSION` marker file).
 
 ### Prerequisites and manual install
 
-Python 3.12 or 3.13 (CI and the installer use 3.13) and `ffmpeg` with libass (for burning subtitles; most
+Python 3.13 (what CI and the installer use) and `ffmpeg` with libass (for burning subtitles; most
 builds have it). Node.js 22 is only needed to build the frontend yourself.
 
 ```bash

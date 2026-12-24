@@ -26,7 +26,7 @@ import db
 import env_reader
 from lib import url_guard
 from services import ownership_service, settings_service
-from lib.errors import (InvalidInputError, NotFoundError,
+from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
                                      UnsupportedOperationError)
 from services import private_sites_service
 from services.sources_extension_service import (
@@ -291,6 +291,16 @@ def may_change_any_tracked(principal) -> bool:
     """Changing a series others track is the owner's, or an admin's with the override (an admin
     away from the PC acts as a member)."""
     return ownership_service.may_override(principal) and not ownership_service.guest_view(principal)
+
+
+def refuse_owner_sign_in(row, principal, what: str) -> None:
+    """409 unless the principal may make a tracked series use the PC owner's browser sign-in.
+    chapter_check_service downloads with it when no account linked or saves the series. An account
+    that only saves it doesn't count here: saving turned off at the PC clears that account, and the
+    import would be signed in as the PC owner again."""
+    if row.get("linked_by_user_id") is None and not may_change_any_tracked(principal):
+        raise ConflictError("This series was set up at the PC and downloads with the PC's browser sign-in, "
+                            f"so only the PC owner or an admin can {what}.")
 
 
 def visible_tracked_keys(principal, writing: bool = False):
@@ -697,8 +707,6 @@ def require_link_editable(source: str, series_id: str, principal) -> None:
 def require_member_tracking_room(principal) -> None:
     """Refuses a member one more tracked series past MEMBER_TRACKED_LIMIT; the
     PC owner (no account) is never counted. Call it only for a new series."""
-    from lib.errors import ConflictError
-
     uid = (principal or {}).get("user_id")
     if uid is not None and sum(1 for users in store.followers().values() if uid in users
                                ) >= MEMBER_TRACKED_LIMIT:
@@ -720,7 +728,6 @@ def set_tracked(source: str, series_id: str, tracked: bool, title: str = "", url
 
     import background_jobs
     from services import sources_search_service as search
-    from lib.errors import ConflictError
 
     if tracked or source not in registry.REMOVED_SOURCES:
         require_source(source)     # a removed source's series can still be untracked

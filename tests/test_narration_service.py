@@ -911,3 +911,18 @@ def test_a_moved_line_that_shared_its_clip_is_narrated_again(isolated_db, monkey
     # The shared file speaks both lines, so it is longer than either one's slot.
     assert by_zh["甲。"].dub_filename is None
     assert by_zh["乙。"].dub_filename == "dub_clips/line_0000-0001.wav"
+
+
+def test_a_moved_line_whose_clip_also_spoke_a_removed_line_is_narrated_again(isolated_db, monkeypatch):
+    text = "甲。\n\n乙。\n\n丙。\n\n丁。"
+    did = _drama(isolated_db, novel=text)
+    _fake_tagger(monkeypatch)
+    _split(did, text)
+    lines = isolated_db.load_line_objects(did)
+    for i, ln in enumerate(lines):
+        ln.start, ln.end = i * 2.0, i * 2.0 + 2.0
+        ln.dub_filename = "dub_clips/line_0000-0001_0123456789.wav" if i < 2 else f"dub_clips/line_{i:04d}_0123456789.wav"
+    isolated_db.save_lines(did, lines)
+    _split(did, "甲。\n\n丙。\n\n丁。")
+    _split(did, "丙。\n\n丁。\n\n甲。")
+    assert {ln.zh: ln for ln in isolated_db.load_line_objects(did)}["甲。"].dub_filename is None

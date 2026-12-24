@@ -134,9 +134,10 @@ _MOVED = "moved:"
 
 
 def hide_retry_rows(conn, source: str, series_id: str, drama_id: int) -> None:
-    """For a series moved to another source: its waiting chapters stay as history, off the title's list."""
+    """For a series moved to another source: its waiting chapters stay as history, off the title's list. A half-written
+    text chapter stays listed: its offset still blocks chapter renames (has_text_retry_marker)."""
     conn.execute("UPDATE import_retry SET status=? || status WHERE source=? AND series_id=? AND drama_id=? "
-                 "AND status NOT LIKE ? || '%'", (_MOVED, source, str(series_id), drama_id, _MOVED))
+                 "AND status NOT LIKE ? || '%' AND text_offset IS NULL", (_MOVED, source, str(series_id), drama_id, _MOVED))
 
 
 def show_retry_rows(conn, source: str, series_id: str, drama_id: int) -> None:
