@@ -1,5 +1,5 @@
 """
-scanlate_watermark.py -- spots a source site's watermark among a page's text regions.
+scanlate_watermark.py -- spots a source site's watermark among a page's text regions, and paints it out.
 
 A reader site stamps its name or address on every page. OCR reads it like any
 other lettering, so without this it is translated and typeset onto the art.
@@ -9,6 +9,8 @@ import difflib
 import re
 import unicodedata
 from collections.abc import Sequence
+
+import numpy as np
 
 _DOMAIN = re.compile(
     r"(https?:/|www\.|\b[a-z0-9][a-z0-9-]{1,}\.(?:com|net|org|co|kr|cc|me|tv|xyz|top|site|"
@@ -336,3 +338,122 @@ def _lacks_site_name_line(region: dict) -> bool:
     line, with the site's name, under it that OCR of the faint overlay does not find."""
     text = region.get("source_text") or ""
     return "\n" not in text.strip() and bool(_PROMO.search(_STRIP.sub("", text))) and "구글" not in text
+
+
+# A stamp is mostly printed half see-through, so it changes a pixel less than drawn ink does. An opaque one,
+# or a white one on a dark page, is as strong as ink: its address strip shows how strong. For its logo that
+# is trusted only where nothing is drawn round the stamp, or ink of the same strength would go with it.
+_STAMP_MAX_CONTRAST = 90
+_STAMP_MAX_OF_STRIP = 1.5
+_STAMP_MIN_CONTRAST = 6         # JPEG noise stays under this
+_STAMP_MARK_CONTRAST = 25       # tells one mark from the next, over the blur between them
+_STAMP_SOFT_EDGE_PX = 11
+_GROUND_RING_PX = 16            # page round the area that the ground under the stamp is read from
+_GROUND_WINDOW_PX = 31
+_GROUND_INK_CONTRAST = 30
+# Past any of these the stamp lies on a drawing.
+_CALM_MAX_INK_SHARE = 0.1
+_CALM_MAX_SPREAD = 70
+_CALM_MAX_MARGIN_SHARE = 0.045
+_CALM_MARGIN_PX = 8             # the area's own margin, which the stamp doesn't reach
+_CALM_MARGIN_CONTRAST = 15
+
+
+def _grown(mask, side: int):
+    """`mask` grown to every pixel within a `side` x `side` square."""
+    import cv2
+    return cv2.dilate(mask.astype(np.uint8), np.ones((side, side), np.uint8)) > 0
+
+
+def _continued_ground(image, known):
+    """`image` (float) with every pixel outside `known` blended smoothly from the known ones round it."""
+    import cv2
+    h, w = known.shape
+    if min(h, w) <= 8:
+        ground, rounds = np.full(image.shape, image[known].mean(axis=0), np.float32), 200
+    else:
+        half = ((w + 1) // 2, (h + 1) // 2)
+        weight = cv2.resize(known.astype(np.float32), half, interpolation=cv2.INTER_AREA)
+        smaller = cv2.resize(image * known[..., None], half, interpolation=cv2.INTER_AREA)
+        smaller = _continued_ground(smaller / np.maximum(weight, 1e-6)[..., None], weight > 0)
+        ground, rounds = cv2.resize(smaller, (w, h), interpolation=cv2.INTER_LINEAR), 20
+    for _ in range(rounds):
+        ground = np.where(known[..., None], image, cv2.blur(ground, (3, 3)))
+    return ground.astype(np.float32)
+
+
+def _drawn_marks(contrast, inside, strip):
+    """(marks that run on past the area, the marks of the stamp's address strip, whether a mark crosses
+    the strip: a line drawn through it, not only its letters)."""
+    import cv2
+    count, labels = cv2.connectedComponents((contrast >= _STAMP_MARK_CONTRAST).astype(np.uint8), connectivity=8)
+    marks = labels.astype(np.intp)
+    runs_on = np.zeros(count, bool)
+    runs_on[marks[~inside]] = True
+    runs_on[marks[strip]] = False       # joined to the stamp's own lettering
+    runs_on[0] = False
+    round_strip = np.ones(marks.shape, bool)
+    slack = (strip[0].stop - strip[0].start) // 2 + 1
+    round_strip[max(0, strip[0].start - slack):strip[0].stop + slack,
+                max(0, strip[1].start - slack):strip[1].stop + slack] = False
+    of_strip = np.zeros(count, bool)
+    of_strip[marks[strip]] = True
+    of_strip[0] = False
+    return runs_on[marks], of_strip[marks], bool((of_strip[marks] & round_strip).any())
+
+
+def _on_a_drawing(contrast, ground, inside, strong, drawn) -> bool:
+    """Whether what is under the stamp can't be told from its surroundings."""
+    ys, xs = np.nonzero(inside)
+    top, bottom, left, right = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    margin = inside.copy()
+    margin[top + _CALM_MARGIN_PX:, left + _CALM_MARGIN_PX:right - _CALM_MARGIN_PX] = False
+    margin[bottom - _CALM_MARGIN_PX:] = False
+    margin &= ~_grown(strong | drawn, 9)
+    spread = np.ptp(np.percentile(ground[inside], [2, 98], axis=0), axis=0).max()
+    return bool(strong[inside].mean() > _CALM_MAX_INK_SHARE or spread > _CALM_MAX_SPREAD
+                or (margin.any() and (contrast[margin] > _CALM_MARGIN_CONTRAST).mean() > _CALM_MAX_MARGIN_SHARE))
+
+
+def erase_stamp(page, region: dict, balloons: Sequence[dict] = ()) -> bool:
+    """Paints the stamp of `region`, logo included, out of `page` (BGR, in place) with the ground round
+    it, and keeps the drawing it touches and the lettering of `balloons`. False, with the page unchanged, where the stamp lies on a
+    drawing: a faint stamp is better than a smeared face."""
+    import cv2
+    page_h, page_w = page.shape[:2]
+    area = logo_box(region, page_w, page_h)
+    x0, y0 = max(0, area["x"] - _GROUND_RING_PX), max(0, area["y"] - _GROUND_RING_PX)
+    window = page[y0:area["y"] + area["h"] + _GROUND_RING_PX, x0:area["x"] + area["w"] + _GROUND_RING_PX]
+    image = window.astype(np.float32)
+    inside = np.zeros(window.shape[:2], bool)
+    inside[area["y"] - y0:area["y"] - y0 + area["h"], area["x"] - x0:area["x"] - x0 + area["w"]] = True
+
+    ink = np.abs(image - cv2.medianBlur(window, _GROUND_WINDOW_PX)).max(axis=2) > _GROUND_INK_CONTRAST
+    known = ~inside & ~_grown(ink, 9)
+    if int(known.sum()) < _GROUND_WINDOW_PX:
+        return False
+    ground = _continued_ground(image, known)
+    for _ in range(2):      # clean page inside the area sharpens the ground, once it is told from the stamp
+        clean = ~_grown(np.abs(image - ground).max(axis=2) >= _STAMP_MIN_CONTRAST, _STAMP_SOFT_EDGE_PX)
+        ground = _continued_ground(image, known | (inside & clean))
+    contrast = np.abs(image - ground).max(axis=2)
+
+    trim = int(region["h"]) // 4
+    strip = (slice(max(0, region["y"] - y0 + trim), region["y"] - y0 + region["h"] - trim),
+             slice(max(0, region["x"] - x0 + trim), region["x"] - x0 + region["w"] - trim))
+    drawn, address, crossed = _drawn_marks(contrast, inside, strip)
+    strong = contrast > _STAMP_MAX_CONTRAST
+    alone = not (ink & ~inside).any()
+    if address[strip].any() and (alone or not crossed):     # a logo joined to its address is no line through it
+        limit = _STAMP_MAX_OF_STRIP * float(np.median(contrast[strip][address[strip]]))
+        strong &= (contrast > limit) | ~(address | alone)
+    if _on_a_drawing(contrast, ground, inside, strong, drawn):
+        return False
+    paint = inside & _grown(contrast >= _STAMP_MIN_CONTRAST, _STAMP_SOFT_EDGE_PX) \
+        & ~_grown(_grown(strong, 5) | drawn, 3)
+    for b in balloons:
+        paint[max(0, int(b["y"]) - y0):max(0, int(b["y"]) + int(b["h"]) - y0),
+              max(0, int(b["x"]) - x0):max(0, int(b["x"]) + int(b["w"]) - x0)] = False
+    alpha = (cv2.GaussianBlur(paint.astype(np.float32), (0, 0), 0.8) * inside)[..., None]
+    window[:] = (image * (1 - alpha) + ground * alpha).round().astype(np.uint8)
+    return True
