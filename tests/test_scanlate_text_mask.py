@@ -296,6 +296,28 @@ def test_a_speck_of_mask_does_not_stand_in_for_a_signs_lettering():
     assert not tm.lettering_beside_a_drawing(page, speck, _LOOSE)
 
 
+def test_a_long_stroke_of_a_big_title_the_model_found_most_of_is_erased_whole():
+    page = np.full((260, 340, 3), 230, np.uint8)
+    page[50:140, 60:74] = 20                # 90 px, longer than any stroke inside a balloon
+    page[40:220, 180:300] = 90              # a figure
+    found = np.zeros((260, 340), bool)
+    found[50:98, 60:74] = True
+    assert tm.erase_region(page, {"x": 30, "y": 20, "w": 290, "h": 220}, found)
+    assert page[50:140, 60:74].min() > 200
+    assert (page[60:200, 200:280] == 90).all()
+
+
+def test_a_long_line_inside_a_balloon_is_not_followed():
+    page = np.full((260, 340, 3), 255, np.uint8)
+    page[50:140, 60:74] = 20
+    found = np.zeros((260, 340), bool)
+    found[50:98, 60:74] = True
+    inside = np.zeros((220, 290), bool)
+    inside[10:210, 10:280] = True
+    assert tm.erase_region(page, {"x": 30, "y": 20, "w": 290, "h": 220}, found, inside)
+    assert (page[115:140, 62:72] == 20).all()
+
+
 def test_a_black_ground_is_not_a_drawing_beside_white_lettering():
     page, found, _missed = _two_words()
     assert not tm.lettering_beside_a_drawing(255 - page, found, _LOOSE)

@@ -166,14 +166,15 @@ _SOLID_RADIUS_SHARE = 0.2  # of the box's short side; even a single bold charact
 
 
 _STROKE_CONTRAST = 60  # an ink mark differs from its flat ground by at least this
-_STROKE_MAX_PX = 40  # longer marks are art or an outline
+_STROKE_MAX_PX = 40  # longer marks in a balloon are art or its outline
+_BIG_STROKE_SHARE = 0.5  # of the short side of a box without a balloon
 _STROKE_MIN_COVERED = 0.5  # less of it under the mask is a passing outline or a neighbour's letter
 _STROKE_GROW_PX = 2  # covers a stroke's soft edge
 
 
-def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box) -> np.ndarray:
-    """The rest of every small ink mark that `mask` covers for the most part. The model often finds part
-    of small lettering, and the fill then continues a half-covered stroke instead of removing it. A
+def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box, longest: float) -> np.ndarray:
+    """The rest of every ink mark up to `longest` px that `mask` covers for the most part. The model often
+    finds part of a stroke, and the fill then continues a half-covered one instead of removing it. A
     mark that touches `blocked` (a balloon's outline) or runs off `roi` is art, and stays. The ground is
     read in the box alone: round a small balloon the rest of `roi` is mostly the panel behind it."""
     import cv2
@@ -182,7 +183,7 @@ def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box)
     ink = np.abs(gray - int(np.median(gray[in_box][~blocked[in_box]]))) > _STROKE_CONTRAST
     count, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
     x, y, w, h = (stats[:, i] for i in (cv2.CC_STAT_LEFT, cv2.CC_STAT_TOP, cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT))
-    small = (np.maximum(w, h) <= _STROKE_MAX_PX) & (x > 0) & (y > 0) & (x + w < ink.shape[1]) & (y + h < ink.shape[0])
+    small = (np.maximum(w, h) <= longest) & (x > 0) & (y > 0) & (x + w < ink.shape[1]) & (y + h < ink.shape[0])
     small[0] = False
     small[np.unique(labels[blocked])] = False
     covered = np.bincount(labels[mask].astype(np.intp), minlength=count) >= _STROKE_MIN_COVERED * stats[:, cv2.CC_STAT_AREA]
@@ -390,7 +391,9 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     found[in_box] = local
     if inside is not None and np.shape(inside) == local.shape:
         blocked[in_box] = ~np.asarray(inside, bool)
-    cut = _cut_strokes(roi, found, blocked, in_box)
+    # Without a balloon's outline to mistake for a stroke, a big title's strokes can be as long as they are.
+    longest = _STROKE_MAX_PX if blocked.any() else max(_STROKE_MAX_PX, _BIG_STROKE_SHARE * min(local.shape))
+    cut = _cut_strokes(roi, found, blocked, in_box, longest)
     spared, art = _spare_art(page, page_mask, found, ax0, ay0)
     erase = spared | cut
     if art is not None:
