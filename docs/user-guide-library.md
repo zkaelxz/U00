@@ -738,25 +738,26 @@ that unpacks to more than 20 GB is refused.
 4. Read the result with the **Typeset pages** view setting, then Export ZIP or PDF. The export follows that
    setting (off exports the original pages) and says which pages are untranslated.
 
-**Glossary and cast.** Scanlate translates with the title's series glossary and the series' cast: each
-person's name, pronouns and notes (how they speak) are sent with every page, so a character keeps one name, one
-he or she and one manner of speaking. The Scanlate panel's Engine and options section, the comic's **⋯** menu
-and the page that says comics are translated in the reader link to **Glossary and characters** and to **Cast**.
-A title with no series has neither: the Cast panel offers to create one.
+**Glossary and cast.** Scanlate translates with the title's series glossary and the series' cast: everyone's
+name and pronouns, and the notes (how they speak) of the first 20 people who have one, go with every page, so a
+character keeps one name, one he or she and one manner of speaking. The Scanlate panel's Engine and options
+section, the comic's **⋯** menu and the page that says comics are translated in the reader link to **Glossary
+and characters** and to **Cast**. A title with no series has neither: the Cast panel offers to create one.
 
-**Cast** lists the people of the series, shared by every title in it. Add a person with their pronouns, a note,
-and, under Aliases, the name as the comic writes it, which is how the text on a page is matched to them. **Add
-picture** then opens a page of the comic: put the box over one clear view of the person (drag it, tap the page
-to move it there, drag a corner to size it) and press **Use this picture**. The picture is a small copy kept
-with the series, so it stays when the page or the title is deleted; **Change picture** also offers to remove it,
-on the PC. While Settings > Translation > Translation style > **Show the cast's pictures to the translator** is
-on (the default) and pages are sent as pictures, up to 8 of these go along with each page, the people its text
-names first, so the translator can tell who is on it. They go to the same model as the page's picture. A page
-that could pass your monthly spending cap with them is sent without them, and an engine that takes no pictures
-gets the names, pronouns and notes only. When two places disagree, the glossary decides how a name is spelled
-and the cast decides who someone is and their pronouns (and the spelling of a name the glossary doesn't have);
-what earlier pages settled on only fills in what neither says. Pages already translated change when you
-translate them again.
+**Cast** lists the people of the series, shared by every title in it. Add a person with their pronouns, a note
+(its first 300 characters are used), and, under Aliases, every way the comic writes their name (the whole name,
+the first name, nicknames), separated by |, which is how the text on a page is matched to them. **Add picture**
+then opens a page of the comic: put the box over one clear view of the person (drag it, tap the page to move it
+there, drag a corner to size it) and press **Use this picture**. The picture is a small copy kept with the
+series, so it stays when the page or the title is deleted; **Change picture** also offers to remove it, on the
+PC. While Settings > Translation > Translation style > **Show the cast's pictures to the translator** is on (the
+default) and pages are sent as pictures, up to 8 of these go along with each page, the people its text names
+first, so the translator can tell who is on it. They go to the same model as the page's picture. A page that
+could pass your monthly spending cap with them, or that the model refuses with them, is translated without them,
+and an engine that takes no pictures gets the names, pronouns and notes only. When two places disagree, the
+glossary decides the spelling of what it lists, the cast decides who someone is, their pronouns and any other
+spelling of their name, and what earlier pages settled on only fills in what neither says. Pages already
+translated change when you translate them again.
 
 A text box can be fixed on its own: its English, position and size, font size and style, its kind, and its
 colour (left unset, the typeset text is white on a dark balloon and black otherwise), with undo of the latest

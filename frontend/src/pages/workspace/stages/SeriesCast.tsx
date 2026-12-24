@@ -40,7 +40,8 @@ const PRONOUNS_HELP =
 // A comic has no Characters table and no Auto QC; its pages are matched to a person by name.
 const COMIC_HELP = {
   pronouns: 'Used on every page of every title in the series.',
-  aliases: 'Nicknames and other spellings, separated by |. Include the name as the comic writes it, so the text on a page is matched to this person.',
+  aliases: 'Every way the comic writes this person\'s name, separated by |: the whole name, the first name, nicknames. The text on a page is matched to them by these.',
+  notes: 'Speaking style, relationships, anything worth remembering. A page is sent the first 300 characters.',
 }
 
 // Name, pronouns (preset or custom), aliases and notes: shared by the
@@ -71,7 +72,7 @@ function PersonFields({ form, set, comic }: {
         <input value={form.aliases} maxLength={1000} onChange={(e) => set('aliases', e.target.value)} />
       </Field>
       <div className="series-person-wide">
-        <Field label="Notes" help="Speaking style, relationships, anything worth remembering.">
+        <Field label="Notes" help={comic ? COMIC_HELP.notes : 'Speaking style, relationships, anything worth remembering.'}>
           <input value={form.notes} maxLength={2000} onChange={(e) => set('notes', e.target.value)} />
         </Field>
       </div>
@@ -183,9 +184,10 @@ type BulkFailure = { id: number; name: string; error: unknown }
 // No bulk route exists, so it edits them one at a time through the
 // per-person route, sending only {pronouns} and only to people whose
 // pronouns differ. Failed people stay ticked for a retry.
-function BulkPronouns({ seriesId, cast, selected, onSelect, onUpdated, onRunning }: {
+function BulkPronouns({ seriesId, cast, comic, selected, onSelect, onUpdated, onRunning }: {
   seriesId: number
   cast: SeriesCharacter[]
+  comic: boolean
   selected: ReadonlySet<number>
   onSelect: (ids: Set<number>) => void
   onUpdated: (p: SeriesCharacter) => void
@@ -254,7 +256,7 @@ function BulkPronouns({ seriesId, cast, selected, onSelect, onUpdated, onRunning
           <span className="muted">{peopleCount(n)} selected</span>
         </div>
         <div className="series-person-grid">
-          <Field label="Set pronouns to" help={PRONOUNS_HELP}>
+          <Field label="Set pronouns to" help={comic ? COMIC_HELP.pronouns : PRONOUNS_HELP}>
             <select value={form.choice} disabled={running} onChange={(e) => setForm((f) => ({ ...f, choice: e.target.value }))}>
               <option value="">Choose…</option>
               <option value={CLEAR_PRONOUNS}>Unspecified (clear them)</option>
@@ -402,7 +404,7 @@ export function SeriesCast({ seriesId, refresh = 0, comicId }: {
     >
       {comic && (
         <p className="muted">
-          Every page is translated with these names, pronouns and notes. A picture also helps the translator recognise the person on the page. Pages already translated change only when you translate them again.
+          Every page is translated with everyone's name and pronouns, and the first 20 notes in this list. A picture also helps the translator recognise the person on the page. Pages already translated change only when you translate them again.
         </p>
       )}
       {!comic && add}
@@ -466,6 +468,7 @@ export function SeriesCast({ seriesId, refresh = 0, comicId }: {
         <BulkPronouns
           seriesId={seriesId}
           cast={cast}
+          comic={comic}
           selected={selected}
           onSelect={select}
           onUpdated={replace}

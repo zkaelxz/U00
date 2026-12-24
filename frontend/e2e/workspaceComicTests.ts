@@ -167,6 +167,16 @@ export function defineComicWorkspaceTests() {
     // It opens on the page the last picture came from, and offers to remove the one in use.
     await change.click()
     await expect(dialog.getByLabel('Page', { exact: true })).toHaveValue('2')
+    // A drag that leaves the dialog is no click beside it, which is what closes it.
+    const page2 = (await dialog.getByRole('img', { name: 'Page 2' }).boundingBox())!
+    await page.mouse.move(page2.x + page2.width / 2, page2.y + 4)
+    await page.mouse.down()
+    await page.mouse.move(2, 2, { steps: 4 })
+    await page.mouse.up()
+    await expect(dialog).toBeVisible()
+    await page.mouse.click(2, 2)
+    await expect(dialog).toHaveCount(0)
+    await change.click()
     await dialog.getByRole('button', { name: /^Remove picture/ }).click()
     await dialog.getByRole('button', { name: 'Confirm remove picture' }).click()
     await expect(dialog).toHaveCount(0)
