@@ -250,7 +250,7 @@ untranslated**. The filters, the step buttons and **Find and replace…** (first
 under All (**Select all shown** and the step buttons share one row at any width). On a wider screen the
 title's main button (**Check the 3 lines**, or whatever the next step is) sits first in the switch's row, left
 of the switch, in Need a look and under All. On a phone there is no Need a look | All row: the queue shows one
-card at a time, straight under the **Step 4 of 5 · Review** button, which also says "1 of 3 to look at" at its
+card at a time, straight under the **Step 3 of 4 · Checked** button, which also says "1 of 3 to look at" at its
 right end with a thin progress bar under it. That button's panel has an **All lines (120)** row that shows every line,
 and **Back to the check** there returns to the card you were on. The card's first line is **Line 24** · 1:02.5 (and the speaker),
 with **In context** at the right (it drops to the next line, still at the right, when both do not fit); then a
@@ -267,8 +267,8 @@ line is marked, **Marked** is among All's filters there. The player is folded aw
 button (a running job still shows above it; a link to a tools group or a button that needs a tool opens it).
 The header's **More** button, at the right of the title, opens **Add media**, **Redo transcription**,
 **Glossary**, **Search**, Open folder, the source link and **Player**; the steps, the main button (on the
-Review step while something may need a look; under All **Back to the check** takes its place) and the Guided / All tools switch are behind the **Step 4 of 5 ·
-Review** button on its own row under the title (a long title wraps beside the back arrow). Opening one of the
+Review step while something may need a look; under All **Back to the check** takes its place) and the Guided / All tools switch are behind the **Step 3 of 4 ·
+Checked** button on its own row under the title (a long title wraps beside the back arrow). Opening one of the
 two panels closes the other. A link that names lines (Ctrl+K, a flagged-lines link) opens on those lines
 instead. Each of the two views, Need a look and All, reopens on the line you were last on in it, when you open
 the title and when you switch to it, kept for each title in this browser ("Back where you stopped, on line N."
@@ -278,16 +278,22 @@ In Guided, the Run tab leaves out its **Advanced options** (the tuning); the bas
 estimate stay, and the **Tools** tab keeps a **Speakers** group (expected, min and max speakers, re-detect). With
 Nemotron, Min and Max speakers are hidden, and the line under Transcribe says "speakers on, auto" until you type
 a count. All tools shows everything.
-While an audio or video title has no lines yet, its Guided page shows a title panel under the steps with tabs:
-**Video** (only when the title has a source video; a plain player), **Glossary** (**Open glossary**),
-**Details** (**Open details**, which opens Media > Details, and **Where settings come from**) and, for a title
-in a series, **Episodes** (the series' titles with how far each episode is). Translate and Export are left out
-until there are lines. Once it has lines, the title page is the Review step's page: the lines and Review's
-tools as described above, under the same header and step row, with the current step outlined. It opens on
-**Need a look**, or on **All** while some lines still have no English (a link that names lines still wins),
-and both it and the Review step's page lead back to the Library. For a title in a series, the tools' tab row
-there ends with an **Episodes** tab: the series' titles with how far each is, the open one marked, each
-opening that title; it is never remembered as the title's last tab and no link opens it. Pressing another step
+An audio or video title's Guided page is the title's own page. Its head has a back link to the series (by name; the
+Library for a title outside a series), the cover (or a coloured tile with the name's first character), the name
+("Ep 3 · The Lantern"), one line with the episode, length, languages, owner and sharing, at most one chip
+("9 lines worth a look") and the main button: the step to do (**Add media**, **Transcribe and build glossary**,
+**Translate N lines**) until every line has English, then **▶ Watch with English** (the Watch page, where the share
+link is), with **Check the N lines** or **Export** beside it while that is still to do. Its **⋯** menu groups
+**Make** (**Add media**, **Redo transcription**, **Search the lines**) and **Manage** (**Details**, Open folder, the
+source link); on a phone the Guided / All tools switch is in it too. Under the head are five tabs:
+**Overview** (the step row, now named for what each step leaves behind: **Words** (n lines) · **English** ·
+**Checked** x of y · **In Jellyfin**; then **Made** (date, speech engine and translation engine), **Cost** (what
+this title's paid calls cost so far, translation and checks apart, with **Activity ›**), **Versions** (the saved
+translations, with **Compare**), **Speakers** and, for a title in a series, an **Episodes** strip), **Lines** (Review's check queue and lines as described above, with **Player** above them;
+**Check the N lines** and a link that names lines open it), **Names** (the glossary), **Activity** (the cost and
+this title's recent jobs) and **Files** (the source video, **Add or change media**, **Export subtitles** and **Where
+settings come from**). A title with no sound or video (lines from a transcript) has nothing to watch, so its main button
+stays the step to do. Review's own page keeps its **Episodes** tab and leads back to the Library. Pressing another step
 keeps the header and the step row above it, with the step itself in place of the lines, and the open step is
 outlined.
 A novel title opens on its series page: the cover (when it has one), title, details, **Start reading**
@@ -375,11 +381,11 @@ in, also when Details is already showing) and, on an audio title, the **Player**
 the switch with More cannot share one row (a docked menu beside a narrow window), they move under the name
 together as one line. On a phone the header has **More** (**Add media**, **Redo transcription**, **Glossary**,
 **Search**, Open folder, the source link and **Player**) at the right of the name and, on its own row under
-it, one button such as **Step 3 of 5 · Translate** that opens the steps (one per line) and the Guided / All
+it, one button such as **Step 2 of 4 · English** that opens the steps (one per line) and the Guided / All
 tools switch, with the main button across the page under the header (inside that panel on the Review step
 while something may need a look, so the first card comes first; once nothing does, **Export** stays under the
-header); a title's episodes are in the Episodes tab described above, or in the title panel before it has
-lines. The choice is remembered in this browser, Guided is the default until someone picks All tools, and a
+header); a title's episodes are in Review's Episodes tab described above, and in the title page's Overview.
+On a phone the title page's tabs are one **Section** picker, and its **⋯** sheet also holds the Guided / All tools switch. The choice is remembered in this browser, Guided is the default until someone picks All tools, and a
 link that names a stage always opens that stage. Guided also trims the stages: in Review, a line shows its
 start time only (no end time, characters-per-second number or dub file name; the number still appears on a
 line flagged for reading speed), and under All (in All tools too) the active line's buttons are Play, Edit
