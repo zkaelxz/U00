@@ -16,6 +16,8 @@ import { comicApi, comicImageUrl } from '../../api/comic'
 import { scanlateApi, scanlateJobId } from '../../api/scanlate'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
+import { CompareButton, CompareLayer } from './CompareLayer'
+import { useCompare } from './useCompare'
 import { useHolds } from '../../hooks/useHolds'
 import { useJob, useJobRun } from '../../hooks/useJob'
 import { routeHref } from '../../router'
@@ -57,6 +59,12 @@ const placed = (b: Box, page: { width: number; height: number }) => ({
   height: `${(b.h / page.height) * 100}%`,
 })
 
+function selectOnKey(e: React.KeyboardEvent, select: () => void) {
+  if (e.key !== 'Enter' && e.key !== ' ') return
+  e.preventDefault()
+  select()
+}
+
 export default function ComicEditor({ id, page: routePage }: { id: number; page: number | null }) {
   const [pages, setPages] = useState<ComicPagesResponse | null>(null)
   const [loadError, setLoadError] = useState<unknown>(null)
@@ -72,6 +80,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
     return true
   })
   const [showOriginal, setShowOriginal] = useState(false)
+  const compare = useCompare()
   const [jobId, setJobId, runKey] = useJobRun()
   const [jobError, setJobError] = useState<unknown>(null)
   const [tool, setTool] = useState<'select' | 'draw' | 'brush' | 'remove'>('select')
@@ -386,6 +395,8 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                 draggable={false}
                 src={comicImageUrl(id, info.id, variant, info.image_version)}
               />
+              <CompareButton compare={compare} disabled={!info?.has_rendered || showOriginal} />
+              {compare.on && variant === 'rendered' && <CompareLayer compare={compare} src={comicImageUrl(id, info.id, 'original', info.image_version)} />}
               {regions.map((r, i) => {
                 const b = shownBox(r)
                 const on = r.id === selectedId
@@ -404,12 +415,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                     onPointerMove={moveDrag}
                     onPointerUp={endDrag}
                     onPointerCancel={cancelDrag}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault()
-                        setSelectedId(r.id)
-                      }
-                    }}
+                    onKeyDown={(e) => selectOnKey(e, () => setSelectedId(r.id))}
                   >
                     <span className="ce-num" aria-hidden="true">
                       {i + 1}
