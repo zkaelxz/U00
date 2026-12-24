@@ -157,7 +157,8 @@ def start_narration_run(drama_id: int, engine_name: Optional[str] = None,
         ownership_service.require_acting_lines_edit()
     api_key = None if one_narrator else _api_key(engine_name)
     # Worked out here, not in the job: which hosted models may be a default depends on the account asking.
-    model = model or engine_registry.effective_default_model(engine_name)
+    model = (engine_registry.drop_removed_model(engine_name, model)
+             or engine_registry.effective_default_model(engine_name))
 
     job_id = f"narration_{drama_id}"
     started = job_launch.start_job(

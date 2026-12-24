@@ -68,9 +68,11 @@ class TestStart:
         assert narration_service.start_narration_run(did) == {"job_id": f"narration_{did}"}
         assert calls[0][1][3:] == ("claude", "sk-secret", engine_registry.effective_default_model("claude"))
 
+    @pytest.mark.parametrize("asked", [None, "translategemma:27b"])   # the second is no longer offered
     @pytest.mark.parametrize("permissions,runs_on", [
         (["lines.edit"], "gemma4:31b-cloud"), (["lines.edit", "engines.paid"], "gpt-oss:120b-cloud")])
-    def test_runs_on_a_default_model_the_caller_may_use(self, isolated_db, key, monkeypatch, permissions, runs_on):
+    def test_runs_on_a_default_model_the_caller_may_use(self, isolated_db, key, monkeypatch, permissions, runs_on,
+                                                        asked):
         isolated_db.set_app_setting("pref.ollama_cloud_default", True)
         isolated_db.set_app_setting(engine_registry.MODEL_OVERRIDE_DEFAULTS_KEY, {"ollama": "gpt-oss:120b-cloud"})
         monkeypatch.setattr(narration_service, "TAG_ENGINES", ("ollama",))
@@ -83,7 +85,7 @@ class TestStart:
         token = acting.bind_request()
         try:
             acting.note_acting_principal({"user_id": 7, "permissions": permissions})
-            started = narration_service.start_narration_run(did, "ollama")
+            started = narration_service.start_narration_run(did, "ollama", model=asked)
         finally:
             acting.unbind_request(token)
         wait_for_job(started["job_id"])

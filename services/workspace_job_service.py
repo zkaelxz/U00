@@ -698,7 +698,10 @@ def _plan_bulk_title(results, did, drama, api_keys, models, expected_engines,
         api_key = "local"
 
     last = profile_service.title_run_defaults(drama, engine_choice, engine_choice)
-    model = models.get((did, engine_choice)) or bulk_title_model(drama, engine_choice)
+    model = models.get((did, engine_choice))
+    # Hosted defaults may have been switched off since the batch started.
+    if not model or engine_registry.hosted_default_blocked(engine_choice, model):
+        model = bulk_title_model(drama, engine_choice)
 
     # Same cap logic as Workspace's Translate button -- only the engines that bill per token and report
     # usage are subject to it, and it's re-resolved against the

@@ -214,6 +214,19 @@ def test_bulk_translate_runs_on_a_model_the_caller_may_use(isolated_db, monkeypa
     assert used == [runs_on]
 
 
+def test_bulk_translate_stops_using_hosted_defaults_once_they_are_switched_off(isolated_db, monkeypatch):
+    did = _new("A", translated=True)
+    db.update_drama(did, translation_engine="ollama")
+    db.set_app_setting("pref.ollama_cloud_default", False)
+    used = []
+    monkeypatch.setattr(wjs, "_start_bulk_title",
+                        lambda did, drama, rows, plan, *a: used.append(plan["engine"].model) and False)
+    # The model settled at the start, while the setting was still on.
+    wjs.run_bulk_series_translate_job("bulk_t", [did], {}, models={(did, "ollama"): "gpt-oss:120b-cloud"},
+                                      monthly_cap=50.0)
+    assert used == ["gemma4:31b-cloud"]
+
+
 # ---- export / backup jobs -------------------------------------------------
 
 
