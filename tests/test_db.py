@@ -1298,8 +1298,9 @@ class TestInitDbSchema:
             real_alter(conn, sql)
             if conn.execute("PRAGMA schema_version").fetchone()[0] == before:
                 return   # the column was already there
-            # On disk at once, as when no earlier step changed any rows: how old the library is
-            # decides whether one did, and only then would the cut undo this column too.
+            # On disk at once, as when no earlier step of this start wrote anything. After a write the
+            # column waits in that transaction and the cut would undo it too; which steps write
+            # depends on the library, so every column is tried without one.
             conn.commit()
             assert sql not in added, "added twice, so this loop would never end"
             added.append(sql)
@@ -1317,7 +1318,10 @@ class TestInitDbSchema:
                 for col in cols if col not in upgraded["columns"][table]}
         assert not lost, f"never added after a cut-off start; look for each column by its own name: {sorted(lost)}"
         assert upgraded == fresh
-        assert len(added) > 150   # the cut really ran for the columns above
+        cut = {(sql.split()[2], sql.split()[5]) for sql in added}
+        uncut = {(table, col) for table, cols in _INIT_DB_MIGRATED_COLUMNS.items() for col in cols} - cut
+        # profiles.user_id is added in one transaction with the rows it fills in.
+        assert uncut == {("profiles", "user_id")}, "a column added without _safe_alter is not tried here"
 
     def test_a_title_from_an_old_database_gets_the_default_split_pause(self, isolated_db):
         _make_old_shape(isolated_db.DB_PATH)
