@@ -1,7 +1,7 @@
 // What moving a series to another site shows, and in which words. No React here, so it is unit-tested.
 import type { ApiError } from '../../api/client'
 import type { BadgeTone } from '../../components/labels'
-import type { MigrateCandidate, MovingSeries, SourceMigration, SourceMoveChapter, SourceMovePreview, TrackedSeries } from '../../types/sources'
+import type { MigrateCandidate, MovingSeries, SourceMigration, SourceMovePreview, TrackedSeries } from '../../types/sources'
 
 export type SeriesKey = { source: string; series_id: string }
 
@@ -59,14 +59,21 @@ export function matchesLine(close: number, unanswered: number, cancelled: boolea
 
 // ---------------------------------------------------------------- review
 
-/** The chapters of a review in lists, each with what a move does to them. Only the matches are listed when empty. */
-export function reviewLists(p: SourceMovePreview, kind: MovingSeries['kind'], oldSite: string, site: string): { id: string; text: string; items: SourceMoveChapter[] }[] {
+type Titled = { title: string }
+export type ReviewList = { id: string; text: string; items: Titled[] }
+
+/** The chapters of a review in lists, each with what a move does to them. Only the matches are listed when empty.
+ * A phone keeps no chapters, so there is nothing of them to stay ('phone'). */
+export function reviewLists(p: { matched: Titled[]; only_old: Titled[]; new: Titled[] }, kind: MovingSeries['kind'] | 'phone', oldSite: string, site: string): ReviewList[] {
   const [match, old, fresh] = [p.matched.length, p.only_old.length, p.new.length]
+  const stays = kind === 'phone' ? '' : match === 1 ? ' and stays as it is' : ' and stay as they are'
   return [
-    { id: 'matched', items: p.matched, text: match === 0 ? 'No chapter matches.' : match === 1 ? '1 chapter matches and stays as it is.' : `${match} chapters match and stay as they are.` },
+    { id: 'matched', items: p.matched, text: match === 0 ? 'No chapter matches.' : `${match} chapter${match === 1 ? ' matches' : 's match'}${stays}.` },
     {
       id: 'only_old', items: p.only_old,
-      text: kind === 'saved' ? `${old} ${isAre(old)} only in your folder and stay${old === 1 ? 's' : ''} there.` : `${old} ${isAre(old)} only on ${oldSite}. What you have of ${itThem(old)} stays.`,
+      text: kind === 'saved'
+        ? `${old} ${isAre(old)} only in your folder and stay${old === 1 ? 's' : ''} there.`
+        : `${old} ${isAre(old)} only on ${oldSite}.${kind === 'tracked' ? ` What you have of ${itThem(old)} stays.` : ''}`,
     },
     {
       id: 'new', items: p.new,

@@ -6,7 +6,9 @@ The tables are created by db.init_db."""
 import contextlib
 import hashlib
 from lib import clock
+from lib.atomic_write import remove_file
 import json
+import logging
 import os
 import re
 import time
@@ -92,6 +94,18 @@ def clear_character_series_link(drama_id: int, speaker_label: str):
         conn.execute("UPDATE characters SET series_character_id = NULL "
                      "WHERE drama_id = ? AND speaker_label = ?", (drama_id, speaker_label))
         conn.commit()
+
+
+def unlink_speakers_of_other_series(conn, drama_id: int) -> None:
+    """Part of the write that changes a title's series. A speaker still linked to a person of
+    the old series would share its voice with that series' other titles, so picking one here
+    would change it there. The name and pronouns shown through the link stay on the speaker."""
+    conn.execute(
+        "UPDATE characters SET series_character_id = NULL, character_name = sc.character_name, "
+        "pronouns = COALESCE(NULLIF(TRIM(characters.pronouns), ''), sc.gender) "
+        "FROM series_characters sc JOIN dramas d ON d.series_id IS NOT sc.series_id "
+        "WHERE characters.drama_id = ? AND d.id = characters.drama_id AND sc.id = characters.series_character_id",
+        (drama_id,))
 
 
 def rename_speaker_atomic(drama_id: int, old_label: str, new_label: str, character_name,
@@ -523,6 +537,54 @@ def delete_series_character(series_character_id: int):
         conn.commit()
 
 
+def save_series_character_picture(series_id: int, series_character_id: int, image: bytes,
+                                  version: str) -> bool:
+    """Sets (or replaces) the reference picture of one of this series'
+    characters. False when the series has no such character."""
+    with contextlib.closing(db.get_conn()) as conn:
+        # Read from the character's own row, so a picture can't be filed under another series.
+        cur = conn.execute(
+            "INSERT INTO series_character_pictures (series_id, series_character_id, image, version, "
+            "updated_at) SELECT series_id, id, ?, ?, ? FROM series_characters "
+            "WHERE id = ? AND series_id = ? "
+            "ON CONFLICT(series_character_id) DO UPDATE SET image = excluded.image, "
+            "version = excluded.version, updated_at = excluded.updated_at",
+            (image, version, clock.utcnow().isoformat(), series_character_id, series_id))
+        conn.commit()
+        return cur.rowcount > 0
+
+
+def series_character_picture_versions(series_id: int) -> dict:
+    """{series_character_id: version} for the characters that have a picture,
+    without reading the pictures themselves."""
+    with contextlib.closing(db.get_conn()) as conn:
+        rows = conn.execute(
+            "SELECT series_character_id, version FROM series_character_pictures "
+            "WHERE series_id = ?", (series_id,)).fetchall()
+    return {r[0]: r[1] for r in rows}
+
+
+def get_series_character_picture(series_id: int, series_character_id: int, max_bytes: int):
+    """{"image", "version"} of one character's reference picture, or None when
+    there is none of at most `max_bytes`: a restored library can hold a value
+    of any size, and this is read for every page translated."""
+    with contextlib.closing(db.get_conn()) as conn:
+        row = conn.execute(
+            "SELECT image, version FROM series_character_pictures "
+            "WHERE series_id = ? AND series_character_id = ? "
+            "AND typeof(image) = 'blob' AND length(image) <= ?",
+            (series_id, series_character_id, max_bytes)).fetchone()
+    return dict(row) if row else None
+
+
+def delete_series_character_picture(series_id: int, series_character_id: int):
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("DELETE FROM series_character_pictures "
+                     "WHERE series_id = ? AND series_character_id = ?",
+                     (series_id, series_character_id))
+        conn.commit()
+
+
 def _blend_voice_fingerprint(conn, series_character_id: int, new_embedding: list):
     row = conn.execute(
         "SELECT voice_fingerprint, voice_fingerprint_samples FROM series_characters WHERE id = ?",
@@ -821,7 +883,8 @@ def apply_voice_bank_entry(entry_id: int, drama_dir: str, drama_id: int, speaker
     shutil.copyfile(src, os.path.join(drama_dir, dest_filename))
     db.upsert_character(drama_id, speaker_label, ref_audio_filename=dest_filename,
                      ref_text=entry["ref_text"] or "", clone_engine=entry["clone_engine"],
-                     voice_design=entry["voice_design"] or "")
+                     # None keeps the description somebody typed for this speaker.
+                     voice_design=entry["voice_design"] or None)
     return dest_filename
 
 
@@ -889,9 +952,20 @@ def replace_voice_bank_clip(entry_id: int, clip_source_path: str):
     except Exception:
         os.remove(new_path)
         raise
-    old = db.voice_bank_clip_path(entry["clip_filename"])
-    if old:
-        os.remove(old)
+    _remove_replaced_clip(entry["clip_filename"])
+
+
+def _remove_replaced_clip(clip_filename: str) -> None:
+    """Runs after the change is saved, so a clip that can't go yet (Windows, while it plays) stays
+    behind rather than answering a saved change with an error."""
+    path = db.voice_bank_clip_path(clip_filename)
+    if path is None:
+        return
+    try:
+        remove_file(path)
+    except OSError as exc:
+        logging.getLogger(__name__).warning("voice bank: an unused clip could not be removed (%s)",
+                                            type(exc).__name__)
 
 
 def delete_voice_bank_entry(entry_id: int):
@@ -901,6 +975,5 @@ def delete_voice_bank_entry(entry_id: int):
         conn.execute("UPDATE series_characters SET voice_bank_id = NULL WHERE voice_bank_id = ?",
                      (entry_id,))
         conn.commit()
-    clip_path = db.voice_bank_clip_path(entry["clip_filename"]) if entry else None
-    if clip_path:
-        os.remove(clip_path)
+    if entry:
+        _remove_replaced_clip(entry["clip_filename"])

@@ -10,6 +10,7 @@ import { Card } from '../../components/Card'
 import { ButtonLink } from '../../components/Button'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
+import { unpricedCalls } from '../../helpText'
 
 const TITLE = 'Spend history'
 
@@ -85,6 +86,7 @@ function History() {
                     {m.overlaps_reset && m.cap_counted_usd !== null ? (
                       <div className="muted">Cap counts {money(m.cap_counted_usd)} since reset</div>
                     ) : null}
+                    <Unpriced calls={m.unpriced_calls} />
                   </td>
                   <td>{m.calls}</td>
                 </tr>
@@ -143,6 +145,10 @@ function CategoryChips({ rows, active, disabled, onPick }: {
   )
 }
 
+function Unpriced({ calls }: { calls: number }) {
+  return calls ? <div className="muted">Plus {unpricedCalls(calls)}</div> : null
+}
+
 function Breakdown({ title, rows }: { title: string; rows: SpendBreakdownRow[] }) {
   return (
     <table className="data-table" aria-label={title}>
@@ -157,7 +163,10 @@ function Breakdown({ title, rows }: { title: string; rows: SpendBreakdownRow[] }
         {rows.map((r) => (
           <tr key={`${r.is_other ? 'other' : r.label}`}>
             <td>{r.label}</td>
-            <td>{money(r.cost_usd)}</td>
+            <td>
+              {money(r.cost_usd)}
+              <Unpriced calls={r.unpriced_calls} />
+            </td>
             <td>{r.calls}</td>
           </tr>
         ))}

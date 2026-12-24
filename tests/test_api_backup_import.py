@@ -2,6 +2,7 @@
 POST /api/backups/import/list and /import). No network, no models."""
 
 import contextlib
+import errno
 import io
 import json
 import logging
@@ -14,6 +15,7 @@ import zipfile
 import pytest
 from fastapi.testclient import TestClient
 
+from comic import comic_chapters
 from jobs import job_launch
 import db
 from api import auth as api_auth
@@ -28,6 +30,7 @@ from services import drama_restore_service as drs
 from services import library_admin_service as las
 from services import library_backup_restore_service as lbr
 from services import library_backup_service as lbs
+from tests.auto_backup_helpers import _face
 
 OK = {"confirm": "true", "confirm_text": "RESTORE"}
 REMOTE = "https://baihe.example.com"
@@ -366,6 +369,60 @@ def test_join_series_keeps_this_print_when_the_file_s_cannot_be_blended(local_cl
     assert json.loads(row[0]) == [4.0, 0.0] and row[1] == 1
 
 
+def _add_picture(c, sid, name, image):
+    character = c.execute("SELECT id FROM series_characters WHERE series_id = ? AND character_name = ?",
+                          (sid, name)).fetchone()[0]
+    _ins(c, "series_character_pictures", series_id=sid, series_character_id=character, image=image,
+         version="as the file says", updated_at="x")
+
+
+def _pictures(c, sid):
+    return {name: (image, version) for name, image, version in c.execute(
+        "SELECT s.character_name, p.image, p.version FROM series_character_pictures p "
+        "JOIN series_characters s ON s.id = p.series_character_id "
+        "WHERE p.series_id = ? AND s.series_id = p.series_id", (sid,))}
+
+
+def test_join_series_keeps_this_library_s_pictures_and_adds_a_new_person_s(local_client):
+    a, b, g = _world()
+    with _conn() as c:
+        sid = c.execute("SELECT series_id FROM dramas WHERE id = ?", (a,)).fetchone()[0]
+        mei = _ins(c, "series_characters", series_id=sid, character_name="Mei", created_at="x")
+        _add_picture(c, sid, "Lin", _face(10))
+        _add_picture(c, sid, "Mei", _face(20))
+        c.commit()
+    data = _manual_zip()
+    with _conn() as c:   # this library moves on after the backup
+        c.execute("DELETE FROM series_character_pictures")
+        c.execute("DELETE FROM series_characters WHERE id = ?", (mei,))
+        _add_picture(c, sid, "Lin", _face(30))
+        c.commit()
+    r = _post_import(local_client, data, [a], join_series="true")
+    assert r.status_code == 200, r.text
+    with _conn() as c:
+        got = _pictures(c, sid)
+    assert {name: image for name, (image, _) in got.items()} == {"Lin": _face(30), "Mei": _face(20)}
+
+
+def test_an_imported_picture_is_a_picture_or_left_out(local_client):
+    a, b, g = _world()
+    with _conn() as c:
+        sid = c.execute("SELECT series_id FROM dramas WHERE id = ?", (a,)).fetchone()[0]
+        _ins(c, "series_characters", series_id=sid, character_name="Mei", created_at="x")
+        _add_picture(c, sid, "Lin", b"<svg onload=alert(1)>")
+        _add_picture(c, sid, "Mei", _face(20))
+        c.commit()
+    r = _post_import(local_client, _manual_zip(), [a])
+    assert r.status_code == 200, r.text
+    with _conn() as c:
+        new = c.execute("SELECT series_id FROM dramas WHERE id = ?",
+                        (r.json()["imported"][0]["drama_id"],)).fetchone()[0]
+        got = _pictures(c, new)
+    assert new != sid and set(got) == {"Mei"}
+    image, version = got["Mei"]
+    assert image == _face(20) and version != "as the file says"
+
+
 def test_join_series_never_joins_someone_else_s_private_series(isolated_db):
     other = db.auth_create_user("other@example.com")
     me = db.auth_create_user("me@example.com")
@@ -384,6 +441,21 @@ def test_join_series_never_joins_someone_else_s_private_series(isolated_db):
         assert sid not in live_series
         assert c.execute("SELECT COUNT(*) FROM series_characters WHERE series_id IN (%s)"
                          % ",".join("?" * len(live_series)), list(live_series)).fetchone()[0] == 1
+
+
+def test_a_private_series_never_joins_a_shared_one(local_client):
+    a, b, g = _world()
+    with _conn() as c:
+        c.execute("UPDATE series SET is_private = 1")
+        c.commit()
+    data = _manual_zip()
+    with _conn() as c:
+        c.execute("UPDATE series SET is_private = 0")
+        c.commit()
+    r = _post_import(local_client, data, [a], join_series="true")
+    assert r.status_code == 200, r.text
+    with _conn() as c:
+        assert sorted(p for (p,) in c.execute("SELECT is_private FROM series")) == [0, 1]
 
 
 def test_join_series_rechecks_privacy_inside_the_import(isolated_db, monkeypatch):
@@ -801,6 +873,78 @@ def test_zip_with_media_keeps_plain_file_names(local_client):
     assert detail["has_audio"] and detail["has_cover_art"]
 
 
+def test_a_title_from_an_older_windows_library_keeps_its_chapters_hidden_pages_and_covers(local_client):
+    # Windows used to store "pages\\x.png", in the page rows and in chapters.json alike. A page
+    # added after that changed has "/", so a title can hold both.
+    a, b, g = _world()
+    names = [f"pages\\page_{i:04d}.png" for i in range(4)] + ["pages/page_0004.png"]
+    os.makedirs(os.path.join(db.DRAMAS_DIR, str(g), "pages"))
+    with _conn() as c:
+        for i, name in enumerate(names):
+            with open(os.path.join(db.DRAMAS_DIR, str(g), *name.split("\\")), "wb") as fh:
+                fh.write(b"x")
+            _ins(c, "pages", drama_id=g, idx=i, filename=name)
+        c.commit()
+    one = comic_chapters.chapter_ref("c1", "Chapter 1", "src", "https://comics.example/c1")
+    one["source"] = comic_chapters.source_key(one, 0, "https://comics.example/c1/1.png")
+    comic_chapters.record_pages(g, one, names[:2])
+    comic_chapters.record_pages(g, comic_chapters.chapter_ref("c2", "Chapter 2", "src"), names[2:])
+    comic_chapters.set_covers(g, names[:1], True)
+    comic_chapters.set_hidden(g, names[3:], True)
+
+    def shown(did):
+        body = local_client.get(f"/api/scanlate/dramas/{did}/pages").json()
+        return ([(c["title"], c["first_page"], c["page_count"]) for c in body["chapters"]],
+                [p["ordinal"] for p in body["pages"] if p["cover"]],
+                [p["ordinal"] for p in body["pages"] if p["hidden"]])
+
+    r = _post_import(local_client, _manual_zip(), [g])
+    assert r.status_code == 200, r.text
+    new = r.json()["imported"][0]["drama_id"]
+    assert shown(new) == shown(g) == ([("Chapter 1", 1, 2), ("Chapter 2", 3, 3)], [1], [4, 5])
+    # The last good copy, read when a crash damages the file, and the record that stops a
+    # chapter imported again from adding the pictures it already has.
+    os.remove(os.path.join(db.DRAMAS_DIR, str(new), comic_chapters.MANIFEST_NAME))
+    os.rename(os.path.join(db.DRAMAS_DIR, str(new), comic_chapters.BACKUP_NAME),
+              os.path.join(db.DRAMAS_DIR, str(new), comic_chapters.MANIFEST_NAME))
+    assert shown(new) == shown(g)
+    assert comic_chapters.imported_sources(new, one) == {one["source"]}
+
+
+@pytest.mark.parametrize("path, content", [
+    ("chapters.json", '{"chapters": ['),
+    ("chapters.json", '{"hidden": ' + "[" * 100_000 + "]" * 100_000 + "}"),
+    ("chapters.json", '{"hidden": ["\\ud83d"]}'),
+    ("chapters.json/page.txt", "x"),
+    ("chapters.json.bak/page.txt", "x"),
+], ids=["cut short", "nested too deep", "half an emoji", "a folder", "a folder for the copy"])
+def test_a_damaged_chapter_file_comes_in_as_it_was_and_does_not_stop_the_import(local_client, path, content):
+    a, b, g = _world()
+    _legit_media(g)
+    placed = os.path.join(db.DRAMAS_DIR, str(g), *path.split("/"))
+    os.makedirs(os.path.dirname(placed), exist_ok=True)
+    with open(placed, "w", encoding="utf-8") as fh:
+        fh.write(content)
+    r = _post_import(local_client, _manual_zip(), [g])
+    assert r.status_code == 200, r.text
+    new = r.json()["imported"][0]["drama_id"]
+    with open(os.path.join(db.DRAMAS_DIR, str(new), *path.split("/")), encoding="utf-8") as fh:
+        assert fh.read() == content
+
+
+def test_a_disk_that_fills_up_while_the_chapter_file_is_rewritten_imports_nothing(local_client, monkeypatch):
+    a, b, g = _world()
+    _legit_media(g)
+    data, before = _manual_zip(), (_dramas(), sorted(os.listdir(db.DRAMAS_DIR)))
+
+    def full(_folder):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(comic_chapters, "use_forward_slashes", full)
+    r = _post_import(local_client, data, [g])
+    assert r.status_code == 500 and "nothing was changed" in r.text
+    assert (_dramas(), sorted(os.listdir(db.DRAMAS_DIR))) == before
+
+
 def test_database_only_import_clears_file_references(local_client):
     a, b, g = _world()
     _legit_media(a)
@@ -814,6 +958,30 @@ def test_database_only_import_clears_file_references(local_client):
     detail = local_client.get(f"/api/library/dramas/{new}").json()
     assert not detail["has_audio"] and not detail["has_cover_art"]
     assert not detail["has_novel_reference"]
+
+
+def test_a_database_only_zip_brings_a_novels_text_and_no_media_names(local_client):
+    a, b, g = _world()
+    _legit_media(a)
+    text = {"raw_novel_context.txt": "第1章\n\n正文".encode(), "novel_reference.txt": b"reference"}
+    for name, body in text.items():
+        with open(os.path.join(db.DRAMAS_DIR, str(a), name), "wb") as fh:
+            fh.write(body)
+    dest = os.path.join(db.LIBRARY_DIR, "x.zip")
+    lbs.write_backup_zip(dest, include_media=False)
+    with open(dest, "rb") as fh:
+        data = fh.read()
+    listed = _post_list(local_client, data).json()
+    assert not listed["media_available"] and not any(d["has_media"] for d in listed["dramas"])
+    r = _post_import(local_client, data, [a, g])
+    assert r.status_code == 200, r.text
+    first, second = r.json()["imported"]
+    assert first["media_imported"] is False and second["media_imported"] is False
+    folder = os.path.join(db.DRAMAS_DIR, str(first["drama_id"]))
+    assert {n: open(os.path.join(folder, n), "rb").read() for n in os.listdir(folder)} == text
+    refs = _refs(first["drama_id"])
+    assert refs.pop(("dramas", "novel_reference_filename")) == {"novel_reference.txt"}
+    assert all(v == {None} for v in refs.values()), refs
 
 
 def test_zip_without_this_dramas_media_clears_file_references(local_client):
@@ -924,7 +1092,8 @@ _ENDLESS = ("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) "
             "SELECT i AS drama_id FROM n")
 
 
-@pytest.mark.parametrize("table", ["lines", "characters", "glossary_terms", "bubbles"])
+@pytest.mark.parametrize("table", ["lines", "characters", "glossary_terms", "bubbles",
+                                   "title_glossary_series"])
 def test_view_in_place_of_a_table_is_rejected(local_client, table):
     a, b, g = _world()
 
@@ -997,9 +1166,11 @@ def test_row_limit_counts_series_tables_and_bubbles(local_client, monkeypatch):
         pid = _ins(c, "pages", drama_id=g, idx=0)
         for i in range(10):
             _ins(c, "bubbles", page_id=pid, idx=i)
+        own_terms = _ins(c, "dramas", title_en="Has its own glossary", created_at="x", updated_at="x")
+        _ins(c, "title_glossary_series", drama_id=own_terms, series_id=sid)
         c.commit()
     data = _manual_zip()
-    for did in (a, g):
+    for did in (a, g, own_terms):
         r = _post_import(local_client, data, [did])
         assert r.status_code == 422 and "too many rows" in r.text, did
 
@@ -1601,12 +1772,14 @@ def test_settings_come_in_when_asked_without_system_update_or_kept_settings(loca
     a, b, g = _world()
     settings_service.set_settings({"default_locale": "en-GB", "monthly_cap_usd": 25.0,
                                    "gemini_free_tier": True, "scanlate_page_image": False,
+                                   "scanlate_cast_pictures": False,
                                    "ollama_cloud_default": False,
                                    "notify_on_completion": True, "use_gpu": False})
     db.set_app_setting("update.auto_check", True)
     data = _manual_zip()
     settings_service.set_settings({"default_locale": "en-US", "monthly_cap_usd": 5.0,
                                    "gemini_free_tier": False, "scanlate_page_image": True,
+                                   "scanlate_cast_pictures": True,
                                    "ollama_cloud_default": True,
                                    "notify_on_completion": False, "use_gpu": True})
     db.set_app_setting("update.auto_check", False)
@@ -1623,6 +1796,7 @@ def test_settings_come_in_when_asked_without_system_update_or_kept_settings(loca
     assert settings_service.get("monthly_cap_usd") == 5.0          # this PC's spending limit
     assert settings_service.get("gemini_free_tier") is False       # describes this PC's key
     assert settings_service.get("scanlate_page_image") is True     # what this PC sends to Ollama
+    assert settings_service.get("scanlate_cast_pictures") is True  # and what goes with it
     assert settings_service.get("ollama_cloud_default") is True
     assert settings_service.get("use_gpu") is True              # System page: this PC's
     assert db.get_app_setting("update.auto_check") is False   # how this PC updates
@@ -1638,7 +1812,7 @@ def test_importable_settings_are_never_secret_path_kept_or_system(isolated_db):
         assert s.store == "db" and not s.secret and s.type != "path" and not s.dev_only
         assert s.tab in ("translation", "preferences")
         assert s.section not in ("App updates", "Spending", "Keys", "Notifications", "Sharing")
-        assert key not in ("scanlate_page_image", "ollama_cloud_default")
+        assert key not in ("scanlate_page_image", "scanlate_cast_pictures", "ollama_cloud_default")
         assert store_key not in lrs._RESTORE_KEPT_APP_SETTINGS
 
 
@@ -1733,6 +1907,17 @@ def test_unusable_usage_rows_in_the_file_are_left_out(local_client):
         rows = c.execute("SELECT created_at, estimated_cost_usd, user_id FROM usage_log "
                          "WHERE drama_id = ?", (new_a,)).fetchall()
     assert rows == [("2026-10-01T00:00:00", 0.5, None)]
+
+
+def test_a_call_with_no_known_price_is_imported_without_one(local_client):
+    a, b, g = _world()
+
+    def unpriced(c):
+        c.execute("DELETE FROM usage_log")
+        _usage(c, a, "2026-10-01T01:00:00", None, engine="openai_compatible")
+    assert _post_import(local_client, _db_bytes(unpriced), [a]).json()["counts"]["usage_log"] == 1
+    usage = db.get_usage_summary()
+    assert (usage["call_count"], usage["unpriced_calls"], usage["estimated_cost_usd"]) == (1, 1, 0)
 
 
 def test_two_real_calls_with_the_same_stamp_are_both_imported(local_client):

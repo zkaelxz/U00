@@ -1,20 +1,26 @@
 import { describe, expect, it } from 'vitest'
 
+import { ApiError } from '../../api/client'
 import type { DramaDetail } from '../../api/types'
 import {
   buildDetailsPayload,
   CREDITS_FIELDS,
   unsavedTabs,
+  expectedValues,
   formFromDrama,
   isEmptyPayload,
   mediaKind,
   mediaTypeOptions,
+  needsShareConfirm,
   NEW_SERIES,
   reseedForm,
   newSeriesProblem,
   serverFieldErrors,
   seriesUpdate,
+  staleFields,
+  startingValues,
   validateDetails,
+  valueText,
 } from './detailsForm'
 
 const drama = {
@@ -189,6 +195,61 @@ describe('reseedForm (the title changed under unsaved edits)', () => {
     expect(reseedForm(pending, init, init)).toMatchObject({ series_id: NEW_SERIES, new_series_name: 'Saga' })
     const saved = reseedForm(pending, pending, { ...init, series_id: '41' })
     expect(saved).toMatchObject({ series_id: '41', new_series_name: '' })
+  })
+})
+
+describe('startingValues (what the edits began from, once the title is read again)', () => {
+  const init = formFromDrama(drama)
+  const next = { ...init, summary: 'S by someone else', author: 'New author', series_id: '9' }
+  it('keeps the value an edit started from, so saving over the newer one can be refused', () => {
+    const got = startingValues({ ...init, summary: 'S mine' }, init, next)
+    expect(got.summary).toBe('S')
+    expect(got.author).toBe('New author')
+    expect(got.series_id).toBe('9')
+  })
+  it('takes the newer value when it is what the person typed', () => {
+    expect(startingValues({ ...init, summary: next.summary }, init, next).summary).toBe(next.summary)
+  })
+})
+
+describe('expectedValues (what a save tells the server each field held)', () => {
+  const init = { ...formFromDrama(drama), chapter_count: '12' }
+  const sent = (patch: Partial<typeof init>) => expectedValues(buildDetailsPayload({ ...init, ...patch }, init).metadata, init)
+  it('names only the fields being saved, in the shape the server keeps them', () => {
+    expect(sent({ summary: 'x', custom_tags: 'bl', chapter_count: '', episode_number: '4' }))
+      .toEqual({ summary: 'S', custom_tags: 'bl, fav', chapter_count: 12, episode_number: 0 })
+  })
+  it('a series change is checked by its id, a new series by name too, and none is 0', () => {
+    expect(sent({ series_id: '' })).toEqual({ series_id: 2 })
+    expect(sent({ series_id: NEW_SERIES, new_series_name: 'Saga' })).toEqual({ series_id: 2 })
+    const none = { ...init, series_id: '' }
+    expect(expectedValues({ series_id: 5 }, none)).toEqual({ series_id: 0 })
+  })
+})
+
+describe('what a refused save asks for', () => {
+  const refusal = (status: number, details: unknown) => new ApiError(status, { code: 'x', message: 'm', details })
+  it('names the form fields that changed, and nothing for another conflict', () => {
+    expect(staleFields(refusal(409, { fields: ['summary', 'series_id', 'toString', 7] }))).toEqual(['summary', 'series_id'])
+    for (const e of [refusal(409, null), refusal(409, { fields: 'summary' }), refusal(422, { fields: ['summary'] }), new Error('x')]) {
+      expect(staleFields(e)).toEqual([])
+    }
+  })
+  it('knows the question before a private title is shared from other refusals', () => {
+    expect(needsShareConfirm(refusal(422, { reason: 'confirm_share' }))).toBe(true)
+    for (const e of [refusal(422, { reason: 'other' }), refusal(422, null), refusal(409, { reason: 'confirm_share' }), new Error('x')]) {
+      expect(needsShareConfirm(e)).toBe(false)
+    }
+  })
+  it('says what a field holds now the way the form shows it', () => {
+    const series = [{ id: 9, name: 'Saga' }]
+    expect(valueText('summary', 'Newer', series)).toBe('Newer')
+    expect(valueText('summary', '', series)).toBe('(empty)')
+    expect(valueText('series_id', '9', series)).toBe('Saga')
+    expect(valueText('series_id', '12', series)).toBe('Series #12')
+    expect(valueText('series_id', '', series)).toBe('No series')
+    expect(valueText('media_type', 'manga', series)).toBe('Manga')
+    expect(valueText('publication_status', 'completed', series)).toBe('Completed')
   })
 })
 

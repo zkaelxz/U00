@@ -15,6 +15,7 @@ test('Setup with models, speaker detection and a task fit a phone with 44px targ
   const unmocked = await guardWrites(page)
   await mockDiagnostics(page, { ffmpegFound: false, gpuState: 'cpu_on_gpu' })
   await page.goto('/#/diagnostics')
+  await openDiagTab(page, 'Setup')
   await expect(diagSection(page, /^Setup/)).toBeVisible()
   await openDiagTab(page, 'On disk')
   await expect(diagSection(page, /^Models$/).getByRole('list', { name: 'Whisper (faster-whisper) downloads' })).toBeVisible()

@@ -1,7 +1,7 @@
 import { expect as baseExpect, test } from '@playwright/test'
 
 import { mockImports } from './sourcesImportMocks'
-import { mockSources, openManage, posted } from './sourcesMocks'
+import { browseBox, mockSources, openLink, openManage, posted } from './sourcesMocks'
 import { FULL_RESOURCE, NOVEL_PREVIEW, VIDEO_PREVIEW, mockTools } from './sourcesToolsMocks'
 
 // Sources tools, desktop: "Will this site work?" (SO02), continue from
@@ -11,19 +11,16 @@ import { FULL_RESOURCE, NOVEL_PREVIEW, VIDEO_PREVIEW, mockTools } from './source
 const expect = baseExpect.configure({ timeout: 15_000 })
 test.describe.configure({ timeout: 90_000 })
 
-async function linkMode(page: import('@playwright/test').Page) {
-  await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-}
-
 test('site check: one fetch, verdict and what it found; nothing imported', async ({ page }) => {
   const s = await mockSources(page)
   const m = await mockImports(page, s)
   await mockTools(page, s, m)
-  await linkMode(page)
+  await page.goto('/#/sources')
+  // Offered for a link only.
   const check = page.getByRole('button', { name: 'Will this site work?' })
-  await expect(check).toBeDisabled()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://novels.example/book/5?t=1')
+  await browseBox(page).fill('Heaven')
+  await expect(check).toHaveCount(0)
+  await browseBox(page).fill('https://novels.example/book/5?t=1')
   await check.click()
   await expect.poll(() => posted(s, '/api/sources/url/preflight')[0]?.body).toEqual({ url: 'https://novels.example/book/5?t=1' })
   const card = page.getByTestId('site-check')
@@ -39,9 +36,8 @@ test('browser check: paste the page source, preview it, import its text', async 
   const s = await mockSources(page)
   const m = await mockImports(page, s, { previewHold: true })
   await mockTools(page, s, m)
-  await linkMode(page)
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://novels.example/book/5')
-  await page.getByRole('button', { name: 'Preview' }).click()
+  await page.goto('/#/sources')
+  await openLink(page, 'https://novels.example/book/5')
   m.preview = 'handoff'
   const paste = page.getByRole('group', { name: 'Continue from pasted page' })
   await expect(paste).toBeVisible()
@@ -71,10 +67,8 @@ test('video page: identify media, pick the main resource, download that one', as
   const s = await mockSources(page)
   const m = await mockImports(page, s, { previewBody: VIDEO_PREVIEW })
   await mockTools(page, s, m)
-  await linkMode(page)
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://video.example/watch?v=1')
-  await page.getByRole('button', { name: 'Preview' }).click()
-  const card = page.getByRole('article', { name: 'Link preview' })
+  await page.goto('/#/sources')
+  const card = await openLink(page, 'https://video.example/watch?v=1')
   await card.getByRole('button', { name: 'Identify media on this page' }).click()
   await expect.poll(() => posted(s, '/api/sources/url/identify-media')[0]?.body).toEqual({ url: 'https://video.example/watch?v=1' })
   const found = card.getByTestId('media-identify')

@@ -46,6 +46,8 @@ export type LibraryJobStarted = Schemas['LibraryJobStarted']
 
 export type LibraryArtifactInfo = Schemas['LibraryArtifactInfo']
 
+export type LibraryRestoreCheck = Schemas['LibraryRestoreCheck']
+
 export type LibraryRestoreDone = Schemas['LibraryRestoreDone']
 
 export type LibraryStorageScan = Schemas['LibraryStorageScan']

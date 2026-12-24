@@ -390,8 +390,8 @@ def submit_bulk_translation_notes(drama_id: int, lines: list, engine, engine_cho
                                   estimated_usd: float | None = None) -> int:
     """Translation notes (translation_notes.generate_translation_notes_llm),
     bulk. No state_fn -- notes are additive (db.save_translation_notes
-    upserts per drama+line+term), never overwriting a whole field the way
-    flag/emotion do, so there's no "did the user already change this"
+    upserts per drama+line+term, and itself leaves a person's note alone),
+    so there's no "did the user already change this"
     check to make; a stale line is still dropped in
     apply_notes_results, same as every other kind."""
     provider = _require_batch_engine(provider or make_provider(engine_choice, engine), engine_choice)

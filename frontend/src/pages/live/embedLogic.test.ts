@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  AUTO_DELAY_RANGE, AUTO_PROCESSING_GUESS_S, DVR_WAIT_S, NOT_STARTED_NOTE, NO_DELAY_NOTE, UNREACHABLE_NOTE, WAITING_NOTE, autoDelay, canDelay, steadyDelay, captionDelay, delayNote, delayReached, embedSrc, measuredDelay, notStarted, parseStreamUrl, parseYouTubeInfo, planDelay, probeOffset, sessionStream, streamFromStatus, ytCommand,
+  AUTO_DELAY_RANGE, AUTO_PROCESSING_GUESS_S, EMBED_SIGN_IN_NOTE, DVR_WAIT_S, NOT_STARTED_NOTE, NO_DELAY_NOTE, UNREACHABLE_NOTE, WAITING_NOTE, autoDelay, canDelay, steadyDelay, captionDelay, delayNote, delayReached, embedSrc, measuredDelay, notStarted, parseStreamUrl, parseYouTubeInfo, planDelay, probeOffset, sessionStream, streamFromStatus, ytCommand,
 } from './embedLogic'
 
 const ID = 'dQw4w9WgXcQ'
@@ -44,6 +44,14 @@ describe('parseStreamUrl', () => {
     '',
   ])('rejects %s', (u) => {
     expect(parseStreamUrl(u)).toBeNull()
+  })
+})
+
+describe('EMBED_SIGN_IN_NOTE', () => {
+  it('names the option and its two conditions', () => {
+    expect(EMBED_SIGN_IN_NOTE).toMatch(/Delayed player/)
+    expect(EMBED_SIGN_IN_NOTE).toMatch(/cookies are saved in Settings/)
+    expect(EMBED_SIGN_IN_NOTE).toMatch(/started on the PC/)
   })
 })
 

@@ -8,7 +8,8 @@ defines a name. A test must patch the module that uses the name
                         request and parsing, content-moderation detection
   prompts.py            prompt builders shared by the LLM engines
   claude.py             ClaudeEngine
-  openai_compat.py      DeepSeekEngine, OpenAIEngine
+  openai_compat.py      DeepSeekEngine, OpenAIEngine, OpenAICompatibleEngine
+  compatible_server.py  the OpenAI-compatible server saved in Settings: address, key, model list
   gemini.py             GeminiEngine, rate-limit status, free-tier limits
   local.py              OllamaEngine
   ollama_server.py      Ollama reachability and the models pulled on the server

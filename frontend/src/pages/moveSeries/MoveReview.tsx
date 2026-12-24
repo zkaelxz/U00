@@ -7,7 +7,7 @@ import { useAction } from '../../hooks/useAction'
 import { browserStorage } from '../../hooks/usePersistedState'
 import type { MovingSeries, SourceMoveDone, SourceMovePreview } from '../../types/sources'
 import { moveLastRead } from '../sources/sourceReadLogic'
-import { folderLine, newChapterChoice, refusalReason, reviewLists, staysBehind, type SeriesKey } from './moveModel'
+import { folderLine, newChapterChoice, refusalReason, reviewLists, staysBehind, type ReviewList, type SeriesKey } from './moveModel'
 
 const CAP = 8
 
@@ -16,6 +16,19 @@ function Names({ items }: { items: { title: string }[] }) {
   const shown = items.slice(0, CAP).map((c) => c.title || '(no title)')
   return (
     <span className="muted"> {shown.join(', ')}{items.length > CAP ? `, and ${items.length - CAP} more` : ''}</span>
+  )
+}
+
+export function ReviewLists({ lists }: { lists: ReviewList[] }) {
+  return (
+    <ul className="move-lists">
+      {lists.map((l) => (
+        <li key={l.id}>
+          {l.text}
+          <Names items={l.items} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -38,7 +51,7 @@ export function MoveReview({ from, name, oldSite, site, to, preview, onMoved, on
   const group = useId()
   const move = useAction(async () => {
     const done = await moveSeries(from, to.source, to.series_id, seen)
-    if (from.kind === 'tracked') moveLastRead(browserStorage(), from, to, done)
+    if (from.kind === 'tracked') moveLastRead(browserStorage(), from, to, done, { title: name, site })
     onMoved(done)
   })
   const saved = from.kind === 'saved'
@@ -50,14 +63,7 @@ export function MoveReview({ from, name, oldSite, site, to, preview, onMoved, on
   return (
     <div className="move-review" data-testid="move-preview">
       <div aria-live="polite">
-        <ul className="move-lists">
-          {reviewLists(preview, from.kind, oldSite, site).map((l) => (
-            <li key={l.id}>
-              {l.text}
-              <Names items={l.items} />
-            </li>
-          ))}
-        </ul>
+        <ReviewLists lists={reviewLists(preview, from.kind, oldSite, site)} />
         {preview.warnings.map((w) => <p key={w} className="warn">{w}</p>)}
         {refused && <p className="warn">So this folder can't be continued from {site}.</p>}
       </div>
@@ -87,7 +93,7 @@ export function MoveReview({ from, name, oldSite, site, to, preview, onMoved, on
           <ConfirmButton
             label={saved ? `Continue from ${site}…` : 'Move…'}
             verb={saved ? 'continue' : 'move'}
-            confirmLabel={saved ? `Confirm: continue from ${site}` : undefined}
+            confirmLabel={saved ? `Confirm: continue from ${site}` : 'Confirm move'}
             name={name}
             tone="primary"
             busy={move.busy}

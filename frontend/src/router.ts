@@ -31,7 +31,8 @@ export type Route =
   // "#/drama/3/translate?tab=glossary" that of the Translate stage.
   | { name: 'drama'; id: number; stage: string | null; focus?: DramaFocus; find?: string; tools?: ReviewToolsGroup; tab?: MediaTab | TranslateTab }
   // job: "#/jobs?job=transcribe_3" opens that job's details and scrolls to it.
-  | { name: 'jobs'; job?: string; view?: 'quick' }
+  // view: "#/jobs?view=quick" opens the Quick read tab; "?view=attention" goes to the Needs attention card.
+  | { name: 'jobs'; job?: string; view?: 'quick' | 'attention' }
   // section: "#/settings?section=developer-mode" (or "uploads") opens that card's fold and scrolls to it.
   // card: "#/settings?card=display" does the same for any card id in the settings index; an unknown id is dropped.
   | { name: 'settings'; section?: 'developer-mode' | 'uploads'; card?: string }
@@ -51,7 +52,7 @@ export type Route =
   // The share picker: what to do with a link shared to Baihe ("#/share?url=<link>").
   | { name: 'share'; url?: string }
   // tab: "#/sources?tab=manage" opens Sites; no tab opens the source list.
-  // url: "#/sources?url=<link>" (the installed app's Share to Baihe) fills the Paste a link box.
+  // url: "#/sources?url=<link>" (the installed app's Share to Baihe) fills Browse's box.
   // open: "#/sources?source=mh&series=12&title=Name" opens that series' chapter list (the Updates page's New chapters rows).
   // q: "#/sources?q=Name" (the Add page hands a typed name over) fills the search box and runs it.
   | { name: 'sources'; tab?: SourcesTab; url?: string; open?: OpenSeries; q?: string }
@@ -131,7 +132,8 @@ export function parseRoute(hash: string): Route {
     const q = new URLSearchParams(qs)
     const job = q.get('job')
     if (job && JOB_KEY.test(job)) return { name: 'jobs', job }
-    return q.get('view') === 'quick' ? { name: 'jobs', view: 'quick' } : { name: 'jobs' }
+    const view = q.get('view')
+    return view === 'quick' || view === 'attention' ? { name: 'jobs', view } : { name: 'jobs' }
   }
   if (head === 'settings' && parts.length === 1) {
     const q = new URLSearchParams(qs)
@@ -343,7 +345,7 @@ export function routeHref(r: Route): string {
   if (r.name === 'live' && r.follow && !r.url) return `#/live?follow=${r.follow}`
   if ((r.name === 'make-subtitles' || r.name === 'share' || r.name === 'live' || r.name === 'sources') && r.url) return `#/${r.name}?url=${encodeURIComponent(r.url)}`
   if (r.name === 'jobs' && r.job) return `#/jobs?job=${encodeURIComponent(r.job)}`
-  if (r.name === 'jobs' && r.view) return '#/jobs?view=quick'
+  if (r.name === 'jobs' && r.view) return `#/jobs?view=${r.view}`
   if (r.name === 'admin' && r.card) return `#/admin?card=${r.card}`
   if (r.name === 'settings' && r.card) return `#/settings?card=${encodeURIComponent(r.card)}`
   if (r.name === 'settings' && r.section) return `#/settings?section=${r.section}`

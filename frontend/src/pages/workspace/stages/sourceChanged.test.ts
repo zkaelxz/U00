@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { TranslateRunConfig } from '../../../types/translateStage'
-import { isSourceChanged, retranslateBody, sourceChangedText } from './sourceChanged'
+import { checkedStayText, isSourceChanged, retranslateBody, sourceChangedText } from './sourceChanged'
 
 const config = (over: Partial<TranslateRunConfig> = {}) => ({
   translation_engine: 'deepseek',
@@ -18,6 +18,13 @@ describe('source changed', () => {
   it('names the count in plain words', () => {
     expect(sourceChangedText(1)).toBe('1 line changed in the source since it was translated')
     expect(sourceChangedText(3)).toBe('3 lines changed in the source since they were translated')
+  })
+
+  it('says which of them Retranslate leaves because they are Checked', () => {
+    expect(checkedStayText(3, 1)).toMatch(/^1 of them is Checked, so Retranslate leaves it /)
+    expect(checkedStayText(3, 2)).toMatch(/^2 of them are Checked, so Retranslate leaves them /)
+    expect(checkedStayText(3, 3)).toMatch(/^They are all Checked, so Retranslate leaves them /)
+    expect(checkedStayText(1, 1)).toMatch(/^It is Checked, so Retranslate leaves it /)
   })
 
   it('recognises only its own flag', () => {

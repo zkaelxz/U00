@@ -10,6 +10,7 @@ import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { Section } from '../../../../components/Section'
 import { CHANGE_FOLDS } from './reviewToolsTabs'
 import { buttonClass } from '../../../../components/uiClasses'
+import { PRICE_NOT_KNOWN } from '../../../../helpText'
 import { useJob, useJobRun } from '../../../../hooks/useJob'
 import { useCancelsAnyJob } from '../../../../hooks/useSession'
 import { cancelHint, isTerminalStatus, jobFailed, jobOutcomeText, offersCancel } from '../../../../types/jobs'
@@ -139,7 +140,7 @@ export function RetranslateSelected({ dramaId, jobRunning, onChanged }: { dramaI
       <div className="compare-panel" data-testid="retranslate-selected">
         <p className="muted">
           Runs a normal translation on just the ticked lines, with this title’s glossary, style, characters and context
-          settings, and the lines around them as context. It replaces their English, including hand edits; the earlier text stays in History to restore.
+          settings, and the lines around them as context. It replaces their English, including hand edits and lines marked Checked; the earlier text stays in History to restore.
         </p>
         <form className="review-actions" data-testid="retranslate-range" onSubmit={(e) => { e.preventDefault(); tickRange() }}>
           <label>From line <input inputMode="numeric" pattern="[0-9]*" enterKeyHint="go" autoComplete="off" size={5} value={from} disabled={busy} onChange={(e) => setFrom(e.target.value)} /></label>
@@ -153,6 +154,7 @@ export function RetranslateSelected({ dramaId, jobRunning, onChanged }: { dramaI
         <p data-testid="retranslate-selected-count" aria-live="polite">
           {selectedIds.length} line{selectedIds.length === 1 ? '' : 's'} ticked
           {estimate?.estimated_usd != null && ` · estimate ${formatUsd(estimate.estimated_usd + (estimate.alignment_check_usd ?? 0))}`}
+          {estimate?.price_unknown && ` · ${PRICE_NOT_KNOWN}`}
         </p>
         <div className="review-actions">
           {confirming && !busy ? (

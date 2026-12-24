@@ -5,7 +5,7 @@ test('a GPU bar shows its day and hours on hover, focus and tap', async ({ page 
   const days = Array.from({ length: 30 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, '0')}`, gpu_seconds: 3600 * (i % 5), jobs: i % 5 }))
   await page.route('**/api/activity/gpu-daily**', (route) => route.fulfill({ json: { days, total_gpu_seconds: 3600 * 60 } }))
   await page.goto('/#/jobs')
-  await page.getByText('Activity log and GPU time').click()
+  await page.getByText('Past runs and GPU time').click()
   const chart = page.getByTestId('gpu-chart')
   await expect(chart).toBeVisible()
   const readout = chart.getByTestId('chart-readout')

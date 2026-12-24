@@ -37,6 +37,10 @@ def test_a_line_takes_the_group_that_covers_most_of_it(isolated_db):
     got = apply_svc.apply(None, did)
     assert _speakers(did) == ["white-left", "yellow-right"]
     assert got == {"labelled": 2, "kept_manual": 0, "unplaced": 0, "speakers": ["white-left", "yellow-right"]}
+    # The speakers from before can be brought back from Line history.
+    copy, = db.list_line_history(did)
+    assert copy["label"] == "before speakers from captions"
+    assert [row["speaker"] for row in db.get_line_history_snapshot(copy["id"])] == ["SPEAKER_00"] * 2
 
 
 def test_a_line_no_group_covers_keeps_its_speaker(isolated_db):

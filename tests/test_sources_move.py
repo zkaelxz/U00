@@ -409,6 +409,18 @@ def test_undo_keeps_what_was_imported_from_the_new_site_since(client):
     assert store.followers() == {("old", "o1"): {0, 9}}
 
 
+def _next_check(monkeypatch, source, series_id):
+    """Runs a check: (how many chapters it announces, the ids each import is given)."""
+    monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+    store.set_tracked_auto_import(source, series_id, True)
+    imports = []
+    monkeypatch.setattr("sources.pipeline.job_launch.start_job",
+                        lambda job_id, fn, _job, source, chapters, drama_id, skip_ids, **kw: imports.append(
+                            [c.chapter_id for c in chapters if c.chapter_id not in skip_ids]) or True)
+    summary = chapter_check_service.run_check_cycle(adapter_factory=lambda n: registry.adapter_classes()[n]())
+    return summary["new"], imports
+
+
 def test_after_an_undo_the_old_site_does_not_import_what_the_other_site_already_gave(client, monkeypatch):
     did = db.create_drama(title_en="T", media_type="manhua")
     _tracked_old(did)
@@ -420,15 +432,31 @@ def test_after_an_undo_the_old_site_does_not_import_what_the_other_site_already_
     assert _undo(client, done["migration_id"]).status_code == 200
 
     LISTINGS[("old", "o1")] += [("a5", "第4话"), ("a6", "第5话")]
-    monkeypatch.setattr(registry, "is_enabled", lambda name: True)
-    store.set_tracked_auto_import("old", "o1", True)
-    imports = []
-    monkeypatch.setattr("sources.pipeline.job_launch.start_job",
-                        lambda job_id, fn, _job, source, chapters, drama_id, skip_ids, **kw: imports.append(
-                            [c.chapter_id for c in chapters if c.chapter_id not in skip_ids]) or True)
-    summary = chapter_check_service.run_check_cycle(adapter_factory=lambda n: registry.adapter_classes()[n]())
-    assert summary["new"] == 2                         # still announced, and still saved as files
-    assert imports == [["a6"]]
+    # Both are still announced, and still saved as files.
+    assert _next_check(monkeypatch, "old", "o1") == (2, [["a6"]])
+
+
+def test_a_chapter_the_new_site_lists_late_is_not_imported_again(client, monkeypatch):
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did, imported=("a1", "a2", "a3"))     # the new site has no chapter 3 yet
+    _open_new(client)
+    _move(client)
+    LISTINGS[("new", "n1")].append(("b3", "Chapter 3"))
+    assert _next_check(monkeypatch, "new", "n1") == (3, [["b4", "b5"]])
+
+
+@pytest.mark.parametrize("imported", ["a1", "a1-again"])
+def test_a_chapter_the_old_site_uploaded_again_still_matches(client, monkeypatch, imported):
+    monkeypatch.setattr(registry.adapter_classes()["old"], "chapter_ids_change", True)
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did, imported=(imported, "a2"))
+    store.record_other_copies("old", "o1", [ChapterInfo("old", "o1", "a1-again", "第1话", "")])
+    _open_new(client)
+    preview = client.post("/api/sources/tracked/move/preview", json=BODY).json()
+    assert preview["matched"] == [{"title": "Chapter 1", "saved": True}, {"title": "Chapter 2", "saved": True}]
+    assert [c["title"] for c in preview["only_old"]] == ["第3话", "番外"]
+    _move(client)
+    assert _next_check(monkeypatch, "new", "n1") == (2, [["b4", "b5"]])
 
 
 @pytest.mark.parametrize("path", ["move/preview", "move"])

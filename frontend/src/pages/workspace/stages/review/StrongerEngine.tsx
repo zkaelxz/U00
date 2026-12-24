@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { withSignal, hasStatus } from '../../../../api/client'
 import { tryStrongerEngine } from '../../../../api/strongerEngine'
 import { ErrorBanner } from '../../../../components/ErrorBanner'
+import { errorAction } from '../../../../components/errorActions'
 import { isForbidden, LINES_READ_FORBIDDEN } from '../../../../components/errorMessages'
 import { buttonClass } from '../../../../components/uiClasses'
 import { useHolds } from '../../../../hooks/useHolds'
@@ -141,7 +142,7 @@ export function StrongerEngine({ dramaId, line, offer, active, onUse }: Props) {
             {errorText}
             {hasStatus(error, 503) && (isMissingPackage(error)
               ? <> <a href={routeHref({ name: 'diagnostics', card: 'packages' })}>Open Diagnostics</a></>
-              : <> <a href="#/settings">Open Settings</a></>)}
+              : <> <a href={errorAction(error)?.href ?? '#/settings'}>Open Settings</a></>)}
           </span>
           <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => setError(null)}>
             Dismiss

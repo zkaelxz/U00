@@ -12,7 +12,7 @@ chapter-list fetch would.
 
 import statistics
 
-from . import chapter_order, http, ladder, store
+from . import chapter_order, health, http, ladder, store
 from .models import FailureReason, FetchFailed
 
 # Saved chapter-list validators older than this are ignored and the list
@@ -26,6 +26,18 @@ CHECK_CAP_SECONDS = 7 * 24 * 3600
 MIN_RELEASE_GAPS = 3        # fewer gaps than this say nothing about a series' rhythm
 RELEASE_FRACTION = 0.5      # start looking again this far into the usual gap
 MAX_BACKOFF_DOUBLINGS = 8
+# How long a chapter that keeps failing to save waits before the first of its slower tries.
+FIRST_REST_SECONDS = 24 * 3600
+
+
+def resting(attempts: int, last_attempt: float | None, now: float) -> bool:
+    """Whether the auto-save leaves a chapter alone for now: once the site has failed to give it
+    store.KEEPS_FAILING_AFTER times, each wait is double the last, up to the cap."""
+    extra = attempts - store.KEEPS_FAILING_AFTER
+    # A clock that was ahead when it was written must not hold the chapter back until it catches up.
+    if extra < 0 or last_attempt is None or last_attempt > now:
+        return False
+    return now < last_attempt + min(FIRST_REST_SECONDS * 2 ** min(extra, MAX_BACKOFF_DOUBLINGS), CHECK_CAP_SECONDS)
 
 
 def next_check_at(last_checked: float, arrivals: list, failures: int, floor_s: float, cap_s: float) -> float:
@@ -43,13 +55,19 @@ def next_check_at(last_checked: float, arrivals: list, failures: int, floor_s: f
     return min(due, last_checked + cap_s)
 
 
+def _bad_list(source: str, message: str, reason: FailureReason) -> FetchFailed:
+    """The error for a list only this check can tell is wrong: to the adapter the fetch went well."""
+    health.record_stage(source, health.CHAPTERS, reason.value)
+    return FetchFailed(message, reason)
+
+
 def _mark_imported_elsewhere(source: str, series_id: str, drama_id: int | None, chapters: list,
                              new: list) -> None:
-    """Records as imported the new chapters the title already got from the site the series was
-    moved to before that move was undone. They are still announced and saved like any new one."""
+    """Records as imported the new chapters the title already got from another site, before or after
+    a move. They are still announced and saved like any new one."""
     if drama_id is None:
         return
-    had = store.imported_before_undo(source, series_id, drama_id)
+    had = store.imported_elsewhere(source, series_id, drama_id)
     new_ids = {c.chapter_id for c in new}
     pairs, _, _ = chapter_order.match_chapters(had, [c.title or "" for c in chapters])
     for _, j in pairs:
@@ -93,13 +111,13 @@ def check_series(adapter, row: dict) -> list:
         # Nothing is recorded from a short list: the volumes it left out would
         # later come back as "new" chapters. The validators stay unsaved too,
         # so the next poll is a full fetch.
-        raise FetchFailed(f"Not checked: {partial}", FailureReason.HTTP_ERROR)
+        raise _bad_list(source, f"Not checked: {partial}", FailureReason.HTTP_ERROR)
     known = store.known_chapter_ids(source, series_id)
     if not chapters and known:
         # A series that listed chapters before does not lose them all: a changed page or an
         # error page parsed to nothing, which must not read as "nothing new".
-        raise FetchFailed("The site returned no chapters for a series that had some.",
-                          FailureReason.LAYOUT_CHANGED)
+        raise _bad_list(source, "The site returned no chapters for a series that had some.",
+                        FailureReason.LAYOUT_CHANGED)
     new = [c for c in chapters if c.chapter_id not in known]
     if new and getattr(adapter, "chapter_ids_change", False):
         new = store.record_other_copies(source, series_id, new)

@@ -10,6 +10,15 @@ export type SourcePace = 'careful' | 'normal' | 'fast'
 export type SourceSummary = Schemas['SourceSummary']
 
 export type SourceHealth = Schemas['SourceHealth']
+export type SourceStageHealth = Schemas['SourceStageHealth']
+
+// "Check now" on a site (job sources_stagecheck_<name>). `notes`: why a stage has no answer from this check.
+export interface StageCheckResult {
+  kind: 'stage_check'
+  source: string
+  notes: Partial<Record<SourceStageHealth['stage'], string>>
+  health: SourceHealth
+}
 
 export type SourceTierResult = Schemas['SourceTierResult']
 
@@ -77,8 +86,11 @@ export type SourceProfileVersion = Schemas['SourceProfileVersion']
 export type SourceProfileDomain = Schemas['SourceProfileDomain']
 
 export type TrackedSeries = Schemas['TrackedSeries']
+export type SourceFailedChapter = Schemas['SourceFailedChapter']
 
 export type SourceMoveChapter = Schemas['SourceMoveChapter']
+
+export type SourceChapterMatch = Schemas['SourceChapterMatch']
 
 export type SourceMoveDone = Schemas['SourceMoveDone']
 export type SourceMovePreview = Schemas['SourceMovePreview']
