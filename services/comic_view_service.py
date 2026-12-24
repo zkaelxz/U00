@@ -166,6 +166,7 @@ def list_pages(drama_id: int, user_id: int = 0) -> dict:
             "hidden": page.get("filename") in hidden,
             "cover": page.get("filename") in covers,
             "cover_guess": page["id"] in guessed,
+            "checked": bool(page.get("checked")),
         })
     media_type = drama.get("media_type") or "other"
     marks = db.get_chapter_marks(drama_id, user_id)

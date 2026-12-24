@@ -3744,6 +3744,11 @@ export interface components {
              */
             chapter_page: number;
             /**
+             * Checked
+             * @default false
+             */
+            checked: boolean;
+            /**
              * Cover
              * @default false
              */
@@ -3772,6 +3777,18 @@ export interface components {
             ordinal: number;
             /** Width */
             width: number;
+        };
+        /** ComicPageChecked */
+        ComicPageChecked: {
+            /** Checked */
+            checked: boolean;
+            /** Page Id */
+            page_id: number;
+        };
+        /** ComicPageCheckedRequest */
+        ComicPageCheckedRequest: {
+            /** Checked */
+            checked: boolean;
         };
         /** ComicPageList */
         ComicPageList: {
@@ -3951,6 +3968,87 @@ export interface components {
         ComicRegionUndoRequest: {
             /** Expected Rev */
             expected_rev: number;
+        };
+        /** ComicReplaceApplied */
+        ComicReplaceApplied: {
+            /** Changed */
+            changed: components["schemas"]["ComicReplaceChange"][];
+            /** Render Started */
+            render_started: boolean;
+            /** Skipped */
+            skipped: number;
+        };
+        /** ComicReplaceApplyRequest */
+        ComicReplaceApplyRequest: {
+            /**
+             * Case Sensitive
+             * @default false
+             */
+            case_sensitive?: boolean;
+            /** Expected Matches */
+            expected_matches: number;
+            /** Find */
+            find: string;
+            /** Replace */
+            replace: string;
+            /**
+             * Whole Word
+             * @default false
+             */
+            whole_word?: boolean;
+        };
+        /** ComicReplaceChange */
+        ComicReplaceChange: {
+            /** After */
+            after: string;
+            /** Before */
+            before: string;
+            /** Page Id */
+            page_id: number;
+            /** Region Id */
+            region_id: number;
+        };
+        /** ComicReplacePreview */
+        ComicReplacePreview: {
+            /** Matches */
+            matches: number;
+            /** Pages */
+            pages: number;
+            /** Samples */
+            samples: components["schemas"]["ComicReplaceChange"][];
+            /** Too Many */
+            too_many: boolean;
+        };
+        /** ComicReplaceRequest */
+        ComicReplaceRequest: {
+            /**
+             * Case Sensitive
+             * @default false
+             */
+            case_sensitive?: boolean;
+            /** Find */
+            find: string;
+            /** Replace */
+            replace: string;
+            /**
+             * Whole Word
+             * @default false
+             */
+            whole_word?: boolean;
+        };
+        /** ComicReplaceUndoRequest */
+        ComicReplaceUndoRequest: {
+            /** Changes */
+            changes: components["schemas"]["ComicReplaceChange"][];
+        };
+        /** ComicReplaceUndone */
+        ComicReplaceUndone: {
+            /** Render Started */
+            render_started: boolean;
+            /** Restored */
+            restored: number;
+            /** Skipped */
+            skipped: number;
         };
         /**
          * ComicResliceRequest

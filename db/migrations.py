@@ -141,6 +141,12 @@ def _add_media_hash_column(conn):
         db._safe_alter(conn, "ALTER TABLE dramas ADD COLUMN media_hash TEXT")
 
 
+def _add_run_summary_column(conn):
+    # The last episode summary a translation run wrote; NULL: none recorded, so whatever the title holds is kept.
+    if "episode_summary_by_run" not in {r[1] for r in conn.execute("PRAGMA table_info(dramas)").fetchall()}:
+        db._safe_alter(conn, "ALTER TABLE dramas ADD COLUMN episode_summary_by_run TEXT")
+
+
 def _migrate_drama_columns(conn):
     drama_cols = {r[1] for r in conn.execute("PRAGMA table_info(dramas)").fetchall()}
     if "whisper_repeat_guard" not in drama_cols and "hallucination_silence_sec" in drama_cols:
@@ -423,6 +429,10 @@ def _migrate_scanlate_columns(conn):
         # pixels), kept apart from the regions because every render starts again from the original
         # picture and would otherwise lose them.
         db._safe_alter(conn, "ALTER TABLE pages ADD COLUMN erase_marks TEXT")
+    if "checked" not in page_cols:
+        # The proofreader's "this page is done" mark; it is not content, so it never bumps rev or
+        # enters the editor's undo list, and no render or job rewrites it.
+        db._safe_alter(conn, "ALTER TABLE pages ADD COLUMN checked INTEGER NOT NULL DEFAULT 0")
 
 
 def _migrate_bulk_job_columns(conn):

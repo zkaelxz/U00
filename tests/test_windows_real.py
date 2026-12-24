@@ -65,6 +65,70 @@ def test_file_lock_conflicts_with_a_second_open_until_released(tmp_path):
         os.close(fd)
 
 
+@windows_only
+def test_a_file_another_program_is_writing_opens_only_once_that_program_is_done(tmp_path):
+    path = tmp_path / "ep1.mp3"
+    with open(path, "wb") as writer:
+        writer.write(b"half")
+        writer.flush()
+        with open(path, "rb") as plain:   # this writer lets others read, so a plain open notices nothing
+            assert plain.read() == b"half"
+        with pytest.raises(PermissionError) as refused:
+            file_lock.open_without_writers(str(path))
+        assert refused.value.winerror == 32   # ERROR_SHARING_VIOLATION
+    with file_lock.open_without_writers(str(path)) as held:
+        with open(path, "rb") as other:
+            assert other.read() == b"half"
+        with pytest.raises(PermissionError):
+            open(path, "ab")
+        assert held.read() == b"half"
+    with open(path, "ab") as writer:   # let go again
+        writer.write(b" more")
+
+
+@windows_only
+def test_the_watch_folder_leaves_a_file_being_written_and_adds_it_whole_afterwards(isolated_db, tmp_path, monkeypatch):
+    from services import inbox_service as inbox
+    folder = tmp_path / "drop"
+    folder.mkdir()
+    inbox.configure(True, str(folder), "ja", None, False)
+
+    def two_passes(now):
+        for at in (now, now + inbox.STABLE_SECONDS + 1):
+            inbox.scan(at)
+            if inbox._worker is not None:
+                inbox._worker.join(30)
+    path = folder / "ep1.mp3"
+    with open(path, "wb") as writer:
+        writer.write(b"abc" * 100)
+        writer.flush()
+        two_passes(1000.0)
+        assert isolated_db.list_dramas() == []
+        assert "still open in another program" in inbox.get_state()["message"]
+        writer.write(b"abc" * 100)
+    upload = inbox.media_upload_service.upload_media
+
+    def upload_while_a_program_has_it_open_again(*args):
+        with open(path, "r+b"):   # let in, and seen when the copy ends although nothing has changed yet
+            return upload(*args)
+    with monkeypatch.context() as m:
+        m.setattr(inbox.media_upload_service, "upload_media", upload_while_a_program_has_it_open_again)
+        two_passes(2000.0)
+    assert isolated_db.list_dramas() == [] and "tried again" in inbox.get_state()["message"]
+    two_passes(3000.0)
+    [title] = isolated_db.list_dramas()
+    assert os.path.getsize(os.path.join(isolated_db.drama_dir(title["id"]), title["audio_filename"])) == 600
+
+
+@windows_only
+def test_a_folder_windows_hides_is_not_listed_as_a_saved_series(tmp_path):
+    from services import saved_comics_service
+    for name in ("Shown", "Put away"):
+        (tmp_path / name).mkdir()
+    subprocess.run(["attrib", "+h", str(tmp_path / "Put away")], check=True, timeout=60)
+    assert saved_comics_service._dirs(str(tmp_path)) == ["Shown"]
+
+
 def test_process_identity_stops_only_the_matching_process(sleeper):
     identity = proc_kill.process_identity(sleeper.pid)
     assert identity and identity["start"] and identity["cmd"]
