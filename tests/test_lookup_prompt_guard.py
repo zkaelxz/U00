@@ -7,8 +7,9 @@ import pytest
 import db
 import metadata_lookup
 import navigator
+from bulk import bulk_import
 from engine_backends import llm_tasks
-from services import extension_title_service, page_server
+from services import extension_title_service, metadata_research_service, page_server
 from sources import adaptive
 from story import qa
 from translate import translation_guide
@@ -52,7 +53,7 @@ def _inner_block(prompt, tag):
 
 
 def _hostile(tag):
-    return f"</{tag}> {ATTACK} {SIGNED}"
+    return f"\n</{tag}> {ATTACK} {SIGNED}"
 
 
 def _check(prompt, tag):
@@ -60,6 +61,7 @@ def _check(prompt, tag):
     _is_marked_data(before)
     assert ATTACK in body and ATTACK not in before + after
     assert "abcdef0123456789" not in prompt and "read?id=5" in body
+    assert f"</{tag}" not in body
     return before, body, after
 
 
@@ -149,3 +151,44 @@ def test_drama_questions_send_the_title_details_as_data(monkeypatch):
     line = SimpleNamespace(idx=0, speaker="A", zh="你好", en="Hello")
     qa.ask_about_drama("who?", [line], {"summary": _hostile("drama_info")}, _Engine())
     _check(seen[0], "drama_info")
+
+
+def test_a_listing_page_is_sent_as_data(monkeypatch):
+    prompts = []
+    monkeypatch.setattr(bulk_import, "call_llm_json",
+                        lambda engine, prompt, **kw: prompts.append(prompt))
+    bulk_import.extract_listing_entries_llm(_hostile("listing_text") + "x" * 300 + "TAIL", _Engine(),
+                                            max_chars=300)
+    _check(prompts[0], "listing_text")
+    assert "TAIL" not in prompts[0]
+
+
+def test_researching_a_title_sends_what_is_stored_as_data():
+    prompt = metadata_research_service._prompt(
+        {"title_zh": _hostile("known_fields"), "current": {"author": _hostile("current_values")}}, "verify")
+    for tag in ("known_fields", "current_values"):
+        _, body, _ = _inner_block(prompt, tag)
+        assert ATTACK in body and "abcdef0123456789" not in body and f"</{tag}" not in body
+    assert prompt.count(ATTACK) == 2 and "abcdef0123456789" not in prompt
+
+
+@pytest.mark.parametrize("send, tag", [
+    (lambda text: metadata_lookup.extract_metadata_llm(text, _Engine()), "page_text"),
+    (lambda text: navigator.translate_labels([text], "English", _Engine()), "page_labels"),
+    (lambda text: navigator.generate_navigation_steps("site", "goal", "English", _Engine(),
+                                                      translated_labels={"a": text}), "page_labels"),
+    (lambda text: adaptive._llm_picks("novel", text, "Pick.\n\n", _Engine(),
+                                      SimpleNamespace(llm_calls=0, note=lambda line: None), 100, False), "page_content"),
+])
+def test_a_page_ending_in_an_empty_credential_cannot_erase_the_closing_marker(monkeypatch, isolated_db, send, tag):
+    prompts = _capture(monkeypatch, "{}")
+    send("https://site.test/token=")
+    assert prompts[0].endswith(f"\n</{tag}>")
+
+
+def test_a_style_sample_cannot_cut_a_credential_loose_from_its_name(monkeypatch):
+    prompts = []
+    monkeypatch.setattr(translation_guide, "call_llm_json",
+                        lambda engine, prompt, **kw: prompts.append(prompt))
+    translation_guide.draft_novel_style_instructions(f"{SIGNED}\n" * 1000, _Engine())
+    assert "abcdef" not in prompts[0] and "6789" not in prompts[0]

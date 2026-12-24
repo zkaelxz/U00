@@ -18,6 +18,8 @@ list for a paginated listing and sends each page separately.
 
 from engine_backends.shared import load_json_reply
 from engine_backends.llm_tasks import call_llm_json
+from engine_backends.prompts import page_data_block
+from sources.ai_extract import prompt_safe
 
 def extract_listing_entries_llm(page_text: str, engine, source_name: str = "",
                                  max_chars: int = 12000):
@@ -41,7 +43,7 @@ def extract_listing_entries_llm(page_text: str, engine, source_name: str = "",
         "Only extract cataloging metadata (title, author name, format/tag labels) -- do NOT "
         "include any synopsis, chapter content, or story text even if present on the page.\n\n"
         'Return ONLY a JSON array: [{"title": "...", "author": "...", "has_audio_drama": true/false, '
-        '"tags": "comma, separated"}]. No preamble, no markdown fences.\n\n' + snippet
+        '"tags": "comma, separated"}]. No preamble, no markdown fences.\n\n' + page_data_block("listing_text", prompt_safe(snippet))
     )
     text = call_llm_json(engine, prompt, max_tokens=4000, fallback=None, expect="json_array")
     if text is None:

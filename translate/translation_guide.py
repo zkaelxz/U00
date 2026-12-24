@@ -332,7 +332,7 @@ def draft_novel_style_instructions(novel_text: str, engine, source_language: str
     not the expected JSON, so a failed draft just leaves the box empty."""
     if not getattr(engine, "supports_reference", False):
         return ""
-    sample = "\n\n".join(_sample_across_text(novel_text, STYLE_DRAFT_SAMPLE_CHARS, 3))
+    sample = "\n\n".join(_sample_across_text(prompt_safe(novel_text), STYLE_DRAFT_SAMPLE_CHARS, 3))
     if not sample.strip():
         return ""
     lang_name = LANGUAGE_NAMES.get(source_language, "Chinese")
@@ -349,7 +349,7 @@ def draft_novel_style_instructions(novel_text: str, engine, source_language: str
         "quote or summarise the plot. Write in English only and never tell the translator to keep "
         "any Chinese, Japanese or Korean character as written: every word of the translation is English. Return ONLY JSON: {\"instructions\": \"...\"}. "
         "No preamble, no markdown fences.\n\nExcerpts:\n"
-        + page_data_block("novel_excerpts", prompt_safe(sample)))
+        + page_data_block("novel_excerpts", sample))
     text = call_llm_json(engine, prompt, max_tokens=800, fallback=None, usage_cb=usage_cb)
     data = extract_first_json_value(text, expect=dict) if text else None
     if isinstance(data, dict) and isinstance(data.get("instructions"), str):
