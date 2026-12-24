@@ -182,6 +182,11 @@ describe('paid-engine limit', () => {
       .toBe('Paid engines this month: $1.50 of their $5.00 limit')
     expect(paidSpendText(user({ month_paid_spend_usd: 5, monthly_paid_cap_usd: 5 })))
       .toBe('Paid engines this month: $5.00 of their $5.00 limit (limit reached, so paid engines are off for them)')
+    expect(paidSpendText(user({ month_unpriced_calls: 5 }))).toBe('Paid engines this month: 5 calls with no known price')
+    expect(paidSpendText(user({ month_paid_spend_usd: 1.5, month_unpriced_calls: 1 })))
+      .toBe('Paid engines this month: $1.50, plus 1 call with no known price')
+    expect(paidSpendText(user({ month_unpriced_calls: 5, monthly_paid_cap_usd: 5 })))
+      .toBe('Paid engines this month: $0.00 of their $5.00 limit, plus 5 calls with no known price')
   })
 
   it('accepts only a positive dollar amount up to the maximum', () => {

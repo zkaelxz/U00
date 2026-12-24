@@ -653,6 +653,8 @@ class TestAssPlacement:
         monkeypatch.setattr(rx, "_video_path", lambda did: "/x/source.mp4")
         monkeypatch.setattr(rx, "_ffmpeg_available", lambda: True)
         monkeypatch.setattr(rx.export_service, "video_frame_aspect", lambda path: None)
+        monkeypatch.setattr(rx.media_export_service.media_inspect, "run_ffprobe", lambda path, **kw: {
+            "streams": [{"codec_type": "video", "codec_name": "h264", "r_frame_rate": "25/1"}]})
         monkeypatch.setattr(rx.job_launch, "start_job", lambda *a, **k: True)
         ids = [ln.id for ln in db.load_line_objects(title)]
         rx.start_burn_preview(title, ids[0])

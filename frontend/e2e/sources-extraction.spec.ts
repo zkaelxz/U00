@@ -2,7 +2,7 @@ import { expect as baseExpect, test } from '@playwright/test'
 
 import { COMIC_PAGE_PREVIEW, comicReview, followReview, mockExtraction, novelReview } from './sourcesExtractionMocks'
 import { NOVEL_PREVIEW, mockImports } from './sourcesImportMocks'
-import { mockSources, posted } from './sourcesMocks'
+import { browseBox, mockSources, posted } from './sourcesMocks'
 
 // Pasted-URL extraction (parity SO09 AI fallback, SO06 comic import, SO10
 // Review extraction), desktop. Every job and write is mocked.
@@ -11,9 +11,8 @@ test.describe.configure({ timeout: 90_000 })
 
 async function paste(page: import('@playwright/test').Page, url: string) {
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill(url)
-  await page.getByRole('textbox', { name: 'Paste a link' }).press('Enter')
+  await browseBox(page).fill(url)
+  await browseBox(page).press('Enter')
   return page.getByRole('article', { name: 'Link preview' })
 }
 

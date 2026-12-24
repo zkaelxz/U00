@@ -35,7 +35,7 @@ def save_fixed(drama_id, lines) -> dict:
     """Writes the job's zh/en/flag, keeping the lines as they were in history
     first when there is anything to write (history holds few snapshots, so a
     run that changed nothing must not push older ones out). Hearing and translating take minutes, so a line the user edited,
-    re-timed or unflagged meanwhile keeps the edit instead of this job's text:
+    re-timed, unflagged or ticked Checked meanwhile keeps the edit instead of this job's text:
     new English translates the old source, and a new source would sit under
     English the run never saw. Returns the job-result entry naming those
     lines ({} if none)."""
@@ -44,7 +44,8 @@ def save_fixed(drama_id, lines) -> dict:
         db.save_line_history_snapshot(drama_id, db.load_line_objects(drama_id),
                                       "before Fix flagged")
     kept = db.save_lines(drama_id, lines, fields=fields,
-                         only_if_unchanged=True, guard_fields=("zh", "en", "flag", "start", "end"))
+                         only_if_unchanged=True,
+                         guard_fields=("zh", "en", "flag", "start", "end", "reviewed"))
     return {"kept_your_edit": sorted(kept)} if kept else {}
 
 

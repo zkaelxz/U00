@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 import model_pins
+import weights_loader
 from lib import model_offline
 
 MIN_TRANSFORMERS = (5, 15, 0)
@@ -106,16 +107,20 @@ QWEN_ASR_REMOVAL_STEP = ("run `pip uninstall qwen-asr` in the app's Python, then
                          "transformers in Diagnostics")
 
 
-def _older_than_minimum(version: str) -> bool:
+def version_older_than(version: str, minimum: tuple) -> bool:
     # Real version ordering: "5.15.0rc1" sorts before 5.15.0, which splitting
     # on dots and reading digits would call 5.15.
     import diagnostics  # lazy: it imports a lot, and this module loads on every transcription path
     version_mod = diagnostics._packaging()[0]
     try:
         return version_mod.Version(version) < version_mod.Version(
-            ".".join(str(n) for n in MIN_TRANSFORMERS))
+            ".".join(str(n) for n in minimum))
     except version_mod.InvalidVersion:
         return True
+
+
+def _older_than_minimum(version: str) -> bool:
+    return version_older_than(version, MIN_TRANSFORMERS)
 
 
 def transformers_problem(feature: str = "Qwen3-ASR") -> Optional[str]:
@@ -152,6 +157,14 @@ def _offline_kwargs() -> dict:
 
 def _hub_kwargs(model_id: str) -> dict:
     return {"revision": model_pins.revision(model_id), **_offline_kwargs()}
+
+
+def _cast_like_before(model, dtype):
+    """The model's float buffers (rotary frequencies, the audio tower's positional table) are
+    built in float32 and the earlier load rounded them to `dtype` through .to(); keeping that
+    keeps the output the same as the results already measured with these models. Parameters
+    already have the dtype, so nothing is copied."""
+    return model.to(dtype=dtype)
 
 
 def asr_repo_id(model_size: str) -> str:
@@ -219,12 +232,12 @@ class NativeQwen3ASR:
         from transformers import AutoModelForMultimodalLM, AutoProcessor
         with model_pins.fetching(model_id):
             processor = AutoProcessor.from_pretrained(model_id, **_hub_kwargs(model_id))
-            # No device_map: it needs accelerate, which is optional here, and a
-            # failed move to the GPU surfaces from .to() inside the caller's
-            # fallback handling just the same.
-            model = AutoModelForMultimodalLM.from_pretrained(
-                model_id, dtype=dtype, **_hub_kwargs(model_id))
-        model = model.to(device).eval()
+            # Not from_pretrained: it maps the whole checkpoint file, which exhausted free RAM
+            # on the owner's server (see weights_loader).
+            model = weights_loader.load_model(
+                AutoModelForMultimodalLM, model_id, model_pins.revision(model_id),
+                _offline_kwargs(), device, dtype, "Qwen3-ASR")
+            model = _cast_like_before(model, dtype)
         return cls(model, processor, max_new_tokens)
 
     def transcribe(self, audio, language=None, prompt: Optional[str] = None) -> list:
@@ -263,9 +276,10 @@ class NativeQwen3Aligner:
         from transformers import AutoModelForTokenClassification, AutoProcessor
         with model_pins.fetching(model_id):
             processor = AutoProcessor.from_pretrained(model_id, **_hub_kwargs(model_id))
-            model = AutoModelForTokenClassification.from_pretrained(
-                model_id, dtype=dtype, **_hub_kwargs(model_id))
-        model = model.to(device).eval()
+            model = weights_loader.load_model(
+                AutoModelForTokenClassification, model_id, model_pins.revision(model_id),
+                _offline_kwargs(), device, dtype, "Qwen3 aligner")
+            model = _cast_like_before(model, dtype)
         return cls(model, processor)
 
     def align(self, audio, text, language=None) -> list:

@@ -98,6 +98,7 @@ describe('blockerText', () => {
   it('names the first preflight blocker', () => {
     expect(blockerText(true, [row('whisper')], 'claude')).toBe('Still needed: install Whisper.')
     expect(blockerText(true, [row('key')], 'claude')).toBe('Still needed: add a Claude key.')
+    expect(blockerText(true, [row('key')], 'openai_compatible')).toBe('Still needed: set up the OpenAI-compatible server.')
   })
   it('is null when nothing blocks', () => {
     expect(blockerText(true, [], 'claude')).toBeNull()

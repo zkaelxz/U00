@@ -102,7 +102,8 @@ class _Stopped(Exception):
     pass
 
 
-_ATTR_RE = re.compile(r'([A-Z0-9-]+)=("[^"]*"|[^,]*)')
+# The lookbehind keeps a long run of name characters with no "=" from being tried from each one.
+_ATTR_RE = re.compile(r'(?<![A-Z0-9-])([A-Z0-9-]+)=("[^"]*"|[^,]*)')
 
 
 def _attrs(text: str) -> dict:

@@ -480,6 +480,21 @@ CUT_BALLOON_EDGE_SHARE = 0.3
 # A detector box under this confidence that holds no outlined balloon is a guess at lettering on the art.
 GUESS_MAX_CONFIDENCE = 0.5
 
+# A guess is read only when something in it is built like lettering (scanlate_text_gate): a connected part
+# whose stroke is this share of its longer side (hatching is thinner, a leaf or a shadow thicker) and this
+# many times as long as the part's diagonal (a straight line is 1). So few straight strokes can still be
+# kana (い, シーン, ハッハッハッ), so they pass on their width alone. Parts under MIN_PART px are specks, a crop with
+# a side under MIN_SIDE px is too small to judge and is read, and a cut that makes less or more of the crop
+# ink than this shows nothing. Set so that no lettering a person can read is turned away.
+TEXT_GATE_MIN_STROKE = 0.05
+TEXT_GATE_MAX_STROKE = 0.5
+TEXT_GATE_MIN_BEND = 1.1
+TEXT_GATE_FEW_PARTS = 20
+TEXT_GATE_MIN_PART = 6
+TEXT_GATE_MIN_SIDE = 16
+TEXT_GATE_MIN_INK = 0.01
+TEXT_GATE_MAX_INK = 0.75
+
 # A balloon region with this share of its box inside a bigger one, and a text that is part of the bigger one's, is the
 # same lettering read twice (scanlate_regions.drop_read_again_fragments).
 READ_AGAIN_OVERLAP = 0.5
@@ -512,3 +527,32 @@ MOPUP_MIN_AREA_PX = 400
 # dot, stroke or character of lettering the erase missed.
 MOPUP_SPECK_PX = 24
 MOPUP_SPECK_SHARE = 0.35
+
+# Censor bars and mosaic (scanlate_censor). A bar is one dark tone with straight edges, at least MIN_SIDE px
+# thick so that no pen line is one, either stretched or a block of a middling share of the page, with no
+# lettering in it (a dark narration box has some) and with art on two sides (a black panel or gutter has none).
+CENSOR_BAR_MAX_LEVEL = 40
+CENSOR_BAR_MAX_SPREAD = 6.0
+CENSOR_BAR_MIN_SIDE = 11
+CENSOR_BAR_MIN_STRETCH = 2.5
+CENSOR_BLOCK_MIN_SHARE = 0.0005
+CENSOR_BLOCK_MAX_SHARE = 0.03
+CENSOR_EDGE_SLACK_PX = 2
+CENSOR_BAR_STRAIGHT_SHARE = 0.85
+CENSOR_BAR_MAX_LIGHT = 0.01
+CENSOR_BAR_LIGHT_PIXELS = 12
+CENSOR_BOX_SLACK_PX = 8
+CENSOR_AROUND_PX = 10
+CENSOR_BAR_MAX_DARK_AROUND = 0.35
+CENSOR_BUSY_SPREAD = 9
+# A mosaic is flat square cells on one grid: the change between neighbouring pixels falls on lines CELLS px
+# apart and nowhere else (GRID: how far past chance), the cells keep to one tone (RESIDUAL) and differ from
+# their neighbours by more than STEP. Screentone has two lines to a dot and one tone throughout.
+CENSOR_MOSAIC_CELLS = (4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24)
+CENSOR_MOSAIC_MIN_CELLS = 4
+CENSOR_MOSAIC_MIN_SIDE = 32
+CENSOR_MOSAIC_STEP = 8
+CENSOR_PAPER_LEVEL = 245
+CENSOR_MOSAIC_GRID = 0.5
+CENSOR_MOSAIC_RESIDUAL = 6
+CENSOR_MOSAIC_MIN_FILL = 0.5

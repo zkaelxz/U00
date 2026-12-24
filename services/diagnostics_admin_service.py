@@ -135,6 +135,17 @@ def _unlink_after_reset() -> str | None:
     return None
 
 
+def _forget_accounts_after_reset() -> None:
+    """What the deleted accounts followed passes to the PC, or no one would see it again, and their
+    phone sync goes. A failure is only logged: no new account gets an old id, so none gets their rows."""
+    from services import library_restore_sql
+    from sources import store as src_store
+    try:
+        library_restore_sql.forget_live_accounts(src_store.db_path())
+    except sqlite3.Error:
+        logger.warning("Library reset done but sources.db still names the deleted accounts", exc_info=True)
+
+
 def reset_library(confirm: bool = False, confirm_text: str | None = None) -> dict:
     """Irreversible from inside the app, but the database and the titles'
     media are first kept beside the library (previous_library_service, the
@@ -161,14 +172,14 @@ def reset_library(confirm: bool = False, confirm_text: str | None = None) -> dic
         if not job_runner.wait_for_job_threads(10.0):
             raise AdminActionJobsRunning(
                 "A background job is still finishing; try again in a moment.")
-        # sources.db survives the reset but its title ids are the old library's,
-        # and a new title gets id 1 again. The unlink is opened first and
-        # committed only once the reset has succeeded: if it can't be opened the
-        # reset is refused with the library untouched, and if the reset fails
-        # the links are rolled back rather than lost with it. The slow snapshot
-        # is made before the lock is taken, and the media is moved only after
-        # it is held: a refusal then displaces nothing, and nothing can recreate
-        # dramas/ between the move and the reset's own rename.
+        # sources.db survives the reset but its title ids are the old library's.
+        # The unlink is opened first and committed only once the reset has
+        # succeeded: if it can't be opened the reset is refused with the library
+        # untouched, and if the reset fails the links are rolled back rather than
+        # lost with it. The slow snapshot is made before the lock is taken, and
+        # the media is moved only after it is held: a refusal then displaces
+        # nothing, and nothing can recreate dramas/ between the move and the
+        # reset's own rename.
         from services import previous_library_service as prev
         from sources import store as src_store
         kept = prev.snapshot_before_reset()
@@ -206,6 +217,7 @@ def reset_library(confirm: bool = False, confirm_text: str | None = None) -> dic
             unlink.close()
         if not committed:
             warning = _unlink_after_reset()
+        _forget_accounts_after_reset()
         background_jobs.clear_all_jobs()
     finally:
         job_launch.release_exclusive()

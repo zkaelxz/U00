@@ -1,6 +1,7 @@
 """The red-main alert workflow and the Android APK workflow's PR build. The alert's step runs for real with a
 fake `gh` on PATH; the Android checks read the YAML."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -365,6 +366,37 @@ def test_the_audit_checks_out_the_given_commit_with_a_read_only_token():
         checkouts = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout@")]
         assert [c["with"]["ref"] for c in checkouts] == ["${{ inputs.ref }}"], name
     assert set(code["jobs"]) == {"python", "npm", "go"}
+
+
+PILLOW_SKIP = {"id": "CVE-2026-137940", "fix_versions": []}
+
+
+@pytest.mark.parametrize("vulns,code,says", [
+    ([PILLOW_SKIP], 0, "none"),
+    ([], 0, "::warning::CVE-2026-137940 is no longer skipped"),
+    ([{**PILLOW_SKIP, "fix_versions": ["13.0.1"]}], 1, "fixed in 13.0.1"),
+    ([PILLOW_SKIP, {"id": "CVE-0000-1", "fix_versions": []}], 1, "CVE-0000-1"),
+    (None, 1, ""),
+])
+def test_the_audit_skips_only_the_unfixed_pillow_advisory(tmp_path, vulns, code, says):
+    if os.name == "nt" or not shutil.which("bash"):
+        pytest.skip("needs bash (the job runs on ubuntu)")
+    (step,) = [s for s in _load("dependency-audit-code.yml")["jobs"]["python"]["steps"]
+               if s.get("name", "").startswith("Audit requirements")]
+    # Stands in for pip-audit: writes the report to the path after -o, or crashes before writing one.
+    fake = tmp_path / "pip-audit"
+    if vulns is None:
+        fake.write_text("#!/bin/bash\nexit 1\n")
+    else:
+        report = json.dumps({"dependencies": [{"name": "pillow", "version": "13.0.0", "vulns": vulns}]})
+        fake.write_text(f"#!/bin/bash\necho '{report}' > \"${{@: -1}}\"\nexit {1 if vulns else 0}\n")
+    fake.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "RUNNER_TEMP": str(tmp_path)}
+    # GitHub runs a step with bash -e.
+    done = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, cwd=ROOT, capture_output=True,
+                          text=True, timeout=60)
+    assert done.returncode == code, done.stdout + done.stderr
+    assert says in done.stdout
 
 
 def test_the_weekly_audit_still_runs_the_same_checks():

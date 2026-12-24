@@ -487,3 +487,30 @@ def test_a_failed_load_is_retried_after_the_idle_release(monkeypatch):
         tm._load("cpu")
     tm.release()
     assert tm._load_error is None
+
+
+def test_the_layout_preview_uses_the_lettering_mask_as_the_finished_page_does(tmp_path, monkeypatch):
+    page, found = np.full((400, 400, 3), 255, np.uint8), np.zeros((400, 400), bool)
+    cv2.ellipse(page, (200, 120), (150, 90), 0, 0, 360, (0, 0, 0), 3)
+    # Letters joined to a dark drawing that reaches in from the outline are a dent in the balloon's shape.
+    cv2.rectangle(page, (60, 60), (200, 180), (0, 0, 0), -1)
+    found[60:180, 90:200] = True
+    cv2.circle(page, (200, 320), 40, (90, 90, 90), -1)
+    src = tmp_path / "p.png"
+    cv2.imwrite(str(src), page)
+    regions = [{"id": i, "x": x, "y": y, "w": w, "h": h, "kind": kind, "font_size": 26, "font_category": "bold",
+                "source_text": source, "translated_text": "Did you hear them?", "kind_confidence": sure}
+               for i, (kind, x, y, w, h, source, sure) in enumerate((
+                   ("bubble", 60, 40, 280, 160, "你好", 0.9), ("sign", 150, 270, 100, 100, "・・", 0.4)))]
+    monkeypatch.setattr(tm, "enabled", lambda: False)
+    without = scanlate_render.layout_preview(str(src), regions)["regions"]
+
+    monkeypatch.setattr(tm, "enabled", lambda: True)
+    monkeypatch.setattr(tm, "weights_cached", lambda: True)
+    monkeypatch.setattr(tm, "text_mask", lambda bgr: found)
+    preview = scanlate_render.layout_preview(str(src), regions)["regions"]
+    drawn, letter = [], scanlate_render._letter_page
+    monkeypatch.setattr(scanlate_render, "_letter_page", lambda *a: letter(*a, placed=drawn))
+    scanlate_render.process_page(str(src), regions, str(tmp_path / "out.png"), notes=[])
+    assert preview == drawn
+    assert [r["id"] for r in without] == [0, 1] and [r["id"] for r in preview] == [0]

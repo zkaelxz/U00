@@ -63,7 +63,7 @@ export function SaveFolderCard() {
       )}
       {folder?.picked_missing && (
         <p className="warn" role="status">
-          Save folder not found (unplugged drive?). Saving to the default for now.
+          Save folder not found (unplugged drive?). Nothing is saved until it is back or you pick another one.
         </p>
       )}
       <form className="manga-folder-form" onSubmit={submit}>

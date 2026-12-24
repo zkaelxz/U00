@@ -160,6 +160,7 @@ def test_profile_rollback_rejected_version_404(local_client, isolated_db):
 
 
 def test_dismiss_notification(local_client):
+    store.track_series("manhuagui", "1", "Series")
     store.record_new_chapters("manhuagui", "1", [SimpleNamespace(chapter_id="c1", title="Ch 1")])
     nid = store.list_notifications()[0]["id"]
     r = local_client.post(f"/api/sources/notifications/{nid}/dismiss")
@@ -169,6 +170,7 @@ def test_dismiss_notification(local_client):
 
 
 def test_restore_notification_undoes_own_dismissal(local_client):
+    store.track_series("manhuagui", "1", "Series")
     store.record_new_chapters("manhuagui", "1", [SimpleNamespace(chapter_id="c1", title="Ch 1")])
     nid = store.list_notifications()[0]["id"]
     local_client.post(f"/api/sources/notifications/{nid}/dismiss")

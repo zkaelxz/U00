@@ -19,12 +19,15 @@ from api.schemas import (SourceAttempt, SourceCacheClearRequest,
                          SourceProfileDomain, SourceProfileRollbackRequest,
                          SourceProfileVersion, SourcesSettings, SourcesSettingsUpdate,
                          SourcePaceRequest, SourcesJobStarted, SourceSummary, SourceToggle,
+                         SourceChapterMatch, SourceChapterMatchRequest, SourceMigrateSearchRequest,
                          SourceMigration, SourceMoveDone, SourceMovePreview, SourceSavedMoveRequest,
                          SourceTrackedDramaRequest, SourceTrackedMoveRequest,
                          SourceTrackedAutoImportRequest, SourceTrackedSaveRequest, SourceTrackRequest,
                          TrackedSeries, error_responses)
+from services import sources_migrate_search_service as migrate_search
 from services import sources_move_service as moves
 from services import sources_registry_service as svc
+from services import sources_stage_check_service as stage_check
 from services import sources_tracking_service as tracking
 
 router = APIRouter(prefix="/api/sources", tags=["sources"])
@@ -152,6 +155,22 @@ def post_saved_move(payload: SourceSavedMoveRequest, request: Request):
                             payload.new_series_id, principal=request.state.principal)
 
 
+@router.post("/tracked/migrate/search", dependencies=[require_permission("sources.import")],
+             response_model=SourcesJobStarted,
+             summary="Job: find a tracked or saved series on the other sources, best match first (409 if one is running)",
+             responses=error_responses(400, 404, 409, 422))
+def post_migrate_search(payload: SourceMigrateSearchRequest, request: Request):
+    return migrate_search.start_migrate_search(payload.kind, payload.source, payload.series_id, payload.query,
+                                               payload.sources, principal=request.state.principal)
+
+
+@router.post("/chapters/match", dependencies=[require_permission("library.read")], response_model=SourceChapterMatch,
+             summary="Pair two lists of chapter titles by chapter number (stores and fetches nothing)",
+             responses=error_responses(422, 429))
+def post_chapter_match(payload: SourceChapterMatchRequest, request: Request):
+    return moves.match_titles(payload.old, payload.new, principal=request.state.principal)
+
+
 @router.post("/tracked/save-cbz", dependencies=[require_permission("sources.import")],
              response_model=List[TrackedSeries],
              summary="Whether a tracked comic series' new chapters are saved as CBZ files",
@@ -240,6 +259,13 @@ def post_extension_only(payload: SourceExtensionOnlyRequest, request: Request, n
              summary="Clear a source's backoff window (an explicit user action)", responses=_ERR)
 def post_health_reset(name: str = _NAME):
     return svc.reset_health(name)
+
+
+@router.post("/{name}/health/check", dependencies=[require_permission("admin.settings")], response_model=SourcesJobStarted,
+             summary="Job: try each stage of a source with at most one paced request, never a browser (409 if one is running)",
+             responses=error_responses(400, 404, 409, 422, 503))
+def post_health_check(request: Request, name: str = _NAME):
+    return stage_check.start_stage_check(name, principal=request.state.principal)
 
 
 @router.get("/{name}/attempts", dependencies=[require_permission("admin.settings")], response_model=List[SourceAttempt],

@@ -6,11 +6,16 @@
 
 import type {
   ScanlateConfig,
+  ScanlateLayoutPreview,
   ScanlatePageDetail,
   ScanlateRegionCreate,
   ScanlateRegionEdit,
   ScanlateExportFormat,
   ScanlateEraseStroke,
+  ScanlateReplaceApplied,
+  ScanlateReplaceChange,
+  ScanlateReplacePreview,
+  ScanlateReplaceUndone,
   ScanlateJobStarted,
   ScanlateRunNotes,
   ScanlateRunRequest,
@@ -19,6 +24,8 @@ import type {
 import { artifactUrl, deleteJson, getJson, patchJson, postJson, postMultipart, type Fetch } from './client'
 
 const root = (id: number) => `/api/scanlate/dramas/${id}`
+
+export type ScanlateReplaceRequest = { find: string; replace: string; case_sensitive: boolean; whole_word: boolean }
 
 export const scanlateApi = {
   config: (id: number, f?: Fetch) => getJson<ScanlateConfig>(`${root(id)}/config`, f),
@@ -31,6 +38,9 @@ export const scanlateApi = {
   },
   // The page's text boxes with its edit revision (lines.read); the editor sends this rev back with every write.
   page: (id: number, pageId: number, f?: Fetch) => getJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}`, f),
+  // Where typesetting would set each box's lines, worked out from the saved boxes (lines.read); nothing is drawn.
+  layoutPreview: (id: number, pageId: number, f?: Fetch) =>
+    getJson<ScanlateLayoutPreview>(`${root(id)}/pages/${pageId}/layout-preview`, f),
   // One text box, compare-and-set on expectedRev (lines.edit). `expected` checks the box's own values too.
   editRegion: (id: number, pageId: number, regionId: number, edit: ScanlateRegionEdit, f?: Fetch) =>
     patchJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}/regions/${regionId}`, edit, f),
@@ -42,6 +52,16 @@ export const scanlateApi = {
   // Paints out the brushed strokes and re-renders the page (lines.edit), compare-and-set on expectedRev.
   erase: (id: number, pageId: number, expectedRev: number, strokes: ScanlateEraseStroke[], f?: Fetch) =>
     postJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}/erase`, { expected_rev: expectedRev, strokes }, f),
+  // Chapter-wide find and replace of the English: preview writes nothing; apply needs the previewed count; undo takes back what apply changed.
+  replacePreview: (id: number, body: ScanlateReplaceRequest, f?: Fetch) =>
+    postJson<ScanlateReplacePreview>(`${root(id)}/replace-text/preview`, body, f),
+  replaceApply: (id: number, body: ScanlateReplaceRequest & { expected_matches: number }, f?: Fetch) =>
+    postJson<ScanlateReplaceApplied>(`${root(id)}/replace-text`, body, f),
+  replaceUndo: (id: number, changes: ScanlateReplaceChange[], f?: Fetch) =>
+    postJson<ScanlateReplaceUndone>(`${root(id)}/replace-text/undo`, { changes }, f),
+  // The proofreader's "page checked" mark (lines.edit); not an edit, so no rev.
+  setChecked: (id: number, pageId: number, checked: boolean, f?: Fetch) =>
+    postJson<{ page_id: number; checked: boolean }>(`${root(id)}/pages/${pageId}/checked`, { checked }, f),
   undo: (id: number, pageId: number, expectedRev: number, f?: Fetch) =>
     postJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}/undo`, { expected_rev: expectedRev }, f),
   // Reads the box's pixels again and translates the result ('both'), or translates its stored original

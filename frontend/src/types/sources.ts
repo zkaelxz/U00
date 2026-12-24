@@ -10,6 +10,15 @@ export type SourcePace = 'careful' | 'normal' | 'fast'
 export type SourceSummary = Schemas['SourceSummary']
 
 export type SourceHealth = Schemas['SourceHealth']
+export type SourceStageHealth = Schemas['SourceStageHealth']
+
+// "Check now" on a site (job sources_stagecheck_<name>). `notes`: why a stage has no answer from this check.
+export interface StageCheckResult {
+  kind: 'stage_check'
+  source: string
+  notes: Partial<Record<SourceStageHealth['stage'], string>>
+  health: SourceHealth
+}
 
 export type SourceTierResult = Schemas['SourceTierResult']
 
@@ -77,11 +86,18 @@ export type SourceProfileVersion = Schemas['SourceProfileVersion']
 export type SourceProfileDomain = Schemas['SourceProfileDomain']
 
 export type TrackedSeries = Schemas['TrackedSeries']
+export type SourceFailedChapter = Schemas['SourceFailedChapter']
 
 export type SourceMoveChapter = Schemas['SourceMoveChapter']
 
+export type SourceChapterMatch = Schemas['SourceChapterMatch']
+
 export type SourceMoveDone = Schemas['SourceMoveDone']
 export type SourceMovePreview = Schemas['SourceMovePreview']
+export type SourceMigration = Schemas['SourceMigration']
+
+// The series a move starts from: a tracked one, or a saved one by the names of its two folders.
+export type MovingSeries = { kind: 'tracked' | 'saved'; source: string; series_id: string }
 
 export type SourceNotification = Schemas['SourceNotification']
 
@@ -108,6 +124,32 @@ interface SearchMatch {
   key: string
   sources: string[]
   entries: SearchEntry[]
+}
+
+export interface MigrateCandidate {
+  source: string
+  series_id: string
+  title: string
+  url: string
+  cover_url: string
+  phone_cover?: boolean
+  tier: 'strong' | 'possible' | 'weak'
+  // Its page was read, so its author and chapters count too.
+  verified: boolean
+  // Opened by the person it can get further: a browser check, a sign-in, a very long list.
+  needs_open: boolean
+  error: SourceErrorView | null
+  already_tracked: boolean
+  reasons: string[]
+  flags: string[]
+}
+
+export interface MigrateResult {
+  kind: 'migrate'
+  query: string
+  cancelled: boolean
+  candidates: MigrateCandidate[]
+  errors: Record<string, SourceErrorView>
 }
 
 export interface BrowseResult {

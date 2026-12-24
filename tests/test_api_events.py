@@ -146,7 +146,8 @@ def test_job_progress_and_notification_pushed(isolated_db):
     assert set(jobs[0]) == set(jobs_service_fields())
     notes = [d for n, d in events if n == "notifications"]
     assert notes and notes[-1]["items"][0]["text"] == "Finished: Translation"
-    assert set(notes[-1]["items"][0]) == {"id", "at", "kind", "text"}
+    assert set(notes[-1]["items"][0]) == {"id", "at", "kind", "text", "job_id"}
+    assert notes[-1]["items"][0]["job_id"] == "translate_5"
 
 
 def jobs_service_fields():

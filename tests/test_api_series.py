@@ -126,8 +126,10 @@ class TestDelete:
 
     def test_preview_then_delete_at_the_pc(self, world):
         c = loopback_client(_app())
+        db.save_word_replacement(world["saga"], "colour", "color")
         p = c.get(f"/api/series/{world['saga']}/delete-preview", headers=world["a"]).json()
         assert p["title_count"] == 1 and p["needs_typed_confirm"] is True
+        assert p["word_replacement_count"] == 1
         r = c.post(f"/api/series/{world['saga']}/delete", json={"confirm": True})
         assert r.status_code == 422
         r = c.post(f"/api/series/{world['saga']}/delete",

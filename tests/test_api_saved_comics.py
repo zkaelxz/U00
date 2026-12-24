@@ -41,7 +41,7 @@ def _library(root):
     _cbz(os.path.join(series, "0002 Chapter 2.cbz"), ["001.png", "002.png"])
     _cbz(os.path.join(series, "0010 Chapter 10.cbz"), ["010.png", "2.png", "1.png",
                                                        "ComicInfo.xml", "__MACOSX/1.png",
-                                                       ".hidden.png"])
+                                                       ".hidden.png", "@eaDir/1.png/SYNOPHOTO_THUMB_M.png"])
     _cbz(os.path.join(series, "0001 Chapter 1.cbz"), ["001.png"])
     return series
 
@@ -77,14 +77,85 @@ def test_folder_must_be_an_existing_full_path(client, root, tmp_path):
     assert client.get("/api/saved-comics/folder").json()["custom"] is False
 
 
-def test_a_picked_folder_that_vanished_falls_back_to_the_default(client, root, tmp_path):
+@pytest.fixture
+def unplugged(client, root, tmp_path):
+    """The folder the owner picked, on a drive that is not there now."""
     picked = tmp_path / "USB"
     picked.mkdir()
     client.post("/api/saved-comics/folder", json={"folder": str(picked)})
     picked.rmdir()
-    assert saves.save_root() == root
+    return os.path.realpath(picked)
+
+
+def test_a_picked_folder_that_vanished_is_still_the_save_folder(client, root, unplugged):
     assert client.get("/api/saved-comics/folder").json() == {
-        "folder": root, "custom": False, "picked_missing": True}
+        "folder": unplugged, "custom": True, "picked_missing": True}
+    assert client.post("/api/saved-comics/folder/open", headers=LOCAL).status_code == 409
+    assert not os.path.exists(unplugged) and not os.path.exists(root)
+    assert client.post("/api/saved-comics/folder", json={"folder": ""}).json() == {
+        "folder": root, "custom": False, "picked_missing": False}
+
+
+def test_a_save_is_refused_while_the_picked_folder_is_missing(client, fakes, root, unplugged):
+    fakes["comicx"] = _make("comicx", comic=True)
+    body = {"series_id": "s1", "chapter_ids": ["c1"]}
+    r = client.post("/api/sources/comicx/save", json=body)
+    assert r.status_code == 409 and "save folder" in r.text and unplugged not in r.text
+    assert fakes["comicx"].calls == [] and not os.path.exists(root) and not os.path.exists(unplugged)
+    os.mkdir(unplugged)
+    assert client.post("/api/sources/comicx/save", json=body).status_code == 200
+
+
+def test_the_check_keeps_chapters_for_when_the_picked_folder_is_back(client, fakes, root, unplugged, monkeypatch):
+    fakes["comicx"] = _make("comicx", comic=True)
+    monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+    _track("comicx")
+    store.set_tracked_save("comicx", "s1", True)
+
+    def check():
+        return chapter_check_service.run_check_cycle(adapter_factory=lambda n: fakes["comicx"]())
+
+    summary = check()
+    assert summary["saved"] == [] and "save folder" in summary["errors"]["Series T"]
+    assert unplugged not in str(summary)
+    # No page was asked for, and it is not the site that failed.
+    assert fakes["comicx"].calls == [] and store.failing_saves() == {}
+    assert store.save_pending_ids(store.list_tracked_series()[0]) == ["c2", "c10"]
+    assert not os.path.exists(root) and not os.path.exists(unplugged)
+    os.mkdir(unplugged)
+    summary = check()
+    assert summary["saved"] == ["Series T"] and summary["errors"] == {}
+    assert sorted(os.listdir(os.path.join(unplugged, "Comicx", "Series T [s1]"))) == [
+        "0002 第2章.cbz", "0003 第10章.cbz"]
+    assert store.save_pending_ids(store.list_tracked_series()[0]) == []
+
+
+@pytest.mark.parametrize("when", ["between chapters", "during a chapter"])
+def test_a_folder_that_goes_missing_stops_the_save(client, fakes, root, unplugged, when):
+    """An empty mount point is left where a network folder was: making the missing folders there
+    would save the chapters where nobody looks for them."""
+    import shutil
+    from tests.test_api_sources_import import _result
+    os.mkdir(unplugged)
+    fake = fakes["comicx"] = _make("comicx", comic=True)
+    pages, download = fake.get_pages, fake.download_page
+
+    def get_pages(self, ch):
+        if when == "between chapters" and ch.chapter_id == "c2":
+            shutil.rmtree(unplugged)
+        return pages(self, ch)
+
+    def download_page(self, page):
+        if when == "during a chapter" and page.chapter_id == "c2":
+            shutil.rmtree(unplugged, ignore_errors=True)
+        return download(self, page)
+
+    fake.get_pages, fake.download_page = get_pages, download_page
+    client.post("/api/sources/comicx/save", json={"series_id": "s1", "chapter_ids": ["c1", "c2", "c10"]})
+    r, body = _result(client, "sources_save")
+    assert [c["outcome"] for c in body["result"]["chapters"]] == ["saved", "failed", "not_attempted"]
+    assert "save folder" in body["result"]["chapters"][1]["error"] and unplugged not in r.text
+    assert fake.calls == ["c1", "c2"] and not os.path.exists(unplugged) and not os.path.exists(root)
 
 
 def test_open_folder_creates_and_opens_it(client, root, monkeypatch):
@@ -129,6 +200,16 @@ def test_series_and_chapters_in_natural_order(client, root):
     assert [(c["chapter"], c["title"], c["number"]) for c in r.json()["chapters"]] == [
         ("0001 Chapter 1", "Chapter 1", 1), ("0002 Chapter 2", "Chapter 2", 2),
         ("0010 Chapter 10", "Chapter 10", 10)]
+
+
+def test_what_a_nas_adds_and_hidden_folders_are_not_listed(client, root):
+    series = _library(root)
+    for junk in ("@eaDir", "#recycle", "@Recycle", "#snapshot", ".@__thumb", ".hidden"):
+        _cbz(os.path.join(root, junk, "Deleted", "0001 Old.cbz"), ["001.png"])
+        _cbz(os.path.join(root, "MangaK", junk, "0001 Old.cbz"), ["001.png"])
+    _cbz(os.path.join(series, "._0001 Chapter 1.cbz"), ["001.png"])
+    listed = client.get("/api/saved-comics/series").json()
+    assert [(s["source"], s["series"], s["chapter_count"]) for s in listed] == [("MangaK", "Test Camp", 3)]
 
 
 def test_no_saves_yet_is_an_empty_library(client, root):
@@ -305,7 +386,8 @@ def test_turning_auto_save_off_drops_the_retries(fakes, root):
     fakes["comicx"] = _make("comicx", comic=True)
     _track("comicx")
     store.set_tracked_save("comicx", "s1", True)
-    store.set_save_pending("comicx", "s1", ["c2", "c2", "c10"])
+    with store.connect() as conn:
+        store.put_save_pending(conn, "comicx", "s1", ["c2", "c2", "c10"])
     assert store.save_pending_ids(store.list_tracked_series()[0]) == ["c2", "c10"]
     store.set_tracked_save("comicx", "s1", False)
     assert store.save_pending_ids(store.list_tracked_series()[0]) == []
@@ -424,6 +506,34 @@ def test_a_chapter_number_listed_twice_is_still_saved_twice(fakes, root):
     # Twice in the folder: the one the site still lists goes by its exact file name.
     assert _save_listing(fakes, root, ["A", "B", "C", "Chapter 1"]) == ["saved"] * 4
     assert _save_listing(fakes, root, ["A", "B", "C", "Chapter 1"]) == ["skipped"] * 4
+
+
+@pytest.mark.parametrize("first, second", [
+    ("第5話①", "第5話②"), ("第5話 前編", "第5話 後編"), ("第5話(1)", "第5話(2)"), ("第5話 旅立ち①", "第5話 旅立ち②"),
+    ("第5話 旅立ち 前編", "第5話 旅立ち 後編"), ("第5話 前編 旅立ち", "第5話 後編 帰郷"),
+    ("第5话（一）", "第5话（二）"), ("第5话 上 夜雨", "第5话 下 夜雨"),
+    ("5화 (상)", "5화 (하)"), ("5화 전편", "5화 후편"), ("Chapter 5a", "Chapter 5b"),
+    ("Chapter 5: Rain (1/2)", "Chapter 5: Rain (2/2)"), ("Chapter 5 Part One", "Chapter 5 Part Two"),
+    # The whole chapter is not one half of it, and one half is not the whole.
+    ("第5話 旅立ち①", "第5話 旅立ち"), ("第5話", "第5話 後編"),
+])
+def test_one_part_of_a_split_chapter_is_not_taken_for_another(fakes, root, first, second):
+    # A site that keeps only its newest chapters free lists the second part without the first.
+    assert _save_listing(fakes, root, [first]) == ["saved"]
+    assert _save_listing(fakes, root, [second]) == ["saved"]
+    assert _save_listing(fakes, root, ["第4.5話", first, second]) == ["saved", "skipped", "skipped"]
+
+
+def test_a_file_that_can_be_either_part_of_a_chapter_is_taken_for_neither(fakes, root):
+    # The site gave its first part the part's name once the second one was out.
+    assert _save_listing(fakes, root, ["第5話"]) == ["saved"]
+    assert _save_listing(fakes, root, ["第5話 旅立ち①", "第5話 旅立ち②"]) == ["saved"] * 2
+    assert _save_listing(fakes, root, ["第4話", "第5話 旅立ち①", "第5話 旅立ち②"]) == ["saved", "skipped", "skipped"]
+
+
+def test_a_second_part_is_not_taken_for_a_file_that_names_no_part(fakes, root):
+    assert _save_listing(fakes, root, ["第5話", "第5話 旅立ち①"]) == ["saved"] * 2
+    assert _save_listing(fakes, root, ["第5話 旅立ち②"]) == ["saved"]
 
 
 def test_a_saved_file_without_pictures_does_not_count_as_the_chapter(fakes, root):

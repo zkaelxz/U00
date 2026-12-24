@@ -10,7 +10,7 @@ import contextlib
 import contextvars
 import threading
 
-from .engine_registry import FREE_ENGINES
+from .engine_registry import is_free_engine, price_unknown
 from .local import scrub_error_text
 from .pricing import estimate_cost_for_engine
 from .run_limits import (RATE_LIMIT_STOP_MESSAGE, RATE_LIMIT_STOP_REASON, FailureStreak,
@@ -36,7 +36,7 @@ def stop_reason_for(exc) -> str:
 
 
 def is_paid(engine_name: str, engine=None) -> bool:
-    return engine_name not in FREE_ENGINES
+    return not is_free_engine(engine_name)
 
 
 def record_call(engine, engine_name: str, operation: str, usage: dict | None = None, *,
@@ -81,12 +81,19 @@ class RunMeter:
     def __init__(self):
         self._lock = threading.Lock()
         self.calls = 0
-        self.cost_usd = 0.0
+        self._cost_usd = 0.0
+        self._price_unknown = False
 
-    def add(self, cost: float) -> None:
+    def add(self, cost: float, price_unknown: bool = False) -> None:
         with self._lock:
             self.calls += 1
-            self.cost_usd += cost
+            self._cost_usd += cost
+            self._price_unknown = self._price_unknown or price_unknown
+
+    @property
+    def cost_usd(self) -> float | None:
+        """None once a call's price is unknown: what the others cost is not what the run did."""
+        return None if self._price_unknown else self._cost_usd
 
 
 _run_meter: contextvars.ContextVar["RunMeter | None"] = contextvars.ContextVar("run_meter", default=None)
@@ -116,7 +123,7 @@ def usage_logger(drama_id, engine_name: str, engine, operation: str):
         db.log_usage(drama_id, engine_name, getattr(engine, "model", None) or engine_name,
                      operation, inp, out, cost, **({"cache_read_tokens": cache_read} if cache_read else {}))
         if meter is not None and is_paid(engine_name, engine):
-            meter.add(cost)
+            meter.add(cost, price_unknown(engine_name))
     return log
 
 

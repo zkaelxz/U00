@@ -47,6 +47,7 @@ import {
   isSameText,
   promptProblem,
   textDiff,
+  translationCost,
   unavailableBackendNotes,
   type SelectionForm,
   type SelectionMode,
@@ -457,8 +458,7 @@ export function CompareTranscription({
         {estimate && !blockedMessage && (
           <p data-testid="compare-estimate">
             {estimate.line_count} line{estimate.line_count === 1 ? '' : 's'}
-            {translate && estimate.estimated_usd !== null &&
-              (estimate.free ? ' · translation is free for this engine' : ` · translation about $${estimate.estimated_usd.toFixed(2)}${estimate.effective_cap_usd !== null ? ` (cap $${estimate.effective_cap_usd.toFixed(2)})` : ''}`)}
+            {translate && translationCost(estimate)}
             {estimate.estimate_above_cap && ' · above the spending cap: it will stop early'}
           </p>
         )}

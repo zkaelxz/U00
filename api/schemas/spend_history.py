@@ -16,6 +16,7 @@ class SpendBreakdownRow(BaseModel):
     is_other: bool = False
     cost_usd: float
     calls: int
+    unpriced_calls: int = 0  # price unknown, so not in cost_usd
     input_tokens: int
     output_tokens: int
     cache_read_tokens: int
@@ -25,6 +26,7 @@ class SpendMonthRow(BaseModel):
     month: str  # "YYYY-MM", UTC
     cost_usd: float
     calls: int
+    unpriced_calls: int = 0
     input_tokens: int
     output_tokens: int
     cache_read_tokens: int

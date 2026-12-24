@@ -42,8 +42,9 @@ button.sheet-close { min-width: 44px; min-height: 44px; padding: 0; font-size: v
     max-width: 100vw;
     margin: auto 0 0;
     border-radius: var(--radius) var(--radius) 0 0;
-    border-bottom: none;
+    /* A border, not padding: it ends the scrolling part above the phone's home bar, so a button row stuck to the sheet's bottom stays above it too. */
+    border-bottom: env(safe-area-inset-bottom, 0px) solid transparent;
     max-height: 85dvh;
   }
-  .sheet-body { padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); }
+  .sheet-body { padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px)) max(var(--space-4), env(safe-area-inset-right, 0px)); }
 }

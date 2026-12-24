@@ -1,6 +1,7 @@
 // Pure helpers for the Users and Audit log sections of Diagnostics. The
 // server enforces every rule below (409, or 403 for an admin target off the
 // PC); these only explain up front why a button is off.
+import { plusUnpriced, unpricedCalls } from '../../helpText'
 import type { PcMode } from '../../hooks/usePcOnly'
 import type { SessionState } from '../../hooks/useSession'
 import type { AdminUser } from '../../types/adminUsers'
@@ -200,11 +201,14 @@ const dollars = (usd: number) => `$${usd.toFixed(2)}`
 export function paidSpendText(u: AdminUser): string {
   const spent = u.month_paid_spend_usd ?? 0
   const cap = u.monthly_paid_cap_usd ?? null
+  const unpriced = u.month_unpriced_calls ?? 0
+  const plus = plusUnpriced(unpriced)
   if (cap !== null) {
     const over = spent >= cap ? ' (limit reached, so paid engines are off for them)' : ''
-    return `Paid engines this month: ${dollars(spent)} of their ${dollars(cap)} limit${over}`
+    return `Paid engines this month: ${dollars(spent)} of their ${dollars(cap)} limit${over}${plus}`
   }
-  return spent > 0 ? `Paid engines this month: ${dollars(spent)}` : 'No paid-engine spending this month'
+  if (spent > 0) return `Paid engines this month: ${dollars(spent)}${plus}`
+  return unpriced ? `Paid engines this month: ${unpricedCalls(unpriced)}` : 'No paid-engine spending this month'
 }
 
 export const MAX_JOB_LIMIT = 10000

@@ -8,7 +8,7 @@ import db
 import metadata_lookup
 import navigator
 from bulk import bulk_import
-from engine_backends import llm_tasks
+from engine_backends import llm_tasks, prompts
 from services import extension_title_service, metadata_research_service, page_server
 from sources import adaptive
 from story import qa
@@ -214,3 +214,18 @@ def test_a_style_draft_only_scrubs_the_sample_it_sends(monkeypatch):
     monkeypatch.setattr(translation_guide, "prompt_safe", lambda text: sizes.append(len(text)) or text)
     translation_guide.draft_novel_style_instructions("字" * 100_000, _Engine())
     assert sizes and max(sizes) <= translation_guide.STYLE_DRAFT_SAMPLE_CHARS
+
+
+def test_translation_instructions_send_the_title_details_as_data():
+    meta = {key: _hostile("drama_metadata") for key in
+            ("title_en", "title_zh", "author", "studio", "director", "voice_actors")}
+    prompt = prompts.build_llm_instructions("", meta)
+    before, body, after = _inner_block(prompt, "drama_metadata")
+    _is_marked_data(before)
+    assert body.count(ATTACK) == 6 and ATTACK not in before + after
+    assert "abcdef0123456789" not in prompt and "</drama_metadata" not in body
+    assert "Return ONLY a JSON object" in after
+
+
+def test_translation_instructions_with_no_title_details_have_no_data_block():
+    assert "drama_metadata" not in prompts.build_llm_instructions("", {})

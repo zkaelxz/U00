@@ -103,7 +103,7 @@ _TRANSLATED_MARKERS = (
 # Google's own rewrite of each translated text node. Counted rather than
 # matched once: a single stray <font> tag is ordinary old HTML, but a
 # page full of vertical-align:inherit font wrappers is a translation.
-_GT_FONT_RE = re.compile(r"<font[^>]*vertical-align:\s*inherit", re.I)
+_GT_FONT_RE = re.compile(r"<font[^<>]*vertical-align:\s*inherit", re.I)
 _GT_FONT_MIN = 2
 
 

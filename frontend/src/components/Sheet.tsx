@@ -7,7 +7,7 @@
  * Esc, a click on the backdrop and the "Close" button all call onClose. The
  * browser keeps focus inside while it is open and returns it on close.
  */
-import { useId, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 
 import { useModalDialog } from '../hooks/useModalDialog'
 import './sheet.css'
@@ -26,6 +26,8 @@ type SheetProps = {
 export function Sheet({ open, title, hideTitle, className, onClose, children }: SheetProps) {
   const ref = useModalDialog(open)
   const titleId = useId()
+  // A drag that starts inside and ends on the backdrop is a click on the dialog too, and must not close it.
+  const pressedOutside = useRef(false)
 
   return (
     <dialog
@@ -36,8 +38,11 @@ export function Sheet({ open, title, hideTitle, className, onClose, children }: 
         e.preventDefault()
         onClose()
       }}
+      onPointerDown={(e) => {
+        pressedOutside.current = e.target === e.currentTarget
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget && pressedOutside.current) onClose()
       }}
     >
       {open && (

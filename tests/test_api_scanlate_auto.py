@@ -14,6 +14,7 @@ import threading
 import time
 import zipfile
 
+import numpy as np
 import pytest
 from tests.saved_settings import patch_setting
 
@@ -225,6 +226,24 @@ def test_upload_images_reencoded_and_named_by_idx(client):
         assert im.size == (20, 40) and not im.getexif().get(0x0112)
     assert not any("evil" in n for n in os.listdir(os.path.join(db.drama_dir(did), "pages")))
     _no_leak(r)
+
+
+def test_an_upload_that_runs_out_of_disk_adds_nothing_so_it_can_be_sent_again(client, monkeypatch):
+    from sources import pipeline
+    did = _drama()
+    files = [(f"{n}.png", _png(30, 20), "image/png") for n in range(3)]
+    real = pipeline._write_next_page
+
+    def full_at_the_third(drama_id, pages_dir, idx, *args):
+        if idx == 2:
+            raise OSError(28, "No space left on device")
+        return real(drama_id, pages_dir, idx, *args)
+    with monkeypatch.context() as m:
+        m.setattr(pipeline, "_write_next_page", full_at_the_third)
+        assert _upload(client, did, files).status_code >= 500
+    assert db.list_pages(did) == [] and os.listdir(os.path.join(db.drama_dir(did), "pages")) == []
+    assert _upload(client, did, files).status_code == 200
+    assert [p["idx"] for p in db.list_pages(did)] == [0, 1, 2]
 
 
 def test_upload_rejects_bad_types_and_adds_nothing(client):
@@ -1119,6 +1138,183 @@ def test_export_zip_and_pdf(client):
                        json={"formats": ["docx"]}).status_code == 422
 
 
+@pytest.fixture
+def drawn(monkeypatch):
+    """Stands in for the page drawing: the picture is as wide as its English is long (1 with none), and
+    the English of each page drawn is listed."""
+    texts = []
+
+    def process_page(src, bubbles, out, **kw):
+        texts.append(" ".join(b["translated_text"] for b in bubbles))
+        with open(out, "wb") as f:
+            f.write(_png(w=len(texts[-1]) or 1, h=4))
+        return out, []
+    monkeypatch.setattr(scanlate_render, "process_page", process_page)
+    return texts
+
+
+def _exported_widths(client, did):
+    assert client.post(f"/api/scanlate/dramas/{did}/export", json={"formats": ["zip"]}).status_code == 200
+    job = wait_for_job(f"scanlate_{did}", timeout=20)
+    assert job["status"] == "done", job
+    widths = []
+    with zipfile.ZipFile(io.BytesIO(client.get(f"/api/artifacts/dramas/{did}/scanlate_zip").content)) as zf:
+        for name in zf.namelist():
+            with Image.open(io.BytesIO(zf.read(name))) as im:
+                widths.append(im.size[0])
+    return widths, job["message"]
+
+
+def _retype(pid, text):
+    box = db.load_bubbles(pid)[0]
+    assert db.edit_region(pid, box["id"], {"translated_text": text}, db.get_page(pid)["rev"])[0] == "saved"
+
+
+def test_an_export_draws_a_page_again_after_a_saved_edit(client, drawn):
+    did = _drama()
+    p1, p2 = _page(did, 0), _page(did, 1)
+    db.save_bubbles(p1, [_region(5, translated_text="First")])
+    db.save_bubbles(p2, [_region(5, translated_text="Another page")])
+    assert _exported_widths(client, did)[0] == [5, 12]
+    _retype(p1, "Second try")
+    assert _exported_widths(client, did)[0] == [10, 12]
+    assert _exported_widths(client, did)[0] == [10, 12]
+    assert drawn == ["First", "Another page", "Second try"]       # only the edited page, once
+
+
+def test_an_export_draws_a_page_edited_while_an_earlier_one_was_drawn(client, drawn, monkeypatch):
+    did = _drama()
+    p1, p2 = _page(did, 0), _page(did, 1)
+    db.save_bubbles(p1, [_region(5, translated_text="One")])
+    db.save_bubbles(p2, [_region(5, translated_text="Two")])
+    assert _exported_widths(client, did)[0] == [3, 3]
+    _retype(p1, "One again")
+    real = scanlate_render.process_page
+
+    def edit_the_next_page(src, bubbles, out, **kw):
+        if bubbles[0]["translated_text"] == "One again":
+            _retype(p2, "Two edited")
+        return real(src, bubbles, out, **kw)
+    monkeypatch.setattr(scanlate_render, "process_page", edit_the_next_page)
+    assert _exported_widths(client, did)[0] == [9, 10]
+
+
+def test_an_export_draws_a_page_whose_first_box_is_saved_meanwhile(client, drawn, monkeypatch):
+    did = _drama()
+    p1, p2 = _page(did, 0), _page(did, 1)
+    db.save_bubbles(p1, [_region(5, translated_text="One")])
+    real = scanlate_render.process_page
+
+    def add_a_box_to_the_next_page(src, bubbles, out, **kw):
+        if bubbles[0]["translated_text"] == "One":
+            assert db.create_region(p2, _region(5, translated_text="Typed"), 0)[0] == "saved"
+        return real(src, bubbles, out, **kw)
+    monkeypatch.setattr(scanlate_render, "process_page", add_a_box_to_the_next_page)
+    widths, message = _exported_widths(client, did)
+    assert widths == [3, 5] and message == "Exported 2 page(s)."
+
+
+@pytest.mark.parametrize("edited, archive", [(0, [3, 3]), (1, [3, 3]), (2, [3, 3])])
+def test_an_export_says_when_a_page_was_edited_too_late_for_it(client, drawn, monkeypatch, edited, archive):
+    """While the second page is drawn: the first is done, the second is being drawn from the text it had."""
+    did = _drama()
+    pages = [_page(did, 0), _page(did, 1)]
+    db.save_bubbles(pages[0], [_region(5, translated_text="One")])
+    db.save_bubbles(pages[1], [_region(5, translated_text="Two")])
+    real, typed = scanlate_render.process_page, []
+
+    def edit_while_the_second_is_drawn(src, bubbles, out, **kw):
+        if bubbles[0]["translated_text"] == "Two":
+            typed.extend(_retype(pid, "Typed late") for pid in pages[:edited])
+        return real(src, bubbles, out, **kw)
+    monkeypatch.setattr(scanlate_render, "process_page", edit_while_the_second_is_drawn)
+    widths, message = _exported_widths(client, did)
+    assert widths == archive and len(typed) == edited
+    assert (f"{edited} page(s) were edited" in message) is bool(edited)
+    assert _exported_widths(client, did) == ([10] * edited + [3] * (2 - edited), "Exported 2 page(s).")
+
+
+def test_an_export_of_a_page_whose_last_box_was_deleted_is_the_original_and_not_called_edited(client, drawn):
+    did = _drama()
+    pid = _page(did)
+    db.save_bubbles(pid, [_region(5, translated_text="First")])
+    assert _exported_widths(client, did)[0] == [5]
+    assert db.delete_region(pid, db.load_bubbles(pid)[0]["id"], db.get_page(pid)["rev"])[0] == "deleted"
+    assert _exported_widths(client, did) == (
+        [120], "Exported 1 page(s) (1 page(s) have no translated text and are the original).")
+
+
+@pytest.mark.parametrize("boxes", [[], [_region(5)]])
+def test_an_export_draws_a_page_that_only_has_brushed_strokes_once(client, drawn, boxes):
+    did = _drama()
+    pid = _page(did)
+    db.save_bubbles(pid, boxes)
+    db.add_erase_marks(pid, [{"r": 4, "p": [[20, 20]]}], 0, 300)
+    assert _exported_widths(client, did) == ([1], "Exported 1 page(s).")
+    assert _exported_widths(client, did)[0] == [1] and len(drawn) == 1
+
+
+def test_a_cancelled_export_stops_at_the_page_it_was_drawing(client, drawn, monkeypatch):
+    """It doesn't go on with the page's older picture, as it does when the drawing fails."""
+    import background_jobs
+    from services import scanlate_render_service as render_svc
+    did = _drama()
+    pid = _page(did)
+    db.save_bubbles(pid, [_region(5, translated_text="First")])
+    assert _exported_widths(client, did)[0] == [5]
+    _retype(pid, "Second try")
+
+    def cancelled(*a, **kw):
+        raise background_jobs.JobCancelled("scanlate")
+    monkeypatch.setattr(render_svc, "render_page", cancelled)
+    client.post(f"/api/scanlate/dramas/{did}/export", json={"formats": ["zip"]})
+    assert wait_for_job(f"scanlate_{did}", timeout=20)["status"] == "cancelled"
+    assert not db.get_page(pid)["run_notes"]
+
+
+def test_an_export_draws_a_picture_from_before_edits_were_tracked_once(client, drawn):
+    did = _drama()
+    pid = _page(did)
+    db.save_bubbles(pid, [_region(5, translated_text="Edited since")])
+    with open(os.path.join(db.drama_dir(did), "pages", "typeset_old.png"), "wb") as f:
+        f.write(_png(w=3, h=4))
+    db.update_page(pid, rendered_filename="pages/typeset_old.png")
+    assert _exported_widths(client, did)[0] == [12]
+    assert _exported_widths(client, did)[0] == [12] and drawn == ["Edited since"]
+
+
+def test_a_page_that_cannot_be_drawn_again_is_exported_as_it_was_and_said_so(client, drawn, monkeypatch):
+    did = _drama()
+    p1, p2 = _page(did, 0), _page(did, 1)
+    db.save_bubbles(p1, [_region(5, translated_text="First")])
+    assert _exported_widths(client, did)[0] == [5, 120]
+    _retype(p1, "Second try")
+
+    def broken(*a, **kw):
+        raise RuntimeError("no memory left")
+    monkeypatch.setattr(scanlate_render, "process_page", broken)
+    widths, message = _exported_widths(client, did)
+    assert widths == [5, 120]
+    assert "1 page(s) could not be typeset again" in message
+    assert "no memory left" in db.get_page(p1)["run_notes"]
+
+
+def test_an_edited_page_whose_text_goes_while_it_is_drawn_is_exported_as_the_original(client, drawn, monkeypatch):
+    from services import scanlate_render_service as render_svc
+    did = _drama()
+    pid = _page(did)
+    db.save_bubbles(pid, [_region(5, translated_text="First")])
+    assert _exported_widths(client, did)[0] == [5]
+    _retype(pid, "Second try")
+    real = render_svc.render_page
+
+    def cleared_first(drama_id, page_id, *a, **kw):
+        _retype(page_id, "")
+        return real(drama_id, page_id, *a, **kw)
+    monkeypatch.setattr(render_svc, "render_page", cleared_first)
+    assert _exported_widths(client, did)[0] == [120]
+
+
 def test_export_cbz_has_ordered_pages_and_comic_info(client):
     series_id = db.create_series("My Series")
     did = _drama(series_id=series_id, episode_number=12)
@@ -1203,6 +1399,14 @@ def test_clean_note_handles_spaces_in_paths():
     note = pages_svc.clean_note(r"failed at C:\Users\Alex Example\Baihe\p.png; url https://x.io/a")
     assert "Example" not in note and "Users" not in note and "https://x.io/a" in note
     assert "Alex Example" not in pages_svc.clean_note("bad /home/Alex Example/lib/p.png")
+
+
+@pytest.mark.parametrize("path", [r"C:\Users\Alex Example\Baihe\p.png", r"\\NAS-EXAMPLE\Alex Example\Baihe\p.png"])
+def test_clean_note_removes_a_windows_path_as_an_error_prints_it(path):
+    """str() of an OSError doubles every backslash of the file it names."""
+    error = PermissionError(13, "Access is denied", path, None, path)
+    note = pages_svc.clean_note(f"Typesetting failed: {error}; try again")
+    assert note == "Typesetting failed: [Errno 13] Access is denied: '<path>' -> '<path>'; try again"
 
 
 def test_prepared_page_over_50mb_is_refused(client, monkeypatch):
@@ -1675,3 +1879,120 @@ def test_typeset_only_redo_covers_the_chosen_pages_that_have_regions(client, mon
         render_svc.start_render(did, page_id=ids[0], page_ids=[ids[0]])
     with pytest.raises(InvalidInputError):
         render_svc.start_render(did, page_ids=[999999])
+
+
+# --- layout preview -----------------------------------------------------------
+
+LAYOUT_URL = "/api/scanlate/dramas/{}/pages/{}/layout-preview"
+
+
+def _lettered_page(path):
+    """A blank page with a round, a narrow and a tilted balloon plus a box of lettering on the art, as regions."""
+    cv2 = pytest.importorskip("cv2")
+    page = np.full((900, 700, 3), 255, np.uint8)
+    page[600:] = 150
+    cv2.ellipse(page, (180, 160), (150, 110), 0, 0, 360, (0, 0, 0), 3)
+    cv2.ellipse(page, (560, 200), (45, 150), 0, 0, 360, (0, 0, 0), 3)
+    cv2.ellipse(page, (300, 450), (190, 100), 0, 0, 360, (0, 0, 0), 3)
+    for i in range(5):
+        x, y = 300 + 44 * (i - 2), 450 - 12 * (i - 2)
+        page[y - 13:y + 13, x - 13:x + 13] = 20
+    cv2.imwrite(str(path), page)
+    boxes = [("bubble", 60, 80, 240, 160), ("bubble", 525, 80, 70, 240), ("bubble", 170, 370, 260, 160),
+             ("caption", 80, 680, 500, 90)]
+    return [{"id": 11 + i, "x": x, "y": y, "w": w, "h": h, "kind": kind, "font_size": 26, "font_category": "bold",
+             "source_text": "你好", "translated_text": "Did you hear what they said yesterday?", "kind_confidence": 0.9}
+            for i, (kind, x, y, w, h) in enumerate(boxes)]
+
+
+def _turned(line, angle):
+    cv2 = pytest.importorskip("cv2")
+    middle = (line["x"] + line["w"] / 2, line["y"] + line["h"] / 2)
+    return cv2.boxPoints((middle, (line["w"] + 6, line["h"] + 6), angle)).astype(np.int32)
+
+
+@needs_cv2
+def test_the_preview_is_where_the_real_page_is_lettered(tmp_path, monkeypatch):
+    cv2 = pytest.importorskip("cv2")
+    from scanlate import scanlate_render
+    src, plain, reported = tmp_path / "p.png", tmp_path / "plain.png", tmp_path / "reported.png"
+    regions = _lettered_page(src)
+    before = sorted(os.listdir(tmp_path))
+    preview = scanlate_render.layout_preview(str(src), regions)
+    assert sorted(os.listdir(tmp_path)) == before
+    assert (preview["width"], preview["height"]) == (700, 900)
+
+    scanlate_render.process_page(str(src), regions, str(plain))
+    drawn, real = [], scanlate_render._letter_page
+    monkeypatch.setattr(scanlate_render, "_letter_page", lambda *a: real(*a, placed=drawn))
+    scanlate_render.process_page(str(src), regions, str(reported))
+    assert plain.read_bytes() == reported.read_bytes()
+    assert preview["regions"] == drawn
+    assert {r["id"] for r in drawn} == {11, 12, 13, 14}
+    assert {r["id"]: r["angle"] for r in drawn}[13] == pytest.approx(-15, abs=2)
+
+    ink = (cv2.imread(str(src)).astype(int) - cv2.imread(str(plain))).max(axis=2) > 100
+    ink[375:525, 180:420] = cv2.imread(str(plain))[375:525, 180:420].max(axis=2) < 100   # its old text was erased
+    covered = np.zeros(ink.shape, np.uint8)
+    for region in drawn:
+        for line in region["lines"]:
+            one = np.zeros(ink.shape, np.uint8)
+            cv2.fillPoly(one, [_turned(line, region["angle"])], 1)
+            assert ink[one > 0].mean() > 0.1, line
+            covered |= one
+    assert ink[covered == 0].sum() < 0.01 * ink.sum()
+
+
+@needs_cv2
+def test_the_preview_route_answers_with_lines_and_no_path(client):
+    did, pid = _lettered_drama()
+    r = client.get(LAYOUT_URL.format(did, pid))
+    assert r.status_code == 200, r.text
+    body, ids = r.json(), [b["id"] for b in db.load_bubbles(pid)]
+    assert set(body) == {"page_id", "width", "height", "regions"} and body["page_id"] == pid
+    assert {x["id"]: x["tiny"] for x in body["regions"]} == {ids[0]: False, ids[1]: True}
+    assert " ".join(ln["text"] for ln in body["regions"][0]["lines"]) == "Hello"
+    assert "png" not in r.text and "pages" not in r.text
+    assert not db.get_page(pid).get("rendered_filename")
+
+
+@needs_cv2
+def test_a_box_that_draws_nothing_does_not_stop_the_preview(client):
+    did, pid = _lettered_drama()
+    db.update_bubble_fields(db.load_bubbles(pid)[1]["id"], {"translated_text": "・・・"}, page_id=pid)
+    r = client.get(LAYOUT_URL.format(did, pid))
+    assert r.status_code == 200, r.text
+    assert len(r.json()["regions"][0]["lines"]) == 1
+
+
+@needs_cv2
+def test_too_many_previews_or_too_large_a_page_is_refused(client, monkeypatch):
+    from services import scanlate_render_service as render_svc
+    did, pid = _lettered_drama()
+    with monkeypatch.context() as m:
+        m.setattr(render_svc, "_PREVIEW_SLOTS", threading.BoundedSemaphore(1))
+        with render_svc._PREVIEW_SLOTS:
+            assert client.get(LAYOUT_URL.format(did, pid)).status_code == 429
+        assert client.get(LAYOUT_URL.format(did, pid)).status_code == 200
+    monkeypatch.setattr(render_svc, "_PREVIEW_MAX_PIXELS", 1000)
+    assert client.get(LAYOUT_URL.format(did, pid)).status_code == 400
+
+
+@needs_cv2
+def test_the_preview_checks_who_owns_the_page(client):
+    _did, pid = _lettered_drama()
+    other = db.create_drama(title_en="Other", source_language="zh")
+    assert client.get(LAYOUT_URL.format(other, pid)).status_code == 404
+
+
+def _lettered_drama():
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    folder = os.path.join(db.drama_dir(did), "pages")
+    os.makedirs(folder, exist_ok=True)
+    Image.new("RGB", (200, 120), (255, 255, 255)).save(os.path.join(folder, "page_0000.png"))
+    pid = db.create_page(did, 0, "pages/page_0000.png", 200, 120)
+    db.save_bubbles(pid, [
+        {"x": x, "y": 10, "w": w, "h": h, "source_text": "你好", "translated_text": text, "kind": "bubble",
+         "font_size": 14, "skip": False, "font_category": "regular"}
+        for x, w, h, text in ((10, 90, 50, "Hello"), (120, 40, 30, "Far too many words for a box this small"))])
+    return did, pid

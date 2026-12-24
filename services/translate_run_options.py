@@ -129,8 +129,8 @@ BULK_IN_FLIGHT_STATUSES = db.BULK_PENDING_STATUSES + ("submitting", "running", "
 def select_lines(drama_id, line_ids, expected_en, force_retranslate, keep_checked=False):
     """(all lines, target ids or None, lines this run will translate).
     keep_checked: a line marked Checked that has English is left out and keeps both,
-    also when it is ticked while the run works. Off by default because the redo of
-    picked lines (glossary, doubtful, failed) is meant to replace them."""
+    also when it is ticked while the run works. Off by default for a run whose caller
+    was asked first: a retry of failed lines, or a redo told to include them."""
     lines = db.load_line_objects(drama_id)
     if not lines:
         raise UnsupportedOperationError("This title has no lines yet. Transcribe it or paste a transcript first.")

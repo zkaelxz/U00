@@ -159,7 +159,7 @@ def _keep_matching_lines(new_lines: list, translations, lines: list) -> int:
     about the same time, and its other fields (notes, emotion tags, speaker,
     flags, dub clip), so a full sync updates that row in place. Notes and
     emotion tags live on the row, not on the Line, so a line given a new id
-    would lose them with no undo (the history snapshot holds line fields only).
+    would lose them until the import is undone.
     Returns how many were kept."""
     old_by_text, new_by_text = {}, {}
     for old in lines:
@@ -297,7 +297,7 @@ def import_subtitle(drama_id: int, data: bytes, filename: str = "", *, encoding:
             if current and not confirm_replace_lines:
                 lost = plan["notes_removed"]
                 warning = (f" {lost} line(s) that the file doesn't match have notes or emotion tags, "
-                           "which are deleted and can't be restored by undo." if lost else "")
+                           "which go with them; undo brings them back." if lost else "")
                 raise InvalidInputError(
                     f"This title already has {len(current)} line(s); importing replaces them. "
                     "Lines with the same text at the same time keep their notes and emotion tags."

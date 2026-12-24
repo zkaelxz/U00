@@ -3,6 +3,7 @@ per-series translation memory of hand-approved translations."""
 
 import contextlib
 from lib import clock
+import json
 
 import db
 
@@ -190,26 +191,69 @@ def bump_translation_memory_use(entry_id: int):
         conn.commit()
 
 
-def update_translation_memory_after_replace(series_id: int, old_translation: str,
-                                            new_translation: str) -> int:
-    """Find-and-replace just changed a line's translation from old to new:
-    any stored entry still holding the old text is corrected to match (or
-    dropped, if the replacement emptied it), so memory doesn't keep
-    suggesting the mistake that was just fixed. Returns rows touched."""
-    old, new = (old_translation or "").strip(), (new_translation or "").strip()
-    if not series_id or not old or old == new:
-        return 0
+def replace_in_translation_memory(series_id: int, pairs, history_id: int | None) -> int:
+    """Find-and-replace just changed lines' translations, one (old, new) pair
+    each: any stored entry still holding an old text is corrected to match (or
+    dropped, if the replacement emptied it), so memory doesn't keep suggesting
+    the mistake that was just fixed. What it changed is kept with the history
+    snapshot taken before the replace, for memory_changes_since. Returns rows
+    touched."""
+    after = {old.strip(): new.strip() for old, new in pairs if old.strip()}
     with contextlib.closing(db.get_conn()) as conn:
-        if new:
-            cur = conn.execute(
-                "UPDATE translation_memory SET translation = ?, updated_at = ? "
-                "WHERE series_id = ? AND translation = ?",
-                (new, clock.utcnow().isoformat(), series_id, old))
-        else:
-            cur = conn.execute("DELETE FROM translation_memory WHERE series_id = ? AND translation = ?",
-                               (series_id, old))
+        conn.execute("BEGIN IMMEDIATE")
+        changed = [
+            [series_id, r["source_text"], r["translation"], after[r["translation"]], r["use_count"]]
+            for r in conn.execute("SELECT source_text, translation, use_count FROM translation_memory "
+                                  "WHERE series_id = ?", (series_id,)).fetchall()
+            if after.get(r["translation"], r["translation"]) != r["translation"]]
+        for _series, source, _old, new, _uses in changed:
+            if new:
+                conn.execute("UPDATE translation_memory SET translation = ?, updated_at = ? "
+                             "WHERE series_id = ? AND source_text = ?",
+                             (new, clock.utcnow().isoformat(), series_id, source))
+            else:
+                conn.execute("DELETE FROM translation_memory WHERE series_id = ? AND source_text = ?",
+                             (series_id, source))
+        if changed:
+            stored = conn.execute("SELECT memory_changes FROM line_history WHERE id = ?",
+                                  (history_id,)).fetchone()
+            earlier = json.loads(stored[0]) if stored and stored[0] else []
+            conn.execute("UPDATE line_history SET memory_changes = ? WHERE id = ?",
+                         (json.dumps(earlier + changed, ensure_ascii=False), history_id))
         conn.commit()
-    return cur.rowcount
+    return len(changed)
+
+
+def memory_changes_since(drama_id: int, history_id: int) -> list:
+    """What find-and-replace changed in the memory of the title's series since
+    that snapshot was taken, newest first. A series the title has left is
+    left out."""
+    with contextlib.closing(db.get_conn()) as conn:
+        rows = conn.execute(
+            "SELECT h.memory_changes, d.series_id FROM line_history h JOIN dramas d ON d.id = h.drama_id "
+            "WHERE h.drama_id = ? AND h.id >= ? AND h.memory_changes IS NOT NULL ORDER BY h.id DESC",
+            (drama_id, history_id)).fetchall()
+    return [change for r in rows for change in reversed(json.loads(r["memory_changes"]))
+            if change[0] == r["series_id"]]
+
+
+def put_back_translation_memory(changes: list) -> None:
+    """Undoes changes from memory_changes_since. An entry edited since stays
+    as it is."""
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        now = clock.utcnow().isoformat()
+        for series_id, source, old, new, uses in changes:
+            if new:
+                conn.execute("UPDATE translation_memory SET translation = ?, updated_at = ? "
+                             "WHERE series_id = ? AND source_text = ? AND translation = ?",
+                             (old, now, series_id, source, new))
+            else:
+                conn.execute("INSERT INTO translation_memory "
+                             "(series_id, source_text, translation, use_count, updated_at) "
+                             "VALUES (?, ?, ?, ?, ?) ON CONFLICT(series_id, source_text) DO NOTHING",
+                             (series_id, source, old, uses, now))
+        conn.commit()
 
 
 def update_glossary_term(term_id: int, term_original: str, term_translation: str,

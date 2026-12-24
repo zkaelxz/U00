@@ -12,6 +12,8 @@ orchestration tests, the same way the transcription tests mock
 transcribe_for_timing.
 """
 import os
+import shutil
+import subprocess
 import sys
 
 import numpy as np
@@ -212,8 +214,8 @@ class TestDedupeIntoCues:
         timed = [(0.0, "hello"), (1.0, "hello"), (2.0, "hello"), (3.0, "world")]
         cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0)
         assert len(cues) == 2
-        assert cues[0] == {"start": 0.0, "end": 3.0, "text": "hello"}
-        assert cues[1] == {"start": 3.0, "end": 4.0, "text": "world"}
+        assert cues[0] == {"start": 0.0, "end": 2.5, "text": "hello"}
+        assert cues[1] == {"start": 2.5, "end": 3.5, "text": "world"}
 
     def test_blank_frames_end_a_cue_without_starting_one(self):
         timed = [(0.0, "hi"), (1.0, ""), (2.0, "  "), (3.0, "bye")]
@@ -227,7 +229,7 @@ class TestDedupeIntoCues:
         cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0)
         assert len(cues) == 1
         assert cues[0]["start"] == 0.0
-        assert cues[0]["end"] == 3.0
+        assert cues[0]["end"] == 2.5
 
     def test_empty_input_returns_empty(self):
         assert hardsub_ocr.dedupe_into_cues([], interval_sec=1.0) == []
@@ -242,7 +244,7 @@ class TestDedupeIntoCuesFuzzyMerge:
         timed = [(0.0, "我们明天早上八点出发"), (1.0, "我们明天早上八点出友"), (2.0, "我们明天早上八点出发"),
                  (3.0, "我们明天早上八点出发")]
         cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
-        assert cues == [{"start": 0.0, "end": 4.0, "text": "我们明天早上八点出发"}]
+        assert cues == [{"start": 0.0, "end": 3.5, "text": "我们明天早上八点出发"}]
 
     def test_a_blurred_first_read_does_not_become_the_cue_text(self):
         timed = [(0.0, "Where are you going now"), (1.0, "Where are you going now"),
@@ -274,34 +276,34 @@ class TestDedupeIntoCuesStabilityFilter:
         timed = [(0.0, "hello"), (1.0, "hello"), (2.0, "hallo"), (3.0, "hello"),
                  (4.0, "hello")]
         cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
-        assert cues == [{"start": 0.0, "end": 5.0, "text": "hello"}]
+        assert cues == [{"start": 0.0, "end": 4.5, "text": "hello"}]
 
     def test_a_real_change_still_registers_once_it_repeats(self):
         timed = [(0.0, "hello"), (1.0, "hello"), (2.0, "world"), (3.0, "world"),
                  (4.0, "world")]
         cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
-        # "world" starts at its FIRST appearance (t=2), not the confirmation
-        # frame (t=3) -- the filter shouldn't add latency to a real caption.
-        assert cues == [{"start": 0.0, "end": 2.0, "text": "hello"},
-                        {"start": 2.0, "end": 5.0, "text": "world"}]
+        # "world" starts half an interval before its FIRST appearance (t=2), not
+        # the confirmation frame (t=3) -- the filter shouldn't add latency to a real caption.
+        assert cues == [{"start": 0.0, "end": 1.5, "text": "hello"},
+                        {"start": 1.5, "end": 4.5, "text": "world"}]
 
     def test_a_caption_sampled_only_once_is_dropped_as_indistinguishable_from_noise(self):
         timed = [(0.0, "hello"), (1.0, "hello"), (2.0, "brief"), (3.0, "hello"),
                  (4.0, "hello")]
         cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
-        assert cues == [{"start": 0.0, "end": 5.0, "text": "hello"}]
+        assert cues == [{"start": 0.0, "end": 4.5, "text": "hello"}]
 
     def test_a_blank_frame_still_ends_a_cue_immediately_regardless_of_the_filter(self):
         timed = [(0.0, "hi"), (1.0, "hi"), (2.0, ""), (3.0, "bye"), (4.0, "bye")]
         cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
-        assert cues == [{"start": 0.0, "end": 2.0, "text": "hi"},
-                        {"start": 3.0, "end": 5.0, "text": "bye"}]
+        assert cues == [{"start": 0.0, "end": 1.5, "text": "hi"},
+                        {"start": 2.5, "end": 4.5, "text": "bye"}]
 
     def test_default_min_consecutive_of_one_matches_the_old_behavior(self):
         timed = [(0.0, "hello"), (1.0, "hello"), (2.0, "world")]
         cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0)
-        assert cues == [{"start": 0.0, "end": 2.0, "text": "hello"},
-                        {"start": 2.0, "end": 3.0, "text": "world"}]
+        assert cues == [{"start": 0.0, "end": 1.5, "text": "hello"},
+                        {"start": 1.5, "end": 2.5, "text": "world"}]
 
 
 class TestExtractHardsubSubtitlesOrchestration:
@@ -330,8 +332,8 @@ class TestExtractHardsubSubtitlesOrchestration:
             min_consecutive_samples=1)  # testing wiring/order, not the stability filter
 
         assert result == [
-            {"start": 0.0, "end": 2.0, "text": "hi"},
-            {"start": 2.0, "end": 3.0, "text": "bye"},
+            {"start": 0.0, "end": 1.5, "text": "hi"},
+            {"start": 1.5, "end": 2.5, "text": "bye"},
         ]
         assert [c[1] for c in ocr_calls] == [(0.8, 1.0)] * 3
         assert progress_seen == [pytest.approx(1 / 3), pytest.approx(2 / 3), 1.0]
@@ -392,7 +394,7 @@ class TestExtractHardsubSubtitlesOrchestration:
         result = hardsub_ocr.extract_hardsub_subtitles(
             "/fake/video.mp4", sample_interval=1.0, tmp_dir=str(tmp_path))
 
-        assert result == [{"start": 0.0, "end": 4.0, "text": "hello"}]
+        assert result == [{"start": 0.0, "end": 3.5, "text": "hello"}]
 
 
 class TestHardsubCancel:
@@ -630,8 +632,45 @@ def test_sampled_frames_are_scaled_down_before_they_are_written(monkeypatch, tmp
     monkeypatch.setattr(hardsub_ocr.subprocess, "run", lambda cmd, **k: ran.append(cmd))
     hardsub_ocr.extract_frames("/v.mp4", str(tmp_path), interval_sec=0.5)
     vf = ran[0][ran[0].index("-vf") + 1]
-    assert vf == f"fps=1/0.5,scale='min({hardsub_ocr.FRAME_MAX_WIDTH},iw)':-2"
+    assert vf == f"fps=1/0.5:start_time=0:round=up,scale='min({hardsub_ocr.FRAME_MAX_WIDTH},iw)':-2"
     assert ran[0][ran[0].index("-q:v") + 1] == "2"
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
+@pytest.mark.parametrize("interval", [1.0, 0.5])
+def test_each_sampled_frame_is_the_picture_on_screen_at_its_timestamp(tmp_path, interval):
+    """ffmpeg's fps filter rounds to the nearest output frame by default, which filled frame i with
+    the picture from about half an interval later. Each source frame here is as bright as its frame
+    number, and the video starts 0.2 s after the audio, so a sampled frame tells which source frame
+    it is."""
+    import cv2
+    fps, delay = 25, 0.2
+    video = str(tmp_path / "count.mkv")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono",
+                    "-itsoffset", str(delay), "-f", "lavfi",
+                    "-i", f"color=c=black:s=64x64:r={fps}:d=4,geq=lum='16+2*N':cb=128:cr=128",
+                    "-map", "1:v", "-map", "0:a", "-t", "4.2", "-c:v", "ffv1", "-c:a", "pcm_s16le", video],
+                   check=True, capture_output=True, timeout=60)
+    frames = hardsub_ocr.extract_frames(video, str(tmp_path / "frames"), interval_sec=interval)
+    assert [ts for ts, _ in frames][:3] == [0.0, interval, 2 * interval]
+    for ts, path in frames:
+        # The JPEGs are full range: limited-range luma 16 + 2N reads back as about 2N * 255 / 219.
+        shown = delay + round(cv2.imread(path, cv2.IMREAD_GRAYSCALE).mean() * 219 / 255 / 2) / fps
+        if ts < delay:
+            # Before the video starts, the first picture stands in, not one from later on.
+            assert shown == pytest.approx(delay), (ts, shown)
+            continue
+        # The picture on screen at ts is the last source frame at or before ts.
+        assert ts - 1 / fps < shown <= ts + 1e-6, (ts, shown)
+
+
+class TestCueSpan:
+    def test_each_end_sits_half_an_interval_out_from_its_sample(self):
+        assert hardsub_ocr.cue_span(3.0, 5.0, 1.0) == (2.5, 5.5)
+        assert hardsub_ocr.cue_span(3.0, 3.0, 0.5) == (2.75, 3.25)
+
+    def test_a_caption_on_the_first_sample_starts_at_zero(self):
+        assert hardsub_ocr.cue_span(0.0, 2.0, 1.0) == (0.0, 2.5)
 
 
 class TestHardsubScript:
@@ -773,7 +812,7 @@ class TestUnchangedBandIsNotReread:
                 return ""
             return texts_by_name[name]
         monkeypatch.setattr(hardsub_ocr, "_ocr_frame_region", fake_ocr)
-        cues = hardsub_ocr.extract_hardsub_subtitles("v.mp4", tmp_dir=str(tmp_path))
+        cues = hardsub_ocr.extract_hardsub_subtitles("v.mp4", sample_interval=1.0, tmp_dir=str(tmp_path))
         return cues, reads
 
     @staticmethod
@@ -787,7 +826,7 @@ class TestUnchangedBandIsNotReread:
         texts = {f"f{i}.png": "hello" for i in range(6)}
         cues, reads = self._run(monkeypatch, tmp_path, [same] * 6, texts)
         assert reads == ["f0.png"]
-        assert cues == [{"start": 0.0, "end": 6.0, "text": "hello"}]
+        assert cues == [{"start": 0.0, "end": 5.5, "text": "hello"}]
 
     def test_one_glyph_change_is_read(self, monkeypatch, tmp_path):
         a, b = self._band(), self._band()
@@ -1001,7 +1040,7 @@ class TestDedupeMissingLinesAndShortCaptions:
         both = "那我们下次直播应该还是会看到吧\nBut guess we'll see these"
         timed = [(0.0, "那我们下次直播应该还是会看到吧"), (1.0, both), (2.0, both)]
         cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
-        assert cues == [{"start": 0.0, "end": 3.0, "text": both}]
+        assert cues == [{"start": 0.0, "end": 2.5, "text": both}]
 
     def test_different_captions_that_share_words_do_not_merge_as_a_subset(self):
         timed = [(0.0, "I don't know"), (1.0, "I don't know what to do"), (2.0, "I don't know what to do")]
@@ -1011,14 +1050,14 @@ class TestDedupeMissingLinesAndShortCaptions:
     def test_a_long_caption_read_once_is_kept_not_dropped_as_a_blip(self):
         timed = [(0.0, ""), (1.0, "不知道欸\nI don't know"), (2.0, ""), (3.0, "")]
         cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
-        assert cues == [{"start": 1.0, "end": 2.0, "text": "不知道欸\nI don't know"}]
+        assert cues == [{"start": 0.5, "end": 1.5, "text": "不知道欸\nI don't know"}]
 
     def test_a_long_one_off_between_two_captions_is_its_own_cue(self):
         timed = [(0.0, "first caption here"), (1.0, "first caption here"), (2.0, "something else entirely"),
                  (3.0, "last caption words"), (4.0, "last caption words")]
         cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
         assert [c["text"] for c in cues] == ["first caption here", "something else entirely", "last caption words"]
-        assert cues[1]["start"] == 2.0 and cues[1]["end"] == 3.0
+        assert cues[1]["start"] == 1.5 and cues[1]["end"] == 2.5
 
 
 class TestZonesStayOffCaptionText:
@@ -1041,12 +1080,12 @@ class TestCuesDoNotHoldAcrossAGap:
         cap = "宝贝\nBaby, it is you"
         timed = [(0.0, cap), (1.0, cap), (2.0, "abc"), (3.0, "xyz"), (4.0, "qrs"), (5.0, cap), (6.0, cap)]
         cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
-        assert [(c["start"], c["end"]) for c in cues] == [(0.0, 2.0), (5.0, 7.0)]
+        assert [(c["start"], c["end"]) for c in cues] == [(0.0, 1.5), (4.5, 6.5)]
 
     def test_one_flicker_sample_still_does_not_split_a_caption(self):
         timed = [(0.0, "hello there"), (1.0, "hello there"), (2.0, "zzz"), (3.0, "hello there")]
         cues = hardsub_ocr.dedupe_into_cues(timed, interval_sec=1.0, min_consecutive=2)
-        assert len(cues) == 1 and cues[0]["end"] == 4.0
+        assert len(cues) == 1 and cues[0]["end"] == 3.5
 
 
 class TestBigPanelsAreNotTrimmedByCaptionsCrossingThem:
@@ -1197,7 +1236,8 @@ class TestSeveralAreasAreReadAndMerged:
             reads.append(key)
             return texts[key]
         monkeypatch.setattr(hardsub_ocr, "_ocr_frame_region", fake_ocr)
-        cues = hardsub_ocr.extract_hardsub_subtitles("v.mp4", ocr_backend="rapidocr", tmp_dir=str(tmp_path))
+        cues = hardsub_ocr.extract_hardsub_subtitles("v.mp4", ocr_backend="rapidocr", sample_interval=1.0,
+                                                      tmp_dir=str(tmp_path))
         return cues, reads
 
     def test_each_area_keeps_its_own_timing_and_only_a_changed_one_is_read(self, monkeypatch, tmp_path):
@@ -1206,17 +1246,17 @@ class TestSeveralAreasAreReadAndMerged:
                  ("f2.png", 0.8): "second lower"}
         cues, reads = self._run(monkeypatch, tmp_path, [self.BOTTOM, self.TOP], shades, texts)
         assert sorted(reads) == sorted(texts)
-        assert cues == [{"start": 0.0, "end": 2.0, "text": "first lower"},
-                        {"start": 0.0, "end": 4.0, "text": "upper words"},
-                        {"start": 2.0, "end": 4.0, "text": "second lower"}]
+        assert cues == [{"start": 0.0, "end": 1.5, "text": "first lower"},
+                        {"start": 0.0, "end": 3.5, "text": "upper words"},
+                        {"start": 1.5, "end": 3.5, "text": "second lower"}]
 
     def test_a_split_area_is_read_once_and_gives_each_side_its_own_cues(self, monkeypatch, tmp_path):
         area = hardsub_ocr.Area(0.0, 0.2, split=True)
         texts = {("f0.png", 0.0): ("left words", "right words"), ("f2.png", 0.0): ("left words", "")}
         cues, reads = self._run(monkeypatch, tmp_path, [area], [(100, 0), (100, 0), (200, 0), (200, 0)], texts)
         assert reads == [("f0.png", 0.0), ("f2.png", 0.0)]
-        assert cues == [{"start": 0.0, "end": 4.0, "text": "left words"},
-                        {"start": 0.0, "end": 2.0, "text": "right words"}]
+        assert cues == [{"start": 0.0, "end": 3.5, "text": "left words"},
+                        {"start": 0.0, "end": 1.5, "text": "right words"}]
 
     def test_the_columns_read_places_each_line_by_its_centre(self, monkeypatch):
         def quad(x0, x1):
