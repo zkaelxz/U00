@@ -415,17 +415,18 @@ class TestExportVideoCommand:
     @pytest.mark.parametrize("out", ["out.mp4", "out.mkv"])
     def test_burning_in_re_encodes_the_picture_and_adds_no_track(self, out):
         cmd = _export(out, subtitles=[("subs0.ass", "eng")], burn=True)
-        assert _values(cmd, "-vf") == ["subtitles=subs0.ass,crop=trunc(iw/2)*2:trunc(ih/2)*2"]
+        assert _values(cmd, "-vf") == ["fps=25.0,subtitles=subs0.ass,crop=trunc(iw/2)*2:trunc(ih/2)*2"]
         assert _values(cmd, "-c:v") == ["libx264"] and _values(cmd, "-pix_fmt") == ["yuv420p"]
         assert _values(cmd, "-i") == ["in.mkv"] and _values(cmd, "-map") == ["0:V:0", "0:a:0"]
         assert "-c:s" not in cmd and _values(cmd, "-c:a:0") == ["copy"]
         assert _values(cmd, "-movflags") == (["+faststart"] if out == "out.mp4" else [])
 
-    @pytest.mark.parametrize("fps,rate", [(None, ["60"]), (1000.0, ["60"]), (60.0, []), (29.97, [])])
-    def test_burning_in_caps_only_a_frame_rate_that_is_missing_or_over_60(self, fps, rate):
-        # A fixed rate moves the pictures of a source with an uneven one, so no other source gets it.
-        assert _values(_export(subtitles=[("subs0.ass", "eng")], burn=True, fps=fps), "-r") == rate
-        assert "-r" not in _export(fps=fps)     # a copied picture keeps its own times
+    @pytest.mark.parametrize("fps,rate", [(None, "60"), (1000.0, "60"), (60.0, "60.0"), (29.97, "29.97"), (1.0, "25")])
+    def test_burning_in_has_enough_pictures_for_every_line(self, fps, rate):
+        # Before the lines are drawn: one picture a second would leave out every line that falls between two.
+        cmd = _export(subtitles=[("subs0.ass", "eng")], burn=True, fps=fps)
+        assert _values(cmd, "-vf")[0].startswith(f"fps={rate},subtitles=")
+        assert "-vf" not in _export(fps=fps)     # a copied picture keeps its own times
 
     @pytest.mark.parametrize("dub_first,maps,codecs,flags", [
         # The source's own flag says which of its tracks plays, and that need not be its first.

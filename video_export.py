@@ -220,14 +220,13 @@ def export_video_cmd(video_path: str, out_path: str, *, video_codec: str | None,
                       f"-metadata:s:a:{i}", "handler_name=Dub" if mp4 else "title=Dub"]
 
     if burn:
+        # A line can only be drawn on a picture that is there, and a still-picture video or a screen recording has few of
+        # them, so short lines would never show. A browser recording also counts as 1000 a second, which most phones
+        # and TVs refuse.
+        rate = 60 if not fps or fps > 60 else 25 if fps < 20 else fps
         # The crop only acts on an odd width or height, which H.264 refuses; padding it instead leaves a black line.
-        picture = ["-vf", f"subtitles={subtitles[0][0]},crop=trunc(iw/2)*2:trunc(ih/2)*2",
+        picture = ["-vf", f"fps={rate},subtitles={subtitles[0][0]},crop=trunc(iw/2)*2:trunc(ih/2)*2",
                    *burn_video_codec_args(ext)]
-        if not fps or fps > 60:
-            # A browser recording counts as 1000 a second: marked too fast for most phones and TVs, and in an MP4 with
-            # about 30 copies of every picture. Other sources get no fixed rate, because it would move the pictures of
-            # a phone's uneven one.
-            picture += ["-r", "60"]
         text = []
     else:
         picture = ["-c:v", "copy"]

@@ -629,13 +629,13 @@ def test_a_backslash_in_a_line_is_kept_from_reading_as_a_line_break(
     assert f"It is in {written}\n" in fake_ffmpeg.texts["subs0.srt"]
 
 
-@pytest.mark.parametrize("named,rate", [("1000/1", ["60"]), ("30000/1001", [])])
+@pytest.mark.parametrize("named,rate", [("1000/1", "60"), ("25/1", "25.0")])
 def test_burning_in_a_browser_recording_gives_it_a_normal_frame_rate(
         local_client, drama, isolated_db, fake_ffmpeg, named, rate):
     fake_ffmpeg.probe["streams"][0]["r_frame_rate"] = named
     _add_video(isolated_db, drama, "source.webm")
     assert _export_video(local_client, drama, subtitles="burned")["status"] == "done"
-    assert _values(fake_ffmpeg.calls[0][0], "-r") == rate
+    assert _values(fake_ffmpeg.calls[0][0], "-vf")[0].startswith(f"fps={rate},")
 
 
 def test_export_video_burns_in_one_language_with_the_ass_style(local_client, drama, isolated_db, fake_ffmpeg):
@@ -644,7 +644,7 @@ def test_export_video_burns_in_one_language_with_the_ass_style(local_client, dra
     assert _export_video(local_client, drama, subtitles="burned", field="zh",
                          ass={"field": "en", "style": {"size": 37}})["status"] == "done"
     cmd, _ = fake_ffmpeg.calls[0]
-    assert _values(cmd, "-vf")[0].startswith("subtitles=subs0.ass,") and _values(cmd, "-c:v") == ["libx264"]
+    assert ",subtitles=subs0.ass," in _values(cmd, "-vf")[0] and _values(cmd, "-c:v") == ["libx264"]
     assert "-c:s" not in cmd and cmd[-1] == "out.mp4"
     ass = fake_ffmpeg.texts["subs0.ass"]
     assert "你好" in ass and "Hello" not in ass and ",37," in ass
