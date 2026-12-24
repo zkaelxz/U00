@@ -215,7 +215,7 @@ def _llm_picks(kind, payload, prompt, engine, report, max_tokens, use_cache):
         return None, h
     report.llm_calls += 1
     try:
-        picks = ax.ask_json(engine, prompt + payload, max_tokens)
+        picks = ax.ask_json(engine, prompt, max_tokens, page_data=payload)
     except Exception as e:
         report.note(f"The AI engine call failed: {redact_secrets(f'{type(e).__name__}: {e}')[:300]}")
         return None, h
