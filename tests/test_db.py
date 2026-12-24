@@ -992,6 +992,7 @@ _INIT_DB_MIGRATED_COLUMNS = {
         "translate_start_json", "transcribe_start_json", "ass_styles", "episode_brief",
         "created_by_user_id", "topic_chapters", "glossary_inbox", "media_hash", "added_via",
         "episode_summary_by_run"),
+    "line_history": ("small_change", "memory_changes"),
     "presets": ("options_json", "is_default"),
     "series": ("instructions", "owner_user_id", "is_private", "default_settings", "speaker_colours",
                "speaker_mode", "shared_group_id", "auto_pipeline", "streamer"),

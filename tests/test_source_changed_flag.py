@@ -18,7 +18,7 @@ from services import (compare_transcription_service as compare, fixflag_translat
                       resegmentation_service, restructure_service, retranscribe_many_service as many, source_change_service,
                       subtitle_import_service, translate_run_service,
                       workspace_review_job_service, retranscribe_line_service)
-from lib.errors import ConflictError
+from lib.errors import ConflictError, UnsupportedOperationError
 from tests.job_helpers import wait_for_job
 
 FLAG = source_change.SOURCE_CHANGED_FLAG
@@ -138,10 +138,10 @@ class TestRetranscribeOne:
         self._proposal(monkeypatch, "旧", "新")
         real = db.save_line_history_snapshot
 
-        def edit_then_snapshot(d, lines, label):
+        def edit_then_snapshot(d, lines, label, **kw):
             # The user's English edit lands between the read and the write.
             lines_service.patch_line(did, ids[0], en="Mine")
-            return real(d, lines, label)
+            return real(d, lines, label, **kw)
         monkeypatch.setattr(db, "save_line_history_snapshot", edit_then_snapshot)
         with pytest.raises(ConflictError):
             retranscribe_line_service.apply_retranscribe_line(
@@ -415,8 +415,8 @@ class TestTranslateClears:
 class TestReviewActions:
     def test_summary_lists_flagged_ids_in_line_order(self, isolated_db):
         did, ids = _seed([("一", "A", FLAG), ("二", "B", "uncertain_translation"), ("三", "C", FLAG)])
-        assert source_change_service.get_source_changed(did) == {"count": 2,
-                                                                 "line_ids": [ids[0], ids[2]]}
+        assert source_change_service.get_source_changed(did) == {
+            "count": 2, "line_ids": [ids[0], ids[2]], "checked_count": 0}
 
     def test_keep_english_clears_only_source_changed(self, isolated_db):
         did, ids = _seed([("一", "A", FLAG), ("二", "B", "uncertain_translation"), ("三", "C")])
@@ -446,6 +446,20 @@ class TestReviewActions:
         assert [(rows[i]["en"], rows[i]["flag"]) for i in ids] == [
             ("[TEST] 一", None), ("Old 2", None), ("[TEST] 三", None), ("Old 4", FLAG)]
 
+    def test_a_checked_line_keeps_its_english(self, isolated_db):
+        did, ids = _seed([("一", "Old 1", FLAG), ("二", "Old 2", FLAG)])
+        lines_service.set_reviewed(did, ids[0], True)
+        assert source_change_service.get_source_changed(did) == {
+            "count": 2, "line_ids": ids, "checked_count": 1}
+        out = source_change_service.start_retranslate(did, ids, engine_name="fake")
+        assert out["line_ids"] == [ids[1]]
+        assert wait_for_job(out["job_id"], timeout=8.0)["status"] == "done"
+        rows = _by_id(did)
+        assert [(rows[i]["en"], rows[i]["flag"], rows[i]["reviewed"]) for i in ids] == [
+            ("Old 1", FLAG, 1), ("[TEST] 二", None, 0)]
+        with pytest.raises(UnsupportedOperationError, match="Untick Checked"):
+            source_change_service.start_retranslate(did, [ids[0]], engine_name="fake")
+
     def test_retranslate_refuses_when_nothing_is_flagged_any_more(self, isolated_db):
         did, ids = _seed([("一", "Old 1")])
         with pytest.raises(ConflictError):
@@ -455,7 +469,7 @@ class TestReviewActions:
         did, ids = _seed([("一", "Old 1", FLAG), ("二", "Old 2", FLAG)])
         client = TestClient(create_app())
         got = client.get(f"/api/review/dramas/{did}/source-changed")
-        assert got.status_code == 200 and got.json() == {"count": 2, "line_ids": ids}
+        assert got.status_code == 200 and got.json() == {"count": 2, "line_ids": ids, "checked_count": 0}
         kept = client.post(f"/api/lines/dramas/{did}/source-changed/keep-english",
                            json={"line_ids": [ids[1]]})
         assert kept.status_code == 200 and kept.json()["line_ids"] == [ids[1]]
@@ -465,4 +479,4 @@ class TestReviewActions:
         assert run.json()["line_ids"] == [ids[0]]
         wait_for_job(run.json()["job_id"], timeout=8.0)
         assert client.get(f"/api/review/dramas/{did}/source-changed").json() == {
-            "count": 0, "line_ids": []}
+            "count": 0, "line_ids": [], "checked_count": 0}

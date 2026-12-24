@@ -525,6 +525,27 @@ class TestLineHistoryCompression:
         assert self._stored(did)[hid][0] == "blob"
         assert db.get_line_history_snapshot(hid) == [{"zh": "旧"}]
 
+    def test_one_line_fixes_never_push_out_a_copy_of_a_bigger_change(self, isolated_db):
+        did = db.create_drama(title_zh="D")
+        line = [Line(idx=0, start=0.0, end=1.0, zh="句", en="line")]
+        big = [db.save_line_history_snapshot(did, line, f"big {i}") for i in range(21)]
+        small = [db.save_line_history_snapshot(did, line, "before split", small_change=True)
+                 for _ in range(25)]
+        # The newest 20 of each kind.
+        assert [h["id"] for h in db.list_line_history(did)] == sorted(big[1:] + small[5:], reverse=True)
+
+    def test_a_copy_from_before_the_kinds_were_recorded_counts_as_a_bigger_change(self, isolated_db):
+        did = db.create_drama(title_zh="D")
+        old = self._snapshots(did, 3)
+        with contextlib.closing(db.get_conn()) as conn:
+            conn.execute("UPDATE line_history SET small_change = NULL")
+            conn.commit()
+        for _ in range(20):
+            db.save_line_history_snapshot(did, [], "before split", small_change=True)
+        assert set(old) <= {h["id"] for h in db.list_line_history(did)}
+        self._snapshots(did, 20)
+        assert not set(old) & {h["id"] for h in db.list_line_history(did)}
+
     def test_a_clock_set_back_never_prunes_the_snapshot_just_written(self, isolated_db):
         did = db.create_drama(title_zh="D")
         older = self._snapshots(did, 2)

@@ -69,6 +69,28 @@ def test_merge_and_delete_undo_round_trip():
     assert _texts(did) == before
 
 
+def test_small_fixes_never_push_out_the_copy_from_before_a_re_transcription():
+    did, ids = _seed(ROWS)
+    before = _texts(did)
+    kept = db.save_line_history_snapshot(did, db.load_line_objects(did), "before re-transcribe")
+    for _ in range(3):   # eight copies a round
+        for change in (lambda: svc.split_line(did, ids[0], ids, at_char=1, expected_zh="你好吗"),
+                       lambda: svc.merge_lines(did, ids[:2], ids),
+                       lambda: svc.delete_line(did, ids[2], ids, confirm=True),
+                       lambda: svc.add_line(did, ids, after_line_id=ids[3], start=20.0, end=21.0, zh="新")):
+            _undo(did, change())
+            assert _texts(did) == before
+    history = db.list_line_history(did)
+    assert len(history) == 21 and history[-1]["id"] == kept
+
+
+def test_joining_several_lines_and_a_restore_from_the_list_are_not_small_fixes():
+    did, ids = _seed(ROWS)
+    out = svc.merge_lines(did, ids[:3], ids)
+    svc.restore_version(did, out["history_id"], out["line_ids"])
+    assert [h["small_change"] for h in db.list_line_history(did)] == [0, 0]
+
+
 def test_merge_short_undo_round_trips():
     did, ids = _seed([("a", "A"), ("b", "B"), ("c", "C")])
     before = _texts(did)

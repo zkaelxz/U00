@@ -122,6 +122,16 @@ def _migrate_line_columns(conn):
         db._safe_alter(conn, "ALTER TABLE lines ADD COLUMN mark TEXT")
 
 
+def _add_line_history_columns(conn):
+    have = {r[1] for r in conn.execute("PRAGMA table_info(line_history)")}
+    # 1: taken before a change to one line. NULL also covers copies from before this was recorded.
+    if "small_change" not in have:
+        db._safe_alter(conn, "ALTER TABLE line_history ADD COLUMN small_change INTEGER")
+    # JSON of what a find-and-replace changed in the series' memory (db.replace_in_translation_memory).
+    if "memory_changes" not in have:
+        db._safe_alter(conn, "ALTER TABLE line_history ADD COLUMN memory_changes TEXT")
+
+
 def _add_topic_chapters_column(conn):
     # JSON [{"start": seconds, "title": text}] (services/topic_chapter_service.py); NULL: none made.
     # Apart from the column list: _migrate_drama_columns is at its length limit.

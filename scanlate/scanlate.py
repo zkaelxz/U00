@@ -222,7 +222,8 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
 # ---------------------------------------------------------------------------
 
 def bulk_find_replace_preview(items: list, find: str, replace: str, text_field: str = "translated_text",
-                               case_sensitive: bool = False, use_regex: bool = False) -> list:
+                               case_sensitive: bool = False, use_regex: bool = False,
+                               whole_word: bool = False) -> list:
     """
     Previews a bulk find-and-replace across an already-translated
     project's text before anything is applied -- same "don't silently
@@ -239,6 +240,8 @@ def bulk_find_replace_preview(items: list, find: str, replace: str, text_field: 
     bubble (the default, unchanged from before this parameter existed),
     "en" for a drama's translated lines. Returns only the items that
     actually change, each as the original dict plus "old_text"/"new_text".
+    whole_word leaves out a match that starts or ends inside a longer word
+    ("he" in "The").
     Nothing here touches the database -- the caller applies each match
     (by whichever id field it needs) only after the person reviews this
     list.
@@ -249,6 +252,11 @@ def bulk_find_replace_preview(items: list, find: str, replace: str, text_field: 
         return []
     flags = 0 if case_sensitive else re.IGNORECASE
     pattern = find if use_regex else re.escape(find)
+    if whole_word:
+        # Not between two word characters. Unlike \b, this lets text that itself starts or
+        # ends with punctuation ("Mr.") match next to a space.
+        edge = r"(?!(?<=\w)\w)"
+        pattern = f"{edge}(?:{pattern}){edge}"
     try:
         compiled = re.compile(pattern, flags)
     except re.error as exc:

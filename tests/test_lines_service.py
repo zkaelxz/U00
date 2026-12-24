@@ -403,10 +403,6 @@ class TestFindReplace:
         edited = matches[1700]["id"]
         db.save_lines(did, [Line(idx=1700, start=1700.0, end=1701.0, zh="林舟", en="Hand edit",
                                  id=edited)], fields=("en",))
-        tm_calls = []
-        real_tm = db.update_translation_memory_after_replace
-        monkeypatch.setattr(db, "update_translation_memory_after_replace",
-                            lambda *a: tm_calls.append(a) or real_tm(*a))
         out = {"applied": 0, "stale_ids": []}
         for start in range(0, len(matches), svc.MAX_MATCHES):
             r = svc.apply_find_replace(did, [{k: m[k] for k in ("id", "old_text", "new_text")}
@@ -414,7 +410,6 @@ class TestFindReplace:
             out["applied"] += r["applied"]
             out["stale_ids"] += r["stale_ids"]
         assert out == {"applied": 2499, "stale_ids": [edited]}
-        assert len(tm_calls) == 2499
         rows = db.load_lines(did)
         assert sum(r["en"].startswith("Lin Chou said") for r in rows) == 2499
         assert next(r for r in rows if r["id"] == edited)["en"] == "Hand edit"
@@ -433,7 +428,8 @@ class TestFindReplace:
                             lambda drama_id, items: writes.append(items) or real(drama_id, items))
         out = svc.apply_find_replace(did, matches)
         # Line 0 already holds this change; line 2 was edited by hand since, so it stays stale.
-        assert out == {"applied": 1, "stale": 1, "applied_ids": [ids[0]], "stale_ids": [ids[2]]}
+        assert out == {"applied": 1, "stale": 1, "applied_ids": [ids[0]], "stale_ids": [ids[2]],
+                       "history_id": None}
         assert writes == [[]]
         assert _row(did, ids[0])["en"] == "Howdy"
 
@@ -441,6 +437,75 @@ class TestFindReplace:
         did, ids = _seed()
         out = svc.apply_find_replace(did, [{"id": ids[0], "old_text": "nope", "new_text": "x"}])
         assert out["applied"] == 0 and save_spy == []
+        assert out["history_id"] is None and db.list_line_history(did) == []
+
+    def test_line_history_undoes_a_replace_whole(self, isolated_db):
+        """The English, the Checked marks and what the series' memory learned from those lines."""
+        from services import restructure_service, review_lines_service
+        sid = db.get_or_create_series("S")
+        did = db.create_drama(title_en="D", series_id=sid)
+        _real_save(did, [Line(idx=0, start=0.0, end=1.0, zh="另一个", en="The other"),
+                         Line(idx=1, start=1.0, end=2.0, zh="他来了", en="He came")])
+        ids = [r["id"] for r in db.load_lines(did)]
+        for lid in ids:
+            svc.set_reviewed(did, lid, True)
+        remembered = {e["source_text"]: e["translation"] for e in db.list_translation_memory(sid)}
+        assert remembered == {"另一个": "The other", "他来了": "He came"}
+        out = svc.apply_find_replace(did, [
+            {k: m[k] for k in ("id", "old_text", "new_text")}
+            for m in review_lines_service.preview_find_replace(did, "he", "she")])
+        assert [r["en"] for r in db.load_lines(did)] == ["Tshe otsher", "she came"]
+        [copy] = db.list_line_history(did)
+        assert (copy["id"], copy["label"]) == (out["history_id"], "before find and replace")
+
+        restructure_service.restore_version(did, copy["id"], ids)
+        assert [(r["en"], r["reviewed"]) for r in db.load_lines(did)] == [("The other", 1), ("He came", 1)]
+        assert {e["source_text"]: e["translation"] for e in db.list_translation_memory(sid)} == remembered
+
+    def test_going_back_to_the_oldest_copy_puts_the_memory_back_too(self, isolated_db):
+        """The copy a restore takes first pushes the oldest one out of the list."""
+        from services import restructure_service
+        did, ids = _seed(series=True)
+        sid = db.get_drama(did)["series_id"]
+        svc.set_reviewed(did, ids[0], True)
+        svc.apply_find_replace(did, [{"id": lid, "old_text": old, "new_text": new} for lid, old, new in (
+            (ids[0], "Hello", "Howdy"), (ids[1], "Bye", "Later"))])
+        assert [e["translation"] for e in db.list_translation_memory(sid)] == ["Howdy"]
+        for _ in range(19):
+            db.save_line_history_snapshot(did, db.load_line_objects(did), "before translation")
+        oldest = db.list_line_history(did)[-1]
+        assert oldest["label"] == "before find and replace"
+        restructure_service.restore_version(did, oldest["id"], ids)
+        assert oldest["id"] not in [h["id"] for h in db.list_line_history(did)]
+        assert db.load_lines(did)[0]["en"] == "Hello"
+        assert [e["translation"] for e in db.list_translation_memory(sid)] == ["Hello"]
+
+    def test_the_parts_of_one_replace_share_one_copy(self, isolated_db):
+        did, ids = _seed()
+        first = svc.apply_find_replace(did, [{"id": ids[0], "old_text": "Hello", "new_text": "Howdy"},
+                                             {"id": ids[1], "old_text": "Bye", "new_text": "Later"}])
+        later = svc.apply_find_replace(did, [{"id": ids[2], "old_text": "Thanks", "new_text": "Cheers"}],
+                                       history_id=first["history_id"])
+        assert later["history_id"] == first["history_id"] and len(db.list_line_history(did)) == 1
+        # Once anything else was copied, the first copy no longer covers what comes next.
+        db.save_line_history_snapshot(did, db.load_line_objects(did), "before merge")
+        after = svc.apply_find_replace(did, [{"id": ids[2], "old_text": "Cheers", "new_text": "Ta"}],
+                                       history_id=first["history_id"])
+        assert after["history_id"] == db.list_line_history(did)[0]["id"] != first["history_id"]
+
+    def test_another_replace_takes_its_own_copy(self, isolated_db):
+        did, ids = _seed()
+        svc.apply_find_replace(did, [{"id": ids[0], "old_text": "Hello", "new_text": "Howdy"}])
+        svc.apply_find_replace(did, [{"id": ids[0], "old_text": "Howdy", "new_text": "Hey"}])
+        newest = db.get_line_history_snapshot(db.list_line_history(did)[0]["id"])
+        assert len(db.list_line_history(did)) == 2 and newest[0]["en"] == "Howdy"
+
+    def test_a_replace_in_one_line_counts_as_a_small_fix(self, isolated_db):
+        did, ids = _seed()
+        svc.apply_find_replace(did, [{"id": ids[0], "old_text": "Hello", "new_text": "Howdy"}])
+        svc.apply_find_replace(did, [{"id": ids[1], "old_text": "Bye", "new_text": "Later"},
+                                     {"id": ids[2], "old_text": "Thanks", "new_text": "Cheers"}])
+        assert [h["small_change"] for h in db.list_line_history(did)] == [0, 1]
 
     @pytest.mark.parametrize("matches", [
         "x", [{"id": "1", "old_text": "a", "new_text": "b"}], [{"id": 1, "old_text": 1, "new_text": "b"}],

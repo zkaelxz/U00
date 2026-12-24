@@ -16,7 +16,8 @@ from jobs import run_settings as job_run_settings
 # absolute paths collapsed to ".../name") and URLs are replaced.
 RESULT_ALLOWED_KEYS = (
     "failed_reason", "detail", "errors", "lines_replaced", "cap_reached", "glossary_reasks", "translated_count",
-    "fixed_count", "total_flagged", "timing_skipped_count", "existing_line_count", "line_count",
+    "fixed_count", "total_flagged", "timing_skipped_count", "checked_skipped_count",
+    "existing_line_count", "line_count",
     "gpu_fallback", "device_notice", "device", "word_align_error", "forced_align_error",
     "coverage_warning", "speaker_count_hint", "backend_fallback", "stage_summary", "diarize_skipped_reason",
     "asr_backend", "alignment_method", "diarize_started", "flagged_count",
@@ -505,6 +506,10 @@ def _summary_outcome(result: dict) -> tuple:
         n = result['timing_skipped_count']
         parts.append(f"{n} timing {'flag' if n == 1 else 'flags'} skipped "
                      "(fix them in the timing tools).")
+    if result.get("checked_skipped_count"):
+        n = result["checked_skipped_count"]
+        parts.append(f"{n} flagged {'line is' if n == 1 else 'lines are'} Checked and stayed as "
+                     f"{'it was' if n == 1 else 'they were'}.")
     if "aligned" in result:
         parts.append(f"Re-aligned the words of {result.get('aligned') or 0} line(s).")
         changed = result.get("skipped_changed") or 0

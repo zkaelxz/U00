@@ -569,6 +569,7 @@ def init_db():
         _migrate_job_records_columns(conn)
         _create_auth_tables(conn)
         _migrate_line_columns(conn)
+        _add_line_history_columns(conn)
         _migrate_drama_columns(conn)
         _add_topic_chapters_column(conn)
         _add_glossary_inbox_column(conn)
@@ -625,7 +626,7 @@ from db.schema_system import (  # noqa: E402,F401
 
 from db.migrations import (  # noqa: E402,F401
     _grant_library_create_to_members, _grant_live_delayed_player_to_members, _grant_lines_read_for_reader_page, _migrate_auth_session_columns, _migrate_bulk_job_columns,
-    _add_topic_chapters_column, _add_glossary_inbox_column, _add_media_hash_column, _add_run_summary_column, _migrate_chapter_marks_per_account, _migrate_profiles_per_account, _migrate_drama_columns, _migrate_gpu_lock_slots, _migrate_job_records_columns,
+    _add_line_history_columns, _add_topic_chapters_column, _add_glossary_inbox_column, _add_media_hash_column, _add_run_summary_column, _migrate_chapter_marks_per_account, _migrate_profiles_per_account, _migrate_drama_columns, _migrate_gpu_lock_slots, _migrate_job_records_columns,
     _add_typed_note_column, _create_account_reading_indexes, _create_line_ref_indexes, _migrate_line_columns, _migrate_line_refs_to_ids, _migrate_off_removed_test_engine, _migrate_min_silence_to_new_default, _migrate_clear_reading_speed_and_glossary_flags,
     _migrate_ownership_columns, _migrate_progress_view_prefs, _migrate_scanlate_columns,
     _migrate_series_and_character_columns, _migrate_step26e_profiles,
@@ -844,7 +845,7 @@ from db.known_titles import (  # noqa: E402,F401
 from db.glossary import (  # noqa: E402,F401
     bump_translation_memory_use, create_series, get_or_create_series, get_series_id_by_name,
     import_translation_memory, insert_glossary_term_if_absent, list_series, list_translation_memory,
-    list_translation_memory_for_sources, translation_memory_stamp, record_translation_memory, update_glossary_term, update_translation_memory_after_replace,
+    list_translation_memory_for_sources, translation_memory_stamp, memory_changes_since, put_back_translation_memory, record_translation_memory, replace_in_translation_memory, update_glossary_term,
     upsert_glossary_term, count_glossary_terms_by_series, list_glossary_terms, list_glossary_dismissals,
     list_dismissed_glossary_terms, add_glossary_dismissals, remove_glossary_dismissals,
     delete_glossary_term, list_word_replacements, save_word_replacement, delete_word_replacement)

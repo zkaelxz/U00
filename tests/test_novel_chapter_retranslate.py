@@ -86,6 +86,20 @@ def test_a_chapter_of_only_hand_edited_lines_is_refused_and_a_missing_one_too(is
         svc.start(did, 9, engine_name="fake")
 
 
+def test_a_checked_line_stays_unless_included(isolated_db):
+    did = _book()
+    checked = next(ln for ln in db.load_line_objects(did) if ln.zh == "甲。")
+    checked.reviewed = True
+    db.save_lines(did, [checked], fields=("reviewed",))
+    assert svc.preview(did, 1, engine_name="fake")["hand_edited_count"] == 1
+    out = svc.start(did, 1, engine_name="fake")
+    assert out["skipped_hand_edited_count"] == 1
+    wait_for_job(out["job_id"], timeout=20.0)
+    assert _en(did)["甲。"] == "old1" and _en(did)["乙。"] == "[TEST] 乙。"
+    wait_for_job(svc.start(did, 1, include_hand_edited=True, engine_name="fake")["job_id"], timeout=20.0)
+    assert _en(did)["甲。"] == "[TEST] 甲。"
+
+
 def test_the_preview_counts_lines_and_hand_edits(isolated_db):
     did = _book()
     p = svc.preview(did, 2, engine_name="fake")

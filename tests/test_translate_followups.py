@@ -158,6 +158,28 @@ def test_redo_with_line_ids_redoes_exactly_those_lines(isolated_db, monkeypatch)
         glossary_flagged_service.start_redo(did, "fake", line_ids=[10**6])
 
 
+def test_redo_leaves_checked_lines_as_they_are(isolated_db, monkeypatch):
+    sid = db.get_or_create_series("S")
+    db.upsert_glossary_term(sid, "句0", "Zero Name", aliases=None, banned_translations=None)
+    db.upsert_glossary_term(sid, "句2", "Two Name", aliases=None, banned_translations=None)
+    did = _title(en=("Buki", "fine", "Buki", ""), errors=None)
+    db.update_drama(did, series_id=sid)
+    _flag(did, {0, 2})
+    ids = [ln.id for ln in db.load_line_objects(did)]
+    lines_service.set_reviewed(did, ids[0], True)
+    from services import stronger_engine_service as sts
+    monkeypatch.setattr(sts, "stronger_engine_or_none", lambda drama_id: "fake")
+    assert glossary_flagged_service.config_fields(did)["glossary_flagged_count"] == 1
+    # The flagged lines, and the ones the series page names itself.
+    for line_ids in (None, [ids[0], ids[2]]):
+        out = glossary_flagged_service.start_redo(did, "fake", line_ids=line_ids)
+        assert out["line_ids"] == [ids[2]]
+        wait_for_job(out["job_id"], timeout=20.0)
+        assert _en(did) == ["Buki", "fine", "[TEST] 句2", ""]
+    with pytest.raises(UnsupportedOperationError, match="Untick Checked"):
+        glossary_flagged_service.start_redo(did, "fake", line_ids=[ids[0]])
+
+
 def _with(real, overrides):
     return lambda key, *a, **k: overrides[key] if key in overrides else real(key, *a, **k)
 
