@@ -47,6 +47,7 @@ import zipfile
 
 from lib import clock
 from lib import ids as lib_ids
+from comic import comic_chapters
 import db
 import storage
 from services import auto_backup_files as abf_
@@ -668,6 +669,9 @@ def _import_from(snap_db, ids, stagings, staging, principal, join=None, bank=(No
                      "is_private": defaults["is_private"], "series": {}, "media_dir": None,
                      "join": join or {}}
         try:
+            for folder in filter(None, stagings.values()):
+                # copy_drama writes the page rows' names with "/".
+                comic_chapters.use_forward_slashes(folder)
             dst.execute("BEGIN IMMEDIATE")
             drs.refuse_newer_copy(src)
             for old_id in ids:
