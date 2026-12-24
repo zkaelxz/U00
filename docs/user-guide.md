@@ -106,8 +106,10 @@ the floating menu's round mark is a **Menu** button: from 900 pixels up it opens
 
 **Help** (in the **You** menu, in the phone menu, and the **?** at the top of Settings) is this guide inside
 the app. It is kept with the app, so it opens with no internet and no AI. It lists the guide's chapters and
-has a search box that takes a question ("how do I back up", "where is the job queue"); Ctrl+K searches the
-guide too, and lists what it finds as **Guide** rows under the pages, settings and titles. Where a part of the
+has a search box that takes a question ("how do I back up", "where is the job queue"). Parts with your whole
+phrase, or with your words in their title, come first; a part that lacks some of the words is still listed,
+further down. Ctrl+K searches the guide too, and lists the best matches as **Guide** rows under the pages,
+settings and titles. Where a part of the
 guide is about a screen you can open on this device, an **Open** button takes you there (a page you hid from
 your own menu still opens, and says so); where you can't, it says why instead: **Only at the PC**, **Ask the
 owner**, **Shown in the Advanced view**, **Needs Developer Mode**, or **Open a title first** for the parts

@@ -59,6 +59,25 @@ describe('parseGuide', () => {
   })
 })
 
+describe('the order of search results', () => {
+  const index = parseGuide({ 'user-guide-sample.md': [
+    '# Sample', '',
+    '## Files', '', 'What each SRT you export is called.', '',
+    '## Export', '', 'Makes SRT subtitles.', '',
+    '## Sending', '', 'Pick export SRT', 'file to send one.', '',
+    '## Folders', '', 'Where a file is kept.',
+  ].join('\n') })
+  const found = (query: string) => searchGuide(index, query).map((h) => h.label)
+
+  it('puts the whole phrase first and a part that lacks a word last, and leaves out one with less than half the words', () => {
+    expect(found('export srt file')).toEqual(['Sending', 'Files', 'Export'])
+  })
+
+  it('keeps the guide\'s order among equal matches', () => {
+    expect(found('srt')).toEqual(['Files', 'Export', 'Sending'])
+  })
+})
+
 describe('the shipped guide', () => {
   const index = guideIndex()
 
@@ -83,7 +102,20 @@ describe('the shipped guide', () => {
     expect(questionWords('How do I back up the library?')).toEqual(['back', 'up', 'library'])
     expect(searchGuide(index, 'where is the job queue')[0].id).toBe('operations/the-job-queue')
     expect(searchGuide(index, 'how do I')).toEqual([])
-    expect(searchGuide(index, 'zzzz no such words')).toEqual([])
+    expect(searchGuide(index, 'zzzz qqqq')).toEqual([])
+  })
+
+  it('lists a part that lacks one of the words among the first six, all that quick search shows', () => {
+    expect(searchGuide(index, 'export srt file').slice(0, 6).map((h) => h.id)).toContain('guide/start-here/export')
+  })
+
+  it.each([
+    ['export srt', 'guide/start-here/export'],
+    ['job queue', 'operations/the-job-queue'],
+    ['blocked phrases', 'subtitles/transcription-accuracy/blocked-phrases'],
+    ['how do I back up', 'library/library/backup-and-restore'],
+  ])('answers "%s" with the part named for it first', (query, id) => {
+    expect(searchGuide(index, query)[0].id).toBe(id)
   })
 
   it('finds a singular label from a plural word, and leaves out what the caller hides', () => {
