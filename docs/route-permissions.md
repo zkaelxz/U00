@@ -776,6 +776,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/source/dramas/{drama_id}/config` | lines.edit |
 | `GET /api/sources` | library.read |
 | `POST /api/sources/cache/clear` | admin.settings |
+| `POST /api/sources/chapters/match` | library.read |
 | `POST /api/sources/check-now` | sources.import |
 | `GET /api/sources/dramas/{drama_id}/extraction` | sources.import |
 | `POST /api/sources/dramas/{drama_id}/extraction/approve-profile` | local_only() |
@@ -809,6 +810,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/sources/tracked` | sources.import |
 | `POST /api/sources/tracked/auto-import` | sources.import |
 | `POST /api/sources/tracked/drama` | sources.import |
+| `POST /api/sources/tracked/migrate/search` | sources.import |
 | `GET /api/sources/tracked/migrations` | library.read |
 | `POST /api/sources/tracked/migrations/{migration_id}/undo` | sources.import |
 | `POST /api/sources/tracked/move` | sources.import |

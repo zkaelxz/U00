@@ -1,9 +1,10 @@
 """services/sources_move_service.py -- Moving a tracked or saved series to another source: the comparison, the move, the list of moves and undo.
 
 Only this process's finished `sources_series_<new_source>` result is read for the new series
-(the same "open the series first" rule as tracking), and stored chapters for the old one, so a
-dead old site is never contacted and nothing is downloaded. The writes, one transaction each,
-are in sources/store_moves.py. No file or import record is ever deleted or renamed.
+(the same "open the series first" rule as tracking) or what the search for another site
+(sources_migrate_search_service) read of it, and stored chapters for the old one, so a dead old
+site is never contacted and nothing is downloaded. The writes, one transaction each, are in
+sources/store_moves.py. No file or import record is ever deleted or renamed.
 """
 
 import background_jobs
@@ -12,6 +13,7 @@ from engine_backends.shared import safe_url
 from jobs import job_store
 from lib.errors import ConflictError, InvalidInputError, NotFoundError, UnsupportedOperationError
 from services import chapter_check_service, ownership_service, saved_comics_service
+from services.auth_service import SlidingWindowRateLimiter
 from services import sources_save_service as saves
 from services import sources_search_service as search
 from services.sources_extension_service import require_not_extension_only
@@ -26,6 +28,11 @@ from sources import chapter_order, registry, store
 # few newer chapters; a poor match or a long list is a back catalogue, not news.
 ANNOUNCE_MIN_MATCH = 0.8
 ANNOUNCE_MAX_NEW = 20
+
+# The longest novel at ordinary title lengths, on both sides. Pairing costs up to a microsecond a
+# character, so the request's own limits would allow seconds of it.
+MATCH_MAX_CHARS = 300_000
+_match_rate = SlidingWindowRateLimiter(20, 60)
 
 _BUSY = "A check, an import or a save is running. Try again when it has finished."
 
@@ -55,15 +62,48 @@ def _refuse_with_owner_sign_in(row, principal, what: str) -> None:
         refuse_owner_sign_in(row, principal, what)
 
 
-def _open_series(new_source: str, new_series_id: str) -> tuple:
-    """(info, chapters) of the series the person has open on the new source."""
-    status = background_jobs.get_status(search.SERIES_JOB_PREFIX + new_source) or {}
-    result = status.get("result") if status.get("status") == "done" else None
-    if (not isinstance(result, dict) or result.get("series_id") != new_series_id
-            or result.get("error")):
-        raise ConflictError("Open the series first, so its chapters can be compared.",
-                            details={"reason": "SERIES_NOT_LOADED"})
-    return result.get("info") or {}, result["chapters"]
+def movable_row(source: str, series_id: str, principal) -> dict:
+    """The stored row of a tracked series the principal may move; refused otherwise."""
+    row = tracked_row(source, series_id, principal)
+    require_link_editable(source, series_id, principal)
+    _refuse_if_others_track(source, series_id, principal, "move it")
+    _refuse_with_owner_sign_in(row, principal, "move it")
+    return row
+
+
+def saved_series(source_dir: str, series_dir: str, principal) -> tuple:
+    """(folder, chapters) of a saved series the principal may move; another member's is a 404."""
+    if ownership_service.guest_view(principal):
+        raise NotFoundError("No such saved series.")
+    saved = saved_comics_service.list_chapters(principal, source_dir, series_dir)["chapters"]
+    folder = saves.checked_folder(saves.save_root(), (source_dir, series_dir))
+    if folder is None or not saved:
+        raise NotFoundError("No such saved series.")
+    return folder, saved
+
+
+def as_saved_titles(chapters: list) -> list:
+    """The titles the chapters' saved files would carry: saving cleans a title up."""
+    return [saves.safe_name(c.get("title") or c["chapter_id"], "chapter") for c in chapters]
+
+
+def _done(status) -> dict:
+    result = status.get("result") if status and status.get("status") == "done" else None
+    return result if isinstance(result, dict) else {}
+
+
+def _open_series(new_source: str, new_series_id: str, principal) -> tuple:
+    """(info, chapters) of the new series: open on its source, or read by a search for another
+    site whose result the principal may see."""
+    opened = [_done(background_jobs.get_status(search.SERIES_JOB_PREFIX + new_source))]
+    found = background_jobs.get_status(search.MIGRATE_SEARCH_JOB_ID) or {}
+    if ownership_service.can_see_job(principal, search.MIGRATE_SEARCH_JOB_ID, found.get("owner_user_id")):
+        opened += _done(found).get("opened", [])
+    for series in opened:
+        if (series.get("source"), series.get("series_id")) == (new_source, new_series_id) and not series.get("error"):
+            return series.get("info") or {}, series["chapters"]
+    raise ConflictError("Open the series first, so its chapters can be compared.",
+                        details={"reason": "SERIES_NOT_LOADED"})
 
 
 # ---------------------------------------------------------------------------
@@ -115,6 +155,15 @@ def _compare(old_titles: list, new_titles: list) -> dict:
             "ambiguous": chapter_order.ambiguous_count(old_titles, new_titles)}
 
 
+def match_titles(old: list, new: list, principal=None) -> dict:
+    """Two lists of chapter titles paired like a move pairs them, for a list only the caller has."""
+    if sum(map(len, old + new)) > MATCH_MAX_CHARS:
+        raise InvalidInputError("These chapter lists are too long to compare.")
+    _match_rate.hit(str(ownership_service.user_id(principal)))
+    pairs, old_only, new_only = chapter_order.match_chapters(old, new)
+    return {"pairs": pairs, "old_only": old_only, "new_only": new_only}
+
+
 def _warnings(match: dict, old_count: int, save_folder: str, waiting: int = 0) -> list:
     out = []
     if old_count and match["ratio"] < ANNOUNCE_MIN_MATCH:
@@ -133,10 +182,7 @@ def _warnings(match: dict, old_count: int, save_folder: str, waiting: int = 0) -
 
 def _move_plan(source: str, series_id: str, new_source: str, new_series_id: str, principal) -> dict:
     """Validates a move and works out what it would do."""
-    row = tracked_row(source, series_id, principal)
-    require_link_editable(source, series_id, principal)
-    _refuse_if_others_track(source, series_id, principal, "move it")
-    _refuse_with_owner_sign_in(row, principal, "move it")
+    row = movable_row(source, series_id, principal)
     require_source(new_source)
     require_not_extension_only(new_source)
     if (source, series_id) == (new_source, new_series_id):
@@ -148,7 +194,7 @@ def _move_plan(source: str, series_id: str, new_source: str, new_series_id: str,
     drama = db.get_drama(drama_id) if drama_id is not None else None
     if drama is not None:
         check_media(new_source, drama)
-    info, new_chapters = _open_series(new_source, new_series_id)
+    info, new_chapters = _open_series(new_source, new_series_id, principal)
     with store.connect() as conn:
         imported, held = store.chapters_waiting(conn, source, series_id, drama_id if drama else None)
     # Chapters imported before the series was tracked may have no stored title; they
@@ -234,13 +280,7 @@ def move_tracked(source: str, series_id: str, new_source: str, new_series_id: st
 
 def _saved_plan(source_dir: str, series_dir: str, new_source: str, new_series_id: str,
                 principal) -> dict:
-    if ownership_service.guest_view(principal):
-        raise NotFoundError("No such saved series.")
-    # Also the ownership check: another member's folder is a 404.
-    saved = saved_comics_service.list_chapters(principal, source_dir, series_dir)["chapters"]
-    folder = saves.checked_folder(saves.save_root(), (source_dir, series_dir))
-    if folder is None or not saved:
-        raise NotFoundError("No such saved series.")
+    folder, saved = saved_series(source_dir, series_dir, principal)
     if not require_source(new_source)().supports("get_pages"):
         raise UnsupportedOperationError("Only comic sources can save chapters as CBZ files.",
                                         details={"reason": "NOT_SUPPORTED"})
@@ -248,11 +288,9 @@ def _saved_plan(source_dir: str, series_dir: str, new_source: str, new_series_id
     current = _current_folder(new_source, new_series_id, principal)
     if current == folder:
         raise InvalidInputError("That series already saves into this folder.")
-    info, new_chapters = _open_series(new_source, new_series_id)
+    info, new_chapters = _open_series(new_source, new_series_id, principal)
     old = [c["title"] for c in saved]
-    # File names were cleaned up when they were saved, so the site's titles are compared cleaned.
-    match = _compare(old, [saves.safe_name(c.get("title") or c["chapter_id"], "chapter")
-                           for c in new_chapters])
+    match = _compare(old, as_saved_titles(new_chapters))
     save_folder = "separate" if current else "adopt"
     title_of = lambda j: new_chapters[j].get("title") or ""  # noqa: E731
     return {
