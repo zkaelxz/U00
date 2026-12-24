@@ -15,6 +15,18 @@ export const NO_MORE_FILTERS: MoreFilters = {
   studio: '', author: '', voice_actor: '', source_language: '', media_type: '', reading_state: '', tags: [],
 }
 
+/** Saved filters read back; a field that is missing or not text is left unset. */
+export function parseMoreFilters(raw: unknown): MoreFilters | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const v = raw as Record<string, unknown>
+  const text = (k: string) => (typeof v[k] === 'string' ? v[k] : '')
+  return {
+    studio: text('studio'), author: text('author'), voice_actor: text('voice_actor'),
+    source_language: text('source_language'), media_type: text('media_type'), reading_state: text('reading_state'),
+    tags: Array.isArray(v.tags) ? v.tags.filter((t): t is string => typeof t === 'string') : [],
+  }
+}
+
 /** How many of the filters other than Status are set (each tag counts once). */
 export function moreFilterCount(m: MoreFilters): number {
   return [m.studio, m.author, m.voice_actor, m.source_language, m.media_type, m.reading_state].filter(Boolean).length + m.tags.length

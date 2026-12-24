@@ -1,7 +1,9 @@
 // Reading a source's chapter in the app: which sites offer it, the chapter order carried from the series panel, and the pages to load ahead.
 import { routeHref } from '../../router'
 import type { StorageLike } from '../../components/sectionStorage'
-import { readPref, writePref } from '../../hooks/usePersistedState'
+import { isRecord, PREF_KEY_PREFIX, readPref, writePref } from '../../hooks/usePersistedState'
+
+import { inRenderWindow } from '../comic/comicLogic'
 
 // Mirrors READER_SOURCES in services/sources_reader_service.py; the server refuses any other site.
 export const READABLE_SOURCES = ['mangak', 'rawkuma']
@@ -39,16 +41,65 @@ export function pagesAhead(current: number, count: number): number[] {
   return Array.from({ length: READ_AHEAD }, (_, k) => current + 1 + k).filter((n) => n <= count)
 }
 
+// Every held page asks the PC at once, and the PC refuses past its waiting cap (_MAX_WAITING_PER_OWNER, 8), so the
+// strip holds fewer than the comic viewer does: this many each side of the current page.
+const HOLD_RADIUS = 3
+
+/** Whether a page of the long strip holds its picture. */
+export const holdsPicture = (n: number, current: number): boolean => inRenderWindow(n, current, HOLD_RADIUS)
+
 export type LastRead = { chapter: string; page: number }
 
 const lastKey = (source: string, series: string) => `sources.lastRead.${source}/${series}`
 
-/** Where this browser stopped in a series read in the app, so the series page can offer Resume. */
-export function saveLastRead(storage: StorageLike | null, source: string, series: string, at: LastRead): boolean {
-  return writePref(storage, lastKey(source, series), at)
+export type ReadInfo = { title: string; site: string }
+
+const infoKey = (source: string, series: string) => `sources.readInfo.${source}/${series}`
+
+const isReadInfo = (v: unknown): ReadInfo | null =>
+  isRecord(v) && typeof v.title === 'string' && typeof v.site === 'string' ? { title: v.title, site: v.site } : null
+
+/** The reader has only ids, so the pages that link to it leave the series' name and site for Read online. */
+export function saveReadInfo(storage: StorageLike | null, source: string, series: string, info: ReadInfo): boolean {
+  return writePref(storage, infoKey(source, series), info)
 }
 
-export function loadLastRead(storage: StorageLike | null, source: string, series: string): LastRead | null {
+const loadReadInfo = (storage: Pick<StorageLike, 'getItem'> | null, source: string, series: string) =>
+  readPref<ReadInfo | null>(storage, infoKey(source, series), null, isReadInfo)
+
+/** Where this browser stopped in a series read in the app, so the series page can offer Resume. */
+export function saveLastRead(storage: StorageLike | null, source: string, series: string, at: LastRead, now = Date.now()): boolean {
+  return writePref(storage, lastKey(source, series), { ...at, at: now, ...loadReadInfo(storage, source, series) })
+}
+
+// 0 for a place saved before reads were timed.
+function readAt(storage: Pick<StorageLike, 'getItem'> | null, source: string, series: string): number {
+  const raw = readPref<unknown>(storage, lastKey(source, series), null)
+  return isRecord(raw) && typeof raw.at === 'number' ? raw.at : 0
+}
+
+export type WebRead = LastRead & ReadInfo & { source: string; series: string; at: number }
+
+/** Every series read in this browser, newest first. Places saved without a time have no day to file under and are left out. */
+export function listWebReads(storage: Pick<Storage, 'length' | 'key' | 'getItem'> | null): WebRead[] {
+  if (!storage) return []
+  const prefix = PREF_KEY_PREFIX + lastKey('', '').slice(0, -1)
+  const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i))
+  return keys.flatMap((key): WebRead[] => {
+    if (!key?.startsWith(prefix)) return []
+    const name = key.slice(prefix.length)
+    const cut = name.indexOf('/')
+    const source = name.slice(0, cut)
+    const series = name.slice(cut + 1)
+    const place = loadLastRead(storage, source, series)
+    const at = readAt(storage, source, series)
+    if (cut < 1 || !place || !at) return []
+    const info = isReadInfo(readPref<unknown>(storage, lastKey(source, series), null)) ?? loadReadInfo(storage, source, series)
+    return [{ ...place, source, series, at, title: info?.title || series, site: info?.site || source }]
+  }).sort((a, b) => b.at - a.at)
+}
+
+export function loadLastRead(storage: Pick<StorageLike, 'getItem'> | null, source: string, series: string): LastRead | null {
   const raw = readPref<unknown>(storage, lastKey(source, series), null) as Partial<LastRead> | null
   return raw && typeof raw.chapter === 'string' && raw.chapter && Number.isInteger(raw.page) && (raw.page as number) >= 1
     ? { chapter: raw.chapter, page: raw.page as number }
@@ -70,6 +121,7 @@ export function moveLastRead(
   if (!at) return
   writePref(storage, `sources.moveUndo.${done.migration_id}`, { source: from.source, series_id: from.series_id, at })
   const chapter = done.pairs.find((p) => p.old_chapter_id === at.chapter)?.new_chapter_id
-  if (chapter) saveLastRead(storage, to.source, to.series_id, { chapter, page: at.page })
+  // A move is not a read, so the place keeps its old time in Read online.
+  if (chapter) saveLastRead(storage, to.source, to.series_id, { chapter, page: at.page }, readAt(storage, from.source, from.series_id))
   writePref(storage, lastKey(from.source, from.series_id), null)
 }

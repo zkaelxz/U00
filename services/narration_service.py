@@ -25,6 +25,7 @@ import logging
 import os
 import re
 import unicodedata
+from collections import Counter
 from types import SimpleNamespace
 from typing import Optional
 
@@ -419,9 +420,12 @@ def _carry_over_existing(lines, existing) -> list:
     empty. The two texts are aligned as sequences first, so a short line repeated
     by the new text does not take the old one's place; lines that moved are then
     paired by text. Only aligned lines also keep their time (a moved line's would
-    put starts out of order); they are returned."""
+    put starts out of order); they are returned. A moved line keeps its clip, and
+    its old start and end as the clip's length for _place_times, unless the file
+    also speaks other lines and so is longer than that."""
     matcher = difflib.SequenceMatcher(None, [o.zh for o in existing], [ln.zh for ln in lines],
                                       autojunk=False)
+    speaks = Counter(o.dub_filename for o in existing if o.dub_filename)
     aligned = {b + k: existing[a + k] for a, b, size in matcher.get_matching_blocks() for k in range(size)}
     taken = {id(old) for old in aligned.values()}
     pool = {}
@@ -442,6 +446,11 @@ def _carry_over_existing(lines, existing) -> list:
         ln.flag, ln.flag_note = old.flag, old.flag_note
         ln.sfx, ln.lang = old.sfx, old.lang
         ln.dub_filename = old.dub_filename
+        if n not in aligned and ln.dub_filename:
+            if speaks[ln.dub_filename] > 1:
+                ln.dub_filename = None
+            else:
+                ln.start, ln.end = old.start, old.end
         if old.speaker_manual:
             ln.speaker, ln.speaker_manual = old.speaker, True
     return timed
@@ -451,10 +460,11 @@ def _place_times(lines, existing, timed) -> None:
     """Sets the times of `lines`, already numbered, that are about to be saved over `existing`.
     A never-narrated title keeps position times. Its clips are the evidence, not the times:
     a line deleted in Review leaves times that no longer match positions. On a narrated one
-    the `timed` lines keep theirs and each run of others goes after the line before it: one
-    second each at the end, else sharing the room up to the next timed line (none: zero
-    length), because the players follow start times and a new line must not cover another's
-    audio."""
+    the `timed` lines keep theirs and each run of others goes after the line before it: a
+    moved line's clip takes its own length, and one that does not fit before the next timed
+    line is dropped so the line is narrated again; the rest get one second each at the end,
+    else share the room left (none: zero length), because the players follow start times and
+    a line must not cover another's audio."""
     if not any(ln.dub_filename for ln in existing):
         for ln in lines:
             ln.start, ln.end = float(ln.idx), float(ln.idx) + 1.0
@@ -468,9 +478,19 @@ def _place_times(lines, existing, timed) -> None:
             continue
         stop = next((i for i in range(pos, len(lines)) if id(lines[i]) in keep), len(lines))
         limit = max(cursor, lines[stop].start) if stop < len(lines) else float("inf")
-        step = min(1.0, (limit - cursor) / (stop - pos))
+        room, clips = limit - cursor, {}
         for ln in lines[pos:stop]:
-            ln.start, ln.end = cursor, min(cursor + step, limit)
+            if not ln.dub_filename:
+                continue
+            if 0 < ln.end - ln.start <= room:
+                clips[id(ln)] = ln.end - ln.start
+                room -= clips[id(ln)]
+            else:
+                ln.dub_filename = None
+        blank = stop - pos - len(clips)
+        step = min(1.0, room / blank) if blank else 0.0
+        for ln in lines[pos:stop]:
+            ln.start, ln.end = cursor, min(cursor + clips.get(id(ln), step), limit)
             cursor = ln.end
         pos = stop
 

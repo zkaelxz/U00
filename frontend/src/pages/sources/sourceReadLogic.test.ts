@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { writePref } from '../../hooks/usePersistedState'
-import { canReadInApp, loadReadList, neighbours, pagesAhead, READ_AHEAD, loadLastRead, moveLastRead, saveLastRead, saveReadList } from './sourceReadLogic'
+import { canReadInApp, holdsPicture, loadReadList, neighbours, pagesAhead, READ_AHEAD, loadLastRead, listWebReads, moveLastRead, saveLastRead, saveReadInfo, saveReadList } from './sourceReadLogic'
 
 const memory = () => {
   const data = new Map<string, string>()
@@ -54,6 +54,37 @@ describe('last read place', () => {
   })
 })
 
+describe('what Read online lists', () => {
+  const memory = () => {
+    const data = new Map<string, string>()
+    return {
+      get length() { return data.size },
+      key: (i: number) => [...data.keys()][i] ?? null,
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    }
+  }
+
+  it('lists web reads newest first, with the title and site left by the series page', () => {
+    const s = memory()
+    saveReadInfo(s, 'mangak', 'a/b', { title: 'Owl Tales', site: 'MangaK' })
+    saveLastRead(s, 'mangak', 'a/b', { chapter: 'c1', page: 2 }, 100)
+    saveLastRead(s, 'rawkuma', 'x', { chapter: 'c9', page: 1 }, 200)
+    expect(listWebReads(s)).toEqual([
+      { source: 'rawkuma', series: 'x', chapter: 'c9', page: 1, at: 200, title: 'x', site: 'rawkuma' },
+      { source: 'mangak', series: 'a/b', chapter: 'c1', page: 2, at: 100, title: 'Owl Tales', site: 'MangaK' },
+    ])
+  })
+
+  it('leaves out places saved before reads were timed', () => {
+    const s = memory()
+    s.setItem('baihe.pref.sources.lastRead.mangak/old', JSON.stringify({ chapter: 'c1', page: 2 }))
+    expect(listWebReads(s)).toEqual([])
+    expect(loadLastRead(s, 'mangak', 'old')).toEqual({ chapter: 'c1', page: 2 })
+  })
+})
+
 describe('a moved series', () => {
   const from = { source: 'old', series_id: 'o1' }
   const to = { source: 'new', series_id: 'n1' }
@@ -81,5 +112,18 @@ describe('a moved series', () => {
     moveLastRead(s, from, to, done)
     expect(s.getItem('baihe.pref.sources.moveUndo.7')).toBeNull()
     expect(s.getItem('baihe.pref.sources.lastRead.old/o1')).toBeNull()
+  })
+})
+
+describe('the long strip', () => {
+  it('never asks for more pages at once than the PC lets wait', () => {
+    // _MAX_WAITING_PER_OWNER in services/sources_reader_service.py; a ninth is refused and shows as a broken page.
+    const cap = 8
+    for (let current = 1; current <= 40; current++) {
+      const held = Array.from({ length: 40 }, (_, i) => i + 1).filter((n) => holdsPicture(n, current))
+      const asked = new Set([...held, ...pagesAhead(current, 40)])
+      expect(asked.size).toBeLessThanOrEqual(cap)
+      expect(held).toContain(current)
+    }
   })
 })

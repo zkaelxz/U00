@@ -18,7 +18,7 @@ import { ChapterSave } from './ChapterSave'
 import { useChapterImport } from './useChapterImport'
 import { SourceErrorLine } from './SearchPanel'
 import { browserStorage } from '../../hooks/usePersistedState'
-import { canReadInApp, saveReadList, sourceReadHref } from './sourceReadLogic'
+import { canReadInApp, saveReadInfo, saveReadList, sourceReadHref } from './sourceReadLogic'
 import { CHAPTERS_PAGE, describeSourceError, sourceProgressPercent } from './sourcesFormat'
 import { groupChapters, limitGroups, seriesSafeHref, seriesExtra, seriesLinks, seriesMeta, type SeriesView } from './sourcesSeries'
 import type { SourcesJob } from './useSourcesJob'
@@ -92,6 +92,10 @@ export function SeriesPanel({
   const groups = groupChapters(chapters)
   const title = info?.title || open.title || open.series_id
   const running = view.status === 'running'
+  const loaded = !!result && canReadInApp(open.source)
+  useEffect(() => {
+    if (loaded) saveReadInfo(browserStorage(), open.source, open.series_id, { title, site: display })
+  }, [loaded, open.source, open.series_id, title, display])
   const siteUrl = seriesSafeHref(info?.url)
   const description = info?.description?.trim() ?? ''
   const extra = seriesExtra(info)

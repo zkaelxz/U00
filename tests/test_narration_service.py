@@ -870,3 +870,44 @@ def test_a_never_narrated_title_with_a_line_deleted_in_review_gets_position_time
     _split(did, "新。\n\n" + text)
     after = isolated_db.load_line_objects(did)
     assert [(ln.start, ln.end) for ln in after] == [(float(i), i + 1.0) for i in range(4)]
+
+
+# A moved line's clip can't play over the next line: its slot is the clip's length, or the clip goes.
+@pytest.mark.parametrize("new_text, kept", [
+    ("甲。\n\n丙。\n\n丁。\n\n乙。", True),
+    ("甲。\n\n丁。\n\n乙。\n\n丙。", False),
+], ids=["moved_to_the_end", "moved_between_narrated_lines"])
+def test_a_moved_lines_clip_never_runs_past_the_next_line(isolated_db, monkeypatch, new_text, kept):
+    text = "甲。\n\n乙。\n\n丙。\n\n丁。"
+    did = _drama(isolated_db, novel=text)
+    _fake_tagger(monkeypatch)
+    _split(did, text)
+    before = _narrate(isolated_db, did)
+    moved = "乙。" if kept else "丁。"
+    _split(did, new_text)
+    after = isolated_db.load_line_objects(did)
+    _assert_in_order_without_overlap(after)
+    line = {ln.zh: ln for ln in after}[moved]
+    old = before[moved]
+    assert line.id == old.id
+    if kept:
+        assert (line.dub_filename, line.end - line.start) == (old.dub_filename, old.end - old.start)
+    else:
+        assert line.dub_filename is None
+
+
+def test_a_moved_line_that_shared_its_clip_is_narrated_again(isolated_db, monkeypatch):
+    text = "甲。\n\n乙。\n\n丙。"
+    did = _drama(isolated_db, novel=text)
+    _fake_tagger(monkeypatch)
+    _split(did, text)
+    lines = isolated_db.load_line_objects(did)
+    for i, ln in enumerate(lines):
+        ln.start, ln.end = i * 2.0, i * 2.0 + 2.0
+        ln.dub_filename = "dub_clips/line_0000-0001.wav" if i < 2 else "dub_clips/line_0002.wav"
+    isolated_db.save_lines(did, lines)
+    _split(did, "乙。\n\n丙。\n\n甲。")
+    by_zh = {ln.zh: ln for ln in isolated_db.load_line_objects(did)}
+    # The shared file speaks both lines, so it is longer than either one's slot.
+    assert by_zh["甲。"].dub_filename is None
+    assert by_zh["乙。"].dub_filename == "dub_clips/line_0000-0001.wav"

@@ -30,7 +30,8 @@ refused (run all chapters instead). While a translation or narration is running 
 speakers is refused with "Wait for the running translation to finish, or stop it first." (or "narration")
 instead of stopping it. On a title that already has a narration, lines whose text didn't change keep their
 times and audio when you split again or add chapters; new or changed lines have none until you choose **Make
-the narration again** in the Reader's Listen section.
+the narration again** in the Reader's Listen section. So does a line you moved in the text if its audio no longer
+fits where it now sits.
 
 **Prompt wording by content type.** The translator's prompt follows the title's content mode: audio dramas and
 ASMR get spoken-line rules (one breath, delivery cues kept), novels get prose rules (English a native novelist

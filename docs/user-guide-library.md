@@ -273,6 +273,9 @@ Raw and translated text side by side, for proofing and language learning.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
   number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
   cards at a time with **Show more** (a computer shows 50).
+- **Coming back**: Back and Forward return a page to where you had scrolled. The Library also keeps its filters
+  (**Filters**, **Favorite** and the other chips) on this browser, and says **2 filters on · Clear** under the
+  chips while any are on. The typed search and the **Show more** count stay until you close the tab.
 - **Search** has its own box on the Library, Browse, Add, History, Jobs and Settings ("/" goes to it). The search
   button at the top, or **Ctrl+K**, searches everything from any page.
 - **Sort** (Library and Series page, the up-down arrows button) offers Date added newest first (the default)

@@ -334,9 +334,9 @@ INSTALL_TASKS = [
 ]
 
 
-# numpy>=2.5.4 in requirements-core.txt has wheels for 3.12 and newer only,
-# so an older interpreter passes setup but fails the first dependency install.
-MIN_PYTHON = (3, 12)
+# 3.12's last Windows installer (3.12.10) has an html.parser that takes hours on a page of
+# unclosed tags, which a pasted or fetched page can be; the fix is only in source releases.
+MIN_PYTHON = (3, 13)
 
 
 def check_python_version():

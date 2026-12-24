@@ -8,6 +8,8 @@ import { usePersistedState } from '../hooks/usePersistedState'
 import { Toggle } from './Toggle'
 import { useDetailsMenu } from '../hooks/useDetailsMenu'
 import { usePcOnly } from '../hooks/usePcOnly'
+import { menuUser, useSession } from '../hooks/useSession'
+import { readPlace, writePlace } from './libraryPlace'
 import { languageLabel, mediaTypeLabel, statusLabel, tagLabel, visibleTags } from '../labels'
 import { lineNumber } from '../lineNumber'
 import { routeHref } from '../router'
@@ -26,7 +28,7 @@ import { isForbidden, LINES_READ_FORBIDDEN } from './errorMessages'
 import { iconProps } from './iconProps'
 import './libraryParity.css'
 import {
-  NO_MORE_FILTERS, activeCount, listQuery, moreFilterCount, toggleTag, withCurrent,
+  NO_MORE_FILTERS, activeCount, listQuery, moreFilterCount, parseMoreFilters, toggleTag, withCurrent,
   type MoreFilters,
 } from './libraryFilters'
 import { countDramas, dramaName, hideLibraryBar, lineHitCount, lineHitHref, listDelay, readAction, ShowCoversContext, workspaceHref } from './libraryView'
@@ -100,13 +102,19 @@ export function LibraryList({
   selectedId, onSelect, reloadKey = 0, checked, onCheckedChange, selectMode, onSelectModeChange, onItems, onCreate, series = null, seriesError = false,
   onRetrySeries, onVisible, onLoadError, continuing, newTitleIds,
 }: Props) {
-  const [search, setSearch] = useState('')
-  const [status, setStatus] = useState('')
-  const [quickFilter, setQuickFilter] = useState('')
+  const user = menuUser(useSession())?.id ?? null
+  const [search, setSearchState] = useState(() => readPlace(user).search)
+  const setSearch = (next: string) => {
+    setSearchState(next)
+    writePlace(user, { search: next })
+  }
+  // Remembered so that coming back from a title shows the same list; the "filters on" line keeps them from hiding titles unnoticed.
+  const [status, setStatus] = usePersistedState<string>('library.filter.status', '')
+  const [quickFilter, setQuickFilter] = usePersistedState<string>('library.filter.quick', '')
   const [scope, setScope] = useState<Scope>('titles')
   const [view, setView] = usePersistedState<View>('library.view', 'grid')
   const [showCovers, setShowCovers] = usePersistedState<boolean>('library.showCovers', true)
-  const [more, setMore] = useState<MoreFilters>(NO_MORE_FILTERS)
+  const [more, setMore] = usePersistedState<MoreFilters>('library.filter.more', NO_MORE_FILTERS, parseMoreFilters)
   // Remembered in this browser; the suffix is the storage version, bumped if the meaning of a value changes.
   const [storedSort, setSort] = usePersistedState<string>('library.sort.v1', 'added')
   const [storedGroup, setGroupBy] = usePersistedState<string>('library.groupBy.v1', 'none')
@@ -178,7 +186,10 @@ export function LibraryList({
   // A thousand cards on one page is slow to draw and endless to scroll; the rest come with Show more. The limit comes
   // back to one page when the list is filtered, searched or regrouped.
   // 50 cards were over eleven phone screens of scrolling, so a phone's step is smaller.
-  const page = useShowMore(`${titleSearch}|${status}|${quickFilter}|${groupBy}|${sort}|${JSON.stringify(more)}`, phone ? 20 : SHOW_MORE_STEP)
+  const page = useShowMore(`${titleSearch}|${status}|${quickFilter}|${groupBy}|${sort}|${JSON.stringify(more)}`, phone ? 20 : SHOW_MORE_STEP, {
+    read: () => readPlace(user).shown,
+    write: (kept) => writePlace(user, { shown: kept }),
+  })
   const groups = limitGroups(allGroups, page.limit)
   const totals = new Map(allGroups.map((g) => [g.key, g.items.length]))
   // Select all, the bulk-action count and delete only ever see what is on screen: a collapsed group's titles are not.
@@ -304,6 +315,8 @@ export function LibraryList({
   )
 
   const activeFilters = activeCount(status, more)
+  // The search shows in its own box, so it is not counted here.
+  const filtersOn = activeFilters + (quickFilter ? 1 : 0)
   const filterFields = (active: boolean) => (
     <FilterFields status={status} onStatus={setStatus} value={more} onChange={setMore} reloadKey={reloadKey} active={active} />
   )
@@ -363,6 +376,12 @@ export function LibraryList({
         )}
       </form>
       {quickChips && <div className="quick-row">{quickChips}</div>}
+      {scope === 'titles' && !emptyLibrary && filtersOn > 0 && (
+        <p className="muted filters-on" data-testid="filters-on">
+          {filtersOn === 1 ? '1 filter on' : `${filtersOn} filters on`} ·{' '}
+          <button type="button" className={buttonClass('ghost', 'sm')} aria-label="Clear the filters that are on" onClick={clearFilters}>Clear</button>
+        </p>
+      )}
       <Sheet open={phone && filtersOpen} title="Filters" onClose={() => setFiltersOpen(false)}>
         <div className="filter-sheet">
           {scopeControl}

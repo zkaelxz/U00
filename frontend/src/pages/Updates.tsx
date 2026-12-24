@@ -32,7 +32,8 @@ import { ago, isoTime, kindOf, sourceProgressPercent } from './sources/sourcesFo
 import { checkSummary } from './sources/sourcesSettings'
 import { useSourcesJob } from './sources/useSourcesJob'
 import { sourcesHref } from './sources/manageTabs'
-import { canReadInApp, sourceReadHref } from './sources/sourceReadLogic'
+import { browserStorage } from '../hooks/usePersistedState'
+import { canReadInApp, saveReadInfo, sourceReadHref } from './sources/sourceReadLogic'
 import { OnlineSegment } from './libraryNav/OnlineSegment'
 import { UPDATE_FILTERS, buildUpdates, filterUpdates, groupByDay, type UpdateFilter, type UpdateItem } from './updates/updatesModel'
 import './updates/updates.css'
@@ -68,7 +69,7 @@ function Row({ item, busy, onDismiss }: { item: UpdateItem; busy: boolean; onDis
         </>
       ) : (
         <span className="updates-actions">
-          <ButtonLink variant="secondary" size="sm" href={readHref}>Read</ButtonLink>
+          <ButtonLink variant="secondary" size="sm" href={readHref} onClick={() => saveReadInfo(browserStorage(), item.series.source, item.series.series_id, { title: item.series.title, site: item.sourceName })}>Read</ButtonLink>
           <button type="button" className={buttonClass('ghost', 'sm')} aria-label={`Dismiss ${item.title}`} title="Dismiss" disabled={busy} onClick={() => onDismiss(item)}>×</button>
         </span>
       )}
