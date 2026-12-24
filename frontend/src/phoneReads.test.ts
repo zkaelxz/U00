@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { isMarked, loadReads, readCount, recordOpen, recordRead, resumeTarget, setRead, toggleMark, unreadChapters } from './phoneReads'
+import { changeReads, historyRows, isMarked, loadReads, readCount, recordOpen, recordRead, resumeTarget, setRead, toggleMark, unreadChapters } from './phoneReads'
 
 function stubStorage() {
   const data = new Map<string, string>()
@@ -52,6 +52,26 @@ describe('phoneReads', () => {
     stubStorage()
     for (const c of CHAPTERS) recordRead('s1', c.url, 5)
     expect(resumeTarget(CHAPTERS, -1, loadReads().s1)).toBeNull()
+  })
+})
+
+describe('a series moved to another site', () => {
+  const info = { title: 'Owl Tales', cover: '', site: { name: 'Site A', url: 'https://a.example/list', lang: 'en' }, chapter: 'c1' }
+  const listed = () => historyRows(loadReads()).map((r) => r.url)
+
+  it('is not in History, until a chapter is opened there again', () => {
+    stubStorage()
+    recordOpen('s1', 'c1', 10, info)
+    recordOpen('s2', 'c1', 5, info)
+    expect(listed()).toEqual(['s1', 's2'])
+    changeReads((all) => ({ ...all, s1: { ...all.s1, movedTo: 's9' } }))
+    expect(loadReads().s1.movedTo).toBe('s9')
+    expect(listed()).toEqual(['s2'])
+    // Marking a chapter by hand is not reading there.
+    setRead('s1', ['c2'], true, 20)
+    expect(listed()).toEqual(['s2'])
+    recordOpen('s1', 'c2', 30)
+    expect(listed()).toEqual(['s1', 's2'])
   })
 })
 

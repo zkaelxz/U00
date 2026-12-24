@@ -63,6 +63,11 @@ describe('the review', () => {
     ])
   })
 
+  it('promises to keep nothing of the chapters for a phone, which holds none', () => {
+    expect(reviewLists(preview(3, 1, 2), 'phone', 'Old Site', 'New Site').map((l) => l.text)).toEqual(['3 chapters match.', '1 is only on Old Site.', '2 are new on New Site.'])
+    expect(reviewLists(preview(1, 0, 0), 'phone', 'Old Site', 'New Site').map((l) => l.text)).toEqual(['1 chapter matches.'])
+  })
+
   it('says where new chapters go only when they join the ones already saved', () => {
     expect(folderLine(preview(38, 2, 1, { save_folder: 'adopt' }), 'saved')).toBe('New chapters will be saved next to the 40 you already have.')
     // The lists count a title's chapters here, which are not all files.
