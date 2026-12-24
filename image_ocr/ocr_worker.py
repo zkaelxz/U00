@@ -413,6 +413,22 @@ def _gpu_ready_or_nearly(key: str) -> bool:
     return False
 
 
+_STOPPED_LOADING = ("gpu_failed", "the GPU helper stopped while loading")
+
+
+def _load_lost(helper: _Helper) -> tuple | None:
+    """Why a load ended with its helper gone, or None. Without it a helper that crashes while loading
+    would be started again by every read. One that loaded and then left for being idle lost nothing."""
+    if not helper.loading or helper.child is None or helper.alive():
+        return None
+    conn = helper.child[1]
+    try:
+        last = conn.recv() if conn.poll(0) else _STOPPED_LOADING
+    except (EOFError, OSError):
+        last = _STOPPED_LOADING
+    return None if last[0] == "ready" else last
+
+
 def _gpu_ready(key: str) -> bool:
     """True once the GPU helper has its engine; otherwise starts or checks on its load without
     waiting, so the caller reads on the CPU meanwhile."""
@@ -425,7 +441,8 @@ def _gpu_ready(key: str) -> bool:
             _gpu.child, _gpu.loading, _gpu.ready = None, False, False
         if _gpu.ready and _gpu.alive():
             return True
-        if not (_gpu.loading and _gpu.alive()):
+        lost = _load_lost(_gpu)
+        if lost is None and not (_gpu.loading and _gpu.alive()):
             if _gpu.child is not None:
                 _end(_gpu.child)
             child = _start()
@@ -441,15 +458,15 @@ def _gpu_ready(key: str) -> bool:
         assert _gpu.child is not None
         conn = _gpu.child[1]
         try:
-            if not conn.poll(0):
+            if lost is None and not conn.poll(0):
                 if time.monotonic() - _gpu.load_started > GPU_SLOW_LOAD_SECONDS and not _gpu.slow_logged:
                     _gpu.slow_logged = True
                     _log(f"Text reader: the GPU engine is still loading after {GPU_SLOW_LOAD_SECONDS} s "
                          "(a busy CPU slows it); reads stay on the CPU", warning=True)
                 return False
-            reply = conn.recv()
+            reply = lost or conn.recv()
         except (EOFError, OSError):
-            reply = ("gpu_failed", "the GPU helper stopped while loading")
+            reply = _STOPPED_LOADING
         _gpu.loading = False
         if reply[0] == "ready":
             _gpu.ready = True

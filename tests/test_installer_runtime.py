@@ -443,12 +443,8 @@ class TestStartRefusal:
 class TestWaitForHealth:
     def test_stops_waiting_when_the_server_exits(self, monkeypatch):
         monkeypatch.setattr(launcher, "health_ok", lambda port, timeout=1.0: False)
-
-        class Dead:
-            def poll(self):
-                return 1
         slept = []
-        assert launcher.wait_for_health(launcher.DEFAULT_PORT, Dead(), tries=50, sleep=slept.append) is False
+        assert launcher.wait_for_health(launcher.DEFAULT_PORT, lambda: False, tries=50, sleep=slept.append) is False
         assert slept == []
 
     def test_answers_after_a_while(self, monkeypatch):
@@ -518,6 +514,80 @@ class TestStartLock:
         assert launcher.launch(headless=True) == 0
         assert (data_dir / "launcher" / launcher.PID_FILE_NAME).read_text().split() == ["4321", str(launcher.DEFAULT_PORT)]
         assert not (data_dir / "launcher" / launcher.START_LOCK_NAME).exists()
+
+    def test_a_server_too_slow_to_answer_can_still_be_stopped(self, data_dir, monkeypatch):
+        # An app update stops a version that never came up before it puts the
+        # old one back, and --stop reaches only a recorded pid.
+        monkeypatch.setattr(launcher, "health_ok", lambda port, timeout=1.0: False)
+        monkeypatch.setattr(launcher, "port_open", lambda port: False)
+        monkeypatch.setattr(launcher, "start_server", lambda py, env, headless: _Proc(4321))
+        monkeypatch.setattr(launcher, "wait_for_health", lambda port, proc=None: False)
+        with pytest.raises(launcher.LaunchError, match="didn't answer"):
+            launcher.launch(headless=True)
+        assert (data_dir / "launcher" / launcher.PID_FILE_NAME).read_text().split() == ["4321", str(launcher.DEFAULT_PORT)]
+
+    def test_a_click_while_a_slow_server_opens_the_library_waits_for_it(self, data_dir, monkeypatch):
+        # Such a server holds no port yet, and the first click let go of the
+        # start lock when it gave up waiting.
+        from lib import file_lock
+        waited, opened = [], []
+        monkeypatch.setattr(launcher, "health_ok", lambda port, timeout=1.0: False)
+        monkeypatch.setattr(launcher, "port_open", lambda port: False)
+        monkeypatch.setattr(launcher, "start_server", lambda *a: pytest.fail("started a second server"))
+        monkeypatch.setattr(launcher, "wait_for_health", lambda port, proc=None: waited.append(proc) or True)
+        monkeypatch.setattr(launcher, "open_window", opened.append)
+        (data_dir / "launcher").mkdir()
+        with file_lock.hold(portable.server_lock_path()):
+            assert launcher.launch() == 0
+        assert waited and opened
+
+    def test_a_click_right_after_a_stop_starts_the_app_again(self, data_dir, monkeypatch):
+        # A stopped server closes its port first and keeps the library until its
+        # jobs have ended, so it looks like one that is still opening the library.
+        from lib import file_lock
+        (data_dir / "launcher").mkdir()
+        stopping = file_lock.hold(portable.server_lock_path())
+        stopping.__enter__()
+        asked, started = [], []
+
+        def health(port, timeout=1.0):
+            asked.append(port)
+            if len(asked) == 3:
+                stopping.__exit__(None, None, None)   # its last job has ended
+            return bool(started)
+        monkeypatch.setattr(launcher, "health_ok", health)
+        monkeypatch.setattr(launcher, "port_open", lambda port: False)
+        wait = launcher.wait_for_health
+        monkeypatch.setattr(launcher, "wait_for_health",
+                            lambda port, alive=None: wait(port, alive, tries=5, sleep=lambda s: None))
+        monkeypatch.setattr(launcher, "apply_pending_install", lambda *a: started.append("queued packages"))
+        monkeypatch.setattr(launcher, "start_server", lambda *a: started.append("server") or _Proc(4321))
+        assert launcher.launch(headless=True) == 0
+        assert started == ["queued packages", "server"]
+
+    @pytest.mark.parametrize("ours", [True, False])
+    def test_a_server_that_is_still_busy_is_not_called_a_broken_install(self, data_dir, monkeypatch, ours):
+        """Changing a large library for a new version can outlast the wait."""
+        from lib import file_lock
+        (data_dir / "launcher").mkdir()
+        busy = file_lock.hold(portable.server_lock_path())
+        waits, started = [], []
+
+        def start(*args):
+            started.append(busy.__enter__())
+            return _Proc(4321)
+        monkeypatch.setattr(launcher, "health_ok", lambda port, timeout=1.0: False)
+        monkeypatch.setattr(launcher, "port_open", lambda port: False)
+        monkeypatch.setattr(launcher, "start_server", start)
+        monkeypatch.setattr(launcher, "wait_for_health", lambda port, alive=None: bool(waits.append(alive)))
+        if not ours:
+            busy.__enter__()   # an earlier click's
+        try:
+            with pytest.raises(launcher.LaunchError, match="still starting") as told:
+                launcher.launch()
+        finally:
+            busy.__exit__(None, None, None)
+        assert "installer" not in str(told.value) and len(started) == ours and len(waits) == 1
 
     def test_headless_errors_go_to_stderr(self, capsys):
         launcher.show_message("boom", headless=True)

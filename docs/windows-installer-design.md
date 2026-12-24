@@ -236,12 +236,16 @@ This is the same behaviour as `start.bat` for a source checkout, minus the setup
   to choose another port (`BAIHE_API_PORT`).
 - Otherwise it starts `python.exe -s -m api` in its own minimized console
   window (closing it stops the app; the window keeps the title Windows gives
-  it), and waits up to 300 s for `/api/health`. If the server exits early, it stops
-  waiting at once. Once its own server is healthy and still running, it
-  records the pid in `<data>\launcher\server.pid`. A start lock
-  (`starting.lock`) makes a second click during a slow first start wait for
-  the first server instead of starting another one that would lose the port
-  and leave `--stop` pointing at the wrong pid.
+  it), records the pid in `<data>\launcher\server.pid` at once, so that
+  `--stop` also reaches a server too slow for the wait, and asks
+  `/api/health` up to 300 times, a second apart. If the server exits early, it stops waiting at once. A
+  start lock (`starting.lock`) makes a second click during that wait join it
+  instead of starting another server. The server itself holds
+  `<data>\launcher\server.lock` from before it opens the library until it
+  exits (`api/__main__.py`), so a click after the wait, or a start by the boot
+  service, can't run a second server on the same library either. A click that
+  finds it held waits for that server; when that one was just stopped, the
+  click starts the app as soon as it is gone.
 - It opens the app in its own window: Edge `--app`, then Chrome `--app`, then
   the default browser.
 - Errors appear in a message box (under `pythonw.exe` there is no console),
@@ -441,7 +445,11 @@ side) and `services/app_update_service.py` (offer, download, hand-off).
   version number; any other `app-` folder is left alone). Not healthy, or
   a rename that fails: the new version is stopped, the folders are renamed back, the old version
   is started and its window opened, and the next status says what happened
-  in plain words (`app-update\result.json`; details in `swap.log`). Until
+  in plain words (`app-update\result.json`; details in `swap.log`). Before
+  the health check counts as failed, the helper asks `/api/health` once more:
+  a version that came up after the wait may have been in use since, so it
+  stays. When the old version doesn't start either, a box points to the Start
+  menu, whose start says what is in the way. Until
   the new version has answered, `manifest.json` still names the old one, so
   the library records the old version and the old app can open it again.
 - **Packages.** Every app zip also carries the release's whole pinned wheel
@@ -485,7 +493,8 @@ side) and `services/app_update_service.py` (offer, download, hand-off).
   of the two renames is written to the journal, and a rollback works from
   the recorded rename plus what the folders show; it refuses, and deletes
   nothing, when they don't agree. `launcher.py` settles an unfinished
-  update before it starts anything: done is finished, anything earlier is rolled back (stopping a
+  update before it starts anything: done is finished, and so is one cut off during the health check
+  whose new version answers; anything else is rolled back (stopping a
   server the helper left running). For the moment `app\` doesn't exist, the
   helper registers itself under HKCU `RunOnce` (as `!BaiheStudioAppUpdate`:
   the `!` keeps the entry until the command has run, and runs it in Safe
@@ -621,7 +630,7 @@ Settings → Apps → Baihe Studio → Uninstall (or `unins000.exe`):
    `library.pre_reset_*` copy is kept. Every interactive uninstall ends with a "Left on this PC"
    box (library, settings by name, models, shared caches, Ollama, winget programs); a silent one
    only logs it. The
-   launcher's own files (`launcher\server.pid`, `shutdown.token`, `starting.lock`,
+   launcher's own files (`launcher\server.pid`, `shutdown.token`, `starting.lock`, `server.lock`,
    `server.log`, `install.log`) are always removed by name, then `launcher\` if it is empty.
    The data folder itself is removed only if it is then empty.
 5. **A silent uninstall (`/VERYSILENT`) never deletes user data**, unless
@@ -780,6 +789,24 @@ per-user.
   Uninstall takes the account off both folders again and removes the admin
   folder (files still loaded are moved aside, inside Program Files, and
   deleted at the next restart).
+- **Private folders.** `app-logs` (raw server output), `caddy-data`
+  (certificates, the ACME key, `extra-sites.caddy`) and `caddy-logs` are for
+  SYSTEM, administrators and the one service that writes there. Every Setup run
+  (and `enable-remote`, for Caddy's two) resets them and everything in them to
+  exactly that, with Administrators as the owner, whatever a person added or an
+  older Setup left (`service_lock.reset_private_folder`). `icacls` can't: it
+  changes only the accounts it names. Each file is opened as itself, never as
+  what a link points to, and by name from its folder, which is held open, so a
+  junction swapped in meanwhile can't turn the reset on another folder. It goes
+  over a folder until Windows reports exactly these rights for everything in it.
+  A link, or a file that also has a name elsewhere (a hard link), is left as it
+  is and stops the service step; so does a folder that isn't right after two
+  minutes, because a service that was taken over could keep changing it. The old
+  service then starts again. Windows checks rights only when a file is opened,
+  so a program that has one open keeps it until it closes it. Uninstall takes the
+  service off these folders too, then deletes them the same way, a link as a link.
+  `update-logs` isn't one of them: it has Program Files' own rights
+  (administrators and SYSTEM change it, everyone on the PC can read it).
 - **Environment and who can use it.** Every `BAIHE_API_*` setting is written
   into the service, so a machine-wide variable can't add a listener or change
   the port. **Any account on the PC can open `http://127.0.0.1:8600` while
@@ -933,7 +960,8 @@ sign-in settings and a `BAIHE_PUBLIC_URL` that is just `https://` and an ASCII
 DNS name on the default port, and the port is free and not one of Baihe's own
 (`service.household_port_problem`: 8600, 8601, 8756 and the service's own
 port). The server doesn't refuse to start over a bad household setting (it
-skips the household listener and keeps the PC one), so these checks run first. Then it sets the household
+skips the household listener and keeps the PC one), so these checks run first. Next it resets Caddy's
+private folders, so that a link there stops it while remote access is still as it was. Then it sets the household
 port in the `BaiheStudio` service definition (the only place it can come
 from: every other `BAIHE_API_*` value is blanked), restarts the service,
 waits for the household listener to answer `/api/meta` for the public name,
@@ -941,9 +969,8 @@ writes the Caddyfile from the template with the domain and port filled in (no
 secret goes in it), and starts Caddy; any failure turns it all off again.
 `disable-remote` undoes it. An update keeps remote access on if its settings
 still pass and the household listener comes back, else turns it off and says
-so. Uninstall removes both services, Caddy's folders and `app-logs` (with
-`rmtree` before the rest of the admin folder, so a link a service made in them
-is never followed)
+so. Uninstall removes both services, then Caddy's folders and `app-logs`
+("Private folders" above) before the rest of the admin folder,
 and tells the owner the command to delete a rule they added.
 
 *Reproducible Caddy build.* The same `go build -trimpath -buildvcs=false`

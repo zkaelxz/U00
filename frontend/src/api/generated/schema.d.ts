@@ -11815,6 +11815,8 @@ export interface components {
             follow_id: number | null;
             /** Id */
             id: number;
+            /** Job Id */
+            job_id: string | null;
             /**
              * Kind
              * @enum {string}

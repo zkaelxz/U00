@@ -853,6 +853,7 @@ class TestReviewFixes:
             f.write(data)
         return os.path.join(d, name)
 
+    @pytest.mark.symlinks
     def test_media_confined_to_drama_folder(self, isolated_db, tmp_path):
         did = _drama(isolated_db, audio_filename="..", source_video_filename="../x.mp4")
         os.makedirs(isolated_db.drama_dir(did), exist_ok=True)
@@ -864,6 +865,7 @@ class TestReviewFixes:
         info = reader_service.get_media_availability(did)
         assert info["original"] is None and not info["narration"]
 
+    @pytest.mark.symlinks
     def test_media_extension_whitelist_and_no_symlinked_original(self, isolated_db):
         did = _drama(isolated_db, audio_filename="a.txt")
         self._file(isolated_db, did, "a.txt")

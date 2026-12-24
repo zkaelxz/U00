@@ -451,6 +451,19 @@ def _match_account_settings(conn, mapping: dict) -> None:
     conn.executemany("INSERT OR REPLACE INTO main.app_settings (key, value) VALUES (?, ?)", matched)
 
 
+def keep_job_limits(conn, live_path: str) -> None:
+    """The daily job limits set on this PC stay, as its accounts' rights do: a backup must not lift one."""
+    if not os.path.isfile(live_path):
+        return
+    conn.execute("ATTACH DATABASE ? AS cur", (_ro_uri(live_path),))
+    try:
+        if conn.execute("SELECT 1 FROM cur.sqlite_master WHERE name = 'app_settings'").fetchone():
+            conn.execute("INSERT OR REPLACE INTO main.app_settings (key, value) SELECT key, value "
+                         "FROM cur.app_settings WHERE key GLOB 'member_jobs_per_day.[0-9]*'")
+    finally:
+        conn.execute("DETACH DATABASE cur")
+
+
 def match_profile_accounts(conn, mapping: dict) -> None:
     """On the staged library.db's restored reading profiles: an account's resume points,
     history and notes go to the live account `mapping` names; an account the mapping
