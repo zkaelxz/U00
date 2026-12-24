@@ -639,7 +639,7 @@ and Reset library are left out away from the main PC.
 The list of every background job (translate, transcribe, dub, diarize, Live capture, etc.) with progress,
 cancel and delete is the separate **Jobs** page (the menu shows the running count beside Jobs, and in the
 docked menu on the left or right a quiet 0 while nothing runs; a round dot with the count sits on its icon
-when the menu shows icons only). Each finished job says how it ended: a force-stopped job says so, a job still
+when the menu shows icons only). A job you cancelled doesn't ring the bell. Each finished job says how it ended: a force-stopped job says so, a job still
 running when Baihe was stopped reads "Interrupted: Baihe was stopped while this was running. It was not started
 again: run it again from its page." ("Baihe restarted" after a crash or power cut, even when Windows has given
 the old Baihe process number to another program; after a restart the app log has one line for each job and queue
