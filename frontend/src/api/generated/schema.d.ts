@@ -3772,6 +3772,49 @@ export interface components {
             /** R */
             r: number;
         };
+        /**
+         * ComicLayoutLine
+         * @description One line of English in page pixels, level; it is turned about its own middle by the region's angle.
+         */
+        ComicLayoutLine: {
+            /** H */
+            h: number;
+            /** Text */
+            text: string;
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** ComicLayoutPreview */
+        ComicLayoutPreview: {
+            /** Height */
+            height: number;
+            /** Page Id */
+            page_id: number;
+            /** Regions */
+            regions: components["schemas"]["ComicLayoutRegion"][];
+            /** Width */
+            width: number;
+        };
+        /**
+         * ComicLayoutRegion
+         * @description tiny: the text fits only at a size that is hard to read. angle: degrees clockwise.
+         */
+        ComicLayoutRegion: {
+            /** Angle */
+            angle: number;
+            /** Id */
+            id: number;
+            /** Lines */
+            lines: components["schemas"]["ComicLayoutLine"][];
+            /** Size */
+            size: number;
+            /** Tiny */
+            tiny: boolean;
+        };
         /** ComicOptionsUpdate */
         ComicOptionsUpdate: {
             /** Values */
