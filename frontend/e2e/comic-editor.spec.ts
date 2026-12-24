@@ -373,6 +373,8 @@ test('disabled editor buttons stay readable in dark mode', async ({ page }) => {
 
 // A mouse drag between two page points (800 x 1200 page), which may lie outside the stage.
 async function drawBetween(page: Page, from: [number, number], to: [number, number]) {
+  // The mouse can't press below the window, which is where the foot of the page starts under a wrapped header.
+  await page.getByTestId('ce-stage').scrollIntoViewIfNeeded()
   const b = (await page.getByTestId('ce-stage').boundingBox())!
   const at = ([px, py]: [number, number]) => [b.x + (px / 800) * b.width, b.y + (py / 1200) * b.height] as const
   const [x1, y1] = at(from)
@@ -611,7 +613,7 @@ test('Find and replace previews first, applies the previewed count, and undo sen
   await page.getByLabel('Find', { exact: true }).fill('door')
   await page.getByLabel('Replace with').fill('gate')
   await expect(page.getByRole('button', { name: 'Replace all' })).toBeDisabled()
-  await page.getByRole('button', { name: 'Preview' }).click()
+  await page.getByRole('button', { name: 'Preview', exact: true }).click()
   await expect(page.getByTestId('replace-preview')).toContainText('1 text boxes on 1 pages would change')
   await page.getByRole('button', { name: 'Replace all' }).click()
   await expect(page.getByRole('dialog').getByRole('status')).toContainText('Changed 1 text boxes')
