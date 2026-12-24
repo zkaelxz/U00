@@ -476,7 +476,6 @@ def test_only_the_latest_move_can_be_undone_until_it_is_undone_itself(client):
 
 
 def test_undo_is_offered_for_thirty_days_and_fifty_moves_are_kept(client, monkeypatch):
-    from sources import store_moves
     _tracked_old()
     _open_new(client)
     done = _move(client)
@@ -484,10 +483,10 @@ def test_undo_is_offered_for_thirty_days_and_fifty_moves_are_kept(client, monkey
         conn.execute("UPDATE series_migrations SET moved_at = moved_at - ?", (31 * 24 * 3600,))
     assert _migrations(client)[0]["can_undo"] is False
     assert _undo(client, done["migration_id"]).status_code == 409
-    for i in range(store_moves.MAX_MOVES):
+    for i in range(store.MAX_MOVES):
         assert isinstance(store.record_saved_move(("Old", f"S [{i}]"), "new", f"x{i}", "S"), int)
     moves = store.list_moves()
-    assert len(moves) == store_moves.MAX_MOVES and done["migration_id"] not in {m["id"] for m in moves}
+    assert len(moves) == store.MAX_MOVES and done["migration_id"] not in {m["id"] for m in moves}
 
 
 def test_a_failed_undo_changes_nothing(client):

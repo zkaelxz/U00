@@ -162,7 +162,7 @@ def forget_drama_links(conn) -> None:
     conn.execute("UPDATE tracked_series SET drama_id=NULL, linked_by_user_id=NULL")
     conn.execute("DELETE FROM imported_chapters")
     conn.execute("DELETE FROM import_retry")
-    from sources.store_moves import forget_move_undo
+    from sources.store import forget_move_undo
     forget_move_undo(conn)
 
 

@@ -8,8 +8,8 @@ import contextlib
 import json
 import time
 
-from sources.store import connect, stored_url
-from sources.store_tracking import chapters_waiting, check_running, delete_series_rows, forget_earlier_arrivals
+from sources.store import (chapters_waiting, check_running, connect, delete_series_rows, forget_earlier_arrivals,
+                           stored_url)
 
 MAX_MOVES = 50   # per account, so one person's moves can't push out another's undo
 UNDO_SECONDS = 30 * 24 * 3600
