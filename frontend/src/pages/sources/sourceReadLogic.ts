@@ -63,6 +63,12 @@ export function saveLastRead(storage: StorageLike | null, source: string, series
   return writePref(storage, lastKey(source, series), { ...at, at: now, ...loadReadInfo(storage, source, series) })
 }
 
+// 0 for a place saved before reads were timed.
+function readAt(storage: Pick<StorageLike, 'getItem'> | null, source: string, series: string): number {
+  const raw = readPref<unknown>(storage, lastKey(source, series), null)
+  return isRecord(raw) && typeof raw.at === 'number' ? raw.at : 0
+}
+
 export type WebRead = LastRead & ReadInfo & { source: string; series: string; at: number }
 
 /** Every series read in this browser, newest first. Places saved without a time have no day to file under and are left out. */
@@ -77,10 +83,10 @@ export function listWebReads(storage: Pick<Storage, 'length' | 'key' | 'getItem'
     const source = name.slice(0, cut)
     const series = name.slice(cut + 1)
     const place = loadLastRead(storage, source, series)
-    const raw = readPref<unknown>(storage, lastKey(source, series), null) as { at?: unknown; title?: unknown; site?: unknown } | null
-    if (cut < 1 || !place || typeof raw?.at !== 'number') return []
-    const info = isReadInfo(raw) ?? loadReadInfo(storage, source, series)
-    return [{ ...place, source, series, at: raw.at, title: info?.title || series, site: info?.site || source }]
+    const at = readAt(storage, source, series)
+    if (cut < 1 || !place || !at) return []
+    const info = isReadInfo(readPref<unknown>(storage, lastKey(source, series), null)) ?? loadReadInfo(storage, source, series)
+    return [{ ...place, source, series, at, title: info?.title || series, site: info?.site || source }]
   }).sort((a, b) => b.at - a.at)
 }
 
@@ -89,4 +95,24 @@ export function loadLastRead(storage: Pick<StorageLike, 'getItem'> | null, sourc
   return raw && typeof raw.chapter === 'string' && raw.chapter && Number.isInteger(raw.page) && (raw.page as number) >= 1
     ? { chapter: raw.chapter, page: raw.page as number }
     : null
+}
+
+type SeriesKey = { source: string; series_id: string }
+
+/**
+ * After a series moved to another source: this browser's place follows to the matching chapter, at the same page.
+ * The old place is kept under the move's id, so undoing the move can put it back. A chapter the new source
+ * doesn't have leaves the new series without a place rather than at a wrong one.
+ */
+export function moveLastRead(
+  storage: StorageLike | null, from: SeriesKey, to: SeriesKey,
+  done: { migration_id: number; pairs: { old_chapter_id: string; new_chapter_id: string }[] },
+): void {
+  const at = loadLastRead(storage, from.source, from.series_id)
+  if (!at) return
+  writePref(storage, `sources.moveUndo.${done.migration_id}`, { source: from.source, series_id: from.series_id, at })
+  const chapter = done.pairs.find((p) => p.old_chapter_id === at.chapter)?.new_chapter_id
+  // A move is not a read, so the place keeps its old time in Read online.
+  if (chapter) saveLastRead(storage, to.source, to.series_id, { chapter, page: at.page }, readAt(storage, from.source, from.series_id))
+  writePref(storage, lastKey(from.source, from.series_id), null)
 }

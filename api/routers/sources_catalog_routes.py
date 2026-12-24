@@ -19,9 +19,11 @@ from api.schemas import (SourceAttempt, SourceCacheClearRequest,
                          SourceProfileDomain, SourceProfileRollbackRequest,
                          SourceProfileVersion, SourcesSettings, SourcesSettingsUpdate,
                          SourcePaceRequest, SourcesJobStarted, SourceSummary, SourceToggle,
-                         SourceMovePreview, SourceTrackedDramaRequest, SourceTrackedMoveRequest,
+                         SourceMigration, SourceMoveDone, SourceMovePreview, SourceSavedMoveRequest,
+                         SourceTrackedDramaRequest, SourceTrackedMoveRequest,
                          SourceTrackedAutoImportRequest, SourceTrackedSaveRequest, SourceTrackRequest,
                          TrackedSeries, error_responses)
+from services import sources_move_service as moves
 from services import sources_registry_service as svc
 from services import sources_tracking_service as tracking
 
@@ -67,6 +69,7 @@ def get_source(name: str = _NAME):
 
 
 _ERR = error_responses(404, 422)
+_MOVE_ERR = error_responses(404, 409, 422)
 
 
 # PC-only like every settings write: pacing, retries and concurrency decide
@@ -102,19 +105,51 @@ def post_tracked_drama(payload: SourceTrackedDramaRequest, request: Request):
 @router.post("/tracked/move/preview", dependencies=[require_permission("sources.import")],
              response_model=SourceMovePreview,
              summary="Which chapters of a tracked series match the open series on another source (fetches nothing)",
-             responses=_ERR)
+             responses=_MOVE_ERR)
 def post_tracked_move_preview(payload: SourceTrackedMoveRequest, request: Request):
-    return tracking.preview_move(payload.source, payload.series_id, payload.new_source,
-                                 payload.new_series_id, principal=request.state.principal)
+    return moves.preview_move(payload.source, payload.series_id, payload.new_source,
+                              payload.new_series_id, principal=request.state.principal)
 
 
 @router.post("/tracked/move", dependencies=[require_permission("sources.import")],
-             response_model=List[TrackedSeries],
+             response_model=SourceMoveDone,
              summary="Move a tracked series to the open series on another source, keeping the title's chapters and history",
-             responses=_ERR)
+             responses=_MOVE_ERR)
 def post_tracked_move(payload: SourceTrackedMoveRequest, request: Request):
-    return tracking.move_tracked(payload.source, payload.series_id, payload.new_source,
-                                 payload.new_series_id, principal=request.state.principal)
+    return moves.move_tracked(payload.source, payload.series_id, payload.new_source, payload.new_series_id,
+                              principal=request.state.principal, mark_new_seen=payload.mark_new_seen)
+
+
+@router.get("/tracked/migrations", dependencies=[require_permission("library.read")],
+            response_model=List[SourceMigration], summary="Series moved to another source, newest first")
+def list_tracked_migrations(request: Request):
+    return moves.list_migrations(principal=request.state.principal)
+
+
+@router.post("/tracked/migrations/{migration_id}/undo", dependencies=[require_permission("sources.import")],
+             response_model=List[TrackedSeries],
+             summary="Undo a move: the old series is tracked again as it was (409 when it can't be)",
+             responses=_MOVE_ERR)
+def post_undo_migration(request: Request, migration_id: int = Path(ge=1)):
+    return moves.undo_move(migration_id, principal=request.state.principal)
+
+
+@router.post("/saved/move/preview", dependencies=[require_permission("sources.import")],
+             response_model=SourceMovePreview,
+             summary="Which chapters of a saved series match the open series on a source (fetches nothing)",
+             responses=_MOVE_ERR)
+def post_saved_move_preview(payload: SourceSavedMoveRequest, request: Request):
+    return moves.preview_saved_move(payload.source_dir, payload.series_dir, payload.new_source,
+                                    payload.new_series_id, principal=request.state.principal)
+
+
+@router.post("/saved/move", dependencies=[require_permission("sources.import")],
+             response_model=SourceMoveDone,
+             summary="Save the open series' chapters into an existing saved folder from now on (downloads nothing)",
+             responses=_MOVE_ERR)
+def post_saved_move(payload: SourceSavedMoveRequest, request: Request):
+    return moves.move_saved(payload.source_dir, payload.series_dir, payload.new_source,
+                            payload.new_series_id, principal=request.state.principal)
 
 
 @router.post("/tracked/save-cbz", dependencies=[require_permission("sources.import")],
