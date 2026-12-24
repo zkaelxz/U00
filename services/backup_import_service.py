@@ -82,7 +82,8 @@ _FOLDER_EXISTS = ("A folder for an imported title is already in the library's dr
 _READ_TIME_LIMIT_S = 30
 _IMPORT_TIME_LIMIT_S = 300
 # Every table the import reads from the file; each must be an ordinary table.
-_READ_TABLES = (("dramas", "lines", "series", "bubbles", "app_settings", "voice_bank", "usage_log")
+_READ_TABLES = (("dramas", "lines", "series", "bubbles", "app_settings", "voice_bank", "usage_log",
+                 "title_glossary_series")
                 + drs.CHILD_TABLES + drs.SERIES_CHILDREN)
 # The dramas/lines/characters columns the import treats specially; every
 # other column is copied as is. The coverage test in
@@ -384,8 +385,11 @@ def _check_row_limits(src, ids: list):
     series rows) exceed _MAX_VALUE_BYTES each or _MAX_IMPORT_BYTES in all;
     each of those tables is read whole per drama."""
     total = 0
-    marks = ",".join("?" for _ in ids)
-    in_series = f"IN (SELECT series_id FROM dramas WHERE id IN ({marks}))"
+    marks = ",".join(f"?{n + 1}" for n in range(len(ids)))   # numbered: in_series uses them twice
+    in_series = f"IN (SELECT series_id FROM dramas WHERE id IN ({marks})"
+    if drs.has_table(src, "title_glossary_series"):
+        in_series += f" UNION SELECT series_id FROM title_glossary_series WHERE drama_id IN ({marks})"
+    in_series += ")"
     wheres = [(table, f"drama_id IN ({marks})") for table in drs.CHILD_TABLES]
     if drs.has_table(src, "pages"):
         wheres.append(("bubbles", f"page_id IN (SELECT id FROM pages WHERE drama_id IN ({marks}))"))

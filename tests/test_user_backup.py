@@ -54,11 +54,12 @@ def test_every_table_is_classified(isolated_db):
             rule = lub.USER_BACKUP_TABLES[t][0]
             cols = set(_cols(conn, t))
             if "drama_id" in cols:
-                assert rule in ("drama", "drama_spend", "profile_drama", "user_drama", "series_character", "empty"), t
+                assert rule in ("drama", "drama_spend", "profile_drama", "user_drama", "series_character",
+                            "drama_series", "empty"), t
             if "profile_id" in cols:
                 assert rule in ("profile_drama", "empty"), t
             if "series_id" in cols and t != "dramas":
-                assert rule in ("series", "empty"), t
+                assert rule in ("series", "drama_series", "empty"), t
             if "page_id" in cols:
                 assert rule in ("page", "empty"), t
             if cols & {"user_id", "owner_user_id"} and t not in ("dramas", "series"):
@@ -505,8 +506,8 @@ def test_cancel_leaves_no_artifact(isolated_db, monkeypatch):
 
 def test_only_the_newest_user_backup_is_kept(isolated_db):
     db.create_drama(title_en="PC drama")
-    old = "baihe_my_items_backup_20200101_000000.zip"
-    unrelated = ("notes.zip", "baihe_my_items_backup_x.zip", "baihe_library_backup_20200101_000000.zip")
+    old = "baihe_my_items_backup_20200101_000000_pc.zip"
+    unrelated = ("notes.zip", "baihe_my_items_backup_x_pc.zip", "baihe_library_backup_20200101_000000.zip")
     for name in (old,) + unrelated:
         _write(f"backups/user_backups/{name}", b"x")
     st = wait_for_job(lub.start_user_backup(None)["job_id"], timeout=20)

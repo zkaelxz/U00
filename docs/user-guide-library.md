@@ -504,7 +504,8 @@ Raw and translated text side by side, for proofing and language learning.
   you press Continue. Titles and files the backup does not have stay in the previous library beside the
   library folder, and media a backup leaves out is brought back for the titles it holds, also from a copy an
   earlier restore or Reset library kept. A backup of one person's items is refused while this library has
-  titles it lacks; add its titles with "From a backup file…" instead. If `sources.db` (tracked series and
+  titles it lacks; add its titles with "From a backup file…" instead. Making a new backup of one person's items
+  removes only that person's earlier one. If `sources.db` (tracked series and
   source settings) is damaged, a backup is made without it and says so, and restoring a backup that has one
   replaces it, with the source settings back at their defaults. Signed-in browser sessions from Sources are
   not included,
@@ -549,7 +550,8 @@ Raw and translated text side by side, for proofing and language learning.
   when the `library` folder is gone from a data folder it has used, or `library.db` is gone from a library that
   still has title files: it says what to put back, or how to start empty. Importing titles with "From a backup file…" (Library tools >
   Backup) adds each series as a new "… (imported <date>)" series, unless you tick "Add each series to the one
-  of the same name here": then a series whose name matches one you may add titles to joins it, its new
+  of the same name here": then a series whose name matches one you may add titles to joins it (not one that is private in the
+  file while yours is shared), its new
   characters and glossary terms are added, a character with the same name stays yours with the two voice
   prints combined (a print from a different voice model is left out), and anything else you already have stays
   as it is. Two more tick boxes appear when the file has them. One adds the file's voice bank (a full backup
@@ -557,7 +559,9 @@ Raw and translated text side by side, for proofing and language learning.
   takes the file's translation style and engine defaults. API keys are never in a backup, and the monthly cap,
   the Gemini free-tier switch, "Show the comic page to the translator", "Show the cast's pictures to the
   translator", "Allow a hosted Ollama model as the default", the pop-up when a job finishes, the sharing default, folders, App updates and hardware settings
-  stay as this PC has them; the result says to enter the keys again in Settings > Engines and keys. Titles
+  stay as this PC has them; the result says to enter the keys again in Settings > Engines and keys. A title or
+  series that was private in the file is imported private, a title's own glossary comes with it, and an
+  imported series has auto-run off. Titles
   imported from a backup made before lines had ids keep their translation notes on the right lines, and comics
   from an older Windows library keep their chapter names, hidden pages and cover pages when the backup
   includes their pictures. Imported
@@ -589,7 +593,9 @@ Raw and translated text side by side, for proofing and language learning.
   Private titles stay private, the restore summary says how many titles changed owner, and the backup's
   followed live channels pass to the PC owner with automatic checks off. Restoring one title from an automatic
   backup copy matches its owner the same way (by email, or the PC owner when there is no match or the copy
-  holds no accounts), keeps a private title private, and the result says how many owners changed. A novel's own
+  holds no accounts), keeps a private title private (also one that was private only through its series), and
+  the result says how many owners changed. A series deleted since comes back once, with auto-run off, and its
+  other titles join it as you restore them. A novel's own
   text comes back from a database-only backup too (not from one an older version made); a different text the
   library has for that title is kept in its `kept_media` folder. Storage >
   Previous library shows the size of the previous libraries a restore kept and deletes them, but not while a

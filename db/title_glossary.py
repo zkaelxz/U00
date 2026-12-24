@@ -49,6 +49,14 @@ def make_title_series(drama_id: int, name: str) -> int | None:
     return new
 
 
+def link_title_glossary(drama_id: int, series_id: int) -> None:
+    """Gives a new copy of a title the same own terms as the title it was copied from."""
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("INSERT OR IGNORE INTO title_glossary_series (drama_id, series_id) VALUES (?, ?)",
+                     (drama_id, series_id))
+        conn.commit()
+
+
 def get_title_glossary_series(drama_id: int) -> int | None:
     with contextlib.closing(db.get_conn()) as conn:
         row = conn.execute("SELECT series_id FROM title_glossary_series WHERE drama_id = ?",

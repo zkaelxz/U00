@@ -443,6 +443,21 @@ def test_join_series_never_joins_someone_else_s_private_series(isolated_db):
                          % ",".join("?" * len(live_series)), list(live_series)).fetchone()[0] == 1
 
 
+def test_a_private_series_never_joins_a_shared_one(local_client):
+    a, b, g = _world()
+    with _conn() as c:
+        c.execute("UPDATE series SET is_private = 1")
+        c.commit()
+    data = _manual_zip()
+    with _conn() as c:
+        c.execute("UPDATE series SET is_private = 0")
+        c.commit()
+    r = _post_import(local_client, data, [a], join_series="true")
+    assert r.status_code == 200, r.text
+    with _conn() as c:
+        assert sorted(p for (p,) in c.execute("SELECT is_private FROM series")) == [0, 1]
+
+
 def test_join_series_rechecks_privacy_inside_the_import(isolated_db, monkeypatch):
     # The series can go private between the ownership check and the write.
     other = db.auth_create_user("other@example.com")
@@ -1077,7 +1092,8 @@ _ENDLESS = ("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) "
             "SELECT i AS drama_id FROM n")
 
 
-@pytest.mark.parametrize("table", ["lines", "characters", "glossary_terms", "bubbles"])
+@pytest.mark.parametrize("table", ["lines", "characters", "glossary_terms", "bubbles",
+                                   "title_glossary_series"])
 def test_view_in_place_of_a_table_is_rejected(local_client, table):
     a, b, g = _world()
 
@@ -1150,9 +1166,11 @@ def test_row_limit_counts_series_tables_and_bubbles(local_client, monkeypatch):
         pid = _ins(c, "pages", drama_id=g, idx=0)
         for i in range(10):
             _ins(c, "bubbles", page_id=pid, idx=i)
+        own_terms = _ins(c, "dramas", title_en="Has its own glossary", created_at="x", updated_at="x")
+        _ins(c, "title_glossary_series", drama_id=own_terms, series_id=sid)
         c.commit()
     data = _manual_zip()
-    for did in (a, g):
+    for did in (a, g, own_terms):
         r = _post_import(local_client, data, [did])
         assert r.status_code == 422 and "too many rows" in r.text, did
 
