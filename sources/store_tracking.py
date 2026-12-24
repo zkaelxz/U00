@@ -106,7 +106,7 @@ def _put_retry_rows(conn, source: str, series_id: str, drama_id: int, pending, f
         "error, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source, series_id, "
         "drama_id, chapter_id) DO UPDATE SET title=excluded.title, status=excluded.status, "
         "error=excluded.error, updated_at=excluded.updated_at, error_kind=NULL",
-        [(*key, str(cid), title or "", status, error or "", now)
+        [(*key, str(cid), title or "", status, stored_text(error) or "", now)
          for cid, title, status, error in pending if status in MANIFEST_STATUSES])
     conn.executemany(
         "UPDATE import_retry SET attempts=CASE WHEN ? AND attempts >= ? THEN 1 ELSE attempts + 1 END, "
