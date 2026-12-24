@@ -1,13 +1,10 @@
 /** NoticeHost: the app shell's notices above every page, the most urgent in full and the rest behind "+2 more". */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 
 import { plural } from '../labels'
 import { closeNext, foldNotices, orderNotices, type Notice, type NoticeId } from './noticeModel'
+import { NoticesContext } from './noticesContext'
 import { buttonClass } from './uiClasses'
-import { useBackupNotice } from './useBackupNotice'
-import { usePaidLimitNotice } from './usePaidLimitNotice'
-import { useRemoteHealthNotice } from './useRemoteHealthNotice'
-import { useSpendNotice } from './useSpendNotice'
 import { WarnBar } from './WarnBar'
 
 const DISMISS_LABEL: Partial<Record<NoticeId, string>> = {
@@ -17,7 +14,7 @@ const DISMISS_LABEL: Partial<Record<NoticeId, string>> = {
 }
 
 export function NoticeHost({ page }: { page: string }) {
-  const notices = [useRemoteHealthNotice(), usePaidLimitNotice(), useBackupNotice(), useSpendNotice()]
+  const notices = useContext(NoticesContext)
   const [expanded, setExpanded] = useState(false)
   const [seenPage, setSeenPage] = useState(page)
   if (seenPage !== page) {
@@ -64,7 +61,7 @@ export function NoticeHost({ page }: { page: string }) {
             tone={n.tone}
             role={n.role}
             testId={n.testId}
-            action={n.action}
+            action={n.action && <a href={n.action.href}>{n.action.label}</a>}
             onDismiss={n.onDismiss && (() => close(n, at))}
             dismissLabel={DISMISS_LABEL[n.id]}
             closeId={closeId(n.id)}
