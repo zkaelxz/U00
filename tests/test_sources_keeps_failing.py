@@ -289,7 +289,8 @@ def test_a_full_list_drops_the_oldest_chapter_and_not_the_resting_one(saver, mon
     saver.fail["c10"] = DOWN
     for _ in range(store.KEEPS_FAILING_AFTER):
         saver.check()
-    store.set_save_pending("comicx", "s1", ["c1", "c10"])
+    with store.connect() as conn:
+        store.put_save_pending(conn, "comicx", "s1", ["c1", "c10"])
     saver.fail["c1"] = DOWN
     monkeypatch.setattr("sources.store_tracking.MAX_SAVE_PENDING", 1)
     saver.check()
@@ -378,7 +379,8 @@ def test_the_record_goes_when_the_series_is_no_longer_saved(saver, stop):
 
 def test_junk_in_a_restored_file_does_not_break_the_lists(client, saver, fakes):
     saver.follow()
-    store.set_save_pending("comicx", "s1", ["c2", "c10"])
+    with store.connect() as conn:
+        store.put_save_pending(conn, "comicx", "s1", ["c2", "c10"])
     fakes["alpha"] = _make("alpha")
     did = _novel()
     with store.connect() as conn:

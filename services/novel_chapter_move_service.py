@@ -28,9 +28,9 @@ from core import line_from_row
 from lib import file_lock
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 from services import (drama_service, media_upload_service, novel_chapter_edit_service as edit,
-                      novel_line_chapters_service as mapping, ownership_service)
+                      novel_line_chapters_service as mapping, ownership_service, sources_import_service)
 from sources import chapter_manifest as manifest
-from sources import pipeline, store
+from sources import pipeline
 
 _NOT_ALIGNED = ("The chapters and the lines do not line up (a chapter's title line is missing or "
                 "out of order, or a line was edited), so the chapters can't be moved safely. Restore "
@@ -182,7 +182,7 @@ def _checked(drama_id: int, number: int, to_number: int):
             c["length"] for c in chapters) + len(sep) * (len(chapters) - 1) != found[1].st_size:
         raise ConflictError("The saved text has parts outside the chapter list, so the chapters "
                             "can't be moved without changing it.")
-    if store.has_text_retry_marker(drama_id):
+    if sources_import_service.text_retry_waiting(drama_id):
         raise ConflictError("A chapter import for this title was interrupted and still has a retry "
                             "waiting, which would point at the wrong text after a move. Finish or "
                             "clear that retry first.")
