@@ -202,15 +202,16 @@ def reading_marks_by_drama(user_id: int = 0) -> dict:
 
 def remap_last_pages(drama_id: int, new_page, conn=None) -> None:
     """Rewrites every reader's resume page of a drama with `new_page(old_ordinal)`, for pages that
-    were renumbered; the percent follows. `new_page` returns (ordinal, page_count).
-    With `conn`, runs in the caller's transaction and the caller commits."""
+    were renumbered; the percent follows, except 0%: a title opened but never read. `new_page`
+    returns (ordinal, page_count). With `conn`, runs in the caller's transaction and the caller commits."""
     with contextlib.nullcontext(conn) if conn is not None else contextlib.closing(db.get_conn()) as c:
-        rows = c.execute("SELECT profile_id, last_page FROM progress WHERE drama_id = ? AND last_page IS NOT NULL",
-                         (drama_id,)).fetchall()
+        rows = c.execute("SELECT profile_id, last_page, percent_complete FROM progress "
+                         "WHERE drama_id = ? AND last_page IS NOT NULL", (drama_id,)).fetchall()
         for row in rows:
             ordinal, count = new_page(row["last_page"])
+            percent = round(ordinal / count * 100, 2) if count and row["percent_complete"] else 0.0
             c.execute("UPDATE progress SET last_page = ?, percent_complete = ? WHERE drama_id = ? AND profile_id = ?",
-                      (ordinal, round(ordinal / count * 100, 2) if count else 0.0, drama_id, row["profile_id"]))
+                      (ordinal, percent, drama_id, row["profile_id"]))
         if conn is None:
             c.commit()
 

@@ -111,6 +111,31 @@ def update_bubble_fields(bubble_id: int, fields: dict, expected: dict | None = N
     row changed (and bumps its page's rev), False if it no longer matches
     or no longer exists -- nothing is written then. Unknown columns raise
     ValueError (they are interpolated into the SQL)."""
+    return db.update_bubbles_together([{"bubble_id": bubble_id, "fields": fields, "expected": expected,
+                                        "page_id": page_id}])
+
+
+def update_bubbles_together(changes: list) -> bool:
+    """update_bubble_fields for several bubbles, each a dict of its arguments, in ONE
+    transaction: every one is written, or none when any no longer matches."""
+    conn = db.get_conn()
+    try:
+        # IMMEDIATE, not a deferred BEGIN: see the WAL note in get_conn.
+        conn.execute("BEGIN IMMEDIATE")
+        if not all(_compare_and_set_bubble(conn, **change) for change in changes):
+            conn.rollback()
+            return False
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _compare_and_set_bubble(conn, bubble_id: int, fields: dict, expected: dict | None = None,
+                            page_id: int | None = None) -> bool:
     expected = expected or {}
     bad = [k for k in list(fields) + list(expected) if k not in db.BUBBLE_EDIT_FIELDS]
     if bad or not fields:
@@ -131,22 +156,10 @@ def update_bubble_fields(bubble_id: int, fields: dict, expected: dict | None = N
         else:
             where.append(f"{k} = ?")
             params.append(_bubble_value(k, v))
-    conn = db.get_conn()
-    try:
-        # IMMEDIATE, not a deferred BEGIN: see the WAL note in get_conn.
-        conn.execute("BEGIN IMMEDIATE")
-        cur = conn.execute(f"UPDATE bubbles SET {sets} WHERE {' AND '.join(where)}", params)
-        changed = cur.rowcount > 0
-        if changed:
-            pid = conn.execute("SELECT page_id FROM bubbles WHERE id = ?", (bubble_id,)).fetchone()[0]
-            _bump_page_rev(conn, pid)
-        conn.commit()
-        return changed
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+    if conn.execute(f"UPDATE bubbles SET {sets} WHERE {' AND '.join(where)}", params).rowcount == 0:
+        return False
+    _bump_page_rev(conn, conn.execute("SELECT page_id FROM bubbles WHERE id = ?", (bubble_id,)).fetchone()[0])
+    return True
 
 
 def replace_bubbles_if_unchanged(page_id: int, expected_ids, bubbles, expected_rev: int | None = None):

@@ -176,7 +176,9 @@ def test_moving_a_chapter_out_keeps_each_readers_place(isolated_db, read_page, m
     _add(a, ("c1", "Chapter 1", "src"), 2)
     _add(a, ("c2", "Chapter 2", "src"), 3, seed=10)
     pages = [p["id"] for p in db.list_pages(a)]
+    at_the_end = db.auth_create_user("a@example.com")
     db.save_progress(a, last_page=read_page, percent_complete=read_page * 20.0)
+    db.save_progress(a, last_page=len(pages), percent_complete=100.0, user_id=at_the_end)
     db.save_progress(b, last_page=2, percent_complete=100.0)
 
     _run(a, b, chapter_ids=[f"src:{moved}"])
@@ -184,7 +186,35 @@ def test_moving_a_chapter_out_keeps_each_readers_place(isolated_db, read_page, m
     left, place = db.list_pages(a), db.get_progress(a)
     assert left[place["last_page"] - 1]["id"] == pages[stays_on - 1]
     assert place["percent_complete"] == round(place["last_page"] / len(left) * 100, 2)
+    assert db.get_progress(a, user_id=at_the_end)["last_page"] == len(left)
     assert db.get_progress(b)["last_page"] == 2
+
+
+def test_a_title_opened_but_never_read_is_not_begun_by_moving_a_chapter_out(isolated_db):
+    a, b = _comic(), _comic()
+    _add(a, ("c1", "Chapter 1", "src"), 2)
+    _add(a, ("c2", "Chapter 2", "src"), 3, seed=10)
+    db.save_progress(a, last_page=1, percent_complete=0.0)
+    _run(a, b, chapter_ids=["src:c1"])
+    assert db.get_progress(a)["percent_complete"] == 0.0
+    assert db.list_continue_reading() == []
+
+
+def test_a_move_that_cannot_keep_the_readers_place_changes_nothing(isolated_db, monkeypatch):
+    a, b = _comic(), _comic()
+    _add(a, ("c1", "Chapter 1", "src"), 2)
+    _add(a, ("c2", "Chapter 2", "src"), 3, seed=10)
+    db.save_progress(a, last_page=4, percent_complete=80.0)
+    before = (db.list_pages(a), _files(a), comic_chapters.load(a))
+
+    def broken(*_a, **_k):
+        raise sqlite3.OperationalError("disk I/O error")
+    monkeypatch.setattr(db, "remap_last_pages", broken)
+    with pytest.raises(ServiceError):
+        _run(a, b, chapter_ids=["src:c1"])
+
+    assert (db.list_pages(a), _files(a), comic_chapters.load(a)) == before
+    assert (db.list_pages(b), _files(b)) == ([], [])
 
 
 def test_moving_chapters_back_after_a_merge_finds_the_reader_where_they_were(isolated_db):

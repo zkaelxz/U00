@@ -806,6 +806,7 @@ from db.comic_pages import (  # noqa: F401
     move_pages,
     BUBBLE_EDIT_FIELDS,
     update_bubble_fields,
+    update_bubbles_together,
     replace_bubbles_if_unchanged,
     EDIT_HISTORY_LIMIT,
     MAX_REGIONS_PER_PAGE,
