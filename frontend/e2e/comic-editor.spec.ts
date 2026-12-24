@@ -95,6 +95,19 @@ test('Apply sends one PATCH with the page rev, and Undo goes back', async ({ pag
   expect(s.comic.unmocked).toEqual([])
 })
 
+test('Effects send a shadow, a gradient and a stretch, and refuse a stretch out of range', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 12).click()
+  await page.getByLabel('Shadow').check()
+  await page.getByLabel('Gradient to').check()
+  await page.getByLabel('Stretch wide').fill('1.5')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  expect(s.patches[0].body.changes).toEqual({ effects: { shadow: true, gradient: '#b3261e', stretch_x: 1.5, stretch_y: null } })
+  await page.getByLabel('Stretch tall').fill('4')
+  await expect(page.getByRole('button', { name: 'Apply' })).toBeDisabled()
+})
+
 test('Tilt sends degrees and refuses a turn past 45', async ({ page }) => {
   const s = await open(page)
   await box(page, 12).click()

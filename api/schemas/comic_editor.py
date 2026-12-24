@@ -8,6 +8,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.schemas.common import LetteringEffects
+
 __all__ = ["ComicRegionFields", "ComicRegionEditRequest", "ComicRegionUndoRequest",
            "ComicRegionNew", "ComicRegionCreateRequest", "MAX_REGION_TEXT_CHARS",
            "ComicEraseStroke", "ComicEraseRequest", "ComicPageCheckedRequest", "ComicPageChecked", "ComicReplaceRequest",
@@ -38,6 +40,7 @@ class ComicRegionFields(BaseModel):
     outline: Optional[Literal["on", "off"]] = None
     line_spacing: Optional[float] = Field(None, ge=0.7, le=1.6)
     tilt: Optional[float] = Field(None, ge=-45, le=45)
+    effects: Optional[LetteringEffects] = None
 
 
 class ComicRegionEditRequest(BaseModel):

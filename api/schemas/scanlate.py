@@ -8,6 +8,8 @@ from typing import Annotated, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.schemas.common import LetteringEffects
+
 __all__ = [
     "ScanlateEngine", "ScanlateUploadLimits", "ScanlateConfig", "ScanlateNote",
     "ScanlateRegion", "ScanlatePageDetail", "ScanlatePageNotes", "ScanlateRunNotes",
@@ -86,6 +88,8 @@ class ScanlateRegion(BaseModel):
     line_spacing: Optional[float] = None
     # Degrees set by hand; None keeps the angle read from the original lettering.
     tilt: Optional[float] = None
+    # Shadow, gradient and stretch set by hand; None is plain lettering.
+    effects: Optional[LetteringEffects] = None
 
 
 class ScanlatePageDetail(BaseModel):

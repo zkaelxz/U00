@@ -2,6 +2,7 @@
 import { buttonClass } from '../../components/uiClasses'
 import { MAX_REGION_TEXT_CHARS } from '../../types/scanlate'
 import { draftValid, type Draft } from './editorState'
+import { LetteringEffects } from './LetteringEffects'
 
 // Values the server's font_category accepts (scanlate_render.FONT_CATEGORIES); shown as stored.
 const FONTS = ['regular', 'bold', 'handwritten']
@@ -143,6 +144,7 @@ export function EditorPanel({ number, draft, busy, canRedo, setDraft, onDelete, 
           />
         </label>
       </div>
+      <LetteringEffects draft={draft} setDraft={setDraft} />
       <label className="ce-field ce-lock">
         <input type="checkbox" checked={draft.locked} onChange={(e) => setDraft({ locked: e.target.checked })} />
         <span>Lock: Redo keeps this box as it is</span>

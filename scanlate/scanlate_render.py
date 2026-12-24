@@ -22,6 +22,7 @@ from scanlate import scanlate_hand_erase
 from scanlate import scanlate_mopup
 from scanlate import scanlate_sfx
 from scanlate import scanlate_text_mask
+from scanlate import scanlate_effects
 from scanlate import scanlate_tilt
 from scanlate import scanlate_tuning
 from scanlate.scanlate_balloons import balloon_outside_mask, bubble_erase_mask, bubble_shape_mask, dark_balloon_inside, paper_balloon_in
@@ -507,14 +508,24 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         region = (max(0, b["x"]), max(0, b["y"]), b["x"] + b["w"], b["y"] + b["h"])
         before = pil_img.crop(region) if fade else None
         tilted = False
-        if angle or line:
+        effects = scanlate_effects.parse(b.get("effects"))
+        if angle or line or effects:
             fill = _text_fill(pil_img, b, ink)
-            tilted = scanlate_tilt.draw_tilted(
-                pil_img, b, line[0] if line else m, angle, min(size, line[2]) if line else size,
-                lambda target, shifted, sz, shifted_mask: render_text_in_box(
+
+            def letter(target, shifted, sz, shifted_mask, b=b, fill=fill):
+                render_text_in_box(
                     target, shifted, b["translated_text"], font_size=sz, font_path=font_path,
                     font_category=b.get("font_category") or "regular", custom_fonts=custom_fonts,
-                    mask=shifted_mask, rect_layout=rect_layout, style=style.for_box(b), fill=fill))
+                    mask=shifted_mask, rect_layout=rect_layout, style=style.for_box(b), fill=fill)
+            effect_letter = (lambda target, shifted, sz, shifted_mask, fx=effects, fill=fill, letter=letter:
+                             scanlate_effects.draw(target, shifted, sz, shifted_mask, fx, fill, letter)) if effects else letter
+        if angle or line:
+            tilted = scanlate_tilt.draw_tilted(
+                pil_img, b, line[0] if line else m, angle, min(size, line[2]) if line else size, effect_letter)
+        if effects and not tilted:
+            # Effects replace the halo: the shadow does the halo's job of lifting the text off the art.
+            effect_letter(pil_img, _lettering_box(gray, b) if m is None else b, size, m)
+            tilted = True
         # A tilted balloon keeps the plain look: the halo is cut from the unrotated lettering.
         if not tilted:
             # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.
