@@ -267,6 +267,11 @@ def test_a_phone_whose_clock_is_ahead_hears_of_what_came_later(client, pc_time):
         (OWL, NOW + ahead, False), ("t:1:/fox", NOW + ahead, True)]
 
 
+def test_a_mark_from_a_clock_that_was_ahead_does_not_outlast_a_later_change(client, pc_time):
+    client.post(URL, json={"rows": [marks(NOW, {"/c/1": NOW + 7200_000})]})
+    assert held(client)["read"]["/c/1"] == NOW + 60_000
+
+
 def test_a_title_no_text_can_hold_does_not_stop_the_sync(client):
     half = {**marks(NOW, ["/c/1"]), "payload": '{"read": {"/c/1": 1}, "title": "Owl \\ud83d"}'}
     client.post(URL, json={"rows": [marks(NOW - 1, ["/c/2"])]})
