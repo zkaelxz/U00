@@ -32,7 +32,7 @@ export function TermEditor({ dramaId, draft, onClose, onEditExisting, onChanged 
   draft: TermDraft
   onClose: () => void
   /** The glossary already has a term with the original typed here. */
-  onEditExisting: (t: GlossaryTerm) => void
+  onEditExisting: (t: GlossaryTerm, translation: string) => void
   /** A term was saved or deleted: the page and the term list need reloading. */
   onChanged: () => void
 }) {
@@ -111,7 +111,7 @@ export function TermEditor({ dramaId, draft, onClose, onEditExisting, onChanged 
       {existing && (
         <p role="alert">
           “{existing.term_original}” is already in the glossary as “{existing.term_translation}”.{' '}
-          <button type="button" className={buttonClass()} onClick={() => onEditExisting(existing)}>Edit the existing term</button>
+          <button type="button" className={buttonClass()} onClick={() => onEditExisting(existing, translation)}>Edit the existing term</button>
         </p>
       )}
       <button type="submit" className={buttonClass()} disabled={busy || !translation.trim() || !original.trim()}>
@@ -231,7 +231,7 @@ export function ReaderTermPanels({ dramaId, editMode, frameRef, terms, onTermsLo
         {draft && (
           <TermEditor key={draft.id ?? `new-${draft.term_translation}`} dramaId={dramaId} draft={draft}
             onClose={() => setDraft(null)}
-            onEditExisting={(t) => setDraft(toDraft(t))}
+            onEditExisting={(t, translation) => setDraft({ ...toDraft(t), term_translation: translation })}
             onChanged={() => {
               getGlossaryTerms(dramaId).then(onTermsLoaded, () => {})
               onPageChanged()

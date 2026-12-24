@@ -771,9 +771,8 @@ test('Add as term opens the term the glossary already has instead of replacing i
   await expect(editor.getByRole('alert')).toContainText('“姑姑” is already in the glossary as “Aunt”.')
 
   await editor.getByRole('button', { name: 'Edit the existing term' }).click()
-  await expect(editor.getByRole('textbox', { name: 'Translated name' })).toHaveValue('Aunt')
+  await expect(editor.getByRole('textbox', { name: 'Translated name' })).toHaveValue('Auntie')
   await expect(editor.getByRole('textbox', { name: 'Notes' })).toHaveValue('Gugu')
-  await editor.getByRole('textbox', { name: 'Translated name' }).fill('Auntie')
   await editor.getByRole('button', { name: 'Save changes' }).click()
   await expect(editor).toHaveCount(0)
   expect(posts[1]).toEqual({ id: 5, term_original: '姑姑', term_translation: 'Auntie', category: 'honorific', notes: 'Gugu' })
