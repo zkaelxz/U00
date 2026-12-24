@@ -496,6 +496,17 @@ def _set_accounts(row, drama, import_as, owners) -> None:
         row["created_by_user_id"] = owners.get(drama.get("created_by_user_id"))
 
 
+def _relink_own_glossary(src, dst, old_id: int, live_id: int, owner) -> None:
+    """The private series holding a title's own terms outlives the title, so a restored title finds
+    it again: only while it is still there under the same id, name and owner, since an id can mean
+    another series after a whole-library restore."""
+    for link in table_rows(src, "title_glossary_series", "drama_id = ?", (old_id,)):
+        for series in table_rows(src, "series", "id = ?", (link["series_id"],)):
+            dst.execute("INSERT OR IGNORE INTO title_glossary_series (drama_id, series_id) "
+                        "SELECT ?, id FROM series WHERE id = ? AND name = ? AND owner_user_id IS ?",
+                        (live_id, series["id"], series["name"], owner))
+
+
 def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owners=None) -> tuple:
     """Inserts the drama and its children into dst (inside the caller's
     transaction). new_id None = a fresh id. Returns (live id, counts,
@@ -543,6 +554,8 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
     row["updated_at"] = clock.utcnow().isoformat()
     live_id = _insert(dst, "dramas", row, columns(dst, "dramas"))
     counts["dramas"] = 1
+    if import_as is None and not owner_unmatched:
+        _relink_own_glossary(src, dst, old_id, live_id, row["owner_user_id"])
 
     line_map, page_map, line_by_idx = {}, {}, {}
     for table in CHILD_TABLES:

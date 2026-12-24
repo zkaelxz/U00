@@ -8,6 +8,7 @@ import json
 
 from engine_backends import shared
 from engine_backends import pricing as engine_pricing
+from engine_backends.gemini import gemini_reply
 from engine_backends.run_limits import FailureStreak
 from lib import http
 
@@ -152,15 +153,18 @@ class GeminiBatchProvider:
                 yield key, None, {}, json.dumps(item.get("error") or "no response")
                 continue
             r = item["response"]
+            # Billed whether or not there is text in it.
+            usage = shared.gemini_usage(r.get("usageMetadata"))
             try:
-                candidate = r["candidates"][0]
-                text = candidate["content"]["parts"][0]["text"].strip()
-            except (KeyError, IndexError, TypeError):
-                yield key, None, {}, "empty response"
+                text, finish_reason = gemini_reply(r)
+            except (shared.ContentModerationBlocked, AttributeError, TypeError):
+                text, finish_reason = "", None
+            if not text:
+                yield key, None, usage, "empty response"
                 continue
-            if candidate.get("finishReason") == "MAX_TOKENS":
+            if finish_reason == "MAX_TOKENS":
                 text = shared.TruncatedReply(text)
-            yield key, text, shared.gemini_usage(r.get("usageMetadata")), None
+            yield key, text, usage, None
 
     def cancel(self, batch_id: str):
         self._send("POST", f"{self.BASE}/{batch_id}:cancel", 60, json={})

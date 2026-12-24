@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { openMenu } from './settingsNav'
 import { mockAccess } from './sourcesAccessMocks'
 import { NOVEL_PREVIEW, mockImports } from './sourcesImportMocks'
-import { SERIES_LINKS, mockSources, openManage, searchResult } from './sourcesMocks'
+import { SERIES_LINKS, SILENT_SERIES, browseBox, mockMoves, mockSources, openLink, openManage, searchResult } from './sourcesMocks'
 import { hitHeight, installHitArea, expectTargetsAtLeast44 } from './hitArea'
 import { expectNoSidewaysScroll } from './mockHelpers'
 
@@ -38,7 +38,7 @@ async function noInnerScroll(page: Page) {
 test('phone: series replaces results, ‹ Results restores them, no sideways scroll', async ({ page }) => {
   const s = await mockSources(page, { searchBody: { ...searchResult(12), errors: {} } })
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
+  await browseBox(page).fill('Heaven')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page.getByText(/Searching…/)).toBeVisible()
   s.search = 'done'
@@ -72,7 +72,7 @@ test('phone: series replaces results, ‹ Results restores them, no sideways scr
 test('phone: download links are 44 px tall and wrap without sideways scroll', async ({ page }) => {
   const s = await mockSources(page, { searchBody: { ...searchResult(3), errors: {} }, seriesLinks: SERIES_LINKS })
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
+  await browseBox(page).fill('Heaven')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   s.search = 'done'
   await page.getByRole('button', { name: 'Open on Alpha Comics' }).first().click()
@@ -140,7 +140,7 @@ test('phone: every drawer link is inside the viewport at 360 and 390 px', async 
 // checkboxes and the sticky Import bar all fit and have 44 px targets.
 async function tallImportTargets(page: Page) {
   const small = await page.locator('.sources-page').evaluate((root) => {
-    const sel = 'button:not(.link):not(.field-help-btn):not(.toggle), select, input[type="url"], input[type="text"], .sources-pick label, .sources-select-all, .sources-preview a, .sources-outcomes a'
+    const sel = 'button:not(.link):not(.field-help-btn):not(.toggle), select, input[type="search"], input[type="text"], .sources-pick label, .sources-select-all, .sources-preview a, .sources-outcomes a'
     return [...root.querySelectorAll<HTMLElement>(sel)]
       .filter((e) => e.offsetParent !== null)
       .map((e) => ({ h: window.hitHeight(e), text: (e.textContent || e.getAttribute('aria-label') || e.tagName).trim().slice(0, 30) }))
@@ -153,10 +153,7 @@ test('phone: paste a chapter link, open the series, import from the sticky bar',
   const s = await mockSources(page)
   await mockImports(page, s)
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://alpha.example/a/c2')
-  await page.getByRole('button', { name: 'Preview' }).click()
-  const card = page.getByRole('article', { name: 'Link preview' })
+  const card = await openLink(page, 'https://alpha.example/a/c2')
   await expect(card.getByRole('heading', { name: 'Heaven Book 1' })).toBeVisible({ timeout: 15_000 })
   await expectNoSidewaysScroll(page)
   await tallImportTargets(page)
@@ -187,10 +184,7 @@ test('phone: novel link preview and import, one column', async ({ page }) => {
   const s = await mockSources(page)
   await mockImports(page, s, { previewBody: NOVEL_PREVIEW })
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill('https://novels.example/book/5')
-  await page.getByRole('button', { name: 'Preview' }).click()
-  const card = page.getByRole('article', { name: 'Link preview' })
+  const card = await openLink(page, 'https://novels.example/book/5')
   await card.getByRole('combobox', { name: 'Import into' }).selectOption({ label: 'New title…' }, { timeout: 15_000 })
   await expect(card.getByRole('group', { name: 'New title' })).toBeVisible()
   await expectNoSidewaysScroll(page)
@@ -206,8 +200,8 @@ test('phone: novel link preview and import, one column', async ({ page }) => {
 test('open series with many rows scrolls with the page, no inner scrollbar', async ({ page }) => {
   const s = await mockSources(page, { searchBody: { ...searchResult(12), errors: {} }, series: 'done' })
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
-  await page.getByRole('searchbox', { name: 'Title' }).press('Enter')
+  await browseBox(page).fill('Heaven')
+  await browseBox(page).press('Enter')
   await expect(page.getByText(/Searching…/)).toBeVisible()
   s.search = 'done'
   await page.getByRole('button', { name: 'Open on Alpha Comics' }).first().click()
@@ -216,6 +210,32 @@ test('open series with many rows scrolls with the page, no inner scrollbar', asy
   await expect(panel.getByRole('heading', { level: 3, name: 'Extras' })).toBeVisible()
   await noInnerScroll(page)
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(await page.evaluate(() => innerHeight))
+})
+
+test('phone: moving a series fits the screen, with Move in reach above the menu bar', async ({ page }) => {
+  const s = await mockSources(page, { tracked: [SILENT_SERIES] })
+  const moves = await mockMoves(page, s)
+  await page.goto('/#/move-series?source=alpha&series=a0')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page.getByText(/Asked 14 of 19 sites/)).toBeVisible()
+  moves.finish()
+  await expect(page.getByText('2 close matches')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await tallTargets(page, '.move-page')
+
+  await page.getByRole('button', { name: 'Compare: Heaven Book 1, Beta Novels' }).click()
+  const move = page.getByRole('button', { name: 'Move Heaven Book 1' })
+  await expect(move).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await tallTargets(page, '.move-page')
+  expect(await hitHeight(page.locator('.move-choice label').last())).toBeGreaterThanOrEqual(44)
+  // The review is longer than the screen, and the button shows without scrolling to its end.
+  await page.evaluate(() => scrollTo(0, 0))
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(0)
+  const menu = (await page.locator('.phone-bar').boundingBox())!
+  const button = (await move.boundingBox())!
+  expect(button.y + button.height, 'Move is under the menu bar').toBeLessThanOrEqual(menu.y)
+  expect(s.unmocked).toEqual([])
 })
 
 test('phone: a tracked series with a long title wraps and its controls stay inside the screen', async ({ page }) => {

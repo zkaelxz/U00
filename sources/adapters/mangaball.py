@@ -105,6 +105,7 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
     host_min_interval = {host: 5.0 for host in SITE_HOSTS}
     default_headers = {"Referer": REFERER, "Accept": "application/json"}
     images_only = True
+    chapter_ids_change = True
     default_page_ext = ".webp"
     supports_adult_toggle = True
     # Covers sit on a picture server of their own; the API host keeps its 5 s floor above.
@@ -226,7 +227,8 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
                 if not isinstance(chapter, dict) or chapter.get("lang") != CHAPTER_LANGUAGE:
                     continue
                 number, cid = _number(chapter), chapter.get("id")
-                # The same chapter appears once per scan site; the first copy listed is kept.
+                # The same chapter appears once per scan site; the first copy listed is kept
+                # (chapter_ids_change: which one that is can differ from one read to the next).
                 if number is None or not _ID.fullmatch(str(cid or "")) or number in by_number:
                     continue
                 by_number[number] = cid
