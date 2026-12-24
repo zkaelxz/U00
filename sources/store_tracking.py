@@ -289,7 +289,8 @@ def settle_saves(source: str, series_id: str, by_user_id: int | None, done_ids, 
     """What saving some of a tracked series' chapters as CBZ files came to, for the ones its auto-save
     owes; any other leaves no record. `done_ids` are owed no longer, and `failed` is (chapter_id, error,
     error kind) per chapter the site failed to give, each one more try (`asked_for`: a person
-    asked for it, not the check). Records nothing unless the series is still saved for `by_user_id`."""
+    asked for it, not the check). When the series is saved for someone other than `by_user_id`, only
+    the failures of the ones that are done are forgotten."""
     with connect() as conn:
         # The list is read and written back, and a check can be adding to it meanwhile.
         conn.execute("BEGIN IMMEDIATE")
@@ -297,6 +298,8 @@ def settle_saves(source: str, series_id: str, by_user_id: int | None, done_ids, 
                            "AND save_cbz=1 AND save_cbz_by_user_id IS ?",
                            (source, series_id, by_user_id)).fetchone()
         if row is None:
+            # The next check then tries them for the account that is owed them, and finds them saved.
+            _drop_retry_rows(conn, source, series_id, CBZ_SAVES, done_ids)
             return
         done = {str(c) for c in done_ids}
         owed = [c for c in save_pending_ids(dict(row)) if c not in done]

@@ -475,7 +475,7 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
 
 def settle_owed(name: str, series_id: str, owner_user_id, rows, asked_for: bool = False) -> None:
     """Tells a tracked series' auto-save what became of these chapters. Best effort: a chapter it
-    still owes by mistake is found saved at the next check."""
+    still owes by mistake is found saved the next time it is tried."""
     try:
         store.settle_saves(name, series_id, owner_user_id,
                            [r["chapter_id"] for r in rows if r["outcome"] in ("saved", "skipped", "not_found")],

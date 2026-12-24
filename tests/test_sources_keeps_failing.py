@@ -349,6 +349,19 @@ def test_someone_elses_save_or_one_nobody_owes_leaves_the_record_alone(saver, cl
     assert [r["chapter_id"] for r in store.import_retry_rows("comicx", "s1", store.CBZ_SAVES)] == ["c2"]
 
 
+def test_a_chapter_someone_else_got_is_found_saved_at_the_next_check(saver, client):
+    member = db.auth_create_user("alex@example.com", is_admin=False)
+    saver.follow(member)
+    saver.fail["c2"] = DOWN
+    for _ in range(store.KEEPS_FAILING_AFTER):
+        saver.check()
+    saver.fail.clear()
+    saver.retry(client, ["c2"])     # the PC owner's own save
+    assert saver.owed() == ["c2"] and saver.shown(member) == []
+    saver.check()
+    assert saver.owed() == [] and saver.calls == []
+
+
 @pytest.mark.parametrize("stop", [
     lambda: store.set_tracked_save("comicx", "s1", False),
     lambda: store.untrack_series("comicx", "s1"),
