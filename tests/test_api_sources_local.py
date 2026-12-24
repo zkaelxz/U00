@@ -1,6 +1,8 @@
 """Sources: check-now and the tracked-series drama link (S-7), the PC-only
 sign-in (S-6), per-tier "Test now" (SO17) and the proxy URL (SO18). Fake
 adapters and a fake browser; no network, no Playwright."""
+import json
+import logging
 import os
 import threading
 
@@ -10,16 +12,20 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient
+from requests.utils import get_auth_from_url
 
 import background_jobs
 import db
+import env_reader
 from api import auth as api_auth
 from api.api_config import ApiSettings
 from api.server import create_app
 from services import auth_service
 from lib import url_guard
 from sources import auth_browser, ladder, registry, store
-from services import chapter_check_service
+from services import chapter_check_service, settings_service
+from services import sources_registry_service as registry_svc
+from sources import http_transport
 from sources.auth_browser import LoginCheck
 from sources.base import SourceAdapter
 from sources.http import PacingPolicy
@@ -385,21 +391,156 @@ def test_tier_test_validation(client, fakes):
 # Proxy (SO18)
 # ---------------------------------------------------------------------------
 
-def test_proxy_set_clear_and_never_echoed(client, fakes):
-    secret_proxy = "http://user:hunter2@127.0.0.1:8080"
-    r = client.post("/api/sources/settings/proxy", json={"url": secret_proxy})
+def _settings_rows():
+    with store.connect() as conn:
+        return json.dumps([dict(r) for r in conn.execute("SELECT * FROM settings")])
+
+
+@pytest.fixture
+def keys_file(tmp_path, monkeypatch):
+    for name in (http_transport.PROXY_USER_ENV, http_transport.PROXY_PASSWORD_ENV):
+        monkeypatch.delenv(name, raising=False)
+    env = tmp_path / ".env"
+    monkeypatch.setattr(env_reader, "default_env_path", lambda: str(env))
+    return env
+
+
+def test_proxy_set_clear_and_never_echoed(client, fakes, keys_file):
+    r = client.post("/api/sources/settings/proxy", json={"url": "http://127.0.0.1:8080"})
     assert r.status_code == 200 and r.json()["proxy_configured"] is True
-    assert "hunter2" not in r.text and "8080" not in r.text
-    assert store.get_setting("http_proxy_url") == secret_proxy
-    assert "hunter2" not in client.get("/api/sources/settings").text
+    assert "8080" not in r.text
+    assert store.get_setting("http_proxy_url") == "http://127.0.0.1:8080"
+    assert "8080" not in client.get("/api/sources/settings").text
     for bad in ("socks5://10.9.8.7:1080", "ftp://x", "http://", "http://h:99999",
                 "http://h/path", "http://h?q=1", "http://a b", "x" * 600):
         r = client.post("/api/sources/settings/proxy", json={"url": bad})
         assert r.status_code == 422, bad
         assert "10.9.8.7" not in r.text
-    assert store.get_setting("http_proxy_url") == secret_proxy
+    assert store.get_setting("http_proxy_url") == "http://127.0.0.1:8080"
+    assert not keys_file.exists()
     r = client.post("/api/sources/settings/proxy", json={"url": "  "})
     assert r.status_code == 200 and r.json()["proxy_configured"] is False
+
+
+def test_a_proxy_signin_goes_to_the_keys_file_and_never_into_the_library(fakes, keys_file):
+    """The address alone is kept in sources.db (it is backed up); the sign-in
+    is .env lines, which every backup leaves out, and the transport joins
+    them back for the request only."""
+    opened = TestClient(create_app(ApiSettings(allow_key_writes=True)), raise_server_exceptions=False,
+                        headers={"X-Baihe-Local": "1"})
+    keys_file.write_text("BAIHE_CLAUDE_KEY=sk-keep-me-000000000000\n")
+    secret_proxy = "http://alex%40example:hunter2@127.0.0.1:8080"
+    r = opened.post("/api/sources/settings/proxy", json={"url": secret_proxy})
+    assert r.status_code == 200 and r.json()["proxy_configured"] is True
+    assert "hunter2" not in r.text and "8080" not in r.text
+    assert store.get_setting("http_proxy_url") == "http://127.0.0.1:8080"
+    assert "hunter2" not in _settings_rows() and "alex" not in _settings_rows()
+    assert keys_file.read_text().splitlines() == [
+        "BAIHE_CLAUDE_KEY=sk-keep-me-000000000000",
+        "BAIHE_SOURCES_PROXY_USER=alex%40example", "BAIHE_SOURCES_PROXY_PASSWORD=hunter2"]
+    assert http_transport.proxy_url_for_requests() == secret_proxy
+    assert "hunter2" not in opened.get("/api/sources/settings").text
+    # The .env reader strips quotes, so a quote is saved escaped; requests unescapes it.
+    r = opened.post("/api/sources/settings/proxy", json={"url": "http://u:pa'ss@127.0.0.1:8080"})
+    assert r.status_code == 200 and "pa'ss" not in r.text
+    assert "BAIHE_SOURCES_PROXY_PASSWORD=pa%27ss" in keys_file.read_text().splitlines()
+    assert get_auth_from_url(http_transport.proxy_url_for_requests()) == ("u", "pa'ss")
+    # An empty password is still a sign-in: requests sends none at all for "key@host".
+    opened.post("/api/sources/settings/proxy", json={"url": "http://apikey:@127.0.0.1:8080"})
+    assert http_transport.proxy_url_for_requests() == "http://apikey:@127.0.0.1:8080"
+    assert get_auth_from_url(http_transport.proxy_url_for_requests()) == ("apikey", "")
+    # A new address without a sign-in is the whole proxy: the old sign-in goes.
+    r = opened.post("/api/sources/settings/proxy", json={"url": "http://10.0.0.5:3128"})
+    assert r.status_code == 200
+    assert keys_file.read_text().splitlines() == ["BAIHE_CLAUDE_KEY=sk-keep-me-000000000000"]
+    assert http_transport.proxy_url_for_requests() == "http://10.0.0.5:3128"
+    opened.post("/api/sources/settings/proxy", json={"url": secret_proxy})
+    assert "hunter2" in keys_file.read_text()
+    r = opened.post("/api/sources/settings/proxy", json={"url": ""})
+    assert r.status_code == 200 and r.json()["proxy_configured"] is False
+    assert keys_file.read_text().splitlines() == ["BAIHE_CLAUDE_KEY=sk-keep-me-000000000000"]
+    assert http_transport.proxy_url_for_requests() is None
+
+
+def test_a_proxy_signin_takes_the_key_write_gate(client, fakes, keys_file):
+    """`client` runs with key writes off (python -m api started by hand): a
+    sign-in is refused with the switch named, nothing is written, and a plain
+    address still saves."""
+    store.set_setting("http_proxy_url", "http://127.0.0.1:1")
+    r = client.post("/api/sources/settings/proxy", json={"url": "http://user:hunter2@127.0.0.1:8080"})
+    assert r.status_code == 422
+    assert "BAIHE_API_ALLOW_KEY_WRITES" in r.json()["error"]["message"] and "hunter2" not in r.text
+    assert store.get_setting("http_proxy_url") == "http://127.0.0.1:1" and not keys_file.exists()
+    assert client.post("/api/sources/settings/proxy", json={"url": "http://127.0.0.1:8080"}).status_code == 200
+    # Lines the owner wrote by hand (the message's other way) survive a plain save and a clear.
+    keys_file.write_text("BAIHE_SOURCES_PROXY_USER=alex\nBAIHE_SOURCES_PROXY_PASSWORD=hunter2\n")
+    assert client.post("/api/sources/settings/proxy", json={"url": "http://10.0.0.5:3128"}).status_code == 200
+    assert http_transport.proxy_url_for_requests() == "http://alex:hunter2@10.0.0.5:3128"
+    assert client.post("/api/sources/settings/proxy", json={"url": ""}).status_code == 200
+    assert keys_file.read_text() == "BAIHE_SOURCES_PROXY_USER=alex\nBAIHE_SOURCES_PROXY_PASSWORD=hunter2\n"
+
+
+def test_a_proxy_address_urlsplit_refuses_is_a_plain_422_with_no_traceback(client, fakes, keys_file, caplog):
+    """A full-width colon makes urlsplit raise; the refusal must be the fixed
+    message, not a 500 whose logged traceback quotes the password."""
+    caplog.set_level(logging.DEBUG)
+    r = client.post("/api/sources/settings/proxy", json={"url": "http://alex:hunter2@127.0.0.1\uff1a8080"})
+    assert r.status_code == 422 and "hunter2" not in r.text
+    assert "hunter2" not in caplog.text
+    assert client.post("/api/sources/settings/proxy", json={"url": "http://[::1"}).status_code == 422
+
+
+def test_a_failed_setting_write_puts_the_previous_signin_back(fakes, keys_file, monkeypatch):
+    """Otherwise the new sign-in would be sent to the old proxy on every request."""
+    registry_svc.set_proxy_url("http://alex:old-pw@proxy-a.example:8080")
+    monkeypatch.setattr(store, "set_setting", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("busy")))
+    with pytest.raises(RuntimeError):
+        registry_svc.set_proxy_url("http://alex:new-pw@proxy-b.example:8080")
+    assert keys_file.read_text().splitlines() == [
+        "BAIHE_SOURCES_PROXY_USER=alex", "BAIHE_SOURCES_PROXY_PASSWORD=old-pw"]
+    assert http_transport.proxy_url_for_requests() == "http://alex:old-pw@proxy-a.example:8080"
+
+
+def test_a_failed_keys_file_write_leaves_the_old_proxy_whole(fakes, keys_file, monkeypatch):
+    store.set_setting("http_proxy_url", "http://127.0.0.1:1")
+    monkeypatch.setattr(settings_service, "_rewrite_env",
+                        lambda *a, **k: (_ for _ in ()).throw(PermissionError("read-only")))
+    with pytest.raises(PermissionError):
+        registry_svc.set_proxy_url("http://user:hunter2@127.0.0.1:8080")
+    assert store.get_setting("http_proxy_url") == "http://127.0.0.1:1"
+
+
+def test_replacing_a_row_still_whole_after_a_failed_move_scrubs_it(fakes, keys_file, monkeypatch):
+    calls = []
+    monkeypatch.setattr(store, "_vacuum_after_scrub", lambda conn: calls.append(conn))
+    store.set_setting("http_proxy_url", "http://127.0.0.1:1")
+    calls.clear()   # the file's one-time scrub at its first open
+    registry_svc.set_proxy_url("http://127.0.0.1:2")
+    assert calls == []   # an address replaced: the plain write
+    store.set_setting("http_proxy_url", "http://user:hunter2@127.0.0.1:8080")
+    registry_svc.set_proxy_url("http://127.0.0.1:3")
+    assert len(calls) == 1 and store.get_setting("http_proxy_url") == "http://127.0.0.1:3"
+
+
+def test_a_proxy_signin_an_older_version_stored_moves_to_the_keys_file_at_startup(fakes, keys_file):
+    # Older versions accepted a quote; the move must keep it exact.
+    store.set_setting("http_proxy_url", "http://user:hunter2'@proxy.example:8080")
+    with TestClient(create_app(ApiSettings())):   # the lifespan runs the move
+        pass
+    assert store.get_setting("http_proxy_url") == "http://proxy.example:8080"
+    assert "hunter2" not in _settings_rows()
+    assert keys_file.read_text().splitlines() == [
+        "BAIHE_SOURCES_PROXY_USER=user", "BAIHE_SOURCES_PROXY_PASSWORD=hunter2%27"]
+    assert get_auth_from_url(http_transport.proxy_url_for_requests()) == ("user", "hunter2'")
+    assert registry_svc.move_proxy_signin_to_env() is False   # nothing left to move
+    # The .env write fails: the setting stays whole and the proxy keeps working.
+    store.set_setting("http_proxy_url", "http://user:hunter2@proxy.example:8080")
+    keys_file.unlink()
+    keys_file.mkdir()   # a folder where the file should be: every write fails
+    with TestClient(create_app(ApiSettings())):
+        pass
+    assert store.get_setting("http_proxy_url") == "http://user:hunter2@proxy.example:8080"
+    assert http_transport.proxy_url_for_requests() == "http://user:hunter2@proxy.example:8080"
 
 
 # ---------------------------------------------------------------------------

@@ -328,6 +328,13 @@ RESULT_ONLY_REASON_MESSAGES = {
     "decode": "The audio check failed.",
     "audio_slice": "Re-hearing the line failed.",
     "not_applied": "Nothing was changed.",
+    "bulk_failed": "The bulk job failed.",
+    "checks_failed": "Some checks failed.",
+    "clips_failed": "The sample clips could not be cut.",
+    "render_failed": "No page could be rendered.",
+    "typeset_failed": "No comic could be typeset.",
+    "runs_failed": "The benchmark runs failed.",
+    "sweep_failed": "The sweep did not finish.",
 }
 
 

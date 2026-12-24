@@ -98,3 +98,16 @@ def test_find_seed_names_posts_every_pair_to_the_catalog(monkeypatch):
     ui_timing.find_http("8640", seed=True)
     assert len(posted) == len(ui_timing.FIND_NAME_PAIRS)
     assert all(m == "POST" and p == "/discover/titles" for m, p, _ in posted)
+
+
+def test_find_expected_title_accepts_any_listed_spelling(monkeypatch):
+    class Fake(ui_timing.Client):
+        def __init__(self):
+            self.base = ""
+
+        def job(self, path, body, limit=300):
+            return {"results": [{"title": "呪术廻戦"}], "errors": {}}, 1.0, "done"
+
+    monkeypatch.setattr(ui_timing, "Client", lambda port: Fake())
+    monkeypatch.setattr(ui_timing, "FIND_QUERIES", [("ja", "呪術廻戦", "呪術|呪术")])
+    assert "1 of 1 queries" in ui_timing.find_http("8640")

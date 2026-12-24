@@ -126,6 +126,7 @@ from installer.service_lock import (lock_commands, remove_marker, set_root_secur
 from installer.service_layout import (
     ADMIN_FOLDER_NAME,
     APP_DISPLAY_NAME,
+    APP_LOG_PLACE,
     APP_SERVICE,
     CADDY_DISPLAY_NAME,
     CADDY_SERVICE,
@@ -341,7 +342,7 @@ class Services:
         lay = self.layout
         for folder in (() if caddy_only else (lay.root, lay.data)):
             refuse_reparse_point(folder)
-        for folder in (lay.caddy_storage, lay.caddy_logs):
+        for folder in (*(() if caddy_only else (lay.app_logs,)), lay.caddy_storage, lay.caddy_logs):
             refuse_reparse_point(folder)
             folder.mkdir(exist_ok=True)
         self.run.log("Granting folder permissions" + ("." if caddy_only else
@@ -382,7 +383,7 @@ class Services:
         port = self.api_port()
         if not wait_until(lambda: self.health(port), HEALTH_WAIT_SECONDS, sleep=self.sleep):
             raise ServiceError(f"Baihe Studio's service started, but http://127.0.0.1:{port}/api/health "
-                               "doesn't answer. Its log is in library\\logs\\service in the data folder.")
+                               f"doesn't answer. Its log is in {APP_LOG_PLACE}.")
 
     def _restart_app(self) -> None:
         stop_service(APP_SERVICE, self.run, sleep=self.sleep)
@@ -639,7 +640,7 @@ class Services:
             self._start_and_wait()
             if config and not self._household_up(config):
                 note = (" Remote access was turned off: Baihe Studio's household listener "
-                        "didn't start (its log is in library\\logs\\service in the data folder).")
+                        f"didn't start (its log is in {APP_LOG_PLACE}).")
                 port = 0
                 self._remote_off(keep_caddy)
                 self._write_app_xml(0)
@@ -789,8 +790,7 @@ class Services:
                     start_service(CADDY_SERVICE, self.run, sleep=self.sleep)
                 else:
                     note = note or (" Remote access was turned off: Baihe Studio's household "
-                                    "listener didn't start (its log is in library\\logs\\service "
-                                    "in the data folder).")
+                                    f"listener didn't start (its log is in {APP_LOG_PLACE}).")
                     self._turn_off_caddy()
                     self._write_state(0)
                     self._write_app_xml(0)
@@ -859,7 +859,7 @@ class Services:
     def uninstall(self, install_root=None) -> str:
         """Stops and removes both services, takes BaiheStudio off the
         per-user folders, and removes the admin folder (Caddy's certificates
-        and logs with it). If a service can't be stopped, nothing is
+        and the services' logs with it). If a service can't be stopped, nothing is
         changed; if the app's can't be removed, it is started again. The
         data folder's contents are left alone. A firewall rule the owner
         added is reported, not removed: it names caddy.exe, which is gone.
@@ -902,12 +902,13 @@ class Services:
                     problems.append(f"taking the service off {cmd[1]} (exit code {result.returncode})")
         left = []
         if lay.admin.exists():
-            # Caddy can write to its two folders, so they go first, with
+            # The services can write to these folders, so they go first, with
             # rmtree, which removes a junction without following it; the
             # walk in remove_admin_folder never goes where they pointed.
-            for folder in (lay.caddy_storage, lay.caddy_logs):
+            writable = (lay.app_logs, lay.caddy_storage, lay.caddy_logs)
+            for folder in writable:
                 shutil.rmtree(folder, ignore_errors=True)
-            left = [str(f) for f in (lay.caddy_storage, lay.caddy_logs) if os.path.lexists(f)]
+            left = [str(f) for f in writable if os.path.lexists(f)]
             if not left:
                 remove_admin_folder(lay.admin)
         errors = []
@@ -955,8 +956,7 @@ class Services:
             if not self._household_up(config):
                 raise ServiceError(f"Baihe Studio's household listener doesn't answer on "
                                    f"127.0.0.1:{port} (or what answers there isn't Baihe "
-                                   "Studio). Its log is in library\\logs\\service in the data "
-                                   "folder.")
+                                   f"Studio). Its log is in {APP_LOG_PLACE}.")
             self._write_caddyfile(config)
             lay.wrapper_xml(CADDY_SERVICE).write_text(caddy_service_xml(lay), encoding="utf-8")
             self._create_service(CADDY_SERVICE, "auto")

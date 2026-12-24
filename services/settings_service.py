@@ -853,6 +853,39 @@ def write_env_var(var_name: str, value: str, env_path: str | None = None):
     _rewrite_env(env_path, transform)
 
 
+def set_env_vars(values: dict, env_path: str | None = None):
+    """Sets every name with a value and removes every name without one, in
+    one rewrite of .env, and leaves the file alone when it already says so
+    (a hand-written line is not rewritten for nothing). Values must already
+    be validated, as for write_env_var."""
+    env_path = env_path or env_reader.default_env_path()
+    # read_env_file answers {} for a file it could not read as well as for a
+    # missing one, so an unreadable file is rewritten rather than trusted.
+    current = env_reader.read_env_file(env_path)
+    if (current or not os.path.exists(env_path)) and \
+            all((current.get(n) or None) == (v or None) for n, v in values.items()):
+        return
+
+    def transform(lines):
+        out, done = [], set()
+        for line in lines:
+            var = _line_var(line)
+            if var in values:
+                if values[var] and var not in done:
+                    out.append(f"{var}={values[var]}\n")
+                    done.add(var)
+                continue
+            out.append(line)
+        for var, value in values.items():
+            if value and var not in done:
+                if out and not out[-1].endswith("\n"):
+                    out[-1] += "\n"
+                out.append(f"{var}={value}\n")
+        return out
+
+    _rewrite_env(env_path, transform)
+
+
 def remove_env_vars(names, env_path: str | None = None):
     """Removes every line setting one of `names` from .env (if it exists)."""
     env_path = env_path or env_reader.default_env_path()

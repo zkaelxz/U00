@@ -2,18 +2,16 @@ import { useEffect, useState } from 'react'
 
 import { buttonClass } from '../../components/uiClasses'
 import { canFetchList, fetchPhoneSeries } from '../../phoneList'
-import { chapterCount, noteSeen, parseTracked, untrack, usePhoneTracked, type TrackedPhoneSeries } from '../../phoneTracked'
+import { chapterCount, noteGone, noteSeen, untrack, usePhoneTracked, type TrackedPhoneSeries } from '../../phoneTracked'
 import { loadReads, readCount, unreadChapters } from '../../phoneReads'
 import { applyView, type FollowView } from '../following/followView'
 import { PhoneSeries, RESUME } from './PhoneSeries'
 import { syncPhone } from '../../phoneSync'
-import { TRACKED_KEY } from '../../phoneTracked'
-import { browserStorage, readPref } from '../../hooks/usePersistedState'
 import { useAccountKnown } from '../../hooks/useSession'
 
 /** Series tracked on this phone, for the Following page: they open the phone's own series page and reader. Nothing shows outside the app. */
 export function PhoneTracked({ view, query }: { view: FollowView; query: string }) {
-  const [tracked, setTracked] = usePhoneTracked()
+  const { tracked, change, reload } = usePhoneTracked()
   const [open, setOpen] = useState<{ series: TrackedPhoneSeries; resume: boolean } | null>(null)
   const [, redraw] = useState(0)
   const known = useAccountKnown()
@@ -22,10 +20,10 @@ export function PhoneTracked({ view, query }: { view: FollowView; query: string 
     if (!canFetchList() || open || !known) return
     let live = true
     void syncPhone().then((changed) => {
-      if (live && changed) { setTracked(readPref(browserStorage(), TRACKED_KEY, [], parseTracked)); redraw((n) => n + 1) }
+      if (live && changed) { reload(); redraw((n) => n + 1) }
     })
     return () => { live = false }
-  }, [open, known, setTracked])
+  }, [open, known, reload])
   const reads = loadReads()
   // Chapter counts the phone found when it last looked, by series address; empty until "Check" runs.
   const [latest, setLatest] = useState<Record<string, number>>({})
@@ -33,6 +31,10 @@ export function PhoneTracked({ view, query }: { view: FollowView; query: string 
   if (!canFetchList() || tracked.length === 0) return null
   if (open) return <PhoneSeries url={open.series.url} name={open.series.title} site={open.series.site} openChapter={open.resume ? RESUME : undefined} onBack={() => setOpen(null)} />
 
+  const touch = (url: string) => {
+    const now = Date.now()
+    change((l) => noteSeen(l, url, {}, now))
+  }
   // One series at a time: each read opens the site in the hidden view.
   const check = async () => {
     setChecking(true)
@@ -54,13 +56,13 @@ export function PhoneTracked({ view, query }: { view: FollowView; query: string 
         {shown.map(({ t, unread: fresh }) => {
           return (
             <li key={t.url} className="following-card">
-              <a href="#/following" aria-label={t.title} onClick={(e) => { e.preventDefault(); setTracked(noteSeen(t.url, {})); setOpen({ series: t, resume: false }) }}>
+              <a href="#/following" aria-label={t.title} onClick={(e) => { e.preventDefault(); touch(t.url); setOpen({ series: t, resume: false }) }}>
                 {t.cover ? <img className="source-cover" src={t.cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="source-cover" />}
                 <strong>{t.title}</strong>
               </a>
               {view.showUnread && fresh > 0 && <span className="following-unread" aria-label={`${fresh} new chapters`}>{fresh}</span>}
-              {view.showContinue && <button type="button" className="following-continue" aria-label={`Continue ${t.title}`} onClick={() => { setTracked(noteSeen(t.url, {})); setOpen({ series: t, resume: true }) }}>▶</button>}
-              <button type="button" className={buttonClass('secondary')} aria-label={`Untrack ${t.title}`} onClick={() => setTracked(untrack(tracked, t.url))}>Untrack</button>
+              {view.showContinue && <button type="button" className="following-continue" aria-label={`Continue ${t.title}`} onClick={() => { touch(t.url); setOpen({ series: t, resume: true }) }}>▶</button>}
+              <button type="button" className={buttonClass('secondary')} aria-label={`Untrack ${t.title}`} onClick={() => { noteGone(t.url); change((l) => untrack(l, t.url)) }}>Untrack</button>
             </li>
           )
         })}

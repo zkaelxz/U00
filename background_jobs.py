@@ -408,7 +408,7 @@ def _cancel_queued_locked(job_id, job, requested_at=None) -> list:
 _ANY_OWNER = object()
 
 
-def request_cancel(job_id: str, requested_at=None, owner_user_id=_ANY_OWNER) -> bool:
+def request_cancel(job_id: str, requested_at=None, owner_user_id=_ANY_OWNER, end_restart=False) -> bool:
     """Sets the cancellation flag. For a thread-based job (start_job()),
     this is purely cooperative -- the job itself has to check
     is_cancel_requested() between units of work, since a thread can't be
@@ -424,7 +424,9 @@ def request_cancel(job_id: str, requested_at=None, owner_user_id=_ANY_OWNER) -> 
     CANCELLING_MESSAGE (mirrored) until it stops, so a worker blocked in a
     call with no cancel point (a model load) shows the cancel was heard.
     With `owner_user_id`, False (nothing done) for a queued or running run
-    someone else started (see jobs_service.cancel_job)."""
+    someone else started (see jobs_service.cancel_job). end_restart: the user's
+    own Cancel, which also ends a restart the GPU guard has pending; under the
+    same lock as the flag, or a run refused memory between the two starts again."""
     hooks = []
     with _lock:
         job = _jobs.get(job_id)
@@ -433,6 +435,9 @@ def request_cancel(job_id: str, requested_at=None, owner_user_id=_ANY_OWNER) -> 
         if owner_user_id is not _ANY_OWNER and job.get("status") in ("queued", "running") \
                 and job.get("owner_user_id") != owner_user_id:
             return False
+        if end_restart:
+            from jobs import gpu_guard
+            gpu_guard.end_restart_locked(job_id)
         if job.get("status") == "queued":
             hooks = _cancel_queued_locked(job_id, job, requested_at)
         else:
@@ -644,9 +649,13 @@ def clear_finished_job(job_id: str, started_at=_ANY_RUN) -> bool:
     here is left alone, and so is, with `started_at`, a finished run other
     than the one the caller saw (its result may not have been read yet).
     The job_records row goes only while it is still that finished run, so
-    another process's new run keeps its row. False if a run was kept.
+    another process's new run keeps its row. When the run's own last write
+    failed, the row it left behind (an earlier run's, or its own still saying
+    running) goes too. False if a run was kept.
     A run here with no started_at, or `started_at` None (a row written
     without one), cannot be told apart, so it counts as the one seen."""
+    from jobs import job_store
+    row = job_store.read_row(job_id)
     with _lock:
         job = _jobs.get(job_id)
         if job is not None:
@@ -658,6 +667,8 @@ def clear_finished_job(job_id: str, started_at=_ANY_RUN) -> bool:
         hooks = _clear_job_locked(job_id)
     try:
         import db
+        if job is not None:
+            job_store.delete_left_behind(job_id, job, row)
         removed = (db.delete_finished_job_record(job_id) if started_at is _ANY_RUN
                    else db.delete_finished_job_record(job_id, started_at))
     except sqlite3.Error:

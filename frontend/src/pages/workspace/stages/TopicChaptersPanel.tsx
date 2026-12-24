@@ -3,11 +3,10 @@ import { useEffect, useState } from 'react'
 import { clearTopicChapters, generateTopicChapters, getTopicChapters, topicChaptersTextUrl } from '../../../api/translateStage'
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { humanize } from '../../../components/labels'
-import { browserStorage, writePref } from '../../../hooks/usePersistedState'
 import { formatClock } from '../../../labels'
 import { routeHref } from '../../../router'
 import type { TopicChaptersState } from '../../../types/translateStage'
-import { positionKey, positionTimeKey } from '../../watch/watchLogic'
+import { startWatchAt } from '../../watch/watchPlace'
 
 // Timed topic chapters of a long title. Making them is paid for on a cloud engine, so the engine is named before it
 // runs, and the result is saved at once (there is no box to review it in). A chapter opens the Watch page there.
@@ -61,10 +60,7 @@ export function TopicChaptersPanel({ dramaId }: { dramaId: number }) {
             <li key={c.start}>
               <a
                 href={routeHref({ name: 'watch', id: dramaId })}
-                onClick={() => {
-                  writePref(browserStorage(), positionKey(dramaId), c.start)
-                  writePref(browserStorage(), positionTimeKey(dramaId), Date.now())
-                }}
+                onClick={() => startWatchAt(dramaId, c.start)}
               >
                 {formatClock(c.start)} {c.title}
               </a>

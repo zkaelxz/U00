@@ -23,7 +23,7 @@ import { useJob } from '../hooks/useJob'
 import { useDelayedSave } from '../hooks/useDelayedSave'
 import { useHolds } from '../hooks/useHolds'
 import { useMediaQuery } from '../hooks/useMediaQuery'
-import { accountWritesBlocked } from '../hooks/useSession'
+import { accountKnown, sendWhenKnown } from '../hooks/useSession'
 import { routeHref } from '../router'
 import { jobFailed } from '../types/jobs'
 import type { ComicPageInfo, ComicPagesResponse } from '../types/comic'
@@ -195,7 +195,8 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
           saveComicPrefs(browserStorage(), id, server)
         } else {
           const local = savedComicPrefs(browserStorage(), id)
-          if (local) comicApi.saveViewPrefs(id, local).catch(() => {})
+          // What this browser holds may be another account's until /me answers; the next visit sends it then.
+          if (local && accountKnown()) comicApi.saveViewPrefs(id, local).catch(() => {})
         }
       },
       () => {},
@@ -336,15 +337,19 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     [id, current, count, progressKnown, moved],
   )
   useDelayedSave(pageToSave, PROGRESS_DELAY_MS, (p, leaving) => {
-    if (lastSaved.current === p.page || accountWritesBlocked()) return
-    comicApi.saveProgress(p.id, p.page, Date.now(), leaving ? keepaliveFetch : undefined).then(
-      (r) => {
-        lastSaved.current = r.last_page
-      },
-      () => {
-        // Reading still works without saving.
-      },
-    )
+    const at = Date.now()
+    sendWhenKnown(`comic.progress.${p.id}`, (f) => {
+      // Asked when it is sent: a page put off and then turned back from must not be saved.
+      if (lastSaved.current === p.page) return
+      comicApi.saveProgress(p.id, p.page, at, leaving ? keepaliveFetch : f).then(
+        (r) => {
+          lastSaved.current = r.last_page
+        },
+        () => {
+          // Reading still works without saving.
+        },
+      )
+    })
   })
 
   const applyMarks = useChapterMarks(id, setData, current === null || !moved ? null : finishedChapter(pages, chapters, spread ?? [current], visibleAll))

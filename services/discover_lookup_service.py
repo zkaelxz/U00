@@ -267,8 +267,11 @@ def _run_bulk_extract(job_id, urls, source_label, engine):
 def _extract_pages(job_id, urls, source_label, engine):
     rows, entries, seen, full_urls = [], [], set(), {}
     run = uuid.uuid4().hex[:12]   # ids from an earlier run never match this one's
+    stopped = {}
     for i, url in enumerate(urls):
         if background_jobs.is_cancel_requested(job_id):
+            # Said in the result, not by raising: the pages read so far stay on offer.
+            stopped = {"failed_reason": "cancelled"}
             break
         row = {"url": engine_shared.safe_url(url), "ok": False, "needs_manual": False, "count": 0, "message": ""}
         try:
@@ -297,7 +300,7 @@ def _extract_pages(job_id, urls, source_label, engine):
         rows.append(row)
         background_jobs.update_progress(job_id, (i + 1) / len(urls),
                                         f"Read {i + 1} of {len(urls)} pages")
-    background_jobs.set_result(job_id, {"entries": entries, "pages": rows,
+    background_jobs.set_result(job_id, {**stopped, "entries": entries, "pages": rows,
                                         "source_label": source_label,
                                         "_source_urls": full_urls})
 

@@ -831,8 +831,9 @@ per-user.
 **Commands.** The Start-menu item **"Baihe Studio service"** (with the
 service task) opens a console menu, `installer/service_menu.ps1`, that runs
 these for you: show the status, change the port, turn remote access on or
-off, show where the service's logs are (it prints the folders rather than
-opening one from its elevated window). It asks for administrator rights once,
+off, show where the service's logs are (it prints the folder and the last
+lines of the app service's log rather than opening one from its elevated
+window). It asks for administrator rights once,
 and runs only the admin folder's copy of itself with the admin folder's
 Python; the elevated command lines hold only fixed words and checked
 numbers. By hand, in an administrator prompt (`status` needs none):
@@ -849,6 +850,14 @@ numbers. By hand, in an administrator prompt (`status` needs none):
 - `install [--port N]`: Setup's step; creates or refreshes the service and starts it (`--port` only on a fresh install; an update keeps the stored port).
 - `apply-app-update`: the `BaiheUpdate` service's step (§7, "Under the boot service"); started by the app, not by hand.
 - `uninstall`: the uninstaller's step; removes all services and the admin folder.
+
+**Logs.** The services' logs are in the admin folder: `app-logs`,
+`update-logs` and `caddy-logs`. None is in the data folder, because WinSW makes
+its log folder before it starts the program and would bring part of a missing
+data folder back before the app can refuse to start without it. `app-logs` is
+raw server output, so only administrators and the service can read it. Logs
+from before this move stay in the data folder's `library\logs\service`, which
+the service no longer uses.
 
 **One at a time with Setup.** `set-port`, `enable-remote` and
 `disable-remote` take Setup's own mutex (`SetupMutex` in `baihe.iss`, both
@@ -927,8 +936,9 @@ writes the Caddyfile from the template with the domain and port filled in (no
 secret goes in it), and starts Caddy; any failure turns it all off again.
 `disable-remote` undoes it. An update keeps remote access on if its settings
 still pass and the household listener comes back, else turns it off and says
-so. Uninstall removes both services and Caddy's folders (with `rmtree` before
-the rest of the admin folder, so a link Caddy made in them is never followed)
+so. Uninstall removes both services, Caddy's folders and `app-logs` (with
+`rmtree` before the rest of the admin folder, so a link a service made in them
+is never followed)
 and tells the owner the command to delete a rule they added.
 
 *Reproducible Caddy build.* The same `go build -trimpath -buildvcs=false`

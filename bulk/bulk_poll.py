@@ -222,13 +222,22 @@ def run_scheduled_job(bulk_job_id: int, engine, cost_cap_usd: float | None = Non
                            if monthly_cap_usd else None))
     finish_translation_run(did, lines, engine, job["engine"], args.get("style_preset", ""), terms,
                            errors, cancelled=bool(cancel_check_cb and cancel_check_cb()) or gate.closed, enforce_ids={ln.id for ln in lines} - checked,
-                           keep_checked=keep_checked)
+                           # A job scheduled before the row recorded this runs as it was scheduled.
+                           keep_checked=keep_checked, force_retranslate=args.get("force_retranslate", True))
     return {"translated": len(eligible), "skipped_changed": len(rows) - len(eligible) - len(ticked_since),
             "kept_your_edit": len(kept) + len(ticked_since), "batch_errors": len(errors), "cap_reached": cap.get("spent"),
             "window_closed": gate.closed,
             # Names and reason codes only: the summary is stored and shown on the Bulk jobs panel.
             **({"fallbacks": [{k: ev.get(k) for k in ("from", "to", "to_model", "reason") if ev.get(k) is not None} for ev in engine.events]}
                if getattr(engine, "events", None) else {})}
+
+
+def _report_failure(job_id: str, bulk_job_id: int):
+    """A poller that returns leaves its job "done": say so when the batch did not make it."""
+    job = db.get_bulk_job(bulk_job_id) or {}
+    if job.get("status") in ("failed", "auth_error"):
+        background_jobs.set_result(job_id, {"failed_reason": "bulk_failed",
+                                            "detail": job.get("last_error") or ""})
 
 
 def run_bulk_poller(job_id: str, bulk_job_id: int, provider=None, engine=None,
@@ -275,6 +284,7 @@ def run_bulk_poller(job_id: str, bulk_job_id: int, provider=None, engine=None,
             if refusal:
                 if db.set_bulk_job_status_if(bulk_job_id, ("running",), "failed"):
                     db.update_bulk_job(bulk_job_id, last_error=refusal)
+                _report_failure(job_id, bulk_job_id)
                 return
             try:
                 # The job id lets the sender's own limit stop the run part-way.
@@ -286,6 +296,7 @@ def run_bulk_poller(job_id: str, bulk_job_id: int, provider=None, engine=None,
             except Exception as e:
                 if db.set_bulk_job_status_if(bulk_job_id, ("running",), "failed"):
                     db.update_bulk_job(bulk_job_id, last_error=shared.redact_secrets(str(e)))
+                _report_failure(job_id, bulk_job_id)
                 return
             if summary.pop("window_closed"):
                 reschedule_for_next_window(bulk_job_id, now_fn())
@@ -301,8 +312,10 @@ def run_bulk_poller(job_id: str, bulk_job_id: int, provider=None, engine=None,
                                 cancel_check=lambda: background_jobs.is_cancel_requested(job_id))
             guard.reached()
             if status == "submitted" and PollGuard.expired(bulk_job_id, job, now):
+                _report_failure(job_id, bulk_job_id)
                 return
         except BulkAuthError:
+            _report_failure(job_id, bulk_job_id)
             return
         except Exception as e:
             # Transient (network, 5xx): note it and keep polling.
@@ -312,6 +325,7 @@ def run_bulk_poller(job_id: str, bulk_job_id: int, provider=None, engine=None,
                 background_jobs.set_result(job_id, {"stopped": why})
                 return
         if status not in ("submitted", "needs_resubmit") or (status == "needs_resubmit" and not engine):
+            _report_failure(job_id, bulk_job_id)
             return
         background_jobs.update_progress(job_id, 0.0, "Waiting for the provider to finish the batch")
         if not wait(interval):

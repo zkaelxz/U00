@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { hasStatus } from '../api/client'
 import { browserSession } from '../api/sessionStore'
-import { accountUnsure, saveWhenAllowed } from './useSession'
+import { accountStorage, accountUnsure, writeForAccount } from './useSession'
 import { useReattachJob } from './useReattachJob'
 import { useStageDraft, type DraftStorage } from './useStageDraft'
-import { browserStorage } from './usePersistedState'
+import { ACCOUNT_KEYS, rawStorage } from './usePersistedState'
 
 /*
  * Results and forms that survive leaving a page and coming back.
@@ -29,7 +29,7 @@ export const RUN_KEY_PREFIX = 'baihe.run.'
 export const RUN_VERSION = 1
 const DEFAULT_MAX_CHARS = 100_000
 
-export function readStored<T>(storage: DraftStorage | null, key: string, valid: (v: unknown) => v is T): T | null {
+export function readStored<T>(storage: Pick<DraftStorage, 'getItem'> | null, key: string, valid: (v: unknown) => v is T): T | null {
   if (!storage) return null
   try {
     const raw = storage.getItem(RUN_KEY_PREFIX + key)
@@ -82,69 +82,135 @@ function removeByPrefix(storage: Storage | null, prefixes: readonly string[]): v
 }
 
 /** Forget every stored result and the stage drafts; called when the person signs out. */
-export function clearStoredRuns(storage: Storage | null = browserStorage()): void {
+export function clearStoredRuns(storage: Storage | null = rawStorage()): void {
   removeByPrefix(storage, [RUN_KEY_PREFIX, 'baihe.draft.'])
 }
 
-const ACCOUNT_LOCAL = [
-  // Typed names, reading places, and pointers to the last person's own run, stream and series.
-  'baihe.pref.glossary.ui.', 'baihe.pref.makeSubtitles.run', 'baihe.pref.live.startedLink', 'baihe.pref.sources.lastSeries',
-  'baihe.pref.sources.lastRead.', 'baihe.pref.manga.last.', 'baihe.pref.review.at.',
-  // Sent to whichever account is signed in. The phone lists go together with their sync cursor (phoneTracked, phoneTrackedGone,
-  // phoneReads, phoneSync): a cursor from another account would skip rows. The PC keeps each account's synced copy.
-  'baihe.pref.watch.at', 'baihe.pref.watch.serverSeen.', 'baihe.pref.browse.phoneTracked', 'baihe.pref.browse.phoneReads', 'baihe.pref.browse.phoneSync',
-]
 // Parked line edits, undo handles and dismissed suggestions. The tab's other keys describe the device, not the person.
 const ACCOUNT_SESSION = ['baihe.review.', 'baihe.watch.draft.', 'baihe.characters.']
 
 // Whose copies a store holds. Kept in the store itself because signing in usually loads a fresh page, and in each store
 // separately because another tab can hand localStorage to the next person while this tab still holds the last one's edits.
 export const OWNER_KEY = 'baihe.accountOwner'
+// With sign-in off /me carries no user id, yet the PC owner's copies must not pass to the first account to sign in later.
+export const PC_OWNER = 'pc'
 // Matches no account, so the next account to sign in clears again.
 const NO_OWNER = 'none'
+// The sign-in (signInMark) localStorage was last noted under. It tells a page opened while /me fails whether the store is
+// its own person's, before any account has a name.
+const SIGN_IN_KEY = 'baihe.accountSignIn'
+const NO_TOKEN = 'off'
+
+/** Tells one sign-in from another without keeping its token: a short digest (FNV-1a). */
+export function signInMark(token: string | null): string {
+  if (token === null) return NO_TOKEN
+  let hash = 0x811c9dc5
+  for (let i = 0; i < token.length; i += 1) hash = Math.imul(hash ^ token.charCodeAt(i), 0x01000193)
+  // One width, so no mark is the start of another.
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+/** The stamp of an edit made under a sign-in no account is known for yet. */
+export const unnamedStamp = (signIn: string): string => `signin:${signIn}`
+
+/** The account behind a sign-in is known: its edits in this tab carry the account from here on, because the same person
+ * may sign in again before they are offered back. */
+function nameEdits(signIn: string, owner: string): void {
+  const storage = browserSession()
+  if (!storage || signIn === NO_TOKEN) return
+  try {
+    const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i))
+    for (const key of keys) {
+      const text = key && ACCOUNT_SESSION.some((p) => key.startsWith(p)) ? storage.getItem(key) : null
+      if (key && text?.includes(unnamedStamp(signIn))) storage.setItem(key, text.replaceAll(unnamedStamp(signIn), owner))
+    }
+  } catch {
+    // Storage full or blocked: they keep the sign-in's stamp, which still holds until the next one.
+  }
+}
 
 const accountStores = (): [Storage | null, readonly string[]][] => [
-  [browserStorage(), [RUN_KEY_PREFIX, 'baihe.draft.', ...ACCOUNT_LOCAL]],
+  [rawStorage(), ACCOUNT_KEYS],
   [browserSession(), ACCOUNT_SESSION],
 ]
 
-function readOwner(storage: Storage | null): string | null {
+function readNote(storage: Storage | null, key: string): string | null {
   try {
-    return storage?.getItem(OWNER_KEY) ?? null
+    return storage?.getItem(key) ?? null
   } catch {
     return null
   }
 }
 
-function writeOwner(storage: Storage | null, owner: string): void {
+function writeNote(storage: Storage | null, key: string, note: string | null): void {
   try {
-    storage?.setItem(OWNER_KEY, owner)
+    if (note === null) storage?.removeItem(key)
+    else storage?.setItem(key, note)
   } catch {
     // Storage full or blocked: the next page load tries again.
   }
 }
 
-const heldByOther = (storage: Storage | null, owner: string): boolean => {
+const readOwner = (storage: Storage | null) => readNote(storage, OWNER_KEY)
+const writeOwner = (storage: Storage | null, owner: string) => writeNote(storage, OWNER_KEY, owner)
+
+const heldByOther = (storage: Storage | null, owner: string, signIn: string): boolean => {
   const noted = readOwner(storage)
-  return noted !== null && noted !== owner
+  if (noted !== null) return noted !== owner
+  const unnamed = readNote(storage, SIGN_IN_KEY)
+  return unnamed !== null && unnamed !== signIn
 }
 
-/** Does this browser hold copies left by someone other than `owner`? False when it never noted whose they are. */
-export function holdsOthersCopies(owner: string): boolean {
-  return accountStores().some(([storage]) => heldByOther(storage, owner))
+/** Whose localStorage's copies were last noted to be; under another sign-in that no account was known for, no one's here. */
+export function notedOwner(signIn: string): string | null {
+  const storage = rawStorage()
+  const unnamed = readNote(storage, SIGN_IN_KEY)
+  return readOwner(storage) ?? (unnamed !== null && unnamed !== signIn ? NO_OWNER : null)
+}
+
+/** Are localStorage's copies `owner`'s? Undefined when nobody was noted. */
+export function localCopiesOf(owner: string): boolean | undefined {
+  const noted = readOwner(rawStorage())
+  return noted === null ? undefined : noted === owner
+}
+
+/** Does this browser hold copies left by someone other than `owner`, signed in as `signIn`? False when it never noted
+ * whose they are. */
+export function holdsOthersCopies(owner: string, signIn: string): boolean {
+  return accountStores().some(([storage]) => heldByOther(storage, owner, signIn))
 }
 
 /** Note that the browser's copies are `owner`'s from here on, first forgetting any that were someone else's. */
-export function claimAccountStorage(owner: string): void {
+export function claimAccountStorage(owner: string, signIn: string): void {
   for (const [storage, prefixes] of accountStores()) {
-    if (heldByOther(storage, owner)) removeByPrefix(storage, prefixes)
+    if (heldByOther(storage, owner, signIn)) removeByPrefix(storage, prefixes)
     writeOwner(storage, owner)
   }
+  nameEdits(signIn, owner)
+  // An account without a token cannot be told from a visitor who is not signed in.
+  writeNote(rawStorage(), SIGN_IN_KEY, signIn === NO_TOKEN && owner !== PC_OWNER ? null : signIn)
+}
+
+/** May a page /me has not named an account for save to localStorage? Only when the store was last noted under the same
+ * sign-in, or is nobody's: then it is noted as this sign-in's, so the next account to sign in doesn't get it. */
+export function takesUnnamedSaves(signIn: string): boolean {
+  const storage = rawStorage()
+  const noted = readNote(storage, SIGN_IN_KEY)
+  if (noted === null && readOwner(storage) === null) {
+    writeNote(storage, SIGN_IN_KEY, signIn)
+    return true
+  }
+  return noted === signIn
+}
+
+function disown(storage: Storage | null): void {
+  writeOwner(storage, NO_OWNER)
+  writeNote(storage, SIGN_IN_KEY, null)
 }
 
 /** Copies nobody was noted for were left by someone unknown: they must not pass to the next account to sign in. */
 export function disownUnnotedStorage(): void {
-  for (const [storage] of accountStores()) if (readOwner(storage) === null) writeOwner(storage, NO_OWNER)
+  for (const [storage] of accountStores()) if (readOwner(storage) === null) disown(storage)
 }
 
 /**
@@ -158,7 +224,7 @@ export function clearAccountStorage(keepFor?: string, keepUnnoted = false): void
     const noted = readOwner(storage)
     if (noted === null ? keepUnnoted : noted === keepFor) continue
     removeByPrefix(storage, prefixes)
-    writeOwner(storage, NO_OWNER)
+    disown(storage)
   }
 }
 
@@ -175,7 +241,7 @@ export function useStoredState<T>(
   { maxChars = DEFAULT_MAX_CHARS, revive }: { maxChars?: number; revive?: (v: T) => T } = {},
 ): [T, (next: T | ((cur: T) => T)) => void] {
   const load = (k: string | null): T => {
-    const stored = k === null ? null : readStored(browserStorage(), k, valid)
+    const stored = k === null ? null : readStored(accountStorage, k, valid)
     return stored === null ? initial : revive ? revive(stored) : stored
   }
   const [state, setState] = useState<{ key: string | null; value: T; readUnsure?: boolean }>(() => ({ key, value: load(key), readUnsure: accountUnsure() }))
@@ -183,10 +249,10 @@ export function useStoredState<T>(
   const value = state.key === key ? state.value : load(key)
   useEffect(() => {
     if (state.key !== key || key === null) return
-    saveWhenAllowed(RUN_KEY_PREFIX + key, () => {
-      if (state.value === initial) removeStored(browserStorage(), key)
-      else writeStored(browserStorage(), key, state.value, maxChars)
-    }, state.readUnsure)
+    writeForAccount(RUN_KEY_PREFIX + key, (s) => {
+      if (state.value === initial) removeStored(s, key)
+      else writeStored(s, key, state.value, maxChars)
+    }, { readUnsure: state.readUnsure })
   }, [state, key, initial, maxChars])
   const valueRef = useRef(value)
   useEffect(() => {

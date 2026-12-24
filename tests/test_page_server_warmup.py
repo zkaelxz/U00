@@ -13,12 +13,13 @@ def models(monkeypatch):
     from image_ocr import ocr
     state = {"detector_cached": True, "eraser_cached": True, "reader_cached": False, "detect": [],
              "erase": [], "read": [], "manga_cached": False, "manga": [],
-             "hayai_cached": False, "hayai": []}
+             "hayai_cached": False, "hayai_refused": False, "hayai": []}
     monkeypatch.setattr(scanlate, "_chinese_reader_on_disk", lambda: state["reader_cached"])
     monkeypatch.setattr(ocr, "manga_ocr_on_disk", lambda: state["manga_cached"])
     monkeypatch.setattr(ocr, "load_manga_ocr", lambda: state["manga"].append(1))
     monkeypatch.setattr(ocr, "hayai_ocr_on_disk", lambda: state["hayai_cached"])
     monkeypatch.setattr(ocr, "load_hayai_ocr", lambda: state["hayai"].append(1))
+    monkeypatch.setattr(ocr, "hayai_code_refused", lambda: state["hayai_refused"])
     monkeypatch.setattr(ocr, "_run_rapidocr",
                         lambda key, source, allow_download=True: state["read"].append((key, allow_download)))
     monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: state["detector_cached"])
@@ -54,6 +55,13 @@ def test_hayai_ocr_is_preferred_over_manga_ocr_when_both_on_disk(models):
     assert "Japanese text reader (Hayai)" in warmed
     assert "Japanese text reader" not in warmed
     assert models["hayai"] == [1] and models["manga"] == []
+
+
+def test_manga_ocr_is_warmed_when_the_hayai_copy_is_refused(models):
+    models.update(hayai_cached=True, manga_cached=True, hayai_refused=True)
+    warmed = scanlate.warm_models("auto")
+    assert "Japanese text reader" in warmed and "Japanese text reader (Hayai)" not in warmed
+    assert models["hayai"] == [] and models["manga"] == [1]
 
 
 def test_manga_ocr_is_used_when_hayai_is_not_on_disk(models):

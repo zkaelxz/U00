@@ -28,8 +28,6 @@ WHISPER_MODELS = {
     "large-v3-turbo": "large-v3-turbo -- the fast option; close to large-v3 in our tests, about 2x faster, ~1.6GB",
     "ja-1.5b": ("Japanese (whisper-ja 1.5B) -- anime and games, opt-in, about 3 GB, needs a GPU; "
                 "its licence is not declared"),
-    "kotoba-v2": ("Japanese (kotoba-whisper v2.0) -- opt-in, about 1.5 GB, about 6x faster than "
-                  "large-v3 on Japanese; line timing only"),
     "breeze-asr-25": ("Chinese (Breeze-ASR-25, Taiwanese Mandarin) -- opt-in, about 3 GB; steadier than "
                       "large-v3 on the whispered clips we tested"),
     "thonburian-large-v3": ("Thai (Thonburian, large-v3 fine-tune) -- about 3 GB, needs a GPU to be quick; "
@@ -58,7 +56,6 @@ HIDDEN_WHISPER_SIZES = ("tiny", "base", "small", "medium")
 PINNED_CT2_REPOS = {
     key: (repo, model_pins.revision(repo)) for key, repo in (
         ("ja-1.5b", "TransWithAI/whisper-ja-1.5B-ct2"),
-        ("kotoba-v2", "kotoba-tech/kotoba-whisper-v2.0-faster"),
         # A community CTranslate2 conversion of MediaTek-Research/Breeze-ASR-25 (Apache-2.0, a
         # whisper-large-v2 fine-tune). Its model.bin has the same sha256 as the two other public
         # conversions and as one made from the original weights on the owner's PC.
@@ -84,15 +81,14 @@ ANIME_WHISPER_MANIFEST = "baihe-manifest.json"
 
 # Approximate download sizes in GB. A member can start these downloads, so free space
 # is checked first rather than letting a full drive fail partway through.
-_DOWNLOAD_GB = {ANIME_WHISPER_KEY: 1.5, "ja-1.5b": 3, "kotoba-v2": 1.5, "breeze-asr-25": 3.1,
+_DOWNLOAD_GB = {ANIME_WHISPER_KEY: 1.5, "ja-1.5b": 3, "breeze-asr-25": 3.1,
                 THONBURIAN_KEY: 3.1}
 _DOWNLOAD_MARGIN_BYTES = 256 * 1024 ** 2
 
-# Models that must not be asked for word timestamps. kotoba's CTranslate2 config copies
-# large-v3's alignment_heads (decoder layers 7-19) onto a 2-layer decoder, so
-# word_timestamps=True can fail inside ctranslate2. Their lines keep Whisper's segment
-# times, which the Qwen3 forced aligner refines where it is installed.
-WORD_TIMESTAMP_UNSUPPORTED = frozenset({"kotoba-v2", THONBURIAN_KEY})
+# Models that must not be asked for word timestamps (no usable alignment heads). Their
+# lines keep Whisper's segment times, which the Qwen3 forced aligner refines where it is
+# installed.
+WORD_TIMESTAMP_UNSUPPORTED = frozenset({THONBURIAN_KEY})
 
 
 def supports_word_timestamps(model_size: str) -> bool:
@@ -124,9 +120,6 @@ WHISPER_LANGUAGE_RULES = {
     "ja-1.5b": LanguageRule(
         only_for=("ja",),
         reason="The whisper-ja 1.5B model is a Japanese fine-tune and is only for Japanese titles."),
-    "kotoba-v2": LanguageRule(
-        only_for=("ja",),
-        reason="The kotoba-whisper v2.0 model was trained on Japanese only and is only for Japanese titles."),
     "breeze-asr-25": LanguageRule(
         only_for=("zh",),
         reason="Breeze-ASR-25 is a Taiwanese Mandarin model and is only for Chinese titles."),

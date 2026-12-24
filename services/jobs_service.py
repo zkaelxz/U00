@@ -44,15 +44,16 @@ def _unsaved_run(job_id, record: Optional[dict], live: Optional[dict]) -> Option
     if not live:
         return None
     started = live.get("started_at") or 0
-    saved = live.get("status") not in job_store.ACTIVE and not live.get("sync_error")
+    finished = live.get("status") not in job_store.ACTIVE
     if record is None:
-        if saved:
+        if finished and not live.get("sync_error"):
             return None     # its row was deleted
     elif record.get("owner_instance") == job_store.INSTANCE_ID:
         # Not "older than": the clock may have been set back between the two runs.
         if started == (record.get("started_at") or 0):
             return None
-    elif started <= (record.get("started_at") or 0) or (saved and record.get("status") in job_store.ACTIVE):
+    elif started <= (record.get("started_at") or 0) or (
+            finished and record.get("status") in job_store.ACTIVE):
         return None
     return {**{key: live.get(key) for key in (
                 "status", "progress", "message", "error", "description", "gpu_touching", "started_at",
@@ -324,12 +325,17 @@ def cancel_job(job_id: str, principal=None) -> dict:
     if gpu_guard.cancel_restart(job_id):
         return {"job_id": job_id, "cancel_requested": True, "status": "cancelled"}
     if record.get("status") not in ("queued", "running"):
+        # The GPU guard may have started the run it had stopped again since that read.
+        fresh = _record(job_id)
+        if fresh is not None and fresh.get("owner_user_id") == owner:
+            record = fresh
+    if record.get("status") not in ("queued", "running"):
         raise ConflictError(f"Job {job_id!r} already finished ({record.get('status')}).")
     # Only the run just checked: a shared id (sources_search,
     # bulk_series_translate...) may have been restarted by someone else.
     # A finished run of this id here says nothing about another process's
     # run, which job_store's owner check covers.
-    if not background_jobs.request_cancel(job_id, owner_user_id=owner) or (
+    if not background_jobs.request_cancel(job_id, owner_user_id=owner, end_restart=True) or (
             not job_store.request_cancel(job_id, owner_user_id=owner)
             and _restarted_by_someone_else(job_id, owner)):
         raise ConflictError(_RESTARTED)
@@ -378,13 +384,21 @@ def queue_summary(principal=None) -> dict:
     wait in. Names, titles, ids and owners of anyone else's jobs never
     appear, only the counts. A stale row of a dead process counts until
     GET /api/jobs sweeps it, which the Jobs page does on every load."""
-    counts = db.count_active_job_records()
+    active = {r["job_id"]: r for r in db.list_job_records(finished_limit=0)}
+    statuses = {job_id: row["status"] for job_id, row in active.items()}
+    for job_id, live in background_jobs.list_all_jobs().items():
+        row = active.get(job_id)
+        # A row that could not be saved is missing here or says what the job was before.
+        if live.get("sync_error") and (row is None or row.get("owner_instance") == job_store.INSTANCE_ID
+                                       or _unsaved_run(job_id, row, live)):
+            statuses[job_id] = live.get("status")
+    counted = list(statuses.values())
     order = gpu_queue.gpu_queue_order()
     rows = ownership_service.job_drama_ownership(principal, [jid for jid, _o in order])
     mine = [{"job_id": jid, "position": n}
             for n, (jid, owner) in enumerate(order, start=1)
             if ownership_service.owns_job(principal, jid, owner, drama_rows=rows)]
-    return {"lane": "gpu", "running": counts["running"], "waiting": counts["queued"],
+    return {"lane": "gpu", "running": counted.count("running"), "waiting": counted.count("queued"),
             "mine": mine}
 
 
@@ -395,10 +409,16 @@ _FINISHED_STATUSES = ("done", "error", "cancelled")
 def _is_finished(record: Optional[dict]) -> bool:
     """True only when neither the mirror row nor this process's live state
     says queued/running: a row another process still marks active is never
-    deletable, and a missing live entry says nothing about that process."""
-    live = background_jobs.get_status((record or {}).get("job_id"))
-    return ((record or {}).get("status") in _FINISHED_STATUSES
-            and (live is None or live.get("status") in _FINISHED_STATUSES))
+    deletable, and a missing live entry says nothing about that process.
+    This process's own row can still say so after the job finished, when its
+    last write failed: then the live state decides."""
+    record = record or {}
+    live = background_jobs.get_status(record.get("job_id"))
+    if live is None:
+        return record.get("status") in _FINISHED_STATUSES
+    return live.get("status") in _FINISHED_STATUSES and (
+        record.get("status") in _FINISHED_STATUSES
+        or record.get("owner_instance") == job_store.INSTANCE_ID)
 
 
 def delete_job(job_id: str, confirm: bool = False, principal=None) -> dict:
@@ -407,7 +427,7 @@ def delete_job(job_id: str, confirm: bool = False, principal=None) -> dict:
     Unknown id -> NotFoundError; queued/running -> ConflictError (409)."""
     if confirm is not True:
         raise InvalidInputError("Deleting a job needs confirm=true.")
-    record = db.get_job_record(job_id)
+    record = _record(job_id)
     if record is None or not _visible(principal, record):
         raise NotFoundError(f"No job with id {job_id!r}.")
     if not _is_finished(record):
@@ -423,7 +443,7 @@ def clear_finished_jobs(confirm: bool = False) -> dict:
     if confirm is not True:
         raise InvalidInputError("Deleting job history needs confirm=true.")
     deleted = 0
-    for rec in db.list_job_records():
+    for rec in _with_unsaved_runs(db.list_job_records()):
         if _is_finished(rec) and background_jobs.clear_finished_job(
                 rec["job_id"], started_at=rec.get("started_at")):
             deleted += 1

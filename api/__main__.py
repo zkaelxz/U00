@@ -97,7 +97,16 @@ def _step_back_from_unused_upgrade(db):
         info = None
     if info:
         _note(f"Baihe {info['to']} changed the library but never started, so Baihe put back the "
-              f"copy from before that update ({str(info.get('taken_at'))[:10]}).")
+              f"copy from before that update ({str(info.get('taken_at'))[:10]})." + _proxy_signin_note(info))
+
+
+def _proxy_signin_note(info) -> str:
+    """The copies keep the Sources proxy's address without its sign-in, and
+    the library just replaced held it whole: it is on disk nowhere now."""
+    if not info.get("proxy_signin_cut"):
+        return ""
+    return (" The sign-in of the Sources proxy was stored with its address, which the copy keeps "
+            "without it: enter the proxy with its sign-in again in Sources settings.")
 
 
 def _refuse_newer_library(db, error):
@@ -130,7 +139,7 @@ def _undo_failed_upgrade(error):
     old = f"Baihe {info['from']}" if info.get("from") else "the version you had before"
     _refuse_to_start(f"Updating the library to Baihe {info['to']} failed, so Baihe put back the copy from before "
                      "the update. Nothing from before the update was lost. "
-                     f"Go back to {old}, or install Baihe {info['to']} again.")
+                     f"Go back to {old}, or install Baihe {info['to']} again." + _proxy_signin_note(info))
 
 
 def _open_library(db):

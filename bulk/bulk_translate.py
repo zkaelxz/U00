@@ -198,6 +198,7 @@ def schedule_offpeak_translation(drama_id: int, lines, engine_choice: str, model
     if not targets:
         raise ValueError("Nothing to translate -- every line already has a translation.")
     start = next_deepseek_offpeak_start(now or _utcnow())
+    translate_args = {**translate_args, "force_retranslate": force_retranslate}
     return db.create_bulk_job(
         drama_id, engine_choice, model, "scheduled",
         [(ln.id, None, zh_hash(ln.zh), ln.en or "") for ln in targets],

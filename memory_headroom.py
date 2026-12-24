@@ -14,13 +14,19 @@ default) and reads nothing then. When memory can't be read (no GPU, no
 nvidia-smi, an unsupported OS) the check is skipped rather than blocking:
 a guess must never stop a job that would have worked.
 
+Separately, `wait_for_free_ram` is a floor for long developer and benchmark
+runs, which load model after model: it is on by default and set only by
+environment variable.
+
 Sizes in ESTIMATES_MB are approximations of weights plus a working margin,
 not measurements; the error text says so. Cloud engines and a remote Ollama
 use none of this machine's memory and are never checked.
 """
 
+import math
 import os
 import sys
+import time
 
 
 MB = 1024 * 1024
@@ -37,8 +43,6 @@ _WHISPER_MB = {
     "distil-large-v3": (3200, 2500),
     # An estimate from the 3.1 GB model.bin plus decoding overhead, not a measurement.
     "ja-1.5b": (4200, 3300),
-    # An estimate from the 1.5 GB model.bin (large-v3 encoder, 2-layer decoder), not a measurement.
-    "kotoba-v2": (2600, 2000),
     # An estimate from large-v2's size (the 3.1 GB float16 model.bin), not a measurement.
     "breeze-asr-25": (4800, 3800),
     # An estimate from the 1.5 GB float16 model.bin plus activations, not a measurement.
@@ -219,6 +223,67 @@ def check_whole_audio(read_seconds) -> None:
         f"This file is about {seconds / 3600:.1f} hours long. Reading it for speech detection "
         f"needs about {_gb(need_mb)} of RAM, and {_gb(reading[1])} is free. Split it into "
         "shorter files and transcribe them one at a time.")
+
+
+# The test PC also runs other services, which stall when benchmarks take its last RAM.
+MIN_FREE_RAM_ENV = "BAIHE_MIN_FREE_RAM_GB"
+DEFAULT_MIN_FREE_RAM_GB = 4.0
+RAM_WAIT_ENV = "BAIHE_RAM_WAIT_MINUTES"
+DEFAULT_RAM_WAIT_MINUTES = 10.0
+_RAM_POLL_SECONDS = 5
+
+
+class LowRamError(HeadroomError):
+    """Free RAM stayed under the floor for the whole wait, so the run should end."""
+
+
+def _env_number(name: str, default: float) -> float:
+    try:
+        value = float(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return max(value, 0.0) if math.isfinite(value) else default
+
+
+def wait_for_free_ram(step: str, *, say=None, cancelled=None, release=None) -> None:
+    """Call before each heavy step. Returns at once while enough RAM is free (or it can't be
+    read, or the floor is 0). Otherwise calls release() to drop this process's own cached
+    models, waits, and raises LowRamError when the wait runs out. `say(line)` shows each
+    "RAM floor" line as well as logging it; `cancelled()` ends the wait early."""
+    floor = _env_number(MIN_FREE_RAM_ENV, DEFAULT_MIN_FREE_RAM_GB) * 1024
+
+    def free():
+        reading = read_memory_mb("ram")
+        return reading[1] if reading else None
+
+    now_free = free() if floor else None
+    if now_free is None or now_free >= floor:
+        return
+    if release:
+        release()
+        now_free = free()
+        if now_free is None or now_free >= floor:
+            return
+
+    def tell(line):
+        import applog
+        applog.get_logger().warning(line)
+        if say:
+            say(line)
+
+    minutes = _env_number(RAM_WAIT_ENV, DEFAULT_RAM_WAIT_MINUTES)
+    tell(f"RAM floor: {_gb(now_free)} free, under {_gb(floor)}; waiting up to {minutes:g} min before {step}.")
+    deadline = time.monotonic() + minutes * 60
+    while now_free is not None and now_free < floor:
+        if cancelled and cancelled():
+            return
+        if time.monotonic() >= deadline:
+            line = f"RAM floor: stopping before {step}; still only {_gb(now_free)} free, under {_gb(floor)}."
+            tell(line)
+            raise LowRamError(line)
+        time.sleep(_RAM_POLL_SECONDS)
+        now_free = free()
+    tell(f"RAM floor: {_gb(now_free) if now_free is not None else 'unknown'} free; continuing with {step}.")
 
 
 def whisper_key(name: str):

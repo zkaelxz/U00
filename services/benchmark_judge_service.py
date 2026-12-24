@@ -31,6 +31,7 @@ import time
 
 import background_jobs
 import db
+import memory_headroom
 from engine_backends import engine_registry, line_text, pricing
 from engine_backends import llm_tasks as engine_llm_tasks
 from core import LANGUAGE_NAMES
@@ -319,6 +320,7 @@ def _stop_pass(state, note):
 def _judge_cases(job_id, sessions, judge, state, engine, key, results, cases, case_ids,
                  deadline, streak):
     unreadable = {}
+    ram_checked = False
     for n, cid in enumerate(case_ids):
         if background_jobs.is_cancel_requested(job_id):
             for s in state.values():
@@ -346,6 +348,20 @@ def _judge_cases(job_id, sessions, judge, state, engine, key, results, cases, ca
                 state[sid]["scores"][str(cid)] = {**zero, "overall": 0.0}
         if not usable:
             continue
+        # Once: after that the judge's model is loaded and stays, so a later wait would be on itself.
+        if not ram_checked and lab.loads_locally(judge["engine"], getattr(engine, "model", None)):
+            ram_checked = True
+            try:
+                memory_headroom.wait_for_free_ram(
+                    f"judge case {n + 1} of {len(case_ids)}",
+                    say=lambda line: background_jobs.update_progress(job_id, 1.0, line),
+                    cancelled=lambda: background_jobs.is_cancel_requested(job_id))
+            except memory_headroom.LowRamError as exc:
+                return _stop_pass(state, str(exc))
+            if background_jobs.is_cancel_requested(job_id):
+                for s in state.values():
+                    s["status"] = "cancelled"
+                return
         tokens = [0, 0]
         stop_note = ""
         try:

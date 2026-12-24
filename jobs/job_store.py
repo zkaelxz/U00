@@ -367,6 +367,32 @@ def _drop_cleared_row(job_id, copy):
         conn.commit()
 
 
+def read_row(job_id):
+    """job_id's row, or None when there is none or it can't be read."""
+    try:
+        return db.get_job_record(job_id)
+    except sqlite3.Error:
+        return None
+
+
+def delete_left_behind(job_id, job: dict, row) -> None:
+    """Deletes what `job`, a finished run here, left in job_records: its own row
+    in any state (a retry's older copy may just have landed), and `row`, read before
+    the delete, when it is an earlier run's the job never managed to overwrite. That one goes
+    only as it was read, so a run that wrote it since keeps it, and another
+    process's active row always stays."""
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("DELETE FROM job_records WHERE job_id = ? AND owner_instance = ? AND started_at IS ?",
+                     (job_id, INSTANCE_ID, job.get("started_at")))
+        if row is not None and (row.get("owner_instance") == INSTANCE_ID or (
+                job.get("sync_error") and row.get("status") not in ACTIVE
+                and (row.get("started_at") or 0) < (job.get("started_at") or 0))):
+            conn.execute("DELETE FROM job_records WHERE job_id = ? AND owner_instance IS ? "
+                         "AND started_at IS ? AND status = ?",
+                         (job_id, row.get("owner_instance"), row.get("started_at"), row["status"]))
+        conn.commit()
+
+
 def owner_gone(record: dict) -> bool:
     """True when the row names an owner process that no longer runs it: an
     exited pid, or this process's own pid with no such job live here (an
