@@ -152,7 +152,7 @@ def _carry_strokes(run: list, heights: list, cuts: list) -> list:
                     if part and home is not None:
                         pieces[home].append({**stroke, "p": part})
                     part = []
-                if at is not None:
+                if at is not None and point is not None:
                     part.append([point[0], top + point[1] - cuts[at][0]])
                 home = at
         top += height
