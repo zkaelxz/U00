@@ -3710,6 +3710,23 @@ export interface components {
             /** Cover Count */
             cover_count: number;
         };
+        /** ComicEraseRequest */
+        ComicEraseRequest: {
+            /** Expected Rev */
+            expected_rev: number;
+            /** Strokes */
+            strokes: components["schemas"]["ComicEraseStroke"][];
+        };
+        /**
+         * ComicEraseStroke
+         * @description One brushed stroke in page pixels: a round brush of radius r along the points.
+         */
+        ComicEraseStroke: {
+            /** P */
+            p: number[][];
+            /** R */
+            r: number;
+        };
         /** ComicOptionsUpdate */
         ComicOptionsUpdate: {
             /** Values */

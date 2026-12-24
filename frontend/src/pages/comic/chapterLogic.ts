@@ -4,7 +4,7 @@
 
 import type { StorageLike } from '../../components/sectionStorage'
 import { readPref, writePref } from '../../hooks/usePersistedState'
-import type { ComicChapter, ComicPageInfo } from '../../types/comic'
+import type { ComicChapter, ComicPageInfo, ComicPagesResponse } from '../../types/comic'
 
 export interface ChapterPrefs {
   // Read only the selected chapter (default: continuous across chapters).
@@ -35,6 +35,14 @@ export function chapterIndex(chapters: ComicChapter[], id: string | null | undef
 export function chapterLabel(chapter: ComicChapter, index: number): string {
   if (!chapter.known) return 'Chapter unknown'
   return chapter.title || `Chapter ${index + 1}`
+}
+
+/** The editor's page heading: the chapter and the page's place in it, else its place in the title. */
+export function editorHeading(pages: ComicPagesResponse, info: ComicPageInfo | undefined, ordinal: number, count: number): string {
+  const chapter = info?.chapter_id ? pages.chapters.find((c) => c.id === info.chapter_id) : undefined
+  return chapter?.known
+    ? `${chapterLabel(chapter, pages.chapters.indexOf(chapter))} · Page ${info?.chapter_page ?? ordinal} of ${chapter.page_count}`
+    : `Page ${ordinal} of ${count}`
 }
 
 /** Pages of a chapter that are in the list: all of them, or without the hidden ones. */
