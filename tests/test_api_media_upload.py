@@ -988,7 +988,7 @@ def test_video_exports_refuse_plainly_once_the_video_was_replaced_by_audio(clien
     assert _replace_with_audio(client, did).status_code == 200
     ran = []
     monkeypatch.setattr(background_jobs, "run_cancellable", lambda *a, **kw: ran.append(a))
-    for path in ("burned-video", "softsub-video", "dubbed-video"):
+    for path in ("burned-video", "softsub-video", "dubbed-video", "export-video"):
         r = client.post(f"/api/export/dramas/{did}/{path}", json={})
         assert r.status_code == 422, (path, r.text)
         assert r.json()["error"]["message"] == "No source video uploaded for this title."

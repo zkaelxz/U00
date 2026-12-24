@@ -264,7 +264,8 @@ them all** and **Mark the rest as checked…**; **Read them all** (or **In conte
 the check** in the steps panel (only while lines need a look) goes back to the queue; once a
 line is marked, **Marked** is among All's filters there. The player is folded away there too, with its
 **Player** button in the header's **More** panel, and the Review tools are behind one **Checks and tools**
-button (a running job still shows above it; a link to a tools group or a button that needs a tool opens it).
+button, as in any Review on a phone (a running job still shows above it; a link to a tools group or a button
+that needs a tool opens it).
 The header's **More** button, at the right of the title, opens **Add media**, **Redo transcription**,
 **Glossary**, **Search**, Open folder, the source link and **Player**; the steps, the main button (on the
 Review step while something may need a look; under All **Back to the check** takes its place) and the Guided / All tools switch are behind the **Step 4 of 5 ·
@@ -393,7 +394,7 @@ subtitle file and Keep original files (a subtitle file dropped on the file box s
 file with it); Translate says its engine, style and English variant in one line with a **Change** button that
 opens the four choices, Estimate cost and Re-translate, and leaves out More options and the Characters and
 Reference novel tabs (a link that names one of those tabs, such as the Reader's **Edit in Translate** under
-Characters, still opens it); Export offers only Video with a subtitle track and Subtitle file (where the title
+Characters, still opens it); Export offers only Export video and Subtitle file (where the title
 has a source video); on a phone only the first is open and Subtitle file is a folded row under it. All tools shows everything, with Subtitle file second for a video title. Novels and comics have the switch too: a novel opens on its
 novel page (Guided) and All tools is the stage workspace; a comic's Guided page is its series page: the cover, title, details and **Start reading**, with a **⋯** button
 for **Add pages**, **Glossary and characters**, **Export…**, **Edit details** and Open folder. Below are its
@@ -577,8 +578,8 @@ profiles in groups; tap one to choose it.
   start time and a short English title, and saves them at once; it costs one request on a cloud engine, **Make
   chapters again** replaces them and **Clear** removes them. Each chapter opens the Watch page at that time,
   where the same list sits above the lines and a click plays from there. **Timestamp list** downloads them as
-  a YouTube-style list (`0:00 Intro`) for a video description, and a soft-subtitle video export (Export)
-  writes them into the .mkv or .mp4 as chapter markers, replacing any the source had.
+  a YouTube-style list (`0:00 Intro`) for a video description, and Export video or a soft-subtitle video export
+  (both in Export) writes them into the .mkv or .mp4 as chapter markers, replacing any the source had.
 
 ### Adaptive translation style
 
@@ -709,9 +710,14 @@ time**, **Seek to line #N** and **Subtitles**. Under it, and scrolling away with
 your choice; its row has ‹ › − + and a ⋯ with **Centre on line**, **Find shot changes** and **Split at
 word**, with a strip above the loudness for the line's word marks. On a phone the pinned row is a filter
 button ("All 120 ▾", which opens the filters as a list), a search button that opens the box in its place, the
-pager when there is more than one page, and **More**, a sheet with Player, Jump to and Tools sections
-(**Find and replace…** is the first of the tools). A translation that stops on its engine's errors before writing
-any English ends as Failed with the first problem, not Done, and pressing Translate again right after Cancel
+pager when there is more than one page, and **More**, a sheet with **Checks and tools** at the top, then Player,
+Jump to and Tools sections (**Find and replace…** is the first of the tools). The bar at the bottom plays the
+open line, steps to the one before or after it, goes to the next line of the kind Jump to is set to, on any page
+(**Next flagged ›**, **Next unchecked ›** or **Next no speaker ›**), and opens the line's editor; messages such
+as "No more flagged lines." show in it, above the buttons. The tools under the lines start folded behind their
+**Checks and tools** button, which also says how many coverage notes there are; while they are open,
+**↑ Back to lines** beside it goes back to the open line. A translation that stops on its engine's errors
+before writing any English ends as Failed with the first problem, not Done, and pressing Translate again right after Cancel
 says the previous AI request is still finishing until the engine's own answer comes back or times out. The
 stage's Next link drops to its own line on tablet-width windows instead of covering the Export tab. With the
 keyboard, the second Tab stop on Review is **Skip to lines**, which jumps past the menu, header and toolbar to

@@ -6455,6 +6455,14 @@ export interface components {
             /** Voice Actors Romanized */
             voice_actors_romanized: string | null;
         };
+        /**
+         * DramaFolderOpen
+         * @description Which of the title's folders to open: its own, or the one an export's file is in.
+         */
+        DramaFolderOpen: {
+            /** Export */
+            export?: "export_video" | null;
+        };
         /** DramaFolderOpened */
         DramaFolderOpened: {
             /** Folder */
@@ -7063,6 +7071,49 @@ export interface components {
             total_lines: number;
             /** Zh Filled */
             zh_filled: number;
+        };
+        /**
+         * ExportVideoRequest
+         * @description What "Export video" puts in the MP4 or MKV it makes.
+         */
+        ExportVideoRequest: {
+            ass?: components["schemas"]["AssExportRequest"] | null;
+            /**
+             * Container
+             * @default mp4
+             * @enum {string}
+             */
+            container?: "mp4" | "mkv";
+            /**
+             * Default Audio
+             * @default original
+             * @enum {string}
+             */
+            default_audio?: "original" | "dub";
+            /**
+             * Dub
+             * @default none
+             * @enum {string}
+             */
+            dub?: "none" | "add" | "replace";
+            /**
+             * Field
+             * @default en
+             * @enum {string}
+             */
+            field?: "en" | "zh" | "both";
+            /**
+             * Subtitle Format
+             * @default srt
+             * @enum {string}
+             */
+            subtitle_format?: "srt" | "ass";
+            /**
+             * Subtitles
+             * @default soft
+             * @enum {string}
+             */
+            subtitles?: "soft" | "burned";
         };
         /** ExtensionEnabledRequest */
         ExtensionEnabledRequest: {
@@ -11775,6 +11826,8 @@ export interface components {
             follow_id: number | null;
             /** Id */
             id: number;
+            /** Job Id */
+            job_id: string | null;
             /**
              * Kind
              * @enum {string}

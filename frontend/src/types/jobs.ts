@@ -154,7 +154,7 @@ const AFTER_STEP = 'stops after the current step'
 const CANCEL_HINTS: [prefix: string, hint: string][] = [
   ['transcribe_', AT_ONCE], ['retranscribe_', AT_ONCE], ['diarize_', AT_ONCE], ['resegment_', AT_ONCE],
   ['autotune_', AT_ONCE], ['dub_', AT_ONCE], ['extract_audio_', AT_ONCE], ['burned_video_', AT_ONCE],
-  ['softsub_video_', AT_ONCE], ['dubbed_video_', AT_ONCE], ['burnpreview_', AT_ONCE],
+  ['softsub_video_', AT_ONCE], ['dubbed_video_', AT_ONCE], ['export_video_', AT_ONCE], ['burnpreview_', AT_ONCE],
   ['translate_', AFTER_AI], ['novel_glossary_', AFTER_AI], ['lines_glossary_', AFTER_AI],
   ['spelling_suggest_', AFTER_AI], ['flag_', AFTER_AI], ['fixflag_', AFTER_AI], ['consistency_', AFTER_AI],
   ['emotion_', AFTER_AI], ['notes_', AFTER_AI],
