@@ -3,10 +3,10 @@ import { mockJobs, sampleJobs } from './jobsMenuMocks'
 
 // The header Jobs button with /api/jobs mocked: badge, panel, Cancel, "All jobs".
 
-test('badge counts active jobs and the panel lists active first', async ({ page }) => {
+test('badge counts active jobs and the panel lists what is running or waiting, not what ended', async ({ page }) => {
   const cancelled = await mockJobs(page)
   await page.goto('/#/library')
-  const button = page.getByRole('button', { name: 'Jobs (2 jobs running)' })
+  const button = page.getByRole('button', { name: 'Jobs, 2 active' })
   await expect(button).toBeVisible()
   await expect(page.getByTestId('jobs-count')).toHaveText('2')
   await button.click()
@@ -15,11 +15,8 @@ test('badge counts active jobs and the panel lists active first', async ({ page 
   expect(names).toEqual([
     'Transcribe Episode 12 with a rather long title',
     'Dub Episode 3',
-    'Translate finished episode',
-    'Export broken',
   ])
   await expect(panel.getByText('Running', { exact: true })).toBeVisible()
-  await expect(panel.getByText('Failed', { exact: true })).toBeVisible()
   await expect(panel.getByRole('button', { name: /Delete/ })).toHaveCount(0)
   await panel.getByRole('button', { name: 'Cancel Dub Episode 3' }).click()
   await expect.poll(() => cancelled).toEqual(['q1'])
@@ -56,9 +53,56 @@ test('no badge at zero, and All jobs opens the Jobs page', async ({ page }) => {
   await expect(button).toBeVisible()
   await expect(page.getByTestId('jobs-count')).toHaveCount(0)
   await button.click()
-  await expect(page.getByText('No jobs yet.')).toBeVisible()
-  await page.getByRole('link', { name: 'All jobs' }).click()
+  const panel = page.getByRole('region', { name: 'Jobs' })
+  await expect(panel.getByText('Nothing running or waiting.')).toBeVisible()
+  await expect(panel.getByRole('link', { name: /need(s)? attention/ })).toHaveCount(0)
+  await panel.getByRole('link', { name: 'All jobs' }).click()
   await expect(page).toHaveURL(/#\/jobs$/)
+})
+
+test('"needs attention" counts the jobs to look at and goes to their card, again and from the Quick read tab too', async ({ page }) => {
+  // Enough finished jobs that the page scrolls, so going back to the card shows.
+  const t = Math.floor(Date.now() / 1000)
+  const old = Array.from({ length: 30 }, (_, i) => ({ ...sampleJobs()[0], job_id: `old${i}`, started_at: t - 9000 - i, finished_at: t - 8000 - i }))
+  await mockJobs(page, [...sampleJobs(), ...old])
+  await page.goto('/#/library')
+  const button = page.getByRole('button', { name: /^Jobs/ })
+  const link = page.getByRole('region', { name: 'Jobs', exact: true }).getByRole('link', { name: '1 job needs attention' })
+  const card = page.getByRole('region', { name: 'Needs attention' })
+  const goToCard = async () => {
+    await button.click()
+    await link.click()
+    await expect(card).toBeFocused()
+    await expect(card).toBeInViewport({ ratio: 1 })
+    await expect(link).toHaveCount(0)
+  }
+  await goToCard()
+  await expect(card).toContainText('Export broken')
+
+  await page.getByRole('group', { name: 'Status' }).getByRole('button', { name: /^All/ }).click()
+  await page.getByTestId('activity-log').scrollIntoViewIfNeeded()
+  await expect(card).not.toBeInViewport()
+  await goToCard()
+
+  await page.getByRole('tab', { name: 'Quick read' }).click()
+  await expect(page).toHaveURL(/#\/jobs\?view=quick$/)
+  await goToCard()
+  await expect(page.getByRole('tab', { name: 'Jobs' })).toHaveAttribute('aria-selected', 'true')
+})
+
+test('a refresh that fails keeps the list and says it may be old', async ({ page }) => {
+  await mockJobs(page)
+  await page.goto('/#/library')
+  await page.getByRole('button', { name: 'Jobs, 2 active' }).click()
+  const panel = page.getByRole('region', { name: 'Jobs' })
+  const note = panel.getByText("Couldn't refresh. This list may be out of date.")
+  await expect(panel.locator('.jobs-item')).toHaveCount(2)
+  await expect(note).toHaveCount(0)
+  await page.route((u) => u.pathname === '/api/jobs', (route) =>
+    route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something broke.' } } }))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(note).toBeVisible()
+  await expect(panel.locator('.jobs-item')).toHaveCount(2)
 })
 
 test('the button hides when the viewer may not list jobs', async ({ page }) => {
@@ -77,7 +121,7 @@ test('a job name in the panel links to its stage, its page, or the Jobs page whe
     { job_id: 'sources_search', status: 'running', progress: null, message: '', error: null, description: 'Search sources', gpu_touching: false, started_at: 1, finished_at: null, updated_at: 1, owned_by_me: true, drama_id: null, kind: 'other', page: 'sources' },
   ])
   await page.goto('/#/library')
-  await page.getByRole('button', { name: 'Jobs (3 jobs running)' }).click()
+  await page.getByRole('button', { name: 'Jobs, 3 active' }).click()
   const panel = page.getByRole('region', { name: 'Jobs' })
   await expect(panel.getByRole('link', { name: 'Translate Signal' })).toHaveAttribute('href', '#/drama/3/translate')
   await expect(panel.getByRole('link', { name: 'Search sources' })).toHaveAttribute('href', '#/sources')
@@ -120,6 +164,12 @@ test('a Quick read working on the PC shows in the badge and the panel, and Drop 
   const section = page.getByTestId('jobs-quick-reads')
   await expect(section).toContainText('site.example / series/ch-4')
   await expect(section).toContainText('3 of 5 pages left')
+  await section.getByRole('link', { name: 'All Quick reads' }).click()
+  await expect(page.getByTestId('quick-read-runs')).toBeVisible()
+  // The same link works again after the other tab was picked by hand.
+  await page.getByRole('tab', { name: 'Jobs' }).click()
+  await expect(page.getByTestId('quick-read-runs')).toHaveCount(0)
+  await page.getByRole('button', { name: /^Jobs/ }).click()
   await section.getByRole('link', { name: 'All Quick reads' }).click()
   await expect(page.getByTestId('quick-read-runs')).toBeVisible()
   await page.getByRole('button', { name: /^Jobs/ }).click()
