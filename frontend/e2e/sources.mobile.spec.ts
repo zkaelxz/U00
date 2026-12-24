@@ -271,6 +271,8 @@ test('phone: a tracked series with a long title wraps, and its options stay insi
   // The confirm step carries the whole title.
   await sheet.getByRole('button', { name: `Untrack ${title}` }).click()
   expect(await sheet.evaluate((d) => d.scrollWidth - d.clientWidth), 'sheet scrolls sideways').toBeLessThanOrEqual(0)
+  const cancel = (await sheet.getByRole('button', { name: 'Cancel', exact: true }).boundingBox())!
+  expect(cancel.width, 'Cancel is not broken in two beside the long label').toBeGreaterThan(60)
   await tallTargets(page, 'dialog.sheet[open]')
   expect(s.unmocked).toEqual([])
 })
