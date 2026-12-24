@@ -144,6 +144,21 @@ describe('a series moved to another site', () => {
     expect(history(other.reads)).toEqual([owl.url])
     vi.unstubAllGlobals()
   })
+
+  it('is listed once after an undo, also when the chapter last read was not found on the new site', () => {
+    const m = new Map([['baihe.pref.browse.phoneTracked', JSON.stringify([owl])]])
+    vi.stubGlobal('window', { localStorage: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } })
+    recordOpen(owl.url, 'https://a.example/s/owl/3', 150, { title: owl.title, cover: '', site: SITE, chapter: 'https://a.example/s/owl/3' })
+    let pc: PhoneReads = {}
+    const synced = () => { pc = applyRows(relayed(buildRows([], {}, loadReads(), both, 0)), [], {}, pc, both).reads }
+    movePhoneSeries(owl, { url: there, title: owl.title, cover: '', site: { name: 'Site B', url: 'https://b.example/top', lang: 'en' }, known: 12 }, { pairs: new Map() }, 1000)
+    synced()
+    undoPhoneMove(owl.url, there, 2000)
+    synced()
+    const back = applyRows(relayed(buildRows([], {}, pc, both, 0)), [], {}, loadReads(), both).reads
+    expect(historyRows(back).map((r) => r.url)).toEqual([owl.url])
+    vi.unstubAllGlobals()
+  })
 })
 
 const signedIn: SessionState = {

@@ -12,8 +12,9 @@ from lib.errors import InvalidInputError
 from sources import phone_sync
 
 MAX_ROWS_PER_CALL = 500
-# Clocks this close are taken to agree: a slow connection alone can look like that.
-_CLOCK_SLACK_MS = 60_000
+# How far off a phone's clock is counts in whole minutes: a slow connection moves it by seconds, and all
+# the calls of one sync should agree on it.
+_CLOCK_STEP_MS = 60_000
 _KEY = re.compile(r"^([tr]):[0-9]{1,9}:/[^\x00-\x20\x7f]{0,500}$")
 _KINDS = {"t": "tracked", "r": "reads"}
 
@@ -42,8 +43,7 @@ def sync(user_id: int, since: int, rows: list, phone_now: int | None = None) -> 
     if len(rows) > MAX_ROWS_PER_CALL:
         raise InvalidInputError("Too many entries in one sync.")
     ahead = 0 if phone_now is None else phone_now - int(time.time() * 1000)
-    if abs(ahead) < _CLOCK_SLACK_MS:
-        ahead = 0
+    ahead = round(ahead / _CLOCK_STEP_MS) * _CLOCK_STEP_MS
     # Once per key: each row of a series costs a read and a write of all its marks.
     clean = {c["key"]: c for c in (_clean(r) for r in rows) if c}
     phone_sync.apply(user_id, list(clean.values()), ahead)
