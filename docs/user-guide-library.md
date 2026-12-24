@@ -316,7 +316,10 @@ Raw and translated text side by side, for proofing and language learning.
   choose the picture and drag a cover-shaped box over it. The folder list at **Library > Series** shows the cover of each series' first
   title that has one.
 - **Metadata**: cover, genre, publication status, chapter count, custom tags, private notes, reading/listening
-  time estimates.
+  time estimates. **Save details** and **Save credits** never replace newer text you haven't seen: if a field you
+  edited (the source language aside) was changed after you started (in another tab, by someone else or by a run),
+  nothing is saved, your text stays in the form and what the field says now shows under the button. Save again to
+  keep yours, or press **Use this instead**.
 - **Stream / release date**: set it in a title's Media > Details (empty = unknown; Baihe never guesses it from
   the date added). The Library can sort by it (titles without a date last) and **Group by** series, media type
   or status, both under **View**, with each series' titles oldest first so you can watch in order; a series page has its own **Sort
@@ -362,9 +365,11 @@ Raw and translated text side by side, for proofing and language learning.
   kept and become "No series", while the series glossary, series characters, instructions, translation memory,
   dismissed suggestions and learned style profile are deleted with it. A series holding anything needs DELETE
   typed; an empty one a second press. It is refused while a job runs for any of its titles, and no files are
-  touched). A title with no series gets a private series of its own the first time you save a glossary term or
+  touched). A title with no series gets a series of its own, shared or private as the title is, the first time you save a glossary term or
   series instructions, so a single novel can have a glossary; pick a series, or "New series…", in its Glossary
-  to share one between titles. The Series page's **Defaults** tab holds default title settings (translation
+  to share one between titles. A title you take out of its own series goes back to it with the next term you
+  save, unless the title was made private, shared or given to someone else since: then it gets a new one with
+  its terms copied, so saving a term never changes who can see a title. The Series page's **Defaults** tab holds default title settings (translation
   engine, the Translate toggles and the Transcribe tuning; never API keys, Groq transcription or Thinking,
   which only someone allowed to use paid engines may switch on for a title): a new title in the series starts
   with them, a title moved into it gets them only for settings it has no value for, and **Apply to all titles
@@ -397,7 +402,8 @@ Raw and translated text side by side, for proofing and language learning.
   default, or from Settings because the title has none. A series default or a profile is copied onto a title
   when you apply it, so a profile's values show as the title's own.
 - **Search and bulk actions**: a global search over every drama's original and translated lines; bulk status,
-  **Series…** (put every selected title in an existing or new series, or take them out; the library admin's
+  **Series…** (put every selected title in an existing or new series, or take them out; private titles going
+  into a shared series are asked about first; the library admin's
   bar, like status and lists), delete (typed confirm) and translate (skips dramas without a key, lines, or
   already running). After **Select**, click titles to pick them. **Shift+click** (or Shift+Space on a title)
   picks every title from the last one you clicked to this one, or clears them when that last click un-picked
@@ -420,7 +426,8 @@ Raw and translated text side by side, for proofing and language learning.
 - **Series in the details popup**: a title's details show its series (linked to the series page) or "No series
   (no shared glossary)". **Add to series…** / **Change…** picks an existing series, creates one ("+ New
   series…") or removes the title from its series; it works from away for an admin, and members don't see the
-  button.
+  button. Here, in Edit details and in the title's Glossary, a private title joins a shared series only after you
+  press **Add and share**, because everyone can see it there.
 - **Last capture in the details popup**: after the browser extension saves a chapter into a title, its details
   show the line the capture ended with (for example "Saved 69 of 69 pages…") and when, so you can read it
   after the extension popup is gone. **Earlier captures** lists up to four before it; only the newest five are
@@ -486,8 +493,19 @@ Raw and translated text side by side, for proofing and language learning.
   PC, **Check files** reads every older title's media once, in the background, so those titles can be matched
   by file too; links to titles added from a watched folder or a download are matched after the next Check
   files.
-- **Backup and restore**: a line at the top says whether automatic backups are on and when the last one ran. A database-only snapshot or a full zip with media, streamed to disk; restore
-  validates the zip first and needs a typed confirm. Signed-in browser sessions from Sources are not included,
+- **Backup and restore**: a line at the top says whether automatic backups are on and when the last one ran. A
+  database-only snapshot or a full zip with media, streamed to disk. **Restore** takes either file, up to the
+  upload limit (Settings > Advanced > Uploads). It reads the file first and shows its kind, date and number of
+  titles beside this library's, with the titles the file does not have; only then can you type the confirm. It
+  replaces the whole library: edits made since the backup are lost also in titles it holds, spending limits
+  and this month's spending go back to the backup's values, everyone signs in again, and auto-run waits until
+  you press Continue. Titles and files the backup does not have stay in the previous library beside the
+  library folder, and media a backup leaves out is brought back for the titles it holds, also from a copy an
+  earlier restore or Reset library kept. A backup of one person's items is refused while this library has
+  titles it lacks; add its titles with "From a backup file…" instead. If `sources.db` (tracked series and
+  source settings) is damaged, a backup is made without it and says so, and restoring a backup that has one
+  replaces it, with the source settings back at their defaults. Signed-in browser sessions from Sources are
+  not included,
   nor are API keys, members' own keys and sign-in sessions: enter the keys again after a restore. A full
   backup is read back and checked once written (the job shows the check's progress, and Cancel stops it); one
   that fails the check is removed and the job says "The backup failed its check", leaving earlier backups as
@@ -513,7 +531,9 @@ Raw and translated text side by side, for proofing and language learning.
   backup; it never tries to repair the file. If your data folder can't be found, for example because the USB,
   external or network drive it is on isn't connected, Baihe doesn't start and names the folder, so it never
   makes a second, empty library in its place: connect the drive and start again. If you deleted the folder and
-  want to start empty, create it again first. Importing titles with "From a backup file…" (Library tools >
+  want to start empty, create it again first. It is the same when the `library` folder is gone from a data folder
+  Baihe has used, or `library.db` is gone from a library that still has title files: Baihe says what to put
+  back, or how to start empty. Importing titles with "From a backup file…" (Library tools >
   Backup) adds each series as a new "… (imported <date>)" series, unless you tick "Add each series to the one
   of the same name here": then a series whose name matches one you may add titles to joins it, its new
   characters and glossary terms are added, a character with the same name stays yours with the two voice
@@ -551,10 +571,10 @@ Raw and translated text side by side, for proofing and language learning.
   none), private titles stay private, the restore summary says how many titles changed owner, and the backup's
   followed live channels pass to the PC owner with automatic checks off. Restoring one title from an automatic
   backup copy matches its owner the same way (by email, or the PC owner when there is no match or the copy
-  holds no accounts), keeps a private title private, and the result says how many owners changed. Media of
-  titles added since a database-only backup, and folders that backup lacks, stay in the previous library
-  beside the library folder; Storage > Previous library shows its size and deletes it. Reset library keeps a
-  copy of the last library there too.
+  holds no accounts), keeps a private title private, and the result says how many owners changed. Storage >
+  Previous library shows the size of the previous libraries a restore kept and deletes them, but not while a
+  title in your library still needs a file that is only there. Reset library keeps a copy of the last library
+  there too.
 - **Keep original files** (a title's Media > Add media tab): when on, the storage scan presets never remove
   that title's source audio and video, uploaded files, raw novel text, raw transcripts or page scans; the
   export zip puts them in the title's `originals/` folder; and deleting an item from Trash that came from the

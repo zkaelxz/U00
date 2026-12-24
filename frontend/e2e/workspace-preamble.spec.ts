@@ -128,6 +128,6 @@ test('Edit details can take a title out of its series (series_id 0)', async ({ p
   await expect(series).toHaveValue('7')
   await series.selectOption('')
   await page.getByRole('button', { name: 'Save details' }).click()
-  await expect.poll(() => bodies).toEqual([{ series_id: 0 }])
+  await expect.poll(() => bodies).toEqual([{ series_id: 0, expected: { series_id: 7 } }])
   await expect(series).toHaveValue('')
 })
