@@ -65,18 +65,19 @@ def test_a_text_that_is_no_number_has_no_value():
     ("第5卷", "t:第5卷"), ("Chapter 5①", "n:0:5"), ("Chapter 5½", "n:0:5"), ("第①话", "n:0:1"),
     # A season or one part of a chapter that says so is only ever its own text.
     ("S2E5 Episode 5", "t:s2e5 episode 5"), ("第5話 上篇", "t:第5話 上篇"), ("第5話 夜 下", "t:第5話 夜 下"),
+    ("第5話 前編 旅立ち", "t:第5話 前編 旅立ち"), ("5화 후편 눈", "t:5화 후편 눈"),
 ])
 def test_chapter_key(title, key):
     assert chapter_key(title) == key
 
 
 PARTS = [("第5話①", "第5話②"), ("第5話Ⅰ", "第5話Ⅱ"), ("第5話❶", "第5話❷"), ("第5話 弐", "第5話 参"), ("第5話㊤ 夜", "第5話㊦ 夜"),
-         ("第5話 旅①", "第5話 旅②"), ("第5話 旅 前編", "第5話 旅 後編"), ("第5話 その1", "第5話 その2"), ("第5话（一）", "第5话（十二）"),
-         ("第5话 上 夜雨", "第5话 下 夜雨"), ("5화 상", "5화 하"), ("5화 전편", "5화 후편"), ("Chapter 5a", "Chapter 5b"),
+         ("第5話 旅①", "第5話 旅②"), ("第5話 その1", "第5話 その2"), ("第5话（一）", "第5话（十二）"),
+         ("第5话 上 夜雨", "第5话 下 夜雨"), ("5화 상", "5화 하"), ("Chapter 5a", "Chapter 5b"),
          ("Chapter 5 Rain, First Half", "Chapter 5 Rain, Second Half"), ("Chapter 5 First Half", "Chapter 5 Latter Half"),
          ("Chapter 5: Rain (1/2)", "Chapter 5: Rain (2/2)"), ("Chapter 5 Part Three", "Chapter 5 Part Four"),
          # the whole chapter, or one that was put out between two
-         ("第5話", "第5話 後編"), ("第5話 旅", "第5話 旅②"), ("Chapter 5", "Chapter 5½"),
+         ("第5話", "第5話②"), ("第5話 旅", "第5話 旅②"), ("Chapter 5", "Chapter 5½"),
          # a second marker's number is the part's
          ("Chapter 5 Episode 2", "Chapter 5 Episode 3")]
 
@@ -132,15 +133,14 @@ def test_chapters_listed_twice_are_counted_as_ambiguous():
     (["第1話 朝", "第2話 旅", "第3話 旅"], ["第1話 朝", "第2話 手紙", "第3話 旅", "第4話 旅"], [0, None, 1, 2], {1}),
     (["第1話 朝", "第2話 番外編"], ["第1話 朝", "第2話 昼", "第3話 番外編", "第4話 夜"], [0, None, 1, None], {1}),
     (["第1話 朝", "第2話 旅", "第3話 旅"], ["第1話 朝", "第2話 旅", "第3話 旅", "第4話 旅"], [0, 1, 2, None], set()),
-    (["1章 朝", "2章 昼", "3章 夜"], ["1章 朝", "2章 手紙", "3章 昼", "4章 夜"], [0, None, 1, 2], set()),
-    (["Vol. 1 Dawn", "Vol. 2 Noon"], ["Vol. 1 A letter", "Vol. 2 Dawn", "Vol. 3 Noon"], [None, 0, 1], set()),
+    (["1章 朝", "2章 昼", "3章 夜"], ["1章 朝", "2章 手紙", "3章 昼", "4章 夜"], [0, None, 1, 2], {1}),
+    (["Vol. 1 Dawn", "Vol. 2 Noon"], ["Vol. 1 A letter", "Vol. 2 Dawn", "Vol. 3 Noon"], [None, 0, 1], {0}),
     # another title in the same place
     (["Dawn", "Noon", "Dusk"], ["Dawn", "Something else", "Dusk"], [0, 1, 2], set()),
     (["Dawn", "Noon", "Dusk"], ["Dawn", "Something else", "Dusk (revised)"], [0, 1, 2], set()),
     (["Dawn", "Noon", "Dusk"], ["Dawn", "A letter", "The Noon", "Dusk"], [0, None, 1, 2], {1}),
     (["第1話", "第2話"], ["第1話", "第2話 帰り道"], [0, 1], set()),
     (["第1話", "第2話 旅"], ["第1話", "第2話 帰り道"], [0, 1], set()),
-    (["第1話", "第2話 前編"], ["第1話", "第2話"], [0, 1], set()),
     (["Dawn", "Noon"], ["Dawn", ""], [0, 1], set()),
     # its second part was written since
     (["第1話", "第2話 旅"], ["第1話", "第2話 旅①", "第3話 旅②"], [0, 1, None], set()),
@@ -160,8 +160,9 @@ def test_chapters_listed_twice_are_counted_as_ambiguous():
     (["Dawn", "Chapter 5"], ["Dawn", "The 10:55 train"], [0, None], {1}),
     (["Dawn", "0:12"], ["Dawn", "Chapter 1234"], [0, None], {1}),
     (["第9話", "第10話"], ["第9話", "第100話"], [0, None], {1}),
-    (["第1話 番外", "第2話 昼"], ["第1話 朝", "第2話 番外", "第3話 昼"], [None, None, 1], {0, 1}),
+    (["第1話 番外", "第2話 昼"], ["第1話 朝", "第2話 番外", "第3話 昼"], [None, 0, 1], {0}),
     (["第1話", "第2話 前編"], ["第1話", "第2話 後編"], [0, None], {1}),
+    (["第1話", "第2話 前編"], ["第1話", "第2話"], [0, None], {1}),
     (["第1話", "第2話 前編"], ["第1話", "第3話 前編"], [0, None], {1}),
     (["第1話", "第2話 旅①"], ["第1話", "第2話 旅②"], [0, None], {1}),
     (["Dawn", "Noon", "Dusk"], ["Dawn", "A letter", "A reply", "Dusk"], [0, None, None, 2], {1, 2}),

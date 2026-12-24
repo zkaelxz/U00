@@ -162,7 +162,7 @@ def sort_chapters_grouped(chapters):
 
 # A title that names a season or one half of a split chapter says more than its number, so
 # it is only ever matched as exact text. other_part tells the halves apart that this can't see.
-_SPLIT = re.compile(r"season|第\s*\S{1,4}\s*[季期]|\bs\d+\s*e\d+|[(（\[]\s*[上中下前后後]|part\s*\d|[上中下前后後]篇|[上中下]\s*$", re.I)
+_SPLIT = re.compile(r"season|第\s*\S{1,4}\s*[季期]|\bs\d+\s*e\d+|[(（\[]\s*[上中下前后後]|part\s*\d|[上中下前后後][篇編编]|[상중하전후]편|[上中下]\s*$", re.I)
 
 
 # Text past either limit is no chapter title. Normalizing it and the number patterns take quadratic
@@ -349,9 +349,10 @@ def _folded(title: str) -> str | None:
 
 
 def _name(title: str) -> str | None:
-    """A title without its chapter number, or all of it when nothing else is in it."""
+    """A title without its chapter number, or all of it when nothing else is in it, or only which part
+    of that chapter it is."""
     t = _normal((title or "")[:_MAX_TITLE])
-    if len(t) > _MAX_TITLE or _TOO_MANY_DIGITS.search(t):
+    if len(t) > _MAX_TITLE or _TOO_MANY_DIGITS.search(t) or _only_part(_words(title or "")):
         return _folded(title)
     bare = _LEADING_NUM.sub(" ", _MARKER_NUM.sub(" ", t), count=1)
     return _folded(re.sub(r"^[\W_]+|[\W_]+$", "", bare)) or _folded(title)

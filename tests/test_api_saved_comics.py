@@ -510,7 +510,8 @@ def test_a_chapter_number_listed_twice_is_still_saved_twice(fakes, root):
 
 @pytest.mark.parametrize("first, second", [
     ("第5話①", "第5話②"), ("第5話 前編", "第5話 後編"), ("第5話(1)", "第5話(2)"), ("第5話 旅立ち①", "第5話 旅立ち②"),
-    ("第5話 旅立ち 前編", "第5話 旅立ち 後編"), ("第5话（一）", "第5话（二）"), ("第5话 上 夜雨", "第5话 下 夜雨"),
+    ("第5話 旅立ち 前編", "第5話 旅立ち 後編"), ("第5話 前編 旅立ち", "第5話 後編 帰郷"),
+    ("第5话（一）", "第5话（二）"), ("第5话 上 夜雨", "第5话 下 夜雨"),
     ("5화 (상)", "5화 (하)"), ("5화 전편", "5화 후편"), ("Chapter 5a", "Chapter 5b"),
     ("Chapter 5: Rain (1/2)", "Chapter 5: Rain (2/2)"), ("Chapter 5 Part One", "Chapter 5 Part Two"),
     # The whole chapter is not one half of it, and one half is not the whole.
@@ -521,6 +522,18 @@ def test_one_part_of_a_split_chapter_is_not_taken_for_another(fakes, root, first
     assert _save_listing(fakes, root, [first]) == ["saved"]
     assert _save_listing(fakes, root, [second]) == ["saved"]
     assert _save_listing(fakes, root, ["第4.5話", first, second]) == ["saved", "skipped", "skipped"]
+
+
+def test_a_file_that_can_be_either_part_of_a_chapter_is_taken_for_neither(fakes, root):
+    # The site gave its first part the part's name once the second one was out.
+    assert _save_listing(fakes, root, ["第5話"]) == ["saved"]
+    assert _save_listing(fakes, root, ["第5話 旅立ち①", "第5話 旅立ち②"]) == ["saved"] * 2
+    assert _save_listing(fakes, root, ["第4話", "第5話 旅立ち①", "第5話 旅立ち②"]) == ["saved", "skipped", "skipped"]
+
+
+def test_a_second_part_is_not_taken_for_a_file_that_names_no_part(fakes, root):
+    assert _save_listing(fakes, root, ["第5話", "第5話 旅立ち①"]) == ["saved"] * 2
+    assert _save_listing(fakes, root, ["第5話 旅立ち②"]) == ["saved"]
 
 
 def test_a_saved_file_without_pictures_does_not_count_as_the_chapter(fakes, root):

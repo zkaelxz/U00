@@ -37,7 +37,6 @@ check (services/chapter_check_service.py), which saves new chapters of a series 
 each write their own `.part`, and the rename keeps one whole file.
 """
 
-import itertools
 import logging
 import os
 import re
@@ -331,17 +330,21 @@ class _SavedChapters:
         self._files = None
 
     def find(self, ch, path: str) -> str | None:
-        """`path` (the chapter's own file name) or the one file with its key. A key listed or
-        saved twice (Chapter 1 of two seasons) can't say which chapter a file is, so then only
-        the exact name counts, unless it is for the parts of one chapter."""
+        """`path` (the chapter's own file name), or the one file with its title, or the one with its
+        key. A key listed or saved twice (Chapter 1 of two seasons, the parts of one chapter) can't
+        say which chapter a file is."""
         if os.path.exists(path) and _has_images(path):
             return path
         if self._files is None:
             self._files = self._by_key(self._saved_in(os.path.dirname(path)))
         title = _file_title(ch)
-        listed, files = self._same(self._listed, title), self._same(self._files, title)
-        if len(listed) == 1 and len(files) == 1 and _has_images(files[0]):
-            return files[0]
+        key = chapter_order.chapter_key(title)
+        listed, files = self._listed.get(key, []), self._files.get(key, [])
+        for ours, theirs in (([x for x in listed if x[0] == title], [x for x in files if x[0] == title]),
+                             (listed, files)):
+            if (len(ours) == 1 and len(theirs) == 1 and _has_images(theirs[0][1])
+                    and not chapter_order.other_part(title, theirs[0][0])):
+                return theirs[0][1]
         return None
 
     @staticmethod
@@ -352,13 +355,6 @@ class _SavedChapters:
             if key is not None:
                 found.setdefault(key, []).append((title, file))
         return found
-
-    @staticmethod
-    def _same(by_key: dict, title: str) -> list:
-        """The files of what can be this chapter; two are enough to see that it can't be told."""
-        same = (file for other, file in by_key.get(chapter_order.chapter_key(title), ())
-                if not chapter_order.other_part(title, other))
-        return list(itertools.islice(same, 2))
 
     @staticmethod
     def _saved_in(folder: str) -> list:
