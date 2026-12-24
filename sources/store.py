@@ -940,12 +940,12 @@ from sources.store_tracking import (  # noqa: E402,F401
     import_retry_rows, hide_retry_rows, show_retry_rows, set_tracked_drama, forget_drama_links, unlink_all_dramas, begin_unlink_all_dramas, set_tracked_save, set_tracked_auto_import, MAX_SAVE_PENDING, save_pending_ids,
     set_save_pending, untrack_series, known_chapters, chapters_waiting, poll_validators,
     save_poll_validators, list_tracked_series, follow_series, unfollow_series, followers,
-    known_chapter_ids, record_new_chapters, CHECK_CYCLE_LEASE_KEY, _setting_float,
+    known_chapter_ids, record_new_chapters, record_other_copies, CHECK_CYCLE_LEASE_KEY, _setting_float,
     claim_check_cycle, release_check_cycle, mark_checked, chapter_arrivals, set_next_check,
     clear_check_schedule, check_running, delete_series_rows, forget_earlier_arrivals, list_notifications,
     dismiss_notification, restore_notification, new_chapter_counts_by_drama, followed_dramas)
 from sources.store_moves import (  # noqa: E402,F401
-    move_tracked_series, record_saved_move, undo_move, list_moves, save_folder, forget_move_undo, MAX_MOVES)
+    move_tracked_series, record_saved_move, undo_move, imported_before_undo, list_moves, save_folder, forget_move_undo, MAX_MOVES)
 from sources.store_domains import (  # noqa: E402,F401
     remember_images, hashes_seen_elsewhere, get_extraction, put_extraction, delete_extraction,
     _domains_key, _last_good_key, domain_list, set_domain_list, last_good_domain,

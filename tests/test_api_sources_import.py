@@ -315,6 +315,15 @@ def _load_series(client, name="alpha", series_id="s1"):
     wait_for_job(search.SERIES_JOB_PREFIX + name, missing_ok=True)
 
 
+def test_a_series_is_not_tracked_from_a_list_with_chapters_left_out(client, fakes):
+    fakes["alpha"] = _make("alpha")
+    fakes["alpha"].chapter_notice = "Some volumes could not be loaded."
+    _load_series(client)
+    r = client.post("/api/sources/tracked", json={"source": "alpha", "series_id": "s1", "tracked": True})
+    assert r.status_code == 409 and "Some volumes could not be loaded" in r.json()["error"]["message"]
+    assert store.list_tracked_series() == []
+
+
 def test_track_needs_a_loaded_series(client, fakes):
     fakes["alpha"] = _make("alpha")
     body = {"source": "alpha", "series_id": "s1", "tracked": True}
@@ -410,6 +419,23 @@ def test_chapter_check_auto_import_skips_a_busy_drama(client, fakes, monkeypatch
     assert [(r["chapter_id"], r["status"]) for r in store.import_retry_rows("alpha", "s1", did)] \
         == [("c2", "not_attempted"), ("c10", "not_attempted")]
     assert store.list_tracked_series()[0]["last_check_error"]
+
+
+def test_new_chapters_are_imported_in_reading_order(client, fakes, monkeypatch):
+    fakes["alpha"] = _make("alpha")
+    fakes["alpha"].chapters_in_site_order = False
+    listed = fakes["alpha"].get_chapters
+    monkeypatch.setattr(fakes["alpha"], "get_chapters", lambda self, sid: listed(self, sid)[::-1])
+    did = _novel()
+    store.track_series("alpha", "s1", "Series T", "", did,
+                       known_chapters=[c for c in _chapters("alpha", "s1") if c.chapter_id == "c1"])
+    store.set_setting("auto_queue_new_chapters", True)
+    monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+    sent = []
+    monkeypatch.setattr(pipeline, "start_import", lambda source, sid, chapters, *a, **k: sent.append(
+        [c.chapter_id for c in chapters]) or True)
+    chapter_check_service.run_check_cycle(adapter_factory=lambda n: fakes["alpha"]())
+    assert sent == [["c2", "c10"]]
 
 
 def test_direct_import_keeps_a_failed_chapter_for_retry(client, fakes):
