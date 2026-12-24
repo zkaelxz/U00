@@ -599,6 +599,21 @@ class TestInstall:
         assert layout.helper_script.read_text(encoding="utf-8") == "new"
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
 
+    def test_a_failed_copy_after_setup_unlocked_the_folder_starts_the_old_service_again(
+            self, layout, source, monkeypatch):
+        win = FakeWindows()
+        svc = _services(layout, win, source)
+        svc.install()
+        # Also takes away the account's own right to run what is in the install folder.
+        svc.stop(for_update=True)
+
+        def full_disk(*args):
+            raise OSError(28, "No space left on device")
+        monkeypatch.setattr(svc, "_swap_in_admin_files", full_disk)
+        with pytest.raises(OSError, match="No space"):
+            svc.install()
+        assert win.services["BaiheStudio"]["state"] == "RUNNING"
+
     def test_a_failed_copy_whose_old_folder_cant_come_back_leaves_the_service_stopped(
             self, layout, source, monkeypatch):
         win = FakeWindows()

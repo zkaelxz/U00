@@ -550,11 +550,14 @@ class TestChosenPort:
         self._legacy(layout)
         for name in win.services:
             win.services[name]["state"] = "STOPPED"     # Setup stopped them
-        before, calls = self._snapshot(layout), len(win.calls)
+        before, calls, rights = self._snapshot(layout), len(win.calls), win.state(layout.root)
         assert service_cli.main(["install", "--port", bad], services=svc, admin=True) == 2
         assert "Nothing was changed" in capsys.readouterr().err
         assert self._snapshot(layout) == before
-        assert {c[1] for c in win.calls[calls:]} <= {"query", "qc", "start"}
+        # Setup may have unlocked the install folder, so the service gets its own entry back.
+        grant = [str(part) for part in service_control.install_folder_grant(layout)[0]]
+        assert {c[1] for c in win.calls[calls:] if c != grant} <= {"query", "qc", "start"}
+        assert win.state(layout.root) == rights
         # The services Setup stopped run again as they were.
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
         assert win.services["BaiheCaddy"]["state"] == "STOPPED"     # it is disabled

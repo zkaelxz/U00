@@ -457,6 +457,19 @@ class Services:
                                 f"Nothing was changed: the service keeps port {current}.")
         return port
 
+    def _start_old_service(self, name: str) -> None:
+        """Starts a service that was there before a failed install. Unlocking
+        the install folder also took away BaiheStudio's right to run what is
+        in it, and Windows refuses to start it without."""
+        if name == APP_SERVICE:
+            try:
+                cmd, timeout = install_folder_grant(self.layout)
+                self.run(cmd, timeout=timeout)
+            except Exception as e:
+                # The folder may never have been unlocked, so the start is still worth trying.
+                self.run.log(f"Couldn't let {name} run the install folder again: {e}")
+        start_service(name, self.run, sleep=self.sleep)
+
     def _start_again(self) -> None:
         """Starts the services Setup stopped before an install that was
         refused, as they were set up: best effort."""
@@ -464,7 +477,7 @@ class Services:
             try:
                 if (query_state(name, self.run) == "STOPPED"
                         and query_start_type(name, self.run) == "AUTO_START"):
-                    start_service(name, self.run, sleep=self.sleep)
+                    self._start_old_service(name)
             except Exception:
                 pass
 
@@ -752,11 +765,7 @@ class Services:
                         # This run set it disabled until the household
                         # listener answered; it was on before.
                         self.run([SC, "config", name, "start=", "auto"])
-                    else:
-                        # Unlocking the install folder took this right away too.
-                        cmd, timeout = install_folder_grant(lay)
-                        self.run(cmd, timeout=timeout)
-                    start_service(name, self.run, sleep=self.sleep)
+                    self._start_old_service(name)
                 except Exception:
                     pass
         if APP_SERVICE not in created:
