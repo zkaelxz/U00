@@ -214,7 +214,7 @@ def _stage_view(row) -> dict:
     def number(value):
         # A restored backup file can hold anything in these columns.
         return value if isinstance(value, (int, float)) and math.isfinite(value) else None
-    failures = number(row["consecutive_failures"]) or 0
+    failures = int(number(row["consecutive_failures"]) or 0)
     return {"light": _light_for(failures), "consecutive_failures": failures,
             "last_success": number(row["last_success"]), "last_failure": number(row["last_failure"]),
             "last_error_type": row["last_error_type"]}

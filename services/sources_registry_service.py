@@ -146,7 +146,7 @@ def health_view(name: str) -> dict:
 
 def _stage_view(stage: str, went: dict) -> dict:
     """`went` is empty for a stage nobody has used yet."""
-    return {"stage": stage, "light": _LIGHTS.get(went.get("light")), "last_success": went.get("last_success"),
+    return {"stage": stage, "light": _LIGHTS.get(went.get("light", "")), "last_success": went.get("last_success"),
             "last_failure": went.get("last_failure"),
             "last_error_category": health.category(went.get("last_error_type"))}
 
