@@ -1649,6 +1649,14 @@ def test_a_restore_keeps_this_pcs_first_verified_times():
     assert us.CHECK_FAILED_KEY in lrs._RESTORE_KEPT_APP_SETTINGS
 
 
+def test_a_restore_keeps_what_this_pc_installs_by_itself():
+    from services import app_update_service as aus
+    from services import content_pack_service as cps
+    from services import library_restore_service as lrs
+    for key in (aus.SERVICE_AUTO_APPLY_KEY, us.INCLUDE_PRERELEASES_KEY, cps.HIGH_WATER_KEY):
+        assert key in lrs._RESTORE_KEPT_APP_SETTINGS
+
+
 def test_fetch_verified_refuses_a_signed_download_when_there_is_no_key(http):
     _serve_release(http)
     final = os.path.join(us.updates_dir(), NAME)

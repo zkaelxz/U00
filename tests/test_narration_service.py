@@ -7,11 +7,14 @@ import os
 import pytest
 
 import background_jobs
+from engine_backends import engine_registry
 from jobs import job_launch, job_table
+from lib import acting
 from voice import dub_narration
 from services import narration_service, settings_service
 from lib.errors import (ConflictError,
                                      InvalidInputError, NotFoundError)
+from tests.job_helpers import wait_for_job
 
 NOVEL = "他说：你好。\n\n夜很深了。风很大。"
 
@@ -63,7 +66,28 @@ class TestStart:
         monkeypatch.setattr(job_launch, "start_job",
                             lambda job_id, target, *a, **k: calls.append((job_id, a)) or True)
         assert narration_service.start_narration_run(did) == {"job_id": f"narration_{did}"}
-        assert calls[0][1][3:] == ("claude", "sk-secret", None)
+        assert calls[0][1][3:] == ("claude", "sk-secret", engine_registry.effective_default_model("claude"))
+
+    @pytest.mark.parametrize("permissions,runs_on", [
+        (["lines.edit"], "gemma4:31b-cloud"), (["lines.edit", "engines.paid"], "gpt-oss:120b-cloud")])
+    def test_runs_on_a_default_model_the_caller_may_use(self, isolated_db, key, monkeypatch, permissions, runs_on):
+        isolated_db.set_app_setting("pref.ollama_cloud_default", True)
+        isolated_db.set_app_setting(engine_registry.MODEL_OVERRIDE_DEFAULTS_KEY, {"ollama": "gpt-oss:120b-cloud"})
+        monkeypatch.setattr(narration_service, "TAG_ENGINES", ("ollama",))
+        did, used = _drama(isolated_db), []
+
+        def no_engine(name, api_key, model=None, **kwargs):
+            used.append(model)
+            raise RuntimeError("no engine here")
+        monkeypatch.setattr(engine_registry, "get_engine", no_engine)
+        token = acting.bind_request()
+        try:
+            acting.note_acting_principal({"user_id": 7, "permissions": permissions})
+            started = narration_service.start_narration_run(did, "ollama")
+        finally:
+            acting.unbind_request(token)
+        wait_for_job(started["job_id"])
+        assert used == [runs_on]
 
     def test_duplicate_conflict(self, isolated_db, key, monkeypatch):
         did = _drama(isolated_db)
