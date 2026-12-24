@@ -332,25 +332,33 @@ def llm_available(engine) -> bool:
     return engine is not None and bool(getattr(engine, "supports_reference", False))
 
 
-def prompt_safe(prompt: str) -> str:
+def prompt_safe(prompt: str, page_data: str | None = None, tag: str = "page_content") -> str:
     """The prompt with credential-shaped URL parameter values blanked and
     anything else secret-shaped redacted. A page read through a signed-in
     browser can carry session-derived credentials inside ordinary URLs
     (signed image tokens, auth_key=, access_token=...); the model only ever
     needs the page's content and the ids it answers with, so those values
     are blanked before any prompt leaves the app. Session cookies never get
-    this far at all: nothing in the app reads them (sources/auth_browser.py)."""
+    this far at all: nothing in the app reads them (sources/auth_browser.py).
+
+    page_data is scrubbed and only then appended as a marked data block:
+    scrubbing a finished block lets a page that ends in "token=" blank the
+    closing marker."""
+    from engine_backends.prompts import page_data_block
     from engine_backends.shared import scrub_url_credentials
-    return scrub_url_credentials(prompt)
+    safe = scrub_url_credentials(prompt)
+    if page_data is not None:
+        safe += page_data_block(tag, scrub_url_credentials(page_data))
+    return safe
 
 
-def ask_json(engine, prompt: str, max_tokens: int = 2000):
+def ask_json(engine, prompt: str, max_tokens: int = 2000, page_data: str | None = None):
     """The sources package's one call_llm_json: via prompt_safe(), logged to the
     usage log. Returns the parsed JSON object or None."""
     from engine_backends.paid_calls import logged_calls
     from engine_backends.llm_tasks import call_llm_json
     with logged_calls(engine, "sources_ai_fallback"):
-        text = call_llm_json(engine, prompt_safe(prompt), max_tokens=max_tokens, fallback=None)
+        text = call_llm_json(engine, prompt_safe(prompt, page_data), max_tokens=max_tokens, fallback=None)
     if not text:
         return None
     text = re.sub(r"^```json|^```|```$", "", text.strip(), flags=re.MULTILINE).strip()

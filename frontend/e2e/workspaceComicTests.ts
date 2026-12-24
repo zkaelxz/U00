@@ -177,7 +177,7 @@ export function defineComicWorkspaceTests() {
     await openAs(page, 'audio_drama', 'translate')
     await expect(page.getByRole('navigation', { name: 'Stages' }).locator('[data-comic-skipped]')).toHaveCount(0)
     await expect(page.getByTestId('open-in-scanlate')).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: /Translate/ }).first()).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Translate run' })).toBeVisible()
     await showActions(page)
     await expect(page.locator('.ws-actions').getByRole('link', { name: 'Read', exact: true })).toHaveAttribute('href', /#\/read\/1/)
   })

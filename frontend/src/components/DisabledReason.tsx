@@ -9,7 +9,7 @@ type Fix = { label: string } & ({ href: string } | { onClick: () => void })
 export function DisabledReason({ id, children, fix }: { id: string; children: string | null | undefined | false; fix?: Fix }) {
   if (!children) return null
   return (
-    <p className="muted" id={id}>
+    <p className="muted disabled-reason" id={id}>
       Still needed: {children}
       {fix && ' '}
       {fix && ('href' in fix ? <a href={fix.href}>{fix.label}</a> : <button type="button" className="link" onClick={fix.onClick}>{fix.label}</button>)}

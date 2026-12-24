@@ -13,6 +13,7 @@ import { listSavedChapters, listSavedSeries } from '../api/savedComics'
 import { ButtonLink } from '../components/Button'
 import { PageShell } from '../components/PageShell'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { EmptyState } from '../components/EmptyState'
 import type { SavedChapterList, SavedSeries } from '../types/savedComics'
 import { chapterCount, loadLastRead, mangaReadHref, mangaSeriesHref, seriesTitle, type LastRead } from './manga/mangaLogic'
 import { ago, isoTime } from './sources/sourcesFormat'
@@ -37,10 +38,9 @@ function SeriesList() {
       {items === null ? (
         !error && <p className="muted">Loading…</p>
       ) : items.length === 0 ? (
-        <p className="muted" data-testid="manga-empty">
-          No saved chapters yet. In <a href="#/sources">{PAGE_NAMES.online}</a>, open a comic series and use Save as CBZ, or
-          turn on “Save new chapters as CBZ” for a tracked series.
-        </p>
+        <EmptyState variant="first-run" testId="manga-empty" action={<ButtonLink href="#/sources">{PAGE_NAMES.online}</ButtonLink>}>
+          No saved chapters yet: open a comic series and use Save as CBZ, or turn on “Save new chapters as CBZ” for a tracked one.
+        </EmptyState>
       ) : (
         <SavedSeriesRows items={items} />
       )}

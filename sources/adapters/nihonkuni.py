@@ -26,7 +26,8 @@ import re
 from html import unescape
 from urllib.parse import quote, urlsplit
 
-from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only
+from ..base import (PlainImageDownload, SourceAdapter, blocks, first_block, https_only, img_attrs, last_match,
+                    layout_changed_class)
 from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, PageRef,
                       SearchResult, SeriesInfo)
 from ..registry import register
@@ -37,18 +38,23 @@ HOST = "nihonkuni.com"
 
 _SAFE_SLUG = re.compile(r"[a-z0-9][a-z0-9_-]{0,199}")
 _SAFE_LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,40}")
-_CARD = re.compile(r"<div class=\"manga-card\">(.*?)</div>\s*</div>", re.S)
-_CARD_TITLE = re.compile(r"class=\"manga-title\"\s+href=\"manga-([^\"/]+)\.html\"[^>]*>(.*?)</a>", re.S)
+_CARD = re.compile(r"<div class=\"manga-card\">")
+_CARD_END = re.compile(r"</div>\s*</div>")
+_CARD_TITLE = re.compile(r"class=\"manga-title\"\s+href=\"manga-([^\"/]+)\.html\"[^<>]*>")
+_LINK_END = re.compile(r"</a>")
 _CARD_COVER = re.compile(r"url\('(https://[^'\" ]+)")
 _OG = re.compile(r"<meta property=\"og:(title|image)\" content=\"([^\"]*)\"")
-_COVER_TITLE = re.compile(r"<img[^>]*title=\"([^\"]*)\"[^>]*class=\"manga-cover-image\"")
-_AUTHOR = re.compile(r"href='manga-author-[^']*'>([^<]+)</a>")
-_GENRE = re.compile(r"class=\"btn btn-xs btn-danger\" href='manga-list-genre-[^']*'>([^<]+)</a>")
-_STATUS = re.compile(r"info-field-label\">Status</div>\s*<div class=\"info-field-value\">(.*?)</div>", re.S)
-_CHAPTER = re.compile(r"<a href=\"read-([a-z0-9_-]+)-chapter-([^\"/]+)\.html\"[^>]*>\s*"
-                      r"<span class=\"chapter-name\">(.*?)</span>", re.S)
-_PAGE_IMG = re.compile(r"<img\b[^>]*\bclass=\"chapter-img\"[^>]*\bsrc=\"(https://[^\"]+)\"", re.S)
-_TAGS = re.compile(r"<[^>]+>")
+_TITLE_ATTR = re.compile(r"title=\"([^\"]*)\"")
+_AUTHOR = re.compile(r"href='manga-author-[^']*'>([^<>]+)</a>")
+_GENRE = re.compile(r"class=\"btn btn-xs btn-danger\" href='manga-list-genre-[^']*'>([^<>]+)</a>")
+_STATUS = re.compile(r"info-field-label\">Status</div>\s*<div class=\"info-field-value\">")
+_STATUS_END = re.compile(r"</div>")
+# The lengths are the ones _SAFE_SLUG and _SAFE_LABEL accept, so nothing usable is left out.
+_CHAPTER = re.compile(r"<a href=\"read-([a-z0-9_-]{1,200})-chapter-([^\"/]{1,41})\.html\"[^<>]*>\s*"
+                      r"<span class=\"chapter-name\">")
+_CHAPTER_END = re.compile(r"</span>")
+_IMG_SRC = re.compile(r"\bsrc=\"(https://[^\"]+)\"")
+_TAGS = re.compile(r"<[^<>]+>")
 
 LayoutChanged = layout_changed_class("NihonKuni")
 
@@ -107,14 +113,14 @@ class NihonKuniSource(PlainImageDownload, SourceAdapter):
         resp = self.client.get(f"{BASE_URL}/manga-list.html?name={quote(query, safe='')}&page={max(page, 1)}",
                                action=f"Searching NihonKuni for {query!r}", use_cache=False)
         out, seen = [], set()
-        for card in _CARD.findall(resp.text):
-            title_m = _CARD_TITLE.search(card)
+        for _, card in blocks(_CARD, _CARD_END, resp.text):
+            title_m, title = next(blocks(_CARD_TITLE, _LINK_END, card), (None, ""))
             if not title_m or title_m.group(1) in seen or not _SAFE_SLUG.fullmatch(title_m.group(1)):
                 continue
             slug = title_m.group(1)
             seen.add(slug)
             cover = _CARD_COVER.search(card)
-            out.append(SearchResult(self.name, slug, _text(title_m.group(2)), _series_url(slug),
+            out.append(SearchResult(self.name, slug, _text(title), _series_url(slug),
                                     https_only(cover.group(1)) if cover else ""))
         return out
 
@@ -127,12 +133,12 @@ class NihonKuniSource(PlainImageDownload, SourceAdapter):
         html = self._series_html(series_id)
         og = {k: unescape(v) for k, v in _OG.findall(html)}
         romaji = og.get("title", "").split(" - Read ", 1)[0].strip()
-        native = _COVER_TITLE.search(html)
-        title = unescape(native.group(1)).strip() if native and native.group(1).strip() else romaji
+        native = next((last_match(_TITLE_ATTR, a) for a in img_attrs(html)
+                       if 'class="manga-cover-image"' in a), "")
+        title = unescape(native).strip() or romaji
         if not title:
             raise LayoutChanged("this series's title")
-        status_m = _STATUS.search(html)
-        status_text = _text(status_m.group(1)).lower() if status_m else ""
+        status_text = _text(first_block(_STATUS, _STATUS_END, html)).lower()
         status = "completed" if "complete" in status_text else "ongoing" if status_text else "unknown"
         return SeriesInfo(
             self.name, series_id, title, _series_url(series_id), https_only(og.get("image")),
@@ -143,7 +149,8 @@ class NihonKuniSource(PlainImageDownload, SourceAdapter):
     def get_chapters(self, series_id: str):
         html = self._series_html(series_id)
         rows, seen = [], set()
-        for slug, label, name in _CHAPTER.findall(html):
+        for m, name in blocks(_CHAPTER, _CHAPTER_END, html):
+            slug, label = m.groups()
             if slug != series_id or label in seen or not _SAFE_LABEL.fullmatch(label):
                 continue
             seen.add(label)
@@ -157,7 +164,8 @@ class NihonKuniSource(PlainImageDownload, SourceAdapter):
     def get_pages(self, chapter):
         url = _chapter_url(_safe_slug(chapter.series_id, "series id"), _safe_label(chapter.chapter_id))
         html = self.client.get(url, action=f"Loading chapter {chapter.title}").text
-        urls = list(dict.fromkeys(_PAGE_IMG.findall(html)))
+        srcs = (last_match(_IMG_SRC, a) for a in img_attrs(html) if 'class="chapter-img"' in a)
+        urls = list(dict.fromkeys(u for u in srcs if u))
         if not urls:
             raise LayoutChanged("any page images in this chapter")
         return [PageRef(self.name, chapter.chapter_id, i, u, headers={"Referer": REFERER})

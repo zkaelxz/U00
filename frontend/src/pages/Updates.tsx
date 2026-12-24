@@ -12,6 +12,7 @@ import { featureOn } from '../api/features'
 import { Badge } from '../components/Badge'
 import { ButtonLink } from '../components/Button'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { EmptyState } from '../components/EmptyState'
 import { PageShell } from '../components/PageShell'
 import { RetryBanner } from '../components/RetryBanner'
 import { Section } from '../components/Section'
@@ -227,21 +228,15 @@ export default function UpdatesPage() {
           </>
         )}
       </p>
-      {data && !error && items.length === 0 && (
-        <>
-          <p className="muted" data-testid="updates-empty">
-            {all.length > 0
-              ? 'Nothing of that kind in the list.'
-              : 'Nothing new since the last check. Chapters of tracked series and your followed channels show up here once a check finds them. Channels are checked when you press Check now on the Live page, or every hour if you turned that on.'}
-          </p>
-          {all.length === 0 && (
-            <div className="actions">
-              {sourcesOn && <ButtonLink variant="secondary" href={sourcesHref()}>Browse for a series</ButtonLink>}
-              {canFollow && <ButtonLink variant="secondary" href={routeHref({ name: 'live' })}>Follow a channel</ButtonLink>}
-            </div>
-          )}
-        </>
-      )}
+      {data && !error && items.length === 0 && (all.length > 0 ? (
+        <EmptyState variant="filtered" testId="updates-empty" onClear={() => setFilter('all')}>Nothing of that kind in the list.</EmptyState>
+      ) : (
+        <EmptyState variant="first-run" testId="updates-empty" action={sourcesOn
+          ? <ButtonLink href={sourcesHref()}>Browse for a series</ButtonLink>
+          : canFollow && <ButtonLink href={routeHref({ name: 'live' })}>Follow a channel</ButtonLink>}>
+          Nothing new yet: chapters of tracked series show up here after a check, and followed channels after Check now on the Live page (or every hour, if you turned that on).
+        </EmptyState>
+      ))}
       {items.length > 0 && (
         <Paged items={items} testId="updates-more">
           {(visible) => groupByDay(visible).map((g) => (

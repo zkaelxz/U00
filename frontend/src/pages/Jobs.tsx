@@ -15,6 +15,7 @@ import { useDeveloperMode } from '../hooks/developerMode'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { PageShell } from '../components/PageShell'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { EmptyState } from '../components/EmptyState'
 import { statusTone } from '../components/labels'
 import { buttonClass } from '../components/uiClasses'
 import { useJobs, jobsRefusal, useNow } from '../hooks/useJobs'
@@ -192,7 +193,9 @@ export default function JobsPage() {
     >
       <div id={tabPanelId('jobs', 'jobs')} role="tabpanel" aria-labelledby={tabButtonId('jobs', 'jobs')} className="page-shell-body">
       {refused !== null ? (
-        <p className="muted" role="status" data-testid="jobs-refused">{REFUSED_TEXT[refused]}</p>
+        <EmptyState variant="blocked" testId="jobs-refused" action={<ButtonLink href={routeHref({ name: 'library' })}>Go to Library</ButtonLink>}>
+          {REFUSED_TEXT[refused]}
+        </EmptyState>
       ) : (
         <>
           {error != null && <ErrorBanner error={error} />}
@@ -211,10 +214,9 @@ export default function JobsPage() {
               ))}
             </ul>
           ) : all.length === 0 ? (
-            <div className="jobs-empty" data-testid="jobs-empty">
-              <p className="muted">No jobs yet. Jobs appear here when you transcribe, translate or export.</p>
-              <ButtonLink href={routeHref({ name: 'library' })}>Go to Library</ButtonLink>
-            </div>
+            <EmptyState variant="first-run" testId="jobs-empty" action={<ButtonLink href={routeHref({ name: 'library' })}>Go to Library</ButtonLink>}>
+              No jobs yet: they appear here when you transcribe, translate or export.
+            </EmptyState>
           ) : (
             <>
               <div className="jobs-filters">
@@ -265,12 +267,9 @@ export default function JobsPage() {
               )}
 
               {shown.length === 0 ? (
-                <p className="muted" data-testid="jobs-no-match">
-                  No jobs match.{' '}
-                  <button type="button" className="link" onClick={() => setStored({ ...NO_FILTERS, status: 'all' })}>
-                    Clear filters
-                  </button>
-                </p>
+                <EmptyState variant="filtered" testId="jobs-no-match" onClear={() => setStored({ ...NO_FILTERS, status: 'all' })}>
+                  No jobs match.
+                </EmptyState>
               ) : phone ? (
                 <>
                   <label className="jobs-sort">
