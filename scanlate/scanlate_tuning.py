@@ -523,6 +523,10 @@ MOPUP_GROW_PX = 2
 # Leftovers count only this close to the pixels the erase changed: ghosts sit beside the strokes it painted out.
 MOPUP_REACH_PX = 14
 MOPUP_MIN_AREA_PX = 400
+# An untouched mark longer than this, in px and as a share of the area's short side, is a drawing, not a
+# dot, stroke or character of lettering the erase missed.
+MOPUP_SPECK_PX = 24
+MOPUP_SPECK_SHARE = 0.35
 
 # Censor bars and mosaic (scanlate_censor). A bar is one dark tone with straight edges, at least MIN_SIDE px
 # thick so that no pen line is one, either stretched or a block of a middling share of the page, with no

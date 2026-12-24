@@ -569,14 +569,16 @@ def _model_paint(page, mask) -> None:
     roi[roi_mask > 0] = painted[roi_mask > 0]
 
 
-def paint_out_captions(page, boxes: list, backend: str = "auto"):
+def paint_out_captions(page, boxes: list, backend: str = "auto", text_mask=None):
     """Erases each caption's lettering from `page` (a BGR array, changed in
     place) with the LaMa-manga model. Returns False when OpenCV painted any
     caption (its result is ghostier): the model isn't downloaded or can't load,
     or a caption off dark art was too large for it. The tone fill on dark art
-    doesn't count. Nothing is raised: the caller shows the result with a note."""
+    doesn't count. Nothing is raised: the caller shows the result with a note. `text_mask`: the page's
+    Hi-SAM lettering mask, which tells a drawing beside the caption from its letters."""
     import cv2
     from scanlate.scanlate_inpaint import _resolve_inpaint_backend
+    from scanlate.scanlate_text_mask import without_art
     model_usable = _resolve_inpaint_backend(backend) == "ml"
     all_by_model = model_usable
     panels = [f for f in (_light_frame_round(page, box) for box in boxes) if f is not None]
@@ -598,6 +600,10 @@ def paint_out_captions(page, boxes: list, backend: str = "auto"):
                 except Exception:
                     model_usable = all_by_model = False
             if _paint_out_over_dark_art(page, box):
+                continue
+        if text_mask is not None:
+            mask = without_art(page, text_mask, mask, box)
+            if not mask.any():
                 continue
         # The model repaints from the pixels the mask leaves clear; a crop cut tight round big
         # lettering has few, and it filled the area with a flat pale patch. The margin of

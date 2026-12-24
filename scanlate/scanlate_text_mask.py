@@ -160,17 +160,21 @@ def region_erase_mask(page_mask: np.ndarray, box: dict) -> np.ndarray:
 
 _CONTEXT_PX = 12  # untouched art round the lettering that the fill continues from
 _MIN_MASK_PX = 20  # fewer pixels are specks, not lettering
+_LOOSE_BOX_SHARE = 0.5  # a box the grown lettering covers less of than this holds something else too
+_LOOSE_BOX_SPAN = 0.8  # of the box's width and height, from the first letter to the last
+_SOLID_RADIUS_SHARE = 0.2  # of the box's short side; even a single bold character's strokes are thinner
 
 
 _STROKE_CONTRAST = 60  # an ink mark differs from its flat ground by at least this
-_STROKE_MAX_PX = 40  # longer marks are art or an outline
+_STROKE_MAX_PX = 40  # longer marks in a balloon are art or its outline
+_BIG_STROKE_SHARE = 0.5  # of the short side of a box without a balloon
 _STROKE_MIN_COVERED = 0.5  # less of it under the mask is a passing outline or a neighbour's letter
 _STROKE_GROW_PX = 2  # covers a stroke's soft edge
 
 
-def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box) -> np.ndarray:
-    """The rest of every small ink mark that `mask` covers for the most part. The model often finds part
-    of small lettering, and the fill then continues a half-covered stroke instead of removing it. A
+def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box, longest: float) -> np.ndarray:
+    """The rest of every ink mark up to `longest` px that `mask` covers for the most part. The model often
+    finds part of a stroke, and the fill then continues a half-covered one instead of removing it. A
     mark that touches `blocked` (a balloon's outline) or runs off `roi` is art, and stays. The ground is
     read in the box alone: round a small balloon the rest of `roi` is mostly the panel behind it."""
     import cv2
@@ -179,13 +183,185 @@ def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box)
     ink = np.abs(gray - int(np.median(gray[in_box][~blocked[in_box]]))) > _STROKE_CONTRAST
     count, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
     x, y, w, h = (stats[:, i] for i in (cv2.CC_STAT_LEFT, cv2.CC_STAT_TOP, cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT))
-    small = (np.maximum(w, h) <= _STROKE_MAX_PX) & (x > 0) & (y > 0) & (x + w < ink.shape[1]) & (y + h < ink.shape[0])
+    small = (np.maximum(w, h) <= longest) & (x > 0) & (y > 0) & (x + w < ink.shape[1]) & (y + h < ink.shape[0])
     small[0] = False
     small[np.unique(labels[blocked])] = False
     covered = np.bincount(labels[mask].astype(np.intp), minlength=count) >= _STROKE_MIN_COVERED * stats[:, cv2.CC_STAT_AREA]
     whole = (small & covered)[labels]
     grown = cv2.dilate(whole.astype(np.uint8), np.ones((2 * _STROKE_GROW_PX + 1,) * 2, np.uint8)) > 0
     return whole | (grown & ~ink & ~blocked)
+
+
+_ART_CONTRAST = 45  # a drawn mark differs from the ground round it by at least this
+_ART_REACH_PX = 16  # a mark that gets this far from all lettering is art; a letter's halo stays closer
+_ART_WINDOW_PX = 32  # page round the box that is looked at, so a mark can show how far it goes
+_BOX_SLACK_PX = 12  # a letter runs out of a tight box by less than this
+_FRINGE_PX = 2  # a letter's own soft edge, which goes with the letter
+_GROUND_PX = 31  # wider than a stroke or outline, narrower than most drawn shapes
+_PLAIN_CONTRAST = 4  # a pixel this close to the ground holds nothing of a letter
+_HALO_PX = 5  # a halo or glow shows at least this far round a letter
+_HALO_CONTRAST = 15
+_HALO_SHARE = 0.4  # of the ring round the lettering; a drawn mark passing by touches less of it
+
+
+def _ground_without(window: np.ndarray, taken: np.ndarray) -> np.ndarray:
+    """`window` as it would be without the pixels in `taken`: each takes its nearest other pixel's colour,
+    and marks narrower than _GROUND_PX are smoothed out."""
+    import cv2
+
+    _, nearest = cv2.distanceTransformWithLabels(taken.astype(np.uint8), cv2.DIST_L2, 5,
+                                                 labelType=cv2.DIST_LABEL_PIXEL)
+    nearest = nearest.astype(np.intp)
+    source = np.zeros(int(nearest.max()) + 1, np.int64)
+    source[nearest[~taken]] = np.flatnonzero(~taken)
+    return cv2.medianBlur(window.reshape(-1, 3)[source[nearest]], _GROUND_PX)
+
+
+def _spare_art(page: np.ndarray, page_mask: np.ndarray, found: np.ndarray, x0: int, y0: int,
+               box: dict | None = None) -> tuple:
+    """(mask, art): `found` (the grown lettering mask of the `page` area at x0, y0) without the drawn
+    marks it only grew over: an outline, a tongue, a strand of hair. The fill drags a mark that is cut
+    there across the whole erased area. Where there is such a mark, the clean ground round the letters
+    is kept too, so the fill has its colours to go on from. `art` is those marks. Without one in the way,
+    and for lettering with a halo, which needs the whole growth: (`found`, None). With `box`, only a
+    mark that leaves it is art: one inside it can be a letter the model missed."""
+    import cv2
+
+    h, w = page.shape[:2]
+    y1, x1, pad = y0 + found.shape[0], x0 + found.shape[1], _ART_WINDOW_PX
+    wx0, wy0, wx1, wy1 = max(0, x0 - pad), max(0, y0 - pad), min(w, x1 + pad), min(h, y1 + pad)
+    window, letters = page[wy0:wy1, wx0:wx1], page_mask[wy0:wy1, wx0:wx1].astype(np.uint8)
+    here = np.s_[y0 - wy0:y1 - wy0, x0 - wx0:x1 - wx0]
+    distance = cv2.distanceTransform(1 - letters, cv2.DIST_L2, 5)
+    fringe = distance <= _FRINGE_PX
+    if not letters.any() or (distance <= _ERASE_DILATION_PX).all():
+        return found, None
+    off_ground = cv2.absdiff(window, _ground_without(window, fringe)).max(axis=2)
+    count, labels = cv2.connectedComponents(((off_ground > _ART_CONTRAST) & ~fringe).astype(np.uint8), connectivity=8)
+    labels = labels.astype(np.intp)
+    reach = np.zeros(count)
+    np.maximum.at(reach, labels.ravel(), distance.ravel())
+    far = reach >= _ART_REACH_PX
+    far[0] = False
+    if box is not None:
+        beyond = np.ones(labels.shape, bool)
+        beyond[max(0, box["y"] - _BOX_SLACK_PX - wy0):max(0, box["y"] + box["h"] + _BOX_SLACK_PX - wy0),
+               max(0, box["x"] - _BOX_SLACK_PX - wx0):max(0, box["x"] + box["w"] + _BOX_SLACK_PX - wx0)] = False
+        far &= np.bincount(labels[beyond], minlength=count) > 0
+    art = far[labels][here]
+    if not (art & found).any():
+        return found, None
+    ring = ~fringe & (distance <= _HALO_PX)
+    halo = cv2.absdiff(window, _ground_without(window, distance <= _ERASE_DILATION_PX)).max(axis=2) > _HALO_CONTRAST
+    if halo[ring].mean() > _HALO_SHARE:
+        return found, None
+    soiled = cv2.dilate(((off_ground > _PLAIN_CONTRAST) | fringe).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    if box is not None:  # the grown mask of a caption is wide enough to reach the shading inside a drawing
+        lettering = (letters | ((labels > 0) & ~far[labels])).astype(np.uint8)
+        to_lettering = cv2.distanceTransform(1 - lettering, cv2.DIST_L2, 5)
+        to_art = cv2.distanceTransform(1 - far[labels].astype(np.uint8), cv2.DIST_L2, 5)
+        soiled &= (to_lettering <= _HALO_PX) | (to_lettering < to_art)
+    return found & ~art & soiled[here], art
+
+
+_TONE_REACH_PX = 8  # ground this close to the erased lettering is what it was drawn on
+_TONE_SPREAD = 12  # one flat colour varies less than this, JPEG noise included
+_TONE_SHARE = 0.95  # of that ground must be one of the two colours, on the right side of the edge
+_TONE_ART_GAP_PX = 2  # a mark's soft edge, which only the model can draw
+
+
+def _fill_two_tones(roi: np.ndarray, erase: np.ndarray, art: np.ndarray) -> tuple:
+    """(roi, erase) with the lettering that lay across the edge between two flat colours already painted
+    in those colours, because the model drags streaks along such an edge. Only the rim beside `art`
+    is left to erase. Both come back unchanged when the ground is anything else."""
+    import cv2
+
+    def grown(mask, px):
+        return cv2.dilate(mask.astype(np.uint8), np.ones((2 * px + 1, 2 * px + 1), np.uint8)) > 0
+
+    beside_art = grown(art, _TONE_ART_GAP_PX)
+    ground = grown(erase, _TONE_REACH_PX) & ~grown(erase, 1) & ~beside_art
+    colours = roi[ground].astype(np.float32)
+    if len(colours) < 100:
+        return roi, erase
+    order = np.argsort(colours.sum(axis=1), kind="stable")
+    tones = colours[order[[len(order) // 10, -len(order) // 10]]]
+    for _ in range(4):
+        off = np.linalg.norm(colours[:, None] - tones[None], axis=2)
+        light = off[:, 1] < off[:, 0]
+        if not 0.1 < light.mean() < 0.9:
+            return roi, erase
+        tones = np.stack([np.median(colours[~light], axis=0), np.median(colours[light], axis=0)])
+    if np.linalg.norm(tones[1] - tones[0]) < 2 * _TONE_SPREAD:
+        return roi, erase
+    h, w = erase.shape
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32) / max(h, w)
+    terms = np.stack([np.ones_like(x), x, y, x * x, x * y, y * y], axis=2)
+    bend = np.linalg.lstsq(terms[ground], np.where(light, 1.0, -1.0), rcond=None)[0]
+    side = (terms @ bend).astype(np.float32)
+    if ((off.min(axis=1) <= _TONE_SPREAD) & ((side[ground] > 0) == light)).mean() < _TONE_SHARE:
+        return roi, erase
+    share = cv2.GaussianBlur((side > 0).astype(np.float32), (0, 0), 0.8)[..., None]
+    redraw = erase & ~beside_art
+    filled = roi.copy()
+    filled[redraw] = (tones[0] * (1 - share) + tones[1] * share)[redraw].round().astype(np.uint8)
+    return filled, erase & ~redraw
+
+
+def whole_letters(page_mask: np.ndarray, box: dict) -> np.ndarray:
+    """region_erase_mask() of only the letters that lie wholly inside `box`: one cut by the box's edge
+    can belong to the balloon beside it."""
+    import cv2
+
+    local = region_erase_mask(page_mask, box)
+    own = _box_of(page_mask, box)
+    if own.shape != local.shape or not own.any():
+        return np.zeros(local.shape, bool)
+    count, labels = cv2.connectedComponents(own.astype(np.uint8), connectivity=8)
+    whole = np.ones(count, bool)
+    whole[np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]).astype(np.intp)] = False
+    alone = np.zeros(page_mask.shape, bool)
+    _box_of(alone, box)[:] = whole[labels.astype(np.intp)] & own
+    return region_erase_mask(alone, box)
+
+
+def _box_of(page_mask: np.ndarray, box: dict) -> np.ndarray:
+    y, x = max(0, int(box["y"])), max(0, int(box["x"]))
+    return page_mask[y:int(box["y"]) + int(box["h"]), x:int(box["x"]) + int(box["w"])]
+
+
+def holds_lettering(page_mask: np.ndarray, box: dict) -> bool:
+    """False when the model found nothing in `box`."""
+    return int(_box_of(page_mask, box).sum()) >= _MIN_MASK_PX
+
+
+def lettering_beside_a_drawing(page: np.ndarray, page_mask: np.ndarray, box: dict) -> bool:
+    """Whether `box` holds a drawing as well as lettering, and the mask can be trusted to have all of the
+    lettering: it spans the box, or the rest of the box is too solid to be letters. Anything less can be
+    a word the model missed, which only an erase of the whole box removes."""
+    import cv2
+
+    own, area = _box_of(page_mask, box), _box_of(page, box)
+    if int(own.sum()) < _MIN_MASK_PX or region_erase_mask(page_mask, box).mean() >= _LOOSE_BOX_SHARE:
+        return False
+    rows, columns = np.flatnonzero(own.any(axis=1)), np.flatnonzero(own.any(axis=0))
+    if min(np.ptp(rows) / own.shape[0], np.ptp(columns) / own.shape[1]) >= _LOOSE_BOX_SPAN:
+        return True
+    _level, dark = cv2.threshold(cv2.cvtColor(area, cv2.COLOR_BGR2GRAY), 0, 1, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    same_tone = dark if dark[own].mean() >= 0.5 else 1 - dark
+    radius = float(cv2.distanceTransform(same_tone, cv2.DIST_L2, 5).max())
+    return radius >= _SOLID_RADIUS_SHARE * min(own.shape)
+
+
+def without_art(page: np.ndarray, page_mask: np.ndarray, mask: np.ndarray, box: dict) -> np.ndarray:
+    """`mask` (0/255, page-sized, over the lettering of `box`) without the drawings that run out of the
+    box and that the model read no lettering in."""
+    ys, xs = np.nonzero(mask)
+    area = np.s_[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    spared, _ = _spare_art(page, page_mask, mask[area] > 0, int(xs.min()), int(ys.min()), box)
+    out = np.zeros_like(mask)
+    out[area] = spared.astype(mask.dtype) * 255
+    return out
 
 
 def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None) -> bool:
@@ -215,7 +391,14 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     found[in_box] = local
     if inside is not None and np.shape(inside) == local.shape:
         blocked[in_box] = ~np.asarray(inside, bool)
-    roi_mask = (found | _cut_strokes(roi, found, blocked, in_box)).astype(np.uint8) * 255
+    # Without a balloon's outline to mistake for a stroke, a big title's strokes can be as long as they are.
+    longest = _STROKE_MAX_PX if blocked.any() else max(_STROKE_MAX_PX, _BIG_STROKE_SHARE * min(local.shape))
+    cut = _cut_strokes(roi, found, blocked, in_box, longest)
+    spared, art = _spare_art(page, page_mask, found, ax0, ay0)
+    erase = spared | cut
+    if art is not None:
+        roi, erase = _fill_two_tones(roi, erase, art)
+    roi_mask = erase.astype(np.uint8) * 255
     painted = None
     if lama_ml_weights_cached():
         try:
