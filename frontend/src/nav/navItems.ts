@@ -92,7 +92,7 @@ export const NAV_ITEMS: NavItem[] = [
     requires: 'library.read',
     feature: 'sources',
     bar: 2,
-    rail: { group: 'everyday', active: ['sources', 'sources-manage', 'following', 'updates', 'online-history', 'source-read'] },
+    rail: { group: 'everyday', active: ['sources', 'sources-manage', 'following', 'updates', 'online-history', 'source-read', 'move-series'] },
   }),
   // Adding a title from a link, a file or by hand, with Discover as its other tab. Which actions it offers follows the
   // person's rights (making a title, Import from a link), so a read-only account still sees the page.

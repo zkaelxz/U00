@@ -382,8 +382,8 @@ def test_undo_puts_every_old_row_back_exactly(client):
         ("a1", "b1"), ("a2", "b2"), ("a5", "b5")]
     assert [t["series_id"] for t in done["tracked"]] == ["n1"]
     (m,) = _migrations(client)
-    assert (m["id"], m["kind"], m["title"], m["old_source"], m["new_source"], m["can_undo"]) == (
-        done["migration_id"], "tracked", "Old title", "old", "new", True)
+    assert (m["id"], m["kind"], m["title"], m["can_undo"]) == (done["migration_id"], "tracked", "Old title", True)
+    assert (m["old_source"], m["old_series_id"], m["new_source"], m["new_series_id"]) == ("old", "o1", "new", "n1")
     r = _undo(client, m["id"])
     assert r.status_code == 200 and [t["series_id"] for t in r.json()] == ["o1"]
     assert _dump(*SERIES_ROWS) == before

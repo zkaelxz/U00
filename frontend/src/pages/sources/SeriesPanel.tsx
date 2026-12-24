@@ -10,6 +10,7 @@ import { useReadiness } from '../../hooks/useReadiness'
 import { ExternalLink } from '../discover/ExternalLink'
 import { browserTierNeed } from '../readiness/needs'
 import { NeedsInstall } from '../readiness/NeedsInstall'
+import { routeHref } from '../../router'
 import type { OpenSeries, SeriesResult, SourceSummary, TrackedSeries } from '../../types/sources'
 import { ImportBar, ImportSetup, TrackRow } from './ChapterImport'
 import { MoveHere } from './MoveHere'
@@ -53,8 +54,8 @@ type Props = {
   preselect?: string | null
   phone?: boolean
   onTracked?: (list: TrackedSeries[]) => void
-  // Tracked series that could move to this series (empty: no Move section).
-  moveCandidates?: { tracked: TrackedSeries; label: string }[]
+  // Tracked series that could move to this series, each with its site's name (empty: no Move section).
+  moveCandidates?: { tracked: TrackedSeries; site: string }[]
 }
 
 // A long description is clamped to 3 lines with More/Less.
@@ -92,6 +93,8 @@ export function SeriesPanel({
   const groups = groupChapters(chapters)
   const title = info?.title || open.title || open.series_id
   const running = view.status === 'running'
+  // The site refused the series, or Baihe refused to ask (it no longer supports the site).
+  const failed = !cleared && !view.busyOther && (!!job.startError || view.status === 'error')
   const loaded = !!result && canReadInApp(open.source)
   useEffect(() => {
     if (loaded) saveReadInfo(browserStorage(), open.source, open.series_id, { title, site: display })
@@ -237,6 +240,9 @@ export function SeriesPanel({
             Reload
           </button>
         )}
+        {failed && tracked && mayImport && (
+          <ButtonLink href={routeHref({ name: 'move-series', kind: 'tracked', source: open.source, series_id: open.series_id })}>Move to another site…</ButtonLink>
+        )}
         {tracked && (
           <ConfirmButton
             label="Untrack…"
@@ -269,14 +275,8 @@ export function SeriesPanel({
       {!importing && canTrack && (
         <TrackRow source={open.source} seriesId={open.series_id} dramaId={null} onTracked={(list) => onTracked?.(list)} />
       )}
-      {canTrack && chapters.length > 0 && (
-        <MoveHere
-          source={open.source}
-          seriesId={open.series_id}
-          title={title}
-          candidates={moveCandidates}
-          onMoved={(list) => onTracked?.(list)}
-        />
+      {result && mayImport && chapters.length > 0 && (
+        <MoveHere to={open} site={display} candidates={tracked ? [] : moveCandidates} onTracked={(list) => onTracked?.(list)} />
       )}
       {result && chapters.length > 0 && browserNeed && sourceInfo?.import_supported && <NeedsInstall need={browserNeed} />}
       {result && chapters.length > 0 && !canImport && sourceInfo?.import_supported && remote && (

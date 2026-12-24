@@ -681,7 +681,7 @@ test.describe(() => {
     await expectNoSidewaysScroll(page)
   })
 
-  test('under All the lines\' More holds Replace… and no player items; the one Player button is in More\'s panel, as tall as the buttons beside it', async ({ page }) => {
+  test('under All the lines\' More holds Find and replace… and no player items; the one Player button is in More\'s panel, as tall as the buttons beside it', async ({ page }) => {
     seedCheckLines({ untranslated: true, audio: true })
     await mockPeaks(page)
     await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
@@ -689,9 +689,9 @@ test.describe(() => {
     await page.goto('/#/drama/3')
     await expect(page.getByRole('group', { name: 'Lines to show' })).toHaveCount(0)
     const sheet = await openReviewMore(page)
-    const replace = sheet.getByRole('button', { name: 'Replace…', exact: true })
+    const replace = sheet.getByRole('button', { name: 'Find and replace…', exact: true })
     await expect(replace).toBeVisible()
-    expect((await replace.boundingBox())!.height, 'Replace… is tall enough to tap').toBeGreaterThanOrEqual(44)
+    expect((await replace.boundingBox())!.height, 'Find and replace… is tall enough to tap').toBeGreaterThanOrEqual(44)
     // The player is folded away until the header's Player button brings it back, so More has no Player section.
     await expect(sheet.getByRole('button', { name: 'Player', exact: true })).toHaveCount(0)
     await expect(sheet.getByRole('region', { name: 'Player' })).toHaveCount(0)
