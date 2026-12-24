@@ -18,8 +18,10 @@ import { isTerminalStatus, jobFailed } from '../../../types/jobs'
 import type { MergeResult, RememberResult, RenameResult, RenameUndo, SpeakerChangeEntry, SpeakerChangeResult } from '../../../types/characters'
 import type { CharacterEntry, CloneEngines, VoiceBankEntry } from '../../../types/translateStage'
 import type { VoiceCloneCandidates, VoiceCloneSpeakerCandidates } from '../../../types/voiceClone'
+import { isComicType } from '../../comic/comicLogic'
 import { useStage, useStageFocus } from '../StageContext'
 import { voiceCloneJobId } from '../stageJobIds'
+import { SeriesAssign } from './SeriesAssign'
 import { SeriesCast } from './SeriesCast'
 import { VoiceSuggestions } from './VoiceSuggestions'
 import {
@@ -611,6 +613,17 @@ export function CharactersPanel({ focusReady, defaultOpen }: { focusReady?: bool
     // A title that changes series lets go of the old series' people.
   }, [dramaId, drama.series_id])
 
+  const comic = isComicType(drama.media_type)
+  const cast = drama.series_id ? (
+    <SeriesCast key={drama.series_id} seriesId={drama.series_id} refresh={castRefresh} comicId={comic ? dramaId : undefined} />
+  ) : comic ? (
+    <Section storageKey="translate.characters.cast" title="Cast" defaultOpen summary="Needs a series">
+      <SeriesAssign holds="cast" />
+    </Section>
+  ) : null
+  // Speakers come from lines, which a comic normally has none of, so its cast is the whole tab.
+  if (comic && !entries?.length) return cast
+
   return (
     <Section
       storageKey="translate.characters"
@@ -668,7 +681,7 @@ export function CharactersPanel({ focusReady, defaultOpen }: { focusReady?: bool
           {swapUndo && <button type="button" disabled={undoBusy} onClick={runUndoSwap}>Undo swap</button>}
         </p>
       )}
-      {drama.series_id ? <SeriesCast key={drama.series_id} seriesId={drama.series_id} refresh={castRefresh} /> : null}
+      {cast}
       </div>
     </Section>
   )

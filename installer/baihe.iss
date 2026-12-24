@@ -157,7 +157,7 @@ Filename: "{app}\python\python.exe"; Parameters: "-s ""{app}\app\installer\launc
 var
   DataDirPage: TInputDirWizardPage;
   PostInstallFailed, ServiceFailed: Boolean;
-  DataDirCreatedBySetup, DataDirIsNew, PostInstallStarted: Boolean;
+  DataDirCreatedBySetup, DataDirIsNew, FirstInstall, PostInstallStarted: Boolean;
   // Kept for DeinitializeSetup, which runs after the wizard's pages are gone.
   NewDataDir: String;
   // Uninstall state, read in InitializeUninstall while the files still exist.
@@ -870,6 +870,8 @@ begin
   // it, or an earlier install did): only then may a clean uninstall
   // remove the folder itself. Read before the old marker is replaced.
   OldDir := ReadMarker(ExpandConstant('{app}\app\INSTALLED'), ExpandConstant('{app}'), OldCreated);
+  // A Setup stopped halfway has removed the marker, but not what an earlier run recorded.
+  FirstInstall := (OldDir = '') and (GetPreviousData('DataDir', '') = '');
   DataDirIsNew := not DirExists(DataDir());
   if DataDirIsNew then
     NewDataDir := DataDir();
@@ -917,6 +919,9 @@ begin
   // leaves the permissions the user may have adjusted since.
   if DataDirIsNew then
     Params := Params + ' --data-dir-new';
+  // An update deleted the old marker by now, so the install step can't tell.
+  if FirstInstall then
+    Params := Params + ' --first-install';
   Log('Running the install step: python.exe ' + Params);
   if not Exec(ExpandConstant('{app}\python\python.exe'), Params, ExpandConstant('{app}\app'),
       SW_HIDE, ewWaitUntilTerminated, ResultCode) then

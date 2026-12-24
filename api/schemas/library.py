@@ -364,6 +364,7 @@ class LibraryUsage(BaseModel):
     cache_read_tokens: int
     estimated_cost_usd: float
     call_count: int
+    unpriced_calls: int = 0  # price unknown, so not in estimated_cost_usd
 
 
 class LibraryDashboard(BaseModel):
@@ -398,6 +399,7 @@ class LibraryCostRow(BaseModel):
     cache_read_tokens: int
     estimated_cost_usd: float
     call_count: int
+    unpriced_calls: int = 0
     cloud_call_count: int = 0
 
 

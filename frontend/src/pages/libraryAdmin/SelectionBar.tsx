@@ -360,7 +360,7 @@ export function SelectionBar({
       <AdminJobLine job={translate} busyText="Translating…" />
       {noKeyNote && (
         <p className="muted" role="status" data-testid="translate-no-key">
-          {noKeyNote} <a href={routeHref({ name: 'settings' })}>Add a key in Settings</a>
+          {noKeyNote} <a href={routeHref({ name: 'settings' })}>Set it up in Settings</a>
         </p>
       )}
       {translateMsg ? <p className="error" role="alert">{translateMsg}</p> : <ErrorBanner error={translate.startError} />}

@@ -236,6 +236,11 @@ export interface components {
              * @default 0
              */
             month_paid_spend_usd: number;
+            /**
+             * Month Unpriced Calls
+             * @default 0
+             */
+            month_unpriced_calls: number;
             /** Monthly Paid Cap Usd */
             monthly_paid_cap_usd: number | null;
             /** Permissions */
@@ -1111,6 +1116,11 @@ export interface components {
             estimated_cost_usd: number;
             /** Model */
             model: string | null;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
         };
         /** BenchmarkCorrectionsAddRequest */
         BenchmarkCorrectionsAddRequest: {
@@ -1204,6 +1214,11 @@ export interface components {
             monthly_cap_usd: number;
             /** Monthly Refusal */
             monthly_refusal: string | null;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
             /** Remaining Usd */
             remaining_usd: number | null;
             /** Stage */
@@ -1482,6 +1497,11 @@ export interface components {
             estimated_cost_usd: number;
             /** Model */
             model: string | null;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
             /** Same As Tested */
             same_as_tested: string[];
             /** Warning */
@@ -1508,7 +1528,7 @@ export interface components {
              * Cost Usd
              * @default 0
              */
-            cost_usd: number;
+            cost_usd: number | null;
             /** Engine */
             engine: string | null;
             /** Model */
@@ -2652,6 +2672,11 @@ export interface components {
             passes_done: number;
             /** Passes To Run */
             passes_to_run: number;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
             /** Remaining Usd */
             remaining_usd: number | null;
             /** Series Id */
@@ -3453,7 +3478,10 @@ export interface components {
         CharactersRenameUndoRequest: {
             undo: components["schemas"]["CharactersRenameUndo"];
         };
-        /** CharactersSeriesEntry */
+        /**
+         * CharactersSeriesEntry
+         * @description `picture_version` changes with the person's reference picture and is "" when they have none.
+         */
         CharactersSeriesEntry: {
             /** Aliases */
             aliases: string;
@@ -3463,6 +3491,8 @@ export interface components {
             id: number;
             /** Notes */
             notes: string;
+            /** Picture Version */
+            picture_version: string;
             /** Pronouns */
             pronouns: string;
         };
@@ -4265,6 +4295,11 @@ export interface components {
             max_lines: number;
             /** Monthly Refusal */
             monthly_refusal: boolean;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
             /** Translate */
             translate: boolean;
         };
@@ -4457,6 +4492,19 @@ export interface components {
             start_seconds?: number | null;
             /** To Number */
             to_number?: number | null;
+        };
+        /**
+         * CompatibleModelList
+         * @description What the saved OpenAI-compatible server lists; `hidden` counts the names Baihe can't use.
+         */
+        CompatibleModelList: {
+            /**
+             * Hidden
+             * @default 0
+             */
+            hidden: number;
+            /** Models */
+            models: string[];
         };
         /** ConsistencyExample */
         ConsistencyExample: {
@@ -6935,6 +6983,11 @@ export interface components {
         EndpointUrlResult: {
             /** Configured */
             configured: boolean;
+            /**
+             * Key Removed
+             * @default false
+             */
+            key_removed: boolean;
             /** Name */
             name: string;
             /** Url */
@@ -9155,6 +9208,11 @@ export interface components {
             title_zh: string | null;
             /** Translation Engine */
             translation_engine: string | null;
+            /**
+             * Unpriced Calls
+             * @default 0
+             */
+            unpriced_calls: number;
         };
         /** LibraryDashboard */
         LibraryDashboard: {
@@ -9324,6 +9382,29 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * LibraryRestoreCheck
+         * @description What an uploaded backup holds, beside this library, before a restore replaces it.
+         */
+        LibraryRestoreCheck: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "full" | "db-only" | "one-person";
+            /** Library Titles */
+            library_titles: number;
+            /** Made At */
+            made_at: string | null;
+            /** Refusal */
+            refusal: string | null;
+            /** Titles */
+            titles: number;
+            /** Titles Missing */
+            titles_missing: number;
+            /** Titles Missing Names */
+            titles_missing_names: string[];
+        };
         /** LibraryRestoreDone */
         LibraryRestoreDone: {
             /**
@@ -9336,6 +9417,11 @@ export interface components {
              * @default true
              */
             backup_has_accounts: boolean;
+            /**
+             * Files Left Behind
+             * @default 0
+             */
+            files_left_behind: number;
             /**
              * Folders Left Behind
              * @default []
@@ -9355,6 +9441,16 @@ export interface components {
             restored: boolean;
             /** Sessions Revoked */
             sessions_revoked: number;
+            /**
+             * Source Settings Reset
+             * @default false
+             */
+            source_settings_reset: boolean;
+            /**
+             * Titles Left Behind
+             * @default 0
+             */
+            titles_left_behind: number;
             /**
              * Titles Reassigned
              * @default 0
@@ -9499,6 +9595,11 @@ export interface components {
             input_tokens: number;
             /** Output Tokens */
             output_tokens: number;
+            /**
+             * Unpriced Calls
+             * @default 0
+             */
+            unpriced_calls: number;
         };
         /**
          * LibraryUserBackupRequest
@@ -11544,6 +11645,11 @@ export interface components {
             month_spend_reset_at: string | null;
             /** Month Spend Usd */
             month_spend_usd: number;
+            /**
+             * Month Unpriced Calls
+             * @default 0
+             */
+            month_unpriced_calls: number;
         };
         /** NameConsistency */
         NameConsistency: {
@@ -12787,6 +12893,8 @@ export interface components {
         };
         /** PhoneSyncRequest */
         PhoneSyncRequest: {
+            /** Now */
+            now?: number | null;
             /** Rows */
             rows?: components["schemas"]["PhoneSyncRow"][];
             /**
@@ -13526,7 +13634,7 @@ export interface components {
              * Cost Usd
              * @default 0
              */
-            cost_usd: number;
+            cost_usd: number | null;
             /** Ended Seconds Ago */
             ended_seconds_ago: number;
             /**
@@ -17026,6 +17134,25 @@ export interface components {
             pronouns?: string;
         };
         /**
+         * SeriesPersonPicture
+         * @description The part of a comic page to keep as someone's reference picture: a box in the page's own
+         *     pixels. The page belongs to a title of the same series.
+         */
+        SeriesPersonPicture: {
+            /** Drama Id */
+            drama_id: number;
+            /** H */
+            h: number;
+            /** Page Id */
+            page_id: number;
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
          * SeriesPersonUpdate
          * @description Omitted (or null) leaves a field alone; "" clears it
          *     (character_name can't be blank).
@@ -17207,7 +17334,7 @@ export interface components {
          * SettingsOverview
          * @description Non-secret settings snapshot -- engine_keys
          *     reports only whether a key/endpoint is configured, never its value
-         *     (keys are server-side only). endpoints carries the Ollama
+         *     (keys are server-side only). endpoints carries a server's
          *     URL only when it has no userinfo,
          *     query or fragment (settings_service.validate_endpoint_url).
          */
@@ -17271,6 +17398,11 @@ export interface components {
              */
             month_spend_usd: number;
             /**
+             * Month Unpriced Calls
+             * @default 0
+             */
+            month_unpriced_calls: number;
+            /**
              * Monthly Cap Env Usd
              * @default 0
              */
@@ -17282,6 +17414,13 @@ export interface components {
              * @default false
              */
             offer_provider_models: boolean;
+            /**
+             * Openai Compatible At Home
+             * @default false
+             */
+            openai_compatible_at_home: boolean;
+            /** Openai Compatible Free */
+            openai_compatible_free: boolean | null;
             preferences: components["schemas"]["SettingsPreferences"];
             /**
              * Remote Uploads
@@ -17442,6 +17581,11 @@ export interface components {
             /** Ollama Num Ctx Override */
             ollama_num_ctx_override: number;
             /**
+             * Openai Compatible Model
+             * @default
+             */
+            openai_compatible_model: string;
+            /**
              * Openai Reasoning
              * @default less
              */
@@ -17551,6 +17695,11 @@ export interface components {
              * @default 3
              */
             retime_window_pad_seconds: number;
+            /**
+             * Scanlate Cast Pictures
+             * @default true
+             */
+            scanlate_cast_pictures: boolean;
             /**
              * Scanlate Chapter Brief
              * @default true
@@ -17850,6 +17999,8 @@ export interface components {
             ollama_cloud_default?: boolean | null;
             /** Ollama Num Ctx Override */
             ollama_num_ctx_override?: number | null;
+            /** Openai Compatible Model */
+            openai_compatible_model?: string | null;
             /** Openai Reasoning */
             openai_reasoning?: string | null;
             /** Quick Read Cover Pages */
@@ -17898,6 +18049,8 @@ export interface components {
             repeat_loop_min_repeats?: number | null;
             /** Retime Window Pad Seconds */
             retime_window_pad_seconds?: number | null;
+            /** Scanlate Cast Pictures */
+            scanlate_cast_pictures?: boolean | null;
             /** Scanlate Chapter Brief */
             scanlate_chapter_brief?: boolean | null;
             /** Scanlate Detector */
@@ -18023,6 +18176,8 @@ export interface components {
             onnxruntime: boolean;
             /** Openai */
             openai: boolean;
+            /** Openai Compatible Set Up */
+            openai_compatible_set_up: boolean;
             /** Paddle Ocr */
             paddle_ocr: boolean;
             /** Playwright */
@@ -20026,6 +20181,11 @@ export interface components {
             label: string;
             /** Output Tokens */
             output_tokens: number;
+            /**
+             * Unpriced Calls
+             * @default 0
+             */
+            unpriced_calls: number;
         };
         /** SpendHistory */
         SpendHistory: {
@@ -20064,6 +20224,11 @@ export interface components {
             output_tokens: number;
             /** Overlaps Reset */
             overlaps_reset: boolean;
+            /**
+             * Unpriced Calls
+             * @default 0
+             */
+            unpriced_calls: number;
         };
         /** StrongerEngineSuggestions */
         StrongerEngineSuggestions: {
@@ -20087,7 +20252,7 @@ export interface components {
             /** Based On En */
             based_on_en: string;
             /** Cost Usd */
-            cost_usd: number;
+            cost_usd: number | null;
             /** Drama Id */
             drama_id: number;
             /** Engine */
@@ -20102,7 +20267,7 @@ export interface components {
         /** StrongerLineSuggestion */
         StrongerLineSuggestion: {
             /** Estimate Usd */
-            estimate_usd: number;
+            estimate_usd: number | null;
             /** Line Id */
             line_id: number;
             /** Reasons */
@@ -21290,6 +21455,11 @@ export interface components {
              * @default true
              */
             package_installed: boolean;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
         };
         /** TranslateEngineListResponse */
         TranslateEngineListResponse: {
@@ -21320,13 +21490,18 @@ export interface components {
             /** Engine */
             engine: string;
             /** Estimated Usd */
-            estimated_usd: number;
+            estimated_usd: number | null;
             /** Fits Cap */
             fits_cap: boolean;
             /** Model */
             model: string | null;
             /** Monthly Cap Usd */
             monthly_cap_usd: number | null;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
             /** Requests */
             requests: number;
         };
@@ -21664,6 +21839,11 @@ export interface components {
             model: string | null;
             /** Monthly Refusal */
             monthly_refusal: boolean;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
             /** Target Line Count */
             target_line_count: number;
         };

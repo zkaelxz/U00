@@ -29,6 +29,7 @@ EVERYTHING_PATTERNS = ("requirements*.txt",)
 WINDOWS_SCRIPT_PREFIXES = ("installer/",)
 WINDOWS_SCRIPT_FILES = frozenset({"check_setup.py", "tools/windows_script_checks.py",
                                   "services/library_restore_service.py", "services/library_restore_sql.py",
+                                  "services/library_copy_media.py",
                                   "db/library_folder.py", "db/upgrade_snapshot.py", "tests/test_windows_real.py",
                                   "process_guard.py", "lib/proc_kill.py", "lib/file_lock.py"})
 WINDOWS_SCRIPT_PATTERNS = ("*.bat", "*.ps1")

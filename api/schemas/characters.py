@@ -46,6 +46,7 @@ __all__ = [
     "NovelGlossaryApplyResult",
     "SeriesPersonCreate",
     "SeriesPersonUpdate",
+    "SeriesPersonPicture",
     "CharactersVoiceSuggestion",
     "CharactersVoiceSuggestionRequest",
     "CharactersVoiceSuggestionResult",
@@ -125,11 +126,13 @@ class CharactersUpdateRequest(BaseModel):
 
 
 class CharactersSeriesEntry(BaseModel):
+    """`picture_version` changes with the person's reference picture and is "" when they have none."""
     id: int
     character_name: str
     aliases: str
     notes: str
     pronouns: str
+    picture_version: str
 
 
 class CharactersCloneEngineItem(BaseModel):
@@ -354,6 +357,18 @@ class SeriesPersonUpdate(BaseModel):
     pronouns: Optional[str] = Field(None, max_length=40)
     aliases: Optional[str] = Field(None, max_length=1000)
     notes: Optional[str] = Field(None, max_length=2000)
+
+
+class SeriesPersonPicture(BaseModel):
+    """The part of a comic page to keep as someone's reference picture: a box in the page's own
+    pixels. The page belongs to a title of the same series."""
+    model_config = ConfigDict(extra="forbid")
+    drama_id: StrictInt = Field(ge=1, le=2147483647)
+    page_id: StrictInt = Field(ge=1, le=2147483647)
+    x: StrictInt = Field(ge=0, le=100_000)
+    y: StrictInt = Field(ge=0, le=100_000)
+    w: StrictInt = Field(ge=1, le=100_000)
+    h: StrictInt = Field(ge=1, le=100_000)
 
 
 # ---------------------------------------------------------------------------

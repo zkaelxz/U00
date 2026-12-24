@@ -244,7 +244,7 @@ describe('AI re-segmentation preview (R47)', () => {
   afterEach(() => {
     TRANSLATION_ONLY.length = 0
   })
-  const eng = (name: string, free = false) => ({ name, label: name.toUpperCase(), free, models: null, key_configured: true, model_labels: {}, cloud_models: [], package_installed: true })
+  const eng = (name: string, free = false) => ({ name, label: name.toUpperCase(), free, models: null, key_configured: true, model_labels: {}, cloud_models: [], package_installed: true, price_unknown: false })
   const config = {
     engines: [eng('claude'), eng('ollama', true), eng('fake_mt'), eng('gemini')],
     month_spend: 1.5,
@@ -264,6 +264,8 @@ describe('AI re-segmentation preview (R47)', () => {
     expect(resegmentCostNote(config, 'gemini')).toBe('An AI call; this engine is not counted toward the monthly cap. Spent this month: $1.50 of $10.00.')
     expect(resegmentCostNote({ ...config, monthly_cap_usd: 0 }, 'claude')).toContain('(no monthly cap)')
     expect(resegmentCostNote(null, '')).toBe('A paid AI call, counted toward the monthly spending cap.')
+    const compatible = { ...eng('openai_compatible'), price_unknown: true }
+    expect(resegmentCostNote({ ...config, engines: [compatible] }, 'openai_compatible')).toMatch(/isn't counted toward the monthly cap/)
   })
 
   it('lists only what would be dropped', () => {

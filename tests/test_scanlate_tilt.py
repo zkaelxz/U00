@@ -142,3 +142,15 @@ def test_vertical_lettering_is_set_level_even_when_its_ink_scores_a_slant():
     box = dict(BOX, orientation="vertical")
     assert scanlate_render._tilts_and_lines(page, [box])[0] == [0.0]
     assert scanlate_render._tilts_and_lines(page, [dict(BOX)])[0][0] != 0.0
+
+
+def test_a_slanted_thought_is_set_as_tall_as_slanted_speech():
+    def height(kind, face):
+        page = Image.new("RGB", (460, 340), "white")
+        box = {"x": 20, "y": 20, "w": 420, "h": 300, "kind": kind}
+        assert scanlate_tilt.draw_tilted(
+            page, box, np.ones((300, 420), bool), 20, 34,
+            lambda target, b, size, mask: render_text_in_box(target, b, "HELLO", font_size=size, font_category=face, mask=mask))
+        level = np.asarray(page.convert("L").rotate(20, fillcolor=255)) < 128
+        return int(np.ptp(np.flatnonzero(level.sum(axis=1) > 6)))
+    assert abs(height("thought", "regular") - height("bubble", "bold")) <= 1

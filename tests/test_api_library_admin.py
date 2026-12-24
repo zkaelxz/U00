@@ -10,6 +10,7 @@ import io
 import os
 import shutil
 import time
+import types
 import zipfile
 
 import pytest
@@ -443,8 +444,7 @@ class TestRestore:
     def test_wrong_confirm_refused_before_read(self, client, monkeypatch, no_swap,
                                                confirm, text):
         read = []
-        monkeypatch.setattr(library_admin_routes, "_read_capped",
-                            lambda f: read.append(1) or b"")
+        monkeypatch.setattr(library_admin_routes, "_backup_in", lambda form: read.append(1))
         r = _restore(client, _zip({"library.db": b"x"}), confirm, text)
         assert r.status_code == 422
         assert read == [] and no_swap == []
@@ -476,7 +476,7 @@ class TestRestore:
                                                                     no_swap):
         """The Content-Length is checked first, so a huge restore never
         reaches the temp folder."""
-        monkeypatch.setattr(lbr, "RESTORE_MAX_UPLOAD_BYTES", 1000)
+        monkeypatch.setenv("BAIHE_MAX_UPLOAD_MB", "0.001")
         parsed = []
         monkeypatch.setattr("lib.capped_request.capped", lambda *a, **k: parsed.append("read"))
         r = _restore(client, b"0" * (library_admin_routes._MULTIPART_OVERHEAD + 2000))
@@ -491,15 +491,57 @@ class TestRestore:
                         headers={**LOCAL_HDR, "Content-Type": "multipart/form-data; boundary=x"})
         assert r.status_code == 422 and no_swap == []
 
-    def test_read_capped_without_declared_size(self, monkeypatch):
-        """No UploadFile.size (e.g. chunked): the single limit+1 read refuses."""
-        from fastapi import UploadFile
+    @pytest.mark.parametrize("path", ["restore", "restore/check"])
+    def test_an_upload_the_disk_has_no_room_for_is_refused_unread(self, client, monkeypatch, path):
+        """The form is spooled to the temp folder, on the drive Windows itself needs room on."""
+        monkeypatch.setattr(shutil, "disk_usage", lambda _folder: types.SimpleNamespace(free=0))
+        monkeypatch.setattr(library_admin_routes, "read_capped_form", lambda *_a, **_k: pytest.fail("the body was read"))
+        r = client.post(f"{BASE}/{path}", files={"file": ("b.zip", b"abc")}, headers=LOCAL_HDR)
+        assert r.status_code == 422 and "disk space" in error_of(r)["message"]
+
+    @pytest.mark.parametrize("path", ["restore", "restore/check"])
+    def test_no_upload_while_a_restore_runs(self, client, path):
+        assert job_launch.acquire_exclusive("Library restore")
+        try:
+            r = client.post(f"{BASE}/{path}", files={"file": ("b.zip", _db_only_zip())}, headers=LOCAL_HDR,
+                            data={"confirm": "true", "confirm_text": "RESTORE"} if path == "restore" else {})
+        finally:
+            job_launch.release_exclusive()
+        assert r.status_code == 409
+
+    @pytest.mark.parametrize("path,service", [("restore", "restore_backup"), ("restore/check", "check_backup")])
+    def test_the_upload_is_handed_on_as_a_file(self, client, monkeypatch, path, service):
+        """Read into memory, a backup larger than this PC's RAM could never be restored."""
+        seen = []
+
+        def stop(source, **_kwargs):
+            seen.append((isinstance(source, (bytes, bytearray)), source.read(3)))
+            raise library_admin_routes.InvalidInputError("far enough")
+        monkeypatch.setattr(lbr, service, stop)
+        form = {"confirm": "true", "confirm_text": "RESTORE"} if path == "restore" else {}
+        assert client.post(f"{BASE}/{path}", files={"file": ("b.zip", b"abc")}, data=form,
+                           headers=LOCAL_HDR).status_code == 422
+        assert seen == [(False, b"abc")]
+
+    def test_check_tells_what_the_file_holds_and_changes_nothing(self, client):
+        _new("Kept")
+        data = _db_only_zip()
+        _new("Added after backup")
+        r = _clean(client.post(f"{BASE}/restore/check", files={"file": ("b.zip", data)}, headers=LOCAL_HDR))
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body.pop("made_at") is not None
+        assert body == {"kind": "db-only", "titles": 1, "library_titles": 2, "titles_missing": 1,
+                        "titles_missing_names": ["Added after backup"], "refusal": None}
+        assert len(db.list_dramas()) == 2
+
+    def test_check_refuses_what_a_restore_would(self, client, monkeypatch):
+        url = f"{BASE}/restore/check"
+        assert client.post(url, files={"file": ("b.zip", b"not a zip")}, headers=LOCAL_HDR).status_code == 422
+        assert client.post(url, files={"other": ("b.zip", b"x")}, headers=LOCAL_HDR).status_code == 422
         monkeypatch.setenv("BAIHE_MAX_UPLOAD_MB", "0.001")
-        limit = library_admin_routes.media_upload_service.max_upload_bytes()
-        with pytest.raises(library_admin_routes.InvalidInputError):
-            library_admin_routes._read_capped(UploadFile(io.BytesIO(b"0" * (limit + 1))))
-        data = library_admin_routes._read_capped(UploadFile(io.BytesIO(b"0" * limit)))
-        assert len(data) == limit
+        r = client.post(url, files={"file": ("b.zip", b"0" * 4096)}, headers=LOCAL_HDR)
+        assert r.status_code == 422 and "Settings > Advanced > Uploads" in error_of(r)["message"]
 
     def test_real_round_trip(self, client):
         a = _new("Kept")
@@ -511,7 +553,8 @@ class TestRestore:
         r = _clean(_restore(client, data))
         assert r.status_code == 200, r.text
         assert r.json() == {"restored": True, "sessions_revoked": 0, "media_kept": False,
-                            "previous_library_kept": False, "accounts_restored": 0,
+                            "previous_library_kept": True, "titles_left_behind": 1, "files_left_behind": 0,
+                            "source_settings_reset": False, "accounts_restored": 0,
                             "titles_reassigned": 0, "backup_has_accounts": True,
                             "folders_left_behind": []}
         assert [d["id"] for d in db.list_dramas()] == [a]

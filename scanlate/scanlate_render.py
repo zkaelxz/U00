@@ -35,7 +35,8 @@ from scanlate.scanlate_inpaint import (
 from scanlate.scanlate_lama import lama_ml_weights_cached
 from scanlate.scanlate_regions import SHAPE_FITTED_KINDS, region_excluded_from_auto
 from scanlate.scanlate_text_layout import (
-    _dark_under, _ink_share, _layout_balloon_text, _layout_in_mask, _symmetrised, render_text_in_box,
+    _dark_under, _ink_share, _layout_balloon_text, _layout_in_mask, _symmetrised, as_large_as_speech,
+    render_text_in_box,
 )
 from scanlate.scanlate_watermark import is_site_mark_region, logo_box
 
@@ -137,25 +138,28 @@ def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_font
     mask = _layout_mask(image_path, box, gray)
     if mask is None:
         return None
-    font = _find_font(None, category=box.get("font_category") or "regular", custom_fonts=custom_fonts)
+    category = box.get("font_category") or "regular"
+    font = _find_font(None, category=category, custom_fonts=custom_fonts)
+    style = as_large_as_speech(_PLAIN, box, text, font, None, category, custom_fonts)
     # Only whether the readable size is reached matters, so a tall box's large start size is not searched from.
     start = max(scanlate_tuning.TYPESET_COMFORT_PX,
                 min(box.get("font_size", 18), scanlate_tuning.TYPESET_PROBE_START_PX))
     draw = ImageDraw.Draw(Image.new("L", (1, 1)))
     laid_out = _layout_balloon_text(
-        draw, text.translate(_CJK_PUNCTUATION), mask, start,
+        draw, text.translate(_CJK_PUNCTUATION), mask, style.scaled(start),
         lambda size: ImageFont.truetype(font, size) if font else ImageFont.load_default(size),
-        rect_layout, _PLAIN, _dark_under(gray, box, mask.shape))
+        rect_layout, style, _dark_under(gray, box, mask.shape))
     if not laid_out:
         return scanlate_tuning.TYPESET_SMALLEST_PX - 1
     comfort = scanlate_tuning.TYPESET_COMFORT_PX
-    share = _ink_share(draw, laid_out, mask, _PLAIN)
-    if laid_out[0].size <= comfort and share > scanlate_tuning.TYPESET_MAX_FILL:
+    share = _ink_share(draw, laid_out, mask, style)
+    fitted = style.unscaled(laid_out[0].size)
+    if fitted <= comfort and share > scanlate_tuning.TYPESET_MAX_FILL:
         # Still crowded at the smallest comfortable size: report the size whose square-law room matches the
         # cap, so the shortening asks for exactly the share of the text that sits well.
         return max(scanlate_tuning.TYPESET_SMALLEST_PX - 1,
                    int(comfort * (scanlate_tuning.TYPESET_MAX_FILL / share) ** 0.5))
-    return laid_out[0].size
+    return fitted
 
 
 def _caption_styles(page, captions: list) -> list:

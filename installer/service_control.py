@@ -229,10 +229,10 @@ def _icacls(path, *args) -> list:
     return [ICACLS, path, *args, "/L"]
 
 
-def install_folder_grant(layout: Layout) -> tuple:
+def install_folder_grant(root) -> tuple:
     """(command, timeout): lets BaiheStudio read and run the per-user install
     folder, which its account can't open otherwise."""
-    return (_icacls(layout.root, "/grant", f"*{service_sid(APP_SERVICE)}:(OI)(CI)RX"),
+    return (_icacls(root, "/grant", f"*{service_sid(APP_SERVICE)}:(OI)(CI)RX"),
             COMMAND_TIMEOUT)
 
 
@@ -248,7 +248,7 @@ def grant_commands(layout: Layout, caddy_only: bool = False) -> list:
     app_sid = "*" + service_sid(APP_SERVICE)
     caddy_sid = "*" + service_sid(CADDY_SERVICE)
     app_grants = [
-        install_folder_grant(layout),
+        install_folder_grant(layout.root),
         (_icacls(layout.data, "/grant", f"{app_sid}:(OI)(CI)M"), DATA_GRANT_TIMEOUT),
         (_icacls(layout.service_dir, "/grant", f"{app_sid}:(OI)(CI)RX"), COMMAND_TIMEOUT),
     ]

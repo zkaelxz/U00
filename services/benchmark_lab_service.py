@@ -352,6 +352,11 @@ def _cap_applies(engine: str, model) -> bool:
         engine, bool(settings_service.get("gemini_free_tier")), model)
 
 
+def _price_unknown(cfg: dict) -> bool:
+    """Whether a run of this arm costs money Baihe can't count, so its $0 is not its price."""
+    return vision.arm_capped(cfg, lambda engine, _model: engine_registry.price_unknown(engine))
+
+
 _NO_MODEL_FOLDER = ("The offline model folder isn't set or can't be found. "
                     "Set Settings > Offline Whisper model folder first.")
 
@@ -480,7 +485,7 @@ def estimate(stage: str, configs: list, tier: str | None = None, set_name: str |
     for cfg in checked:
         cost = _estimate_config(cfg, cases) if stage == "translation" else vision.estimate_cost(
             stage, cfg, cases, _estimate_config)
-        per_config.append({**cfg, "estimated_cost_usd": round(cost, 6),
+        per_config.append({**cfg, "estimated_cost_usd": round(cost, 6), "price_unknown": _price_unknown(cfg),
                            "estimate_uncertain": stage == "translation" and scene_service.is_reasoning_arm(cfg),
                            "cap_applies": vision.paid_arm(stage, cfg) and vision.arm_capped(cfg, _cap_applies)})
     total = sum(p["estimated_cost_usd"] for p in per_config)
@@ -490,7 +495,8 @@ def estimate(stage: str, configs: list, tier: str | None = None, set_name: str |
     cap, refusal = pricing.resolve_cost_cap(None, monthly_cap, spend) if any_capped else (None, None)
     return {
         "stage": stage, "case_count": len(cases), "configs": per_config,
-        "estimated_cost_usd": round(total, 6), "monthly_cap_usd": monthly_cap,
+        "estimated_cost_usd": round(total, 6), "price_unknown": any(p["price_unknown"] for p in per_config),
+        "monthly_cap_usd": monthly_cap,
         # With no cap the panel shows the month's real spend, not the since-reset count.
         "month_spend_usd": round(spend if monthly_cap > 0 else db.get_month_spend(since_reset=False), 6),
         "remaining_usd": None if cap is None else round(cap, 6),
@@ -811,7 +817,7 @@ def _run_plan(job_id, stage, plan, case_ids, use_gpu, job_cap=None, progress=Non
             error_count=errors,
             aggregate_score=(sum(scores) / len(scores)) if scores else None,
             avg_latency_seconds=(sum(durations) / len(durations)) if durations else None,
-            total_cost_usd=round(spent, 6), peak_vram_mb=_peak_vram_mb(),
+            total_cost_usd=None if _price_unknown(cfg) else round(spent, 6), peak_vram_mb=_peak_vram_mb(),
             note="Stopped at the spending cap." if capped else low_ram or stop_note or _counts_note(counts),
             finished_at=_now())
         if status == "cancelled" or low_ram:

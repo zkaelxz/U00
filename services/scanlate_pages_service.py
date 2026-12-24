@@ -203,7 +203,7 @@ def default_engine(engines: list | None = None) -> str:
     the run is refused for the missing key as before."""
     import types
     from engine_backends.engine_registry import FREE_ENGINES, effective_default_model
-    from engine_backends.pricing import estimate_cost_for_engine
+    from engine_backends.pricing import UNPRICED_ENGINES, estimate_cost_for_engine
     from services import settings_service, translate_service
     engines = translate_service.list_engines() if engines is None else engines
     usable = [e["name"] for e in engines if e["key_configured"]]
@@ -225,7 +225,9 @@ def default_engine(engines: list | None = None) -> str:
     # ranking only decides among the rest.
     if "openai" in usable:
         return "openai"
-    return min(usable, key=price, default=chosen)
+    # An engine without a price can't be ranked, and a server someone added for one job
+    # is not a default they chose.
+    return min((e for e in usable if e not in UNPRICED_ENGINES), key=price, default=chosen)
 
 
 def get_config(drama_id: int) -> dict:
@@ -367,6 +369,16 @@ def _include_chosen_sfx(values: dict):
         values["include_sfx"] = True
 
 
+def _follow_kind_face(changes: dict, current: dict):
+    """A box still lettered in its old kind's face takes the new kind's; any other face was picked by
+    hand, or is the one its own lettering suggested, and stays."""
+    from scanlate.scanlate_fonts import BALLOON_FONTS
+    face = BALLOON_FONTS.get(changes.get("kind", ""))
+    if (face and "font_category" not in changes
+            and current.get("font_category") == BALLOON_FONTS.get(current.get("kind", ""))):
+        changes["font_category"] = face
+
+
 def _check_inside_page(page: dict, box: dict):
     width, height = int(page.get("width") or 0), int(page.get("height") or 0)
     if (width and box["x"] + box["w"] > width) or (height and box["y"] + box["h"] > height):
@@ -412,6 +424,7 @@ def edit_region(drama_id: int, page_id: int, region_id: int, changes: dict,
     current = next((b for b in db.load_bubbles(page_id) if b["id"] == region_id), None)
     if current is None:
         raise NotFoundError("No such text box on this page.")
+    _follow_kind_face(changes, current)
     _check_inside_page(page, {k: int(changes.get(k, current.get(k) or 0))
                               for k in ("x", "y", "w", "h")})
     status, rev = db.edit_region(page_id, region_id, changes, expected_rev, expected,
@@ -715,5 +728,9 @@ def _commit_pages(drama_id: int, staged: list) -> list:
             with open(path, "rb") as f:
                 yield f.read(), os.path.splitext(path)[1].lower()
     page_ids = []
-    pipeline.add_page_images(drama_id, images(), ids_out=page_ids)
+    try:
+        pipeline.add_page_images(drama_id, images(), ids_out=page_ids)
+    except BaseException:
+        pipeline._discard_pages(drama_id, page_ids)     # sending the upload again would double them
+        raise
     return page_ids

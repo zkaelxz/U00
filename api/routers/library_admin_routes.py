@@ -12,6 +12,7 @@ streamed from an already-open file handle.
 """
 
 import os
+import tempfile
 from typing import Optional
 
 from fastapi import APIRouter, Path, Query, Request
@@ -26,7 +27,7 @@ from api.schemas import (
     LibraryBulkSeriesRequest, LibraryBulkStatusRequest, LibraryBulkTagRequest,
     LibraryBulkTranslateRequest,
     LibraryBulkTranslateStarted, LibraryExportRequest, LibraryExportStarted, LibraryJobStarted,
-    LibraryRestoreDone, LibraryStorageCleanRequest, LibraryStorageCleanResult,
+    LibraryRestoreCheck, LibraryRestoreDone, LibraryStorageCleanRequest, LibraryStorageCleanResult,
     LibraryStoragePreset, LibraryStorageScan, LibraryUserBackupRequest, error_responses)
 from lib.safe_paths import download_name
 from services import library_admin_service as las
@@ -35,7 +36,7 @@ from services import library_backup_restore_service as lbr
 from services import library_backup_service as lbs
 from services import library_user_backup_service as lub
 from services import media_upload_service
-from lib.capped_request import read_capped_form
+from lib.capped_request import check_content_length, read_capped_form
 from lib.errors import InvalidInputError, NotFoundError
 from lib import storage_errors
 
@@ -172,36 +173,56 @@ def get_artifact(kind: LibraryArtifactKind = Path()):
 
 
 def _restore_too_large(limit: int) -> str:
-    return (f"A restore can load at most {limit // (1024 * 1024)} MB. For a larger library "
-            f"copy the backup folder back by hand.")
-
-
-def _restore_limit() -> int:
-    return min(media_upload_service.max_upload_bytes(), lbr.RESTORE_MAX_UPLOAD_BYTES)
+    return (f"A restore can load at most {limit // (1024 * 1024)} MB. "
+            f"{media_upload_service.UPLOAD_LIMIT_HINT}")
 
 
 # Room for the multipart boundaries and the two small confirm fields.
 _MULTIPART_OVERHEAD = 64 * 1024
 _RESTORE_FORM_HELP = ("Send the backup as multipart/form-data: a 'file' part, plus confirm "
                       "and confirm_text.")
+_CHECK_BODY = {"requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {
+    "type": "object", "required": ["file"],
+    "properties": {"file": {"type": "string", "format": "binary"}}}}}}}
 _RESTORE_BODY = {"requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {
     "type": "object", "required": ["file", "confirm", "confirm_text"],
     "properties": {"file": {"type": "string", "format": "binary"},
                    "confirm": {"type": "string"}, "confirm_text": {"type": "string"}}}}}}}
 
 
-def _read_capped(upload: UploadFile) -> bytes:
-    """The upload as one bytes object, refused (422) past the upload limit
-    or the smaller restore cap. One read of limit+1 bytes, so the peak is
-    the upload itself, not a copy."""
-    limit = _restore_limit()
-    size = getattr(upload, "size", None)
-    if size is not None and size > limit:
+async def _restore_form(request: Request, max_fields: int):
+    # Read by hand, not with File(): FastAPI spools a File() body to the temp
+    # folder before the handler runs, so a body of any size would land there
+    # first. The Content-Length is checked before any of it is read.
+    limit = media_upload_service.max_upload_bytes()
+    what = (limit + _MULTIPART_OVERHEAD, "the backup file", _restore_too_large(limit))
+    check_content_length(request, *what)
+    media_upload_service.check_room_for(tempfile.gettempdir(), int(request.headers["content-length"]))
+    return await read_capped_form(request, *what, _RESTORE_FORM_HELP,
+                                  max_files=1, max_fields=max_fields, max_part_size=1024)
+
+
+def _backup_in(form):
+    """The uploaded backup as an open file. A backup can be larger than this
+    PC's memory, so it is handed on as the file the form reader spooled."""
+    upload = form.get("file")
+    if not isinstance(upload, UploadFile):
+        raise InvalidInputError(_RESTORE_FORM_HELP)
+    limit = media_upload_service.max_upload_bytes()
+    if (upload.size or 0) > limit:
         raise InvalidInputError(_restore_too_large(limit))
-    data = upload.file.read(limit + 1)
-    if len(data) > limit:
-        raise InvalidInputError(_restore_too_large(limit))
-    return data
+    return upload.file
+
+
+@router.post("/restore/check", dependencies=[local_only()], response_model=LibraryRestoreCheck,
+             openapi_extra=_CHECK_BODY, responses=error_responses(409, 413, 422),
+             summary="What an uploaded backup holds, beside this library; changes nothing")
+async def post_restore_check(request: Request):
+    form = await _restore_form(request, max_fields=0)
+    try:
+        return await run_in_threadpool(lbr.check_backup, _backup_in(form))
+    finally:
+        await form.close()
 
 
 @router.post("/restore", dependencies=[local_only()], response_model=LibraryRestoreDone,
@@ -211,29 +232,18 @@ def _read_capped(upload: UploadFile) -> bytes:
              description="Multipart: file, confirm (the string \"true\"), confirm_text. Every "
                          "sign-in session is revoked afterwards.")
 async def post_restore(request: Request):
-    # Read by hand, not with File(): FastAPI spools a File() body to the temp
-    # folder before the handler runs, so a body of any size would land there
-    # first. The Content-Length is checked before any of it is read.
-    limit = _restore_limit()
-    form = await read_capped_form(request, limit + _MULTIPART_OVERHEAD, "the backup file",
-                                  _restore_too_large(limit), _RESTORE_FORM_HELP,
-                                  max_files=1, max_fields=2, max_part_size=1024)
+    form = await _restore_form(request, max_fields=2)
     try:
-        confirm, confirm_text, upload = (form.get("confirm"), form.get("confirm_text"),
-                                         form.get("file"))
-        # Checked before the upload is read or validated.
-        if confirm != "true" or confirm_text != las.RESTORE_CONFIRM_TEXT:
+        # Checked before the uploaded file is opened or the library is locked.
+        if form.get("confirm") != "true" or form.get("confirm_text") != las.RESTORE_CONFIRM_TEXT:
             raise InvalidInputError(f"Restoring a backup needs confirm=true and confirm_text "
                                     f"set to the word {las.RESTORE_CONFIRM_TEXT}, in capitals.")
-        if not isinstance(upload, UploadFile):
-            raise InvalidInputError(_RESTORE_FORM_HELP)
-        data = await run_in_threadpool(_read_capped, upload)
+        principal = getattr(request.state, "principal", None) or {}
+        return await run_in_threadpool(lbr.restore_backup, _backup_in(form), confirm=True,
+                                       confirm_text=las.RESTORE_CONFIRM_TEXT,
+                                       actor_id=principal.get("user_id"))
     finally:
         await form.close()
-    principal = getattr(request.state, "principal", None) or {}
-    return await run_in_threadpool(lbr.restore_backup, data, confirm=True,
-                                   confirm_text=las.RESTORE_CONFIRM_TEXT,
-                                   actor_id=principal.get("user_id"))
 
 
 @router.get("/storage", dependencies=[require_permission("admin.library")],

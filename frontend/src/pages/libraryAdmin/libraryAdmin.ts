@@ -130,6 +130,8 @@ const ERROR_WORDS: Record<string, string> = {
   not_translated: 'not translated yet',
   not_aligned: 'not aligned',
   engine_changed: 'its engine changed',
+  price_unknown: "its engine's price isn't known, so it must be started by hand",
+  no_server: "its engine's server isn't set up",
   not_allowed: 'not yours to move',
   conflict: 'refused by that series',
   confirm_share: 'private and not moved',
@@ -195,7 +197,7 @@ export function describeNoKeySkips(result: JobRecord['result'] | undefined, name
   if (count <= 0) return null
   const shown = (entry?.drama_ids ?? []).filter((x): x is number => typeof x === 'number').slice(0, 3).map(names)
   const more = count > shown.length ? ` and ${count - shown.length} more` : ''
-  return `${count} title${count === 1 ? ' was' : 's were'} not translated: no key for ${count === 1 ? 'its' : 'their'} engine${shown.length ? ` (${shown.join(', ')}${more})` : ''}.`
+  return `${count} title${count === 1 ? ' was' : 's were'} not translated: no key or server set up for ${count === 1 ? 'its' : 'their'} engine${shown.length ? ` (${shown.join(', ')}${more})` : ''}.`
 }
 
 /** Decimal units, one decimal from KB up: "48.2 GB", "512 B". */

@@ -10,6 +10,7 @@ import type {
   LibraryExportStarted,
   LibraryJobStarted,
   LibraryListTag,
+  LibraryRestoreCheck,
   LibraryRestoreDone,
   LibraryStatus,
   LibraryStorageCleanResult,
@@ -70,6 +71,13 @@ export const getArtifactInfo = (kind: ArtifactKind, f?: Fetch) =>
 
 // A plain download link (PC-only GET; the browser streams it).
 export const artifactDownloadUrl = (kind: ArtifactKind) => apiUrl(`${BASE}/artifacts/${kind}`)
+
+// What the file holds, beside this library. Changes nothing.
+export function checkBackup(file: File | Blob, f?: Fetch) {
+  const form = new FormData()
+  form.append('file', file)
+  return postMultipart<LibraryRestoreCheck>(`${BASE}/restore/check`, form, pcOnlyFetch(f))
+}
 
 export function restoreBackup(file: File | Blob, f?: Fetch) {
   const form = new FormData()
