@@ -362,8 +362,11 @@ What they skip or keep:
 - **What a backup lacks** is said, not hidden (`library_backup_service.backup_report`):
   a file that can't be read is skipped and named, and the titles whose media
   the zip should have but doesn't are counted against the database in it. An
-  automatic copy records the counts in its manifest, and the rotation keeps
-  older copies by them (`auto_backup_copies._kept_for_files`).
+  automatic copy records them in its manifest, and the rotation keeps an older
+  copy for the titles the newest one lacks files of
+  (`auto_backup_copies._kept_for_files`). A restore of a copy that lacks files
+  its database names takes them from the library it replaces, when that holds
+  the same title (`library_restore_sql.carry_missing_files`).
 - **Novel text in a database-only backup** sits in `novel_text/`, not under
   `dramas/`: a restore takes any file under `dramas/` for the library's media
   and then leaves the current media in the previous library.

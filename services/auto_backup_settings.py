@@ -7,8 +7,9 @@ run bookkeeping and when the next run is due.
   (daily/weekly/monthly, daily by default), include_media (off: database
   only) and folder ("" = <library>/backups/auto, which every backup already
   skips because backups/ is an excluded top-level entry; a custom folder
-  must be outside the library or inside its backups/ folder, and not
-  inside another library's folder). A value the owner already saved is
+  must be outside the library or inside its backups/ folder, not where a
+  linked media folder of the library leads, and not inside another
+  library's folder). A value the owner already saved is
   kept; the defaults only fill in what was never saved, so an install that
   never saved a choice starts backing up after the upgrade, while one whose
   owner turned it off stays off.
@@ -27,6 +28,7 @@ import os
 
 import db
 from services import library_admin_service as las
+from services import library_restore_service as lrs
 from lib.errors import InvalidInputError, ServiceError
 
 SETTINGS_KEY = "auto_backup.settings"
@@ -99,6 +101,12 @@ def folder_refusal(folder: str):
             real == backups or real.startswith(backups + os.sep)):
         return ("The backup folder can't be inside the library (it would be copied into its own "
                 "backups). Pick a folder outside it.")
+    # A backup with media goes through a media folder that is a link.
+    for name in lrs._RESTORE_MEDIA_DIRS:
+        media = os.path.realpath(os.path.join(lib, name))
+        if real == media or real.startswith(os.path.join(media, "")):
+            return (f"The backup folder can't be inside the folder that the library's {name} folder is a "
+                    "link to (it would be copied into its own backups). Pick a folder outside it.")
     if real in {os.path.join(lib, *sub) for sub in las.ARTIFACT_SUBDIRS.values()}:
         return ("That folder holds the manual backups and exports; pick a folder of its own (the "
                 "default is fine).")

@@ -845,12 +845,16 @@ class TestNovelTextInADatabaseOnlyCopy:
     as imported, so a copy without the text could never get it back."""
 
     RAW, LIST, REFERENCE = "raw_novel_context.txt", "raw_novel_chapters.json", "novel_reference.txt"
+    # The text that is translated (pasted, uploaded or read from pictures), and what of it has no lines yet.
+    SOURCE, WAITING = "novel_narration_source.txt", "novel_pending_lines.json"
 
     def _novel(self):
         did = db.create_drama(title_en="Novel", media_type="novel", source_language="zh")
         for n in (1, 2):
             pipeline.save_novel_text(did, f"第{n}章的正文。", append=True, heading=f"第{n}章")
         novel_files_service.save_reference_text(did, "The published translation.")
+        _put_file(did, self.SOURCE, "第1章的正文。第2章的正文。".encode())
+        _put_file(did, self.WAITING, b'{"chars": 7, "length": 14}')
         return did
 
     def _whole(self, data):
@@ -866,7 +870,8 @@ class TestNovelTextInADatabaseOnlyCopy:
         _put_file(a, "audio.wav")
         with zipfile.ZipFile(_snap()) as zf:
             assert set(zf.namelist()) == {"library.db", "manifest.json"} | {
-                f"novel_text/{a}/{name}" for name in (self.RAW, self.LIST, self.REFERENCE)}
+                f"novel_text/{a}/{name}"
+                for name in (self.RAW, self.LIST, self.REFERENCE, self.SOURCE, self.WAITING)}
         with zipfile.ZipFile(_snap(include_media=True)) as zf:
             names = zf.namelist()
         assert f"dramas/{a}/{self.RAW}" in names and not [n for n in names if n.startswith("novel_text/")]
@@ -914,12 +919,13 @@ class TestNovelTextInADatabaseOnlyCopy:
         before = _folder_files(a)
         data = _read(_snap())
         pipeline.save_novel_text(a, "第3章的正文。", append=True, heading="第3章")
+        _put_file(a, self.SOURCE, "第3章的正文。".encode())
         newer = _folder_files(a)
         self._whole(data)
         after = _folder_files(a)
         assert {n: after[n] for n in before} == before and self._chapters(a) == ["第1章", "第2章"]
         kept = [v for n, v in after.items() if n.startswith("kept_media/")]
-        assert kept == [newer[self.RAW]]
+        assert sorted(kept) == sorted([newer[self.RAW], newer[self.SOURCE]])
 
     def test_the_same_text_is_left_as_it_is(self, isolated_db):
         a = self._novel()
@@ -931,8 +937,11 @@ class TestNovelTextInADatabaseOnlyCopy:
         """An old title's text has no chapter list; the current one describes other text."""
         a = self._novel()
         os.remove(os.path.join(_ddir(a), self.LIST))
+        os.remove(os.path.join(_ddir(a), self.WAITING))
         before = _folder_files(a)
         data = _read(_snap())
+        _put_file(a, self.SOURCE, "新的正文".encode())
+        _put_file(a, self.WAITING, b'{"chars": 4, "length": 4}')
         novel_files_service.save_raw_novel_text(a, "第一章 开始\n\n新的正文\n\n第二章 结束\n\n更多正文")
         assert os.path.exists(os.path.join(_ddir(a), self.LIST))
         self._whole(data)

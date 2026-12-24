@@ -730,6 +730,8 @@ def _carry_from_previous(old_dir, library_dir: str, zipped: set, kept, manifests
     _put_chapter_manifests(library_dir, manifests)
     if text_apart:
         carried = backup_novel_text.put_back(library_dir) and carried
+    else:
+        carried = library_restore_sql.carry_missing_files(old_dir, library_dir) and carried
     left = library_restore_sql.folders_left_behind(
         old_dir, zipped | set(_RESTORE_MEDIA_DIRS + _REBUILDABLE_DIRS))
     carried = carried and not left

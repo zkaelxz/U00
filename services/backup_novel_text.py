@@ -15,6 +15,7 @@ import shutil
 import sqlite3
 
 from lib.atomic_write import atomic_write, remove_file
+from novel.novel_text import NOVEL_SOURCE_FILENAME, PENDING_LINES_FILENAME
 from services.library_restore_sql import _ro_uri
 from sources.chapter_manifest import MANIFEST_FILENAME, RAW_NOVEL_FILENAME
 
@@ -22,8 +23,11 @@ log = logging.getLogger(__name__)
 
 ZIP_DIR = "novel_text"
 REFERENCE_FILENAME = "novel_reference.txt"
-# The chapter list says where each chapter sits in the text, so the two go together.
-FILES = (RAW_NOVEL_FILENAME, MANIFEST_FILENAME, REFERENCE_FILENAME)
+# {a text: the file that describes it, so the two go together}: where each chapter sits in the saved
+# chapters, and how much of the text to translate has no lines yet.
+_TEXTS = {RAW_NOVEL_FILENAME: MANIFEST_FILENAME, NOVEL_SOURCE_FILENAME: PENDING_LINES_FILENAME,
+          REFERENCE_FILENAME: None}
+FILES = tuple(name for pair in _TEXTS.items() for name in pair if name)
 
 
 def titles_in(zf) -> set:
@@ -70,18 +74,18 @@ def put_back(library_dir: str) -> bool:
 
 def _put_title(src: str, folder: str):
     os.makedirs(folder, exist_ok=True)
-    text = _read(os.path.join(src, RAW_NOVEL_FILENAME))
-    if text is not None:
-        replaced = _replace(folder, RAW_NOVEL_FILENAME, text)
-        chapters = _read(os.path.join(src, MANIFEST_FILENAME))
-        live_chapters = os.path.join(folder, MANIFEST_FILENAME)
-        if chapters is not None:
-            atomic_write(live_chapters, chapters, binary=True)
-        elif replaced and os.path.lexists(live_chapters):
-            remove_file(live_chapters)      # it describes the text that was replaced
-    reference = _read(os.path.join(src, REFERENCE_FILENAME))
-    if reference is not None:
-        _replace(folder, REFERENCE_FILENAME, reference)
+    for name, about in _TEXTS.items():
+        text = _read(os.path.join(src, name))
+        if text is None:
+            continue
+        replaced = _replace(folder, name, text)
+        if about is None:
+            continue
+        told, live = _read(os.path.join(src, about)), os.path.join(folder, about)
+        if told is not None:
+            atomic_write(live, told, binary=True)
+        elif replaced and os.path.lexists(live):
+            remove_file(live)       # it describes the text that was replaced
 
 
 def _read(path: str):

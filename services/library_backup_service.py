@@ -376,12 +376,13 @@ _SHORT_SHARE = 0.1
 _SHORT_MIN_TITLES = 2
 
 
-def _media_held(snap: str, names, unreachable) -> tuple:
+def _media_held(snap: str, names, missed: MissedFiles) -> tuple:
     """What the archive `names` hold of the media the database at `snap`
     names: ({"titles": how many titles name an audio, video or page file,
-    "missing": how many of those have none of theirs in the zip, "whole":
-    False when that is much of the library or a folder was out of reach},
-    the ids of the missing titles)."""
+    "missing": how many of those have none of theirs in the zip, "lacking":
+    the ids of those and of titles with a file that could not be read,
+    "whole": False when that is much of the library or a folder was out of
+    reach}, the ids of the missing titles)."""
     wanted: dict = {}
     with contextlib.closing(sqlite3.connect(snap)) as conn:
         for did, *files in conn.execute("SELECT id, audio_filename, source_video_filename FROM dramas"):
@@ -394,9 +395,11 @@ def _media_held(snap: str, names, unreachable) -> tuple:
     titles = {did: files for did, files in wanted.items() if files}
     missing = [did for did, files in titles.items()
                if not any(f"dramas/{did}/{name}".replace("\\", "/").casefold() in have for name in files)]
-    short = len(missing) == len(titles) or len(missing) >= max(_SHORT_MIN_TITLES, _SHORT_SHARE * len(titles))
-    return ({"titles": len(titles), "missing": len(missing),
-             "whole": not (unreachable or (missing and short))}, missing)
+    unread = {name.split("/")[1] for name in missed.unreadable if name.startswith("dramas/")}
+    lacking = sorted({*missing, *(did for did in wanted if str(did) in unread)})
+    short = len(missing) == len(titles) or len(lacking) >= max(_SHORT_MIN_TITLES, _SHORT_SHARE * len(titles))
+    return ({"titles": len(titles), "missing": len(missing), "lacking": lacking,
+             "whole": not (missed.unreachable or (lacking and short))}, missing)
 
 
 _NOTE_NAMES = 5
@@ -426,7 +429,7 @@ def backup_report(snap: str, names, missed: MissedFiles, include_media: bool = T
     with contextlib.closing(sqlite3.connect(snap)) as conn:
         titles = {str(did): en or zh or f"Title {did}"
                   for did, en, zh in conn.execute("SELECT id, title_en, title_zh FROM dramas")}
-    media, missing = _media_held(snap, names, missed.unreachable) if include_media else (None, [])
+    media, missing = _media_held(snap, names, missed) if include_media else (None, [])
     notes = []
     if missed.unreachable:
         folders = "folder" if len(missed.unreachable) == 1 else "folders"

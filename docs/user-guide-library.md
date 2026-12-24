@@ -490,10 +490,10 @@ Raw and translated text side by side, for proofing and language learning.
   and named, and so are titles whose audio, video or pages are missing from the disk. Automatic backups are on by default (database only, daily; an install that never chose keeps them
   on after the upgrade, and turning them off is a saved choice) and keep up to 11 copies: the newest from each
   of the 7 most recent days with a backup, plus the first copy of each of 4 more weeks (on Weekly or Monthly
-  that reaches back months). Two kinds of copy are kept on top of those: the newest one with media, however many
-  database-only copies follow it, and, while the newest copies lack many of the library's files (its `dramas`
-  folder is a link to a drive that isn't connected, say), the older ones that have them; a banner says so
-  until a copy is whole again. With "Include media" on, a database-only copy (Baihe makes one before an update)
+  that reaches back months). A few copies are kept on top of those: the newest one with media, however many
+  database-only copies follow it, and, while that one lacks files of some titles (they could not be read, or the
+  `dramas` folder is a link to a drive that isn't connected), the newest older one that has them. A banner says
+  so while many are missing. With "Include media" on, a database-only copy (Baihe makes one before an update)
   doesn't count as that period's backup. They are set up on Library tools > Backup (the schedule, folder, "Back up now"
   and the copies sit there next to Restore); a search for "backup" in Settings links there. Before each
   automatic backup Baihe checks the backup drive: with less free space than 1.2 times the expected copy (the
@@ -501,8 +501,8 @@ Raw and translated text side by side, for proofing and language learning.
   no old copy is deleted, and it is tried again a day later. If the backup folder can no longer be used
   (a `library.db` was left in it or in a folder above it, say), no copy is made and the page and a banner say
   why. If you moved the library's `dramas` folder to another drive and left a link in its place, a backup with
-  media follows the link; restoring that backup makes a normal `dramas` folder on the library's own drive, and
-  the files on the other drive stay there. See `docs/runbook.md` section 3. Baihe records
+  media follows the link, so pick a backup folder outside the one it leads to; restoring that backup makes a normal
+  `dramas` folder on the library's own drive, and the files on the other drive stay there. See `docs/runbook.md` section 3. Baihe records
   which version last opened your library and refuses to start if that was a newer version than the one you are
   running, since an older build could misread the newer data. A library a source checkout opened counts as the
   next release, so an installed copy older than that release refuses it too. The exception is a newer version that never came

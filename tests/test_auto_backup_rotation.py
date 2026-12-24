@@ -18,7 +18,7 @@ from services import drama_restore_service as drs
 from services import library_backup_service as lbs
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 from tests.auto_backup_helpers import (
-    UTC, _at, _conn, _copy_names, _ddir, _default_dir, _delete_drama, _dump_all, _make_legacy, _newest,
+    UTC, _at, _conn, _copy_names, _ddir, _default_dir, _delete_drama, _dump_all, _insert, _make_legacy, _newest,
     _patch_now, _put_file, _read, _restore, _run_at, _snap, _wait_job, _with_audio,
 )
 
@@ -539,19 +539,61 @@ class TestTheMediaCopyIsKept:
 
     def test_copies_without_the_media_never_push_out_the_ones_that_have_it(self, isolated_db, monkeypatch):
         a = _with_audio()
-        whole = [_run_at(monkeypatch, _at(day), include_media=True) for day in (2, 3, 4)]
-        whole = [p for p in whole if os.path.isfile(p)]
+        whole = [_run_at(monkeypatch, _at(day), include_media=True) for day in (2, 3, 4)][-1]
         os.rename(_ddir(a), _ddir(a) + "-away")
         for day in range(5, 31):
             _run_at(monkeypatch, _at(day), include_media=True)
             _run_at(monkeypatch, _at(day, hour=9))      # an update's database-only copy
-        assert whole and all(os.path.isfile(p) for p in whole)
-        # The copies without the media still rotate, so they don't fill the drive.
-        assert len(_copy_names()) <= len(whole) + 5
-        # Once the media is back, the next copy has it and the old ones may go.
+        assert os.path.isfile(whole)
+        # One copy with the files is enough: the rest still rotate, so they don't fill the drive.
+        assert len(_copy_names()) <= 5
+        # Once the media is back, the next copy has it and the old one may go.
         os.rename(_ddir(a) + "-away", _ddir(a))
         newest = _run_at(monkeypatch, _at(31), include_media=True)
-        assert os.path.isfile(newest) and not any(os.path.isfile(p) for p in whole)
+        assert os.path.isfile(newest) and not os.path.isfile(whole)
+
+    def test_a_copy_with_unreadable_pages_does_not_replace_the_complete_one(self, isolated_db, monkeypatch):
+        """A failing disk or cloud-only files: every comic still has a page in the new copy, but not the rest."""
+        comics = [db.create_drama(title_en=f"Comic {n}", media_type="comic") for n in range(3)]
+        with contextlib.closing(_conn()) as c:
+            for did in comics:
+                for n in range(4):
+                    _put_file(did, f"pages/{n}.png", b"page")
+                    _insert(c, "pages", drama_id=did, idx=n, filename=f"pages/{n}.png")
+            c.commit()
+        complete = _run_at(monkeypatch, _at(2), include_media=True)
+        real = lbs.add_file
+
+        def failing_disk(zf, full, arcname):
+            if arcname.endswith(("1.png", "2.png", "3.png")):
+                raise lbs.Unreadable()
+            return real(zf, full, arcname)
+        monkeypatch.setattr(lbs, "add_file", failing_disk)
+        for day in range(3, 31):
+            _run_at(monkeypatch, _at(day), include_media=True)
+        assert os.path.isfile(complete) and len(_copy_names()) <= 6
+        monkeypatch.setattr(lbs, "add_file", real)
+        assert os.path.isfile(_run_at(monkeypatch, _at(31), include_media=True)) and not os.path.exists(complete)
+
+    def test_titles_long_without_files_never_pile_up_old_copies(self, isolated_db, monkeypatch):
+        """Some titles' files were deleted by hand long ago: no copy has them, so none is kept for them."""
+        for n in range(4):
+            _with_audio(f"Here {n}")
+        for n in range(2):
+            os.remove(os.path.join(_ddir(_with_audio(f"Gone {n}")), "audio.wav"))
+        for day in range(2, 31):
+            _run_at(monkeypatch, _at(day), include_media=True)
+        assert "files" not in {c["kept_as"] for c in abc_.snapshot_info()["copies"]}
+
+    def test_the_fullest_copy_is_kept_when_none_has_everything(self, isolated_db, monkeypatch):
+        here = [_with_audio(f"Here {n}") for n in range(4)]
+        os.remove(os.path.join(_ddir(_with_audio("Gone")), "audio.wav"))
+        fullest = _run_at(monkeypatch, _at(2), include_media=True)
+        for did in here[1:]:
+            os.remove(os.path.join(_ddir(did), "audio.wav"))
+        for day in range(3, 31):
+            _run_at(monkeypatch, _at(day), include_media=True)
+        assert os.path.isfile(fullest) and len(_copy_names()) <= 6
 
     def test_a_library_that_never_had_its_media_keeps_its_newest_media_copy(self, isolated_db, monkeypatch):
         """A library restored from a database-only copy on a new PC: most
@@ -575,7 +617,7 @@ class TestTheMediaCopyIsKept:
         os.symlink(db.DRAMAS_DIR + "-unplugged", db.DRAMAS_DIR)
         for day in range(4, 31):
             _run_at(monkeypatch, _at(day))
-        assert all(os.path.isfile(p) for p in good) and len(_copy_names()) <= len(good) + 4
+        assert os.path.isfile(good[-1]) and len(_copy_names()) <= 5
         ov = abs_.settings_overview()
         assert ov["problem"] == "files_missing" and "dramas folder could not be read" in ov["last_note"]
         os.remove(db.DRAMAS_DIR)

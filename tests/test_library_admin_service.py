@@ -1361,6 +1361,29 @@ def test_media_of_titles_not_in_an_older_backup_is_not_carried(isolated_db):
     assert db.create_drama(title_en="New") > b
 
 
+def test_a_file_the_backup_could_not_read_stays_when_it_is_restored(isolated_db, monkeypatch):
+    """A video was open in another program during the backup, so the zip lacks it."""
+    did = _new("Movie")
+    db.update_drama(did, audio_filename="audio.wav", source_video_filename="video.mkv")
+    audio = _write(os.path.join("dramas", str(did), "audio.wav"), b"backed up")
+    video = _write(os.path.join("dramas", str(did), "video.mkv"), b"video")
+    real = lbs.add_file
+
+    def in_use(zf, full, arcname):
+        if full.endswith("video.mkv"):
+            raise lbs.Unreadable()
+        return real(zf, full, arcname)
+    with monkeypatch.context() as m:
+        m.setattr(lbs, "add_file", in_use)
+        data = _backup_bytes()
+    _write(os.path.join("dramas", str(did), "audio.wav"), b"newer")
+    assert _restore(data)["previous_library_kept"] is False
+    assert open(video, "rb").read() == b"video" and open(audio, "rb").read() == b"backed up"
+    # Another library's title can have the same number, and must not get this one's file.
+    _restore(_with_db_change(data, "UPDATE dramas SET created_at = '2001-01-01T00:00:00'"))
+    assert os.path.exists(audio) and not os.path.exists(video)
+
+
 def test_a_backup_from_another_library_gets_none_of_this_librarys_media(isolated_db):
     a = _new("Here")
     audio = _write(os.path.join("dramas", str(a), "audio.wav"), b"ours")

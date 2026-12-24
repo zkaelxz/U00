@@ -235,6 +235,40 @@ def _carry_titles(src: str, dst: str, library_dir: str, old_dir: str) -> bool:
     return moved
 
 
+def carry_missing_files(old_dir: str, library_dir: str) -> bool:
+    """A backup lacks what could not be read when it was made (a video open
+    in another program). Each file a restored title names and the backup did
+    not bring is moved over from the previous library, when that holds the
+    same title (see _carry_titles). The names were made safe by
+    clear_unsafe_file_names. False when a file could not be moved."""
+    restored_db = os.path.join(library_dir, "library.db")
+    named = []
+    try:
+        restored, previous = _titles(restored_db), _titles(os.path.join(old_dir, "library.db"))
+        with contextlib.closing(sqlite3.connect(_ro_uri(restored_db), uri=True)) as conn:
+            for table, columns in FILE_COLUMNS.items():
+                key = "id" if table == "dramas" else "drama_id"
+                for column in columns:
+                    named += conn.execute(f'SELECT {key}, "{column}" FROM "{table}" WHERE "{column}" > \'\'')
+    except (OSError, sqlite3.Error):
+        return False
+    done = True
+    for drama_id, name in named:
+        did = str(drama_id)
+        if did not in restored or restored[did] != previous.get(did):
+            continue
+        src, dst = (os.path.join(root, "dramas", did, *name.replace("\\", "/").split("/"))
+                    for root in (old_dir, library_dir))
+        if os.path.lexists(dst) or not os.path.isfile(src):
+            continue
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            os.rename(src, dst)
+        except OSError:
+            done = False
+    return done
+
+
 def carry_across(old_dir: str, library_dir: str, names, media) -> tuple:
     """Moves `names` from the previous library into the restored one;
     `media` are the media folders the zip had none of. (media kept,

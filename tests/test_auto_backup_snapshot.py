@@ -744,7 +744,7 @@ class TestMediaTheCopyDoesNotHold:
         path = _snap(include_media=True)
         with zipfile.ZipFile(path) as zf:
             assert json.loads(zf.read("manifest.json"))["media"] == {
-                "titles": 5, "missing": 3, "whole": False}
+                "titles": 5, "missing": 3, "lacking": gone, "whole": False}
         ov = abs_.settings_overview()
         assert ov["problem"] == "files_missing"
         assert "3 of 5 titles" in ov["media_note"]
@@ -760,11 +760,12 @@ class TestMediaTheCopyDoesNotHold:
         abs_.dismiss_same_drive_note()
         for n in range(4):
             _with_audio(f"T{n}")
-        os.remove(os.path.join(_ddir(_with_audio("Stale")), "audio.wav"))
+        stale = _with_audio("Stale")
+        os.remove(os.path.join(_ddir(stale), "audio.wav"))
         path = _snap(include_media=True)
         with zipfile.ZipFile(path) as zf:
             assert json.loads(zf.read("manifest.json"))["media"] == {
-                "titles": 5, "missing": 1, "whole": True}
+                "titles": 5, "missing": 1, "lacking": [stale], "whole": True}
         ov = abs_.settings_overview()
         assert ov["problem"] is None and "Stale" in ov["media_note"]
 

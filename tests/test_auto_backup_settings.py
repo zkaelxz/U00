@@ -660,6 +660,26 @@ class TestAFolderThatBreaksTheRules:
         assert ov["folder"] == inside and ov["problem"] == "folder"
         assert db.LIBRARY_DIR not in ov["folder_problem"]
 
+    @pytest.mark.skipif(os.name != "posix", reason="symlinks")
+    @pytest.mark.parametrize("sub", ["", "backups"])
+    def test_a_folder_behind_the_linked_media_folder_is_refused(self, isolated_db, tmp_path, sub):
+        """A backup with media goes through that link: each copy would hold every copy before it."""
+        db.drama_dir(db.create_drama(title_en="Linked"))
+        drive = tmp_path / "drive"
+        os.rename(db.DRAMAS_DIR, drive)
+        os.symlink(drive, db.DRAMAS_DIR)
+        inside = drive / sub
+        inside.mkdir(exist_ok=True)
+        with pytest.raises(InvalidInputError) as e:
+            abs_.set_settings(folder=str(inside))
+        assert "its own backups" in str(e.value) and str(tmp_path) not in str(e.value)
+        # The link can also be made after the folder was chosen.
+        db.set_app_setting(abt_.SETTINGS_KEY, {**abt_.DEFAULT_SETTINGS, "folder": str(inside)})
+        assert abs_.settings_overview()["problem"] == "folder"
+        with pytest.raises(RuntimeError):
+            abs_._backup_job(abs_.JOB_ID, True)
+        assert _copy_names(inside) == []
+
     def test_another_programs_partial_file_there_is_left_alone(self, isolated_db, tmp_path):
         """The folder may really be another library's: its running backup is not ours to sweep."""
         out = self._chosen(tmp_path)

@@ -34,13 +34,13 @@ that keeps a few, and picking one to restore from.
   runs on one day replace that day's earlier copy, never yesterday's);
   "weekly" = among the remaining copies, the FIRST (oldest) copy of each ISO
   week (UTC), keeping the 4 most recent such weeks. Every other such copy
-  is deleted, so at most 11 remain, plus the ones kept for their files: the
+  is deleted, so at most 11 remain, plus the few kept for their files: the
   newest copy that has any media, however many database-only copies follow
-  it; and, while the newest copy with media lacks much of the media its
-  database names, every copy that has it; and, while the newest copy was
-  made with a folder of the library out of reach (`dramas` is a link and its
-  drive is gone), every copy that wasn't. The missing files may only be in
-  those. The copy just written is always kept and
+  it; for the titles that copy lacks files of, the newest older copies that
+  have them (_FOR_LACKING_TITLES at most, so they can't fill the drive); and,
+  while the newest copy was made with a folder of the library out of reach
+  (`dramas` is a link and its drive is gone), the newest one that wasn't.
+  The missing files may only be in those. The copy just written is always kept and
   is the anchor: a copy dated after it (a future-dated name, a legacy file
   with a future time, a clock set back) takes no slot and is never deleted.
   Two runs within one second get names one second apart. A copy's date is
@@ -66,6 +66,7 @@ No result or error message carries a filesystem path (copies are named by
 file name only). No FastAPI import.
 """
 
+import collections
 import contextlib
 import datetime
 import json
@@ -440,9 +441,9 @@ def _read_copy(path: str) -> tuple:
     try:
         with zipfile.ZipFile(path) as zf:
             manifest = _read_manifest(zf)
-            if manifest["kind"] == "full" and not isinstance(manifest.get("media"), dict):
-                # Written before copies counted their media: what is in it is all there is to go by.
-                manifest["media"] = {"whole": any(map(_TITLE_MEDIA_RE.match, zf.namelist()))}
+            if manifest["kind"] == "full":
+                manifest["title_files"] = collections.Counter(
+                    found[1] for found in map(_TITLE_MEDIA_RE.match, zf.namelist()) if found)
             return _OK, manifest
     except OSError:
         return _UNREADABLE, None
@@ -454,32 +455,34 @@ def _read_copy(path: str) -> tuple:
 
 
 # A title's own files, but not the chapter list a database-only copy has too.
-_TITLE_MEDIA_RE = re.compile(r"dramas/[0-9]+/(?!chapters\.json$)", re.ASCII)
+_TITLE_MEDIA_RE = re.compile(r"dramas/([0-9]+)/(?!chapters\.json$)", re.ASCII)
+_FOR_LACKING_TITLES = 2
 
 
-def _media_held(manifest: dict):
-    """"whole", "part" or "none": how much of the media its database names a
-    copy with media has. None for a database-only copy."""
-    if manifest["kind"] != "full":
-        return None
-    media = manifest["media"]
-    if media.get("whole") is True:
-        return "whole"
-    titles, missing = media.get("titles"), media.get("missing")
-    return "part" if type(titles) is int and type(missing) is int and missing < titles else "none"
+def _lacking(copy: dict) -> set:
+    """Ids (as in the zip's folder names) of the titles a copy says it lacks files of; none for a copy
+    from before copies said so."""
+    ids = (copy["manifest"].get("media") or {}).get("lacking")
+    return set(map(str, ids)) if isinstance(ids, list) else set()
 
 
 def _kept_for_files(pool: list) -> set:
     """Names of the copies in _rotation_pool's list (newest first) that the
     rotation keeps for their files (see the module docstring)."""
-    held = [(copy["name"], _media_held(copy["manifest"])) for copy in pool]
-    with_media = [(name, media) for name, media in held if media]
-    keep = [name for name, media in with_media if media != "none"][:1]
-    if with_media and with_media[0][1] != "whole":
-        keep += [name for name, media in with_media if media == "whole"]
+    media = [copy for copy in pool if copy["manifest"].get("title_files")]
+    keep = {copy["name"] for copy in media[:1]}
+    picked: collections.Counter = collections.Counter()
+    for did in _lacking(media[0]) if media else ():
+        def files(copy, did=did):
+            return copy["manifest"]["title_files"][did]
+        more = [copy for copy in media if files(copy) > files(media[0])]
+        if more:
+            has_all = next((copy for copy in more if did not in _lacking(copy)), None)
+            picked[(has_all or max(more, key=files))["name"]] += 1
+    keep.update(name for name, _titles in picked.most_common(_FOR_LACKING_TITLES))
     if pool and pool[0]["manifest"].get("out_of_reach"):
-        keep += [copy["name"] for copy in pool if not copy["manifest"].get("out_of_reach")]
-    return set(keep)
+        keep.update([copy["name"] for copy in pool if not copy["manifest"].get("out_of_reach")][:1])
+    return keep
 
 
 def _retention(readable: list) -> dict:

@@ -280,6 +280,7 @@ def test_a_failed_library_upgrade_is_undone_with_the_files_really_open(isolated_
 @pytest.mark.parametrize("kind", ["junction", "symlink"])
 def test_a_backup_holds_the_media_behind_a_windows_link(isolated_db, tmp_path, kind):
     """os.walk goes into a junction by itself but not into a directory symlink."""
+    from services import auto_backup_settings
     from services import library_backup_service as lbs
     did = isolated_db.create_drama(title_en="Linked")
     isolated_db.update_drama(did, audio_filename="audio.wav")
@@ -291,9 +292,10 @@ def test_a_backup_holds_the_media_behind_a_windows_link(isolated_db, tmp_path, k
         subprocess.run(["cmd", "/c", "mklink", "/J", dramas, str(elsewhere)], check=True, capture_output=True)
     else:
         os.symlink(elsewhere, dramas, target_is_directory=True)
+    assert auto_backup_settings.folder_refusal(str(elsewhere))   # it would hold its own copies
     report = {}
     assert lbs.write_backup_zip(str(tmp_path / "b.zip"), report=report) == []
-    assert report["media"] == {"titles": 1, "missing": 0, "whole": True}
+    assert report["media"] == {"titles": 1, "missing": 0, "lacking": [], "whole": True}
     with zipfile.ZipFile(tmp_path / "b.zip") as zf:
         assert zf.read(f"dramas/{did}/audio.wav") == b"RIFF"
 

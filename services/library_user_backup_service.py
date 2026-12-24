@@ -293,8 +293,9 @@ def write_user_backup_zip(dest: str, owner_id=None, cancelled=None):
     folders) is included. The live library is only read. `cancelled`, if
     given, is polled between files; when it returns True the job stops
     with background_jobs.JobCancelled (the caller removes the partial file).
-    Returns what the zip lacks (files that were gone or can't be read), for
-    the owner, or None."""
+    Returns (what the zip lacks: files that were gone or can't be read, for
+    the owner, or None; whether an older backup may hold files this one
+    should have had)."""
     def check():
         if cancelled is not None and cancelled():
             raise background_jobs.JobCancelled()
@@ -309,11 +310,11 @@ def write_user_backup_zip(dest: str, owner_id=None, cancelled=None):
                 for full, arcname in _drama_media_files(did):
                     check()
                     missed.add(zf, full, arcname)
-            note = joined_notes(removed_note(len(missed.removed)),
-                                backup_report(snap, zf.namelist(), missed)["note"])
+            report = backup_report(snap, zf.namelist(), missed)
             zf.write(snap, "library.db")
     check()
-    return note
+    return (joined_notes(removed_note(len(missed.removed)), report["note"]),
+            bool(missed.unreadable) or not report["media"]["whole"])
 
 
 _USER_BACKUP_NAME = re.compile(r"baihe_my_items_backup_\d{8}_\d{6}\.zip")
@@ -339,15 +340,16 @@ def _remove_older_user_backups(keep: str):
 
 
 def _user_backup_job(job_id, owner_id):
-    note = None
+    note, older_has_more = None, False
 
     def write(dest):
-        nonlocal note
-        note = write_user_backup_zip(
+        nonlocal note, older_has_more
+        note, older_has_more = write_user_backup_zip(
             dest, owner_id, cancelled=lambda: background_jobs.is_cancel_requested(job_id))
 
     name, size = _write_artifact("user_backup", ".zip", "The backup could not be written.", write)
-    _remove_older_user_backups(name)
+    if not older_has_more:
+        _remove_older_user_backups(name)
     background_jobs.set_result(job_id, {"name": name, "size": size, **({"note": note} if note else {})})
     background_jobs.update_progress(job_id, 1.0, joined_notes("Backup ready.", note))
 
