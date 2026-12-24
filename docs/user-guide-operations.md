@@ -401,8 +401,8 @@ the GPU is short of memory or hot" (on by default) makes Baihe give way while it
 is at "GPU too hot at" (85 °C; this is the GPU, not the CPU), and start by themselves within about 20 seconds
 of it clearing. When memory runs short and no job is running, models left loaded are unloaded. If it stays
 short or hot for "Stop a running job after" (2 minutes; 0 never stops one), a running transcription or speaker
-detection stops and starts again by itself once the card is clear; a translation goes on with the lines still
-empty, a Whisper transcription from where it stopped, the others from the start. If free graphics memory falls
+detection stops and starts again by itself once the card is clear: a Whisper transcription from where it
+stopped, the others from the start. A translation is never stopped this way. If free graphics memory falls
 under half the reserve, it stops at once instead of waiting the minutes. Other jobs are only held, never
 stopped. After three restarts in a row a job stops for good and says so. A transcription whose model would not
 fit yet waits instead of failing: it says "Waiting for GPU memory" and starts by itself once there is room for
