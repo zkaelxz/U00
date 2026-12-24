@@ -137,14 +137,37 @@ def get_diarization_config(drama_id: int) -> dict:
     }
 
 
+def _solo_series(drama_id: int):
+    """The drama's series id when that series has one speaker, else None."""
+    series_id = (db.get_drama(drama_id) or {}).get("series_id")
+    return series_id if series_id and db.get_series_speaker_mode(series_id) == "solo" else None
+
+
+def _limit_to_count(drama_id: int, result: dict, count: int) -> None:
+    """Merges Nemotron's extra speakers down to the typed count, in `result`. A solo
+    series is left alone: _series_turns needs every cluster's own voice print to tell
+    the creator from a guest."""
+    if _solo_series(drama_id):
+        return
+    from diarization import diarize_nemotron
+    found = len({t["speaker"] for t in result["segments"]})
+    result["segments"], result["embeddings"] = diarize_nemotron.limit_speakers(
+        result["segments"], result.get("embeddings") or {}, count)
+    speakers = f"{found} speaker{'' if found == 1 else 's'}"
+    if found > count:
+        result["speaker_count_hint"] = f"Nemotron found {speakers}; merged into {count}, the count you gave."
+    elif found < count:
+        result["speaker_count_hint"] = (f"Nemotron found {speakers}, not the {count} you gave; "
+                                        "it can't split voices.")
+
+
 def _series_turns(drama_id: int, turns: list, embeddings: dict):
     """(turns, main_character) as the drama's series wants them: a solo series
     collapses the clusters to its one creator (voice_id.solo_turns). Applied
     when merging, not when saving, so the saved turns stay what pyannote found
     and changing the series' mode can be re-applied without a new run."""
-    drama = db.get_drama(drama_id) or {}
-    series_id = drama.get("series_id")
-    if not series_id or db.get_series_speaker_mode(series_id) != "solo":
+    series_id = _solo_series(drama_id)
+    if not series_id:
         return turns, None
     from voice import voice_id
     # One creator talks in a solo series, so a line the model was unsure between two of
@@ -201,6 +224,9 @@ def apply_diarization_result(drama_id: int, result: dict,
         # Nemotron ignored any typed range; saving it would pre-fill the next run
         # with a range that was never used.
         min_speakers = max_speakers = None
+        if expected_speakers:
+            _limit_to_count(drama_id, result, expected_speakers)
+            turns = result["segments"]
     diarize.save_turns(db.drama_dir(drama_id), turns, num_speakers=expected_speakers or None,
                        model=result.get("model"), embeddings=result.get("embeddings", {}),
                        min_speakers=min_speakers or None, max_speakers=max_speakers or None,

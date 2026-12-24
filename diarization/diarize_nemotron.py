@@ -87,28 +87,29 @@ def limit_speakers(turns: list, prints: dict, count) -> tuple[list, dict]:
     tends to invent extra ones. The `count` speakers with the most talk time keep their
     labels and prints, and each other label joins one of them, so two main speakers who
     sound alike are never merged with each other. It joins the closest voice print; with no
-    prints to compare, the one whose turns are nearest in time to its own (a split-off voice
+    prints for it and every kept speaker, the one whose turns are nearest in time to its own (a split-off voice
     sits right against the speech it was cut from), then the one who talks most. No count,
     or no more speakers than it, changes nothing: speakers are never split."""
     spoken: dict = {}
     for t in turns:
         spoken[t["speaker"]] = spoken.get(t["speaker"], 0.0) + t["end"] - t["start"]
+    if count == 1:
+        # The confidence says which of several voices this is; with one speaker there is
+        # no such doubt, and the cutoff would only leave their lines blank.
+        turns = [{k: v for k, v in t.items() if k != "confidence"} for t in turns]
     if not count or len(spoken) <= count:
         return turns, prints
     ranked = sorted(spoken, key=lambda s: (-spoken[s], s))
     keep, extras = ranked[:count], ranked[count:]
     target = {s: s for s in keep}
     for extra in extras:
-        comparable = [k for k in keep if prints.get(extra) and prints.get(k)]
-        if comparable:
-            target[extra] = max(comparable, key=lambda k: cosine_similarity(prints[extra], prints[k]))
+        if prints.get(extra) and all(prints.get(k) for k in keep):
+            target[extra] = max(keep, key=lambda k: cosine_similarity(prints[extra], prints[k]))
         else:
             target[extra] = _nearest_in_time(turns, extra, keep)
-    moved = [{**t, "speaker": target[t["speaker"]]} for t in turns]
-    if count == 1:
-        # The confidence says which of several voices this is; with one speaker there is
-        # no such doubt, and the cutoff would only leave their lines blank.
-        moved = [{k: v for k, v in t.items() if k != "confidence"} for t in moved]
+    # "merged" keeps a moved turn's doubt from blanking a line the kept speaker's own turns settle.
+    moved = [t if t["speaker"] in keep else {**t, "speaker": target[t["speaker"]], "merged": True}
+             for t in turns]
     return _join_overlaps(moved), {k: v for k, v in prints.items() if k in keep}
 
 
@@ -144,6 +145,8 @@ def _join(group: list) -> dict:
         return group[0]
     start, end = group[0]["start"], max(t["end"] for t in group)
     joined = {"start": start, "end": end, "speaker": group[0]["speaker"]}
+    if all(t.get("merged") for t in group):
+        joined["merged"] = True
     if all(t.get("confidence") for t in group):
         bins = []
         for i in range(math.ceil((end - start) / CONFIDENCE_BIN_SECONDS - 1e-6)):

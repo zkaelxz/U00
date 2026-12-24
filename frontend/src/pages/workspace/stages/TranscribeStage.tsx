@@ -31,6 +31,7 @@ import {
   advancedSummary,
   parseExpectedSpeakers,
   parseSpeakerHints,
+  withoutClashingRange,
   runChoicesUnsaved,
   runChoicesUpdate,
   runOptionProblem,
@@ -332,7 +333,7 @@ export default function TranscribeStage({
     return bad ? null : update
   }
 
-  const runChoices = (): RunChoices => ({ language, runDiarize, speakers, minSpeakers, maxSpeakers, extraNames, override })
+  const runChoices = (): RunChoices => withoutClashingRange({ language, runDiarize, speakers, minSpeakers, maxSpeakers, extraNames, override }, speakerRangeIgnored)
   // The form's language and run choices go to the title with its options, so the Queue and other browsers repeat them.
   const withRunChoices = (update: TranscribeConfigUpdate) => withSeparateTouched({ ...update, ...runChoicesUpdate(runChoices(), script) }, form.separateTouched)
   const afterSave = (c: TranscribeConfig) => {

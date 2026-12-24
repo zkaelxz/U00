@@ -945,23 +945,6 @@ class TestNemotronBackend:
         assert outcome[1]["speaker_count_hint"] == (
             "Nemotron doesn't use a speaker range, so it was ignored; Nemotron found 1 speaker.")
 
-    # A talks most, B next, C is the small extra one.
-    THREE = [{"start": 0.0, "end": 10.0, "speaker": "A"}, {"start": 12.0, "end": 18.0, "speaker": "B"},
-             {"start": 18.2, "end": 19.2, "speaker": "C"}]
-
-    @pytest.mark.parametrize("count,labels,hint", [
-        (2, ["A", "B", "B"], "Nemotron found 3 speakers; merged into 2, the count you gave."),
-        (1, ["A", "A", "A"], "Nemotron found 3 speakers; merged into 1, the count you gave."),
-        (3, ["A", "B", "C"], None),
-        (4, ["A", "B", "C"], "Nemotron found 3 speakers, not the 4 you gave; it can't split voices."),
-        (None, ["A", "B", "C"], None),
-    ])
-    def test_a_typed_count_merges_the_extra_speakers(self, monkeypatch, count, labels, hint):
-        outcome, _ = self._run(monkeypatch, {"backend": "nemotron"}, num_speakers=count,
-                               nemotron=[dict(t) for t in self.THREE])
-        assert [t["speaker"] for t in outcome[1]["segments"]] == labels
-        assert outcome[1]["speaker_count_hint"] == hint
-
     def test_without_a_token_nemotron_still_runs(self, monkeypatch):
         turns = [{"start": 0.0, "end": 2.0, "speaker": "SPEAKER_03"}]
         outcome, _ = self._run(monkeypatch, {"backend": "nemotron"}, nemotron=turns, hf_token=None)
@@ -1152,3 +1135,23 @@ class TestLimitSpeakers:
         from diarization.diarize_nemotron import limit_speakers
         merged, _ = limit_speakers([self._turn(0, 1, "A", 0.6), self._turn(2, 2.5, "C", 0.6)], {}, 1)
         assert all(t["speaker"] == "A" and "confidence" not in t for t in merged)
+
+    def test_alone_one_usable_print_does_not_decide(self):
+        from diarization.diarize_nemotron import limit_speakers
+        turns = [self._turn(0, 10, "A"), self._turn(10.1, 10.6, "C"), self._turn(30, 36, "B")]
+        merged, _ = limit_speakers(turns, {"B": [1.0, 0.0], "C": [-1.0, 0.0]}, 2)
+        assert [t["speaker"] for t in merged] == ["A", "A", "B"]
+
+    def test_one_speaker_typed_and_found_drops_the_confidence(self):
+        from diarization.diarize_nemotron import limit_speakers
+        merged, _ = limit_speakers([self._turn(0, 1, "A", 0.6)], {}, 1)
+        assert merged == [self._turn(0, 1, "A")]
+
+    def test_a_merged_in_turn_cannot_blank_a_line_that_was_labelled(self):
+        from diarization.diarize_nemotron import limit_speakers
+        turns = [self._turn(0.0, 1.2, "A", *[0.95] * 12), self._turn(1.2, 2.2, "C", *[0.6] * 10),
+                 self._turn(5.0, 9.0, "B", *[0.9] * 40)]
+        merged, _ = limit_speakers(turns, {}, 2)
+        assert diarize.confident_speaker(0.0, 2.2, merged) == "A"
+        # A line that only the extra speaker's turn covers stays as unsure as it was.
+        assert diarize.confident_speaker(1.2, 2.2, merged) is None

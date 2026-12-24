@@ -432,8 +432,8 @@ def _try_nemotron(audio_path, num_speakers, options, result_queue, run_info):
     pyannote runs only when Nemotron isn't available on this PC (a package or the
     model is missing), with the reason in run_info. A typed speaker count or range
     doesn't switch to pyannote: Nemotron can't take one, so an exact count is applied
-    afterwards (limit_speakers) and a range is reported as not used. Any other
-    Nemotron failure fails the run."""
+    when the result is saved (apply_diarization_result, which knows the series) and a
+    range is reported as not used. Any other Nemotron failure fails the run."""
     if options.get("backend") != "nemotron":
         return None
     from engine_backends.shared import redact_secrets
@@ -463,16 +463,10 @@ def _try_nemotron(audio_path, num_speakers, options, result_queue, run_info):
         use_gpu = False
         cpu_fallback = {"fell_back_to_cpu": True, "fallback_kind": "oom", "fallback_reason": oom_reason}
     hint = None
-    found = len({t["speaker"] for t in turns})
-    speakers = f"{found} speaker{'' if found == 1 else 's'}"
-    if num_speakers and turns:
-        turns, prints = diarize_nemotron.limit_speakers(turns, prints, num_speakers)
-        if found > num_speakers:
-            hint = f"Nemotron found {speakers}; merged into {num_speakers}, the count you gave."
-        elif found < num_speakers:
-            hint = f"Nemotron found {speakers}, not the {num_speakers} you gave; it can't split voices."
-    elif options.get("min_speakers") or options.get("max_speakers"):
-        hint = f"Nemotron doesn't use a speaker range, so it was ignored; Nemotron found {speakers}."
+    if not num_speakers and (options.get("min_speakers") or options.get("max_speakers")):
+        found = len({t["speaker"] for t in turns})
+        hint = (f"Nemotron doesn't use a speaker range, so it was ignored; "
+                f"Nemotron found {found} speaker{'' if found == 1 else 's'}.")
     # No turns is passed on as they are: applying them reports "no speech" and
     # leaves the lines' speakers alone.
     return {"segments": turns, "model": diarize_nemotron.MODEL_LABEL, "embeddings": prints,
@@ -614,7 +608,15 @@ def line_confidence(line_start: float, line_end: float, speaker, turns):
     """How sure the model was that `speaker` speaks in this line: the speaker's
     probability averaged over the part of the line its turns cover (each turn's
     "confidence" holds one mean per CONFIDENCE_BIN_SECONDS). None when those turns
-    carry no confidence: pyannote's, and Nemotron turns saved before it was kept."""
+    carry no confidence: pyannote's, and Nemotron turns saved before it was kept.
+    Turns merged in from an extra speaker can raise the result but never lower it."""
+    own = _covered_confidence(line_start, line_end, speaker,
+                              [t for t in turns if not t.get("merged")])
+    both = _covered_confidence(line_start, line_end, speaker, turns)
+    return both if own is None or both is None else max(own, both)
+
+
+def _covered_confidence(line_start: float, line_end: float, speaker, turns):
     weighted = covered = 0.0
     for t in turns:
         bins = t.get("confidence")

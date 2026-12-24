@@ -1211,7 +1211,7 @@ job says why. Any other Nemotron failure ends the run with its reason instead of
 be told how many speakers there are and sometimes finds extra ones. If you know the number, type it in
 Advanced options > Speakers > **Expected speakers**: the speakers who talk most are kept, each extra one is
 merged into the one with the closest voice (without voice prints, the one speaking right around it), and the
-finished job says what it merged. Speakers are never split, so fewer than you typed stays as found. Running
+finished job says what it merged. Speakers are never split, so fewer than you typed stays as found, and a series set to one speaker ignores the count. Running
 Detect speakers again with the box blank brings back everything Nemotron finds. Nemotron takes no range, so
 Min and Max speakers are hidden when it will run. After a Nemotron run the voice-match
 suggestions still work, because the voice prints are made from the downloaded pyannote model (if that model
