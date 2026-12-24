@@ -27,6 +27,10 @@ async function oneSeries(page: Page) {
   await page.route(/\/api\/series\/9$/, (route) => json(route, { ...row, can_edit: true, has_instructions: true, character_count: 2, titles }))
 }
 
+// Another spec may have given the title its audio: the page would then have the PC work the marks out.
+const noEarMarks = (page: Page) =>
+  page.route(/\/api\/reader\/dramas\/3\/ear-marks$/, (route) => json(route, { drama_id: 3, state: 'unavailable', marks: [], one_sided: 0, total_lines: 0 }))
+
 // The seeded novel has no lines of its own, and reading saves the reader's place.
 async function novelWithLines(page: Page) {
   const place = { drama_id: 2, percent_complete: 44, last_page: 1, last_line_idx: 39 }
@@ -69,7 +73,7 @@ export const ROUTE_SWEEP: Record<Route['name'], Entry> = {
   'series-list': { hash: '#/series', mocks: oneSeries },
   read: { hash: '#/read/2', mocks: novelWithLines },
   follow: { hash: '#/follow/1' },
-  watch: { hash: '#/watch/3' },
+  watch: { hash: '#/watch/3', mocks: noEarMarks },
   comic: { hash: '#/comic/7', mocks: mockComic },
   'comic-edit': { hash: '#/comic/7/edit?page=1', mocks: mockEditor },
   manga: { hash: '#/manga', mocks: savedComics },
