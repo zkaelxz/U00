@@ -95,7 +95,7 @@ test('Apply sends one PATCH with the page rev, and Undo goes back', async ({ pag
   expect(s.comic.unmocked).toEqual([])
 })
 
-test('Tilt sends degrees, and an empty box sends back the automatic angle', async ({ page }) => {
+test('Tilt sends degrees and refuses a turn past 45', async ({ page }) => {
   const s = await open(page)
   await box(page, 12).click()
   await page.getByLabel('Tilt (degrees)').fill('-12')

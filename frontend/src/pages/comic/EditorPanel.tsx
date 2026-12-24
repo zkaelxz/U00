@@ -130,6 +130,8 @@ export function EditorPanel({ number, draft, busy, canRedo, setDraft, onDelete, 
         <label className="ce-field ce-size">
           <span>Tilt (degrees)</span>
           <input
+            title="Positive runs down to the right. Empty keeps the angle read from the original. Level lettering is used if the turned text would not fit the balloon."
+            disabled={draft.kind === 'caption'}
             type="number"
             inputMode="decimal"
             min={-45}
