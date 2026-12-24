@@ -221,10 +221,12 @@ class NativeQwen3ASR:
             processor = AutoProcessor.from_pretrained(model_id, **_hub_kwargs(model_id))
             # No device_map: it needs accelerate, which is optional here, and a
             # failed move to the GPU surfaces from .to() inside the caller's
-            # fallback handling just the same.
+            # fallback handling just the same. Loaded in the stored dtype and cast in
+            # .to(): asking from_pretrained for float16 (a V100) converted the whole
+            # checkpoint in RAM first, 4.2 GB private against 0.3 GB measured.
             model = AutoModelForMultimodalLM.from_pretrained(
-                model_id, dtype=dtype, **_hub_kwargs(model_id))
-        model = model.to(device).eval()
+                model_id, dtype="auto", **_hub_kwargs(model_id))
+        model = model.to(device, dtype=dtype).eval()
         return cls(model, processor, max_new_tokens)
 
     def transcribe(self, audio, language=None, prompt: Optional[str] = None) -> list:
@@ -263,9 +265,10 @@ class NativeQwen3Aligner:
         from transformers import AutoModelForTokenClassification, AutoProcessor
         with model_pins.fetching(model_id):
             processor = AutoProcessor.from_pretrained(model_id, **_hub_kwargs(model_id))
+            # Stored dtype, cast in .to(): see NativeQwen3ASR.from_pretrained (2.0 GB against 0.3 GB private).
             model = AutoModelForTokenClassification.from_pretrained(
-                model_id, dtype=dtype, **_hub_kwargs(model_id))
-        model = model.to(device).eval()
+                model_id, dtype="auto", **_hub_kwargs(model_id))
+        model = model.to(device, dtype=dtype).eval()
         return cls(model, processor)
 
     def align(self, audio, text, language=None) -> list:
