@@ -311,3 +311,20 @@ def test_a_tracked_series_says_why_it_may_need_another_site(client, isolated_db)
     for _ in range(3):
         health.record_failure("read_by_extension", "TIMEOUT", "slow")
     assert trouble("read_by_extension") == (None, None)
+
+
+@pytest.mark.parametrize("failure,trouble", [
+    ("TIMEOUT", "silent"), ("SERVER_ERROR", "silent"), ("HTTP_ERROR", "silent"), ("ALL_DOMAINS_UNREACHABLE", "silent"),
+    ("ACCESS_DENIED", "unreadable"), ("CLOUDFLARE_CHALLENGE", "unreadable"), ("AUTHENTICATION_REQUIRED", "unreadable"),
+    ("RATE_LIMIT", "unreadable"), ("LAYOUT_CHANGED", "unreadable"),
+])
+def test_only_a_site_that_gives_no_answer_is_called_silent(client, isolated_db, failure, trouble):
+    store.track_series("demo", "1", "Series")
+    health.record_success("demo", 0.1, now=1000.0)
+    store.mark_checked("demo", "1", error="failed", failed=True)
+    for _ in range(3):
+        health.record_failure("demo", failure, "x")
+        assert client.get("/api/sources/tracked").json()[0]["site_trouble"] == trouble
+    # "Try again now" clears the count of failures, which is no answer from the site.
+    health.reset("demo")
+    assert client.get("/api/sources/tracked").json()[0]["site_trouble"] == trouble

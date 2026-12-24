@@ -225,6 +225,14 @@ def test_a_list_its_site_says_is_incomplete_says_so(sites):
     assert SECRET not in "".join(flags)
 
 
+def test_a_chapter_the_old_site_uploaded_again_counts_once(sites):
+    sites("new", [TITLE], _chapters(20))
+    registry.adapter_classes()["old"].chapter_ids_change = True
+    _track()
+    store.record_other_copies("old", "o1", [ChapterInfo("old", "o1", "again", "Chapter 1", "")])
+    assert "20 of 20 chapters match" in _by_site(_find())["new"]["reasons"]
+
+
 def test_another_name_on_the_series_page_counts(sites):
     sites("new", ["Paper Lantern Alley"], _chapters(20), alt_titles=["Glass Harbor", TITLE])
     _track()

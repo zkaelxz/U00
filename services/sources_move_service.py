@@ -87,6 +87,19 @@ def as_saved_titles(chapters: list) -> list:
     return [saves.safe_name(c.get("title") or c["chapter_id"], "chapter") for c in chapters]
 
 
+def one_per_chapter(source: str, known: list, imported=()) -> list:
+    """`known` without the extra copies of a site that gives a chapter a new id when it is uploaded
+    again. Listed twice, such a chapter would match nothing. The imported copy is the one kept."""
+    if not getattr(registry.adapter_classes().get(source), "chapter_ids_change", False):
+        return known
+    kept = {}
+    for c in known:
+        name = c["title"] or c["chapter_id"]
+        if name not in kept or c["chapter_id"] in imported:
+            kept[name] = c
+    return list(kept.values())
+
+
 def _done(status) -> dict:
     result = status.get("result") if status and status.get("status") == "done" else None
     return result if isinstance(result, dict) else {}
@@ -201,9 +214,9 @@ def _move_plan(source: str, series_id: str, new_source: str, new_series_id: str,
         imported, held = store.chapters_waiting(conn, source, series_id, drama_id if drama else None)
     # Chapters imported before the series was tracked may have no stored title; they
     # can't be matched, so they stay listed as only on the old source.
-    old = store.known_chapters(source, series_id)
-    known = {c["chapter_id"] for c in old}
-    old += [{"chapter_id": cid, "title": ""} for cid in sorted(imported - known)]
+    known = store.known_chapters(source, series_id)
+    old = one_per_chapter(source, known, imported)
+    old += [{"chapter_id": cid, "title": ""} for cid in sorted(imported - {c["chapter_id"] for c in known})]
     match = _compare([c["title"] or "" for c in old], [c.get("title") or "" for c in new_chapters])
     # A matched chapter still owed a retry or CBZ save is not done: the next check announces it.
     done = [(i, j) for i, j in match["pairs"] if old[i]["chapter_id"] not in held]

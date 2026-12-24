@@ -4,6 +4,7 @@ import { exportSection } from './exportBlocks'
 
 // Shared by the desktop and phone specs: the same folding rules must hold on both layouts.
 export const BLOCKS = [
+  'Export video',
   'Video with a subtitle track',
   'Burned-in video',
   'Video with the dub audio',
@@ -21,7 +22,7 @@ export async function expectOpen(page: Page, expected: Partial<Record<(typeof BL
 // Which block leads, and starts open when it can run, per seeded title kind (drama 1 audio, 2 novel, 3 video).
 // The seeded novel is not in novel-narration mode, so it has no EPUB block.
 export const FIRST_OPEN = {
-  video: 'Video with a subtitle track',
+  video: 'Export video',
   audio: 'Audiobook',
   novel: 'Audiobook',
   subtitle: 'Subtitle file',
@@ -30,8 +31,8 @@ export const FIRST_OPEN = {
 // What starts open on the seeded titles as they are (with mockExportReady): the first block that can run. The
 // audio drama has no narration or dub, and the novel is not in novel-narration mode and has no narration either.
 export const SEEDED_OPEN = {
-  video: 'Video with a subtitle track',
-  audio: 'Video with a subtitle track',
+  video: 'Export video',
+  audio: 'Export video',
   novel: 'Subtitle file',
   subtitle: 'Subtitle file',
 } as const

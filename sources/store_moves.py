@@ -249,15 +249,24 @@ def _imported_since(conn, move, snapshot: dict) -> list:
         if r["title"] and r["chapter_id"] not in own]
 
 
-def imported_before_undo(source: str, series_id: str, drama_id: int) -> list:
-    """Titles of the chapters a title got from another site while this series was moved there, if
-    that move was undone since."""
+def imported_elsewhere(source: str, series_id: str, drama_id: int) -> list:
+    """Titles of the chapters a title got from another site: the one this series was moved from, or
+    one it was moved to before that move was undone."""
     with connect() as conn:
-        rows = conn.execute(
+        moved = conn.execute(
+            "SELECT snapshot, old_source, old_series_id FROM series_migrations WHERE kind='tracked' "
+            "AND undone_at IS NULL AND new_source=? AND new_series_id=? AND json_extract(snapshot, '$.drama_id')=?",
+            (source, series_id, drama_id)).fetchall()
+        titles = []
+        for m in moved:
+            imported, _ = chapters_waiting(conn, m["old_source"], m["old_series_id"], drama_id)
+            titles += [title for chapter_id, title, _ in json.loads(m["snapshot"])["known"] if chapter_id in imported]
+        undone = conn.execute(
             "SELECT snapshot FROM series_migrations WHERE kind='tracked' AND undone_at IS NOT NULL "
             "AND old_source=? AND old_series_id=? AND json_extract(snapshot, '$.drama_id')=?",
             (source, series_id, drama_id)).fetchall()
-    return list(dict.fromkeys(t for r in rows for t in json.loads(r["snapshot"]).get("imported", [])))
+    titles += [t for r in undone for t in json.loads(r["snapshot"]).get("imported", [])]
+    return list(dict.fromkeys(filter(None, titles)))
 
 
 def _restore_tracked(conn, move, snapshot: dict) -> None:
