@@ -705,6 +705,13 @@ test('a save over text that changed meanwhile is refused and the typed text is k
   expect(body).toEqual({ en: 'Mine', expected: { en: 'Line 2' } })
 })
 
+// The seeded novel, marked as one that is read aloud.
+const narratedTitle = (page: Page) =>
+  page.route('**/api/library/dramas/2', async (route) => {
+    const response = await route.fetch()
+    return route.fulfill({ response, json: { ...(await response.json()), content_mode: 'novel_narration' } })
+  })
+
 test('Listen starts the narration job on a narrated title and the player appears when it finishes', async ({ page }) => {
   const config = (track: boolean) => ({
     drama_id: 2, narration_language: 'en', narration_language_options: ['en'],
@@ -713,6 +720,7 @@ test('Listen starts the narration job on a narrated title and the player appears
   })
   let started = false
   let finished = false
+  await narratedTitle(page)
   await page.route('**/api/listen/dramas/2/config', (route) => route.fulfill({ json: config(finished) }))
   await page.route('**/api/listen/dramas/2/run', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ tts_engine: 'omnivoice', narration_language: 'en' })
@@ -750,6 +758,7 @@ for (const [name, config, reason] of [
     'The F5-TTS engine was removed.'],
 ] as const) {
   test(`Listen is disabled with the reason when ${name}`, async ({ page }) => {
+    await narratedTitle(page)
     await page.route('**/api/listen/dramas/2/config', (route) => route.fulfill({
       json: {
         drama_id: 2, narration_language: 'en', narration_language_options: ['en'], default_engine: 'omnivoice',

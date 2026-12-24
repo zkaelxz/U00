@@ -148,6 +148,39 @@ test('defaults for new titles save only what changed', async ({ page }) => {
   expect(unmocked).toEqual([])
 })
 
+test('a tab left open never saves over text another tab saved', async ({ page }) => {
+  const { state, posts, unmocked } = await mockSettings(page)
+  await page.goto('/#/settings')
+  await openSettingsGroups(page, 'Engines and keys')
+  const s = await open(page, 'Translation style')
+  const note = s.getByLabel('Style note', { exact: true })
+  const chapters = s.getByLabel('Chapters or scenes translated at once', { exact: true })
+
+  // A field that could not be saved keeps its text while the page takes in what the other tab saved.
+  await chapters.fill('lots')
+  await page.keyboard.press('Tab')
+  await expect(s.getByRole('alert')).toContainText('whole number')
+  state.preferences.default_style_note = 'Keep it short.'
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(note).toHaveValue('Keep it short.')
+  await expect(chapters).toHaveValue('lots')
+
+  await chapters.fill('2')
+  await page.keyboard.press('Tab')
+  await expect(s.getByRole('status')).toHaveText('✓ Saved')
+  expect(posts).toEqual([{ path: '/api/settings', body: { novel_parallel_chapters: 2 } }])
+
+  // Text typed and taken back is not a change either.
+  await note.fill('x')
+  await note.fill('Keep it short.')
+  await page.keyboard.press('Tab')
+  state.preferences.default_style_note = 'Keep it formal.'
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(note).toHaveValue('Keep it formal.')
+  expect(posts).toHaveLength(1)
+  expect(unmocked).toEqual([])
+})
+
 test('spending, offline and OCR fields check input before saving', async ({ page }) => {
   const { posts, unmocked } = await mockSettings(page)
   await page.goto('/#/settings')

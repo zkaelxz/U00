@@ -3,8 +3,7 @@ import { expect, test } from '@playwright/test'
 import { TRACKED, mockAccess, openProxy } from './sourcesAccessMocks'
 import { mockSources, openManage, posted } from './sourcesMocks'
 
-// Desktop: Check now and the tracked series' auto-import drama (New
-// chapters on Updates), sign-in and per-tier tests (a source's Details) and the proxy
+// Desktop: Check now on Updates, sign-in and per-tier tests (a source's Details) and the proxy
 // (Manage sources > Network). Every call is mocked (sourcesMocks.ts, sourcesAccessMocks.ts).
 
 test('a failed read of the tracked series says so and retries, not "No tracked series yet"', async ({ page }) => {
@@ -16,12 +15,12 @@ test('a failed read of the tracked series says so and retries, not "No tracked s
   await expect(page.getByText('No tracked series yet.')).toHaveCount(0)
   s.trackedFail = false
   await alert.getByRole('button', { name: 'Retry' }).click()
-  await expect(page.getByRole('heading', { name: 'Checking for new chapters' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '1 tracked series', exact: true })).toBeVisible()
   await expect(alert).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
 
-test('check now runs, reports, and reloads the lists; auto-import title is saved', async ({ page }) => {
+test('check now runs, reports, and reloads the lists', async ({ page }) => {
   const s = await mockSources(page, { tracked: TRACKED })
   await mockAccess(page, s)
   await page.goto('/#/updates')
@@ -31,15 +30,6 @@ test('check now runs, reports, and reloads the lists; auto-import title is saved
   expect(posted(s, '/api/sources/check-now')).toHaveLength(1)
   // The lists are fetched again once the check is done.
   await expect.poll(() => s.calls.filter((c) => c.method === 'GET' && c.path.startsWith('/api/sources/notifications')).length).toBeGreaterThan(1)
-
-  // beta is a novel source: only novel dramas are offered.
-  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
-  const select = news.getByRole('combobox', { name: 'Auto-import into' })
-  await expect(select.locator('option')).toHaveText(['None', 'Heaven Novel'])
-  await select.selectOption({ label: 'Heaven Novel' })
-  await expect.poll(() => posted(s, '/api/sources/tracked/drama').length).toBe(1)
-  expect(posted(s, '/api/sources/tracked/drama')[0].body).toEqual({ source: 'beta', series_id: 'b0', drama_id: 11 })
-  await expect(select).toHaveValue('11')
   expect(s.unmocked).toEqual([])
 })
 
@@ -109,7 +99,7 @@ test('proxy card: closed the first time like every card after All sites, opening
   expect(s.unmocked).toEqual([])
 })
 
-test('another device: no Check now, no title link, Manage sources is only a read-only list', async ({ page }) => {
+test('another device: no Check now, a tracked series’ options change nothing, Manage sources is only a read-only list', async ({ page }) => {
   const s = await mockSources(page, { tracked: TRACKED, local: false })
   await mockAccess(page, s)
   // A member without the Sources import right: Check now and auto-import need it away from the PC.
@@ -119,11 +109,16 @@ test('another device: no Check now, no title link, Manage sources is only a read
     permissions: ['library.read', 'lines.read'],
   } }))
   await page.goto('/#/updates')
-  const news = page.getByRole('main')
-  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
-  await expect(news.getByText('Heaven Book 1 · Beta Novels')).toBeVisible()
-  await expect(news.getByRole('button', { name: 'Check now' })).toHaveCount(0)
-  await expect(news.getByRole('combobox', { name: 'Auto-import into' })).toHaveCount(0)
+  await page.getByRole('link', { name: '1 tracked series', exact: true }).click()
+  await page.getByRole('button', { name: 'Options for Heaven Book 1' }).click()
+  const options = page.getByRole('dialog', { name: 'Heaven Book 1' })
+  await expect(options.getByText('Changing this needs the Sources import right.')).toBeVisible()
+  await expect(options.getByRole('combobox')).toHaveCount(0)
+  await expect(options.getByRole('button', { name: /^Untrack/ })).toHaveCount(0)
+  await options.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('navigation', { name: 'Online sections' }).getByRole('link', { name: 'Updates' }).click()
+  await expect(page.getByRole('link', { name: '1 tracked series', exact: true })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('button', { name: 'Check now' })).toHaveCount(0)
   await page.goto('/#/sources?tab=manage')
   await expect(page.locator('.sources-manage-panel')).toHaveCount(0)
   expect(s.calls.some((c) => c.path.includes('sources_chapter_check'))).toBe(false)

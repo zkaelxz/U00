@@ -425,16 +425,24 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
   .review-ai-compare { grid-template-columns: minmax(0, 1fr); }
   .review-editbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-sticky, 3);
-    display: flex; gap: var(--space-2); align-items: center;
+    display: grid; align-content: center;
     min-height: 56px; padding: var(--space-1) var(--space-2) calc(var(--space-1) + env(safe-area-inset-bottom, 0px));
     background: var(--surface); border-top: 1px solid var(--border);
   }
   /* Wherever the phone menu is drawn under the bar (the check page) its published height clears it; a menu at the top leaves the bar at the bottom edge. */
   .review-editbar { padding-bottom: calc(var(--space-1) + var(--phone-bar-h, env(safe-area-inset-bottom, 0px))); }
   .app-shell.nav-top .review-editbar { padding-bottom: calc(var(--space-1) + env(safe-area-inset-bottom, 0px)); }
-  .review-editbar button { flex: 1 1 0; min-width: 0; min-height: var(--touch); padding-inline: var(--space-1); white-space: nowrap; }
-  .review-editbar button.btn-primary { flex-grow: 1.7; }
-  .review-editbar > [role='status'] { flex: 2 1 0; min-width: 0; font-size: var(--text-sm); }
+  .review-editbar-row { display: flex; gap: var(--space-2); align-items: center; }
+  /* A message's own button reaches 6px past its box; the gap keeps that off the row below. */
+  .review-editbar > .review-status:has(button) { margin-bottom: 6px; }
+  .review-editbar-row button { flex: 1 1 0; min-width: 0; min-height: var(--touch); padding-inline: var(--space-1); white-space: nowrap; }
+  .review-editbar-row button.btn-primary { flex-grow: 1.7; }
+  .review-editbar-row > [role='status'] { flex: 2 1 0; min-width: 0; font-size: var(--text-sm); }
+  /* Five buttons on a 360px screen: the arrows keep to a thumb's width and the step to its words, which wrap before anything is cut. */
+  .review-editbar-row:has(.review-editbar-step) { gap: var(--space-1); }
+  .review-editbar-row button.review-editbar-step { flex: none; width: var(--touch); padding: 0; }
+  .review-editbar-row button.review-editbar-next { flex: 0 1 auto; padding-inline: var(--space-2); white-space: normal; line-height: 1.2; }
+  .review-editbar-step ~ button:last-child { min-width: var(--touch); }
 }
 @media (pointer: coarse) {
   .review-chip span { min-height: var(--touch); }
@@ -948,7 +956,10 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
 /* The tools behind one Checks and tools button (ReviewTools' folded): the wrapper adds no box while open. */
 .review-toolbox-body { display: contents; }
 .review-toolbox-body[hidden] { display: none; }
-.review-toolbox .btn.review-toolbox-fold { width: 100%; min-height: var(--touch, 44px); justify-content: center; }
+.review-toolbox-head { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.review-toolbox-head > .btn { min-height: var(--touch, 44px); justify-content: center; }
+.review-toolbox-head > .btn::after { content: none; }
+.review-toolbox .btn.review-toolbox-fold { flex: 1 1 auto; }
 
 /* This line (ThisLinePanel), in the tools column beside the queue. */
 .this-line { display: grid; gap: 0.6667rem; min-width: 0; }
