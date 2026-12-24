@@ -18,6 +18,7 @@ import zipfile
 import background_jobs
 from jobs import job_launch
 from lib import ids as lib_ids
+from lib.atomic_write import flush_to_disk
 import db
 from novel import novel_text
 import storage
@@ -41,6 +42,7 @@ log = logging.getLogger(__name__)
 #   drama: rows of a kept drama only (a NULL drama_id is nobody's: dropped)
 #   page: rows of a kept page only; series: rows of a kept series only
 #   series_character: kept drama and kept series character only
+#   drama_series: rows of a kept drama and a kept series only
 #   user: rows of the owner only, user column cleared
 #   drama_spend: rows of a kept drama only, user column cleared (who spent
 #       it is an id from this install, meaningless in the target one)
@@ -78,8 +80,7 @@ USER_BACKUP_TABLES = {
     "shared_glossary_groups": ("empty", "household-wide groups; a copy would link series to ids "
                                         "of another library"),
     "shared_glossary_terms": ("empty", "belongs to shared_glossary_groups"),
-    "title_glossary_series": ("empty", "a link to a series id of this library; the private series "
-                                       "itself is copied with the owner's series"),
+    "title_glossary_series": ("drama_series", "a title's own glossary; both keep their ids in the copy"),
     "translate_history": ("user", "the owner's standalone translations"),
     "profiles": ("profiles", "reader data is per library, on the default profile"),
     "style_profile": ("style_scope", "the global profile is learned from everyone's edits"),
@@ -142,6 +143,10 @@ def _user_backup_filter(path: str, owner_id) -> list:
                          "WHERE owner_user_id IS ?", (owner_id,))
             conn.execute("INSERT INTO temp.keep_series SELECT id FROM series "
                          "WHERE owner_user_id IS ?", (owner_id,))
+            # A title in someone else's private series loses that series below, and with it the
+            # only thing that kept it private.
+            conn.execute("UPDATE dramas SET is_private = 1 WHERE series_id IN (SELECT id FROM series "
+                         "WHERE is_private = 1 AND id NOT IN (SELECT id FROM temp.keep_series))")
             default_profile = source_profile = None
             if "profiles" in tables:
                 default_profile = conn.execute("SELECT MIN(id) FROM profiles").fetchone()[0]
@@ -171,7 +176,8 @@ def _user_backup_filter(path: str, owner_id) -> list:
 _IN_DRAMAS = "drama_id IN (SELECT id FROM temp.keep_dramas)"
 _IN_SERIES = "series_id IN (SELECT id FROM temp.keep_series)"
 # The column a rule filters on; a table without it has no row to keep.
-_RULE_COLUMN = {"drama": "drama_id", "drama_spend": "drama_id", "series_character": "drama_id", "page": "page_id",
+_RULE_COLUMN = {"drama": "drama_id", "drama_spend": "drama_id", "series_character": "drama_id",
+                "drama_series": "drama_id", "page": "page_id",
                 "series": "series_id", "user": "user_id", "profile_drama": "profile_id", "user_drama": "user_id"}
 
 
@@ -206,6 +212,8 @@ def _filter_by_own_rule(conn, t: str, rule: str, owner_id, default_profile, sour
         conn.execute(f'UPDATE "{t}" SET owner_user_id = NULL')
     elif rule in ("drama", "series"):
         _keep_only(conn, t, _IN_DRAMAS if rule == "drama" else _IN_SERIES)
+    elif rule == "drama_series":
+        _keep_only(conn, t, f"{_IN_DRAMAS} AND {_IN_SERIES}")
     elif rule == "drama_spend":
         _keep_only(conn, t, _IN_DRAMAS)
         if "user_id" in _cols(conn, t):
@@ -238,7 +246,10 @@ def _filter_by_kept_rows(conn, rules: dict, default_profile):
 
 def _unlink_other_series(conn):
     """A kept drama in someone else's series stays without that series and its characters.
-    The groups are not copied, so a kept series' link to one is cleared too."""
+    Neither the groups nor the voice bank are copied, so a kept series' link to a group and its
+    characters' bank voices are cleared too: the ids would name other ones later."""
+    if "voice_bank_id" in _cols(conn, "series_characters"):
+        conn.execute("UPDATE series_characters SET voice_bank_id = NULL")
     if "shared_group_id" in _cols(conn, "series"):
         conn.execute("UPDATE series SET shared_group_id = NULL")
     if "series_id" in _cols(conn, "dramas"):
@@ -309,12 +320,15 @@ def write_user_backup_zip(dest: str, owner_id=None, cancelled=None):
     check()
 
 
-_USER_BACKUP_NAME = re.compile(r"baihe_my_items_backup_\d{8}_\d{6}\.zip")
+def _name_ending(owner_id) -> str:
+    """Whose backup a file is, by account number: a file name never carries a name or email."""
+    return f"_{'pc' if owner_id is None else owner_id}.zip"
 
 
-def _remove_older_user_backups(keep: str):
-    """Only the newest per-person backup is kept: each one holds a person's
-    private items. Only regular files with the generated name are removed."""
+def _remove_older_user_backups(keep: str, owner_id):
+    """Only a person's newest backup is kept: each one holds their private items.
+    Only regular files with the name generated for this person are removed."""
+    own_name = re.compile(r"baihe_my_items_backup_\d{8}_\d{6}" + re.escape(_name_ending(owner_id)))
     folder = _artifact_dir("user_backup", create=False)
     try:
         names = os.listdir(folder)
@@ -322,7 +336,7 @@ def _remove_older_user_backups(keep: str):
         return
     for name in names:
         path = os.path.join(folder, name)
-        if (name == keep or not _USER_BACKUP_NAME.fullmatch(name) or os.path.islink(path)
+        if (name == keep or not own_name.fullmatch(name) or os.path.islink(path)
                 or not os.path.isfile(path)):
             continue
         try:
@@ -332,11 +346,17 @@ def _remove_older_user_backups(keep: str):
 
 
 def _user_backup_job(job_id, owner_id):
-    name, size = _write_artifact(
-        "user_backup", ".zip", "The backup could not be written.",
-        lambda dest: write_user_backup_zip(
-            dest, owner_id, cancelled=lambda: background_jobs.is_cancel_requested(job_id)))
-    _remove_older_user_backups(name)
+    def write(dest):
+        write_user_backup_zip(dest, owner_id,
+                              cancelled=lambda: background_jobs.is_cancel_requested(job_id))
+        # The person's previous backup is removed next, so this one must really be on the disk.
+        # r+b: Windows can't flush a handle opened read-only.
+        with open(dest, "r+b") as fh:
+            flush_to_disk(fh)
+
+    name, size = _write_artifact("user_backup", _name_ending(owner_id),
+                                 "The backup could not be written.", write)
+    _remove_older_user_backups(name, owner_id)
     background_jobs.set_result(job_id, {"name": name, "size": size})
     background_jobs.update_progress(job_id, 1.0, "Backup ready.")
 

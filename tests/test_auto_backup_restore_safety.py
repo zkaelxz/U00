@@ -217,7 +217,7 @@ class TestRestoreSeriesResolution:
             c.commit()
         res = _restore(a)
         sid = db.get_drama(a)["series_id"]
-        assert sid not in (other, w["series"])
+        assert sid == w["series"] != other
         today = datetime.date.today().isoformat()
         assert _series_rows()[sid]["name"] == f"Saga (restored {today})"
         assert _series_rows()[other]["name"] == "Saga"

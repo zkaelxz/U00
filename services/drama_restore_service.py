@@ -28,6 +28,7 @@ from db import fsync_dir as _fsync_dir
 from db.dramas import EDIT_LOG_TABLES
 from db.migrations import HARDSUB_INTERVAL_MARKER
 from lib import gzip_text
+from lib.atomic_write import atomic_write
 from lib.safe_paths import stored_file_ref
 from services import delete_service, word_replacement_service
 from services import library_admin_service as las
@@ -180,6 +181,69 @@ def _remap_json_lines(value, line_map, import_as=None):
     return json.dumps(items, ensure_ascii=False)
 
 
+_MAX_LINE_FILE_BYTES = 32 * 1024 ** 2
+
+
+def _by_new_id(values: dict, line_map: dict) -> dict:
+    return {str(line_map[int(k)]): v for k, v in values.items() if int(k) in line_map}
+
+
+def _renumber_clip_list(data: dict, line_map: dict) -> dict:
+    for entry in data.values():
+        for clip in entry.get("candidates") or []:
+            clip["line_id"] = line_map.get(clip.get("line_id"))
+    return data
+
+
+# The files in a title's folder that name its lines by id. ear_marks.json is not one: it is
+# worked out again when the ids it was made for differ.
+_LINE_FILES = {
+    "audio_tags.json": _by_new_id,
+    "voice_refs/candidates/manifest.json": _renumber_clip_list,
+    "timing_check.json": lambda data, line_map: {
+        **data, "dismissed": [line_map[i] for i in data.get("dismissed") or [] if i in line_map],
+        "suggestions": _by_new_id(data.get("suggestions") or {}, line_map)},
+    "reading_speed_dismissed.json": lambda data, line_map: {
+        **data, "dismissed": [[line_map[i], h] for i, h in data.get("dismissed") or [] if i in line_map]},
+}
+
+
+def renumber_line_files(folder: str | None, line_map: dict) -> None:
+    """Points a copied title folder's files at the copy's own lines ({old id: new id}): an old id
+    can be another of its lines here. A file that can't be read that way is removed, since a sound
+    tag or a dismissal on the wrong line is worse than none."""
+    if folder is None:
+        return
+    line_map = {old: new for old, new in line_map.items() if old is not None}
+    for rel, renumber in _LINE_FILES.items():
+        path = os.path.join(folder, *rel.split("/"))
+        if not os.path.isfile(path):
+            continue
+        try:
+            if os.path.getsize(path) > _MAX_LINE_FILE_BYTES:
+                raise ValueError("too large")
+            with open(path, encoding="utf-8") as fh:
+                data = renumber(json.load(fh), line_map)
+        except (ValueError, TypeError, AttributeError, RecursionError):
+            os.remove(path)
+            continue
+        atomic_write(path, json.dumps(data, ensure_ascii=False))
+
+
+def _renumber_failed_lines(dst, live_id: int, value, line_map: dict) -> None:
+    """Gives the record of lines a translation run failed on the lines' new ids: "Retry failed
+    lines" translates exactly the ids it names."""
+    try:
+        entries = json.loads(value)
+        for entry in entries:
+            if isinstance(entry, dict) and "line_ids" in entry:
+                entry["line_ids"] = [line_map.get(i) for i in entry["line_ids"]]
+    except (ValueError, TypeError, RecursionError):
+        return   # readers take only a list, so this one is never used
+    dst.execute("UPDATE dramas SET last_translate_errors = ? WHERE id = ?",
+                (json.dumps(entries, ensure_ascii=False), live_id))
+
+
 def _account_profile_accounts(src, owners: dict) -> dict:
     """{copy profile id: live account id or None} for the copy's reading profiles of sign-in accounts.
     Account ids differ between libraries, so an account's reading data goes to the live account
@@ -224,6 +288,40 @@ def _free_series_name(dst, name, label="restored") -> str:
     return candidate
 
 
+def _import_series(src, dst, series: dict, import_as: dict, counts) -> tuple:
+    """The file's series as a new one of the importer's, made once per import. One that was
+    private in the file stays private, whatever the importer shares by default."""
+    if series["id"] not in import_as["series"]:
+        row = {**series, "owner_user_id": import_as["owner_user_id"],
+               "is_private": int(bool(import_as["is_private"] or series.get("is_private"))),
+               "name": _free_series_name(dst, series.get("name"), "imported")}
+        row.pop("id")
+        import_as["series"][series["id"]] = _insert_series(src, dst, series["id"], row, counts)
+    return import_as["series"][series["id"]]
+
+
+def _recreate_series(src, dst, series: dict, owners: dict, counts) -> tuple:
+    """A series that is gone comes back from the snapshot. It keeps its id when that is free, so
+    the next of its titles to be restored finds it instead of making another."""
+    row = {**series, "owner_user_id": owners.get(series.get("owner_user_id"))}
+    if dst.execute("SELECT 1 FROM series WHERE id = ?", (series["id"],)).fetchone():
+        row.pop("id")
+    if dst.execute("SELECT 1 FROM series WHERE name = ?", (row.get("name"),)).fetchone():
+        row["name"] = _free_series_name(dst, row.get("name"))
+    return _insert_series(src, dst, series["id"], row, counts)
+
+
+def _live_characters(src, dst, series_id: int) -> dict:
+    """{the snapshot's series_character id: the live one}: by id, else by name, since a series
+    that was itself restored has new character ids."""
+    live = dict(dst.execute("SELECT id, character_name FROM series_characters WHERE series_id = ?",
+                            (series_id,)).fetchall())
+    by_name = {name: cid for cid, name in live.items()}
+    found = {c["id"]: c["id"] if c["id"] in live else by_name.get(c.get("character_name"))
+             for c in table_rows(src, "series_characters", "series_id = ?", (series_id,))}
+    return {old: new for old, new in found.items() if new is not None}
+
+
 def _resolve_series(src, dst, series_id, drama_owner, owners, counts, import_as=None,
                     owner_unmatched=False) -> tuple:
     """(live series id or None, {old series_character id: live id},
@@ -234,10 +332,11 @@ def _resolve_series(src, dst, series_id, drama_owner, owners, counts, import_as=
     back with no series ("dropped_private") and nothing of it is copied --
     checked on the id alone, so a series its owner has since made private
     is never re-shared. Otherwise the drama is linked only when the live
-    series has the same id AND name (after a whole-library restore of an
-    older library a new series can reuse an id the snapshot used for a
+    series has the same id AND the same name or creation time (a renamed
+    series; the id alone is not enough, since after a whole-library restore
+    of an older library a new series can have an id the snapshot used for a
     different one), and a name match alone never links. In every other case
-    the series comes back from the snapshot as a new series (renamed
+    the series comes back from the snapshot (renamed
     "... (restored <date>)" if its name is taken) with its glossary,
     characters and memory, its owner matched by email (`owners`, see
     copy_drama); drama_owner is the already matched one, and
@@ -261,30 +360,19 @@ def _resolve_series(src, dst, series_id, drama_owner, owners, counts, import_as=
             import_as["series"][series_id] = (join_id, _merge_into_series(
                 src, dst, series_id, join_id, counts))
             import_as.setdefault("joined", set()).add(series_id)
-        if series_id not in import_as["series"]:
-            row = {k: v for k, v in series.items() if k != "id"}
-            row["owner_user_id"] = import_as["owner_user_id"]
-            row["is_private"] = import_as["is_private"]
-            row["name"] = _free_series_name(dst, row.get("name"), "imported")
-            import_as["series"][series_id] = _insert_series(src, dst, series_id, row, counts)
-        live_id, char_map = import_as["series"][series_id]
+        live_id, char_map = _import_series(src, dst, series, import_as, counts)
         return live_id, char_map, "recreated"
-    live = dst.execute("SELECT id, owner_user_id, COALESCE(is_private, 0), name FROM series "
-                       "WHERE id = ?", (series_id,)).fetchone()
+    live = dst.execute("SELECT id, owner_user_id, COALESCE(is_private, 0), name, created_at "
+                       "FROM series WHERE id = ?", (series_id,)).fetchone()
     if live is not None and live[2] and (
             owner_unmatched or (drama_owner is not None and drama_owner != live[1])):
         # Checked on the id alone, whatever the name: never copy or re-share
         # a series that is now someone else's private series.
         return None, {}, "dropped_private"
-    if live is not None and live[3] == series.get("name"):
-        live_chars = {r[0] for r in dst.execute(
-            "SELECT id FROM series_characters WHERE series_id = ?", (series_id,))}
-        return series_id, {c: c for c in live_chars}, "linked"
-    row = {k: v for k, v in series.items() if k != "id"}
-    row["owner_user_id"] = owners.get(row.get("owner_user_id"))
-    if dst.execute("SELECT 1 FROM series WHERE name = ?", (row.get("name"),)).fetchone():
-        row["name"] = _free_series_name(dst, row.get("name"))
-    live_id, char_map = _insert_series(src, dst, series_id, row, counts)
+    if live is not None and (live[3] == series.get("name")
+                             or (live[4] and live[4] == series.get("created_at"))):
+        return series_id, _live_characters(src, dst, series_id), "linked"
+    live_id, char_map = _recreate_series(src, dst, series, owners, counts)
     return live_id, char_map, "recreated"
 
 
@@ -393,9 +481,11 @@ def _merge_into_series(src, dst, series_id, live_id, counts) -> dict:
 def _insert_series(src, dst, series_id, row, counts) -> tuple:
     """Inserts the series row and its glossary, characters and memory;
     (live series id, {old series_character id: live id})."""
-    # The group's id belongs to the library the snapshot came from.
-    live_id = _insert(dst, "series", {**row, "shared_group_id": None}, columns(dst, "series"))
-    counts["series"] = 1
+    # The group's id belongs to the library the snapshot came from. Auto-run spends money as the
+    # person who switched it on, so a series never comes back with it running.
+    live_id = _insert(dst, "series", {**row, "shared_group_id": None, "auto_pipeline": None},
+                      columns(dst, "series"))
+    counts["series"] = counts.get("series", 0) + 1
     char_map = {}
     for table in SERIES_CHILDREN:
         live_cols = columns(dst, table)
@@ -411,7 +501,7 @@ def _insert_series(src, dst, series_id, row, counts) -> tuple:
             if table == "series_characters":
                 char_map[old] = new
             n += 1
-        counts[table] = n
+        counts[table] = counts.get(table, 0) + n
     return live_id, char_map
 
 
@@ -500,7 +590,7 @@ def _set_accounts(row, drama, import_as, owners) -> None:
     """The copy's owner, creator and privacy (see copy_drama)."""
     if import_as is not None:
         row["owner_user_id"] = import_as["owner_user_id"]
-        row["is_private"] = import_as["is_private"]
+        row["is_private"] = int(bool(import_as["is_private"] or drama.get("is_private")))
         row["notion_page_id"] = None
         # Creator ids name another library's accounts; delete-mine must not trust them.
         row["created_by_user_id"] = None
@@ -510,18 +600,42 @@ def _set_accounts(row, drama, import_as, owners) -> None:
         row["created_by_user_id"] = owners.get(drama.get("created_by_user_id"))
 
 
-def _relink_own_glossary(src, dst, old_id: int, live_id: int, owner) -> None:
+def _relink_own_glossary(src, dst, old_id: int, live_id: int, owner, owners, counts,
+                         import_as=None) -> None:
     """The private series holding a title's own terms outlives the title, so a restored title finds
     it again: only while it is still there under the same id, name and owner, since an id can mean
-    another series after a whole-library restore."""
+    another series after a whole-library restore. One that is gone comes back from the snapshot,
+    and an import brings its own copy."""
     for link in table_rows(src, "title_glossary_series", "drama_id = ?", (old_id,)):
         for series in table_rows(src, "series", "id = ?", (link["series_id"],)):
+            if import_as is not None:
+                # Merged into a series that was already here: that one isn't the title's own.
+                if series["id"] not in import_as.get("joined", ()):
+                    dst.execute("INSERT OR IGNORE INTO title_glossary_series (drama_id, series_id) "
+                                "VALUES (?, ?)",
+                                (live_id, _import_series(src, dst, series, import_as, counts)[0]))
+                continue
+            if not dst.execute("SELECT 1 FROM series WHERE id = ?", (series["id"],)).fetchone():
+                _recreate_series(src, dst, series, owners, counts)
             dst.execute("INSERT OR IGNORE INTO title_glossary_series (drama_id, series_id) "
                         "SELECT ?, id FROM series WHERE id = ? AND name = ? AND owner_user_id IS ?",
                         (live_id, series["id"], series["name"], owner))
 
 
-def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owners=None) -> tuple:
+def _copy_bubbles(src, dst, page_map: dict) -> int:
+    live_cols = columns(dst, "bubbles")
+    n = 0
+    for old_page, new_page in page_map.items():
+        for bubble in table_rows(src, "bubbles", "page_id = ?", (old_page,)):
+            bubble.pop("id", None)
+            bubble["page_id"] = new_page
+            _insert(dst, "bubbles", bubble, live_cols)
+            n += 1
+    return n
+
+
+def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owners=None,
+               media_dir=None) -> tuple:
     """Inserts the drama and its children into dst (inside the caller's
     transaction). new_id None = a fresh id. Returns (live id, counts,
     series outcome -- see _resolve_series).
@@ -532,11 +646,13 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
     whoever has that id now.
     import_as (a backup from another library, see backup_import_service) =
     {"owner_user_id", "is_private", "series": {}, "media_dir"}: the owner
-    and privacy come from it and never from the file, the series is new
+    comes from it and never from the file, so does the privacy (but what was
+    private in the file stays private), the series is new
     unless it joins one named in import_as["join"] (see _resolve_series), old `notion_page_id` is dropped, per-profile tables (profile ids
     mean something else here) are not copied, and each file
     reference (library_restore_sql.FILE_COLUMNS) is kept only when it names a file inside
-    media_dir (None = no files imported, so all are cleared)."""
+    media_dir (None = no files imported, so all are cleared).
+    media_dir: a restore's staged folder of the title, whose files are pointed at the new lines."""
     drama = table_rows(src, "dramas", "id = ?", (old_id,))
     if not drama:
         raise NotFoundError("That title isn't in the snapshot.")
@@ -558,6 +674,8 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
     row["series_id"] = series_id
     if series_id is not None:
         row["is_private"] = 0   # a drama in a series follows the series (decision 4)
+    elif series_outcome == "dropped_private":
+        row["is_private"] = 1   # it was hidden by the series it lost
     if new_id is None:
         row.pop("id", None)
     else:
@@ -568,8 +686,8 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
     row["updated_at"] = clock.utcnow().isoformat()
     live_id = _insert(dst, "dramas", row, columns(dst, "dramas"))
     counts["dramas"] = 1
-    if import_as is None and not owner_unmatched:
-        _relink_own_glossary(src, dst, old_id, live_id, row["owner_user_id"])
+    if not owner_unmatched:
+        _relink_own_glossary(src, dst, old_id, live_id, row["owner_user_id"], owners, counts, import_as)
 
     line_map, page_map, line_by_idx = {}, {}, {}
     for table in CHILD_TABLES:
@@ -610,16 +728,10 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
             n += 1
         counts[table] = n
     db.settle_copied_marks(dst, live_id)
+    _renumber_failed_lines(dst, live_id, row.get("last_translate_errors"), line_map)
+    renumber_line_files(media_dir if import_as is None else import_as.get("media_dir"), line_map)
     if page_map and has_table(src, "bubbles"):
-        live_cols = columns(dst, "bubbles")
-        n = 0
-        for old_page, new_page in page_map.items():
-            for bubble in table_rows(src, "bubbles", "page_id = ?", (old_page,)):
-                bubble.pop("id", None)
-                bubble["page_id"] = new_page
-                _insert(dst, "bubbles", bubble, live_cols)
-                n += 1
-        counts["bubbles"] = n
+        counts["bubbles"] = _copy_bubbles(src, dst, page_map)
     return live_id, counts, series_outcome
 
 
@@ -790,7 +902,7 @@ def _restore_from(snap_db, drama_id, staging, staged, manifest, actor_id, copy_n
             copy_has_accounts = library_restore_sql.has_usable_accounts(src)
             owners = library_restore_sql.owner_map_between(dst, src)
             live_id, counts, series_outcome = copy_drama(src, dst, drama_id, drama_id if keep_id else None,
-                                          suffix, owners=owners)
+                                          suffix, owners=owners, media_dir=staged)
             _take_back_edit_log(dst, drama_id, live_id)
             reassigned = _owners_reassigned(src, drama_id, series_outcome, owners)
             claim_folder(live_id, conflict)   # never inherit a stray dramas/<new id>

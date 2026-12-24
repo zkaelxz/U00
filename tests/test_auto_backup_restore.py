@@ -222,7 +222,7 @@ class TestRestoreRoundTrip:
                 for (js,) in c.execute(f'SELECT "{col}" FROM "{t}" WHERE drama_id = ?', (a,)):
                     assert {it["id"] for it in json.loads(js)} == new_line_ids, t
             series_id = c.execute("SELECT series_id FROM dramas WHERE id = ?", (a,)).fetchone()[0]
-            assert series_id is not None and series_id != w["series"]
+            assert series_id == w["series"]   # so its other titles find it when they are restored
             new_sc = {r[0] for r in c.execute("SELECT id FROM series_characters WHERE series_id = ?",
                                               (series_id,))}
             for t in ("characters", "voice_suggestion_dismissals"):
