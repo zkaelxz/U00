@@ -342,7 +342,8 @@ def test_url_tokens_are_not_stored(world):
     failed = f"BOT_CHALLENGE at {BASE}/priv/{path_token}/1.jpg -- automated requests stopped."
     store.record_import_retry("credtest", "s2", 5, [("c1", "One", "failed", failed)])
     store.set_tracked_save("credtest", "s2", True)
-    store.set_save_pending("credtest", "s2", ["c1"])
+    with store.connect() as conn:
+        store.put_save_pending(conn, "credtest", "s2", ["c1"])
     store.settle_saves("credtest", "s2", None, [], [("c1", failed, "BOT_CHALLENGE")])
     for owner in (5, store.CBZ_SAVES):
         assert [r["error"] for r in store.import_retry_rows("credtest", "s2", owner)] == [

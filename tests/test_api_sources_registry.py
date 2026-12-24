@@ -147,6 +147,7 @@ def test_tracked_url_has_no_query(client, seeded):
 
 
 def test_notifications_and_profiles(client, isolated_db):
+    store.track_series("manhuagui", "1", "Series")
     store.record_new_chapters("manhuagui", "1", [SimpleNamespace(chapter_id="c1", title="Ch 1")])
     n = client.get("/api/sources/notifications").json()
     assert n[0]["chapter_id"] == "c1" and n[0]["dismissed"] is False

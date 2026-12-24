@@ -4,6 +4,8 @@ loaders."""
 
 import collections
 import contextlib
+import json
+import sqlite3
 import threading
 
 import db
@@ -663,11 +665,68 @@ def list_marked_lines(visible_to: int | None = None) -> list:
     return [dict(r) for r in rows]
 
 
+_REAL_COLUMNS = ("start", "end", "confidence")
+
+
+def _refuse_real(text):
+    raise ValueError("a REAL in a column that is not REAL")
+
+
+def _read_in_one_step(conn, columns, params):
+    """`columns` of the title's lines as tuples in line order, or None when a
+    stored value can't make the trip exactly: the caller then reads row by row.
+    `params`: the values for any placeholder in `columns`, then the title's id."""
+    # sqlite3 releases the GIL at every step, which is once per fetched row. When
+    # several requests read a long title at once, every row then hands the GIL to
+    # another thread and a read of milliseconds takes many seconds. So the whole
+    # result comes back as one row: a JSON array per column.
+    selected, sent, inexact = [], [], []
+    for i, column in enumerate(columns):
+        if column in _REAL_COLUMNS:
+            # How SQLite prints a REAL differs between builds and can lose its last
+            # digits, so it travels as integers: the whole part and two 62-bit
+            # pieces of the fraction. A value with digits beyond those is counted.
+            # -0.0 comes back as 0.0, which compares equal everywhere.
+            rest = f"(f{i} - CAST(f{i} AS INTEGER)) * {2 ** 62}"
+            selected += [f"CAST({column} AS INTEGER) AS c{i}",
+                         f"({column} - CAST({column} AS INTEGER)) * {2 ** 62} AS f{i}",
+                         f"typeof({column}) NOT IN ('real', 'null') AS t{i}"]
+            sent += [f"c{i}", f"CAST(f{i} AS INTEGER)", f"CAST({rest} AS INTEGER)"]
+            inexact.append(f"t{i} OR {rest} != CAST({rest} AS INTEGER)")
+        else:
+            selected.append(f"{column} AS c{i}")
+            sent.append(f"c{i}")
+            # True for a BLOB only, as every other value sorts below x''. typeof()
+            # would say so more plainly, but it slows the read of a long title.
+            inexact.append(f"c{i} >= x''")
+    try:
+        count, *arrays = conn.execute(
+            f"SELECT SUM({' OR '.join(inexact)}), {', '.join(f'json_group_array({v})' for v in sent)}"
+            f" FROM (SELECT {', '.join(selected)} FROM lines WHERE drama_id = ? ORDER BY idx, id)",
+            params).fetchone()
+        if count:
+            return None
+        # No column sends a REAL as a number, so one found here was stored where
+        # none belongs.
+        decoded = iter([json.loads(a, parse_float=_refuse_real) for a in arrays])
+    except (sqlite3.Error, ValueError):
+        return None
+    values = []
+    for column in columns:
+        array = next(decoded)
+        if column in _REAL_COLUMNS:
+            array = [None if whole is None else whole + (high + low * 2.0 ** -62) * 2.0 ** -62
+                     for whole, high, low in zip(array, next(decoded), next(decoded))]
+        values.append(array)
+    return list(zip(*values))
+
+
 def load_lines(drama_id: int, with_words: bool = False, ids=None):
     """with_words adds word_timings, which only the re-split paths need.
     ids: only these lines (a page of them; the list must stay well under
     SQLite's bound-parameter limit)."""
-    query = f"SELECT {_LOAD_COLUMNS}{', word_timings' if with_words else ''} FROM lines WHERE drama_id = ?"
+    columns = f"{_LOAD_COLUMNS}{', word_timings' if with_words else ''}"
+    query = f"SELECT {columns} FROM lines WHERE drama_id = ?"
     params = [drama_id]
     if ids is not None:
         ids = list(ids)
@@ -676,6 +735,11 @@ def load_lines(drama_id: int, with_words: bool = False, ids=None):
         query += f" AND id IN ({', '.join('?' for _ in ids)})"
         params += ids
     with contextlib.closing(db.get_conn()) as conn:
+        if ids is None:
+            names = columns.split(", ")
+            whole = _read_in_one_step(conn, names, params)
+            if whole is not None:
+                return [dict(zip(names, r)) for r in whole]
         rows = conn.execute(query + " ORDER BY idx, id", params).fetchall()
     return [dict(r) for r in rows]
 
@@ -752,9 +816,12 @@ def load_line_texts(drama_id: int) -> list:
         marks = ", ".join("?" for _ in _LINE_MARKS)
         columns = [f"CASE WHEN mark IN ({marks}) THEN mark END" if f == "mark" else f
                    for f in db.LineText._fields]
-        rows = cur.execute(
-            f"SELECT {', '.join(columns)} FROM lines WHERE drama_id = ? ORDER BY idx, id",
-            (*_LINE_MARKS, drama_id)).fetchall()
+        params = (*_LINE_MARKS, drama_id)
+        rows = _read_in_one_step(conn, columns, params)
+        if rows is None:
+            rows = cur.execute(
+                f"SELECT {', '.join(columns)} FROM lines WHERE drama_id = ? ORDER BY idx, id",
+                params).fetchall()
     return [db.LineText._make(r) for r in rows]
 
 
@@ -762,9 +829,12 @@ def load_line_index(drama_id: int) -> list:
     """(id, idx, start, end) of every line, in line order, from one SELECT:
     for callers that need positions and ids, not text."""
     with contextlib.closing(db.get_conn()) as conn:
-        return [{"id": r[0], "idx": r[1], "start": r[2], "end": r[3]} for r in conn.execute(
-            "SELECT id, idx, start, end FROM lines WHERE drama_id = ? ORDER BY idx, id",
-            (drama_id,)).fetchall()]
+        rows = _read_in_one_step(conn, ("id", "idx", "start", "end"), (drama_id,))
+        if rows is None:
+            rows = conn.execute(
+                "SELECT id, idx, start, end FROM lines WHERE drama_id = ? ORDER BY idx, id",
+                (drama_id,)).fetchall()
+    return [{"id": r[0], "idx": r[1], "start": r[2], "end": r[3]} for r in rows]
 
 
 def load_line_ids(drama_id: int) -> set:
