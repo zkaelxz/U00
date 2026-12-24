@@ -317,8 +317,15 @@ def _layout_at_size(draw, words, mask, mh, font, hyphenate, pad_em=0.0, style=_P
         return _ink_width(draw, t, font)
 
     pad = int(pad_em * (natural - scanlate_tuning.TYPESET_LINE_GAP_PX))
-    # Lines with less room than the bare words need can't hold them; a tenth is left for letters that overlap.
-    needed = 0.9 * sum(width_of(word) for word in words)
+    if "size" not in bands:
+        rows = np.count_nonzero(mask, axis=1)
+        bands["size"] = int(rows.max(initial=0)), int(rows.sum())
+    widest, area = bands["size"]
+    # Most sizes tried are far too big, which the bare words show at once; a tenth is left for letters that overlap.
+    widths = [width_of(word) for word in words]
+    needed = 0.9 * sum(widths)
+    if needed * line_height > area or (not hyphenate and max(widths) > widest):
+        return None
     for n_lines in range(1, max(mh // line_height, 0) + 1):
         top0 = (mh - line_height * n_lines) // 2
         spans = []

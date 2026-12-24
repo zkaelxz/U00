@@ -240,12 +240,13 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
 
 
 def _letter_page(pil_img, image_path: str, found: _Lettering, font_path, custom_fonts, rect_layout: bool,
-                 look: TypesetStyle, notes: list | None = None, placed: list | None = None) -> None:
+                 look: TypesetStyle, notes: list | None = None, placed: list | None = None,
+                 plan_only: bool = False) -> None:
     _render_captions(pil_img, found.captions, found.caption_styles, found.caption_rooms, font_path, placed)
     _note_missing_cjk_font(notes, found.balloons)
     _letter_balloons(pil_img, image_path, _in_rooms(found.balloons, found.rooms), found.gray,
                      font_path, custom_fonts, found.inks, rect_layout, look, found.angles, found.fades, found.lines,
-                     notes=notes, glows=found.glows, censored=found.censored, placed=placed)
+                     notes=notes, glows=found.glows, censored=found.censored, placed=placed, plan_only=plan_only)
 
 
 def layout_preview(image_path: str, bubbles: list, custom_fonts: dict | None = None, match_color: bool = False,
@@ -257,7 +258,7 @@ def layout_preview(image_path: str, bubbles: list, custom_fonts: dict | None = N
     found = _read_lettering(image_path, page, bubbles, match_color, erase_marks)
     placed: list = []
     _letter_page(Image.fromarray(np.ascontiguousarray(page[:, :, ::-1])), image_path, found, look.font_file(),
-                 custom_fonts, rect_layout, look, placed=placed)
+                 custom_fonts, rect_layout, look, placed=placed, plan_only=True)
     return {"width": page.shape[1], "height": page.shape[0], "regions": placed}
 
 
@@ -524,11 +525,12 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                      notes: list | None = None,
                      glows: "list[tuple | None] | None" = None,
                      censored: "scanlate_censor.Protected | None" = None,
-                     placed: list | None = None) -> None:
+                     placed: list | None = None, plan_only: bool = False) -> None:
     """Draws each balloon's text: a scratch pass finds the size each one fits at,
     then the real pass draws with sibling balloons held to a shared ratio. A balloon
     whose original lettering was tilted (`angles`, degrees) is set at that angle. `placed` receives
-    per region where the real pass set its lines: {id, size, angle, lines}."""
+    per region where the real pass set its lines: {id, size, angle, lines}. `plan_only`: only those are
+    wanted, so the glows, which move no line, are left out."""
     masks = [_layout_mask(image_path, b, gray) if (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
              else None for b in to_render]
 
@@ -602,8 +604,11 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.
             if style.halo and m is None and scanlate_halo.over_art(
                     pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
-                _draw_with_halo(pil_img, b, m, size, draw_here, glow)
-            elif style.halo and (rim := _rim_glow_colour(pil_img, gray, b)) is not None \
+                if plan_only:
+                    draw_here(pil_img, b, m, size, ink, outlined=True)
+                else:
+                    _draw_with_halo(pil_img, b, m, size, draw_here, glow)
+            elif style.halo and not plan_only and (rim := _rim_glow_colour(pil_img, gray, b)) is not None \
                     and sum(_text_fill(pil_img, b, ink)[:3]) / 3 > 127:
                 _draw_with_rim_glow(pil_img, b, m, size, draw_here, ink, rim)
             else:
