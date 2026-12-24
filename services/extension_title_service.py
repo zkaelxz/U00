@@ -403,8 +403,8 @@ def resolve_title(payload: dict, principal=_BRIDGE_PRINCIPAL, translate_title: b
 
 
 _TITLE_PROMPT = ("Translate this {language} comic or novel title into natural English, as a published "
-                 "title would read. Return ONLY a JSON object: {{\"title\": \"<the English title>\"}}. "
-                 "Title: {title}")
+                 "title would read. Return ONLY a JSON object: {{\"title\": \"<the English title>\"}}.\n\n"
+                 "{title}")
 
 
 def name_in_english(drama_id: int) -> str:
@@ -431,6 +431,8 @@ def _translate_title_once(drama_id: int, original: str, language: str) -> bool:
         from core import LANGUAGE_NAMES
         from engine_backends import engine_registry, llm_tasks, paid_calls
         from engine_backends.line_text import extract_first_json_value
+        from engine_backends.prompts import page_data_block
+        from sources.ai_extract import prompt_safe
         from services import page_server
         from services import translate_run_service
         config = page_server.get_translation_config()
@@ -449,7 +451,7 @@ def _translate_title_once(drama_id: int, original: str, language: str) -> bool:
                 config.get("model"))
             reply = llm_tasks.call_llm_json(
                 engine, _TITLE_PROMPT.format(language=LANGUAGE_NAMES.get(language, "source-language"),
-                                             title=original[:300]),
+                                             title=page_data_block("page_title", prompt_safe(original[:300]))),
                 max_tokens=150, fallback=None,
                 usage_cb=paid_calls.usage_logger(drama_id, engine_name, engine, "extension_title_translate"))
         data = extract_first_json_value(re.sub(r"^```json|^```|```$", "", (reply or "").strip(),

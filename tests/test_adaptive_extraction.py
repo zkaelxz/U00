@@ -247,7 +247,7 @@ COMIC_HTML = """<html><head><title>第5话 雨夜 - 漫画站</title></head><bod
 def comic_answer(prompt):
     """Mostly right, with two mistakes the independent pass must catch: it
     calls the small srcset variant and the thumbnail 'content' too."""
-    lines = [json.loads(l) for l in prompt.split("IMAGES:\n", 1)[1].splitlines() if l.strip()]
+    lines = [json.loads(l) for l in prompt.split("IMAGES:\n", 1)[1].split("\n</page_content>")[0].splitlines() if l.strip()]
     role = {"covers/77": ("cover", None), "001.jpg": ("content", 1), "002.jpg": ("content", 2),
             "002_small": ("content", 2), "ads.example": ("ad", None), "thumbs/001": ("content", 1),
             "covers/88": ("recommendation", None), "003.jpg": ("content", 3)}
@@ -324,7 +324,7 @@ class TestComicClassification:
         transport = ScriptedTransport(routes)
 
         def answer(prompt):
-            lines = [json.loads(l) for l in prompt.split("IMAGES:\n", 1)[1].splitlines() if l.strip()]
+            lines = [json.loads(l) for l in prompt.split("IMAGES:\n", 1)[1].split("\n</page_content>")[0].splitlines() if l.strip()]
             return {"images": [{"id": d["id"],
                                 "role": "cover" if "cover" in d["url"] else
                                         "ad" if "promo" in d["url"] else "content",
@@ -353,7 +353,7 @@ VIDEO_HTML = """<html><head><title>第3集 - 某视频站</title></head><body><h
 
 
 def media_answer(prompt):
-    lines = [json.loads(l) for l in prompt.split("RESOURCES:\n", 1)[1].splitlines() if l.strip()]
+    lines = [json.loads(l) for l in prompt.split("RESOURCES:\n", 1)[1].split("\n</page_content>")[0].splitlines() if l.strip()]
     role = {"master.m3u8": "main", "ep3.zh.vtt": "subtitle", "roll.mp4": "ad", "trailer.mp4": "trailer"}
     return {"title": "第3集",
             "resources": [{"id": d["id"], "role": next(r for k, r in role.items() if k in d["url"]),
@@ -595,7 +595,7 @@ class TestProfileReuseAndVersioning:
         from .sources_helpers import image
         engine = FakeEngine(lambda p: {"images": [
             {"id": d["id"], "role": "ad" if "promo" in d["url"] else "content", "page": None}
-            for d in (json.loads(l) for l in p.split("IMAGES:\n", 1)[1].splitlines() if l.strip())]})
+            for d in (json.loads(l) for l in p.split("IMAGES:\n", 1)[1].split("\n</page_content>")[0].splitlines() if l.strip())]})
 
         def chapter(n):
             u = f"https://comic.example/read/{n}"
