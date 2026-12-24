@@ -220,3 +220,35 @@ def test_url_scrub_is_linear_on_a_long_parameter_name(unit):
     assert shared.scrub_url_credentials(text) == text
     # The backtracking pattern took seconds here.
     assert time.perf_counter() - started < 1.0
+
+
+# Only a trailing run with no ASCII is prose: a later credential in the same run
+# has no word boundary or "?" for the other rules to find it by.
+@pytest.mark.parametrize("tail", [
+    "，密钥sk-Ab12Cd34Ef56Gh78Ij90Kl12", "，内容api_key=Zz99Yy88Xx77", "，签名sign=Zz99Yy88Xx77",
+    "，令牌：Zz99Yy88Xx77", "，见/priv/abcdefghijklmnopZz99Yy88Xx77，谢谢",
+])
+def test_url_scrub_blanks_ascii_later_in_the_same_run(tail):
+    out = shared.scrub_url_credentials("?token=abcdefgh123" + tail)
+    assert "Ab12Cd34" not in out and "Zz99Yy88" not in out
+
+
+# A "[REDACTED]" already in the text does not shield what follows it.
+@pytest.mark.parametrize("text", [
+    "api_key: [REDACTED]，备用Zz99Yy88Xx77",
+    "api_key=[REDACTED]，密钥sk-Zz99Yy88Xx77Ww66",
+    '{"password": "[REDACTED]， Zz99Yy88 two"}',
+    "{'token': '[REDACTED]，Zz99Yy88'}",
+    "?key=[REDACTED]，#Zz99Yy88Xx77",
+    "token=[REDACTED]，内容<Zz99Yy88Xx77",
+])
+def test_an_existing_marker_does_not_shield_a_credential(text):
+    assert "Zz99Yy88" not in shared.redact_secrets(text)
+
+
+@pytest.mark.parametrize("unit", ["，今", "，", "a，"])
+def test_url_scrub_is_linear_on_a_long_value(unit):
+    started = time.perf_counter()
+    shared.scrub_url_credentials("?key=" + unit * (60_000 // len(unit)) + "x")
+    shared.scrub_url_credentials(";key=，今" * 8_000)
+    assert time.perf_counter() - started < 1.0

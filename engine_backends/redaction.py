@@ -4,13 +4,12 @@ redact_secrets, so engines and callers keep importing it from there."""
 
 import re
 
-# Punctuation that ends a URL value written into CJK prose, unless ASCII
-# follows it and it may still be part of the value.
+# Punctuation that starts the prose after a URL value in CJK text.
 CJK_PUNCTUATION = ("\u2014\u2018\u2019\u201c\u201d\u2026\u3001\u3002\u3008-\u3011\u3014\u3015"
                    "\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f")
-# The URL scrub has already blanked the value and left prose after it; matching
-# again would take the prose too.
-_NOT_BLANKED = rf"(?!\[REDACTED\][{CJK_PUNCTUATION}]+(?![!-~{CJK_PUNCTUATION}]))"
+# The URL scrub has already blanked a "name=" value and left non-ASCII prose;
+# matching again would take the prose too. Any ASCII in it could be a credential.
+_NOT_BLANKED = rf"(?!(?<==)\[REDACTED\][{CJK_PUNCTUATION}][^!-~\s]*(?![^\s\"'&]))"
 
 
 # Matches a raw API key/token sitting in an error string -- a query
@@ -32,8 +31,7 @@ _SECRET_PATTERNS = [
     # pattern below would stop at the word MediaBrowser and leave the token.
     re.compile(r'((?<![\w-])[\w-]*?(?:token|secret)\s*=\s*["\']?)' + _NOT_BLANKED + r'[^\s"\',;&)]{8,}',
                re.IGNORECASE),
-    re.compile(r'(["\'][\w-]*?(?:token|secret)["\']\s*:\s*["\'])' + _NOT_BLANKED + r'[^"\'\s]+',
-               re.IGNORECASE),
+    re.compile(r'(["\'][\w-]*?(?:token|secret)["\']\s*:\s*["\'])[^"\'\s]+', re.IGNORECASE),
     re.compile(r'(authorization["\']?\s*[:=]\s*["\']?(?:Bearer\s+)?)[A-Za-z0-9_\-\.~+/]{10,}={0,2}',
                re.IGNORECASE),
     # Basic credentials are base64 (+, /, =), which the pattern above stops at.
@@ -53,8 +51,8 @@ _SECRET_PATTERNS = [
     # bare "password: x" is not matched: that is prose ("password: required").
     re.compile(r'((?<![\w-])[\w-]*?(?:password|passwd|pwd)\s*=\s*["\']?)' + _NOT_BLANKED + r'[^\s"\',;&)]+',
                re.IGNORECASE),
-    re.compile(r'(["\'][\w-]*?(?:password|passwd|pwd|api[_-]?key)["\']\s*:\s*["\'])'
-               + _NOT_BLANKED + r'[^"\'\r\n]+', re.IGNORECASE),
+    re.compile(r'(["\'][\w-]*?(?:password|passwd|pwd|api[_-]?key)["\']\s*:\s*["\'])[^"\'\r\n]+',
+               re.IGNORECASE),
     re.compile(r'\bsk-[A-Za-z0-9_-]{10,}\b'),
     re.compile(r'\bAIza[A-Za-z0-9_-]{10,}\b'),
     # Hugging Face user access tokens: hf_ + 34 letters/digits today. The

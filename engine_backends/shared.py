@@ -401,7 +401,9 @@ SENSITIVE_QUERY_PARAM = re.compile(
     r"([?&#;])((?:(?=[\w.\-]*?(?:token|sign|auth|session|sess|secret|credential|ticket|jwt|"
     r"access|policy|expires|hmac|nonce|cookie|passport|key))[\w.\-]+|sid|uid|sig|x-amz-[\w.\-]+)"
     r"=)"
-    rf"(?:[^&#\s\"'<>\\{CJK_PUNCTUATION}]+|[{CJK_PUNCTUATION}]+(?=[!-~]))*", re.I)
+    # Through the value's last ASCII character, so only a trailing run of CJK
+    # prose survives.
+    rf"[^&#\s\"'<>\\]*(?<=[!-~])[^&#\s\"'<>\\{CJK_PUNCTUATION}]*", re.I)
 
 # A query after a relative request path (requests' "url: /book/7?sig=..."),
 # which _URL_IN_TEXT (absolute URLs only) doesn't see. A "?" followed by a
