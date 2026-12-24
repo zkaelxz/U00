@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { useInterval } from '../../hooks/useInterval'
 import { useHolds } from '../../hooks/useHolds'
 import { browserStorage } from '../../hooks/usePersistedState'
+import { useAccountKnown } from '../../hooks/useSession'
 
 import { ApiError } from '../../api/client'
 import { cancelJob, getJob } from '../../api/jobs'
@@ -56,7 +57,9 @@ export function useReadAhead({ titleId, pages, visible, position, count, canType
   const ahead = visible.slice(Math.max(0, position - 1), position + 3).map((n) => pages[n - 1]).filter(Boolean)
   // Without jobs.start every page turn would send a request the server refuses.
   const canStart = useHolds('jobs.start')
-  const enabled = canStart && asIRead && current !== undefined
+  // The choice read from this browser may be another account's until /me answers.
+  const known = useAccountKnown()
+  const enabled = canStart && known && asIRead && current !== undefined
   const page = current
   // A title made with "Read translated" is still being imported: its pages arrive while the reader is open.
   useInterval(onFinished, count === 0 && readTranslated ? 4000 : null, { pauseWhenHidden: true })

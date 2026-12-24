@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { ME } from './authMocks'
 import { SHOTS_DIR } from './comicMocks'
 import { mockScanlate } from './scanlateMocks'
 
@@ -230,3 +231,35 @@ test('the panel shows how many pages are in English, and Add pages is a closed f
   await expect(panel.getByText('Engine and options', { exact: true })).toBeVisible()
   expect(s.unmocked).toEqual([])
 })
+
+for (const [whose, owner, sends] of [['another account', '2', false], ['the same account', String(ME.signedIn.user?.id), true]] as const) {
+  test(`view and read-ahead choices kept by ${whose} wait for the account check`, async ({ page }) => {
+    const s = await mockScanlate(page, { pageCount: 3, lastPage: 1 })
+    let up = false
+    await page.route('**/api/auth/me', (r) => (up ? r.fulfill({ json: { ...ME.signedIn, permissions: ['library.read', 'jobs.start'] } }) : r.fulfill({ status: 503, json: {} })))
+    await page.addInitScript((id) => {
+      if (localStorage.getItem('baihe.accountOwner')) return
+      localStorage.setItem('baihe.accountOwner', id)
+      localStorage.setItem('baihe.pref.comic.englishAsIRead.7', '"on"')
+      localStorage.setItem('baihe.pref.comic.view.7', JSON.stringify({ mode: 'vertical', rtl: true }))
+    }, owner)
+    const pushed: string[] = []
+    page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/view-prefs')) pushed.push(r.url()) })
+    await page.goto('/#/comic/7?page=1')
+    await expect(page.getByTestId('comic-page-label')).toHaveText('Page 1 of 3')
+    await page.waitForTimeout(2600)
+    expect(s.runs).toEqual([])
+    expect(pushed).toEqual([])
+    up = true
+    await page.reload()
+    await expect(page.getByTestId('comic-page-label')).toHaveText('Page 1 of 3')
+    if (sends) {
+      await expect.poll(() => s.runs.length, { timeout: 8000 }).toBe(1)
+      expect(pushed).toHaveLength(1)
+    } else {
+      await page.waitForTimeout(2600)
+      expect(s.runs).toEqual([])
+      expect(pushed).toEqual([])
+    }
+  })
+}

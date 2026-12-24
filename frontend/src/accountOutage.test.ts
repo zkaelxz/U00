@@ -13,7 +13,11 @@ import {
 } from './hooks/useSession'
 import { openFix, parkFix, readParkedFix, setParkedAside, takeParked } from './pages/watch/watchLogic'
 import { loadGlossaryUi, saveGlossaryUi } from './pages/workspace/stages/glossaryUi'
-import { loadLastRead, saveLastRead } from './pages/sources/sourceReadLogic'
+import { defaultPrefs, markReadTranslated, saveComicPrefs } from './pages/comic/comicLogic'
+import { saveChapterPrefs } from './pages/comic/chapterLogic'
+import { saveLastRead as saveMangaLastRead } from './pages/manga/mangaLogic'
+import { clearedKey } from './pages/workspace/stages/review/compareTranscriptionLogic'
+import { loadLastRead, saveLastRead, saveReadList } from './pages/sources/sourceReadLogic'
 import { forgetPlace, savePlace, startWatchAt } from './pages/watch/watchPlace'
 import { loadReads, recordOpen, recordRead, toggleMark } from './phoneReads'
 import { changeTracked, noteGone, noteSeen, track, type TrackedPhoneSeries } from './phoneTracked'
@@ -447,10 +451,21 @@ describe('browserStorage', () => {
     saveLastRead(browserStorage(), 'site', 'owl', { chapter: 'c', page: 2 })
     writeStored(browserStorage(), 'glossary.1', { run: 'r', value: 1 })
     writeDraft(browserStorage(), 1, 'dub', { voice: 'a' })
+    saveReadList(browserStorage(), 'site', 'owl', [{ id: 'c', title: 'One' }])
+    saveMangaLastRead(browserStorage(), 'site', 'owl', { chapter: 'c', page: 2 } as never)
+    saveComicPrefs(browserStorage(), 1, defaultPrefs('manga', null))
+    saveChapterPrefs(browserStorage(), 1, { chapterOnly: true, showHidden: false })
+    markReadTranslated(browserStorage(), 1, 'job')
+    writePref(browserStorage(), clearedKey(1), 5)
+    writePref(browserStorage(), 'comic.englishAsIRead.1', 'on')
+    writePref(browserStorage(), 'sources.importInto.site:owl', 1)
+    writePref(browserStorage(), 'source.optionsSaved.1', true)
+    writePref(browserStorage(), 'manga.view.site/owl', {})
+    writePref(browserStorage(), 'jobs.filters', {})
     expect([...local.m]).toEqual(before)
     expect(loadLastRead(browserStorage(), 'site', 'owl')).toEqual({ chapter: 'c', page: 2 })
     await recheckSession(says(alex))
-    expect(local.m.size).toBe(before.length + 4)
+    expect(local.m.size).toBe(before.length + 16)
   })
   it('does not build on what another tab left for someone else', async () => {
     await openAs(alex)
