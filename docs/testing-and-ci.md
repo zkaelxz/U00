@@ -113,11 +113,11 @@ of the push run that covers the merge.
 the four guard files that `guards` already runs, in four parallel shards; tests that failed on the shard's previous run go first
 through `--ff` and a restored `.pytest_cache`), `optional-tests` (installs jieba, pypinyin, opencc, ebooklib, genanki, soundfile, pypdf, headless OpenCV, PyYAML and pydub (with audioop-lts, since Python 3.13 has no audioop), which the shards leave out, and runs only the files that skip without them; torch, paddleocr and Tesseract tests still skip, and `tests/test_diarize.py` needs torch so it is not in the list; `tools/check_pytest_skips.py` then fails the job on any skip whose file and reason are not in its `ALLOWED` list, so a library the job stops installing can't turn its tests into green skips), `test` (the one required check: it passes when every shard passed or the
 matrix was skipped, and fails if any shard failed or `changes` did; it exists so branch protection keeps its `test` name),
-`frontend` (build, vitest, lint), `e2e` (Playwright in seven jobs: five for the desktop and Catalogue projects, two for the phone project, which `E2E_PROJECT_GROUP` in `frontend/playwright.config.ts` picks; Playwright shards by test count and a phone test takes about twice as long), `smoke` (see "Real-app smoke test" below; `test` fails if it failed), `windows-scripts` (see "Windows script checks" below; `test`
+`frontend` (build, vitest, lint), `e2e` (Playwright in seven jobs: six for the desktop and Catalogue projects, one for the phone project, which `E2E_PROJECT_GROUP` in `frontend/playwright.config.ts` picks; Playwright shards by test count and a phone test takes longer; CI records a trace only on the retry of a failed test), `smoke` (see "Real-app smoke test" below; `test` fails if it failed), `windows-scripts` (see "Windows script checks" below; `test`
 also fails if it failed, and passes when it was skipped) and `caddy` (see "Caddy check" below; the same rule). `windows-bootstrap.yml` (its own workflow with one job,
 `bootstrap`, path-filtered to `start.bat`, `requirements-core.txt`, `constraints.txt`, `check_setup.py`, `api/**`, `frontend/**` and itself; on a PR it waits, as the browser tests do, until auto-merge is on or the `full-ci` label is added)
 and `windows-installer.yml` (job `installer`, plus `release` for a tag, which publishes a pre-release) cover the installer; `promote-release.yml` (run by hand, behind the `release-main` environment) makes a tested pre-release the full release. `installer-e2e.yml` installs, updates and uninstalls the installer end to end on a clean Windows runner; `main-red-alert.yml` opens an issue when a push or nightly Tests run on the base is red and closes it when one passes; `release-notes.yml` (run by hand) replaces a published release's text from `release/v<version>-notes.md`. `dependency-canary.yml` and
-`dependency-audit.yml` are weekly scheduled runs, never a PR gate (see "Testing a dependency upgrade" below). The four guard files are ignored only in the workflow's `test-shard` command lines;
+`dependency-audit.yml` are weekly scheduled runs, never a PR gate (see "Testing a dependency upgrade" below). The four guard files are left out only of the workflow's `test-shard` command lines;
 `python run_tests.py` and the local commands above still run everything.
 
 Each shard prints its slowest 25 tests and its wall time in the job summary (information only, never a gate). A frontend/docs-only
@@ -125,22 +125,23 @@ change runs a single shard of the few frontend-reading tests instead of four.
 
 ### Test durations (shard balance)
 
-`pytest-split` (pinned in the workflow, CI-only) assigns whole tests to shards from `.test_durations`, so shards finish together.
-A test missing from the file is costed at the average, so a new test never breaks a run; it only makes the split a little less even.
+`tools/ci_shard.py` assigns whole test files to shards from `.test_durations`, so shards finish together. It reads the files from
+disk, so a new one always runs; without a recorded time it is costed at the average, which only makes the split a little less even.
+Whole files, not tests, because each xdist worker collects everything its shard is given: when the split was by test, every worker
+collected the whole suite first, about a minute a shard.
 Refresh the file when the shard wall times in the job summaries drift apart by more than a couple of minutes, or after a large
 batch of new tests:
 
-    pip install -r requirements-ci.txt
-    python -m pytest -q -n auto -p no:cacheprovider -o addopts="" --store-durations --clean-durations \
-      $(sed 's/^/--ignore=/' tests/ci_guards.txt)
+    gh api repos/zkaelxz/U00/actions/runs/<run-id>/artifacts   # a green full run from the last 7 days: durations-1 to durations-4
+    python tools/ci_shard.py --merge <folder with the four unzipped artifacts>
 
-Commit the regenerated `.test_durations` in its own small PR. Do not edit it by hand.
+`pytest-split` (pinned in `requirements-ci.txt`) records the times; it no longer splits. Commit the regenerated `.test_durations` in its own small PR. Do not edit it by hand.
 
 ### Caches
 
 `actions/setup-python` caches pip (keyed on `requirements-core.txt` and `constraints.txt`), `actions/setup-node` caches npm (keyed on
 `frontend/package-lock.json`), and the `e2e` job caches the Playwright browser (keyed on the Playwright version, which the lockfile
-fixes). A cache miss only costs the download. The ffmpeg apt install is not cached: apt state is root-owned and the packages are small.
+fixes). A cache miss only costs the download. `.github/actions/install-ffmpeg` caches ffmpeg's packages per runner image, because the Ubuntu mirror sometimes takes minutes to serve them.
 
 ### Browser tests wait for the merge order
 

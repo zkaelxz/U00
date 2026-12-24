@@ -1,0 +1,38 @@
+name: Install ffmpeg
+description: ffmpeg and ffprobe from the runner's Ubuntu, with the packages cached per runner image
+
+# Tests guarded by shutil.which("ffmpeg") / ("ffprobe") skip without the binaries, and the runner image
+# does not reliably ship them. The packages are cached because the Ubuntu mirror sometimes serves them at
+# under 100 kB/s: 5 of 25 runs in December 2026 waited 5 to 14 minutes here instead of 15 seconds.
+runs:
+  using: composite
+  steps:
+    # Packages fit one image version only: a newer image can hold newer libraries.
+    - id: image
+      shell: bash
+      run: echo "key=ffmpeg-debs-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+    - id: debs
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/ffmpeg-debs
+        key: ${{ steps.image.outputs.key }}
+
+    - name: Install
+      shell: bash
+      env:
+        CACHED: ${{ steps.debs.outputs.cache-hit }}
+      run: |
+        debs="$HOME/ffmpeg-debs"
+        from_mirror() {
+          mkdir -p "$debs/partial"
+          sudo apt-get install -y --no-install-recommends -o Dir::Cache::archives="$debs" \
+            -o APT::Keep-Downloaded-Packages=true ffmpeg
+        }
+        if [ "$CACHED" != true ] || ! sudo dpkg -i "$debs"/*.deb; then
+          from_mirror || { sudo apt-get update && from_mirror; }
+        fi
+        # apt leaves root-only files here, which the cache step could not read.
+        sudo rm -rf "$debs/partial" "$debs/lock"
+        ffmpeg -version | head -n 1
+        ffprobe -version | head -n 1
