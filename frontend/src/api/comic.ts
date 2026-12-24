@@ -22,7 +22,7 @@ import type {
   ComicVisibilityResult,
   ComicVariant,
 } from '../types/comic'
-import { apiUrl, fetchBody, getJson, headStatus, postJson, type Fetch } from './client'
+import { apiUrl, fetchBody, getJson, getStatus, headStatus, postJson, type Fetch } from './client'
 
 const root = (id: number) => `/api/scanlate/dramas/${id}`
 
@@ -53,14 +53,28 @@ export function fetchComicImage(src: string, f?: Fetch) {
 
 export type ImageProblem = 'forbidden' | 'missing' | 'failed'
 
+const problemOf = (status: number): ImageProblem =>
+  status === 401 || status === 403 ? 'forbidden' : status === 404 ? 'missing' : 'failed'
+
 // After an <img> fails, ask the server why (HEAD, no body), so the viewer can
 // say "needs media playback permission" instead of showing a broken image.
 export async function probeImage(url: string, fetchImpl: Fetch = fetch): Promise<ImageProblem> {
   try {
-    const status = await headStatus(url, fetchImpl)
-    if (status === 401 || status === 403) return 'forbidden'
-    if (status === 404) return 'missing'
+    return problemOf(await headStatus(url, fetchImpl))
+  } catch {
     return 'failed'
+  }
+}
+
+/**
+ * For a picture the PC fetches when asked: 'busy' when it refused for now (503), 'ready' when it has the picture after all.
+ * Asks with GET, because a route with no HEAD answers every HEAD alike.
+ */
+export async function probeFetchedImage(url: string, fetchImpl: Fetch = fetch): Promise<ImageProblem | 'busy' | 'ready'> {
+  try {
+    const status = await getStatus(url, fetchImpl)
+    if (status === 503) return 'busy'
+    return status >= 200 && status < 300 ? 'ready' : problemOf(status)
   } catch {
     return 'failed'
   }

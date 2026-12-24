@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 
-import { probeImage, type ImageProblem } from '../../api/comic'
+import { probeFetchedImage, probeImage, type ImageProblem } from '../../api/comic'
 import type { ComicPageInfo, ComicRegionsResponse } from '../../types/comic'
 import { orderedLines, pageAlt, regionBox, type ComicFit } from './comicLogic'
 import { mergeCrops, dropTouchedSides, useAdStrips } from './adStrips'
@@ -48,8 +48,8 @@ type Props = {
   // The original picture, set while the page shows its translation: holding a finger on the page shows it until release.
   peekSrc?: string
   onProblem: (problem: ImageProblem) => void
-  // Ask again for a picture that failed, where the PC may only have been too busy to give it.
-  retry?: boolean
+  // For pictures the PC fetches when asked: ask again while it is too busy to give one.
+  retryBusy?: boolean
   figureRef?: Ref<HTMLElement>
   // Trim the page's blank margin (measured once the picture is in).
   cropBorders?: boolean
@@ -57,7 +57,7 @@ type Props = {
   adStrips?: { key: string; srcs: string[]; series: string }
 }
 
-export function ComicPageView({ page, number, count, src, fit, eager, mounted = true, regions, described = null, boxText, onLineTap, flashBoxes, menu, peekSrc, onProblem, figureRef, retry = false, cropBorders = false, adStrips }: Props) {
+export function ComicPageView({ page, number, count, src, fit, eager, mounted = true, regions, described = null, boxText, onLineTap, flashBoxes, menu, peekSrc, onProblem, figureRef, retryBusy = false, cropBorders = false, adStrips }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [peeking, setPeeking] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -119,9 +119,17 @@ export function ComicPageView({ page, number, count, src, fit, eager, mounted = 
   }, [sized, src])
 
   const onError = () => {
-    probeImage(shownSrc).then((kind) => {
-      if (retry && kind === 'failed' && retried < RETRY_DELAYS_MS.length) setRetries({ src: shownSrc, done: retried, pending: true })
-      else setProblem({ src: shownSrc, kind })
+    if (!retryBusy) {
+      probeImage(shownSrc).then((kind) => setProblem({ src: shownSrc, kind }))
+      return
+    }
+    probeFetchedImage(shownSrc).then((kind) => {
+      if (kind === 'busy' && retried < RETRY_DELAYS_MS.length) setRetries({ src: shownSrc, done: retried, pending: true })
+      // Counted like a retry, so a picture the browser can't draw doesn't ask forever.
+      // One more than the waits, so a picture fetched on the last try is still shown.
+      else if (kind === 'ready' && retried <= RETRY_DELAYS_MS.length) setRetries({ src: shownSrc, done: retried + 1, pending: false })
+      // The PC also answers 404 when the site would not give the page, so it isn't reported as missing.
+      else setProblem({ src: shownSrc, kind: kind === 'forbidden' ? kind : 'failed' })
     })
   }
 

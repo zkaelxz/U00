@@ -33,13 +33,12 @@ for (const mode of ['paged', 'vertical']) {
     // The PC fetches one page while 8 more wait their turn, and refuses the rest with 503.
     const held: (() => Promise<void>)[] = []
     let busy = true
-    const refused = new Set<string | null>()
+    const refused: (string | null)[] = []
     await page.route('**/api/sources/rawkuma/page-image?**', async (r) => {
-      if (r.request().method() === 'HEAD') return r.fulfill({ status: 405 })
       const serve = () => r.fulfill({ body: PIXEL, contentType: 'image/png' })
       if (!busy) return serve()
       if (held.length < 9) return void held.push(serve)
-      refused.add(new URL(r.request().url()).searchParams.get('index'))
+      refused.push(new URL(r.request().url()).searchParams.get('index'))
       return r.fulfill({ status: 503, json: {} })
     })
     await page.goto('/#/online/rawkuma/s1/c1')
@@ -48,10 +47,23 @@ for (const mode of ['paged', 'vertical']) {
       await scrubber.fill(n)
       await expect(page.locator(`[data-page="${n}"] img`)).toBeAttached()
     }
-    // Page 32 is index 31; releasing before it was refused would let it load without a retry.
-    await expect.poll(() => refused.has('31')).toBe(true)
+    // Page 32 is index 31. Both the picture and the question why it failed must be refused, or it loads without waiting.
+    await expect.poll(() => refused.filter((i) => i === '31').length).toBeGreaterThanOrEqual(2)
     busy = false
     await Promise.all(held.map((serve) => serve()))
     await expect.poll(() => page.locator('[data-page="32"] img').evaluateAll((imgs) => imgs.some((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true)
   })
 }
+
+test('a page the PC cannot get says so at once, without retrying', async ({ page }) => {
+  await page.route('**/api/sources/rawkuma/chapter-pages?**', (r) => r.fulfill({ json: { page_count: 1 } }))
+  let asked = 0
+  await page.route('**/api/sources/rawkuma/page-image?**', (r) => {
+    asked += 1
+    return r.fulfill({ status: 404, json: {} })
+  })
+  await page.goto('/#/online/rawkuma/s1/c1')
+  await expect(page.getByText("This page's image could not be loaded.")).toBeVisible()
+  // The picture itself, then the question why it failed.
+  expect(asked).toBe(2)
+})
