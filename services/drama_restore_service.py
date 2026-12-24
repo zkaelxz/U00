@@ -26,6 +26,7 @@ import sensitivity_preset
 import storage
 from db import fsync_dir as _fsync_dir
 from db.dramas import EDIT_LOG_TABLES
+from db.migrations import HARDSUB_INTERVAL_MARKER
 from lib import gzip_text
 from lib.safe_paths import stored_file_ref
 from services import backup_novel_text, delete_service, word_replacement_service
@@ -106,6 +107,19 @@ def _insert(dst, table: str, row: dict, live_cols) -> int:
     cur = dst.execute(f'INSERT INTO "{table}" ({names}) VALUES ({marks})',
                       [row[c] for c in cols])
     return cur.lastrowid
+
+
+def _older_row(src, drama: dict) -> dict:
+    """The snapshot's dramas row with the one-time default changes init_db made to the live library.
+    The hard-sub interval: a snapshot that migration never ran on (an older backup) still holds the
+    old 1.0 s default, and one from before the column holds none (the live column's own default is
+    that same 1.0); both follow the current default instead."""
+    row = sensitivity_preset.older_row(drama)
+    value = row.get("hardsub_interval_sec")
+    migrated = has_table(src, "app_settings") and src.execute(
+        "SELECT 1 FROM app_settings WHERE key = ?", (HARDSUB_INTERVAL_MARKER,)).fetchone() is not None
+    row["hardsub_interval_sec"] = 0.5 if value == 1.0 and not migrated else value
+    return row
 
 
 def table_rows(src, table: str, where: str, args) -> list:
@@ -529,7 +543,7 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
     drama = drama[0]
     counts = {}
     profiles = _live_ids(dst, "profiles")
-    row = sensitivity_preset.older_row(drama)
+    row = _older_row(src, drama)
     owners = owners or {}
     account_profiles = _account_profile_accounts(src, owners)
     _set_accounts(row, drama, import_as, owners)

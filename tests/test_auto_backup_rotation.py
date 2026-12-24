@@ -342,6 +342,40 @@ class TestRotation:
                                  snapshot=os.path.basename(path))
         assert db.get_drama(res["drama_id"])["hallucination_silence_sec"] == 0
 
+    def test_restore_from_a_copy_older_than_the_half_second_default_moves_its_old_interval(
+            self, isolated_db):
+        def restore_with(edit):
+            a = db.create_drama(title_en="Title", hardsub_interval_sec=1.0)
+            path = _snap()
+            with zipfile.ZipFile(path) as zf:
+                members = {n: zf.read(n) for n in zf.namelist()}
+            inner = os.path.join(os.path.dirname(path), "_edit.db")
+            with open(inner, "wb") as fh:
+                fh.write(members["library.db"])
+            conn = sqlite3.connect(inner)
+            edit(conn)
+            conn.commit()
+            conn.close()
+            with open(inner, "rb") as fh:
+                members["library.db"] = fh.read()
+            os.remove(inner)
+            with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+                for name, data in members.items():
+                    zf.writestr(name, data)
+            _delete_drama(a)
+            res = drs.restore_drama(a, confirm=True, confirm_text="RESTORE", snapshot=os.path.basename(path))
+            return db.get_drama(res["drama_id"])["hardsub_interval_sec"]
+
+        def unmigrated(conn):
+            conn.execute("DELETE FROM app_settings WHERE key = 'migrations.hardsub_interval_half_second'")
+
+        def before_the_column(conn):
+            conn.execute("ALTER TABLE dramas DROP COLUMN hardsub_interval_sec")
+
+        assert restore_with(unmigrated) == 0.5
+        assert restore_with(before_the_column) is None
+        assert restore_with(lambda conn: None) == 1.0   # chosen after the move: kept
+
     def test_restore_from_the_legacy_snapshot_by_name(self, isolated_db, monkeypatch):
         a = db.create_drama(title_en="Legacy drama")
         _make_legacy(_at(1))

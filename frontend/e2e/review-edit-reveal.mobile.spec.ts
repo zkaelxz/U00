@@ -46,7 +46,7 @@ async function recordScrolls(page: Page) {
 
 async function saveAndNext(page: Page, from: number) {
   const bar = page.getByRole('toolbar', { name: 'Line actions' })
-  await bar.getByRole('button', { name: `Edit #${from}` }).click()
+  await bar.getByRole('button', { name: `Edit line ${from}` }).click()
   const box = page.getByLabel('Translation')
   await expect(box).toHaveValue(`Line ${from - 1}`)
   await box.fill(`Edited line ${from - 1}`)

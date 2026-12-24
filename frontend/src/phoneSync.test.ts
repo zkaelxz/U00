@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { getSession, markSignedOut, resetSessionForTests, type SessionState } from './hooks/useSession'
+import { movePhoneSeries, movedFrom, undoPhoneMove } from './phoneMigrate'
 import { applyRows, buildRows, locate, syncPhone } from './phoneSync'
 import type { TrackedPhoneSeries } from './phoneTracked'
-import type { PhoneReads } from './phoneReads'
+import { historyRows, loadReads, recordOpen, type PhoneReads } from './phoneReads'
 
 const SITES = [{ id: 4, name: 'Site A', url: 'https://a.example/list', popular_url: 'https://a.example/list', latest_url: '', lang: 'en' }]
 const SITE = { name: 'Site A', url: 'https://a.example/list', lang: 'en' }
@@ -85,6 +86,59 @@ describe('applyRows', () => {
   it('ignores rows for sites this phone does not list', () => {
     const out = applyRows([stored('t:9:/s/owl', 'tracked', { title: 'Owl Tales' }, 100)], [], {}, {}, SITES)
     expect(out.tracked).toEqual([])
+  })
+})
+
+describe('a series moved to another site', () => {
+  const both = [...SITES, { id: 7, name: 'Site B', url: 'https://b.example/top', popular_url: '', latest_url: '', lang: 'en' }]
+  const there = 'https://b.example/t/owl'
+  const moved: PhoneReads = { [owl.url]: { read: { 'https://a.example/s/owl/1': 5 }, last: '', lastAt: 0, at: 200, movedTo: there, known: 12 } }
+  // What the PC answers another phone with.
+  const relayed = (rows: ReturnType<typeof buildRows>) => rows.map((r, i) => ({ ...r, seq: i + 1 }))
+
+  it('goes to the other phones as a site id and a path, and comes back as the address', () => {
+    const rows = buildRows([], {}, moved, both, 0)
+    expect(JSON.parse(rows[0].payload)).toMatchObject({ movedTo: '7:/t/owl', known: 12 })
+    expect(rows[0].payload).not.toContain('b.example')
+    expect(applyRows(relayed(rows), [], {}, {}, both).reads[owl.url]).toMatchObject({ movedTo: there, known: 12 })
+  })
+
+  it('reads and sends what has no such mark as before', () => {
+    const rows = buildRows([], {}, { [owl.url]: { ...moved[owl.url], movedTo: undefined } }, both, 0)
+    expect(JSON.parse(rows[0].payload)).toEqual({ read: { '/s/owl/1': 5 }, marked: {}, last: '', lastAt: 0, title: '', chapter: '' })
+    expect(applyRows(relayed(rows), [], {}, {}, both).reads[owl.url]).not.toHaveProperty('movedTo')
+  })
+
+  it('is not marked where the new site is not listed, on either side', () => {
+    expect(JSON.parse(buildRows([], {}, moved, SITES, 0)[0].payload)).not.toHaveProperty('movedTo')
+    expect(applyRows(relayed(buildRows([], {}, moved, both, 0)), [], {}, {}, SITES).reads[owl.url]).not.toHaveProperty('movedTo')
+  })
+
+  it('can be undone on another phone, also for a series that was never opened', () => {
+    const { reads } = applyRows(relayed(buildRows([], {}, { [owl.url]: { ...moved[owl.url], info: { title: 'Owl Tales', cover: '', site: SITE, chapter: '' } } }, both, 0)), [], {}, {}, both)
+    expect(movedFrom(reads, there, 300)).toEqual({ url: owl.url, title: 'Owl Tales', site: 'Site A', at: 200 })
+  })
+
+  it('takes the series over on another phone that had it, and an undo gives it back', () => {
+    const m = new Map([['baihe.pref.browse.phoneTracked', JSON.stringify([owl])]])
+    vi.stubGlobal('window', { localStorage: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } })
+    const history = (reads: PhoneReads) => historyRows(reads).map((r) => r.url)
+    recordOpen(owl.url, 'https://a.example/s/owl/3', 150, { title: owl.title, cover: '', site: SITE, chapter: 'https://a.example/s/owl/3' })
+    const stored = <T,>(key: string): T => JSON.parse(m.get(`baihe.pref.browse.${key}`)!) as T
+    const rowsSince = (since: number) => relayed(buildRows(stored('phoneTracked'), stored('phoneTrackedGone'), loadReads(), both, since))
+    let other = { tracked: [owl], gone: {}, reads: loadReads() }
+
+    const pairs = new Map([['https://a.example/s/owl/3', `${there}/3`]])
+    movePhoneSeries(owl, { url: there, title: owl.title, cover: '', site: { name: 'Site B', url: 'https://b.example/top', lang: 'en' }, known: 12 }, { pairs }, 1000)
+    other = applyRows(rowsSince(500), other.tracked, other.gone, other.reads, both)
+    expect(other.tracked.map((t) => t.url)).toEqual([there])
+    expect(history(other.reads)).toEqual([there])
+
+    undoPhoneMove(owl.url, there, 2000)
+    other = applyRows(rowsSince(1500), other.tracked, other.gone, other.reads, both)
+    expect(other.tracked).toMatchObject([{ url: owl.url, title: 'Owl Tales', known: 12 }])
+    expect(history(other.reads)).toEqual([owl.url])
+    vi.unstubAllGlobals()
   })
 })
 

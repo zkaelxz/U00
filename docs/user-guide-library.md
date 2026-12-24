@@ -651,8 +651,10 @@ Deleting an account deletes its marks.
 Finished, a comic's resume page), your reading history (**Clear reading history**, which is a PC-only button,
 clears only the history of the account you are on, or the PC's), your personal notes on a title, and how you
 set the comic viewer for it (mode, direction, fit) are kept per sign-in account, and at the PC without sign-in
-they are the PC's. Before this, everyone shared one set; it stayed the PC's and each admin account started
-from a copy of it, and other accounts start empty. Deleting an account deletes its reading data. The
+they are the PC's. A comic or novel opened at a page named in its address (a link, a tab left open, a comic's
+chapter list) keeps your earlier place until you go to another page. Before this, everyone shared one set; it
+stayed the PC's and each admin account started from a copy of it, and other accounts start empty. Deleting an
+account deletes its reading data. The
 new-chapter notices (Sources > Notifications) and the Library's "new chapters" badge are yours too: dismissing
 a notice hides it for your account only.
 
@@ -766,7 +768,8 @@ A text box can be fixed on its own: its English, position and size, font size an
 colour (left unset, the typeset text is white on a dark balloon and black otherwise), with undo of the latest
 changes on that page (the last 50). The comic editor is the page `#/comic/<id>/edit?page=N`: pick a text box
 on the page, drag it, drag a corner to resize it, or change its English, font, kind, size and colour in the
-side panel and press **Apply**; each drop or Apply is one change. **Kind** sets how the box is typeset:
+side panel and press **Apply**; each drop or Apply is one change. What you type stays with its box until you
+press **Apply**, also when you move the box or work on another one. **Kind** sets how the box is typeset:
 `bubble` and `thought` fit the text to the balloon's outline, `narration` and `sign` to the box, `caption`
 paints out lettering on the art and re-letters it, and `sfx` is lettered across the box (the automatic run
 leaves sound effects it finds alone; one you set to `sfx` here is translated and typeset). **Draw** (left of
@@ -777,13 +780,15 @@ box); **Mark checked** ticks the page as proofread (the mark stays on the page, 
 **Find and replace** (top right) changes the English in every text box of the title: type the text, press **Preview** to see how many boxes on how many pages would change, then **Replace all**; **Undo last replace** puts back the boxes it changed unless you edited them since (the changed pages are drawn again);
 **Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
 was), **Show Original** shows the page without the typeset text, **Previous** and **Next** change page, and
-**Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page, and asks first if
-a box has text you haven't applied.
+**Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page. Leaving a page while
+a box has text you haven't applied asks first and names the boxes: **Apply** saves them all, **Discard** drops the text.
 With **Text** on, tapping a text box on the Comic page opens a sheet with that line's original (**Copy**
 copies it) and its English; **Save page** saves the change and re-renders the page, without leaving the
 reader. **Show Original** on the Comic page switches the current page between its typeset and original image.
-A change is refused, never saved over, when a job or another edit wrote the page after you opened it; reload
-the page and make it again. Undo is refused the same way when something else changed the page after your edit.
+A change is refused, never saved over, when a job or another edit wrote the page after you opened it. The page
+is then loaded again and the text you typed stays in its box, unless a job replaced that box: check it against
+the page as it is now, then save it again. Undo is refused the same way when something else changed the page
+after your edit.
 Re-render the page to see the change in the typeset image.
 
 The Chapters & pages sheet can also list the source's chapters and import one. On a title saved before
@@ -862,7 +867,7 @@ run (the queue lists it as "to the last chapter"). Keep going stops at, and Save
 chapter this phone already sent in full (every page with English back; a novel chapter once it is saved),
 remembered apart from Queue and history, so Clear history does not make them grab it again. **Read now** (a
 Quick read) reads the page without saving it: the PC translates and redraws the pages and Grab shows them one
-after another, with nothing added to the library. The temporary pages stay after you close the reader, so **More > Open reader** (and a "Last Quick read" line on Grab) open them again, until the next Quick read starts or the app is restarted. In
+after another, with nothing added to the library. The temporary pages stay after you close the reader, so **More > Open reader** (and a "Last Quick read" line on Grab) open them again, until the next Quick read starts or the app is restarted. Turning the phone keeps your place on the page. In
 that reader, pinch or double-tap to zoom (in up to four times, drag sideways while zoomed; out to half size to
 see more of a page at once), the volume keys scroll most of a screen down or up, and the screen stays awake.
 Once you are halfway through a chapter (or three pages from its end, if that is sooner) and the site has a
