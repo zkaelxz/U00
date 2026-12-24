@@ -385,8 +385,8 @@ jobs:
         shell: pwsh
         run: |
           Set-Content -Path "$env:DATA_DIR3\.env" -Value "BAIHE_SMOKE_TEST=1"
-          # What a person, or an older Setup, can have left on the private folders: every user of
-          # the PC let in, another owner, Program Files' own rights again, administrators shut out.
+          # What a person, or an older Setup, can have left on the private folders: every user of the PC let
+          # in, another owner, inheritance off, Program Files' own rights again, administrators shut out.
           function Set-Rights { icacls @args | Out-Null; if ($LASTEXITCODE -ne 0) { Write-Error "icacls $args exited $LASTEXITCODE"; exit 1 } }
           $admin = Join-Path $env:ProgramW6432 "Baihe Studio Services"
           $caddySid = "S-1-5-80-1941997457-3779279492-3179464340-501807296-2080519724"
@@ -396,6 +396,7 @@ jobs:
             Set-Content -Path "$admin\$name\sub\x.log" -Value $name
             Set-Rights "$admin\$name" /grant "*S-1-5-32-545:(OI)(CI)F" /T
             Set-Rights "$admin\$name" /setowner "*S-1-5-19" /T
+            Set-Rights "$admin\$name\sub" /inheritance:d
           }
           Set-Rights "$admin\caddy-logs" /reset /T
           Set-Rights "$admin\caddy-data" /deny "*S-1-5-32-544:(OI)(CI)F"
