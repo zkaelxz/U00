@@ -113,6 +113,7 @@ from installer.service_control import (
     firewall_delete_command_text,
     firewall_show_command,
     grant_commands,
+    install_folder_grant,
     query_start_type,
     query_state,
     remote_reminder,
@@ -121,9 +122,9 @@ from installer.service_control import (
     start_service,
     stop_service,
 )
-from installer.service_lock import (HeldObject, lock_commands, remove_marker, remove_private_folder,
-                                    reset_private_folder, set_root_security, tree_problem,
-                                    unlock_commands, write_marker)
+from installer.service_lock import (lock_commands, open_admin_folder, remove_marker,
+                                    remove_private_folder, reset_private_folder, set_root_security,
+                                    tree_problem, unlock_commands, write_marker)
 from installer.service_layout import (
     ADMIN_FOLDER_NAME,
     APP_DISPLAY_NAME,
@@ -157,7 +158,7 @@ class Services:
 
     tree_check = staticmethod(tree_problem)
     lock_root = staticmethod(set_root_security)
-    open_object = HeldObject
+    open_folder = staticmethod(open_admin_folder)
 
     def __init__(self, layout: Layout, run, health=health_ok, port_check=port_answers,
                  is_baihe=household_is_baihe, sleep=time.sleep, source=None):
@@ -355,15 +356,21 @@ class Services:
 
     def _reset_private(self, folder, name: str) -> None:
         self.run.log(f"Resetting {folder} to SYSTEM, administrators and {name}.")
+        delete = ""
         try:
-            links = reset_private_folder(folder, service_sid(name), self.open_object)
+            links = reset_private_folder(folder, service_sid(name), self.open_folder)
+            if not links:
+                return
+            problem = (f"{links[0]} is a link, or a file that also has another name, so its "
+                       "permissions weren't changed")
+            delete = " delete the link,"
         except OSError as e:
-            raise ServiceError(f"Setting folder permissions failed on {e.filename or folder}: "
-                               f"{e.strerror or e}") from e
-        if links:
-            raise ServiceError(f"{links[0]} is a link, or a file that also has another name, so "
-                               "its permissions weren't changed. Delete it in an administrator "
-                               "prompt, then try again.")
+            problem = f"Setting folder permissions failed on {e.filename or folder}: {e.strerror or e}"
+        except ServiceError as e:
+            problem = str(e)
+        # The service first: one that was taken over could put the link back or keep Setup waiting.
+        raise ServiceError(f'{problem.rstrip(".")}. In an administrator prompt, run '
+                           f'"net stop {name}",{delete} then try again.')
 
     def _lock_install_folder(self) -> None:
         """Admin-owned, users read and run: BaiheUpdate runs as LocalSystem and
@@ -740,6 +747,10 @@ class Services:
                         # This run set it disabled until the household
                         # listener answered; it was on before.
                         self.run([SC, "config", name, "start=", "auto"])
+                    else:
+                        # Unlocking the install folder took this right away too.
+                        cmd, timeout = install_folder_grant(lay)
+                        self.run(cmd, timeout=timeout)
                     start_service(name, self.run, sleep=self.sleep)
                 except Exception:
                     pass
@@ -923,7 +934,7 @@ class Services:
             private = [folder for folder, _ in lay.private_folders()]
             for folder in private:
                 try:
-                    remove_private_folder(folder, self.open_object)
+                    remove_private_folder(folder, self.open_folder)
                 except (OSError, ServiceError) as e:
                     self.run.log(f"Couldn't remove {folder}: {e}")
             left = [str(f) for f in private if os.path.lexists(f)]

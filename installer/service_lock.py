@@ -444,7 +444,10 @@ class HeldObject:
         status = ntdll.NtOpenFile(ctypes.byref(handle), access | 0x80 | 0x100000, ctypes.byref(asked),
                                   result, 7, 0x200000 | 0x4000 | 0x100 | 0x20)
         if status < 0:
-            raise self._error(ntdll.RtlNtStatusToDosError(status))
+            # STATUS_DELETE_PENDING, for Windows "Access is denied": deleted, and gone once the
+            # last program that has it open closes it. Here that is ERROR_FILE_NOT_FOUND.
+            raise self._error(2 if status & 0xffffffff == 0xc0000056
+                              else ntdll.RtlNtStatusToDosError(status))
         return handle
 
     def open(self, name: str, delete: bool = False):
