@@ -19,8 +19,8 @@ import env_reader
 from jobs import job_settings
 import memory_headroom
 import stored_settings
-from lib import desktop_session, settings_schema
-from lib.errors import InvalidInputError
+from lib import desktop_session, file_lock, settings_schema
+from lib.errors import ConflictError, InvalidInputError
 
 # Per settings key, the env var name(s) to read, in priority order -- the
 # first entry is also the canonical name set_engine_key()/set_endpoint_url()
@@ -763,12 +763,17 @@ def _validate_key_value(value) -> str:
     return value
 
 
+# This process's own threads; env_reader.save_lock keeps other processes out.
 _ENV_LOCK = threading.Lock()
 
 
 def _rewrite_env(env_path: str, transform):
-    with _ENV_LOCK:
-        _rewrite_env_locked(env_path, transform)
+    try:
+        with _ENV_LOCK, env_reader.save_lock(env_path):
+            _rewrite_env_locked(env_path, transform)
+    except file_lock.LockTimeout:
+        raise ConflictError("Another Baihe Studio program is saving keys or settings right now, so nothing was "
+                            "changed. Try again in a moment.") from None
 
 
 def _rewrite_env_locked(env_path: str, transform):

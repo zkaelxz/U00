@@ -45,6 +45,11 @@ import tempfile
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent.parent
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
+
+import env_reader  # noqa: E402 -- needs APP_DIR on sys.path first; standard library only
+
 MARKER_NAME = "INSTALLED"
 LOG_NAME = "install.log"
 # The imports that prove requirements-core.txt landed (start.bat checks
@@ -392,6 +397,10 @@ def run(wheels_dir, data_dir, python_exe=None, app_dir=None, runner=_run,
         log.write(f"\n=== Baihe Studio install step, {datetime.datetime.now().isoformat(timespec='seconds')} ===\n")
         log.write(f"app: {app_dir}\ndata: {data}\npython: {python_exe}\n")
         restrict(data, new, log)
+        try:
+            env_reader.remove_cut_off_saves(str(data / ".env"))
+        except OSError as e:
+            log.write(f"WARNING: couldn't remove a half-written copy of .env ({type(e).__name__}).\n")
         if key_writes is not None:
             try:
                 set_key_writes(data, key_writes)
