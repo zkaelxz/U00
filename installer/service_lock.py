@@ -13,9 +13,11 @@ import os
 import re
 import stat
 import struct
+import threading
+import time
 from pathlib import Path
 
-from installer.service_control import (ADMINISTRATORS_SID, DATA_GRANT_TIMEOUT,
+from installer.service_control import (ADMINISTRATORS_SID, COMMAND_TIMEOUT, DATA_GRANT_TIMEOUT,
                                        SYSTEM_SID, _icacls, service_sid)
 from installer.service_layout import (APP_SERVICE, FILE_ATTRIBUTE_REPARSE_POINT, Layout,
                                       ServiceError, _norm)
@@ -38,7 +40,6 @@ def set_root_security(root, app_sid: str) -> None:
     changed afterwards, by icacls, which enables the privilege that needs."""
     if os.name != "nt":
         raise ServiceError("Locking the install folder works only on Windows.")
-    import ctypes
     advapi32, kernel32 = ctypes.windll.advapi32, ctypes.windll.kernel32
     descriptor, dacl = ctypes.c_void_p(), ctypes.c_void_p()
     present, defaulted = ctypes.c_int(), ctypes.c_int()
@@ -85,7 +86,6 @@ def security_sddl(path):
     if os.name != "nt":
         return None
     try:
-        import ctypes
         from ctypes import wintypes
         advapi32, kernel32 = ctypes.windll.advapi32, ctypes.windll.kernel32
         descriptor = ctypes.c_void_p()
@@ -189,7 +189,6 @@ def ancestors(path):
 
 
 def _open_held(path):
-    import ctypes
     kernel32 = ctypes.windll.kernel32
     kernel32.CreateFileW.restype = ctypes.c_void_p
     # GENERIC_READ; FILE_SHARE_READ | FILE_SHARE_WRITE (no delete, so it can't
@@ -203,7 +202,6 @@ def _open_held(path):
 
 
 def _close_held(handle):
-    import ctypes
     ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
 
 
@@ -262,7 +260,6 @@ def owner_sid(path):
     if os.name != "nt":
         return None
     try:
-        import ctypes
         from ctypes import wintypes
         advapi32, kernel32 = ctypes.windll.advapi32, ctypes.windll.kernel32
         owner, descriptor = ctypes.c_void_p(), ctypes.c_void_p()
@@ -312,10 +309,8 @@ def locked_problem(layout: Layout, owner=owner_sid, sddl=None):
 
 # Read, write and delete: what icacls calls M. SDDL has no letters for it.
 _CHANGE = "0x1301bf"
-
-# Far more than a private folder ever holds. A service that was taken over could otherwise keep
-# Setup busy for good, by adding or changing files as fast as they are looked at.
-_MOST_LOOKS, _DEEPEST = 1_000_000, 100
+# How many folders inside each other a private folder may have. Caddy's certificates need five.
+_DEEPEST = 100
 
 
 def private_sddl(sid, is_folder: bool, inside: bool) -> str:
@@ -346,8 +341,33 @@ class _ObjectAttributes(ctypes.Structure):
 def _windows():
     """kernel32, advapi32 and ntdll."""
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.GetCurrentThread.restype = ctypes.c_void_p
+    kernel32.GetCurrentThread.restype = kernel32.OpenThread.restype = ctypes.c_void_p
     return kernel32, ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("ntdll")
+
+
+@contextlib.contextmanager
+def _never_stuck():
+    """Once COMMAND_TIMEOUT is over, ends whatever this thread waits for.
+    Windows holds a change back until every program that asked to be told
+    first has answered, and one that was taken over need not."""
+    kernel32 = _windows()[0]
+    # THREAD_TERMINATE, which CancelSynchronousIo wants
+    thread = ctypes.c_void_p(kernel32.OpenThread(0x1, False, kernel32.GetCurrentThreadId()))
+    done = threading.Event()
+
+    def watch():
+        wait = COMMAND_TIMEOUT
+        while not done.wait(wait):
+            kernel32.CancelSynchronousIo(thread)
+            wait = 1            # then the next thing it waits for
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    try:
+        yield
+    finally:
+        done.set()
+        watcher.join()
+        kernel32.CloseHandle(thread)
 
 
 @contextlib.contextmanager
@@ -360,22 +380,23 @@ def open_admin_folder(path):
     if os.name != "nt":
         raise ServiceError("Folder permissions can be reset only on Windows.")
     kernel32, advapi32, _ = _windows()
-    try:
-        advapi32.ImpersonateSelf(2)         # SecurityImpersonation
-        token = ctypes.c_void_p()
-        # TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES
-        if advapi32.OpenThreadToken(ctypes.c_void_p(kernel32.GetCurrentThread()), 0x8 | 0x20, True,
-                                    ctypes.byref(token)):
-            for name in ("SeBackupPrivilege", "SeRestorePrivilege"):
-                # TOKEN_PRIVILEGES holding one: the count, its LUID (two of these), SE_PRIVILEGE_ENABLED
-                wanted = (ctypes.c_ulong * 4)(1, 0, 0, 2)
-                if advapi32.LookupPrivilegeValueW(None, name, ctypes.byref(wanted, 4)):
-                    advapi32.AdjustTokenPrivileges(token, False, wanted, 0, None, None)
-            kernel32.CloseHandle(token)
-        with HeldObject(os.path.abspath(path)) as folder:
-            yield folder
-    finally:
-        advapi32.RevertToSelf()
+    with _never_stuck():
+        try:
+            advapi32.ImpersonateSelf(2)         # SecurityImpersonation
+            token = ctypes.c_void_p()
+            # TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES
+            if advapi32.OpenThreadToken(ctypes.c_void_p(kernel32.GetCurrentThread()), 0x8 | 0x20,
+                                        True, ctypes.byref(token)):
+                for name in ("SeBackupPrivilege", "SeRestorePrivilege"):
+                    # TOKEN_PRIVILEGES holding one: the count, its LUID (two), SE_PRIVILEGE_ENABLED
+                    wanted = (ctypes.c_ulong * 4)(1, 0, 0, 2)
+                    if advapi32.LookupPrivilegeValueW(None, name, ctypes.byref(wanted, 4)):
+                        advapi32.AdjustTokenPrivileges(token, False, wanted, 0, None, None)
+                kernel32.CloseHandle(token)
+            with HeldObject(os.path.abspath(path)) as folder:
+                yield folder
+        finally:
+            advapi32.RevertToSelf()
 
 
 class HeldObject:
@@ -403,7 +424,10 @@ class HeldObject:
         _windows()[0].CloseHandle(self._handle)
 
     def _error(self, code: int) -> OSError:
-        return OSError(0, ctypes.FormatError(code).strip(), self.path, code)
+        # ERROR_OPERATION_ABORTED is _never_stuck's doing.
+        why = ("Another program has it open and holds Windows up." if code == 995
+               else ctypes.FormatError(code).strip())
+        return OSError(0, why, self.path, code)
 
     def _open(self, name: str, folder, access: int):
         """A handle to `name` in the open `folder`; '' is that folder again."""
@@ -415,8 +439,8 @@ class HeldObject:
                                   ctypes.pointer(whole))
         handle, result = ctypes.c_void_p(), (ctypes.c_size_t * 2)()
         # FILE_READ_ATTRIBUTES | SYNCHRONIZE; shared with everyone; FILE_OPEN_REPARSE_POINT |
-        # FILE_OPEN_FOR_BACKUP_INTENT (what open_admin_folder asked for) | FILE_COMPLETE_IF_OPLOCKED
-        # (never waits for a program that wants to be told first) | FILE_SYNCHRONOUS_IO_NONALERT
+        # FILE_OPEN_FOR_BACKUP_INTENT (the right open_admin_folder asks for) |
+        # FILE_COMPLETE_IF_OPLOCKED | FILE_SYNCHRONOUS_IO_NONALERT
         status = ntdll.NtOpenFile(ctypes.byref(handle), access | 0x80 | 0x100000, ctypes.byref(asked),
                                   result, 7, 0x200000 | 0x4000 | 0x100 | 0x20)
         if status < 0:
@@ -426,29 +450,29 @@ class HeldObject:
     def open(self, name: str, delete: bool = False):
         return HeldObject(name, self, delete)
 
-    def names(self) -> list:
-        """What is in this folder."""
+    def names(self):
+        """What is in this folder, one by one, so that a folder somebody keeps
+        adding to doesn't keep the caller waiting."""
         kernel32 = _windows()[0]
-        # FILE_LIST_DIRECTORY. On a file that is the right to read it, which a program that has the
-        # file open can deny everyone else, so it is asked for only here.
+        # FILE_LIST_DIRECTORY. On a file it is the right to read, which a program that has the file
+        # open can deny everyone else, so it is asked for only here.
         listing = self._open("", self, 0x1)
         try:
-            found, room = [], (ctypes.c_ulonglong * 8192)()
+            room = (ctypes.c_ulonglong * 8192)()
             kind = 15                           # FileFullDirectoryRestartInfo
             while kernel32.GetFileInformationByHandleEx(listing, kind, room, ctypes.sizeof(room)):
-                found += _names_in(bytes(room))
+                yield from _names_in(bytes(room))
                 kind = 14                       # FileFullDirectoryInfo: on from there
             if ctypes.get_last_error() != 18:   # ERROR_NO_MORE_FILES
                 raise self._error(ctypes.get_last_error())
         finally:
             kernel32.CloseHandle(listing)
-        return found
 
     def security(self) -> str:
-        """Its owner and DACL now, as text."""
+        """Its owner and DACL now, as SDDL text."""
         kernel32, advapi32, _ = _windows()
         descriptor, text = ctypes.c_void_p(), ctypes.c_wchar_p()
-        # SE_FILE_OBJECT; OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION
+        # SE_FILE_OBJECT; OWNER | DACL
         code = advapi32.GetSecurityInfo(self._handle, 1, 0x1 | 0x4, None, None, None, None,
                                         ctypes.byref(descriptor))
         if code:
@@ -470,13 +494,12 @@ class HeldObject:
         by name, down to a system file somebody gave a second name there."""
         kernel32, advapi32, ntdll = _windows()
         descriptor = ctypes.c_void_p()
-        # Windows drops AI unless AR comes with it.
+        # Windows keeps AI only if AR asks for it.
         if not advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
                 sddl.replace("AI(", "ARAI(", 1), 1, ctypes.byref(descriptor), None):
             raise self._error(ctypes.get_last_error())
         try:
-            # OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION
-            status = ntdll.NtSetSecurityObject(self._handle, 0x1 | 0x4, descriptor)
+            status = ntdll.NtSetSecurityObject(self._handle, 0x1 | 0x4, descriptor)     # OWNER | DACL
         finally:
             kernel32.LocalFree(descriptor)
         if status < 0:
@@ -517,6 +540,11 @@ def _leads_elsewhere(item) -> bool:
                 or item.links > 1 and not item.attributes & stat.FILE_ATTRIBUTE_DIRECTORY)
 
 
+def _check_time(item, until: float) -> None:
+    if time.monotonic() > until:
+        raise ServiceError(f"{item.path} holds too much, or a program keeps changing it.")
+
+
 def _each_in(item, depth: int = 0):
     """`item` and everything in it, never through a link, each held open while
     the caller has it. A folder is listed only after the caller is done with
@@ -542,19 +570,18 @@ def reset_private_folder(folder, sid, open_folder=open_admin_folder) -> list:
     """Gives `folder` and everything in it back to SYSTEM, administrators and
     the service `sid` (None: no service), with administrators as the owner,
     whatever was added, taken away or taken over by hand. Goes over it until
-    Windows says all of it is right, since a file can get another name just as
-    it is looked for. Each file and folder changes in one step, so a running
+    Windows says all of it is right, since a file can get another name just
+    before its turn. Each file and folder changes in one step, so a running
     service never loses its own access. Returns the links it found, which it
     leaves as they are."""
-    looks, links, settled = 0, [], False
+    until = time.monotonic() + COMMAND_TIMEOUT
+    links, settled = [], False
     with open_folder(folder.parent) as admin:
         while not settled:
             links, settled = [], True
-            with admin.open(folder.name) as top:
-                for item in _each_in(top):
-                    looks += 1
-                    if looks > _MOST_LOOKS:
-                        raise ServiceError(f"{folder} holds too much, or keeps changing.")
+            with admin.open(folder.name) as top, contextlib.closing(_each_in(top)) as items:
+                for item in items:
+                    _check_time(top, until)
                     if item is None:
                         settled = False
                     elif _leads_elsewhere(item):
@@ -567,14 +594,17 @@ def reset_private_folder(folder, sid, open_folder=open_admin_folder) -> list:
     return links
 
 
-def _delete(folder, name: str) -> None:
+def _delete(folder, name: str, until: float) -> None:
     """Deletes `name` in the open `folder`, and first whatever is in it. Goes
     on past what can't be deleted, then raises the first reason."""
+    _check_time(folder, until)
     failed = None
     with folder.open(name) as item:
         for inner in item.names() if _is_folder(item) else ():
             try:
-                _delete(item, inner)
+                _delete(item, inner, until)
+            except FileNotFoundError:
+                pass                            # gone already
             except OSError as e:
                 failed = failed or e
     if failed:
@@ -584,11 +614,11 @@ def _delete(folder, name: str) -> None:
 
 
 def remove_private_folder(folder, open_folder=open_admin_folder) -> None:
-    """Deletes `folder` and everything in it, once only SYSTEM and
-    administrators can get in. A link goes as a link. shutil.rmtree deletes by
-    path on Windows, so a program that still has a folder open could swap it
-    for a junction and have files deleted elsewhere. What can't be deleted
-    stays."""
-    reset_private_folder(folder, None, open_folder)
-    with open_folder(folder.parent) as admin:
-        _delete(admin, folder.name)
+    """Deletes `folder`, if it is there, and everything in it, once only
+    SYSTEM and administrators can get in. A link goes as a link. shutil.rmtree
+    deletes by path on Windows, so a program that still has a folder open
+    could swap it for a junction and have files deleted elsewhere."""
+    with contextlib.suppress(FileNotFoundError):
+        reset_private_folder(folder, None, open_folder)
+        with open_folder(folder.parent) as admin:
+            _delete(admin, folder.name, time.monotonic() + COMMAND_TIMEOUT)
