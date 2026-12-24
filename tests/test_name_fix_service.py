@@ -61,7 +61,7 @@ def test_a_saved_alias_is_fixed_on_later_titles_of_the_series(isolated_db):
 
 
 def test_after_transcription_swallows_failures(isolated_db, monkeypatch):
-    monkeypatch.setattr(nf, "apply_known_aliases", lambda d: 1 / 0)
+    monkeypatch.setattr(nf, "apply_known_aliases", lambda *a: 1 / 0)
     assert nf.after_transcription(1) == {"lines_changed": 0, "replacements": 0}
 
 

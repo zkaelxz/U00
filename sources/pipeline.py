@@ -157,21 +157,22 @@ def _write_next_page(drama_id: int, pages_dir: str, idx: int, content: bytes, ex
             fname = f"page_{idx:04d}{ext}"
             fpath = os.path.join(pages_dir, fname)
             try:
-                with open(fpath, "xb") as out:
-                    out.write(content)
+                out = open(fpath, "xb")
             except FileExistsError:  # a writer that doesn't claim (Scanlate upload)
                 idx += 1
                 continue
             try:
+                with out:
+                    out.write(content)
                 with Image.open(fpath) as im:
                     w, h = im.size
-                pid = db.create_page(drama_id, idx, os.path.join("pages", fname), w, h)
+                pid = db.create_page(drama_id, idx, f"pages/{fname}", w, h)
             except BaseException:
                 os.remove(fpath)  # no page file without its row
                 raise
             if ids_out is not None:
                 ids_out.append(pid)
-            written.append(os.path.join("pages", fname))
+            written.append(f"pages/{fname}")
             return idx
         finally:
             os.remove(claim)
@@ -245,12 +246,25 @@ def save_novel_text(drama_id: int, text: str, append: bool = False, heading: str
     path = os.path.join(db.drama_dir(drama_id), RAW_NOVEL_FILENAME)
     mode = "a" if append and os.path.exists(path) else "w"
     offset = os.path.getsize(path) if mode == "a" else -1
-    with open(path, mode, encoding="utf-8") as f:
-        if mode == "a":
-            f.write("\n\n")
-        f.write(loaded)
+    try:
+        with open(path, mode, encoding="utf-8") as f:
+            if mode == "a":
+                f.write("\n\n")
+            f.write(loaded)
+    except OSError:
+        _cut_back(path, offset)
+        raise
     _note_block(drama_id, offset, loaded, heading, source, url)
     return path
+
+
+def _cut_back(path: str, offset: int) -> None:
+    """Takes out what a failed write left in the file from `offset` on
+    (-1: there was no file), so a retry doesn't add the chapter twice."""
+    if offset >= 0:
+        os.truncate(path, offset)
+    elif os.path.exists(path):
+        os.remove(path)
 
 
 def _block_already_saved(drama_id: int, heading: str, block: bytes) -> bool:
@@ -456,11 +470,7 @@ def _append_chapter_text(source: str, ch, drama_id: int, text: str) -> str:
                 _fsync(f.fileno())
         except OSError:
             _warn("Could not save a chapter's text")
-            if offset < 0:
-                if os.path.exists(path):
-                    os.remove(path)
-            else:
-                os.truncate(path, offset)
+            _cut_back(path, offset)
             return _NOT_SAVED
         _note_block(drama_id, offset, loaded, ch.title, source, ch.url)
     return ""

@@ -32,6 +32,9 @@ def make_plan(keys, mode="restart", blocked=(), confirm=(), before=None, loaded=
 @pytest.fixture
 def env(isolated_db, monkeypatch, tmp_path):
     monkeypatch.setenv("BAIHE_DATA_DIR", str(tmp_path))
+    # A PC with Baihe installed has the BaiheUpdate helper under Program Files, which makes
+    # a copy not run as the service refuse to queue; these tests start from a PC without it.
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "program-files"))
     state = {"plan": make_plan(["paddleocr"]), "calls": 0, "jobs": False}
 
     def build_plan(keys, jobs_running=False):

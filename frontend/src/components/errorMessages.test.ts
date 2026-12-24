@@ -34,6 +34,12 @@ describe('summarizeEngineFailure', () => {
   })
 })
 
+it("shows an OpenAI-compatible server's failure in the sentence the app wrote for it", () => {
+  const said = 'The OpenAI-compatible server returned HTTP 401: No auth credentials found. Check its key in Settings.'
+  expect(summarizeEngineFailure('openai_compatible', said, 'OpenAI-compatible').summary).toBe(said)
+  expect(summarizeEngineFailure('openai_compatible', null, 'OpenAI-compatible').summary).toBe('The OpenAI-compatible test failed.')
+})
+
 describe('describeError for Ollama failures', () => {
   it('shows the server sentence as the title instead of the generic text', () => {
     const msg = "Ollama isn't running. Start it, or pick another translator in Settings."

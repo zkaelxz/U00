@@ -48,6 +48,7 @@ describe('translation sweep form', () => {
   it('describes the cost, free or capped', () => {
     expect(costLine({ ...est, cap_applies: false })).toMatch(/free/)
     expect(costLine(est)).toMatch(/left this month/)
+    expect(costLine({ ...est, estimated_cost_usd: 0, price_unknown: true })).toMatch(/^Price not known.*cap can't stop it/)
   })
 
   it('names steps', () => {

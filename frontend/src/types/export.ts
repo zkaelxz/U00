@@ -1,5 +1,5 @@
 // Mirrors api/schemas/library.py: ExportReadiness, FlagActionResult, AutoQcFlagResult,
-// AssStyleOverrides, AssExportRequest, AssStyleOptions, MediaExportStarted, ArtifactInfo.
+// AssStyleOverrides, AssExportRequest, ExportVideoRequest, AssStyleOptions, MediaExportStarted, ArtifactInfo.
 import type { components } from '../api/generated/schema'
 
 type Schemas = components['schemas']
@@ -58,13 +58,15 @@ export type MediaExportStarted = Schemas['MediaExportStarted']
 export type ArtifactInfo = Schemas['ArtifactInfo']
 
 // Each video export has its own artifact kind, so each section downloads its own file.
-export type ExportMediaKind = 'audio' | 'video' | 'softsub_video' | 'dubbed_video'
+export type ExportMediaKind = 'audio' | 'video' | 'softsub_video' | 'dubbed_video' | 'export_video'
 
 // Parity E17: which subtitles go into the muxed track.
 export type SoftsubVideoRequest = Schemas['SoftsubVideoRequest']
 
 // Parity E19: keep_original mixes the original audio in quietly underneath.
 export type DubbedVideoRequest = Schemas['DubbedVideoRequest']
+
+export type ExportVideoRequest = Omit<Schemas['ExportVideoRequest'], 'ass'> & { ass?: AssExportRequest }
 
 // Parity E22.
 export type MarkExportedResult = Schemas['MarkExportedResult']

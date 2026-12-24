@@ -117,6 +117,7 @@ export function SeriesPanel({
   const canImport = !!sourceInfo?.import_supported && mayImport && !browserNeed
   const imp = useChapterImport(open.source, open.series_id, !!sourceInfo?.supports.get_pages, canImport)
   const importing = !!result && chapters.length > 0 && canImport
+  const importBarShown = importing && (selected.length > 0 || imp.running)
   // Tracking (R4) works for any source, not only those with import; same remote rule.
   const canTrack = !!result && !tracked && mayImport
   // Chapters already in the chosen drama are marked and left out of Select all.
@@ -324,8 +325,8 @@ export function SeriesPanel({
           )}
         </Section>
       )}
-      <ReadFab open={open} chapters={chapters} hidden={importing && selected.length > 0} />
-      {importing && (selected.length > 0 || imp.running) && <ImportBar imp={imp} chapters={chapters} selected={selected} phone={phone} />}
+      <ReadFab open={open} chapters={chapters} hidden={importBarShown} />
+      {importBarShown && <ImportBar imp={imp} chapters={chapters} selected={selected} phone={phone} />}
       {importing && sourceInfo?.supports.get_pages && (
         <ChapterSave
           source={open.source}

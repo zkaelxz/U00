@@ -26,6 +26,7 @@ import { useHolds } from '../hooks/useHolds'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { usePersistedState } from '../hooks/usePersistedState'
 import { useStoredState } from '../hooks/useStoredRun'
+import { routeHref } from '../router'
 import { DownloadResultButton, FileOrScreenshotMenu, FileStatus } from './TranslateFileControls'
 import { appendRead } from './readImage'
 import { TranslateReadImage } from './TranslateReadImage'
@@ -50,6 +51,18 @@ import type { TranslateEngine, TranslateEstimate, TranslateHistoryEntry } from '
 
 const TEXT_KEEP_CHARS = 60_000
 const isText = (v: unknown): v is string => typeof v === 'string'
+
+function EstimateNote({ estimate }: { estimate: TranslateEstimate }) {
+  const { estimated_usd: usd, cap_left_usd: left, fits_cap: fits } = estimate
+  if (!usd && !estimate.price_unknown) return null
+  return (
+    <p data-testid="translate-estimate" className={fits ? 'muted' : 'translate-warning'} role="status">
+      {usd
+        ? `About $${usd.toFixed(2)}${left !== null ? `; cap left $${left.toFixed(2)}${fits ? '' : ': it will stop before the end'}` : ''}.`
+        : fits ? 'Price not known: the provider sets it.' : 'The monthly cap is used up, so this will not run.'}
+    </p>
+  )
+}
 
 export default function TranslatePage() {
   const [engines, setEngines] = useState<TranslateEngine[]>([])
@@ -319,19 +332,7 @@ export default function TranslatePage() {
                 >
                   Clear
                 </button>
-                {estimate && estimate.estimated_usd > 0 && (
-                  <p
-                    data-testid="translate-estimate"
-                    className={estimate.fits_cap ? 'muted' : 'translate-warning'}
-                    role="status"
-                  >
-                    About ${estimate.estimated_usd.toFixed(2)}
-                    {estimate.cap_left_usd !== null
-                      ? `; cap left $${estimate.cap_left_usd.toFixed(2)}${estimate.fits_cap ? '' : ': it will stop before the end'}`
-                      : ''}
-                    .
-                  </p>
-                )}
+                {estimate && <EstimateNote estimate={estimate} />}
               </div>
               {!canTranslate && (
                 <p id="translate-needs-permission" className="translate-warning">
@@ -344,6 +345,9 @@ export default function TranslatePage() {
                     <>
                       {offGate.reason}{' '}
                       {offGate.id === 'engine_package' && <a href={packagesHref(offGate)}>Open Diagnostics</a>}
+                      {offGate.card && (canAddKey
+                        ? <a href={routeHref({ name: 'settings', card: offGate.card })}>Set it up in Settings</a>
+                        : 'Ask the PC owner to set it up.')}
                       {offGate.link && <a href={offGate.link.href} target="_blank" rel="noopener noreferrer">{offGate.link.label} ↗</a>}
                     </>
                   ) : (

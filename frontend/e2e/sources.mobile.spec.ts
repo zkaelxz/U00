@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { openMenu } from './settingsNav'
 import { mockAccess } from './sourcesAccessMocks'
 import { NOVEL_PREVIEW, mockImports } from './sourcesImportMocks'
-import { SERIES_LINKS, SILENT_SERIES, browseBox, mockMoves, mockSources, openLink, openManage, searchResult } from './sourcesMocks'
+import { SERIES_LINKS, SILENT_SERIES, browseBox, mockMoves, mockSources, openLink, openManage, openReadableSeries, searchResult } from './sourcesMocks'
 import { hitHeight, installHitArea, expectTargetsAtLeast44 } from './hitArea'
 import { expectNoSidewaysScroll } from './mockHelpers'
 
@@ -193,6 +193,29 @@ test('phone: paste a chapter link, open the series, import from the sticky bar',
   expect(s.unmocked).toEqual([])
 })
 
+test('phone: the floating Start button keeps off the menu bar and the Import bar', async ({ page }) => {
+  const s = await mockSources(page)
+  const m = await mockImports(page, s, { importHold: true })
+  await openReadableSeries(page)
+  const start = page.getByRole('link', { name: 'Start reading' })
+  await expect(start).toBeVisible()
+  const menu = page.locator('.phone-bar')
+  const box = (await start.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual((await menu.boundingBox())!.y)
+  await menu.getByRole('button', { name: 'More' }).click()
+  await expect(page.getByRole('dialog', { name: 'Main menu' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // An import still running when the page is opened again: nothing is ticked, but the bar with its Cancel is there.
+  const panel = page.getByRole('region', { name: 'Series' })
+  await panel.getByRole('combobox', { name: 'Import into' }).selectOption({ label: 'Alpha Comic' })
+  m.importJob = 'running'
+  await page.reload()
+  await expect(panel.getByTestId('import-bar').getByRole('button', { name: 'Cancel' })).toBeVisible({ timeout: 15_000 })
+  await expect(start).toHaveCount(0)
+  expect(s.unmocked).toEqual([])
+})
+
 test('phone: novel link preview and import, one column', async ({ page }) => {
   const s = await mockSources(page)
   await mockImports(page, s, { previewBody: NOVEL_PREVIEW })
@@ -251,23 +274,26 @@ test('phone: moving a series fits the screen, with Move in reach above the menu 
   expect(s.unmocked).toEqual([])
 })
 
-test('phone: a tracked series with a long title wraps and its controls stay inside the screen', async ({ page }) => {
+test('phone: a tracked series with a long title wraps, and its options stay inside the screen', async ({ page }) => {
   const title = `A very long tracked series title that would not fit on one line of a phone screen ${'LongUnbrokenWord'.repeat(6)}`
   const s = await mockSources(page, {
     tracked: [{ source: 'alpha', series_id: 'a0', title, url: '', drama_id: null, last_checked: 1, last_check_error: 'Timed out waiting for the site to answer, try again later.', save_cbz: false }],
   })
   await mockAccess(page, s)
-  await page.goto('/#/updates')
-  await page.getByRole('heading', { name: 'Checking for new chapters' }).click()
-  const row = page.locator('.sources-tracked > li')
-  await expect(row.getByText(title)).toBeVisible()
-  const cbz = row.getByText('Save new chapters as CBZ')
-  await expect(cbz).toBeVisible()
-  const box = await cbz.boundingBox()
-  expect(box!.x + box!.width, 'CBZ label runs off the right edge').toBeLessThanOrEqual(390)
-  expect((await row.getByText(title).boundingBox())!.height, 'title wraps').toBeGreaterThan(30)
-  expect((await row.getByText(title).boundingBox())!.width, 'title inside the screen').toBeLessThanOrEqual(390)
+  await page.goto('/#/following')
+  const card = page.getByRole('list', { name: 'Online only' }).getByRole('listitem')
+  const name = card.getByText(title, { exact: true })
+  await expect(name).toBeVisible()
+  const box = (await name.boundingBox())!
+  expect(box.height, 'title wraps').toBeGreaterThan(30)
+  expect(box.x + box.width, 'title inside the screen').toBeLessThanOrEqual(390)
   await expectNoSidewaysScroll(page)
-  await tallTargets(page)
+  await card.getByRole('button', { name: `Options for ${title}` }).click()
+  const sheet = page.getByRole('dialog', { name: title })
+  await expect(sheet.getByRole('switch', { name: 'Save new chapters as CBZ' })).toBeVisible()
+  // The confirm step carries the whole title.
+  await sheet.getByRole('button', { name: `Untrack ${title}` }).click()
+  expect(await sheet.evaluate((d) => d.scrollWidth - d.clientWidth), 'sheet scrolls sideways').toBeLessThanOrEqual(0)
+  await tallTargets(page, 'dialog.sheet[open]')
   expect(s.unmocked).toEqual([])
 })
