@@ -92,15 +92,17 @@ def _done(status) -> dict:
     return result if isinstance(result, dict) else {}
 
 
-def _open_series(new_source: str, new_series_id: str, principal) -> tuple:
+def _open_series(new_source: str, new_series_id: str, principal, whole: bool = False) -> tuple:
     """(info, chapters) of the new series: open on its source, or read by a search for another
-    site whose result the principal may see."""
+    site whose result the principal may see. `whole`: refuse a list with chapters left out."""
     opened = [_done(background_jobs.get_status(search.SERIES_JOB_PREFIX + new_source))]
     found = background_jobs.get_status(search.MIGRATE_SEARCH_JOB_ID) or {}
     if ownership_service.can_see_job(principal, search.MIGRATE_SEARCH_JOB_ID, found.get("owner_user_id")):
         opened += _done(found).get("opened", [])
     for series in opened:
         if (series.get("source"), series.get("series_id")) == (new_source, new_series_id) and not series.get("error"):
+            if whole:
+                search.refuse_short_list(series, "Not moved yet")
             return series.get("info") or {}, series["chapters"]
     raise ConflictError("Open the series first, so its chapters can be compared.",
                         details={"reason": "SERIES_NOT_LOADED"})
@@ -194,7 +196,7 @@ def _move_plan(source: str, series_id: str, new_source: str, new_series_id: str,
     drama = db.get_drama(drama_id) if drama_id is not None else None
     if drama is not None:
         check_media(new_source, drama)
-    info, new_chapters = _open_series(new_source, new_series_id, principal)
+    info, new_chapters = _open_series(new_source, new_series_id, principal, whole=True)
     with store.connect() as conn:
         imported, held = store.chapters_waiting(conn, source, series_id, drama_id if drama else None)
     # Chapters imported before the series was tracked may have no stored title; they
