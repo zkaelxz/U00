@@ -22,6 +22,10 @@ from translate import translation_guide
 # The separators Auto QC accepts in the same field (auto_qc.build_name_list), and the bar as a
 # Japanese or Chinese keyboard types it.
 _ALIAS_SPLIT = re.compile(r"[|｜,，、]")
+_PART_SPLIT = re.compile(r"[\s・·]+")
+# In kana, or in hangul too long for a Korean name: a name whose pieces are short forms ("エド" of
+# "エドワード"), not a family and a given name.
+_FOREIGN_NAME = re.compile(r"[\u3040-\u30ff]|[\uac00-\ud7a3]{4}")
 
 
 def _one_line(text) -> str:
@@ -53,10 +57,9 @@ def people(rows, glossary_terms=None) -> list:
     [{"row", "name", "forms", "written", "keys", "name_keys", "english", "known_as", "pronouns"}].
     `name` is the sheet's own, or the glossary's English for it when the sheet has it in the source
     script. `forms` are the sheet's other forms, `written` all those in the source script and `keys`
-    what they are compared by. `name_keys` are the keys of the first one typed and of any other that
-    is a part of it: that is the name itself, while the rest may be nicknames and titles. `english`
-    are the sheet's English names, and `known_as` every English name, or word of the character's
-    own, that can mean them."""
+    what they are compared by. `name_keys` are the keys of those that are the name itself, while the
+    rest may be nicknames and titles. `english` are the sheet's English names, and `known_as` every
+    English name, or word of the character's own, that can mean them."""
     spelled = _spellings(glossary_terms)
     out = []
     for row in rows or ():
@@ -71,12 +74,20 @@ def people(rows, glossary_terms=None) -> list:
         english = [f for f in dict.fromkeys((name, *sheet)) if not has_cjk_letters(f)]
         out.append({"row": row, "name": name, "written": written, "keys": keys, "english": english,
                     "forms": [f for f in sheet if f.casefold() != name.casefold()],
-                    "name_keys": {key for form in written if form in written[0] or written[0] in form
+                    "name_keys": {key for form in written if _is_the_name(form, written[0], english[:1])
                                   for key in _source_keys(form)},
                     "known_as": {f.casefold() for f in english} | set(_name_words(english[0] if english else ""))
                     | {spelled[key].casefold() for key in keys if key in spelled},
                     "pronouns": _one_line(translation_guide.normalize_pronouns(row.get("gender")))})
     return out
+
+
+def _is_the_name(form: str, first: str, english: list) -> bool:
+    """Whether `form` is the name typed first, or one of its parts when the English has a word for
+    each."""
+    parts = _PART_SPLIT.split(first)
+    whole = len(parts) > 1 or _FOREIGN_NAME.search(first)
+    return form == first or (" " in "".join(english) and form in (parts if whole else first))
 
 
 def _name_words(name: str) -> list:

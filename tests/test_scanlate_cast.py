@@ -119,7 +119,7 @@ class TestWhatPagesLearned:
         ("陽翔", "Akito", _person("Haruto", "陽翔")),
         ("林月", "Yue Lin", _person("Lin Yue", "林月")),
         ("健二", "Kenzi", _person("Kenji Tanaka", "田中健二|健二")),
-        ("ミラ・ヴァンス", "Mira Vans", _person("Mira Vance", "ミラ|ミラ・ヴァンス"))])
+        ("ヴァンス", "Vans", _person("Mira Vance", "ミラ・ヴァンス|ミラ|ヴァンス"))])
     def test_a_name_the_sheet_spells_otherwise_gives_way(self, source, english, row):
         assert scanlate_cast.unsettled({source: english}, {}, None, [row]) == ({}, {})
 
@@ -127,7 +127,11 @@ class TestWhatPagesLearned:
         ("ミラ", "Mira", _person("Mira Vance", "ミラ|ヴァンス")),                 # a part of her name
         ("隊長ミラ", "Captain Mira Vance", _person("Mira Vance", "ミラ|隊長ミラ")),
         ("阿月", "A-Yue", _person("Lin Yue", "林月|阿月")),                      # a nickname
-        ("チャーリー", "Charlie", _person("Charles", "チャールズ|チャーリー")),
+        ("エド", "Ed", _person("Edward", "エドワード|エド")),
+        ("エド", "Ed", _person("Edward Ashford", "エドワード・アシュフォード|エドワード|エド")),
+        ("에드", "Ed", _person("Edward Ashford", "에드워드|에드")),
+        ("ヴァンス", "Vance", _person("Mira", "ミラ・ヴァンス|ミラ|ヴァンス")),     # not in the sheet's English
+        ("ミラ隊長", "Captain Mira", _person("Mira Vance", "ミラ|ミラ隊長")),
         ("师姐", "Senior Sister", _person("Lin Yue", "林月|师姐")),               # a title
         ("田中健一", "Kenichi Tanaka", _person("Kenji Tanaka", "田中健二|田中|健二")),  # a brother
         ("エリカ・ヴァンス", "Erica Vance", _person("Eric Vance", "エリック|ヴァンス")),
