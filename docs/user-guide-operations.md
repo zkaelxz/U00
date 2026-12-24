@@ -228,7 +228,8 @@ except jobs sent from the browser extension, which are held like a member's.
   ntfy still work, and its summary leaves the pop-up out; otherwise the card's summary counts it with Discord
   and ntfy, and the notes about the ntfy address and where secrets are saved sit inside the channel form they
   belong to), Jellyfin, Web search, Watch folder (off by default: audio and video files dropped into one
-  folder on the PC become titles, once they have stopped changing, and their Transcribe goes on the Jobs
+  folder on the PC become titles, once they have stopped changing (on Windows, one that another program
+  still has open for writing goes on waiting, and the card names it), and their Transcribe goes on the Jobs
   queue, or the series' own auto-run takes over when you pick a series; the originals are never deleted, and
   only moved into a Done folder if you tick that), Weekly log copy (off by default: once a week the cleaned
   Send logs zip is saved into a folder you pick on the PC, and the last 4 are kept), Quick read cache (what the finished Quick read pages take on the PC and how old the oldest is, with **Clear now** and **Clear older pages** for pages older than the days you type; no confirmation, saved titles are not touched), Browser extension. **Updates:** one Updates card with
@@ -504,8 +505,8 @@ most 2 frames. Cues over 7 s are not cut: they are listed after the export for y
 is read from the title's own video (ffprobe, five-second limit); with no stored video, or if the probe fails,
 24 is used. ASS and VTT keep the times as saved, so overlapping cues stay fully visible there (in the
 burned-in video too); SRT, bilingual SRT and LRC shorten the earlier cue to the next one's start; when two
-overlapping lines start within 0.1 s of each other, the second starts 0.1 s after the first there, so players
-show both instead of dropping one. The download's `X-Cues-Extended`, `X-Cues-Trimmed` and `X-Cues-Left-Long`
+overlapping lines start within 0.1 s of each other, they share the time there and show one after the other, so
+both can be read. The download's `X-Cues-Extended`, `X-Cues-Trimmed` and `X-Cues-Left-Long`
 headers carry the same counts.
 
 ### If your exported subtitles are blank
