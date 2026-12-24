@@ -76,7 +76,7 @@ import db
 from engine_backends import shared, engine_registry
 from services import drama_service
 from comic import page_import_limits as limits
-from services import settings_service
+from services import settings_service, translate_service
 from lib.errors import (
     ConflictError,
     DependencyUnavailableError,
@@ -112,7 +112,7 @@ def engines_view() -> dict:
     status. `free`: the ones that cost nothing."""
     engines = ai_engines()
     return {"engines": engines, "default": default_ai_engine(),
-            "free": [e for e in engines if e in engine_registry.FREE_ENGINES]}
+            "free": [e for e in engines if engine_registry.is_free_engine(e)]}
 
 
 def resolve_ai_engine_name(use_ai, engine) -> Optional[str]:
@@ -140,7 +140,7 @@ def build_ai_engine(name: Optional[str]):
     if name == "ollama":
         key, base_url = "local", settings_service.ollama_url()
     else:
-        key, base_url = settings_service.resolve_key(name), None
+        key, base_url = translate_service.resolve_api_key(name), None
         if not key:
             raise MissingKeyError(name)
     try:

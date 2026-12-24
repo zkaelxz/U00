@@ -90,7 +90,7 @@
 .nav-bottom.has-rail > .app-main { padding-bottom: calc(var(--nav-bar-h) + var(--space-4)); }
 
 /* ---- phone: the quick bar at the top instead of the bottom ---- */
-.app-shell.nav-top.has-phone-bar { --nav-bar-h: 4.5rem; padding-top: var(--nav-bar-h); padding-bottom: 0; }
+.app-shell.nav-top.has-phone-bar { --nav-bar-h: 4.5rem; --page-inset-bottom: 0px; padding-top: var(--nav-bar-h); padding-bottom: 0; }
 .nav-top .phone-bar {
   top: 0;
   bottom: auto;

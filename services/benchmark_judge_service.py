@@ -116,6 +116,7 @@ def estimate_judge(judge: dict, configs: list, cases: list) -> dict:
         cost = sum(pricing.estimate_cost_for_engine(probe, *_case_tokens(c, len(configs)))
                    for c in cases)
     return {"engine": judge["engine"], "model": judge.get("model"), "estimated_cost_usd": round(cost, 6),
+            "price_unknown": engine_registry.price_unknown(judge["engine"]),
             "cap_applies": cap_applies, "same_as_tested": judge["same_as_tested"],
             "warning": SAME_MODEL_WARNING if judge["same_as_tested"] else None}
 
@@ -133,6 +134,7 @@ def estimate_with_judge(stage: str, configs: list, tier, set_name, case_ids, jud
     part = estimate_judge(checked, configs, cases)
     est["judge"] = part
     est["estimated_cost_usd"] = round(est["estimated_cost_usd"] + part["estimated_cost_usd"], 6)
+    est["price_unknown"] = est["price_unknown"] or part["price_unknown"]
     if part["cap_applies"] and est["remaining_usd"] is None and est["monthly_refusal"] is None:
         # lab.estimate only looks at the cap when a tested engine is capped; a paid
         # judge over free tested engines would otherwise skip it.
@@ -264,7 +266,8 @@ def run_pass(job_id: str, plan: list, judge: dict) -> None:
     sessions = [sid for sid, _cfg, _key in plan]
     state = {sid: {"engine": judge["engine"], "model": judge.get("model") or _effective(judge)[1],
                    "status": "running", "same_as_tested": bool(judge.get("same_as_tested")),
-                   "cost_usd": 0.0, "input_tokens": 0, "output_tokens": 0,
+                   "cost_usd": 0.0, "price_unknown": engine_registry.price_unknown(judge["engine"]),
+                   "input_tokens": 0, "output_tokens": 0,
                    "note": None, "scores": {}} for sid in sessions}
     try:
         _run_pass(job_id, sessions, judge, state)
@@ -419,7 +422,8 @@ def _note_unreadable(state, unreadable):
 def _summary_out(s: dict) -> dict:
     return {"engine": s.get("engine"), "model": s.get("model"), "status": s.get("status"),
             "same_as_tested": bool(s.get("same_as_tested")),
-            "cost_usd": round(s.get("cost_usd") or 0.0, 6), "scored": s.get("scored") or 0,
+            "cost_usd": None if s.get("price_unknown") else round(s.get("cost_usd") or 0.0, 6),
+            "scored": s.get("scored") or 0,
             "average": s.get("summary") or {}, "note": lab.redact(s.get("note"))}
 
 

@@ -23,7 +23,7 @@ test('settings toggles round-trip and keys are yes/no only', async ({ page }) =>
   await Promise.all([saved(), box.click()]) // restore
   await expect(box).toBeChecked({ checked: before })
   for (const dd of await page.locator('[data-testid^="key-"]').all())
-    await expect(dd).toHaveText(/^(Set|Missing|Not needed)$/) // set/missing only, never a key
+    await expect(dd).toHaveText(/^(Set|Missing|Not needed|Set up|Not set up)$/) // a fixed word, never a key
 })
 
 test('a failed update rolls the toggle back and shows an error', async ({ page }) => {
@@ -84,6 +84,23 @@ test('away from the PC the engine rows show key status only, with no Set buttons
   await expect(card.locator('[data-testid^="key-"]').first()).toHaveText(/^(Set|Missing)$/)
   await expect(card.getByRole('button', { name: /^(Set key for|Replace|Close)/ })).toHaveCount(0)
   for (const b of await card.getByRole('button', { name: /^Test / }).all()) await expect(b).toBeDisabled()
+})
+
+test('a saved engine that was removed is named, not shown as the default', async ({ page }) => {
+  const cap = (id: string, over: object) => ({
+    id, label: id, help: '', requires: 'translate', engine: 'nllb', default_engine: 'nllb', is_default: true,
+    unset_label: null, engine_supported: false, choices: ['claude', 'deepseek'], ...over,
+  })
+  await page.route('**/api/settings/engine-routing', (r) => r.fulfill({ json: { engines: [], capabilities: [
+    cap('everyday', { default_engine: 'claude', is_default: false }),
+    cap('stronger', { unset_label: 'Off (no suggestions)' }),
+  ] } }))
+  await page.goto('/#/settings')
+  await openSettingsGroups(page, 'Engines and keys')
+  const everyday = page.getByTestId('task-everyday')
+  await expect(everyday.locator('option:checked')).toHaveText(/^nllb$/i)
+  await expect(everyday).toContainText("can't do this task. Pick another engine.")
+  await expect(page.getByTestId('task-stronger')).not.toContainText("can't do this task")
 })
 
 test('settings booleans are keyboard-operable switches', async ({ page }) => {

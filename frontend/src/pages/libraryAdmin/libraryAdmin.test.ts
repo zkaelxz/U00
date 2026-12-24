@@ -10,7 +10,7 @@ import type { AdminJob } from './useAdminJob'
 import type { LibraryBulkItem } from '../../types/libraryAdmin'
 import { SelectionBar } from './SelectionBar'
 import {
-  EXPORT_NEEDS, MAX_SELECTION, TRANSLATE_NEEDS, actionsTitle, anyJobActive, describeBulkResult, describeClean, describeDeleteResult,
+  EXPORT_NEEDS, MAX_SELECTION, TRANSLATE_NEEDS, actionsTitle, anyJobActive, changeQuestion, describeBulkResult, describeClean, describeDeleteResult,
   describeNoKeySkips, describeQueueAdd, describeScan, describeTranslateSkips, exportableCount, exportableIds, formatDecimalBytes, adminPercent,
   pruneSelection, selectAllVisible, selectRange, toggleLibraryId, translatableIds, allSelected, selectIds, visibleTitles,
 } from './libraryAdmin'
@@ -125,15 +125,18 @@ describe('result lines', () => {
     expect(describeTranslateSkips([], names)).toBeNull()
     expect(describeTranslateSkips([{ drama_id: 4, reason: 'not_aligned' }], names))
       .toBe('1 skipped: not aligned (T4)')
+    const unpriced = [{ drama_id: 1, reason: 'price_unknown' }, { drama_id: 2, reason: 'no_server' }]
+    expect(describeTranslateSkips(unpriced, names)).toBe(
+      "2 skipped: its engine's price isn't known, so it must be started by hand (T1), its engine's server isn't set up (T2)")
   })
 
   it('no-key skips of a finished bulk translate', () => {
     expect(describeNoKeySkips(null, names)).toBeNull()
     expect(describeNoKeySkips({ bulk: { skipped: {} } }, names)).toBeNull()
     expect(describeNoKeySkips({ bulk: { skipped: { no_key: { count: 1, drama_ids: [4] } } } }, names))
-      .toBe('1 title was not translated: no key for its engine (T4).')
+      .toBe('1 title was not translated: no key or server set up for its engine (T4).')
     expect(describeNoKeySkips({ bulk: { skipped: { no_key: { count: 5, drama_ids: [1, 2, 3, 4] } } } }, names))
-      .toBe('5 titles were not translated: no key for their engine (T1, T2, T3 and 2 more).')
+      .toBe('5 titles were not translated: no key or server set up for their engine (T1, T2, T3 and 2 more).')
   })
 
   it('sizes, scan and clean', () => {
@@ -241,6 +244,12 @@ describe('SelectionBar', () => {
     expect([...out.matchAll(/>([^<>]+)<\/button>/g)].map((m) => m[1])).toEqual(['Actions', 'Clear', 'Done'])
   })
 
+  it('a pick in Status… or Lists… is asked about first, with the number of titles', () => {
+    expect(changeQuestion('status', 'aligned', 1)).toBe('Set 1 title to Transcribed?')
+    expect(changeQuestion('lists', 'add:Favorite', 3)).toBe('Add 3 titles to Favorite?')
+    expect(changeQuestion('lists', 'remove:Favorite', 3)).toBe('Remove 3 titles from Favorite?')
+  })
+
   it('the Actions sheet counts the titles', () => {
     expect([1, 3].map(actionsTitle)).toEqual(['Actions for 1 title', 'Actions for 3 titles'])
   })
@@ -264,7 +273,7 @@ describe('BackupTab', () => {
     expect(out).not.toContain('Export all translated')
     for (const text of ['Backup and restore', 'Back up library', 'Database only',
       'Whose items', 'Items owned at this PC', 'Back up just these items',
-      'enter the keys again after a restore.', 'accept=".zip"', 'Saved automatic copies']) {
+      'enter the keys again after a restore.', 'accept=".zip,.db"', 'Saved automatic copies']) {
       expect(out).toContain(text)
     }
     expect(out).not.toContain('Backup &amp; storage')

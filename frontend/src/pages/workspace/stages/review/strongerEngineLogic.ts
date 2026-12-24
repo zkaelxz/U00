@@ -3,6 +3,7 @@
 import { ApiError } from '../../../../api/client'
 import { safeDetail } from '../../../../components/errorMessages'
 import { humanize } from '../../../../components/labels'
+import { PRICE_NOT_KNOWN } from '../../../../helpText'
 import type { StrongerEngineSuggestions } from '../../../../types/strongerEngine'
 
 /** What one row needs to offer the stronger engine. */
@@ -11,18 +12,20 @@ export interface StrongerOffer {
   engineLabel: string
   /** Plain labels, e.g. "Flagged in review · A glossary term isn't used". */
   caption: string
-  estimateUsd: number
+  /** null: the engine's price is not known. */
+  estimateUsd: number | null
 }
 
-// 0 -> "free"; 0.0004 -> "under $0.001"; 0.0012 -> "$0.0012"; 1.5 -> "$1.50".
-export function formatUsd(usd: number): string {
+// null -> "price not known"; 0 -> "free"; 0.0004 -> "under $0.001"; 0.0012 -> "$0.0012"; 1.5 -> "$1.50".
+export function formatUsd(usd: number | null): string {
+  if (usd === null) return PRICE_NOT_KNOWN
   if (!Number.isFinite(usd) || usd <= 0) return 'free'
   if (usd < 0.001) return 'under $0.001'
   return `$${usd < 1 ? usd.toPrecision(2) : usd.toFixed(2)}`
 }
 
-/** The estimate before a try: "~$0.0012", "under $0.001" or "free". */
-export function estimateText(usd: number): string {
+/** The estimate before a try: "~$0.0012", "under $0.001", "free" or "price not known". */
+export function estimateText(usd: number | null): string {
   const s = formatUsd(usd)
   return s.startsWith('$') ? `~${s}` : s
 }
@@ -59,10 +62,12 @@ export function resultIsStale(currentEn: string | null | undefined, basedOnEn: s
 
 export const STALE_MESSAGE = 'This line changed after the try. Try again to translate the new version.'
 
+const detail = (err: ApiError, field: string): unknown =>
+  typeof err.details === 'object' && err.details !== null ? (err.details as Record<string, unknown>)[field] : undefined
+
 /** The server's 503 says which dependency is missing in `details.reason`; an older answer without it reads as a key. */
 export function isMissingPackage(err: ApiError): boolean {
-  const d = err.details
-  return typeof d === 'object' && d !== null && (d as { reason?: unknown }).reason === 'missing_package'
+  return detail(err, 'reason') === 'missing_package'
 }
 
 /**
@@ -81,6 +86,7 @@ export function tryErrorText(err: unknown, engineLabel: string): string | null {
       return 'Another AI request is running. Try again when it finishes.'
     case 503:
       if (isMissingPackage(err)) return `${engineLabel}'s package isn't installed on this PC. Install it in Diagnostics, then try again.`
+      if (detail(err, 'engine') === 'openai_compatible') return `${engineLabel} isn't set up on this PC. Add its server under Settings, then try again.`
       return `${engineLabel} isn't set up on this PC. Add its key under Settings, then try again.`
     default:
       return null

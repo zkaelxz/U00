@@ -284,7 +284,8 @@ def estimate_compare(drama_id: int, selection: dict, translate: bool = False,
     picked = select_lines(drama_id, selection)
     out = {"line_count": len(picked), "max_lines": MAX_LINES, "translate": bool(translate),
            "estimated_usd": None, "free": True, "cap_applies": False,
-           "effective_cap_usd": None, "monthly_refusal": False, "estimate_above_cap": False}
+           "effective_cap_usd": None, "monthly_refusal": False, "estimate_above_cap": False,
+           "price_unknown": False}
     if not translate:
         return out
     gemini_free_tier = settings_service.resolve_gemini_free_tier(gemini_free_tier)
@@ -298,16 +299,19 @@ def estimate_compare(drama_id: int, selection: dict, translate: bool = False,
         if retranslate_current or not (ln.en or "").strip():
             texts.append(ln.zh or "")
     stand_in = type("E", (), {"name": engine_name, "model": model, "free_tier": free_tier})()
-    out["estimated_usd"] = float(pricing.estimate_translation_cost(stand_in, texts))
+    out["price_unknown"] = engine_registry.price_unknown(engine_name)
+    if not out["price_unknown"]:
+        out["estimated_usd"] = float(pricing.estimate_translation_cost(stand_in, texts))
     out["cap_applies"] = translate_run_service.engine_cap_applies(engine_name, gemini_free_tier, model)
-    out["free"] = (engine_name in engine_registry.FREE_ENGINES and not out["cap_applies"]) or free_tier
+    out["free"] = (engine_registry.is_free_engine(engine_name) and not out["cap_applies"]) or free_tier
     if out["cap_applies"]:
         monthly = translate_run_service.month_cap_usd()
         cap, refusal = pricing.resolve_cost_cap(
             job_cost_cap_usd, monthly, db.get_month_spend() if monthly else 0.0)
-        out["effective_cap_usd"] = cap
         out["monthly_refusal"] = bool(refusal)
-        out["estimate_above_cap"] = bool(cap is not None and out["estimated_usd"] > cap)
+        if not out["price_unknown"]:
+            out["effective_cap_usd"] = cap
+            out["estimate_above_cap"] = bool(cap is not None and out["estimated_usd"] > cap)
     return out
 
 
