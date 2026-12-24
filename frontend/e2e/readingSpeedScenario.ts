@@ -49,6 +49,7 @@ export async function runReadingSpeedScenario(page: Page) {
   await select.selectOption('relaxed')
   await expect(select).toHaveValue('relaxed')
   await page.reload()
+  await openTab(page, 'Look for problems')
   await expect(fold.getByLabel('Reading speed check')).toHaveValue('relaxed')
 
   // A mode change alone keeps the old flag; Re-check clears it (19.6/s is fine when Relaxed).
