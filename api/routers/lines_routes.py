@@ -97,7 +97,8 @@ def post_set_language(body: LinesSetLangRequest, drama_id: int = Path(ge=1)):
              summary="Apply previewed find-and-replace matches; stale ones are skipped",
              responses=_404_422)
 def post_find_replace_apply(body: LinesFindReplaceApplyRequest, drama_id: int = Path(ge=1)):
-    return lines_service.apply_find_replace(drama_id, [m.model_dump() for m in body.matches])
+    return lines_service.apply_find_replace(drama_id, [m.model_dump() for m in body.matches],
+                                            history_id=body.history_id)
 
 
 @router.post("/dramas/{drama_id}/lines/{line_id}/accept-tm", dependencies=[require_permission("lines.edit", "lines.read")], response_model=ReviewLinesLine,

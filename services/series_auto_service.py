@@ -35,10 +35,14 @@ def _empty() -> dict:
 
 
 def _read(series_id: int) -> dict:
+    return _parse(db.get_series_auto_pipeline(series_id))
+
+
+def _parse(text: str | None) -> dict:
     state = _empty()
     try:
-        raw = json.loads(db.get_series_auto_pipeline(series_id) or "{}")
-    except ValueError:
+        raw = json.loads(text or "{}")
+    except (TypeError, ValueError, RecursionError):   # a restored row can hold anything
         raw = {}
     if not isinstance(raw, dict):
         return state
@@ -191,6 +195,36 @@ def resume(principal, series_id: int) -> dict:
         _write(series_id, state)
         _audit(principal, series_id, f"continue after {kind}")
         return _view(principal, series_id, state)
+
+
+# --- a restored library ------------------------------------------------------------
+
+RESTORED = "The library was restored from a backup, so auto-run waits until you press Continue."
+
+
+def hold_restored(conn) -> None:
+    """On a library a restore is preparing: auto-run stays on but starts nothing. The backup says it
+    was on when the backup was made, not that anyone wants paid work now. The caller commits."""
+    for series_id, text in conn.execute(
+            "SELECT id, auto_pipeline FROM series WHERE auto_pipeline IS NOT NULL").fetchall():
+        state = _parse(text)
+        if state["on"] and not state["hold"]:
+            state["hold"], state["hold_kind"] = RESTORED, QUEUE
+            conn.execute("UPDATE series SET auto_pipeline = ? WHERE id = ?", (json.dumps(state), series_id))
+
+
+def match_accounts(conn, owners: dict) -> None:
+    """On a library a restore is preparing for a PC that keeps its own accounts: whoever switched
+    auto-run on becomes the account `owners` names ({id in the backup: id here}). It is switched off
+    for someone with none here, as without an account it would run as the PC's owner. The caller commits."""
+    for series_id, text in conn.execute(
+            "SELECT id, auto_pipeline FROM series WHERE auto_pipeline IS NOT NULL").fetchall():
+        state = _parse(text)
+        uid = state["by"].get("user_id")
+        if uid is not None:
+            state["by"]["user_id"] = owners.get(uid)
+            state["on"] = state["on"] and uid in owners
+            conn.execute("UPDATE series SET auto_pipeline = ? WHERE id = ?", (json.dumps(state), series_id))
 
 
 # --- the queue's side --------------------------------------------------------------

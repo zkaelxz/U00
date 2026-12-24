@@ -443,10 +443,10 @@ def test_centring_falls_back_to_the_symmetric_core_when_the_full_mirror_reaches_
     assert all(mask[:, int(left):int(right)].any() for _, left, right, _ in laid[1])
 
 
-def test_balloons_take_the_bold_face_and_signs_keep_their_own():
+def test_speech_is_bold_a_thought_is_lighter_and_signs_keep_their_own_face():
     from scanlate import scanlate
     style = {"suggested_style": "handwritten"}
     assert scanlate._font_category({"kind": "bubble"}, style) == "bold"
-    assert scanlate._font_category({"kind": "thought"}, style) == "bold"
+    assert scanlate._font_category({"kind": "thought"}, style) == "regular"
     assert scanlate._font_category({"kind": "narration"}, style) == "bold"
     assert scanlate._font_category({"kind": "sign"}, style) == "handwritten"

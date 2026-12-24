@@ -225,6 +225,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
   const [sourceLanguage, setSourceLanguage] = useState('und')
   const [mediaType, setMediaType] = useState<string | null>(null)
   const [sourceStage, setSourceStage] = useState<string | null>(null) // null until the title loads: the name depends on its kind
+  const [narrated, setNarrated] = useState(false)
   const [overview, setOverview] = useState<ReaderOverview | null>(null)
   const [data, setData] = useState<ReaderPageData | null>(null)
   // The iframe's document URL, set with the counts it belongs to, so a failed
@@ -265,6 +266,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
         if (d.source_language) setSourceLanguage(d.source_language)
         setMediaType(d.media_type)
         setSourceStage(stageLabel('source', titleKind(d.media_type, d.content_mode)))
+        setNarrated(d.content_mode === 'novel_narration')
       },
       (e) => {
         if (cancelled) return
@@ -416,10 +418,9 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
     () => (shownPage === null || !reading ? null : { id, page: shownPage, size: chapterSize }),
     [id, shownPage, chapterSize, reading],
   )
-  useDelayedSave(progressToSave, PROGRESS_DELAY_MS, (p, leaving) => {
-    const at = Date.now()
+  useDelayedSave(progressToSave, PROGRESS_DELAY_MS, (p, leaving, shownAt) => {
     // Leaving the page: the reply has nowhere to go, but the save must still reach the server.
-    sendWhenKnown(`reader.progress.${p.id}`, (f) => void readerApi.saveProgress(p.id, p.page, p.size, at, leaving ? keepaliveFetch : f).then(
+    sendWhenKnown(`reader.progress.${p.id}`, (f) => void readerApi.saveProgress(p.id, p.page, p.size, shownAt, leaving ? keepaliveFetch : f).then(
       (r) => {
         if (leaving) return
         setLastIdx({ page: p.page, size: p.size, idx: r.last_line_idx })
@@ -539,7 +540,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
         </section>
       ) : (
         <>
-          <ListenWatch dramaId={id} media={media} setMedia={setMedia} sourceLanguage={sourceLanguage} />
+          <ListenWatch dramaId={id} narrated={narrated} media={media} setMedia={setMedia} sourceLanguage={sourceLanguage} />
           {!phone && page !== null && (
             <div className="reader-bar">
               <Pager page={page} count={count} loading={pageLoading} onGo={onGo} goTo chapters={<ChapterJump dramaId={id} page={page} starts={starts} onGo={onGo} />} />

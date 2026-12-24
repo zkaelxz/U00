@@ -64,7 +64,7 @@ def test_unsaved_engine_follows_scanlates_default(env):
     entry = next(e for e in body["engines"] if e["name"] == body["engine"])
     assert body["model"] is None and body["ready"] is entry["key_configured"]
     assert {e["name"] for e in body["engines"]} == set(engine_registry.ENGINES)
-    assert all(set(e) == {"name", "label", "free", "models", "model_labels", "cloud_models",
+    assert all(set(e) == {"name", "label", "free", "price_unknown", "models", "model_labels", "cloud_models",
                                 "key_configured", "package_installed"}
                for e in body["engines"])
 

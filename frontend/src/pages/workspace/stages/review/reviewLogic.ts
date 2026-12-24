@@ -334,27 +334,23 @@ export const mentionsLineHistory = (text: string | null): boolean => !!text && t
 
 export const UNDO_CHANGED_MESSAGE = 'The lines changed since. Restore from Records → Line history instead.'
 export const UNDO_GONE_MESSAGE = 'This change can no longer be undone here. Records → Line history has the saved versions.'
-// Not "use Records instead": a Records restore would delete that note or tag without asking.
 export const UNDO_NOTES_MESSAGE =
-  'A note or emotion tag was added to a line this undo would remove, so nothing was changed. Restoring from Records would delete it: move or copy the note first.'
+  'A note or emotion tag was added to a line this undo would remove, so nothing was changed. Restoring from Records would take it off the title too, but the snapshot saved first keeps it.'
 
-/** The Records restore warning: it removes those lines and deletes their notes and tags. */
+/** The Records restore warning: the lines it removes take their notes and tags with them. */
 export function restoreLossText(lines: number): string {
   return lines === 1
-    ? '1 line this would remove has a note or emotion tag. Restoring deletes them. Move or copy the note first to keep it.'
-    : `${lines} lines this would remove have notes or emotion tags. Restoring deletes them. Move or copy the notes first to keep them.`
+    ? '1 line this would remove has a note or emotion tag, which goes with it. The snapshot saved first keeps both.'
+    : `${lines} lines this would remove have notes or emotion tags, which go with them. The snapshot saved first keeps them all.`
 }
 
 export type UndoKind = 'split' | 'merge' | 'delete' | 'resplit'
 
-/** What an undo really brings back: notes and emotion tags live outside the snapshot, so a
- *  deleted line's are gone and a merge's stay on the line they were merged into (except where
- *  that line had its own tag, or a note on the same term, which won). */
 export function undoDoneMessage(kind: UndoKind): string {
   if (kind === 'delete')
-    return 'Undone. The line is back with its text, translation, timing, speaker and flag, but not its notes or emotion tag.'
+    return 'Undone. The line is back with its text, translation, timing, speaker, flag, notes and emotion tag.'
   if (kind === 'merge')
-    return 'Undone. The merged lines are back. Their notes and emotion tags stay on the line they were merged into, unless that line already had its own tag or a note on the same word.'
+    return 'Undone. The merged lines are back, each with its own notes and emotion tag.'
   return 'Undone. The lines are back as they were before.'
 }
 
@@ -424,6 +420,20 @@ export function pickJumpKind(remembered: string, counts: Record<JumpKind, number
   const kind = (JUMP_KINDS as string[]).includes(remembered) ? (remembered as JumpKind) : 'flagged'
   if (counts[kind] > 0) return kind
   return JUMP_KINDS.find((k) => counts[k] > 0) ?? kind
+}
+
+// The phone's line bar has room for one step button; a gap has no line for it to open.
+const STEP_KINDS: StepKind[] = ['flagged', 'unreviewed', 'no_speaker']
+export const PHONE_STEP: Record<StepKind, { text: string; label: string }> = {
+  flagged: { text: 'Next flagged\u00a0›', label: 'Next flagged line' },
+  unreviewed: { text: 'Next unchecked\u00a0›', label: 'Next unchecked line' },
+  no_speaker: { text: 'Next no speaker\u00a0›', label: 'Next line with no speaker' },
+}
+
+/** What that button steps to: Jump to's remembered kind while it has lines, else the first kind that has; null when none has. */
+export function phoneStepKind(remembered: string, counts: Record<StepKind, number>): StepKind | null {
+  const has = STEP_KINDS.filter((k) => counts[k] > 0)
+  return has.find((k) => k === remembered) ?? has[0] ?? null
 }
 
 export function chipLabel(filter: LineFilter, count: number | null): string {

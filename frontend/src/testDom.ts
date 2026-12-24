@@ -54,10 +54,16 @@ export class FakeElement extends FakeNode {
   value = ''
   constructor(tag: string, doc: FakeDocument | null) { super(1, tag.toUpperCase(), doc) }
   get tagName() { return this.nodeName }
+  // React sets which <option> of a controlled <select> is selected through this list.
+  get options(): FakeElement[] {
+    const inside = (n: FakeNode): FakeElement[] => n.childNodes.flatMap((c) => (c.nodeName === 'OPTION' ? [c as FakeElement] : inside(c)))
+    return inside(this)
+  }
   setAttribute(k: string, v: unknown) { this.attributes.set(k, String(v)) }
   getAttribute(k: string) { return this.attributes.get(k) ?? null }
   hasAttribute(k: string) { return this.attributes.has(k) }
   removeAttribute(k: string) { this.attributes.delete(k) }
+  focus() {}
   find(test: (e: FakeElement) => boolean): FakeElement | null {
     for (const c of this.childNodes) {
       if (!(c instanceof FakeElement)) continue

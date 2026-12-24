@@ -35,10 +35,10 @@ export function canChangeOwners(s: SessionState): boolean {
   return s.status === 'ready' && s.me.permissions.includes('admin.users')
 }
 
-/** The new owner on its row; "Created at the PC" follows it. */
+/** The new owner on its row, and on the titles a private series took along; "Created at the PC" follows it. */
 export function applyOwner(items: SharingItem[], r: SetOwnerResult): SharingItem[] {
   return items.map((i) =>
-    i.kind === r.kind && i.id === r.id
+    (i.kind === r.kind && i.id === r.id) || (i.kind === 'drama' && r.titles_moved.includes(i.id))
       ? { ...i, owner_user_id: r.owner_user_id, owner_name: r.owner_name, created_at_pc: r.owner_user_id === null }
       : i,
   )

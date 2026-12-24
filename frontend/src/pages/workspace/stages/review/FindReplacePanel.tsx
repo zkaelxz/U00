@@ -27,6 +27,7 @@ export function FindReplacePanel({ dramaId, seed, ask, onChanged, onClose }: Pro
   const [find, setFind] = useState('')
   const [replace, setReplace] = useState('')
   const [caseSensitive, setCaseSensitive] = useState(false)
+  const [wholeWord, setWholeWord] = useState(false)
   const [useRegex, setUseRegex] = useState(false)
   const [matches, setMatches] = useState<ReviewMatch[] | null>(null)
   const [result, setResult] = useState<{ r: ApplyOutcome; tried: ReviewMatch[] } | null>(null)
@@ -54,7 +55,7 @@ export function FindReplacePanel({ dramaId, seed, ask, onChanged, onClose }: Pro
   const preview = () => {
     setResult(null)
     setHeld(null)
-    previewFindReplace(dramaId, { find, replace, case_sensitive: caseSensitive, use_regex: useRegex }).then(
+    previewFindReplace(dramaId, { find, replace, case_sensitive: caseSensitive, whole_word: wholeWord, use_regex: useRegex }).then(
       (m) => {
         setError(null)
         setMatches(m)
@@ -94,6 +95,9 @@ export function FindReplacePanel({ dramaId, seed, ask, onChanged, onClose }: Pro
         <div className="setting-list review-toggles">
           <Field label="Match case">
             <Toggle checked={caseSensitive} onChange={(on) => { setCaseSensitive(on); setMatches(null) }} />
+          </Field>
+          <Field label="Whole words">
+            <Toggle checked={wholeWord} onChange={(on) => { setWholeWord(on); setMatches(null) }} />
           </Field>
           <Field label="Regular expression">
             <Toggle checked={useRegex} onChange={(on) => { setUseRegex(on); setMatches(null) }} />

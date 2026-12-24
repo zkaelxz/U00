@@ -235,7 +235,9 @@ _COMPARE_ERRORS = error_responses(400, 404, 409, 422, 503)
              responses=_COMPARE_ERRORS)
 def post_retranscribe_lines(payload: RetranscribeManyRequest, request: Request,
                             drama_id: int = Path(ge=1)):
-    if payload.whisper_size:
+    if payload.engine == "second":
+        model_readiness_service.require_ready(is_at_pc(request), model_readiness_service.for_second_engine)
+    elif payload.whisper_size:
         model_readiness_service.require_ready(
             is_at_pc(request), model_readiness_service.for_whisper_size, payload.whisper_size)
     else:
@@ -243,7 +245,8 @@ def post_retranscribe_lines(payload: RetranscribeManyRequest, request: Request,
             is_at_pc(request), model_readiness_service.for_title_whisper, drama_id)
     return retranscribe_many_service.start_retranscribe_many(
         drama_id, payload.line_ids, initial_prompt=payload.initial_prompt,
-        extra_names=payload.extra_names, whisper_size=payload.whisper_size, language=payload.language)
+        extra_names=payload.extra_names, whisper_size=payload.whisper_size, language=payload.language,
+        engine=payload.engine)
 
 
 @router.get("/dramas/{drama_id}/retranscribe-lines",

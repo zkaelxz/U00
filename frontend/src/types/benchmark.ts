@@ -380,6 +380,8 @@ export interface TranslateSweepEstimate {
   passes_done: number
   passes_to_run: number
   estimated_cost_usd: number
+  /** The engine's server sets the price, so the figure above is not it. */
+  price_unknown: boolean
   /** False for a free engine: the monthly cap doesn't apply. */
   cap_applies: boolean
   monthly_cap_usd: number

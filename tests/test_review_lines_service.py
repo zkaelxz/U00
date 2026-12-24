@@ -140,6 +140,19 @@ class TestPreview:
         r = svc.preview_find_replace(did, "cat", "fox", case_sensitive=True)
         assert r[0]["new_text"] == "Cat and fox"
 
+    def test_whole_words(self, isolated_db):
+        did = _seed(isolated_db, [
+            Line(idx=0, start=0, end=1, zh="a", en="The other one, he said. (He's here)"),
+            Line(idx=1, start=1, end=2, zh="b", en="Tell Mr. Lin, Mr.Lin, that's 5% off")])
+        def new(find, **kw):
+            return [m["new_text"] for m in svc.preview_find_replace(did, find, "X", **kw)]
+        assert new("he") == ["TX otXr one, X said. (X's Xre)"]
+        assert new("he", whole_word=True) == ["The other one, X said. (X's here)"]
+        # Text that ends in punctuation is a whole word next to a space or a letter.
+        assert new("Mr.", whole_word=True) == ["Tell X Lin, XLin, that's 5% off"]
+        assert new("% off", whole_word=True) == ["Tell Mr. Lin, Mr.Lin, that's 5X"]
+        assert new("t?he|sai", whole_word=True, use_regex=True) == ["X other one, X said. (X's here)"]
+
     def test_regex_toggle(self, isolated_db):
         did = self._did(isolated_db)
         assert [m["idx"] for m in svc.preview_find_replace(did, "c.t", "X", use_regex=True)] == [0, 2]

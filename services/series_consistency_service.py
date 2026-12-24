@@ -11,7 +11,8 @@ heuristic: a line with no capitalised name is listed as "unnamed" and never flag
 a pronoun is a legitimate rendering.
 
 Fixing is not done here: the report carries the line ids so the UI can hand them to the
-existing stronger-engine redo (glossary_flagged_service.start_redo).
+existing stronger-engine redo (glossary_flagged_service.start_redo), which leaves out lines
+marked Checked, so their ids are not carried.
 
 Title visibility follows ownership_service; no FastAPI import.
 """
@@ -67,7 +68,7 @@ def build_report(principal, series_id: int) -> dict:
     by_original = {t["term_original"]: t for t in terms}
     known_names = {t["term_translation"].strip().casefold() for t in terms}
 
-    # term_original -> rows of (drama_id, line_id, idx, en, canonical?)
+    # term_original -> rows of (drama_id, line_id, idx, en, canonical?, checked?)
     hits: Dict[str, list] = defaultdict(list)
     lines_scanned = 0
     glossary_missing_lines = 0
@@ -88,7 +89,8 @@ def build_report(principal, series_id: int) -> dict:
             if row.flag == GLOSSARY_FLAG and missing:
                 glossary_missing_lines += 1
             for src, _tr in required:
-                hits[src].append((title["id"], row.id, row.idx, en, (src, _tr) not in missing))
+                hits[src].append((title["id"], row.id, row.idx, en, (src, _tr) not in missing,
+                                  bool(row.reviewed)))
         if lines_scanned >= MAX_LINES:
             break
 
@@ -131,16 +133,18 @@ def _term_report(term: dict, rows: list, known_names: set) -> dict:
 
 
 def _rendering(kind: str, text: str, rows: list) -> dict:
-    by_title: Dict[int, List[int]] = defaultdict(list)
-    for drama_id, line_id, _idx, _en, _ok in rows:
-        by_title[drama_id].append(line_id)
+    counts: Counter = Counter(r[0] for r in rows)
+    redoable: Dict[int, List[int]] = defaultdict(list)
+    for drama_id, line_id, _idx, _en, _ok, checked in rows:
+        if not checked:
+            redoable[drama_id].append(line_id)
     flagged = kind == "other"
     return {
         "text": text, "kind": kind, "count": len(rows), "flagged": flagged,
         # Line ids are only carried where a redo can be offered.
-        "titles": [{"drama_id": d, "line_count": len(ids),
-                    "line_ids": ids[:MAX_LINE_IDS_PER_TITLE] if flagged else []}
-                   for d, ids in by_title.items()],
+        "titles": [{"drama_id": d, "line_count": n,
+                    "line_ids": redoable[d][:MAX_LINE_IDS_PER_TITLE] if flagged else []}
+                   for d, n in counts.items()],
         "examples": [{"drama_id": d, "line_id": lid, "idx": idx, "en": en[:MAX_EXAMPLE_CHARS]}
-                     for d, lid, idx, en, _ok in rows[:MAX_EXAMPLES]],
+                     for d, lid, idx, en, _ok, _checked in rows[:MAX_EXAMPLES]],
     }

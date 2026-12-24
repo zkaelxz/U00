@@ -34,7 +34,13 @@ that keeps a few, and picking one to restore from.
   runs on one day replace that day's earlier copy, never yesterday's);
   "weekly" = among the remaining copies, the FIRST (oldest) copy of each ISO
   week (UTC), keeping the 4 most recent such weeks. Every other such copy
-  is deleted, so at most 11 remain. The copy just written is always kept and
+  is deleted, so at most 11 remain, plus the few kept for their files: the
+  newest copy that has any media, however many database-only copies follow
+  it; for the titles that copy lacks files of, the newest older copies that
+  have them (_FOR_LACKING_TITLES at most, so they can't fill the drive); and,
+  while the newest copy was made with a folder of the library out of reach
+  (`dramas` is a link and its drive is gone), the newest one that wasn't.
+  The missing files may only be in those. The copy just written is always kept and
   is the anchor: a copy dated after it (a future-dated name, a legacy file
   with a future time, a clock set back) takes no slot and is never deleted.
   Two runs within one second get names one second apart. A copy's date is
@@ -60,6 +66,7 @@ No result or error message carries a filesystem path (copies are named by
 file name only). No FastAPI import.
 """
 
+import collections
 import contextlib
 import datetime
 import json
@@ -433,7 +440,11 @@ def _read_copy(path: str) -> tuple:
     """(_OK, manifest), (_UNREADABLE, None) or (_DAMAGED, None)."""
     try:
         with zipfile.ZipFile(path) as zf:
-            return _OK, _read_manifest(zf)
+            manifest = _read_manifest(zf)
+            if manifest["kind"] == "full":
+                manifest["title_files"] = collections.Counter(
+                    found[1] for found in map(_TITLE_MEDIA_RE.match, zf.namelist()) if found)
+            return _OK, manifest
     except OSError:
         return _UNREADABLE, None
     except Exception:
@@ -441,6 +452,37 @@ def _read_copy(path: str) -> tuple:
         # manifest check raise (BadZipFile, NotImplementedError for an
         # unknown compression, struct/zlib errors, ...) is damage.
         return _DAMAGED, None
+
+
+# A title's own files, but not the chapter list a database-only copy has too.
+_TITLE_MEDIA_RE = re.compile(r"dramas/([0-9]+)/(?!chapters\.json$)", re.ASCII)
+_FOR_LACKING_TITLES = 2
+
+
+def _lacking(copy: dict) -> set:
+    """Ids (as in the zip's folder names) of the titles a copy says it lacks files of; none for a copy
+    from before copies said so."""
+    ids = (copy["manifest"].get("media") or {}).get("lacking")
+    return set(map(str, ids)) if isinstance(ids, list) else set()
+
+
+def _kept_for_files(pool: list) -> set:
+    """Names of the copies in _rotation_pool's list (newest first) that the
+    rotation keeps for their files (see the module docstring)."""
+    media = [copy for copy in pool if copy["manifest"].get("title_files")]
+    keep = {copy["name"] for copy in media[:1]}
+    picked: collections.Counter = collections.Counter()
+    for did in _lacking(media[0]) if media else ():
+        def files(copy, did=did):
+            return copy["manifest"]["title_files"][did]
+        more = [copy for copy in media if files(copy) > files(media[0])]
+        if more:
+            has_all = next((copy for copy in more if did not in _lacking(copy)), None)
+            picked[(has_all or max(more, key=files))["name"]] += 1
+    keep.update(name for name, _titles in picked.most_common(_FOR_LACKING_TITLES))
+    if pool and pool[0]["manifest"].get("out_of_reach"):
+        keep.update([copy["name"] for copy in pool if not copy["manifest"].get("out_of_reach")][:1])
+    return keep
 
 
 def _retention(readable: list) -> dict:
@@ -486,7 +528,8 @@ def _prune(folder: str, new_name: str) -> int:
     `new_name` in place (and recorded it); it is always kept and anchors
     the rule. Only managed copies in _rotation_pool are ever deleted: never
     another library's or a clone's, never one that can't be read or proves
-    no owner, never one kept for its sources.db (_keep_last_sources_copy).
+    no owner, never one kept for its files (_kept_for_files) or its
+    sources.db (_keep_last_sources_copy).
     Nothing is deleted unless the new copy reads back as this library's."""
     ident = _identity_info()
     entries = _classify(folder, ident)
@@ -494,10 +537,10 @@ def _prune(folder: str, new_name: str) -> int:
     if new is None or new["owner"] != _THIS:
         return 0
     pool = _rotation_pool(entries, new)
-    kept = _retention(pool)
+    kept = {*_retention(pool), *_kept_for_files(pool), *ident["sources_keep"]}
     removed = 0
     for copy in pool:
-        if copy["name"] in kept or copy["name"] in ident["sources_keep"]:
+        if copy["name"] in kept:
             continue
         try:
             os.remove(copy["path"])     # removes a name, never follows a link
@@ -566,8 +609,9 @@ def snapshot_info() -> dict:
     default_copy: None, copies}. copies lists every copy newest first (by
     name date) as {name, created_at, size, kind, drama_count, readable,
     kept_as, managed, sequence, sources_left_out}: names only, never paths
-    (kept_as "sources": kept only for its sources.db). When copies exist
-    but none can be read: {exists: True, readable: False, copies}."""
+    (kept_as "sources" or "files": kept only for its sources.db or for its
+    media or novel text). When copies exist but none can be read:
+    {exists: True, readable: False, copies}."""
     with _snapshot_lock:
         ident = _identity_info()
         entries = _classify(_target_dir(create=False), ident)
@@ -576,7 +620,9 @@ def snapshot_info() -> dict:
     # As the next run would see it: anchored on this library's newest copy.
     own = [e for e in entries if e["owner"] == _THIS]
     anchor = max(own, key=lambda e: e["sequence"]) if own else None
-    kept = _retention(_rotation_pool(entries, anchor)) if anchor else {}
+    pool = _rotation_pool(entries, anchor) if anchor else []
+    kept = {**dict.fromkeys(ident["sources_keep"], "sources"),
+            **dict.fromkeys(_kept_for_files(pool), "files"), **_retention(pool)}
     copies = []
     for e in entries:
         manifest = e["manifest"]
@@ -585,8 +631,7 @@ def snapshot_info() -> dict:
                        "size": e["size"], "readable": manifest is not None,
                        "kind": manifest["kind"] if manifest else None,
                        "drama_count": len(manifest["dramas"]) if manifest else None,
-                       "kept_as": kept.get(e["name"]) or (
-                           "sources" if e["name"] in ident["sources_keep"] else None),
+                       "kept_as": kept.get(e["name"]),
                        "managed": e["owner"] in _MANAGED, "sequence": e["sequence"],
                        "sources_left_out": bool(manifest and manifest.get("sources_left_out"))})
     pick, ambiguous = _default_pick(entries)

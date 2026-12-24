@@ -263,7 +263,7 @@ def start_fix_flagged(drama_id: int, engine_name: str | None = None, model: str 
                       job_cost_cap_usd: float | None = None, include_genre_notes: bool | None = None,
                       default_female_pronouns: bool | None = None) -> dict:
     """Re-transcribes (when the drama has audio) and re-translates every
-    currently flagged line, clearing the flag on lines it changed. Stops at
+    currently flagged line not marked Checked, clearing the flag on lines it changed. Stops at
     the spending cap, keeping what was fixed."""
     # Fixing a flagged line rewrites its zh/en in place.
     ownership_service.require_acting_lines_edit()
@@ -272,9 +272,14 @@ def start_fix_flagged(drama_id: int, engine_name: str | None = None, model: str 
         raise InvalidInputError("job_cost_cap_usd can't be negative.")
 
     def precheck(lines):
-        if not any(ln.flag for ln in lines):
+        flagged = [ln for ln in lines if ln.flag]
+        if not flagged:
             raise UnsupportedOperationError("No lines are flagged.")
-        if not fixflag_translate.split_timing_flags([ln for ln in lines if ln.flag])[0]:
+        unchecked, _ = fixflag_translate.split_checked(flagged)
+        if not unchecked:
+            raise UnsupportedOperationError(
+                "Every flagged line is Checked, so it stays as it is. Untick Checked on the ones to redo.")
+        if not fixflag_translate.split_timing_flags(unchecked)[0]:
             raise UnsupportedOperationError(
                 "Only timing flags are set, and rewording can't fix those. "
                 "Use the timing tools instead.")

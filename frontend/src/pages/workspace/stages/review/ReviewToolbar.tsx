@@ -54,6 +54,8 @@ interface Props {
   // A phone has no room for the transport row's Jump to and Waveform, so its More sheet carries them.
   phoneJumpTo?: ((close: () => void) => ReactNode) | null
   phoneWave?: ((close: () => void) => ReactNode) | null
+  // The tools are folded at the end of a phone's page, so its More sheet starts with the way to them.
+  onOpenTools?: () => void
   // Simple's switch between the check queue and every line, on a row of its own above the chips.
   lead?: ReactNode
   // The check queue: only that switch; the filters, search and More are under All.
@@ -491,6 +493,14 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
       </Sheet>
       <Sheet open={moreOpen} title="More" onClose={closeMore}>
         <div className="review-more-sheet">
+          {p.onOpenTools && (
+            <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => {
+              closeMore()
+              p.onOpenTools?.()
+            }}>
+              Checks and tools
+            </button>
+          )}
           {(playerHost || p.phoneWave) && (
             <section aria-label="Player" ref={(el) => {
               // The sheet is modal: Pop out's floating player, or the line a Seek goes to, would sit under it. A switch

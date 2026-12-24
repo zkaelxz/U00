@@ -672,6 +672,8 @@ test.describe(() => {
     const main = page.getByRole('link', { name: 'Translate 1 line', exact: true })
     const tools = page.getByRole('region', { name: 'Checks and tools' })
     const tabs = tools.getByRole('tablist', { name: 'Review tools' })
+    await expect(tabs).toBeHidden()
+    await tools.getByRole('button', { name: 'Checks and tools' }).tap()
     // The title page has its episodes on the Overview, so the tools end with Finish.
     await expect(tabs.getByRole('tab')).toHaveText([/^Look for problems/, /^Change many lines/, 'Finish'])
     // Line #1, not the first row: while the lines load, the list holds placeholder rows that are then replaced.

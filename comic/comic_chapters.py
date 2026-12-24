@@ -337,6 +337,24 @@ def set_covers(drama_id: int, filenames, cover: bool) -> None:
         _save(drama_id, manifest)
 
 
+def use_forward_slashes(folder: str) -> None:
+    """Turns "pages\\x.png", as an older Windows library stored it, into "pages/x.png" in the chapter
+    file, and its last good copy, among a title's files in `folder`. A backup import does this to
+    the title's page rows, and an entry only counts for a row with exactly its name.
+    It works on the bytes because the file comes from someone's backup: a damaged one must not stop
+    the import, and one with a very long link takes many seconds to read the usual way."""
+    for name in (MANIFEST_NAME, BACKUP_NAME):
+        path = os.path.join(folder, name)
+        if not os.path.isfile(path) or os.path.getsize(path) > MAX_MANIFEST_BYTES:
+            continue
+        with open(path, "rb") as f:
+            data = f.read()
+        fixed = data.replace(b'"pages\\\\', b'"pages/')   # JSON writes one backslash as two
+        if fixed != data:
+            with open(path, "wb") as f:
+                f.write(fixed)
+
+
 def load_checked(drama_id: int) -> tuple:
     """(manifest, readable), so a caller about to move pages can refuse up
     front instead of finding out halfway."""

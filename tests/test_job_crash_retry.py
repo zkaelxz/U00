@@ -165,11 +165,16 @@ def test_a_queued_job_keeps_its_cpu_retry(run_dir):
     bg.clear_job("crash_retry_queued")
 
 
+# Windows has no SIGBUS or SIGKILL: a SIGBUS exit cannot happen there, and 9 is SIGKILL's
+# number on every POSIX system, so a -9 exit still must not count as a crash on Windows.
 @pytest.mark.parametrize("exitcode, crashed", [
-    (-signal.SIGSEGV, True), (-signal.SIGABRT, True), (-signal.SIGBUS, True),
+    (-signal.SIGSEGV, True), (-signal.SIGABRT, True),
+    pytest.param(-getattr(signal, "SIGBUS", 0), True,
+                 marks=pytest.mark.skipif(not hasattr(signal, "SIGBUS"),
+                                          reason="this platform has no SIGBUS")),
     (3221225477, True), (0xC0000409, True),
-    (-signal.SIGKILL, False), (-signal.SIGTERM, False), (0xC000013A, False), (0, False),
-    (1, False), (None, False)])
+    (-getattr(signal, "SIGKILL", 9), False), (-signal.SIGTERM, False), (0xC000013A, False),
+    (0, False), (1, False), (None, False)])
 def test_only_a_native_fault_counts_as_a_crash(exitcode, crashed):
     assert crash_retry.is_native_crash(exitcode) is crashed
 

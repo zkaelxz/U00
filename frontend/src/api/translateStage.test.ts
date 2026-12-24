@@ -19,6 +19,7 @@ import {
   saveAddressTerms,
   saveCharacter,
   saveGlossaryTerm,
+  saveOrFindGlossaryTerm,
   saveInstructions,
   saveTranslatePreset,
   startTranslateRun,
@@ -71,6 +72,19 @@ describe('translate stage api', () => {
     await saveAddressTerms(2, [{ term: '姐姐', translation: 'big sister' }], f)
     expect(calls.map((c) => c.url)).toEqual(['/api/glossary/dramas/2/address-terms', '/api/glossary/dramas/2/address-terms'])
     expect(JSON.parse(String(calls[1].init?.body))).toEqual({ terms: [{ term: '姐姐', translation: 'big sister' }] })
+  })
+
+  it('gives the term the glossary already has when adding it is refused, and any other refusal as it is', async () => {
+    const term = { id: 5, term_original: 'a', term_translation: 'kept' }
+    const refusedWith = (details: unknown) => ((_url: string, init?: RequestInit) => Promise.resolve(
+      init?.method === 'POST'
+        ? new Response(JSON.stringify({ error: { code: 'conflict', message: 'No.', details } }), { status: 409 })
+        : new Response(JSON.stringify([term]), { status: 200 }))) as typeof fetch
+    const add = (f: typeof fetch) => saveOrFindGlossaryTerm(2, { term_original: 'a', term_translation: 'b' }, f)
+    expect(await add(refusedWith({ reason: 'term_exists', term_id: 5 }))).toEqual(term)
+    await expect(add(refusedWith({ reason: 'term_exists', term_id: 6 }))).rejects.toMatchObject({ status: 409 })
+    await expect(add(refusedWith(null))).rejects.toMatchObject({ status: 409 })
+    expect(await add(fakeFetch(200, term, []))).toBeNull()
   })
 
   it('posts glossary, instruction and character writes to their routes', async () => {

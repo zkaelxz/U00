@@ -43,6 +43,7 @@ export const seriesJobId = (source: string) => `sources_series_${source}`
 export const CHECK_JOB_ID = 'sources_chapter_check'
 export const signinJobId = (source: string) => `sources_signin_${source}`
 export const tierTestJobId = (source: string) => `sources_tiertest_${source}`
+export const stageCheckJobId = (source: string) => `sources_stagecheck_${source}`
 
 // Reads
 export const listSources = (f?: Fetch) => getJson<SourceSummary[]>(BASE, f)
@@ -121,6 +122,8 @@ export const setExtensionOnly = (name: string, extension_only: boolean, note?: s
   postJson<ExtensionOnlyMark>(`${BASE}/${seg(name)}/extension-only`, { extension_only, note }, pcOnlyFetch(f))
 export const resetSourceHealth = (name: string, f?: Fetch) =>
   postJson<SourceHealth>(`${BASE}/${seg(name)}/health/reset`, undefined, pcOnlyFetch(f))
+export const checkSourceStages = (name: string, f?: Fetch) =>
+  postJson<SourcesJobStarted>(`${BASE}/${seg(name)}/health/check`, undefined, pcOnlyFetch(f))
 export const updateSourcesSettings = (changes: SourcesSettingsUpdate, f?: Fetch) =>
   postJson<SourcesSettings>(`${BASE}/settings`, changes, pcOnlyFetch(f))
 export const clearSourcesCache = (f?: Fetch) =>

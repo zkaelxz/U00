@@ -6,16 +6,16 @@ the service; no URL field exists on any model.
 
 from typing import List, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from api.schemas.common import SourceFailedChapter
 
 __all__ = ["SourcesImportRetryRow", "SourcesImportState"]
 
 
-class SourcesImportRetryRow(BaseModel):
-    chapter_id: str
-    title: str
+class SourcesImportRetryRow(SourceFailedChapter):
     status: Literal["failed", "not_attempted", "partial", "needs_ai"]
-    error: str
+    keeps_failing: bool = Field(description="The site failed to give it so often that it is retried only on its own.")
 
 
 class SourcesImportState(BaseModel):
@@ -23,7 +23,7 @@ class SourcesImportState(BaseModel):
     ones the last imports left failed or not attempted. `retry` also lists
     "partial" chapters (interrupted mid-write: check before re-importing)
     and "needs_ai" ones (layout changed: waiting for an AI-recovery confirm);
-    `retry_count` counts only the retryable ones."""
+    `retry_count` counts only the ones to retry together, so not those that keep failing."""
     source: str
     series_id: str
     drama_id: int

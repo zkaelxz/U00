@@ -102,6 +102,19 @@ def test_bulk_set_series_existing_new_and_remove(isolated_db):
     assert db.get_drama(a)["series_id"] is None and db.get_drama(b)["series_id"] is None
 
 
+def test_bulk_set_series_shares_private_titles_only_once_confirmed(isolated_db):
+    seen, private = _new("A"), _new("B")
+    db.set_item_private("drama", private, True)
+    sid = db.get_or_create_series("Saga")
+    r = las.bulk_set_series([seen, private], series_id=sid)
+    assert r["updated"] == 1
+    assert r["results"][1]["ok"] is False and r["results"][1]["error"] == "confirm_share"
+    assert db.get_drama(seen)["series_id"] == sid and db.get_drama(private)["series_id"] is None
+    assert db.get_item_ownership("drama", private)["is_private"] == 1
+    assert las.bulk_set_series([private], series_id=sid, confirm_share=True)["updated"] == 1
+    assert db.get_drama(private)["series_id"] == sid
+
+
 def test_bulk_set_series_rejects_bad_input_and_unknown_series(isolated_db):
     a = _new("A")
     with pytest.raises(InvalidInputError):
@@ -576,7 +589,8 @@ def test_restore_round_trip_keeps_backups_and_kept_entries(isolated_db):
         assert f.read() == b"signin"
     with open(os.path.join(db.LIBRARY_DIR, page_server.TOKEN_FILENAME), "rb") as f:
         assert f.read() == b"current-token"
-    assert not _leftovers()
+    # "Added later" is in no backup: the library set aside is the only place left that has it.
+    assert r["titles_left_behind"] == 1 and len(_leftovers()) == 1
 
 
 def test_backup_excludes_source_cache(isolated_db):
@@ -1019,19 +1033,46 @@ def test_artifact_write_failure_has_no_path(isolated_db, monkeypatch):
         assert db.LIBRARY_DIR not in (st.get("error") or "")
 
 
-def test_database_backup(isolated_db):
-    _new("A")
+def test_database_backup_is_a_file_restore_accepts(isolated_db, tmp_path):
+    did = _new("A")
+    audio = _write(os.path.join("dramas", str(did), "audio.wav"), b"RIFF")
     uid = auth_service.add_user("a@example.com")["id"]
     auth_service.create_session(uid)
     st = wait_for_job(lbs.start_database_backup()["job_id"])
     assert st["status"] == "done", st.get("error")
     _no_path(st["result"], db.LIBRARY_DIR)
     info = las.admin_artifact_path("database")
-    assert info["name"].endswith(".db")
-    conn = sqlite3.connect(info["path"])
-    assert conn.execute("SELECT COUNT(*) FROM dramas").fetchone()[0] == 1
+    with open(info["path"], "rb") as f:
+        data = f.read()
+    assert info["name"].endswith(".zip") and not any(
+        n.startswith("dramas/") for n in zipfile.ZipFile(io.BytesIO(data)).namelist())
+    conn = sqlite3.connect(_zip_db(data))
     assert conn.execute("SELECT COUNT(*) FROM auth_sessions").fetchone()[0] == 0
     conn.close()
+    _new("Added later")
+    _restore(data)
+    assert [d["title_en"] for d in db.list_dramas()] == ["A"] and os.path.isfile(audio)
+
+
+def test_a_database_backup_from_before_it_was_a_zip_can_still_be_downloaded(isolated_db):
+    old = _write(os.path.join("backups", "database", "library_20260101_000000.db"), b"SQLite format 3")
+    assert las.latest_admin_artifact("database")["name"] == os.path.basename(old)
+    os.utime(old, (1, 1))
+    assert wait_for_job(lbs.start_database_backup()["job_id"])["status"] == "done"
+    assert las.latest_admin_artifact("database")["name"].endswith(".zip")
+
+
+@pytest.mark.parametrize("damage", [True, False])
+def test_database_backup_leaves_a_damaged_sources_db_out(isolated_db, damage):
+    _new("A")
+    path = src_store.db_path()
+    with open(path, "wb") as f:
+        f.write(b"SQLite format 3\x00" + b"\xff" * 4096)
+    if not damage:
+        os.remove(path)
+    st = wait_for_job(lbs.start_database_backup()["job_id"])
+    assert st["status"] == "done", st.get("error")
+    assert ("sources.db" in (st["result"].get("note") or "")) is damage
 
 
 def test_bulk_translate_engines_and_skip_running(isolated_db, monkeypatch):
@@ -1334,6 +1375,29 @@ def test_media_of_titles_not_in_an_older_backup_is_not_carried(isolated_db):
     assert db.create_drama(title_en="New") > b
 
 
+def test_a_file_the_backup_could_not_read_stays_when_it_is_restored(isolated_db, monkeypatch):
+    """A video was open in another program during the backup, so the zip lacks it."""
+    did = _new("Movie")
+    db.update_drama(did, audio_filename="audio.wav", source_video_filename="video.mkv")
+    audio = _write(os.path.join("dramas", str(did), "audio.wav"), b"backed up")
+    video = _write(os.path.join("dramas", str(did), "video.mkv"), b"video")
+    real = lbs.add_file
+
+    def in_use(zf, full, arcname):
+        if full.endswith("video.mkv"):
+            raise lbs.Unreadable()
+        return real(zf, full, arcname)
+    with monkeypatch.context() as m:
+        m.setattr(lbs, "add_file", in_use)
+        data = _backup_bytes()
+    _write(os.path.join("dramas", str(did), "audio.wav"), b"newer")
+    _restore(data)
+    assert open(video, "rb").read() == b"video" and open(audio, "rb").read() == b"backed up"
+    # Another library's title can have the same number, and must not get this one's file.
+    _restore(_with_db_change(data, "UPDATE dramas SET created_at = '2001-01-01T00:00:00'"))
+    assert os.path.exists(audio) and not os.path.exists(video)
+
+
 def test_a_backup_from_another_library_gets_none_of_this_librarys_media(isolated_db):
     a = _new("Here")
     audio = _write(os.path.join("dramas", str(a), "audio.wav"), b"ours")
@@ -1478,7 +1542,19 @@ def test_backup_job_reports_skipped_files(isolated_db, monkeypatch):
     st = wait_for_job(lbs.start_backup()["job_id"])
     assert st["status"] == "done", st.get("error")
     assert st["result"]["skipped_count"] == 1
-    assert "1 file" in st["message"]
+    assert "1 file" in st["message"] and "1 file" in st["result"]["note"]
+
+
+def test_backup_job_names_the_titles_whose_media_it_lacks(isolated_db):
+    """A whole-library zip that is missing media must not just say "ready"."""
+    for title in ("Gone", "Here"):
+        did = _new(title)
+        db.update_drama(did, audio_filename="audio.wav")
+    _write(os.path.join("dramas", str(did), "audio.wav"))
+    st = wait_for_job(lbs.start_backup()["job_id"])
+    assert st["status"] == "done", st.get("error")
+    assert "1 of 2 titles" in st["result"]["note"] and "Gone" in st["result"]["note"]
+    assert "Here" not in st["result"]["note"] and st["result"]["note"] in st["message"]
 
 
 @pytest.mark.parametrize("job_id", [las.BACKUP_JOB_ID, las.AUTO_BACKUP_JOB_ID])

@@ -35,6 +35,18 @@ describe('OnlineHistoryPage', () => {
     expect(html).toContain('Clear history')
   })
 
+  it('opens the series page for a place on a site whose chapters are not read in the app', () => {
+    stubStorage(undefined, {
+      'sources.lastRead.elsewhere/s1': { chapter: 'c2', page: 4, at: Date.now(), title: 'Salt Road', site: 'Elsewhere' },
+      'sources.readList.elsewhere/s1': [{ id: 'c2', title: 'Ch. 2' }],
+    })
+    const html = renderToStaticMarkup(<OnlineHistoryPage />)
+    expect(html).toContain('Elsewhere · Ch. 2, page 4')
+    expect(html).toContain('href="#/sources?source=elsewhere&amp;series=s1&amp;title=Salt%20Road"')
+    expect(html).toContain('aria-label="Open Salt Road"')
+    expect(html).not.toContain('Continue')
+  })
+
   it('hides what was read before the history was cleared', () => {
     stubStorage(undefined, { 'sources.lastRead.mangak/s1': { chapter: 'c2', page: 4, at: 5 }, 'readOnline.clearedAt': 10 })
     expect(renderToStaticMarkup(<OnlineHistoryPage />)).toContain('Nothing read yet')

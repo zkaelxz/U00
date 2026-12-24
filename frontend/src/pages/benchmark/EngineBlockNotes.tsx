@@ -28,6 +28,11 @@ export function EngineBlockNotes({ engines }: { engines: BenchmarkEngineOption[]
               Open Diagnostics
             </ButtonLink>
           )}
+          {gate!.card && (
+            <ButtonLink href={routeHref({ name: 'settings', card: gate!.card })} variant="ghost" size="sm">
+              Set it up in Settings
+            </ButtonLink>
+          )}
         </p>
       ))}
     </>
