@@ -3,6 +3,8 @@ import { routeHref } from '../../router'
 import type { StorageLike } from '../../components/sectionStorage'
 import { readPref, writePref } from '../../hooks/usePersistedState'
 
+import { inRenderWindow } from '../comic/comicLogic'
+
 // Mirrors READER_SOURCES in services/sources_reader_service.py; the server refuses any other site.
 export const READABLE_SOURCES = ['mangak', 'rawkuma']
 export const READ_AHEAD = 3
@@ -38,6 +40,13 @@ export function neighbours(list: ReadChapter[], chapter: string): { prev: ReadCh
 export function pagesAhead(current: number, count: number): number[] {
   return Array.from({ length: READ_AHEAD }, (_, k) => current + 1 + k).filter((n) => n <= count)
 }
+
+// Every held page asks the PC at once, and the PC refuses past its waiting cap (_MAX_WAITING_PER_OWNER, 8), so the
+// strip holds fewer than the comic viewer does: this many each side of the current page.
+const HOLD_RADIUS = 3
+
+/** Whether a page of the long strip holds its picture. */
+export const holdsPicture = (n: number, current: number): boolean => inRenderWindow(n, current, HOLD_RADIUS)
 
 export type LastRead = { chapter: string; page: number }
 

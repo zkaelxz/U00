@@ -19,6 +19,7 @@ from api.api_config import ApiSettings
 from api.server import create_app
 from lib.errors import ConflictError, NotFoundError
 from services import auth_service, chapter_check_service, ownership_service, sources_list_cache
+from services import sources_import_service
 from services import sources_move_service as moves
 from services import sources_save_service as saves
 from services import sources_search_service as search
@@ -1004,3 +1005,36 @@ def test_someone_who_stopped_tracking_since_the_move_is_not_brought_back(client)
 
 def _undo_as(c, headers, move):
     return c.post(f"/api/sources/tracked/migrations/{move['migration_id']}/undo", headers=headers)
+
+
+def test_a_move_stops_listing_the_old_sites_retry_rows_on_the_title(client):
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did)
+    store.record_import_retry("old", "o1", did, [("a3", "第3话", "failed", "x"),
+                                                 ("a5", "第5话", "needs_ai", "layout")])
+
+    def listed():
+        return [(r["chapter_id"], r["status"]) for r in sources_import_service.get_import_state("old", "o1", did)["retry"]]
+
+    before, rows = listed(), _dump("import_retry")
+    _open_new(client)
+    done = _move(client)
+    assert listed() == []
+    # The rows stay as history: an undo, or the old series tracked for the title again, lists them.
+    assert len(_dump("import_retry")["import_retry"]) == 2
+    assert _undo(client, done["migration_id"]).status_code == 200
+    assert listed() == before and _dump("import_retry") == rows
+
+
+def test_retry_rows_show_again_for_the_old_series_tracked_again_or_retried_since(client):
+    did = db.create_drama(title_en="T", media_type="manhua")
+    _tracked_old(did)
+    store.record_import_retry("old", "o1", did, [("a3", "第3话", "failed", "x")])
+    _open_new(client)
+    _move(client)
+    _tracked_old(did)
+    assert [r["status"] for r in store.import_retry_rows("old", "o1", did)] == ["failed"]
+    store.untrack_series("old", "o1")
+    assert store.import_retry_rows("old", "o1", did) == []
+    store.record_import_retry("old", "o1", did, [("a3", "第3话", "failed", "again")])
+    assert [r["error"] for r in store.import_retry_rows("old", "o1", did)] == ["again"]

@@ -16,7 +16,7 @@ import { useMediaQuery } from '../../hooks/useMediaQuery'
 import type { ComicPageInfo } from '../../types/comic'
 import { ComicGoTo, ComicPager, ComicViewControl } from '../comic/ComicControls'
 import { ComicPageView, FORBIDDEN_TEXT } from '../comic/ComicPageView'
-import { clampPage, inRenderWindow, spreadDisplayOrder, type ComicPrefs } from '../comic/comicLogic'
+import { clampPage, spreadDisplayOrder, type ComicPrefs } from '../comic/comicLogic'
 import { useAutoScroll } from '../comic/useAutoScroll'
 import { useJumpRequest, usePageJump } from '../comic/usePageJump'
 import { readerClasses, usePagedReader } from '../comic/usePagedReader'
@@ -26,7 +26,7 @@ import '../reader/reader.css'
 import '../comic/comic.css'
 import '../manga/manga.css'
 import { pageFilter, useReaderLook } from '../comic/readerLook'
-import { loadReadList, neighbours, pagesAhead, saveLastRead, sourceReadHref } from './sourceReadLogic'
+import { holdsPicture, loadReadList, neighbours, pagesAhead, saveLastRead, sourceReadHref } from './sourceReadLogic'
 
 type Props = { source: string; series: string; chapter: string; page: number | null }
 
@@ -178,7 +178,7 @@ export default function SourceReader({ source, series, chapter, page: routePage 
                   src={srcFor(p)}
                   fit={prefs.fit}
                   eager={paged || Math.abs(n - current) <= 1}
-                  mounted={paged || inRenderWindow(n, current)}
+                  mounted={paged || holdsPicture(n, current)}
                   regions={null}
                   boxText={false}
                   onProblem={onProblem}

@@ -128,16 +128,36 @@ def has_text_retry_marker(drama_id: int) -> bool:
                             "LIMIT 1", (int(drama_id),)).fetchone() is not None
 
 
+# A status prefix rather than a column: the next attempt's upsert overwrites it, so a chapter that fails
+# again is listed again without anything having to clear it.
+_MOVED = "moved:"
+
+
+def hide_retry_rows(conn, source: str, series_id: str, drama_id: int) -> None:
+    """For a series moved to another source: its waiting chapters stay as history, off the title's list."""
+    conn.execute("UPDATE import_retry SET status=? || status WHERE source=? AND series_id=? AND drama_id=? "
+                 "AND status NOT LIKE ? || '%'", (_MOVED, source, str(series_id), drama_id, _MOVED))
+
+
+def show_retry_rows(conn, source: str, series_id: str, drama_id: int) -> None:
+    conn.execute("UPDATE import_retry SET status=substr(status, ?) WHERE source=? AND series_id=? AND drama_id=? "
+                 "AND status LIKE ? || '%'", (len(_MOVED) + 1, source, str(series_id), drama_id, _MOVED))
+
+
 def import_retry_rows(source: str, series_id: str, drama_id: int) -> list:
     """The manifest's chapters still waiting for a retry, oldest first. A
-    chapter imported since (by any path, e.g. the auto-import) is left out."""
+    chapter imported since (by any path, e.g. the auto-import) is left out, and
+    so are the rows of a series moved to another source unless it is tracked for
+    the drama again."""
     with connect() as conn:
         return [dict(r) for r in conn.execute(
-            "SELECT chapter_id, title, status, error, updated_at FROM import_retry r "
-            "WHERE source=? AND series_id=? AND drama_id=? AND NOT EXISTS (SELECT 1 FROM "
+            "SELECT chapter_id, title, replace(status, ?, '') AS status, error, updated_at FROM import_retry r "
+            "WHERE source=? AND series_id=? AND drama_id=? AND (status NOT LIKE ? || '%' OR EXISTS (SELECT 1 "
+            "FROM tracked_series t WHERE t.source=r.source AND t.series_id=r.series_id AND "
+            "t.drama_id=r.drama_id)) AND NOT EXISTS (SELECT 1 FROM "
             "imported_chapters i WHERE i.source=r.source AND i.series_id=r.series_id AND "
             "i.drama_id=r.drama_id AND i.chapter_id=r.chapter_id) ORDER BY updated_at, rowid",
-            (source, str(series_id), int(drama_id)))]
+            (_MOVED, source, str(series_id), int(drama_id), _MOVED))]
 
 
 def set_tracked_drama(source: str, series_id: str, drama_id,
