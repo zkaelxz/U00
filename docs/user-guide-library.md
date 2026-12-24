@@ -60,7 +60,7 @@ Raw and translated text side by side, for proofing and language learning.
   over each word, and on a line Whisper transcribed, the words light up as they are spoken (a line edited
   since shows the readings without that); the switch is remembered in this browser. The three marks need
   permission to edit lines, and a line with no English cannot be marked. On a line marked wrong, **Suggest
-  better wording** opens a small box; sending it keeps your wording as a suggestion for the learned style (the
+  better wording** opens a small box, and the card stays on that line while it is open; sending it keeps your wording as a suggestion for the learned style (the
   same lines Review's edits teach it from) and leaves the line's English as it is. Your place is kept in this
   browser and for your account: opening the page again on any device goes back where you stopped most
   recently, paused, with **Start from the beginning** (over the top of a video, as a small pill). A tab left
@@ -165,7 +165,8 @@ Raw and translated text side by side, for proofing and language learning.
   installed; a speaker an engine has no voice for gets the same "no voice yet" message instead.
 - **Edit** (the pencil by the pager): shows each saved line on its own with a pencil. Click one, fix the
   English in the box that opens (Esc cancels), and Save; if the line changed meanwhile, the save is refused
-  and the page reloads; the page reloads with the new text. Turn the pencil off to read the joined paragraphs
+  and the page shows the new text while the box keeps yours: press that line's pencil again to save it over
+  the new text. Turn the pencil off to read the joined paragraphs
   again. In Edit, the glossary's names (blue) and terms (orange) are highlighted in the English and the
   original; tap one to change its translation, category and notes, or Delete it (**Delete term…**, then a
   second press to confirm). Select any English text to **Preview** and then **Replace** it in every line
@@ -690,7 +691,8 @@ title.
 
 **Add a Comic** (on the Comic page) makes a comic title and fills it from a pasted **Link**, picked
 **Images**, a **CBZ** file or a whole **Folder** (a folder's pictures are added in name order, subfolders
-included; images, CBZ and folder need upload rights), and sets the **Reading mode** the title opens in. A CBZ
+included, except folders whose name starts with a dot and the thumbnail, recycle and snapshot folders a NAS
+adds; images, CBZ and folder need upload rights), and sets the **Reading mode** the title opens in. A CBZ
 that unpacks to more than 20 GB is refused.
 1. Upload page images or PDFs (PC only; optionally "Slice tall strips").
 2. Pick, when the title has chapters, this chapter or all chapters. Advanced holds the **AI engine** and
@@ -755,7 +757,8 @@ leaves sound effects it finds alone; one you set to `sfx` here is translated and
 the page) lets you drag a rectangle for a new text box, up to 200 on a page, which is then selected; a new box
 is a `bubble` until you pick another **Kind** and press **Apply**; **Brush** (under Draw) drags the same
 rectangle over a bubble the run missed, then reads and translates it (two **Undo** steps: the read, then the
-box); **Find and replace** (top right) changes the English in every text box of the title: type the text, press **Preview** to see how many boxes on how many pages would change, then **Replace all**; **Undo last replace** puts back the boxes it changed unless you edited them since (the changed pages are drawn again);
+box); **Mark checked** ticks the page as proofread (the mark stays on the page, **Checked** takes it off) and **Next unchecked** jumps to the next page not ticked yet;
+**Find and replace** (top right) changes the English in every text box of the title: type the text, press **Preview** to see how many boxes on how many pages would change, then **Replace all**; **Undo last replace** puts back the boxes it changed unless you edited them since (the changed pages are drawn again);
 **Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
 was), **Show Original** shows the page without the typeset text, **Previous** and **Next** change page, and
 **Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page, and asks first if

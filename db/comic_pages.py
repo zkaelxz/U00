@@ -563,6 +563,15 @@ def undo_region_edit(page_id: int, expected_rev: int) -> tuple:
     return _page_write(page_id, expected_rev, step)
 
 
+def set_page_checked(page_id: int, drama_id: int, checked: bool) -> bool:
+    """Sets the proofreader's checked mark on a page of this drama; False when there is no such page."""
+    with contextlib.closing(db.get_conn()) as conn:
+        cur = conn.execute("UPDATE pages SET checked = ? WHERE id = ? AND drama_id = ?",
+                           (1 if checked else 0, page_id, drama_id))
+        conn.commit()
+        return cur.rowcount > 0
+
+
 def load_erase_marks(page: dict) -> list:
     """The strokes brushed over this page in the editor (Remove brush), oldest first; a malformed
     stored value counts as none, so a bad row never stops a render."""

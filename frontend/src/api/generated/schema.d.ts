@@ -3744,6 +3744,11 @@ export interface components {
              */
             chapter_page: number;
             /**
+             * Checked
+             * @default false
+             */
+            checked: boolean;
+            /**
              * Cover
              * @default false
              */
@@ -3772,6 +3777,18 @@ export interface components {
             ordinal: number;
             /** Width */
             width: number;
+        };
+        /** ComicPageChecked */
+        ComicPageChecked: {
+            /** Checked */
+            checked: boolean;
+            /** Page Id */
+            page_id: number;
+        };
+        /** ComicPageCheckedRequest */
+        ComicPageCheckedRequest: {
+            /** Checked */
+            checked: boolean;
         };
         /** ComicPageList */
         ComicPageList: {
@@ -18392,6 +18409,34 @@ export interface components {
             target_line_count: number;
         };
         /**
+         * SourceChapterMatch
+         * @description Positions in the two lists sent.
+         */
+        SourceChapterMatch: {
+            /** New Only */
+            new_only: number[];
+            /** Old Only */
+            old_only: number[];
+            /**
+             * Pairs
+             * @description (old, new) positions of the same chapter.
+             */
+            pairs: [
+                number,
+                number
+            ][];
+        };
+        /**
+         * SourceChapterMatchRequest
+         * @description Two lists of chapter titles, each in listing order.
+         */
+        SourceChapterMatchRequest: {
+            /** New */
+            new: string[];
+            /** Old */
+            old: string[];
+        };
+        /**
          * SourceConfig
          * @description Source-stage config for one drama -- config
          *     only (language/script/content mode/transcript mode) plus read-only
@@ -18711,6 +18756,37 @@ export interface components {
             retry_after: number | null;
             /** Unavailable Until */
             unavailable_until: number | null;
+        };
+        /**
+         * SourceMigrateSearchRequest
+         * @description Find a tracked or saved series on the other sources. Names and ids only, never URLs.
+         */
+        SourceMigrateSearchRequest: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tracked" | "saved";
+            /**
+             * Query
+             * @description Another name to look for. Left out: the names stored for the series.
+             */
+            query?: string | null;
+            /**
+             * Series Id
+             * @description A series id; for a saved series, its `series`.
+             */
+            series_id: string;
+            /**
+             * Source
+             * @description A source name; for a saved series, its `source` (GET /api/saved-comics/series).
+             */
+            source: string;
+            /**
+             * Sources
+             * @description Ask only these sources. Left out: every enabled one but the series' own.
+             */
+            sources?: string[] | null;
         };
         /** SourceMigration */
         SourceMigration: {
@@ -19379,10 +19455,13 @@ export interface components {
         /**
          * SourcesJobResult
          * @description `result` (only once done): search {kind, query, cancelled, results,
-         *     errors, per_source_counts} or series {kind, source, series_id, info,
-         *     chapters}. URLs are scheme+host+path only; text is scrubbed. Series
-         *     jobs also carry `source` and `series_id` while queued/running, so a
-         *     page can tell which series the per-source run is for. A job that has not
+         *     errors, per_source_counts}, series {kind, source, series_id, info,
+         *     chapters} or migrate {kind, query, cancelled, asked, candidates, errors}
+         *     with candidates {source, series_id, title, url, cover_url, phone_cover,
+         *     tier (strong, possible, weak), verified, needs_open, error, already_tracked,
+         *     reasons, flags}, best first. URLs are scheme+host+path only; text is scrubbed. Series
+         *     and migrate jobs also carry the `source` and `series_id` they were started for, also
+         *     while queued/running, so a page can tell whether the run is its own. A job that has not
          *     run in this process answers status "idle" (job_id "", progress 0).
          */
         SourcesJobResult: {

@@ -39,8 +39,9 @@ from api.auth import engine_for_caller, is_at_pc, require_engines_allowed, requi
 from api.schemas.scanlate import (ScanlateRegionRedoRequest, ScanlateConfig, ScanlateExportRequest, ScanlateJobStarted,
                                   ScanlatePageDetail, ScanlateRenderRequest, ScanlateRunNotes,
                                   ScanlateRunRequest, ScanlateUploadResult)
-from api.schemas import (ComicEraseRequest, ComicReplaceApplied, ComicReplaceApplyRequest, ComicReplacePreview,
-                         ComicReplaceRequest, ComicReplaceUndone, ComicReplaceUndoRequest, ComicRegionCreateRequest, ComicRegionEditRequest,
+from api.schemas import (ComicEraseRequest, ComicPageChecked, ComicPageCheckedRequest, ComicReplaceApplied, ComicReplaceApplyRequest,
+                         ComicReplacePreview, ComicReplaceRequest, ComicReplaceUndone, ComicReplaceUndoRequest,
+                         ComicRegionCreateRequest, ComicRegionEditRequest,
                          ComicRegionUndoRequest, error_responses)
 from lib.capped_request import read_capped_form
 from comic import page_import_limits
@@ -182,6 +183,15 @@ def post_replace_apply(body: ComicReplaceApplyRequest, drama_id: int = Path(ge=1
              summary="Put back the English a find and replace changed, except boxes edited since")
 def post_replace_undo(body: ComicReplaceUndoRequest, drama_id: int = Path(ge=1, le=2**31 - 1)):
     return scanlate_find_replace_service.undo(drama_id, [c.model_dump() for c in body.changes])
+
+
+@router.post("/dramas/{drama_id}/pages/{page_id}/checked",
+             dependencies=[require_permission("lines.edit", "lines.read")],
+             response_model=ComicPageChecked, responses=_ERRS,
+             summary="Mark the page checked (proofread) or not; not an edit, so no rev is needed")
+def post_checked(body: ComicPageCheckedRequest, drama_id: int = Path(ge=1, le=2**31 - 1),
+                 page_id: int = Path(ge=1, le=2**31 - 1)):
+    return scanlate_pages_service.set_checked(drama_id, page_id, body.checked)
 
 
 @router.get("/dramas/{drama_id}/run-notes",dependencies=[require_permission("library.read")],
