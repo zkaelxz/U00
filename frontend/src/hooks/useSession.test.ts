@@ -131,7 +131,7 @@ describe('signed out', () => {
     expect(s.status === 'ready' && s.me.permissions).toEqual([])
     expect(l).toHaveBeenCalled()
   })
-  it('a 401 forgets the answers stored in the browser', async () => {
+  it('a 401 keeps the answers stored in the browser, Sign out forgets them', async () => {
     const m = new Map<string, string>()
     const storage = {
       get length() { return m.size },
@@ -147,7 +147,10 @@ describe('signed out', () => {
     const f = (async () =>
       new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'x' } }), { status: 401 })) as typeof fetch
     await getJson('/api/library/dramas', f).catch(() => null)
-    expect([...m.keys()].filter((k) => k.startsWith(RUN_KEY_PREFIX))).toEqual([])
+    const answers = () => [...m.keys()].filter((k) => k.startsWith(RUN_KEY_PREFIX))
+    expect(answers()).toEqual([`${RUN_KEY_PREFIX}reader.who.1`])
+    await signOut(() => Promise.resolve())
+    expect(answers()).toEqual([])
     expect(m.get('theme')).toBe('dark')
     vi.unstubAllGlobals()
   })
@@ -546,6 +549,8 @@ describe('the account changes outside the overlay', () => {
     vi.useFakeTimers()
     try {
       const t = setup('2', null)
+      // Noted under this same sign-in, so the app shows at once.
+      t.local.set('baihe.accountSignIn', 'off')
       const retried = vi.fn(down)
       await loadSession(retried)
       await signOut(() => Promise.resolve({}))

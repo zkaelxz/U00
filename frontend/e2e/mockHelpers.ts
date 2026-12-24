@@ -54,9 +54,26 @@ export async function expectNoSidewaysScroll(page: Page) {
   expect(scroll, 'page scrolls sideways').toBeLessThanOrEqual(client)
 }
 
-/** The Library's Filters menu (a computer): opens it unless it is already open, and returns its panel. */
-export async function openLibraryFilters(page: Page) {
-  const menu = page.locator('details.filters-menu')
-  if (!(await menu.evaluate((d) => (d as HTMLDetailsElement).open))) await menu.locator('summary').click()
-  return menu.locator('.filters-menu-panel')
+// The Library's Filters or View, a menu each on a computer and a sheet each on a phone: opens it unless it is already
+// open, and returns its panel.
+async function openLibraryPanel(page: Page, name: 'Filters' | 'View') {
+  const panel = page.getByRole('group', { name, exact: true }).or(page.getByRole('dialog', { name, exact: true }))
+  if (!(await panel.isVisible())) await page.locator('.library-toolbar').locator('summary, button').filter({ hasText: new RegExp(`^${name}`) }).click()
+  return panel
+}
+export const openLibraryFilters = (page: Page) => openLibraryPanel(page, 'Filters')
+export const openLibraryView = (page: Page) => openLibraryPanel(page, 'View')
+
+/** Picks from the Library's View and closes it again. */
+export async function setLibraryView(page: Page, pick: {
+  layout?: 'Cards' | 'Covers' | 'List'
+  sort?: string
+  group?: 'None' | 'Series' | 'Media type' | 'Status'
+}) {
+  const view = await openLibraryView(page)
+  if (pick.layout) await view.getByRole('radio', { name: pick.layout, exact: true }).check()
+  if (pick.sort) await view.getByLabel('Sort by').selectOption(pick.sort)
+  if (pick.group) await view.getByRole('radio', { name: pick.group, exact: true }).check()
+  await page.keyboard.press('Escape')
+  await expect(view).toBeHidden()
 }

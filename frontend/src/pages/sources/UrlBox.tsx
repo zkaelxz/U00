@@ -1,6 +1,7 @@
 /*
- * UrlBox: paste a link, preview what it is (S-5, R1: a paced job,
- * sources_url_preview), then act on it:
+ * UrlBox: what shows under Browse's box for a link typed or pasted there: a
+ * check of the site, then, once the link is opened, its preview (S-5, R1: a
+ * paced job, sources_url_preview, owned by SearchPanel) and what can be done:
  *
  *   series / chapter link  "Open series" (the chapter is ticked)
  *   novel page             pick a drama, "Import text" (R2, NovelUrlImport)
@@ -14,17 +15,15 @@
  * preview and novel import read the paste instead of the site); nothing
  * retries by itself. "Will this site work?" (SiteCheck, SO02) checks the
  * typed link once without importing. The link is kept in memory only: a preview
- * found on load (an earlier run) shows, but importing needs the link again.
+ * found still running on load shows, but importing needs the link again.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { hasStatus } from '../../api/client'
-import { startUrlPreview, URL_PREVIEW_JOB_ID } from '../../api/sourcesImport'
 import { getMediaStatus } from '../../api/workspace'
 import { Badge } from '../../components/Badge'
 import { ButtonLink } from '../../components/Button'
 import { ErrorBanner } from '../../components/ErrorBanner'
-import { Field } from '../../components/Field'
 import { buttonClass } from '../../components/uiClasses'
 import { useJob, useJobRun } from '../../hooks/useJob'
 import { usePcOnly } from '../../hooks/usePcOnly'
@@ -45,87 +44,51 @@ import { useDramaList } from './useDramaList'
 import { describeSourceError, sourceProgressPercent } from './sourcesFormat'
 import { seriesSafeHref } from './sourcesSeries'
 import {
-  MAX_URL_LEN, PASTED_COMIC_NOTE, PREVIEW_NOTES, checkUrl, contentTypeLabel, dramaLabel, previewAction, previewFacts, videoDramas,
+  PASTED_COMIC_NOTE, PREVIEW_NOTES, contentTypeLabel, dramaLabel, previewAction, previewFacts, videoDramas,
 } from './urlImportFormat'
-import { useSourcesJob } from './useSourcesJob'
+import type { SourcesJob } from './useSourcesJob'
 
 type Props = {
+  // The link in the box, once it can be opened.
+  typed: string | null
+  // The link the preview is for (null: none opened yet, or a preview found running on load).
+  url: string | null
+  job: SourcesJob<UrlPreview>
   // Source name -> display name.
   display: (name: string) => string
+  onOpen: (url: string) => void
   onOpenSeries: (s: OpenSeries, chapterId: string | null) => void
-  // A link handed over by the web-search fallback: fills the box; the user
-  // still presses Preview.
-  handoff?: { url: string; n: number } | null
+  onClear: () => void
   // The sites, so a series link can be added to the Library in one press.
-  sources?: SourceSummary[]
+  sources: SourceSummary[]
 }
 
 const isHandoff = (e: unknown) =>
   hasStatus(e, 409) && !!(e.details as { handoff?: unknown } | null)?.handoff
 
-export function UrlBox({ display, onOpenSeries, handoff, sources }: Props) {
-  const [text, setText] = useState('')
-  const input = useRef<HTMLInputElement>(null)
-  // Each hand-off is a new object, so only a new one refills the box.
-  const [takenHandoff, setTakenHandoff] = useState<Props['handoff']>(null)
-  if (handoff && handoff !== takenHandoff) {
-    setTakenHandoff(handoff)
-    setText(handoff.url.slice(0, MAX_URL_LEN))
-  }
-  useEffect(() => {
-    if (handoff) requestAnimationFrame(() => input.current?.focus())
-  }, [handoff])
-  // The link the shown preview is for (null: a preview found on load).
-  const [previewed, setPreviewed] = useState<string | null>(null)
+export function UrlBox({ typed, url, job, display, onOpen, onOpenSeries, onClear, sources }: Props) {
   // SO03: a preview read from page source pasted after a verification page.
   const [pasted, setPasted] = useState<{ url: string; html: string; preview: PastedPreview } | null>(null)
-  // No reattach on 409: the running preview may be another tab's link, and
-  // the card would then show that link while importing acts on `previewed`.
-  const job = useSourcesJob<UrlPreview>(URL_PREVIEW_JOB_ID, { reattachOn409: false })
   const running = job.status === 'running'
-  const reason = checkUrl(text)
+  if (running && pasted) setPasted(null)
+  // A preview found on load shows only if it was still running: a finished one would come back on every visit.
+  const [seenRunning, setSeenRunning] = useState(false)
+  if (running && !seenRunning) setSeenRunning(true)
+  const looking = url !== null || (seenRunning && (running || job.status === 'done'))
+  if (!typed && !looking) return null
 
-  function submit(e?: React.FormEvent) {
-    e?.preventDefault()
-    if (reason || running) return
-    const url = text.trim()
-    setPreviewed(url)
-    setPasted(null)
-    job.start(() => startUrlPreview(url))
-  }
-
-  const retry = () => {
-    if (!previewed || running) return
-    setPasted(null)
-    job.start(() => startUrlPreview(previewed))
-  }
-
+  const link = typed ?? url
   const failed = job.startedHere && job.status === 'error' ? job.error : null
-  const preview = job.status === 'done' && job.result?.kind === 'url_preview' ? job.result : null
+  const preview = looking && job.status === 'done' && job.result?.kind === 'url_preview' ? job.result : null
 
   return (
     <div className="sources-url">
-      <form className="sources-search-row sources-url-row" onSubmit={submit}>
-        <Field label="Paste a link" help="A series, chapter, novel or video page. Baihe checks what it is first; nothing is imported yet.">
-          <input
-            type="url"
-            inputMode="url"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={MAX_URL_LEN}
-            placeholder="https://…"
-            ref={input}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-        </Field>
-        {/* The card's one primary, until a preview's own action takes over. */}
-        <button type="submit" className={buttonClass(preview ? 'secondary' : 'primary')} disabled={!!reason || running}>
-          Preview
-        </button>
-      </form>
-      {reason && text.trim() !== '' && <p className="muted sources-reason">{reason}</p>}
-      <SiteCheck url={text.trim()} disabled={!!reason} />
+      {!looking && <p className="muted">A series, chapter, novel or video page. Baihe checks what it is first; nothing is imported yet.</p>}
+      <div className="sources-url-tools">
+        <SiteCheck url={link ?? ''} disabled={!link} />
+        {/* A running look has its own Cancel. */}
+        {!running && <button type="button" className={buttonClass('ghost', 'sm')} onClick={onClear}>Clear link</button>}
+      </div>
 
       <div aria-live="polite" className="sources-running">
         {running && (
@@ -155,9 +118,9 @@ export function UrlBox({ display, onOpenSeries, handoff, sources }: Props) {
       ) : failed && isHandoff(failed) ? (
         <HandoffCard
           error={failed}
-          onRetry={previewed ? retry : undefined}
-          onPasted={previewed ? (html, p) => setPasted({ url: previewed, html, preview: p }) : undefined}
-          url={previewed}
+          onRetry={url ? () => onOpen(url) : undefined}
+          onPasted={url ? (html, p) => setPasted({ url, html, preview: p }) : undefined}
+          url={url}
         />
       ) : (
         failed && (
@@ -167,7 +130,7 @@ export function UrlBox({ display, onOpenSeries, handoff, sources }: Props) {
         )
       )}
       {preview && !pasted && (
-        <PreviewCard key={previewed ?? ''} preview={preview} url={previewed} display={display} onOpenSeries={onOpenSeries} sources={sources} />
+        <PreviewCard key={url ?? ''} preview={preview} url={url} display={display} onOpenSeries={onOpenSeries} sources={sources} />
       )}
     </div>
   )
@@ -212,9 +175,9 @@ function PreviewCard({ preview: p, url, html = null, display, onOpenSeries, sour
   html?: string | null
   display: (name: string) => string
   onOpenSeries: Props['onOpenSeries']
-  sources?: SourceSummary[]
+  sources: SourceSummary[]
 }) {
-  const library = useAddToLibrary(sources ?? [])
+  const library = useAddToLibrary(sources)
   const action = previewAction(p)
   const facts = previewFacts(p)
   const link = seriesSafeHref(p.display_url)
@@ -253,7 +216,7 @@ function PreviewCard({ preview: p, url, html = null, display, onOpenSeries, sour
           </span>
         </div>
       )}
-      {needLink && <p className="muted">Paste the link again and press Preview to import it.</p>}
+      {needLink && <p className="muted">Paste the link again and press Open link to import it.</p>}
       {action === 'novel' && url && <NovelUrlImport url={url} html={html} title={title} language={p.language} />}
       {action === 'video' && url && <VideoImport url={url} html={html} identify={!p.adapter} />}
       {action === 'comic' && url && !html && <ComicUrlImport url={url} title={title} language={p.language} />}
