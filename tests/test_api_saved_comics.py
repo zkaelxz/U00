@@ -315,7 +315,8 @@ def test_turning_auto_save_off_drops_the_retries(fakes, root):
     fakes["comicx"] = _make("comicx", comic=True)
     _track("comicx")
     store.set_tracked_save("comicx", "s1", True)
-    store.set_save_pending("comicx", "s1", ["c2", "c2", "c10"])
+    with store.connect() as conn:
+        store.put_save_pending(conn, "comicx", "s1", ["c2", "c2", "c10"])
     assert store.save_pending_ids(store.list_tracked_series()[0]) == ["c2", "c10"]
     store.set_tracked_save("comicx", "s1", False)
     assert store.save_pending_ids(store.list_tracked_series()[0]) == []

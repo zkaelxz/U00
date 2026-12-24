@@ -105,7 +105,7 @@ def test_turning_on_auto_merge_starts_the_run_with_the_browser_tests():
                 " || github.event.action == 'auto_merge_enabled' }}" in text)
 
 
-# pip names on the optional-tests install line whose import name differs.
+# pip names the optional-tests job installs whose import name differs.
 _IMPORT_NAMES = {"opencv-contrib-python-headless": "cv2", "pyyaml": "yaml",
                  "opencc-python-reimplemented": "opencc", "audioop-lts": "audioop"}
 
@@ -130,6 +130,12 @@ def test_every_file_that_needs_an_optional_library_runs_in_the_optional_job():
     install = re.search(r"run: pip install (.*)", block).group(1).split()
     extras = {_IMPORT_NAMES.get(w, w) for i, w in enumerate(install)
               if not w.startswith("-") and install[i - 1] not in ("-r", "-c")}
+    # A requirements file the shards don't install names optional libraries too (cv2 and pypinyin arrive that way).
+    shards = re.search(r"run: pip install (.*)", _job_blocks()["test-shard"]).group(1).split()
+    for i, w in enumerate(install):
+        if install[i - 1] == "-r" and w not in shards:
+            pins = (line.split("#")[0].strip() for line in (ROOT / w).read_text(encoding="utf-8").splitlines())
+            extras |= {_IMPORT_NAMES.get(name, name) for name in (re.split(r"[=<>~!\[ ]", pin)[0] for pin in pins if pin)}
     listed = set(re.findall(r"tests/test_\w+\.py", block))
     missing = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").glob("test_*.py")
                      if _skips_whole_file_without(p) & extras

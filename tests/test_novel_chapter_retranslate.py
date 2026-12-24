@@ -30,7 +30,7 @@ def _offline(monkeypatch):
 def _import(did, n, title, body):
     ch = ChapterInfo(source="xbanxia", series_id="s1", chapter_id=f"c{n}", title=title)
     assert pipeline._append_chapter_text("xbanxia", ch, did, body) == ""
-    pipeline._clear_in_flight("xbanxia", ch, did)
+    assert pipeline._record_imported("xbanxia", ch, did)
 
 
 def _book():

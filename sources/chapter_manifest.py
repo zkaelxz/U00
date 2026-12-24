@@ -230,11 +230,11 @@ def _read(drama_id: int) -> Optional[dict]:
         return None
 
 
-def not_held(drama_id: int, chapters) -> set:
+def not_held(drama_id: int, chapters, links_are_places: bool = False) -> set:
     """Ids of the `chapters` [(id, title, link)] of one series that the raw
     novel lacks, going by the links and titles in the manifest. Empty while
     that doesn't split all of the text: a chapter wrongly taken for missing
-    would be saved twice."""
+    would be saved twice. `links_are_places`: see SourceAdapter.chapter_ids_are_places."""
     found, known = safe_file(drama_id, RAW_NOVEL_FILENAME), load(drama_id)
     if (found is None or known is None or known["size"] != found[1].st_size
             or any(r["unsplit"] for r in known["chapters"])):
@@ -242,7 +242,9 @@ def not_held(drama_id: int, chapters) -> set:
     links = {cid: _url(link) for cid, _title, link in chapters}
     saved = {r["url"] for r in known["chapters"] if r["url"]}
     # A row with a listed chapter's link is that chapter only: numbering can start again in each volume.
-    titles = {chapter_key(r["title"]) for r in known["chapters"] if r["url"] not in links.values()}
+    # On a site that links by place it can be another one's by now.
+    titles = {chapter_key(r["title"]) for r in known["chapters"]
+              if links_are_places or r["url"] not in links.values()}
     return {cid for cid, title, _link in chapters
             if links[cid] not in saved and chapter_key(title) not in titles}
 

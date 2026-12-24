@@ -685,37 +685,6 @@ class TestChapterSelection:
                 assert ln.dub_filename is None
         _assert_in_order_without_overlap(after)
 
-
-@pytest.mark.parametrize("how", ["append", "whole_text"])
-def test_adding_chapters_to_a_narrated_title_keeps_the_narration(isolated_db, monkeypatch, how):
-    did = _drama(isolated_db)
-    _fake_tagger(monkeypatch)
-    _split(did, NOVEL)
-    before = _narrate(isolated_db, did)
-    added = "新的一章。\n\n又一行。"
-    if how == "append":
-        narration_service._run_narration_job(f"narration_{did}", did, added, "claude", "k", None, append=True)
-    else:
-        _split(did, NOVEL + "\n\n" + added)
-    after = isolated_db.load_line_objects(did)
-    assert [ln.idx for ln in after] == list(range(len(before) + 2))
-    assert [(ln.id, _timing(ln)) for ln in after[:len(before)]] == [(ln.id, _timing(ln)) for ln in before.values()]
-    new = after[len(before):]
-    assert [ln.dub_filename for ln in new] == [None, None]
-    assert new[0].start >= max(ln.end for ln in before.values())
-    assert all(ln.end > ln.start for ln in new)
-    _assert_in_order_without_overlap(after)
-
-
-def test_resplitting_an_unnarrated_title_keeps_position_times(isolated_db, monkeypatch):
-    did = _drama(isolated_db, novel=BOOK)
-    _fake_tagger(monkeypatch)
-    _split(did, BOOK)
-    _split(did, BOOK.replace("风很大。", "风很大。\n\n云散了。"))
-    after = isolated_db.load_line_objects(did)
-    assert [(ln.start, ln.end) for ln in after] == [(float(i), i + 1.0) for i in range(len(after))]
-    assert not any(ln.dub_filename for ln in after)
-
     def test_lines_edited_in_review_refuse_a_chapter_run_before_anything_is_paid(
             self, isolated_db, key):
         did = _drama(isolated_db, novel=BOOK)
@@ -751,6 +720,37 @@ def test_resplitting_an_unnarrated_title_keeps_position_times(isolated_db, monke
         assert narration_service.estimate_tag_cost(did, "claude")["estimated_usd"] == 0.0
         hosted = narration_service.estimate_tag_cost(did, "ollama", "gemma4:31b-cloud")
         assert hosted["cap_applies"]
+
+
+@pytest.mark.parametrize("how", ["append", "whole_text"])
+def test_adding_chapters_to_a_narrated_title_keeps_the_narration(isolated_db, monkeypatch, how):
+    did = _drama(isolated_db)
+    _fake_tagger(monkeypatch)
+    _split(did, NOVEL)
+    before = _narrate(isolated_db, did)
+    added = "新的一章。\n\n又一行。"
+    if how == "append":
+        narration_service._run_narration_job(f"narration_{did}", did, added, "claude", "k", None, append=True)
+    else:
+        _split(did, NOVEL + "\n\n" + added)
+    after = isolated_db.load_line_objects(did)
+    assert [ln.idx for ln in after] == list(range(len(before) + 2))
+    assert [(ln.id, _timing(ln)) for ln in after[:len(before)]] == [(ln.id, _timing(ln)) for ln in before.values()]
+    new = after[len(before):]
+    assert [ln.dub_filename for ln in new] == [None, None]
+    assert new[0].start >= max(ln.end for ln in before.values())
+    assert all(ln.end > ln.start for ln in new)
+    _assert_in_order_without_overlap(after)
+
+
+def test_resplitting_an_unnarrated_title_keeps_position_times(isolated_db, monkeypatch):
+    did = _drama(isolated_db, novel=BOOK)
+    _fake_tagger(monkeypatch)
+    _split(did, BOOK)
+    _split(did, BOOK.replace("风很大。", "风很大。\n\n云散了。"))
+    after = isolated_db.load_line_objects(did)
+    assert [(ln.start, ln.end) for ln in after] == [(float(i), i + 1.0) for i in range(len(after))]
+    assert not any(ln.dub_filename for ln in after)
 
 
 class TestOneNarrator:
