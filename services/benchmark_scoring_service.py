@@ -6,7 +6,8 @@ similarity for translation, 1 - CER / 1 - WER for transcription and OCR
 (jiwer when installed, a built-in edit distance when not). Chinese texts are
 converted to Simplified on both sides, and transcripts go through one text
 normalisation (normalise_text), before CER (script_normaliser). The lab
-(benchmark_lab_service) calls score_output and pass_threshold per result.
+(benchmark_lab_service) calls score_output and pass_threshold per result;
+tools/release_check.py also calls golden_line_score on timed transcripts.
 """
 import functools
 import re
@@ -185,6 +186,58 @@ def names_missed(output: str, reference: str, names) -> list:
 
 def pass_threshold(metric: str) -> float:
     return CHRF_PASS_THRESHOLD if metric == "chrf" else PASS_THRESHOLD
+
+
+# How far a transcript line may sit from a subtitle's times and still be searched for its text.
+GOLDEN_WINDOW_S = 1.5
+# A subtitle split in two (a background change, say) comes back as identical events this close together.
+GOLDEN_MERGE_GAP_S = 1.5
+GOLDEN_MISSED_BELOW = 0.2
+
+
+def _stretch_errors(reference: str, heard: str) -> int:
+    """Edits to find the reference in the best-matching stretch of the heard text: heard
+    characters before and after the stretch cost nothing."""
+    previous = [0] * (len(heard) + 1)
+    for i, x in enumerate(reference, 1):
+        current = [i]
+        for j, y in enumerate(heard, 1):
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (x != y)))
+        previous = current
+    return min(previous)
+
+
+def golden_line_score(transcript, reference, source_language: str | None = "zh") -> dict | None:
+    """How much of the reference subtitles the transcript got, ignoring extra speech (subtitles
+    are often selective, which whole-file CER counts against the transcript). Both arguments are
+    (start, end, text) triples. None when the reference has no letters."""
+    normaliser = script_normaliser("transcription", source_language)
+
+    def letters(text):
+        return normalise_text(_to_simplified(text, normaliser))
+
+    golden = []
+    for start, end, text in sorted(reference, key=lambda c: c[0]):
+        text = letters(text)
+        if not text:
+            continue
+        if golden and golden[-1][2] == text and start - golden[-1][1] < GOLDEN_MERGE_GAP_S:
+            golden[-1][1] = max(golden[-1][1], end)
+        else:
+            golden.append([start, end, text])
+    if not golden:
+        return None
+    heard = [(start, end, letters(text)) for start, end, text in sorted(transcript, key=lambda c: c[0])]
+    errors = chars = exact = missed = 0
+    for start, end, text in golden:
+        window = "".join(t for s, e, t in heard
+                         if e > start - GOLDEN_WINDOW_S and s < end + GOLDEN_WINDOW_S)
+        wrong = _stretch_errors(text, window)
+        errors += wrong
+        chars += len(text)
+        exact += wrong == 0
+        missed += (len(text) - wrong) / len(text) < GOLDEN_MISSED_BELOW
+    return {"matched": 1 - errors / chars, "lines": len(golden), "exact": exact, "missed": missed}
 
 
 def score_output(stage: str, output: str, reference: str | None, source_language: str | None = "zh"):
