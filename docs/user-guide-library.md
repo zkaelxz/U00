@@ -843,7 +843,9 @@ rectangle over a bubble the run missed, then reads and translates it (two **Undo
 box); **Mark checked** ticks the page as proofread (the mark stays on the page, **Checked** takes it off) and **Next unchecked** jumps to the next page not ticked yet;
 **Find and replace** (top right) changes the English in every text box of the title: type the text, press **Preview** to see how many boxes on how many pages would change, then **Replace all**; **Undo last replace** puts back the boxes it changed unless you edited them since (the changed pages are drawn again);
 **Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
-was), **Show Original** shows the page without the typeset text, **Previous** and **Next** change page, and
+was), **Show Original** shows the page without the typeset text, **Preview text** draws over the page where each
+line of English will sit, without waiting for the page to be drawn (boxes whose text only fits very small are
+outlined in orange), **Previous** and **Next** change page, and
 **Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page. Leaving a page while
 a box has text you haven't applied asks first and names the boxes: **Apply** saves them all, **Discard** drops the text.
 With **Text** on, tapping a text box on the Comic page opens a sheet with that line's original (**Copy**
