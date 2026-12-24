@@ -992,7 +992,8 @@ class TestPrivateFolders:
             planted.symlink_to(outside[0] if plant == "folder link" else outside[2])
         with pytest.raises(service_layout.ServiceError) as refusal:
             self._setup_again(svc)
-        assert str(planted) in str(refusal.value)
+        # In quotes: the service chose the name, which could read like more advice.
+        assert f'"{planted}"' in str(refusal.value)
         # Stopped first, or a service that was taken over puts the link back.
         assert f'run "net stop {service_name}", delete them' in str(refusal.value)
         assert self._state(win, outside) == before
@@ -1009,7 +1010,7 @@ class TestPrivateFolders:
         inside[0].symlink_to(tmp_path / target, target_is_directory=True)
         with pytest.raises(service_layout.ServiceError) as refusal:
             self._setup_again(svc)
-        assert f'{inside[0]}. In an administrator prompt, run "net stop {private[1]}"' in str(refusal.value)
+        assert f'"{inside[0]}". In an administrator prompt, run "net stop {private[1]}"' in str(refusal.value)
         assert self._state(win, outside) == before and not (tmp_path / "nowhere").exists()
 
     def test_setup_names_the_links_it_finds_in_one_go(self, installed, private):
@@ -1020,7 +1021,7 @@ class TestPrivateFolders:
             link.symlink_to(inside[2])
         with pytest.raises(service_layout.ServiceError) as refusal:
             self._setup_again(svc)
-        named = [link for link in planted if str(link) in str(refusal.value)]
+        named = [link for link in planted if f'"{link}"' in str(refusal.value)]
         assert named == planted[:20] and "and 5 more" in str(refusal.value)
 
     def test_a_refused_setup_ends_only_once_the_old_service_answers(self, installed):
@@ -1043,7 +1044,7 @@ class TestPrivateFolders:
                 shutil.rmtree(inside[1])
                 inside[1].symlink_to(outside[1], target_is_directory=True)
         win.opening = swap
-        with pytest.raises(service_layout.ServiceError, match=re.escape(f"{inside[1]}. In an administrator prompt")):
+        with pytest.raises(service_layout.ServiceError, match=re.escape(f'"{inside[1]}". In an administrator prompt')):
             self._setup_again(svc)
         assert self._state(win, outside) == before
 
@@ -1083,7 +1084,7 @@ class TestPrivateFolders:
             if path == inside[2]:
                 raise PermissionError(13, "Access is denied.", str(path))
         setattr(win, when, refuse)
-        with pytest.raises(service_layout.ServiceError, match=f"{re.escape(str(inside[2]))}: Access is denied. In"):
+        with pytest.raises(service_layout.ServiceError, match=f'"{re.escape(str(inside[2]))}": Access is denied. In'):
             self._setup_again(svc)
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
 
@@ -1098,7 +1099,8 @@ class TestPrivateFolders:
             if path == inside[2]:
                 win.take_over(path)
         win.opening = undo
-        with pytest.raises(service_layout.ServiceError, match=f"keeps changing it.*net stop {private[1]}"):
+        with pytest.raises(service_layout.ServiceError, match=f'"{re.escape(str(inside[0]))}" holds too much, or a '
+                           f"program keeps changing it.*net stop {private[1]}"):
             self._setup_again(svc)
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
 
@@ -1111,7 +1113,7 @@ class TestPrivateFolders:
             if path.is_dir() and inside[0] in path.parents:
                 (path / "f").mkdir(exist_ok=True)
         win.opening = deeper
-        with pytest.raises(service_layout.ServiceError, match="too many folders deep") as refusal:
+        with pytest.raises(service_layout.ServiceError, match='" is too many folders deep') as refusal:
             self._setup_again(svc)
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
         # Trying again is no use while they are there.

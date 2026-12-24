@@ -546,7 +546,7 @@ def _leads_elsewhere(item) -> bool:
 
 def _check_time(item, until: float) -> None:
     if time.monotonic() > until:
-        raise ServiceError(f"{item.path} holds too much, or a program keeps changing it.")
+        raise ServiceError(f'"{item.path}" holds too much, or a program keeps changing it.')
 
 
 def _each_in(item, depth: int = 0):
@@ -559,7 +559,7 @@ def _each_in(item, depth: int = 0):
     if not _is_folder(item):
         return
     if depth == _DEEPEST:
-        raise ServiceError(f"{item.path} is too many folders deep.")
+        raise ServiceError(f'"{item.path}" is too many folders deep.')
     for name in item.names():
         try:
             with item.open(name) as inner:

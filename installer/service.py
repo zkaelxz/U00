@@ -362,12 +362,15 @@ class Services:
             links = reset_private_folder(folder, service_sid(name), self.open_folder)
             if not links:
                 return
+            # In quotes, which no file name can hold: the service chose these names, and one could
+            # read like a part of the advice.
+            names = ", ".join(f'"{link}"' for link in links[:20])
             more = f" and {len(links) - 20} more" if len(links) > 20 else ""
             problem = ("Links, and files that also have another name, aren't allowed in the service's "
-                       f"private folders: {', '.join(links[:20])}{more}")
+                       f"private folders: {names}{more}")
             delete = " delete them,"
         except OSError as e:
-            problem = f"Setting folder permissions failed on {e.filename or folder}: {e.strerror or e}"
+            problem = f'Setting folder permissions failed on "{e.filename or folder}": {e.strerror or e}'
         except ServiceError as e:
             problem, delete = str(e), " delete what doesn't belong there,"
         # The service first: one that was taken over could put the link back or keep Setup waiting.

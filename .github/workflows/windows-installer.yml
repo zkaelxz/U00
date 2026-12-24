@@ -534,7 +534,7 @@ jobs:
           $log6 = Join-Path $env:RUNNER_TEMP "setup6.log"
           $p = Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$env:APP_DIR3`"","/LOG=`"$log6`"" -Wait -PassThru
           if ($p.ExitCode -ne 101) { Write-Error "Setup exited $($p.ExitCode) with a link in app-logs, expected 101 (the service wasn't set up)"; exit 1 }
-          if (-not (Select-String -Path "$admin\service.log" -SimpleMatch "private folders: $admin\app-logs\sub\junction. In an administrator prompt" -Quiet)) { Write-Error "service.log doesn't name the link"; exit 1 }
+          if (-not (Select-String -Path "$admin\service.log" -SimpleMatch "private folders: `"$admin\app-logs\sub\junction`". In an administrator prompt" -Quiet)) { Write-Error "service.log doesn't name the link"; exit 1 }
           $now = @($outside, "$outside\kept.txt") | ForEach-Object { (Get-Acl $_).Sddl }
           if (Compare-Object $rights $now) { Write-Error "Setup changed the rights of what the link leads to: $now"; exit 1 }
           $ok = $false
