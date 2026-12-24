@@ -266,11 +266,12 @@ except jobs sent from the browser extension, which are held like a member's.
   recorded (a full disk), the card says "Updated to <version>, but the version could not be recorded" and the
   window still opens; the first start of a new version copies the library database aside before changing it
   (the last 3 copies are kept in `backups/pre-upgrade` inside the library folder; a nearly full disk skips the
-  copy and says so), and if the new version never came up, Baihe puts that copy back on its own, so nothing
-  from before the update is lost; a version that did come up is never undone this way, since you may have
-  worked in it; if an app update failed and Baihe went back to the older version after the newer one had
-  already changed the library, the card says so, names when the newest backup from before the update was
-  taken, and links to Library tools > Backup to restore it; if backups made since have replaced that copy, it
+  copy, and the bell says so), and if the new version never came up, Baihe puts that copy back on its own, so
+  nothing from before the update is lost; a version that did come up, even after Baihe had stopped waiting for
+  it, is never undone this way, since you may have worked in it; if an app update failed and Baihe went back to the
+  older version after the newer one had already changed the library, the card says so, names when the newest
+  backup from before the update was taken, and links to Library tools > Backup to restore it; if backups made
+  since have replaced that copy, it
   says none is left; when it can't tell, for example after an update from a version without this check, it
   says so rather than staying silent). Update Baihe (an admin on a copy started with start.bat: Check for
   updates, then Update and restart; works from a phone too, and says why when it can't; if the package install

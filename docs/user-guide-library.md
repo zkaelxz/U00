@@ -500,8 +500,10 @@ Raw and translated text side by side, for proofing and language learning.
   which version last opened your library and refuses to start if that was a newer version than the one you are
   running, since an older build could misread the newer data. A library a source checkout opened counts as the
   next release, so an installed copy older than that release refuses it too. The exception is a newer version that never came
-  up: Baihe then puts back the copy it made just before that update and starts; otherwise the message names that
-  copy's folder if there is one. Upgrade Baihe, or restore a
+  up: Baihe then puts back the copy it made just before that update and starts, and the bell names the folder
+  that keeps the library it replaced. While another program, such as a database viewer, has the library open,
+  Baihe can't do that: it says so and doesn't start until you close that program. In every other case the
+  message names that copy's folder if there is one. Upgrade Baihe, or restore a
   backup made before you updated (later copies carry the newer version's mark too), from the backups folder in
   your Baihe data folder. Restore refuses a backup made by a newer Baihe in the same way and says so, and so
   do importing titles from a backup and restoring one title from an automatic backup copy. If `library.db`
