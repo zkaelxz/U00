@@ -116,12 +116,20 @@ def test_the_same_author_decides_between_two_series_of_one_name():
 
 
 @pytest.mark.parametrize("author,listed,same", [
-    (AUTHOR, "EXAMPLE Alex", True), ("张三", "作者：张三", True), ("张三", "李四，张三", True), ("张三", "原作：李四／作画：张三", True),
+    (AUTHOR, "EXAMPLE Alex", True), ("Li Wei", "Wei Li", True), ("김민수", "Minsu Kim", True),
+    ("张三", "作者：张三", True), ("张三", "李四，张三", True), ("张三", "原作：李四／作画：张三", True),
     (AUTHOR, "Alex Sample", False), ("张三", "张三丰", False)])
 def test_an_author_with_a_similar_name_is_pointed_out(author, listed, same):
     verdict = judge(Wanted((EN,), (author,), tuple(_chapters(30))), [EN], [listed], _chapters(30))
     assert (verdict.tier, verdict.flags) == (
         ("strong", ()) if same else ("possible", (f"Lists the author as {listed}, not {author}",)))
+
+
+@pytest.mark.parametrize("author,listed,other", [("张三", "Zhang San", "Li Wei"), ("王小明", "Xiaoming Wang", "Alex Example")])
+def test_an_author_written_in_pinyin_is_the_same_author(author, listed, other):
+    pytest.importorskip("pypinyin")
+    same, different = (judge(Wanted((EN,), (author,)), [EN], [name], []) for name in (listed, other))
+    assert (same.tier, same.flags) == ("strong", ()) and different.tier == "possible"
 
 
 def test_a_name_alone_is_never_a_strong_match_but_chapters_make_it_one():
@@ -137,7 +145,9 @@ def test_a_name_alone_is_never_a_strong_match_but_chapters_make_it_one():
     (EN, EN + " Zero"), (EN, EN + " Gaiden"), (EN, EN + " V"), (EN, EN + " Final Season"), (EN, EN + ": The Night Market"),
     (ZH, ZH + " 续"), (ZH, ZH + "记"), (JA, "続・" + JA), (KO, KO + " 외전"),
     (EN, EN + " / Side Story"), (ZH, ZH + " / 外传"), ("Lantern", "Lantern | Lantern Zero"),
-    ("Lantern / Zero", "Lantern / Gaiden"), (ZH + " / Official", "玻璃海港 / Official")])
+    ("Lantern / Zero", "Lantern / Gaiden"), (ZH + " / Official", "玻璃海港 / Official"),
+    # Neither a translation of the name nor a decoration.
+    (ZH, ZH + " / Side Story"), (EN, EN + " / 番外篇"), (EN, EN + " (Side Story)"), (ZH, "【外传】" + ZH), (KO, KO + " [외전]")])
 def test_a_name_with_something_added_may_be_a_sequel_so_it_is_never_strong(a, b):
     # A sequel by the same author restarts at chapter 1, so the author and the chapters fit too.
     for wanted, listed in ((a, b), (b, a)):

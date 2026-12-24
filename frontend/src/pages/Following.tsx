@@ -12,6 +12,8 @@ import { PageShell } from '../components/PageShell'
 import { RetryBanner } from '../components/RetryBanner'
 import { browserStorage } from '../hooks/usePersistedState'
 import { useLoad } from '../hooks/useLoad'
+import { usePcOnly } from '../hooks/usePcOnly'
+import { canImportSources, useSession } from '../hooks/useSession'
 import { PAGE_NAMES } from '../nav/navItems'
 import { routeHref } from '../router'
 import { followingRows, placeLabel } from './following/followingModel'
@@ -25,6 +27,9 @@ import { loadLastRead, loadReadList } from './sources/sourceReadLogic'
 import './following/following.css'
 
 export default function FollowingPage() {
+  const remote = usePcOnly() === 'remote'
+  const session = useSession()
+  const mayMove = !remote || canImportSources(session)
   const [reloadKey, setReloadKey] = useState(0)
   const tracked = useLoad(listTracked, reloadKey)
   const notes = useLoad(listNotifications, reloadKey)
@@ -70,7 +75,10 @@ export default function FollowingPage() {
                 <span className="muted following-place">{place}</span>
               </a>
               {view.showUnread && r.unread > 0 && <span className="following-unread" aria-label={`${r.unread} new chapters`}>{r.unread}</span>}
-              <ConfirmButton label="Untrack…" verb="untrack" name={r.title} busy={false} onConfirm={() => untrackSeries(r.source, r.series_id).then(() => setReloadKey((k) => k + 1))} />
+              <div className="actions">
+                {mayMove && <ButtonLink href={routeHref({ name: 'move-series', kind: 'tracked', source: r.source, series_id: r.series_id })} aria-label={`Move ${r.title}`}>Move…</ButtonLink>}
+                <ConfirmButton label="Untrack…" verb="untrack" name={r.title} busy={false} onConfirm={() => untrackSeries(r.source, r.series_id).then(() => setReloadKey((k) => k + 1))} />
+              </div>
             </li>
           )
         })}

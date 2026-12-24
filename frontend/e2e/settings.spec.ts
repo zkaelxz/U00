@@ -1,5 +1,8 @@
 import { expect, test } from './fixtures'
+import { GET_FIXTURES, ME } from './authMocks'
+import { json } from './mockHelpers'
 import { openSettingsGroups } from './settingsNav'
+import { mockNotices } from './shellNoticesMocks'
 
 test('settings toggles round-trip and keys are yes/no only', async ({ page }) => {
   await page.goto('/#/settings')
@@ -249,6 +252,27 @@ test('stacked cards on every Settings tab are never touching', async ({ page }) 
     // A note between two cards may widen a gap; none may be under the page gap.
     expect(Math.min(...gaps, 99), `${tab}: gaps ${gaps}`).toBeGreaterThanOrEqual(24)
   }
+})
+
+test('each section counts its cards that need a look, and shows its search hits instead while searching', async ({ page }) => {
+  await mockNotices(page, { spend: 17 })
+  const me = {
+    ...ME.signedIn, permissions: ['library.read', 'jobs.start', 'admin.settings', 'system.update'], paid_limit_reached: true,
+    limits: { titles: 0, title_limit: 20, titles_with_file: 0, chapter_day_limit: 0, chapters_today: 0, quick_read_seconds: 0, quick_read_seconds_used: 0, paid_limit_usd: 5, paid_used_usd: 5 },
+  }
+  await page.route(/\/api\/auth\/me$/, (r) => json(r, me))
+  await page.route('**/api/auth/ollama-key', (r) => json(r, { has_key: true, last4: null, added_at: 0, unreadable: true }))
+  await page.route('**/api/system/update', (r) => json(r, { ...(GET_FIXTURES['/api/system/update'] as object), installed: true, current: '0.1.0', latest: '0.2.0', update_available: true }))
+  await page.route('**/api/setup/readiness', async (r) => {
+    const response = await r.fetch()
+    return r.fulfill({ response, json: { ...(await response.json()), gpu_found: false, torch_cuda: false } })
+  })
+  await page.goto('/#/settings')
+  const badges = page.getByRole('tab').filter({ hasText: 'to look at' })
+  await expect(badges).toHaveText(['Costs1 to look at', 'Transcription and jobs1 to look at', 'Updates1 to look at', 'My account and look2 to look at'])
+  await page.getByRole('searchbox', { name: 'Search settings' }).fill('spending')
+  await expect(page.getByRole('tab', { name: /^Costs\s*\d+$/ })).toBeVisible()
+  await expect(badges).toHaveCount(0)
 })
 
 test('the Browser extension card sends another computer to the devices card', async ({ page }) => {

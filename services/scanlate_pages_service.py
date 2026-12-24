@@ -318,7 +318,7 @@ REGION_EDIT_FIELDS = ("translated_text", "source_text", "x", "y", "w", "h", "fon
 # None = the render picks the colour, alignment, outline or line spacing
 _NULLABLE_EDIT_FIELDS = ("text_color", "align", "outline", "line_spacing")
 _STALE = ("This page changed since you opened it (a job or another edit wrote it). "
-          "Reload the page and make the change again.")
+          "It was loaded again: check it, then make the change again.")
 
 
 def _stale(reason: str, rev, message: str = _STALE):

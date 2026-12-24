@@ -279,8 +279,9 @@ def drop_saved_local_model(engine_name: "str | None", model):
 
 def model_to_save(engine_name: "str | None", model):
     """The model name a saved choice keeps (a profile, a title's last run, a followed
-    channel). None for the OpenAI-compatible server: it runs the one in Settings, so
-    a copy of the name would be refused as soon as that setting changes."""
+    channel, a batch that is still running). None for the OpenAI-compatible server: it
+    runs the one in Settings, so a copy of the name would be refused as soon as that
+    setting changes."""
     return None if engine_name == compatible_server.NAME else model
 
 

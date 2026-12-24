@@ -23,6 +23,7 @@ test('lists saved series, reads a chapter, continues where it left off', async (
   await list.getByRole('link', { name: 'Chapters' }).click()
   await expect(page).toHaveURL('/#/manga/MangaK/Test%20Camp')
   await expect(page.getByRole('heading', { name: SERIES })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Continue from another site…' })).toHaveAttribute('href', '#/move-series?kind=saved&source=MangaK&series=Test%20Camp')
   await page.getByRole('link', { name: 'Start reading' }).click()
 
   await expect(page).toHaveURL(/#\/manga\/MangaK\/Test%20Camp\/0001%20Chapter%201\?page=1$/)

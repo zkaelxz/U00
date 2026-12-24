@@ -29,7 +29,7 @@ import { refreshReadiness, useReadiness } from '../hooks/useReadiness'
 import { canReadSettings, useSession } from '../hooks/useSession'
 import { routeHref, useRoute } from '../router'
 import { NeedsInstall } from './readiness/NeedsInstall'
-import { gpuOnText, gpuSettingNote } from './readiness/needs'
+import { gpuOnText, gpuSettingNote, type Need } from './readiness/needs'
 import { UpdatesCard } from './settings/UpdatesCard'
 import { DeveloperModeCard } from './settings/DeveloperModeCard'
 import { DevicesCard } from './settings/DevicesCard'
@@ -68,6 +68,7 @@ import { WebSearchSection } from './settings/WebSearchSection'
 import type { SettingsOverview, SettingsSchemaRow, SettingsToggleKey } from '../types/settings'
 import { FEATURE_CARDS, filterElsewhere, filterSettings, PC_ONLY_CARDS, SETTINGS_INDEX, SETTINGS_TABS, tabFoldKeys, tabOfCard, type SettingsTab } from './settings/settingsIndex'
 import { CardChangesProvider, FoldControls, FoldSignalsProvider, SettingsCard, SettingsSearch, VisibleCardsProvider, type FoldSignals } from './settings/SettingsSearch'
+import { CardAttentionProvider, useCardAttention, useSettingsAttention } from './settings/settingsAttention'
 import { useSettingsChanges } from './settings/settingsChanges'
 import { Tabs } from '../components/Tabs'
 import { SidePane } from '../components/SidePane'
@@ -106,6 +107,7 @@ export default function SettingsPage() {
   const [routingToken, setRoutingToken] = useState(0)
   const bumpRouting = () => setRoutingToken((t) => t + 1)
   const cardChanges = useSettingsChanges()
+  const attention = useSettingsAttention()
   const [storedTab, setStoredTab] = usePersistedState<SettingsTab>('settings.tab', 'translation')
   // A search hit or a link opens its card, and Expand all / Collapse all act on the tab on screen: see FoldSignals.
   const [opens, setOpens] = useState<Record<string, number>>({})
@@ -313,7 +315,7 @@ export default function SettingsPage() {
       side
       label="Settings"
       idPrefix="settings"
-      tabs={visibleTabs.map((t) => ({ id: t.id, label: t.label, count: searching ? match.counts[t.id] : undefined }))}
+      tabs={visibleTabs.map((t) => ({ id: t.id, label: t.label, ...(searching ? { count: match.counts[t.id] } : { attention: attention.byTab[t.id] }) }))}
       active={active}
       onSelect={setStoredTab}
     />
@@ -357,6 +359,7 @@ export default function SettingsPage() {
       )}
       <SidePane nav={sectionList} phoneList openKey={wantedCard ?? null}>
       <CardChangesProvider value={cardChanges}>
+      <CardAttentionProvider value={attention.report}>
       <FoldSignalsProvider value={signals}>
       <VisibleCardsProvider value={searching ? match.cardIds : null}>
         {settings && prefProps && panel('translation', (
@@ -391,7 +394,7 @@ export default function SettingsPage() {
                 <Card title="Jobs and GPU" aria-label="Jobs and GPU">
                   <div className="setting-list">
                     {toggleField('use_gpu')}
-                    {gpuNote && <NeedsInstall need={gpuNote} onInstalled={() => void refreshReadiness()} />}
+                    {gpuNote && <GpuNote need={gpuNote} />}
                     <Field label="Limit GPU jobs running at once" help={`${TOGGLE_HELP.gpu_limit_enabled} ${gpuMaxParallelHelp(settings.gpu_max_parallel)}`}>
                       <span className="gpu-limit-row">
                         <Toggle checked={settings.gpu_limit_enabled} aria-label="Limit GPU jobs running at once" onChange={(next) => toggle('gpu_limit_enabled', next)} />
@@ -448,11 +451,7 @@ export default function SettingsPage() {
         ))}
         {/* Outside the settings gate: every signed-in person has a share-new-items choice and
             manages their own devices and extension tokens, and Update Baihe needs only system.update. */}
-        {panel('updates', (
-          <>
-            {shown('updates') && <SettingsCard id="updates"><UpdatesCard /></SettingsCard>}
-          </>
-        ))}
+        {panel('updates', shown('updates') && <SettingsCard id="updates"><UpdatesCard /></SettingsCard>)}
         {panel('account', (
           <>
             <h2 className="settings-subhead subhead settings-group-head">Look</h2>
@@ -481,10 +480,16 @@ export default function SettingsPage() {
         ))}
       </VisibleCardsProvider>
       </FoldSignalsProvider>
+      </CardAttentionProvider>
       </CardChangesProvider>
       </SidePane>
     </PageShell>
   )
+}
+
+function GpuNote({ need }: { need: Need }) {
+  useCardAttention('performance', 1)
+  return <NeedsInstall need={need} onInstalled={() => void refreshReadiness()} />
 }
 
 /** Saves the scrubbed logs zip (app log, recent jobs, system info) for the person to send to the owner. */

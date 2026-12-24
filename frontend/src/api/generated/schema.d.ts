@@ -13770,6 +13770,15 @@ export interface components {
             /** Drama Id */
             drama_id: number;
         };
+        /** ReaderAskAnswer */
+        ReaderAskAnswer: {
+            /** Answer */
+            answer: string | null;
+            /** Drama Id */
+            drama_id: number;
+            /** First Lines Only */
+            first_lines_only: number | null;
+        };
         /** ReaderAskRequest */
         ReaderAskRequest: {
             /** Chat History */
@@ -13992,6 +14001,8 @@ export interface components {
             }[];
             /** Drama Id */
             drama_id: number;
+            /** First Lines Only */
+            first_lines_only: number | null;
             /** Mermaid */
             mermaid: string;
             /** Relationships */
@@ -18885,8 +18896,15 @@ export interface components {
             kind: "tracked" | "saved";
             /** Moved At */
             moved_at: number;
+            /** New Series Id */
+            new_series_id: string;
             /** New Source */
             new_source: string;
+            /**
+             * Old Series Id
+             * @description A series id; for a saved series, the name of its folder.
+             */
+            old_series_id: string;
             /**
              * Old Source
              * @description A source name; for a saved series, the name of its source folder.
@@ -20829,6 +20847,16 @@ export interface components {
             save_cbz: boolean;
             /** Series Id */
             series_id: string;
+            /**
+             * Silent Since
+             * @description When a silent site last answered; null when it never has.
+             */
+            silent_since: number | null;
+            /**
+             * Site Trouble
+             * @description Why the series may need another source. removed: its source is gone; silent: the site doesn't answer; unreadable: the site answers, but the last check could not read this series.
+             */
+            site_trouble: ("removed" | "silent" | "unreadable") | null;
             /** Source */
             source: string;
             /** Title */

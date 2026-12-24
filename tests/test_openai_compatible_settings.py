@@ -579,6 +579,17 @@ def test_a_batch_already_running_leaves_a_title_out_once_its_server_is_a_public_
     assert result["skipped_cap"] == [did] and requests_sent[0] == []
 
 
+def test_a_batch_already_running_follows_a_change_of_the_model(env, monkeypatch):
+    _save(HOME)
+    did, used = _title(), []
+    monkeypatch.setattr(workspace_job_service, "_start_bulk_title",
+                        lambda did, drama, rows, plan, *a: used.append(plan["engine"].model) and False)
+    settled = workspace_job_service.bulk_title_model(db.get_drama(did), NAME)
+    settings_service.set_settings({"openai_compatible_model": "another"})
+    workspace_job_service.run_bulk_series_translate_job("series", [did], {NAME: "set up"}, models={(did, NAME): settled})
+    assert used == ["another"]
+
+
 def test_unattended_work_runs_on_a_home_server_without_a_cap(env, no_real_starts):
     did = _title()
     settings_service.set_settings({"monthly_cap_usd": 0, "default_engine": NAME})

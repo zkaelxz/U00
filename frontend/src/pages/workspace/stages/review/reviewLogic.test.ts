@@ -5,7 +5,7 @@ import type { ReviewLine } from '../../../../types/review'
 import type { ResplitResult } from '../../../../types/restructure'
 import { TRANSLATION_ONLY } from '../../translateForm'
 import { buildPatch, timingPatch, draftFromLine, isDirty, languageSetText, LINE_LANGUAGES, lineLangChip, titleDefaultLabel, sourceTextLang } from './reviewDraft'
-import { adjacentRun, jumpKindLabel, pickJumpKind, speakerTimeFooter, speakerTimeLines, chipLabel, codePointOffset, countsHelp, emptyMessage, cutBoundaries, estimateSplitTime, proportionalCut, snapCut, stepToBoundary, formatDuration, formatStamp, inFilter, lineCps, gapForNewLine, initialActiveId, jobRunsOnDrama, keptNote, lineRange, LINES_CHANGED_MESSAGE, mergedText, flaggedStep, nextFlaggedId, nextUnreviewedId, pageForPosition, parseJump, pageStillMatches, splitPieces, splitTranslationPieces, stepFrom, formatTenths, formatTime, structureErrorText, undoDoneMessage, undoHandleOf, undoRefusal, restoreLossText, unsurePieces, unsureLevel, UNDO_CHANGED_MESSAGE, UNDO_GONE_MESSAGE, UNDO_NOTES_MESSAGE } from './reviewLogic'
+import { adjacentRun, findSeed, jumpKindLabel, pickJumpKind, speakerTimeFooter, speakerTimeLines, chipLabel, codePointOffset, countsHelp, emptyMessage, cutBoundaries, estimateSplitTime, proportionalCut, snapCut, stepToBoundary, formatDuration, formatStamp, inFilter, lineCps, gapForNewLine, initialActiveId, jobRunsOnDrama, keptNote, lineRange, LINES_CHANGED_MESSAGE, mergedText, flaggedStep, nextFlaggedId, nextUnreviewedId, pageForPosition, parseJump, pageStillMatches, splitPieces, splitTranslationPieces, stepFrom, formatTenths, formatTime, structureErrorText, undoDoneMessage, undoHandleOf, undoRefusal, restoreLossText, unsurePieces, unsureLevel, UNDO_CHANGED_MESSAGE, UNDO_GONE_MESSAGE, UNDO_NOTES_MESSAGE } from './reviewLogic'
 import { resplitNeedsConfirm, resplitPreviewSummary, resplitSummary, canResegmentWith, droppedText, llmApplyProblem, llmApplyProblemText, llmPreviewSummary, resegmentCostNote, resegmentEngines, JOB_RUNNING_MESSAGE, resegmentSummary, wordSplitterPackages } from './reviewResegment'
 
 const mk = (id: number, over: Partial<ReviewLine> = {}): ReviewLine => ({
@@ -485,6 +485,23 @@ describe('formatStamp', () => {
     expect(formatStamp('2026-10-10T18:56:35Z')).toBe(formatStamp('2026-10-10T18:56:35'))
     expect(formatStamp('nonsense')).toBe('nonsense')
     expect(formatStamp(null)).toBe('')
+  })
+})
+
+describe('findSeed', () => {
+  it('starts an empty Find with the searched words, without the spaces round them', () => {
+    expect(findSeed('Mira', '')).toBe('Mira')
+    expect(findSeed('  the old gate ', '')).toBe('the old gate')
+  })
+
+  it('leaves Find alone when it already holds something, even a space', () => {
+    expect(findSeed('Mira', 'Tomas')).toBeNull()
+    expect(findSeed('Mira', ' ')).toBeNull()
+  })
+
+  it('has nothing to offer from an empty or blank search', () => {
+    expect(findSeed('', '')).toBeNull()
+    expect(findSeed('   ', '')).toBeNull()
   })
 })
 
