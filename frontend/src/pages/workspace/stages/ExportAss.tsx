@@ -15,7 +15,7 @@ interface Props {
   sourceLanguage?: string | null
 }
 
-// The style form is owned by ExportStage so the ASS file and the burned-in video share it.
+// The style form is owned by ExportStage so the ASS file and the videos that use it share it.
 export function ExportAss({ form, setForm, options, earMarks = false, sourceLanguage = null }: Props) {
   const set = <K extends keyof AssForm>(k: K, v: AssForm[K]) => setForm({ ...form, [k]: v })
   const reading = form.field !== 'en' ? readingLanguage(sourceLanguage) : null
@@ -54,7 +54,7 @@ export function ExportAss({ form, setForm, options, earMarks = false, sourceLang
   const summary = `${form.preset ? humanizeValue(form.preset) : 'Default'} · ${form.font || 'preset font'} · ${form.size ? `${form.size} pt` : 'preset size'}`
   return (
     <Section title="ASS style" summary={summary}>
-      <p className="muted">Used for the ASS file and the burned-in video.</p>
+      <p className="muted">Used for the ASS file, Burned-in video and Export video.</p>
       <div
         className={`ass-preview ass-preview-${look.alignment.split('-')[1] ?? 'center'}`}
         data-testid="ass-preview"

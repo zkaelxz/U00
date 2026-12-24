@@ -297,6 +297,72 @@ test('dubbed video sends the mix choice and offers its own artifact', async ({ p
   expect(bodies[0]).toEqual({ keep_original: true })
 })
 
+test('Export video sends the choices, shows progress, and offers the file and its folder', async ({ page }) => {
+  await withTracks(page)
+  const { bodies, finish } = await mockJob(page, '/api/export/dramas/1/export-video', 'done')
+  await page.route('**/api/artifacts/dramas/1/export_video/info', (route) =>
+    route.fulfill({ json: { name: 'export_video_1.mkv', size: 4096, kind: 'export_video' } }),
+  )
+  const opened: unknown[] = []
+  await page.route('**/api/dramas/1/folder/open', (route) => {
+    opened.push(route.request().postDataJSON())
+    return route.fulfill({ json: { opened: true, folder: null } })
+  })
+  await page.goto('/#/drama/1/export')
+  await openExportBlock(page, 'Export video')
+  const group = exportBlock(page, 'Export video')
+  await expect(group.getByLabel('Subtitle format', { exact: true })).toHaveCount(0)
+  await group.getByLabel('File type', { exact: true }).selectOption('mkv')
+  await expect(group.getByLabel('Subtitle format', { exact: true })).toHaveValue('srt')
+  await group.getByLabel('Language', { exact: true }).selectOption('both')
+  await expect(group.getByLabel('Plays first', { exact: true })).toHaveCount(0)
+  await group.getByLabel('Dub track', { exact: true }).selectOption('add')
+  await group.getByLabel('Plays first', { exact: true }).selectOption('dub')
+  await group.getByRole('button', { name: 'Start video export' }).click()
+  await expect(group.getByTestId('job-status')).toContainText('Running')
+  await expect(group.getByTestId('job-percent')).toHaveText('50%')
+  expect(bodies).toEqual([{ container: 'mkv', subtitles: 'soft', field: 'both', subtitle_format: 'srt', dub: 'add', default_audio: 'dub' }])
+  finish()
+  const result = page.getByTestId('artifact-export_video')
+  await expect(result.getByRole('link')).toHaveText('Download export_video_1.mkv')
+  await expect(result.getByRole('link')).toHaveAttribute('href', /\/api\/artifacts\/dramas\/1\/export_video$/)
+  await result.getByRole('button', { name: 'Open folder' }).click()
+  await expect.poll(() => opened).toEqual([{ export: 'export_video' }])
+})
+
+test('Export video: burning in says it takes a while, sends the ASS style, can be cancelled and is remembered', async ({ page }) => {
+  const { bodies } = await mockJob(page, '/api/export/dramas/1/export-video', 'cancelled')
+  await page.goto('/#/drama/1/export')
+  await openExportBlock(page, 'Export video')
+  const group = exportBlock(page, 'Export video')
+  // The title has no dub, so the form doesn't ask about one.
+  await expect(group.getByLabel('Dub track', { exact: true })).toHaveCount(0)
+  await expect(group.getByText('ASS style', { exact: true })).toHaveCount(0)
+  await group.getByLabel('Language', { exact: true }).selectOption('both')
+  await group.getByLabel('Subtitles', { exact: true }).selectOption('burned')
+  await expect(group.getByLabel('Language', { exact: true })).toHaveValue('en')
+  await expect(group).toContainText('Burning in re-encodes the video and takes a while.')
+  await group.getByText('ASS style', { exact: true }).click()
+  await group.getByLabel(/^Font size/).fill('5')
+  await group.getByRole('button', { name: 'Start video export' }).click()
+  await expect(group.getByRole('alert')).toContainText('Font size must be a whole number')
+  expect(bodies).toEqual([])
+  await group.getByLabel(/^Font size/).fill('48')
+  await group.getByRole('button', { name: 'Start video export' }).click()
+  await expect(group.getByTestId('job-status')).toContainText('Running')
+  expect(bodies).toHaveLength(1)
+  expect(bodies[0]).toMatchObject({ container: 'mp4', subtitles: 'burned', field: 'en', dub: 'none', ass: { style: { size: 48 } } })
+  await group.getByRole('button', { name: /^Cancel / }).click()
+  await page.getByRole('button', { name: 'Confirm cancel' }).click()
+  await expect(group.getByTestId('job-status')).toContainText('Cancelled')
+
+  await page.reload()
+  await openExportBlock(page, 'Export video')
+  await expect(group.getByLabel('Subtitles', { exact: true })).toHaveValue('burned')
+  await group.getByLabel('Subtitles', { exact: true }).selectOption('soft')
+  await expect(group.getByLabel('Language', { exact: true })).toHaveValue('both')
+})
+
 test('mark as exported posts once and shows the new status', async ({ page }) => {
   let posts = 0
   await page.route('**/api/export/dramas/1/mark-exported', (route) => {
@@ -354,11 +420,11 @@ test.describe('export blocks fold under their headings', () => {
     await withTracks(page)
     await page.goto('/#/drama/1/export')
     await expect(page.getByText('Audio title')).toBeVisible()
-    await expectOpen(page, { [FIRST_OPEN.audio]: true, 'Video with a subtitle track': false, 'Subtitle file': false })
+    await expectOpen(page, { [FIRST_OPEN.audio]: true, 'Export video': false, 'Subtitle file': false })
     await page.goto('/#/drama/3/export')
     await expect(page.getByText('Video title')).toBeVisible()
     await expectOpen(page, { [FIRST_OPEN.video]: true, 'Burned-in video': false, 'Subtitle file': false })
-    await expect(page.getByRole('button', { name: 'Start subtitle-track video export' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Start video export' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Start audiobook export' })).toBeHidden()
   })
 
@@ -376,7 +442,7 @@ test.describe('export blocks fold under their headings', () => {
 
   test('only the exports that fit the title kind are listed', async ({ page }) => {
     await page.goto('/#/drama/3/export')
-    for (const title of ['Video with a subtitle track', 'Burned-in video', 'Video with the dub audio', 'Subtitle file']) {
+    for (const title of ['Export video', 'Video with a subtitle track', 'Burned-in video', 'Video with the dub audio', 'Subtitle file']) {
       await expect(exportBlock(page, title)).toHaveCount(1)
     }
     for (const title of ['Audiobook', 'EPUB']) await expect(exportBlock(page, title)).toHaveCount(0)
@@ -399,9 +465,9 @@ test.describe('export blocks fold under their headings', () => {
   test('the last block opened is remembered per title kind', async ({ page }) => {
     await page.goto('/#/drama/3/export')
     await openExportBlock(page, 'Burned-in video')
-    await expectOpen(page, { 'Burned-in video': true, 'Video with a subtitle track': false })
+    await expectOpen(page, { 'Burned-in video': true, [FIRST_OPEN.video]: false })
     await page.reload()
-    await expectOpen(page, { 'Burned-in video': true, 'Video with a subtitle track': false })
+    await expectOpen(page, { 'Burned-in video': true, [FIRST_OPEN.video]: false })
     // Another kind keeps its own default.
     await page.goto('/#/drama/1/export')
     await expectOpen(page, { [SEEDED_OPEN.audio]: true, 'Burned-in video': false })
@@ -410,10 +476,11 @@ test.describe('export blocks fold under their headings', () => {
   test('a block that cannot run is passed over for the first one that can, in Full and in Simple', async ({ page }) => {
     // The seeded audio drama has no narration or dub, so Audiobook and the dub video cannot run.
     await page.goto('/#/drama/1/export')
-    await expectOpen(page, { 'Video with a subtitle track': true, Audiobook: false })
+    await expectOpen(page, { 'Export video': true, Audiobook: false })
     await mockExportReady(page, { hasSourceVideo: false })
     await page.reload()
-    await expect(exportBlock(page, 'Video with a subtitle track')).toHaveCount(0)
+    await expect(exportBlock(page, 'Subtitle file')).toBeVisible()
+    for (const title of ['Export video', 'Video with a subtitle track']) await expect(exportBlock(page, title)).toHaveCount(0)
     await expectOpen(page, { 'Subtitle file': true, Audiobook: false })
     await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
     await page.reload()
@@ -430,14 +497,15 @@ test.describe('export blocks fold under their headings', () => {
       })
     })
     await page.goto('/#/drama/3/export')
-    await expectOpen(page, { 'Video with a subtitle track': true })
+    await expectOpen(page, { [FIRST_OPEN.video]: true })
     await openExportBlock(page, 'Burned-in video')
-    await expectOpen(page, { 'Burned-in video': true, 'Video with a subtitle track': false })
+    await expectOpen(page, { 'Burned-in video': true, [FIRST_OPEN.video]: false })
   })
 
   test('a running job and its download link stay visible while the block is folded', async ({ page }) => {
     const { finish } = await mockSoftsubRun(page, 3)
     await page.goto('/#/drama/3/export')
+    await openExportBlock(page, 'Video with a subtitle track')
     const group = exportBlock(page, 'Video with a subtitle track')
     await group.getByRole('button', { name: 'Start subtitle-track video export' }).click()
     await expect(group.getByTestId('job-status')).toContainText('Running')
@@ -514,5 +582,12 @@ test('burned-in video is off with a reason when FFmpeg was built without libass,
   await expect(burned.getByRole('button', { name: 'Check again' })).toBeVisible()
   await openExportBlock(page, 'Video with a subtitle track')
   await expect(exportBlock(page, 'Video with a subtitle track').getByRole('button', { name: 'Start subtitle-track video export' })).toBeEnabled()
+  // Export video does both, so only the burned-in choice is held back.
+  await openExportBlock(page, 'Export video')
+  const both = exportBlock(page, 'Export video')
+  await expect(both.getByRole('button', { name: 'Start video export' })).toBeEnabled()
+  await both.getByLabel('Subtitles', { exact: true }).selectOption('burned')
+  await expect(both.getByRole('button', { name: 'Start video export' })).toBeDisabled()
+  await expect(both.getByTestId('needs-libass')).toContainText('built without libass')
 })
 

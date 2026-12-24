@@ -493,6 +493,48 @@ def test_open_folder_from_a_background_service_returns_the_folder_to_open_by_han
     assert again.json() == {"opened": False, "folder": folder}
 
 
+def test_open_folder_can_open_the_folder_an_export_is_in(client, opened, tmp_path):
+    from services import artifact_service
+    drama_id = db.create_drama(title_en="A")
+    url = f"/api/dramas/{drama_id}/folder/open"
+    assert client.post(url, headers=LOCAL, json={"export": "export_video"}).status_code == 404
+    path = artifact_service.output_path(drama_id, "export_video", f"export_video_{drama_id}.mp4")
+    with open(path, "wb") as f:
+        f.write(b"x")
+    r = client.post(url, headers=LOCAL, json={"export": "export_video"})
+    assert r.status_code == 200 and r.json() == {"opened": True, "folder": None}
+    assert opened == [os.path.realpath(os.path.dirname(path))]
+    for body in ({"export": "../.."}, {"export": "archive"}, {"folder": str(tmp_path)}):
+        assert client.post(url, headers=LOCAL, json=body).status_code == 422, body
+    assert len(opened) == 1
+
+
+def test_open_folder_refuses_an_export_folder_that_leaves_the_title(client, opened, tmp_path):
+    drama_id = db.create_drama(title_en="A")
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "v.mp4").write_bytes(b"x")
+    exports = os.path.join(db.drama_dir(drama_id), "exports")
+    os.makedirs(exports)
+    os.symlink(outside, os.path.join(exports, "export_video"), target_is_directory=True)
+    r = client.post(f"/api/dramas/{drama_id}/folder/open", headers=LOCAL, json={"export": "export_video"})
+    assert r.status_code == 404 and opened == [] and str(tmp_path) not in r.text
+
+
+def test_open_folder_without_a_desktop_names_only_the_titles_folder_for_an_export(client, monkeypatch):
+    from lib import file_manager
+    from services import artifact_service
+
+    def no_desktop(folder):
+        raise file_manager.NoDesktopError("no desktop session")
+    monkeypatch.setattr(file_manager, "open_folder", no_desktop)
+    drama_id = db.create_drama(title_en="A")
+    with open(artifact_service.output_path(drama_id, "export_video", "v.mp4"), "wb") as f:
+        f.write(b"x")
+    r = client.post(f"/api/dramas/{drama_id}/folder/open", headers=LOCAL, json={"export": "export_video"})
+    assert r.json() == {"opened": False, "folder": os.path.realpath(db.drama_dir(drama_id))}
+
+
 def test_open_folder_without_a_desktop_names_the_same_folder_for_a_comic(client, monkeypatch):
     from lib import file_manager
 

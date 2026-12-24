@@ -392,7 +392,7 @@ subtitle file and Keep original files (a subtitle file dropped on the file box s
 file with it); Translate says its engine, style and English variant in one line with a **Change** button that
 opens the four choices, Estimate cost and Re-translate, and leaves out More options and the Characters and
 Reference novel tabs (a link that names one of those tabs, such as the Reader's **Edit in Translate** under
-Characters, still opens it); Export offers only Video with a subtitle track and Subtitle file (where the title
+Characters, still opens it); Export offers only Export video and Subtitle file (where the title
 has a source video); on a phone only the first is open and Subtitle file is a folded row under it. All tools shows everything, with Subtitle file second for a video title. Novels and comics have the switch too: a novel opens on its
 novel page (Guided) and All tools is the stage workspace; a comic's Guided page is its series page: the cover, title, details and **Start reading**, with a **⋯** button
 for **Add pages**, **Glossary and characters**, **Export…**, **Edit details** and Open folder. Below are its
@@ -572,8 +572,8 @@ profiles in groups; tap one to choose it.
   start time and a short English title, and saves them at once; it costs one request on a cloud engine, **Make
   chapters again** replaces them and **Clear** removes them. Each chapter opens the Watch page at that time,
   where the same list sits above the lines and a click plays from there. **Timestamp list** downloads them as
-  a YouTube-style list (`0:00 Intro`) for a video description, and a soft-subtitle video export (Export)
-  writes them into the .mkv or .mp4 as chapter markers, replacing any the source had.
+  a YouTube-style list (`0:00 Intro`) for a video description, and Export video or a soft-subtitle video export
+  (both in Export) writes them into the .mkv or .mp4 as chapter markers, replacing any the source had.
 
 ### Adaptive translation style
 

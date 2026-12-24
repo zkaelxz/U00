@@ -165,3 +165,82 @@ def replace_audio_with_dub_cmd(video_path: str, dub_audio_path: str, out_path: s
         "-i", dub_audio_path,
         "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-shortest", out_path,
     ]
+
+
+# What an MP4 takes as it is. ffmpeg would also copy Opus, FLAC or PCM sound into one, but many phones and TVs
+# then play the picture in silence, so any other sound is converted to AAC.
+MP4_VIDEO_CODECS = frozenset(("h264", "hevc", "av1", "vp9", "mpeg4"))
+MP4_AUDIO_CODECS = frozenset(("aac", "mp3", "ac3", "eac3"))
+
+
+def export_video_cmd(video_path: str, out_path: str, *, video_codec: str | None, audio_codecs: list,
+                     subtitles: list, burn: bool = False, dub_path: str | None = None,
+                     dub_language: str = "und", keep_original: bool = True, dub_first: bool = False,
+                     chapters_path: str | None = None) -> list:
+    """The ffmpeg argument list the API's "Export video" job runs, for a .mp4 or .mkv `out_path`.
+
+    video_codec and audio_codecs are the source's, as ffprobe names them. subtitles is a list of
+    (.srt or .ass file, ISO 639-2 language): a track each with the first one on, or with `burn` one .ass
+    file drawn into the picture. That file's name goes into a filter string unescaped, so it must be a plain
+    name in ffmpeg's working folder. The dub joins the source's sound, or stands in for it when keep_original
+    is off; dub_first makes it the track that plays by default."""
+    mp4 = os.path.splitext(out_path)[1].lower() == ".mp4"
+    files = [(LOCAL_MEDIA_FORMATS, video_path)]
+    # V rather than v: cover art counts as a video stream too.
+    maps = ["-map", "0:V:0"]
+
+    # "?" is a track ffprobe can't name (a phone's spatial audio): ffmpeg fails the whole run over one.
+    tracks = [(f"0:a:{i}", "aac" if mp4 and codec not in MP4_AUDIO_CODECS else "copy")
+              for i, codec in enumerate(audio_codecs) if codec != "?"]
+    dub = None
+    if dub_path:
+        dub = (f"{len(files)}:a:0", "aac")
+        files.append(("wav", dub_path))
+        original = tracks if keep_original else []
+        tracks = [dub, *original] if dub_first else [*original, dub]
+    sound = []
+    for i, track in enumerate(tracks):
+        maps += ["-map", track[0]]
+        sound += [f"-c:a:{i}", track[1]]
+        if dub:
+            # The default track also comes first in the file, for players that ignore the flag.
+            sound += [f"-disposition:a:{i}", "0" if i else "default"]
+        if track is dub:
+            # An MP4 keeps no track title; its players show the handler name instead.
+            sound += [f"-metadata:s:a:{i}", f"language={dub_language}",
+                      f"-metadata:s:a:{i}", "handler_name=Dub" if mp4 else "title=Dub"]
+
+    if burn:
+        # The pad only acts on an odd width or height, which H.264 refuses.
+        picture = ["-vf", f"subtitles={subtitles[0][0]},pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                   *burn_video_codec_args(".mp4" if mp4 else ".mkv")]
+        text = []
+    else:
+        picture = ["-c:v", "copy"]
+        if mp4:
+            # ffmpeg tags HEVC hev1 in an MP4, which Apple's players refuse.
+            picture += [*(["-tag:v", "hvc1"] if video_codec == "hevc" else []), "-movflags", "+faststart"]
+        text = ["-c:s", "mov_text" if mp4 else os.path.splitext(subtitles[0][0])[1].lstrip(".")]
+        for i, (path, language) in enumerate(subtitles):
+            maps += ["-map", f"{len(files)}:s:0"]
+            files.append((os.path.splitext(path)[1].lstrip("."), path))
+            text += [f"-metadata:s:s:{i}", f"language={language}", f"-disposition:s:{i}", "0" if i else "default"]
+
+    if chapters_path:
+        # As in mux_soft_subtitles_cmd: these are the chapters the person sees in Baihe.
+        maps += ["-map_chapters", str(len(files))]
+        files.append(("ffmetadata", chapters_path))
+    inputs = [arg for formats, path in files for arg in (*local_input(formats), "-i", path)]
+    return ["ffmpeg", "-y", *inputs, *maps, *picture, *sound, *text, out_path]
+
+
+def progress_seconds(line: str) -> float | None:
+    """How much of the output one line of ffmpeg's `-progress` report says is written, or None for any other
+    line. out_time_ms is skipped on purpose: it holds microseconds as well, whatever its name says."""
+    key, _, value = line.strip().partition("=")
+    if key != "out_time_us":
+        return None
+    try:
+        return max(int(value) / 1_000_000, 0.0)
+    except ValueError:      # "N/A" until the first frame is out
+        return None

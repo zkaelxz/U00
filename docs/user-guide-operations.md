@@ -404,14 +404,15 @@ packages and versions involved.
 
 ### The Export stage
 
-Export is a list of collapsible blocks, one per thing you can make for the title's kind: Video with a subtitle
+Export is a list of collapsible blocks, one per thing you can make for the title's kind: **Export video** (the
+subtitles and the dub in one file, described below), Video with a subtitle
 track (SRT, or ASS to keep overlapping lines and speaker colours; ASS is always saved as MKV and plays in VLC
 and mpv, while some TVs and phone players ignore the styling), Burned-in video, Video with the dub audio,
 Audiobook, EPUB and Subtitle file (SRT, VTT, LRC or ASS). The first block is the one that fits the title's
 kind (a video leads with the video blocks, a novel with EPUB, an audio drama with Audiobook, an imported
 subtitle with Subtitle file; a comic's Export stage points to Scanlate instead and lists no blocks); the other
 blocks follow. A block that doesn't fit the kind is left out instead of shown with a "not available" note: a
-video lists the three video blocks and Subtitle file, an audio drama Audiobook and Subtitle file, a novel in
+video lists the four video blocks and Subtitle file, an audio drama Audiobook and Subtitle file, a novel in
 novel-narration mode EPUB, Audiobook and Subtitle file (a novel that isn't in that mode has no EPUB block), an
 imported subtitle Subtitle file, and a comic none (its pages export from Scanlate). A title that has the media
 anyway still gets the block: the video blocks once it has a source video (Video with the dub audio also once
@@ -449,6 +450,20 @@ Whisper kept; a line without them, or edited since, shows as usual. Review's Bur
 reading line, karaoke, an imported file's styles and the speaker colours too. **Speaker colours** in the same settings takes one "Name = #RRGGBB" per line,
 where the name is a character's name as shown in Review (any case) or a speaker label such as SPEAKER_00;
 speakers not listed keep the text colour, and the box is greyed out while **Colour each speaker** is off.
+
+**Export video** makes a new MP4 or MKV from the title's video with its subtitles in it; the original file is
+left as it is. **Subtitles** picks how they go in. A track can be turned on and off in the player, holds
+English, the source language or **Both** (a track for each), and is quick because the picture is copied; in an
+MKV it can be ASS instead of SRT, which keeps the styling. **Burned into the picture** draws one language in
+with the ASS style shown under it, and takes a while because the whole video is re-encoded on the processor (at
+a low priority, so Live and the rest of the PC go first). A title with a dub track also gets **Dub track**: leave it
+out, add it as a second audio track and choose which of the two **Plays first**, or replace the original sound
+with it. An MP4 can't hold every kind of video (some .webm files, for example); Baihe then says to export an MKV
+or burn the subtitles in. The percentage follows how much of the new video is written, Cancel stops it at once
+and leaves no half-made file, and the finished file has a Download link and, on the main PC, **Open folder**.
+Your choices are remembered. The other three video blocks (All tools) are for what it doesn't do: both languages
+in one track or burned in together, a copy in the source's own file type, and the original sound kept quietly under
+the dub.
 
 **An imported ASS file keeps its styling.** When a title's lines came from an ASS file (Import subtitle file,
 as source lines), an ASS export writes back that file's styles, canvas size, and each line's style, layer,

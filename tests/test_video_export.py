@@ -354,6 +354,139 @@ def test_dub_mix_does_not_normalize_and_limits_without_makeup_gain(tmp_path):
     assert graph.index("amix") < graph.index("alimiter")
 
 
+def _export(out="out.mp4", **over):
+    options = {"video_codec": "h264", "audio_codecs": ["aac"], "subtitles": [("subs0.srt", "eng")], **over}
+    return ve.export_video_cmd("in.mkv", out, **options)
+
+
+def _values(cmd, flag):
+    return [cmd[i + 1] for i, arg in enumerate(cmd) if arg == flag]
+
+
+class TestExportVideoCommand:
+    def test_a_soft_mkv_copies_the_picture_and_sound_and_adds_the_track(self):
+        assert _export("out.mkv") == [
+            "ffmpeg", "-y", *ve.local_input(), "-i", "in.mkv", *ve.local_input("srt"), "-i", "subs0.srt",
+            "-map", "0:V:0", "-map", "0:a:0", "-map", "1:s:0",
+            "-c:v", "copy", "-c:a:0", "copy",
+            "-c:s", "srt", "-metadata:s:s:0", "language=eng", "-disposition:s:0", "default", "out.mkv"]
+
+    def test_an_ass_track_stays_ass_in_an_mkv(self):
+        cmd = _export("out.mkv", subtitles=[("subs0.ass", "eng")])
+        assert _values(cmd, "-c:s") == ["ass"]
+        assert _values(cmd, "-format_whitelist")[1] == "ass"
+
+    def test_a_soft_mp4_holds_mov_text_and_starts_before_it_has_loaded(self):
+        cmd = _export("out.mp4")
+        assert _values(cmd, "-c:s") == ["mov_text"] and _values(cmd, "-movflags") == ["+faststart"]
+        assert _values(cmd, "-c:v") == ["copy"]
+
+    def test_two_languages_are_two_tracks_with_only_the_first_on(self):
+        cmd = _export(subtitles=[("subs0.srt", "eng"), ("subs1.srt", "jpn")])
+        assert _values(cmd, "-i") == ["in.mkv", "subs0.srt", "subs1.srt"]
+        assert _values(cmd, "-map")[-2:] == ["1:s:0", "2:s:0"]
+        assert _values(cmd, "-metadata:s:s:0") == ["language=eng"]
+        assert _values(cmd, "-metadata:s:s:1") == ["language=jpn"]
+        assert _values(cmd, "-disposition:s:0") == ["default"] and _values(cmd, "-disposition:s:1") == ["0"]
+
+    @pytest.mark.parametrize("out,codecs", [("out.mp4", ["copy", "aac", "aac"]), ("out.mkv", ["copy"] * 3)])
+    def test_only_an_mp4_has_sound_it_cannot_hold_converted(self, out, codecs):
+        cmd = _export(out, audio_codecs=["aac", "opus", "flac"])
+        assert [_values(cmd, f"-c:a:{i}") for i in range(3)] == [[c] for c in codecs]
+
+    def test_a_sound_track_ffprobe_cannot_name_is_left_out(self):
+        cmd = _export(audio_codecs=["?", "aac"])
+        assert _values(cmd, "-map") == ["0:V:0", "0:a:1", "1:s:0"] and _values(cmd, "-c:a:0") == ["copy"]
+
+    def test_hevc_gets_the_tag_apple_players_need_in_an_mp4_only(self):
+        assert _values(_export("out.mp4", video_codec="hevc"), "-tag:v") == ["hvc1"]
+        assert "-tag:v" not in _export("out.mkv", video_codec="hevc") and "-tag:v" not in _export("out.mp4")
+
+    @pytest.mark.parametrize("out", ["out.mp4", "out.mkv"])
+    def test_burning_in_re_encodes_the_picture_and_adds_no_track(self, out):
+        cmd = _export(out, subtitles=[("subs0.ass", "eng")], burn=True)
+        assert _values(cmd, "-vf") == ["subtitles=subs0.ass,pad=ceil(iw/2)*2:ceil(ih/2)*2"]
+        assert _values(cmd, "-c:v") == ["libx264"] and _values(cmd, "-pix_fmt") == ["yuv420p"]
+        assert _values(cmd, "-i") == ["in.mkv"] and _values(cmd, "-map") == ["0:V:0", "0:a:0"]
+        assert "-c:s" not in cmd and _values(cmd, "-c:a:0") == ["copy"]
+
+    @pytest.mark.parametrize("dub_first,maps,codecs", [
+        (False, ["0:a:0", "1:a:0"], ["copy", "aac"]), (True, ["1:a:0", "0:a:0"], ["aac", "copy"])])
+    def test_an_added_dub_is_a_second_track_and_the_chosen_one_plays_first(self, dub_first, maps, codecs):
+        cmd = _export(dub_path="dub.wav", dub_language="eng", dub_first=dub_first)
+        assert _values(cmd, "-map") == ["0:V:0", *maps, "2:s:0"]
+        assert [_values(cmd, f"-c:a:{i}")[0] for i in range(2)] == codecs
+        assert _values(cmd, "-disposition:a:0") == ["default"] and _values(cmd, "-disposition:a:1") == ["0"]
+        dub = maps.index("1:a:0")
+        assert _values(cmd, f"-metadata:s:a:{dub}") == ["language=eng", "handler_name=Dub"]
+        assert f"-metadata:s:a:{1 - dub}" not in cmd
+
+    def test_an_mkv_names_the_dub_by_its_track_title(self):
+        cmd = _export("out.mkv", dub_path="dub.wav", dub_language="eng")
+        assert _values(cmd, "-metadata:s:a:1") == ["language=eng", "title=Dub"]
+
+    def test_a_replacing_dub_is_the_only_sound(self):
+        cmd = _export(dub_path="dub.wav", keep_original=False)
+        assert _values(cmd, "-map") == ["0:V:0", "1:a:0", "2:s:0"]
+        assert _values(cmd, "-disposition:a:0") == ["default"]
+        # A dub shorter than the video must not cut the video off.
+        assert "-shortest" not in cmd
+
+    def test_chapters_are_read_from_the_last_input(self):
+        cmd = _export(dub_path="dub.wav", chapters_path="chapters.ffmeta",
+                      subtitles=[("subs0.srt", "eng"), ("subs1.srt", "chi")])
+        assert _values(cmd, "-i")[4] == "chapters.ffmeta" and _values(cmd, "-map_chapters") == ["4"]
+
+    def test_every_input_is_read_as_a_local_file_of_its_own_format(self):
+        cmd = _export(dub_path="dub.wav", chapters_path="chapters.ffmeta")
+        formats = [ve.LOCAL_MEDIA_FORMATS, "wav", "srt", "ffmetadata"]
+        inputs = [i for i, arg in enumerate(cmd) if arg == "-i"]
+        assert [cmd[i - 4:i] for i in inputs] == [ve.local_input(f) for f in formats]
+
+
+@pytest.mark.parametrize("line,seconds", [
+    ("out_time_us=2500000\n", 2.5), ("out_time_us=-42667\n", 0.0), ("out_time_us=N/A\n", None),
+    ("out_time_ms=2500000\n", None), ("progress=end\n", None), ("[libx264 @ 0x1] frame I:1\n", None)])
+def test_progress_seconds_reads_only_the_written_time(line, seconds):
+    assert ve.progress_seconds(line) == seconds
+
+
+@_needs_ffmpeg
+@pytest.mark.parametrize("out,burn,picture,tracks", [
+    ("out.mp4", False, "vp9", [("aac", "eng"), ("aac", "und"), ("mov_text", "eng"), ("mov_text", "jpn")]),
+    ("out.mkv", False, "vp9", [("aac", "eng"), ("opus", None), ("ass", "eng"), ("ass", "jpn")]),
+    ("out.mp4", True, "h264", [("aac", "eng"), ("aac", "und")]),
+])
+def test_export_video_with_real_ffmpeg(tmp_path, out, burn, picture, tracks):
+    """An odd-sized VP9 and Opus clip in a folder with the characters a title can bring, with the dub first."""
+    import media_inspect
+    for encoder in ("libvpx-vp9", "libopus", "libx264"):
+        if f" {encoder} " not in _encoders():
+            pytest.skip(f"this ffmpeg has no {encoder} encoder")
+    folder = tmp_path / "第1集 [1080p] it's {100%}, a;b"
+    folder.mkdir()
+    src, dub = str(folder / "源, it's.webm"), str(folder / "dub_track.wav")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=d=1:s=65x49:r=10", *_TONE,
+                    "-c:v", "libvpx-vp9", "-c:a", "libopus", src], check=True, timeout=60)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *_TONE, dub], check=True, timeout=60)
+    cues = "1\n00:00:00,000 --> 00:00:00,800\nhi\n"
+    for name in ("subs0", "subs1"):
+        (tmp_path / f"{name}.srt").write_text(cues, encoding="utf-8")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{name}.srt", f"{name}.ass"],
+                       cwd=tmp_path, check=True, timeout=60)
+    ext = "ass" if burn or out == "out.mkv" else "srt"
+    cmd = ve.export_video_cmd(src, out, video_codec="vp9", audio_codecs=["opus"], burn=burn,
+                              subtitles=[(f"subs0.{ext}", "eng"), (f"subs1.{ext}", "jpn")][:1 if burn else 2],
+                              dub_path=dub, dub_language="eng", dub_first=True)
+    result = subprocess.run(cmd, cwd=tmp_path, capture_output=True, timeout=60)
+    assert result.returncode == 0, result.stderr[-800:]
+    video, *others = media_inspect.run_ffprobe(str(tmp_path / out))["streams"]
+    assert video["codec_name"] == picture
+    assert [(s["codec_name"], s.get("tags", {}).get("language")) for s in others] == tracks
+    on = [s["codec_type"] for s in others if s["disposition"]["default"]]
+    assert on == (["audio"] if burn else ["audio", "subtitle"])
+
+
 class TestBurnInNeverNeedsNvenc:
     """A card without NVENC (a Tesla V100) must export on the CPU, so no
     burn-in command may name a hardware encoder or decoder."""
@@ -363,9 +496,10 @@ class TestBurnInNeverNeedsNvenc:
         monkeypatch.setattr(ve.subprocess, "run", lambda cmd, **k: cmds.append(cmd))
         ve.render_preview_clip("in.mp4", "[ASS]", "out.mp4", 0.0, 5.0)
         assert len(cmds) == 1
+        cmds.append(_export(subtitles=[("subs0.ass", "eng")], burn=True))
         flat = " ".join(" ".join(c) for c in cmds)
         assert "nvenc" not in flat and "cuda" not in flat and "-hwaccel" not in flat
-        assert "libx264" in cmds[0]
+        assert all("libx264" in c for c in cmds)
 
 
 class TestStoredMediaIsReadOnlyAsLocalMedia:

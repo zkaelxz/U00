@@ -9,11 +9,14 @@ import {
   startAudiobook,
   startBurnedVideo,
   startDubbedVideo,
+  startExportVideo,
   startSoftsubVideo,
 } from '../../../api/export'
+import { openExportVideoFolder } from '../../../api/library'
 import { downloadBlob } from '../../../components/downloadBlob'
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { Field } from '../../../components/Field'
+import { OpenFolderButton } from '../../../components/OpenFolderButton'
 import { Toggle } from '../../../components/Toggle'
 import { buttonClass } from '../../../components/uiClasses'
 import { useJob, useJobRun } from '../../../hooks/useJob'
@@ -26,7 +29,7 @@ import type {
   ExportMediaKind,
   SoftsubVideoRequest,
 } from '../../../types/export'
-import { formatBytes } from '../exportForm'
+import { formatBytes, type buildVideoRequest, type VideoChoices } from '../exportForm'
 import type { ExportBlockId } from '../exportBlocks'
 import { mediaExportJobId } from '../stageJobIds'
 import { useStage } from '../StageContext'
@@ -86,10 +89,12 @@ interface JobProps {
   hint: string
   // Distinguishes the download link when several sections share a kind.
   testId?: string
+  // Adds Open folder beside the finished file; the button hides itself away from the PC.
+  openFolder?: () => Promise<unknown>
   children?: ReactNode
 }
 
-function MediaJobSection({ id, label, kind, start, blockedReason, opening, startError, onStartError, note, hint, testId, children }: JobProps) {
+function MediaJobSection({ id, label, kind, start, blockedReason, opening, startError, onStartError, note, hint, testId, openFolder, children }: JobProps) {
   const { dramaId } = useStage()
   const [jobId, setJobId, runKey, adoptJob] = useJobRun()
   const [artifact, setArtifact] = useState<ArtifactInfo | null>(null)
@@ -152,10 +157,13 @@ function MediaJobSection({ id, label, kind, start, blockedReason, opening, start
           )}
           <JobPanel jobId={jobId} job={job} pollError={pollError} lastRun={{ dramaId, ids: [mediaExportJobId(dramaId, kind)], retryFor: () => run }} />
           {artifact && (jobId === null || jobSucceeded(job)) && (
-            <p data-testid={`artifact-${testId ?? kind}`}>
-              <a href={artifactUrl(dramaId, kind)} download>Download {artifact.name}</a>{' '}
-              <span className="muted">({formatBytes(artifact.size)})</span>
-            </p>
+            <div className="export-actions" data-testid={`artifact-${testId ?? kind}`}>
+              <span>
+                <a href={artifactUrl(dramaId, kind)} download>Download {artifact.name}</a>{' '}
+                <span className="muted">({formatBytes(artifact.size)})</span>
+              </span>
+              {openFolder && <OpenFolderButton open={openFolder} size="sm" title="Show this file on the PC" />}
+            </div>
           )}
         </>
       }
@@ -204,6 +212,58 @@ export function AudiobookBlock({ reason, opening, startError, onStartError }: Bl
       startError={startError}
       onStartError={onStartError}
     />
+  )
+}
+
+const VIDEO_LANGUAGES: [VideoChoices['field'], string][] = [['en', 'English'], ['zh', 'Source language']]
+const ASS_TRACK_HELP = 'ASS keeps overlapping lines and speaker colours. It plays in VLC and mpv; some TVs and phone players ignore the styling.'
+
+// The subtitles and the dub in one file, where each of the three video blocks below does one of those.
+export function ExportVideoBlock({ choices, onChange, hasDub, request, reason, opening, startError, onStartError, children }: BlockShare & {
+  // Already narrowed to what goes together (usableVideoChoices).
+  choices: VideoChoices
+  onChange: (change: Partial<VideoChoices>) => void
+  hasDub: boolean
+  request: () => ReturnType<typeof buildVideoRequest>
+  children?: ReactNode
+}) {
+  const { dramaId } = useStage()
+  const burned = choices.subtitles === 'burned'
+  const pick = <K extends keyof VideoChoices>(key: K, label: string, options: [VideoChoices[K], string][], help?: string) => (
+    <Field label={label} help={help}>
+      <select value={choices[key]} onChange={(e) => onChange({ [key]: e.target.value })}>
+        {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+      </select>
+    </Field>
+  )
+  return (
+    <MediaJobSection
+      id="export_video"
+      label="Start video export"
+      kind="export_video"
+      hint="MP4 or MKV with the subtitles in it"
+      note="Makes a new video file with the subtitles in it. The original stays as it is."
+      start={() => {
+        const r = request()
+        return r.request ? startExportVideo(dramaId, r.request) : r.error
+      }}
+      openFolder={() => openExportVideoFolder(dramaId)}
+      blockedReason={reason}
+      opening={opening}
+      startError={startError}
+      onStartError={onStartError}
+    >
+      <div className="export-form export-video-form">
+        {pick('container', 'File type', [['mp4', 'MP4'], ['mkv', 'MKV']], 'MP4 plays on most phones and TVs. MKV holds any video, and ASS subtitles.')}
+        {pick('subtitles', 'Subtitles', [['soft', 'Track to turn on and off'], ['burned', 'Burned into the picture']])}
+        {pick('field', 'Language', burned ? VIDEO_LANGUAGES : [...VIDEO_LANGUAGES, ['both', 'Both (two tracks)']], burned ? 'Only one language can be burned in. For both, choose a track.' : undefined)}
+        {choices.container === 'mkv' && !burned && pick('subtitle_format', 'Subtitle format', [['srt', 'SRT (works everywhere)'], ['ass', 'ASS (keeps the styling)']], ASS_TRACK_HELP)}
+        {hasDub && pick('dub', 'Dub track', [['none', 'Leave out'], ['add', 'Add as a second audio track'], ['replace', 'Replace the original sound']])}
+        {choices.dub === 'add' && pick('default_audio', 'Plays first', [['original', 'Original sound'], ['dub', 'Dub']], 'The audio track that plays unless another one is picked in the player.')}
+      </div>
+      {children}
+      <p className="muted">{burned ? 'Burning in re-encodes the video and takes a while.' : 'The picture is copied as it is, so this is quick.'}</p>
+    </MediaJobSection>
   )
 }
 
@@ -261,11 +321,7 @@ export function SoftsubVideoBlock({ reason, opening, startError, onStartError }:
       </Field>
       <Field
         label="Subtitle format"
-        help={
-          format === 'ass'
-            ? 'ASS keeps overlapping lines and speaker colours. It plays in VLC and mpv; some TVs and phone players ignore the styling. The video is saved as MKV, because MP4 cannot hold ASS styling.'
-            : 'ASS keeps overlapping lines and speaker colours. It plays in VLC and mpv; some TVs and phone players ignore the styling.'
-        }
+        help={format === 'ass' ? `${ASS_TRACK_HELP} The video is saved as MKV, because MP4 cannot hold ASS styling.` : ASS_TRACK_HELP}
       >
         <select value={format} onChange={(e) => setFormat(e.target.value as typeof format)}>
           <option value="srt">SRT (works everywhere)</option>

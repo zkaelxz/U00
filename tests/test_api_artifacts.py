@@ -125,6 +125,7 @@ def test_softsub_download_uses_title_episode_and_language(client, isolated_db):
 @pytest.mark.parametrize("kind,stored,language,expected", [
     ("video", "burned_video_{d}.mp4", "en", "Ep 3 - burned-in (en).mp4"),
     ("dubbed_video", "dubbed_video_{d}.mp4", "en", "Ep 3 - dubbed (en).mp4"),
+    ("export_video", "export_video_{d}.mkv", "ja+en", "Ep 3 - subtitled (ja+en).mkv"),
     ("audio", "audiobook_{d}.m4b", "ja", "Ep 3 - audiobook (ja).m4b"),
     ("scanlate_zip", "typeset_pages.zip", "translated en", "Ep 3 - pages (translated en).zip"),
     ("scanlate_pdf", "typeset_pages.pdf", "translated en", "Ep 3 - pages (translated en).pdf"),
@@ -414,7 +415,7 @@ class TestRemoveOtherFiles:
         assert os.path.exists(old)
 
 
-@pytest.mark.parametrize("kind", ["subtitle", "epub", "softsub_video"])
+@pytest.mark.parametrize("kind", ["subtitle", "epub", "softsub_video", "export_video"])
 def test_text_artifact_needs_lines_read(isolated_db, kind):
     """A member who may stream media but not read line text (lines.read
     revoked) can't download a text export, the same rule as
