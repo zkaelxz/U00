@@ -13,7 +13,7 @@ A local app for transcribing, translating, reviewing, dubbing and exporting subt
 - `python tools/repo_map.py` prints the symbol map on demand; `docs/architecture-overview.md` has the area table ("Where to look"), the fragile seams and recipe cards.
 
 ## Tests
-- While iterating: `python -m pytest -q tests/test_<area>.py`. Before pushing: the area's tests plus the guard set (the four CI guards and the hidden ones: `docs/testing-and-ci.md`, section "Guard set and lean output"; `python tools/check_change.py` prints the command for your diff). CI runs the full suite on every PR (about 17 minutes); don't run it locally as well.
+- While iterating: `python -m pytest -q tests/test_<area>.py`. Before pushing: the area's tests plus the guard set (the five CI guards and the hidden ones: `docs/testing-and-ci.md`, section "Guard set and lean output"; `python tools/check_change.py` prints the command for your diff). CI runs the full suite on every PR (about 8 minutes); don't run it locally as well.
 - Frontend: `cd frontend && npx tsc -b && npm run lint && npx vitest run` (lint also type-checks `e2e/`); Playwright in `frontend/e2e/` (use the preinstalled Chromium; never `playwright install`).
 - Tests are mocked: no network, GPU, real models or real keys. Use the `isolated_db` fixture for anything touching the database, and `pytest.importorskip` for optional libraries.
 - Leave at least 5 GB of RAM free at all times (owner, 2026-12-20): the test PC runs other services. Outside CI, `-n auto` starts only as many workers as fit above that (`tests/conftest.py`); don't pass a larger fixed `-n`, and don't run test batches, benches or builds side by side.

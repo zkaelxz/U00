@@ -23,7 +23,6 @@ def extract_metadata_llm(page_text: str, engine, max_chars: int = 6000):
     if not getattr(engine, "supports_reference", False):
         return {}
 
-    from engine_backends.prompts import page_data_block
     from sources.ai_extract import prompt_safe
     snippet = page_text[:max_chars]
     prompt = (
@@ -35,12 +34,12 @@ def extract_metadata_llm(page_text: str, engine, max_chars: int = 6000):
         'Return ONLY a JSON object with these keys (use null for anything not found): '
         '{"title_en": "...", "title_zh": "...", "author": "...", "studio": "...", '
         '"director": "...", "voice_actors": "comma, separated, names", "summary": "1-3 sentences"}. '
-        "No preamble, no markdown fences.\n\n" + page_data_block("page_text", snippet)
+        "No preamble, no markdown fences.\n\n"
     )
     from engine_backends.shared import load_json_reply
     from engine_backends.line_text import extract_first_json_value
     from engine_backends.llm_tasks import call_llm_json
-    text = call_llm_json(engine, prompt_safe(prompt), max_tokens=1000, fallback=None)
+    text = call_llm_json(engine, prompt_safe(prompt, snippet, "page_text"), max_tokens=1000, fallback=None)
     if text is None:
         return {}
 

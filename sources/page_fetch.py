@@ -49,14 +49,31 @@ _FURNITURE_IMG_RE = re.compile(r"logo|icon|avatar|sprite|banner|emoji|qrcode|loa
                                r"spacer|pixel|transparent|\bthumb|\bcover", re.I)
 _TINY_IMG_RE = re.compile(r"""\b(?:width|height)\s*=\s*["']?[01]\b""", re.I)
 # Tracking pixels sit in <noscript>, and commented-out markup is not on the page.
-_HIDDEN_HTML_RE = re.compile(r"<noscript\b.*?</noscript\s*>|<!--.*?-->", re.I | re.S)
+_HIDDEN_OPEN_RE = re.compile(r"<noscript\b|<!--", re.I)
+_HIDDEN_CLOSE_RE = {"<noscript": re.compile(r"</noscript\s*>", re.I), "<!--": re.compile(r"-->")}
 MIN_CONTENT_IMAGES = 3
+
+
+def _without_hidden_html(html: str) -> str:
+    """The page minus <noscript> blocks and comments; one that never closes stays."""
+    parts, pos, at, unclosed = [], 0, 0, set()
+    while m := _HIDDEN_OPEN_RE.search(html, at):
+        kind = m.group().lower()
+        # Looked for once per kind: without this, each unclosed one reads to the end of the page.
+        close = None if kind in unclosed else _HIDDEN_CLOSE_RE[kind].search(html, m.end())
+        if not close:
+            unclosed.add(kind)
+            at = m.end()
+            continue
+        parts.append(html[pos:m.start()])
+        pos = at = close.end()
+    return " ".join([*parts, html[pos:]])
 
 
 def _content_image_folders(html: str) -> list:
     """The host-and-folder of each image that could be a page of the chapter."""
     folders = []
-    for tag in _IMG_TAG_RE.findall(_HIDDEN_HTML_RE.sub(" ", html or "")):
+    for tag in _IMG_TAG_RE.findall(_without_hidden_html(html or "")):
         m = _IMG_SRC_RE.search(tag)
         if not m or _FURNITURE_IMG_RE.search(tag) or _TINY_IMG_RE.search(tag):
             continue

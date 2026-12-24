@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { clampBox, drawnBox, MIN_BOX, moveBox, pageToScreen, resizeBox, sameBox, screenToPage } from './editorGeometry'
+import { clampBox, drawnBox, MIN_BOX, moveBox, pageToScreen, resizeBox, sameBox, screenToPage, strokePoints } from './editorGeometry'
 
 const page = { width: 800, height: 1200 }
 
@@ -87,5 +87,18 @@ describe('drawnBox', () => {
   })
   it('ignores a drag that only grazes the page edge', () => {
     expect(drawnBox({ x: 796, y: 100 }, { x: 900, y: 300 }, page)).toBeNull()
+  })
+})
+
+describe('strokePoints', () => {
+  it('rounds to page pixels and drops repeats', () => {
+    expect(strokePoints([{ x: 1.2, y: 2.4 }, { x: 0.8, y: 2.1 }, { x: 5, y: 6 }])).toEqual([[1, 2], [5, 6]])
+  })
+  it('keeps at most max points, first and last included', () => {
+    const line = Array.from({ length: 1000 }, (_, i) => ({ x: i, y: 0 }))
+    const out = strokePoints(line, 400)
+    expect(out).toHaveLength(400)
+    expect(out[0]).toEqual([0, 0])
+    expect(out[399]).toEqual([999, 0])
   })
 })

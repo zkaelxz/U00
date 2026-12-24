@@ -1,7 +1,8 @@
 /*
  * Comic text-box editor (#/comic/<id>/edit[?page=N]). Select a box on the page
  * to move it, resize it by a corner, or change its English, font, kind, size
- * and colour in the side panel; a drawn box starts as a bubble; Brush draws one the same way, then reads and translates it. A drop or
+ * and colour in the side panel; a drawn box starts as a bubble; Brush draws one the same way, then reads and translates it. Remove paints over a
+ * leftover mark; Clean sends the strokes, the server paints that area out and redraws the page, and Undo takes them back. A drop or
  * Apply is one PATCH carrying the page rev from the last response
  * (editorState.ts), so each is one undo step. Translate again and Read again
  * save the draft, then redo the box (the server re-renders the page by itself). Save page
@@ -21,13 +22,16 @@ import { routeHref } from '../../router'
 import type { ComicPagesResponse } from '../../types/comic'
 import { isActiveStatus } from '../../types/jobs'
 import type { ScanlateRegion } from '../../types/scanlate'
-import { chapterLabel } from './chapterLogic'
+import { editorHeading } from './chapterLogic'
 import { drawnBox, moveBox, resizeBox, sameBox, screenToPage, type Box, type Corner } from './editorGeometry'
-import { applyEdit, brushBox, createBox, deleteBox, draftDirty, draftFields, draftOf, draftValid, saveThenRedo, undoEdit, type Draft, type EditorApi, type EditorState } from './editorState'
+import { applyEdit, brushBox, createBox, deleteBox, eraseStrokes, draftDirty, draftFields, draftOf, draftValid, saveThenRedo, undoEdit, type Draft, type EditorApi, type EditorState } from './editorState'
 import { EditorHeader } from './EditorHeader'
 import { EditorPanel } from './EditorPanel'
 import { LeaveBar } from './LeaveBar'
 import { PictureStatusLine } from './PictureStatusLine'
+import { InkLayer, RemoveControls } from './RemoveBrush'
+import { useRemoveBrush } from './useRemoveBrush'
+import { useStageTouchLock } from './useStageTouchLock'
 import { useLeaveRender } from './useLeaveRender'
 import './comicEditor.css'
 
@@ -60,10 +64,16 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const [draftState, setDraftState] = useState<{ key: string; value: Draft } | null>(null)
   const [live, setLive] = useState<{ regionId: number; box: Box } | null>(null)
   const [busy, setBusy] = useState(false)
+  const brush = useRemoveBrush((e) => pagePoint(e), busy, async (strokes) => {
+    const next = await run((state, a) => eraseStrokes(state, a, strokes))
+    if (!next?.page || next.error || pageId === null) return false
+    watchRender(pageId, next.page.rev)
+    return true
+  })
   const [showOriginal, setShowOriginal] = useState(false)
   const [jobId, setJobId, runKey] = useJobRun()
   const [jobError, setJobError] = useState<unknown>(null)
-  const [tool, setTool] = useState<'select' | 'draw' | 'brush'>('select')
+  const [tool, setTool] = useState<'select' | 'draw' | 'brush' | 'remove'>('select')
   const [drawing, setDrawing] = useState<Box | null>(null)
   const drawFrom = useRef<{ x: number; y: number } | null>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -100,6 +110,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
             deleteRegion: (rid, rev) => scanlateApi.deleteRegion(id, pageId, rid, rev),
             undo: (rev) => scanlateApi.undo(id, pageId, rev),
             redoRegion: (rid, rev, mode) => scanlateApi.redoRegion(id, pageId, rid, rev, mode),
+            erase: (strokes, rev) => scanlateApi.erase(id, pageId, rev, strokes),
           },
     [id, pageId],
   )
@@ -128,6 +139,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
     setSelectedId(null)
     setLive(null)
     setDrawing(null)
+    brush.reset()
   }
 
   const detail = ed.page
@@ -141,31 +153,30 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const dirty = selected !== null && draft !== null && draftDirty(selected, draft)
   // On a page change one render still holds the last page's detail, whose rev must not be filed under the new page.
   const leave = useLeaveRender({ id, pageId, rev: detail && detail.id === pageId ? detail.rev : null, dirty, jobId, onStarted: setJobId, onError: setJobError })
-  // touch-action alone still lets the browser start a scroll gesture from a drag; its fling then
-  // swallows the next tap. React's touch handlers are passive, so cancel the drag natively.
   const drawTool = tool !== 'select'
-  useEffect(() => {
-    const stage = stageRef.current
-    if (!drawTool || !stage) return
-    const stop = (e: TouchEvent) => {
-      if (e.cancelable) e.preventDefault()
-    }
-    stage.addEventListener('touchmove', stop, { passive: false })
-    return () => stage.removeEventListener('touchmove', stop)
-  }, [drawTool, detail])
+  useStageTouchLock(stageRef, drawTool, detail)
 
+  const apiNow = useRef(api); apiNow.current = api // Next stays usable while a write answers; that answer is of the old page
   const run = async (op: (state: EditorState, api: EditorApi) => Promise<EditorState>): Promise<EditorState | null> => {
     if (!api || inFlight.current) return null
     inFlight.current = true
     setBusy(true)
     try {
       const next = await op(ed, api)
+      if (apiNow.current !== api) return null
       setEd(next)
       return next
     } finally {
       inFlight.current = false
       setBusy(false)
     }
+  }
+
+  // A write that made the server start a re-render: follow that job, the page counts as drawn at `rev`.
+  const watchRender = (page: number, rev: number) => {
+    setJobError(null)
+    setJobId(scanlateJobId(id))
+    leave.markRendered(page, rev)
   }
 
   const job = useJob(jobId, {
@@ -289,11 +300,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
     const next = await run((state, a) => (tool === 'brush' ? brushBox : createBox)(state, a, box))
     const added = next?.page
     // Brush's read re-renders the page on the server; a plain drawn box does not.
-    if (tool === 'brush' && next && !next.error && added && pageId !== null) {
-      setJobError(null)
-      setJobId(scanlateJobId(id))
-      leave.markRendered(pageId, added.rev)
-    }
+    if (tool === 'brush' && next && !next.error && added && pageId !== null) watchRender(pageId, added.rev)
     if (next && !next.error && added && added.regions.length > before) setSelectedId(added.regions[added.regions.length - 1].id)
   }
   const remove = async (regionId: number) => {
@@ -303,12 +310,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
 
   const shownBox = (r: ScanlateRegion): Box => (live?.regionId === r.id ? live.box : boxOf(r))
   const variant = showOriginal || !info?.has_rendered ? 'original' : 'rendered'
-  const chapter = info?.chapter_id ? pages?.chapters.find((c) => c.id === info.chapter_id) : undefined
-  const heading = pages
-    ? chapter?.known
-      ? `${chapterLabel(chapter, pages.chapters.indexOf(chapter))} · Page ${info?.chapter_page ?? ordinal} of ${chapter.page_count}`
-      : `Page ${ordinal} of ${count}`
-    : ''
+  const heading = pages ? editorHeading(pages, info, ordinal, count) : ''
   const error = ed.error ?? loadError ?? jobError
 
   return (
@@ -358,11 +360,12 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
       <div className="ce-body">
         <div className="ce-canvas">
           <div className="ce-tools">
-            {(['select', 'draw', 'brush'] as const).map((t) => (
+            {(['select', 'draw', 'brush', 'remove'] as const).map((t) => (
               <button key={t} type="button" className={buttonClass('secondary', 'sm')} aria-pressed={tool === t} onClick={() => setTool(t)}>
                 {t[0].toUpperCase() + t.slice(1)}
               </button>
             ))}
+            {tool === 'remove' && <RemoveControls brush={brush} busy={busy} allowed={canRedo} />}
           </div>
           {info && detail && (
             <div
@@ -371,10 +374,10 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
               data-tool={tool}
               data-testid="ce-stage"
               style={{ aspectRatio: `${detail.width} / ${detail.height}`, width: `min(100%, calc(72vh * ${detail.width} / ${detail.height}))` }}
-              onPointerDown={(e) => (drawTool ? beginDraw(e) : setSelectedId(null))}
-              onPointerMove={drawTool ? moveDraw : undefined}
-              onPointerUp={drawTool ? endDraw : undefined}
-              onPointerCancel={drawTool ? cancelDraw : undefined}
+              onPointerDown={(e) => (tool === 'remove' ? brush.begin(e) : drawTool ? beginDraw(e) : setSelectedId(null))}
+              onPointerMove={tool === 'remove' ? brush.move : drawTool ? moveDraw : undefined}
+              onPointerUp={tool === 'remove' ? brush.end : drawTool ? endDraw : undefined}
+              onPointerCancel={tool === 'remove' ? brush.cancel : drawTool ? cancelDraw : undefined}
             >
               <img
                 className="ce-img"
@@ -425,6 +428,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
                   </div>
                 )
               })}
+              <InkLayer brush={brush} width={detail.width} height={detail.height} />
               {drawing && (
                 <div
                   className="ce-drawing"

@@ -1,0 +1,49 @@
+name: Install ffmpeg
+description: ffmpeg and ffprobe from the runner's Ubuntu, with the packages cached per runner image
+
+# Tests guarded by shutil.which("ffmpeg") / ("ffprobe") skip without the binaries, and the runner image
+# does not reliably ship them. The packages are cached because the runner's Ubuntu mirror sometimes serves
+# them at under 100 kB/s: in December 2026 one run in five waited 5 to 14 minutes here instead of 15 seconds.
+runs:
+  using: composite
+  steps:
+    # Packages fit one image version only: a newer image can hold newer libraries.
+    - id: image
+      shell: bash
+      run: echo "key=ffmpeg-debs-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+    - id: debs
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/ffmpeg-debs
+        key: ${{ steps.image.outputs.key }}
+
+    - name: Install
+      shell: bash
+      env:
+        CACHED: ${{ steps.debs.outputs.cache-hit }}
+      run: |
+        debs="$HOME/ffmpeg-debs"
+        apt=(apt-get install -y --no-install-recommends -o "Dir::Cache::archives=$debs" \
+          -o APT::Keep-Downloaded-Packages=true ffmpeg)
+        # A slow mirror trickles instead of failing, so apt never gives up on it by itself. A normal download
+        # takes a few seconds; apt resumes what a stopped one left behind.
+        download() { mkdir -p "$debs/partial" && sudo timeout "$1" "${apt[@]}" --download-only; }
+        if [ "$CACHED" != true ] || ! sudo dpkg -i "$debs"/*.deb; then
+          if ! download 60; then
+            echo "::warning::The runner's Ubuntu mirror failed or was too slow; using archive.ubuntu.com."
+            echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt
+            # The package lists are filed under the mirror list, not the mirror, so they still fit. Only stale
+            # lists need a refresh, and then the old packages go: two versions of one would break dpkg -i.
+            if ! download 180; then
+              sudo timeout 60 apt-get update
+              sudo rm -f "$debs"/*.deb
+              download 180
+            fi
+          fi
+          sudo "${apt[@]}"
+        fi
+        # Left by apt and readable by root only, which the cache step could not store.
+        sudo rm -rf "$debs/partial" "$debs/lock"
+        ffmpeg -version | head -n 1
+        ffprobe -version | head -n 1

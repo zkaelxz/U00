@@ -477,7 +477,7 @@ function RunPanel({
   // Same controls as the video page, kept out of sight so a novel's Translate is one button.
   const estimateControls = (
     <>
-      <button type="button" className={buttonClass('secondary')} onClick={runEstimate}>Estimate cost</button>
+      <button type="button" className={buttonClass('ghost')} onClick={runEstimate}>Estimate cost</button>
       <GlossaryRetranslateAction inline f={f} busy={busy} onStarted={onStarted} />
       {/* aria-live rather than role=status: the stage already has one status line, and this region must stay mounted to be announced. */}
       <span aria-live="polite">{estimate && estimate.key === estimateKeyFor(f, keepChecked) && <EstimateView e={estimate.value} />}</span>
@@ -486,7 +486,6 @@ function RunPanel({
 
   return (
     <section className="panel" aria-label="Translate run">
-      <h2>Translate</h2>
       {member ? (
         <p className="muted" data-testid="translate-summary">The engine and settings are chosen for you.</p>
       ) : simple && !folded ? (

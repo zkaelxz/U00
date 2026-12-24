@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { pageIdOf } from './comicMocks'
 import { mockEditor } from './comicEditorMocks'
 
 // Comic text-box editor (#/comic/7/edit) at the desktop viewport, against the
@@ -344,6 +345,33 @@ test('Brush draws a box, then reads and translates it with the new page rev', as
   expect(s.comic.unmocked).toEqual([])
 })
 
+test('Remove paints strokes, shows them, and Clean sends them with the page rev', async ({ page }) => {
+  const s = await open(page)
+  await page.getByRole('button', { name: 'Remove' }).click()
+  await expect(page.getByTestId('ce-stage')).toHaveAttribute('data-tool', 'remove')
+  const size = page.getByLabel('Brush size')
+  await expect(size).toHaveValue('6')
+  await expect(size).toHaveAttribute('min', '4')
+  await expect(size).toHaveAttribute('max', '40')
+  const clean = page.getByRole('button', { name: 'Clean painted area' })
+  await expect(clean).toBeDisabled()
+  await drawBetween(page, [200, 800], [500, 900])
+  await expect(page.getByTestId('ce-ink')).toBeVisible()
+  await expect(clean).toBeEnabled()
+  await clean.click()
+  await expect.poll(() => s.erases.length).toBe(1)
+  expect(s.erases[0].expected_rev).toBe(1)
+  expect(s.erases[0].strokes).toHaveLength(1)
+  expect(s.erases[0].strokes[0].r).toBe(6)
+  expect(s.erases[0].strokes[0].p.length).toBeGreaterThan(1)
+  await expect(page.getByTestId('ce-ink')).toHaveCount(0)
+  expect(s.posts).toEqual([])
+  // Undo takes the strokes back at once but the picture only follows on a redraw, and the status line says so.
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByRole('status').filter({ hasText: /picture|drawn/i })).toContainText('Edits not drawn yet. Save page to see them.')
+  expect(s.comic.unmocked).toEqual([])
+})
+
 test('a reversed drag that leaves the page is clamped to it', async ({ page }) => {
   const s = await open(page)
   await page.getByRole('button', { name: 'Draw' }).click()
@@ -406,4 +434,33 @@ test('a drawn box starts as a bubble and takes the Kind chosen after it', async 
   expect(s.patches[0].path).toMatch(/\/regions\/32$/)
   expect(s.patches[0].body).toEqual({ expected_rev: 2, expected: { kind: 'bubble' }, changes: { kind: 'sfx' } })
   expect(s.posts.map((p) => p.method)).toEqual(['POST'])
+})
+
+test('an answer that arrives after Next belongs to the old page and is not drawn on the new one', async ({ page }) => {
+  const s = await mockEditor(page)
+  s.history.push(structuredClone(s.regions)) // gives page 1 something to undo
+  await page.goto('/#/comic/7/edit?page=1')
+  await expect(box(page, 11)).toBeVisible()
+  const pageTwo = pageIdOf(7, 1)
+  await page.route(new RegExp(`/api/scanlate/dramas/7/pages/${pageTwo}$`), (route) =>
+    route.fulfill({
+      json: {
+        id: pageTwo, drama_id: 7, ordinal: 2, width: 800, height: 1200, rev: 1, undo_depth: 0, has_rendered: true, run_notes: [],
+        regions: [{ id: 51, idx: 0, x: 50, y: 50, w: 200, h: 100, translated_text: 'Page two only.', source_text: '第二页', kind: 'bubble', skip: false, font_size: 0, font: null, color: null, locked: false, align: null, outline: null, line_spacing: null, include_sfx: false }],
+      },
+    }))
+  let release: () => void = () => {}
+  const held = new Promise<void>((r) => (release = r))
+  await page.route(/\/pages\/\d+\/undo$/, async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  // Next is not disabled while the write answers; the page changes under it.
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(box(page, 51)).toBeVisible()
+  release()
+  await page.waitForTimeout(300)
+  await expect(box(page, 51)).toBeVisible()
+  await expect(box(page, 11)).toHaveCount(0)
 })
