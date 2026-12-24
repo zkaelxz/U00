@@ -65,8 +65,9 @@ export function SeriesAssign() {
       },
       (e: unknown) => {
         setBusy(false)
-        if (needsShareConfirm(e)) setAskShare([c, n])
-        else setError(e)
+        const asks = needsShareConfirm(e)
+        setAskShare(asks ? [c, n] : null)
+        setError(asks ? null : e)
       },
     )
   }

@@ -57,34 +57,51 @@ describe('the pickers of one title', () => {
   const box = () => createElement(
     StageContext.Provider, { value: { dramaId: 1, drama, refetchDrama, onJobDone: () => {}, simple: false } }, createElement(SeriesAssign))
 
-  it.each([
-    ['the title popup', row, async (p: Awaited<ReturnType<typeof open>>) => { await p.press('Add to series…'); await p.pick('7'); await p.press('Save') }, onChanged],
-    ['the glossary box', box, async (p: Awaited<ReturnType<typeof open>>) => { await p.pick('7'); await p.press('Move to this series') }, refetchDrama],
-  ])('%s asks first, and adds the title only on the go-ahead', async (_name, el, choose, moved) => {
-    moved.mockReset()
-    api.setDramaSeries.mockRejectedValueOnce(asksToShare()).mockResolvedValueOnce({ ...drama, series_id: 7 })
+  const PICKERS = [
+    { name: 'the title popup', el: row, edit: 'Add to series…', save: 'Save', moved: onChanged },
+    { name: 'the glossary box', el: box, edit: null, save: 'Move to this series', moved: refetchDrama },
+  ]
+  const choose = async ({ el, edit, save }: (typeof PICKERS)[number]) => {
     const page = await open(el())
-    await choose(page)
+    if (edit) await page.press(edit)
+    await page.pick('7')
+    await page.press(save)
+    return page
+  }
+
+  it.each(PICKERS)('$name asks first, and adds the title only on the go-ahead', async (picker) => {
+    picker.moved.mockReset()
+    api.setDramaSeries.mockRejectedValueOnce(asksToShare()).mockResolvedValueOnce({ ...drama, series_id: 7 })
+    const page = await choose(picker)
     expect(api.setDramaSeries).toHaveBeenCalledWith(1, { series_id: 7 })
     expect(page.text()).toContain(QUESTION)
-    expect(moved).not.toHaveBeenCalled()
+    expect(picker.moved).not.toHaveBeenCalled()
 
     await page.press('Add and share')
     expect(api.setDramaSeries).toHaveBeenLastCalledWith(1, { series_id: 7, confirm_share: true })
-    expect(moved).toHaveBeenCalledTimes(1)
+    expect(picker.moved).toHaveBeenCalledTimes(1)
     expect(page.text()).not.toContain(QUESTION)
   })
 
-  it.each([
-    ['the title popup', row, async (p: Awaited<ReturnType<typeof open>>) => { await p.press('Add to series…'); await p.pick('7'); await p.press('Save') }],
-    ['the glossary box', box, async (p: Awaited<ReturnType<typeof open>>) => { await p.pick('7'); await p.press('Move to this series') }],
-  ])('%s drops the question when another choice is made', async (_name, el, choose) => {
+  it.each(PICKERS)('$name drops the question when another choice is made', async (picker) => {
     api.setDramaSeries.mockRejectedValue(asksToShare())
-    const page = await open(el())
-    await choose(page)
+    const page = await choose(picker)
     await page.pick('new')
     expect(page.text()).not.toContain(QUESTION)
     expect(api.setDramaSeries).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(PICKERS)('$name shows the question in place of an earlier error, and an error in place of the question', async (picker) => {
+    const failed = new ApiError(409, { code: 'conflict', message: 'That series went private.', details: null })
+    api.setDramaSeries.mockRejectedValueOnce(failed).mockRejectedValueOnce(asksToShare()).mockRejectedValueOnce(failed)
+    const page = await choose(picker)
+    expect(page.text()).toContain('That series went private.')
+    await page.press(picker.save)
+    expect(page.text()).toContain(QUESTION)
+    expect(page.text()).not.toContain('That series went private.')
+    await page.press('Add and share')
+    expect(page.text()).toContain('That series went private.')
+    expect(page.text()).not.toContain(QUESTION)
   })
 })
 

@@ -68,8 +68,9 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
       },
       (e: unknown) => {
         setBusy(false)
-        if (needsShareConfirm(e)) setAskShare(true)
-        else setError(e)
+        const asks = needsShareConfirm(e)
+        setAskShare(asks)
+        setError(asks ? null : e)
       },
     )
   }
