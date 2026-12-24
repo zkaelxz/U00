@@ -76,16 +76,6 @@ test('Continue opens a chapter released since, and it counts as read only at its
   }).toPass()
 })
 
-test('A chapter opened from the kept list stays open when the refreshed list has newer ones above it', async ({ page }) => {
-  const { listNow } = await openOwl(page)
-  await page.getByText('Owl Tales').first().click()
-  await page.getByRole('button', { name: 'Ch. 1 ✓ read' }).click()
-  await expect(page.getByRole('heading', { name: 'Ch. 1' })).toBeVisible()
-  await listNow()
-  await expect(page.getByRole('button', { name: 'Next chapter' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Ch. 1' })).toBeVisible()
-})
-
 test('Resume stays in reach above the menu while a long chapter list scrolls', async ({ page }) => {
   const { listNow } = await openOwl(page, 40)
   await page.getByText('Owl Tales').first().click()
@@ -94,4 +84,14 @@ test('Resume stays in reach above the menu while a long chapter list scrolls', a
   await listNow()
   await expect(chapters).toHaveCount(40)
   await expectClearOfMenu(page, page.getByRole('button', { name: '▶ Resume' }), 16)
+})
+
+test('A chapter opened from the kept list stays open when the refreshed list has newer ones above it', async ({ page }) => {
+  const { listNow } = await openOwl(page)
+  await page.getByText('Owl Tales').first().click()
+  await page.getByRole('button', { name: 'Ch. 1 ✓ read' }).click()
+  await expect(page.getByRole('heading', { name: 'Ch. 1' })).toBeVisible()
+  await listNow()
+  await expect(page.getByRole('button', { name: 'Next chapter' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Ch. 1' })).toBeVisible()
 })

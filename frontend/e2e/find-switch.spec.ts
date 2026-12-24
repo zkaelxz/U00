@@ -45,6 +45,8 @@ test('the Add tabs move between Add and Discover, and Updates and History are Li
 
   // Browse still points to Discover, for a title with no link yet.
   await rail.getByRole('link', { name: 'Online', exact: true }).click()
+  // The floating menu stays open over the page while the pointer is on it, and can cover the link.
+  await page.mouse.move(0, 0)
   await page.getByRole('main').getByRole('link', { name: 'Discover', exact: true }).last().click()
   await expect(page).toHaveURL(/#\/discover$/)
 })
