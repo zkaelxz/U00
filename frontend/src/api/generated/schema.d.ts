@@ -18664,8 +18664,6 @@ export interface components {
         SourceHealth: {
             /** Consecutive Failures */
             consecutive_failures: number;
-            /** Last Error */
-            last_error: string | null;
             /**
              * Last Error Category
              * @description blocked, site_down, page_missing, layout_changed, slow, needs_sign_in or other; null when there is no error.

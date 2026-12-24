@@ -199,6 +199,19 @@ def test_an_empty_answer(site):
     assert health.stages("alpha")["pages"]["last_error_type"] == "LAYOUT_CHANGED"
 
 
+def test_a_chapter_of_only_pictures_is_not_a_text_that_no_longer_reads(site):
+    """A novel's chapter can be illustrations alone: its text is empty and nothing is wrong."""
+    def get_chapter_text(self, chapter):
+        return self.client.get(f"{HOST}/read/{chapter.chapter_id}").text
+
+    site.web.routes[f"{HOST}/read/c1"] = text("")
+    site.use(get_chapter_text=get_chapter_text, get_pages=SourceAdapter.get_pages)
+    assert site.cls().get_chapter_text(chapter()) == ""
+    assert light("pages") is None
+    result = run()
+    assert lights(result)["pages"] is None and "answer was empty" in result["notes"]["pages"]
+
+
 def test_pictures_that_fail_show_although_the_page_list_opens(site):
     site.web.routes[f"{HOST}/img/1"] = Response(200, {"content-type": "text/html"}, b" <html>blocked", "")
     adapter = site.cls()
@@ -271,6 +284,16 @@ def test_a_series_that_lost_its_chapters_is_a_failed_chapter_list(site):
     with pytest.raises(FetchFailed):
         chapter_check.check_series(site.cls(), store.list_tracked_series()[0])
     assert health.stages("alpha")["chapters"]["last_error_type"] == "LAYOUT_CHANGED"
+
+
+def test_a_list_that_always_misses_a_part_ends_up_red(site):
+    """The list itself loads, which must not count as working just before the check says it did not."""
+    store.track_series("alpha", "s1", "T", known_chapters=[chapter()], follower_id=0)
+    site.use(chapter_notice="Some volumes could not be loaded.")
+    for _ in range(health.RED_AFTER):
+        with pytest.raises(FetchFailed):
+            chapter_check.check_series(site.cls(), store.list_tracked_series()[0])
+    assert light("chapters") == health.RED and health.stages("alpha")["chapters"]["last_success"] is None
 
 
 def test_a_locked_database_drops_the_record_and_not_the_fetch(site, monkeypatch):
@@ -435,6 +458,60 @@ def test_a_check_stops_at_a_browser_check(site):
     assert set(result["notes"]) == {"series", "chapters", "pages"}
 
 
+def test_a_browser_check_on_a_members_series_does_not_name_it(site, client):
+    """The client records the page it was stopped at, and every member can open the site's details."""
+    member = db.auth_create_user("alex@example.com", is_admin=False)
+    store.track_series("alpha", "s9", "A private title", follower_id=member)
+    site.web.routes[f"{HOST}/series/s9"] = Response(403, {"content-type": "text/html", "cf-mitigated": "challenge"},
+                                                    b"<html>Just a moment</html>", "")
+    stage_check.start_stage_check("alpha")
+    wait_for_job(JOB)
+    assert "series/s9" in health.get("alpha")["last_error"]
+    for url in (f"/api/sources/jobs/{JOB}/result", "/api/sources/alpha"):
+        r = client.get(url)
+        assert r.status_code == 200 and "s9" not in r.text and "fake.invalid" not in r.text
+
+
+def test_one_check_cannot_pause_a_site_that_is_down_for_a_moment(site):
+    """Nothing is retried in a check, so every stage of it would be one more failure in a row."""
+    store.track_series("alpha", "s9", "T", follower_id=0)
+    for path in ("search", "series/s9", "list/s9"):
+        site.web.routes[f"{HOST}/{path}"] = text("down", 500)
+    result = run()
+    assert lights(result) == {"search": "yellow", "series": "yellow", "chapters": "yellow", "pages": None}
+    assert health.get("alpha")["consecutive_failures"] == 1 and health.retry_after("alpha") is None
+    assert result["health"]["light"] == "yellow"
+
+    # A stage that works in between ends the row, as any request does, so the next failure counts again.
+    site.web.routes[f"{HOST}/series/s9"] = text("ok")
+    run()
+    assert health.get("alpha")["consecutive_failures"] == 1
+    # A page the site says is gone is no failure of the site, so it does not stand in for the next one.
+    health.reset("alpha")
+    site.web.routes.update({f"{HOST}/search": text("s1"), f"{HOST}/series/s9": text("gone", 404)})
+    assert lights(run())["chapters"] is not None and health.get("alpha")["consecutive_failures"] == 1
+    # Ordinary use still counts every one.
+    for _ in range(2):
+        with pytest.raises(FetchFailed):
+            site.cls().get_chapters("s9")
+    assert health.retry_after("alpha") is not None
+
+
+def test_checks_that_keep_failing_do_pause_the_site(site):
+    store.track_series("alpha", "s9", "T", follower_id=0)
+    site.web.routes[f"{HOST}/search"] = text("down", 500)
+    site.web.routes[f"{HOST}/series/s9"] = text("down", 500)
+    site.web.routes[f"{HOST}/list/s9"] = text("down", 500)
+    for _ in range(health.RED_AFTER - 1):
+        run()
+    assert health.retry_after("alpha") is None
+    site.web.calls.clear()
+    # The third time in a row is no short outage, and the check ends there.
+    result = run()
+    assert health.retry_after("alpha") is not None and site.web.urls() == [f"{HOST}/search"]
+    assert set(result["notes"]) == {"series", "chapters", "pages"}
+
+
 def test_a_check_goes_on_past_an_ordinary_failure_and_shows_no_error_text(site, client):
     site.web.routes[f"{HOST}/series/s1"] = text(f"gone {SECRET}", 404)
     stage_check.start_stage_check("alpha")
@@ -450,7 +527,7 @@ def test_a_check_goes_on_past_an_ordinary_failure_and_shows_no_error_text(site, 
 def test_an_empty_answer_to_a_check_is_said_and_not_counted(site):
     site.web.routes[f"{HOST}/list/s1"] = text("")
     result = run()
-    assert lights(result)["chapters"] is None and "empty list" in result["notes"]["chapters"]
+    assert lights(result)["chapters"] is None and "answer was empty" in result["notes"]["chapters"]
     assert "nothing to open" in result["notes"]["pages"]
 
 
@@ -465,6 +542,14 @@ def test_a_work_the_site_keeps_back_is_said_and_not_counted(site):
 
 def test_a_search_result_that_could_change_the_host_is_not_opened(site):
     site.web.routes[f"{HOST}/search"] = text("//evil.invalid/x s1")
+    run()
+    assert f"{HOST}/series/s1" in site.web.urls()
+    assert not any("evil" in u for u in site.web.urls())
+
+
+def test_a_followed_series_that_could_change_the_host_is_not_opened(site):
+    """A restored backup file can hold any id; some adapters join one to the site's address."""
+    store.track_series("alpha", "//evil.invalid:8443/x", "T", follower_id=0)
     run()
     assert f"{HOST}/series/s1" in site.web.urls()
     assert not any("evil" in u for u in site.web.urls())

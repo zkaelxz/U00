@@ -290,7 +290,7 @@ class SiteDomains:
                     errors.append(_probe_line(hostport(base), e))
                     continue
                 if e.reason != FailureReason.NOT_FOUND:
-                    health.record_failure(self.source, e.reason.value, str(e))
+                    self.client.record_failure(e.reason.value, str(e))
                 raise
             except ChallengeDetected as e:
                 health.record_failure(self.source, e.reason.value, str(e))
@@ -322,5 +322,5 @@ class SiteDomains:
             msg += ("\nA possible new address was found" + (" by trying the next numbers" if by_numbers else "")
                     + ". Confirm it on this PC under "
                     "Sources to add it to the list.")
-        health.record_failure(self.source, FailureReason.ALL_DOMAINS_UNREACHABLE.value, msg)
+        self.client.record_failure(FailureReason.ALL_DOMAINS_UNREACHABLE.value, msg)
         raise SourceUnavailable(msg, FailureReason.ALL_DOMAINS_UNREACHABLE)

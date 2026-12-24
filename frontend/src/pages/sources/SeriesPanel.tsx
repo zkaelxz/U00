@@ -17,6 +17,7 @@ import { MoveHere } from './MoveHere'
 import { ReadFab, SeriesHero } from './SeriesHero'
 import { ChapterSave, FailingSaves } from './ChapterSave'
 import { useChapterImport } from './useChapterImport'
+import { useSaveRun } from './useSaveRun'
 import { SourceErrorLine } from './SearchPanel'
 import { browserStorage } from '../../hooks/usePersistedState'
 import { canReadInApp, saveReadInfo, saveReadList, sourceReadHref } from './sourceReadLogic'
@@ -119,10 +120,11 @@ export function SeriesPanel({
   const canTrack = !!result && !tracked && mayImport
   // Chapters already in the chosen drama are marked and left out of Select all.
   const selectable = selectableChapters(chapters, imp.importState.state)
+  const savesCbz = importing && !!sourceInfo?.supports.get_pages
   // A save can settle a chapter the series' own saving kept failing to get, and only the server knows.
-  const saveEnded = () => {
+  const save = useSaveRun(open.source, open.series_id, savesCbz, () => {
     if (tracked?.save_cbz) void listTracked().then((list) => onTracked?.(list), () => undefined)
-  }
+  })
 
   return (
     <section className="card sources-series" aria-label="Series">
@@ -288,16 +290,7 @@ export function SeriesPanel({
         <p className="muted">Importing chapters needs the Sources import right. Ask the admin to turn it on for you.</p>
       )}
 
-      {importing && sourceInfo?.supports.get_pages && (
-        <FailingSaves
-          source={open.source}
-          seriesId={open.series_id}
-          display={display}
-          failing={tracked?.failing_saves ?? []}
-          busy={imp.running}
-          onEnded={saveEnded}
-        />
-      )}
+      {savesCbz && <FailingSaves run={save} display={display} failing={tracked?.failing_saves ?? []} busy={imp.running} />}
       {result?.notice && <p className="warn" role="status">{result.notice}</p>}
       {result && chapters.length > 0 && (
         <Section title="Chapters" count={chapters.length} defaultOpen storageKey="sources.chapters">
@@ -342,17 +335,7 @@ export function SeriesPanel({
       )}
       <ReadFab open={open} chapters={chapters} hidden={importing && selected.length > 0} />
       {importing && (selected.length > 0 || imp.running) && <ImportBar imp={imp} chapters={chapters} selected={selected} phone={phone} />}
-      {importing && sourceInfo?.supports.get_pages && (
-        <ChapterSave
-          source={open.source}
-          seriesId={open.series_id}
-          display={display}
-          chapters={chapters}
-          selected={selected}
-          busy={imp.running}
-          onEnded={saveEnded}
-        />
-      )}
+      {savesCbz && <ChapterSave run={save} display={display} chapters={chapters} selected={selected} busy={imp.running} />}
       {showBack && result && (
         <button type="button" className={buttonClass('ghost', 'md', 'sources-back')} onClick={onClose}>
           ‹ Results

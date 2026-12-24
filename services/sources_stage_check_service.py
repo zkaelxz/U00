@@ -1,5 +1,7 @@
 """services/sources_stage_check_service.py -- "Check now" for one source: at most one paced request per stage of a fetch, so its health says which stages work without waiting for someone to use them."""
 
+import time
+
 import background_jobs
 from lib.errors import DependencyUnavailableError, InvalidInputError, UnsupportedOperationError
 from services import sources_registry_service as registry_svc
@@ -15,26 +17,29 @@ _COMMON_WORDS = {"zh": "世界", "ja": "世界", "ko": "사랑"}
 # Why a stage's line did not change. Fixed texts: an adapter's own can name the work or its address.
 _ONE_IS_NOT_ENOUGH = "Not checked: this site needs more than one request here."
 _NOTHING_TO_OPEN = "Not checked: there was nothing to open."
-_NOTHING_LISTED = "The site answered with an empty list, which doesn't tell whether this works."
+_EMPTY = "The site's answer was empty, which doesn't tell whether this works."
 _KEPT_BACK = "Not checked: the work it opened is paid, hidden or needs the browser."
 _TURNED_AWAY = "Not checked: the site is turning requests away, so the check stopped."
 
 
-def _openable(series_id) -> str | None:
-    """A series id from the site's own results, held to the check a client's id gets."""
-    try:
-        return search.clean_series_id(series_id)
-    except InvalidInputError:
-        return None
+def _openable(series_ids) -> str | None:
+    """The first of the ids that passes the check a client's id gets: a site's results and a restored
+    backup can hold anything."""
+    for series_id in series_ids:
+        try:
+            return search.clean_series_id(series_id)
+        except InvalidInputError:
+            continue
+    return None
 
 
 def _ask(adapter, stage: str, opened: dict) -> bool:
     """One small fetch of `stage`. `opened` holds the series and chapter to open, filled in from the
-    results. False when the site listed nothing."""
+    results. False when the site's answer was empty."""
     if stage == health.SEARCH:
         found = adapter.search(_COMMON_WORDS.get(adapter.languages[0], "love"))
         if not opened.get(health.SERIES):
-            opened[health.SERIES] = next(filter(None, (_openable(r.series_id) for r in found)), None)
+            opened[health.SERIES] = _openable(r.series_id for r in found)
         return bool(found)
     if stage == health.SERIES:
         adapter.get_series(opened[health.SERIES])
@@ -45,8 +50,7 @@ def _ask(adapter, stage: str, opened: dict) -> bool:
         opened[health.CHAPTERS] = chapters[0] if chapters else None
         return bool(chapters)
     read = adapter.get_pages if adapter.supports("get_pages") else adapter.get_chapter_text
-    read(opened[health.CHAPTERS])
-    return True
+    return read(opened[health.CHAPTERS]) != ""
 
 
 _NEEDS = {health.SERIES: health.SERIES, health.CHAPTERS: health.SERIES, health.PAGES: health.CHAPTERS}
@@ -57,6 +61,7 @@ def _check_stages(job_id: str, adapter, series_id: str | None) -> dict:
     notes: dict = {}
     opened = {health.SERIES: series_id}
     turned_away = False
+    began = time.time()
     stages = adapter.stages()
     for n, stage in enumerate(stages):
         if turned_away or (stage in _NEEDS and not opened.get(_NEEDS[stage])):
@@ -64,10 +69,14 @@ def _check_stages(job_id: str, adapter, series_id: str | None) -> dict:
             continue
         background_jobs.update_progress(job_id, n / len(stages), "Checking the site...")
         adapter.client.requests_left = 1
+        # Nothing is retried here, so a site that is down for a moment fails every stage: counted each
+        # time, one check would pause it for everyone.
+        site = health.get(adapter.name)
+        adapter.client.counts_failures = not (site["consecutive_failures"] and site["last_failure"] >= began)
         try:
             with base.parse_errors_as_layout_change():
                 if not _ask(adapter, stage, opened):
-                    notes[stage] = _NOTHING_LISTED
+                    notes[stage] = _EMPTY
         except RequestLimitReached:
             notes[stage] = _ONE_IS_NOT_ENOUGH
         except SourceError as e:
@@ -93,8 +102,8 @@ def _check_job(job_id: str, name: str, series_id: str | None):
 def _tracked_series(name: str, principal) -> str | None:
     """The tracked series likeliest to open: the last one checked without an error."""
     rows = [r for r in registry_svc.list_tracked(principal) if r["source"] == name]
-    rows.sort(key=lambda r: (not r["last_check_error"], r["last_checked"] or 0))
-    return rows[-1]["series_id"] if rows else None
+    rows.sort(key=lambda r: (not r["last_check_error"], r["last_checked"] or 0), reverse=True)
+    return _openable(r["series_id"] for r in rows)
 
 
 def start_stage_check(name: str, principal=None) -> dict:

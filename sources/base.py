@@ -264,13 +264,17 @@ def _traffic(adapter) -> tuple:
 
 def _note_result(adapter, stage: str, result, before: tuple) -> None:
     sent, cached = _traffic(adapter)
-    if stage == health.PAGES and not result:
+    if stage == health.PAGES and not result and not isinstance(result, str):
         health.record_stage(adapter.name, stage, FailureReason.LAYOUT_CHANGED.value)
     elif stage == health.IMAGES and result[0][:64].lstrip()[:1] in (b"<", b"{"):
         # An error page sent as a picture, with a 200.
         health.record_stage(adapter.name, stage, FailureReason.HTTP_ERROR.value)
-    elif stage in (health.SEARCH, health.CHAPTERS) and not result:
-        pass   # nothing to list, or a page that no longer reads: only a caller that knows the work can tell
+    elif stage in (health.SEARCH, health.CHAPTERS, health.PAGES) and not result:
+        # Nothing to list, a chapter of only pictures, or a page that no longer reads: only a caller that
+        # knows the work can tell.
+        pass
+    elif stage == health.CHAPTERS and getattr(adapter, "chapter_notice", ""):
+        pass   # a list with a part missing: the same caller judges it
     elif sent == before[0] and cached > before[1]:
         pass   # a copy the app kept says nothing about the site now
     else:

@@ -8,47 +8,30 @@
  * only for a run started here: the job id is shared by every series.
  *
  * <FailingSaves> lists the chapters a followed series' own saving keeps failing to get;
- * its Retry is the same save, for those chapters.
+ * its Retry is the same save, for those chapters. Both blocks share one useSaveRun, and only
+ * the one that started a save shows how it goes.
  */
-import { useEffect, useState } from 'react'
-
 import { openSaveFolder } from '../../api/savedComics'
-import { SAVE_JOB_ID, startChapterSave } from '../../api/sourcesImport'
 import { OpenFolderButton } from '../../components/OpenFolderButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
-import { useLatest } from '../../hooks/useLatest'
 import { pluralLocale } from '../../labels'
 import type { SeriesChapter, SourceFailedChapter } from '../../types/sources'
-import type { ChapterSaveResult } from '../../types/sourcesImport'
 import { describeSourceError, sourceProgressPercent } from './sourcesFormat'
-import { MAX_CHAPTERS, failingNote, importIds, saveLabel, saveOutcomeText, saveOutcomeTone, saveReason, saveSummary } from './urlImportFormat'
-import { useSourcesJob } from './useSourcesJob'
+import {
+  MAX_CHAPTERS, failingNote, importIds, retryNote, saveLabel, saveOutcomeText, saveOutcomeTone, saveReason, saveSummary,
+} from './urlImportFormat'
+import type { SaveRun as Run } from './useSaveRun'
 
 type CommonProps = {
-  source: string
-  seriesId: string
+  run: Run
   display: string
   // An import is running for this series: its job holds the source's pace.
   busy: boolean
-  // A save started here has finished or failed.
-  onEnded: () => void
-}
-
-function useSaveRun(jobId: string | null, onEnded: () => void) {
-  const job = useSourcesJob<ChapterSaveResult>(jobId, { reattachOn409: false })
-  const result = job.startedHere && job.status === 'done' && job.result?.kind === 'chapter_save' ? job.result : null
-  const failed = job.startedHere && job.status === 'error' ? job.error : null
-  const ended = !!result || !!failed
-  const tellEnded = useLatest(onEnded)
-  useEffect(() => {
-    if (ended) tellEnded.current()
-  }, [ended, tellEnded])
-  return { job, running: job.startedHere && job.status === 'running', result, failed }
 }
 
 /** How a save started here is going, and what became of each chapter. */
-function SaveRun({ run: { job, running, result, failed }, display }: { run: ReturnType<typeof useSaveRun>; display: string }) {
+function SaveRun({ run: { job, running, result, failed }, display }: Pick<CommonProps, 'run' | 'display'>) {
   return (
     <>
       <ErrorBanner error={job.startError} onDismiss={job.clearStartError} describe={{ serverText: true }} />
@@ -83,28 +66,28 @@ function SaveRun({ run: { job, running, result, failed }, display }: { run: Retu
   )
 }
 
-export function ChapterSave({ source, seriesId, display, chapters, selected, busy, onEnded }: CommonProps & {
+export function ChapterSave({ run, display, chapters, selected, busy }: CommonProps & {
   chapters: SeriesChapter[]
   selected: string[]
 }) {
-  const run = useSaveRun(SAVE_JOB_ID, onEnded)
-  const { job, running } = run
+  const mine = run.block === 'chosen'
+  const saving = mine && run.running
   const ids = importIds(selected, chapters)
   const reason = saveReason(ids.length)
   const start = () => {
-    if (reason || running || busy) return
-    job.start(() => startChapterSave(source, { series_id: seriesId, chapter_ids: ids }))
+    if (reason || run.running || busy) return
+    run.save('chosen', ids)
   }
   // The save bar shows only while chapters are selected; a save in progress or its outcomes stay.
-  if (ids.length === 0 && !running && !run.result && !run.failed) return null
+  if (ids.length === 0 && !run.shows('chosen')) return null
   return (
     <div className="sources-save" role="group" aria-label="Save as CBZ" data-testid="save-cbz">
       <div className="actions">
-        <button type="button" className={buttonClass('secondary')} disabled={!!reason || running || busy} onClick={start}>
-          {running ? 'Saving…' : saveLabel(ids.length)}
+        <button type="button" className={buttonClass('secondary')} disabled={!!reason || run.running || busy} onClick={start}>
+          {saving ? 'Saving…' : saveLabel(ids.length)}
         </button>
-        {running ? (
-          <button type="button" className={buttonClass('secondary')} onClick={() => void job.cancel()}>
+        {saving ? (
+          <button type="button" className={buttonClass('secondary')} onClick={() => void run.job.cancel()}>
             Cancel
           </button>
         ) : (
@@ -116,21 +99,17 @@ export function ChapterSave({ source, seriesId, display, chapters, selected, bus
           </>
         )}
       </div>
-      <SaveRun run={run} display={display} />
+      {mine && <SaveRun run={run} display={display} />}
     </div>
   )
 }
 
-export function FailingSaves({ source, seriesId, display, failing, busy, onEnded }: CommonProps & { failing: SourceFailedChapter[] }) {
-  // Most series have none, so the job is looked up only once there is one. It stays looked up after the list
-  // empties: a chapter leaves the list when its Retry starts a new count, also when that Retry failed.
-  const [had, setHad] = useState(failing.length > 0)
-  if (failing.length > 0 && !had) setHad(true)
-  const run = useSaveRun(had ? SAVE_JOB_ID : null, onEnded)
-  const { job, running } = run
-  if (failing.length === 0 && !running && !run.result && !run.failed) return null
-  const retry = (which: SourceFailedChapter[]) =>
-    job.start(() => startChapterSave(source, { series_id: seriesId, chapter_ids: which.slice(0, MAX_CHAPTERS).map((c) => c.chapter_id) }))
+export function FailingSaves({ run, display, failing, busy }: CommonProps & { failing: SourceFailedChapter[] }) {
+  // A chapter leaves the list when its Retry starts a new count, also when that Retry failed: how it went stays.
+  if (failing.length === 0 && !run.shows('failing')) return null
+  const mine = run.block === 'failing'
+  const held = run.running || busy
+  const retry = (which: SourceFailedChapter[]) => run.save('failing', which.slice(0, MAX_CHAPTERS).map((c) => c.chapter_id))
   return (
     <div className="sources-save" role="group" aria-label="Chapters that keep failing to save" data-testid="save-failing">
       {failing.length > 0 && (
@@ -142,7 +121,7 @@ export function FailingSaves({ source, seriesId, display, failing, busy, onEnded
             {failing.map((c) => (
               <li key={c.chapter_id}>
                 <span>{c.title || c.chapter_id}</span>
-                <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Retry saving ${c.title || c.chapter_id}`} disabled={running || busy} onClick={() => retry([c])}>
+                <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Retry saving ${c.title || c.chapter_id}`} disabled={held} onClick={() => retry([c])}>
                   Retry
                 </button>
                 <span className="bad">Keeps failing: {failingNote(c)}</span>
@@ -151,17 +130,18 @@ export function FailingSaves({ source, seriesId, display, failing, busy, onEnded
           </ul>
           {failing.length > 1 && (
             <div className="actions">
-              <button type="button" className={buttonClass('secondary', 'sm')} disabled={running || busy} onClick={() => retry(failing)}>
+              <button type="button" className={buttonClass('secondary', 'sm')} disabled={held} onClick={() => retry(failing)}>
                 Retry all {failing.length}
               </button>
+              {retryNote(failing.length) && <span className="muted">{retryNote(failing.length)}</span>}
             </div>
           )}
         </div>
       )}
-      <SaveRun run={run} display={display} />
-      {running && (
+      {mine && <SaveRun run={run} display={display} />}
+      {mine && run.running && (
         <div className="actions">
-          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void job.cancel()}>
+          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void run.job.cancel()}>
             Cancel
           </button>
         </div>

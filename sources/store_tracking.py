@@ -98,7 +98,9 @@ def _drop_retry_rows(conn, source: str, series_id: str, drama_id: int, chapter_i
 
 def _put_retry_rows(conn, source: str, series_id: str, drama_id: int, pending, failures: dict,
                     asked_for: bool) -> None:
-    """`asked_for`: a person asked for these chapters, so one that kept failing counts from one again."""
+    """`asked_for`: a person asked for these chapters, so one that kept failing counts from one again.
+    A "not_attempted" one in `failures` (the site failed before it was its turn) counts up to
+    KEEPS_FAILING_AFTER only, or its first failure of its own would earn it the longest rest."""
     now = time.time()
     key = (source, str(series_id), int(drama_id))
     conn.executemany(
@@ -109,9 +111,10 @@ def _put_retry_rows(conn, source: str, series_id: str, drama_id: int, pending, f
         [(*key, str(cid), title or "", status, error or "", now)
          for cid, title, status, error in pending if status in MANIFEST_STATUSES])
     conn.executemany(
-        "UPDATE import_retry SET attempts=CASE WHEN ? AND attempts >= ? THEN 1 ELSE attempts + 1 END, "
+        "UPDATE import_retry SET attempts=CASE WHEN attempts < ? THEN attempts + 1 WHEN ? THEN 1 "
+        "WHEN status='failed' THEN attempts + 1 ELSE attempts END, "
         "error_kind=?, last_attempt=? WHERE source=? AND series_id=? AND drama_id=? AND chapter_id=?",
-        [(asked_for, KEEPS_FAILING_AFTER, kind, now, *key, str(cid)) for cid, kind in failures.items()])
+        [(KEEPS_FAILING_AFTER, asked_for, kind, now, *key, str(cid)) for cid, kind in failures.items()])
 
 
 def mark_text_in_flight(source: str, series_id: str, drama_id: int, chapter_id: str,
@@ -287,9 +290,10 @@ def set_save_pending(source: str, series_id: str, chapter_ids) -> None:
 def settle_saves(source: str, series_id: str, by_user_id: int | None, done_ids, failed,
                  asked_for: bool = False) -> None:
     """What saving some of a tracked series' chapters as CBZ files came to, for the ones its auto-save
-    owes; any other leaves no record. `done_ids` are owed no longer, and `failed` is (chapter_id, error,
-    error kind) per chapter the site failed to give, each one more try (`asked_for`: a person
-    asked for it, not the check). Records nothing unless the series is still saved for `by_user_id`."""
+    owes; any other leaves no record. `done_ids` are owed no longer, and `failed` is (chapter_id, status
+    in RETRY_STATUSES, error, error kind) per chapter the site failed to give, each one more try
+    (`asked_for`: a person asked for it, not the check). Records nothing unless the series is still
+    saved for `by_user_id`."""
     with connect() as conn:
         # The list is read and written back, and a check can be adding to it meanwhile.
         conn.execute("BEGIN IMMEDIATE")
@@ -304,8 +308,8 @@ def settle_saves(source: str, series_id: str, by_user_id: int | None, done_ids, 
                      (json.dumps(owed), source, series_id))
         failed = [f for f in failed if str(f[0]) in owed]
         _put_retry_rows(conn, source, series_id, CBZ_SAVES,
-                        [(cid, "", "failed", error) for cid, error, _ in failed],
-                        {str(cid): kind for cid, _, kind in failed}, asked_for)
+                        [(cid, "", status, error) for cid, status, error, _ in failed],
+                        {str(cid): kind for cid, _, _, kind in failed}, asked_for)
         _drop_retry_rows(conn, source, series_id, CBZ_SAVES, [
             r["chapter_id"] for r in conn.execute(
                 "SELECT chapter_id FROM import_retry WHERE source=? AND series_id=? AND drama_id=?",

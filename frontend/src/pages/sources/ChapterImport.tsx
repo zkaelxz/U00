@@ -78,12 +78,13 @@ export function ImportSetup({ imp, source, seriesId, display, comic, title, lang
               {retryLabel(imp.retry.length)}
             </button>
           )}
+          {retryNote(imp.retry.length) && <span className="muted">{retryNote(imp.retry.length)}</span>}
           {imp.failing.length > 0 && (
             <button type="button" className={buttonClass('ghost')} disabled={running} onClick={() => imp.startRetry(imp.failing)}>
               {retryFailingLabel(imp.failing.length)}
             </button>
           )}
-          {retryNote(imp.retry.length) && <span className="muted">{retryNote(imp.retry.length)}</span>}
+          {retryNote(imp.failing.length) && <span className="muted">{retryNote(imp.failing.length)}</span>}
         </div>
       )}
       <AiRecover

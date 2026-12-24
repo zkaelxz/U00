@@ -125,7 +125,7 @@ export async function mockAccess(page: Page, s: MockState, over: Partial<AccessM
         kind: 'stage_check', source: 'beta', notes: { search: 'Not checked: a search needs more than one request.' },
         health: {
           light: 'green', consecutive_failures: 0, last_success: Date.now() / 1000, last_failure: null, last_error_type: null,
-          last_error: null, last_error_category: null, last_latency: 0.4, unavailable_until: null, retry_after: null,
+          last_error_category: null, last_latency: 0.4, unavailable_until: null, retry_after: null,
           stages: stageHealth({ last_success: Date.now() / 1000 }),
         },
       },

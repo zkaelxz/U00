@@ -136,7 +136,6 @@ def health_view(name: str) -> dict:
         "last_failure": h["last_failure"],
         "last_error_type": scrub(h["last_error_type"]),
         "last_error_category": health.category(h["last_error_type"]),
-        "last_error": scrub(h["last_error"]),
         "last_latency": h["last_latency"],
         "unavailable_until": h["unavailable_until"],
         "retry_after": health.retry_after(name),
@@ -346,7 +345,9 @@ def _failing_saves(row: dict, failing: list, principal) -> list:
     if not failing or not row.get("save_cbz") or row.get("save_cbz_by_user_id") != (principal or {}).get("user_id"):
         return []
     owed = store.save_pending_ids(row)
-    return [{**view, "error": without_urls({"message": view["error"]})["message"]}
+    # The category says it all where there is one, and a failed connection's own text names the host and the page.
+    return [{**view, "error": without_urls({"message": view["error"]})["message"]
+             if view["error_category"] in (None, "other") else ""}
             for view in map(failed_chapter_view, failing) if view["chapter_id"] in owed]
 
 

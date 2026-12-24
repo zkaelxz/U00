@@ -258,7 +258,8 @@ def test_retry_by_the_person_starts_the_count_again(saver, client):
     assert saver.calls == []
 
 
-def test_a_series_page_that_fails_counts_for_every_chapter_it_kept_from_being_saved(saver, fakes):
+def test_a_chapter_nobody_got_to_open_is_listed_but_does_not_rest(saver, fakes):
+    """When the series page is what fails, the chapters may be fine: they are saved as soon as it is back."""
     saver.follow()
     real = fakes["comicx"].get_series
 
@@ -267,16 +268,47 @@ def test_a_series_page_that_fails_counts_for_every_chapter_it_kept_from_being_sa
         raise SourceError("The site's page has changed.", FailureReason.LAYOUT_CHANGED)
 
     fakes["comicx"].get_series = broken
-    for _ in range(store.KEEPS_FAILING_AFTER):
+    for _ in range(store.KEEPS_FAILING_AFTER + 3):
         saver.check()
+        assert saver.calls == ["series page"]
     assert {(c["chapter_id"], c["error_category"]) for c in saver.shown()} == {
         ("c2", "layout_changed"), ("c10", "layout_changed")}
-    saver.check()
-    assert saver.calls == []
     fakes["comicx"].get_series = real
-    saver.later(DAY)
+    saver.fail["c2"] = DOWN
     saver.check()
-    assert saver.owed() == []
+    assert saver.calls == ["c2", "c10"] and saver.owed() == ["c2"]
+    # c2 has now failed by itself, and all the runs that never opened it do not make its first wait the longest.
+    saver.later(2 * DAY)
+    saver.check()
+    assert saver.calls == ["c2"]
+
+
+def test_a_full_list_drops_the_oldest_chapter_and_not_the_resting_one(saver, monkeypatch):
+    saver.follow()
+    saver.fail["c10"] = DOWN
+    for _ in range(store.KEEPS_FAILING_AFTER):
+        saver.check()
+    store.set_save_pending("comicx", "s1", ["c1", "c10"])
+    saver.fail["c1"] = DOWN
+    from sources import store_tracking
+    monkeypatch.setattr(store_tracking, "MAX_SAVE_PENDING", 1)
+    saver.check()
+    assert saver.calls == ["c1"] and saver.owed() == ["c10"]
+
+
+def test_a_failed_connections_own_words_are_not_shown(saver):
+    """They name the host and the page without an address anything here would recognise."""
+    saver.follow()
+    saver.fail["c2"] = FetchFailed("ConnectionError: HTTPSConnectionPool(host='fake.invalid', port=443): Max retries "
+                                   "exceeded with url: /c2.html", FailureReason.HTTP_ERROR)
+    saver.fail["c10"] = SourceError("This chapter is only in the site's app.", FailureReason.UNKNOWN)
+    for _ in range(store.KEEPS_FAILING_AFTER):
+        saver.check()
+    shown = {c["chapter_id"]: c for c in saver.shown()}
+    assert (shown["c2"]["error"], shown["c2"]["error_category"]) == ("", "site_down")
+    assert "fake.invalid" not in str(shown) and "c2.html" not in str(shown)
+    # A reason without a category of its own is told in its own words.
+    assert (shown["c10"]["error"], shown["c10"]["error_category"]) == ("This chapter is only in the site's app.", "other")
 
 
 def test_a_fault_on_this_pc_is_not_the_sites(saver, monkeypatch):
@@ -314,7 +346,7 @@ def test_someone_elses_save_or_one_nobody_owes_leaves_the_record_alone(saver, cl
         saver.check()
     saver.retry(client, ["c1", "c2"])       # the PC owner's own save
     assert saver.row()["attempts"] == 3 and saver.owed() == ["c2"]
-    store.settle_saves("comicx", "s1", member, [], [("c1", "down", "TIMEOUT")])
+    store.settle_saves("comicx", "s1", member, [], [("c1", "failed", "down", "TIMEOUT")])
     assert [r["chapter_id"] for r in store.import_retry_rows("comicx", "s1", store.CBZ_SAVES)] == ["c2"]
 
 

@@ -124,10 +124,13 @@ def test_attempt_urls_have_no_query_and_text_is_scrubbed(client, seeded):
     assert "[REDACTED]" in a[0]["lines"][0] and "[path]" in a[0]["lines"][0]
 
 
-def test_health_error_scrubbed(client, seeded):
-    d = client.get("/api/sources/manhuagui").json()
-    err = d["health_detail"]["last_error"]
-    assert SECRET not in err and seeded not in err
+def test_the_text_of_the_last_error_is_not_served(client, seeded):
+    """It can name the page of a series someone else follows; its type and category say what went wrong."""
+    health.record_failure("manhuagui", "BOT_CHALLENGE", "Challenge at https://www.manhuagui.com/comic/777/")
+    r = client.get("/api/sources/manhuagui")
+    assert r.json()["health_detail"]["last_error_category"] == "blocked"
+    assert "last_error" not in r.json()["health_detail"] and "/comic/777" not in r.text
+    assert SECRET not in r.text and seeded not in r.text
 
 
 def test_health_detail_has_a_plain_category(client, seeded):

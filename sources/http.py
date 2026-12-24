@@ -317,6 +317,8 @@ class SourceClient:
         # How many more requests may be sent, retries included; None for no limit. A limited client
         # opens no browser either: one render is many requests.
         self.requests_left: int | None = None
+        # Off: a failed fetch is not added to the failures in a row that pause the source.
+        self.counts_failures = True
         self.attempts = []   # AttemptRecord per failed/succeeded request, for diagnostics
         self.last_page = None   # (final url, text) of the last successful HTML GET
 
@@ -348,6 +350,10 @@ class SourceClient:
     def _check_cancel(self):
         if self.cancel_check and self.cancel_check():
             raise Cancelled("Cancelled.")
+
+    def record_failure(self, error_type: str, error: str) -> None:
+        if self.counts_failures:
+            health.record_failure(self.source, error_type, error)
 
     def _spend_request(self):
         if self.requests_left is not None:
@@ -586,8 +592,7 @@ class SourceClient:
                 continue
 
             if record_health and attempt.reason != FailureReason.NOT_FOUND.value:
-                health.record_failure(self.source, attempt.reason or "UNKNOWN",
-                                      attempt.describe())
+                self.record_failure(attempt.reason or "UNKNOWN", attempt.describe())
             self._status("Idle", 0.0)
             raise FetchFailed(attempt.describe(), FailureReason(attempt.reason), attempt)
 
@@ -669,7 +674,7 @@ class SourceClient:
                     errors.append(f"{base}: {e}")
                     continue
                 if e.reason != FailureReason.NOT_FOUND:
-                    health.record_failure(self.source, e.reason.value, str(e))
+                    self.record_failure(e.reason.value, str(e))
                 raise
             except ChallengeDetected as e:
                 health.record_failure(self.source, e.reason.value, str(e))
@@ -679,5 +684,5 @@ class SourceClient:
             st["good_mirror"] = base
             return resp
         msg = "Every configured mirror failed:\n" + "\n".join(errors)
-        health.record_failure(self.source, FailureReason.HTTP_ERROR.value, msg)
+        self.record_failure(FailureReason.HTTP_ERROR.value, msg)
         raise SourceUnavailable(msg, FailureReason.HTTP_ERROR)
