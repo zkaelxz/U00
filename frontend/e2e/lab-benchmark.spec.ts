@@ -24,12 +24,21 @@ async function openMoreOptions(card: Locator) {
   if (!(await more.evaluate((el) => (el as HTMLDetailsElement).open))) await more.locator('summary').click()
 }
 
-async function runOnce(page: Page, label: string, promptVersion: string) {
-  // The real estimate can answer before the pending message is ever on screen; hold it briefly so that state is observable.
+// The real estimate can answer before the pending message is ever on screen, so it waits until released.
+// Call before the step that asks for it: a fixed delay loses that race on a slow runner.
+async function holdEstimates(page: Page) {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
   await page.route('**/api/benchmark/estimate', async (route) => {
-    await new Promise((r) => setTimeout(r, 600))
+    await held
     await route.fallback()
   })
+  return release
+}
+
+async function runOnce(page: Page, label: string, promptVersion: string, releaseEstimate: () => void) {
   await openBenchTab(page, 'Run a benchmark')
   const card = page.getByRole('region', { name: 'Run a benchmark' })
   await openMoreOptions(card)
@@ -37,6 +46,7 @@ async function runOnce(page: Page, label: string, promptVersion: string) {
   await card.getByLabel('Prompt version', { exact: true }).fill(promptVersion)
   await expect(card.getByTestId('start-reason')).toHaveText('Working out the cost of this selection…')
   await expect(card.getByRole('button', { name: 'Start run' })).toBeDisabled()
+  releaseEstimate()
   await expect(card.getByTestId('bench-estimate')).toContainText('Estimate for 3 cases: $0.00')
   // Announced to a screen reader: the result lands inside a status region that was already on the page.
   await expect(card.getByRole('status').filter({ hasText: 'Estimate for 3 cases' })).toBeVisible()
@@ -104,11 +114,12 @@ test('Benchmark Lab: import a set, run the offline engine twice, compare in the 
   await expect(card.getByTestId('bench-estimate').locator('li')).toHaveCount(2)
   await expect(card.getByRole('button', { name: 'Start arena (2 engines)' })).toBeEnabled()
   // Not started: back to one engine (the estimate no longer matches).
+  const releaseFirst = await holdEstimates(page)
   await card.getByRole('button', { name: /^Remove Ollama/ }).click()
   await expect(card.getByTestId('bench-estimate')).toHaveCount(0)
 
-  await runOnce(page, 'e2e A', 'v1')
-  await runOnce(page, 'e2e B', 'v2')
+  await runOnce(page, 'e2e A', 'v1', releaseFirst)
+  await runOnce(page, 'e2e B', 'v2', await holdEstimates(page))
 
   // Compare the two runs.
   await openBenchTab(page, 'Recent runs')

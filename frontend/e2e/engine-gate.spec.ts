@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 
+import { seedLines } from './compareSelectedHelpers'
 import { expect, test } from './fixtures'
 import { openAi } from './reviewFolds'
 import { gotoTranslate } from './translateTabs'
@@ -53,6 +54,8 @@ test('Translate stays on for an engine that can run', async ({ page }) => {
 })
 
 test('Review AI checks are off, with the reason, when the title engine has no key', async ({ page }) => {
+  // Review shows its tools only for a title with lines, and the seeded library's title 3 has none.
+  seedLines(2)
   await config(page, 'claude', noKey('claude'))
   await page.goto('/#/drama/3/review')
   const ai = await openAi(page)
