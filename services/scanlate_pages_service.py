@@ -698,5 +698,9 @@ def _commit_pages(drama_id: int, staged: list) -> list:
             with open(path, "rb") as f:
                 yield f.read(), os.path.splitext(path)[1].lower()
     page_ids = []
-    pipeline.add_page_images(drama_id, images(), ids_out=page_ids)
+    try:
+        pipeline.add_page_images(drama_id, images(), ids_out=page_ids)
+    except BaseException:
+        pipeline._discard_pages(drama_id, page_ids)     # sending the upload again would double them
+        raise
     return page_ids

@@ -227,6 +227,24 @@ def test_upload_images_reencoded_and_named_by_idx(client):
     _no_leak(r)
 
 
+def test_an_upload_that_runs_out_of_disk_adds_nothing_so_it_can_be_sent_again(client, monkeypatch):
+    from sources import pipeline
+    did = _drama()
+    files = [(f"{n}.png", _png(30, 20), "image/png") for n in range(3)]
+    real = pipeline._write_next_page
+
+    def full_at_the_third(drama_id, pages_dir, idx, *args):
+        if idx == 2:
+            raise OSError(28, "No space left on device")
+        return real(drama_id, pages_dir, idx, *args)
+    with monkeypatch.context() as m:
+        m.setattr(pipeline, "_write_next_page", full_at_the_third)
+        assert _upload(client, did, files).status_code >= 500
+    assert db.list_pages(did) == [] and os.listdir(os.path.join(db.drama_dir(did), "pages")) == []
+    assert _upload(client, did, files).status_code == 200
+    assert [p["idx"] for p in db.list_pages(did)] == [0, 1, 2]
+
+
 def test_upload_rejects_bad_types_and_adds_nothing(client):
     did = _drama()
     for files in ([("a.gif", b"GIF89a....", "image/gif")],
