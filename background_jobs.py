@@ -408,7 +408,7 @@ def _cancel_queued_locked(job_id, job, requested_at=None) -> list:
 _ANY_OWNER = object()
 
 
-def request_cancel(job_id: str, requested_at=None, owner_user_id=_ANY_OWNER) -> bool:
+def request_cancel(job_id: str, requested_at=None, owner_user_id=_ANY_OWNER, end_restart=False) -> bool:
     """Sets the cancellation flag. For a thread-based job (start_job()),
     this is purely cooperative -- the job itself has to check
     is_cancel_requested() between units of work, since a thread can't be
@@ -424,7 +424,9 @@ def request_cancel(job_id: str, requested_at=None, owner_user_id=_ANY_OWNER) -> 
     CANCELLING_MESSAGE (mirrored) until it stops, so a worker blocked in a
     call with no cancel point (a model load) shows the cancel was heard.
     With `owner_user_id`, False (nothing done) for a queued or running run
-    someone else started (see jobs_service.cancel_job)."""
+    someone else started (see jobs_service.cancel_job). end_restart: the user's
+    own Cancel, which also ends a restart the GPU guard has pending; under the
+    same lock as the flag, or a run refused memory between the two starts again."""
     hooks = []
     with _lock:
         job = _jobs.get(job_id)
@@ -433,6 +435,9 @@ def request_cancel(job_id: str, requested_at=None, owner_user_id=_ANY_OWNER) -> 
         if owner_user_id is not _ANY_OWNER and job.get("status") in ("queued", "running") \
                 and job.get("owner_user_id") != owner_user_id:
             return False
+        if end_restart:
+            from jobs import gpu_guard
+            gpu_guard.end_restart_locked(job_id)
         if job.get("status") == "queued":
             hooks = _cancel_queued_locked(job_id, job, requested_at)
         else:

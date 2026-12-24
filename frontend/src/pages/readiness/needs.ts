@@ -152,7 +152,7 @@ export function speakerNeeds(r: SetupReadiness | null): Need[] {
 }
 
 /** Nemotron, not pyannote, will detect speakers: it is the chosen model and its packages are here
- * (diarize._try_nemotron falls back to pyannote otherwise). Nemotron takes no speaker count. */
+ * (diarize._try_nemotron falls back to pyannote otherwise). Nemotron takes no speaker range. */
 export function nemotronWillRun(r: SetupReadiness | null): boolean {
   return !!r && !r.speaker_token_needed && r.nemotron_transformers && r.librosa && r.torch
 }

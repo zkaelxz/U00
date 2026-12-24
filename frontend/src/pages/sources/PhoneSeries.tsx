@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { canFetchChapter, canFetchSeries, fetchPhoneSeries, listStep, type PhoneSeries as Series } from '../../phoneList'
-import { chapterCount, isTracked, noteSeen, track, untrack, usePhoneTracked } from '../../phoneTracked'
+import { chapterCount, isTracked, noteGone, noteSeen, track, untrack, usePhoneTracked } from '../../phoneTracked'
 import { applyChapterView, DEFAULT_CHAPTER_VIEW, type ChapterView } from '../../phoneChapters'
 import { chaptersBefore, isMarked, isRead, loadReads, recordOpen, recordRead, resumeTarget, setRead, toggleMark, type SeriesInfo } from '../../phoneReads'
 import { readCachedSeries, writeCachedSeries } from '../../phoneSeriesCache'
@@ -25,7 +25,7 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
   useEffect(() => { meta.current = { name, site } })
   const [series, setSeries] = useState<Series | null>(null)
   const [reading, setReading] = useState<number | null>(null)
-  const [tracked, setTracked] = usePhoneTracked()
+  const { tracked, change } = usePhoneTracked()
   const [reads, setReads] = useState(loadReads)
   const mine = reads[url]
   const [view, setView] = usePersistedState<ChapterView>('phone.chapterView', DEFAULT_CHAPTER_VIEW)
@@ -46,7 +46,8 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
         setReads(recordOpen(url, s.chapters[at].url, Date.now(), seriesInfo(s, meta.current.name, meta.current.site, s.chapters[at].url)))
         setReading(at)
       }
-      if (s.chapters.length > 0) setTracked(noteSeen(url, { known: chapterCount(s), title: s.title, cover: s.cover }))
+      const now = Date.now()
+      if (s.chapters.length > 0) change((l) => noteSeen(l, url, { known: chapterCount(s), title: s.title, cover: s.cover }, now))
     }
     let shownKept = false
     void readCachedSeries(url).then((kept) => {
@@ -64,12 +65,13 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
       void writeCachedSeries(url, s)
     })
     return () => { live = false }
-  }, [url, setTracked, openChapter])
+  }, [url, change, openChapter])
   const open = (i: number) => {
     if (!series) return
     setReads(recordOpen(url, series.chapters[i].url, Date.now(), infoFor(series, series.chapters[i].url)))
     setReading(i)
-    if (isTracked(tracked, url)) setTracked(noteSeen(url, { lastRead: series.chapters[i].url }))
+    const now = Date.now()
+    if (isTracked(tracked, url)) change((l) => noteSeen(l, url, { lastRead: series.chapters[i].url }, now))
   }
   const supported = canFetchSeries()
   // Raw Korean, Japanese and Chinese pages are for the PC to translate, not to read as they are.
@@ -103,9 +105,13 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
             className="browse-pin"
             aria-pressed={isTracked(tracked, url)}
             aria-label={isTracked(tracked, url) ? 'Untrack on this phone' : 'Track on this phone'}
-            onClick={() => setTracked(isTracked(tracked, url)
-              ? untrack(tracked, url)
-              : track(tracked, { url, title: series.title || name, cover: series.cover, site, known: chapterCount(series), lastRead: '' }))}
+            onClick={() => {
+              const now = Date.now()
+              if (isTracked(tracked, url)) {
+                noteGone(url, now)
+                change((l) => untrack(l, url))
+              } else change((l) => track(l, { url, title: series.title || name, cover: series.cover, site, known: chapterCount(series), lastRead: '' }, now))
+            }}
           >
             {isTracked(tracked, url) ? '♥' : '♡'}
           </button>

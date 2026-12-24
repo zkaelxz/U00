@@ -27,6 +27,7 @@ WATCHDOG_TASK = "Baihe Studio port watchdog"
 
 STATE_FILE_NAME = "remote-access.json"
 LOG_FILE_NAME = "service.log"
+APP_LOG_PLACE = f"app-logs in %ProgramFiles%\\{ADMIN_FOLDER_NAME}"
 CONFIG_FILE_NAME = "config.json"
 
 
@@ -218,8 +219,10 @@ class Layout:
         self.python_exe = root / "python" / "python.exe"
         self.data = data
         self.env_file = data / ".env"
-        self.app_logs = data / "library" / "logs" / "service"
         self.admin = admin
+        # Not in the data folder: WinSW makes its log folder before it starts the app, which
+        # would bring part of a missing data folder back before the app can refuse to start.
+        self.app_logs = admin / "app-logs"
         self.helper = admin / "helper"
         self.helper_python = self.helper / "python" / "python.exe"
         self.helper_script = self.helper / "lib" / "installer" / "service.py"

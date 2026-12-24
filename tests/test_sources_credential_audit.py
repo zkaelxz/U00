@@ -369,6 +369,65 @@ def test_the_proxy_signin_is_in_the_keys_file_not_in_sources_db(isolated_db, tmp
     assert "hunter2" not in json.dumps(sources_registry_service.get_settings())
 
 
+def _sources_db_files():
+    """The live sources.db, its -wal file and every pre-upgrade copy of it."""
+    from db import upgrade_snapshot
+    copies = Path(upgrade_snapshot.folder())
+    return [p for p in [Path(store.db_path()), Path(store.db_path() + "-wal"),
+                        *(copies.glob("*/sources.db") if copies.is_dir() else [])] if p.is_file()]
+
+
+def test_the_startup_move_leaves_the_old_proxy_signin_nowhere_on_disk(isolated_db, tmp_path, monkeypatch):
+    """G2 of docs/sources-credential-audit.md, the rest of it: the whole
+    value an older version stored is split at the server's start with
+    secure_delete and a VACUUM, so the password stays in no free page or
+    -wal frame, and the copy taken before the upgrade keeps the address
+    alone. Two values are planted, since a row the old version overwrote
+    without secure_delete leaves its earlier text in the page's free block."""
+    import env_reader
+    from db import upgrade_snapshot
+    from services import sources_registry_service
+    monkeypatch.setattr(env_reader, "default_env_path", lambda: str(tmp_path / ".env"))
+    monkeypatch.setattr(upgrade_snapshot, "_taken", None)
+    assert store.get_setting("http_proxy_url") == ""   # the file exists and is current
+    with sqlite3.connect(store.db_path()) as conn:   # as the older version wrote it
+        conn.execute("PRAGMA secure_delete = OFF")   # SQLite's default; some builds turn it on
+        for password in ("first-pw", "hunter2"):
+            conn.execute("INSERT INTO settings(key, value) VALUES('http_proxy_url', ?) "
+                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                         (json.dumps(f"http://alex:{password}@proxy.example:8080"),))
+            conn.commit()
+    assert upgrade_snapshot.take("2.0.0", "2.1.0") is True
+    assert sources_registry_service.move_proxy_signin_to_env() is True
+    assert store.get_setting("http_proxy_url") == "http://proxy.example:8080"
+    assert "hunter2" in (tmp_path / ".env").read_text()
+    files = _sources_db_files()
+    assert len(files) >= 2 and any(p.parent != Path(store.db_path()).parent for p in files)
+    for path in files:
+        data = path.read_bytes()
+        assert b"hunter2" not in data and b"first-pw" not in data, path.name
+    with sqlite3.connect(next(p for p in files if p.name == "sources.db" and p.parent.parent.name == "pre-upgrade")) as conn:
+        assert conn.execute("SELECT value FROM settings WHERE key='http_proxy_url'").fetchone() == (
+            '"http://proxy.example:8080"',)
+
+
+def test_a_failed_vacuum_after_the_move_does_not_lose_the_signin(isolated_db, tmp_path, monkeypatch):
+    """The row is replaced before the checkpoint and VACUUM run; a failure
+    there must not count as a failed write, or the .env pair is put back to
+    empty and the password is nowhere."""
+    import env_reader
+    from services import sources_registry_service
+    monkeypatch.setattr(env_reader, "default_env_path", lambda: str(tmp_path / ".env"))
+    store.set_setting("http_proxy_url", "http://alex:hunter2@proxy.example:8080")
+
+    def broken(conn):
+        raise sqlite3.OperationalError("disk I/O error")
+    monkeypatch.setattr(store, "_vacuum_after_scrub", broken)
+    assert sources_registry_service.move_proxy_signin_to_env() is True
+    assert store.get_setting("http_proxy_url") == "http://proxy.example:8080"
+    assert "hunter2" in (tmp_path / ".env").read_text()
+
+
 def _user_version():
     with store.connect() as conn:
         return conn.execute("PRAGMA user_version").fetchone()[0]

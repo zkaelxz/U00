@@ -87,13 +87,12 @@ describe('run settings line speakers', () => {
     expect(runSettingsLine(i)).toContain('speakers on, 2')
   })
 
-  it('says auto when Nemotron ignores the typed count', () => {
-    const line = runSettingsLine({ ...i, speakerCountIgnored: true })
-    expect(line).toContain('speakers on, auto')
-    expect(line).not.toContain(', 2')
+  it('says auto when Nemotron will run and no count is typed', () => {
+    expect(runSettingsLine({ ...i, speakers: '', speakerRangeIgnored: true })).toContain('speakers on, auto')
+    expect(runSettingsLine({ ...i, speakerRangeIgnored: true })).toContain('speakers on, 2')
   })
 
   it('stays off when speakers are off', () => {
-    expect(runSettingsLine({ ...i, runDiarize: false, speakerCountIgnored: true })).toContain('speakers off')
+    expect(runSettingsLine({ ...i, runDiarize: false, speakerRangeIgnored: true })).toContain('speakers off')
   })
 })
