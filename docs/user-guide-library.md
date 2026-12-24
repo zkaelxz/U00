@@ -362,10 +362,10 @@ Raw and translated text side by side, for proofing and language learning.
   on a flag and confirm: that sends those lines, title by title, to the stronger engine picked in Settings, so
   it costs like any run) and **Settings** (**Rename series**, refused when another series you can see has the
   same name ignoring case; **Delete series…**, PC only, first lists what goes and what stays: the titles are
-  kept and become "No series", while the series glossary, series characters, instructions, translation memory,
-  dismissed suggestions and learned style profile are deleted with it. A series holding anything needs DELETE
-  typed; an empty one a second press. It is refused while a job runs for any of its titles, and no files are
-  touched). A title with no series gets a series of its own, shared or private as the title is, the first time you save a glossary term or
+  kept and become "No series", while the series glossary, word replacements, series characters, instructions,
+  translation memory, dismissed suggestions and learned style profile are deleted with it. A series holding
+  anything needs DELETE typed; an empty one a second press. It is refused while a job runs for any of its
+  titles, and no files are touched). A title with no series gets a series of its own, shared or private as the title is, the first time you save a glossary term or
   series instructions, so a single novel can have a glossary; pick a series, or "New series…", in its Glossary
   to share one between titles. A title you take out of its own series goes back to it with the next term you
   save, unless the title was made private, shared or given to someone else since: then it gets a new one with
@@ -427,7 +427,9 @@ Raw and translated text side by side, for proofing and language learning.
   (no shared glossary)". **Add to series…** / **Change…** picks an existing series, creates one ("+ New
   series…") or removes the title from its series; it works from away for an admin, and members don't see the
   button. Here, in Edit details and in the title's Glossary, a private title joins a shared series only after you
-  press **Add and share**, because everyone can see it there.
+  press **Add and share**, because everyone can see it there. A title that changes series keeps its speakers'
+  names, pronouns and voices, but they are no longer linked to the old series' characters, so a voice you pick
+  here no longer changes theirs.
 - **Last capture in the details popup**: after the browser extension saves a chapter into a title, its details
   show the line the capture ended with (for example "Saved 69 of 69 pages…") and when, so you can read it
   after the extension popup is gone. **Earlier captures** lists up to four before it; only the newest five are

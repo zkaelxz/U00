@@ -69,7 +69,7 @@ export function buildCharacterUpdate(entry: CharacterEntry, f: CharacterForm): C
 export const isDirty = (u: CharacterUpdate) => Object.keys(u).length > 1
 
 /** Label of the "no pronouns set for this drama" option: the linked
- * series character's default when there is one (shown, never copied). */
+ * series character's default when there is one. */
 export function unsetPronounsLabel(e: CharacterEntry): string {
   const d = normalizePronouns(e.series_pronouns ?? '')
   return d ? `Series default (${d})` : 'Unspecified'
