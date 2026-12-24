@@ -208,6 +208,9 @@ export function libraryRestoreNotes(c: LibraryRestoreCheck): string[] {
     ...(c.library_titles
       ? ['Titles and files it does not have stay in the previous library beside this one (Storage > Previous library) until you delete that.']
       : []),
+    ...(c.people_missing.length
+      ? [`Not added on this PC: ${c.people_missing.join(', ')}. Their notes, bookmarks and reading places will not be restored, and their titles go to the PC owner. To keep them, cancel and add each person in People and access with the same email first.`]
+      : []),
     "Spending limits and this month's spending go back to what they were in the backup. Auto-run waits until you press Continue.",
     'Everyone needs to sign in again. Accounts come from the backup only when this library has none; otherwise the current accounts stay.',
   ]

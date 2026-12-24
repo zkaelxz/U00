@@ -390,15 +390,23 @@ What they skip or keep:
   device tokens never come from a backup. When
   the live accounts are kept, the backup's `followed_channels` (sources.db)
   pass to the PC owner (`owner_user_id` NULL, `pc_owner` 0, automatic checks
-  off, mode `notify`); every account id the restored rows name (titles,
-  series, job records, translate history, and in a
+  off, mode `notify`); every account id the restored rows name (the columns in
+  `library_restore_sql._ACCOUNT_ID_COLUMNS`, the settings kept under an account's
+  id, auto-run's owner, the queue's items, and in a
   restored `sources.db` tracked-series links, followers and extension-only marks) becomes
   the live account with the same email, or NULL (the PC owner) when there is
   none, its Google sign-in differs, or the backup's account row has no integer
   id or text email (`library_restore_sql.owner_map`; private
   flags unchanged, the count of titles moved is in the result as
-  `titles_reassigned` and in the audit entry). New account ids still start
-  above every id the backup's rows named (`library_restore_sql.settle_accounts`).
+  `titles_reassigned` and in the audit entry). The personal rows of someone with
+  none (notes, places, settings, queue items) are dropped, and their auto-run is
+  switched off; the check before the confirm names them (`people_missing`).
+- **Ids are given out once.** What outlives a library (`sources.db`, the Trash)
+  names titles and accounts by id, so a restore starts every table's new ids
+  above the backup's and this PC's counters (`library_restore_sql.keep_id_counters`),
+  and a Reset carries the counters over (`db.raise_id_counters`). New account ids
+  also start above every id the restored rows name (`settle_accounts`,
+  `raise_account_floor`).
 - **A single-title restore** from an automatic copy matches the same way: the
   title's owner, and a recreated series' owner, become the live account with
   the copy's account's email (`library_restore_sql.owner_map_between`), or

@@ -9395,6 +9395,8 @@ export interface components {
             library_titles: number;
             /** Made At */
             made_at: string | null;
+            /** People Missing */
+            people_missing: string[];
             /** Refusal */
             refusal: string | null;
             /** Titles */

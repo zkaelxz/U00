@@ -185,9 +185,9 @@ def set_tracked_drama(source: str, series_id: str, drama_id,
 def forget_drama_links(conn) -> None:
     """Drops every link from a followed series to a title, and the records of
     which chapters went into which title. Title ids are only meaningful
-    inside the library.db they came from; once that library is gone or
-    replaced, a new title can be handed the same id, and the next chapter
-    check would import into it."""
+    inside the library.db they came from; once that library is replaced,
+    the same id can be another title's, and the next chapter check would
+    import into it."""
     conn.execute("UPDATE tracked_series SET drama_id=NULL, linked_by_user_id=NULL")
     conn.execute("DELETE FROM imported_chapters")
     conn.execute("DELETE FROM import_retry")

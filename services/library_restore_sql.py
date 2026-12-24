@@ -283,16 +283,27 @@ def limit_restored_accounts(conn, member_rights) -> None:
 # Columns naming an account. An id one of them still names must never go to
 # a new account: it would inherit that person's private titles and history.
 _ACCOUNT_ID_COLUMNS = (("dramas", "owner_user_id"), ("dramas", "created_by_user_id"),
-                       ("series", "owner_user_id"),
+                       ("series", "owner_user_id"), ("shared_glossary_groups", "owner_user_id"),
+                       ("known_titles", "created_by_user_id"), ("usage_log", "user_id"), ("bulk_jobs", "user_id"),
                        ("job_records", "owner_user_id"), ("activity_log", "owner_user_id"), ("translate_history", "user_id"),
                        ("audit_log", "user_id"),
                        ("chapter_marks", "user_id"), ("watch_bookmarks", "user_id"), ("profiles", "user_id"))
 
 
-def settle_accounts(conn, live_path: str) -> None:
+def keep_id_counters(conn, backup_path: str, live_path: str) -> None:
+    """On the staged library.db (main): new rows get ids above every one the
+    backup's library or this PC's ever gave out."""
+    for uri in (untouched_uri(backup_path), *([_ro_uri(live_path)] if os.path.isfile(live_path) else [])):
+        conn.execute("ATTACH DATABASE ? AS old", (uri,))
+        try:
+            db.raise_id_counters(conn, db.id_counters(conn, "old"))
+        finally:
+            conn.execute("DETACH DATABASE old")
+
+
+def settle_accounts(conn) -> None:
     """On the staged library.db (main): drops permissions of accounts it
-    doesn't hold, and starts new account ids above every id its rows or the
-    live library ever used."""
+    doesn't hold, and starts new account ids above every id its rows name."""
     conn.execute("DELETE FROM main.user_permissions WHERE user_id NOT IN "
                  "(SELECT id FROM main.users)")
     floor = conn.execute("SELECT COALESCE(MAX(id), 0) FROM main.users").fetchone()[0]
@@ -302,20 +313,7 @@ def settle_accounts(conn, live_path: str) -> None:
             floor = max(floor, conn.execute(
                 f'SELECT COALESCE(MAX("{column}"), 0) FROM main."{table}" '
                 f"WHERE typeof(\"{column}\") = 'integer'").fetchone()[0])
-    if os.path.isfile(live_path):
-        conn.execute("ATTACH DATABASE ? AS cur", (_ro_uri(live_path),))
-        try:
-            row = conn.execute("SELECT seq FROM cur.sqlite_sequence WHERE name = 'users'") \
-                .fetchone()
-            floor = max(floor, int(row[0] or 0) if row else 0)
-        except sqlite3.OperationalError:
-            pass
-        finally:
-            conn.execute("DETACH DATABASE cur")
-    conn.execute("INSERT INTO main.sqlite_sequence (name, seq) SELECT 'users', 0 WHERE NOT EXISTS "
-                 "(SELECT 1 FROM main.sqlite_sequence WHERE name = 'users')")
-    conn.execute("UPDATE main.sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'users'",
-                 (floor,))
+    db.raise_id_counters(conn, {"users": floor})
 
 
 # The account-naming columns of rows that come from the backup when the live
@@ -377,6 +375,17 @@ def owner_map_between(live_conn, backup_conn) -> dict:
     return _match_accounts(_accounts(live_conn, "main"), _accounts(backup_conn, "main"))
 
 
+def people_missing(backup_path: str, live_path: str) -> list:
+    """Emails of the backup's accounts that a restore matches to none of this
+    PC's. Empty when this PC has no accounts, as the backup's come along."""
+    if not has_accounts(live_path):
+        return []
+    with contextlib.closing(sqlite3.connect(untouched_uri(backup_path), uri=True)) as backup, \
+            contextlib.closing(sqlite3.connect(_ro_uri(live_path), uri=True)) as live:
+        matched = owner_map_between(live, backup)
+        return sorted(email for uid, email, _sub in _accounts(backup, "main") if uid not in matched)
+
+
 def has_usable_accounts(conn) -> bool:
     """Whether conn's main database has an account owner_map can match."""
     return bool(_accounts(conn, "main"))
@@ -420,7 +429,39 @@ def match_owners(conn, mapping: dict) -> int:
     remap_owners(conn, mapping, _RESTORED_ACCOUNT_ID_COLUMNS)
     match_mark_accounts(conn, mapping)
     match_profile_accounts(conn, mapping)
+    _match_account_settings(conn, mapping)
     return reassigned
+
+
+# The app_settings kept under an account's id: <name>.<id>.
+_ACCOUNT_SETTINGS = ("account_prefs", "glossary.name_marks", "member_jobs_per_day", "member_jobs_today",
+                     "quick_video.profile_id")
+
+
+def _match_account_settings(conn, mapping: dict) -> None:
+    """On the staged library.db: an account's restored settings go to the live
+    account `mapping` names, and are dropped when it names none."""
+    matched = []
+    for key, value in conn.execute("SELECT key, value FROM main.app_settings").fetchall():
+        name, _, uid = key.rpartition(".")
+        if name in _ACCOUNT_SETTINGS and uid.isdecimal():   # not "pc", the PC's own
+            conn.execute("DELETE FROM main.app_settings WHERE key = ?", (key,))
+            if int(uid) in mapping:
+                matched.append((f"{name}.{mapping[int(uid)]}", value))
+    conn.executemany("INSERT OR REPLACE INTO main.app_settings (key, value) VALUES (?, ?)", matched)
+
+
+def keep_job_limits(conn, live_path: str) -> None:
+    """The daily job limits set on this PC stay, as its accounts' rights do: a backup must not lift one."""
+    if not os.path.isfile(live_path):
+        return
+    conn.execute("ATTACH DATABASE ? AS cur", (_ro_uri(live_path),))
+    try:
+        if conn.execute("SELECT 1 FROM cur.sqlite_master WHERE name = 'app_settings'").fetchone():
+            conn.execute("INSERT OR REPLACE INTO main.app_settings (key, value) SELECT key, value "
+                         "FROM cur.app_settings WHERE key GLOB 'member_jobs_per_day.[0-9]*'")
+    finally:
+        conn.execute("DETACH DATABASE cur")
 
 
 def match_profile_accounts(conn, mapping: dict) -> None:
@@ -615,8 +656,8 @@ def raise_account_floor(library_path: str, sources_path: str) -> None:
 
 
 def forget_live_accounts(sources_path: str) -> None:
-    """For a restore that takes the backup's accounts while this PC's sources.db stays (the backup has
-    none): its rows name accounts the restored library doesn't have, and the restored accounts can reuse those ids,
+    """For a Reset, and for a restore that takes the backup's accounts while this PC's sources.db stays (the backup
+    has none): its rows name accounts the library no longer has, and restored accounts can have the same ids,
     so each row passes to the PC as for an account that matches no one. A member's CBZ saving stops first,
     since without an account it would run with the PC owner's browser sign-in, and their followed
     channels come back without the owner's powers or automatic checks."""

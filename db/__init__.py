@@ -1053,12 +1053,29 @@ from db.benchmark import (  # noqa: F401
 # Full reset -- wipes everything, for starting over during testing
 # ---------------------------------------------------------------------------
 
+def id_counters(conn, schema: str = "main") -> dict:
+    """{table: the highest id it ever gave out}, for raise_id_counters."""
+    if not conn.execute(f"SELECT 1 FROM {schema}.sqlite_master WHERE name = 'sqlite_sequence'").fetchone():
+        return {}
+    return dict(conn.execute(f"SELECT name, seq FROM {schema}.sqlite_sequence").fetchall())
+
+
+def raise_id_counters(conn, counters: dict) -> None:
+    """New rows of `conn`'s main database get ids above `counters`, those of a library it replaces. What outlives that
+    library (sources.db, the Trash) names titles and accounts by id, so a second one with an old id would get its
+    leftovers. The caller commits."""
+    for table, seq in counters.items():
+        conn.execute("INSERT INTO main.sqlite_sequence (name, seq) SELECT ?1, 0 WHERE NOT EXISTS "
+                     "(SELECT 1 FROM main.sqlite_sequence WHERE name = ?1)", (table,))
+        conn.execute("UPDATE main.sqlite_sequence SET seq = MAX(seq, ?) WHERE name = ?", (seq, table))
+
+
 def reset_library():
     """
     Deletes the database, every drama's files, and the cached CC-CEDICT
-    dictionary, then reinitializes an empty schema. Irreversible --
-    callers must get explicit confirmation before calling this; nothing
-    here asks again.
+    dictionary, then reinitializes an empty schema, whose ids go on from
+    the old ones. Irreversible -- callers must get explicit confirmation
+    before calling this; nothing here asks again.
 
     Closes any connections this process still holds open first (WAL mode
     leaves -wal/-shm files that must go too, or a stale one can confuse
@@ -1071,6 +1088,8 @@ def reset_library():
     """
     import shutil
 
+    with contextlib.closing(get_conn()) as conn:
+        counters = id_counters(conn)
     _close_leaked_connections()
     # The calling thread's own leftovers too: an open handle blocks removing
     # the files on Windows.
@@ -1089,6 +1108,9 @@ def reset_library():
         os.remove(cedict_path)
     os.makedirs(DRAMAS_DIR, exist_ok=True)
     init_db()
+    with contextlib.closing(get_conn()) as conn:
+        raise_id_counters(conn, counters)
+        conn.commit()
 
 
 from db.auth import (  # noqa: F401

@@ -220,7 +220,7 @@ describe('restore one title', () => {
 describe('restoring the whole library', () => {
   const check: LibraryRestoreCheck = {
     kind: 'db-only', made_at: '2026-09-30T14:05:00+00:00', titles: 12, library_titles: 15, titles_missing: 3,
-    titles_missing_names: ['Saga', 'Signal', 'Tide'], refusal: null,
+    titles_missing_names: ['Saga', 'Signal', 'Tide'], people_missing: [], refusal: null,
   }
 
   it('puts the backup beside this library before the confirm', () => {
@@ -241,6 +241,9 @@ describe('restoring the whole library', () => {
     expect(notes).toContain('Auto-run waits until you press Continue')
     expect(notes).toContain('keep the ones they have now')
     expect(notes).toContain('stay in the previous library')
+    expect(notes).not.toContain('Not added on this PC')
+    expect(libraryRestoreNotes({ ...check, people_missing: ['ann@example.com', 'ben@example.com'] }).join('\n'))
+      .toContain('Not added on this PC: ann@example.com, ben@example.com. Their notes, bookmarks and reading places will not be restored')
     const empty = libraryRestoreNotes({ ...check, kind: 'full', library_titles: 0 }).join('\n')
     expect(empty).not.toContain('previous library')
     expect(empty).not.toContain('no media files')
