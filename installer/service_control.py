@@ -89,7 +89,8 @@ class Runner:
         if not self.log_path:
             return
         try:
-            with open(self.log_path, "a", encoding="utf-8") as f:
+            # A file name can hold half of a character's pair, which UTF-8 can't write.
+            with open(self.log_path, "a", encoding="utf-8", errors="backslashreplace") as f:
                 f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {text}\n")
         except OSError:
             pass
@@ -228,33 +229,31 @@ def _icacls(path, *args) -> list:
     return [ICACLS, path, *args, "/L"]
 
 
+def install_folder_grant(layout: Layout) -> tuple:
+    """(command, timeout): lets BaiheStudio read and run the per-user install
+    folder, which its account can't open otherwise."""
+    return (_icacls(layout.root, "/grant", f"*{service_sid(APP_SERVICE)}:(OI)(CI)RX"),
+            COMMAND_TIMEOUT)
+
+
 def grant_commands(layout: Layout, caddy_only: bool = False) -> list:
     """(command, timeout) pairs: icacls grants, by SID. BaiheStudio: read
     and run the per-user install folder and its wrapper, change the data
-    folder and its own log folder (app-logs: raw server output, so private
-    like Caddy's folders). It gets no write access to anything this script or its own
+    folder. It gets no write access to anything this script or its own
     interpreter loads code from. BaiheCaddy: read and run its wrapper and
-    caddy.exe, change its own two folders in the admin folder, which
-    inherit nothing: its certificates and ACME key (caddy-data) and its
-    logs (caddy-logs) are Caddy, SYSTEM and Administrators only. caddy_only
-    skips the BaiheStudio grants, for enabling remote access."""
+    caddy.exe. The folders each may change in the admin folder are not here:
+    icacls changes only the accounts it names, and those folders must be left
+    with no others (service_lock.reset_private_folder). caddy_only skips the
+    BaiheStudio grants, for enabling remote access."""
     app_sid = "*" + service_sid(APP_SERVICE)
     caddy_sid = "*" + service_sid(CADDY_SERVICE)
-
-    def private(sid: str) -> tuple:
-        return ("/inheritance:r", "/grant:r", f"*{SYSTEM_SID}:(OI)(CI)F",
-                "/grant:r", f"*{ADMINISTRATORS_SID}:(OI)(CI)F",
-                "/grant:r", f"{sid}:(OI)(CI)M")
     app_grants = [
-        (_icacls(layout.root, "/grant", f"{app_sid}:(OI)(CI)RX"), COMMAND_TIMEOUT),
+        install_folder_grant(layout),
         (_icacls(layout.data, "/grant", f"{app_sid}:(OI)(CI)M"), DATA_GRANT_TIMEOUT),
         (_icacls(layout.service_dir, "/grant", f"{app_sid}:(OI)(CI)RX"), COMMAND_TIMEOUT),
-        (_icacls(layout.app_logs, *private(app_sid)), COMMAND_TIMEOUT),
     ]
     return ([] if caddy_only else app_grants) + [
         (_icacls(layout.caddy_dir, "/grant", f"{caddy_sid}:(OI)(CI)RX"), COMMAND_TIMEOUT),
-        (_icacls(layout.caddy_storage, *private(caddy_sid)), COMMAND_TIMEOUT),
-        (_icacls(layout.caddy_logs, *private(caddy_sid)), COMMAND_TIMEOUT),
     ]
 
 

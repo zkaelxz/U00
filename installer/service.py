@@ -114,6 +114,7 @@ from installer.service_control import (
     firewall_delete_command_text,
     firewall_show_command,
     grant_commands,
+    install_folder_grant,
     query_start_type,
     query_state,
     remote_reminder,
@@ -122,8 +123,9 @@ from installer.service_control import (
     start_service,
     stop_service,
 )
-from installer.service_lock import (lock_commands, remove_marker, set_root_security, tree_problem,
-                                    unlock_commands, write_marker)
+from installer.service_lock import (lock_commands, open_admin_folder, remove_marker,
+                                    remove_private_folder, reset_private_folder, set_root_security,
+                                    tree_problem, unlock_commands, write_marker)
 from installer.service_layout import (
     ADMIN_FOLDER_NAME,
     APP_DISPLAY_NAME,
@@ -139,6 +141,7 @@ from installer.service_layout import (
     ServiceError,
     _norm,
     data_folder_contents_problem,
+    is_reparse_point,
     refuse_reparse_point,
     remove_admin_folder,
 )
@@ -156,6 +159,7 @@ class Services:
 
     tree_check = staticmethod(tree_problem)
     lock_root = staticmethod(set_root_security)
+    open_folder = staticmethod(open_admin_folder)
 
     def __init__(self, layout: Layout, run, health=health_ok, port_check=port_answers,
                  is_baihe=household_is_baihe, sleep=time.sleep, source=None):
@@ -342,13 +346,36 @@ class Services:
         lay = self.layout
         for folder in (() if caddy_only else (lay.root, lay.data)):
             refuse_reparse_point(folder)
-        for folder in (*(() if caddy_only else (lay.app_logs,)), lay.caddy_storage, lay.caddy_logs):
-            refuse_reparse_point(folder)
-            folder.mkdir(exist_ok=True)
+        for folder, name in lay.private_folders(caddy_only):
+            self._reset_private(folder, name)
         self.run.log("Granting folder permissions" + ("." if caddy_only else
                      " (the data folder can take a while)."))
         for cmd, timeout in grant_commands(lay, caddy_only):
             _check(self.run(cmd, timeout=timeout), "Setting folder permissions")
+
+    def _reset_private(self, folder, name: str) -> None:
+        self.run.log(f"Resetting {folder} to SYSTEM, administrators and {name}.")
+        delete = ""
+        try:
+            if not is_reparse_point(folder):
+                folder.mkdir(exist_ok=True)
+            links = reset_private_folder(folder, service_sid(name), self.open_folder)
+            if not links:
+                return
+            # In quotes, which no file name can hold: the service chose these names, and one could
+            # read like a part of the advice.
+            names = ", ".join(f'"{link}"' for link in links[:20])
+            more = f" and {len(links) - 20} more" if len(links) > 20 else ""
+            problem = ("Links, and files that also have another name, aren't allowed in the service's "
+                       f"private folders: {names}{more}")
+            delete = " delete them,"
+        except OSError as e:
+            problem = f'Setting folder permissions failed on "{e.filename or folder}": {e.strerror or e}'
+        except ServiceError as e:
+            problem, delete = str(e), " delete what doesn't belong there,"
+        # The service first: one that was taken over could put the link back or keep Setup waiting.
+        raise ServiceError(f'{problem.rstrip(".")}. In an administrator prompt, run '
+                           f'"net stop {name}",{delete} then try again.')
 
     def _lock_install_folder(self) -> None:
         """Admin-owned, users read and run: BaiheUpdate runs as LocalSystem and
@@ -725,9 +752,20 @@ class Services:
                         # This run set it disabled until the household
                         # listener answered; it was on before.
                         self.run([SC, "config", name, "start=", "auto"])
+                    else:
+                        # Unlocking the install folder took this right away too.
+                        cmd, timeout = install_folder_grant(lay)
+                        self.run(cmd, timeout=timeout)
                     start_service(name, self.run, sleep=self.sleep)
                 except Exception:
                     pass
+        if APP_SERVICE not in created:
+            # Setup's last page can start Baihe Studio, which is a second server on the same
+            # library as long as the service doesn't answer.
+            try:
+                self._start_and_wait()
+            except Exception:
+                pass
 
     def set_port(self, requested) -> str:
         """Moves the installed service to port `requested`: stored in the
@@ -902,13 +940,16 @@ class Services:
                     problems.append(f"taking the service off {cmd[1]} (exit code {result.returncode})")
         left = []
         if lay.admin.exists():
-            # The services can write to these folders, so they go first, with
-            # rmtree, which removes a junction without following it; the
-            # walk in remove_admin_folder never goes where they pointed.
-            writable = (lay.app_logs, lay.caddy_storage, lay.caddy_logs)
-            for folder in writable:
-                shutil.rmtree(folder, ignore_errors=True)
-            left = [str(f) for f in writable if os.path.lexists(f)]
+            # The services can write to these folders, so they go first and
+            # never through a link; the walk in remove_admin_folder never goes
+            # where they pointed.
+            private = [folder for folder, _ in lay.private_folders()]
+            for folder in private:
+                try:
+                    remove_private_folder(folder, self.open_folder)
+                except (OSError, ServiceError) as e:
+                    self.run.log(f"Couldn't remove {folder}: {e}")
+            left = [str(f) for f in private if os.path.lexists(f)]
             if not left:
                 remove_admin_folder(lay.admin)
         errors = []
@@ -917,7 +958,7 @@ class Services:
                           + " failed; its permission is still on that folder.")
         if left:
             errors.append(" and ".join(left) + f" couldn't be removed, so {lay.admin} is left "
-                          "in place; run uninstall again.")
+                          "in place; run uninstall again, or delete that folder yourself first.")
         if errors:
             raise ServiceError(" ".join(errors))
         message = "Removed Baihe Studio's services."
@@ -946,6 +987,8 @@ class Services:
         if self.remote_state().get("household_port") != port and self.port_check(port):
             raise ConfigRefused(f"Port {port} on this PC is already in use by another program; "
                                 "choose another with --household-port. Nothing was changed.")
+        # Before anything is written or stopped: a link there must not cost a remote access that works.
+        self._grant(caddy_only=True)
         try:
             self._write_state(port)
             self._write_app_xml(port)
@@ -960,7 +1003,6 @@ class Services:
             self._write_caddyfile(config)
             lay.wrapper_xml(CADDY_SERVICE).write_text(caddy_service_xml(lay), encoding="utf-8")
             self._create_service(CADDY_SERVICE, "auto")
-            self._grant(caddy_only=True)
             start_service(CADDY_SERVICE, self.run, sleep=self.sleep)
             if not wait_until(lambda: self.port_check(HTTPS_PORT), CADDY_WAIT_SECONDS,
                               sleep=self.sleep):

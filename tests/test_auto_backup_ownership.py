@@ -309,6 +309,7 @@ class TestUnmanagedNeverRotated:
             _run_at(monkeypatch, _at(day))
         assert not set(legacy) & set(_files())
 
+    @pytest.mark.symlinks
     def test_default_folder_linked_out_of_the_library_adopts_nothing(
             self, isolated_db, tmp_path, monkeypatch):
         db.create_drama(title_en="A")

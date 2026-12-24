@@ -784,6 +784,24 @@ per-user.
   Uninstall takes the account off both folders again and removes the admin
   folder (files still loaded are moved aside, inside Program Files, and
   deleted at the next restart).
+- **Private folders.** `app-logs` (raw server output), `caddy-data`
+  (certificates, the ACME key, `extra-sites.caddy`) and `caddy-logs` are for
+  SYSTEM, administrators and the one service that writes there. Every Setup run
+  (and `enable-remote`, for Caddy's two) resets them and everything in them to
+  exactly that, with Administrators as the owner, whatever a person added or an
+  older Setup left (`service_lock.reset_private_folder`). `icacls` can't: it
+  changes only the accounts it names. Each file is opened as itself, never as
+  what a link points to, and by name from its folder, which is held open, so a
+  junction swapped in meanwhile can't turn the reset on another folder. It goes
+  over a folder until Windows reports exactly these rights for everything in it.
+  A link, or a file that also has a name elsewhere (a hard link), is left as it
+  is and stops the service step; so does a folder that isn't right after two
+  minutes, because a service that was taken over could keep changing it. The old
+  service then starts again. Windows checks rights only when a file is opened,
+  so a program that has one open keeps it until it closes it. Uninstall takes the
+  service off these folders too, then deletes them the same way, a link as a link.
+  `update-logs` isn't one of them: it has Program Files' own rights
+  (administrators and SYSTEM change it, everyone on the PC can read it).
 - **Environment and who can use it.** Every `BAIHE_API_*` setting is written
   into the service, so a machine-wide variable can't add a listener or change
   the port. **Any account on the PC can open `http://127.0.0.1:8600` while
@@ -937,7 +955,8 @@ sign-in settings and a `BAIHE_PUBLIC_URL` that is just `https://` and an ASCII
 DNS name on the default port, and the port is free and not one of Baihe's own
 (`service.household_port_problem`: 8600, 8601, 8756 and the service's own
 port). The server doesn't refuse to start over a bad household setting (it
-skips the household listener and keeps the PC one), so these checks run first. Then it sets the household
+skips the household listener and keeps the PC one), so these checks run first. Next it resets Caddy's
+private folders, so that a link there stops it while remote access is still as it was. Then it sets the household
 port in the `BaiheStudio` service definition (the only place it can come
 from: every other `BAIHE_API_*` value is blanked), restarts the service,
 waits for the household listener to answer `/api/meta` for the public name,
@@ -945,9 +964,8 @@ writes the Caddyfile from the template with the domain and port filled in (no
 secret goes in it), and starts Caddy; any failure turns it all off again.
 `disable-remote` undoes it. An update keeps remote access on if its settings
 still pass and the household listener comes back, else turns it off and says
-so. Uninstall removes both services, Caddy's folders and `app-logs` (with
-`rmtree` before the rest of the admin folder, so a link a service made in them
-is never followed)
+so. Uninstall removes both services, then Caddy's folders and `app-logs`
+("Private folders" above) before the rest of the admin folder,
 and tells the owner the command to delete a rule they added.
 
 *Reproducible Caddy build.* The same `go build -trimpath -buildvcs=false`
