@@ -31,8 +31,9 @@ function WatchSection({ dramaId, media, sourceLanguage, trackVersion }: { dramaI
   )
 }
 
-export function ListenWatch({ dramaId, media, setMedia, sourceLanguage }: {
+export function ListenWatch({ dramaId, narrated, media, setMedia, sourceLanguage }: {
   dramaId: number
+  narrated: boolean
   media: ReaderMediaAvailability | null
   setMedia: (m: ReaderMediaAvailability | null) => void
   sourceLanguage: string
@@ -45,7 +46,7 @@ export function ListenWatch({ dramaId, media, setMedia, sourceLanguage }: {
   }
   return (
     <>
-      <ListenSection dramaId={dramaId} onReady={onReady} />
+      {narrated && <ListenSection dramaId={dramaId} onReady={onReady} />}
       {media && (media.original !== null || media.narration) && (
         <WatchSection dramaId={dramaId} media={media} sourceLanguage={sourceLanguage} trackVersion={trackVersion} />
       )}

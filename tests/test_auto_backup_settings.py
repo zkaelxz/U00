@@ -86,6 +86,7 @@ class TestFolderSetting:
         assert db.LIBRARY_DIR not in str(e.value)
         assert abt_.get_settings()["folder"] == ""
 
+    @pytest.mark.symlinks
     def test_symlink_outside_pointing_into_library_refused(self, isolated_db, tmp_path):
         inside = os.path.join(db.LIBRARY_DIR, "dramas")
         os.makedirs(inside, exist_ok=True)

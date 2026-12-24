@@ -112,7 +112,7 @@ export function Review({ from, target, chapters, review, onMoved }: Omit<Props, 
       {comesAlong('Bookmarks', review.marked)}
       <p className="muted">Nothing is deleted, and you can undo this for 30 days.</p>
       <ConfirmButton
-        label="Move…" verb="move" name={from.title} tone="primary"
+        label="Move…" verb="move" confirmLabel="Confirm move" name={from.title} tone="primary"
         onConfirm={() => {
           movePhoneSeries(from, target, { pairs: review.pairs, upTo: ask ? order.slice(0, upTo) : undefined })
           onMoved()

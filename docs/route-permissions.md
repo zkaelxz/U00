@@ -273,6 +273,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/export/dramas/{drama_id}/clear-reading-speed-flags` | lines.edit |
 | `POST /api/export/dramas/{drama_id}/dubbed-video` | jobs.start |
 | `GET /api/export/dramas/{drama_id}/epub` | lines.read |
+| `POST /api/export/dramas/{drama_id}/export-video` | jobs.start |
 | `POST /api/export/dramas/{drama_id}/flag-auto-qc` | lines.edit |
 | `POST /api/export/dramas/{drama_id}/flag-dense-lines` | lines.edit |
 | `POST /api/export/dramas/{drama_id}/flag-overlaps` | lines.edit |

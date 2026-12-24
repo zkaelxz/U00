@@ -73,7 +73,7 @@ test.describe('selection bar (real API)', () => {
     await expect(lists).toHaveValue('')
 
     await expect(bar.getByRole('button', { name: 'Translate 0' })).toBeDisabled()
-    await expect(bar).toContainText("Translate is off. Still needed: a selected title with status 'aligned'.")
+    await expect(bar).toContainText('Still needed: a selected title with status Transcribed.')
 
     await bar.getByRole('button', { name: 'Delete…' }).click()
     await expect(bar).toContainText('Delete 2 titles with lines and files. Can’t be undone.')
@@ -249,7 +249,7 @@ test.describe('Backup and Storage tabs (mocked)', () => {
     await expect(bar.getByRole('button', { name: /Export \.zip/ })).toHaveCount(0)
     // Members may bulk translate from their own device; Signal is not aligned yet.
     await expect(bar.getByRole('button', { name: 'Translate 0' })).toBeDisabled()
-    await expect(bar).toContainText("Translate is off. Still needed: a selected title with status 'aligned'.")
+    await expect(bar).toContainText('Still needed: a selected title with status Transcribed.')
     await expect(bar).not.toContainText('PC only')
     await page.getByRole('button', { name: 'Done selecting' }).click()
     await expect(page.getByRole('region', { name: 'Selection' })).toHaveCount(0)
@@ -258,6 +258,37 @@ test.describe('Backup and Storage tabs (mocked)', () => {
     await expect(detail).not.toContainText('PC only')
     await expect(detail.getByRole('button', { name: 'Delete title…' })).toHaveCount(0)
   })
+})
+
+test('selection bar: two groups, 120px at most, and a reason under each button that is off leads to the queue', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/#/library')
+  await page.getByRole('button', { name: 'Select', exact: true }).click()
+  // Not started, so both Translate and Export are off: the tallest the bar gets.
+  await page.locator('.drama-grid li', { hasText: 'Signal' }).click()
+  const bar = page.getByRole('region', { name: 'Selection' })
+  await expect(bar.getByRole('group', { name: 'Change' }).getByRole('combobox')).toHaveCount(3)
+  const run = bar.getByRole('group', { name: 'Run' })
+  await expect(run).toContainText('Still needed: a selected title with status Transcribed.')
+  await expect(run).toContainText('Still needed: a selected title with status Translated, Dubbed or Exported.')
+  await expect(run.getByRole('switch', { name: 'With originals' })).toBeVisible()
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(120)
+
+  const instead = run.getByRole('button', { name: 'Add to queue instead' })
+  await expect(instead).toHaveCount(2)
+  await instead.last().click()
+  const sheet = page.getByRole('dialog', { name: 'Add to queue' })
+  await expect(sheet.getByRole('switch', { name: 'Tonight' })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Add 1 to queue' })).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+
+  // Under 1024px the actions move into a sheet.
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await expect(bar.getByRole('combobox')).toHaveCount(0)
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(64)
+  await bar.getByRole('button', { name: 'Actions' }).click()
+  await expect(page.getByRole('dialog', { name: 'Actions for 1 title' }).getByRole('combobox', { name: 'Set status' })).toBeVisible()
 })
 
 test('preset delete is two-step: first press makes no call, second sends confirm', async ({ page }) => {

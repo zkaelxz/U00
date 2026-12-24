@@ -15,7 +15,7 @@ import core
 import db
 from jobs import job_launch
 from lib.errors import ConflictError, InvalidInputError
-from services import inbox_service as inbox, queue_service as q
+from services import inbox_service as inbox, queue_service as q, series_service
 from tests.job_helpers import wait_for_job
 
 
@@ -23,7 +23,9 @@ def _restart(monkeypatch):
     """What the module keeps in memory goes, as when Baihe is started again; what is stored stays."""
     for name in ("_candidates", "_awaiting", "_unwanted", "_failed"):
         monkeypatch.setattr(inbox, name, {})
-    monkeypatch.setattr(inbox, "_status", {"message": "", "in_use": "", "last_title_id": None, "imported": 0})
+    monkeypatch.setattr(inbox, "_status", {"message": "", "folder": "", "in_use": "", "last_title_id": None,
+                                           "imported": 0})
+    monkeypatch.setattr(inbox, "_taken_over", False)
 
 
 @pytest.fixture
@@ -1003,3 +1005,127 @@ def test_a_video_that_cannot_be_settled_yet_is_looked_at_again(folder, monkeypat
     assert log.count("could not be deleted yet") == 1   # not once per pass
     # The file's name is the title's, and app.log goes into Send logs.
     assert "moonlit_example_garden" not in log and str(folder) not in log
+
+
+@pytest.mark.parametrize("why", ["The watch folder is missing.", "The watch folder can't be read: Host is down."])
+def test_the_card_says_the_folder_is_out_of_reach_only_while_it_is(folder, monkeypatch, why):
+    def host_is_down(path):
+        raise OSError(112, "Host is down", path)
+    _on(folder)
+    _drop(folder)
+    _scan_until_started()
+    with monkeypatch.context() as m:
+        m.setattr(*((inbox.os.path, "isdir", lambda path: False) if "missing" in why
+                    else (inbox.os, "scandir", host_is_down)))
+        _scan(2000.0)
+        assert _message() == why
+    _scan(2005.0)
+    assert _message() == 'Added "ep1".'
+
+
+def test_the_watch_can_be_changed_and_turned_off_while_its_folder_is_out_of_reach(folder, tmp_path):
+    _on(folder)
+    away = folder.rename(tmp_path / "away")
+    series = db.get_or_create_series("Moonlit Garden")
+    state = _on(folder, path="", source_language="zh", series_id=series, move=True)
+    assert (state["on"], state["source_language"], state["series_id"], state["move"]) == (True, "zh", series, True)
+    assert _on(folder, path="", on=False)["on"] is False
+    for args in ({"path": ""}, {"path": str(folder), "on": False}):   # turned on again, or typed again
+        with pytest.raises(InvalidInputError, match="doesn't exist"):
+            _on(folder, **args)
+    away.rename(folder)
+    assert _on(folder, path="")["folder_name"] == "drop"
+
+
+def test_a_deleted_series_counts_as_none(folder):
+    series = db.get_or_create_series("Moonlit Garden")
+    _on(folder, series_id=series)
+    series_service.delete_series(None, series, confirm=True, confirm_text="DELETE")
+    state = inbox.get_state()
+    assert state["series_id"] is None and _on(folder, path="", series_id=state["series_id"], move=True)["move"]
+    _drop(folder)
+    _scan_until_started()
+    assert [t["series_id"] for t in _titles()] == [None] and _message() == 'Added "ep1".'
+
+
+def _open_titles():
+    return [int(drama_id) for drama_id in inbox.settings_service.get(inbox.KEY)["open"]]
+
+
+def _cut_off_in_the_copy(folder, monkeypatch):
+    def half_copied(drama_id, *args):
+        with open(os.path.join(db.drama_dir(drama_id), ".upload_example.part"), "wb") as fh:
+            fh.write(b"abc")
+        raise RuntimeError("the power goes")
+    _on(folder)
+    _drop(folder)
+    with monkeypatch.context() as m:
+        m.setattr(inbox.media_upload_service, "upload_media", half_copied)
+        m.setattr(inbox, "_drop_title", lambda taken: None)
+        _scan_until_started()
+    _on(folder, path="")   # saved during the copy
+    _restart(monkeypatch)
+    [title] = _titles()
+    assert _open_titles() == [title["id"]]
+    return title
+
+
+def _cut_off_in_the_extraction(folder, monkeypatch):
+    _on(folder)
+    _drop(folder, "ep1.mkv")
+    with monkeypatch.context() as m:
+        _ffmpeg(m, _no_sound)
+        _scan_until_started()
+        wait_for_job(f"extract_audio_{_titles()[0]['id']}")
+    _restart(monkeypatch)
+    return _titles()[0]
+
+
+@pytest.mark.parametrize("cut_off", [_cut_off_in_the_copy, _cut_off_in_the_extraction])
+def test_a_title_a_restart_cut_off_is_gone_and_its_file_is_added_once(folder, monkeypatch, cut_off):
+    cut_off(folder, monkeypatch)
+    _ffmpeg(monkeypatch)
+    _scan(5000.0)
+    assert _titles() == [] and os.listdir(db.DRAMAS_DIR) == [] and _message() == ""
+    _scan_until_started(5005.0)
+    _scan_after_extraction(5030.0)
+    _scan_until_started(6000.0)
+    assert [t["title_en"] for t in _titles()] == ["ep1"] and _open_titles() == []
+    assert len(q._load()["items"]) == 1
+
+
+def test_a_nas_that_starts_later_than_the_pc_does_not_make_a_cut_off_copy_the_only_one(folder, monkeypatch):
+    left = _cut_off_in_the_extraction(folder, monkeypatch)
+    away = folder.rename(folder.with_name("away"))
+    _scan(5000.0)
+    assert [t["id"] for t in _titles()] == [left["id"]] and _message() == "The watch folder is missing."
+    away.rename(folder)
+    _scan(5005.0)
+    assert _titles() == [] and _open_titles() == [] and _message() == ""
+
+
+def test_a_video_whose_audio_came_out_just_before_a_restart_is_added_not_copied_again(folder, made, monkeypatch):
+    _ffmpeg(monkeypatch)
+    _on(folder)
+    _drop(folder, "ep1.mkv")
+    _scan_until_started()
+    wait_for_job(f"extract_audio_{_titles()[0]['id']}")
+    _restart(monkeypatch)
+    _scan_until_started(5000.0)
+    assert made == ["ep1"] and _message() == 'Added "ep1".' and _open_titles() == []
+    assert len(q._load()["items"]) == 1
+
+
+def test_a_title_edited_before_the_restart_is_kept(folder, monkeypatch):
+    title = _cut_off_in_the_copy(folder, monkeypatch)
+    db.update_drama(title["id"], summary="Typed in while the file was still being copied.")
+    _scan(5000.0)
+    assert [t["id"] for t in _titles()] == [title["id"]] and _open_titles() == []
+    assert _message().endswith('but the title "ep1" was kept: it has been edited.')
+
+
+def test_a_title_another_running_server_is_filling_is_left_alone(folder, monkeypatch):
+    title = _cut_off_in_the_copy(folder, monkeypatch)
+    monkeypatch.setattr(inbox.job_store, "owner_gone", lambda left: left["owner_pid"] != os.getpid())
+    _scan(5000.0)
+    assert [t["id"] for t in _titles()] == [title["id"]] == _open_titles()

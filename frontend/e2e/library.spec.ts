@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { openLibraryView, setLibraryView } from './mockHelpers'
 import { placeholderSpare } from './placeholderFits'
@@ -116,3 +116,26 @@ test('beside the docked menu the search box shows its whole placeholder, wrappin
     expect(spare, `${width}px`).toBeGreaterThanOrEqual(0)
   }
 })
+
+for (const style of ['frost', 'soft'] as const) {
+  test(`with Larger text, a ${style} window just wider than a phone cuts no search hint and does not scroll sideways`, async ({ page }) => {
+    await page.addInitScript((chosen) => {
+      localStorage.setItem('baihe.navDock', 'docked')
+      localStorage.setItem('baihe.textSize', 'larger')
+      localStorage.setItem('baihe.style', chosen)
+    }, style)
+    await page.goto('/')
+    const fits = async (search: Locator) => {
+      for (const width of [640, 660, 680]) {
+        await page.setViewportSize({ width, height: 720 })
+        expect(await placeholderSpare(search), `${width}px`).toBeGreaterThanOrEqual(0)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width}px`).toBeLessThanOrEqual(0)
+      }
+    }
+    const titles = page.getByRole('searchbox', { name: 'Search titles, people, tags and series' })
+    await expect(titles).toBeVisible()
+    await fits(titles)
+    await page.getByRole('radio', { name: 'Lines' }).check({ force: true })
+    await fits(page.getByRole('searchbox', { name: 'Search all lines' }))
+  })
+}

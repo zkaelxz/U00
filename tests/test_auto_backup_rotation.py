@@ -386,6 +386,7 @@ class TestRotation:
                                  snapshot=abc_.LEGACY_SNAPSHOT_NAME)
         assert db.get_drama(res["drama_id"])["title_en"] == "Legacy drama"
 
+    @pytest.mark.symlinks
     def test_unreadable_copies_skipped_and_only_old_ones_deleted(self, isolated_db,
                                                                 monkeypatch, tmp_path):
         db.create_drama(title_en="A")
@@ -509,6 +510,7 @@ class TestNamedCopy:
         assert _dump_all() == before
         assert (tmp_path / "x").read_bytes() == b"keep"
 
+    @pytest.mark.symlinks
     def test_symlinked_copy_name_is_not_a_copy(self, isolated_db, monkeypatch, tmp_path):
         a, _, older, _ = self._two_copies(monkeypatch)
         outside = tmp_path / "outside.zip"

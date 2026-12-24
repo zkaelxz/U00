@@ -73,9 +73,13 @@ def _app_version(root):
 
 
 class FakeLauncher:
-    def __init__(self, healthy=(True,)):
+    def __init__(self, healthy=(True,), up_later=False):
         self.healthy = list(healthy)
+        self.up_later = up_later      # what the server says when asked once more
         self.calls = []
+
+    def answers(self):
+        return self.up_later
 
     def stop(self):
         self.calls.append("stop")
@@ -232,13 +236,65 @@ def test_a_failed_health_check_rolls_back_and_starts_the_old_version(root):
     assert launcher.calls == ["stop", "start", "stop", "start", "window"]
 
 
+def test_a_version_that_came_up_after_the_wait_is_kept(root):
+    _stage(root)
+    launcher = FakeLauncher([False], up_later=True)
+    assert sw.apply(root, launcher, sleep=lambda s: None) == "updated"
+    assert _current(root) == NEW and _app_version(root) == NEW
+    assert sw.read_result(root)["code"] == "updated"
+    assert launcher.calls == ["stop", "start", "window"]
+
+
+def test_a_version_that_comes_up_while_it_is_being_stopped_and_wont_stop_is_kept(root):
+    # Windows can't rename the folder a running server works in, so going back
+    # would end with neither version in place.
+    _stage(root)
+
+    class ComesUpLate(FakeLauncher):
+        def stop(self):
+            super().stop()
+            self.up_later = self.calls.count("stop") == 2
+            return not self.up_later
+    launcher = ComesUpLate([False])
+    assert sw.apply(root, launcher, sleep=lambda s: None) == "updated"
+    assert _current(root) == NEW and launcher.calls == ["stop", "start", "stop", "window"]
+
+
+def test_the_launcher_asks_the_journals_port(root):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import threading
+
+    class Healthy(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200 if self.path == "/api/health" else 404)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+    with HTTPServer(("127.0.0.1", 0), Healthy) as server:
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            assert sw.Launcher(root, port).answers() is True
+        finally:
+            server.shutdown()
+            thread.join(10)
+    assert sw.Launcher(root, port).answers() is False
+    assert sw.Launcher(root, None).answers() is False
+
+
 def test_when_the_old_version_fails_too_it_says_so(root, monkeypatch):
+    # Undone all the same: the old version may only be refusing to start while
+    # another program holds the library, which reinstalling would not change.
     _stage(root)
     shown = []
     monkeypatch.setattr(sw, "_message", shown.append)
-    assert sw.apply(root, FakeLauncher([False, False]), sleep=lambda s: None) == "broken"
-    assert _current(root) == OLD
-    assert sw.read_result(root)["code"] == "broken" and shown == [sw.BROKEN_MESSAGE]
+    launcher = FakeLauncher([False, False])
+    assert sw.apply(root, launcher, sleep=lambda s: None) == "rolled_back_health"
+    assert _current(root) == OLD and _app_version(root) == OLD and sw.read_journal(root) is None
+    assert sw.read_result(root)["code"] == "rolled_back_health" and shown == [sw.NOT_BACK_UP_MESSAGE]
+    assert "window" not in launcher.calls
 
 
 def test_a_locked_app_folder_queues_the_switch_for_the_next_start(root, monkeypatch):
@@ -312,6 +368,27 @@ def test_a_crash_between_switch_steps_recovers_to_the_old_version(root, steps):
     assert sw.read_journal(root) is None
     assert sw.read_result(root)["code"] == "recovered"
     assert stopped == [1]
+
+
+def test_an_interrupted_check_keeps_a_version_that_answers(root, monkeypatch):
+    # It may have been in use since: going back would take that work out.
+    _crash_after(root, 2)
+    sw.write_journal(root, sw.CHECKING, OLD, NEW, OLD, port=8611, step=2)
+    asked = []
+    monkeypatch.setattr(sw, "_health_answers", lambda port, timeout=2: asked.append(port) or True)
+    assert sw.recover(root, stop=lambda: pytest.fail("stopped a version that works")) == "updated"
+    assert asked == [8611]
+    assert _current(root) == NEW and _app_version(root) == NEW
+    assert sw.read_journal(root) is None and sw.read_result(root)["code"] == "updated"
+
+
+def test_an_interrupted_check_goes_back_when_nothing_answers(root, monkeypatch):
+    _crash_after(root, 2)
+    sw.write_journal(root, sw.CHECKING, OLD, NEW, OLD, port=8611, step=2)
+    monkeypatch.setattr(sw, "_health_answers", lambda port, timeout=2: False)
+    stopped = []
+    assert sw.recover(root, stop=lambda: stopped.append(1), sleep=lambda s: None) == "recovered"
+    assert stopped == [1] and _current(root) == OLD
 
 
 def test_a_crash_after_health_passed_finishes_the_update(root):
