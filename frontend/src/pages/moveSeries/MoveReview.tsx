@@ -51,7 +51,7 @@ export function MoveReview({ from, name, oldSite, site, to, preview, onMoved, on
   const group = useId()
   const move = useAction(async () => {
     const done = await moveSeries(from, to.source, to.series_id, seen)
-    if (from.kind === 'tracked') moveLastRead(browserStorage(), from, to, done)
+    if (from.kind === 'tracked') moveLastRead(browserStorage(), from, to, done, { title: name, site })
     onMoved(done)
   })
   const saved = from.kind === 'saved'
@@ -93,7 +93,7 @@ export function MoveReview({ from, name, oldSite, site, to, preview, onMoved, on
           <ConfirmButton
             label={saved ? `Continue from ${site}…` : 'Move…'}
             verb={saved ? 'continue' : 'move'}
-            confirmLabel={saved ? `Confirm: continue from ${site}` : undefined}
+            confirmLabel={saved ? `Confirm: continue from ${site}` : 'Confirm move'}
             name={name}
             tone="primary"
             busy={move.busy}

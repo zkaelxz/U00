@@ -246,6 +246,13 @@ class Layout:
         self.state_file = admin / STATE_FILE_NAME
         self.log_file = admin / LOG_FILE_NAME
 
+    def private_folders(self, caddy_only: bool = False) -> list:
+        """(folder, service) pairs: only that service, SYSTEM and administrators
+        may open the folder. Raw server output, Caddy's certificates and ACME
+        key, Caddy's logs."""
+        caddy = [(self.caddy_storage, CADDY_SERVICE), (self.caddy_logs, CADDY_SERVICE)]
+        return caddy if caddy_only else [(self.app_logs, APP_SERVICE), *caddy]
+
     def wrapper(self, name: str) -> Path:
         folder = self.service_dir if name in (APP_SERVICE, UPDATE_SERVICE) else self.caddy_dir
         return folder / f"{name}.exe"
