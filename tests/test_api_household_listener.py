@@ -1528,7 +1528,6 @@ class TestRunServers:
     def test_the_server_leaves_without_teardown_after_a_clean_stop(self, isolated_db, monkeypatch):
         self._serve(monkeypatch, {"BAIHE_API_AUTH": "off"})
         assert self.left == [0]
-        assert self.left == [0]
 
     def test_no_warning_with_auth_off(self, isolated_db, monkeypatch, capsys):
         self._serve(monkeypatch, {"BAIHE_API_AUTH": "off"})
