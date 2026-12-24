@@ -180,6 +180,11 @@ def test_the_cost_line_and_the_start_check_price_the_items_own_style(isolated_db
     assert styles == ["novel", "novel"] and seen_run["style_preset"] == "novel"
 
 
+def test_the_cost_line_has_no_estimate_before_the_title_has_lines(isolated_db):
+    did = _drama(lines=(), translation_engine="claude")
+    assert _cost_row(q.step_settings(None, did, "translate", holds_paid=True)) == "No estimate yet; costs money"
+
+
 def test_a_bad_setting_for_the_cost_line_is_refused(isolated_db):
     with pytest.raises(InvalidInputError):
         q.step_settings(None, _drama(), "translate", settings={"batch_size": 0})

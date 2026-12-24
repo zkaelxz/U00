@@ -14,8 +14,11 @@
  * stops reading. The unread count is the items newer than a "last
  * seen" mark in localStorage; opening the panel marks them all seen (they
  * stay marked "New" until it closes).
+ *
+ * Under them, the notices above the page that the person closed and that still
+ * apply (NoticesProvider). They were seen, so they never count as unread.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 
 import { ApiError } from '../api/client'
 import { describeError } from './errorMessages'
@@ -31,6 +34,8 @@ import type { NotificationItem, NotificationList } from '../types/notifications'
 import { Badge } from './Badge'
 import { ButtonLink } from './Button'
 import { badgeText } from './jobsMenuState'
+import { dismissedNotices } from './noticeModel'
+import { NoticesContext } from './noticesContext'
 import {
   KEPT_NOTE,
   POLL_MS,
@@ -156,6 +161,7 @@ export function NotificationBell() {
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const panelId = useId()
+  const closed = dismissedNotices(useContext(NoticesContext))
 
   // Everything listed while the panel is open counts as seen (including
   // items a poll adds then); what was unread is kept in `fresh` as "New".
@@ -291,6 +297,23 @@ export function NotificationBell() {
           <p className="notify-foot">
             <a href={routeHref({ name: 'jobs' })} onClick={closePanel}>Open Jobs</a>
           </p>
+          {closed.length > 0 && (
+            <>
+              <p className="notify-panel-title" id={`${panelId}-closed`}>Dismissed notices</p>
+              <ul className="notify-list" aria-labelledby={`${panelId}-closed`}>
+                {closed.map((n) => (
+                  <li key={n.id} className="notify-item">
+                    <p className="notify-text">{n.text}</p>
+                    {n.action && (
+                      <div className="notify-action">
+                        <ButtonLink size="sm" href={n.action.href} onClick={closePanel}>{n.action.label}</ButtonLink>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
       )}
     </div>
