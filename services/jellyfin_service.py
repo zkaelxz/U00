@@ -367,7 +367,7 @@ def _source_media(drama_id: int, drama: dict, media: str) -> Optional[str]:
         except NotFoundError:
             path = None
         if not path or not os.path.isfile(path):
-            raise InvalidInputError("There is no dubbed video yet. Export one first.")
+            raise InvalidInputError("There is no file from Video with the dub audio yet. Export one there first.")
         return path
     name = drama.get("source_video_filename") or ""
     path = os.path.join(db.drama_dir(drama_id), name) if name else ""

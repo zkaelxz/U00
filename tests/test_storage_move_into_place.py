@@ -1,7 +1,8 @@
 """
 storage.move_into_place: a same-volume move replaces dst in one step; a move
 across volumes copies beside dst first, so a failure leaves dst as it was and
-no partial copy behind; any other error is raised with nothing changed.
+no partial copy behind; a short Windows lock on dst is waited out; any other
+error is raised with nothing changed.
 """
 import errno
 import os
@@ -9,6 +10,7 @@ import os
 import pytest
 
 import storage
+from lib import atomic_write
 
 
 def _pair(tmp_path):
@@ -59,6 +61,24 @@ def test_a_failed_cross_volume_copy_keeps_dst_and_src_and_leaves_no_part(tmp_pat
     assert exc.value.errno == errno.ENOSPC
     assert dst.read_bytes() == b"old" and src.read_bytes() == b"new"
     assert os.listdir(dst.parent) == ["audio.wav"]
+
+
+def test_a_short_windows_lock_on_dst_is_waited_out(tmp_path, monkeypatch):
+    src, dst = _pair(tmp_path)
+    monkeypatch.setattr(atomic_write, "_ON_WINDOWS", True)
+    monkeypatch.setattr(atomic_write, "_REPLACE_DELAY", 0)
+    real, refused = os.replace, []
+
+    def held_twice(a, b):
+        if len(refused) < 2:
+            error = PermissionError(errno.EACCES, "Access is denied")
+            error.winerror = 5
+            refused.append(error)
+            raise error
+        return real(a, b)
+    monkeypatch.setattr(storage.os, "replace", held_twice)
+    storage.move_into_place(str(src), str(dst))
+    assert dst.read_bytes() == b"new" and len(refused) == 2
 
 
 def test_any_other_replace_error_is_raised_with_nothing_copied(tmp_path, monkeypatch):

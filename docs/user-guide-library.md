@@ -80,7 +80,8 @@ Raw and translated text side by side, for proofing and language learning.
   signal in any player; it works in a phone's browser, and the Android app hands it to the phone's download
   manager and it lands in Downloads) and **Cast to TV**, which sends the same copy to a Chromecast or smart TV
   through the browser's cast picker; it needs a copy with the subtitles burned in, which **Make the subtitled
-  copy** starts (the same as Export's Generate subtitled episode, and the copy must be an .mp4), and the TV
+  copy** starts (the same as Export's **Burned-in video** under All tools; a file from Export video isn't used,
+  and the copy must be an .mp4), and the TV
   plays it from a link that works for 6 hours and ends when the app restarts. A sound-only title has a **Save
   to phone** card with **Save the sound** and **Save English subtitles** (an .srt), the two files to use with
   no signal. A sound-only title's line is shown in that large card only, without the player's caption strip or
