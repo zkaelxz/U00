@@ -243,6 +243,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
   const [pageTick, setPageTick] = useState(0)
   const [loadTick, setLoadTick] = useState(0)
   const [initialPage] = useState(routePage)
+  const [turned, setTurned] = useState(false)
   const [vocabTick, setVocabTick] = useState(0)
   const [toolsOpen, setToolsOpen] = useState(false)
 
@@ -406,12 +407,14 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
   }, [id, params, overviewReady, empty, pageTick])
 
   // Save progress a second after a page shows; it also tells us the page's
-  // exact last line for the spoiler boundary.
+  // exact last line for the spoiler boundary. A page named by the address waits
+  // for a turn: an old tab would overwrite a newer place just by loading.
   const shownPage = data?.page ?? null
   const chapterSize = prefs.chapterSize
+  const reading = initialPage === null || turned
   const progressToSave = useMemo(
-    () => (shownPage === null ? null : { id, page: shownPage, size: chapterSize }),
-    [id, shownPage, chapterSize],
+    () => (shownPage === null || !reading ? null : { id, page: shownPage, size: chapterSize }),
+    [id, shownPage, chapterSize, reading],
   )
   useDelayedSave(progressToSave, PROGRESS_DELAY_MS, (p, leaving) => {
     const at = Date.now()
@@ -461,6 +464,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
     else setPageTick((n) => n + 1)
   }
   const onGo = (n: number) => {
+    setTurned(true)
     setResumed(null)
     setPageFailure(null)
     setEditing(null)

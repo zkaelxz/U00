@@ -10,6 +10,7 @@
 // (the server checks it), and the proxy URL, which is never read back.
 import type {
   SourceAttempt,
+  SourceChapterMatch,
   SourceSigninForgetResult,
   SourceTier,
   SourceCacheStats,
@@ -98,6 +99,9 @@ export const moveSeries = (from: MovingSeries, source: string, series_id: string
     `${BASE}/${from.kind}/move`,
     { ...moveBody(from, source, series_id), ...(from.kind === 'tracked' ? { mark_new_seen: markNewSeen } : {}) }, f,
   )
+// Pairs two lists of chapter titles only this device has; answers positions in them.
+export const matchChapters = (old: string[], fresh: string[], f?: Fetch) =>
+  postJson<SourceChapterMatch>(`${BASE}/chapters/match`, { old, new: fresh }, f)
 export const listMigrations = (f?: Fetch) => getJson<SourceMigration[]>(`${BASE}/tracked/migrations`, f)
 export const undoMigration = (id: number, f?: Fetch) =>
   postJson<TrackedSeries[]>(`${BASE}/tracked/migrations/${id}/undo`, undefined, f)

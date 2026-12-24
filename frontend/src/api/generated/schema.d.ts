@@ -13745,6 +13745,15 @@ export interface components {
             /** Drama Id */
             drama_id: number;
         };
+        /** ReaderAskAnswer */
+        ReaderAskAnswer: {
+            /** Answer */
+            answer: string | null;
+            /** Drama Id */
+            drama_id: number;
+            /** First Lines Only */
+            first_lines_only: number | null;
+        };
         /** ReaderAskRequest */
         ReaderAskRequest: {
             /** Chat History */
@@ -13967,6 +13976,8 @@ export interface components {
             }[];
             /** Drama Id */
             drama_id: number;
+            /** First Lines Only */
+            first_lines_only: number | null;
             /** Mermaid */
             mermaid: string;
             /** Relationships */

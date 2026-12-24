@@ -112,7 +112,7 @@ except jobs sent from the browser extension, which are held like a member's.
   not come back to within 90 seconds is dropped the same way; the page being worked on still finishes and is
   remembered. A page the phone asks for again while the PC is still working on it (after a dropped connection)
   is translated once, not twice. Members see and drop only their own; the PC owner and admins see everyone's.
-- **Activity log and GPU time** (the folded card at the bottom of the Jobs page): every job that ends,
+- **Past runs and GPU time** (the folded card at the bottom of the Jobs page): every job that ends,
   finished, failed or cancelled, with when, how long it ran and a GPU tag, kept for a year even after you
   delete jobs from the list above, plus a bar chart of GPU time per day for the last 30 days. Members see only
   their own jobs; the PC owner and admins see everyone's. Nothing to maintain: old rows drop out by
@@ -176,11 +176,15 @@ except jobs sent from the browser extension, which are held like a member's.
   NVIDIA GPU or has not been sampled yet, and members never see it.
 - Settings holds each API key once; keys are never shown back by the API. When Settings can't load (Baihe
   stopped, say), it says so in one banner with Retry, which reloads the settings and their list together.
-  Settings has seven sections (Engines and keys, Costs, Transcription and jobs, Connections, Updates, My
-  account and look, Advanced), listed down the left with the one you pick shown on the right (on a phone, one
-  row of tabs that scrolls sideways, one tap each), and a search box that opens the tab and card it finds; a
+  Settings has seven sections (Engines and keys, Costs, Transcription and jobs, Alerts and connections,
+  Updates, My account and look, Advanced), listed down the left with the one you pick shown on the right (on a
+  phone the list comes first, and the section you tap opens on its own page), and a search box that opens the
+  tab and card it finds; a
   search for something kept on Diagnostics, Library tools or People and access (models, packages, backup now,
-  storage, sign-in accounts, activity log, address check) also lists links to it under "On other pages". Every
+  storage, sign-in accounts, activity log, address check) also lists links to it under "On other pages". A
+  section with a number ("1 to look at" on a phone) holds something that needs you: this month's cloud
+  spending near or over its warning, an app update to get, your paid limit used up, an Ollama key to paste
+  again, or a note that the GPU can't be used yet. Every
   card folds; the app remembers which are open, and one button, "Expand all" or "Collapse all", acts on the
   tab you are on (on a phone it appears only once a section is open). A link or search hit that opens a card
   moves focus to it and outlines it for a moment. A task whose engine has no key says so with a **Set <engine> key**
@@ -548,11 +552,12 @@ Diagnostics and Transcribe looks the same.
 
 The Diagnostics page (nav item "Diagnostics") lists its parts down the left (Setup, Packages and installs,
 Speaker detection, Cloud models (the model status list), On disk (models on disk), In memory (loaded now), Test models, Resources and ports, Feature use, Log, and last,
-in red, Reset library) and shows the one you pick on the right, in full, with nothing to open; on a phone they
-are one row of tabs you can swipe. The part you last used is remembered, and links from other pages (for
+in red, Reset library) and shows the one you pick on the right, in full, with nothing to open; on a phone the
+list comes first, under the headings Install, Models and This PC, and the part you tap opens on its own page.
+The part you last used is remembered, and links from other pages (for
 example "Open Diagnostics" on a job, or on Before you run) open the right part and card. A part with a number
-on it has something that needs a look (a setup problem, an install waiting for the next start, a model that is
-retired or older). The summary under the title is one plain line (setup, packages, jobs running). Test models
+on it ("1 to look at" on a phone) has something that needs a look (a setup problem, an install waiting for the
+next start, a model that is retired or older). The summary under the title is one plain line (setup, packages, jobs running). Test models
 and Reset library are left out away from the main PC.
 - **Setup** -- **Recommended installs** (each optional
   piece with Ready or Missing, why you would want it, its size and how to install it; **Install all** sets up
@@ -641,7 +646,10 @@ and Reset library are left out away from the main PC.
 The list of every background job (translate, transcribe, dub, diarize, Live capture, etc.) with progress,
 cancel and delete is the separate **Jobs** page (the menu shows the running count beside Jobs, and in the
 docked menu on the left or right a quiet 0 while nothing runs; a round dot with the count sits on its icon
-when the menu shows icons only). A job that ends as cancelled doesn't ring the bell. Each finished job says how it ended: a force-stopped job says so, a job still
+when the menu shows icons only). The header's Jobs button (the list icon) shows only what is running or waiting
+now, with Cancel. When a job looks stuck, or failed, was cut off or ended partly done in the last 7 days, it
+also says so ("2 jobs need attention"), and that line opens the **Needs attention** card at the top of the Jobs
+page. A job that ends as cancelled doesn't ring the bell. Each finished job says how it ended: a force-stopped job says so, a job still
 running when Baihe was stopped reads "Interrupted: Baihe was stopped while this was running. It was not started
 again: run it again from its page." ("Baihe restarted" after a crash or power cut, even when Windows has given
 the old Baihe process number to another program; after a restart the app log has one line for each job and queue

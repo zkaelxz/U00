@@ -8,6 +8,7 @@ import { readCachedSeries, writeCachedSeries } from '../../phoneSeriesCache'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { Sheet } from '../../components/Sheet'
 import { buttonClass } from '../../components/uiClasses'
+import { PhoneMoveButton, PhoneMoved } from './PhoneMove'
 import { PhoneReader } from './PhoneReader'
 import './phone-reader.css'
 
@@ -26,7 +27,7 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
   const [series, setSeries] = useState<Series | null>(null)
   // The chapter's link, not its place in the list: the refreshed list can have new chapters above it.
   const [reading, setReading] = useState<string | null>(null)
-  const { tracked, change } = usePhoneTracked()
+  const { tracked, change, reload } = usePhoneTracked()
   const [reads, setReads] = useState(loadReads)
   const mine = reads[url]
   const [view, setView] = usePersistedState<ChapterView>('phone.chapterView', DEFAULT_CHAPTER_VIEW)
@@ -95,6 +96,12 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
       />
     )
   }
+  const readStores = () => {
+    reload()
+    setReads(loadReads())
+  }
+  const target = { url, title: series?.title || name, cover: series?.cover ?? '', site, known: series ? chapterCount(series) : 0 }
+  const listed = series !== null && series.chapters.length > 0
   const shown = series ? applyChapterView(series.chapters, mine, view) : []
   const resume = series ? resumeTarget(series.chapters, listStep(series.chapters), mine) : null
   return (
@@ -120,18 +127,24 @@ export function PhoneSeries({ url, name, site, onBack, openChapter }: { url: str
           </button>
         )}
       </div>
+      <PhoneMoved url={url} reads={reads} onUndone={readStores} />
       {!supported && <p className="muted">Update the app to open titles from this list.</p>}
       {supported && series === null && <p className="muted" role="status">Loading the chapters…</p>}
       {stale && series !== null && <p className="muted" role="status">Could not refresh. Showing the saved list.</p>}
       {series !== null && series.chapters.length === 0 && <p className="muted">No chapters found. Open the title in Grab once, then try again.</p>}
-      {series !== null && series.chapters.length > 0 && (
+      {listed && (
+        <p className="muted">
+          {series.total > series.chapters.length ? `${series.chapters.length} of ${series.total} chapters` : `${series.chapters.length} chapters`}
+        </p>
+      )}
+      {(listed || isTracked(tracked, url)) && (
+        <div className="actions">
+          {listed && <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Filter and sort chapters" aria-pressed={view.onlyUnread || view.onlyMarked || view.flip} onClick={() => setFiltering(true)}>☰ Chapters</button>}
+          <PhoneMoveButton target={target} chapters={series?.chapters ?? []} tracked={tracked} onMoved={readStores} />
+        </div>
+      )}
+      {listed && (
         <>
-          <p className="muted">
-            {series.total > series.chapters.length ? `${series.chapters.length} of ${series.total} chapters` : `${series.chapters.length} chapters`}
-          </p>
-          <div className="actions">
-            <button type="button" className={buttonClass('secondary', 'sm')} aria-label="Filter and sort chapters" aria-pressed={view.onlyUnread || view.onlyMarked || view.flip} onClick={() => setFiltering(true)}>☰ Chapters</button>
-          </div>
           {shown.length === 0 && <p className="muted" data-testid="phone-no-chapters">No chapters match the filter.</p>}
           <ul className="browse-sites" data-testid="phone-chapters">
             {shown.map(({ chapter: c, index: i }) => (
