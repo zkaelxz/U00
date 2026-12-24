@@ -8,7 +8,7 @@ A Next.js app whose pages are client-rendered, so every list comes from its JSON
   popular     GET /title/search-advanced?sort=views_week&order=desc&page=<n>&limit=24
   search      GET /title/search-advanced?keyword=<q>&page=<n>&limit=24
   series      GET /title/<id>
-  chapters    GET /title/chapter-listing?title_id=<id>&page=<n>   (5 per page by default; `limit=50` is honoured, 2026-12-02)
+  chapters    GET /title/chapter-listing?title_id=<id>&page=<n>   (5 per page by default; `limit=50` is honoured, 2026-12-02; 100 tried first)
   pages       GET /chapter-detail?chapter_id=<id>                 data.chapter.pages = image URLs
 
 `adult_mode` is `no_18` (the default here) or `all` when the adult switch is on, on every list.
@@ -23,8 +23,8 @@ import re
 from urllib.parse import quote, urlsplit
 
 from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only
-from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, PageRef,
-                      SearchResult, SeriesInfo)
+from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, FetchFailed,
+                      PageRef, SearchResult, SeriesInfo)
 from ..registry import register
 
 BASE_URL = "https://mangaball.com"
@@ -39,6 +39,10 @@ CHAPTER_LANGUAGE = "en"
 # 50 rows a page is 3 requests for 110 chapters instead of 22; at the 5 s host floor that is the
 # difference between a minute-plus and a few seconds.
 CHAPTER_PAGE_LIMIT = 50
+# Tried first: a series of 2,500 rows is 26 requests at 100 instead of 51. The page count is read
+# from each reply, so a site that quietly caps the size still gets every page; a refusal of the
+# size drops back to the 50 the site is known to honour.
+LARGE_CHAPTER_PAGE_LIMIT = 100
 MAX_CHAPTER_PAGES = 400
 
 _ID = re.compile(r"[0-9a-f]{24}")
@@ -171,9 +175,27 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
 
     def get_chapters(self, series_id: str):
         series_id = _safe_id(series_id, "series id")
+        for limit in (LARGE_CHAPTER_PAGE_LIMIT, CHAPTER_PAGE_LIMIT):
+            try:
+                by_number = self._chapters_at(series_id, limit)
+                break
+            except (FetchFailed, LayoutChanged):
+                # A challenge or an "unavailable" mark must stop the job, so only a refused or
+                # reshaped reply moves on to the smaller size, and the last size raises.
+                if limit == CHAPTER_PAGE_LIMIT:
+                    raise
+        # Outside the loop: a series with no English chapters is an answer, not a reason to
+        # fetch the whole list again at the smaller size.
+        if not by_number:
+            raise LayoutChanged("any English chapters in this series")
+        return [ChapterInfo(self.name, series_id, by_number[n], f"Chapter {_label(n)}",
+                            f"{BASE_URL}/chapter-detail/{by_number[n]}")
+                for n in sorted(by_number)]
+
+    def _chapters_at(self, series_id: str, limit: int) -> dict:
         by_number, page, total = {}, 1, 1
         while page <= min(total, MAX_CHAPTER_PAGES):
-            data = self._json(f"/title/chapter-listing?title_id={series_id}&limit={CHAPTER_PAGE_LIMIT}&page={page}",
+            data = self._json(f"/title/chapter-listing?title_id={series_id}&limit={limit}&page={page}",
                               f"Loading the chapter list (page {page})")
             rows = data.get("data")
             pagination = data.get("pagination")
@@ -191,11 +213,7 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
                     continue
                 by_number[number] = cid
             page += 1
-        if not by_number:
-            raise LayoutChanged("any English chapters in this series")
-        return [ChapterInfo(self.name, series_id, by_number[n], f"Chapter {_label(n)}",
-                            f"{BASE_URL}/chapter-detail/{by_number[n]}")
-                for n in sorted(by_number)]
+        return by_number
 
     def get_pages(self, chapter):
         chapter_id = _safe_id(chapter.chapter_id, "chapter id")
