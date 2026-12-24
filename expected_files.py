@@ -61,6 +61,7 @@ EXPECTED_TOP_LEVEL_FILES = [
     "resegment.py",
     "review_thresholds.py",
     "run_tests.py",
+    "second_engine_asr.py",
     "segment.py",
     "segment_splitting.py",
     "sensevoice_tags.py",

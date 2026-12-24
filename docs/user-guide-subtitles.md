@@ -1165,7 +1165,11 @@ they are; each fold remembers how you left it. "Extra names to expect" sits with
   again" brings them back); it needs the pypinyin and jieba packages and says so when they are missing.
 - **Re-transcribe selected lines** can hear the ticked lines with another already-downloaded Whisper model
   and/or a chosen language for this run only (the title keeps its own); applying the new text ticks those lines so
-  **Retranslate selected** can redo their English.
+  **Retranslate selected** can redo their English. **Use the second engine** (Cohere Transcribe 2.0, Chinese,
+  Japanese and Korean) hears blank lines added by **Transcribe this gap** when Whisper found nothing there; it
+  catches more quiet speech but can repeat or invent words, so it only fills blank lines, lists what it heard for
+  you to tick, and the lines stay flagged "check the text". It needs transformers 5.27 or newer and a one-time
+  download of about 4.5 GB, and the page says so when either is missing.
 - A translation that failed in the background shows as a banner in the Workspace until dismissed; press
   Translate again and already-translated lines are skipped.
 - **Raw transcripts.** Every transcription run's untouched output is kept in the title's folder

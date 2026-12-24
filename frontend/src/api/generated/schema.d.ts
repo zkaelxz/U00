@@ -15546,6 +15546,12 @@ export interface components {
          */
         RetranscribeManyRequest: {
             /**
+             * Engine
+             * @default whisper
+             * @enum {string}
+             */
+            engine?: "whisper" | "second";
+            /**
              * Extra Names
              * @default
              */
@@ -15566,6 +15572,12 @@ export interface components {
         RetranscribeManyResult: {
             /** Device Notice */
             device_notice: string | null;
+            /**
+             * Engine
+             * @default whisper
+             * @enum {string}
+             */
+            engine: "whisper" | "second";
             /** Failures */
             failures: components["schemas"]["RetranscribeManyFailure"][];
             /** Job Id */
