@@ -295,7 +295,8 @@ def _no_engine_note(config, captured: str) -> list:
         return ["warning", f"the extension's translation engine ({name}) couldn't be started, "
                            f"so only the original text was {captured}"]
     if name:
-        return ["warning", f"the extension's translation engine ({name}) has no key saved in "
+        lacks = "is not set up" if name == "openai_compatible" else "has no key saved"
+        return ["warning", f"the extension's translation engine ({name}) {lacks} in "
                            f"Settings, so only the original text was {captured}"]
     return ["warning", "no translation engine is configured in Settings, so "
                        f"only the original text was {captured}"]
@@ -355,10 +356,11 @@ def _detect_notes(notes, member: bool, backend: str) -> list:
     from engine_backends import shared as engine_shared
     from scanlate import scanlate_detect, scanlate_koharu
     notes = notes or []
-    # The detector's timing line is for the PC owner's troubleshooting, not a reader's problem.
+    # The detector's timing line and the areas left out on purpose are for the PC owner's troubleshooting,
+    # not a reader's problem.
     shown = [[n[0], "some text may not have been read" if member
               else engine_shared.redact_secrets(str(n[1]))] for n in notes
-             if not (member and str(n[1]).startswith(scanlate_koharu.STATS_PREFIX))]
+             if not (member and str(n[1]).startswith((scanlate_koharu.STATS_PREFIX, "Left out ")))]
     if backend == "koharu" and any(scanlate_koharu.FALLBACK_SENTENCE in str(n[1]) for n in notes):
         backend = "auto"
     if backend == "auto" and not scanlate_detect.bubble_ml_weights_cached():

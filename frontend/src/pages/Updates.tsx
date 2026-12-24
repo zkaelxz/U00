@@ -1,13 +1,13 @@
 /*
  * Updates (#/updates): everything new in one list, newest first, under day headings. New chapters of tracked series
  * and the viewer's followed Live channels that are live or scheduled. A chapter row opens its series (the title and
- * Read), and Dismiss hides it with an Undo; Check now looks for new chapters. Away from the PC there is no Check now
- * and no followed-series settings.
+ * Read), and Dismiss hides it with an Undo; Check now looks for new chapters. Away from the PC there is no Check now.
+ * The tracked series themselves are on Following.tsx.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { listFollows } from '../api/liveFollows'
-import { CHECK_JOB_ID, dismissNotification, listNotifications, listSources, listTracked, restoreNotification, startCheckNow, untrackSeries } from '../api/sources'
+import { CHECK_JOB_ID, dismissNotification, listNotifications, listSources, listTracked, restoreNotification, startCheckNow } from '../api/sources'
 import { featureOn } from '../api/features'
 import { Badge } from '../components/Badge'
 import { ButtonLink } from '../components/Button'
@@ -23,12 +23,12 @@ import { latestOnly } from '../hooks/latestOnly'
 import { useHolds } from '../hooks/useHolds'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { canImportSources, useSession } from '../hooks/useSession'
+import { PAGE_NAMES } from '../nav/navItems'
 import { routeHref } from '../router'
 import type { LiveFollow } from '../types/live'
 import type { CheckResult, SourceNotification, SourceSummary, TrackedSeries } from '../types/sources'
 import { AutoImportLine } from './sources/AutoImportLine'
 import { SearchCover } from './sources/SearchCover'
-import { FollowedSeries } from './sources/FollowedSeries'
 import { ago, isoTime, kindOf, sourceProgressPercent } from './sources/sourcesFormat'
 import { checkSummary } from './sources/sourcesSettings'
 import { useSourcesJob } from './sources/useSourcesJob'
@@ -91,8 +91,6 @@ export default function UpdatesPage() {
   const [dismissBusy, setDismissBusy] = useState(false)
   const [dismissError, setDismissError] = useState<unknown>(null)
   const [undo, setUndo] = useState<{ title: string; ids: number[] } | null>(null)
-  const [untrackBusy, setUntrackBusy] = useState<string | null>(null)
-  const [untrackError, setUntrackError] = useState<unknown>(null)
   const check = useSourcesJob<CheckResult>(canAct ? CHECK_JOB_ID : null)
 
   const loads = useRef(latestOnly())
@@ -167,20 +165,6 @@ export default function UpdatesPage() {
     }
   }
 
-  async function untrack(t: TrackedSeries) {
-    const key = `${t.source}:${t.series_id}`
-    setUntrackError(null)
-    setUntrackBusy(key)
-    try {
-      const tracked = await untrackSeries(t.source, t.series_id)
-      setData((d) => d && { ...d, tracked })
-    } catch (e) {
-      setUntrackError(e)
-    } finally {
-      setUntrackBusy(null)
-    }
-  }
-
   const running = check.status === 'running'
   const result = check.status === 'done' ? check.result : null
   const failures = result ? Object.entries(result.errors) : []
@@ -191,7 +175,9 @@ export default function UpdatesPage() {
       width="wide"
       title="Updates"
       label="Updates"
-      meta={sourcesOn ? `${tracked.length} tracked series` : 'New chapters and channels that are live or scheduled, newest first.'}
+      meta={sourcesOn
+        ? <p className="page-meta"><a className="touch-link" href={routeHref({ name: 'following' })}>{data && !error ? `${tracked.length} tracked series` : PAGE_NAMES.tracked}</a></p>
+        : 'New chapters and channels that are live or scheduled, newest first.'}
       back={sourcesOn ? <OnlineSegment current="updates" /> : undefined}
       actions={canAct && tracked.length > 0 ? (
         <button type="button" className={buttonClass('primary')} disabled={running} onClick={() => check.start(() => startCheckNow())}>
@@ -251,21 +237,6 @@ export default function UpdatesPage() {
       {sourcesOn && canAct && (
         <Section title="Update settings" storageKey="updates.settings" summary="Check interval, Download new chapters">
           <AutoImportLine />
-        </Section>
-      )}
-      {sourcesOn && tracked.length > 0 && (
-        <Section title="Checking for new chapters" storageKey="updates.followed" count={tracked.length}>
-          <FollowedSeries
-            tracked={tracked}
-            sources={data?.sources ?? null}
-            display={display}
-            canAct={canAct}
-            onUntrack={(t) => void untrack(t)}
-            onTracked={(next) => setData((d) => d && { ...d, tracked: next })}
-            untrackBusy={untrackBusy}
-            untrackError={untrackError}
-            clearUntrackError={() => setUntrackError(null)}
-          />
         </Section>
       )}
     </PageShell>

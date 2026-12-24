@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { DramaSummary } from '../../api/types'
 import type { SeriesChapter } from '../../types/sources'
-import type { ChapterImportResult, ChapterSaveResult, ImportState, UrlPreview } from '../../types/sourcesImport'
+import type { ChapterImportResult, ChapterSaveResult, ImportRetryRow, ImportState, UrlPreview } from '../../types/sourcesImport'
 import {
   MAX_CHAPTERS,
   allSelected,
@@ -16,6 +16,7 @@ import {
   contentTypeLabel,
   downloadReason,
   dramaLabel,
+  failingIds,
   importIds,
   importLabel,
   importReason,
@@ -31,6 +32,7 @@ import {
   outcomeTone,
   previewAction,
   previewFacts,
+  retryFailingLabel,
   retryIds,
   retryLabel,
   retryNote,
@@ -222,12 +224,15 @@ describe('downloadReason', () => {
 })
 
 describe('import state (Step 107)', () => {
+  const row = (over: Partial<ImportRetryRow>): ImportRetryRow => ({
+    chapter_id: 'c', title: 'T', status: 'failed', error: '', attempts: 0, last_attempt: null, error_category: null, keeps_failing: false, ...over,
+  })
   const state = (over: Partial<ImportState> = {}): ImportState => ({
     source: 'alpha', series_id: 'a0', drama_id: 12, imported_chapter_ids: ['c1', 'c2'],
     retry: [
-      { chapter_id: 'c3', title: 'Three', status: 'failed', error: 'The site took too long to answer.' },
-      { chapter_id: 'c4', title: 'Four', status: 'not_attempted', error: 'Not attempted: the import stopped before this chapter.' },
-      { chapter_id: 'c5', title: 'Five', status: 'failed', error: 'open /home/alex/lib/x failed' },
+      row({ chapter_id: 'c3', title: 'Three', error: 'The site took too long to answer.' }),
+      row({ chapter_id: 'c4', title: 'Four', status: 'not_attempted', error: 'Not attempted: the import stopped before this chapter.' }),
+      row({ chapter_id: 'c5', title: 'Five', error: 'open /home/alex/lib/x failed' }),
     ],
     retry_count: 3, ...over,
   })
@@ -250,7 +255,7 @@ describe('import state (Step 107)', () => {
     const s = state({
       retry: [
         ...state().retry,
-        { chapter_id: 'c6', title: 'Six', status: 'needs_ai', error: 'Needs AI help: confirm.' },
+        row({ chapter_id: 'c6', title: 'Six', status: 'needs_ai', error: 'Needs AI help: confirm.' }),
       ],
     })
     expect(chapterMarks(s).get('c6')).toEqual({ label: 'Needs AI help', tone: 'warn', note: null })
@@ -259,6 +264,18 @@ describe('import state (Step 107)', () => {
     expect(needsAiRows(null)).toEqual([])
     expect(outcomeText({ chapter_id: 'c6', title: 'Six', outcome: 'needs_ai' })).toBe('Needs AI help')
     expect(outcomeTone('needs_ai')).toBe('warn')
+  })
+  it('marks a chapter that keeps failing, and only its own Retry fetches it', () => {
+    const failing = row({ chapter_id: 'c6', attempts: 3, error_category: 'site_down', keeps_failing: true })
+    const held = state({ retry: [...state().retry, failing] })
+    expect(chapterMarks(held).get('c6')).toEqual({ label: 'Keeps failing', tone: 'bad', note: null, failing })
+    expect(chapterMarks(held).get('c3')?.failing).toBeUndefined()
+    expect(retryIds(held, null)).toEqual(['c3', 'c4', 'c5'])
+    expect(failingIds(held)).toEqual(['c6'])
+    expect(failingIds(null)).toEqual([])
+    expect([retryFailingLabel(1), retryFailingLabel(3)]).toEqual([
+      'Retry 1 chapter that keeps failing', 'Retry 3 chapters that keep failing',
+    ])
   })
   it('select all leaves out chapters already imported', () => {
     expect(selectableChapters(chapters, state()).map((c) => c.chapter_id)).toEqual(['c3', 'c4', 'c5'])
@@ -279,7 +296,7 @@ describe('import state (Step 107)', () => {
     const partly = state({
       retry: [
         ...state().retry,
-        { chapter_id: 'c6', title: 'Six', status: 'partial', error: 'It may be partly imported -- check the title before retrying it.' },
+        row({ chapter_id: 'c6', title: 'Six', status: 'partial', error: 'It may be partly imported -- check the title before retrying it.' }),
       ],
     })
     expect(chapterMarks(partly).get('c6')).toEqual({

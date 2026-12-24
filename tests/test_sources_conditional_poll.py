@@ -426,3 +426,22 @@ def test_an_empty_list_for_a_series_that_had_chapters_is_a_failure_not_nothing_n
 def test_an_empty_list_for_a_series_with_no_known_chapters_is_nothing_new(tracked):
     adapter = ListAdapter(make_client("condtest", FakeServer(chapters=()), max_retries=0))
     assert _check(adapter, tracked) == []
+
+
+def test_another_copy_of_a_known_chapter_is_not_new_where_the_site_swaps_copies(tracked):
+    server = FakeServer(chapters=("c1", "c2"))
+
+    class Copies(ListAdapter):
+        chapter_ids_change = True
+
+        def get_chapters(self, series_id):
+            return [ChapterInfo(c.source, c.series_id, c.chapter_id, f"Chapter {c.chapter_id[1]}", c.url)
+                    for c in super().get_chapters(series_id)]
+    adapter = Copies(make_client("condtest", server, max_retries=0))
+    assert _check(adapter, tracked) == ["c1", "c2"]
+    server.change(["c1", "c2-other-group", "c3"])
+    assert _check(adapter, tracked) == ["c3"]
+    assert [n["chapter_id"] for n in store.list_notifications()] == ["c3", "c2", "c1"]
+    # The first copy back on top is not new either.
+    server.change(["c1", "c2", "c3"], etag='"v3"')
+    assert _check(adapter, tracked) == []

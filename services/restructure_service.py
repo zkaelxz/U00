@@ -15,7 +15,8 @@ Correctness rules:
   a kept line keeps its id, so its flag/flag_note/speaker/notes/emotion
   stay on it; a merged-away line's notes/emotion are re-pointed onto the
   line it merged into (`merged_ids`); a deleted/split-away line's notes
-  and emotion are deleted with its row (never left orphaned).
+  and emotion are deleted with its row (never left orphaned). The history
+  snapshot holds them, so a restore of it gives all of these back.
 - Refused (409) while any job is running on the drama, so a job's
   field-scoped result can't land on a line whose text just changed shape.
 
@@ -104,14 +105,14 @@ def lines_fingerprint(lines) -> str:
 
 
 def _commit(drama_id: int, current, new, label: str, known_note_ids=None,
-            known_emotion_ids=None) -> int | None:
+            known_emotion_ids=None, small_change: bool = False) -> int | None:
     """Snapshot `current` (fresh from the DB), then full-sync `new`, refused
     (ConflictError, nothing saved) if the lines no longer match `current`
     or, with `known_note_ids` / `known_emotion_ids`, a line being removed gained a
     note or an emotion tag.
     Caller holds the drama lock and has already checked expected ids.
     Returns the snapshot's `history_id`, so the caller can offer an undo."""
-    history_id = db.save_line_history_snapshot(drama_id, current, label)
+    history_id = db.save_line_history_snapshot(drama_id, current, label, small_change=small_change)
     for i, ln in enumerate(new):
         ln.idx = i
     translate_service.save_synced(drama_id, new, expect_unchanged=current,
@@ -148,13 +149,14 @@ def note_ids(drama_id: int) -> set:
 
 
 def structural_write(drama_id: int, expected_line_ids, label: str | Callable[[], str], build,
-                     with_words: bool = False, keep_new_notes: bool = False):
+                     with_words: bool = False, keep_new_notes: bool = False, small_change: bool = False):
     """load fresh -> check ids -> build(current) -> snapshot -> save, under
     the drama lock. build returns (new_lines, result_line_objects).
     with_words loads the lines' stored word timings for a build that cuts or joins text.
     label may be a callable, for a label that needs what build found.
     keep_new_notes refuses the save if a line it removes gained a note or
-    emotion tag after the lines were loaded."""
+    emotion tag after the lines were loaded.
+    small_change: see db.save_line_history_snapshot."""
     _require_drama(drama_id)
     expected_line_ids = _id_list("expected_line_ids", expected_line_ids)
     _refuse_if_job_running(drama_id)
@@ -169,7 +171,7 @@ def structural_write(drama_id: int, expected_line_ids, label: str | Callable[[],
         new_lines, touched = build(work)
         label_text = label() if callable(label) else label
         history_id = _commit(drama_id, current, new_lines, label_text, known_note_ids=known,
-                             known_emotion_ids=known_emotions)
+                             known_emotion_ids=known_emotions, small_change=small_change)
         handle = undo_handle(drama_id, history_id)
     return {"line_ids": [ln.id for ln in new_lines],
             "lines": [line_dict(ln) for ln in touched], **handle}
@@ -203,12 +205,12 @@ def add_line(drama_id: int, expected_line_ids, *, after_line_id: Optional[int] =
         new = core_module.Line(idx=pos, start=start, end=end, zh=zh, en=en, speaker=speaker,
                                speaker_manual=speaker is not None)
         return lines[:pos] + [new] + lines[pos:], [new]
-    return structural_write(drama_id, expected_line_ids, "before add line", build)
+    return structural_write(drama_id, expected_line_ids, "before add line", build, small_change=True)
 
 
 def delete_line(drama_id: int, line_id: int, expected_line_ids, confirm: bool = False) -> dict:
-    """Deletes one line (its notes and emotion tag with it). Needs
-    confirm=True, like the other destructive deletes."""
+    """Deletes one line (its notes and emotion tag with it, until undone).
+    Needs confirm=True, like the other destructive deletes."""
     if confirm is not True:
         raise InvalidInputError("Deleting a line needs confirm=true.")
 
@@ -219,15 +221,16 @@ def delete_line(drama_id: int, line_id: int, expected_line_ids, confirm: bool = 
         i = _index_of(lines, line_id)
         number.append(i + 1)
         return lines[:i] + lines[i + 1:], []
-    return structural_write(drama_id, expected_line_ids, lambda: f"before delete line {number[0]}", build)
+    return structural_write(drama_id, expected_line_ids, lambda: f"before delete line {number[0]}", build,
+                            small_change=True)
 
 
 def merge_lines(drama_id: int, line_ids, expected_line_ids) -> dict:
     """Merges 2+ ADJACENT lines (given in order) into the first: text joined
     as line_alignment.merge_adjacent_short_lines joins it, end = last line's end, the
     first line keeps its id/speaker; its flag, else the first merged line's
-    flag, is kept. Its lang stays only when every merged line shares it. The others' notes/emotions move onto it (the first
-    line's own win on a conflict)."""
+    flag, is kept. Its lang stays only when every merged line shares it. The others' notes/emotions move onto it (its own
+    emotion tag wins; db.move_clashing_notes keeps both notes on one term)."""
     line_ids = _id_list("line_ids", line_ids)
     if not 2 <= len(line_ids) <= MAX_MERGE_LINES:
         raise InvalidInputError(f"line_ids must name 2 to {MAX_MERGE_LINES} lines.")
@@ -259,7 +262,8 @@ def merge_lines(drama_id: int, line_ids, expected_line_ids) -> dict:
         head.end = max(head.end, rest[-1].end)
         head.word_timings = encode_line_words(head.zh, words) if words else None
         return lines[:first + 1] + lines[first + len(line_ids):], [head]
-    return structural_write(drama_id, expected_line_ids, "before merge", build, with_words=True)
+    return structural_write(drama_id, expected_line_ids, "before merge", build, with_words=True,
+                            small_change=len(line_ids) == 2)
 
 
 def split_line(drama_id: int, line_id: int, expected_line_ids, *, at_char: int,
@@ -315,7 +319,8 @@ def split_line(drama_id: int, line_id: int, expected_line_ids, *, at_char: int,
                                   sfx=ln.sfx, lang=ln.lang, word_timings=words[1])
         ln.zh, ln.en, ln.end, ln.word_timings = pieces[0], en_first, cut, words[0]
         return lines[:i + 1] + [second] + lines[i + 1:], [ln, second]
-    return structural_write(drama_id, expected_line_ids, "before split", build, with_words=True)
+    return structural_write(drama_id, expected_line_ids, "before split", build, with_words=True,
+                            small_change=True)
 
 
 # ---------------------------------------------------------------------------
@@ -331,8 +336,9 @@ def restore_version(drama_id: int, history_id: int, expected_line_ids,
     a line whose id still exists keeps its notes/emotion; flag,
     flag note and SFX mark come from the snapshot (or, for a snapshot saved
     before those were recorded, stay as the line has them now); a line
-    merged/deleted since gets a fresh id and nothing is reattached by
-    position. Refused while a job
+    merged/deleted since comes back under its own id, with the notes and
+    emotion tag the snapshot has for it (db.put_back_attached), and nothing
+    is reattached by position. Refused while a job
     runs on the drama. No confirm field.
 
     `expected_fingerprint` (an undo of the write that returned it) makes the
@@ -340,12 +346,14 @@ def restore_version(drama_id: int, history_id: int, expected_line_ids,
     current lines differs from what that write left: ids alone would let a
     restore overwrite a text edit saved since. It also refuses when a line the
     restore would remove has a note or emotion tag, which the full sync would
-    delete (a reading position is only unlinked, so it doesn't block).
+    leave only in the "before restore" snapshot (a reading position is only
+    unlinked, so it doesn't block).
 
     `expected_notes_removed` (a Records restore) is how many lines with a
     note or emotion tag the user was warned the restore removes: more than
     that now (one added since the warning) refuses with nothing written."""
     get_line_history_snapshot(drama_id, history_id)  # 404 unless it's this drama's
+    small_change = next((h["small_change"] for h in db.list_line_history(drama_id) if h["id"] == history_id), None)
     # the raw rows: the read above returns dub_filename as a bare basename
     rows = db.get_line_history_snapshot(history_id)
     if rows is None:
@@ -359,7 +367,7 @@ def restore_version(drama_id: int, history_id: int, expected_line_ids,
                                 "Records, Line history instead.")
         # The fingerprint covers line fields only; a line the restore removes
         # takes its notes and emotion tag with it. `reason` lets a client tell
-        # this apart from an edit, since a Records restore would delete them.
+        # this apart from an edit, since a Records restore would remove them too.
         if expected_fingerprint is not None and lines_losing_notes(drama_id, rows, lines):
             raise ConflictError("A line this undo would remove has a note or emotion tag "
                                 "saved since -- nothing was changed.",
@@ -371,7 +379,13 @@ def restore_version(drama_id: int, history_id: int, expected_line_ids,
                                 details={"reason": "notes_on_removed_lines"})
         return core_module.restore_saved_lines(rows, lines), []
     checks_notes = expected_fingerprint is not None or expected_notes_removed is not None
+    # Read first: the "before restore" copy can push the restored one out of the history.
+    memory_changes = db.memory_changes_since(drama_id, history_id)
+    # Undo right after a one-line change (nothing else was edited since) changes one line too.
     out = structural_write(drama_id, expected_line_ids, "before restore", build,
-                           keep_new_notes=checks_notes)
+                           keep_new_notes=checks_notes,
+                           small_change=expected_fingerprint is not None and bool(small_change))
+    if memory_changes:
+        db.put_back_translation_memory(memory_changes)
     return {"history_id": history_id, "line_ids": out["line_ids"]}
 

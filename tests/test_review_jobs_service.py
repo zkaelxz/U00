@@ -457,6 +457,33 @@ def test_fix_flagged_sends_no_timing_flags_and_reports_them(monkeypatch):
     assert "3 timing flags skipped (fix them in the timing tools)" in message
 
 
+def test_fix_flagged_leaves_checked_lines_as_they_are_and_reports_them(monkeypatch):
+    did = _seed((("甲", "right as it is", "uncertain_translation"), ("乙", "b", "uncertain_translation")))
+    first = db.load_line_objects(did)[0]
+    first.reviewed = True
+    db.save_lines(did, [first], fields=("reviewed",))
+    prompts = _fake_fix_llm(monkeypatch)
+    result = wait_for_job(svc.start_fix_flagged(did, engine_name="claude")["job_id"])["result"]
+    assert re.findall(r"\] Source: (.)", "\n".join(prompts)) == ["乙"]
+    rows = db.load_lines(did)
+    assert [(r["en"], r["flag"], r["reviewed"]) for r in rows] == [
+        ("right as it is", "uncertain_translation", 1), ("EN:乙", None, 0)]
+    assert (result["fixed_count"], result["total_flagged"], result["checked_skipped_count"]) == (1, 1, 1)
+    message = job_results.derive_outcome("done", None, job_results.project_result(result))[1]
+    assert "1 flagged line is Checked and stayed as it was." in message
+
+
+def test_fix_flagged_with_every_flagged_line_checked_is_refused_without_a_job(monkeypatch):
+    did = _seed((("甲", "a", "uncertain_translation"), ("乙", "b", None)))
+    first = db.load_line_objects(did)[0]
+    first.reviewed = True
+    db.save_lines(did, [first], fields=("reviewed",))
+    prompts = _fake_fix_llm(monkeypatch)
+    with pytest.raises(UnsupportedOperationError, match="Untick Checked"):
+        svc.start_fix_flagged(did, engine_name="claude")
+    assert prompts == [] and background_jobs.get_status(f"fixflag_{did}") is None
+
+
 def test_fix_flagged_with_only_timing_flags_is_refused_without_a_job(monkeypatch):
     did = _seed((("甲", "a", "timing_drift"),))
     prompts = _fake_fix_llm(monkeypatch)

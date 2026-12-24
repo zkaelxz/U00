@@ -53,6 +53,8 @@ _PNG = b"\x89PNG\r\n\x1a\n"
 _JPEG = b"\xff\xd8\xff"
 _BUSY_JOB = "A Scanlate job is running for this title. Wait for it or cancel it first."
 _BUSY_UPLOAD = "Pages are being added to this title. Try again when that finishes."
+_BUSY_RECUT = ("This title's pages are being re-cut. When that finishes, open the page again and "
+               "make the change there.")
 
 
 # --- Shared by the job services ------------------------------------------
@@ -72,6 +74,7 @@ def pipeline_lock():
 
 _claims_lock = threading.Lock()
 _uploading = set()
+_replacing = set()
 
 
 def job_busy(drama_id: int) -> bool:
@@ -80,20 +83,30 @@ def job_busy(drama_id: int) -> bool:
 
 
 @contextlib.contextmanager
-def upload_claim(drama_id: int):
+def upload_claim(drama_id: int, replacing: bool = False):
     """Held for the whole import: refused (409) while this drama's Scanlate
-    job runs or another import is adding pages to it."""
+    job runs or another import is adding pages to it. `replacing`: the pages it
+    has are being replaced, so the editor's changes to them are refused too."""
     with _claims_lock:
         if job_busy(drama_id):
             raise ConflictError(_BUSY_JOB)
         if drama_id in _uploading:
             raise ConflictError(_BUSY_UPLOAD)
         _uploading.add(drama_id)
+        if replacing:
+            _replacing.add(drama_id)
     try:
         yield
     finally:
         with _claims_lock:
             _uploading.discard(drama_id)
+            _replacing.discard(drama_id)
+
+
+def refuse_while_replaced(drama_id: int):
+    """409 for a change to pages that are about to be replaced, which would go with them."""
+    if drama_id in _replacing:
+        raise ConflictError(_BUSY_RECUT)
 
 
 def start_drama_job(drama_id: int, target, *args, description: str) -> dict:
@@ -109,8 +122,9 @@ def start_drama_job(drama_id: int, target, *args, description: str) -> dict:
     return {"job_id": jid}
 
 
-_WIN_PATH_RE = re.compile(          # folders may hold spaces ("C:\\Users\\Alex Example\\...")
-    r"(?<![A-Za-z0-9])[A-Za-z]:[\\/](?:[^\\/:'\"<>|*?;\r\n]+[\\/])*[^\\/:'\"<>|*?;\s]*")
+_WIN_PATH_RE = re.compile(          # folders may hold spaces, and the text of an OSError doubles each backslash
+    r"(?:(?<![A-Za-z0-9])[A-Za-z]:[\\/]+|(?<![\w.:/\\])\\\\+)"
+    r"(?:[^\\/:'\"<>|*?;\r\n]+[\\/]+)*[^\\/:'\"<>|*?;\s]*")
 _POSIX_SPACED_RE = re.compile(r"(?<![\w.:/\\])/(?:[^/:'\"<>|*?;\r\n]+/)+[^/:'\"<>|*?;\s]*")
 _PATH_RE = re.compile(r"(?<![\w.:/\\])(?:[A-Za-z]:[\\/]|\\\\|/)[^\s'\"<>()]+")
 
@@ -189,7 +203,7 @@ def default_engine(engines: list | None = None) -> str:
     the run is refused for the missing key as before."""
     import types
     from engine_backends.engine_registry import FREE_ENGINES, effective_default_model
-    from engine_backends.pricing import estimate_cost_for_engine
+    from engine_backends.pricing import UNPRICED_ENGINES, estimate_cost_for_engine
     from services import settings_service, translate_service
     engines = translate_service.list_engines() if engines is None else engines
     usable = [e["name"] for e in engines if e["key_configured"]]
@@ -211,7 +225,9 @@ def default_engine(engines: list | None = None) -> str:
     # ranking only decides among the rest.
     if "openai" in usable:
         return "openai"
-    return min(usable, key=price, default=chosen)
+    # An engine without a price can't be ranked, and a server someone added for one job
+    # is not a default they chose.
+    return min((e for e in usable if e not in UNPRICED_ENGINES), key=price, default=chosen)
 
 
 def get_config(drama_id: int) -> dict:
@@ -316,7 +332,7 @@ REGION_EDIT_FIELDS = ("translated_text", "source_text", "x", "y", "w", "h", "fon
 # None = the render picks the colour, alignment, outline or line spacing
 _NULLABLE_EDIT_FIELDS = ("text_color", "align", "outline", "line_spacing", "tilt")
 _STALE = ("This page changed since you opened it (a job or another edit wrote it). "
-          "Reload the page and make the change again.")
+          "It was loaded again: check it, then make the change again.")
 
 
 def _stale(reason: str, rev, message: str = _STALE):
@@ -353,6 +369,16 @@ def _include_chosen_sfx(values: dict):
         values["include_sfx"] = True
 
 
+def _follow_kind_face(changes: dict, current: dict):
+    """A box still lettered in its old kind's face takes the new kind's; any other face was picked by
+    hand, or is the one its own lettering suggested, and stays."""
+    from scanlate.scanlate_fonts import BALLOON_FONTS
+    face = BALLOON_FONTS.get(changes.get("kind", ""))
+    if (face and "font_category" not in changes
+            and current.get("font_category") == BALLOON_FONTS.get(current.get("kind", ""))):
+        changes["font_category"] = face
+
+
 def _check_inside_page(page: dict, box: dict):
     width, height = int(page.get("width") or 0), int(page.get("height") or 0)
     if (width and box["x"] + box["w"] > width) or (height and box["y"] + box["h"] > height):
@@ -360,6 +386,7 @@ def _check_inside_page(page: dict, box: dict):
 
 
 def _require_rev(page: dict, expected_rev: int):
+    refuse_while_replaced(page["drama_id"])
     # Early answer only: a job that replaced the page also reissued the box ids,
     # which must read as stale, not as an unknown box. The db write re-checks.
     if int(page.get("rev") or 0) != int(expected_rev):
@@ -397,6 +424,7 @@ def edit_region(drama_id: int, page_id: int, region_id: int, changes: dict,
     current = next((b for b in db.load_bubbles(page_id) if b["id"] == region_id), None)
     if current is None:
         raise NotFoundError("No such text box on this page.")
+    _follow_kind_face(changes, current)
     _check_inside_page(page, {k: int(changes.get(k, current.get(k) or 0))
                               for k in ("x", "y", "w", "h")})
     status, rev = db.edit_region(page_id, region_id, changes, expected_rev, expected,
@@ -448,6 +476,7 @@ def undo_region_edit(drama_id: int, page_id: int, expected_rev: int) -> dict:
     page detail."""
     require_drama(drama_id)
     require_page(drama_id, page_id)
+    refuse_while_replaced(drama_id)
     status, rev = db.undo_region_edit(page_id, expected_rev)
     if status == "no_page":
         raise NotFoundError("No such page in this title.")
@@ -466,6 +495,7 @@ def set_checked(drama_id: int, page_id: int, checked: bool) -> dict:
     """Marks a page checked (proofread) or not. Not an edit: no rev check, no re-render, no undo
     step, so ticking a page never makes a concurrent text edit stale."""
     require_drama(drama_id)
+    refuse_while_replaced(drama_id)
     if not db.set_page_checked(page_id, drama_id, checked):
         raise NotFoundError("No such page in this title.")
     return {"page_id": page_id, "checked": checked}
@@ -698,5 +728,9 @@ def _commit_pages(drama_id: int, staged: list) -> list:
             with open(path, "rb") as f:
                 yield f.read(), os.path.splitext(path)[1].lower()
     page_ids = []
-    pipeline.add_page_images(drama_id, images(), ids_out=page_ids)
+    try:
+        pipeline.add_page_images(drama_id, images(), ids_out=page_ids)
+    except BaseException:
+        pipeline._discard_pages(drama_id, page_ids)     # sending the upload again would double them
+        raise
     return page_ids

@@ -17,6 +17,7 @@ import requests
 
 import env_reader
 import db
+import portable
 from lib import capped_body
 from services import update_service as us
 from lib.errors import (ConflictError, DependencyUnavailableError,
@@ -718,7 +719,10 @@ def test_install_starts_a_private_copy_with_fixed_args_outside_the_job(verified,
     (args, kw), = FakePopen.calls
     (folder,) = _setup_copies()
     copy = os.path.join(us.tempfile.gettempdir(), folder, NAME)
-    assert args == [copy] and kw["cwd"] == os.path.dirname(copy) and copy != verified
+    # The folders this copy uses: the ones Setup remembers can be another install's, or gone.
+    assert args == [copy, f"/DIR={os.path.dirname(us._APP_DIR)}", f"/DATADIR={portable.data_dir()}"]
+    assert portable.data_dir().endswith("data")
+    assert kw["cwd"] == os.path.dirname(copy) and copy != verified
     with open(copy, "rb") as fh:
         assert fh.read() == PAYLOAD
     assert "shell" not in kw and kw["close_fds"] is True
@@ -1417,7 +1421,7 @@ def test_a_signed_full_update_downloads_and_runs_setup_silently(signed, auto_set
     assert us.status()["verified"] is True and FakePopen.calls == []
     us.auto_install_tick()
     (args, kw), = FakePopen.calls
-    assert args[1:] == list(us.SILENT_SETUP_ARGS) and args[0].endswith(NAME)
+    assert args[1:] == [*us.SILENT_SETUP_ARGS, *us._setup_folder_args()] and args[0].endswith(NAME)
 
 
 def test_setup_waits_while_a_job_runs_or_outside_the_quiet_hours(signed, auto_setup, monkeypatch):
@@ -1647,6 +1651,16 @@ def test_a_restore_keeps_this_pcs_first_verified_times():
     assert us.FIRST_VERIFIED_INSTALLER_KEY in lrs._RESTORE_KEPT_APP_SETTINGS
     assert aus.FIRST_VERIFIED_APP_KEY in lrs._RESTORE_KEPT_APP_SETTINGS
     assert us.CHECK_FAILED_KEY in lrs._RESTORE_KEPT_APP_SETTINGS
+
+
+def test_a_restore_keeps_what_this_pc_installs_by_itself():
+    from services import app_update_service as aus
+    from services import content_pack_service as cps
+    from services import library_restore_service as lrs
+    from services import web_bundle_service as wbs
+    for key in (aus.SERVICE_AUTO_APPLY_KEY, us.INCLUDE_PRERELEASES_KEY,
+                cps.ENABLED_KEY, cps.HIGH_WATER_KEY, wbs.SWITCH_KEY):
+        assert key in lrs._RESTORE_KEPT_APP_SETTINGS
 
 
 def test_fetch_verified_refuses_a_signed_download_when_there_is_no_key(http):

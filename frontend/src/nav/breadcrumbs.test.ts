@@ -34,6 +34,14 @@ describe('routeCrumbs', () => {
     ])
   })
 
+  it('leads from a move back to Online, or to the saved series it continues', () => {
+    expect(crumbs('#/move-series?source=s&series=1')).toEqual([{ label: 'Online', href: '#/sources' }, { label: 'Move to another site' }])
+    expect(crumbs('#/move-series?kind=saved&source=Old%20Site&series=Owl%20Tales', { title: 'Owl' })).toEqual([
+      { label: 'Saved manga', href: '#/manga' }, { label: 'Owl', href: '#/manga/Old%20Site/Owl%20Tales' }, { label: 'Continue from another site' },
+    ])
+    expect(hasCrumbTrail(parseRoute('#/move-series?source=s&series=1'))).toBe(true)
+  })
+
   it('tells the header which pages draw a trail, so Back is not doubled', () => {
     for (const h of ['#/comic/4', '#/comic/4/edit', '#/series/3', '#/library-tools', '#/help?s=library/online']) expect(hasCrumbTrail(parseRoute(h)), h).toBe(true)
     for (const h of ['#/library', '#/drama/4', '#/settings?section=uploads', '#/help', '#/follow/4']) expect(hasCrumbTrail(parseRoute(h)), h).toBe(false)

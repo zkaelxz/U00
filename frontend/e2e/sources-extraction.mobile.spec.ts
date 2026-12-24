@@ -2,7 +2,7 @@ import { expect as baseExpect, test, type Page } from '@playwright/test'
 
 import { COMIC_PAGE_PREVIEW, comicReview, followReview, mockExtraction, novelReview } from './sourcesExtractionMocks'
 import { NOVEL_PREVIEW, mockImports } from './sourcesImportMocks'
-import { mockSources } from './sourcesMocks'
+import { mockSources, openLink } from './sourcesMocks'
 import { installHitArea, expectTargetsAtLeast44 } from './hitArea'
 import { expectNoSidewaysScroll } from './mockHelpers'
 
@@ -25,10 +25,7 @@ async function tallTargets(page: Page) {
 
 async function paste(page: Page, url: string) {
   await page.goto('/#/sources')
-  await page.getByRole('radio', { name: 'Paste a link' }).check()
-  await page.getByRole('textbox', { name: 'Paste a link' }).fill(url)
-  await page.getByRole('button', { name: 'Preview' }).click()
-  return page.getByRole('article', { name: 'Link preview' })
+  return openLink(page, url)
 }
 
 test('phone: novel review with the AI option fits and has 44 px targets', async ({ page }) => {

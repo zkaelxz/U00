@@ -87,20 +87,35 @@ def as_saved_titles(chapters: list) -> list:
     return [saves.safe_name(c.get("title") or c["chapter_id"], "chapter") for c in chapters]
 
 
+def one_per_chapter(source: str, known: list, imported=()) -> list:
+    """`known` without the extra copies of a site that gives a chapter a new id when it is uploaded
+    again. Listed twice, such a chapter would match nothing. The imported copy is the one kept."""
+    if not getattr(registry.adapter_classes().get(source), "chapter_ids_change", False):
+        return known
+    kept = {}
+    for c in known:
+        name = c["title"] or c["chapter_id"]
+        if name not in kept or c["chapter_id"] in imported:
+            kept[name] = c
+    return list(kept.values())
+
+
 def _done(status) -> dict:
     result = status.get("result") if status and status.get("status") == "done" else None
     return result if isinstance(result, dict) else {}
 
 
-def _open_series(new_source: str, new_series_id: str, principal) -> tuple:
+def _open_series(new_source: str, new_series_id: str, principal, whole: bool = False) -> tuple:
     """(info, chapters) of the new series: open on its source, or read by a search for another
-    site whose result the principal may see."""
+    site whose result the principal may see. `whole`: refuse a list with chapters left out."""
     opened = [_done(background_jobs.get_status(search.SERIES_JOB_PREFIX + new_source))]
     found = background_jobs.get_status(search.MIGRATE_SEARCH_JOB_ID) or {}
     if ownership_service.can_see_job(principal, search.MIGRATE_SEARCH_JOB_ID, found.get("owner_user_id")):
         opened += _done(found).get("opened", [])
     for series in opened:
         if (series.get("source"), series.get("series_id")) == (new_source, new_series_id) and not series.get("error"):
+            if whole:
+                search.refuse_short_list(series, "Not moved yet")
             return series.get("info") or {}, series["chapters"]
     raise ConflictError("Open the series first, so its chapters can be compared.",
                         details={"reason": "SERIES_NOT_LOADED"})
@@ -109,6 +124,13 @@ def _open_series(new_source: str, new_series_id: str, principal) -> tuple:
 # ---------------------------------------------------------------------------
 # Save folders
 # ---------------------------------------------------------------------------
+
+def _refuse_without_save_folder() -> None:
+    """The series' saved chapters can't be seen, so its next ones would start a second folder."""
+    if saves.get_save_folder()["picked_missing"]:
+        raise ConflictError("The save folder on the PC is missing (its drive may be unplugged), so the chapters "
+                            "saved there can't be found. Plug it in or pick another folder, then move the series.")
+
 
 def _own_folder(source: str, series_id: str, series: list, principal) -> tuple | None:
     """The folder among `series` (saved_comics_service.list_series rows) that holds this
@@ -136,8 +158,11 @@ def _current_folder(source: str, series_id: str, principal) -> tuple | None:
 
 def _folder_plan(source: str, series_id: str, new_source: str, new_series_id: str, principal) -> tuple:
     """("adopt" | "separate" | "none", the folder to adopt)."""
+    if not require_source(new_source)().supports("get_pages"):
+        return "none", None
+    _refuse_without_save_folder()
     folder = _own_folder(source, series_id, saved_comics_service.list_series(principal), principal)
-    if folder is None or not require_source(new_source)().supports("get_pages"):
+    if folder is None:
         return "none", None
     if _current_folder(new_source, new_series_id, principal) not in (None, folder):
         return "separate", None
@@ -194,14 +219,14 @@ def _move_plan(source: str, series_id: str, new_source: str, new_series_id: str,
     drama = db.get_drama(drama_id) if drama_id is not None else None
     if drama is not None:
         check_media(new_source, drama)
-    info, new_chapters = _open_series(new_source, new_series_id, principal)
+    info, new_chapters = _open_series(new_source, new_series_id, principal, whole=True)
     with store.connect() as conn:
         imported, held = store.chapters_waiting(conn, source, series_id, drama_id if drama else None)
     # Chapters imported before the series was tracked may have no stored title; they
     # can't be matched, so they stay listed as only on the old source.
-    old = store.known_chapters(source, series_id)
-    known = {c["chapter_id"] for c in old}
-    old += [{"chapter_id": cid, "title": ""} for cid in sorted(imported - known)]
+    known = store.known_chapters(source, series_id)
+    old = one_per_chapter(source, known, imported)
+    old += [{"chapter_id": cid, "title": ""} for cid in sorted(imported - {c["chapter_id"] for c in known})]
     match = _compare([c["title"] or "" for c in old], [c.get("title") or "" for c in new_chapters])
     # A matched chapter still owed a retry or CBZ save is not done: the next check announces it.
     done = [(i, j) for i, j in match["pairs"] if old[i]["chapter_id"] not in held]
@@ -280,6 +305,7 @@ def move_tracked(source: str, series_id: str, new_source: str, new_series_id: st
 
 def _saved_plan(source_dir: str, series_dir: str, new_source: str, new_series_id: str,
                 principal) -> dict:
+    _refuse_without_save_folder()
     folder, saved = saved_series(source_dir, series_dir, principal)
     if not require_source(new_source)().supports("get_pages"):
         raise UnsupportedOperationError("Only comic sources can save chapters as CBZ files.",
@@ -389,7 +415,8 @@ def list_migrations(principal=None) -> list:
             return False
         return writable(move)
     return [{"id": m["id"], "kind": m["kind"], "title": scrub(m["title"]), "old_source": scrub(m["old_source"]),
-             "new_source": scrub(m["new_source"]), "moved_at": m["moved_at"], "can_undo": can_undo(m)}
+             "old_series_id": m["old_series_id"], "new_source": scrub(m["new_source"]),
+             "new_series_id": m["new_series_id"], "moved_at": m["moved_at"], "can_undo": can_undo(m)}
             for m in store.list_moves() if seen(m)]
 
 

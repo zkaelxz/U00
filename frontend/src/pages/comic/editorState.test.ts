@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
 import type { ScanlatePageDetail, ScanlateRegion } from '../../types/scanlate'
 import {
+  applyDrafts,
   applyEdit,
   brushBox,
   changedFields,
@@ -21,6 +22,7 @@ import {
   type EditorState,
   pictureStatus,
 } from './editorState'
+import { draftFor, forgetSent, typeInto, unappliedIn, type Typed } from './useBoxDrafts'
 
 const region = (over: Partial<ScanlateRegion> = {}): ScanlateRegion => ({
   id: 5, idx: 0, x: 10, y: 20, w: 100, h: 50, source_text: '原文', translated_text: 'Hello',
@@ -373,5 +375,52 @@ describe('eraseStrokes', () => {
     expect(api.page).toHaveBeenCalled()
     expect(next.page?.rev).toBe(9)
     expect(next.error).toBeInstanceOf(ApiError)
+  })
+})
+
+describe('text typed in a box', () => {
+  const none: Typed = new Map()
+  const box = region()
+  const typed = typeInto(none, box, { text: 'Typed' })
+
+  it('stays when the page moves on, while the fields not touched follow the page', () => {
+    const moved = region({ x: 60, source_text: '新原文', font_size: 30 })
+    expect(draftFor(typed, moved)).toEqual({ ...draftOf(moved), text: 'Typed' })
+    expect(unappliedIn(typed, [region({ id: 4 }), moved])).toEqual([{ id: 5, number: 2, draft: draftFor(typed, moved) }])
+  })
+  it('put back by hand counts as untouched, so an Undo or a redo shows in the box', () => {
+    const back = typeInto(typed, box, { text: 'Hello' })
+    expect(draftFor(back, region({ translated_text: 'Who?' })).text).toBe('Who?')
+  })
+  it('is forgotten once sent, except what was typed while it was on its way', () => {
+    const sent = { id: 5, draft: draftFor(typed, box) }
+    const saved = region({ translated_text: 'Typed' })
+    expect(unappliedIn(forgetSent(typed, sent), [saved])).toEqual([])
+    const typedOn = typeInto(typed, box, { text: 'Typed on' })
+    expect(unappliedIn(forgetSent(typedOn, sent), [saved]).map((b) => b.draft.text)).toEqual(['Typed on'])
+  })
+  it('is not what an untouched box holds, even one stored with a size the form refuses', () => {
+    expect(unappliedIn(none, [region({ font_size: 900 })])).toEqual([])
+  })
+})
+
+describe('applyDrafts', () => {
+  const regions = [region(), region({ id: 6, idx: 1 }), region({ id: 7, idx: 2 })]
+  const before: EditorState = { page: detail({ regions }), error: new Error('older') }
+  const edits = regions.map((r) => ({ id: r.id, draft: { ...draftOf(r), text: `Typed ${r.id}` } }))
+
+  it('saves each box with the rev the last answer carried', async () => {
+    const editRegion = vi.fn<EditorApi['editRegion']>(async (_id, edit) => detail({ regions, rev: edit.expected_rev + 1 }))
+    const next = await applyDrafts(before, fakeApi({ editRegion }), edits)
+    expect(editRegion.mock.calls.map(([id, edit]) => [id, edit.expected_rev])).toEqual([[5, 3], [6, 4], [7, 5]])
+    expect([next.page?.rev, next.error, next.saved]).toEqual([6, null, edits])
+  })
+  it('stops at the first refusal and says which boxes were saved', async () => {
+    const refusal = conflict('stale')
+    const editRegion = vi.fn<EditorApi['editRegion']>(async () => detail({ regions, rev: 4 }))
+    editRegion.mockResolvedValueOnce(detail({ regions, rev: 4 })).mockRejectedValueOnce(refusal)
+    const next = await applyDrafts(before, fakeApi({ editRegion }), edits)
+    expect(editRegion).toHaveBeenCalledTimes(2)
+    expect([next.page?.rev, next.error, next.saved]).toEqual([9, refusal, [edits[0]]])
   })
 })

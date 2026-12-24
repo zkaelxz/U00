@@ -368,7 +368,7 @@ def test_auto_start_refused_for_a_member_follow(env, starts):
     ("blank", "not started: Live could not start"),
 ])
 def test_auto_start_refused_when_a_gate_fails(env, starts, monkeypatch, gate, note):
-    from services import line_ai_service
+    from services import translate_run_service
     from lib.errors import (ConflictError, MissingKeyError,
                                          UnsupportedOperationError)
     fid = _auto(env)
@@ -378,7 +378,7 @@ def test_auto_start_refused_when_a_gate_fails(env, starts, monkeypatch, gate, no
     elif gate == "cap":
         def over(engine, free_tier, model=None):
             raise UnsupportedOperationError("cap")
-        monkeypatch.setattr(line_ai_service, "refuse_if_over_monthly_cap", over)
+        monkeypatch.setattr(translate_run_service, "refuse_when_cap_spent", over)
     elif gate == "engine":
         from engine_backends import engine_registry
         monkeypatch.delitem(engine_registry.ENGINES, "fake")
@@ -433,9 +433,9 @@ def test_a_deferred_auto_start_says_so_when_it_starts_later(env, starts, monkeyp
 
 
 def test_auto_start_uses_the_monthly_cap_helper(env, starts, monkeypatch):
-    from services import line_ai_service
+    from services import translate_run_service
     seen = []
-    monkeypatch.setattr(line_ai_service, "refuse_if_over_monthly_cap",
+    monkeypatch.setattr(translate_run_service, "refuse_when_cap_spent",
                         lambda engine, free_tier, model=None: seen.append(engine))
     _check(_auto(env))
     assert seen == ["fake"] and len(starts) == 1

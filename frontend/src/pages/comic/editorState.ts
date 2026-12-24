@@ -231,6 +231,23 @@ export async function renderWhenFree(
   return { error: last }
 }
 
+export interface BoxDraft {
+  id: number
+  draft: Draft
+}
+
+/** Apply for one box or several, one PATCH each, stopping at the first refusal. `saved`: the boxes the server took. */
+export async function applyDrafts(state: EditorState, api: EditorApi, boxes: BoxDraft[]): Promise<EditorState & { saved: BoxDraft[] }> {
+  let now: EditorState = { ...state, error: null }
+  const saved: BoxDraft[] = []
+  for (const box of boxes) {
+    now = await applyEdit(now, api, box.id, draftFields(box.draft))
+    if (now.error) break
+    saved.push(box)
+  }
+  return { ...now, saved }
+}
+
 /** What Apply sends for a valid draft (changedFields drops what did not change). */
 export function draftFields(d: Draft): ScanlateRegionFields {
   return { translated_text: d.text, source_text: d.source, font_category: d.fontCategory, kind: d.kind, font_size: parseSize(d.size) ?? undefined, text_color: d.color, locked: d.locked, align: d.align, outline: d.outline, line_spacing: parseSpacing(d.spacing) ?? null, tilt: parseTilt(d.tilt) ?? null }

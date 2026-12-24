@@ -20,11 +20,11 @@ each with what it prioritizes) and "Grammar" (a word-by-word breakdown of
 the source), `line_tools.alternative_translations` / `grammar_breakdown`,
 read-only in the same way. Their results are model output shaped into
 bounded lists of short strings; nothing from them is ever written. All four
-refuse a paid engine once the monthly spending cap is used up.
+refuse a paid engine once the monthly spending cap or the member's own paid limit is used up.
 """
 import db
 import line_tools
-from engine_backends import pricing, engine_registry
+from engine_backends import engine_registry
 from engine_backends import gemini as engine_gemini
 from engine_backends import medium_prompts, paid_calls
 from services import (engine_failure_service, engine_routing_service, ownership_service, profile_service,
@@ -50,24 +50,10 @@ def tool_engine_name(drama_id: int, engine_name: str | None = None) -> str:
     return engine_routing_service.line_tool_engine(ownership_service.require_drama(drama_id))
 
 
-def refuse_if_over_monthly_cap(engine_name: str, gemini_free_tier: bool, model) -> None:
-    """Refuses a paid call once this month's spending cap is used up, as the
-    review jobs do (a single short call can't be stopped part way, so there
-    is no per-call cap; only the used-up refusal applies)."""
-    if not translate_run_service.engine_cap_applies(engine_name, gemini_free_tier, model):
-        return
-    monthly = translate_run_service.month_cap_usd()
-    if not monthly:
-        return
-    _, refusal = pricing.resolve_cost_cap(None, monthly, db.get_month_spend())
-    if refusal:
-        raise UnsupportedOperationError(refusal)
-
-
 def engine_for(drama: dict, engine_name, model, gemini_free_tier, check_cap: bool = False):
     """(engine, engine_name) for an LLM tool on this drama. Keys are resolved
     here, never accepted from the caller. `check_cap` refuses a paid engine
-    once the monthly spending cap is used up."""
+    once the monthly spending cap or the member's own paid limit is used up."""
     gemini_free_tier = settings_service.resolve_gemini_free_tier(gemini_free_tier)
     engine_name = engine_name or engine_routing_service.line_tool_engine(drama)
     if engine_name not in engine_registry.ENGINES:
@@ -82,7 +68,7 @@ def engine_for(drama: dict, engine_name, model, gemini_free_tier, check_cap: boo
             and model in engine_gemini.GEMINI_FREE_TIER_UNAVAILABLE_MODELS):
         raise UnsupportedOperationError("That model isn't available on Gemini's free tier.")
     if check_cap:
-        refuse_if_over_monthly_cap(engine_name, gemini_free_tier, model)
+        translate_run_service.refuse_when_cap_spent(engine_name, gemini_free_tier, model)
     api_key = translate_service.resolve_api_key(engine_name)
     if api_key is None:
         raise MissingKeyError(engine_name)

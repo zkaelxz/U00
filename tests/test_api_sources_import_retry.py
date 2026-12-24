@@ -18,7 +18,7 @@ from sources import store
 from sources.models import (ChallengeDetected, FailureReason, SourceUnavailable,
                             TermsProhibited)
 
-from tests.test_api_sources_import import (HOST, SECRET, _make, _novel, _result,  # noqa: F401
+from tests.test_api_sources_import import (HOST, SECRET, _chs, _make, _novel, _result,  # noqa: F401
                                            client, fakes)
 
 
@@ -105,7 +105,9 @@ def test_imported_elsewhere_leaves_the_manifest(client, fakes):
     did = _novel()
     _start(client, did, ["c2"])
     assert _state(client, did).json()["retry_count"] == 1
-    store.record_imported("alpha", "s1", "c2", did)   # e.g. the tracked-series auto-import
+    fakes["alpha"] = _make("alpha")
+    assert pipeline.start_import("alpha", "s1", _chs("alpha")[1:], did)   # the tracked-series auto-import
+    wait_for_job(f"sourceimport_{did}")
     body = _state(client, did).json()
     assert body["retry_count"] == 0 and body["imported_chapter_ids"] == ["c2"]
 

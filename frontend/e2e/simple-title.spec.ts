@@ -300,7 +300,7 @@ test('an audio or video Simple stage keeps the title page step tabs above it, so
   await expect(page).toHaveURL(/#\/library$/)
 })
 
-test('Simple Review keeps the checks, Fix flagged lines, flags and Mark episode reviewed and the Replace button; Full keeps every tool group and the row-density, Go to and Shortcuts controls', async ({ page }) => {
+test('Simple Review keeps the checks, Fix flagged lines, flags and Mark episode reviewed and Find and replace; Full keeps every tool group and the row-density, Go to and Shortcuts controls', async ({ page }) => {
   seedLines(3)
   await page.goto('/#/drama/3')
   await page.getByRole('radio', { name: 'Guided', exact: true }).check()
@@ -316,9 +316,9 @@ test('Simple Review keeps the checks, Fix flagged lines, flags and Mark episode 
   await expect(titles).toHaveText(['Options'])
   await tabs.filter({ hasText: 'Finish' }).click()
   await expect(titles).toHaveText(['Mark episode reviewed'])
-  // Simple opens on the check queue, whose bar holds only its switch; Replace… is in More ▾ under All.
+  // Simple opens on the check queue, whose bar holds only its switch; Find and replace… is in More ▾ under All.
   await page.getByRole('group', { name: 'Lines to show' }).getByRole('radio', { name: /^All/ }).check({ force: true })
-  await expect((await openReviewMore(page)).getByRole('button', { name: 'Replace…' })).toBeVisible()
+  await expect((await openReviewMore(page)).getByRole('button', { name: 'Find and replace…' })).toBeVisible()
   for (const name of ['Compact rows', 'Shortcuts']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   await expect(page.getByLabel('Go to line number')).toHaveCount(0)
   // A link naming a group, or an old tab, that Simple leaves out opens Look for problems instead of an empty page.
@@ -538,7 +538,7 @@ test.describe('the check queue', () => {
     await expect(allRadio(page)).toBeChecked()
     await expect(page.getByRole('radio', { name: /^All lines/ })).toBeChecked()
     await expect(page.locator('.review-line')).toHaveCount(24)
-    await expect((await openReviewMore(page)).getByRole('button', { name: 'Replace…' })).toBeVisible()
+    await expect((await openReviewMore(page)).getByRole('button', { name: 'Find and replace…' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Next flagged ›' })).toBeVisible()
   })
 

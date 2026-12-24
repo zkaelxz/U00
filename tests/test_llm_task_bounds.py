@@ -196,13 +196,15 @@ def test_empty_reply_outside_a_scope_stays_an_empty_string(text):
     assert llm_tasks.call_llm_json(engine, "p") == ""
 
 
-def test_sdk_clients_never_retry_on_their_own():
-    pytest.importorskip("openai")
-    pytest.importorskip("anthropic")
-    from engine_backends.shared import make_anthropic_client, make_openai_client
-    for client in (make_anthropic_client("k"), make_openai_client("k", "https://example.invalid")):
-        assert client.max_retries == 0
-        assert client.timeout.connect == 10 and client.timeout.read == SDK_REQUEST_TIMEOUT
+@pytest.mark.parametrize("sdk", ["anthropic", "openai"])
+def test_sdk_clients_never_retry_on_their_own(sdk):
+    # One case per SDK: CI installs anthropic but not openai, and one skip must not hide the other.
+    pytest.importorskip(sdk)
+    from engine_backends import shared
+    client = (shared.make_anthropic_client("k") if sdk == "anthropic"
+              else shared.make_openai_client("k", "https://example.invalid"))
+    assert client.max_retries == 0
+    assert client.timeout.connect == 10 and client.timeout.read == SDK_REQUEST_TIMEOUT
 
 
 def test_abandoned_worker_stops_retrying_and_reports_nothing(no_abandoned):

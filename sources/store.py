@@ -124,6 +124,17 @@ CREATE TABLE IF NOT EXISTS source_health (
     last_latency REAL,
     unavailable_until REAL
 );
+-- How each part of a fetch last went, so one part failing shows while the rest of the site works. Only the kind of
+-- error is kept, never its text: these rows outlive the fetch, and the text can name what someone was reading.
+CREATE TABLE IF NOT EXISTS source_stage_health (
+    source TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+    last_success REAL,
+    last_failure REAL,
+    last_error_type TEXT,
+    PRIMARY KEY (source, stage)
+);
 CREATE TABLE IF NOT EXISTS source_capabilities (
     source TEXT PRIMARY KEY,
     data TEXT NOT NULL,
@@ -539,6 +550,8 @@ def integrity_problem(path: str | None = None):
 def connect() -> sqlite3.Connection:
     path = os.path.abspath(db_path())
     if path not in _initialised or not os.path.exists(path):
+        if db.library_is_away(os.path.dirname(path)):
+            raise SourcesDatabaseBusy()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         _initialise(path)
     conn = _open(path)
@@ -553,6 +566,9 @@ _ADDED_COLUMNS = (("tracked_series", "linked_by_user_id", "INTEGER"),
                   ("tracked_series", "save_cbz", "INTEGER NOT NULL DEFAULT 0"),
                   ("tracked_series", "save_pending", "TEXT NOT NULL DEFAULT '[]'"),
                   ("import_retry", "text_offset", "INTEGER"),
+                  ("import_retry", "attempts", "INTEGER NOT NULL DEFAULT 0"),
+                  ("import_retry", "error_kind", "TEXT"),
+                  ("import_retry", "last_attempt", "REAL"),
                   ("tracked_series", "save_cbz_by_user_id", "INTEGER"),
                   ("tracked_series", "auto_import", "INTEGER"),
                   ("tracked_series", "next_check_at", "REAL"),
@@ -560,7 +576,8 @@ _ADDED_COLUMNS = (("tracked_series", "linked_by_user_id", "INTEGER"),
                   ("followed_channels", "nickname", "TEXT NOT NULL DEFAULT ''"),
                   ("followed_channels", "avatar_url", "TEXT NOT NULL DEFAULT ''"),
                   ("phone_sites", "popular_url", "TEXT NOT NULL DEFAULT ''"),
-                  ("phone_sites", "latest_url", "TEXT NOT NULL DEFAULT ''"))
+                  ("phone_sites", "latest_url", "TEXT NOT NULL DEFAULT ''"),
+                  ("phone_sites", "removed_at", "REAL"))
 
 
 def _add_missing_columns(conn) -> None:
@@ -831,24 +848,26 @@ def set_source_pace(source: str, level: str):
                      ("source_pace", json.dumps(current)))
 
 
+def set_in_list(key: str, item: str, on: bool) -> None:
+    """Adds `item` to the list setting `key`, or takes it out."""
+    # One JSON list for every source: the read and the write are one write transaction, or two
+    # changes at once lose one of them.
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        current = set((json.loads(row["value"]) if row else DEFAULT_SETTINGS.get(key)) or [])
+        (current.add if on else current.discard)(item)
+        conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
+                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                     (key, json.dumps(sorted(current))))
+
+
 def adult_enabled(source: str) -> bool:
     return source in (get_setting("adult_sources") or [])
 
 
 def set_adult_enabled(source: str, enabled: bool):
-    # One JSON list for every source: as in set_source_pace, the read-modify-write
-    # is one write transaction, or two changes at once lose one of them.
-    with connect() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT value FROM settings WHERE key=?", ("adult_sources",)).fetchone()
-        current = set((json.loads(row["value"]) if row else DEFAULT_SETTINGS.get("adult_sources")) or [])
-        if enabled:
-            current.add(source)
-        else:
-            current.discard(source)
-        conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
-                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                     ("adult_sources", json.dumps(sorted(current))))
+    set_in_list("adult_sources", source, enabled)
 
 
 def watermark_auto(source: str) -> bool:
@@ -858,18 +877,7 @@ def watermark_auto(source: str) -> bool:
 
 
 def set_watermark_auto(source: str, enabled: bool):
-    # One JSON list for every source, so the read-modify-write is one write transaction.
-    with connect() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT value FROM settings WHERE key=?", ("watermark_off_sites",)).fetchone()
-        current = set(json.loads(row["value"]) if row else [])
-        if enabled:
-            current.discard(source)
-        else:
-            current.add(source)
-        conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
-                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                     ("watermark_off_sites", json.dumps(sorted(current))))
+    set_in_list("watermark_off_sites", source, not enabled)
 
 
 # ---------------------------------------------------------------------------
@@ -935,17 +943,18 @@ def recent_attempts(source: str | None = None, limit: int = 50) -> list:
 # Defined in sources/store_tracking.py, store_moves.py and store_domains.py; re-exported so
 # `store.<name>` keeps working for every caller.
 from sources.store_tracking import (  # noqa: E402,F401
-    _KEEP_LINK_OWNER, track_series, record_imported, imported_chapter_ids, RETRY_STATUSES,
-    MANIFEST_STATUSES, record_import_retry, mark_text_in_flight, import_text_offset, has_text_retry_marker,
-    import_retry_rows, hide_retry_rows, show_retry_rows, set_tracked_drama, forget_drama_links, unlink_all_dramas, begin_unlink_all_dramas, set_tracked_save, set_tracked_auto_import, MAX_SAVE_PENDING, save_pending_ids,
-    set_save_pending, untrack_series, known_chapters, chapters_waiting, poll_validators,
-    save_poll_validators, list_tracked_series, follow_series, unfollow_series, followers,
-    known_chapter_ids, record_new_chapters, CHECK_CYCLE_LEASE_KEY, _setting_float,
+    _KEEP_LINK_OWNER, track_series, record_imported, imported_chapter_ids, forget_imported, RETRY_STATUSES,
+    MANIFEST_STATUSES, KEEPS_FAILING_AFTER, CBZ_SAVES, record_import_retry, mark_text_in_flight, import_text_offset,
+    text_retry_rows, settle_saves, failing_saves,
+    import_retry_rows, hide_retry_rows, show_retry_rows, move_waiting, set_tracked_drama, forget_drama_links, unlink_all_dramas, begin_unlink_all_dramas, set_tracked_save, set_tracked_auto_import, MAX_SAVE_PENDING, save_pending_ids,
+    put_save_pending, untrack_series, known_chapters, chapters_waiting, poll_validators,
+    save_poll_validators, list_tracked_series, tracked_series_row, follow_series, unfollow_series, followers,
+    known_chapter_ids, record_new_chapters, record_other_copies, follow_places, CHECK_CYCLE_LEASE_KEY, _setting_float,
     claim_check_cycle, release_check_cycle, mark_checked, chapter_arrivals, set_next_check,
     clear_check_schedule, check_running, delete_series_rows, forget_earlier_arrivals, list_notifications,
     dismiss_notification, restore_notification, new_chapter_counts_by_drama, followed_dramas)
 from sources.store_moves import (  # noqa: E402,F401
-    move_tracked_series, record_saved_move, undo_move, list_moves, save_folder, forget_move_undo, MAX_MOVES)
+    move_tracked_series, record_saved_move, undo_move, imported_elsewhere, list_moves, save_folder, forget_move_undo, MAX_MOVES)
 from sources.store_domains import (  # noqa: E402,F401
     remember_images, hashes_seen_elsewhere, get_extraction, put_extraction, delete_extraction,
     _domains_key, _last_good_key, domain_list, set_domain_list, last_good_domain,
