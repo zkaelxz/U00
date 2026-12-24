@@ -106,16 +106,20 @@ QWEN_ASR_REMOVAL_STEP = ("run `pip uninstall qwen-asr` in the app's Python, then
                          "transformers in Diagnostics")
 
 
-def _older_than_minimum(version: str) -> bool:
+def version_older_than(version: str, minimum: tuple) -> bool:
     # Real version ordering: "5.15.0rc1" sorts before 5.15.0, which splitting
     # on dots and reading digits would call 5.15.
     import diagnostics  # lazy: it imports a lot, and this module loads on every transcription path
     version_mod = diagnostics._packaging()[0]
     try:
         return version_mod.Version(version) < version_mod.Version(
-            ".".join(str(n) for n in MIN_TRANSFORMERS))
+            ".".join(str(n) for n in minimum))
     except version_mod.InvalidVersion:
         return True
+
+
+def _older_than_minimum(version: str) -> bool:
+    return version_older_than(version, MIN_TRANSFORMERS)
 
 
 def transformers_problem(feature: str = "Qwen3-ASR") -> Optional[str]:
