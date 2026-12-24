@@ -161,6 +161,22 @@ class TestVoiceBank:
         assert os.path.exists(os.path.join(isolated_db.drama_dir(d1), f"voicebank_{eid}_A.wav"))
         assert _by_label(cs.list_characters(d2), "A")["has_ref_audio"] is False
 
+    @pytest.mark.parametrize("banked,kept", [("", "a soft voice"), ("low, calm", "low, calm")])
+    def test_a_typed_voice_description_survives_a_bank_voice_without_one(self, isolated_db, tmp_path, banked, kept):
+        clip = tmp_path / "clip.wav"
+        clip.write_bytes(b"RIFF")
+        eid = isolated_db.save_voice_bank_entry("V", str(clip), ref_text="hi", clone_engine="omnivoice",
+                                                voice_design=banked)
+        sid = isolated_db.get_or_create_series("S")
+        sc = isolated_db.insert_series_character(sid, "Lin")
+        isolated_db.set_series_character_voice(sc, eid)
+        did = _drama(isolated_db, series_id=sid)
+        cs.update_character(did, "A", voice_design="a soft voice")
+        isolated_db.upsert_character(did, "A", series_character_id=sc)
+        assert cs.apply_series_voice(did, "A") is True
+        row = _by_label(cs.list_characters(did), "A")
+        assert row["has_ref_audio"] is True and row["voice_design"] == kept
+
     @pytest.mark.parametrize("label", ["../../escape", "a:b", "C:\\x", "名字?", "x" * 90])
     def test_a_remembered_voice_never_lands_outside_the_title_folder(self, isolated_db, tmp_path, label):
         """Chunk & tag labels are the model's text; the copy's file name is built from the label."""
