@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 import model_pins
+import weights_loader
 from lib import model_offline
 
 MIN_TRANSFORMERS = (5, 15, 0)
@@ -158,6 +159,14 @@ def _hub_kwargs(model_id: str) -> dict:
     return {"revision": model_pins.revision(model_id), **_offline_kwargs()}
 
 
+def _cast_like_before(model, dtype):
+    """The model's float buffers (rotary frequencies, the audio tower's positional table) are
+    built in float32 and the earlier load rounded them to `dtype` through .to(); keeping that
+    keeps the output the same as the results already measured with these models. Parameters
+    already have the dtype, so nothing is copied."""
+    return model.to(dtype=dtype)
+
+
 def asr_repo_id(model_size: str) -> str:
     return ASR_REPO_TEMPLATE.format(size=model_size)
 
@@ -223,12 +232,12 @@ class NativeQwen3ASR:
         from transformers import AutoModelForMultimodalLM, AutoProcessor
         with model_pins.fetching(model_id):
             processor = AutoProcessor.from_pretrained(model_id, **_hub_kwargs(model_id))
-            # No device_map: it needs accelerate, which is optional here, and a
-            # failed move to the GPU surfaces from .to() inside the caller's
-            # fallback handling just the same.
-            model = AutoModelForMultimodalLM.from_pretrained(
-                model_id, dtype=dtype, **_hub_kwargs(model_id))
-        model = model.to(device).eval()
+            # Not from_pretrained: it maps the whole checkpoint file, which exhausted free RAM
+            # on the owner's server (see weights_loader).
+            model = weights_loader.load_model(
+                AutoModelForMultimodalLM, model_id, model_pins.revision(model_id),
+                _offline_kwargs(), device, dtype, "Qwen3-ASR")
+            model = _cast_like_before(model, dtype)
         return cls(model, processor, max_new_tokens)
 
     def transcribe(self, audio, language=None, prompt: Optional[str] = None) -> list:
@@ -267,9 +276,10 @@ class NativeQwen3Aligner:
         from transformers import AutoModelForTokenClassification, AutoProcessor
         with model_pins.fetching(model_id):
             processor = AutoProcessor.from_pretrained(model_id, **_hub_kwargs(model_id))
-            model = AutoModelForTokenClassification.from_pretrained(
-                model_id, dtype=dtype, **_hub_kwargs(model_id))
-        model = model.to(device).eval()
+            model = weights_loader.load_model(
+                AutoModelForTokenClassification, model_id, model_pins.revision(model_id),
+                _offline_kwargs(), device, dtype, "Qwen3 aligner")
+            model = _cast_like_before(model, dtype)
         return cls(model, processor)
 
     def align(self, audio, text, language=None) -> list:

@@ -84,6 +84,7 @@ EXPECTED_TOP_LEVEL_FILES = [
     "video_export.py",
     "vram.py",
     "cuda_runtime_path.py",
+    "weights_loader.py",
     "whisper_hallucination.py",
     "whisper_models.py",
     "whisper_transcribe.py",
