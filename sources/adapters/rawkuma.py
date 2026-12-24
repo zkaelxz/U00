@@ -30,7 +30,8 @@ import time
 from html import unescape
 from urllib.parse import quote, urljoin, urlsplit
 
-from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only, soup as _soup
+from ..base import (PlainImageDownload, SourceAdapter, blocks, first_block, https_only, img_attrs, last_match,
+                    layout_changed_class, soup as _soup)
 from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, FetchFailed, PageRef,
                       SearchResult, SeriesInfo)
 from ..registry import register
@@ -42,14 +43,17 @@ HOST = "rawkuma.net"
 
 _SAFE_SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,199}")
 _NONCE = re.compile(r"name=['\"]search_nonce['\"]\s+value=['\"]([A-Za-z0-9]{4,40})['\"]")
-_CARD = re.compile(r"<a\s+href=\"https?://rawkuma\.net/manga/([^\"/]+)/\"[^>]*>(.*?)</a>", re.S)
+_CARD = re.compile(r"<a\s+href=\"https?://rawkuma\.net/manga/([^\"/]+)/\"[^<>]*>")
+_LINK_END = re.compile(r"</a>")
 _MANGA_HREF = re.compile(r"^/manga/([^/]+)/?$")
-_CARD_IMG = re.compile(r"<img[^>]*\bsrc=\"([^\"]+)\"")
-_CARD_TITLE = re.compile(r"<h3[^>]*>(.*?)</h3>", re.S)
+_CARD_IMG_SRC = re.compile(r"\bsrc=\"([^\"]+)\"")
+_CARD_TITLE = re.compile(r"<h3[^<>]*>")
+_CARD_TITLE_END = re.compile(r"</h3>")
 _CHAPTER_LINK = re.compile(r"href=\"\s*https?://rawkuma\.net/manga/([^\"/]+)/(chapter-([\d.]+?)\.(\d+))/\s*\"")
-_PAGE_IMG = re.compile(r"<img[^>]*\bsrc=['\"](https://cdn\.rawkuma\.com/[^'\"]+)['\"]")
-_LD_JSON = re.compile(r"<script type=\"application/ld\+json\">(.*?)</script>", re.S)
-_TAGS = re.compile(r"<[^>]+>")
+_PAGE_IMG_SRC = re.compile(r"\bsrc=['\"](https://cdn\.rawkuma\.com/[^'\"]+)['\"]")
+_LD_JSON = re.compile(r"<script type=\"application/ld\+json\">")
+_SCRIPT_END = re.compile(r"</script>")
+_TAGS = re.compile(r"<[^<>]+>")
 
 # First path segments on Senmanga that are site pages, not series.
 _SENMANGA_PAGES = {"api", "assets", "img", "search", "genres", "latest", "popular", "login"}
@@ -83,9 +87,9 @@ def _number_key(label: str) -> float:
 
 
 def _comic_ld(html: str) -> dict:
-    for m in _LD_JSON.finditer(html or ""):
+    for _, body in blocks(_LD_JSON, _SCRIPT_END, html or ""):
         try:
-            data = json.loads(m.group(1))
+            data = json.loads(body)
         except ValueError:
             continue
         types = data.get("@type") if isinstance(data, dict) else None
@@ -147,14 +151,14 @@ class RawkumaSource(PlainImageDownload, SourceAdapter):
                 _token.update(value="", at=0.0)
             raise
         out, seen = [], set()
-        for slug, body in _CARD.findall(text):
-            title_m = _CARD_TITLE.search(body)
-            if not _SAFE_SLUG.fullmatch(slug) or slug in seen or not title_m:
+        for m, body in blocks(_CARD, _LINK_END, text):
+            slug, title = m.group(1), _text(first_block(_CARD_TITLE, _CARD_TITLE_END, body))
+            if not _SAFE_SLUG.fullmatch(slug) or slug in seen or not title:
                 continue
             seen.add(slug)
-            img = _CARD_IMG.search(body)
-            out.append(SearchResult(self.name, slug, _text(title_m.group(1)),
-                                    f"{BASE_URL}/manga/{slug}/", https_only(img.group(1)) if img else ""))
+            img = next(filter(None, (last_match(_CARD_IMG_SRC, a) for a in img_attrs(body))), "")
+            out.append(SearchResult(self.name, slug, title,
+                                    f"{BASE_URL}/manga/{slug}/", https_only(img)))
         return out
 
     def latest(self, page: int = 1):
@@ -234,7 +238,8 @@ class RawkumaSource(PlainImageDownload, SourceAdapter):
         path = f"/manga/{_safe_slug(chapter.series_id, 'series id')}/" \
                f"{_safe_slug(chapter.chapter_id, 'chapter id')}/"
         html = self.client.get(urljoin(BASE_URL, path), action=f"Loading chapter {chapter.title}").text
-        urls = list(dict.fromkeys(_PAGE_IMG.findall(html)))
+        srcs = (last_match(_PAGE_IMG_SRC, a) for a in img_attrs(html))
+        urls = list(dict.fromkeys(u for u in srcs if u))
         if not urls:
             raise LayoutChanged("any page images in this chapter")
         return [PageRef(self.name, chapter.chapter_id, i, u, headers={"Referer": REFERER})

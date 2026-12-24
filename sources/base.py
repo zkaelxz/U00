@@ -104,6 +104,40 @@ def https_only(url) -> str:
     return url if urlsplit(url).scheme == "https" else ""
 
 
+def blocks(opening, closing, html: str):
+    """(opening match, the markup up to `closing`) for each block, in page order.
+
+    A lazy `(.*?)</x>` regex searches to the end of the page again from every
+    opening that never closes, so a large page with broken markup could take
+    minutes; here the first opening with nothing to close it ends the search."""
+    pos = 0
+    while m := opening.search(html, pos):
+        end = closing.search(html, m.end())
+        if not end:
+            return
+        yield m, html[m.end():end.start()]
+        pos = end.end()
+
+
+def first_block(opening, closing, html: str) -> str:
+    return next((body for _, body in blocks(opening, closing, html)), "")
+
+
+_IMG_OPEN = re.compile(r"<img\b")
+_TAG_END = re.compile(r">")
+
+
+def img_attrs(html: str) -> list:
+    """The attribute text of each <img> tag, for an adapter to search one attribute at a time."""
+    return [attrs for _, attrs in blocks(_IMG_OPEN, _TAG_END, html)]
+
+
+def last_match(pattern, text: str) -> str:
+    """Group 1 of the last match. An image tag can carry a placeholder `data-src=` or `src=`
+    ahead of the real one."""
+    return next(reversed(pattern.findall(text)), "")
+
+
 def soup(html: str):
     from bs4 import BeautifulSoup
     return BeautifulSoup(html or "", "html.parser")
