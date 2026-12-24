@@ -278,14 +278,44 @@ class TestApplyDiarizationResult:
         assert saved is not None
         assert diarize.load_last_speaker_count(ddir) == 2
 
-    def test_a_count_nemotron_ignored_is_not_saved_for_next_time(self, isolated_db):
+    # A talks most, B next, C is the small extra one.
+    THREE = [{"start": 0.0, "end": 10.0, "speaker": "A"}, {"start": 12.0, "end": 18.0, "speaker": "B"},
+             {"start": 18.2, "end": 19.2, "speaker": "C"}]
+
+    @pytest.mark.parametrize("count,labels,hint", [
+        (2, ["A", "B", "B"], "Nemotron found 3 speakers; merged into 2, the count you gave."),
+        (1, ["A", "A", "A"], "Nemotron found 3 speakers; merged into 1, the count you gave."),
+        (3, ["A", "B", "C"], None),
+        (4, ["A", "B", "C"], "Nemotron found 3 speakers, not the 4 you gave; it can't split voices."),
+        (None, ["A", "B", "C"], None),
+    ])
+    def test_a_typed_count_merges_nemotrons_extra_speakers(self, isolated_db, count, labels, hint):
+        did, ddir = _drama_with_audio(isolated_db)
+        result = {"segments": [dict(t) for t in self.THREE], "model": "nemotron-3-diarization",
+                  "embeddings": {}}
+        diarization_service.apply_diarization_result(did, result, expected_speakers=count)
+        assert [t["speaker"] for t in diarize.load_turns(ddir)] == labels
+        assert result.get("speaker_count_hint") == hint
+        assert diarize.load_last_speaker_count(ddir) == count
+
+    def test_a_count_leaves_a_solo_series_clusters_to_the_voice_match(self, isolated_db):
+        did, ddir = _drama_with_audio(isolated_db)
+        series = isolated_db.create_series("Solo Show")
+        isolated_db.update_drama(did, series_id=series)
+        isolated_db.set_series_speaker_mode(series, "solo")
+        result = {"segments": [dict(t) for t in self.THREE], "model": "nemotron-3-diarization",
+                  "embeddings": {}}
+        diarization_service.apply_diarization_result(did, result, expected_speakers=1)
+        assert [t["speaker"] for t in diarize.load_turns(ddir)] == ["A", "B", "C"]
+
+    def test_a_range_nemotron_ignored_is_not_saved_for_next_time(self, isolated_db):
         did, ddir = _drama_with_audio(isolated_db)
         self._lines(isolated_db, did)
         turns = [{"start": 0.0, "end": 6.0, "speaker": "SPEAKER_00"}]
         diarization_service.apply_diarization_result(
-            did, {"segments": turns, "model": "nemotron-3-diarization", "embeddings": {}}, expected_speakers=3)
+            did, {"segments": turns, "model": "nemotron-3-diarization", "embeddings": {}}, min_speakers=3)
         assert diarize.load_turns(ddir) is not None
-        assert diarize.load_last_speaker_count(ddir) is None
+        assert diarize.load_last_run_info(ddir)["min_speakers"] is None
 
     def test_a_speaker_edited_while_applying_is_not_overwritten(self, isolated_db, monkeypatch):
         did, _ = _drama_with_audio(isolated_db)

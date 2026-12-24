@@ -333,6 +333,11 @@ export function mergeRunChoices(saved: RunChoices, draft: Partial<RunChoices>, b
   return out
 }
 
+/** A range the form is hiding would clash with a typed count and stop either being saved. */
+export function withoutClashingRange(v: RunChoices, rangeHidden: boolean): RunChoices {
+  return rangeHidden && parseExpectedSpeakers(v.speakers) ? { ...v, minSpeakers: '', maxSpeakers: '' } : v
+}
+
 /** The config fields that save the form's choices with the title; blank speaker counts clear them. */
 export function runChoicesUpdate(v: RunChoices, script: string): Pick<TranscribeConfigUpdate, 'source_language' | 'chinese_script' | 'run_start'> {
   // A count that does not parse is left out here: the run itself reports it before anything starts.
