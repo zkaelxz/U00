@@ -45,9 +45,9 @@ for (const width of [1280, 360]) {
     await expect(page.getByTestId('job-row-translate_5')).toContainText('Cancelling... Stops after the current AI request')
 
     await page.getByRole('button', { name: /^Jobs/ }).first().click()
-    const item = page.locator('.jobs-panel .jobs-item').filter({ hasText: 'Audio extraction' })
-    await expect(item).toContainText('Failed')
-    await expect(item).not.toContainText('Done')
+    const panel = page.locator('.jobs-panel')
+    await expect(panel.locator('.jobs-item')).toHaveCount(1)
+    await expect(panel.getByRole('link', { name: '1 job needs attention' })).toHaveAttribute('href', '#/jobs?view=attention')
 
     await page.getByRole('button', { name: /^Alerts/ }).click()
     const note = page.getByRole('region', { name: 'Recent alerts' }).getByRole('listitem')

@@ -89,7 +89,7 @@ test('phone: the queue line and my place in the queue fit', async ({ page }) => 
 test('phone: the popover job name opens its stage', async ({ page }) => {
   await mockJobsApi(page, pageJobs())
   await page.goto('/#/library')
-  await page.getByRole('button', { name: /^Jobs \(/ }).tap()
+  await page.getByRole('button', { name: /^Jobs, / }).tap()
   const panel = page.getByRole('region', { name: 'Jobs' })
   await panel.getByRole('link', { name: 'Translate Signal' }).tap()
   await expect(page).toHaveURL(/#\/drama\/3\/translate$/)
