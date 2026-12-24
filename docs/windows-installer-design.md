@@ -238,7 +238,9 @@ This is the same behaviour as `start.bat` for a source checkout, minus the setup
   instead of starting another server. The server itself holds
   `<data>\launcher\server.lock` from before it opens the library until it
   exits (`api/__main__.py`), so a click after the wait, or a start by the boot
-  service, can't run a second server on the same library either.
+  service, can't run a second server on the same library either. A click that
+  finds it held waits for that server; when that one was just stopped, the
+  click starts the app as soon as it is gone.
 - It opens the app in its own window: Edge `--app`, then Chrome `--app`, then
   the default browser.
 - Errors appear in a message box (under `pythonw.exe` there is no console),

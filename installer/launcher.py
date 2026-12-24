@@ -395,11 +395,11 @@ def release_start_lock() -> None:
         pass
 
 
-def wait_for_health(port: int, proc=None, tries: int = HEALTH_TRIES, sleep=time.sleep) -> bool:
+def wait_for_health(port: int, alive=None, tries: int = HEALTH_TRIES, sleep=time.sleep) -> bool:
     for _ in range(tries):
         if health_ok(port):
             return True
-        if proc is not None and proc.poll() is not None:
+        if alive is not None and not alive():
             return False   # the server already exited; waiting longer won't help
         sleep(1)
     return health_ok(port)
@@ -674,6 +674,12 @@ def finish_app_update(headless: bool, stop=None) -> bool:
     return False
 
 
+STILL_STARTING_MESSAGE = (
+    "Baihe Studio is still starting. The first start of a new version can take a while with a large library, "
+    "so try again in a few minutes. If it never opens, choose \"Stop Baihe Studio\" in the Start menu and start "
+    "it again.")
+
+
 def launch(headless: bool = False) -> int:
     if finish_app_update(headless):
         return 0
@@ -695,6 +701,10 @@ def launch(headless: bool = False) -> int:
         missing = portable.missing_data_dir_message()
         if missing:
             raise LaunchError(missing)
+        # A server that has the library but doesn't answer is still opening it, or was
+        # stopped a moment ago and is ending its jobs: then this click starts the app.
+        if server_running() and not wait_for_health(port, server_running) and server_running():
+            raise LaunchError(STILL_STARTING_MESSAGE)
         # Before the start lock: a long install must not outlast the lock's
         # staleness window and let a second click start a second server.
         # Never while something holds the port, or a server is still opening the
@@ -714,13 +724,15 @@ def launch(headless: bool = False) -> int:
                 proc = start_server(console_python(), env, headless)
                 # Before the wait: --stop must reach a server too slow for it.
                 record_pid(proc, port)
-                healthy = wait_for_health(port, proc)
+                healthy = wait_for_health(port, lambda: proc.poll() is None)
             finally:
                 release_start_lock()
         if not healthy:
             refusal = take_start_refusal()
             if refusal:
                 raise LaunchError(refusal)
+            if server_running():
+                raise LaunchError(STILL_STARTING_MESSAGE)
             where = (launcher_dir() / SERVER_LOG_NAME) if headless else "the minimized server window"
             raise LaunchError(
                 f"Baihe Studio's server didn't answer at {url}api/health. "

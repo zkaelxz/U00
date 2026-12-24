@@ -126,7 +126,9 @@ def _step_back_refusal(db, error) -> str:
         reason = "The disk is full. Free some space, then start Baihe again."
     else:
         reason = ((problem.message if problem else "The app log has the reason.")
-                  + " Start Baihe again to retry, or put it back by hand." + _where_the_copy_is(db))
+                  + " Start Baihe again to retry." + _where_the_copy_is(db)
+                  + " To put it back by hand, first move library.db, library.db-wal and library.db-shm out of "
+                    "the library folder.")
     return f"An update changed the library but never started, and the library couldn't be put back as it was. {reason}"
 
 
