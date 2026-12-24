@@ -7,6 +7,7 @@ import {
   canRemember,
   formPronouns,
   isDirty,
+  mergeSaved,
   sampleCaption,
   toCharacterForm,
   unsetPronounsLabel,
@@ -19,6 +20,14 @@ const entry: CharacterEntry = {
 }
 
 describe('character form', () => {
+  it('shows what changed in the saved row and keeps the typing in the other fields', () => {
+    const typed = { ...toCharacterForm(entry), character_name: 'Lin Mei', ref_text: 'half a sentence' }
+    const applied = { ...entry, clone_engine: 'cosyvoice', voice_design: 'warm' }
+    expect(mergeSaved(typed, entry, applied)).toEqual({ ...typed, clone_engine: 'cosyvoice', voice_design: 'warm' })
+    const renamed = { ...entry, character_name: 'Mei', pronouns: 'xe/xem' }
+    expect(mergeSaved(typed, entry, renamed)).toEqual({ ...typed, character_name: 'Mei', pronoun_choice: CUSTOM, custom_pronouns: 'xe/xem' })
+  })
+
   it('sends nothing but the label when unchanged, and ignores blank ref text', () => {
     const u = buildCharacterUpdate(entry, toCharacterForm(entry))
     expect(u).toEqual({ speaker_label: 'SPEAKER_00' })

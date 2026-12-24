@@ -52,6 +52,18 @@ def upsert_character(drama_id: int, speaker_label: str, character_name: str | No
         conn.commit()
 
 
+def name_unnamed_speakers(drama_id: int, labels) -> None:
+    """Gives each speaker label a character row named after the label. A row that already
+    has a name keeps it: it is one the person typed."""
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.executemany(
+            "INSERT INTO characters (drama_id, speaker_label, character_name) VALUES (?, ?, ?) "
+            "ON CONFLICT(drama_id, speaker_label) DO UPDATE SET character_name = excluded.character_name "
+            "WHERE TRIM(COALESCE(characters.character_name, '')) = ''",
+            [(drama_id, label, label) for label in labels])
+        conn.commit()
+
+
 def list_characters(drama_id: int):
     with contextlib.closing(db.get_conn()) as conn:
         rows = conn.execute("SELECT * FROM characters WHERE drama_id = ? ORDER BY speaker_label", (drama_id,)).fetchall()

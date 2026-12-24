@@ -99,14 +99,18 @@ export function listWebReads(storage: Pick<Storage, 'length' | 'key' | 'getItem'
   }).sort((a, b) => b.at - a.at)
 }
 
-export function loadLastRead(storage: Pick<StorageLike, 'getItem'> | null, source: string, series: string): LastRead | null {
-  const raw = readPref<unknown>(storage, lastKey(source, series), null) as Partial<LastRead> | null
-  return raw && typeof raw.chapter === 'string' && raw.chapter && Number.isInteger(raw.page) && (raw.page as number) >= 1
+const asPlace = (raw: unknown): LastRead | null =>
+  isRecord(raw) && typeof raw.chapter === 'string' && raw.chapter && Number.isInteger(raw.page) && (raw.page as number) >= 1
     ? { chapter: raw.chapter, page: raw.page as number }
     : null
+
+export function loadLastRead(storage: Pick<StorageLike, 'getItem'> | null, source: string, series: string): LastRead | null {
+  return asPlace(readPref<unknown>(storage, lastKey(source, series), null))
 }
 
 type SeriesKey = { source: string; series_id: string }
+
+const moveKey = (id: number) => `sources.moveUndo.${id}`
 
 /**
  * After a series moved to another source: this browser's place follows to the matching chapter, at the same page.
@@ -119,9 +123,21 @@ export function moveLastRead(
 ): void {
   const at = loadLastRead(storage, from.source, from.series_id)
   if (!at) return
-  writePref(storage, `sources.moveUndo.${done.migration_id}`, { source: from.source, series_id: from.series_id, at })
-  const chapter = done.pairs.find((p) => p.old_chapter_id === at.chapter)?.new_chapter_id
   // A move is not a read, so the place keeps its old time in Read online.
-  if (chapter) saveLastRead(storage, to.source, to.series_id, { chapter, page: at.page }, readAt(storage, from.source, from.series_id))
+  const time = readAt(storage, from.source, from.series_id)
+  writePref(storage, moveKey(done.migration_id), { source: from.source, series_id: from.series_id, at, time })
+  const chapter = done.pairs.find((p) => p.old_chapter_id === at.chapter)?.new_chapter_id
+  if (chapter) saveLastRead(storage, to.source, to.series_id, { chapter, page: at.page }, time)
   writePref(storage, lastKey(from.source, from.series_id), null)
+}
+
+/** Undoes moveLastRead. A place reached on either source since the move stays as it is. */
+export function undoMoveLastRead(storage: StorageLike | null, to: SeriesKey, id: number): void {
+  const kept = readPref<unknown>(storage, moveKey(id), null)
+  if (!isRecord(kept) || typeof kept.source !== 'string' || typeof kept.series_id !== 'string') return
+  const at = asPlace(kept.at)
+  const time = typeof kept.time === 'number' ? kept.time : readAt(storage, to.source, to.series_id)
+  if (at && !loadLastRead(storage, kept.source, kept.series_id)) saveLastRead(storage, kept.source, kept.series_id, at, time)
+  if (readAt(storage, to.source, to.series_id) === time) writePref(storage, lastKey(to.source, to.series_id), null)
+  writePref(storage, moveKey(id), null)
 }

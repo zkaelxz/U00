@@ -228,7 +228,8 @@ except jobs sent from the browser extension, which are held like a member's.
   ntfy still work, and its summary leaves the pop-up out; otherwise the card's summary counts it with Discord
   and ntfy, and the notes about the ntfy address and where secrets are saved sit inside the channel form they
   belong to), Jellyfin, Web search, Watch folder (off by default: audio and video files dropped into one
-  folder on the PC become titles, once they have stopped changing, and their Transcribe goes on the Jobs
+  folder on the PC become titles, once they have stopped changing (on Windows, one that another program
+  still has open for writing goes on waiting, and the card names it), and their Transcribe goes on the Jobs
   queue, or the series' own auto-run takes over when you pick a series; the originals are never deleted, and
   only moved into a Done folder if you tick that), Weekly log copy (off by default: once a week the cleaned
   Send logs zip is saved into a folder you pick on the PC, and the last 4 are kept), Quick read cache (what the finished Quick read pages take on the PC and how old the oldest is, with **Clear now** and **Clear older pages** for pages older than the days you type; no confirmation, saved titles are not touched), Browser extension. **Updates:** one Updates card with
@@ -418,9 +419,9 @@ imported subtitle Subtitle file, and a comic none (its pages export from Scanlat
 anyway still gets the block: the video blocks once it has a source video (Video with the dub audio also once
 it has a dub), Audiobook once it has a narration. One line at the top gives the title's kind and how many
 lines are translated; when something needs a look (untranslated lines export empty, cues overlap, lines Review
-would flag) it is a thin yellow bar with **Open Review checks ›**, and pointing at it shows the full
-sentences. In Guided the blocks sit side by side and always open, and the first one that can run is marked. In
-All tools the first block that can run starts open (on an audio drama with no narration or source video,
+would flag) it is a yellow bar that says so, with **Open Review checks ›**. In Guided the blocks sit side by
+side and always open, and the first one that can run is marked. In All tools the first block that can run
+starts open (on an audio drama with no narration or source video,
 Subtitle file), and the rest start folded. Which blocks you keep open is remembered per kind of title. A block
 that cannot run yet says why in one line (no source video, ffmpeg not installed, no dub or narration yet).
 Send to Jellyfin with the ASS format uses the same ASS style set in Subtitle file. Its errors name the cause:
@@ -521,8 +522,8 @@ most 2 frames. Cues over 7 s are not cut: they are listed after the export for y
 is read from the title's own video (ffprobe, five-second limit); with no stored video, or if the probe fails,
 24 is used. ASS and VTT keep the times as saved, so overlapping cues stay fully visible there (in the
 burned-in video too); SRT, bilingual SRT and LRC shorten the earlier cue to the next one's start; when two
-overlapping lines start within 0.1 s of each other, the second starts 0.1 s after the first there, so players
-show both instead of dropping one. The download's `X-Cues-Extended`, `X-Cues-Trimmed` and `X-Cues-Left-Long`
+overlapping lines start within 0.1 s of each other, they share the time there and show one after the other, so
+both can be read. The download's `X-Cues-Extended`, `X-Cues-Trimmed` and `X-Cues-Left-Long`
 headers carry the same counts.
 
 ### If your exported subtitles are blank
@@ -553,13 +554,14 @@ Frontend checks, from `frontend/` after `npm ci`: `npm run lint`, `npm test` (vi
 
 ### Diagnostics ("Check my setup")
 
-At the main PC, a problem with remote access or with automatic backups shows as one thin yellow line above
-every page (red when remote access is not working), with one link (Diagnostics or Backups) and an × that hides
-it; with a mouse on a wide screen a long message is cut short and its full text shows when you point at it (a
-touch screen wraps it instead). Once the library has 5 titles, the same line says once that the automatic
-backups sit on the library's own drive (the default folder does), so one failed drive loses both; its × hides
-that note for good. The GPU note on Diagnostics and Transcribe and a member's paid-limit note use the same
-thin line.
+At the main PC, a problem with remote access or with automatic backups shows as a yellow bar above every page
+(red when remote access is not working), with one link (Diagnostics or Backups) and an × that hides it. The same
+bar warns when the month's cloud spending nears its warning amount (red once it is reached), and tells a member
+when their paid limit is used up. When there is more than one, the most urgent shows in full, with any other red
+one under it, and a button such as **+2 more** opens the rest; **Show less** or going to another page folds them
+again. Once the library has 5 titles, a bar says once that the automatic backups sit on the library's own drive
+(the default folder does), so one failed drive loses both; its × hides that note for good. The GPU note on
+Diagnostics and Transcribe looks the same.
 
 The Diagnostics page (nav item "Diagnostics") lists its parts down the left (Setup, Packages and installs,
 Speaker detection, Cloud models (the model status list), On disk (models on disk), In memory (loaded now), Test models, Resources and ports, Feature use, Log, and last,
@@ -896,7 +898,8 @@ together.
   rest) has Page width, Text size and Spacing (Comfortable or Compact) for this browser. Compact tightens gaps
   and padding on a computer with a mouse; phones and touch screens keep the larger touch targets. Style
   switches the look: Frost (the default) or Soft (a rounder font and corners, raised cards, violet accent); it
-  works with every theme. In Soft, a primary button that can't be pressed yet (such as Search with no title) shows greyed with
+  works with every theme. Soft's buttons have a thin outline in every theme, and a primary button that can't be
+  pressed yet (such as Search with no title) shows greyed with
   readable text, as in Frost, instead of a blank violet pill. When you are signed in with your own account,
   your theme (Match this device, Light, Dark, Sepia or OLED black) is saved on the account, so it follows you
   to every device you sign in on; the PC owner without an account keeps it per browser.

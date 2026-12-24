@@ -36,7 +36,7 @@ Raw and translated text side by side, for proofing and language learning.
   beside it (under it on a narrower screen); the list follows the sound inside its own scroll area with the
   coming lines in view, waits a few seconds while you scroll it yourself, and clicking a line plays from
   there. While no one is speaking and the next line is at least four seconds away (an intro, music, a long
-  pause), **Skip quiet** appears under the player and plays on from just before that line. On a video, the translator's note for the line being spoken (idioms, wordplay, cultural items) shows at the top of the picture when the title has one and you may use Review. A **Translator's notes** card under the line lets you hide that overlay (remembered in this browser) and, if you may edit lines, add, change or delete the current line's notes. When the lines have
+  pause), **Skip quiet** appears under the player and plays on from just before that line. On a video, the translator's note for the line being spoken (idioms, wordplay, cultural items) shows at the top of the picture when the title has one and you may use Review. A **Translator's notes** card under the line lets you hide that overlay (remembered in this browser) and, if you may edit lines, add, change or delete the current line's notes; each note needs its term (the word it is about), and a line keeps one note per term. When the lines have
   speakers, each line shows its speaker's name in that speaker's own colour with a bar of it beside the line
   (the first six speakers get different colours, a seventh repeats the first). **Listen** replays the line. If
   you may edit lines, **Fix Line**, a click on the English or the E key pauses the sound and opens that line's
@@ -60,7 +60,7 @@ Raw and translated text side by side, for proofing and language learning.
   over each word, and on a line Whisper transcribed, the words light up as they are spoken (a line edited
   since shows the readings without that); the switch is remembered in this browser. The three marks need
   permission to edit lines, and a line with no English cannot be marked. On a line marked wrong, **Suggest
-  better wording** opens a small box; sending it keeps your wording as a suggestion for the learned style (the
+  better wording** opens a small box, and the card stays on that line while it is open; sending it keeps your wording as a suggestion for the learned style (the
   same lines Review's edits teach it from) and leaves the line's English as it is. Your place is kept in this
   browser and for your account: opening the page again on any device goes back where you stopped most
   recently, paused, with **Start from the beginning** (over the top of a video, as a small pill). A tab left
@@ -166,7 +166,8 @@ Raw and translated text side by side, for proofing and language learning.
   installed; a speaker an engine has no voice for gets the same "no voice yet" message instead.
 - **Edit** (the pencil by the pager): shows each saved line on its own with a pencil. Click one, fix the
   English in the box that opens (Esc cancels), and Save; if the line changed meanwhile, the save is refused
-  and the page reloads; the page reloads with the new text. Turn the pencil off to read the joined paragraphs
+  and the page shows the new text while the box keeps yours: press that line's pencil again to save it over
+  the new text. Turn the pencil off to read the joined paragraphs
   again. In Edit, the glossary's names (blue) and terms (orange) are highlighted in the English and the
   original; tap one to change its translation, category and notes, or Delete it (**Delete term…**, then a
   second press to confirm). Select any English text to **Preview** and then **Replace** it in every line
@@ -395,10 +396,12 @@ Raw and translated text side by side, for proofing and language learning.
 - **Search and bulk actions**: a global search over every drama's original and translated lines; bulk status,
   **Series…** (put every selected title in an existing or new series, or take them out; the library admin's
   bar, like status and lists), delete (typed confirm) and translate (skips dramas without a key, lines, or
-  already running). Deleting a title, alone or in bulk, waits for a file still uploading to it, pages still
-  being added, or novel text or an EPUB still being saved (bulk delete skips it as "an upload is in
-  progress"); someone else's save or job that lands on a title just deleted says it may have just been deleted
-  instead of failing with an error.
+  already running). After **Select**, click titles to pick them. **Shift+click** (or Shift+Space on a title)
+  picks every title from the last one you clicked to this one, or clears them when that last click un-picked
+  its title, up to 500 at a time. Deleting a title, alone or in bulk, waits for a file still uploading to it,
+  pages still being added, or novel text or an EPUB still being saved (bulk delete skips it as "an upload is
+  in progress"); someone else's save or job that lands on a title just deleted says it may have just been
+  deleted instead of failing with an error.
 - **Browse by series**: on the Library, open the **Series** link (or go to `#/series`) for a file-explorer
   style list: every series as a folder with its title count, sorted by name, with a search box once there are
   more than six. Click a series to see its titles; the breadcrumb on a series page leads back to the list.
@@ -691,7 +694,8 @@ title.
 
 **Add a Comic** (on the Comic page) makes a comic title and fills it from a pasted **Link**, picked
 **Images**, a **CBZ** file or a whole **Folder** (a folder's pictures are added in name order, subfolders
-included; images, CBZ and folder need upload rights), and sets the **Reading mode** the title opens in. A CBZ
+included, except folders whose name starts with a dot and the thumbnail, recycle and snapshot folders a NAS
+adds; images, CBZ and folder need upload rights), and sets the **Reading mode** the title opens in. A CBZ
 that unpacks to more than 20 GB is refused.
 1. Upload page images or PDFs (PC only; optionally "Slice tall strips").
 2. Pick, when the title has chapters, this chapter or all chapters. Advanced holds the **AI engine** and
@@ -756,7 +760,9 @@ leaves sound effects it finds alone; one you set to `sfx` here is translated and
 the page) lets you drag a rectangle for a new text box, up to 200 on a page, which is then selected; a new box
 is a `bubble` until you pick another **Kind** and press **Apply**; **Brush** (under Draw) drags the same
 rectangle over a bubble the run missed, then reads and translates it (two **Undo** steps: the read, then the
-box); **Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
+box); **Mark checked** ticks the page as proofread (the mark stays on the page, **Checked** takes it off) and **Next unchecked** jumps to the next page not ticked yet;
+**Find and replace** (top right) changes the English in every text box of the title: type the text, press **Preview** to see how many boxes on how many pages would change, then **Replace all**; **Undo last replace** puts back the boxes it changed unless you edited them since (the changed pages are drawn again);
+**Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
 was), **Show Original** shows the page without the typeset text, **Previous** and **Next** change page, and
 **Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page, and asks first if
 a box has text you haven't applied.
@@ -935,7 +941,7 @@ stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapte
 in Browse) and **×** (Dismiss, with an Undo line); a channel row has **Open** (the Live page). **Check now**,
 at the top right, looks for new chapters; the list reloads by itself when a check ends. Under the list, **Update
 settings** holds the check interval and Auto-import, and **Checking for new chapters** lists each tracked series with its last check,
-"Auto-import into", "Save new chapters as CBZ" and "Untrack…". If a list fails to load, Updates says so with
+"Auto-import into", "Save new chapters as CBZ", "Move…" and "Untrack…". If a list fails to load, Updates says so with
 **Retry** instead of "Nothing new", and an empty Updates page links to **Browse for a series** (to **Follow a
 channel** when site search is off). **History** (the last tab of the Library | Series | History switch at the top of Library) lists the titles you opened under day headings with
 a button that opens the title the way its card does (**Watch**, **Listen** or **Read**), a search box and, on the PC, **Clear history…** (it keeps where you left off in each title); it moved
@@ -957,10 +963,14 @@ of them. New chapters are on the Updates page. "Auto-import
 into" (under Checking for new chapters there) picks the title that receives a series' new chapters; with it off they are only
 listed. A title that a tracked series is linked to shows a badge on its Library card ("3 new chapters") for the
 new chapters a check found; the badge goes when you dismiss them in Updates. "Untrack…" asks first. When a site
-dies, open the same series on another source and use "Move a tracked title here": "Compare chapters" shows
-which chapters match (they stay as they are), which are only on the old source (they stay saved) and which are
-new, and "Move here…" points the tracked title at the new source. Saved chapters and translated pages are
-never deleted, and a move that fails changes nothing. **Sites** is one list of folds: Sites (every
+dies or drops a series, use **Move…** on it (in Tracked series, or in Updates under Checking for new chapters),
+**Move to another site…** on its page when that fails to load, or **Continue from another site…** on a saved
+manga series. Baihe searches your other sites for the same series and ranks the matches; pick one, check which
+chapters match, which stay only on the old site and which are new, then confirm. The Library link, tracking,
+auto-import and CBZ settings, and your place in this browser carry over by chapter number; saved chapters stay
+where they are and new ones are saved beside them. Nothing is deleted, a failed move changes nothing, and
+**Undo move…** puts it back for 30 days. If the search misses it, open the series yourself on the other site and
+use **Move a tracked title here**. **Sites** is one list of folds: Sites (every
 site, including ones that only work through the browser extension, and adult works), Timing and cache (pacing
 between requests, advanced timing, the saved-pages cache with "Clear cache…", developer options), Network
 (proxy, which is the only proxy Sources uses: the Windows or environment proxy settings are ignored; and saved

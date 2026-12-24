@@ -13,7 +13,7 @@ import { readPlace, writePlace } from './libraryPlace'
 import { languageLabel, mediaTypeLabel, statusLabel, tagLabel, visibleTags } from '../labels'
 import { lineNumber } from '../lineNumber'
 import { routeHref } from '../router'
-import { MAX_SELECTION, allSelected, selectAllVisible, selectIds, toggleLibraryId, visibleTitles } from '../pages/libraryAdmin/libraryAdmin'
+import { MAX_SELECTION, allSelected, selectAllVisible, selectIds, selectRange, toggleLibraryId, visibleTitles } from '../pages/libraryAdmin/libraryAdmin'
 import { MEDIA_TYPES, SOURCE_LANGUAGES } from '../pages/libraryForm'
 import {
   GROUP_BYS, TITLE_SORTS, groupTitles, isGroupBy, limitGroups, isTitleSort, type GroupBy, type TitleSort,
@@ -31,7 +31,7 @@ import {
   NO_MORE_FILTERS, activeCount, listQuery, moreFilterCount, parseMoreFilters, toggleTag, withCurrent,
   type MoreFilters,
 } from './libraryFilters'
-import { countDramas, dramaName, hideLibraryBar, lineHitCount, lineHitHref, listDelay, readAction, ShowCoversContext, workspaceHref } from './libraryView'
+import { countDramas, dramaName, hideLibraryBar, keepTextUnmarked, lineHitCount, lineHitHref, listDelay, readAction, ShowCoversContext, withShift, workspaceHref } from './libraryView'
 import { SharingControl } from './SharingControl'
 import { Sheet } from './Sheet'
 import { Paged, ShowMore } from './ShowMore'
@@ -144,7 +144,6 @@ export function LibraryList({
   const onLoadErrorRef = useLatest(onLoadError)
   const onVisibleRef = useLatest(onVisible)
   const selecting = !!checked && !!onCheckedChange
-  const toggle = (id: number) => checked && onCheckedChange?.(toggleLibraryId(checked, id))
   // The table needs width: a phone saved on List shows cards.
   const table = view === 'list' && !phone
   const covers = view === 'covers'
@@ -194,6 +193,16 @@ export function LibraryList({
   const totals = new Map(allGroups.map((g) => [g.key, g.items.length]))
   // Select all, the bulk-action count and delete only ever see what is on screen: a collapsed group's titles are not.
   const visible = visibleTitles(groups, collapsed)
+  // Where a Shift-click's range starts: the title last picked. Dropped with select mode, so the next round starts fresh.
+  const anchor = useRef<number | null>(null)
+  useEffect(() => {
+    if (!selectMode) anchor.current = null
+  }, [selectMode])
+  const toggle = (id: number, range = false) => {
+    if (!checked || !onCheckedChange) return
+    onCheckedChange(range ? selectRange(checked, visible, anchor.current, id) : toggleLibraryId(checked, id))
+    anchor.current = id
+  }
   const allChecked = !!checked && allSelected(checked, visible)
   const toggleAll = () => onCheckedChange?.(allChecked ? new Set() : selectAllVisible(visible).ids)
   const visibleKey = visible.map((d) => d.id).join(',')
@@ -277,7 +286,7 @@ export function LibraryList({
                         <th><span className="visually-hidden">Actions</span></th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody onMouseDown={checking ? keepTextUnmarked : undefined}>
                       {list.map((d) => {
                         const title = dramaName(d)
                         const read = readAction(d)
@@ -285,11 +294,11 @@ export function LibraryList({
                           <tr
                             key={d.id}
                             className={rowClass(d.id === selectedId, checking, checking && !!checked?.has(d.id))}
-                            onClick={checking ? (e) => { if (!(e.target as HTMLElement).closest('a, button, input, select, summary')) toggle(d.id) } : undefined}
+                            onClick={checking ? (e) => { if (!(e.target as HTMLElement).closest('a, button, input, select, summary')) toggle(d.id, e.shiftKey) } : undefined}
                           >
                             <td className="title-col">
                               {checking && (
-                                <input type="checkbox" className="visually-hidden" aria-label={`Select ${title}`} checked={!!checked?.has(d.id)} onChange={() => toggle(d.id)} />
+                                <input type="checkbox" className="visually-hidden" aria-label={`Select ${title}`} checked={!!checked?.has(d.id)} onChange={(e) => toggle(d.id, withShift(e))} />
                               )}
                               <a className="table-title" href={workspaceHref(d.id)} lang={nameLang(title, d)}>{title}</a>
                               {d.title_en && d.title_zh && <div className="muted" lang={nameLang(d.title_zh, d)}>{d.title_zh}</div>}

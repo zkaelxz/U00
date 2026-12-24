@@ -647,7 +647,7 @@ test('an open draft is kept when another pencil is clicked', async ({ page }) =>
   await expect(page.getByTestId('reader-edit-box')).toHaveValue('My draft')
 })
 
-test('a save over text that changed meanwhile is refused and the page reloads', async ({ page }) => {
+test('a save over text that changed meanwhile is refused and the typed text is kept', async ({ page }) => {
   let body: { en?: string; expected?: { en?: string } } | null = null
   await page.route(/\/lines\/\d+$/, (route) => {
     body = route.request().postDataJSON()
@@ -662,8 +662,8 @@ test('a save over text that changed meanwhile is refused and the page reloads', 
   await frame.locator('#ln2 .edit-btn').click()
   await page.getByTestId('reader-edit-box').fill('Mine')
   await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByRole('alert').filter({ hasText: 'Lines changed since this page loaded' })).toBeVisible()
-  await expect(page.getByTestId('reader-edit-box')).toHaveCount(0)
+  await expect(page.getByRole('alert').filter({ hasText: 'this line changed since you opened it' })).toBeVisible()
+  await expect(page.getByTestId('reader-edit-box')).toHaveValue('Mine')
   expect(body).toEqual({ en: 'Mine', expected: { en: 'Line 2' } })
 })
 
