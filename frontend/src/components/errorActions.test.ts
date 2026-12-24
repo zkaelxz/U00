@@ -24,6 +24,12 @@ describe('the error heading follows the cause', () => {
     expect(errorAction(err)?.href).toBe('#/settings')
   })
 
+  it("an OpenAI-compatible server that isn't set up is a server heading, and its action opens its card", () => {
+    const err = dep({ reason: 'no_key', engine: 'openai_compatible' })
+    expect(describeError(err).title).toBe('The OpenAI-compatible server is not set up. Add its address and model in Settings.')
+    expect(errorAction(err)).toEqual({ label: 'Open Settings', href: '#/settings?card=openai-compatible' })
+  })
+
   it('a missing package says install, with the package picked in Diagnostics', () => {
     const err = dep({ reason: 'missing_package', package: 'paddleocr' }, 'The paddle OCR backend needs paddleocr. Install it in Diagnostics.')
     expect(describeError(err).title).toBe(MISSING_PACKAGE_TITLE)

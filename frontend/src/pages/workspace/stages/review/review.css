@@ -241,7 +241,7 @@ html.review-popout .review-caption { flex: 0 0 auto; font-size: var(--popout-cap
 /* ---- find and replace ---- */
 /* Full screen: the side-video caps above (higher specificity) would otherwise shrink the picture to a small box on a black screen. */
 .review-watch .review-player-frame.is-fullscreen .review-stage { max-height: none; }
-.review-replace { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); scroll-margin-top: calc(var(--bar-h, 0px) + var(--review-toolbar-h, 9rem) + var(--space-2)); scroll-margin-bottom: 5rem; }
+.review-replace { container: review-replace / inline-size; display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); scroll-margin-top: calc(var(--bar-h, 0px) + var(--review-toolbar-h, 9rem) + var(--space-2)); scroll-margin-bottom: 5rem; }
 .review-replace-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); }
 .review-replace-head h2 { margin: 0; }
 /* The note goes under the title and Close where the three don't share a line. */
@@ -258,8 +258,13 @@ html.review-popout .review-caption { flex: 0 0 auto; font-size: var(--popout-cap
   .stage-review .review-replace-form > .review-toggles { flex: none; border: 0; background: none; }
   .stage-review .review-replace-form > .review-toggles > .field-item { flex-wrap: nowrap; min-height: 32px; padding: 0; }
   .stage-review .review-replace-form > .review-toggles .field-label-row { flex: 1 1 auto; font-size: var(--text-sm); }
+  /* Stacked, the three switches are taller than the fields beside them. */
+  @container review-replace (min-width: 40rem) {
+    .stage-review .review-replace-form > .review-toggles { grid-template-columns: auto auto; column-gap: var(--space-4); }
+    .stage-review .review-replace-form > .review-toggles > .field-item:nth-child(n) { border-top: 0; }
+  }
 }
-/* A switch's touch area is 44px tall, so two of them need rows of that height. */
+/* A switch's touch area is 44px tall, so rows of them need that height. */
 @media (min-width: 900px) and (pointer: coarse) {
   .stage-review .review-replace-form > .review-toggles > .field-item { min-height: var(--touch); }
 }

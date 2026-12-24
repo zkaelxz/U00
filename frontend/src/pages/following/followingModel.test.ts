@@ -66,6 +66,16 @@ describe('checkLine', () => {
   })
 })
 
+describe('failing saves on a card', () => {
+  it('says when chapters keep failing to save', () => {
+    const chapter = { chapter_id: 'c1', title: '', error: '', attempts: 3, last_attempt: null, error_category: null }
+    const card = (n: number) => followStatus(track('a', 'b', { save_cbz: true, failing_saves: Array(n).fill(chapter) }), true)
+    expect(card(1)).toEqual({ text: '1 chapter keeps failing to save as CBZ', warn: true })
+    expect(card(2).text).toBe('2 chapters keep failing to save as CBZ')
+    expect(card(0).warn).toBe(false)
+  })
+})
+
 describe('followMeta', () => {
   it('leaves out the new chapters while they are unknown', () => {
     expect(followMeta(12, 3)).toBe('12 series · 3 with new chapters')

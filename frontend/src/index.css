@@ -816,6 +816,9 @@ html:has(.selection-bar.wide) { scroll-padding-bottom: calc(var(--selbar-h, 0px)
    plain first step: .btn's one line on desktop would push Cancel out of a narrow card or side pane. Secondary keeps
    that line: its one label is short, and a row menu would shrink around a wrapped one. */
 .confirm-button > :is(.btn-danger, .btn-primary):not(.btn-sm) { white-space: inherit; }
+/* Cancel keeps its one line beside a long name, where a phone's .btn may wrap. Not flex: none: in a setup check's row both
+   buttons are 100% wide, and a Cancel that can't shrink would leave the confirm button a few letters' width. */
+.confirm-button > button + button { white-space: nowrap; }
 .voice-play { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
 .voice-play-error { white-space: normal; font-size: var(--text-sm); }
 .admin-block { display: grid; gap: var(--space-2); }

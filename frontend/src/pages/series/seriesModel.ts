@@ -59,6 +59,7 @@ export function renameProblem(name: string, current: string, others: Pick<Series
 export function deleteLines(p: SeriesDeletePreview): { deleted: string[]; kept: string | null } {
   const deleted = [
     p.glossary_term_count > 0 && plural(p.glossary_term_count, 'glossary term'),
+    p.word_replacement_count > 0 && plural(p.word_replacement_count, 'word replacement'),
     p.character_count > 0 && plural(p.character_count, 'series character'),
     p.has_instructions && 'the series instructions',
     p.translation_memory_count > 0 && plural(p.translation_memory_count, 'translation memory entry', 'translation memory entries'),

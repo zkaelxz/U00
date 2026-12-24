@@ -114,7 +114,8 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
         if (!live) return
         const engine = c.engines.find((e) => e.name === c.translation_engine)
         const label = humanize('engine', c.translation_engine)
-        setCostNote(translateCostNote(label, !(engine?.free ?? false), c.monthly_cap_usd ?? 0))
+        // The engine list's `free` is false for Gemini even on its free tier, which this map knows about.
+        setCostNote(translateCostNote(label, c.cap_applies_by_engine[c.translation_engine] !== false, c.monthly_cap_usd ?? 0, engine?.price_unknown))
       },
       () => undefined,
     )
@@ -519,7 +520,7 @@ export function QueueRow({ item, first, last, busy, monthlyCap, onMove, onRemove
         </p>
       )}
       {item.step === 'translate' && item.engine && item.status === 'waiting' && (
-        <p className="muted"><SettingsMentions text={translateCostNote(humanize('engine', item.engine), item.paid, monthlyCap)} /></p>
+        <p className="muted"><SettingsMentions text={translateCostNote(humanize('engine', item.engine), item.paid, monthlyCap, item.engine === 'openai_compatible')} /></p>
       )}
       {item.step === 'export' && item.status === 'done' && (
         <p><a href={`/api/artifacts/dramas/${item.drama_id}/subtitle`} download>Download subtitles</a></p>

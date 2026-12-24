@@ -19,7 +19,7 @@ from tests.test_api_comic_region_edit import _page, client  # noqa: F401
 
 class Spy:
     def __init__(self):
-        self.ocr, self.translated, self.renders = [], [], []
+        self.ocr, self.translated, self.kinds, self.renders = [], [], [], []
 
 
 @pytest.fixture
@@ -37,6 +37,7 @@ def spy(monkeypatch):
 
     def translate(texts, engine, meta, **kw):
         s.translated.append(dict(texts))
+        s.kinds.append(kw.get("kinds_by_id"))
         return ({k: f"EN:{v}" for k, v in texts.items()}, "ctx") if s.answer else (None, "")
 
     s.read_text, s.answer = "新的字", True
@@ -65,6 +66,13 @@ def test_both_reads_translates_saves_and_renders_only_that_region(client, spy):
     assert spy.ocr == [r1] and spy.translated == [{str(r1): "新的字"}] and spy.renders == [pid]
     assert next(b for b in db.load_bubbles(pid) if b["id"] == r1)["source_text"] == "新的字"
     assert r.json()["rev"] == _rev(pid) and r.json()["undo_depth"] >= 1
+
+
+def test_the_translation_is_told_what_kind_of_text_the_box_holds(client, spy):
+    did, pid, (r1, _r2) = _page()
+    assert db.update_bubble_fields(r1, {"kind": "sign"})
+    assert _redo(client, did, pid, r1, _rev(pid)).status_code == 200
+    assert spy.kinds == [{str(r1): "sign"}]
 
 
 def test_translate_mode_keeps_the_stored_source_and_skips_ocr(client, spy):

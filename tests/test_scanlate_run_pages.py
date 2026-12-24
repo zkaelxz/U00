@@ -578,6 +578,16 @@ def test_a_redo_keeps_a_locked_box_and_drops_the_box_read_over_it(harness, monke
     assert engine.calls == ["世界"]
 
 
+def test_a_redo_that_reads_fewer_boxes_keeps_a_locked_one_in_its_place(harness, monkeypatch):
+    did, p1, _, _ = _two_pages(monkeypatch)
+    first, second = _region("你好", y=30, h=15), _region("世界", y=60, h=15)
+    db.save_bubbles(p1, [_region("ミ", y=0, h=10), _region("ミ", x=50, y=0, h=10),
+                         {**first, "translated_text": "Hi there", "locked": True}, second])
+    _detect_by_page(monkeypatch, {p1: [first, second]})
+    run_svc._run_job("j", did, "all", [p1], "mt", _MT(), "auto")
+    assert [b["source_text"] for b in db.load_bubbles(p1)] == ["你好", "世界"]
+
+
 @pytest.mark.parametrize("art_captions", [True, False])
 def test_a_redo_keeps_a_balloon_drawn_inside_a_locked_caption(harness, monkeypatch, art_captions):
     did = db.create_drama(title_en="Comic", source_language="zh")

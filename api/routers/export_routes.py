@@ -10,7 +10,7 @@ ASS subtitle text (POST, per-request style, plain-text
 download) and the style-options listing are also here, along with the audiobook export
 job and the burned-in video job
 (POST, returns {job_id}, output downloads via /api/artifacts). The
-soft-subtitle and dubbed video jobs (same shape) and
+soft-subtitle, dubbed and "Export video" jobs (same shape) and
 "Mark as exported" (status only; admin.library like the other drama status
 writes).
 """
@@ -20,7 +20,7 @@ from typing import Optional
 from fastapi import APIRouter, Path, Query, Request, Response
 from api.auth import holds, require_permission
 from api.schemas import (AssExportRequest, AssStyleOptions, AutoQcFlagResult, DubbedVideoRequest,
-                         ExportReadiness, FlagActionResult, MarkExportedResult,
+                         ExportReadiness, ExportVideoRequest, FlagActionResult, MarkExportedResult,
                          MediaExportStarted, ReadingSpeedMode, ReadingSpeedModeUpdate,
                          ClearReadingSpeedFlagsResult, SoftsubVideoRequest, error_responses)
 from services import export_service, media_export_service, topic_chapter_service
@@ -39,6 +39,13 @@ def _mark_exported_if_allowed(request: Request, drama_id: int, field: str) -> No
     if (holds(request, "admin.library")
             and request.headers.get("sec-fetch-site") in ("same-origin", "none")):
         export_service.mark_exported_if_complete(drama_id, field)
+
+
+def _ass_options(req: AssExportRequest) -> dict:
+    """The request as export_service.generate_ass_text's options, `field` left to the caller."""
+    options = req.model_dump(exclude={"field", "style"})
+    options["style"] = req.style.model_dump(exclude_unset=True) if req.style is not None else None
+    return options
 
 
 _MEDIA_TYPES = {"srt": "application/x-subrip", "vtt": "text/vtt", "lrc": "text/plain; charset=utf-8"}
@@ -148,14 +155,7 @@ def get_epub(drama_id: int = Path(ge=1), field: str = Query("en", pattern="^(en|
              summary="Generate ASS subtitle text for one drama (plain-text download)",
              responses=error_responses(404, 422))
 def post_ass_text(request: Request, req: AssExportRequest, drama_id: int = Path(ge=1)):
-    style = req.style.model_dump(exclude_unset=True) if req.style is not None else None
-    text = export_service.generate_ass_text(
-        drama_id, field=req.field, style=style, preset=req.preset,
-        speaker_colors=req.speaker_colors, per_speaker_colors=req.per_speaker_colors,
-        include_notes=req.include_notes, notes_as_separate_line=req.notes_as_separate_line,
-        wrap_chars_en=req.wrap_chars_en, wrap_chars_source=req.wrap_chars_source,
-        sound_captions=req.sound_captions, reading_line=req.reading_line, karaoke=req.karaoke,
-        ear_placement=req.ear_placement)
+    text = export_service.generate_ass_text(drama_id, field=req.field, **_ass_options(req))
     _mark_exported_if_allowed(request, drama_id, req.field)
     return Response(
         content=text, media_type="text/x-ssa; charset=utf-8",
@@ -181,14 +181,7 @@ def post_audiobook(drama_id: int = Path(ge=1)):
              responses=error_responses(404, 409, 422, 503))
 def post_burned_video(drama_id: int = Path(ge=1), req: Optional[AssExportRequest] = None):
     req = req or AssExportRequest()
-    style = req.style.model_dump(exclude_unset=True) if req.style is not None else None
-    return media_export_service.start_burned_video_export(
-        drama_id, field=req.field, style=style, preset=req.preset,
-        speaker_colors=req.speaker_colors, per_speaker_colors=req.per_speaker_colors,
-        include_notes=req.include_notes, notes_as_separate_line=req.notes_as_separate_line,
-        wrap_chars_en=req.wrap_chars_en, wrap_chars_source=req.wrap_chars_source,
-        sound_captions=req.sound_captions, reading_line=req.reading_line, karaoke=req.karaoke,
-        ear_placement=req.ear_placement)
+    return media_export_service.start_burned_video_export(drama_id, field=req.field, **_ass_options(req))
 
 
 @router.post("/dramas/{drama_id}/softsub-video", dependencies=[require_permission("jobs.start")], response_model=MediaExportStarted,
@@ -207,6 +200,17 @@ def post_softsub_video(drama_id: int = Path(ge=1), req: Optional[SoftsubVideoReq
 def post_dubbed_video(drama_id: int = Path(ge=1), req: Optional[DubbedVideoRequest] = None):
     req = req or DubbedVideoRequest()
     return media_export_service.start_dubbed_video_export(drama_id, keep_original=req.keep_original)
+
+
+@router.post("/dramas/{drama_id}/export-video", dependencies=[require_permission("jobs.start")], response_model=MediaExportStarted,
+             summary="Start the video export job (MP4 or MKV: subtitle tracks or burned in, and the dub)",
+             responses=error_responses(404, 409, 422, 503))
+def post_export_video(drama_id: int = Path(ge=1), req: Optional[ExportVideoRequest] = None):
+    req = req or ExportVideoRequest()
+    return media_export_service.start_export_video(
+        drama_id, container=req.container, subtitles=req.subtitles, field=req.field,
+        subtitle_format=req.subtitle_format, dub=req.dub, default_audio=req.default_audio,
+        ass=_ass_options(req.ass) if req.ass is not None else None)
 
 
 @router.post("/dramas/{drama_id}/mark-exported", dependencies=[require_permission("admin.library")], response_model=MarkExportedResult,

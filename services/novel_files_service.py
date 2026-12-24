@@ -51,13 +51,13 @@ import subtitle_parse
 from lib.atomic_write import atomic_write
 from lib.safe_paths import plain_file_in
 from services import drama_service, media_upload_service, ownership_service
+from services.backup_novel_text import REFERENCE_FILENAME
 from services.novel_attach_service import MAX_EPUB_BYTES, epub_text_and_starts, read_epub
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 from sources import chapter_manifest, pipeline
 
 log = logging.getLogger(__name__)
 
-REFERENCE_FILENAME = "novel_reference.txt"
 RAW_NOVEL_FILENAME = "raw_novel_context.txt"  # sources/pipeline.py
 REFERENCE_EXTENSIONS = (".txt", ".md")
 RAW_NOVEL_EXTENSIONS = (".txt", ".md", ".epub")
@@ -309,11 +309,16 @@ def _store_raw_novel(drama_id: int, text: str, starts=None) -> dict:
     # chapters between titles), so a replace never lands mid-move.
     with pipeline._page_lock(drama_id):
         replaced = os.path.isfile(path)
+        known = chapter_manifest.load(drama_id)
         # Dropped first: if the drop fails after the file was replaced, an
         # equal-size new file would be read through the old manifest.
         if not chapter_manifest.drop(drama_id):
             raise ConflictError("The saved chapter list is in use and could not be reset. "
                                 "Close anything using it and try again.")
-        _write_atomic(drama_id, RAW_NOVEL_FILENAME, text)
+        try:
+            _write_atomic(drama_id, RAW_NOVEL_FILENAME, text)
+        except OSError:
+            chapter_manifest.put_back(drama_id, known)
+            raise
         chapter_manifest.record_book(drama_id, text, starts or novel_text.chapter_starts(text))
     return {"drama_id": drama_id, "replaced": replaced, **_file_status(path)}

@@ -124,6 +124,17 @@ CREATE TABLE IF NOT EXISTS source_health (
     last_latency REAL,
     unavailable_until REAL
 );
+-- How each part of a fetch last went, so one part failing shows while the rest of the site works. Only the kind of
+-- error is kept, never its text: these rows outlive the fetch, and the text can name what someone was reading.
+CREATE TABLE IF NOT EXISTS source_stage_health (
+    source TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+    last_success REAL,
+    last_failure REAL,
+    last_error_type TEXT,
+    PRIMARY KEY (source, stage)
+);
 CREATE TABLE IF NOT EXISTS source_capabilities (
     source TEXT PRIMARY KEY,
     data TEXT NOT NULL,
@@ -539,6 +550,8 @@ def integrity_problem(path: str | None = None):
 def connect() -> sqlite3.Connection:
     path = os.path.abspath(db_path())
     if path not in _initialised or not os.path.exists(path):
+        if db.library_is_away(os.path.dirname(path)):
+            raise SourcesDatabaseBusy()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         _initialise(path)
     conn = _open(path)
@@ -553,6 +566,9 @@ _ADDED_COLUMNS = (("tracked_series", "linked_by_user_id", "INTEGER"),
                   ("tracked_series", "save_cbz", "INTEGER NOT NULL DEFAULT 0"),
                   ("tracked_series", "save_pending", "TEXT NOT NULL DEFAULT '[]'"),
                   ("import_retry", "text_offset", "INTEGER"),
+                  ("import_retry", "attempts", "INTEGER NOT NULL DEFAULT 0"),
+                  ("import_retry", "error_kind", "TEXT"),
+                  ("import_retry", "last_attempt", "REAL"),
                   ("tracked_series", "save_cbz_by_user_id", "INTEGER"),
                   ("tracked_series", "auto_import", "INTEGER"),
                   ("tracked_series", "next_check_at", "REAL"),
@@ -560,7 +576,8 @@ _ADDED_COLUMNS = (("tracked_series", "linked_by_user_id", "INTEGER"),
                   ("followed_channels", "nickname", "TEXT NOT NULL DEFAULT ''"),
                   ("followed_channels", "avatar_url", "TEXT NOT NULL DEFAULT ''"),
                   ("phone_sites", "popular_url", "TEXT NOT NULL DEFAULT ''"),
-                  ("phone_sites", "latest_url", "TEXT NOT NULL DEFAULT ''"))
+                  ("phone_sites", "latest_url", "TEXT NOT NULL DEFAULT ''"),
+                  ("phone_sites", "removed_at", "REAL"))
 
 
 def _add_missing_columns(conn) -> None:
@@ -935,8 +952,9 @@ def recent_attempts(source: str | None = None, limit: int = 50) -> list:
 # Defined in sources/store_tracking.py, store_moves.py and store_domains.py; re-exported so
 # `store.<name>` keeps working for every caller.
 from sources.store_tracking import (  # noqa: E402,F401
-    _KEEP_LINK_OWNER, track_series, record_imported, imported_chapter_ids, RETRY_STATUSES,
-    MANIFEST_STATUSES, record_import_retry, mark_text_in_flight, import_text_offset, has_text_retry_marker,
+    _KEEP_LINK_OWNER, track_series, record_imported, imported_chapter_ids, forget_imported, RETRY_STATUSES,
+    MANIFEST_STATUSES, KEEPS_FAILING_AFTER, CBZ_SAVES, record_import_retry, mark_text_in_flight, import_text_offset,
+    has_text_retry_marker, settle_saves, failing_saves,
     import_retry_rows, hide_retry_rows, show_retry_rows, set_tracked_drama, forget_drama_links, unlink_all_dramas, begin_unlink_all_dramas, set_tracked_save, set_tracked_auto_import, MAX_SAVE_PENDING, save_pending_ids,
     set_save_pending, untrack_series, known_chapters, chapters_waiting, poll_validators,
     save_poll_validators, list_tracked_series, follow_series, unfollow_series, followers,
@@ -945,7 +963,7 @@ from sources.store_tracking import (  # noqa: E402,F401
     clear_check_schedule, check_running, delete_series_rows, forget_earlier_arrivals, list_notifications,
     dismiss_notification, restore_notification, new_chapter_counts_by_drama, followed_dramas)
 from sources.store_moves import (  # noqa: E402,F401
-    move_tracked_series, record_saved_move, undo_move, imported_before_undo, list_moves, save_folder, forget_move_undo, MAX_MOVES)
+    move_tracked_series, record_saved_move, undo_move, imported_elsewhere, list_moves, save_folder, forget_move_undo, MAX_MOVES)
 from sources.store_domains import (  # noqa: E402,F401
     remember_images, hashes_seen_elsewhere, get_extraction, put_extraction, delete_extraction,
     _domains_key, _last_good_key, domain_list, set_domain_list, last_good_domain,

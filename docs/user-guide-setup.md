@@ -63,8 +63,10 @@ also add `BAIHE_API_ALLOW_KEY_WRITES=1` to the `.env` in the data folder (defaul
 `%LOCALAPPDATA%\Baihe Studio\`) and run Setup again, or put the keys in that `.env` yourself. A backup never
 contains `.env`, so after a restore on a new PC re-enter your keys, endpoint addresses and monthly spending
 cap. To move the library to another drive, stop Baihe, move the data folder (`library\`, `.env`,
-`model_cache\`) to the new drive, and run Setup from a command prompt with `/DATADIR="D:\Baihe Studio"` (your
-new folder); a plain Setup run keeps the old data folder. The Android app in `android/` is a sideloaded shell
+`model_cache\`) to the new drive, run Setup and enter the new folder on its "Where to keep your library" page
+(or start Setup with `/DATADIR="D:\Baihe Studio"`, your new folder). If Setup says your data folder can't be
+found, choose No and enter the folder it is in now: Yes starts with a new, empty library. The Android app in
+`android/` is a sideloaded shell
 that opens your Baihe address; links to other sites open in Baihe Grab (sign-in pages such as Google open in
 the phone's browser). Tapping Sign in in the app opens Chrome: sign in with Google there if asked, tap **Sign
 in the app**, and Chrome hands you back to the app signed in. The app then shows in your signed-in devices as
@@ -255,10 +257,11 @@ again after, and the Diagnostics page says when Baihe goes down for the install 
 
 ## Resetting for testing
 
-Diagnostics > **Reset library** deletes every drama, translation, glossary, series, progress record and file,
-and also every account, sign-in session and the audit log, then reinitializes an empty database. You confirm
-by typing RESET. A copy of the old library is kept on the PC (Library tools > Storage > Previous library)
-until you delete it there or reset again (only the newest copy is kept), so most of the space is freed only
-then. Tracked series stay tracked but are unlinked from their titles, so new chapters are not
-imported into a new title that happens to get the old id; link them again. Restoring a backup that has no
-sources.db unlinks them the same way. To remove one drama, use its delete button.
+Diagnostics > **Reset library** deletes every drama, translation, glossary, series, progress record and
+file, and also every account, sign-in session and the audit log, then reinitializes an empty database.
+You confirm by typing RESET. A copy of the old library is kept on the PC (Library tools > Storage >
+Previous library) until you delete it there or reset again (only the newest copy is kept), so most of the
+space is freed only then. Restoring a database-only backup afterwards takes the media from that copy.
+Tracked series stay tracked but are unlinked from their titles; link them again. The ones a person
+followed pass to the PC, with saving new chapters as CBZ and automatic checks of live channels off. Restoring a backup that has no sources.db unlinks them the same way. To remove
+one drama, use its delete button.

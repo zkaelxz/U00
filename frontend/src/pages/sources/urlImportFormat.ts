@@ -4,7 +4,7 @@
 import type { DramaSummary } from '../../api/types'
 import { safeDetail } from '../../components/errorMessages'
 import type { DramaCreateRequest } from '../../types/library'
-import type { SeriesChapter } from '../../types/sources'
+import type { SeriesChapter, SourceFailedChapter } from '../../types/sources'
 import type {
   ChapterImportResult, ChapterImportRow, ChapterSaveResult, ChapterSaveRow, ImportState, UrlImportResult, UrlPreview,
 } from '../../types/sourcesImport'
@@ -236,7 +236,8 @@ export function urlImportText(r: UrlImportResult): string {
 
 // ---------------------------------------------------------------- import state
 
-export type ChapterMark = { label: string; tone: 'ok' | 'bad' | 'warn'; note: string | null }
+// failing: the chapter keeps failing, so only its own Retry button fetches it again; failingNote says why.
+export type ChapterMark = { label: string; tone: 'ok' | 'bad' | 'warn'; note: string | null; failing?: SourceFailedChapter }
 
 /** Picker marks per chapter id: already imported, or left failed / not attempted by an earlier run. */
 export function chapterMarks(state: ImportState | null): Map<string, ChapterMark> {
@@ -251,6 +252,10 @@ export function chapterMarks(state: ImportState | null): Map<string, ChapterMark
     }
     if (r.status === 'needs_ai') {
       marks.set(r.chapter_id, { label: 'Needs AI help', tone: 'warn', note: null })
+      continue
+    }
+    if (r.keeps_failing) {
+      marks.set(r.chapter_id, { label: 'Keeps failing', tone: 'bad', note: null, failing: r })
       continue
     }
     const failed = r.status === 'failed'
@@ -276,13 +281,20 @@ export function selectAllLabel(selectable: number, total: number): string {
 
 /** The retry set: the drama's saved import state, else the run that just finished.
  * A "partial" chapter (interrupted mid-write) and a "needs_ai" one (waiting for the
- * person's AI confirm) are never retried automatically. */
+ * person's AI confirm) are never retried automatically, and one that keeps failing has
+ * its own Retry (failingIds). */
 export function retryIds(state: ImportState | null, result: ChapterImportResult | null): string[] {
-  if (state) return state.retry.filter((r) => r.status !== 'partial' && r.status !== 'needs_ai').map((r) => r.chapter_id)
+  if (state) {
+    return state.retry.filter((r) => r.status !== 'partial' && r.status !== 'needs_ai' && !r.keeps_failing).map((r) => r.chapter_id)
+  }
   return result?.retry_chapter_ids ?? []
 }
 
+export const failingIds = (state: ImportState | null): string[] =>
+  state?.retry.filter((r) => r.keeps_failing).map((r) => r.chapter_id) ?? []
+
 export const retryLabel = (n: number) => `Retry failed chapters (${n.toLocaleString('en-US')})`
+export const retryFailingLabel = (n: number) => `Retry ${pluralLocale(n, 'chapter')} that ${n === 1 ? 'keeps' : 'keep'} failing`
 
 /** Said next to Retry when the set is over the per-request cap. */
 export const retryNote = (n: number) =>

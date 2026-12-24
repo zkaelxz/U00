@@ -338,17 +338,14 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   // Save progress a second after the page settles; a refusal (no lines.edit) is ignored.
   // Without the server's saved page, or with one named by the address (an old tab would
   // overwrite a newer place just by loading), only a page the reader moved to is saved.
-  const known = progressKnown && initialPage === null
-  const pageToSave = useMemo(
-    () => (current === null || !count || (!known && !moved) ? null : { id, page: current }),
-    [id, current, count, known, moved],
-  )
-  useDelayedSave(pageToSave, PROGRESS_DELAY_MS, (p, leaving) => {
-    const at = Date.now()
+  // Only another page makes a new value: a page list that reloads must not date the page on show again.
+  const savable = count > 0 && (moved || (progressKnown && initialPage === null))
+  const pageToSave = useMemo(() => (current === null || !savable ? null : { id, page: current }), [id, current, savable])
+  useDelayedSave(pageToSave, PROGRESS_DELAY_MS, (p, leaving, shownAt) => {
     sendWhenKnown(`comic.progress.${p.id}`, (f) => {
       // Asked when it is sent: a page put off and then turned back from must not be saved.
       if (lastSaved.current === p.page) return
-      comicApi.saveProgress(p.id, p.page, at, leaving ? keepaliveFetch : f).then(
+      comicApi.saveProgress(p.id, p.page, shownAt, leaving ? keepaliveFetch : f).then(
         (r) => {
           lastSaved.current = r.last_page
         },

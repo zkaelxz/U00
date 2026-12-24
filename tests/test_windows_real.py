@@ -7,6 +7,7 @@ import struct
 import subprocess
 import sys
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -501,3 +502,97 @@ def test_a_failed_library_upgrade_is_undone_with_the_files_really_open(isolated_
     monkeypatch.setattr(isolated_db, "_running_app_version", lambda: "2.0.0")
     entry._open_library(isolated_db)
     assert [d["title_en"] for d in isolated_db.list_dramas()] == ["Kept"]
+
+
+@windows_only
+@pytest.mark.parametrize("kind", ["junction", "symlink"])
+def test_a_backup_holds_the_media_behind_a_windows_link(isolated_db, tmp_path, kind):
+    """os.walk goes into a junction by itself but not into a directory symlink."""
+    from services import auto_backup_settings
+    from services import library_backup_service as lbs
+    did = isolated_db.create_drama(title_en="Linked")
+    isolated_db.update_drama(did, audio_filename="audio.wav")
+    with open(os.path.join(isolated_db.drama_dir(did), "audio.wav"), "wb") as fh:
+        fh.write(b"RIFF")
+    dramas, elsewhere = isolated_db.DRAMAS_DIR, tmp_path / "other drive"
+    os.rename(dramas, elsewhere)
+    if kind == "junction":
+        subprocess.run(["cmd", "/c", "mklink", "/J", dramas, str(elsewhere)], check=True, capture_output=True)
+    else:
+        os.symlink(elsewhere, dramas, target_is_directory=True)
+    assert auto_backup_settings.folder_refusal(str(elsewhere))   # it would hold its own copies
+    report = {}
+    assert lbs.write_backup_zip(str(tmp_path / "b.zip"), report=report) == []
+    assert report["media"] == {"titles": 1, "missing": 0, "lacking": [], "whole": True}
+    with zipfile.ZipFile(tmp_path / "b.zip") as zf:
+        assert zf.read(f"dramas/{did}/audio.wav") == b"RIFF"
+
+
+@windows_only
+def test_a_file_windows_has_locked_is_left_out_of_a_backup_and_the_rest_is_in_it(isolated_db, tmp_path):
+    import msvcrt
+    from services import library_backup_service as lbs
+    did = isolated_db.create_drama(title_en="Locked")
+    folder = isolated_db.drama_dir(did)
+    for name in ("free.wav", "locked.wav"):
+        with open(os.path.join(folder, name), "wb") as fh:
+            fh.write(b"RIFF" * 100)
+    report = {}
+    with open(os.path.join(folder, "locked.wav"), "r+b") as held:
+        msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 400)   # opening still works, reading is refused
+        try:
+            assert lbs.write_backup_zip(str(tmp_path / "b.zip"), report=report) == []
+        finally:
+            held.seek(0)
+            msvcrt.locking(held.fileno(), msvcrt.LK_UNLCK, 400)
+    assert "locked.wav (Locked)" in report["note"]
+    with zipfile.ZipFile(tmp_path / "b.zip") as zf:
+        assert zf.testzip() is None
+        assert [n for n in zf.namelist() if n.startswith("dramas/")] == [f"dramas/{did}/free.wav"]
+
+
+@windows_only
+def test_a_file_dated_before_1970_goes_into_a_backup(isolated_db, tmp_path):
+    """time.localtime refuses such a date on Windows, and a zip can't hold it."""
+    from services import library_backup_service as lbs
+    did = isolated_db.create_drama(title_en="Old")
+    path = os.path.join(isolated_db.drama_dir(did), "old.wav")
+    with open(path, "wb") as fh:
+        fh.write(b"RIFF")
+    os.utime(path, (-86400 * 400, -86400 * 400))
+    report = {}
+    assert lbs.write_backup_zip(str(tmp_path / "b.zip"), report=report) == []
+    assert report["note"] is None
+    with zipfile.ZipFile(tmp_path / "b.zip") as zf:
+        assert zf.testzip() is None
+        assert zf.read(f"dramas/{did}/old.wav") == b"RIFF"
+
+
+@windows_only
+@pytest.mark.parametrize("connected", [True, False])
+def test_a_title_folder_moved_away_with_a_junction_is_restored_as_the_junction(isolated_db, tmp_path, connected):
+    """mklink /J needs no special right, so this is how a folder ends up on another drive."""
+    import _winapi
+
+    from services import library_backup_restore_service as lbr
+    from services import library_backup_service as lbs
+    title = isolated_db.create_drama(title_en="On another drive")
+    isolated_db.update_drama(title, audio_filename="source.wav")
+    folder, outside = os.path.join(isolated_db.DRAMAS_DIR, str(title)), str(tmp_path / "other drive")
+    os.makedirs(outside)
+    with open(os.path.join(outside, "source.wav"), "wb") as f:
+        f.write(b"RIFF")
+    os.makedirs(isolated_db.DRAMAS_DIR, exist_ok=True)
+    _winapi.CreateJunction(outside, folder)
+    backup = str(tmp_path / "backup.zip")
+    lbs.write_backup_zip(backup, include_media=False)
+    if not connected:
+        os.rename(outside, outside + " unplugged")
+    with open(backup, "rb") as f:
+        result = lbr.restore_backup(f, confirm=True, confirm_text="RESTORE")
+    if not connected:
+        os.rename(outside + " unplugged", outside)
+    assert os.path.isjunction(folder)
+    with open(os.path.join(folder, "source.wav"), "rb") as f:
+        assert f.read() == b"RIFF"
+    assert result["previous_library_kept"] is False

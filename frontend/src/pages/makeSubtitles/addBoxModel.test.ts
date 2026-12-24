@@ -60,6 +60,8 @@ describe('Add box: the plan line', () => {
   it('for a file names the chosen language, where it runs and the translator', () => {
     expect(planForFile({ pc: 'local', language: 'zh', engine: 'deepseek' })).toBe('Transcribe it as Chinese speech on this PC, then translate it with DeepSeek.')
     expect(planForFile({ pc: 'remote', language: 'ja', engine: '' })).toBe('Transcribe it as Japanese speech on the main PC, then translate it.')
+    expect(planForFile({ pc: 'local', language: 'zh', engine: 'openai_compatible', priceUnknown: true })).toBe(
+      'Transcribe it as Chinese speech on this PC, then translate it with OpenAI-compatible. The provider bills the translation, and no spending cap in Baihe can stop it.')
   })
   it('for a link names the profile and its engine, or what is missing', () => {
     expect(planForLink({ pc: 'local', allowed: true, source: false, loaded: true, profile: 'Fast', engine: 'deepseek' }))

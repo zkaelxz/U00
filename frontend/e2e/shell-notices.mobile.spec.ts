@@ -49,3 +49,16 @@ test('three notices: one in full, 44px targets, and "+2 more" opens the rest', a
   await expect(bars(page)).toContainText([TEXT.remoteWarn])
   expect(unmocked).toEqual([])
 })
+
+test('a closed notice wraps in the bell, with a 44px link', async ({ page }) => {
+  const { unmocked } = await mockNotices(page, { remote: 'critical' })
+  await page.goto('/')
+  await host(page).getByRole('button', { name: 'Dismiss remote access notice' }).tap()
+  await page.getByRole('button', { name: 'Alerts', exact: true }).tap()
+  const panel = page.getByRole('region', { name: 'Recent alerts' })
+  await expect(panel.getByRole('list', { name: 'Dismissed notices' }).getByRole('listitem')).toContainText([TEXT.remoteCritical])
+  await expectTargetsAtLeast44(panel, 'a, button', { nonEmpty: true })
+  expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  await expectNoSidewaysScroll(page)
+  expect(unmocked).toEqual([])
+})

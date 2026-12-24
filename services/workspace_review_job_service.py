@@ -175,7 +175,7 @@ def run_fix_flagged_lines_job(job_id, drama_id, lines, audio_path, whisper_size,
                                default_female_pronouns=None, style_note="", principal=None):
     """
     Bulk version of the single-line 🔧 tools in Review & edit: for every
-    currently-flagged line, re-transcribes its own timing window from the
+    currently-flagged line not marked Checked, re-transcribes its own timing window from the
     original audio (skipped if there's no audio -- novel-narration has
     none to re-transcribe -- and for a KEEP_SOURCE_FLAGS line) and re-translates the result, clearing the
     flag on whichever lines that actually changed something for (a reply
@@ -194,8 +194,8 @@ def run_fix_flagged_lines_job(job_id, drama_id, lines, audio_path, whisper_size,
     Each re-translation gets the same context a translate run uses
     (glossary, style guidelines, locale, the line's character name).
     """
-    flagged, timing_skipped = fixflag_translate.split_timing_flags(
-        [ln for ln in lines if ln.flag])
+    unchecked, checked_skipped = fixflag_translate.split_checked([ln for ln in lines if ln.flag])
+    flagged, timing_skipped = fixflag_translate.split_timing_flags(unchecked)
     drama = db.get_drama(drama_id) or {}
     glossary_terms, style_guidelines, character_names = build_run_style_context(
         drama_id, drama, lines, profile_service.style_preset(drama), with_emotions=False,
@@ -248,5 +248,6 @@ def run_fix_flagged_lines_job(job_id, drama_id, lines, audio_path, whisper_size,
         "fixed_count": outcome["fixed"], "total_flagged": total_flagged, "errors": errors[:20],
         "cap_reached": outcome["cap_reached"], **paid_job_service.stop_fields(limits),
         **({"timing_skipped_count": timing_skipped} if timing_skipped else {}),
+        **({"checked_skipped_count": checked_skipped} if checked_skipped else {}),
         **({"unchanged_count": outcome["unchanged"]} if outcome["unchanged"] else {}), **kept})
 

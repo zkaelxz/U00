@@ -157,7 +157,7 @@ Filename: "{app}\python\python.exe"; Parameters: "-s ""{app}\app\installer\launc
 var
   DataDirPage: TInputDirWizardPage;
   PostInstallFailed, ServiceFailed: Boolean;
-  DataDirCreatedBySetup, DataDirIsNew, PostInstallStarted: Boolean;
+  DataDirCreatedBySetup, DataDirIsNew, FirstInstall, PostInstallStarted: Boolean;
   // Kept for DeinitializeSetup, which runs after the wizard's pages are gone.
   NewDataDir: String;
   // Uninstall state, read in InitializeUninstall while the files still exist.
@@ -414,6 +414,56 @@ begin
   Result := RemoveBackslashUnlessRoot(Trim(DataDirPage.Values[0]));
 end;
 
+// The data folder this install already uses: from its marker, or as the
+// last Setup run stored it when the marker can't be read. '' on a first install.
+function KnownDataDir(const AppDir: String): String;
+var
+  Created: Boolean;
+begin
+  Result := ReadMarker(AddBackslash(AppDir) + 'app\INSTALLED', AppDir, Created);
+  if Result = '' then
+    Result := GetPreviousData('DataDir', '');
+end;
+
+// True when Name is the only thing in Dir.
+function HoldsOnly(const Dir, Name: String): Boolean;
+var
+  Rec: TFindRec;
+  Others: Boolean;
+begin
+  Result := False;
+  Others := False;
+  if FindFirst(AddBackslash(Dir) + '*', Rec) then
+  try
+    repeat
+      if CompareText(Rec.Name, Name) = 0 then
+        Result := True
+      else if (Rec.Name <> '.') and (Rec.Name <> '..') then
+        Others := True;
+    until not FindNext(Rec);
+  finally
+    FindClose(Rec);
+  end;
+  Result := Result and not Others;
+end;
+
+// True when the chosen data folder is the one this install already uses, but
+// it isn't there: renamed, moved, or on a drive that isn't connected. Making
+// it again would open an empty library while the real one is untouched. A
+// background service set up before its log moved out of the data folder makes
+// library\logs\service there on its own, so that alone still counts as
+// missing (portable._holds_only_the_service_log).
+function DataDirMissing(const AppDir: String): Boolean;
+var
+  Dir: String;
+begin
+  Dir := DataDir();
+  Result := (NormDir(KnownDataDir(AppDir)) = NormDir(Dir)) and
+    (not DirExists(Dir) or
+     (HoldsOnly(Dir, 'library') and HoldsOnly(Dir + '\library', 'logs') and
+      HoldsOnly(Dir + '\library\logs', 'service')));
+end;
+
 // The Baihe Studio items already in Dir, by the names an uninstall that
 // ticks "delete" removes (library, .env, model_cache), as a bullet list;
 // '' if none.
@@ -479,6 +529,10 @@ var
   OldCreated: Boolean;
 begin
   Result := True;
+  // Setup "clicks" through the pages of a silent run as well, where nobody
+  // can answer a box; PrepareToInstall checks there instead.
+  if WizardSilent() then
+    Exit;
   if CurPageID = wpSelectDir then
   begin
     Problem := InstallDirProblem(WizardDirValue());
@@ -496,6 +550,13 @@ begin
       MsgBox(Problem, mbError, MB_OK);
       Result := False;
     end
+    // Asked about another folder than before too: it may be a mistyped one.
+    else if DataDirMissing(WizardDirValue()) or
+       ((KnownDataDir(WizardDirValue()) <> '') and not DirExists(DataDir())) then
+      Result := MsgBox('The folder ' + DataDir() + ' can''t be found, so your library isn''t there.' + #13#10#13#10 +
+        'If you moved or renamed your data folder, choose No and enter the folder it is in now. If it is on ' +
+        'a USB, external or network drive, choose No and connect the drive first.' + #13#10#13#10 +
+        'Start with a new, empty library in that place instead?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES
     // An existing folder outside the user's own profile keeps whatever
     // permissions it has, which may let other accounts on this PC read
     // the API keys saved there. (A new folder there is limited to this
@@ -858,10 +919,14 @@ var
   OldDir: String;
   OldCreated: Boolean;
 begin
-  // Checked here too: NextButtonClick doesn't run for a silent install.
+  // Checked here too: NextButtonClick asks nothing in a silent run.
   Result := InstallDirProblem(ExpandConstant('{app}'));
   if Result = '' then
     Result := DataDirProblem(DataDir(), ExpandConstant('{app}'));
+  // Asked on the data folder page; a silent run has nobody to ask.
+  if (Result = '') and WizardSilent() and DataDirMissing(ExpandConstant('{app}')) then
+    Result := 'Your data folder ' + DataDir() + ' can''t be found, so nothing was changed. Connect the drive ' +
+      'it is on, or put the folder back, then run Setup again.';
   if (Result = '') and InstalledPythonIsNewer() then
     Result := 'This Setup is older than the Baihe Studio already installed here, so nothing was changed. Use a newer Setup.';
   if Result <> '' then
@@ -870,6 +935,8 @@ begin
   // it, or an earlier install did): only then may a clean uninstall
   // remove the folder itself. Read before the old marker is replaced.
   OldDir := ReadMarker(ExpandConstant('{app}\app\INSTALLED'), ExpandConstant('{app}'), OldCreated);
+  // A Setup stopped halfway has removed the marker, but not what an earlier run recorded.
+  FirstInstall := (OldDir = '') and (GetPreviousData('DataDir', '') = '');
   DataDirIsNew := not DirExists(DataDir());
   if DataDirIsNew then
     NewDataDir := DataDir();
@@ -917,6 +984,9 @@ begin
   // leaves the permissions the user may have adjusted since.
   if DataDirIsNew then
     Params := Params + ' --data-dir-new';
+  // An update deleted the old marker by now, so the install step can't tell.
+  if FirstInstall then
+    Params := Params + ' --first-install';
   Log('Running the install step: python.exe ' + Params);
   if not Exec(ExpandConstant('{app}\python\python.exe'), Params, ExpandConstant('{app}\app'),
       SW_HIDE, ewWaitUntilTerminated, ResultCode) then
@@ -1715,6 +1785,7 @@ begin
       DeleteFile(UninstDataDir + '\launcher\shutdown.token');
       DeleteFile(UninstDataDir + '\launcher\starting.lock');
       DeleteFile(UninstDataDir + '\launcher\server.lock');
+      DeleteFile(UninstDataDir + '\launcher\env.lock');
       DeleteFile(UninstDataDir + '\launcher\server.log');
       DeleteFile(UninstDataDir + '\launcher\install.log');
       RemoveDir(UninstDataDir + '\launcher');

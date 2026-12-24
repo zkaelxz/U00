@@ -122,6 +122,16 @@ def _migrate_line_columns(conn):
         db._safe_alter(conn, "ALTER TABLE lines ADD COLUMN mark TEXT")
 
 
+def _add_line_history_columns(conn):
+    have = {r[1] for r in conn.execute("PRAGMA table_info(line_history)")}
+    # 1: taken before a change to one line. NULL also covers copies from before this was recorded.
+    if "small_change" not in have:
+        db._safe_alter(conn, "ALTER TABLE line_history ADD COLUMN small_change INTEGER")
+    # JSON of what a find-and-replace changed in the series' memory (db.replace_in_translation_memory).
+    if "memory_changes" not in have:
+        db._safe_alter(conn, "ALTER TABLE line_history ADD COLUMN memory_changes TEXT")
+
+
 def _add_topic_chapters_column(conn):
     # JSON [{"start": seconds, "title": text}] (services/topic_chapter_service.py); NULL: none made.
     # Apart from the column list: _migrate_drama_columns is at its length limit.
@@ -433,6 +443,10 @@ def _migrate_scanlate_columns(conn):
         # The proofreader's "this page is done" mark; it is not content, so it never bumps rev or
         # enters the editor's undo list, and no render or job rewrites it.
         db._safe_alter(conn, "ALTER TABLE pages ADD COLUMN checked INTEGER NOT NULL DEFAULT 0")
+    if "rendered_rev" not in page_cols:
+        # The rev the typeset picture was drawn from. An edit bumps rev and leaves the picture, so a
+        # difference means the picture shows older text; NULL is a picture from before this was kept.
+        db._safe_alter(conn, "ALTER TABLE pages ADD COLUMN rendered_rev INTEGER")
 
 
 def _migrate_bulk_job_columns(conn):
@@ -727,6 +741,18 @@ def _migrate_line_refs_to_ids():
         if conn.in_transaction:
             conn.execute("ROLLBACK")
         raise
+    finally:
+        conn.close()
+
+
+def _add_typed_note_column():
+    # 1: a person typed the note. 0: generated. NULL: saved before this was recorded, so it may be a person's.
+    # Its own step after _migrate_line_refs_to_ids, whose rebuild would drop it from a very old library's table.
+    conn = db.get_conn()
+    try:
+        if "typed" not in {r[1] for r in conn.execute("PRAGMA table_info(translation_notes)")}:
+            db._safe_alter(conn, "ALTER TABLE translation_notes ADD COLUMN typed INTEGER")
+        conn.commit()
     finally:
         conn.close()
 

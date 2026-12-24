@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { getPcMode, resetPcModeForTests } from './pcOnly'
 import {
+  checkSourceStages,
   clearSourcesCache,
   dismissNotification,
   getSourcesJobResult,
@@ -14,6 +15,7 @@ import {
   setSourceEnabled,
   setSourcePace,
   seriesJobId,
+  stageCheckJobId,
   startMigrateSearch,
   startSearch,
   startSeries,
@@ -109,6 +111,7 @@ describe('sources api', () => {
     await setAdultEnabled('foo', true, f)
     await setSourcePace('foo', 'careful', f)
     await resetSourceHealth('foo', f)
+    await checkSourceStages('foo', f)
     await updateSourcesSettings({ pace_max_delay: 10 }, f)
     await clearSourcesCache(f)
     await rollbackProfile('site.example', 'novel', 2, f)
@@ -117,15 +120,17 @@ describe('sources api', () => {
       '/api/sources/foo/adult',
       '/api/sources/foo/pace',
       '/api/sources/foo/health/reset',
+      '/api/sources/foo/health/check',
       '/api/sources/settings',
       '/api/sources/cache/clear',
       '/api/sources/profiles/site.example/novel/rollback',
     ])
     const bodies = mock.mock.calls.map(([, i]) => (i.body ? JSON.parse(i.body) : undefined))
     expect(bodies).toEqual([
-      { enabled: false }, { enabled: true }, { pace: 'careful' }, undefined, { pace_max_delay: 10 }, { confirm: true }, { version: 2 },
+      { enabled: false }, { enabled: true }, { pace: 'careful' }, undefined, undefined, { pace_max_delay: 10 }, { confirm: true }, { version: 2 },
     ])
     for (const [, init] of mock.mock.calls) expect(localHeader(init)).toBe('1')
+    expect(stageCheckJobId('foo')).toBe('sources_stagecheck_foo')
   })
 
   it('a 403 on a settings call marks the tab remote', async () => {

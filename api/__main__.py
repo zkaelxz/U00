@@ -167,6 +167,10 @@ def _undo_failed_upgrade(error):
     if info is None:
         return
     _log_error("Updating the library failed", error)
+    if info.get("from") == info["to"]:   # a source checkout: only its code changed, not its version
+        _refuse_to_start("The updated code could not change the library, so Baihe put back the copy from before the "
+                         "update. Nothing from before the update was lost. Start Baihe again after the next update, "
+                         "or go back to the code you had before." + _proxy_signin_note(info))
     old = f"Baihe {info['from']}" if info.get("from") else "the version you had before"
     _refuse_to_start(f"Updating the library to Baihe {info['to']} failed, so Baihe put back the copy from before "
                      "the update. Nothing from before the update was lost. "
@@ -223,13 +227,13 @@ def _serve_library():
     import uvicorn
     import cuda_runtime_path
     import db
-    from lib.errors import UnfinishedRestoreError
+    from lib.errors import LibraryMissingError, UnfinishedRestoreError
     try:
         # First: the log below lives in the library folder, and a folder
         # created for it must not hide a library a restore set aside.
         for note in db.library_startup_notes(db.LIBRARY_DIR):
             print(f"NOTE: {note}", flush=True)
-    except UnfinishedRestoreError as e:
+    except (UnfinishedRestoreError, LibraryMissingError) as e:
         _refuse_to_start(e.message, log=False)
     _open_library(db)
     # A warning, not a refusal: the library itself is fine and the rest of

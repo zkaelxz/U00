@@ -412,15 +412,15 @@ def apply_emotion_results(bulk_job_id: int, results) -> dict:
 
 def apply_notes_results(bulk_job_id: int, results) -> dict:
     """Applies translation notes (submit_bulk_translation_notes) by line
-    id. No "kept your edit" check -- notes are additive
-    (db.save_translation_notes upserts per drama+line+term), never
-    overwriting a whole field the way flag/emotion do -- but a line whose
-    source changed or was deleted since submission is still dropped, same
+    id. Notes are additive (db.save_translation_notes upserts per
+    drama+line+term, and leaves a person's note on the same line and term
+    alone, counted as kept_your_edit). A line whose
+    source changed or was deleted since submission is dropped, same
     as every other kind, since a note about since-changed text would be
     about the wrong thing."""
     job = require_bulk_job(bulk_job_id)
     row_by_id, ids_by_key, _, cur_by_id = _load_apply_context(bulk_job_id, job["drama_id"])
-    counts = {"applied": 0, "dropped_deleted": 0, "flagged_source_changed": 0,
+    counts = {"applied": 0, "dropped_deleted": 0, "flagged_source_changed": 0, "kept_your_edit": 0,
               "failed_requests": 0, "unknown_requests": 0, "unparsable_requests": 0}
     notes = []
 
@@ -456,5 +456,6 @@ def apply_notes_results(bulk_job_id: int, results) -> dict:
                 counts["applied"] += 1
 
     if notes:
-        db.save_translation_notes(job["drama_id"], notes)
+        counts["kept_your_edit"] = db.save_translation_notes(job["drama_id"], notes)
+        counts["applied"] -= counts["kept_your_edit"]
     return counts

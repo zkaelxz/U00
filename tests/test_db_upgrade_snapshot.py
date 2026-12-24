@@ -136,10 +136,26 @@ def test_no_copy_when_a_staged_restore_is_migrated(library, monkeypatch, tmp_pat
 
 
 @pytest.mark.parametrize("source, copies", [("2.1.0-dev", 1), ("2.0.0-dev", 0), ("1.9.0-dev", 0)])
-def test_a_checkout_copies_only_when_it_moves_the_version_on(library, monkeypatch, source, copies):
+def test_a_checkout_copies_when_its_version_or_its_table_code_changed(library, monkeypatch, source, copies):
     monkeypatch.setattr(portable, "SOURCE_VERSION", source)
     _start(monkeypatch, None)
     assert len(_copies()) == copies
+    monkeypatch.setattr(db, "_table_code_digest", lambda: "pulled")
+    _start(monkeypatch, None)
+    assert len(_copies()) == copies + 1
+    _start(monkeypatch, None)
+    assert len(_copies()) == copies + 1
+
+
+def test_a_checkouts_failed_pull_puts_the_library_back(library, monkeypatch):
+    _start(monkeypatch, None)
+    monkeypatch.setattr(db, "_table_code_digest", lambda: "pulled")
+    with monkeypatch.context() as broken:
+        _fail_migration(broken)
+        with pytest.raises(SystemExit) as refused:
+            _start(broken, None)
+    assert "go back to the code you had before" in str(refused.value)
+    assert _titles() == ["Kept"]
 
 
 def test_a_library_from_before_versions_were_recorded_is_copied(library, monkeypatch):

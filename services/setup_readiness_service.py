@@ -18,7 +18,7 @@ import time
 import diagnostics
 import diagnostics_torch
 import qwen3_native
-from engine_backends import local, engine_registry
+from engine_backends import compatible_server, local, engine_registry
 import whisper_models
 from engine_backends.redaction import redact_secrets
 from services import settings_service
@@ -143,6 +143,7 @@ def _compute() -> dict:
     out["nemotron_transformers"] = _safe(_nemotron_transformers_ok)
     for engine in _KEYS:
         out[f"key_{engine}"] = _safe(lambda e=engine: settings_service.resolve_key(e))
+    out["openai_compatible_set_up"] = _safe(compatible_server.is_set_up)
     try:
         out["ollama_reachable"], out["ollama_model_pulled"] = _ollama_state()
     except Exception:
