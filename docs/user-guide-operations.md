@@ -888,7 +888,9 @@ together.
   pressed yet (such as Search with no title) shows greyed with
   readable text, as in Frost, instead of a blank violet pill. When you are signed in with your own account,
   your theme (Match this device, Light, Dark, Sepia or OLED black) is saved on the account, so it follows you
-  to every device you sign in on; the PC owner without an account keeps it per browser.
+  to every device you sign in on; the PC owner without an account keeps it per browser. The browser's own bar
+  on a phone, and the status bar of Baihe installed from Chrome, take the theme's page colour where the
+  browser allows it.
 - Smaller screen details: a message that names a setting ("Add it in Settings", "Settings > Spending") links
   to it, in errors, job text and the queue. Settings > Menu items marks the items the Simple menu leaves out
   as "Advanced menu only". Diagnostics > Resources has a "Change limits" link to PC alerts and leaves out GPU

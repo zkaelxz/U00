@@ -52,7 +52,7 @@ export type Route =
   // The share picker: what to do with a link shared to Baihe ("#/share?url=<link>").
   | { name: 'share'; url?: string }
   // tab: "#/sources?tab=manage" opens Sites; no tab opens the source list.
-  // url: "#/sources?url=<link>" (the installed app's Share to Baihe) fills the Paste a link box.
+  // url: "#/sources?url=<link>" (the installed app's Share to Baihe) fills Browse's box.
   // open: "#/sources?source=mh&series=12&title=Name" opens that series' chapter list (the Updates page's New chapters rows).
   // q: "#/sources?q=Name" (the Add page hands a typed name over) fills the search box and runs it.
   | { name: 'sources'; tab?: SourcesTab; url?: string; open?: OpenSeries; q?: string }

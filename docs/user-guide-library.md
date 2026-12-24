@@ -187,12 +187,13 @@ Raw and translated text side by side, for proofing and language learning.
   as this browser's defaults.
 - **Spoiler-free** (a toggle in the Reader's preferences, on by default) limits character lookups,
   explanations, relationship maps and the wiki to the lines up to the page you have reached. Ask about the
-  story still uses the whole title.
+  story can still use later lines.
 - **Universe wiki**: an encyclopedia built as you read (characters, places, sects, artifacts, events), updated
   on re-extraction and exportable as Markdown.
 - **Story tools**: who is this character, relationship map (Mermaid), spoiler-safe recap, explain an idiom or
-  reference; **Ask about the story** answers from the whole title, including later lines, so it can spoil (an
-  answer the engine blocked or left empty shows as an error). These need an API key.
+  reference; **Ask about the story** can use lines after the page you are on, so it can spoil (an
+  answer the engine blocked or left empty shows as an error). It reads the first 300 lines of a title, and
+  the relationship map the first 400 in reach; a line under the answer says so when the title is longer. These need an API key.
 - **Engine chosen for members**: a member account (and anyone on another device, until an admin there presses
   **Show options**) sees "The AI engine is chosen for you." instead of the AI engine picker in Words and Story
   tools, "The voice engine is chosen for you." in Listen, and on a comic's Translate panel "The engine and
