@@ -431,7 +431,7 @@ def backup_report(snap: str, names, missed: MissedFiles, include_media: bool = T
         folders = "folder" if len(missed.unreachable) == 1 else "folders"
         notes.append(f"The library's {' and '.join(missed.unreachable)} {folders} could not be read, so what is "
                      "in there is not in this backup. If it is on another drive, check that the drive is connected.")
-    if missing:
+    if media and missing:
         noun = "title" if media["titles"] == 1 else "titles"
         verb = "has" if len(missing) == 1 else "have"
         which = "" if missed.unreachable else ": " + _some([titles[str(did)] for did in missing])
@@ -606,8 +606,8 @@ def removed_note(skipped: int):
             f"{skipped} files were removed while it ran and are not in it.")
 
 
-def joined_notes(*notes):
-    return " ".join(note for note in notes if note) or None
+def joined_notes(*notes) -> str:
+    return " ".join(note for note in notes if note)
 
 
 def start_backup() -> dict:

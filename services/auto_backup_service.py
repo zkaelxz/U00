@@ -141,7 +141,7 @@ def settings_overview() -> dict:
             "last_error": state.get("last_error"),
             "last_note": lbs.joined_notes(
                 SOURCES_LEFT_OUT if state.get("last_sources_left_out") else None,
-                state.get("last_text_note")),
+                state.get("last_text_note")) or None,
             "media_note": state.get("last_media_note"),
             "next_run_at": _iso(nxt) if nxt else None,
             "running": job_running(),
@@ -167,6 +167,21 @@ def job_running() -> bool:
 
 class _NotStarted(Exception):
     """Nothing was written; the text says why, for the owner."""
+
+
+def _record_success(now, include_media: bool, size: int, sources_left_out: bool, report: dict):
+    started, note = _iso(now), report["note"]
+    # Written by every run, so an older app's state gets its own date for media too.
+    counted = now if include_media and report["reached"] else last_media_at(_get_state())
+    media = {"last_media_success_at": _iso(counted) if counted else None}
+    if include_media:
+        media.update(last_media_attempt_at=started, last_media_note=note,
+                     last_media_whole=report["media"]["whole"])
+    _update_state(last_success_at=started, last_error=None, last_copy_size=size,
+                  last_copy_kind=space.copy_kind(include_media),
+                  last_sources_left_out=sources_left_out,
+                  last_out_of_reach=not report["reached"],
+                  last_text_note=None if include_media else note, **media)
 
 
 def _backup_job(job_id, include_media: bool, scheduled: bool = False):
@@ -253,24 +268,13 @@ def _backup_job(job_id, include_media: bool, scheduled: bool = False):
         if tmp is not None:
             with contextlib.suppress(OSError):
                 os.remove(tmp)
-    kind = space.copy_kind(include_media)
     sources_left_out = bool(left_out)
-    note = report["note"]
-    # Written by every run, so an older app's state gets its own date for media too.
-    counted = now if include_media and report["reached"] else last_media_at(_get_state())
-    media = {"last_media_success_at": _iso(counted) if counted else None}
-    if include_media:
-        media.update(last_media_attempt_at=started, last_media_note=note,
-                     last_media_whole=report["media"]["whole"])
-    _update_state(last_success_at=started, last_error=None, last_copy_size=size,
-                  last_copy_kind=kind, last_sources_left_out=sources_left_out,
-                  last_out_of_reach=not report["reached"],
-                  last_text_note=None if include_media else note, **media)
-    background_jobs.set_result(job_id, {"size": size, "kind": kind,
+    _record_success(now, include_media, size, sources_left_out, report)
+    background_jobs.set_result(job_id, {"size": size, "kind": space.copy_kind(include_media),
                                         "skipped_count": len(skipped),
                                         "sources_left_out": sources_left_out})
     background_jobs.update_progress(job_id, 1.0, lbs.joined_notes(
-        "Backup ready.", lbs.removed_note(len(skipped)), note,
+        "Backup ready.", lbs.removed_note(len(skipped)), report["note"],
         SOURCES_LEFT_OUT if sources_left_out else None))
 
 

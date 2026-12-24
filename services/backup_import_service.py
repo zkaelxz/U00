@@ -492,11 +492,8 @@ def import_dramas(stream, drama_ids, confirm=False, confirm_text="", principal=N
                         text_only = (backup_novel_text.titles_in(zf) & set(ids)) - media
                         if media or text_only:
                             staging = db.new_media_staging()
-                        for did in ids:
-                            if did in media:
-                                stagings[did] = drs.stage_media(zf, did, staging)
-                            elif did in text_only:
-                                texts[did] = drs.stage_novel_text(zf, did, staging)
+                            stagings = {did: drs.stage_media(zf, did, staging) for did in media}
+                            texts = {did: drs.stage_novel_text(zf, did, staging) for did in text_only}
                 except (OSError, zipfile.BadZipFile):
                     raise InvalidInputError(_BAD_FILE) from None
             result = _import_from(backup.db_path, ids, stagings, staging, principal, join,
