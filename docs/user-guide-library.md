@@ -567,12 +567,12 @@ Raw and translated text side by side, for proofing and language learning.
   on and fades a moment later (PC and phone).
 - **Translation versions**: every translation run is saved with its engine and model; compare versions side by
   side and activate one (the current one is snapshotted first).
+- **What Line history keeps**: a find and replace takes a copy too. Beside the 20 most recent copies, the newest
+  of each kind always stays, and copies from before a change to a single line (a split, a delete, a line heard
+  again) have 20 places of their own, so small fixes never push out the copy from before a re-transcribe.
 - **Undo**: line snapshots are taken before risky edits (a force re-translate, an applied merge, a
-  re-transcribe, a shorten, a cleanup, a find and replace, activating a version); restore from Records → Line
-  history. The 20 most recent are kept, with the newest of each kind, so a run of small fixes never pushes
-  out the one from before a re-transcribe. Those from before a change to a single line (a split, a delete, a
-  line heard again) are counted apart, 20 more. All but the newest 3 are stored compressed, and they restore
-  the same way.
+  re-transcribe, a shorten, a cleanup, activating a version); restore from Records → Line history (the 20 most
+  recent are kept; all but the newest 3 are stored compressed, and they restore the same way).
 - **Drama IDs skip numbers after a deletion, on purpose.** Lines, glossaries and versions reference a drama by
   id, so reusing one could re-attach stale rows or conflict with an older backup.
 
