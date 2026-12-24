@@ -367,7 +367,8 @@ def _run_narration_job(job_id, drama_id, text, engine_name, api_key, model, fres
         engine_name, api_key, model,
         free_tier=bool(settings_service.get("gemini_free_tier")),
         base_url=(settings_service.ollama_url() if engine_name == "ollama" else None))
-    known = [c["character_name"] for c in db.list_characters(drama_id) if c["character_name"]]
+    characters = db.list_characters(drama_id)
+    known = [c["character_name"] for c in characters if c["character_name"]]
     done, _checkpoint = tagging_checkpoint(
         drama_id, text, engine_name, getattr(engine, "model", model), known, fresh=fresh)
     if done:
@@ -387,7 +388,7 @@ def _run_narration_job(job_id, drama_id, text, engine_name, api_key, model, fres
         raise RuntimeError(f"{str(stop).rstrip('.')}. Chunks already tagged are kept; run it again to continue.") from None
     _raise_if_cancelled(job_id)
     for ln in lines:
-        ln.speaker = _tagged_label(by_idx.get(ln.idx))
+        ln.speaker = _speaker_meant(_tagged_label(by_idx.get(ln.idx)), characters)
 
     _finish(job_id, drama_id, lines, append, chapters, whole_text)
 
@@ -403,6 +404,15 @@ def _tagged_label(raw) -> str:
                    if ch.isspace() or not unicodedata.category(ch).startswith(("C", "Zl", "Zp")))
     kept = re.sub(r"\.{2,}", "\u2026", kept)
     return " ".join(kept.split())[:MAX_SPEAKER_LABEL_LEN].strip() or "Narrator"
+
+
+def _speaker_meant(label: str, characters: list) -> str:
+    """The model is told the characters' names, so it answers with them: a name typed for a
+    speaker means that speaker, not a new one without its voice. A speaker's own label wins."""
+    if any(c["speaker_label"] == label for c in characters):
+        return label
+    return next((c["speaker_label"] for c in characters
+                 if c["character_name"] and _tagged_label(c["character_name"]) == label), label)
 
 
 def _finish(job_id, drama_id, lines, append, chapters, whole_text, notice=None):
@@ -512,9 +522,16 @@ def _realign_status(drama_id, was_translated) -> None:
         translation_finish.mark_translated_if_complete(drama_id)
 
 
+def _name_speakers(drama_id, lines) -> None:
+    """Call once `lines` are saved: the names are part of the tagging checkpoint's key, so names
+    added before a save that is refused would make the next try pay for the tagging again."""
+    db.name_unnamed_speakers(drama_id, sorted({ln.speaker or "Narrator" for ln in lines}))
+
+
 def _append_lines(job_id, drama_id, lines, notice=None):
-    """Adds the new chunks after the saved lines, which are written back exactly as read, so edits
-    made in Review survive. Refuses (ConflictError) if the lines changed while the job ran."""
+    """Adds the new chunks after the saved lines, which keep everything but the position times of a
+    never-narrated title, so edits made in Review survive. Refuses (ConflictError) if the lines
+    changed while the job ran."""
     job_timing.mark_stage(job_id, "Save")
     background_jobs.update_progress(job_id, 0.9, notice or "Saving lines...")
     _refuse_while_lines_are_used(drama_id)
@@ -523,9 +540,9 @@ def _append_lines(job_id, drama_id, lines, notice=None):
     first = max((ln.idx for ln in existing), default=-1) + 1
     for n, ln in enumerate(lines):
         ln.idx = first + n
-    _place_times(existing + lines, existing, existing)
-    for label in sorted({ln.speaker or "Narrator" for ln in lines}):
-        db.upsert_character(drama_id, label, character_name=label)
+    # Copies: the unchanged check below compares against the lines as read.
+    kept = [copy.copy(ln) for ln in existing]
+    _place_times(kept + lines, kept, kept)
     db.save_line_history_snapshot(drama_id, existing, "before adding chapters")
     drama_dir = os.path.join(db.DRAMAS_DIR, str(drama_id))
     waiting = novel_text.read_pending_lines(drama_dir)
@@ -533,7 +550,8 @@ def _append_lines(job_id, drama_id, lines, notice=None):
         # Written before the lines are, so a stop after they are saved and before the marker is cleared
         # is recognised by the next retry instead of appending them a second time.
         novel_text.write_pending_lines(drama_dir, waiting.chars, waiting.length, len(existing), len(lines))
-    db.save_lines(drama_id, existing + lines, expect_unchanged=existing)
+    db.save_lines(drama_id, kept + lines, expect_unchanged=existing)
+    _name_speakers(drama_id, lines)
     if lines:
         # The new lines have no English yet; a title still marked Translated would be skipped by bulk translate.
         db.set_status_if(drama_id, "translated", "aligned")
@@ -571,12 +589,11 @@ def _save_chapters(job_id, drama_id, lines, chapters, whole_text, notice=None):
     for idx, ln in enumerate(result_lines):
         ln.idx = idx
     _place_times(result_lines, existing, timed)
-    for label in sorted({ln.speaker or "Narrator" for ln in lines}):
-        db.upsert_character(drama_id, label, character_name=label)
     if existing:
         db.save_line_history_snapshot(drama_id, existing, "before split and name speakers (chapters)")
     was_translated = _is_translated(drama_id)
     db.save_lines(drama_id, result_lines, expect_unchanged=existing)
+    _name_speakers(drama_id, lines)
     _realign_status(drama_id, was_translated)
     finish_tagging_checkpoint(drama_id)
     result = {"line_count": len(result_lines), "chapters": [chapters[0], chapters[1]]}
@@ -589,8 +606,6 @@ def _save_lines(job_id, drama_id, lines, notice=None):
     job_timing.mark_stage(job_id, "Save")
     background_jobs.update_progress(job_id, 0.9, notice or "Saving lines...")
     _refuse_while_lines_are_used(drama_id)
-    for label in sorted({ln.speaker or "Narrator" for ln in lines}):
-        db.upsert_character(drama_id, label, character_name=label)
     background_jobs.cancel_line_jobs(drama_id)
     existing = db.load_line_objects(drama_id)
     if existing:
@@ -602,6 +617,7 @@ def _save_lines(job_id, drama_id, lines, notice=None):
     # after the read above would otherwise be overwritten by the carried-over copy.
     was_translated = _is_translated(drama_id)
     db.save_lines(drama_id, lines, expect_unchanged=existing)
+    _name_speakers(drama_id, lines)
     _realign_status(drama_id, was_translated)
     finish_tagging_checkpoint(drama_id)
     novel_text.clear_pending_lines(os.path.join(db.DRAMAS_DIR, str(drama_id)))   # the whole text was cut

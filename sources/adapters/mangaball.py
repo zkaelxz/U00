@@ -31,6 +31,10 @@ BASE_URL = "https://mangaball.com"
 API = BASE_URL + "/api/v1"
 REFERER = BASE_URL + "/"
 HOST = "mangaball.com"
+# The site answers on both; whichever one it redirects to is called directly from then on, so
+# each list page is one request to the site instead of a redirect and a second request.
+SITE_HOSTS = ("mangaball.com", "mangaball.net")
+_api_root = {"value": API}
 PAGE_SIZE = 24
 # Chapters come in copies from several scan sites; English is the only language the site's
 # readers here want, so other languages are dropped.
@@ -97,7 +101,8 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
     languages = ["en"]
     url_patterns = [r"mangaball\.(?:com|net)/title-detail/[0-9a-f]"]
     # The API took about 7 s a request in a 10-request probe; no crawl delay is published.
-    host_min_interval = {HOST: 5.0}
+    # Both hosts carry the floor: a call made straight to the redirect target is paced the same.
+    host_min_interval = {host: 5.0 for host in SITE_HOSTS}
     default_headers = {"Referer": REFERER, "Accept": "application/json"}
     images_only = True
     default_page_ext = ".webp"
@@ -106,8 +111,15 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
     cover_pace = (0.3, 0.9)
     phone_covers = True
 
+    @staticmethod
+    def _remember_redirect(resp) -> None:
+        parts = urlsplit(getattr(resp, "url", "") or "")
+        if parts.scheme == "https" and parts.hostname in SITE_HOSTS and parts.path.startswith("/api/v1/"):
+            _api_root["value"] = f"https://{parts.hostname}/api/v1"
+
     def _json(self, path: str, action: str) -> dict:
-        resp = self.client.get(API + path, action=action, use_cache=False)
+        resp = self.client.get(_api_root["value"] + path, action=action, use_cache=False)
+        self._remember_redirect(resp)
         try:
             data = json.loads(resp.content)
         except ValueError:
@@ -193,7 +205,7 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
                 for n in sorted(by_number)]
 
     def _chapters_at(self, series_id: str, limit: int) -> dict:
-        by_number, page, total = {}, 1, 1
+        by_number, seen, page, total = {}, set(), 1, 1
         while page <= min(total, MAX_CHAPTER_PAGES):
             data = self._json(f"/title/chapter-listing?title_id={series_id}&limit={limit}&page={page}",
                               f"Loading the chapter list (page {page})")
@@ -204,6 +216,12 @@ class MangaBallSource(PlainImageDownload, SourceAdapter):
             total = int(pagination.get("total_pages") or 1)
             if self.progress_cb:
                 self.progress_cb(min(page / max(total, 1), 1.0), f"Loading the chapter list (page {page} of {total})...")
+            # An empty page, or one made only of rows already seen, means the site ran out or is
+            # repeating itself; the claimed page count must not keep a job asking.
+            ids = {str(c.get("id")) for c in rows if isinstance(c, dict)}
+            if not ids or ids <= seen:
+                break
+            seen |= ids
             for chapter in rows:
                 if not isinstance(chapter, dict) or chapter.get("lang") != CHAPTER_LANGUAGE:
                     continue

@@ -351,7 +351,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
                 {text('custom_tags', 'Comma-separated, e.g. bl, favorite.')}
                 <Field
                   label={FIELD_LABELS.episode_summary}
-                  help="Key events, open threads and character state. Given to the next episode's translation as context. Filled in after a translation run; edit it freely."
+                  help="Key events, open threads and character state. Given to the next episode's translation as context. Filled in after a translation run; edit it freely, a run never replaces your text."
                   error={errors.episode_summary}
                 >
                   <textarea rows={3} value={form.episode_summary} onChange={set('episode_summary')} disabled={ro} />

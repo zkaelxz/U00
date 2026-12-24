@@ -560,24 +560,26 @@ dd { margin: 0; }
 .error-banner { border-color: var(--bad); color: var(--bad); }
 /* A long message must not squeeze Dismiss into a one-letter column. */
 .error-banner > button.link { flex-shrink: 0; white-space: nowrap; align-self: flex-start; }
-/* WarnBar (components/WarnBar.tsx): one thin line. With a mouse a long message is cut short and its full text is the
-   tooltip; a touch screen can't hover, so there it wraps instead. */
+/* WarnBar (components/WarnBar.tsx): the whole message, wrapped, with its link and × beside it. */
 .warn-bar { display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); background: var(--warn-bar-bg); color: var(--text); font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: var(--leading-tight); }
 .warn-bar-bad { background: var(--bad-soft); box-shadow: inset 3px 0 0 var(--bad); }
-.warn-bar-shell { margin: var(--space-3) 0; }
 .warn-bar-text { flex: 1 1 auto; min-width: 0; }
 .warn-bar-action { flex: none; white-space: nowrap; }
 .warn-bar-close { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--text-lg); cursor: pointer; }
 .warn-bar-close:hover:not(:disabled) { background: none; color: var(--text); }
-@media (hover: hover) and (min-width: 641px) {
-  .warn-bar-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-}
 @media (hover: none) {
   .warn-bar-action > :is(a, button), .warn-bar-close { min-height: 44px; display: inline-flex; align-items: center; }
 }
 @media (max-width: 640px) {
   .warn-bar-action > :is(a, button), .warn-bar-close { min-height: 44px; display: inline-flex; align-items: center; }
 }
+/* NoticeHost (components/NoticeHost.tsx): the shell's notices above the page, lined up with the page's edges. */
+.notice-host { display: flex; flex-wrap: wrap; align-items: start; justify-content: end; gap: 0 var(--space-2); margin: var(--space-3) 0; }
+.notice-list { flex: 1 1 20rem; display: grid; gap: var(--space-2); min-width: 0; }
+.notice-host .warn-bar-action > a, .notice-host .warn-bar-close, .notice-host .notice-more { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.notice-host .warn-bar-close { margin-inline-end: calc(-1 * var(--space-2)); }
+/* As wide for "+2 more" as for "Show less", so the bars beside it keep their width; the margin is a bar's own padding, which puts it level with the first one. */
+.notice-host .notice-more { min-width: 6rem; margin-block: var(--space-1); }
 
 .stage-source { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 
