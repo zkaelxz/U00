@@ -421,8 +421,8 @@ def translate_regions_with_image(regions: list, image: bytes, mime: str, engine,
     what the OCR got wrong, who is speaking and what the art shows; its answer
     is still applied only by id. `cast_pictures` ([{"name", "written", "pronouns",
     "data", "mime"}], the likeliest first) are characters' reference pictures sent
-    before the page, as many as the engine takes; when it refuses them the page is
-    asked about without. Returns ({id: translation}, new_context), or
+    before the page, as many as the engine takes; when they cost the page its answer it
+    is asked about without them. Returns ({id: translation}, new_context), or
     (None, previous_context) when the answer is unusable. Raises RuntimeError
     for an engine that takes no pictures, and whatever the provider raises, so
     the caller can fall back to the text-only path."""
@@ -469,20 +469,40 @@ def translate_regions_with_image(regions: list, image: bytes, mime: str, engine,
         + f"\n\nRegions on this page (JSON):\n{payload}\n\n"
         + _answer_format(names_out is not None, summary))
     max_tokens = min(max(1500, 200 * len(ids)), MAX_TOKENS_PER_CALL)
-    pictures = list(cast_pictures)[:vision.reference_limit(engine)]
-    try:
-        text, _usage = vision.ask_about_image_logged(
-            engine, (scanlate_cast.picture_intro(pictures) if pictures else "") + prompt, image, mime,
-            usage_cb, max_tokens=max_tokens, references=[(p["data"], p["mime"]) for p in pictures])
-    except Exception as exc:
-        if not pictures or not vision.may_refuse_references(exc):
-            raise
-        # Some models read one picture per request. The page is worth more than the faces.
-        text, _usage = vision.ask_about_image_logged(engine, prompt, image, mime, usage_cb,
-                                                     max_tokens=max_tokens)
-        vision.note_references_refused(engine)
+
+    def ask(shown: list) -> str:
+        intro = scanlate_cast.picture_intro(shown) if shown else ""
+        return vision.ask_about_image_logged(
+            engine, intro + prompt, image, mime, usage_cb, max_tokens=max_tokens,
+            references=[(p["data"], p["mime"]) for p in shown])[0]
+
+    text = _ask_with_cast(ask, list(cast_pictures)[:vision.reference_limit(engine)], engine)
     sources = {str(r["id"]): r.get("text") or "" for r in regions}
     return _matched_answer(text, ids, previous_context, names_out, sources, reference)
+
+
+def _ask_with_cast(ask, pictures: list, engine) -> str:
+    """The reply of `ask`(pictures) to a page. Some models read one picture a request, and a
+    provider can block a page over a face it would pass without: a request that is refused, blocked
+    or answered with no answer at all is made once more with no faces, because the page is worth
+    more than they are. An answer that is only wrong is the caller's, as for any page."""
+    from engine_backends import vision
+    if not pictures:
+        return ask([])
+    failure = None
+    try:
+        text = ask(pictures)
+        if "{" in text:
+            vision.note_references_taken(engine)
+            return text
+    except Exception as exc:
+        if not vision.may_refuse_references(exc):
+            raise
+        failure = exc
+    text = ask([])
+    if "{" in text:
+        vision.note_references_refused(engine, failure)
+    return text
 
 
 def picture_chunks(regions: list, character_notes: str = "") -> list:

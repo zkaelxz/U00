@@ -7,16 +7,21 @@ call_llm_json, whose messages are text only. DeepSeek's chat API takes no
 images and is refused here rather than sent a request it would ignore.
 """
 import base64
+import logging
 import threading
 import time
+from collections import Counter
 
 from .gemini import GeminiEngine, gemini_reply
 from .llm_tasks import _bounded
 from .local import OLLAMA_NUM_CTX_STEPS, OllamaEngine, _ollama_chat, strip_ollama_thinking
 from .openai_compat import OpenAIEngine
-from .shared import LLMTaskTimeout, TranslationCancelled, call_with_backoff, post_json
+from .shared import (ContentModerationBlocked, LLMTaskTimeout, TranslationCancelled, call_with_backoff,
+                     post_json)
 from .temperature import ollama_sampling
 from .thinking import ollama_chat_with_think
+
+log = logging.getLogger(__name__)
 
 VISION_ENGINES = ("claude", "gemini", "openai", "ollama")
 
@@ -63,39 +68,64 @@ class PicturesNotSupported(RuntimeError):
 # costs again and how thinly the model spreads its attention.
 MAX_REFERENCES = 8
 # Input tokens one reference picture (comic.cast_pictures.MAX_SIDE a side) can cost at most: about
-# 200 at Claude and 260 at Gemini and OpenAI, while Gemma may spend 1,120 on any picture.
-_REFERENCE_TOKENS = {"ollama": 1120}
+# 200 at Claude and 260 at OpenAI, while Gemini 3 and Gemma may count 1,120 for any picture.
+_REFERENCE_TOKENS = {"gemini": 1120, "ollama": 1120}
 _REFERENCE_TOKENS_OTHERS = 400
-# (engine, model) that answered a request only once its reference pictures were left out, for as
-# long as the app runs: asking such a model again on every page would only waste the time.
-_refuses_references: set = set()
+# A model that refuses a page with reference pictures and answers it without them may read only one
+# picture a request, or may have refused just these. This many refusals before it ever took any mean
+# the first, and asking it again on every page would only waste the time.
+_REFUSALS_THAT_TELL = 3
+# By (engine, model), for as long as the app runs.
+_took_references: set = set()
+_reference_refusals: Counter = Counter()
 
 
 def _model_key(engine) -> tuple:
     return getattr(engine, "name", None), getattr(engine, "model", None)
 
 
+def refuses_references(engine) -> bool:
+    """Whether this model has shown that it reads no reference pictures beside a page."""
+    key = _model_key(engine)
+    return key not in _took_references and _reference_refusals[key] >= _REFUSALS_THAT_TELL
+
+
 def reference_limit(engine) -> int:
     """How many reference pictures this engine may be sent beside a page; 0 when it takes none."""
-    key = _model_key(engine)
-    return MAX_REFERENCES if key[0] in VISION_ENGINES and key not in _refuses_references else 0
+    reads = getattr(engine, "name", None) in VISION_ENGINES
+    return MAX_REFERENCES if reads and not refuses_references(engine) else 0
 
 
 def reference_tokens(engine) -> int:
     return _REFERENCE_TOKENS.get(getattr(engine, "name", None) or "", _REFERENCE_TOKENS_OTHERS)
 
 
-def note_references_refused(engine) -> None:
-    _refuses_references.add(_model_key(engine))
+def _refused_outright(exc: BaseException | None) -> bool:
+    # A 500 that names images counts: a server running the model itself may break on them
+    # rather than refuse them.
+    status = _status(exc)
+    return status in (400, 413, 422) or (status == 500 and "image" in str(exc).lower())
 
 
 def may_refuse_references(exc: BaseException) -> bool:
-    """Whether a failed request could be about the reference pictures (too many, too big), so it is
-    worth one more try without them. A 500 that names images counts, since a server running the
-    model itself may break on them rather than refuse them; a refused key or a rate limit would
-    fail the same way again."""
-    status = _status(exc)
-    return status in (400, 413, 422) or (status == 500 and "image" in str(exc).lower())
+    """Whether a failed request could be about the reference pictures (too many, too big, or one
+    the provider blocks), so it is worth one more try without them. A refused key or a rate limit
+    would fail the same way again."""
+    return isinstance(exc, ContentModerationBlocked) or _refused_outright(exc)
+
+
+def note_references_taken(engine) -> None:
+    _took_references.add(_model_key(engine))
+
+
+def note_references_refused(engine, failure: BaseException | None) -> None:
+    """Records that a page was answered only without its reference pictures. `failure` is how the
+    request with them ended; None when a reply came but held no answer."""
+    if _refused_outright(failure):
+        _reference_refusals[_model_key(engine)] += 1
+    why = f"{type(failure).__name__} {_status(failure) or ''}".strip() if failure else "no answer"
+    log.warning("%s answered a page only without its reference pictures (%s)",
+                getattr(engine, "model", None) or getattr(engine, "name", None), why)
 
 
 def ask_about_image(engine, prompt: str, image: bytes, mime: str,
@@ -140,7 +170,7 @@ def _may_have_been_billed(exc: BaseException) -> bool:
     return not (isinstance(status, int) and 400 <= status < 500)
 
 
-def _status(exc: BaseException):
+def _status(exc: BaseException | None):
     return getattr(exc, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
 
 

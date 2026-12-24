@@ -21,6 +21,8 @@ _PAGE_INPUT_TOKENS = 8000
 _CUTTING = threading.Lock()
 OVER_CAP_NOTE = ("This page was translated without the cast's pictures: with them it could have "
                  "passed this month's spending limit. The cast's names and notes were still used.")
+REFUSED_NOTE = ("This page was translated without the cast's pictures: {model} doesn't take them. The "
+                "cast's names and notes were still used.")
 
 
 def set_picture(principal, series_id: int, character_id: int, drama_id: int, page_id: int,
@@ -67,8 +69,9 @@ def for_page(drama: dict | None, glossary_terms, engine, engine_name: str, texts
     """The cast's reference pictures to send to `engine` before a page that says `texts`, as
     translate_regions_with_image's cast_pictures: the characters most likely on it first
     (`nearby` is what the page before said), as many as the engine takes. [] when the person
-    turned them off, or when the page could pass this month's spending limit with them; `notes`
-    then gets a line saying so. Never raises: a page is worth more than its cast's pictures."""
+    turned them off, and with a line in `notes` when the model refuses them or the page could pass
+    this month's spending limit with them. Never raises: a page is worth more than its cast's
+    pictures."""
     try:
         return _for_page(drama or {}, glossary_terms, engine, engine_name, list(texts), nearby, notes)
     except Exception as exc:
@@ -82,20 +85,22 @@ def _for_page(drama, glossary_terms, engine, engine_name, texts, nearby, notes) 
         return []
     versions = db.series_character_picture_versions(series_id)
     limit = min(len(versions), vision.reference_limit(engine))
-    if not limit:
+    why_not = None
+    if versions and vision.refuses_references(engine):
+        why_not = REFUSED_NOTE.format(model=getattr(engine, "model", None) or "the chosen engine")
+    elif limit and not _fits_the_month(engine, engine_name, len(texts), limit):
+        why_not = OVER_CAP_NOTE
+    if why_not and notes is not None and ("info", why_not) not in notes:
+        notes.append(("info", why_not))
+    if why_not or not limit:
         return []
-    if not _fits_the_month(engine, engine_name, len(texts), limit):
-        if notes is not None and ("info", OVER_CAP_NOTE) not in notes:
-            notes.append(("info", OVER_CAP_NOTE))
-        return []
-    # Everyone, not only those with a picture: a shared name must count as shared.
-    cast = [p for p in scanlate_cast.people(db.list_series_characters(series_id), glossary_terms)
-            if p["row"]["id"] in versions]
+    cast = scanlate_cast.people(
+        [row for row in db.list_series_characters(series_id) if row["id"] in versions], glossary_terms)
     chosen = []
     for person in scanlate_cast.likeliest_first(cast, texts, nearby):
         stored = db.get_series_character_picture(series_id, person["row"]["id"], cast_pictures.MAX_BYTES)
         if stored is not None and cast_pictures.is_usable(stored["image"]):
-            chosen.append({"name": person["name"], "written": person["main"],
+            chosen.append({"name": person["name"], "written": ", ".join(person["written"]),
                            "pronouns": person["pronouns"], "data": stored["image"],
                            "mime": cast_pictures.MIME})
         if len(chosen) == limit:

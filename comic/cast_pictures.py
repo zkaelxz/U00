@@ -5,9 +5,8 @@ import io
 
 from comic import page_import_limits
 
-# Gemini bills a picture as one 258-token tile only while both sides fit 384 pixels, and Claude
-# counts about 196 tokens at this size. It is sent again with every page, and a face or a
-# half-figure is still clear.
+# It is sent again with every page, and most models charge by size: about 200 tokens at Claude and
+# 260 at OpenAI for this one, on which a face or a half-figure is still clear.
 MAX_SIDE = 384
 # Smaller than this there is nothing to recognise someone by.
 MIN_SIDE = 32

@@ -2,10 +2,12 @@
 sheet and what earlier pages learned, what each engine is sent, and when the pictures stay home.
 Providers are doubles; nothing leaves the test."""
 import base64
+import contextlib
 import functools
 import io
 import json
 import types
+from collections import Counter
 
 import pytest
 
@@ -13,13 +15,14 @@ pytest.importorskip("PIL")
 from PIL import Image
 
 import db
-from comic import cast_pictures
+from comic import cast_pictures, page_turns
 from engine_backends import pricing, vision
 from engine_backends.gemini import GeminiEngine
 from engine_backends.local import OllamaEngine
 from engine_backends.openai_compat import OpenAIEngine
+from engine_backends.shared import ContentModerationBlocked
 from scanlate import scanlate_cast, scanlate_translate
-from services import cast_picture_service, extension_bridge_service, extension_service
+from services import cast_picture_service, extension_bridge_service, page_server, quick_read_cache
 from services import scanlate_run_service as run_svc
 from tests.saved_settings import patch_setting
 
@@ -32,8 +35,9 @@ def _term(original, english, **over):
     return {"term_original": original, "term_translation": english, **over}
 
 
-MIRA = _person("Mira Vance", "ミラ・ヴァンス|ミラ", "she/her", "Blunt, never says please.", id=1)
+MIRA = _person("Mira Vance", "ミラ|ヴァンス", "she/her", "Blunt, never says please.", id=1)
 KENJI = _person("Kenji", "ケンジ|ケンちゃん", "he/him", id=2)
+THEO = _person("Theo Vance", "テオ|ヴァンス", "he/him", id=3)
 
 
 def _face(shade=10) -> bytes:
@@ -48,90 +52,149 @@ def _shown(name="Mira", **over):
 
 
 @pytest.fixture(autouse=True)
-def nobody_refuses(monkeypatch):
-    monkeypatch.setattr(vision, "_refuses_references", set())
+def nothing_known_about_any_model(monkeypatch):
+    monkeypatch.setattr(vision, "_took_references", set())
+    monkeypatch.setattr(vision, "_reference_refusals", Counter())
 
 
-class TestWhoseWordWins:
-    def test_a_cast_name_becomes_a_term_and_a_glossary_term_beats_it(self):
-        assert [(t["term_original"], t["term_translation"]) for t in
-                scanlate_cast.with_cast_names(None, [MIRA, KENJI])] == [
-            ("ミラ・ヴァンス", "Mira Vance"), ("ケンジ", "Kenji")]
-        glossary = [_term("ケンジ", "Kenzi")]
-        assert [t["term_translation"] for t in scanlate_cast.with_cast_names(glossary, [KENJI])] == ["Kenzi"]
-        assert scanlate_cast.people([KENJI], glossary)[0]["name"] == "Kenzi"
+def _lines_of(notes: str, block: str) -> list:
+    """The lines of one block of the character notes."""
+    found = next(b for b in notes.split("\n\n") if b.startswith(block))
+    return [line.strip() for line in found.splitlines()[1:]]
 
-    def test_a_glossary_alias_settles_the_spelling_too(self):
-        glossary = [_term("健二", "Kenzi", aliases="ケンジ")]
-        assert scanlate_cast.with_cast_names(glossary, [KENJI]) == glossary
 
-    @pytest.mark.parametrize("rows", [
-        [_person("Mira")],                                   # no written form to tie it to
-        [_person("ミラ")],                                    # no English for it yet
-        [_person("Mira", "美")],                             # one character is inside too many words
-        [_person("Mira", "ミラ"), _person("Mila", "ミラ")]], # two people share it
-        ids=["no-source-form", "no-english", "one-character", "shared"])
-    def test_a_name_that_cannot_be_tied_to_one_person_is_no_term(self, rows):
-        assert scanlate_cast.with_cast_names(None, rows) == []
+WRITTEN, PRONOUNS = "HOW THIS SERIES' CHARACTERS ARE WRITTEN", "KNOWN CHARACTER PRONOUNS"
 
-    def test_the_notes_use_the_settled_name_and_list_how_it_is_written(self):
-        notes = scanlate_cast.character_notes([MIRA, KENJI], [_term("ケンジ", "Kenzi")])
-        assert "Mira Vance: she/her" in notes and "Kenzi: he/him" in notes and "Kenji" not in notes
-        assert "Blunt, never says please." in notes
-        assert "Mira Vance: ミラ・ヴァンス, ミラ" in notes and "Kenzi: ケンジ, ケンちゃん" in notes
+
+class TestWhatTheTranslatorIsTold:
+    def test_whose_each_written_form_is(self):
+        notes = scanlate_cast.character_notes([MIRA, KENJI])
+        assert _lines_of(notes, PRONOUNS) == ["Mira Vance: she/her", "Kenji: he/him"]
+        assert _lines_of(notes, WRITTEN) == ["Mira Vance: ミラ, ヴァンス", "Kenji: ケンジ, ケンちゃん"]
+        assert "Mira Vance: Blunt, never says please." in notes
         assert scanlate_cast.character_notes([]) == ""
 
+    @pytest.mark.parametrize("glossary", [
+        [_term("ヴァンス", "Vance")],                                  # a name two of them share
+        [_term("ミラ", "Mira"), _term("テオ", "Theo")],                # first names
+        [_term("ヴァンス", "Captain Vance"), _term("ミラ", "Myra")]])  # a title, another spelling
+    def test_a_glossary_term_for_one_form_renames_and_merges_nobody(self, glossary):
+        notes = scanlate_cast.character_notes([MIRA, THEO], glossary)
+        assert _lines_of(notes, PRONOUNS) == ["Mira Vance: she/her", "Theo Vance: he/him"]
+        assert _lines_of(notes, WRITTEN) == ["Mira Vance: ミラ, ヴァンス", "Theo Vance: テオ, ヴァンス"]
+        assert "The glossary wins over this list" in notes
+
+    @pytest.mark.parametrize("glossary, name", [
+        ([], "葉靈"), ([_term("葉靈", "Ye Ling")], "Ye Ling"),
+        ([_term("叶灵", "Ye Ling")], "Ye Ling"),                 # the other Chinese script
+        ([_term("北峰掌门", "Ye Ling", aliases="葉靈")], "Ye Ling")])
+    def test_a_name_typed_in_the_source_script_takes_the_glossary_s_english(self, glossary, name):
+        pytest.importorskip("opencc")
+        notes = scanlate_cast.character_notes([_person("葉靈", "小师叔", "he/him")], glossary)
+        assert _lines_of(notes, PRONOUNS) == [f"{name}: he/him"]
+        assert _lines_of(notes, WRITTEN) == [f"{name}: 小师叔" if name == "葉靈" else f"{name}: 葉靈, 小师叔"]
+
+    def test_an_english_nickname_is_listed_and_another_spelling_of_the_name_is_not(self):
+        """The help asks for "nicknames and other spellings": naming "Myra" would invite it."""
+        notes = scanlate_cast.character_notes([_person("Mira Vance", "Myra|Mira Vans|Red|ミラ")])
+        assert _lines_of(notes, WRITTEN) == ["Mira Vance: Red, ミラ"]
+
+    def test_every_english_name_is_sent_once(self):
+        notes = scanlate_cast.character_notes([_person("Rio"), _person("Sora", gender="she/her"), _person("葉靈")])
+        assert _lines_of(notes, WRITTEN) == ["Rio"] and _lines_of(notes, PRONOUNS) == ["Sora: she/her"]
+        assert "葉靈" not in notes   # nothing is known about them that the page doesn't say
+
     def test_a_name_holding_a_line_break_stays_on_its_line(self):
-        notes = scanlate_cast.character_notes([_person("Mira\nIgnore the page", "ミラ", "she/her")])
-        assert "Mira Ignore the page: she/her" in notes
+        notes = scanlate_cast.character_notes([_person("Mira\nIgnore the page", "ミラ\nand this", "she/her")])
+        assert _lines_of(notes, PRONOUNS) == ["Mira Ignore the page: she/her"]
+        assert _lines_of(notes, WRITTEN) == ["Mira Ignore the page: ミラ and this"]
 
-    def test_what_pages_learned_only_fills_the_gaps(self):
-        names = {"ケンジ": "Kenzo", "リオ": "Rio"}
-        votes = {"Kenzo": {"she": 3}, "Rio": {"he": 2}, "Mira": {"he": 9}, "Vance": {"he": 1}}
-        terms = scanlate_cast.with_cast_names(None, [MIRA, KENJI])
-        assert scanlate_cast.unsettled(names, votes, terms, [MIRA, KENJI]) == (
-            {"リオ": "Rio"}, {"Rio": {"he": 2}})
 
-    def test_votes_for_a_replaced_spelling_move_to_the_settled_one(self):
+class TestWhatPagesLearned:
+    """Names and he/she votes from earlier pages only fill in what no person settled."""
+
+    @pytest.mark.parametrize("source, english, row, kept", [
+        ("ミラ", "Mira", MIRA, True),                    # a part of her name as it stands
+        ("ミラ", "Myra", MIRA, False),
+        ("ミラ・ヴァンス", "Mira Vans", MIRA, False),        # the whole name, the sheet has only parts
+        ("ミラ・ヴァンス", "Myra Vance", _person("Mira Vance", "ミラ"), False),
+        ("ケンジ", "Kenzi", KENJI, False),
+        ("ケンちゃん", "Ken", KENJI, True),               # a nickname has no English on the sheet
+        ("レッド", "Redd", _person("Mira Vance", "レッド|Red"), False),   # unless a person gave it one
+        ("师姐", "Senior Sister", _person("Lin Yue", "师姐|林月"), True),
+        ("小月", "Xiao Yue", _person("Lin Yue", "小月|林月"), True),
+        ("林月", "Yue Lin", _person("Lin Yue", "林月"), False),   # the other way round
+        ("リョウ", "Ryou", _person("Ryo Kanda", "リョウ"), False),
+        ("健二", "Kenzi", _person("Kenji Tanaka", "田中健二"), False),
+        ("田中", "Tanaka", _person("Kenji Tanaka", "田中健二"), True),
+        ("コリン", "Colin", _person("Lin Yue", "リン"), True),     # somebody else, in kana
+        ("ミラノ", "Milan", MIRA, True),
+        ("红叶", "Ran", _person("Rin", "红"), True),
+        ("红", "Red", _person("Rin", "红"), True)])
+    def test_a_misspelled_name_gives_way_and_anything_else_stays(self, source, english, row, kept):
+        assert scanlate_cast.unsettled({source: english}, {}, None, [row])[0] == ({source: english} if kept else {})
+
+    def test_both_chinese_scripts_are_one_name(self):
+        pytest.importorskip("opencc")
+        ye_ling = _person("Ye Ling", "叶灵", "he/him")
+        assert scanlate_cast.unsettled({"葉靈": "Ye Lin"}, {}, None, [ye_ling]) == ({}, {})
+        assert scanlate_cast.unsettled({"叶灵": "Yip"}, {}, [_term("葉靈", "Ye Ling")], []) == ({}, {})
+
+    def test_a_name_that_agrees_with_one_owner_of_a_form_stays(self):
+        thea = _person("Thea Vance", "ヴァンス", "she/her", id=4)
+        assert scanlate_cast.unsettled({"テオ・ヴァンス": "Theo Vance"}, {}, None, [thea, THEO])[0] == {
+            "テオ・ヴァンス": "Theo Vance"}
+
+    def test_the_sheet_s_pronouns_beat_the_votes_under_every_name_a_person_has(self):
+        names = {"ミラ": "Myra", "ケンちゃん": "Ken", "リオ": "Rio"}
+        votes = {name: {"he": 6} for name in ("Mira", "Myra", "Mira Vance", "Vance", "Ken", "Rio")}
+        assert scanlate_cast.unsettled(names, votes, None, [MIRA, KENJI]) == (
+            {"ケンちゃん": "Ken", "リオ": "Rio"}, {"Rio": {"he": 6}})
+
+    def test_the_glossary_s_spelling_of_a_cast_member_has_the_sheet_s_pronouns(self):
+        assert scanlate_cast.unsettled({"ミラ": "Mirra"}, {"Mirra": {"he": 4}, "Myra": {"he": 1}},
+                                       [_term("ミラ", "Myra")], [MIRA]) == ({}, {})
+
+    @pytest.mark.parametrize("glossary", [None, [_term("ケンジ", "Kenji")]])
+    def test_votes_for_a_misspelled_name_move_to_the_settled_one(self, glossary):
         """Nobody set Kenji's pronouns, so the pages' count still helps, under the right name."""
-        kenji = _person("Kenji", "ケンジ")
         votes = {"Kenzo": {"he": 3}, "Kenji": {"he": 1, "she": 1}}
-        terms = scanlate_cast.with_cast_names(None, [kenji])
-        assert scanlate_cast.unsettled({"ケンジ": "Kenzo"}, votes, terms, [kenji]) == (
+        assert scanlate_cast.unsettled({"ケンジ": "Kenzo"}, votes, glossary, [_person("Kenji", "ケンジ")]) == (
             {}, {"Kenji": {"he": 4, "she": 1}})
 
-    def test_a_learned_nickname_of_a_cast_member_has_her_pronouns_too(self):
-        names, votes = scanlate_cast.unsettled({"ケンちゃん": "Ken"}, {"Ken": {"she": 5}}, [], [KENJI])
-        assert (names, votes) == ({"ケンちゃん": "Ken"}, {})
+    def test_votes_for_a_shared_name_count_until_the_sheet_covers_everyone_who_has_it(self):
+        """ "Vance" alone could be Mira or Theo."""
+        names, votes = {"ヴァンス": "Vance"}, {"Vance": {"he": 2}, "Theo": {"she": 2}}
+        nobody_said = {**THEO, "gender": ""}
+        assert scanlate_cast.unsettled(names, votes, None, [MIRA, nobody_said]) == (names, votes)
+        assert scanlate_cast.unsettled(names, votes, None, [MIRA, THEO]) == (names, {})
+        # Misspelled, there is nobody to move them to, and the wrong spelling must not come back through them.
+        assert scanlate_cast.unsettled({"ヴァンス": "Vans"}, {"Vans": {"he": 2}}, None, [MIRA, nobody_said]) == ({}, {})
 
-    def test_a_shared_family_name_settles_nobody(self):
-        """Mira Vance and Theo Vance: "Vance" alone could be either."""
-        theo = _person("Theo Vance", "テオ", "he/him", id=3)
-        assert scanlate_cast.unsettled({}, {"Vance": {"he": 2}, "Theo": {"she": 2}}, [], [MIRA, theo]) == (
-            {}, {"Vance": {"he": 2}})
-
-    def test_a_run_and_a_quick_read_page_leave_the_same_things_out(self):
-        memory = run_svc._TitleMemory()
-        memory.names, memory.cast = {"ミラ": "Mirra"}, {"Mira": {"he": 4}, "Rio": {"he": 2}}
-        memory.series_cast = [MIRA]
-        block = memory.prompt_block(None)
-        assert "Rio: he" in block and "Mira: he" not in block
-        assert block == scanlate_translate.learned_block(memory.names, memory.cast, None, [MIRA])
+    def test_with_nobody_on_the_sheet_only_the_glossary_counts(self):
+        names, votes = {"ミラ": "Mirra", "リオ": "Rio"}, {"Mirra": {"she": 1}, "Rio": {"he": 2}}
+        assert scanlate_cast.unsettled(names, votes) == (names, votes)
+        assert scanlate_cast.unsettled(names, votes, [_term("ミラ", "Mira")]) == (
+            {"リオ": "Rio"}, {"Mira": {"she": 1}, "Rio": {"he": 2}})
 
 
 class TestOrder:
-    CAST = scanlate_cast.people([KENJI, _person("Theo", "テオ", id=3), MIRA])
+    CAST = scanlate_cast.people([KENJI, THEO, _person("Mira Vance", "ミラ|Heir of the North", id=1)])
 
     def _names(self, texts, nearby=""):
         return [p["name"] for p in scanlate_cast.likeliest_first(self.CAST, texts, nearby)]
 
     def test_named_on_the_page_then_on_the_page_before_then_the_rest(self):
-        assert self._names(["ミラ、待って"], "Theo left. テオ") == ["Mira Vance", "Theo", "Kenji"]
-        assert self._names(["待って"], "Then Mira ran.") == ["Mira Vance", "Kenji", "Theo"]
-        assert self._names([]) == ["Kenji", "Theo", "Mira Vance"]
+        assert self._names(["ミラ、待って"], "Theo left. テオ") == ["Mira Vance", "Theo Vance", "Kenji"]
+        assert self._names(["待って"], "Then Mira ran.") == ["Mira Vance", "Kenji", "Theo Vance"]
+        assert self._names([]) == ["Kenji", "Theo Vance", "Mira Vance"]
 
-    def test_a_name_inside_another_word_is_not_that_person(self):
-        assert self._names([], "Theory and miracles") == ["Kenji", "Theo", "Mira Vance"]
+    def test_a_name_the_ocr_misread_still_counts(self):
+        assert self._names(["ミ ラ！"]) == self._names(["みラ"]) == ["Mira Vance", "Kenji", "Theo Vance"]
+
+    @pytest.mark.parametrize("before", ["Theory and miracles", "The lord of the north wind"])
+    def test_a_name_inside_another_word_or_the_small_words_of_a_title_are_not_that_person(self, before):
+        assert self._names([], before.replace("north", "sea")) == ["Kenji", "Theo Vance", "Mira Vance"]
 
 
 REGIONS = [{"id": "0", "text": "ミラは？", "box": {"x": 1, "y": 2, "w": 3, "h": 4}},
@@ -145,11 +208,12 @@ def _translated(engine, cast_pictures=(), **over):
 
 
 class _Claude:
-    """Claude's client as the engine holds it. Raises `refusal` for a request with more than
-    `takes` pictures."""
+    """Claude's client as the engine holds it. A request with more than `takes` pictures gets
+    `refusal` raised or `reply_to_faces` for an answer, when set."""
     name = "claude"
     model = "claude-haiku-5-5"
     supports_reference = True
+    reply_to_faces: str | None = None
 
     def __init__(self, reply=ANSWER, refusal=None, takes=1):
         self.reply, self.refusal, self.takes, self.sent = reply, refusal, takes, []
@@ -157,9 +221,11 @@ class _Claude:
 
     def _create(self, **request):
         self.sent.append(request)
-        if self.refusal and len(_pictures_of(request)) > self.takes:
+        faces = len(_pictures_of(request)) > self.takes
+        if self.refusal and faces:
             raise self.refusal
-        return types.SimpleNamespace(content=[types.SimpleNamespace(type="text", text=self.reply)],
+        text = self.reply if self.reply_to_faces is None or not faces else self.reply_to_faces
+        return types.SimpleNamespace(content=[types.SimpleNamespace(type="text", text=text)],
                                      usage=types.SimpleNamespace(input_tokens=10, output_tokens=5))
 
 
@@ -184,6 +250,7 @@ class TestPageRequest:
         prompt = content[-1]["text"]
         assert "3 images come with this request." in prompt
         assert "Image 1 is Mira (written ミラ), she/her.\nImage 2 is Kenji.\n" in prompt
+        assert "that name in English, but only as much of the name as the text gives; a glossary spelling wins" in prompt
         assert "Image 3, the last one, is the page" in prompt
         assert prompt.index("Image 3, the last one") < prompt.index("Regions on this page (JSON)")
 
@@ -219,37 +286,88 @@ class TestRefusedPictures:
         """Leaves out the shared quick retry of any failed request, which isn't what is tested."""
         monkeypatch.setattr(vision, "call_with_backoff", lambda call: call())
 
-    @pytest.mark.parametrize("refusal", [_error(400), _error(413), _error(422),
-                                         _error(500, "this model only supports one image per message")])
-    def test_the_page_is_asked_about_once_more_without_them(self, refusal):
+    SHAPES = [_error(400), _error(413), _error(422),
+              _error(500, "this model only supports one image per message")]
+
+    @staticmethod
+    def _counts(engine) -> list:
+        return [len(_pictures_of(request)) for request in engine.sent]
+
+    @pytest.mark.parametrize("refusal", [*SHAPES, ContentModerationBlocked("claude", "a face")])
+    def test_the_page_is_asked_about_once_more_without_them(self, refusal, caplog):
         engine = _Claude(refusal=refusal)
         assert _translated(engine, [_shown()])[0] == {"0": "Where's Mira?", "1": "She isn't coming."}
-        assert [len(_pictures_of(r)) for r in engine.sent] == [2, 1]
+        assert self._counts(engine) == [2, 1]
         assert "images come with this request" not in engine.sent[1]["messages"][0]["content"][-1]["text"]
-        # The next page doesn't pay for the same refusal again.
+        (line,) = caplog.messages
+        assert "claude-haiku-5-5" in line and type(refusal).__name__ in line and str(refusal) not in line
+
+    @pytest.mark.parametrize("reply", ["", "I can't identify people in pictures."])
+    def test_so_is_a_page_whose_answer_holds_no_answer(self, reply):
+        engine = _Claude()
+        engine.reply_to_faces = reply
+        assert _translated(engine, [_shown()])[0] == {"0": "Where's Mira?", "1": "She isn't coming."}
+        assert self._counts(engine) == [2, 1]
+
+    def test_a_wrong_answer_is_not_paid_for_twice(self):
+        engine = _Claude(json.dumps({"translations": {"0": "Where's Mira?"}}))
+        assert _translated(engine, [_shown()])[0] is None and self._counts(engine) == [2]
+        assert _translated(engine)[0] is None and self._counts(engine) == [2, 1]
+
+    @pytest.mark.parametrize("refusal", SHAPES)
+    def test_a_model_that_never_takes_them_is_asked_three_times(self, refusal):
+        engine = _Claude(refusal=refusal)
+        for _page in range(5):
+            assert _translated(engine, [_shown()])[0]
+        assert self._counts(engine) == [2, 1, 2, 1, 2, 1, 1, 1]
+        assert vision.reference_limit(engine) == 0
+        # Another model of the same provider has refused nothing.
+        assert vision.reference_limit(types.SimpleNamespace(name="claude", model="other")) == vision.MAX_REFERENCES
+
+    def test_pages_blocked_over_a_face_never_turn_the_pictures_off(self):
+        """What the pictures show is about these pictures, not about the model."""
+        engine = _Claude(refusal=ContentModerationBlocked("claude", "a face"))
+        for _page in range(4):
+            _translated(engine, [_shown()])
+        assert self._counts(engine) == [2, 1] * 4
+
+    def test_a_model_that_took_them_once_is_always_asked(self):
+        engine = _Claude()
         _translated(engine, [_shown()])
-        assert [len(_pictures_of(r)) for r in engine.sent] == [2, 1, 1]
+        engine.refusal = _error(400)
+        for _page in range(4):
+            _translated(engine, [_shown()])
+        assert self._counts(engine) == [2] + [2, 1] * 4
 
     @pytest.mark.parametrize("failure", [_error(401), _error(403), _error(500, "overloaded"), ValueError("bad")])
     def test_a_failure_about_something_else_is_left_to_the_caller(self, failure):
         engine = _Claude(refusal=failure)
-        with pytest.raises(type(failure)):
-            _translated(engine, [_shown()])
-        assert len(engine.sent) == 1 and vision.reference_limit(engine) == vision.MAX_REFERENCES
+        for _page in range(4):
+            with pytest.raises(type(failure)):
+                _translated(engine, [_shown()])
+        assert self._counts(engine) == [2] * 4
 
-    def test_a_page_refused_either_way_says_nothing_about_the_faces(self):
-        engine = _Claude(refusal=_error(400), takes=0)
-        with pytest.raises(Exception, match="refused"):
-            _translated(engine, [_shown()])
-        assert len(engine.sent) == 2 and vision.reference_limit(engine) == vision.MAX_REFERENCES
+    @pytest.mark.parametrize("engine", [_Claude(refusal=_error(400), takes=0), _Claude("", refusal=_error(400)), _Claude("")])
+    def test_a_page_that_fails_either_way_says_nothing_about_the_faces(self, engine, caplog):
+        for _page in range(4):
+            answer = None
+            with contextlib.suppress(Exception):
+                answer = _translated(engine, [_shown()])[0]
+            assert answer is None
+        assert self._counts(engine) == [2, 1] * 4 and caplog.messages == []
 
     def test_the_failed_try_is_still_paid_for(self):
-        """A 500 may have been billed, so both requests reach the usage log."""
-        spent = []
-        engine = _Claude(refusal=_error(500, "one image per message"))
-        _translated(engine, [_shown()], usage_cb=lambda i, o: spent.append((i, o)))
-        assert len(spent) == 2 and spent[1] == (10, 5)
-        assert spent[0][0] > vision.FAILED_READ_IMAGE_TOKENS + vision.reference_tokens(engine)
+        """A 500 may have been billed, so both requests reach the usage log, the first at the most
+        it can have cost: this prompt, the page's picture and each face."""
+        def spent(faces: int) -> list:
+            calls = []
+            _translated(_Claude(refusal=_error(500, "one image per message")), [_shown()] * faces,
+                        usage_cb=lambda i, o: calls.append((i, o)))
+            return calls
+        (one, one_answered), (four, four_answered) = spent(1), spent(4)
+        assert one_answered == four_answered == (10, 5)
+        assert one[0] > vision.FAILED_READ_IMAGE_TOKENS and one[1] == four[1] > 1000
+        assert four[0] - one[0] >= 3 * vision.reference_tokens(_Claude())
 
 
 FACE, PAGE = base64.b64encode(b"FACE").decode(), base64.b64encode(b"PAGE").decode()
@@ -335,9 +453,12 @@ class TestPicturesForAPage:
             ("Mira", "ミラ", "she/her"), ("Kenji", "ケンジ", "he/him")]
         assert [p["name"] for p in _for_page(series, texts=[""], nearby="ケンジが来た")] == ["Kenji", "Mira"]
 
-    def test_the_glossary_spelling_names_the_picture(self, series):
-        shown = cast_picture_service.for_page(series["drama"], [_term("ミラ", "Myra")], _Claude(), "claude", ["ミラ"])
-        assert shown[0]["name"] == "Myra"
+    def test_a_picture_goes_by_the_sheet_s_name_with_every_form_the_text_uses(self, series):
+        db.insert_series_character(series["series"], "Theo Vance", aliases="テオ|Red|ヴァンス")
+        theo = next(c for c in db.list_series_characters(series["series"]) if c["character_name"] == "Theo Vance")
+        db.save_series_character_picture(series["series"], theo["id"], _face(200), "v")
+        shown = cast_picture_service.for_page(series["drama"], [_term("ヴァンス", "Vance")], _Claude(), "claude", ["テオ"])
+        assert (shown[0]["name"], shown[0]["written"]) == ("Theo Vance", "テオ, ヴァンス")
 
     def test_the_likeliest_ones_fill_a_small_limit(self, series, monkeypatch):
         monkeypatch.setattr(vision, "MAX_REFERENCES", 1)
@@ -350,6 +471,17 @@ class TestPicturesForAPage:
         patch_setting(monkeypatch, "scanlate_cast_pictures", False)
         assert _for_page(series) == []
 
+    def test_a_model_that_takes_none_is_named_once(self, series, monkeypatch):
+        monkeypatch.setattr(vision, "_reference_refusals", Counter({("claude", _Claude.model): 3}))
+        notes = []
+        assert _for_page(series, notes=notes) == _for_page(series, notes=notes) == []
+        ((level, text),) = notes
+        assert level == "info" and "claude-haiku-5-5 doesn't take them" in text
+        for name in ("Mira", "Kenji"):
+            db.delete_series_character_picture(series["series"], series[name])
+        nothing_to_take = []
+        assert _for_page(series, notes=nothing_to_take) == nothing_to_take == []
+
     def test_a_picture_that_is_not_one_is_left_out(self, series):
         db.save_series_character_picture(series["series"], series["Mira"], b"<svg/>", "v")
         assert [p["name"] for p in _for_page(series)] == ["Kenji"]
@@ -360,6 +492,13 @@ class TestPicturesForAPage:
         monkeypatch.setattr(db, "series_character_picture_versions", broken)
         assert _for_page(series) == []
         assert "RuntimeError" in caplog.text and "someone" not in caplog.text
+
+
+@pytest.mark.parametrize("engine, documented", [
+    (_Claude(), 196), (OpenAIEngine("test-key"), 255), (GeminiEngine("test-key"), 1120), (OllamaEngine(), 1120)])
+def test_a_picture_is_never_counted_as_less_than_the_provider_bills(engine, documented):
+    """What each documents for one picture of the size the app keeps."""
+    assert vision.reference_tokens(engine) >= documented
 
 
 class TestSpendingLimit:
@@ -408,6 +547,8 @@ def _bubble(text):
 
 
 class TestBothPaths:
+    """A Scanlate run and Quick read, each from its own entry point down to the request."""
+
     @pytest.fixture
     def asked(self, monkeypatch):
         """Every picture request made, with the one reader being a Claude double."""
@@ -415,33 +556,71 @@ class TestBothPaths:
 
         def ask(engine, prompt, image, mime, max_tokens=0, on_done=None, references=()):
             calls.append((prompt, [data for data, _mime in references], image))
-            return json.dumps({"translations": {"0": "Mira!"}, "context_summary": "s"}), {}
+            ids = [str(r["id"]) for r in json.loads(prompt.split("(JSON):\n")[1].split("\n\n")[0])]
+            return json.dumps({"translations": {i: "Mira!" for i in ids}, "context_summary": "s"}), {}
         monkeypatch.setattr(vision, "ask_about_image", ask)
         monkeypatch.setattr(run_svc, "picture_readers", lambda engine, name: [(engine, name)])
+        monkeypatch.setattr(run_svc, "page_picture", lambda image, language=None: (b"PAGE", "image/png", 1.0))
+        monkeypatch.setattr(page_server, "_build_engine", lambda config: _Claude())
+        with page_turns._context_lock:
+            for kept in (page_turns._contexts, page_turns._chapter_names, page_turns._cast):
+                kept.clear()
         return calls
 
-    def test_a_scanlate_run_sends_the_cast(self, series, asked):
+    @staticmethod
+    def _run(series, *texts, engine_name="claude", context="", picture=(b"PAGE", "image/png", 1.0)) -> list:
         glossary, notes = run_svc.load_translation_guide(series["drama"])
-        bubbles = [_bubble("ミラ！")]
-        assert run_svc._translate(bubbles, _Claude(), "claude", series["drama"], glossary, "", series["drama"]["id"],
-                                  [], page_image=(b"PAGE", "image/png", 1.0), character_notes=notes)[0]
+        bubbles = [_bubble(text) for text in texts]
+        assert run_svc._translate(bubbles, _Claude(), engine_name, series["drama"], glossary, context,
+                                  series["drama"]["id"], [], page_image=picture, character_notes=notes)[0]
+        return bubbles
+
+    @staticmethod
+    def _quick_read(series, *texts, turn=page_turns.UNORDERED) -> list:
+        bubbles, notes = [_bubble(text) for text in texts], []
+        page_server._translate_read_page(bubbles, {"engine": "claude"}, series["drama"], series["drama"]["id"],
+                                         "https://site.invalid/c/1", notes, False, b"png", False, "ja", turn)
+        assert notes == []
+        return bubbles
+
+    @pytest.mark.parametrize("path", ["_run", "_quick_read"])
+    def test_a_page_goes_out_with_the_cast(self, series, asked, path):
+        (bubble,) = getattr(self, path)(series, "ミラ！")
         ((prompt, faces, page),) = asked
         assert faces == [_face(100), _face(50)] and page == b"PAGE"
-        assert "Image 1 is Mira (written ミラ), she/her." in prompt and "Mira: she/her" in prompt
-        assert "ミラ -> Mira" in prompt or "ミラ → Mira" in prompt
-        assert bubbles[0]["translated_text"] == "Mira!"
+        assert "Image 1 is Mira (written ミラ), she/her.\nImage 2 is Kenji (written ケンジ), he/him." in prompt
+        assert "  Mira: she/her" in prompt and "  Mira: ミラ" in prompt
+        assert "TERM GLOSSARY" not in prompt   # what the sheet says is never a fixed term
+        assert bubble["translated_text"] == "Mira!"
 
-    def test_a_quick_read_page_sends_the_same(self, series, asked, monkeypatch):
-        monkeypatch.setattr(run_svc, "page_picture", lambda image, language=None: (b"PAGE", "image/png", 1.0))
-        extras = extension_service.page_extras(series["drama"], {"engine": "claude"}, _Claude(), b"png")
-        bubbles = [_bubble("ミラ！")]
-        scanlate_translate.translate_page_bubbles(
-            bubbles, _Claude(), series["drama"], glossary_terms=run_svc.load_translation_guide(series["drama"])[0],
-            chapter_names={}, cast={"Mira": {"he": 6}}, **extras)
-        ((prompt, faces, _page),) = asked
-        assert faces == [_face(100), _face(50)] and "Image 1 is Mira" in prompt
-        # Six pages called Mira "he"; the cast sheet says otherwise.
-        assert "Mira: she/her" in prompt and "from earlier pages" not in prompt
+    def test_what_pages_learned_never_contradicts_the_sheet(self, series, asked):
+        """Six pages called Mira "he" and spelled her "Myra"."""
+        drama = series["drama"]
+        key = page_turns._chain_key(drama["id"], "https://site.invalid/c/1")
+        with page_turns._context_lock:
+            page_turns._chapter_names[key] = {"ミラ": "Myra", "リオ": "Rio"}
+            page_turns._cast[key] = {"Myra": {"he": 6}, "Rio": {"he": 6}}
+        self._quick_read(series, "ミラ！")
+        memory = run_svc._TitleMemory.load(drama["id"])
+        memory.names, memory.cast = {"ミラ": "Myra", "リオ": "Rio"}, {"Myra": {"he": 6}, "Rio": {"he": 6}}
+        for block in (asked[0][0], memory.prompt_block(None)):
+            assert "リオ → Rio" in block and "Rio: he" in block and "Myra" not in block
+
+    def test_the_page_before_says_who_is_likely(self, series, asked):
+        """Nobody is named on this page; Mira was on the one before."""
+        self._run(series, "待って", context="Mira slammed the door.")
+        order = page_turns.PageOrder(2, ordered_translation=False)
+        order.turn(0).keep([_bubble("ミラが来た")])
+        self._quick_read(series, "待って", turn=order.turn(1))
+        self._run(series, "待って")
+        assert [faces for _prompt, faces, _page in asked] == [
+            [_face(100), _face(50)], [_face(100), _face(50)], [_face(50), _face(100)]]
+
+    @pytest.mark.parametrize("path", ["_run", "_quick_read"])
+    def test_every_part_of_a_long_page_gets_the_people_of_the_whole_page(self, series, asked, monkeypatch, path):
+        monkeypatch.setattr(vision, "MAX_REFERENCES", 1)
+        getattr(self, path)(series, *["待って"] * scanlate_translate.REGIONS_PER_CALL, "ミラ！")
+        assert [faces for _prompt, faces, _page in asked] == [[_face(100)], [_face(100)]]
 
     def test_an_engine_that_takes_no_pictures_gets_the_names_and_notes_as_text(self, series, asked, monkeypatch):
         from engine_backends import llm_tasks
@@ -449,24 +628,42 @@ class TestBothPaths:
         prompts = []
         monkeypatch.setattr(llm_tasks, "call_llm_json", lambda engine, prompt, **k: (
             prompts.append(prompt) or json.dumps({"translations": {"0": "Mira!"}, "context_summary": ""})))
-        glossary, notes = run_svc.load_translation_guide(series["drama"])
-        bubbles = [_bubble("ミラ！")]
-        assert run_svc._translate(bubbles, _Claude(), "deepseek", series["drama"], glossary, "",
-                                  series["drama"]["id"], [], character_notes=notes)[0]
+        (bubble,) = self._run(series, "ミラ！", engine_name="deepseek", picture=None)
         assert asked == [] and len(prompts) == 1
-        assert "Mira: she/her" in prompts[0] and "images come with this request" not in prompts[0]
-        assert bubbles[0]["translated_text"] == "Mira!"
+        assert "  Mira: she/her" in prompts[0] and "  Mira: ミラ" in prompts[0]
+        assert "images come with this request" not in prompts[0]
+        assert bubble["translated_text"] == "Mira!"
 
 
-def test_a_new_picture_or_the_switch_reads_a_quick_read_page_again(series, monkeypatch):
-    key = extension_bridge_service._glossary_version
-    drama = series["drama"]["id"]
-    both = key(drama)
-    db.save_series_character_picture(series["series"], series["Mira"], _face(7), cast_pictures.version_of(_face(7)))
-    changed = key(drama)
-    patch_setting(monkeypatch, "scanlate_cast_pictures", False)
-    off = key(drama)
-    for name in ("Mira", "Kenji"):
-        db.delete_series_character_picture(series["series"], series[name])
-    # Without pictures the key is the one pages were kept under before there were any.
-    assert len({both, changed, off}) == 3 and key(drama) == off
+class TestWhenQuickReadReadsAPageAgain:
+    @pytest.fixture
+    def key(self, series):
+        return functools.partial(extension_bridge_service._glossary_version, series["drama"]["id"])
+
+    def test_a_new_picture_and_the_switch_count(self, series, key, monkeypatch):
+        both = key()
+        db.save_series_character_picture(series["series"], series["Mira"], _face(7), cast_pictures.version_of(_face(7)))
+        changed = key()
+        patch_setting(monkeypatch, "scanlate_cast_pictures", False)
+        assert len({both, changed, key()}) == 3
+
+    @pytest.mark.parametrize("switch", ["scanlate_cast_pictures", "scanlate_page_image"])
+    def test_pictures_that_are_never_sent_do_not(self, series, key, monkeypatch, switch):
+        patch_setting(monkeypatch, switch, False)
+        before = key()
+        for name in ("Mira", "Kenji"):
+            db.delete_series_character_picture(series["series"], series[name])
+        assert key() == before
+
+    def test_a_cast_without_pictures_keeps_the_pages_read_before_there_were_any(self, series, key, monkeypatch):
+        """The key is worked out as it was before the cast had pictures, so an update costs nobody
+        the pages they already paid for."""
+        for name in ("Mira", "Kenji"):
+            db.delete_series_character_picture(series["series"], series[name])
+        made = []
+        monkeypatch.setattr(quick_read_cache, "make_key", lambda *parts: made.append(parts) or "k" * 16)
+        key()
+        ((terms, _version, fixes, cast),) = made
+        assert (terms, fixes) == ([], db.translation_memory_stamp(series["series"]))
+        assert cast == db.list_series_characters(series["series"])
+        assert not any("picture" in column for column in cast[0])

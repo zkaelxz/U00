@@ -373,15 +373,14 @@ def _detector_note(detect_backend: str, notes: list) -> tuple:
 
 
 def load_translation_guide(drama: dict) -> tuple:
-    """(glossary terms, character notes) for a title's comic translations: the series glossary
-    with the series cast's names in it, and the cast's pronouns and voice notes
-    (scanlate_cast, which also says whose word wins). A title with no series has no cast."""
+    """(glossary terms, character notes) for a title's comic translations: the series glossary,
+    and the series cast's names, pronouns and voice notes (scanlate_cast, which also says whose
+    word wins). A title with no series has no cast."""
     series_id = (drama or {}).get("series_id")
     terms = db.list_run_glossary_terms(drama or {})
     if not series_id:
         return (terms or None), ""
-    cast = db.list_series_characters(series_id)
-    return scanlate_cast.with_cast_names(terms, cast), scanlate_cast.character_notes(cast, terms)
+    return terms, scanlate_cast.character_notes(db.list_series_characters(series_id), terms)
 
 
 _TITLE_MEMORY_FILE = "title_memory.json"

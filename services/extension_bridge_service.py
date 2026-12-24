@@ -696,10 +696,11 @@ def _glossary_version(drama_id) -> str:
     series_id = drama.get("series_id") if drama else None
     fixes = db.translation_memory_stamp(series_id) if series_id else ""
     # So are the cast's names, pronouns, voice notes and reference pictures. The pictures join the
-    # key only when there are some, so no page already paid for without them is read again.
+    # key only when there are some and pages are sent as pictures, so no page already paid for
+    # without them is read again.
     cast = db.list_series_characters(series_id) if series_id else []
-    pictures = (db.series_character_picture_versions(series_id)
-                if series_id and settings_service.get("scanlate_cast_pictures") else {})
+    sent = settings_service.get("scanlate_cast_pictures") and settings_service.get("scanlate_page_image")
+    pictures = db.series_character_picture_versions(series_id) if series_id and sent else {}
     return quick_read_cache.make_key(sorted(terms, key=lambda t: str(t.get("term_original"))),
                                      comic_glossary_service.version(), fixes, cast,
                                      *([sorted(pictures.items())] if pictures else []))[:16]
