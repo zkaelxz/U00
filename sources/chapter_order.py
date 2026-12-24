@@ -358,6 +358,12 @@ def _name(title: str) -> str | None:
     return _folded(re.sub(r"^[\W_]+|[\W_]+$", "", bare)) or _folded(title)
 
 
+def own_name(title: str) -> str | None:
+    """What a title says besides its chapter's number, or None when it says nothing else."""
+    name = _name(title)
+    return None if name == _folded(title) else name
+
+
 def _renamed(old: str, new: str) -> bool:
     """Whether a title standing in another's place still names the same chapter: by its number, or by
     the old title with something added or taken away."""

@@ -13,8 +13,8 @@ from sources import chapter_check, chapter_order, extension_marker, pipeline, re
 from sources.models import FailureReason, SourceError
 
 CHECK_JOB_ID = "sources_chapter_check"
-# A cycle's claim expires after this long, so a process that died
-# mid-cycle doesn't block checks forever. Well above a paced cycle's length.
+# A cycle's claim expires after this long, in case nothing can tell that the
+# process holding it died. Well above a paced cycle's length.
 CYCLE_LEASE_SECONDS = 2 * 3600
 _scheduler_started = False
 _scheduler_lock = threading.Lock()

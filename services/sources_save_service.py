@@ -326,8 +326,10 @@ class _SavedChapters:
     """Which file in a series folder already holds a listed chapter."""
 
     def __init__(self, listed):
-        self._listed = self._by_key((_file_title(ch), None) for ch in listed)
-        self._files = None
+        titles = [(_file_title(ch), None) for ch in listed]
+        self._listed = self._index(titles, chapter_order.chapter_key)
+        self._named = self._index(titles, chapter_order.own_name)
+        self._files: dict | None = None
 
     def find(self, ch, path: str) -> str | None:
         """`path` (the chapter's own file name), or the one file with its title, or the one with its
@@ -336,22 +338,30 @@ class _SavedChapters:
         if os.path.exists(path) and _has_images(path):
             return path
         if self._files is None:
-            self._files = self._by_key(self._saved_in(os.path.dirname(path)))
+            self._files = self._index(self._saved_in(os.path.dirname(path)), chapter_order.chapter_key)
         title = _file_title(ch)
         key = chapter_order.chapter_key(title)
         listed, files = self._listed.get(key, []), self._files.get(key, [])
         for ours, theirs in (([x for x in listed if x[0] == title], [x for x in files if x[0] == title]),
                              (listed, files)):
             if (len(ours) == 1 and len(theirs) == 1 and _has_images(theirs[0][1])
-                    and not chapter_order.other_part(title, theirs[0][0])):
+                    and not chapter_order.other_part(title, theirs[0][0])
+                    and not self._renumbered(title, theirs[0][0])):
                 return theirs[0][1]
         return None
 
+    def _renumbered(self, title: str, saved: str) -> bool:
+        """Whether a saved file with a listed chapter's number is another one's, from before the site
+        put a chapter in between: just one other has its name. That one is not taken for saved by its
+        name, as a site can call whichever chapter is newest "RAW"."""
+        ours, theirs = chapter_order.own_name(title), chapter_order.own_name(saved)
+        return ours not in (None, theirs) and len(self._named.get(theirs, [])) == 1
+
     @staticmethod
-    def _by_key(titles) -> dict:
+    def _index(titles, key_of) -> dict:
         found: dict = {}
         for title, file in titles:
-            key = chapter_order.chapter_key(title)
+            key = key_of(title)
             if key is not None:
                 found.setdefault(key, []).append((title, file))
         return found

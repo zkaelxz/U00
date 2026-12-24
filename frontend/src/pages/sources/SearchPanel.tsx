@@ -8,6 +8,7 @@ import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
 import { useDeveloperMode } from '../../hooks/developerMode'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { useReadiness } from '../../hooks/useReadiness'
 import { routeHref } from '../../router'
@@ -175,6 +176,8 @@ export function SearchPanel({ sources: loaded, remote, canLink, job, resultsHidd
     job.start(() => startSearch(text.slice(0, MAX_TITLE_LEN), param))
   }
 
+  // The docked menu leaves the box too narrow for the full hint. A phone has no docked menu and gives the box its own row.
+  const narrow = useMediaQuery('(min-width: 641px) and (max-width: 800px)')
   const result = job.status === 'done' ? job.result : null
   const errors = result ? Object.entries(result.errors ?? {}) : []
 
@@ -191,7 +194,7 @@ export function SearchPanel({ sources: loaded, remote, canLink, job, resultsHidd
             autoComplete="off"
             spellCheck={false}
             aria-label="Search sources"
-            placeholder="Search by title, or paste a link"
+            placeholder={narrow ? 'Title or link' : 'Search by title, or paste a link'}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
