@@ -12,6 +12,8 @@ _FILL_MATCH_DISTANCE = 80
 _SHADOW_STRENGTH = 0.6
 # Share of the lettering's ink allowed outside the box or balloon shape after a stretch.
 _OUTSIDE_SHARE = 0.02
+# Smallest share of its fitted size a stretched lettering is shrunk to.
+_MIN_SHRINK = 0.4
 
 
 def canonical(values) -> str | None:
@@ -70,9 +72,9 @@ def _ground_layers(size: tuple, box: dict, font_size: int, mask, render) -> tupl
 
 def draw(target, box: dict, font_size: int, mask, effects: dict, fill, render, report: dict | None = None) -> None:
     """Letters `box` onto `target` with `effects`. `render(target, box, size, mask)` draws the plain
-    text. A stretch keeps the letters' height (or width) and widens (or heightens) them only as far
-    as the box, and the balloon's shape when there is one, allows; `report["limited"]` is set when
-    the box allowed less than was asked."""
+    text. A stretch gives the asked proportions: the letters keep their size while the box (and the
+    balloon's shape) has room, and are made smaller, in proportion, only as far as the box needs;
+    `report["limited"]` is set when they were."""
     pad = max(2, round(font_size / 4)) if effects.get("shadow") else 0
     x0, y0 = max(0, box["x"] - pad), max(0, box["y"] - pad)
     x1, y1 = min(target.width, box["x"] + box["w"] + pad), min(target.height, box["y"] + box["h"] + pad)
@@ -116,9 +118,8 @@ def _room(frame_box: dict, mask, frame: tuple) -> np.ndarray:
 
 
 def _stretched(coverage, premult, want_x: float, want_y: float, room):
-    """The lettering scaled about its centre by up to `want_x` across and `want_y` down: a factor
-    above 1 grows only while the ink stays inside `room`, so the letters keep their size otherwise.
-    Returns (coverage, premult, limited)."""
+    """The lettering scaled about its centre by `want_x` across and `want_y` down, then smaller by one
+    factor until it stays inside `room`. Returns (coverage, premult, shrunk)."""
     import cv2
     if abs(want_x - 1.0) < 1e-6 and abs(want_y - 1.0) < 1e-6:
         return coverage, premult, False
@@ -127,7 +128,6 @@ def _stretched(coverage, premult, want_x: float, want_y: float, room):
     ink_h, ink_w = bottom - top, right - left
     cy, cx = (top + bottom) / 2, (left + right) / 2
     ys, xs = np.flatnonzero(room.any(axis=1)), np.flatnonzero(room.any(axis=0))
-    grows = want_x > 1.0 or want_y > 1.0
 
     def scaled(fx: float, fy: float):
         nh, nw = max(1, round(ink_h * fy)), max(1, round(ink_w * fx))
@@ -147,21 +147,20 @@ def _stretched(coverage, premult, want_x: float, want_y: float, room):
         pre[t0:t1, l0:l1] = small_pre[t0 - new_top:t1 - new_top, l0 - new_left:l1 - new_left].clip(0.0, 255.0)
         return cov, pre
 
-    def fits(cov, fx: float, fy: float) -> bool:
-        # A layer wider than the room is clipped by the frame, which would hide that it did not fit.
-        if round(ink_w * fx) > xs[-1] + 1 - xs[0] or round(ink_h * fy) > ys[-1] + 1 - ys[0]:
-            return False
+    def fits(cov) -> bool:
         ink = cov > 0.2
         return ink.sum() == 0 or (ink & ~room).sum() <= _OUTSIDE_SHARE * ink.sum()
 
-    fx, fy = want_x, want_y
-    for _ in range(12):
-        cov, pre = scaled(fx, fy)
-        if not grows or (fx, fy) == (min(1.0, want_x), min(1.0, want_y)) or fits(cov, fx, fy):
-            return cov, pre, (fx, fy) != (want_x, want_y)
-        # Only the growing factors back off; a narrowing is always allowed.
-        fx, fy = max(1.0, fx * 0.93) if fx > 1.0 else fx, max(1.0, fy * 0.93) if fy > 1.0 else fy
-    return coverage, premult, True
+    # The asked proportions win over the largest fitting size: when the lettering already fills the
+    # box, it is made smaller by the same factor in both directions until the stretched shape fits.
+    room_w, room_h = xs[-1] + 1 - xs[0], ys[-1] + 1 - ys[0]
+    k = min(1.0, room_w / (ink_w * want_x), room_h / (ink_h * want_y))
+    for _ in range(20):
+        cov, pre = scaled(k * want_x, k * want_y)
+        if k <= _MIN_SHRINK or fits(cov):
+            return cov, pre, k < 0.999
+        k *= 0.95
+    return cov, pre, True
 
 
 def _with_gradient(colour, coverage, start, end):

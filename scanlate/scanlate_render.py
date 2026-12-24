@@ -512,10 +512,12 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         if angle or line or effects:
             fill = _text_fill(pil_img, b, ink)
 
-            # The outline the halo path would give lettering over art stays with the effects, unless
-            # the box turns its outline off: the shadow goes under it and the gradient fills inside it.
+            # The outline the halo path would give lettering over art stays with the effects and with a
+            # hand-set tilt (which would otherwise drop it), unless the box turns its outline off: the
+            # shadow goes under it and the gradient fills inside it. A tilt read from the original
+            # keeps its plain look as before.
             box_style = style.for_box(b)
-            if effects and b.get("outline") != "off" and not box_style.stroke and style.halo and m is None \
+            if (effects or b.get("tilt") is not None) and b.get("outline") != "off" and not box_style.stroke and style.halo and m is None \
                     and scanlate_halo.over_art(pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
                 box_style = box_style.outlined()
 
@@ -535,8 +537,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             effect_letter(pil_img, _lettering_box(gray, b) if m is None else b, size, m)
             tilted = True
         if effects and report.get("limited") and notes is not None:
-            notes.append(("info", f"Region {b.get('reading_order', '?')}: the box limits the stretch; "
-                                  "widen or heighten the box for more."))
+            notes.append(("info", f"Region {b.get('reading_order', '?')}: the letters were made smaller to fit the "
+                                  "stretch in the box; widen or heighten the box to keep their size."))
         # A tilted balloon keeps the plain look: the halo is cut from the unrotated lettering.
         if not tilted:
             # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.

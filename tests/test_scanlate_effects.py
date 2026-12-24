@@ -77,13 +77,29 @@ def test_stretch_in_a_roomy_box_widens_the_letters_and_keeps_their_height():
     assert not report
 
 
-def test_stretch_in_a_tight_box_stops_at_the_box_and_says_so():
-    tight = dict(BOX, w=60)
-    page, report = _page(), {}
-    scanlate_effects.draw(page, tight, 40, None, {"stretch_x": 2.0}, (250, 250, 250), _plain, report)
-    w0, w1, _t, _b = _extent(page)
-    assert w0 >= tight["x"] - 1 and w1 <= tight["x"] + tight["w"] + 1
+def test_stretch_in_a_box_the_text_already_fills_gives_the_asked_proportions_by_shrinking():
+    plain, wide, report = _page(), _page(), {}
+    scanlate_effects.draw(plain, BOX, 40, None, {}, (250, 250, 250), _plain)
+    scanlate_effects.draw(wide, BOX, 40, None, {"stretch_x": 1.5}, (250, 250, 250), _plain, report)
+    p0, p1, pt, pb = _extent(plain)
+    w0, w1, wt, wb = _extent(wide)
+    assert w0 >= BOX["x"] - 1 and w1 <= BOX["x"] + BOX["w"] + 1
+    assert ((w1 - w0) / (wb - wt)) == pytest.approx(((p1 - p0) / (pb - pt)) * 1.5, rel=0.08)
+    assert (wb - wt) < (pb - pt)
     assert report == {"limited": True}
+
+
+def test_stretch_wide_works_on_an_sfx_box_whose_automatic_size_fills_the_width():
+    """The real SFX size search starts at the box height, so the plain letters fill the box."""
+    lettered = {}
+    for name, fx in (("plain", None), ("wide", scanlate_effects.canonical({"stretch_x": 1.5}))):
+        page = Image.new("RGB", (300, 120), (90, 90, 90))
+        from scanlate import scanlate_render
+        scanlate_render._letter_balloons(page, "x.png", [dict(x=10, y=20, w=280, h=80, kind="sfx", translated_text="BOOM!",
+                                                              font_size=30, effects=fx)], None, None, None, [None])
+        lettered[name] = _extent(page)
+    (p0, p1, pt, pb), (w0, w1, wt, wb) = lettered["plain"], lettered["wide"]
+    assert ((w1 - w0) / (wb - wt)) > ((p1 - p0) / (pb - pt)) * 1.35
 
 
 def test_stretch_tall_keeps_the_width_and_grows_in_a_tall_box():
@@ -127,3 +143,21 @@ def test_effects_follow_a_box_tilt():
     tilted = _lettered(tilt=10.0)
     both = _lettered(tilt=10.0, effects=scanlate_effects.canonical({"stretch_x": 1.6}))
     assert not np.array_equal(tilted, both)
+
+
+def test_a_hand_set_tilt_keeps_the_automatic_outline_over_art_and_off_turns_it_off():
+    from scanlate import scanlate_render
+
+    def lettered(**extra):
+        page = Image.new("RGB", (300, 160), (70, 90, 140))
+        for x in range(0, 300, 20):
+            page.paste((120, 140, 190), (x, 0, x + 6, 160))
+        region = dict(x=20, y=20, w=260, h=120, kind="sfx", translated_text="BOOM!", font_size=40, **extra)
+        scanlate_render._letter_balloons(page, "x.png", [region], None, None, None, [None], angles=[-12.0])
+        return np.asarray(page).astype(int)
+
+    dark = lambda a: (a.sum(axis=2) < 150).sum()
+    assert dark(lettered(tilt=-12.0)) > 200
+    assert dark(lettered(tilt=-12.0, outline="off")) < dark(lettered(tilt=-12.0)) / 4
+    # A tilt only read from the original is unchanged: no outline
+    assert dark(lettered()) < dark(lettered(tilt=-12.0)) / 4

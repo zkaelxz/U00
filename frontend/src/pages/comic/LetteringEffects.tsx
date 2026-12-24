@@ -6,7 +6,7 @@ interface Props {
   setDraft: (patch: Partial<Draft>) => void
 }
 
-const STRETCH_HINT = 'The letters keep their size and stretch only as far as the box allows; widen or heighten the box for more. Empty or 1 leaves them as drawn.'
+const STRETCH_HINT = 'Sets how wide or tall the letters are drawn. They keep their size while the box has room and shrink, in proportion, only as far as the box needs. Empty or 1 leaves them as drawn.'
 
 export function LetteringEffects({ draft, setDraft }: Props) {
   return (
