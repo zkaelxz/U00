@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
-import type { SeriesResult, TrackedSeries } from '../../types/sources'
+import type { SeriesResult, SourceSummary, TrackedSeries } from '../../types/sources'
 import { SeriesPanel } from './SeriesPanel'
 import type { SeriesView } from './sourcesSeries'
 import type { SourcesJob } from './useSourcesJob'
@@ -33,5 +33,34 @@ describe('a series page that fails to load', () => {
     expect(show({ status: 'error', error: refused }, { row: null })).not.toContain(LINK)
     expect(show({})).not.toContain(LINK)
     expect(show({ busyOther: true }, { startError: refused })).not.toContain(LINK)
+  })
+})
+
+describe('the open series meta line', () => {
+  const site = (health: string): SourceSummary => ({
+    name: 'old', display_name: 'Old Site', homepage: '', content_types: [], languages: ['zh'],
+    supports: { popular: false, latest: false, search: true, get_series: true, get_chapters: true, get_pages: false, download_page: false, get_chapter_text: false, get_audio_url: false, login: false },
+    import_supported: false, auth_supported: false, supports_adult_toggle: false, enabled: true, adult_enabled: false, watermark_auto: true,
+    health, has_saved_signin: false, pace: 'normal', fast_allowed: false, slowed_down: false, extension_only: false, needs_browser: false, filter_schema: {},
+  })
+  const result: SeriesResult = {
+    kind: 'series', source: 'old', series_id: 'o1', info: null,
+    chapters: [{ chapter_id: 'c1', title: 'Chapter 1', group: '' } as SeriesResult['chapters'][number]],
+  }
+  const loaded = (health: string) =>
+    renderToStaticMarkup(
+      <SeriesPanel
+        open={{ source: 'old', series_id: 'o1', title: 'Owl Tales' }} display="Old Site" job={{ startError: null } as SourcesJob<SeriesResult>}
+        view={{ status: 'done', result, error: null, busyOther: false } as SeriesView} tracked={null} remote={false}
+        cleared={false} busyEnded={false} focusKey={0} showBack={false} onReload={() => {}} onClose={() => {}} onUntrack={() => {}} untrackBusy={false}
+        sourceInfo={site(health)}
+      />,
+    )
+
+  it('carries the site status phrase after the meta', () => {
+    const html = loaded('yellow')
+    expect(html).toContain('Old Site · 1 chapter')
+    expect(html.indexOf('slow right now')).toBeGreaterThan(html.indexOf('Old Site · 1 chapter'))
+    expect(loaded('green')).toContain('works well')
   })
 })

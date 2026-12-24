@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react'
+
 import { PAGE_NAMES } from '../../nav/navItems'
 import { buttonClass } from '../../components/uiClasses'
 import type { OpenSeries, SourceSummary } from '../../types/sources'
@@ -6,54 +8,98 @@ import { SearchCover } from './SearchCover'
 import { canReadInApp, loadLastRead, sourceReadHref } from './sourceReadLogic'
 import { useAddToLibrary, type SeriesAbout } from './useAddToLibrary'
 
+type Chapters = { chapter_id: string; title: string }[]
+
 /**
- * The top of an open series: its cover and Add to library.
+ * Where reading this series starts: Resume at this browser's place, or Start at the first chapter (the sites the app
+ * reads in place list oldest first). Null when the app can't read the site in place.
  */
-export function SeriesHero({ open, title, siteUrl, sourceInfo, about }: {
+function readTarget(open: OpenSeries, chapters: Chapters): { href: string; label: string; resume: boolean } | null {
+  const first = chapters[0]
+  if (!canReadInApp(open.source) || !first) return null
+  // Only a place in a chapter this list still has counts, so a stale one falls back to Start.
+  const last = loadLastRead(browserStorage(), open.source, open.series_id)
+  const lastChapter = last ? chapters.find((c) => c.chapter_id === last.chapter) : undefined
+  if (last && lastChapter) {
+    return { href: sourceReadHref(open.source, open.series_id, last.chapter, last.page), label: `Resume · ${lastChapter.title || lastChapter.chapter_id}, page ${last.page}`, resume: true }
+  }
+  return { href: sourceReadHref(open.source, open.series_id, first.chapter_id), label: 'Start reading', resume: false }
+}
+
+/**
+ * The top of an open series: its cover, then the actions. With `readHere` (a wide screen) reading starts from here
+ * and Track or Add to Library steps down to secondary; elsewhere the floating ReadFab does the reading.
+ * `onReadInView` hears whether that Start/Resume is on screen, so the ReadFab can take over once it scrolls away.
+ */
+export function SeriesHero({ open, title, siteUrl, sourceInfo, about, chapters = [], readHere = false, onReadInView }: {
   open: OpenSeries
   title: string
   siteUrl: string | null
   sourceInfo: SourceSummary | null | undefined
   about?: SeriesAbout
+  chapters?: Chapters
+  readHere?: boolean
+  onReadInView?: (inView: boolean) => void
 }) {
   const library = useAddToLibrary(sourceInfo ? [sourceInfo] : [])
   const entry = { source: open.source, series_id: open.series_id, url: siteUrl ?? '' }
   const st = library.stateOf(entry)
   const add = library.action(entry, title)
+  const read = readHere ? readTarget(open, chapters) : null
+  const addable = !!add && st.dramaId == null && !st.followed
+  const readRef = useRef<HTMLAnchorElement>(null)
+  const hasRead = !!read
+  useEffect(() => {
+    const el = readRef.current
+    if (!onReadInView) return
+    // Without an observer (or a button) nothing says the top is on screen, so the ReadFab stays.
+    if (!hasRead || !el || typeof IntersectionObserver === 'undefined') {
+      onReadInView(false)
+      return
+    }
+    const io = new IntersectionObserver((entries) => onReadInView(entries.some((e) => e.isIntersecting)))
+    io.observe(el)
+    return () => {
+      io.disconnect()
+      onReadInView(false)
+    }
+  }, [hasRead, onReadInView])
   return (
     <div className="series-hero">
       <SearchCover entry={{ ...entry, cover_url: '' }} />
       <div className="series-hero-actions">
-        {add && (st.dramaId != null || st.followed ? add : (
-          <button type="button" className={buttonClass('primary')} disabled={st.busy} onClick={() => library.add(entry, title, about)}>
+        {read && (
+          <a ref={readRef} className={buttonClass('primary')} href={read.href} aria-label={read.label}>
+            <span aria-hidden="true">▶</span> {read.resume ? 'Resume' : 'Start'}
+          </a>
+        )}
+        {add && (addable ? (
+          <button type="button" className={buttonClass(read ? 'secondary' : 'primary')} disabled={st.busy} onClick={() => library.add(entry, title, about)}>
             {st.adding ? 'Adding…' : st.target === PAGE_NAMES.tracked ? '♡ Track' : `♡ Add to ${st.target}`}
           </button>
-        ))}
+        ) : add)}
+        {addable && st.target === PAGE_NAMES.library && (
+          <p className="muted series-hero-why">{PAGE_NAMES.library} keeps the pages and keeps names consistent across chapters.</p>
+        )}
       </div>
     </div>
   )
 }
 
 /**
- * A floating play button at the bottom right, like Mihon's: Resume at this browser's place, or Start at the first chapter
- * (the sites the app reads in place list oldest first). It steps aside while chapters are ticked, so it never sits over the Import bar.
+ * A floating play button at the bottom right, like Mihon's, for screens where the series top scrolls out of reach.
+ * It steps aside while chapters are ticked, so it never sits over the Import bar.
  */
 export function ReadFab({ open, chapters, hidden }: {
   open: OpenSeries
-  chapters: { chapter_id: string; title: string }[]
+  chapters: Chapters
   hidden: boolean
 }) {
-  const first = chapters[0]
-  if (hidden || !canReadInApp(open.source) || !first) return null
-  // Only a place in a chapter this list still has counts, so a stale one falls back to Start.
-  const last = loadLastRead(browserStorage(), open.source, open.series_id)
-  const lastChapter = last ? chapters.find((c) => c.chapter_id === last.chapter) : undefined
-  const resume = last && lastChapter
-  const href = resume ? sourceReadHref(open.source, open.series_id, last.chapter, last.page) : sourceReadHref(open.source, open.series_id, first.chapter_id)
-  const label = resume ? `Resume · ${lastChapter.title || lastChapter.chapter_id}, page ${last.page}` : 'Start reading'
+  const target = hidden ? null : readTarget(open, chapters)
+  if (!target) return null
   return (
-    <a className="read-fab" href={href} aria-label={label}>
-      <span aria-hidden="true">▶</span> {resume ? 'Resume' : 'Start'}
+    <a className="read-fab" href={target.href} aria-label={target.label}>
+      <span aria-hidden="true">▶</span> {target.resume ? 'Resume' : 'Start'}
     </a>
   )
 }
