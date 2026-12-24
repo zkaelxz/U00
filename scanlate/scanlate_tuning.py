@@ -275,6 +275,11 @@ OCR_PAD_PX = 6
 # inset), which hid them from the site-mark and grey-stamp rules, while real dialogue the pad
 # recovered read at 0.95.
 OCR_WATERMARK_RECHECK_CONF = 0.9
+# A Korean read by RapidOCR scoring under this is read again by the slow PaddleOCR-VL 1.8 reader when
+# the person has installed it. It read 16 of 17 dialogue crops against RapidOCR's 9 (14 for the app's
+# stored reads), at about 1 s a crop, so only the doubtful reads pay for it. Provisional: the
+# score-versus-correct split on real pages is what a V100 run is to fix.
+KO_SECOND_READ_CONF = 0.9
 # For these backends, a crop whose paper varies by more than this (standard
 # deviation, gray levels) is a noisy scan and is denoised before OCR; a clean
 # crop is not. Tesseract and manga-ocr read the noisy crops better as they are.

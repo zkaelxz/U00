@@ -1562,6 +1562,48 @@ def test_an_empty_inset_re_read_gets_the_other_recognizer_so_a_garbled_address_i
     assert text == "468 HTTPS://NEWTOKI468.COM" and box["ocr_confidence"] == 0.989
 
 
+class TestKoreanSecondRead:
+    """A doubtful RapidOCR Korean read is read again by PaddleOCR-VL 1.8 once it is installed."""
+
+    def _run(self, monkeypatch, conf, installed=True, vl_text="정말 괜찮아?", vl_fails=False, text="정말 괜참아?"):
+        pytest.importorskip("cv2")
+        from image_ocr import ocr as ocr_module
+        monkeypatch.setattr(scanlate, "_second_reader_failed", False)
+        monkeypatch.setattr(ocr_module, "paddle_vl_18_on_disk", lambda: installed)
+        state, backends = {}, []
+
+        def fake(paths, backend=None, **kwargs):
+            backends.append(backend)
+            if backend == "paddle_vl_18":
+                if vl_fails:
+                    raise RuntimeError("no room")
+                return vl_text
+            state["conf"] = conf
+            return text
+        monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
+        monkeypatch.setattr(scanlate, "take_read_confidence", lambda: state.pop("conf", None))
+        box = {"x": 100, "y": 100, "w": 100, "h": 80}
+        out = scanlate._ocr_scored("", box, "ko", backend="rapidocr", image=np.full((300, 400, 3), 255, np.uint8))
+        # The watermark check may read a doubtful box again with RapidOCR; only the slow reader's use matters here.
+        return out, "paddle_vl_18" in backends
+
+    def test_an_unsure_read_is_replaced_by_the_slow_reader(self, monkeypatch):
+        assert self._run(monkeypatch, 0.8) == ("정말 괜찮아?", True)
+
+    def test_a_sure_read_costs_no_second_read(self, monkeypatch):
+        assert self._run(monkeypatch, 0.97) == ("정말 괜참아?", False)
+
+    def test_nothing_changes_when_the_reader_is_not_installed(self, monkeypatch):
+        assert self._run(monkeypatch, 0.8, installed=False) == ("정말 괜참아?", False)
+
+    def test_a_failing_reader_keeps_the_first_read_and_is_not_tried_again(self, monkeypatch):
+        assert self._run(monkeypatch, 0.8, vl_fails=True) == ("정말 괜참아?", True)
+        assert scanlate._second_reader_failed is True
+
+    def test_an_answer_without_hangul_is_not_used(self, monkeypatch):
+        assert self._run(monkeypatch, 0.8, vl_text="OK")[0] == "정말 괜참아?"
+
+
 def test_the_erase_stops_short_of_the_balloon_outline():
     pytest.importorskip("cv2")
     from scanlate.scanlate_inpaint import _erase_mask

@@ -345,7 +345,37 @@ def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> s
     other = _hangul_fallback_read(text, box, source_language, kwargs)
     if other is not None:
         text, box["ocr_confidence"] = other
-    return _keep_watermark_reading(image_path, box, source_language, text, kwargs)
+    text = _keep_watermark_reading(image_path, box, source_language, text, kwargs)
+    return _korean_second_read(image_path, box, source_language, text, kwargs)
+
+
+_second_reader_failed = False
+
+
+def _korean_second_read(image_path: str, box: dict, source_language: str, text: str, kwargs: dict) -> str:
+    """The Korean dialogue RapidOCR was unsure of, read again by the installed PaddleOCR-VL 1.8 reader.
+    Stamps and site marks are left alone because that reader reads them as dialogue; any failure (no
+    room for the model, a broken install) keeps the RapidOCR text and stops trying for this run, since
+    a load attempt costs about 30 s."""
+    global _second_reader_failed
+    conf = box.get("ocr_confidence")
+    if (source_language != "ko" or _second_reader_failed or conf is None
+            or conf >= scanlate_tuning.KO_SECOND_READ_CONF or not _HANGUL.search(text)
+            or box.get("kind") == "sfx" or reads_as_stamp(text) or looks_like_site_mark(text)
+            or (kwargs.get("backend") or auto_ocr_backend(source_language)) != "rapidocr"):
+        return text
+    from image_ocr import ocr as ocr_module
+    if not ocr_module.paddle_vl_18_on_disk():
+        return text
+    try:
+        better = ocr_box_region(image_path, box, source_language, **{**kwargs, "backend": "paddle_vl_18"})
+    except Exception:
+        _second_reader_failed = True
+        return text
+    finally:
+        take_read_confidence()
+    # Its read keeps the confidence of the one it replaced, which the later rules read.
+    return better if _HANGUL.search(better) else text
 
 
 def _keep_watermark_reading(image_path: str, box: dict, source_language: str, text: str, kwargs: dict) -> str:
