@@ -43,7 +43,6 @@ import { ChapterJump } from './reader/ReaderChapters'
 import { SaveBookCard } from './reader/SaveBookCard'
 import { ReaderTermPanels } from './reader/ReaderTermTools'
 import { lineEditPatch } from './reader/readerLineEdit'
-import { LINES_CHANGED_MESSAGE } from './workspace/stages/review/reviewLogic'
 import { stageLabel } from './workspace/stages'
 import { titleKind } from './workspace/titleKind'
 import { sendWhenKnown, useSession } from '../hooks/useSession'
@@ -70,6 +69,7 @@ import './reader/reader.css'
 import { browserStorage } from '../hooks/usePersistedState'
 
 const PROGRESS_DELAY_MS = 1000
+const DRAFT_KEPT_MESSAGE = 'Not saved: this line changed since you opened it. Your text is kept. Press the line’s pencil again to save it over the new text.'
 
 // The Reader then asks the server which page holds the line, since pages follow a novel's chapters.
 function goToLine(id: number, line: number) {
@@ -331,8 +331,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
         await patchLine(id, lineId, patch)
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
-          setEditNote(LINES_CHANGED_MESSAGE)
-          setEditing((cur) => (cur?.lineId === lineId ? null : cur))
+          setEditNote(DRAFT_KEPT_MESSAGE)
           setPageTick((n) => n + 1)
           return
         }
@@ -355,8 +354,14 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
       if (m?.baiheReader !== 'edit' || typeof m.lineId !== 'number' || page === null) return
       const lineId = m.lineId
       const seen = typeof m.en === 'string' ? m.en : ''
-      // An open draft is never replaced by another line's pencil, and nothing opens while a save is out.
-      setEditing((cur) => (cur && (cur.en !== cur.seen || save.busy) ? cur : { lineId, seen, en: seen, page }))
+      // An open draft is never replaced by another line's pencil, and nothing opens while a save is out. Its own
+      // pencil takes the text the page shows now, so a draft refused because the line changed can be saved over it.
+      setEditing((cur) => {
+        if (!cur || cur.page !== page) return { lineId, seen, en: seen, page }
+        if (save.busy) return cur
+        if (cur.en === cur.seen) return { lineId, seen, en: seen, page }
+        return cur.lineId === lineId ? { ...cur, seen } : cur
+      })
       setEditNote(null)
     }
     window.addEventListener('message', onMessage)
