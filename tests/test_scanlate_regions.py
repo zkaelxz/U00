@@ -1738,7 +1738,7 @@ def test_dark_and_toned_art_is_not_censored(cv2, name):
 
 
 @pytest.mark.parametrize("h, w", [(20, 30), (120, 78), (40, 2000)])
-def test_a_tiny_page_has_nothing_censored(h, w):
+def test_a_tiny_page_has_nothing_censored(h, w, cv2):
     assert not scanlate_censor.Protected(np.full((h, w, 3), 235, np.uint8), []).mask.any()
 
 
