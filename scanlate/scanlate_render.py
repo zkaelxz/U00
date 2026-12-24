@@ -248,6 +248,7 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
     os.close(fd)
     try:
         page = decode_page(image_path)
+        untouched = scanlate_hand_erase.copy_for_restore(page, erase_marks)
         # Shape masks follow the original lettering, so they are taken before
         # any bubble is erased.
         gray = (page_gray(image_path, page) if any(
@@ -272,8 +273,7 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         if captions and not scanlate_art_text.paint_out_captions(page, captions, backend="auto"):
             _note_inpaint_fallback(notes, "The LaMa-manga model is not available, so the captions on the art "
                                           "were painted out with plain OpenCV, which leaves faint ghosts.")
-        if erase_marks and not scanlate_hand_erase.paint_out(page, erase_marks):
-            _note_inpaint_fallback(notes, "The brushed areas were painted out with plain OpenCV, which leaves faint ghosts.")
+        _apply_brush_strokes(page, erase_marks, untouched, notes)
         pil_img = Image.fromarray(np.ascontiguousarray(page[:, :, ::-1]))
         _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path)
         _note_missing_cjk_font(notes, to_render)
@@ -287,6 +287,11 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         if os.path.exists(result_path):
             os.remove(result_path)
     return out_path, skipped_blank
+
+
+def _apply_brush_strokes(page, erase_marks, untouched, notes) -> None:
+    if erase_marks and not scanlate_hand_erase.apply_strokes(page, erase_marks, untouched):
+        _note_inpaint_fallback(notes, "The brushed areas were painted out with plain OpenCV, which leaves faint ghosts.")
 
 
 def _note_inpaint_fallback(notes, message: str) -> None:

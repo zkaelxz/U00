@@ -376,6 +376,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
               onPointerMove={tool === 'remove' ? brush.move : drawTool ? moveDraw : undefined}
               onPointerUp={tool === 'remove' ? brush.end : drawTool ? endDraw : undefined}
               onPointerCancel={tool === 'remove' ? brush.cancel : drawTool ? cancelDraw : undefined}
+              onPointerLeave={tool === 'remove' ? brush.leave : undefined}
             >
               <img
                 className="ce-img"

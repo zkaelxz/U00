@@ -122,3 +122,32 @@ def test_render_all_includes_a_page_that_has_only_strokes(client, renders):
     db.save_bubbles(pid, [])
     db.add_erase_marks(pid, [STROKE], _rev(pid), 300)
     assert render_svc._pages_with_work(did) == {pid}
+
+
+def test_a_restore_stroke_is_saved_marked_and_an_erase_stays_unmarked(client, renders):
+    did, pid, _ids = _page()
+    restore = {"r": 5, "p": [[10, 10]], "m": "restore"}
+    assert _erase(client, did, pid, _rev(pid), [STROKE, restore]).status_code == 200
+    assert db.load_erase_marks(db.get_page(pid)) == [STROKE, restore]
+    assert _erase(client, did, pid, _rev(pid), [{"r": 5, "p": [[1, 1]], "m": "paint"}]).status_code == 422
+
+
+def test_restore_puts_the_original_back_and_order_decides(monkeypatch):
+    from scanlate import scanlate_inpaint
+    monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda backend: "cv")
+    original = np.full((120, 200, 3), 255, np.uint8)
+    cv2.rectangle(original, (20, 30), (60, 70), (0, 0, 0), -1)
+    erase = {"r": 40, "p": [[40, 50]]}
+    restore = {"r": 10, "p": [[40, 50]], "m": "restore"}
+
+    page = original.copy()
+    scanlate_hand_erase.apply_strokes(page, [erase, restore], original.copy())
+    assert (page[50, 40] == 0).all() and (page[35, 25] == 255).all()   # restored inside, still erased round it
+
+    page = original.copy()
+    scanlate_hand_erase.apply_strokes(page, [restore, erase], original.copy())
+    assert (page[50, 40] == 255).all()                                  # a later erase wins
+
+    page = original.copy()
+    scanlate_hand_erase.apply_strokes(page, [restore], None)           # nothing to restore from: left alone
+    assert (page == original).all()
