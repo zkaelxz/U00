@@ -431,6 +431,13 @@ def read_series(adapter, series_id: str, on_progress=lambda frac, text: None) ->
     }
 
 
+def refuse_short_list(result: dict, what: str) -> None:
+    """Raises when a read_series result left chapters out: recorded as all there is, the
+    missing ones would later be announced and imported as new."""
+    if result.get("notice"):
+        raise ConflictError(f"{what}: {result['notice']}", details={"reason": "SHORT_LIST"})
+
+
 def _series_job(job_id: str, name: str, series_id: str, local: bool = True):
     cancelled = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
     adapter = registry.get_adapter(name, cancel_check=cancelled)

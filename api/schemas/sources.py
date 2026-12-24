@@ -341,6 +341,8 @@ class TrackedSeries(BaseModel):
     # New chapters are also saved as CBZ files (comic sources).
     save_cbz: bool = False
     auto_import: Optional[bool] = Field(default=None, description="Import new chapters into the linked title; null follows the global Auto-import switch.")
+    site_trouble: Optional[Literal["removed", "silent", "unreadable"]] = Field(default=None, description="Why the series may need another source. removed: its source is gone; silent: the site doesn't answer; unreadable: the site answers, but the last check could not read this series.")
+    silent_since: Optional[float] = Field(default=None, description="When a silent site last answered; null when it never has.")
 
 
 class SourceNotification(BaseModel):
@@ -694,7 +696,9 @@ class SourceMigration(BaseModel):
     kind: Literal["tracked", "saved"]
     title: str
     old_source: str = Field(description="A source name; for a saved series, the name of its source folder.")
+    old_series_id: str = Field(description="A series id; for a saved series, the name of its folder.")
     new_source: str
+    new_series_id: str
     moved_at: float
     can_undo: bool
 

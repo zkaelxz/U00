@@ -191,11 +191,12 @@ export function useLiveSession(setError: (text: string | null) => void) {
   /** After a Start refused because one is running: show that one, so its Stop is on screen.
    *  Start only runs with nothing active, so a finished session can be the one shown. */
   const adoptRunning = (message: string) => {
-    const shown = sessionRef.current
+    // By id: every read of the shown session replaces the object.
+    const shown = sessionRef.current?.id
     // An admin who is blocked by another account's session needs it on screen to stop it.
     listLive(canSeeEveryone).then((list) => {
       const id = list.find((x) => isActive(x.status))?.session_id
-      if (id && sessionRef.current === shown) {
+      if (id && sessionRef.current?.id === shown) {
         adopt(id)
         setError(message)
       }

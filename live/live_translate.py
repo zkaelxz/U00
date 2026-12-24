@@ -202,11 +202,13 @@ def stop_capture(capture, timeout: float = 5.0, kill: bool = False):
         elif proc.poll() is None:
             if os.name == "nt":
                 # terminate() is TerminateProcess here: nothing is flushed. End of input makes
-                # ffmpeg finish the segment and exit by itself.
-                try:
-                    proc.stdin.close()
-                except (OSError, ValueError, AttributeError):
-                    proc.terminate()
+                # ffmpeg finish the segment and exit by itself. A halted pump closes the pipe
+                # itself, and closing it here would wait for ever on a write ffmpeg stopped reading.
+                if pump is None:
+                    try:
+                        proc.stdin.close()
+                    except (OSError, ValueError, AttributeError):
+                        proc.terminate()
             else:
                 proc.terminate()
             try:
