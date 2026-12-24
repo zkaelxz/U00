@@ -118,6 +118,9 @@ export function NovelChaptersPanel() {
 
   const open = (number: number) => {
     const id = ++requestId.current
+    // A name or move waiting for the chapter that was open must not land on the next one.
+    setRenaming(null)
+    setMovingTo(null)
     setNotice(null)
     setLoading(true)
     getRawChapterText(dramaId, number, 0, FIRST_SLICE).then(

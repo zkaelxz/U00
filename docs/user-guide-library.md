@@ -60,7 +60,7 @@ Raw and translated text side by side, for proofing and language learning.
   over each word, and on a line Whisper transcribed, the words light up as they are spoken (a line edited
   since shows the readings without that); the switch is remembered in this browser. The three marks need
   permission to edit lines, and a line with no English cannot be marked. On a line marked wrong, **Suggest
-  better wording** opens a small box; sending it keeps your wording as a suggestion for the learned style (the
+  better wording** opens a small box, and the card stays on that line while it is open; sending it keeps your wording as a suggestion for the learned style (the
   same lines Review's edits teach it from) and leaves the line's English as it is. Your place is kept in this
   browser and for your account: opening the page again on any device goes back where you stopped most
   recently, paused, with **Start from the beginning** (over the top of a video, as a small pill). A tab left
@@ -165,7 +165,8 @@ Raw and translated text side by side, for proofing and language learning.
   installed; a speaker an engine has no voice for gets the same "no voice yet" message instead.
 - **Edit** (the pencil by the pager): shows each saved line on its own with a pencil. Click one, fix the
   English in the box that opens (Esc cancels), and Save; if the line changed meanwhile, the save is refused
-  and the page reloads; the page reloads with the new text. Turn the pencil off to read the joined paragraphs
+  and the page shows the new text while the box keeps yours: press that line's pencil again to save it over
+  the new text. Turn the pencil off to read the joined paragraphs
   again. In Edit, the glossary's names (blue) and terms (orange) are highlighted in the English and the
   original; tap one to change its translation, category and notes, or Delete it (**Delete term…**, then a
   second press to confirm). Select any English text to **Preview** and then **Replace** it in every line
