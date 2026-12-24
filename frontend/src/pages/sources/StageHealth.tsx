@@ -3,7 +3,7 @@
  * normal use last went. "Check now" is for whoever doesn't want to wait for that: a job that asks the site
  * for one thing per part.
  */
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import { checkSourceStages, stageCheckJobId } from '../../api/sources'
 import { Badge } from '../../components/Badge'
@@ -17,7 +17,7 @@ type Props = {
   detail: SourceDetail
   // Away from the PC the record is only shown.
   readOnly: boolean
-  // A check started here has finished: how the site is doing now.
+  // A check seen running here has finished: how the site is doing now.
   onHealth: (h: SourceHealth) => void
 }
 
@@ -25,7 +25,13 @@ export function StageHealth({ detail, readOnly, onHealth }: Props) {
   const stages = detail.health_detail.stages ?? []
   const job = useSourcesJob<StageCheckResult>(readOnly || !stages.length ? null : stageCheckJobId(detail.name))
   const checking = job.status === 'running'
-  const done = job.status === 'done' && job.startedHere ? job.result : null
+  // Not only one started here: it can have been going when the page was opened. One that was over by then is
+  // older than the lines.
+  const [watched, setWatched] = useState(false)
+  if (checking && !watched) setWatched(true)
+  const done = watched && job.status === 'done' ? job.result : null
+  // What a check couldn't tell goes with its answer, not with a later one ("Try again now").
+  const notes = done && done.health === detail.health_detail ? done.notes : null
   const helpId = useId()
 
   const told = useRef<StageCheckResult | null>(null)
@@ -48,7 +54,7 @@ export function StageHealth({ detail, readOnly, onHealth }: Props) {
               <strong>{stageLabel(s)}</strong>
               <Badge tone={state.tone}>{state.text}</Badge>
               {times && <span className="muted">{times}</span>}
-              {done?.notes[s.stage] && <span className="muted source-stage-note">{done.notes[s.stage]}</span>}
+              {notes?.[s.stage] && <span className="muted source-stage-note">{notes[s.stage]}</span>}
             </li>
           )
         })}
@@ -70,7 +76,7 @@ export function StageHealth({ detail, readOnly, onHealth }: Props) {
         </div>
       )}
       <ErrorBanner
-        error={job.startError ?? (job.startedHere ? job.error : null)}
+        error={job.startError ?? (watched ? job.error : null)}
         onDismiss={job.startError ? job.clearStartError : job.reset}
         describe={{ pcOnly: true, serverText: true }}
       />

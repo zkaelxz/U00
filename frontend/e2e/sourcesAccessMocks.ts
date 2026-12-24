@@ -19,6 +19,8 @@ interface AccessMockState {
   tierBody: Record<string, unknown>
   // "Check now" on Beta: every part answers, apart from one the check could not try.
   stages: 'none' | 'running' | 'done'
+  // Seconds the app has paused the site for, as that check found it.
+  stagesPause: number | null
   proxyConfigured: boolean
   hasSignin: boolean
 }
@@ -27,7 +29,7 @@ const idle = (route: Route) => json(route, { job_id: '', status: 'idle', progres
 
 export async function mockAccess(page: Page, s: MockState, over: Partial<AccessMockState> = {}): Promise<AccessMockState> {
   const m: AccessMockState = {
-    check: 'none', signin: 'none', tier: 'none', stages: 'none', proxyConfigured: false, hasSignin: true,
+    check: 'none', signin: 'none', tier: 'none', stages: 'none', stagesPause: null, proxyConfigured: false, hasSignin: true,
     tierBody: { kind: 'tier_test', source: 'beta', tier: 'static', ok: true, reason: null, detail: '' },
     ...over,
   }
@@ -107,6 +109,15 @@ export async function mockAccess(page: Page, s: MockState, over: Partial<AccessM
     }
     return json(route, { job_id: 'sources_tiertest_beta', status: 'done', progress: 1, message: null, result: m.tierBody })
   })
+  const betaHealth = (retryAfter: number | null) => ({
+    light: 'green', consecutive_failures: 0, last_success: Date.now() / 1000, last_failure: null, last_error_type: null,
+    last_error_category: null, last_latency: 0.4, unavailable_until: null, retry_after: retryAfter,
+    stages: stageHealth({ last_success: Date.now() / 1000 }),
+  })
+  await page.route(/\/api\/sources\/beta\/health\/reset$/, (route) => {
+    record(route)
+    return json(route, betaHealth(null))
+  })
   await page.route(/\/api\/sources\/beta\/health\/check$/, (route) => {
     record(route)
     m.stages = 'running'
@@ -122,12 +133,8 @@ export async function mockAccess(page: Page, s: MockState, over: Partial<AccessM
     return json(route, {
       job_id: 'sources_stagecheck_beta', status: 'done', progress: 1, message: null,
       result: {
-        kind: 'stage_check', source: 'beta', notes: { search: 'Not checked: a search needs more than one request.' },
-        health: {
-          light: 'green', consecutive_failures: 0, last_success: Date.now() / 1000, last_failure: null, last_error_type: null,
-          last_error_category: null, last_latency: 0.4, unavailable_until: null, retry_after: null,
-          stages: stageHealth({ last_success: Date.now() / 1000 }),
-        },
+        kind: 'stage_check', source: 'beta', notes: { search: 'Not checked: this site needs more than one request here.' },
+        health: betaHealth(m.stagesPause),
       },
     })
   })

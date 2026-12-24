@@ -344,7 +344,7 @@ test('save chosen chapters of a comic series as CBZ files, without a title', asy
   // Those two are listed with the reason; Retry saves that one, and what came of it stays when it leaves the list.
   const stuck = panel.getByTestId('save-failing')
   await expect(stuck.getByText('2 chapters not saved as CBZ.')).toBeVisible()
-  await expect(stuck.getByRole('listitem').filter({ hasText: 'Chapter 4' })).toContainText('Keeps failing: site down · tried 3 times')
+  await expect(stuck.getByRole('listitem').filter({ hasText: 'Chapter 4' })).toContainText('Keeps failing: site error · tried 3 times')
   s.tracked = [{ ...tracked, failing_saves: [failing(5)] }]
   m.saveBody = chapterSaveResult({ chapters: [{ chapter_id: 'c4', title: 'Chapter 4', outcome: 'saved', pages: 12 }], skipped_count: 0 })
   await stuck.getByRole('button', { name: 'Retry saving Chapter 4' }).click()

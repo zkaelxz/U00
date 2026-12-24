@@ -234,11 +234,13 @@ describe('what works on a site, part by part', () => {
     expect(line({})).toBe('')
     expect(line({ last_success: NOW - 7200 })).toBe('Last worked 2 h ago')
     expect(line({ last_success: NOW - 7200, last_failure: NOW - 300, last_error_category: 'site_down' })).toBe(
-      'Last worked 2 h ago · last failed 5 min ago (site down)',
+      'Last worked 2 h ago · last failed 5 min ago (site error)',
     )
     // A kind with nothing plain to say about it leaves the reason out.
     expect(line({ last_failure: NOW - 300, last_error_category: 'other' })).toBe('Last failed 5 min ago')
     expect([failureKind('layout_changed'), failureKind('new_thing'), failureKind(null)]).toEqual(['layout changed', null, null])
+    // One part failing doesn't put the site down.
+    expect(failureKind('site_down')).toBe('site error')
   })
 
   it('offers Check now only where a plain request may be sent', () => {

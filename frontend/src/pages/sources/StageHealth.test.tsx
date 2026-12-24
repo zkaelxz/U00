@@ -24,7 +24,7 @@ describe('StageHealth', () => {
   it('says which part works and which fails, when and why', () => {
     const text = show().replace(/<[^>]+>/g, '|').replace(/\|+/g, '|')
     expect(text).toContain('|Search|Working|Last worked 2 h ago|')
-    expect(text).toContain('|Chapter pages|Failing|Last failed 5 min ago (site down)|')
+    expect(text).toContain('|Chapter pages|Failing|Last failed 5 min ago (site error)|')
     expect(text).toContain('|Check now|')
   })
 

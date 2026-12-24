@@ -22,7 +22,7 @@ describe('FailingSaves', () => {
     const html = show([failing('2')])
     expect(html).toContain('1 chapter not saved as CBZ.')
     expect(html).toContain('Chapter 2')
-    expect(html).toContain('Keeps failing: site down · tried 3 times')
+    expect(html).toContain('Keeps failing: site error · tried 3 times')
     expect(html).toContain('aria-label="Retry saving Chapter 2"')
     expect(html).not.toContain('Retry all')
   })

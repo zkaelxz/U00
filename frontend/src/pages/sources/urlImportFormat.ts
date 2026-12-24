@@ -240,7 +240,7 @@ export function urlImportText(r: UrlImportResult): string {
 // retry: the chapter keeps failing, so only its own Retry button fetches it again.
 export type ChapterMark = { label: string; tone: 'ok' | 'bad' | 'warn'; note: string | null; retry?: boolean }
 
-/** Why a chapter keeps failing and how often it was tried: "site down · tried 3 times, last 2 h ago". */
+/** Why a chapter keeps failing and how often it was tried: "site error · tried 3 times, last 2 h ago". */
 export function failingNote(c: SourceFailedChapter, nowMs = Date.now()): string {
   // An import's text starts with the error's code, and a request's own line has the address in it.
   const text = c.error.replace(/^[A-Z][A-Z_]+: /, '').replace(/\.$/, '')

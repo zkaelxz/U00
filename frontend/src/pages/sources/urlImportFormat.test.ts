@@ -268,7 +268,7 @@ describe('import state (Step 107)', () => {
   })
   it('a chapter that keeps failing says why, and only its own Retry fetches it', () => {
     const held = state({ retry: [...state().retry, row({ chapter_id: 'c6', attempts: 3, error_category: 'site_down', keeps_failing: true })] })
-    expect(chapterMarks(held).get('c6')).toEqual({ label: 'Keeps failing', tone: 'bad', note: 'site down · tried 3 times', retry: true })
+    expect(chapterMarks(held).get('c6')).toEqual({ label: 'Keeps failing', tone: 'bad', note: 'site error · tried 3 times', retry: true })
     expect(chapterMarks(held).get('c3')?.retry).toBeUndefined()
     expect(retryIds(held, null)).toEqual(['c3', 'c4', 'c5'])
     expect(failingIds(held)).toEqual(['c6'])
@@ -281,7 +281,7 @@ describe('import state (Step 107)', () => {
     const now = 1_000_000
     const note = (over: Partial<ImportRetryRow>) => failingNote(row({ attempts: 4, last_attempt: now - 7200, ...over }), now * 1000)
     const after = ' · tried 4 times, last 2 h ago'
-    expect(note({ error: 'SERVER_ERROR: STATIC_HTTP at https://site.example/c/2', error_category: 'site_down' })).toBe(`site down${after}`)
+    expect(note({ error: 'SERVER_ERROR: STATIC_HTTP at https://site.example/c/2', error_category: 'site_down' })).toBe(`site error${after}`)
     expect(note({ error: 'PURCHASE_REQUIRED: Locked.', error_category: 'needs_sign_in' })).toBe(`needs a sign-in or a purchase${after}`)
     expect(note({ error: 'UNKNOWN: This chapter has too many pages to save.', error_category: 'other' })).toBe(`This chapter has too many pages to save${after}`)
     expect(note({ error: 'UNKNOWN: failed at https://site.example/c/2', error_category: 'other' })).toBe(`failed${after}`)

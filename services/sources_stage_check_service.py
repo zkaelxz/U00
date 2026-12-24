@@ -18,6 +18,7 @@ _COMMON_WORDS = {"zh": "世界", "ja": "世界", "ko": "사랑"}
 _ONE_IS_NOT_ENOUGH = "Not checked: this site needs more than one request here."
 _NOTHING_TO_OPEN = "Not checked: there was nothing to open."
 _EMPTY = "The site's answer was empty, which doesn't tell whether this works."
+_PICTURES = "The page list opens, but pictures failed last time and this check loads none."
 _KEPT_BACK = "Not checked: the work it opened is paid, hidden or needs the browser."
 _STOPPED = "Not checked: the site is paused or turning requests away, so the check stopped."
 
@@ -33,31 +34,34 @@ def _openable(series_ids) -> str | None:
     return None
 
 
-def _ask(adapter, stage: str, opened: dict) -> bool:
+def _ask(adapter, stage: str, opened: dict) -> str | None:
     """One small fetch of `stage`. `opened` holds the series and chapter to open, filled in from the
-    results. False when the site's answer was empty."""
+    results. Returns what the stage's line leaves untold."""
     if stage == health.SEARCH:
         found = adapter.search(_COMMON_WORDS.get(adapter.languages[0], "love"))
         if not opened.get(health.SERIES):
             opened[health.SERIES] = _openable(r.series_id for r in found)
-        return bool(found)
+        return None if found else _EMPTY
     if stage == health.SERIES:
         adapter.get_series(opened[health.SERIES])
-        return True
+        return None
     if stage == health.CHAPTERS:
         chapters = chapter_order.reading_order(adapter, adapter.get_chapters(opened[health.SERIES]))
         # A later chapter is the likelier one to be sold.
         opened[health.CHAPTERS] = chapters[0] if chapters else None
-        return bool(chapters)
+        return None if chapters else _EMPTY
     read = adapter.get_pages if adapter.supports("get_pages") else adapter.get_chapter_text
-    return read(opened[health.CHAPTERS]) != ""
+    chapter = read(opened[health.CHAPTERS])
+    if chapter and health.stages(adapter.name).get(stage, {}).get("consecutive_failures"):
+        return _PICTURES
+    return _EMPTY if chapter == "" else None
 
 
 _NEEDS = {health.SERIES: health.SERIES, health.CHAPTERS: health.SERIES, health.PAGES: health.CHAPTERS}
 
 
 def _check_stages(job_id: str, adapter, series_id: str | None) -> dict:
-    """{stage: note} for the stages that could not be told; the rest are in the source's health."""
+    """{stage: note} for what the stages' lines in the source's health leave untold."""
     notes: dict = {}
     opened = {health.SERIES: series_id}
     turned_away = False
@@ -75,8 +79,9 @@ def _check_stages(job_id: str, adapter, series_id: str | None) -> dict:
         adapter.client.counts_failures = not (site["consecutive_failures"] and (site["last_failure"] or 0) >= began)
         try:
             with base.parse_errors_as_layout_change():
-                if not _ask(adapter, stage, opened):
-                    notes[stage] = _EMPTY
+                note = _ask(adapter, stage, opened)
+            if note:
+                notes[stage] = note
         except RequestLimitReached:
             notes[stage] = _ONE_IS_NOT_ENOUGH
         except SourceError as e:

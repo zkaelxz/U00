@@ -296,8 +296,10 @@ const ERROR_CATEGORY_LABELS: Record<string, string> = {
   other: 'failed',
 }
 
-/** Plain words for the kind of failure the server names; null for none, or one that says nothing ("other"). */
+/** Plain words for what went wrong with one part of a site or one chapter; null for nothing, or a kind that
+ * says nothing ("other"). */
 export function failureKind(category: string | null | undefined): string | null {
+  if (category === 'site_down') return 'site error' // The rest of the site can be up.
   return category && category !== 'other' ? ERROR_CATEGORY_LABELS[category] ?? null : null
 }
 
@@ -340,7 +342,7 @@ export function stageState(light: SourceStageHealth['light']): { text: string; t
   return { text: 'Not used yet', tone: 'neutral' }
 }
 
-/** "Last worked 2 h ago · last failed 3 d ago (site down)"; empty for a stage nobody has used. */
+/** "Last worked 2 h ago · last failed 3 d ago (site error)"; empty for a stage nobody has used. */
 export function stageLine(s: SourceStageHealth, nowMs = Date.now()): string {
   const parts: string[] = []
   if (s.last_success) parts.push(`last worked ${ago(s.last_success, nowMs)}`)

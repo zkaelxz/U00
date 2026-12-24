@@ -317,7 +317,8 @@ class SourceClient:
         # How many more requests may be sent, retries included; None for no limit. A limited client
         # opens no browser either: one render is many requests.
         self.requests_left: int | None = None
-        # Off: a failed fetch is not added to the failures in a row that pause the source.
+        # Off: a failed fetch is not added to the failures in a row that pause the source. A browser check
+        # still is: that one waits for the person.
         self.counts_failures = True
         self.attempts = []   # AttemptRecord per failed/succeeded request, for diagnostics
         self.last_page = None   # (final url, text) of the last successful HTML GET

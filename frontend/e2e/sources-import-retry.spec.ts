@@ -58,7 +58,7 @@ test('marks imported, failed and not-attempted chapters; Select all skips import
   await expect(row(page, 'Chapter 4').getByText('Not attempted', { exact: true })).toBeVisible()
   await expect(row(page, 'Chapter 5').locator('.pill')).toHaveCount(0)
   await expect(row(page, 'Chapter 6').getByText('Keeps failing', { exact: true })).toBeVisible()
-  await expect(row(page, 'Chapter 6').getByText('site down · tried 3 times, last 2 h ago')).toBeVisible()
+  await expect(row(page, 'Chapter 6').getByText('site error · tried 3 times, last 2 h ago')).toBeVisible()
 
   // Select all leaves the imported ones out; they can still be ticked by hand.
   await panel.getByRole('checkbox', { name: 'Select all 122 not yet imported' }).check()

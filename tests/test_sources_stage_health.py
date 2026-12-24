@@ -531,6 +531,22 @@ def test_an_empty_answer_to_a_check_is_said_and_not_counted(site):
     assert "nothing to open" in result["notes"]["pages"]
 
 
+def test_a_check_says_when_it_is_the_pictures_that_fail(site):
+    """It loads none, so a good answer leaves the line at failing."""
+    def pictures():
+        return run()["notes"].get("pages", "")
+
+    for _ in range(health.RED_AFTER):
+        health.record_stage("alpha", health.IMAGES, "SERVER_ERROR")
+    assert "pictures failed last time" in pictures() and light("pages") == health.RED
+    # Not when the page list is what fails now.
+    site.web.routes[f"{HOST}/read/c1"] = text("")
+    assert pictures() == ""
+    site.web.routes[f"{HOST}/read/c1"] = text("p1 p2")
+    health.record_stage("alpha", health.IMAGES)
+    assert pictures() == "" and light("pages") == health.GREEN
+
+
 def test_a_work_the_site_keeps_back_is_said_and_not_counted(site):
     def get_pages(self, chapter):
         raise ContentHidden(f"Pay at {HOST}/buy", FailureReason.PURCHASE_REQUIRED)
