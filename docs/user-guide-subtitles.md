@@ -563,10 +563,14 @@ profiles in groups; tap one to choose it.
   besides the previous episode's summary.
 - **Generate summary** (Media > Details tab > More details, under Running episode summary) writes the episode
   summary from the translated lines with the engine you pick there. It fills the box; press Save to keep it. A
-  translate run that writes no summary says why in its Jobs result ("Summary skipped: no claude key is saved;
-  choose an engine in Settings or add the key"), and the engine used for it is set in Settings (Claude by
-  default; the summary no longer runs on a local Ollama model, and an Ollama choice saved earlier now reads as
-  Claude). Each line is sent with its speaker's name when known, so the summary keeps who did what straight.
+  finished translate run writes this summary by itself, but only into an empty box or over the text an earlier
+  run wrote there: a summary you typed, changed or saved yourself is never replaced (one stored before this rule
+  counts as yours). Press Generate summary to get a new one, or clear the box and save to leave it to the next
+  run that translates lines. A translate run that writes no summary says why in its Jobs result ("Summary
+  skipped: no claude key is saved; choose an engine in Settings or add the key"), and the engine used for it is
+  set in Settings (Claude by default; the summary no longer runs on a local Ollama model, and an Ollama choice
+  saved earlier now reads as Claude). Each line is sent with its speaker's name when known, so the summary
+  keeps who did what straight.
 - **Topic chapters** (Media > Details tab > More details, under Topic chapters): **Make topic chapters** asks
   the engine you pick there (the summary engine by default) to split a long stream into timed chapters, each a
   start time and a short English title, and saves them at once; it costs one request on a cloud engine, **Make

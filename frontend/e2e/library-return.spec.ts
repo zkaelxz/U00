@@ -16,6 +16,8 @@ test('Back from a title restores the filters and the scroll position', async ({ 
   await page.getByRole('button', { name: 'Favorite', exact: true }).click()
   await expect(page.getByTestId('filters-on')).toContainText('1 filter on')
 
+  // The rows above the titles load on their own; the place is measured once they stand.
+  await expect(page.getByRole('heading', { name: 'Continue' })).toBeVisible()
   const title = page.getByRole('link', { name: 'Sample title 40', exact: true }).first()
   await title.scrollIntoViewIfNeeded()
   const y = await page.evaluate(() => window.scrollY)
