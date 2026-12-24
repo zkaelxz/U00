@@ -1151,7 +1151,8 @@ Choose "Read burned-in subtitles" as the transcript source (needs a video file).
 caption row band (with RapidOCR also captions elsewhere on screen, such as a second speaker's at the top or
 two side by side, each timed on its own, so their lines can overlap), OCRs it with the same backends and collapses repeats into timed lines; reads of one caption
 that differ by a misread character (6 or more characters long) count as the same caption, and the line keeps the
-read most frames agreed on. A read missing one line of a caption (the translation under the original) still
+read most frames agreed on. A line starts and ends halfway between the sampled frame where its caption is first
+(or last) seen and the one next to it, so its times are within half the "Hardsub interval" of the caption's. A read missing one line of a caption (the translation under the original) still
 counts as that caption, and a caption of 8 or more characters read in a single sample is kept. With RapidOCR it also finds text that does not belong to the captions (a
 stream's chat panel, corner labels, a clock, a card that stays put), leaves it out of the read and takes the caption
 rows from the remaining text, all found again for each video. Limits: the other

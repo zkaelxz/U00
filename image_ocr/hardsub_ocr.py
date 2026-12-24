@@ -69,14 +69,20 @@ def extract_frames(video_path: str, out_dir: str, interval_sec: float = 1.0,
     seeking frame-by-frame from Python for a multi-hour file), saved as
     numbered JPEGs in out_dir (near-lossless; a PNG per second of a long 1080p
     video would take tens of GB), no wider than FRAME_MAX_WIDTH. Returns [(timestamp_seconds, path), ...] in
-    order. With job_id, the ffmpeg run is killed when that job's cancel is
-    requested (JobCancelled); either way it is killed after
+    order; each frame is the picture on screen at its timestamp. With job_id, the ffmpeg run is killed
+    when that job's cancel is requested (JobCancelled); either way it is killed after
     EXTRACT_FRAMES_TIMEOUT_SECONDS.
     """
     os.makedirs(out_dir, exist_ok=True)
     pattern = os.path.join(out_dir, "frame_%06d.jpg")
+    # The fps filter's default rounding fills output frame i with the last frame before
+    # (i + 0.5) * interval, half an interval after the time it is labelled with. round=up takes the
+    # last frame at or before i * interval instead. start_time=0 numbers the output from 0 s when
+    # the video stream starts after the audio (mkv, mp4, mov); without it the numbering rests on
+    # whether ffmpeg's output side pads that gap. MPEG-TS input is not covered: there ffmpeg moves
+    # 0 s to the video's own start.
     cmd = ["ffmpeg", "-y", *video_export.local_input(), "-i", video_path,
-           "-vf", f"fps=1/{interval_sec},scale='min({FRAME_MAX_WIDTH},iw)':-2",
+           "-vf", f"fps=1/{interval_sec}:start_time=0:round=up,scale='min({FRAME_MAX_WIDTH},iw)':-2",
            "-q:v", "2", pattern]
     if job_id:
         import background_jobs
@@ -896,13 +902,20 @@ def _best_read(votes) -> str:
     return max(votes, key=lambda read: (support(read), len(read)))
 
 
+def cue_span(first_ts: float, last_ts: float, interval_sec: float) -> tuple:
+    """(start, end) of a caption first sampled at first_ts and last at last_ts. It appeared somewhere in
+    the interval before first_ts and left somewhere in the one after last_ts, so each end is put half an
+    interval out: right on average, where first_ts itself would always be late."""
+    return max(0.0, first_ts - interval_sec / 2), last_ts + interval_sec / 2
+
+
 def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
                       min_consecutive: int = 1):
     """
     timed_texts: [(timestamp, text), ...] in order, one OCR result per
     sampled frame. Collapses a run of consecutive frames showing the same
     (normalized) text into a single cue spanning from the first frame that
-    showed it to the last -- otherwise a caption on screen for 10 sampled
+    showed it to the last (widened by cue_span) -- otherwise a caption on screen for 10 sampled
     frames would emit 10 near-identical subtitle lines instead of one.
     Blank/whitespace-only OCR results end the current cue without starting
     a new one (there's no caption on screen at that frame).
@@ -914,7 +927,7 @@ def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
     cues -- confirmed by direct testing to happen on an otherwise-static
     caption. A frame that doesn't repeat is simply absorbed into whichever
     cue it interrupted rather than starting or ending one; the cue's own
-    start time is still the first frame the settled text appeared on, not
+    start time still comes from the first frame the settled text appeared on, not
     the confirmation frame, so this doesn't add latency to real captions.
     The default of 1 accepts every change immediately (the old behavior);
     extract_hardsub_subtitles calls this with a higher value. A blank
@@ -940,8 +953,8 @@ def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
                 raise ValueError("a confirmed caption always has an end time")
             # The read most samples agreed on, not the first one: a blurred first frame misreads
             # a character that the later frames of the same caption read correctly.
-            cues.append({"start": confirmed_start, "end": confirmed_end + interval_sec,
-                        "text": _best_read(votes) if votes else confirmed_text})
+            start, end = cue_span(confirmed_start, confirmed_end, interval_sec)
+            cues.append({"start": start, "end": end, "text": _best_read(votes) if votes else confirmed_text})
 
     pending_last = None
     pending_votes = collections.Counter()
@@ -952,8 +965,8 @@ def dedupe_into_cues(timed_texts, interval_sec: float, min_chars: int = 1,
         if (pending_text is not None and len(pending_norm) >= _SOLO_MIN_CHARS
                 and not _same_read(text, norm, pending_text, pending_norm)):
             flush()
-            cues.append({"start": pending_start, "end": (pending_last or 0.0) + interval_sec,
-                         "text": _best_read(pending_votes)})
+            start, end = cue_span(pending_start, pending_last or 0.0, interval_sec)
+            cues.append({"start": start, "end": end, "text": _best_read(pending_votes)})
             confirmed_text, confirmed_norm, votes = None, "", collections.Counter()
             pending_text, pending_count = None, 0
         if _same_read(text, norm, confirmed_text or "", confirmed_norm):
