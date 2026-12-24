@@ -8,10 +8,14 @@ import type { useWatchNotes } from './noteOverlay'
 
 type Notes = ReturnType<typeof useWatchNotes>
 
+// The types the server takes (NOTE_TYPES in translate/translation_notes.py). A reflect run's critique is listed here
+// too, with a type of its own that the server refuses.
+const NOTE_TYPES = ['idiom', 'wordplay', 'name_meaning', 'allusion', 'cultural', 'honorific']
+
 export function NotesCard({ dramaId, line, notes, canEdit }: { dramaId: number; line: ReviewLine | null; notes: Notes; canEdit: boolean }) {
   const [term, setTerm] = useState('')
   const [text, setText] = useState('')
-  // The note being changed: saving adds the new wording and then removes this one, as there is no edit route.
+  // The note being changed, with the line it was opened on: the current line moves on while the video plays.
   const [editing, setEditing] = useState<ReviewNote | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -35,12 +39,22 @@ export function NotesCard({ dramaId, line, notes, canEdit }: { dramaId: number; 
     setEditing(null)
     setTerm('')
     setText('')
+    setError('')
   }
   const save = async () => {
-    if (!line || !text.trim()) return
+    const lineId = editing?.line_id ?? line?.id
+    const word = term.trim()
+    if (lineId == null || !word || !text.trim()) return
+    // The server keeps one note per line and term, so saving a term another note has would write over that note.
+    if (notes.notes.some((n) => n.id !== editing?.id && n.line_id === lineId && n.term === word)) {
+      setError(`This line already has a note for "${word}". Change that one instead.`)
+      return
+    }
+    const noteType = NOTE_TYPES.find((t) => t === editing?.note_type) ?? 'cultural'
     const ok = await run(async () => {
-      await addNote(dramaId, { line_id: line.id, term: term.trim(), note_type: editing?.note_type || 'manual', note: text.trim() })
-      if (editing) await deleteNote(dramaId, editing.id)
+      const saved = await addNote(dramaId, { line_id: lineId, term: word, note_type: noteType, note: text.trim() })
+      // With the term unchanged the server rewrites this same note, so only a different id leaves an old one to remove.
+      if (editing && saved.id !== editing.id) await deleteNote(dramaId, editing.id)
     })
     if (ok) clear()
   }
@@ -57,15 +71,15 @@ export function NotesCard({ dramaId, line, notes, canEdit }: { dramaId: number; 
             {mine.map((n) => (
               <li key={n.id}>
                 <span>{[n.term, n.note].filter(Boolean).join(': ')}</span>
-                <button type="button" className={buttonClass('ghost', 'sm')} disabled={busy} onClick={() => { setEditing(n); setTerm(n.term ?? ''); setText(n.note ?? '') }}>Edit</button>
+                <button type="button" className={buttonClass('ghost', 'sm')} disabled={busy} onClick={() => { setEditing({ ...n, line_id: line.id }); setTerm(n.term ?? ''); setText(n.note ?? '') }}>Edit</button>
                 <button type="button" className={buttonClass('danger', 'sm')} disabled={busy} onClick={() => void run(() => deleteNote(dramaId, n.id))}>Delete</button>
               </li>
             ))}
           </ul>
-          <input aria-label="Note term" placeholder="Term (optional)" value={term} onChange={(e) => setTerm(e.target.value)} />
+          <input aria-label="Note term" placeholder="Term" value={term} onChange={(e) => setTerm(e.target.value)} />
           <textarea aria-label="Note text" placeholder={editing ? 'Change the note' : 'Add a note to this line'} value={text} onChange={(e) => setText(e.target.value)} rows={2} />
           <div className="watch-card-actions">
-            <button type="button" className={buttonClass('primary', 'sm')} disabled={busy || !text.trim()} onClick={() => void save()}>{editing ? 'Save note' : 'Add note'}</button>
+            <button type="button" className={buttonClass('primary', 'sm')} disabled={busy || !term.trim() || !text.trim()} onClick={() => void save()}>{editing ? 'Save note' : 'Add note'}</button>
             {editing && <button type="button" className={buttonClass('ghost', 'sm')} onClick={clear}>Cancel</button>}
           </div>
           {error && <p role="alert">{error}</p>}
