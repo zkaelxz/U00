@@ -501,6 +501,20 @@ def _drama_created(drama: dict):
     return dt.timestamp()
 
 
+def _of_this_title(row: dict, born: float | None) -> bool:
+    """False for a retry row older than the title: it belongs to an earlier library whose title had
+    the same id (a library reset starts ids at 1 again; sources.db stays)."""
+    return born is None or float(row["updated_at"]) >= born
+
+
+def text_retry_waiting(drama_id: int) -> bool:
+    """Whether the import list shows a half-written chapter of this title. One it leaves out must not
+    hold anything up, as nobody could finish or clear it."""
+    born = _drama_created(db.get_drama(drama_id) or {})
+    return any(r["source"] not in registry.REMOVED_SOURCES and _of_this_title(r, born)
+               for r in store.text_retry_rows(drama_id))
+
+
 def get_import_state(name, series_id, drama_id, principal=None) -> dict:
     """What the chapter picker marks before an import -- the
     chapters of this series already imported into this drama, and the ones
@@ -513,14 +527,11 @@ def get_import_state(name, series_id, drama_id, principal=None) -> dict:
     series_id = clean_series_id(series_id)
     drama = require_drama(drama_id, principal)
     imported = sorted(_imported(name, series_id, drama_id))
-    # Rows older than the drama belong to an earlier library whose drama had
-    # the same id (a library reset starts ids at 1 again; sources.db stays).
     born = _drama_created(drama)
     retry = [{**failed_chapter_view(r), "status": r["status"],
               "keeps_failing": r["status"] == "failed" and r["attempts"] >= store.KEEPS_FAILING_AFTER}
              for r in store.import_retry_rows(name, series_id, drama_id)
-             if (born is None or float(r["updated_at"]) >= born)
-             and r["status"] in store.MANIFEST_STATUSES]
+             if _of_this_title(r, born) and r["status"] in store.MANIFEST_STATUSES]
     return {"source": name, "series_id": series_id, "drama_id": drama_id,
             "imported_chapter_ids": imported, "retry": retry,
             "retry_count": sum(1 for r in retry if r["status"] in store.RETRY_STATUSES and not r["keeps_failing"])}

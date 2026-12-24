@@ -732,7 +732,8 @@ def _failing_save(series_id, uid):
     """A series saved as CBZ files for `uid`, one chapter of which the site keeps failing to give."""
     src_store.track_series("site", series_id, "Series", linked_by_user_id=uid)
     src_store.set_tracked_save("site", series_id, True, by_user_id=uid)
-    src_store.set_save_pending("site", series_id, ["c1"])
+    with src_store.connect() as conn:
+        src_store.put_save_pending(conn, "site", series_id, ["c1"])
     for _ in range(src_store.KEEPS_FAILING_AFTER):
         src_store.settle_saves("site", series_id, uid, [], [("c1", "The site is down.", "SERVER_ERROR")])
 

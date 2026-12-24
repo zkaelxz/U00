@@ -9,6 +9,8 @@ import json
 import math
 import time
 
+from engine_backends.shared import redact_for_storage
+from sources import chapter_order
 from sources.store import connect, stored_key_url, stored_text, stored_url
 
 
@@ -49,11 +51,14 @@ def track_series(source: str, series_id: str, title: str, url: str = "",
 def record_imported(source: str, series_id: str, chapter_id: str, drama_id: int):
     """Records that one chapter was imported into one drama, so a later
     import of the same chapter into the same drama is skipped (the API's
-    chapter import; pipeline.run_import_job calls this after each success)."""
+    chapter import; pipeline.run_import_job calls this after each success).
+    It leaves the failed-chapter manifest in the same write: a row left behind would
+    be hidden from the person, and still count as an interrupted import."""
     with connect() as conn:
         conn.execute("INSERT OR IGNORE INTO imported_chapters(source, series_id, chapter_id, "
                      "drama_id, imported_at) VALUES(?, ?, ?, ?, ?)",
                      (source, str(series_id), str(chapter_id), int(drama_id), time.time()))
+        _drop_retry_rows(conn, source, series_id, drama_id, [chapter_id])
 
 
 def imported_chapter_ids(source: str, series_id: str, drama_id: int) -> set:
@@ -150,23 +155,30 @@ def import_text_offset(source: str, series_id: str, drama_id: int, chapter_id: s
     return None if row is None else row["text_offset"]
 
 
-def has_text_retry_marker(drama_id: int) -> bool:
-    """True while any text chapter of this drama has a retry offset recorded: the
-    offset is a byte position in the raw-novel file, so a rewrite of that file
-    that shifts bytes would leave it pointing into the wrong text."""
+def text_retry_rows(drama_id: int) -> list:
+    """{source, updated_at} of the title's text chapters with a retry offset that its import list still
+    shows. The offset is a byte position in the raw-novel file, so a rewrite of that file that
+    shifts bytes would leave it pointing into the wrong text."""
     with connect() as conn:
-        return conn.execute("SELECT 1 FROM import_retry WHERE drama_id=? AND text_offset IS NOT NULL "
-                            "LIMIT 1", (int(drama_id),)).fetchone() is not None
+        return [dict(r) for r in conn.execute(
+            "SELECT source, updated_at FROM import_retry r WHERE drama_id=? AND text_offset IS NOT NULL "
+            f"AND {_LISTED}", (int(drama_id), _MOVED))]
 
 
 # A status prefix rather than a column: the next attempt's upsert overwrites it, so a chapter that fails
 # again is listed again without anything having to clear it.
 _MOVED = "moved:"
+# Whether a title's import list shows an import_retry row `r`: not once the chapter is imported, nor after its series
+# moved to another source, unless it is tracked for the title again.
+_LISTED = ("(status NOT LIKE ? || '%' OR EXISTS (SELECT 1 FROM tracked_series t WHERE t.source=r.source "
+           "AND t.series_id=r.series_id AND t.drama_id=r.drama_id)) AND NOT EXISTS (SELECT 1 FROM "
+           "imported_chapters i WHERE i.source=r.source AND i.series_id=r.series_id AND "
+           "i.drama_id=r.drama_id AND i.chapter_id=r.chapter_id)")
 
 
 def hide_retry_rows(conn, source: str, series_id: str, drama_id: int) -> None:
     """For a series moved to another source: its waiting chapters stay as history, off the title's list. A half-written
-    text chapter stays listed: its offset still blocks chapter renames (has_text_retry_marker)."""
+    text chapter stays listed: its offset still blocks chapter renames (text_retry_rows)."""
     conn.execute("UPDATE import_retry SET status=? || status WHERE source=? AND series_id=? AND drama_id=? "
                  "AND status NOT LIKE ? || '%' AND text_offset IS NULL", (_MOVED, source, str(series_id), drama_id, _MOVED))
 
@@ -194,12 +206,25 @@ def import_retry_rows(source: str, series_id: str, drama_id: int) -> list:
         return [_with_tries(r) for r in conn.execute(
             "SELECT chapter_id, title, replace(status, ?, '') AS status, error, updated_at, attempts, "
             "error_kind, last_attempt FROM import_retry r "
-            "WHERE source=? AND series_id=? AND drama_id=? AND (status NOT LIKE ? || '%' OR EXISTS (SELECT 1 "
-            "FROM tracked_series t WHERE t.source=r.source AND t.series_id=r.series_id AND "
-            "t.drama_id=r.drama_id)) AND NOT EXISTS (SELECT 1 FROM "
-            "imported_chapters i WHERE i.source=r.source AND i.series_id=r.series_id AND "
-            "i.drama_id=r.drama_id AND i.chapter_id=r.chapter_id) ORDER BY updated_at, rowid",
+            f"WHERE source=? AND series_id=? AND drama_id=? AND {_LISTED} ORDER BY updated_at, rowid",
             (_MOVED, source, str(series_id), int(drama_id), _MOVED))]
+
+
+def move_waiting(source: str, series_id: str, chapter_ids, drama_id: int, new_drama_id: int | None) -> None:
+    """The chapters wait in another title's retry list instead, or in none: their series was linked elsewhere
+    before any of them was imported. A half-written one stays, as its offset is into the old title's text."""
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if new_drama_id is not None:
+            conn.executemany(
+                "INSERT OR IGNORE INTO import_retry(source, series_id, drama_id, chapter_id, title, status, error, "
+                "updated_at) SELECT source, series_id, ?, chapter_id, title, status, error, updated_at "
+                "FROM import_retry r WHERE source=? AND series_id=? AND drama_id=? AND chapter_id=? AND text_offset "
+                "IS NULL AND NOT EXISTS (SELECT 1 FROM imported_chapters i WHERE i.source=r.source AND "
+                "i.series_id=r.series_id AND i.chapter_id=r.chapter_id AND i.drama_id=?)",
+                [(new_drama_id, source, series_id, drama_id, c, new_drama_id) for c in chapter_ids])
+        conn.executemany("DELETE FROM import_retry WHERE source=? AND series_id=? AND drama_id=? AND chapter_id=? "
+                         "AND text_offset IS NULL", [(source, series_id, drama_id, c) for c in chapter_ids])
 
 
 def set_tracked_drama(source: str, series_id: str, drama_id,
@@ -284,12 +309,11 @@ def save_pending_ids(row: dict) -> list:
     return [str(i) for i in ids if isinstance(i, (str, int))] if isinstance(ids, list) else []
 
 
-def set_save_pending(source: str, series_id: str, chapter_ids) -> None:
+def put_save_pending(conn, source: str, series_id: str, chapter_ids) -> None:
     """The chapters the next check retries saving (newest kept when capped)."""
     ids = list(dict.fromkeys(str(c) for c in chapter_ids))[-MAX_SAVE_PENDING:]
-    with connect() as conn:
-        conn.execute("UPDATE tracked_series SET save_pending=? WHERE source=? AND series_id=?",
-                     (json.dumps(ids), source, series_id))
+    conn.execute("UPDATE tracked_series SET save_pending=? WHERE source=? AND series_id=?",
+                 (json.dumps(ids), source, series_id))
 
 
 def settle_saves(source: str, series_id: str, by_user_id: int | None, done_ids, failed,
@@ -311,8 +335,7 @@ def settle_saves(source: str, series_id: str, by_user_id: int | None, done_ids, 
             return
         done = {str(c) for c in done_ids}
         owed = [c for c in save_pending_ids(dict(row)) if c not in done]
-        conn.execute("UPDATE tracked_series SET save_pending=? WHERE source=? AND series_id=?",
-                     (json.dumps(owed), source, series_id))
+        put_save_pending(conn, source, series_id, owed)
         failed = [f for f in failed if str(f[0]) in owed]
         _put_retry_rows(conn, source, series_id, CBZ_SAVES,
                         [(cid, "", "failed", error) for cid, error, _ in failed],
@@ -467,6 +490,14 @@ def list_tracked_series() -> list:
             "SELECT * FROM tracked_series ORDER BY title COLLATE NOCASE")]
 
 
+def tracked_series_row(source: str, series_id: str) -> dict | None:
+    """One tracked series as it is now, None when nobody tracks it."""
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM tracked_series WHERE source=? AND series_id=?",
+                           (source, series_id)).fetchone()
+    return dict(row) if row else None
+
+
 def known_chapter_ids(source: str, series_id: str) -> set:
     with connect() as conn:
         return {r["chapter_id"] for r in conn.execute(
@@ -474,9 +505,22 @@ def known_chapter_ids(source: str, series_id: str) -> set:
             (source, series_id))}
 
 
-def record_new_chapters(source: str, series_id: str, chapters) -> list:
-    """Records chapters as known and adds one notification for each chapter
-    that was not known yet. Returns the chapters actually recorded.
+# Shown with a chapter that may be one the title already has under another name.
+CHECK_FIRST_TEXT = ("On the site, this chapter is where another one was. Check that the title doesn't have "
+                    "it already, then import it.")
+
+
+def record_new_chapters(source: str, series_id: str, chapters, ids_are_places: bool = False,
+                        import_into=None) -> list | None:
+    """Records the listed chapters not known yet and adds one notification for each. Returns the
+    chapters actually recorded, None when nobody tracks the series (any more): then nothing is.
+
+    A known chapter is never offered again, so what is still to be done with a new one is
+    written with it, for an app that closes before it is done: a CBZ save it owes, and its place in the
+    retry list of the title `import_into(tracked row)` names (None: no import). One that may be an
+    earlier chapter renamed is listed there as "partial", to be looked at first.
+
+    `ids_are_places`: see SourceAdapter.chapter_ids_are_places.
 
     Idempotent, including across processes (two processes can both
     run a check): the known_chapters primary key decides, and each
@@ -484,31 +528,116 @@ def record_new_chapters(source: str, series_id: str, chapters) -> list:
     known_chapters row it depends on, so a chapter two checks find at once
     is notified (and returned, e.g. for auto-import) exactly once."""
     now = time.time()
-    recorded = []
+    key = (source, series_id)
+    recorded: list = []
     with connect() as conn:
+        # The row is read and then acted on, and the person can be changing it meanwhile.
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT 1 FROM tracked_series WHERE source=? AND series_id=?", key).fetchone() is None:
+            return None
+        unsure = _follow_places(conn, source, series_id, chapters) if ids_are_places else set()
         for c in chapters:
             cur = conn.execute("INSERT OR IGNORE INTO known_chapters(source, series_id, "
                                "chapter_id, title, first_seen) VALUES(?, ?, ?, ?, ?)",
-                               (source, series_id, c.chapter_id, c.title, now))
+                               (*key, c.chapter_id, c.title, now))
             if cur.rowcount == 1:
                 conn.execute("INSERT INTO chapter_notifications(source, series_id, chapter_id, "
                              "title, created_at) VALUES(?, ?, ?, ?, ?)",
-                             (source, series_id, c.chapter_id, c.title, now))
+                             (*key, c.chapter_id, c.title, now))
                 recorded.append(c)
+        if not recorded:
+            return []
+        row = dict(conn.execute("SELECT * FROM tracked_series WHERE source=? AND series_id=?", key).fetchone())
+        if row["save_cbz"]:
+            put_save_pending(conn, *key, save_pending_ids(row) + [c.chapter_id for c in recorded])
+        if row["drama_id"] is not None:
+            _mark_imported_elsewhere(conn, row, chapters, recorded)
+        drama_id = import_into(row) if import_into else None
+        if drama_id is not None:
+            # One the title has, or that was tried by hand before the check saw it, says how it went.
+            told = {r["chapter_id"] for r in conn.execute(
+                "SELECT chapter_id FROM imported_chapters WHERE source=? AND series_id=? AND drama_id=? UNION "
+                "SELECT chapter_id FROM import_retry WHERE source=? AND series_id=? AND drama_id=?",
+                (*key, drama_id) * 2)}
+            _put_retry_rows(conn, *key, drama_id, [
+                (c.chapter_id, redact_for_storage(c.title or ""),
+                 *(("partial", CHECK_FIRST_TEXT) if c.chapter_id in unsure else ("not_attempted", "")))
+                for c in recorded if c.chapter_id not in told], {}, asked_for=False)
     return recorded
 
 
-def record_other_copies(source: str, series_id: str, chapters) -> list:
-    """Records as known, with no notice, the chapters whose title the series already has under
-    another id. Returns the rest."""
+def record_other_copies(source: str, series_id: str, chapters) -> None:
+    """Records as known, with no notice, the listed chapters whose title the series already has
+    under another id."""
     titles = {c["title"] for c in known_chapters(source, series_id) if c["title"]}
-    copies = [c for c in chapters if c.title in titles]
     now = time.time()
     with connect() as conn:
         conn.executemany("INSERT OR IGNORE INTO known_chapters(source, series_id, chapter_id, title, "
                          "first_seen) VALUES(?, ?, ?, ?, ?)",
-                         [(source, series_id, c.chapter_id, c.title, now) for c in copies])
-    return [c for c in chapters if c.title not in titles]
+                         [(source, series_id, c.chapter_id, c.title, now) for c in chapters if c.title in titles])
+
+
+def _mark_imported_elsewhere(conn, row: dict, listed, new) -> None:
+    """Records as imported the new chapters the title already got from another site, before or after
+    a move. They are still announced and saved like any new one."""
+    from sources.store_moves import imported_elsewhere
+    source, series_id, drama_id = row["source"], row["series_id"], row["drama_id"]
+    ids = {c.chapter_id for c in new}
+    pairs, _, _ = chapter_order.match_chapters(imported_elsewhere(source, series_id, drama_id),
+                                               [c.title or "" for c in listed])
+    conn.executemany("INSERT OR IGNORE INTO imported_chapters(source, series_id, chapter_id, drama_id, imported_at) "
+                     "VALUES(?, ?, ?, ?, ?)", [(source, series_id, listed[j].chapter_id, drama_id, time.time())
+                                               for _, j in pairs if listed[j].chapter_id in ids])
+
+
+def _follow_places(conn, source: str, series_id: str, chapters) -> set:
+    """Carries what is recorded of a series' chapters over to the ids they have in this list, by title.
+    Left alone, a chapter added in the middle would hide behind a known id, and the last one be taken for
+    new. Returns the ids of the new ones that may be a chapter the title has already."""
+    key = (source, series_id)
+    known = sorted(conn.execute("SELECT chapter_id, title FROM known_chapters WHERE source=? AND series_id=?",
+                                key).fetchall(), key=lambda k: (len(k["chapter_id"]), k["chapter_id"]))
+    listed = sorted(chapters, key=lambda c: (len(c.chapter_id), c.chapter_id))
+    at = {k["chapter_id"]: i for i, k in enumerate(known)}
+    was, unsure = (chapter_order.follow_renumbering([k["title"] for k in known], [c.title for c in listed])
+                   or ([at.get(c.chapter_id) for c in listed], set()))
+    now_id = {i: c.chapter_id for i, c in zip(was, listed) if i is not None}
+    moved = {known[i]["chapter_id"]: new for i, new in now_id.items() if known[i]["chapter_id"] != new}
+    # Gone from the site: a later chapter moved, or another one has its id. One only missing from the
+    # end of the list stays known, since a list can come cut short.
+    last_moved = max((i for i in now_id if known[i]["chapter_id"] in moved), default=-1)
+    taken = {c.chapter_id for c in listed}
+    gone = {k["chapter_id"] for i, k in enumerate(known)
+            if i not in now_id and (i < last_moved or k["chapter_id"] in taken)}
+    if moved or gone:
+        # Imported by hand since the last check: no title was recorded to follow it by, so any of the
+        # new ones can be it.
+        stray = {r["chapter_id"] for r in conn.execute(
+            "SELECT chapter_id FROM imported_chapters WHERE source=? AND series_id=? UNION "
+            "SELECT chapter_id FROM import_retry WHERE source=? AND series_id=?", key * 2)} - set(at)
+        if stray:
+            unsure = {j for j, i in enumerate(was) if i is None}
+        _renumber(conn, source, series_id, moved, gone | stray)
+    conn.executemany("UPDATE known_chapters SET title=? WHERE source=? AND series_id=? AND chapter_id=?",
+                     [(c.title, *key, c.chapter_id) for i, c in zip(was, listed)
+                      if i is not None and known[i]["title"] != c.title])
+    return {listed[j].chapter_id for j in unsure}
+
+
+def _renumber(conn, source: str, series_id: str, moved: dict, gone: set) -> None:
+    """Gives every record of a series' chapters their new ids (`moved`: {old: new}) and drops those of `gone`."""
+    key = (source, series_id)
+    conn.executemany("DELETE FROM chapter_notification_dismissals WHERE notification_id IN (SELECT id FROM "
+                     "chapter_notifications WHERE source=? AND series_id=? AND chapter_id=?)",
+                     [(*key, c) for c in gone])
+    for table in ("known_chapters", "imported_chapters", "import_retry", "chapter_notifications"):
+        conn.executemany(f"DELETE FROM {table} WHERE source=? AND series_id=? AND chapter_id=?",
+                         [(*key, c) for c in gone])
+        # In two steps: a chapter's new id can still be another one's old id.
+        conn.executemany(f"UPDATE {table} SET chapter_id=? WHERE source=? AND series_id=? AND chapter_id=?",
+                         [("\n" + new, *key, old) for old, new in moved.items()])
+        conn.executemany(f"UPDATE {table} SET chapter_id=? WHERE source=? AND series_id=? AND chapter_id=?",
+                         [(new, *key, "\n" + new) for new in moved.values()])
 
 
 CHECK_CYCLE_LEASE_KEY = "check_cycle_started_at"

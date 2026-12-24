@@ -848,24 +848,26 @@ def set_source_pace(source: str, level: str):
                      ("source_pace", json.dumps(current)))
 
 
+def set_in_list(key: str, item: str, on: bool) -> None:
+    """Adds `item` to the list setting `key`, or takes it out."""
+    # One JSON list for every source: the read and the write are one write transaction, or two
+    # changes at once lose one of them.
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        current = set((json.loads(row["value"]) if row else DEFAULT_SETTINGS.get(key)) or [])
+        (current.add if on else current.discard)(item)
+        conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
+                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                     (key, json.dumps(sorted(current))))
+
+
 def adult_enabled(source: str) -> bool:
     return source in (get_setting("adult_sources") or [])
 
 
 def set_adult_enabled(source: str, enabled: bool):
-    # One JSON list for every source: as in set_source_pace, the read-modify-write
-    # is one write transaction, or two changes at once lose one of them.
-    with connect() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT value FROM settings WHERE key=?", ("adult_sources",)).fetchone()
-        current = set((json.loads(row["value"]) if row else DEFAULT_SETTINGS.get("adult_sources")) or [])
-        if enabled:
-            current.add(source)
-        else:
-            current.discard(source)
-        conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
-                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                     ("adult_sources", json.dumps(sorted(current))))
+    set_in_list("adult_sources", source, enabled)
 
 
 def watermark_auto(source: str) -> bool:
@@ -875,18 +877,7 @@ def watermark_auto(source: str) -> bool:
 
 
 def set_watermark_auto(source: str, enabled: bool):
-    # One JSON list for every source, so the read-modify-write is one write transaction.
-    with connect() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT value FROM settings WHERE key=?", ("watermark_off_sites",)).fetchone()
-        current = set(json.loads(row["value"]) if row else [])
-        if enabled:
-            current.discard(source)
-        else:
-            current.add(source)
-        conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
-                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                     ("watermark_off_sites", json.dumps(sorted(current))))
+    set_in_list("watermark_off_sites", source, not enabled)
 
 
 # ---------------------------------------------------------------------------
@@ -954,10 +945,10 @@ def recent_attempts(source: str | None = None, limit: int = 50) -> list:
 from sources.store_tracking import (  # noqa: E402,F401
     _KEEP_LINK_OWNER, track_series, record_imported, imported_chapter_ids, forget_imported, RETRY_STATUSES,
     MANIFEST_STATUSES, KEEPS_FAILING_AFTER, CBZ_SAVES, record_import_retry, mark_text_in_flight, import_text_offset,
-    has_text_retry_marker, settle_saves, failing_saves,
-    import_retry_rows, hide_retry_rows, show_retry_rows, set_tracked_drama, forget_drama_links, unlink_all_dramas, begin_unlink_all_dramas, set_tracked_save, set_tracked_auto_import, MAX_SAVE_PENDING, save_pending_ids,
-    set_save_pending, untrack_series, known_chapters, chapters_waiting, poll_validators,
-    save_poll_validators, list_tracked_series, follow_series, unfollow_series, followers,
+    text_retry_rows, settle_saves, failing_saves,
+    import_retry_rows, hide_retry_rows, show_retry_rows, move_waiting, set_tracked_drama, forget_drama_links, unlink_all_dramas, begin_unlink_all_dramas, set_tracked_save, set_tracked_auto_import, MAX_SAVE_PENDING, save_pending_ids,
+    put_save_pending, untrack_series, known_chapters, chapters_waiting, poll_validators,
+    save_poll_validators, list_tracked_series, tracked_series_row, follow_series, unfollow_series, followers,
     known_chapter_ids, record_new_chapters, record_other_copies, CHECK_CYCLE_LEASE_KEY, _setting_float,
     claim_check_cycle, release_check_cycle, mark_checked, chapter_arrivals, set_next_check,
     clear_check_schedule, check_running, delete_series_rows, forget_earlier_arrivals, list_notifications,

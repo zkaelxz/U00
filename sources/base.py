@@ -335,6 +335,10 @@ class SourceAdapter:
     #: the id get_chapters returns) can change: a new id under a title already known is then
     #: another copy, not a new chapter.
     chapter_ids_change = False
+    #: True when a chapter's id is only its place in the site's list, so adding or removing one gives
+    #: every later chapter another id. The chapter check then tells them apart by title. For novel sites:
+    #: a comic's pages are filed in its title under the chapter's id (comic_chapters), which stays as it was.
+    chapter_ids_are_places = False
     #: True only when the work was asked for at this PC (the caller sets it per
     #: job): an adapter that opens a browser inside get_series/get_chapters/
     #: get_pages must refuse otherwise (docs/remote-access-decision.md: "no

@@ -15,6 +15,7 @@ adapter's (the site's) order and sorts only for adapters that opt out.
 import re
 import unicodedata
 from collections import Counter
+from difflib import SequenceMatcher
 
 _CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "兩": 2, "三": 3, "四": 4,
               "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
@@ -194,15 +195,15 @@ def _plain_number(value: float) -> str:
     return str(int(value)) if value.is_integer() else repr(value)
 
 
-def match_chapters(old_titles, new_titles):
-    """Pairs two chapter lists by chapter_key. Takes titles in listing order and returns
+def match_chapters(old_titles, new_titles, key=chapter_key):
+    """Pairs two chapter lists by `key`. Takes titles in listing order and returns
     (pairs, old_only, new_only) as index lists into them. A key that appears more than once
     on either side pairs nothing: the two sites list in different orders, so guessing which
     is which could mark an unsaved chapter as saved."""
     def index(titles):
         by_key = {}
         for i, t in enumerate(titles):
-            k = chapter_key(t)
+            k = key(t)
             if k is not None:
                 by_key.setdefault(k, []).append(i)
         return by_key
@@ -221,3 +222,91 @@ def ambiguous_count(old_titles, new_titles) -> int:
     old = Counter(chapter_key(t) for t in old_titles)
     new = Counter(chapter_key(t) for t in new_titles)
     return sum(n for k, n in new.items() if k is not None and old[k] and (n > 1 or old[k] > 1))
+
+
+# Lining up two lists takes time for every pair of equal titles in the part that changed. Past this
+# many the titles say nothing anyway: hundreds of chapters share one.
+_MAX_EQUAL_PAIRS = 100_000
+_LEADING_NUM = re.compile(r"^\W*[0-9]+(?:\.[0-9]+)?(?:\s*[章话話回集卷部篇节節幕화장권]|(?=\W|$))")
+
+
+def follow_renumbering(old_titles, new_titles):
+    """Which chapter of an earlier listing each one listed now is, for a site whose chapter ids are only
+    places in its list. Takes titles in listing order and returns ([old index or None per new title],
+    {new indexes standing where a chapter that is no longer listed stood}). Such a chapter can be that
+    same one renamed, which the titles don't settle, so it must not be treated as surely new. None when
+    too little of the list still reads the same: a site that renamed everything would otherwise look
+    like one full of new chapters."""
+    old, new = [_folded(t) for t in old_titles], [_folded(t) for t in new_titles]
+    shortest = min(len(old), len(new))
+    head = next((i for i in range(shortest) if old[i] != new[i]), shortest)
+    tail = next((i for i in range(shortest - head) if old[-1 - i] != new[-1 - i]), shortest - head)
+    was: list = [None] * len(new)
+    was[:head] = range(head)
+    was[len(new) - tail:] = range(len(old) - tail, len(old))
+
+    old_end, new_end = len(old) - tail, len(new) - tail
+    # One whose number alone changed, because a chapter was added or removed before it, keeps its name.
+    for o, n in match_chapters(old_titles[head:old_end], new_titles[head:new_end], _name)[0]:
+        old[head + o] = new[head + n]
+    counts = Counter(new[head:new_end])
+    if sum(counts[t] for t in old[head:old_end]) > _MAX_EQUAL_PAIRS:
+        return None
+    changed = []
+    for tag, i1, i2, j1, j2 in SequenceMatcher(None, old[head:old_end], new[head:new_end],
+                                               autojunk=False).get_opcodes():
+        if tag == "equal":
+            was[head + j1:head + j2] = range(head + i1, head + i2)
+        else:
+            changed.append((range(head + i1, head + i2), range(head + j1, head + j2)))
+
+    # A chapter put somewhere else looks like one gone from there and one new here.
+    gone, come = [i for olds, _ in changed for i in olds], [j for _, news in changed for j in news]
+    pairs, left_out, _ = match_chapters([old[i] for i in gone], [new[j] for j in come], _folded)
+    for o, n in pairs:
+        was[come[n]] = gone[o]
+    unmatched = {gone[o] for o in left_out}
+
+    renamed: list = []
+    unsure: set = set()
+    for olds, news in changed:
+        left, fresh = [i for i in olds if i in unmatched], [j for j in news if was[j] is None]
+        while left and fresh and _renamed(old_titles[left[0]], new_titles[fresh[0]]):
+            was[fresh.pop(0)] = left.pop(0)
+        while left and fresh and _renamed(old_titles[left[-1]], new_titles[fresh[-1]]):
+            was[fresh.pop()] = left.pop()
+        if len(left) == len(fresh) and fresh and fresh[-1] + 1 < len(new):
+            # As many as before, with a chapter that stayed after them: these were given other titles.
+            renamed += zip(fresh, left)
+        elif left:
+            unsure.update(fresh)
+    if 2 * sum(i is not None for i in was) < shortest:
+        return None
+    for j, i in renamed:
+        was[j] = i
+    return was, unsure
+
+
+def _folded(title: str) -> str | None:
+    return " ".join((title or "").split()).casefold() or None
+
+
+def _name(title: str) -> str | None:
+    """A title without its chapter number. None when nothing else is in it, or only what many
+    chapters are called (a prologue, an extra, the second half)."""
+    t = unicodedata.normalize("NFKC", (title or "")[:_MAX_TITLE])
+    if len(t) > _MAX_TITLE or any(kind.search(t) for kind in (_TOO_MANY_DIGITS, _SPLIT, _BEFORE, _AFTER_MAIN,
+                                                              _EXTRA)):
+        return None
+    return _folded(re.sub(r"^[\W_]+|[\W_]+$", "", _LEADING_NUM.sub(" ", _MARKER_NUM.sub(" ", t), count=1)))
+
+
+def _renamed(old: str, new: str) -> bool:
+    """Whether a title standing in another's place still names the same chapter: by its number, or by
+    the old title with something added or taken away."""
+    a, b = chapter_key(old), chapter_key(new)
+    if a is None or b is None or a == b:
+        return True
+    shorter, longer = sorted((a, b), key=len)
+    # A word or two can be in any title.
+    return shorter.startswith("t:") and longer.startswith("t:") and len(shorter) > 4 and shorter[2:] in longer

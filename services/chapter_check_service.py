@@ -67,6 +67,7 @@ def run_check_cycle(job_id: str | None = None, adapter_factory=None, scheduled: 
 LINK_UNAVAILABLE = "Auto-import skipped: the linked drama is not available."
 BUSY_IMPORT = ("Auto-import skipped: another job is running for this title; the new chapters "
                "wait in the retry list.")
+CHECK_FIRST = "Auto-import skipped {n} chapter(s) that need a look first; they wait in the retry list."
 MEMBER_NO_BROWSER = ("{source} needs the PC owner's browser, which Baihe never uses for a series "
                      "a member linked or saves. Import or save these chapters at the PC instead.")
 
@@ -86,6 +87,20 @@ def _link_owner_can_edit(row) -> bool:
             and ownership_service.can_edit_drama(principal, row["drama_id"]))
 
 
+def _wants_import(row) -> bool:
+    """Whether a series' new chapters go into its title by themselves."""
+    # A series' own choice wins over the global switch, so a series added from Browse downloads
+    # even while the global switch is off; None means it never made one.
+    auto = row["auto_import"]
+    return bool(row["drama_id"]) and bool(store.get_setting("auto_queue_new_chapters") if auto is None else auto)
+
+
+def _import_target(row) -> int | None:
+    """The title a series' new chapters are imported into; None when they are only announced."""
+    ok = _wants_import(row) and db.get_drama(row["drama_id"]) is not None and _link_owner_can_edit(row)
+    return row["drama_id"] if ok else None
+
+
 def _run_claimed_cycle(rows, job_id, adapter_factory, allow_browser: bool = True) -> dict:
     factory = adapter_factory or (lambda name: registry.get_adapter(name))
     extension_only = extension_marker.marked_sources()
@@ -93,8 +108,7 @@ def _run_claimed_cycle(rows, job_id, adapter_factory, allow_browser: bool = True
     # result can be cut down to the series they track (it never leaves the server).
     summary = {"checked": 0, "new": 0, "errors": {}, "queued": [], "saved": [], "by_series": []}
     cancelled = False
-    auto_queue = bool(store.get_setting("auto_queue_new_chapters"))
-    for i, row in enumerate(rows, start=1):
+    for i, listed in enumerate(rows, start=1):
         if job_id:
             if background_jobs.is_cancel_requested(job_id):
                 _put_off(rows[i - 1:])
@@ -102,6 +116,10 @@ def _run_claimed_cycle(rows, job_id, adapter_factory, allow_browser: bool = True
                 break
             background_jobs.update_progress(job_id, (i - 1) / max(len(rows), 1),
                                             "Checking tracked series")
+        # Every site is paced, so a cycle can take long enough for the person to change what they follow.
+        row = store.tracked_series_row(listed["source"], listed["series_id"])
+        if row is None:
+            continue
         if row["source"] in registry.REMOVED_SOURCES:
             _note_error(summary, row, registry.SOURCE_REMOVED)
             store.mark_checked(row["source"], row["series_id"], error=registry.SOURCE_REMOVED, failed=True)
@@ -112,73 +130,7 @@ def _run_claimed_cycle(rows, job_id, adapter_factory, allow_browser: bool = True
             # Not a failure and not a check: the person reads these through the extension.
             summary.setdefault("extension_only", []).append(row["title"])
             continue
-        try:
-            adapter = factory(row["source"])
-            adapter.allow_browser = allow_browser
-            # The title gets the chapters in this order, and a site may list the newest first.
-            new = chapter_order.reading_order(adapter, chapter_check.check_series(adapter, row))
-        except SourceError as e:
-            _note_error(summary, row, f"{e.reason.value}: {e}")
-            # A check asked for from away never reached a site that needs the browser: no failed read.
-            store.mark_checked(row["source"], row["series_id"], error=redact_for_storage(str(e))[:300],
-                               failed=allow_browser or e.reason != FailureReason.JAVASCRIPT_REQUIRED)
-            continue
-        except Exception as e:
-            _note_error(summary, row, f"{type(e).__name__}: {e}")
-            store.mark_checked(row["source"], row["series_id"], error=redact_for_storage(str(e))[:300],
-                               failed=True)
-            continue
-        summary["checked"] += 1
-        summary["new"] += len(new)
-        summary["by_series"].append([row["source"], row["series_id"], len(new)])
-        # The browser's signed-in profile is the PC owner's. Pages and audio
-        # fetched for a series a member tracked, linked or saves are read as
-        # an anonymous visitor, so the owner's sign-in never reaches them.
-        owner_browser = (allow_browser and row.get("linked_by_user_id") is None
-                         and row.get("save_cbz_by_user_id") is None)
-        adapter.allow_browser = owner_browser
-        # A source that reads nothing without the browser would fail each
-        # chapter with its own text, which blames a request not from this PC.
-        withheld = (MEMBER_NO_BROWSER.format(source=adapter.display_name or row["source"])
-                    if allow_browser and not owner_browser and adapter.needs_browser else None)
-        if row.get("save_cbz"):
-            _save_new(adapter, row, new, summary, withheld)
-        # A series' own choice wins over the global switch, so a series added from Browse downloads
-        # even while the global switch is off; None means it never made one.
-        series_auto = row.get("auto_import")
-        if new and (auto_queue if series_auto is None else bool(series_auto)) and row.get("drama_id"):
-            from sources.pipeline import start_import
-            if db.get_drama(row["drama_id"]) is None or not _link_owner_can_edit(row):
-                _note_error(summary, row, LINK_UNAVAILABLE)
-                store.mark_checked(row["source"], row["series_id"], error=LINK_UNAVAILABLE)
-                continue
-            if withheld:
-                _note_error(summary, row, f"Auto-import skipped: {withheld}")
-                store.record_import_retry(
-                    row["source"], row["series_id"], row["drama_id"],
-                    [(c.chapter_id, redact_for_storage(c.title or ""), "not_attempted", withheld)
-                     for c in new])
-                store.mark_checked(row["source"], row["series_id"],
-                                   error=f"Auto-import skipped: {withheld}"[:300])
-                continue
-            try:
-                queued = start_import(row["source"], row["series_id"], new, row["drama_id"],
-                                      series_url=row.get("url") or "", allow_browser=owner_browser)
-                error = "" if queued else BUSY_IMPORT
-            except ConflictError as e:
-                # The drama is being deleted or cleaned up right now.
-                error = redact_for_storage(str(e))[:300]
-            if error:
-                # The new chapters are already known, so a later check won't offer
-                # them again: they wait in the retry list instead.
-                _note_error(summary, row, error)
-                store.record_import_retry(
-                    row["source"], row["series_id"], row["drama_id"],
-                    [(c.chapter_id, redact_for_storage(c.title or ""), "not_attempted", error)
-                     for c in new])
-                store.mark_checked(row["source"], row["series_id"], error=error)
-                continue
-            summary["queued"].append(row["title"])
+        _check_one(row, factory, allow_browser, summary)
     schedule_unscheduled()
     if job_id:
         background_jobs.set_result(job_id, summary)
@@ -187,21 +139,122 @@ def _run_claimed_cycle(rows, job_id, adapter_factory, allow_browser: bool = True
     return summary
 
 
+def _check_one(row, factory, allow_browser: bool, summary: dict) -> None:
+    """Checks one series, then saves and imports what is new. The site can take minutes to read or
+    save from, so each step goes by the series as it is then: it may have been relinked, switched
+    off or untracked meanwhile."""
+    source, series_id = row["source"], row["series_id"]
+    waiting_in = None
+
+    def import_into(now):
+        nonlocal waiting_in
+        waiting_in = _import_target(now)
+        return waiting_in
+
+    try:
+        adapter = factory(source)
+        adapter.allow_browser = allow_browser
+        # The title gets the chapters in this order, and a site may list the newest first.
+        new = chapter_order.reading_order(adapter, chapter_check.check_series(adapter, row, import_into))
+    except SourceError as e:
+        _note_error(summary, row, f"{e.reason.value}: {e}")
+        # A check asked for from away never reached a site that needs the browser: no failed read.
+        store.mark_checked(source, series_id, error=redact_for_storage(str(e))[:300],
+                           failed=allow_browser or e.reason != FailureReason.JAVASCRIPT_REQUIRED)
+        return
+    except Exception as e:
+        _note_error(summary, row, f"{type(e).__name__}: {e}")
+        store.mark_checked(source, series_id, error=redact_for_storage(str(e))[:300], failed=True)
+        return
+    row = store.tracked_series_row(source, series_id)
+    if row is None:
+        return
+    summary["checked"] += 1
+    summary["new"] += len(new)
+    summary["by_series"].append([source, series_id, len(new)])
+    if row["save_cbz"]:
+        _save_new(adapter, row, new, summary, _withheld(adapter, row, allow_browser))
+        row = store.tracked_series_row(source, series_id)
+    if new and row is not None:
+        _import_new(adapter, row, new, waiting_in, summary, _withheld(adapter, row, allow_browser))
+
+
+def _withheld(adapter, row, allow_browser: bool) -> str | None:
+    """Sets whether the adapter may use the browser for a series' pages; returns why it can't read them
+    at all, None when it can."""
+    # The browser's signed-in profile is the PC owner's. Pages and audio
+    # fetched for a series a member tracked, linked or saves are read as
+    # an anonymous visitor, so the owner's sign-in never reaches them.
+    adapter.allow_browser = (allow_browser and row["linked_by_user_id"] is None
+                             and row["save_cbz_by_user_id"] is None)
+    # A source that reads nothing without the browser would fail each
+    # chapter with its own text, which blames a request not from this PC.
+    if allow_browser and not adapter.allow_browser and adapter.needs_browser:
+        return MEMBER_NO_BROWSER.format(source=adapter.display_name or row["source"])
+    return None
+
+
+def _import_new(adapter, row, new, waiting_in, summary, withheld) -> None:
+    """Starts importing a series' new chapters. They have been in the retry list of the title
+    `waiting_in` since they were found (None: the series imported nothing then), and leave it one by one
+    as they are imported; whatever stops that, they still wait there."""
+    from sources.pipeline import start_import
+    source, series_id = row["source"], row["series_id"]
+    title = _import_target(row)
+    if waiting_in is not None and title != waiting_in:
+        store.move_waiting(source, series_id, [c.chapter_id for c in new], waiting_in, title)
+
+    def skipped(message):
+        _note_error(summary, row, message)
+        store.mark_checked(source, series_id, error=message[:300])
+
+    if title is None:
+        if _wants_import(row):
+            skipped(LINK_UNAVAILABLE)
+        return
+    if waiting_in is None:
+        return
+    imported = store.imported_chapter_ids(source, series_id, title)
+    # What may already be in the title, whole or in part, is never imported without a look at it.
+    held = {r["chapter_id"] for r in store.import_retry_rows(source, series_id, title)
+            if r["status"] not in store.RETRY_STATUSES}
+    ready = [c for c in new if c.chapter_id not in imported and c.chapter_id not in held]
+    held &= {c.chapter_id for c in new}
+    if held:
+        skipped(CHECK_FIRST.format(n=len(held)))
+    if not ready:
+        return
+    error = f"Auto-import skipped: {withheld}" if withheld else ""
+    if not error:
+        try:
+            if not start_import(source, series_id, ready, title, series_url=row["url"] or "",
+                                allow_browser=adapter.allow_browser):
+                error = BUSY_IMPORT
+        except ConflictError as e:
+            # The drama is being deleted or cleaned up right now.
+            error = redact_for_storage(str(e))[:300]
+    if not error:
+        summary["queued"].append(row["title"])
+        return
+    store.record_import_retry(source, series_id, title, [
+        (c.chapter_id, redact_for_storage(c.title or ""), "not_attempted", withheld or error) for c in ready])
+    skipped(error)
+
+
 def _save_new(adapter, row, new, summary, withheld=None):
     """Saves a series' new chapters as CBZ files, plus the ones an earlier
-    check failed to save: the chapters are marked known before this runs,
-    so a failed save is kept in `save_pending` and retried each check until
-    it is saved (or the site no longer lists it). One that keeps failing rests
+    check failed to save: a chapter is in `save_pending` from the moment the check finds it
+    until it is saved (or the site no longer lists it). One that keeps failing rests
     between tries (chapter_check.resting). A failure is reported in
     the summary like a check error; the chapters stay announced either way.
     `withheld`: why nothing can be saved this check (kept pending)."""
     from services.sources_save_service import save_series_chapters, settle_owed
-    source, series_id, saved_for = row["source"], row["series_id"], row.get("save_cbz_by_user_id")
+    source, series_id, saved_for = row["source"], row["series_id"], row["save_cbz_by_user_id"]
+    # `new` as well: the stored list is capped.
     ids = list(dict.fromkeys(store.save_pending_ids(row) + [str(c.chapter_id) for c in new]))
     if not ids:
         return
     if withheld:
-        store.set_save_pending(source, series_id, ids)
         _note_error(summary, row, f"Saving as CBZ: {withheld}")
         return
     now = time.time()
@@ -214,16 +267,12 @@ def _save_new(adapter, row, new, summary, withheld=None):
         rows, _ = save_series_chapters(adapter, source, series_id, due, owner_user_id=saved_for)
     except Exception as e:
         # No chapter was opened, so this counts against none of them: they may be fine.
-        store.set_save_pending(source, series_id, ids)
         _note_error(summary, row, f"Saving as CBZ: {redact_for_storage(str(e))[:300]}")
         return
-    failed = [r for r in rows if r["outcome"] in ("failed", "not_attempted")]
-    still_owed = rests | {r["chapter_id"] for r in failed}
-    # In their own order: past its cap the list drops the oldest.
-    store.set_save_pending(source, series_id, [c for c in ids if c in still_owed])
     settle_owed(source, series_id, saved_for, rows)
     if any(r["outcome"] == "saved" for r in rows):
         summary["saved"].append(row["title"])
+    failed = [r for r in rows if r["outcome"] in ("failed", "not_attempted")]
     if failed:
         _note_error(summary, row, (f"Saving as CBZ: {len(failed)} chapter(s) not saved, "
                                    f"a later check tries again ({failed[0].get('error') or 'failed'})"))

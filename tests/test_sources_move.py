@@ -366,7 +366,8 @@ def test_undo_puts_every_old_row_back_exactly(client):
     _tracked_old(did)
     store.follow_series("old", "o1", 7)
     store.set_tracked_save("old", "o1", True, by_user_id=7)
-    store.set_save_pending("old", "o1", ["a3"])
+    with store.connect() as conn:
+        store.put_save_pending(conn, "old", "o1", ["a3"])
     store.set_tracked_auto_import("old", "o1", False)
     store.record_new_chapters("old", "o1", [ChapterInfo("old", "o1", "a5", "第5话", ""),
                                             ChapterInfo("old", "o1", "a6", "第6话", "")])
@@ -421,7 +422,9 @@ def _next_check(monkeypatch, source, series_id):
     return summary["new"], imports
 
 
-def test_after_an_undo_the_old_site_does_not_import_what_the_other_site_already_gave(client, monkeypatch):
+@pytest.mark.parametrize("ids_are_places", [False, True])
+def test_after_an_undo_the_old_site_does_not_import_what_the_other_site_already_gave(client, monkeypatch, ids_are_places):
+    monkeypatch.setattr(registry.adapter_classes()["old"], "chapter_ids_are_places", ids_are_places, raising=False)
     did = db.create_drama(title_en="T", media_type="manhua")
     _tracked_old(did)
     _open_new(client)
@@ -496,7 +499,8 @@ def test_the_old_sites_back_off_does_not_delay_the_new_site(client):
 def test_undo_keeps_a_download_switch_changed_since_the_move(client):
     _tracked_old()
     store.set_tracked_save("old", "o1", True)
-    store.set_save_pending("old", "o1", ["a3"])
+    with store.connect() as conn:
+        store.put_save_pending(conn, "old", "o1", ["a3"])
     store.set_tracked_auto_import("old", "o1", True)
     _open_new(client)
     done = _move(client)
@@ -1037,7 +1041,8 @@ def test_moving_back_and_undoing_both_moves_keeps_the_notices(client):
 def test_a_chapter_owed_a_cbz_save_is_announced_without_a_linked_title(client):
     _tracked_old()
     store.set_tracked_save("old", "o1", True)
-    store.set_save_pending("old", "o1", ["a1"])
+    with store.connect() as conn:
+        store.put_save_pending(conn, "old", "o1", ["a1"])
     _open_new(client)
     p = client.post("/api/sources/tracked/move/preview", json=BODY).json()
     assert "Chapter 1" in [c["title"] for c in p["new"]] and "not imported or saved" in "".join(p["warnings"])
