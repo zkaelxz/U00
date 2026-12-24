@@ -105,17 +105,23 @@ function addDramaOption(id, title, mediaType) {
   dramaMedia.set(value, mediaType || "");
 }
 
-// With no drama picked the app finds or creates the title this page belongs to; the picker then
-// shows it, so the next send in this popup goes to the same one. A pick made by hand always wins.
-// The title the app picked on its own. It stays out of the per-site memory, or every later series
-// on the site would go into it without a prompt; a hand pick in the list clears it.
-let autoPickedId = "";
+// Kept the moment it is picked, not when a run starts: the popup closes on any click on the page,
+// such as selecting the text to save. Only picks made by hand get here. A title the app found stays
+// out of the per-site memory, or every later series on the site would go into it without a prompt.
+async function rememberPick() {
+  const tab = await activeTab();
+  const site = siteOf(tab && tab.url);
+  // Without an address every site would share one remembered title.
+  if (site) await chrome.runtime.sendMessage({ type: "rememberDrama", site, dramaId: Number(els.drama.value) || null });
+}
 
 // Whether page 1 is a cover cannot be told from the picture, so the person says; a cover is left as drawn.
 function askFirstPageCover() {
   return window.confirm("Is page 1 a cover?\n\nOK = yes, leave it as it is.\nCancel = no, translate it.");
 }
 
+// With no drama picked the app finds or creates the title this page belongs to; the picker then
+// shows it, so the next send in this popup goes to the same one. A pick made by hand always wins.
 async function autoTitle(tab, kind) {
   say("Finding the title for this page…");
   await ensureContentScript(tab.id);
@@ -126,7 +132,6 @@ async function autoTitle(tab, kind) {
   const data = made.data;
   addDramaOption(data.drama_id, data.title, data.media_type);
   els.drama.value = String(data.drama_id);
-  autoPickedId = String(data.drama_id);
   showDramaTitle();
   return { dramaId: data.drama_id, note: describeAutoTitle(data) };
 }
@@ -492,19 +497,6 @@ async function run(all) {
     say(all ? "Reading every visible page…" : "Reading this page…");
     forgetPendingAccess();
     await ensureContentScript(tab.id);
-    // Prefer the host the page reports about itself: `tab.url` is only
-    // populated when this extension has access to that tab, and keying
-    // the per-site memory on an empty string would make every site share
-    // one remembered drama.
-    let site = siteOf(tab.url);
-    if (!site) {
-      const status = await chrome.tabs.sendMessage(tab.id, { type: "status" });
-      if (status && status.ok) site = status.data.host || "";
-    }
-    // An automatic title is not remembered for the site: the next series there needs its own.
-    if (dramaId && site && String(dramaId) !== autoPickedId) {
-      await chrome.runtime.sendMessage({ type: "rememberDrama", site, dramaId });
-    }
     await chrome.tabs.sendMessage(tab.id, {
       type: "setOverlays", visible: els.overlay.checked });
     await chrome.storage.local.set({ overlay: els.overlay.checked });
@@ -586,11 +578,6 @@ async function startCapture(fromHere) {
   showCapturing(true);
   try {
     await ensureContentScript(tab.id);
-    if (dramaId && String(dramaId) !== autoPickedId) {
-      const status = await chrome.tabs.sendMessage(tab.id, { type: "status" });
-      const site = siteOf(tab.url) || (status && status.ok ? status.data.host : "");
-      if (site) await chrome.runtime.sendMessage({ type: "rememberDrama", site, dramaId });
-    }
     await chrome.tabs.sendMessage(tab.id, { type: "setOverlays", visible: els.overlay.checked });
     await chrome.storage.local.set({ overlay: els.overlay.checked });
     const result = await chrome.tabs.sendMessage(tab.id, {
@@ -692,7 +679,6 @@ async function runText() {
   const tab = await activeTab();
   if (!tab || !tab.id) return say("No active tab.", true);
   const [sourceLanguage, targetLanguage] = els.textDirection.value.split(":");
-  await chrome.storage.local.set({ textDirection: { source: sourceLanguage, target: targetLanguage } });
   say("Reading the page's text…");
   try {
     await ensureContentScript(tab.id);
@@ -823,8 +809,12 @@ async function runSaveNovel() {
 }
 
 els.drama.addEventListener("change", () => {
-  autoPickedId = "";
   showDramaTitle();
+  return rememberPick();
+});
+els.textDirection.addEventListener("change", () => {
+  const [source, target] = els.textDirection.value.split(":");
+  return chrome.storage.local.set({ textDirection: { source, target } });
 });
 els.autoCreate.addEventListener("change", () => saveAutoOption("create", els.autoCreate.checked));
 els.autoFill.addEventListener("change", () => saveAutoOption("fill", els.autoFill.checked));

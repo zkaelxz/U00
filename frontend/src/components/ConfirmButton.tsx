@@ -106,7 +106,7 @@ export function ConfirmButton({ name, onConfirm, label = 'Delete…', confirmLab
     >
       {live ? (
         <>
-          <button ref={confirmRef} type="button" className={size || tone === 'secondary' ? buttonClass(tone, size) : tone} onClick={() => on('press')}>
+          <button ref={confirmRef} type="button" className={buttonClass(tone, size)} onClick={() => on('press')}>
             {confirmLabel ?? confirmLabelFor(name, verb)}
           </button>
           <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => on('cancel')}>

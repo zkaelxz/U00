@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AuthMe } from './api/auth'
-import { ApiError, keepaliveFetch } from './api/client'
+import { ApiError, getJson, keepaliveFetch } from './api/client'
 import { draftFromLine } from './pages/workspace/stages/review/reviewDraft'
 import type { EditState } from './pages/workspace/stages/review/LineRow'
 import { parkDraft, readParkedDraft } from './pages/workspace/stages/review/useDraftGuard'
 import { ACCOUNT_KEYS, browserStorage, writePref } from './hooks/usePersistedState'
-import { writeDraft } from './hooks/useStageDraft'
-import { writeStored } from './hooks/useStoredRun'
+import { readDraft, writeDraft } from './hooks/useStageDraft'
+import { claimAccountStorage, readStored, removeStored, signInMark, writeStored } from './hooks/useStoredRun'
 import {
-  accountKnown, accountStorage, copiesInDoubt, getSession, loadSession, markSignedOut, ownerChanged, recheckSession, resetSessionForTests, sendWhenKnown, signOut, writeForAccount,
+  accountKnown, accountStorage, copiesInDoubt, gateView, getSession, loadSession, markSignedOut, ME_RETRY_MS, ownerChanged, recheckSession, resetSessionForTests, sendWhenKnown, signOut, writeForAccount,
 } from './hooks/useSession'
 import { openFix, parkFix, readParkedFix, setParkedAside, takeParked } from './pages/watch/watchLogic'
 import { loadGlossaryUi, saveGlossaryUi } from './pages/workspace/stages/glossaryUi'
@@ -58,11 +58,16 @@ let posts: { url: string; body: Record<string, unknown> }[]
 
 /** Signing in sets a new token, which every tab can read. */
 const signInAs = (token: string | null) => vi.stubGlobal('document', { cookie: token ? `baihe_csrf=${token}` : '' })
-/** A page load while /me fails. */
+/** How long a page whose copies may be someone else's waits for /me before the app shows. */
+const IN_DOUBT = ME_RETRY_MS[0] + ME_RETRY_MS[1]
+/** A page load while /me fails, up to where the app shows. */
 async function openInOutage() {
   resetSessionForTests()
   forgetPlace(1)
+  const now = Date.now()
   await loadSession(down)
+  if (getSession().status === 'loading') await vi.advanceTimersByTimeAsync(IN_DOUBT)
+  vi.setSystemTime(now)
   expect(getSession().status).toBe('unavailable')
 }
 /** A page load that /me answers at once. */
@@ -298,6 +303,143 @@ describe('places and phone lists written while /me fails', () => {
   })
 })
 
+describe('a session that lapses', () => {
+  const lapse = () => getJson('/api/library/dramas', async () => new Response('{}', { status: 401 })).catch(() => null)
+  const keep = () => {
+    writeDraft(browserStorage(), 1, 'transcribe', { extraNames: 'typed by Alex' })
+    writeStored(browserStorage(), 'translate.text', 'typed by Alex')
+  }
+  const kept = () => [...local.m.keys()].filter((k) => /^baihe\.(draft|run)\./.test(k)).length
+
+  it('leaves the typed text for the same person, on the open page and on a fresh one', async () => {
+    await openAs(alex)
+    keep()
+    await lapse()
+    signInAs('alex-2')
+    await recheckSession(says(alex))
+    expect(kept()).toBe(2)
+    await lapse()
+    signInAs('alex-3')
+    await openAs(alex)
+    expect(kept()).toBe(2)
+  })
+  it('leaves it when /me is the one to say so', async () => {
+    await openAs(alex)
+    keep()
+    await recheckSession(says({ ...alex, signed_in: false, user: null }))
+    expect(kept()).toBe(2)
+  })
+  it('hands nothing to the next person to sign in, on the open page or on a fresh one', async () => {
+    for (const next of [() => recheckSession(says(sam)), () => openAs(sam)]) {
+      signInAs('alex-1')
+      await openAs(alex)
+      keep()
+      await lapse()
+      signInAs('sam-1')
+      await next()
+      expect(kept()).toBe(0)
+      local.m.clear()
+    }
+  })
+  it('hands on nothing from a browser that never noted whose it was', async () => {
+    keep()
+    local.m.delete(OWNER)
+    resetSessionForTests()
+    await lapse()
+    signInAs('sam-1')
+    await openAs(sam)
+    expect(kept()).toBe(0)
+  })
+
+  const isText = (v: unknown): v is string => typeof v === 'string'
+  const shown = () => [readDraft(browserStorage(), 1, 'transcribe')?.extraNames ?? null, readStored(browserStorage(), 'translate.text', isText)]
+  const out: AuthMe = { ...alex, signed_in: false, user: null }
+
+  it('shows it to nobody whose page /me does not answer for, however the lapse was learnt', async () => {
+    for (const end of [lapse, () => recheckSession(says(out)), () => openAs(out)]) {
+      // The last sign-in's token can still be read when nobody has signed in since.
+      for (const token of ['alex-1', 'sam-1', null]) {
+        local.m.clear()
+        session.m.clear()
+        signInAs('alex-1')
+        await openAs(alex)
+        keep()
+        await end()
+        signInAs(token)
+        await openInOutage()
+        expect(shown()).toEqual([null, null])
+        expect(kept()).toBe(2)
+      }
+    }
+  })
+  it('keeps a page on Connecting until /me names someone or has failed for a few seconds', async () => {
+    const view = () => gateView(getSession())
+    for (const [next, seen] of [[alex, ['typed by Alex', 'typed by Alex']], [sam, [null, null]], [null, [null, null]]] as const) {
+      local.m.clear()
+      session.m.clear()
+      signInAs('alex-1')
+      await openAs(alex)
+      keep()
+      await lapse()
+      signInAs('next-1')
+      resetSessionForTests()
+      let answer = down as () => Promise<AuthMe>
+      await loadSession(() => answer())
+      await vi.advanceTimersByTimeAsync(IN_DOUBT - 1)
+      expect(view()).toBe('connecting')
+      if (next) answer = says(next)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(view()).toBe('app')
+      expect(shown()).toEqual(seen)
+      expect(reload).not.toHaveBeenCalled()
+    }
+  })
+  it('does not ask again before showing the app when /me took long to fail', async () => {
+    await openAs(alex)
+    keep()
+    await lapse()
+    resetSessionForTests()
+    const hangs = () => new Promise<AuthMe>((_, reject) => setTimeout(() => reject(new Error('timed out')), 120_000))
+    void loadSession(hangs)
+    await vi.advanceTimersByTimeAsync(119_999)
+    expect(getSession().status).toBe('loading')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(getSession().status).toBe('unavailable')
+    expect(shown()).toEqual([null, null])
+  })
+  it('gives it back once /me names the same person, whatever a page that could not show it saved meanwhile', async () => {
+    for (const otherTabFirst of [false, true]) {
+      signInAs('alex-1')
+      await openAs(alex)
+      keep()
+      await lapse()
+      signInAs('alex-2')
+      await openInOutage()
+      if (otherTabFirst) claimAccountStorage('1', signInMark('alex-2'))
+      // A form that opens without its draft stores its defaults, and a text box without its text forgets the copy.
+      writeForAccount('baihe.draft.1.transcribe', (s) => writeDraft(s, 1, 'transcribe', { extraNames: '' }))
+      writeForAccount('baihe.run.translate.text', (s) => removeStored(s, 'translate.text'))
+      writeForAccount('baihe.run.reader.ask', (s) => writeStored(s, 'reader.ask', 'typed in the outage'))
+      await recheckSession(says(alex))
+      expect(reload).not.toHaveBeenCalled()
+      expect(shown()).toEqual(['typed by Alex', 'typed by Alex'])
+      expect(readStored(browserStorage(), 'reader.ask', isText)).toBe('typed in the outage')
+      local.m.clear()
+    }
+  })
+  it('leaves a page its own copies when another tab hears of the lapse first', async () => {
+    await openAs(alex)
+    keep()
+    await openInOutage()
+    // The other tab's note that the sign-in is over.
+    local.m.delete('baihe.accountSignIn')
+    expect(shown()).toEqual(['typed by Alex', 'typed by Alex'])
+    writeForAccount('baihe.run.translate.text', (s) => writeStored(s, 'translate.text', 'typed since'))
+    await recheckSession(says(alex))
+    expect(shown()).toEqual(['typed by Alex', 'typed since'])
+  })
+})
+
 describe('a page left before /me named anyone', () => {
   it('writes nothing more after Sign out, or when /me says signed out', async () => {
     const out: AuthMe = { ...alex, signed_in: false, user: null }
@@ -465,7 +607,8 @@ describe('browserStorage', () => {
     expect([...local.m]).toEqual(before)
     expect(loadLastRead(browserStorage(), 'site', 'owl')).toEqual({ chapter: 'c', page: 2 })
     await recheckSession(says(alex))
-    expect(local.m.size).toBe(before.length + 16)
+    // Beside the 16: whose the copies are, and under which sign-in.
+    expect(local.m.size).toBe(2 + 16)
   })
   it('does not build on what another tab left for someone else', async () => {
     await openAs(alex)

@@ -47,11 +47,17 @@ public class QuickReadActivity extends Activity {
     private View tint;
     // Pages the reader flipped to the original art; the cache keys each file, so a flip back shows at once.
     static final String EXTRA_SAVED = "saved_chapter";
+    private static final String KEY_POSITION = "position";
+    private static final String KEY_SHARE = "share";
+    private static final String KEY_ORIGINALS = "originals";
     /** Set when a chapter saved on the phone is open: it has no grab behind it and is never cleared. */
     private File savedDir;
     // True even when the folder was refused, so leaving never clears or detaches a grab it does not own.
     private boolean savedMode;
     private boolean toldNoOriginals;
+    /** The first page on screen and how much of it was above the top, held while the phone turns. */
+    private float[] placeBeforeTurn;
+    private final Runnable afterTurn = this::putBackAfterTurn;
     private final java.util.Set<Integer> showingOriginal = new java.util.HashSet<>();
 
     @Override
@@ -66,7 +72,20 @@ public class QuickReadActivity extends Activity {
         };
         // Reading has long stretches with no touch, and the screen would otherwise dim mid-page.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        list = new ListView(this);
+        list = new ListView(this) {
+            @Override
+            protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+                // The rows still have their old heights here, and every page changes height with the width.
+                if (oldw > 0 && w != oldw && placeBeforeTurn == null) {
+                    placeBeforeTurn = new float[] {getFirstVisiblePosition(), shareAboveTop()};
+                }
+                super.onSizeChanged(w, h, oldw, oldh);
+                if (placeBeforeTurn != null) {
+                    removeCallbacks(afterTurn);
+                    post(afterTurn);
+                }
+            }
+        };
         list.setDivider(null);
         // The theme's window colour is white for sepia; the gaps between pages take the look's own.
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(GrabUi.Palette.saved(this).bg));
@@ -128,6 +147,47 @@ public class QuickReadActivity extends Activity {
         setContentView(frame);
         frame.setFitsSystemWindows(true);
         applyNight();
+        if (state != null && state.containsKey(KEY_POSITION)) {
+            for (int position : state.getIntArray(KEY_ORIGINALS)) showingOriginal.add(position);
+            int position = state.getInt(KEY_POSITION);
+            float share = state.getFloat(KEY_SHARE);
+            // Posted, because a page's height is only known once the list has its width.
+            list.post(() -> goTo(position, share));
+        }
+    }
+
+    /** How much of the first page on screen has scrolled off the top, as a share of its height. */
+    private float shareAboveTop() {
+        View first = list.getChildAt(0);
+        return first == null || first.getHeight() == 0 ? 0 : -first.getTop() / (float) first.getHeight();
+    }
+
+    /** One turn can size the list more than once (zoom, system bars), so the place is put back after the last. */
+    private void putBackAfterTurn() {
+        if (list.isLayoutRequested()) {
+            list.post(afterTurn);
+            return;
+        }
+        float[] place = placeBeforeTurn;
+        placeBeforeTurn = null;
+        if (place != null) goTo((int) place[0], place[1]);
+    }
+
+    /** Puts a page back where it was, measured in the height it has at the list's present width. */
+    private void goTo(int position, float share) {
+        if (position >= files.size()) return;
+        int[] size = sizeOf(fileFor(position));
+        int height = PageDecode.placeholderHeight(list.getWidth(), size[0], size[1],
+                getResources().getDisplayMetrics().heightPixels);
+        list.setSelectionFromTop(position, -Math.round(share * height));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt(KEY_POSITION, list.getFirstVisiblePosition());
+        out.putFloat(KEY_SHARE, shareAboveTop());
+        out.putIntArray(KEY_ORIGINALS, showingOriginal.stream().mapToInt(Integer::intValue).toArray());
     }
 
     /** Flips a page between the PC's redraw and the picture the site sent. */
@@ -339,6 +399,7 @@ public class QuickReadActivity extends Activity {
         String token = prefs.getString(GrabActivity.KEY_TOKEN, "");
         File original = new File(page.getParentFile(), originalName(page.getName()));
         File text = new File(page.getParentFile(), reportName(page.getName()));
+        int chapter = QuickReadSession.generation();
         android.widget.Toast.makeText(this, "Redoing this page...", android.widget.Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String message = "Redone.";
@@ -378,6 +439,10 @@ public class QuickReadActivity extends Activity {
                 int after = QuickRead.gaps(read[0]);
                 if (before >= 0 && after > before) {
                     throw new BaiheClient.BridgeException(0, "Kept the old page: the new read had more untranslated lines or warnings.");
+                }
+                // Every Quick read uses the same file names, so after a new one starts this file is its page.
+                if (chapter != QuickReadSession.generation()) {
+                    throw new BaiheClient.BridgeException(0, "Not redone: a new Quick read was started.");
                 }
                 try (java.io.FileOutputStream out = new java.io.FileOutputStream(page)) {
                     out.write(fresh[0]);
@@ -501,6 +566,16 @@ public class QuickReadActivity extends Activity {
             });
         }
 
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            // A zoomed list has a height worked out from the old screen.
+            if (oldw > 0 && scale != QuickReadZoom.FIT) {
+                float wanted = w == oldw ? scale : QuickReadZoom.FIT;
+                post(() -> zoomTo(wanted, list.getLeft(), list.getTop()));
+            }
+        }
+
         /** focusX and focusY are in this frame; the list sits inside its padding (the system bars). */
         private void zoomTo(float wanted, float focusX, float focusY) {
             float next = QuickReadZoom.clampScale(wanted);
@@ -571,7 +646,8 @@ public class QuickReadActivity extends Activity {
         decoder.shutdownNow();
         // A chapter still being translated keeps going without the reader; a finished one keeps its
         // pages too. Both stay for the next open and go when the next Quick read starts.
-        if (!savedMode && !QuickReadSession.detach() && !QuickReadSession.keep()) {
+        // When Android only rebuilds the screen (dark mode, text size), the new one takes the chapter over.
+        if (!savedMode && !isChangingConfigurations() && !QuickReadSession.detach() && !QuickReadSession.keep()) {
             QuickReadSession.abandon();
             clear(this);
         }
