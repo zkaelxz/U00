@@ -563,6 +563,9 @@ profiles in groups; tap one to choose it.
   besides the previous episode's summary.
 - **Generate summary** (Media > Details tab > More details, under Running episode summary) writes the episode
   summary from the translated lines with the engine you pick there. It fills the box; press Save to keep it. A
+  finished translate run writes this summary by itself, but only into an empty box or over the text an earlier
+  run wrote there: a summary you typed, changed or saved yourself is never replaced (one stored before this rule
+  counts as yours). To get a new one, clear the box and save, then run again or press Generate summary. A
   translate run that writes no summary says why in its Jobs result ("Summary skipped: no claude key is saved;
   choose an engine in Settings or add the key"), and the engine used for it is set in Settings (Claude by
   default; the summary no longer runs on a local Ollama model, and an Ollama choice saved earlier now reads as
