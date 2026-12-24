@@ -791,8 +791,33 @@ def test_the_owners_sign_in_never_imports_a_series_a_member_moved_to(client, mon
                         imports.append((source, series_id, allow_browser)) or True)
     with contextlib.suppress(ConflictError):
         moves.move_tracked("old", "o1", "new", "n1", member)
+    LISTINGS[("old", "o1")].append(("a5", "第5话"))
     chapter_check_service.run_check_cycle()
-    assert ("new", "n1", True) not in imports
+    assert imports == [("old", "o1", True)]      # still the series the PC owner linked
+
+
+def test_a_member_cannot_move_an_owner_linked_series_by_saving_it_themselves(client):
+    """Saving turned off at the PC later would bring the owner's sign-in back."""
+    did = db.create_drama(title_en="Shared", media_type="manhua")
+    member = _member(auth_service.add_user("a@example.com")["id"])
+    store.track_series("old", "o1", "Old title", "", did, follower_id=member["user_id"])
+    store.set_tracked_auto_import("old", "o1", True)
+    tracking.set_tracked_save("old", "o1", True, member)
+    _open_new(client)
+    with pytest.raises(ConflictError, match="browser sign-in"):
+        moves.move_tracked("old", "o1", "new", "n1", member)
+
+
+def test_a_member_still_moves_a_series_whose_title_was_deleted(client):
+    did = db.create_drama(title_en="Gone", media_type="manhua")
+    member = _member(auth_service.add_user("a@example.com")["id"])
+    store.track_series("old", "o1", "Old title", "", did, follower_id=member["user_id"])
+    store.set_tracked_auto_import("old", "o1", True)
+    db.delete_drama(did)
+    _open_new(client)
+    moves.move_tracked("old", "o1", "new", "n1", member)
+    (row,) = store.list_tracked_series()
+    assert (row["series_id"], row["drama_id"]) == ("n1", None)
 
 
 @pytest.mark.parametrize("linked", [True, False])
