@@ -504,8 +504,8 @@ most 2 frames. Cues over 7 s are not cut: they are listed after the export for y
 is read from the title's own video (ffprobe, five-second limit); with no stored video, or if the probe fails,
 24 is used. ASS and VTT keep the times as saved, so overlapping cues stay fully visible there (in the
 burned-in video too); SRT, bilingual SRT and LRC shorten the earlier cue to the next one's start; when two
-overlapping lines start within 0.1 s of each other, the second starts 0.1 s after the first there, so players
-show both instead of dropping one. The download's `X-Cues-Extended`, `X-Cues-Trimmed` and `X-Cues-Left-Long`
+overlapping lines start within 0.1 s of each other, they share the time there and show one after the other, so
+both can be read. The download's `X-Cues-Extended`, `X-Cues-Trimmed` and `X-Cues-Left-Long`
 headers carry the same counts.
 
 ### If your exported subtitles are blank
