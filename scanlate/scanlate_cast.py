@@ -11,7 +11,6 @@ nickname or a title, and many casts were typed in before comics used them. So a 
 a fixed term and never renames anyone: the translator is told whose it is and works out the rest.
 """
 
-import difflib
 import re
 
 import db
@@ -20,11 +19,9 @@ from engine_backends.llm_feature_prompts import source_spellings, term_in_text
 from glossary.glossary_io import confirmed_aliases
 from translate import translation_guide
 
-# The separators Auto QC accepts in the same field (auto_qc.build_name_list).
-_ALIAS_SPLIT = re.compile(r"[|,，、]")
-# What stands between the parts of a foreign name written in kana.
-_PART_SPLIT = re.compile(r"[\s・=]+")
-_TWO_KANA = re.compile(r"[\u3040-\u30ff]{2}")
+# The separators Auto QC accepts in the same field (auto_qc.build_name_list), and the bar as a
+# Japanese or Chinese keyboard types it.
+_ALIAS_SPLIT = re.compile(r"[|｜,，、]")
 
 
 def _one_line(text) -> str:
@@ -53,11 +50,13 @@ def _spellings(glossary_terms) -> dict:
 
 def people(rows, glossary_terms=None) -> list:
     """The series' characters (db.list_series_characters rows) as a comic prompt names them:
-    [{"row", "name", "forms", "written", "keys", "known_as", "pronouns"}].
+    [{"row", "name", "forms", "written", "keys", "name_keys", "english", "known_as", "pronouns"}].
     `name` is the sheet's own, or the glossary's English for it when the sheet has it in the source
-    script. `forms` are the sheet's other forms, minus an English one that only spells `name`
-    differently; `written` are all those in the source script and `keys` what they are compared by.
-    `known_as` is every English name, or word of the character's own, that can mean them."""
+    script. `forms` are the sheet's other forms, `written` all those in the source script and `keys`
+    what they are compared by. `name_keys` are the keys of the first one typed and of any other that
+    is a part of it: that is the name itself, while the rest may be nicknames and titles. `english`
+    are the sheet's English names, and `known_as` every English name, or word of the character's
+    own, that can mean them."""
     spelled = _spellings(glossary_terms)
     out = []
     for row in rows or ():
@@ -68,11 +67,13 @@ def people(rows, glossary_terms=None) -> list:
         sheet = [f for f in dict.fromkeys((own, *aliases)) if f]
         written = [f for f in sheet if has_cjk_letters(f)]
         name = (spelled.get(db.glossary_term_key(own)) or own) if own in written else own
-        forms = [f for f in sheet if f.casefold() != name.casefold() and (f in written or not _respells(f, [name]))]
         keys = {key for form in written for key in _source_keys(form)}
-        english = [f for f in (name, *sheet) if not has_cjk_letters(f)]
-        out.append({"row": row, "name": name, "forms": forms, "written": written, "keys": keys,
-                    "known_as": {part for f in english for part in (f.casefold(), *_name_words(f))}
+        english = [f for f in dict.fromkeys((name, *sheet)) if not has_cjk_letters(f)]
+        out.append({"row": row, "name": name, "written": written, "keys": keys, "english": english,
+                    "forms": [f for f in sheet if f.casefold() != name.casefold()],
+                    "name_keys": {key for form in written if form in written[0] or written[0] in form
+                                  for key in _source_keys(form)},
+                    "known_as": {f.casefold() for f in english} | set(_name_words(english[0] if english else ""))
                     | {spelled[key].casefold() for key in keys if key in spelled},
                     "pronouns": _one_line(translation_guide.normalize_pronouns(row.get("gender")))})
     return out
@@ -83,24 +84,15 @@ def _name_words(name: str) -> list:
     return [w.casefold() for w in name.split() if name.islower() or not w.islower()]
 
 
-def _respells(other: str, names) -> bool:
-    """Whether `other` is one of `names`, or a word of one, spelled or ordered differently ("Myra",
-    "Mira Vans" or "Vance Mira" for "Mira Vance"). A nickname or a title is not, and neither is
-    anything that is a part of one of them as it stands."""
-    mine, theirs = other.casefold().split(), [name.casefold().split() for name in names]
-    if any(name[i:i + len(mine)] == mine for name in theirs for i in range(len(name))):
-        return False
-    return any(sorted(mine) == sorted(name)
-               or any(_nearly(a, b) for a in mine if a not in name for b in name if b not in mine)
-               for name in theirs)
-
-
-def _nearly(a: str, b: str) -> bool:
-    # A word that is the other one cut short is a nickname ("Aki" for "Akira"), but one letter
-    # more or less is a spelling ("Satou" for "Sato").
-    if abs(len(a) - len(b)) > 1 and (a.startswith(b) or b.startswith(a)):
-        return False
-    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.6
+def _spells(english: str, names) -> bool:
+    """Whether `english` is one of `names`, a part of one ("Mira" of "Mira Vance"), or holds one
+    ("Captain Mira Vance"), word for word."""
+    mine = english.casefold().split()
+    for name in names:
+        short, long = sorted((mine, name.casefold().split()), key=len)
+        if any(long[i:i + len(short)] == short for i in range(len(long))):
+            return True
+    return False
 
 
 def character_notes(rows, glossary_terms=None) -> str:
@@ -123,47 +115,31 @@ def character_notes(rows, glossary_terms=None) -> str:
 
 def unsettled(names, votes, glossary_terms=None, rows=()) -> tuple:
     """(names, pronoun votes) that earlier pages learned, without what a person already settled.
-    A learned spelling is dropped when the glossary covers that name, or when it only spells a name
-    on the cast sheet differently; its votes move to the settled spelling, so the wrong one can't
-    come back through them. A learned nickname or title stays: the sheet has no English for it.
-    Votes are dropped when the sheet gives the pronouns of everyone who goes by that name."""
+    A learned spelling gives way, with its votes, when the glossary covers that name or when the
+    sheet has it as someone's name and spells it otherwise. One learned for a nickname or a title
+    stays, because the sheet doesn't say what those are in English, and so does any name the sheet
+    doesn't list: it may be somebody else's, however alike. Votes also go when the sheet gives the
+    pronouns of everyone who is called that."""
     spelled = _spellings(glossary_terms)
     cast = people(rows, glossary_terms)
-    kept, moved = {}, {}
+    kept, replaced = {}, set()
     for source, english in (names or {}).items():
         key = db.glossary_term_key(source)
         whose = [p for p in cast if key in p["keys"]]
-        if key in spelled:
-            moved[english] = spelled[key]
-        elif _respells(english, [name for p in whose or _written_alike(cast, key)
-                                 for name in (p["name"], *p["forms"])]):
-            # Without one owner there is no telling whose pronouns the votes counted.
-            moved[english] = whose[0]["name"] if len(whose) == 1 else ""
-        else:
-            kept[source] = english
-            for person in whose:
-                person["known_as"].add(english.casefold())
-    left: dict = {}
-    for name, counted in (votes or {}).items():
-        name = moved.get(name, name)
-        called = [p for p in cast if name.casefold() in p["known_as"]]
-        if not name or (called and all(p["pronouns"] for p in called)):
+        if key in spelled or (len(whose) == 1 and key in whose[0]["name_keys"] and whose[0]["english"]
+                              and not _spells(english, whose[0]["english"])):
+            replaced.add(english)
             continue
-        mine = left.setdefault(name, {})
-        for pronoun, count in counted.items():
-            mine[pronoun] = mine.get(pronoun, 0) + count
-    return kept, left
+        kept[source] = english
+        for person in whose:
+            person["known_as"].add(english.casefold())
+    # Two people the pages spelled the same: the votes stay with the one who still is.
+    replaced.difference_update(kept.values())
 
-
-def _written_alike(cast: list, key: str) -> list:
-    """Whoever has a form on the sheet that is `key` cut short, or the other way round: a whole part
-    of it ("ミラ" of "ミラ・ヴァンス"), or a piece too long to turn up by chance ("健二" of "田中健二",
-    not the "リン" of "コリン")."""
-    def alike(form: str) -> bool:
-        short, long = sorted((form, key), key=len)
-        return short in _PART_SPLIT.split(long) or (
-            short in long and len(short) > 1 and not _TWO_KANA.fullmatch(short))
-    return [p for p in cast if any(map(alike, p["keys"]))]
+    def settled(name: str) -> bool:
+        called = [p for p in cast if name.casefold() in p["known_as"]]
+        return name in replaced or (bool(called) and all(p["pronouns"] for p in called))
+    return kept, {name: counted for name, counted in (votes or {}).items() if not settled(name)}
 
 
 def likeliest_first(cast: list, texts, nearby: str = "") -> list:

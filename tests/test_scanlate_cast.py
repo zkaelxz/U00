@@ -72,6 +72,7 @@ class TestWhatTheTranslatorIsTold:
         assert _lines_of(notes, PRONOUNS) == ["Mira Vance: she/her", "Kenji: he/him"]
         assert _lines_of(notes, WRITTEN) == ["Mira Vance: ミラ, ヴァンス", "Kenji: ケンジ, ケンちゃん"]
         assert "Mira Vance: Blunt, never says please." in notes
+        assert scanlate_cast.character_notes([{**MIRA, "aliases": "ミラ｜ヴァンス"}, KENJI]) == notes
         assert scanlate_cast.character_notes([]) == ""
 
     @pytest.mark.parametrize("glossary", [
@@ -94,10 +95,10 @@ class TestWhatTheTranslatorIsTold:
         assert _lines_of(notes, PRONOUNS) == [f"{name}: he/him"]
         assert _lines_of(notes, WRITTEN) == [f"{name}: 小师叔" if name == "葉靈" else f"{name}: 葉靈, 小师叔"]
 
-    def test_an_english_nickname_is_listed_and_another_spelling_of_the_name_is_not(self):
-        """The help asks for "nicknames and other spellings": naming "Myra" would invite it."""
-        notes = scanlate_cast.character_notes([_person("Mira Vance", "Myra|Mira Vans|Red|ミラ")])
-        assert _lines_of(notes, WRITTEN) == ["Mira Vance: Red, ミラ"]
+    def test_an_english_nickname_is_listed_too(self):
+        """It is how the sheet says what a nickname in the text is called in English."""
+        notes = scanlate_cast.character_notes([_person("Charles", "チャールズ|チャーリー|Charlie")])
+        assert _lines_of(notes, WRITTEN) == ["Charles: チャールズ, チャーリー, Charlie"]
 
     def test_every_english_name_is_sent_once(self):
         notes = scanlate_cast.character_notes([_person("Rio"), _person("Sora", gender="she/her"), _person("葉靈")])
@@ -113,37 +114,35 @@ class TestWhatTheTranslatorIsTold:
 class TestWhatPagesLearned:
     """Names and he/she votes from earlier pages only fill in what no person settled."""
 
-    @pytest.mark.parametrize("source, english, row, kept", [
-        ("ミラ", "Mira", MIRA, True),                    # a part of her name as it stands
-        ("ミラ", "Myra", MIRA, False),
-        ("ミラ・ヴァンス", "Mira Vans", MIRA, False),        # the whole name, the sheet has only parts
-        ("ミラ・ヴァンス", "Myra Vance", _person("Mira Vance", "ミラ"), False),
-        ("ケンジ", "Kenzi", KENJI, False),
-        ("ケンちゃん", "Ken", KENJI, True),               # a nickname has no English on the sheet
-        ("レッド", "Redd", _person("Mira Vance", "レッド|Red"), False),   # unless a person gave it one
-        ("师姐", "Senior Sister", _person("Lin Yue", "师姐|林月"), True),
-        ("小月", "Xiao Yue", _person("Lin Yue", "小月|林月"), True),
-        ("林月", "Yue Lin", _person("Lin Yue", "林月"), False),   # the other way round
-        ("リョウ", "Ryou", _person("Ryo Kanda", "リョウ"), False),
-        ("健二", "Kenzi", _person("Kenji Tanaka", "田中健二"), False),
-        ("田中", "Tanaka", _person("Kenji Tanaka", "田中健二"), True),
-        ("コリン", "Colin", _person("Lin Yue", "リン"), True),     # somebody else, in kana
-        ("ミラノ", "Milan", MIRA, True),
-        ("红叶", "Ran", _person("Rin", "红"), True),
-        ("红", "Red", _person("Rin", "红"), True)])
-    def test_a_misspelled_name_gives_way_and_anything_else_stays(self, source, english, row, kept):
-        assert scanlate_cast.unsettled({source: english}, {}, None, [row])[0] == ({source: english} if kept else {})
+    @pytest.mark.parametrize("source, english, row", [
+        ("ミラ", "Myra", MIRA),
+        ("陽翔", "Akito", _person("Haruto", "陽翔")),
+        ("林月", "Yue Lin", _person("Lin Yue", "林月")),
+        ("健二", "Kenzi", _person("Kenji Tanaka", "田中健二|健二")),
+        ("ミラ・ヴァンス", "Mira Vans", _person("Mira Vance", "ミラ|ミラ・ヴァンス"))])
+    def test_a_name_the_sheet_spells_otherwise_gives_way(self, source, english, row):
+        assert scanlate_cast.unsettled({source: english}, {}, None, [row]) == ({}, {})
+
+    @pytest.mark.parametrize("source, english, row", [
+        ("ミラ", "Mira", _person("Mira Vance", "ミラ|ヴァンス")),                 # a part of her name
+        ("隊長ミラ", "Captain Mira Vance", _person("Mira Vance", "ミラ|隊長ミラ")),
+        ("阿月", "A-Yue", _person("Lin Yue", "林月|阿月")),                      # a nickname
+        ("チャーリー", "Charlie", _person("Charles", "チャールズ|チャーリー")),
+        ("师姐", "Senior Sister", _person("Lin Yue", "林月|师姐")),               # a title
+        ("田中健一", "Kenichi Tanaka", _person("Kenji Tanaka", "田中健二|田中|健二")),  # a brother
+        ("エリカ・ヴァンス", "Erica Vance", _person("Eric Vance", "エリック|ヴァンス")),
+        ("ジュリアン", "Julian", _person("Julia", "ジュリア")),
+        ("王老师", "Mr. Wang", _person("Mr. Yang", "杨老师|老师")),
+        ("陽翔", "Haruto", _person("陽翔"))])                                   # no English on the sheet
+    def test_a_nickname_a_title_and_anybody_else_stay(self, source, english, row):
+        learned = {source: english}, {english: {"she": 2}}
+        assert scanlate_cast.unsettled(*learned, None, [row]) == learned
 
     def test_both_chinese_scripts_are_one_name(self):
         pytest.importorskip("opencc")
         ye_ling = _person("Ye Ling", "叶灵", "he/him")
         assert scanlate_cast.unsettled({"葉靈": "Ye Lin"}, {}, None, [ye_ling]) == ({}, {})
         assert scanlate_cast.unsettled({"叶灵": "Yip"}, {}, [_term("葉靈", "Ye Ling")], []) == ({}, {})
-
-    def test_a_name_that_agrees_with_one_owner_of_a_form_stays(self):
-        thea = _person("Thea Vance", "ヴァンス", "she/her", id=4)
-        assert scanlate_cast.unsettled({"テオ・ヴァンス": "Theo Vance"}, {}, None, [thea, THEO])[0] == {
-            "テオ・ヴァンス": "Theo Vance"}
 
     def test_the_sheet_s_pronouns_beat_the_votes_under_every_name_a_person_has(self):
         names = {"ミラ": "Myra", "ケンちゃん": "Ken", "リオ": "Rio"}
@@ -155,12 +154,16 @@ class TestWhatPagesLearned:
         assert scanlate_cast.unsettled({"ミラ": "Mirra"}, {"Mirra": {"he": 4}, "Myra": {"he": 1}},
                                        [_term("ミラ", "Myra")], [MIRA]) == ({}, {})
 
-    @pytest.mark.parametrize("glossary", [None, [_term("ケンジ", "Kenji")]])
-    def test_votes_for_a_misspelled_name_move_to_the_settled_one(self, glossary):
-        """Nobody set Kenji's pronouns, so the pages' count still helps, under the right name."""
-        votes = {"Kenzo": {"he": 3}, "Kenji": {"he": 1, "she": 1}}
-        assert scanlate_cast.unsettled({"ケンジ": "Kenzo"}, votes, glossary, [_person("Kenji", "ケンジ")]) == (
-            {}, {"Kenji": {"he": 4, "she": 1}})
+    @pytest.mark.parametrize("glossary, rows", [([_term("ユウキ", "Yuuki")], []), ([], [_person("Yuuki", "ユウキ")])])
+    def test_telling_two_people_apart_leaves_the_votes_with_the_other(self, glossary, rows):
+        """The pages spelled a girl and a boy the same, and a person corrected his name."""
+        names, votes = {"ユキ": "Yuki", "ユウキ": "Yuki"}, {"Yuki": {"she": 6, "he": 2}}
+        assert scanlate_cast.unsettled(names, votes, glossary, rows) == ({"ユキ": "Yuki"}, votes)
+
+    def test_a_word_of_a_title_is_not_its_owner_s_name(self):
+        mira = _person("Mira Vance", "ミラ|ヴァンス隊長|Captain Vance", "she/her")
+        learned = {"団長": "Captain"}, {"Captain": {"he": 9}}
+        assert scanlate_cast.unsettled(*learned, None, [mira]) == learned
 
     def test_votes_for_a_shared_name_count_until_the_sheet_covers_everyone_who_has_it(self):
         """ "Vance" alone could be Mira or Theo."""
@@ -168,14 +171,12 @@ class TestWhatPagesLearned:
         nobody_said = {**THEO, "gender": ""}
         assert scanlate_cast.unsettled(names, votes, None, [MIRA, nobody_said]) == (names, votes)
         assert scanlate_cast.unsettled(names, votes, None, [MIRA, THEO]) == (names, {})
-        # Misspelled, there is nobody to move them to, and the wrong spelling must not come back through them.
-        assert scanlate_cast.unsettled({"ヴァンス": "Vans"}, {"Vans": {"he": 2}}, None, [MIRA, nobody_said]) == ({}, {})
 
     def test_with_nobody_on_the_sheet_only_the_glossary_counts(self):
         names, votes = {"ミラ": "Mirra", "リオ": "Rio"}, {"Mirra": {"she": 1}, "Rio": {"he": 2}}
         assert scanlate_cast.unsettled(names, votes) == (names, votes)
         assert scanlate_cast.unsettled(names, votes, [_term("ミラ", "Mira")]) == (
-            {"リオ": "Rio"}, {"Mira": {"she": 1}, "Rio": {"he": 2}})
+            {"リオ": "Rio"}, {"Rio": {"he": 2}})
 
 
 class TestOrder:
