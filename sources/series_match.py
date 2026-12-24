@@ -265,8 +265,10 @@ def _authors(texts) -> list:
 
 def _author_pair(a: _Name, b: _Name) -> float | None:
     score = _name_score(a, b)
-    # A reading rarely comes out letter for letter: 张三 and "Zhang San" score 0.83.
-    return max(score, SAME_AUTHOR) if a.script != b.script and (score or 0) >= SOUNDS_ALIKE else score
+    if score is not None and score >= SOUNDS_ALIKE and a.script != b.script:
+        # A reading rarely comes out letter for letter: 张三 and "Zhang San" score 0.83.
+        return max(score, SAME_AUTHOR)
+    return score
 
 
 def author_score(wanted, authors) -> float | None:
