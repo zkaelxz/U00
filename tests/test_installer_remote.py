@@ -10,11 +10,9 @@ from xml.etree import ElementTree as ET
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "installer"))
 
-import service  # noqa: E402
 from installer import (  # noqa: E402
-    service, service_cli, service_config, service_control, service_layout, service_update, setup_lock,
+    service_cli, service_config, service_control, service_layout, service_update, setup_lock,
 )
 from tests.test_installer_service import (  # noqa: F401  (layout and source are fixtures)
     PERSON, SIGN_IN, TEMPLATE, FakeWindows, _only, _services, _xml_env, layout, source,
