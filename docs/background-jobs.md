@@ -309,7 +309,10 @@ While held:
   it end Failed with its own sentence and the usual failure notification: after an hour
   (`ROOM_WAIT_SECONDS`), when the guard is turned off, or when the guard has no fresh
   reading or the job used its restarts (it fails at once, as before). Cancel ends it as any
-  queued job.
+  queued job, and a run already cancelled when it is refused ends cancelled without waiting.
+- A Cancel ends the pending restart at any point (`gpu_guard.cancel_restart`). If the guard is
+  already preparing the start, that start is refused at admission
+  (`refuse_cancelled_restart_locked`); once the new run exists, the Cancel goes to that run.
 
 Which jobs register (checked per type, 2026-11-15):
 

@@ -324,6 +324,11 @@ def cancel_job(job_id: str, principal=None) -> dict:
     if gpu_guard.cancel_restart(job_id):
         return {"job_id": job_id, "cancel_requested": True, "status": "cancelled"}
     if record.get("status") not in ("queued", "running"):
+        # The GPU guard may have started the run it had stopped again since that read.
+        fresh = _record(job_id)
+        if fresh is not None and fresh.get("owner_user_id") == owner:
+            record = fresh
+    if record.get("status") not in ("queued", "running"):
         raise ConflictError(f"Job {job_id!r} already finished ({record.get('status')}).")
     # Only the run just checked: a shared id (sources_search,
     # bulk_series_translate...) may have been restarted by someone else.
