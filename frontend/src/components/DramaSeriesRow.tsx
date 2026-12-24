@@ -6,8 +6,9 @@ import type { DramaDetail } from '../api/types'
 import { useCancellableEffect } from '../hooks/useCancellableEffect'
 import { useHolds } from '../hooks/useHolds'
 import { routeHref } from '../router'
-import { NEW_SERIES, newSeriesProblem, seriesUpdate } from '../pages/workspace/detailsForm'
+import { needsShareConfirm, NEW_SERIES, newSeriesProblem, seriesUpdate } from '../pages/workspace/detailsForm'
 import { ErrorBanner } from './ErrorBanner'
+import { ShareConfirm } from './ShareConfirm'
 import { buttonClass } from './uiClasses'
 
 interface Props {
@@ -27,6 +28,7 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)
+  const [askShare, setAskShare] = useState(false)
   const [reloads, setReloads] = useState(0)
 
   useCancellableEffect((cancelled) => {
@@ -47,15 +49,17 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
     setNewName('')
     setProblem(null)
     setError(null)
+    setAskShare(false)
     setEditing(true)
   }
 
-  const save = () => {
+  const save = (confirmShare = false) => {
     const bad = newSeriesProblem(choice, newName)
     setProblem(bad)
     if (bad) return
     setBusy(true)
-    setDramaSeries(drama.id, seriesUpdate(choice, newName)).then(
+    setAskShare(false)
+    setDramaSeries(drama.id, { ...seriesUpdate(choice, newName), ...(confirmShare && { confirm_share: true }) }).then(
       (d) => {
         setBusy(false)
         setEditing(false)
@@ -64,7 +68,9 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
       },
       (e: unknown) => {
         setBusy(false)
-        setError(e)
+        const asks = needsShareConfirm(e)
+        setAskShare(asks)
+        setError(asks ? null : e)
       },
     )
   }
@@ -87,7 +93,7 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
       {editing && (
         <div className="drama-series-edit">
           <select aria-label="Series" value={choice} disabled={busy}
-            onChange={(e) => { setProblem(null); setChoice(e.target.value) }}>
+            onChange={(e) => { setProblem(null); setAskShare(false); setChoice(e.target.value) }}>
             <option value="">No series</option>
             {current !== '' && !options.some((s) => String(s.id) === current) && <option value={current}>{name}</option>}
             {options.map((s) => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
@@ -96,15 +102,19 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
           {choice === NEW_SERIES && (
             <input aria-label="New series name" value={newName} maxLength={300} disabled={busy}
               placeholder={(drama.title_en || drama.title_zh || '').trim()}
-              onChange={(e) => { setProblem(null); setNewName(e.target.value) }} />
+              onChange={(e) => { setProblem(null); setAskShare(false); setNewName(e.target.value) }} />
           )}
           {problem && <p className="error" role="alert">{problem}</p>}
-          <div className="actions">
-            <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy || !dirty || needsName} onClick={save}>
-              {choice === NEW_SERIES ? 'Create and add' : choice === '' ? 'Remove from series' : 'Save'}
-            </button>
-            <button type="button" className={buttonClass('ghost', 'sm')} disabled={busy} onClick={() => setEditing(false)}>Cancel</button>
-          </div>
+          {askShare ? (
+            <ShareConfirm busy={busy} onConfirm={() => save(true)} onCancel={() => setAskShare(false)} />
+          ) : (
+            <div className="actions">
+              <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy || !dirty || needsName} onClick={() => save()}>
+                {choice === NEW_SERIES ? 'Create and add' : choice === '' ? 'Remove from series' : 'Save'}
+              </button>
+              <button type="button" className={buttonClass('ghost', 'sm')} disabled={busy} onClick={() => setEditing(false)}>Cancel</button>
+            </div>
+          )}
           <ErrorBanner error={error} onDismiss={() => setError(null)} />
         </div>
       )}

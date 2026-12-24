@@ -30,7 +30,7 @@ from comic import comic_chapters
 import db
 from engine_backends.redaction import redact_secrets
 
-from . import base, chapter_manifest, ladder, registry, store
+from . import base, chapter_manifest, health, ladder, registry, store
 from .cache import RawCache
 from .http_transport import Cancelled
 from .models import (ChallengeDetected, ChapterInfo, FailureReason, SourceError,
@@ -157,21 +157,22 @@ def _write_next_page(drama_id: int, pages_dir: str, idx: int, content: bytes, ex
             fname = f"page_{idx:04d}{ext}"
             fpath = os.path.join(pages_dir, fname)
             try:
-                with open(fpath, "xb") as out:
-                    out.write(content)
+                out = open(fpath, "xb")
             except FileExistsError:  # a writer that doesn't claim (Scanlate upload)
                 idx += 1
                 continue
             try:
+                with out:
+                    out.write(content)
                 with Image.open(fpath) as im:
                     w, h = im.size
-                pid = db.create_page(drama_id, idx, os.path.join("pages", fname), w, h)
+                pid = db.create_page(drama_id, idx, f"pages/{fname}", w, h)
             except BaseException:
                 os.remove(fpath)  # no page file without its row
                 raise
             if ids_out is not None:
                 ids_out.append(pid)
-            written.append(os.path.join("pages", fname))
+            written.append(f"pages/{fname}")
             return idx
         finally:
             os.remove(claim)
@@ -245,12 +246,25 @@ def save_novel_text(drama_id: int, text: str, append: bool = False, heading: str
     path = os.path.join(db.drama_dir(drama_id), RAW_NOVEL_FILENAME)
     mode = "a" if append and os.path.exists(path) else "w"
     offset = os.path.getsize(path) if mode == "a" else -1
-    with open(path, mode, encoding="utf-8") as f:
-        if mode == "a":
-            f.write("\n\n")
-        f.write(loaded)
+    try:
+        with open(path, mode, encoding="utf-8") as f:
+            if mode == "a":
+                f.write("\n\n")
+            f.write(loaded)
+    except OSError:
+        _cut_back(path, offset)
+        raise
     _note_block(drama_id, offset, loaded, heading, source, url)
     return path
+
+
+def _cut_back(path: str, offset: int) -> None:
+    """Takes out what a failed write left in the file from `offset` on
+    (-1: there was no file), so a retry doesn't add the chapter twice."""
+    if offset >= 0:
+        os.truncate(path, offset)
+    elif os.path.exists(path):
+        os.remove(path)
 
 
 def _block_already_saved(drama_id: int, heading: str, block: bytes) -> bool:
@@ -352,15 +366,6 @@ def _mark_retryable(source: str, ch, drama_id: int, error: str):
         _warn("Could not mark a chapter retryable")
 
 
-def _clear_in_flight(source: str, ch, drama_id: int):
-    """Best effort: import_retry_rows already hides a recorded chapter."""
-    try:
-        store.record_import_retry(source, ch.series_id, drama_id, [],
-                                  done_ids=[ch.chapter_id])
-    except Exception:
-        _warn("Could not clear an import retry marker")
-
-
 def _record_imported(source: str, ch, drama_id: int) -> bool:
     """False (logged) when the record could not be written; the caller
     must then not report the chapter as imported."""
@@ -456,11 +461,7 @@ def _append_chapter_text(source: str, ch, drama_id: int, text: str) -> str:
                 _fsync(f.fileno())
         except OSError:
             _warn("Could not save a chapter's text")
-            if offset < 0:
-                if os.path.exists(path):
-                    os.remove(path)
-            else:
-                os.truncate(path, offset)
+            _cut_back(path, offset)
             return _NOT_SAVED
         _note_block(drama_id, offset, loaded, ch.title, source, ch.url)
     return ""
@@ -469,17 +470,14 @@ def _append_chapter_text(source: str, ch, drama_id: int, text: str) -> str:
 def append_recovered_chapter(source: str, ch, drama_id: int, text: str) -> str:
     """Writes a chapter the adapter could not read (text an AI-assisted
     extraction recovered, confirmed by the person) the way run_import_job
-    writes one: appended, recorded as imported, then its retry marker
-    cleared. Returns "" on success, else the error (the chapter is marked
-    retryable)."""
+    writes one: appended, then recorded as imported. Returns "" on success,
+    else the error (the chapter is marked retryable)."""
     error = _append_chapter_text(source, ch, drama_id, text)
     if not error and not _record_imported(source, ch, drama_id):
         error = _NOT_RECORDED
     if error:
         _mark_retryable(source, ch, drama_id, error)
-        return error
-    _clear_in_flight(source, ch, drama_id)
-    return ""
+    return error
 
 
 def run_import_job(job_id: str, source: str, chapters, drama_id: int, adapter=None,
@@ -527,9 +525,15 @@ def _record_unfinished(source: str, drama_id: int, chapters, results, skip_ids):
                 status, error = "failed", redact_secrets(row.get("error") or "")
             store.record_import_retry(
                 source, ch.series_id, drama_id,
-                [(ch.chapter_id, redact_secrets(ch.title or ""), status, error)])
+                [(ch.chapter_id, redact_secrets(ch.title or ""), status, error)],
+                failures=site_failures([row] if row else []))
     except Exception:
         _warn("Could not record the chapters an import left out")
+
+
+def site_failures(rows) -> dict:
+    """{chapter_id: error kind} of the import outcomes where the site itself failed to give the chapter."""
+    return {str(r["chapter_id"]): r["error_kind"] for r in rows if r.get("error_kind")}
 
 
 def import_chapters(job_id: str, source: str, chapters, drama_id: int, adapter=None,
@@ -612,13 +616,13 @@ def import_chapters(job_id: str, source: str, chapters, drama_id: int, adapter=N
             except ChallengeDetected as e:
                 handoff = {"url": e.url, "reason": e.reason.value, "chapter": ch.title,
                            "chapter_id": ch.chapter_id}
-                results.append(_chapter_result(ch, False, error=str(e)))
+                results.append(_fetch_failed(adapter, ch, e, str(e)))
                 break
             except TermsProhibited as e:
-                results.append(_chapter_result(ch, False, error=f"{e.reason.value}: {e}"))
+                results.append(_fetch_failed(adapter, ch, e, f"{e.reason.value}: {e}"))
                 break
             except SourceError as e:
-                results.append(_chapter_result(ch, False, error=f"{e.reason.value}: {e}"))
+                results.append(_fetch_failed(adapter, ch, e, f"{e.reason.value}: {e}"))
     except Cancelled:
         cancelled = True
     finally:
@@ -638,11 +642,16 @@ def _chapter_result(ch, ok: bool, **extra) -> dict:
     return {"chapter_id": ch.chapter_id, "title": ch.title, "ok": ok, **extra}
 
 
+def _fetch_failed(adapter, ch, exc, error: str) -> dict:
+    # Optional: a passed-in adapter needn't subclass SourceAdapter.
+    kind = health.error_kind(exc, getattr(adapter, "allow_browser", False))
+    return _chapter_result(ch, False, error=error, error_kind=kind)
+
+
 def _finish_chapter(source: str, ch, drama_id: int, recorded: bool, outcome: dict) -> dict:
     if not recorded:
         _mark_retryable(source, ch, drama_id, _NOT_RECORDED)
         return _chapter_result(ch, False, error=_NOT_RECORDED)
-    _clear_in_flight(source, ch, drama_id)
     return _chapter_result(ch, True, **outcome)
 
 

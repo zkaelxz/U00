@@ -481,7 +481,7 @@ class TestJobKindAndDramaId:
         ("translate_5", "translate"), ("bulk_translate_5", "translate"),
         ("retranscribe_5", "transcribe"), ("transcribe_5", "transcribe"),
         ("fixflag_5", "review"), ("burned_video_5", "export"),
-        ("dubbed_video_5", "export"),
+        ("dubbed_video_5", "export"), ("export_video_5", "export"),
         ("sourceimport_5", "import"), ("resplit_5", "align"),
     ])
     def test_known_ids(self, job_id, kind):
@@ -518,6 +518,7 @@ class TestJobPage:
         ("sources_search", "sources"), ("sources_series_nyaa", "sources"),
         ("sources_url_preview", "sources"), ("sources_save", "sources"),
         ("sources_signin_site", "sources"), ("sources_tiertest_site", "sources"),
+        ("sources_stagecheck_site", "sources"),
         ("sources_url_preflight", "sources"), ("sources_url_identify", "sources"),
         ("sources_chapter_check", "sources"),
         ("discover_bulk_extract", "discover"), ("discover_navigation_help", "discover"),

@@ -40,7 +40,7 @@ class TestProbeMediaParsing:
         probe_json = {
             "format": {"duration": "125.5"},
             "streams": [
-                {"index": 0, "codec_type": "video", "width": 1920, "height": 1080,
+                {"index": 0, "codec_type": "video", "codec_name": "h264", "width": 1920, "height": 1080,
                  "r_frame_rate": "30000/1001", "tags": {}},
                 {"index": 1, "codec_type": "audio", "codec_name": "aac", "channels": 2,
                  "tags": {"language": "jpn"}},
@@ -48,6 +48,7 @@ class TestProbeMediaParsing:
         }
         monkeypatch.setattr(mi.subprocess, "run", _fake_run(probe_json))
         analysis = _probe_media("video.mp4", filename="video.mp4")
+        assert analysis.video_codec == "h264"
 
         assert analysis.duration_seconds == pytest.approx(125.5)
         assert analysis.has_video is True
@@ -90,7 +91,7 @@ class TestProbeMediaParsing:
         analysis = _probe_media("audio.mp3", filename="audio.mp3")
 
         assert analysis.has_video is False
-        assert analysis.width is None
+        assert analysis.width is None and analysis.video_codec is None
 
     def test_embedded_subtitle_tracks_are_reported(self, monkeypatch):
         probe_json = {

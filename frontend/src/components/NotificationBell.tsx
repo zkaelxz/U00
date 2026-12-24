@@ -8,13 +8,17 @@
  * Reads on mount, after every (re)connect of the push stream (GET
  * /api/events pushes the list when it changes) and when the window regains
  * focus; only while the stream is down does it poll, every POLL_MS while the
- * tab is visible. Errors are quiet: a failed read keeps the last list, and a
+ * tab is visible. A failed read keeps the last list and is said only while
+ * there is none yet (opening the panel then reads again); a
  * refusal (401/403) or a server without the route (404) hides the bell and
  * stops reading. The unread count is the items newer than a "last
  * seen" mark in localStorage; opening the panel marks them all seen (they
  * stay marked "New" until it closes).
+ *
+ * Under them, the notices above the page that the person closed and that still
+ * apply (NoticesProvider). They were seen, so they never count as unread.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 
 import { ApiError } from '../api/client'
 import { describeError } from './errorMessages'
@@ -29,21 +33,23 @@ import { usePopoverDismiss } from '../hooks/usePopoverDismiss'
 import type { NotificationItem, NotificationList } from '../types/notifications'
 import { Badge } from './Badge'
 import { ButtonLink } from './Button'
+import { badgeText } from './jobsMenuState'
+import { dismissedNotices } from './noticeModel'
+import { NoticesContext } from './noticesContext'
 import {
-  EMPTY_TEXT,
   KEPT_NOTE,
   POLL_MS,
   bellLabel,
   isUnread,
   isoTime,
   kindBadge,
+  noRowsText,
   readSeen,
   seenAfter,
   shortAgo,
   startsAtText,
-  kindLink,
   retriedText,
-  targetLink,
+  rowLink,
   unreadCount,
   writeSeen,
 } from './notificationBellState'
@@ -110,13 +116,11 @@ function RetryQueueAction() {
   )
 }
 
-// One entry of the panel. A waiting entry's Open link is built here from its
-// typed target: the server never sends a link.
+// One entry of the panel. Its link is built here from the entry's typed target
+// or job id: the server never sends a link.
 export function NotificationRow({ item, isNew, onOpen }: { item: NotificationItem; isNew: boolean; onOpen?: () => void }) {
   const b = kindBadge(item.kind)
-  const open = item.target && (item.kind === 'waiting' || item.kind === 'job_done' || item.kind === 'live')
-    ? targetLink(item.target)
-    : kindLink(item.kind)
+  const link = rowLink(item)
   return (
     <li className={isNew ? 'notify-item is-new' : 'notify-item'}>
       <div className="notify-item-meta">
@@ -128,10 +132,10 @@ export function NotificationRow({ item, isNew, onOpen }: { item: NotificationIte
       {startsAtText(item.starts_at) && <p className="notify-text">{startsAtText(item.starts_at)}</p>}
       {item.action === 'start_live' && typeof item.follow_id === 'number' && <StartLiveAction followId={item.follow_id} />}
       {item.action === 'retry_queue' && <RetryQueueAction />}
-      {open && (
+      {link && (
         <div className="notify-action">
-          <ButtonLink size="sm" href={open.href} title={open.title} onClick={onOpen}>
-            Open
+          <ButtonLink size="sm" href={link.href} title={link.title} onClick={onOpen}>
+            {link.label}
           </ButtonLink>
         </div>
       )}
@@ -140,7 +144,10 @@ export function NotificationRow({ item, isNew, onOpen }: { item: NotificationIte
 }
 
 export function NotificationBell() {
-  const [items, setItems] = useState<NotificationItem[]>([])
+  // null until a first list has arrived, by a read or a push.
+  const [items, setItems] = useState<NotificationItem[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [asks, setAsks] = useState(0)
   const [seen, setSeen] = useState(readSeen)
   const seenRef = useRef(seen)
   const [hidden, setHidden] = useState(false)
@@ -154,6 +161,7 @@ export function NotificationBell() {
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const panelId = useId()
+  const closed = dismissedNotices(useContext(NoticesContext))
 
   // Everything listed while the panel is open counts as seen (including
   // items a poll adds then); what was unread is kept in `fresh` as "New".
@@ -204,7 +212,7 @@ export function NotificationBell() {
           if (e instanceof ApiError && HIDE_ON.includes(e.status)) {
             hiddenRef.current = true
             setHidden(true)
-          }
+          } else setFailed(true)
         },
       )
     }
@@ -225,21 +233,25 @@ export function NotificationBell() {
       window.clearInterval(timer)
       window.removeEventListener('focus', onFocus)
     }
-  }, [showList, polling, stream.syncs])
+  }, [showList, polling, stream.syncs, asks])
 
   // Close on a click elsewhere or Escape, like the account menu.
   const closePanel = useCallback(() => setPanel(false), [setPanel])
   usePopoverDismiss(open, wrap, button, closePanel)
 
   if (hidden) return null
-  const count = unreadCount(items, seen)
+  const count = unreadCount(items ?? [], seen)
 
   const toggle = () => {
     if (open) return setPanel(false)
     setFresh(new Set())
     setAlignStart(panelFitsLeftwards(button.current) === false)
     setPanel(true)
-    markSeen(items)
+    if (items) markSeen(items)
+    else if (failed) {
+      setFailed(false)
+      setAsks((n) => n + 1)
+    }
   }
 
   return (
@@ -263,7 +275,7 @@ export function NotificationBell() {
         </svg>
         {count > 0 && (
           <span className="notify-count" aria-hidden="true" data-testid="notify-count">
-            <Badge tone="accent">{count}</Badge>
+            <Badge tone="accent">{badgeText(count)}</Badge>
           </span>
         )}
       </button>
@@ -272,8 +284,8 @@ export function NotificationBell() {
           <p className="notify-panel-title" id={`${panelId}-title`}>
             Recent alerts
           </p>
-          {items.length === 0 ? (
-            <p className="muted notify-empty">{EMPTY_TEXT}</p>
+          {items === null || items.length === 0 ? (
+            <p className="muted notify-empty">{noRowsText(items !== null, failed)}</p>
           ) : (
             <ul className="notify-list">
               {items.map((i) => (
@@ -282,6 +294,26 @@ export function NotificationBell() {
             </ul>
           )}
           <p className="notify-note">{KEPT_NOTE}</p>
+          <p className="notify-foot">
+            <a href={routeHref({ name: 'jobs' })} onClick={closePanel}>Open Jobs</a>
+          </p>
+          {closed.length > 0 && (
+            <>
+              <p className="notify-panel-title" id={`${panelId}-closed`}>Dismissed notices</p>
+              <ul className="notify-list" aria-labelledby={`${panelId}-closed`}>
+                {closed.map((n) => (
+                  <li key={n.id} className="notify-item">
+                    <p className="notify-text">{n.text}</p>
+                    {n.action && (
+                      <div className="notify-action">
+                        <ButtonLink size="sm" href={n.action.href} onClick={closePanel}>{n.action.label}</ButtonLink>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
       )}
     </div>

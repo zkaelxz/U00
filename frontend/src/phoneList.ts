@@ -184,18 +184,17 @@ function loadChapter(url: string): Promise<PhoneChapterPages> {
   })
 }
 
-const firstNumber = (text: string): number | null => {
-  const m = /\d+(?:\.\d+)?/.exec(text)
-  return m ? Number(m[0]) : null
-}
+const numbersIn = (text = ''): number[] => (text.match(/\d+(?:\.\d+)?/g) ?? []).map(Number)
 
 /** +1 when the list runs oldest first, -1 when newest first, 0 when the titles do not say. */
 export function listStep(chapters: { title: string }[]): number {
-  if (chapters.length < 2) return 0
-  const a = firstNumber(chapters[0].title)
-  const b = firstNumber(chapters[chapters.length - 1].title)
-  if (a === null || b === null || a === b) return 0
-  return a < b ? 1 : -1
+  const numbered = chapters.filter((c) => /\d/.test(c.title))
+  const first = numbersIn(numbered.at(0)?.title)
+  const last = numbersIn(numbered.at(-1)?.title)
+  // "Vol.1 Ch.10" and "Vol.1 Ch.1" differ only in the second number.
+  const at = first.findIndex((n, i) => i < last.length && n !== last[i])
+  if (at < 0) return 0
+  return first[at] < last[at] ? 1 : -1
 }
 
 /** Whether a title has every word typed in it, in any case; an empty box matches all. */

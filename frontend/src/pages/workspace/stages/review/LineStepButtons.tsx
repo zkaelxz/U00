@@ -2,27 +2,23 @@ import { useId } from 'react'
 
 import { buttonClass } from '../../../../components/uiClasses'
 import { KeyHint } from '../../../../components/KeyHint'
-import { usePersistedState } from '../../../../hooks/usePersistedState'
 import type { StepKind } from '../../../../types/review'
 import { gapChipLabel, gapStepText } from './gapModel'
 import { JUMP_KEYS, JUMP_KINDS, JUMP_ONE, jumpKindLabel, pickJumpKind, type JumpKind } from './reviewLogic'
 import { JumpInput } from './ReviewToolbar'
 
 interface Props {
-  flaggedCount: number
-  unreviewedCount: number
-  noSpeakerCount?: number
+  counts: Record<JumpKind, number>
   onMove: (delta: 1 | -1, kind?: StepKind) => void
-  gapCount?: number
-  onGap?: () => void
+  onGap: () => void
 }
 
 // Simple view's step buttons: previous/next flagged, "Next line to check" and "Next with no speaker"; a button shows only while it has somewhere to go.
-export function LineStepButtons({ flaggedCount, unreviewedCount, noSpeakerCount = 0, onMove, gapCount = 0, onGap }: Props) {
-  if (!flaggedCount && !unreviewedCount && !noSpeakerCount && !gapCount) return null
+export function LineStepButtons({ counts, onMove, onGap }: Props) {
+  if (JUMP_KINDS.every((k) => !counts[k])) return null
   return (
     <div className="review-flagnav" role="group" aria-label="Move between lines">
-      {!!flaggedCount && (
+      {!!counts.flagged && (
         <>
           <button type="button" className={buttonClass('secondary', 'sm')} title="Key: Alt+↑" aria-keyshortcuts="Alt+ArrowUp" onClick={() => onMove(-1)}>
             ‹ Previous flagged<KeyHint keys="Alt+↑" />
@@ -32,19 +28,19 @@ export function LineStepButtons({ flaggedCount, unreviewedCount, noSpeakerCount 
           </button>
         </>
       )}
-      {!!unreviewedCount && (
+      {!!counts.unreviewed && (
         <button type="button" className={buttonClass('secondary', 'sm')} title="Not marked checked yet" onClick={() => onMove(1, 'unreviewed')}>
           Next line to check ›
         </button>
       )}
-      {!!noSpeakerCount && (
+      {!!counts.no_speaker && (
         <button type="button" className={buttonClass('secondary', 'sm')} title="Key: N (Shift+N goes back)" aria-keyshortcuts="N" onClick={() => onMove(1, 'no_speaker')}>
-          Next with no speaker ({noSpeakerCount}) ›<KeyHint keys="N" />
+          Next with no speaker ({counts.no_speaker}) ›<KeyHint keys="N" />
         </button>
       )}
-      {!!gapCount && onGap && (
+      {!!counts.gap && (
         <button type="button" className={buttonClass('secondary', 'sm')} title="Key: G (Shift+G goes back)" aria-keyshortcuts="G" onClick={onGap}>
-          Next gap ({gapCount}) ›<KeyHint keys="G" />
+          Next gap ({counts.gap}) ›<KeyHint keys="G" />
         </button>
       )}
     </div>
@@ -53,6 +49,9 @@ export function LineStepButtons({ flaggedCount, unreviewedCount, noSpeakerCount 
 
 interface JumpToProps {
   counts: Record<JumpKind, number>
+  // The remembered choice, which the phone's line bar follows too; a kind with nothing to step to shows another meanwhile.
+  remembered: string
+  onKind: (kind: JumpKind) => void
   // No player: gaps can't be found, so Gap says so.
   onMove: (delta: 1 | -1, kind: StepKind) => void
   onGap: (delta: 1 | -1) => void
@@ -66,8 +65,7 @@ interface JumpToProps {
 
 // Jump to: pick what to step through (flagged, not checked, no speaker, gap) and step with ‹ ›; the choice is remembered.
 // One control instead of a row of buttons per kind, so the lines start higher.
-export function JumpTo({ counts, onMove, onGap, gapIndex, onGoGap, stacked = false, onDone }: JumpToProps) {
-  const [remembered, setKind] = usePersistedState<string>('review.jumpKind', 'flagged')
+export function JumpTo({ counts, remembered, onKind, onMove, onGap, gapIndex, onGoGap, stacked = false, onDone }: JumpToProps) {
   const kind = pickJumpKind(remembered, counts)
   const name = useId()
   const any = counts[kind] > 0
@@ -94,7 +92,7 @@ export function JumpTo({ counts, onMove, onGap, gapIndex, onGoGap, stacked = fal
         const { text, label } = jumpKindLabel(k, counts[k])
         return (
           <label key={k} className={stacked ? 'review-sheet-radio' : 'review-seg'}>
-            <input type="radio" name={name} value={k} checked={kind === k} aria-label={label} onChange={() => setKind(k)} />
+            <input type="radio" name={name} value={k} checked={kind === k} aria-label={label} onChange={() => onKind(k)} />
             <span aria-hidden="true">{text}</span>
           </label>
         )

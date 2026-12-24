@@ -114,7 +114,7 @@ def test_the_two_errors_keep_their_base_classes():
     ("https://example.com/chapter/1?token=abc#frag", "https://example.com/"),
     ("http://user:pw@example.com:8080/x", "http://example.com:8080/"),
     ("https://[2606:2800:220:1::1]:444/p", "https://[2606:2800:220:1::1]:444/"),
-    ("https://example.com:notaport/x", "https://example.com/"),
+    ("https://example.com:notaport/x", "https://example.com/"), ("http://[::1:8080/v1", ""),
     ("ftp://example.com/x", ""), ("/relative/path", ""), ("", ""), (None, ""),
 ])
 def test_referer_origin(url, origin):

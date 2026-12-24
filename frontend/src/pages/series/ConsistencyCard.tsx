@@ -73,7 +73,8 @@ export function ConsistencyCard({ data }: { data: SeriesPageData }) {
     <Card title="Name consistency across episodes">
       <p className="muted">
         Lists every English rendering of each glossary term (and its aliases) found in the series' translated lines, and flags
-        the ones that are not the glossary's English. Checking changes nothing; a redo runs only when you confirm it.
+        the ones that are not the glossary's English. Checking changes nothing; a redo runs only when you confirm it, and leaves
+        Checked lines as they are.
       </p>
       <div className="actions">
         <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={check} data-testid="series-consistency-check">
@@ -111,9 +112,9 @@ export function ConsistencyCard({ data }: { data: SeriesPageData }) {
                           </ul>
                         </details>
                       )}
-                      {r.flagged && (
-                        <FlagRedo rendering={r} onDone={(m) => setNotice(m)} onError={setError} />
-                      )}
+                      {r.flagged && (r.titles.some((x) => x.line_ids.length)
+                        ? <FlagRedo rendering={r} onDone={(m) => setNotice(m)} onError={setError} />
+                        : <span className="muted"> All are Checked, so there is nothing to redo.</span>)}
                     </li>
                   ))}
                 </ul>

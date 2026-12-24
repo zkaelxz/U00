@@ -10,12 +10,15 @@
 // (the server checks it), and the proxy URL, which is never read back.
 import type {
   SourceAttempt,
+  SourceChapterMatch,
   SourceSigninForgetResult,
   SourceTier,
   SourceCacheStats,
   SourceDetail,
   ExtensionOnlyMark,
+  MovingSeries,
   SourceHealth,
+  SourceMigration,
   SourceMoveDone,
   SourceMovePreview,
   SourceNotification,
@@ -40,6 +43,7 @@ export const seriesJobId = (source: string) => `sources_series_${source}`
 export const CHECK_JOB_ID = 'sources_chapter_check'
 export const signinJobId = (source: string) => `sources_signin_${source}`
 export const tierTestJobId = (source: string) => `sources_tiertest_${source}`
+export const stageCheckJobId = (source: string) => `sources_stagecheck_${source}`
 
 // Reads
 export const listSources = (f?: Fetch) => getJson<SourceSummary[]>(BASE, f)
@@ -78,14 +82,31 @@ export const setTrackedAutoImport = (source: string, series_id: string, auto_imp
   postJson<TrackedSeries[]>(`${BASE}/tracked/auto-import`, { source, series_id, auto_import }, f)
 export const setTrackedDrama = (source: string, series_id: string, drama_id: number | null, f?: Fetch) =>
   postJson<TrackedSeries[]>(`${BASE}/tracked/drama`, { source, series_id, drama_id }, f)
-export const previewTrackedMove = (from: TrackedSeries, source: string, series_id: string, f?: Fetch) =>
-  postJson<SourceMovePreview>(`${BASE}/tracked/move/preview`, moveBody(from, source, series_id), f)
+
+// Moving a series to another source. A left-out query searches for the names stored here.
+export const MIGRATE_JOB_ID = 'sources_migrate_search'
+export const startMigrateSearch = ({ kind, source, series_id }: MovingSeries, query?: string, f?: Fetch) =>
+  postJson<SourcesJobStarted>(`${BASE}/tracked/migrate/search`, { kind, source, series_id, ...(query ? { query } : {}) }, f)
+const moveBody = (from: MovingSeries, new_source: string, new_series_id: string) =>
+  from.kind === 'saved'
+    ? { source_dir: from.source, series_dir: from.series_id, new_source, new_series_id }
+    : { source: from.source, series_id: from.series_id, new_source, new_series_id }
+export const previewMove = (from: MovingSeries, source: string, series_id: string, f?: Fetch) =>
+  postJson<SourceMovePreview>(`${BASE}/${from.kind}/move/preview`, moveBody(from, source, series_id), f)
 // Keeps the title, its saved chapters and translated pages; only the link to the site changes.
-export const moveTracked = (from: TrackedSeries, source: string, series_id: string, f?: Fetch) =>
-  postJson<SourceMoveDone>(`${BASE}/tracked/move`, moveBody(from, source, series_id), f)
-const moveBody = (from: TrackedSeries, new_source: string, new_series_id: string) => ({
-  source: from.source, series_id: from.series_id, new_source, new_series_id,
-})
+// markNewSeen: chapters only the new source lists are not announced (a saved folder announces nothing).
+export const moveSeries = (from: MovingSeries, source: string, series_id: string, markNewSeen: boolean, f?: Fetch) =>
+  postJson<SourceMoveDone>(
+    `${BASE}/${from.kind}/move`,
+    { ...moveBody(from, source, series_id), ...(from.kind === 'tracked' ? { mark_new_seen: markNewSeen } : {}) }, f,
+  )
+// Pairs two lists of chapter titles only this device has; answers positions in them.
+export const matchChapters = (old: string[], fresh: string[], f?: Fetch) =>
+  postJson<SourceChapterMatch>(`${BASE}/chapters/match`, { old, new: fresh }, f)
+export const listMigrations = (f?: Fetch) => getJson<SourceMigration[]>(`${BASE}/tracked/migrations`, f)
+export const undoMigration = (id: number, f?: Fetch) =>
+  postJson<TrackedSeries[]>(`${BASE}/tracked/migrations/${id}/undo`, undefined, f)
+
 export const startCheckNow = (f?: Fetch) => postJson<SourcesJobStarted>(`${BASE}/check-now`, undefined, f)
 
 // Source settings (PC-only)
@@ -101,6 +122,8 @@ export const setExtensionOnly = (name: string, extension_only: boolean, note?: s
   postJson<ExtensionOnlyMark>(`${BASE}/${seg(name)}/extension-only`, { extension_only, note }, pcOnlyFetch(f))
 export const resetSourceHealth = (name: string, f?: Fetch) =>
   postJson<SourceHealth>(`${BASE}/${seg(name)}/health/reset`, undefined, pcOnlyFetch(f))
+export const checkSourceStages = (name: string, f?: Fetch) =>
+  postJson<SourcesJobStarted>(`${BASE}/${seg(name)}/health/check`, undefined, pcOnlyFetch(f))
 export const updateSourcesSettings = (changes: SourcesSettingsUpdate, f?: Fetch) =>
   postJson<SourcesSettings>(`${BASE}/settings`, changes, pcOnlyFetch(f))
 export const clearSourcesCache = (f?: Fetch) =>

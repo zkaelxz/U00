@@ -87,7 +87,7 @@ except jobs sent from the browser extension, which are held like a member's.
   after the translation, waits until the transcription has finished before it starts), so the PC works while
   the online engine waits. In an All steps queue of several titles, the next title transcribes while the
   current one translates; the current title's export then waits until that transcription finishes.
-- **Tonight** (a switch beside Add to queue, a tick box on the Library's selection bar, or **Run tonight** on
+- **Tonight** (a switch beside Add to queue, also in the Library's **Add to queue…** window, or **Run tonight** on
   a waiting item, except a step of a run started on a title's page) makes an item wait for the night hours
   (1:00 to 7:00 on the PC's clock by default; an admin or the PC owner changes them under Schedule and rules), and
   on Windows also until no one has used the PC's keyboard or mouse for 10 minutes; the rest of the queue runs
@@ -112,7 +112,7 @@ except jobs sent from the browser extension, which are held like a member's.
   not come back to within 90 seconds is dropped the same way; the page being worked on still finishes and is
   remembered. A page the phone asks for again while the PC is still working on it (after a dropped connection)
   is translated once, not twice. Members see and drop only their own; the PC owner and admins see everyone's.
-- **Activity log and GPU time** (the folded card at the bottom of the Jobs page): every job that ends,
+- **Past runs and GPU time** (the folded card at the bottom of the Jobs page): every job that ends,
   finished, failed or cancelled, with when, how long it ran and a GPU tag, kept for a year even after you
   delete jobs from the list above, plus a bar chart of GPU time per day for the last 30 days. Members see only
   their own jobs; the PC owner and admins see everyone's. Nothing to maintain: old rows drop out by
@@ -176,11 +176,17 @@ except jobs sent from the browser extension, which are held like a member's.
   NVIDIA GPU or has not been sampled yet, and members never see it.
 - Settings holds each API key once; keys are never shown back by the API. When Settings can't load (Baihe
   stopped, say), it says so in one banner with Retry, which reloads the settings and their list together.
-  Settings has seven sections (Engines and keys, Costs, Transcription and jobs, Connections, Updates, My
-  account and look, Advanced), listed down the left with the one you pick shown on the right (on a phone, one
-  row of tabs that scrolls sideways, one tap each), and a search box that opens the tab and card it finds; a
+  Settings has seven sections (Engines and keys, Costs, Transcription and jobs, Alerts and connections,
+  Updates, My account and look, Advanced), listed down the left with the one you pick shown on the right (on a
+  phone the list comes first, and the section you tap opens on its own page; in a window up to 900 pixels
+  wide with the menu docked at the side, the sections are rows above the one you pick, as they are on
+  Diagnostics, Library tools and People and access), and a search box that opens the
+  tab and card it finds; a
   search for something kept on Diagnostics, Library tools or People and access (models, packages, backup now,
-  storage, sign-in accounts, activity log, address check) also lists links to it under "On other pages". Every
+  storage, sign-in accounts, activity log, address check) also lists links to it under "On other pages". A
+  section with a number ("1 to look at" on a phone) holds something that needs you: this month's cloud
+  spending near or over its warning, an app update to get, your paid limit used up, an Ollama key to paste
+  again, or a note that the GPU can't be used yet. Every
   card folds; the app remembers which are open, and one button, "Expand all" or "Collapse all", acts on the
   tab you are on (on a phone it appears only once a section is open). A link or search hit that opens a card
   moves focus to it and outlines it for a moment. A task whose engine has no key says so with a **Set <engine> key**
@@ -204,14 +210,19 @@ except jobs sent from the browser extension, which are held like a member's.
   home's address and refuse it), and ports are on Diagnostics > System.
 - Settings forms save by themselves: a switch or a choice saves the moment you change it, and a text field
   saves when you press Enter or click away, then shows "✓ Saved" once the PC has confirmed (a red message says
-  why when it can't). Server addresses (Ollama, Jellyfin, web search) and the Watch folder save on Enter only, so a half-typed one is never kept by clicking away. There are no Save or Undo changes buttons on plain fields; engine keys, webhooks and the
-  Google sign-in secret keep their own save step. "My Gemini key is free-tier" sits under the Gemini row once
+  why when it can't). Server addresses (Ollama, Jellyfin, web search) and the Watch folder save on Enter only, so a half-typed one is never kept by clicking away. There are no Save or Undo changes buttons on plain fields; engine keys, the OpenAI-compatible server's
+  address and model, webhooks and the Google sign-in secret keep their own save step. "My Gemini key is free-tier" sits under the Gemini row once
   Gemini has a key, and the engine list's second heading reads "Keys". The engines are listed working first, then key set but untested, then missing keys, then engines that need none; the order is fixed when the page opens so a row never jumps while you use it.
+  A Settings page left open takes in what another tab or window saved when you come back to it. A saved default
+  engine that was removed from Baihe is named under Which engine does what, and work set to it stops with a
+  message until you pick another; it never moves to a paid engine by itself.
 - The top of Settings, and of Diagnostics, shows this copy's version and release date in one line on every
   device ("Baihe 0.1.6 · released 22 Nov 2026"; a source copy shows "source copy" and its commit date). On Diagnostics that line is joined with the
   setup status and the remote-access status into one line under the title.
   Settings cards by tab. **Engines and keys:** Which engine does what (with no key saved yet, its Engines and
-  keys list comes first and each missing key is noted once), Server addresses (Ollama URL, where
+  keys list comes first and each missing key is noted once), OpenAI-compatible server (the address, key and
+  model of another provider or a server of your own; see
+  [Translation engines](user-guide-subtitles.md#translation-engines)), Server addresses (Ollama URL, where
   "localhost:11434" or "http://localhost:11434/api" is saved as "http://localhost:11434"), Translation style (under the thin headings Style, Comics, Checks,
   Speed and Model reasoning),
   Comic glossary (Quick read and Scanlate always carry a built-in glossary of forms of address, ranks and
@@ -228,9 +239,16 @@ except jobs sent from the browser extension, which are held like a member's.
   ntfy still work, and its summary leaves the pop-up out; otherwise the card's summary counts it with Discord
   and ntfy, and the notes about the ntfy address and where secrets are saved sit inside the channel form they
   belong to), Jellyfin, Web search, Watch folder (off by default: audio and video files dropped into one
-  folder on the PC become titles, once they have stopped changing, and their Transcribe goes on the Jobs
-  queue, or the series' own auto-run takes over when you pick a series; the originals are never deleted, and
-  only moved into a Done folder if you tick that), Weekly log copy (off by default: once a week the cleaned
+  folder on the PC become titles, once they have stopped changing (on Windows, one that another program
+  still has open for writing goes on waiting, and the card names it), and their Transcribe goes on the Jobs
+  queue, or the series' own auto-run takes over when you pick a series; one that was still being added when
+  Baihe closed is added again from the start; a file that could not be added
+  stays named on the card (with the reason, until Baihe restarts) and its empty title is removed: one held
+  up by something that passes, such as a full disk, is tried again after 5 minutes, then less often, at
+  most an hour apart (or when you switch the watch folder off and on), and one that is itself the problem,
+  such as a video whose sound can't be read, once you change or rename it; the originals are never deleted,
+  and only moved into a Done folder, after they are added, if you tick that), Weekly log copy (off by
+  default: once a week the cleaned
   Send logs zip is saved into a folder you pick on the PC, and the last 4 are kept), Quick read cache (what the finished Quick read pages take on the PC and how old the oldest is, with **Clear now** and **Clear older pages** for pages older than the days you type; no confirmation, saved titles are not touched), Browser extension. **Updates:** one Updates card with
   everything that updates, the phone app, packages and extension as plain rows under thin lines: App updates or Update Baihe (whichever this copy uses), Phone app ("Get the newest
   phone app"; the phone's app info shows the installed build as "build <number>", and in the phone app the
@@ -253,13 +271,15 @@ except jobs sent from the browser extension, which are held like a member's.
   rollback), so only a new Python, Caddy or WinSW needs the full installer, and on the background service only
   once the full installer of this version has run; if the new version runs but its version couldn't be
   recorded (a full disk), the card says "Updated to <version>, but the version could not be recorded" and the
-  window still opens; the first start of a new version copies the library database aside before changing it
+  window still opens; the first start of a new version (with `start.bat` in a source folder, the first start after an update that
+  changes how the library is stored) copies the library database aside before changing it
   (the last 3 copies are kept in `backups/pre-upgrade` inside the library folder; a nearly full disk skips the
-  copy and says so), and if the new version never came up, Baihe puts that copy back on its own, so nothing
-  from before the update is lost; a version that did come up is never undone this way, since you may have
-  worked in it; if an app update failed and Baihe went back to the older version after the newer one had
-  already changed the library, the card says so, names when the newest backup from before the update was
-  taken, and links to Library tools > Backup to restore it; if backups made since have replaced that copy, it
+  copy, and the bell says so), and if the new version never came up, Baihe puts that copy back on its own, so
+  nothing from before the update is lost; a version that did come up, even after Baihe had stopped waiting for
+  it, is never undone this way, since you may have worked in it; if an app update failed and Baihe went back to the
+  older version after the newer one had already changed the library, the card says so, names when the newest
+  backup from before the update was taken, and links to Library tools > Backup to restore it; if backups made
+  since have replaced that copy, it
   says none is left; when it can't tell, for example after an update from a version without this check, it
   says so rather than staying silent). Update Baihe (an admin on a copy started with start.bat: Check for
   updates, then Update and restart; works from a phone too, and says why when it can't; if the package install
@@ -294,7 +314,9 @@ except jobs sent from the browser extension, which are held like a member's.
   as soon as you flip the switch, leave a field or press Enter (a value out of range stays as typed and is not
   saved until fixed). GPU memory full (100%) and CPU use start off. A saved change applies at the next check,
   within 30 seconds; the timers start over when Baihe restarts. A waiting entry has an **Open** button that
-  goes to the place: the title's Glossary tab, its Review step, the series page or the Jobs page. With Discord
+  goes to the place: the title's Glossary tab, its Review step, the series page or the Jobs page. A failed job's
+  entry has **See details**, which opens that job on the Jobs page. The list is cleared when Baihe restarts;
+  the Jobs page keeps the record. With Discord
   or ntfy set up in Settings > Notifications, the same "Waiting for you" message goes there too, under **Jobs
   finished, failed or waiting for you**. Those messages never carry a link. A job message names its title and
   series, but leaves out any that not everyone in the household can see, unless you turn on **This channel is
@@ -379,8 +401,8 @@ the GPU is short of memory or hot" (on by default) makes Baihe give way while it
 is at "GPU too hot at" (85 °C; this is the GPU, not the CPU), and start by themselves within about 20 seconds
 of it clearing. When memory runs short and no job is running, models left loaded are unloaded. If it stays
 short or hot for "Stop a running job after" (2 minutes; 0 never stops one), a running transcription or speaker
-detection stops and starts again by itself once the card is clear; a translation goes on with the lines still
-empty, a Whisper transcription from where it stopped, the others from the start. If free graphics memory falls
+detection stops and starts again by itself once the card is clear: a Whisper transcription from where it
+stopped, the others from the start. A translation is never stopped this way. If free graphics memory falls
 under half the reserve, it stops at once instead of waiting the minutes. Other jobs are only held, never
 stopped. After three restarts in a row a job stops for good and says so. A transcription whose model would not
 fit yet waits instead of failing: it says "Waiting for GPU memory" and starts by itself once there is room for
@@ -404,22 +426,23 @@ packages and versions involved.
 
 ### The Export stage
 
-Export is a list of collapsible blocks, one per thing you can make for the title's kind: Video with a subtitle
+Export is a list of collapsible blocks, one per thing you can make for the title's kind: **Export video** (the
+subtitles and the dub in one file, described below), Video with a subtitle
 track (SRT, or ASS to keep overlapping lines and speaker colours; ASS is always saved as MKV and plays in VLC
 and mpv, while some TVs and phone players ignore the styling), Burned-in video, Video with the dub audio,
 Audiobook, EPUB and Subtitle file (SRT, VTT, LRC or ASS). The first block is the one that fits the title's
 kind (a video leads with the video blocks, a novel with EPUB, an audio drama with Audiobook, an imported
 subtitle with Subtitle file; a comic's Export stage points to Scanlate instead and lists no blocks); the other
 blocks follow. A block that doesn't fit the kind is left out instead of shown with a "not available" note: a
-video lists the three video blocks and Subtitle file, an audio drama Audiobook and Subtitle file, a novel in
+video lists the four video blocks and Subtitle file, an audio drama Audiobook and Subtitle file, a novel in
 novel-narration mode EPUB, Audiobook and Subtitle file (a novel that isn't in that mode has no EPUB block), an
 imported subtitle Subtitle file, and a comic none (its pages export from Scanlate). A title that has the media
 anyway still gets the block: the video blocks once it has a source video (Video with the dub audio also once
 it has a dub), Audiobook once it has a narration. One line at the top gives the title's kind and how many
 lines are translated; when something needs a look (untranslated lines export empty, cues overlap, lines Review
-would flag) it is a thin yellow bar with **Open Review checks ›**, and pointing at it shows the full
-sentences. In Guided the blocks sit side by side and always open, and the first one that can run is marked. In
-All tools the first block that can run starts open (on an audio drama with no narration or source video,
+would flag) it is a yellow bar that says so, with **Open Review checks ›**. In Guided the blocks sit side by
+side and always open, and the first one that can run is marked. In All tools the first block that can run
+starts open (on an audio drama with no narration or source video,
 Subtitle file), and the rest start folded. Which blocks you keep open is remembered per kind of title. A block
 that cannot run yet says why in one line (no source video, ffmpeg not installed, no dub or narration yet).
 Send to Jellyfin with the ASS format uses the same ASS style set in Subtitle file. Its errors name the cause:
@@ -427,7 +450,7 @@ an address that redirects, an address that answers but isn't Jellyfin, a Jellyfi
 folder the app can't write to or a full drive. "Next to a Jellyfin video" lists the videos in your library
 folder first, skips disc folders (a DVD or Blu-ray folder has no single file to put a subtitle beside), and
 counts a subtitle tagged "zh-CN" as Chinese. ASS, burned-in and ASS soft-sub exports refuse a title with no
-text in the chosen field, as SRT does. A backslash in a line is shown once in ASS and burned-in video. Burned-in video is always 8-bit H.264 (VP9 for .webm) at a high quality, so a 10-bit source plays on phones, TVs and in Chrome; files are larger than before. A long
+text in the chosen field, as SRT does. A backslash in a line is shown once in ASS and burned-in video. Burned-in video is always 8-bit H.264 (VP9 for .webm) at a high quality, so a 10-bit source plays on phones, TVs and in Chrome; files are larger than before. A video with under 20 frames a second, such as one still picture, is written at 25 so that short lines aren't missed, and one above 60 at 60. A long
 Chinese, Japanese or Korean line is broken onto several rows in ASS and burned-in video (at most 15 characters
 a row at the Clean size on a landscape video, fewer at bigger sizes, with a thicker outline or on a portrait
 phone video), because players break rows only at spaces and it ran off both sides of the picture; the rows are made about equal, not a full row and a short stub; a narrower
@@ -445,10 +468,26 @@ images from the title's own images folder. **Reading line** (Chinese and Japanes
 not LRC) puts pinyin or kana on a row above the original: for SRT and VTT it is in Subtitle file > Advanced,
 for ASS and burned-in video in the ASS style settings, where the row is smaller. **Karaoke**, next to it in
 the ASS style settings, shows the original faint and fills in each word as it is spoken, from the word times
-Whisper kept; a line without them, or edited since, shows as usual. Review's Burned subtitle preview is made by the same code as the export, so it shows the
+Whisper kept; a line without them, or edited since, shows as usual. Review's Burned subtitle preview is made by the same code as the export, so it doesn't miss short lines on a still picture either, and it shows the
 reading line, karaoke, an imported file's styles and the speaker colours too. **Speaker colours** in the same settings takes one "Name = #RRGGBB" per line,
 where the name is a character's name as shown in Review (any case) or a speaker label such as SPEAKER_00;
 speakers not listed keep the text colour, and the box is greyed out while **Colour each speaker** is off.
+
+**Export video** makes a new MP4 or MKV from the title's video with its subtitles in it; the original file is
+left as it is. **Subtitles** picks how they go in. A track can be turned on and off in the player, holds
+English, the source language or **Both** (a track for each), and is quick because the picture is copied; in an
+MKV it can be ASS instead of SRT, which keeps the styling. **Burned into the picture** draws one language in
+with the ASS style shown under it, and takes a while because the whole video is re-encoded on the processor (at
+a low priority, so Live and the rest of the PC go first). A title with a dub track also gets **Dub track**: leave it
+out, add it as a second audio track and choose which of the two **Plays first**, or replace the original sound
+with it. Some videos don't work in an MP4 as they are (some .webm files, for example); Baihe then says to export
+an MKV or burn the subtitles in. Burning in also helps when a phone or TV can't play the result, because it makes
+H.264, which nearly every device plays, at up to 60 frames a second. The percentage follows how much of the new
+video is written, Cancel stops it at once and leaves no half-made file, and the finished file has a Download link
+and, on the main PC, **Open folder**. Only the newest file is kept, so an earlier one is replaced.
+Your choices are remembered. The other three video blocks (All tools) are for what it doesn't do: both languages
+in one track or burned in together, a copy in the source's own file type, and the original sound kept quietly under
+the dub.
 
 **An imported ASS file keeps its styling.** When a title's lines came from an ASS file (Import subtitle file,
 as source lines), an ASS export writes back that file's styles, canvas size, and each line's style, layer,
@@ -460,8 +499,8 @@ renamed "Baihe Default" and so on where the file already used that name. SRT, VT
 Undoing an import brings back the earlier lines with their own styling. Importing a subtitle file as source
 lines into a title that already has lines keeps the notes, emotion tags, speaker and flags of each line the
 file matches (same text, start within a second); the preview says how many lines keep them and how many lines
-have notes or emotion tags that nothing in the file matches. Those are deleted, and Undo brings back the old
-line text but not their notes or tags.
+have notes or emotion tags that nothing in the file matches. Those go with their lines, and Undo brings the
+lines back with them.
 
 **Exporting marks the title as Exported.** Downloading the whole title as a subtitle file (SRT, VTT, LRC or
 ASS) from the Export stage sets its Library status to Exported when the file has the English (English or
@@ -492,9 +531,9 @@ own **Colour each speaker** choice.
 **Sound captions** (Export > Subtitle file > Advanced; off by default, shown only for a title that has Audio
 tags from Review) starts the English of a line with what the audio tags heard: [laughs], [crying], [applause],
 [coughs], [sneezes], and [music] on the first line of each stretch of music rather than every line under it.
-It works for SRT, VTT, LRC, ASS and the burned-in video, and for the English row of a two-language file; the
-source-language export and SFX lines are unchanged. With Speaker names on, the name comes first ("Name:
-[laughs] ...").
+It works for SRT, VTT, LRC, ASS and the burned-in video, and for the English row of a two-language file (in
+Export video: burned in or as an ASS track, not as SRT); the source-language export and SFX lines are
+unchanged. With Speaker names on, the name comes first ("Name: [laughs] ...").
 
 **Tidy cue timing for players** (Export > Subtitle file > Advanced, SRT and bilingual SRT only, off by default
 and remembered with your other export choices) makes the exported file friendlier to players without touching
@@ -504,8 +543,8 @@ most 2 frames. Cues over 7 s are not cut: they are listed after the export for y
 is read from the title's own video (ffprobe, five-second limit); with no stored video, or if the probe fails,
 24 is used. ASS and VTT keep the times as saved, so overlapping cues stay fully visible there (in the
 burned-in video too); SRT, bilingual SRT and LRC shorten the earlier cue to the next one's start; when two
-overlapping lines start within 0.1 s of each other, the second starts 0.1 s after the first there, so players
-show both instead of dropping one. The download's `X-Cues-Extended`, `X-Cues-Trimmed` and `X-Cues-Left-Long`
+overlapping lines start within 0.1 s of each other, they share the time there and show one after the other, so
+both can be read. The download's `X-Cues-Extended`, `X-Cues-Trimmed` and `X-Cues-Left-Long`
 headers carry the same counts.
 
 ### If your exported subtitles are blank
@@ -536,21 +575,24 @@ Frontend checks, from `frontend/` after `npm ci`: `npm run lint`, `npm test` (vi
 
 ### Diagnostics ("Check my setup")
 
-At the main PC, a problem with remote access or with automatic backups shows as one thin yellow line above
-every page (red when remote access is not working), with one link (Diagnostics or Backups) and an × that hides
-it; with a mouse on a wide screen a long message is cut short and its full text shows when you point at it (a
-touch screen wraps it instead). Once the library has 5 titles, the same line says once that the automatic
-backups sit on the library's own drive (the default folder does), so one failed drive loses both; its × hides
-that note for good. The GPU note on Diagnostics and Transcribe and a member's paid-limit note use the same
-thin line.
+At the main PC, a problem with remote access or with automatic backups shows as a yellow bar above every page
+(red when remote access is not working), with one link (Diagnostics or Backups) and an × that hides it. What you
+hide stays in the alerts bell, under **Dismissed notices**, for as long as it applies. The same
+bar warns when the month's cloud spending nears its warning amount (red once it is reached), and tells a member
+when their paid limit is used up. When there is more than one, the most urgent shows in full, with any other red
+one under it, and a button such as **+2 more** opens the rest; **Show less** or going to another page folds them
+again. Once the library has 5 titles, a bar says once that the automatic backups sit on the library's own drive
+(the default folder does), so one failed drive loses both; its × hides that note for good. The GPU note on
+Diagnostics and Transcribe looks the same.
 
 The Diagnostics page (nav item "Diagnostics") lists its parts down the left (Setup, Packages and installs,
 Speaker detection, Cloud models (the model status list), On disk (models on disk), In memory (loaded now), Test models, Resources and ports, Feature use, Log, and last,
-in red, Reset library) and shows the one you pick on the right, in full, with nothing to open; on a phone they
-are one row of tabs you can swipe. The part you last used is remembered, and links from other pages (for
+in red, Reset library) and shows the one you pick on the right, in full, with nothing to open; on a phone the
+list comes first, under the headings Install, Models and This PC, and the part you tap opens on its own page.
+The part you last used is remembered, and links from other pages (for
 example "Open Diagnostics" on a job, or on Before you run) open the right part and card. A part with a number
-on it has something that needs a look (a setup problem, an install waiting for the next start, a model that is
-retired or older). The summary under the title is one plain line (setup, packages, jobs running). Test models
+on it ("1 to look at" on a phone) has something that needs a look (a setup problem, an install waiting for the
+next start, a model that is retired or older). The summary under the title is one plain line (setup, packages, jobs running). Test models
 and Reset library are left out away from the main PC.
 - **Setup** -- **Recommended installs** (each optional
   piece with Ready or Missing, why you would want it, its size and how to install it; **Install all** sets up
@@ -639,7 +681,10 @@ and Reset library are left out away from the main PC.
 The list of every background job (translate, transcribe, dub, diarize, Live capture, etc.) with progress,
 cancel and delete is the separate **Jobs** page (the menu shows the running count beside Jobs, and in the
 docked menu on the left or right a quiet 0 while nothing runs; a round dot with the count sits on its icon
-when the menu shows icons only). A job that ends as cancelled doesn't ring the bell. Each finished job says how it ended: a force-stopped job says so, a job still
+when the menu shows icons only). The header's Jobs button (the list icon) shows only what is running or waiting
+now, with Cancel. When a job looks stuck, or failed, was cut off or ended partly done in the last 7 days, it
+also says so ("2 jobs need attention"), and that line opens the **Needs attention** card at the top of the Jobs
+page. A job that ends as cancelled doesn't ring the bell. Each finished job says how it ended: a force-stopped job says so, a job still
 running when Baihe was stopped reads "Interrupted: Baihe was stopped while this was running. It was not started
 again: run it again from its page." ("Baihe restarted" after a crash or power cut, even when Windows has given
 the old Baihe process number to another program; after a restart the app log has one line for each job and queue
@@ -679,7 +724,8 @@ admins get a bar at the top of the app at 80% of it and again when it is reached
 Recalculate past costs (closed until you open it; "Check past costs") previews entries that were priced at a higher
 model's rate; nothing changes until you press Apply, and "Undo re-cost" puts the old figures back. Settings >
 Costs > Spend history lists spend and calls by month for the last months, with By operation, By engine and
-model, and By title breakdowns for a chosen month and a Download CSV. The chips above the breakdowns (Comics,
+model, and By title breakdowns for a chosen month and a Download CSV. Calls whose price Baihe doesn't know (a paid
+OpenAI-compatible server) are in no amount; a line under it says how many there were. The chips above the breakdowns (Comics,
 Grab, Live, Videos and audio) show each category's spend and narrow every figure to it; All clears the filter. Recalculate past costs and Spend history are PC
 only; the Library tools page also lists estimated cost per title. The estimate before a paid Translate run
 counts a Chinese, Japanese or Korean character as a token, the style guide of the Style picked on the form (or
@@ -879,10 +925,13 @@ together.
   rest) has Page width, Text size and Spacing (Comfortable or Compact) for this browser. Compact tightens gaps
   and padding on a computer with a mouse; phones and touch screens keep the larger touch targets. Style
   switches the look: Frost (the default) or Soft (a rounder font and corners, raised cards, violet accent); it
-  works with every theme. In Soft, a primary button that can't be pressed yet (such as Search with no title) shows greyed with
+  works with every theme. Soft's buttons have a thin outline in every theme, and a primary button that can't be
+  pressed yet (such as Search with no title) shows greyed with
   readable text, as in Frost, instead of a blank violet pill. When you are signed in with your own account,
   your theme (Match this device, Light, Dark, Sepia or OLED black) is saved on the account, so it follows you
-  to every device you sign in on; the PC owner without an account keeps it per browser.
+  to every device you sign in on; the PC owner without an account keeps it per browser. The browser's own bar
+  on a phone, and the status bar of Baihe installed from Chrome, take the theme's page colour where the
+  browser allows it.
 - Smaller screen details: a message that names a setting ("Add it in Settings", "Settings > Spending") links
   to it, in errors, job text and the queue. Settings > Menu items marks the items the Simple menu leaves out
   as "Advanced menu only". Diagnostics > Resources has a "Change limits" link to PC alerts and leaves out GPU

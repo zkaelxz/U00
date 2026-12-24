@@ -46,6 +46,18 @@ describe('stronger engine logic', () => {
     expect(estimateText(0)).toBe('free')
   })
 
+  it('never calls an engine free when its price is not known', () => {
+    expect(formatUsd(null)).toBe('price not known')
+    expect(estimateText(null)).toBe('price not known')
+    expect(tryLabel({ engineLabel: 'OpenAI-compatible', estimateUsd: null })).toBe('Try with OpenAI-compatible (price not known)')
+  })
+
+  it('asks for a server, not a key, when the OpenAI-compatible engine is not set up', () => {
+    const err = new ApiError(503, { code: 'dependency_unavailable', message: 'x', details: { reason: 'no_key', engine: 'openai_compatible' } })
+    expect(tryErrorText(err, 'OpenAI-compatible')).toMatch(/Add its server under Settings/)
+    expect(tryErrorText(apiError(503, 'x'), 'Claude')).toMatch(/Add its key under Settings/)
+  })
+
   it('labels the button with the engine and the estimate', () => {
     expect(tryLabel({ engineLabel: 'Claude', estimateUsd: 0.0012 })).toBe('Try with Claude (~$0.0012)')
     expect(tryLabel({ engineLabel: 'Ollama', estimateUsd: 0 })).toBe('Try with Ollama (free)')

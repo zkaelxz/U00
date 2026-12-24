@@ -69,7 +69,7 @@ def post_find_replace_preview(body: ReviewLinesFindReplaceRequest, drama_id: int
     """POST only because of the request body; nothing is applied or saved."""
     return review_lines_service.preview_find_replace(
         drama_id, body.find, body.replace, case_sensitive=body.case_sensitive,
-        use_regex=body.use_regex)
+        use_regex=body.use_regex, whole_word=body.whole_word)
 
 
 @router.get("/dramas/{drama_id}/source-changed", dependencies=[require_permission("lines.read")],

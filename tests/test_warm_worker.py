@@ -129,7 +129,7 @@ def _gone(pid) -> bool:
         with open(f"/proc/{pid}/stat", "rb") as f:
             stat = f.read()
         return stat[stat.rindex(b")") + 2:].split()[0] == b"Z"
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):  # it ended before the open, or between the open and the read
         return True
 
 

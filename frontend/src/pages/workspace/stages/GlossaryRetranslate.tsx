@@ -27,7 +27,7 @@ function isStalePreview(e: unknown): boolean {
 }
 
 // After glossary edits: re-translate only the lines the glossary affects, with
-// the Translate form's settings. Hand-edited lines stay unticked (and locked)
+// the Translate form's settings. Hand-edited and Checked lines stay unticked (and locked)
 // unless the person includes them. Closing the list changes nothing. The
 // Translate stage mounts it from its action row's button and unmounts it on
 // `onClose`; the list loads when it appears.
@@ -169,18 +169,18 @@ export function GlossaryRetranslate({ f, busy, onStarted, onClose, nested }: {
         <>
           <p role="status">
             {preview.lines.length} line{preview.lines.length === 1 ? '' : 's'} affected
-            {preview.hand_edited_count > 0 && `, ${preview.hand_edited_count} hand-edited`}.
+            {preview.hand_edited_count > 0 && `, ${preview.hand_edited_count} hand-edited or Checked`}.
           </p>
           {preview.hand_edited_count > 0 && (
             <div className="glossary-retranslate-include">
               <label className="inline stage-ack">
                 <input type="checkbox" checked={includeHand} onChange={(e) => setIncludeHand(e.target.checked)} />{' '}
-                Include hand-edited lines
+                Include hand-edited and Checked lines
               </label>
               <p className={includeHand ? 'warn' : 'muted'} id={`${ids}-hand`}>
                 {includeHand
-                  ? 'The hand-edited lines you tick will lose your edits. A snapshot is saved first, so you can restore them from History.'
-                  : 'Hand-edited lines are left alone. A line counts as hand-edited unless its English is exactly what a translate run made.'}
+                  ? 'The hand-edited and Checked lines you tick will lose their English. A snapshot is saved first, so you can restore them from History.'
+                  : 'Hand-edited and Checked lines are left alone. A line counts as hand-edited unless its English is exactly what a translate run made.'}
               </p>
             </div>
           )}
@@ -198,7 +198,7 @@ export function GlossaryRetranslate({ f, busy, onStarted, onClose, nested }: {
                       onChange={(e) => toggle(l.id, e.target.checked)}
                     />{' '}
                     Line {lineNumber(l.idx)}
-                    {l.hand_edited && <>{' '}<span className="badge">Hand-edited</span></>}
+                    {l.hand_edited && <>{' '}<span className="badge">{l.checked ? 'Checked' : 'Hand-edited'}</span></>}
                   </label>
                   <span className="glossary-retranslate-src" lang={textLang}>{l.zh}</span>
                   <span className="glossary-retranslate-en">Now: {l.en}</span>

@@ -102,7 +102,8 @@ Kit components are in `frontend/src/components/`; classes are in the design-kit 
 | `ConfirmButton` | Two-step delete with no typed word. |
 | `TypedConfirm` | Destructive action that needs a typed word (restore, resegment). |
 | `Sheet` | Modal `<dialog>`: a bottom sheet on phones, a centred dialog above 640px. |
-| `JobsMenu`, `NotificationBell`, `HeaderEnd` (You menu), `RemoteHealthBanner` | Header chrome. Reuse `useDetailsMenu` for a new header menu. |
+| `JobsMenu`, `NotificationBell`, `HeaderEnd` (You menu) | Header chrome. Reuse `useDetailsMenu` for a new header menu. |
+| `NoticeHost` | The warnings above every page, most urgent first. A new one is a hook that returns a `Notice` or null, with its place in `NOTICE_RANK` (`noticeModel.ts`). |
 | `SharingControl` | The private or household switch on a title. |
 
 Related hooks: `useShortcut` (list shortcuts; skips text fields and IME composition), `usePcOnly` (hide or replace PC-only controls when the viewer is remote, with the shared wording constants), `usePersistedState` (section 5).

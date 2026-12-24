@@ -34,6 +34,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
 
+import env_reader
 from api.api_config import ApiSettings, check_bind_safety, household_settings, load_settings
 from api.auth import (ActingPrincipalMiddleware, EarlyAuthGate, HouseholdGate,
                       LocalOnlyCrossSiteGate, LoopbackOnlyGate, local_only_matchers,
@@ -182,6 +183,10 @@ def _startup_sweeps() -> list:
     except Exception:
         log.warning("Orphaned GPU slot release failed", exc_info=True)
     try:
+        env_reader.remove_cut_off_saves(env_reader.default_env_path())
+    except Exception:
+        log.warning("Clearing half-written copies of .env failed", exc_info=True)
+    try:
         auth_service.sweep_stale_sessions()
     except Exception:
         log.warning("Stale session sweep failed", exc_info=True)
@@ -237,6 +242,10 @@ async def _lifespan(app: FastAPI):
     applog.enable_crash_dump("app")
     applog.get_logger().info(f"Baihe {portable.installed_app_version() or portable.SOURCE_VERSION} started, pid {os.getpid()}")
     started_at = time.time()
+    # Before anything below writes: followed series, the watch folder and the extension
+    # save things with no window open, which a step back would take out again.
+    import db
+    db.confirm_upgrade(tries=5)
     cut_off = _startup_sweeps()
     from services import cover_backfill_service
     cover_backfill_service.start_backfill_once()

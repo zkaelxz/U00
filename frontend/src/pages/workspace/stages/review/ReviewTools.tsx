@@ -55,6 +55,9 @@ interface Props {
   lineDock?: Ref<HTMLDivElement> | null
   // The tab row and panels sit behind one Checks and tools button; the job status stays above it.
   folded?: boolean
+  // Each new value unfolds the tools and goes to them; Back to lines, shown while they are unfolded, is the way back.
+  openSeq?: number
+  onBackToLines?: () => void
   // While set, an Episodes tab ends the row with this list of the series' episodes.
   episodes?: ReactNode
   // Told whether the This line tab is the one showing: the open card says in full what the panel would.
@@ -63,7 +66,7 @@ interface Props {
 
 // The tools under the line list as one tab level of groups. A group's panel mounts
 // the first time it is shown and then stays, so open folds and drafts survive a switch.
-export function ReviewTools({ dramaId, status, tools, coverageNotes = 0, request = null, lineDock = null, folded = false, episodes = null, onLineShown }: Props) {
+export function ReviewTools({ dramaId, status, tools, coverageNotes = 0, request = null, lineDock = null, folded = false, openSeq = 0, onBackToLines, episodes = null, onLineShown }: Props) {
   // A link or remembered choice for a group Simple leaves out opens Look for problems.
   // A button that needs a tool Simple leaves out adds it for this title: Transcribe this gap
   // starts its run in Re-transcribe, which must be mounted to start it and to apply what it heard.
@@ -146,19 +149,32 @@ export function ReviewTools({ dramaId, status, tools, coverageNotes = 0, request
     open(groupOfTool(tool))
     setUnfolded(true)
   }, [added, dramaId, open])
-  const seenSeq = useRef(request?.seq ?? 0)
+  // While rendering, not in an effect: the tool that was asked for scrolls itself into view in an effect of its own,
+  // which runs before this component's would, and it has no place on the page until its panel shows.
+  const [seenSeq, setSeenSeq] = useState(request?.seq ?? 0)
+  if (request && request.seq !== seenSeq) {
+    setSeenSeq(request.seq)
+    selectTool(request.tool)
+  }
+  const [seenOpen, setSeenOpen] = useState(openSeq)
+  if (openSeq !== seenOpen) {
+    setSeenOpen(openSeq)
+    setUnfolded(true)
+  }
+  const foldRef = useRef<HTMLButtonElement>(null)
+  const scrolledFor = useRef(openSeq)
   useEffect(() => {
-    if (request && request.seq !== seenSeq.current) {
-      seenSeq.current = request.seq
-      selectTool(request.tool)
-    }
-  }, [request, selectTool])
+    if (openSeq === scrolledFor.current) return
+    scrolledFor.current = openSeq
+    foldRef.current?.scrollIntoView?.({ block: 'start' })
+    foldRef.current?.focus({ preventScroll: true })
+  }, [openSeq])
 
+  const notes = visibleTools.some((t) => t.id === 'coverage') ? coverageNotes : 0
+  const notesUnit = coverageNotesUnit(notes)
   const tabs: TabInfo<ToolsTab>[] = [
     ...(lineOffered ? [{ id: LINE_TAB, label: LINE_TAB_LABEL } as const] : []),
-    ...shown.map((g) => (visibleTools.some((t) => t.id === 'coverage' && t.group === g.id) && coverageNotes > 0
-      ? { ...g, attention: coverageNotes, attentionUnit: coverageNotesUnit(coverageNotes) }
-      : g)),
+    ...shown.map((g) => (notes > 0 && g.id === groupOfTool('coverage') ? { ...g, attention: notes, attentionUnit: notesUnit } : g)),
     ...(episodesOffered ? [{ id: EPISODES_TAB, label: EPISODES_TAB_LABEL } as const] : []),
   ]
   const bodyId = `${ID_PREFIX}-body`
@@ -166,10 +182,13 @@ export function ReviewTools({ dramaId, status, tools, coverageNotes = 0, request
     <section className="review-toolbox" aria-label="Checks and tools">
       {status}
       {folded && (
-        <button type="button" className={buttonClass('secondary', 'md', 'review-toolbox-fold')} aria-expanded={unfolded} aria-controls={bodyId}
-                onClick={() => setUnfolded(!unfolded)}>
-          Checks and tools <span aria-hidden="true">{unfolded ? '▴' : '▾'}</span>
-        </button>
+        <div className="review-toolbox-head">
+          <button ref={foldRef} type="button" className={buttonClass('secondary', 'md', 'review-toolbox-fold')} aria-expanded={unfolded} aria-controls={bodyId}
+                  onClick={() => setUnfolded(!unfolded)}>
+            Checks and tools{!unfolded && notes > 0 && ` · ${notes} ${notesUnit.spoken}`} <span aria-hidden="true">{unfolded ? '▴' : '▾'}</span>
+          </button>
+          {unfolded && onBackToLines && <button type="button" className={buttonClass('ghost', 'sm')} onClick={onBackToLines}>↑ Back to lines</button>}
+        </div>
       )}
       {/* One wrapper whether folded or not, so folding hides the panels without unmounting their open folds and drafts. */}
       <div id={bodyId} className="review-toolbox-body" hidden={folded && !unfolded}>

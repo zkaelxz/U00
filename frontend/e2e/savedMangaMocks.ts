@@ -19,6 +19,7 @@ export interface State {
   images: string[]
   folderPosts: unknown[]
   opened: number
+  unplugged?: boolean
   unmocked: string[]
 }
 
@@ -67,7 +68,7 @@ export async function mockSavedComics(page: Page, s: State, opts: { local?: bool
         ? { folder: body.folder, custom: true, picked_missing: false }
         : { folder: 'C:\\Baihe\\data\\saved_comics', custom: false, picked_missing: false }
     }
-    return json(route, folder)
+    return json(route, { ...folder, picked_missing: folder.custom && !!s.unplugged })
   })
   await page.route(/\/api\/saved-comics\/series$/, (route) =>
     json(route, opts.empty ? [] : [{ source: SOURCE, series: SERIES, chapter_count: 2, updated_at: Date.now() / 1000 - 120 }]))

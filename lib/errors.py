@@ -58,6 +58,14 @@ class UnfinishedRestoreError(ServiceError):
     code = "unfinished_restore"
 
 
+class LibraryMissingError(ServiceError):
+    """The library folder or its library.db is gone from a data folder Baihe
+    has used, and opening it would put a new, empty library in its place.
+    Raised by the first use of the library; the message has no path."""
+
+    code = "library_missing"
+
+
 class UnsupportedOperationError(ServiceError):
     """Well-formed, but not something this record/engine can do (e.g.
     a manga project asked to transcribe audio). HTTP 400
@@ -107,8 +115,12 @@ class MissingKeyError(DependencyUnavailableError):
     503 as any missing dependency, but `details` lets a UI say "add the key"
     instead of "install something"."""
 
+    # This one can run without a key: what it lacks is a server.
+    _NO_SERVER = {"openai_compatible": "The OpenAI-compatible server is not set up. "
+                                       "Add its address and model in Settings."}
+
     def __init__(self, engine: str, kind: str = "key"):
-        super().__init__(f"No {engine} {kind} is configured. Add it in Settings.",
+        super().__init__(self._NO_SERVER.get(engine) or f"No {engine} {kind} is configured. Add it in Settings.",
                          details={"reason": f"no_{kind}", "engine": engine})
 
 

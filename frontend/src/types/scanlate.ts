@@ -24,6 +24,11 @@ export type ScanlateJobStarted = Schemas['ScanlateJobStarted']
 export type ScanlateRegion = Schemas['ScanlateRegion']
 
 export type ScanlatePageDetail = Schemas['ScanlatePageDetail']
+export type ScanlateLayoutPreview = Schemas['ComicLayoutPreview']
+export type ScanlateReplaceChange = Schemas['ComicReplaceChange']
+export type ScanlateReplacePreview = Schemas['ComicReplacePreview']
+export type ScanlateReplaceApplied = Schemas['ComicReplaceApplied']
+export type ScanlateReplaceUndone = Schemas['ComicReplaceUndone']
 // A brushed stroke in page pixels: a round brush of radius r along the points (Remove brush).
 export type ScanlateEraseStroke = Schemas['ComicEraseStroke']
 

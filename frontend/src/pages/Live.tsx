@@ -266,7 +266,7 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
                 ))}
               </select>
             </Field>}
-            {!auto && engineEntry && !engineEntry.free && !opts.monthly_cap_set && (
+            {!auto && engineEntry && !engineEntry.free && !engineEntry.price_unknown && !opts.monthly_cap_set && (
               <SpendLimitField range={opts.spend_limit_range} value={form.spend_limit_usd} disabled={active || busy} onChange={(v) => setOpt('spend_limit_usd', v)} />
             )}
             {!auto && <ModelSelect engine={engineEntry} value={model} disabled={active || busy} onChange={(m) => setOpt('model', m)}
@@ -277,6 +277,11 @@ export default function LivePage({ initialUrl = '' }: { initialUrl?: string }) {
                   : 'Runs on this PC through Ollama. Pick another engine above to send the text to a hosted service instead.')
                 : 'Engine default uses the model the engine runs on its own.'} />}
           </div>
+          {!auto && engineEntry?.price_unknown && (
+            <p className="muted" data-testid="live-price-unknown">
+              Baihe doesn't know this server's prices, so no spending limit can stop the session. Press Stop when you're done.
+            </p>
+          )}
           {!auto && engines && !usable.length && (
             <p className="muted" data-testid="live-no-engine-note">
               <a href={routeHref({ name: 'settings' })}>Add a key in Settings</a>

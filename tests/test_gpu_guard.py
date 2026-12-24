@@ -273,6 +273,8 @@ class TestStopAndRestart:
         gpu_guard.tick(now=t, reading=(SHORT, COOL))
         gpu_guard.tick(now=t + 100, reading=(SHORT, COOL))
         assert _status("stop_a") == "running"
+        # A stopped job still reads "running" until its next cancel check, so ask the guard too.
+        assert not gpu_guard.restart_pending("stop_a") and not bg.is_cancel_requested("stop_a")
         gpu_guard.tick(now=t + 120, reading=(SHORT, COOL))
         assert _wait_for(lambda: _status("stop_a") != "running")
         gpu_guard.tick(now=t + 140, reading=(SHORT, COOL))
@@ -354,10 +356,12 @@ class TestStopAndRestart:
         assert _message("stop_a").startswith("Stopped: low GPU memory")
 
     def test_half_the_reserve_or_more_waits_the_set_minutes(self, job):
+        _, calls = job
         t = time.time()
         gpu_guard.tick(now=t, reading=(1024 * gpu_guard.CRITICAL_SHARE, COOL))
         gpu_guard.tick(now=t + 60, reading=(1024 * gpu_guard.CRITICAL_SHARE, COOL))
         assert _status("stop_a") == "running"
+        assert not gpu_guard.restart_pending("stop_a") and not bg.is_cancel_requested("stop_a") and calls == []
 
     def test_no_stop_while_the_card_is_clearing(self, job):
         t = time.time()
@@ -365,6 +369,7 @@ class TestStopAndRestart:
         gpu_guard.tick(now=t + 110, reading=(FREE, COOL))
         gpu_guard.tick(now=t + 130, reading=(FREE, COOL))
         assert _status("stop_a") == "running"
+        assert not gpu_guard.restart_pending("stop_a") and not bg.is_cancel_requested("stop_a")
 
     def test_heat_stops_too(self, job):
         t = time.time()
@@ -373,15 +378,32 @@ class TestStopAndRestart:
         assert _wait_for(lambda: _status("stop_a") != "running")
 
     def test_zero_minutes_never_stops(self, job):
+        _, calls = job
         settings_service.set_settings({"gpu_guard_stop_minutes": 0})
         self._short_for(30, time.time())
         assert _status("stop_a") == "running"
+        assert not gpu_guard.restart_pending("stop_a") and not bg.is_cancel_requested("stop_a") and calls == []
 
     def test_a_job_that_did_not_register_is_never_stopped(self):
         started = []
         assert _stoppable("plain_a", started)
         self._short_for(30, time.time())
         assert _status("plain_a") == "running"
+
+    def test_a_registered_job_that_is_not_a_gpu_job_is_never_stopped(self):
+        started = []
+
+        def work():
+            started.append("plain_b")
+            while not bg.is_cancel_requested("plain_b"):
+                time.sleep(0.01)
+            raise bg.JobCancelled("plain_b")
+        assert job_launch.start_job("plain_b", work)
+        gpu_guard.allow_restart("plain_b", lambda: None)
+        assert _wait_for(lambda: started)
+        self._short_for(30, time.time())
+        assert _status("plain_b") == "running"
+        assert not gpu_guard.restart_pending("plain_b") and not bg.is_cancel_requested("plain_b")
 
     def test_restart_runs_as_its_starter(self, monkeypatch):
         from lib import acting

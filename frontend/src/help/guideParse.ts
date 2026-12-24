@@ -38,6 +38,7 @@ export const HELP_QUERY_MAX = 200
 export const GUIDE_ID_MAX = 200
 
 const fold = (s: string): string => s.normalize('NFKC').toLowerCase()
+const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim()
 
 export function slug(text: string): string {
   const s = fold(text).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX).replace(/-+$/, '')
@@ -184,9 +185,9 @@ function entriesOf(index: GuideIndex): SearchEntry[] {
   let entries = searchEntries.get(index)
   if (!entries) {
     entries = index.sections.flatMap((s) => [
-      { id: s.id, label: s.title, within: null, foldedLabel: fold(s.title), foldedText: fold(s.lines.join('\n')) },
+      { id: s.id, label: s.title, within: null, foldedLabel: fold(s.title), foldedText: oneLine(fold(s.lines.join('\n'))) },
       ...s.topics.map((t) => ({
-        id: t.id, label: t.label, within: s.title, foldedLabel: fold(t.label), foldedText: fold(s.lines.slice(t.start, t.end).join('\n')),
+        id: t.id, label: t.label, within: s.title, foldedLabel: fold(t.label), foldedText: oneLine(fold(s.lines.slice(t.start, t.end).join('\n'))),
       })),
     ])
     searchEntries.set(index, entries)
@@ -204,23 +205,33 @@ function wordScore(entry: SearchEntry, word: string): number | null {
   return null
 }
 
+// More than a word costs anywhere in the text, so a part that lacks one ranks below an equal part that has it.
+const MISSING_WORD = 7
+// Per word. Without it, a part with one typed word in its label would pass the part that explains the whole name.
+const PHRASE_BONUS = 2
+
 /**
- * Sections and topics that hold every word of the question, best first. A plural also matches its
- * singular ("subtitles" finds "subtitle"). `visible` drops the ids this person is not shown.
+ * Sections and topics that hold at least half the words of the question, best first: those with the whole
+ * phrase or with words in their label lead, and each missing word counts against a part. A plural also matches
+ * its singular ("subtitles" finds "subtitle"). `visible` drops the ids this person is not shown.
  */
 export function searchGuide(index: GuideIndex, query: string, visible: (id: string) => boolean = () => true): GuideHit[] {
   const words = questionWords(query)
   if (words.length === 0) return []
+  const phrase = oneLine(fold(query)).replace(/[\s?!.,;:]+$/, '')
   const scored: { entry: SearchEntry; score: number; at: number }[] = []
   entriesOf(index).forEach((entry, at) => {
     let score = 0
+    let missing = 0
     for (const word of words) {
       const singular = word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word
       const s = wordScore(entry, word) ?? (singular === word ? null : wordScore(entry, singular))
-      if (s === null) return
-      score += s
+      if (s === null) missing += 1
+      score += s ?? MISSING_WORD
     }
-    if (visible(entry.id)) scored.push({ entry, score, at })
+    if (missing * 2 > words.length || !visible(entry.id)) return
+    if (words.length > 1 && (entry.foldedLabel.includes(phrase) || entry.foldedText.includes(phrase))) score -= PHRASE_BONUS * words.length
+    scored.push({ entry, score, at })
   })
   return scored
     .sort((a, b) => a.score - b.score || a.at - b.at)

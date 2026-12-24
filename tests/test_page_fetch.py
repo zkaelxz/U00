@@ -6,6 +6,7 @@ response: a JS-app container, many script tags, and an empty-state
 string, with none of the actual listings.
 """
 import sys, os
+import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from sources import page_fetch as pf
@@ -147,3 +148,15 @@ class TestApiCaptureEntryLogic:
         entry = pf._capture_entry("https://site.invalid/api/x", 200, "text/plain",
                                   body, max_body_bytes=50)
         assert entry["body"] == body
+
+
+def test_hidden_markup_is_cut_and_unclosed_markup_kept():
+    cut = pf._without_hidden_html('a<!-- x <noscript> -->b<NOSCRIPT class="n">y</noscript >c<!-- open <noscript>d')
+    assert cut == "a b c<!-- open <noscript>d"
+
+
+def test_shell_check_stays_quick_on_unclosed_markup():
+    for chunk in ("<noscript>", "<!--", "<noscript><!--", "<img "):
+        start = time.monotonic()
+        pf.looks_like_unrendered_shell(chunk * (1_000_000 // len(chunk)), "")
+        assert time.monotonic() - start < 10, chunk

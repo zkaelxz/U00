@@ -1,23 +1,33 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { startSearch } from '../../api/sources'
+import { startUrlPreview, URL_PREVIEW_JOB_ID } from '../../api/sourcesImport'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
+import { useDeveloperMode } from '../../hooks/developerMode'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { useReadiness } from '../../hooks/useReadiness'
+import { routeHref } from '../../router'
 import { browserTierNeed } from '../readiness/needs'
 import { useAddToLibrary } from './useAddToLibrary'
 import { SearchCover } from './SearchCover'
 import { NeedsInstall } from '../readiness/NeedsInstall'
 import type { OpenSeries, SearchResult, SourceSummary } from '../../types/sources'
-import { RESULTS_PAGE, browserHeldSources, describeSourceError, excludedAfterBulkPick, groupSourcesByKindAndLanguage, sourceProgressPercent, resultsHeader, searchDisabledReason, searchInSummary, searchSourcesParam, searchableSources, selectedSources } from './sourcesFormat'
+import type { UrlPreview } from '../../types/sourcesImport'
+import { RESULTS_PAGE, browserHeldSources, describeSourceError, excludedAfterBulkPick, groupSourcesByKindAndLanguage, looksLikeUrl, sourceProgressPercent, resultsHeader, searchAction, searchDisabledReason, searchInSummary, searchSourcesParam, searchableSources, selectedSources } from './sourcesFormat'
 import type { SourceErrorCopy } from './sourcesFormat'
 import { openerKey } from './sourcesFormat'
-import type { SourcesJob } from './useSourcesJob'
+import { UrlBox } from './UrlBox'
+import { MAX_URL_LEN } from './urlImportFormat'
+import { useSourcesJob, type SourcesJob } from './useSourcesJob'
 import { WebSearchFallback } from './WebSearchFallback'
+
+// The server refuses a longer title.
+const MAX_TITLE_LEN = 200
 
 /** One failed source call: the copy, a browser-check link and Try again. */
 export function SourceErrorLine({ copy, onRetry }: { copy: SourceErrorCopy; onRetry?: () => void }) {
@@ -45,24 +55,33 @@ export function SourceErrorLine({ copy, onRetry }: { copy: SourceErrorCopy; onRe
 }
 
 type Props = {
-  sources: SourceSummary[]
+  // Null until they load: a link can be opened meanwhile, a title can't be searched.
+  sources: SourceSummary[] | null
   remote: boolean
+  // False without the right to import from a link.
+  canLink: boolean
   job: SourcesJob<SearchResult>
   // Phone/tablet: an open series replaces the results (kept mounted, so
   // "Show more" and the scroll position survive).
   resultsHidden: boolean
   onOpen: (series: OpenSeries, opener: string) => void
-  // Web-search fallback: puts a result's address into the Paste a link box
-  // (null where that box is not available).
-  onUseLink: ((url: string) => void) | null
-  // A source picked from the Sources list: search just that one (n: a new pick each time).
-  only?: { name: string; n: number } | null
+  // A series opened from its link; the chapter is the one the link named.
+  onOpenLinked: (series: OpenSeries, chapterId: string | null) => void
+  // A source to search on its own, picked in its Browse list or on the Sites tab (a new object each pick).
+  only?: { name: string } | null
   // A name the Add page typed: fills the box and runs the search once.
   handoff?: string | null
+  // A link shared to the installed app: fills the box; the person still presses Open link.
+  sharedUrl?: string
 }
 
-export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUseLink, only = null, handoff = null }: Props) {
+/** Browse's one box: a title searches the sites, a link opens its preview (UrlBox) under the box. */
+export function SearchPanel({ sources: loaded, remote, canLink, job, resultsHidden, onOpen, onOpenLinked, only = null, handoff = null, sharedUrl }: Props) {
+  const sources = loaded ?? []
+  const ready = loaded !== null
   const [query, setQuery] = useState('')
+  const box = useRef<HTMLInputElement>(null)
+  const developerMode = useDeveloperMode()
   // Unticked source names; everything else searchable is ticked.
   const [excluded, setExcluded] = usePersistedState<string[]>('sources.searchIn', [])
   const [shown, setShown] = useState(RESULTS_PAGE)
@@ -72,16 +91,38 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
   const held = browserHeldSources(sources, !!browserNeed)
   const names = searchable.map((s) => s.name)
   // Kept apart from the saved ticks, so a one-off pick from the list doesn't overwrite the person's choice.
-  const [onlyName, setOnlyName] = useState<string | null>(only?.name ?? null)
-  const [seenOnly, setSeenOnly] = useState(only?.n ?? 0)
-  if ((only?.n ?? 0) !== seenOnly) {
-    setSeenOnly(only?.n ?? 0)
+  const [onlyName, setOnlyName] = useState<string | null>(null)
+  const [seenOnly, setSeenOnly] = useState<Props['only']>(null)
+  if (only !== seenOnly) {
+    setSeenOnly(only)
     setOnlyName(only?.name ?? null)
   }
+  useEffect(() => {
+    if (!only) return
+    box.current?.scrollIntoView({ block: 'center' })
+    box.current?.focus({ preventScroll: true })
+  }, [only])
+  const [seenShared, setSeenShared] = useState<string | undefined>(undefined)
+  if (sharedUrl !== seenShared) {
+    setSeenShared(sharedUrl)
+    if (sharedUrl) setQuery(sharedUrl.slice(0, MAX_URL_LEN))
+  }
+  useEffect(() => {
+    if (sharedUrl) box.current?.focus()
+  }, [sharedUrl])
   const onlyActive = onlyName !== null && names.includes(onlyName) ? onlyName : null
   const selected = onlyActive ? [onlyActive] : selectedSources(names, Array.isArray(excluded) ? excluded : [])
   const running = job.status === 'running'
-  const reason = searchDisabledReason(query, names.length, selected.length, remote)
+  // No reattach on 409: the running preview may be another tab's link, and the card would then show that link while
+  // importing acts on `opened`.
+  const preview = useSourcesJob<UrlPreview>(canLink ? URL_PREVIEW_JOB_ID : null, { reattachOn409: false })
+  // The link the preview is for (null: nothing opened yet, or a preview found running on load).
+  const [opened, setOpened] = useState<string | null>(null)
+  const previewing = preview.status === 'running'
+  const text = query.trim()
+  const action = searchAction(query, canLink)
+  const reason = action.reason ?? (action.link || !ready ? null : searchDisabledReason(names.length, selected.length, remote))
+  const busy = action.link ? previewing : running || !ready
   const display = (name: string) => sources.find((s) => s.name === name)?.display_name ?? name
   const library = useAddToLibrary(sources)
 
@@ -92,24 +133,51 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
   }
 
   useEffect(() => {
-    if (!handoff) return
+    if (!handoff || !ready) return
     setQuery(handoff)
     if (names.length === 0 || selected.length === 0) return
     setShown(RESULTS_PAGE)
     job.start(() => startSearch(handoff, searchSourcesParam(names, selected)))
-    // A new name is the only trigger; the source lists have settled by the time this panel renders.
+    // A new name is the only trigger, once the source list is there to pick from.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handoff])
+  }, [handoff, ready])
+
+  function openLink(url: string) {
+    setOpened(url)
+    preview.start(() => startUrlPreview(url))
+  }
+
+  function closePreview() {
+    setOpened(null)
+    preview.reset()
+  }
+
+  function clearLink() {
+    closePreview()
+    // A title typed since then is kept.
+    if (looksLikeUrl(query)) setQuery('')
+    box.current?.focus()
+  }
+
+  // A web result only fills the box: Baihe opens a page it found on the web when the person presses Open link.
+  function fillWithLink(url: string) {
+    setQuery(url.slice(0, MAX_URL_LEN))
+    box.current?.focus()
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (reason || running) return
+    if (reason || busy) return
+    if (action.link) return openLink(text)
+    // The results belong right under the box; a preview still loading keeps its place and its Cancel.
+    if (!previewing) closePreview()
     setShown(RESULTS_PAGE)
-    const q = query.trim()
     const param = searchSourcesParam(names, selected)
-    job.start(() => startSearch(q, param))
+    job.start(() => startSearch(text.slice(0, MAX_TITLE_LEN), param))
   }
 
+  // The docked menu leaves the box too narrow for the full hint. A phone has no docked menu and gives the box its own row.
+  const narrow = useMediaQuery('(min-width: 641px) and (max-width: 800px)')
   const result = job.status === 'done' ? job.result : null
   const errors = result ? Object.entries(result.errors ?? {}) : []
 
@@ -118,18 +186,21 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
       <form role="search" className="sources-search" onSubmit={submit} aria-label="Search sources">
         <div className="sources-search-row">
           <input
+            ref={box}
             type="search"
-            enterKeyHint="search"
+            enterKeyHint={action.link ? 'go' : 'search'}
             inputMode="search"
-            maxLength={200}
+            maxLength={MAX_URL_LEN}
             autoComplete="off"
-            aria-label="Title"
-            placeholder="Title"
+            spellCheck={false}
+            aria-label="Search sources"
+            placeholder={narrow ? 'Title or link' : 'Search by title, or paste a link'}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <button type="submit" className={buttonClass('primary')} disabled={!!reason || running}>
-            Search
+          {/* The card's one primary, until the opened link's own action takes over. */}
+          <button type="submit" className={buttonClass(opened === text && preview.status === 'done' ? 'secondary' : 'primary')} disabled={!!reason || busy}>
+            {action.label}
           </button>
         </div>
         {onlyActive !== null && (
@@ -145,7 +216,6 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
         {names.length > 0 && (
           <Section
             title="Search in"
-            defaultOpen
             storageKey="sources.searchIn"
             summary={searchInSummary(selected.length, names.length)}
           >
@@ -178,6 +248,20 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
         )}
       </form>
 
+      {canLink && (
+        <UrlBox
+          typed={action.link && !reason ? text : null}
+          url={opened}
+          job={preview}
+          display={display}
+          onOpen={openLink}
+          onOpenSeries={onOpenLinked}
+          onClear={clearLink}
+          sources={sources}
+        />
+      )}
+      {canLink && developerMode && <p className="muted">No link yet? <a href={routeHref({ name: 'discover' })}>Discover</a> finds titles on official platforms and baihehub.</p>}
+
       <ErrorBanner error={job.startError} onDismiss={job.clearStartError} describe={{ serverText: true }} />
 
       <div aria-live="polite" className="sources-running">
@@ -209,7 +293,7 @@ export function SearchPanel({ sources, remote, job, resultsHidden, onOpen, onUse
           {result.cancelled && <p className="muted">Stopped. Showing what came back before you cancelled.</p>}
           {!result.results.length && <p className="muted">No results for "{result.query}".</p>}
           {!result.results.length && !result.cancelled && (
-            <WebSearchFallback key={result.query} query={result.query} onUseLink={onUseLink} />
+            <WebSearchFallback key={result.query} query={result.query} onUseLink={canLink ? fillWithLink : null} />
           )}
           {errors.map(([name, err]) => (
             <SourceErrorLine

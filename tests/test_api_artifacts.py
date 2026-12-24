@@ -66,6 +66,7 @@ def test_traversal_kind_rejected(client, did):
     assert r.status_code in (404, 422)
 
 
+@pytest.mark.symlinks
 def test_symlink_escape_ignored(client, did, tmp_path):
     secret = tmp_path / "secret.txt"
     secret.write_text("TOP")
@@ -76,6 +77,7 @@ def test_symlink_escape_ignored(client, did, tmp_path):
     assert "TOP" not in r.text and str(tmp_path) not in r.text
 
 
+@pytest.mark.symlinks
 def test_symlink_dir_escape_ignored(client, did, tmp_path, isolated_db):
     (tmp_path / "out").mkdir()
     (tmp_path / "out" / "f.txt").write_text("TOP")
@@ -125,6 +127,7 @@ def test_softsub_download_uses_title_episode_and_language(client, isolated_db):
 @pytest.mark.parametrize("kind,stored,language,expected", [
     ("video", "burned_video_{d}.mp4", "en", "Ep 3 - burned-in (en).mp4"),
     ("dubbed_video", "dubbed_video_{d}.mp4", "en", "Ep 3 - dubbed (en).mp4"),
+    ("export_video", "export_video_{d}.mkv", "ja+en", "Ep 3 - subtitled (ja+en).mkv"),
     ("audio", "audiobook_{d}.m4b", "ja", "Ep 3 - audiobook (ja).m4b"),
     ("scanlate_zip", "typeset_pages.zip", "translated en", "Ep 3 - pages (translated en).zip"),
     ("scanlate_pdf", "typeset_pages.pdf", "translated en", "Ep 3 - pages (translated en).pdf"),
@@ -157,6 +160,7 @@ def test_stale_language_label_is_ignored(isolated_db):
     assert art["name"] == "new.mp4" and art["language"] == ""
 
 
+@pytest.mark.symlinks
 def test_label_write_refuses_a_planted_symlink(isolated_db, did, tmp_path):
     _write(did, "video", "v.mp4")
     victim = tmp_path / "victim.txt"
@@ -414,7 +418,7 @@ class TestRemoveOtherFiles:
         assert os.path.exists(old)
 
 
-@pytest.mark.parametrize("kind", ["subtitle", "epub", "softsub_video"])
+@pytest.mark.parametrize("kind", ["subtitle", "epub", "softsub_video", "export_video"])
 def test_text_artifact_needs_lines_read(isolated_db, kind):
     """A member who may stream media but not read line text (lines.read
     revoked) can't download a text export, the same rule as

@@ -108,6 +108,41 @@ class TestWikiFormatting:
         assert uw.extract_wiki_entries(lines, PureMT(), 0) == []
 
 
+class TestWikiReplyShapes:
+    @pytest.mark.parametrize("odd", [
+        {"aliases": ["Ah Lan", "Third Miss"], "attributes": {"rank": ["elder", 3], "sect": None}},
+        {"attributes": ["elder"], "aliases": None, "first_seen_line_idx": "[1]"},
+        {"entry_type": ["character"], "description": {"text": "x"}, "first_seen_line_idx": {"line": 1}},
+        {"name": ["Lan"]}, {"name": {"en": "Lan"}}, "Lan", None])
+    def test_an_odd_reply_is_stored_in_the_wikis_own_shapes(self, isolated_db, monkeypatch, odd):
+        import json
+        usual = {"entry_type": "character", "name": "Lan", "aliases": "Third Miss",
+                 "attributes": {"rank": "elder"}, "first_seen_line_idx": 0}
+        reply = [usual, {**usual, **odd} if isinstance(odd, dict) else odd]
+        monkeypatch.setattr(uw, "call_llm_json", lambda *a, **k: json.dumps(reply))
+
+        class Llm:
+            supports_reference = True
+        did = isolated_db.create_drama(title_en="T")
+        # Two parts, so the second reply is merged into the first.
+        lines = [Line(idx=i, start=i, end=i + 1, zh="a", en="b") for i in range(2)]
+        for e in uw.extract_wiki_entries(lines, Llm(), 1, chunk_size=1):
+            isolated_db.upsert_wiki_entry(did, e["entry_type"], e["name"], description=e.get("description"),
+                                          aliases=e.get("aliases"), attributes=e.get("attributes"),
+                                          first_seen_line_idx=e.get("first_seen_line_idx"))
+        stored = isolated_db.list_wiki_entries(did)
+        lan = next(e for e in stored if e["name"] == "Lan")
+        assert "Third Miss" in lan["aliases"] and lan["attributes"]["rank"].startswith("elder")
+        assert "## Characters" in uw.format_wiki_as_markdown(stored)
+
+    def test_a_page_with_a_list_saved_earlier_opens(self, isolated_db):
+        from services import reader_service
+        did = isolated_db.create_drama(title_en="T")
+        isolated_db.upsert_wiki_entry(did, "character", "Lan", attributes=["elder"])
+        assert reader_service.list_wiki(did)["entries"][0]["attributes"] == {}
+        assert "Lan" in reader_service.export_wiki_markdown(did)["content"]
+
+
 class TestAdaptiveStyle:
     def test_diff_classifies_shortening(self):
         d = ast_.diff_summary("one two three four five six seven", "one two")

@@ -653,7 +653,7 @@ class TestChapterImport:
         gaps = [b["t"] - a["t"] for a, b in zip(t.calls, t.calls[1:])]
         assert gaps and all(g >= 1.0 - 1e-9 for g in gaps)
         pages = isolated_db.list_pages(drama_id)
-        assert [p["filename"] for p in pages] == [os.path.join("pages", f"page_{i:04d}.png")
+        assert [p["filename"] for p in pages] == [f"pages/page_{i:04d}.png"
                                                    for i in range(4)]
         result = background_jobs.get_status(job)["result"]
         assert [r["ok"] for r in result["chapters"]] == [True, True]

@@ -19,7 +19,7 @@ const labelOf = (name: Route['name']): string => NAV_ITEMS.find((i) => i.target.
 
 // Pages that draw a breadcrumb row, so the header's Back would be a second way up beside it.
 const TRAIL_ROUTES: ReadonlySet<Route['name']> = new Set([
-  'library-tools', 'read', 'watch', 'comic', 'comic-edit', 'source-read', 'series-list', 'series', 'manga-series', 'manga-read',
+  'library-tools', 'read', 'watch', 'comic', 'comic-edit', 'source-read', 'series-list', 'series', 'manga-series', 'manga-read', 'move-series',
 ])
 
 export const hasCrumbTrail = (route: Route): boolean => {
@@ -55,6 +55,14 @@ export function routeCrumbs(route: Route, opts: CrumbOptions = {}): Crumb[] {
       ]
     case 'source-read':
       return [{ label: PAGE_NAMES.online, href: routeHref({ name: 'sources' }) }, { label: opts.title || 'Chapter' }]
+    case 'move-series':
+      return route.kind === 'saved'
+        ? [
+            { label: 'Saved manga', href: routeHref({ name: 'manga' }) },
+            { label: opts.title || route.series_id, href: routeHref({ name: 'manga-series', source: route.source, series: route.series_id }) },
+            { label: 'Continue from another site' },
+          ]
+        : [{ label: PAGE_NAMES.online, href: routeHref({ name: 'sources' }) }, { label: 'Move to another site' }]
     case 'follow':
     case 'watch':
       return [

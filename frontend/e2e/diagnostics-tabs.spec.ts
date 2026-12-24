@@ -136,3 +136,19 @@ test('a link to a card works again after the pane was changed by hand', async ({
   await page.goto('/#/diagnostics?card=models')
   await expect(diagTab(page, 'On disk')).toHaveAttribute('aria-selected', 'true')
 })
+
+for (const style of ['frost', 'soft'] as const) {
+  test(`with Larger text, ${style} Recommended installs fit beside the docked menu`, async ({ page }) => {
+    await page.addInitScript((chosen) => {
+      localStorage.setItem('baihe.navDock', 'docked')
+      localStorage.setItem('baihe.textSize', 'larger')
+      localStorage.setItem('baihe.style', chosen)
+    }, style)
+    await page.goto('/#/diagnostics')
+    await expect(page.getByTestId('recommended-installs').getByRole('listitem').first()).toBeVisible()
+    for (const width of [650, 700, 760, 910, 960, 1020]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), { message: `${width}px` }).toBeLessThanOrEqual(0)
+    }
+  })
+}

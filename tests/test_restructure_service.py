@@ -156,10 +156,10 @@ class TestMergeAndUndo:
         # c/d kept their ids, notes, emotions and flag -- nothing shifted by position
         assert by_zh["c"]["id"] == ids[2] and by_zh["d"]["id"] == ids[3]
         assert by_zh["d"]["flag"] == "idiom" and by_zh["c"]["flag"] is None
-        assert _notes(did)["tc"] == ids[2] and _notes(did)["td"] == ids[3]
         assert _emo_line_ids(did) == {"angry": ids[2], "sad": ids[3]}
-        # the merged-away line came back with a fresh id and no stray refs
-        assert by_zh["b"]["id"] not in ids
+        # the merged-away line came back under its own id, with the note the merge had moved
+        assert by_zh["b"]["id"] == ids[1]
+        assert _notes(did) == {"tb": ids[1], "tc": ids[2], "td": ids[3]}
         assert out["line_ids"] == [r["id"] for r in rows]
         assert db.list_line_history(did)[0]["label"] == "before restore"
         _all_refs_point_to_lines(did)

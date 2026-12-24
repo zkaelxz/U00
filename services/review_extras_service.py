@@ -51,8 +51,8 @@ import subtitle_ass
 from engine_backends import engine_registry
 from engine_backends import gemini as engine_gemini
 from engine_backends import paid_calls
-from services import (engine_failure_service, export_service, media_playback_service, ownership_service,
-                      restructure_service, settings_service, translate_run_service, translate_service,
+from services import (engine_failure_service, export_service, media_export_service, media_playback_service,
+                      ownership_service, restructure_service, settings_service, translate_run_service, translate_service,
                       workspace_audio_job_service)
 from lib.errors import (
     ConflictError,
@@ -508,7 +508,7 @@ def _video_path(drama_id: int) -> Optional[str]:
         return None
 
 
-def _run_burn_preview_job(job_id, drama_id, video, ass, start, end, meta):
+def _run_burn_preview_job(job_id, drama_id, video, fps, ass, start, end, meta):
     import video_export
     ddir = db.drama_dir(drama_id)
     out = os.path.join(ddir, BURN_PREVIEW_FILE)
@@ -516,7 +516,7 @@ def _run_burn_preview_job(job_id, drama_id, video, ass, start, end, meta):
     background_jobs.update_progress(job_id, 0.1, "Rendering the preview clip...")
     try:
         video_export.render_preview_clip(video, ass, tmp, start, end,
-                                         timeout=BURN_PREVIEW_TIMEOUT_SECONDS)
+                                         timeout=BURN_PREVIEW_TIMEOUT_SECONDS, fps=fps)
         os.replace(tmp, out)
     except TimeoutError:   # an OSError subclass: before the generic clause
         raise RuntimeError("ffmpeg took too long rendering the preview clip and was "
@@ -566,6 +566,7 @@ def start_burn_preview(drama_id: int, line_id: int, pad_seconds: float | None = 
     line = next((ln for ln in lines if ln.id == line_id), None)
     if line is None:
         raise NotFoundError(f"No line with id {line_id} in this title.")
+    fps = media_export_service.probe_source(video).fps
     start, end = max(line.start - pad, 0.0), line.end + pad
     end = min(end, start + MAX_CLIP_SECONDS)
     # A line with no English yet shows its original text.
@@ -588,7 +589,7 @@ def start_burn_preview(drama_id: int, line_id: int, pad_seconds: float | None = 
                 MAX_CONCURRENT_BURN_PREVIEWS:
             raise ConflictError("Other preview clips are rendering; try again in a moment.")
         started = job_launch.start_job(
-            job_id, _run_burn_preview_job, job_id, drama_id, video, ass, start, end, meta,
+            job_id, _run_burn_preview_job, job_id, drama_id, video, fps, ass, start, end, meta,
             description=f"Burned-subtitle preview (title #{drama_id})", line_fields=())
     if not started:
         raise ConflictError("A preview clip is already rendering for this title.")

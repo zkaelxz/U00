@@ -187,3 +187,14 @@ def test_export_draws_a_page_that_has_only_brush_strokes_and_drops_a_stale_pictu
     import io
     exported = Image.open(io.BytesIO(z.read(z.namelist()[0]))).convert("L")
     assert exported.getpixel((60, 60)) > 200   # the brushed mark is gone from the export too
+
+
+def test_checked_mark_sets_clears_and_leaves_the_rev_alone(client, renders):
+    did, pid, _ids = _page()
+    rev = _rev(pid)
+    url = f"/api/scanlate/dramas/{did}/pages/{pid}/checked"
+    assert client.post(url, json={"checked": True}).json() == {"page_id": pid, "checked": True}
+    assert db.get_page(pid).get("checked") == 1 and _rev(pid) == rev
+    assert client.get(f"/api/scanlate/dramas/{did}/pages").json()["pages"][0]["checked"] is True
+    assert client.post(url, json={"checked": False}).json()["checked"] is False
+    assert client.post(f"/api/scanlate/dramas/{did}/pages/{pid + 99}/checked", json={"checked": True}).status_code == 404

@@ -826,7 +826,6 @@ OVERLONG_FUNCTION_LINES: dict[str, int] = {
     "novel/reader.py::build_reader_html": 223,
     "whisper_transcribe.py::transcribe_for_timing": 175,
     "db/lines.py::save_lines": 104,
-    "services/library_restore_service.py::restore_library_backup": 107,
     "upgrade_check.py::_check_in_work": 160,
     "sources/http.py::SourceClient.request": 151,
     "translate/translation_finish.py::finish_translation_run": 148,

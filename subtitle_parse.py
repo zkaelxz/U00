@@ -638,7 +638,8 @@ def looks_bilingual(cues: list) -> bool:
 def match_cues_to_lines(cues: list, lines: list) -> dict:
     """{line index: [cues]} -- each cue goes to the line it overlaps most,
     when that overlap is more than half of the cue's own duration (a
-    zero-length cue goes to the line that contains its start). Matching by
+    zero-length cue goes to the line that contains its start); of lines it overlaps
+    equally, one no cue has taken yet, then the earlier. Matching by
     time, never by position, so a file with a different number of cues still
     lands on the right lines. Cues that fit no line are left out; the caller
     counts them from the difference. `lines` need start/end, in time order."""
@@ -663,8 +664,10 @@ def match_cues_to_lines(cues: list, lines: list) -> dict:
                 overlap = 1.0 if ln.start <= cue.start < ln.end else 0.0
             else:
                 overlap = min(cue.end, ln.end) - max(cue.start, ln.start)
-            # Walking backwards, an equal overlap is the earlier line, which wins a tie.
-            if overlap > 0 and overlap >= best_overlap:
+            # Two speakers talking at once are two lines with the same times, so on a tie a line
+            # still without a cue goes first; then the earlier one (the walk is backwards).
+            if overlap > best_overlap or (best is not None and overlap == best_overlap
+                                          and (k not in matched or best in matched)):
                 best, best_overlap = k, overlap
         if best is None:
             continue

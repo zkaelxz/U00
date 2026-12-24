@@ -16,6 +16,7 @@ import queue
 import re
 import sys
 import types
+import wave
 import weakref
 
 import pytest
@@ -24,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from voice import dub
 from voice import dub_narration
-from .voice_helpers import speak_with, use_fake_ffmpeg
+from .voice_helpers import speak_with, use_fake_ffmpeg, write_clip
 from memory_headroom import HeadroomError
 from core import Line
 
@@ -111,13 +112,13 @@ ALL = {label: dict(VOICE) for label in ("A", "B", "N", None)}
 
 def _fake_omnivoice(calls=None, fail_on=None):
     """Stands in for a voice engine: records (text, instruct),
-    raises for the text `fail_on`, otherwise writes an empty clip."""
+    raises for the text `fail_on`, otherwise writes a clip."""
     def synth(text, out_path, ref_audio_path=None, ref_text=None, instruct=None):
         if calls is not None:
             calls.append((text, instruct))
         if fail_on is not None and text == fail_on:
             raise RuntimeError("TTS down")
-        open(out_path, "w").close()
+        write_clip(out_path)
     return synth
 
 
@@ -497,8 +498,12 @@ class TestStreamedNarrationTrack:
         _pcm_pydub(monkeypatch)
         one, other = b"\x01\x00" * 10, b"RATE2000" + b"\x02\x00" * 20
         _speak_bytes(monkeypatch, {"One.": one, "Two.": other})
-        monkeypatch.setattr(dub_narration, "_wav_format",
-                            lambda path: (2000, 1, 2) if "line_0001" in path else (1000, 1, 2))
+
+        def header(path):
+            if not os.path.exists(path):
+                return None
+            return (2000, 1, 2) if "line_0001" in path else (1000, 1, 2)
+        monkeypatch.setattr(dub_narration, "_wav_format", header)
         dub_narration.build_narration_track(self._lines("One.", "Two."), str(tmp_path), self._voices(2))
         gap = b"\x00\x00" * (2 * dub_narration.CLIP_GAP_MS)
         assert ffmpeg.cmd[ffmpeg.cmd.index("-ar") + 1] == "2000"
@@ -577,6 +582,8 @@ class TestNarrationRunLog:
     def test_a_rerun_logs_its_clips_as_reused_and_the_track_length(self, monkeypatch, tmp_path):
         _pcm_pydub(monkeypatch)
         _speak_bytes(monkeypatch, {"One.": b"\x01\x00" * 100, "Two.": b"\x02\x00" * 50})
+        # These clips hold bare samples, without the header a saved clip is known by.
+        monkeypatch.setattr(dub_narration, "_wav_format", lambda path: (1000, 1, 2) if os.path.exists(path) else None)
         monkeypatch.setattr(dub_narration, "_track_duration_ms", lambda path: 850)
         first = self._run(monkeypatch, tmp_path)
         assert first[0][1].startswith("Narration started: 2 clips, 0 reused from an earlier run, 2 to speak")
@@ -656,7 +663,6 @@ class TestNarrationRunLog:
 
 class TestTrackFormat:
     def _wav(self, path, rate, channels, width):
-        import wave
         with wave.open(str(path), "wb") as w:
             w.setnchannels(channels)
             w.setsampwidth(width)
@@ -1014,21 +1020,15 @@ class TestNarrationSubprocessWorker:
 # ---------------------------------------------------------------------------
 
 class _TimedAudio(FakeAudioSegment):
-    """A fake clip whose length is written inside its own file ("ms:1200"),
-    so a synthesized clip's length can depend on its text and a stretched
-    clip's on its factor."""
+    """A fake clip as long as its own file, so a synthesized clip's length can
+    depend on its text."""
 
     @classmethod
     def from_file(cls, path):
         seg = cls([("clip", path)])
-        with open(path) as f:
-            seg._length = int(f.read().split(":")[1])
+        with wave.open(path) as w:
+            seg._length = w.getnframes() * 1000 // w.getframerate()
         return seg
-
-
-def _write_ms(path, ms):
-    with open(path, "w") as f:
-        f.write(f"ms:{int(round(ms))}")
 
 
 @pytest.fixture
@@ -1042,7 +1042,7 @@ def timed(monkeypatch):
 
     def fake_synth(text, out_path, ref_audio_path=None, ref_text=None, instruct=None):
         record.synth.append(text)
-        _write_ms(out_path, len(text) * 100)
+        write_clip(out_path, len(text) * 100)
 
     speak_with(monkeypatch, fake_synth)
     record.fake = fake_synth
@@ -1337,7 +1337,7 @@ class TestVenvEngines:
                     open(r["out"], "w").close()      # a partial left by a failed line
                     yield i, dub.VENV_LINE_FAILED
                 else:
-                    open(r["out"], "w").close()
+                    write_clip(r["out"])
                     yield i, None
         monkeypatch.setattr(dub_narration, "speak_in_venv", speak)
         clones = {"A": dict(self.QWEN), "B": dict(VOICE)}

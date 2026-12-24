@@ -36,7 +36,7 @@ Raw and translated text side by side, for proofing and language learning.
   beside it (under it on a narrower screen); the list follows the sound inside its own scroll area with the
   coming lines in view, waits a few seconds while you scroll it yourself, and clicking a line plays from
   there. While no one is speaking and the next line is at least four seconds away (an intro, music, a long
-  pause), **Skip quiet** appears under the player and plays on from just before that line. On a video, the translator's note for the line being spoken (idioms, wordplay, cultural items) shows at the top of the picture when the title has one and you may use Review. A **Translator's notes** card under the line lets you hide that overlay (remembered in this browser) and, if you may edit lines, add, change or delete the current line's notes. When the lines have
+  pause), **Skip quiet** appears under the player and plays on from just before that line. On a video, the translator's note for the line being spoken (idioms, wordplay, cultural items) shows at the top of the picture when the title has one and you may use Review. A **Translator's notes** card under the line lets you hide that overlay (remembered in this browser) and, if you may edit lines, add, change or delete the current line's notes; each note needs its term (the word it is about), and a line keeps one note per term. When the lines have
   speakers, each line shows its speaker's name in that speaker's own colour with a bar of it beside the line
   (the first six speakers get different colours, a seventh repeats the first). **Listen** replays the line. If
   you may edit lines, **Fix Line**, a click on the English or the E key pauses the sound and opens that line's
@@ -60,7 +60,7 @@ Raw and translated text side by side, for proofing and language learning.
   over each word, and on a line Whisper transcribed, the words light up as they are spoken (a line edited
   since shows the readings without that); the switch is remembered in this browser. The three marks need
   permission to edit lines, and a line with no English cannot be marked. On a line marked wrong, **Suggest
-  better wording** opens a small box; sending it keeps your wording as a suggestion for the learned style (the
+  better wording** opens a small box, and the card stays on that line while it is open; sending it keeps your wording as a suggestion for the learned style (the
   same lines Review's edits teach it from) and leaves the line's English as it is. Your place is kept in this
   browser and for your account: opening the page again on any device goes back where you stopped most
   recently, paused, with **Start from the beginning** (over the top of a video, as a small pill). A tab left
@@ -80,7 +80,8 @@ Raw and translated text side by side, for proofing and language learning.
   signal in any player; it works in a phone's browser, and the Android app hands it to the phone's download
   manager and it lands in Downloads) and **Cast to TV**, which sends the same copy to a Chromecast or smart TV
   through the browser's cast picker; it needs a copy with the subtitles burned in, which **Make the subtitled
-  copy** starts (the same as Export's Generate subtitled episode, and the copy must be an .mp4), and the TV
+  copy** starts (the same as Export's **Burned-in video** under All tools; a file from Export video isn't used,
+  and the copy must be an .mp4), and the TV
   plays it from a link that works for 6 hours and ends when the app restarts. A sound-only title has a **Save
   to phone** card with **Save the sound** and **Save English subtitles** (an .srt), the two files to use with
   no signal. A sound-only title's line is shown in that large card only, without the player's caption strip or
@@ -165,7 +166,8 @@ Raw and translated text side by side, for proofing and language learning.
   installed; a speaker an engine has no voice for gets the same "no voice yet" message instead.
 - **Edit** (the pencil by the pager): shows each saved line on its own with a pencil. Click one, fix the
   English in the box that opens (Esc cancels), and Save; if the line changed meanwhile, the save is refused
-  and the page reloads; the page reloads with the new text. Turn the pencil off to read the joined paragraphs
+  and the page shows the new text while the box keeps yours: press that line's pencil again to save it over
+  the new text. Turn the pencil off to read the joined paragraphs
   again. In Edit, the glossary's names (blue) and terms (orange) are highlighted in the English and the
   original; tap one to change its translation, category and notes, or Delete it (**Delete term…**, then a
   second press to confirm). Select any English text to **Preview** and then **Replace** it in every line
@@ -186,12 +188,13 @@ Raw and translated text side by side, for proofing and language learning.
   as this browser's defaults.
 - **Spoiler-free** (a toggle in the Reader's preferences, on by default) limits character lookups,
   explanations, relationship maps and the wiki to the lines up to the page you have reached. Ask about the
-  story still uses the whole title.
+  story can still use later lines.
 - **Universe wiki**: an encyclopedia built as you read (characters, places, sects, artifacts, events), updated
   on re-extraction and exportable as Markdown.
 - **Story tools**: who is this character, relationship map (Mermaid), spoiler-safe recap, explain an idiom or
-  reference; **Ask about the story** answers from the whole title, including later lines, so it can spoil (an
-  answer the engine blocked or left empty shows as an error). These need an API key.
+  reference; **Ask about the story** can use lines after the page you are on, so it can spoil (an
+  answer the engine blocked or left empty shows as an error). It reads the first 300 lines of a title, and
+  the relationship map the first 400 in reach; a line under the answer says so when the title is longer. These need an API key.
 - **Engine chosen for members**: a member account (and anyone on another device, until an admin there presses
   **Show options**) sees "The AI engine is chosen for you." instead of the AI engine picker in Words and Story
   tools, "The voice engine is chosen for you." in Listen, and on a comic's Translate panel "The engine and
@@ -205,8 +208,8 @@ Raw and translated text side by side, for proofing and language learning.
   "Re-translate selected" to redo just those lines with the title's glossary, style, characters and context
   settings. Each chosen line is shown the few lines just before and after it (as translated now), even when
   the chosen lines are far apart, so a request costs a little more input but makes no extra calls. It replaces
-  their English, hand edits included; the estimate shows before you start. The engine, model and settings you
-  pick here apply to these lines only: the title's later runs, the Queue and Library batches keep the title's
+  their English, hand edits and Checked lines included; the estimate shows before you start. The engine, model
+  and settings you pick here apply to these lines only: the title's later runs, the Queue and Library batches keep the title's
   own (Run 3 times and retrying failed lines work the same way). **Redo lines N to M** boxes tick a whole
   stretch for you. When the run ends, a before/after list shows each changed line with **Put back**.
 - **Names waiting for you** (Glossary > Names): after each whole-title translation the app looks for names the
@@ -222,8 +225,8 @@ Raw and translated text side by side, for proofing and language learning.
   1, 2, 3 (J and K move, Z undoes the last pick), or press "Keep run N for the rest". Lines all three agree on
   keep the last run's English. The runs follow each other from the open page: if the page was closed or a run
   failed, the tool shows how many runs were recorded and **Run the remaining** finishes them. It replaces
-  their English, hand edits included; "Restore earlier English" restores only the English of those lines (a
-  line you edited since is left alone). A pick on a line whose source text changed after that run is skipped.
+  their English, hand edits and Checked lines included; "Restore earlier English" restores only the English of
+  those lines (a line you edited since is left alone). A pick on a line whose source text changed after that run is skipped.
 - **Vocabulary export**: looked-up words export as Anki-importable CSV or a `.apkg` deck (the `.apkg` needs
   `genanki`; card text shows exactly as looked up, never as HTML). Importing a title's `.apkg` again adds to
   the same deck and note type in Anki instead of creating new ones.
@@ -260,15 +263,14 @@ Raw and translated text side by side, for proofing and language learning.
   opened the page, and when the page reloaded its data while a search or filter was hiding the title;
   otherwise a title keeps its label while a search or filter hides it. The search box finds a title by either
   title, its summary, author, studio, voice actors (also their romanized names), tags or series name; on a
-  phone its hint is shortened to fit, but it searches the same. With **Lines** picked beside the search box,
-  Enter searches every title's lines: the newest titles come first, at
+  phone or in a narrow window its hint is shortened to fit, but it searches the same. With **Lines** picked
+  beside the search box, Enter searches every title's lines: the newest titles come first, at
   most 50 are listed ("First 50 matches" when there are more), and a hit opens Review searched for the same
   words. When a tile is too narrow for its button, and always on a phone, the button sits on its own row under
   the title. A title on that shelf shows **Continue** instead of **Watch**, **Listen** or **Read** on its
   Library card; reading history (clearable); the shelf's heading and tiles line up with even padding.
-- **Quick row** just above the list: **All titles** and **Favorite**, then **No grouping**, **By series**, **By
-  media type** and **By status** (there is no grouping drop-down; each series group's header has **Rename** and
-  **Delete**). The series list is the **Series** tab above the heading, there once you have a series. On Hold and Plan to Translate
+- **Quick row** just above the list: **All titles** and **Favorite**, and **New chapters** while some titles
+  have chapters you have not seen. The series list is the **Series** tab above the heading, there once you have a series. On Hold and Plan to Translate
   are no longer shown. The **Continue** shelf shows up to four titles on a computer and two on a phone.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
   number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
@@ -278,7 +280,14 @@ Raw and translated text side by side, for proofing and language learning.
   chips while any are on. The typed search and the **Show more** count stay until you close the tab.
 - **Search** has its own box on the Library, Browse, Add, History, Jobs and Settings ("/" goes to it). The search
   button at the top, or **Ctrl+K**, searches everything from any page.
-- **Sort** (Library and Series page, the up-down arrows button) offers Date added newest first (the default)
+- **View** (the button beside **Filters**, a menu on a computer and a sheet on a phone) holds the list's
+  **Layout** (Cards, Covers or List; a phone has Cards and Covers), **Show covers**, **Sort by** and **Group by**
+  (None, Series, Media type or Status; each series group's header has **Rename** and **Delete**). All four are
+  remembered in this browser. When the sorting or grouping is not the usual one, a line beside the number of
+  titles says so: **Sorted: Title (A-Z) · Grouped: Series**. **Covers** shows a shelf of big covers, two across
+  on a phone, with the title, type and a progress bar under each, plus Read and Details buttons. **Show covers**
+  turns the cover pictures off in Cards and Covers.
+- **Sort by** (under **View**; a series page has **Sort titles by**) offers Date added newest first (the default)
   or oldest first, Stream / release date oldest or newest first, and Title A-Z.
 - **Cards** show a line-progress bar ("12 left" or "40 translated") and a Translate or Review button for the
   title's next step, beside Open. The quiet button beside Details says **Watch** on a video title, **Listen**
@@ -288,10 +297,6 @@ Raw and translated text side by side, for proofing and language learning.
 - **Title names** use the app's text font, a little bolder. Chinese text in Traditional characters (names,
   Review and Watch lines) is shown in Taiwan fonts, with ， and 。 centred; Simplified text keeps mainland
   fonts. The script is read from the characters themselves, so it needs no setting.
-- **View** (Cards, Covers, List; a phone has Cards and Covers) is remembered in the browser. **Covers** shows
-  a shelf of big covers, two across on a phone, with the title, type and a progress bar under each, plus Read
-  and Details buttons. **Show covers** (beside Cards and Covers, remembered per device) turns the cover
-  pictures off in both views.
 - **Edit details and cover tools from your phone**: members and admins can change a title's details and use Make cover from video and Refresh cover from site from any device, on titles they can edit. Uploading a cover picture still follows the uploads-from-away setting.
 - **Chapters and status from the site**: a Manga or novel title with a source link has **Refresh chapters and status from site** in Edit details. Opening an unfinished title does the same at most once a day; a completed one is not re-read. Sites without a reader (or that show neither value) leave the fields as they are, and a chapter count never goes down.
 - **Manga and links**: saving a new source link on a title with no cover fetches the site's series picture straight away. A Manga or novel title no longer shows video or audio options (Make cover from video, Fill in details from the audio).
@@ -311,10 +316,13 @@ Raw and translated text side by side, for proofing and language learning.
   choose the picture and drag a cover-shaped box over it. The folder list at **Library > Series** shows the cover of each series' first
   title that has one.
 - **Metadata**: cover, genre, publication status, chapter count, custom tags, private notes, reading/listening
-  time estimates.
+  time estimates. **Save details** and **Save credits** never replace newer text you haven't seen: if a field you
+  edited (the source language aside) was changed after you started (in another tab, by someone else or by a run),
+  nothing is saved, your text stays in the form and what the field says now shows under the button. Save again to
+  keep yours, or press **Use this instead**.
 - **Stream / release date**: set it in a title's Media > Details (empty = unknown; Baihe never guesses it from
   the date added). The Library can sort by it (titles without a date last) and **Group by** series, media type
-  or status (the quick row's **By series**, **By media type**, **By status**), with each series' titles oldest first so you can watch in order; a series page has its own **Sort
+  or status, both under **View**, with each series' titles oldest first so you can watch in order; a series page has its own **Sort
   titles by**, and both remember your choice in this browser.
 - **Voice actor**: the filter lists titles credited with exactly the picked name ("Li" no longer also
   lists "Lin Yu"). Removing a title's audio or video that another program holds open, or that Baihe's account
@@ -351,15 +359,17 @@ Raw and translated text side by side, for proofing and language learning.
   renderings that are not the glossary's English (for example "Yasoch" where the glossary says "Yaso"), and
   shows plain numbers you can compare before and after a fix: names with more than one rendering, off-glossary
   lines and lines still flagged for a missing glossary name. Nothing changes until you press **Redo … lines…**
-  on a flag and confirm: that sends those lines, title by title, to the stronger engine picked in Settings, so
-  it costs like any run) and **Settings** (**Rename series**, refused when another series you can see has the
+  on a flag and confirm: that sends those lines (without the ones marked Checked), title by title, to the
+  stronger engine picked in Settings, so it costs like any run) and **Settings** (**Rename series**, refused when another series you can see has the
   same name ignoring case; **Delete series…**, PC only, first lists what goes and what stays: the titles are
-  kept and become "No series", while the series glossary, series characters, instructions, translation memory,
-  dismissed suggestions and learned style profile are deleted with it. A series holding anything needs DELETE
-  typed; an empty one a second press. It is refused while a job runs for any of its titles, and no files are
-  touched). A title with no series gets a private series of its own the first time you save a glossary term or
+  kept and become "No series", while the series glossary, word replacements, series characters, instructions,
+  translation memory, dismissed suggestions and learned style profile are deleted with it. A series holding
+  anything needs DELETE typed; an empty one a second press. It is refused while a job runs for any of its
+  titles, and no files are touched). A title with no series gets a series of its own, shared or private as the title is, the first time you save a glossary term or
   series instructions, so a single novel can have a glossary; pick a series, or "New series…", in its Glossary
-  to share one between titles. The Series page's **Defaults** tab holds default title settings (translation
+  to share one between titles. A title you take out of its own series goes back to it with the next term you
+  save, unless the title was made private, shared or given to someone else since: then it gets a new one with
+  its terms copied, so saving a term never changes who can see a title. The Series page's **Defaults** tab holds default title settings (translation
   engine, the Translate toggles and the Transcribe tuning; never API keys, Groq transcription or Thinking,
   which only someone allowed to use paid engines may switch on for a title): a new title in the series starts
   with them, a title moved into it gets them only for settings it has no value for, and **Apply to all titles
@@ -392,12 +402,19 @@ Raw and translated text side by side, for proofing and language learning.
   default, or from Settings because the title has none. A series default or a profile is copied onto a title
   when you apply it, so a profile's values show as the title's own.
 - **Search and bulk actions**: a global search over every drama's original and translated lines; bulk status,
-  **Series…** (put every selected title in an existing or new series, or take them out; the library admin's
+  **Series…** (put every selected title in an existing or new series, or take them out; private titles going
+  into a shared series are asked about first; the library admin's
   bar, like status and lists), delete (typed confirm) and translate (skips dramas without a key, lines, or
-  already running). Deleting a title, alone or in bulk, waits for a file still uploading to it, pages still
-  being added, or novel text or an EPUB still being saved (bulk delete skips it as "an upload is in
-  progress"); someone else's save or job that lands on a title just deleted says it may have just been deleted
-  instead of failing with an error.
+  already running). After **Select**, click titles to pick them. **Shift+click** (or Shift+Space on a title)
+  picks every title from the last one you clicked to this one, or clears them when that last click un-picked
+  its title, up to 500 at a time. The bar at the bottom has two groups: **Change** (status, lists, series) and
+  **Run** (**Translate**, **Add to queue…**, which asks for the step and Tonight, and **Export .zip**, with the
+  originals if you turn that on). A button that is off says under it what is still needed. On a phone or in a
+  narrow window the bar keeps to the count, **Actions** and **Clear**; **Actions** lists all of this. Status,
+  lists and series ask you to confirm before they change anything. Deleting a title, alone or in bulk, waits for a file still uploading to it,
+  pages still being added, or novel text or an EPUB still being saved (bulk delete skips it as "an upload is
+  in progress"); someone else's save or job that lands on a title just deleted says it may have just been
+  deleted instead of failing with an error.
 - **Browse by series**: on the Library, open the **Series** link (or go to `#/series`) for a file-explorer
   style list: every series as a folder with its title count, sorted by name, with a search box once there are
   more than six. Click a series to see its titles; the breadcrumb on a series page leads back to the list.
@@ -409,7 +426,10 @@ Raw and translated text side by side, for proofing and language learning.
 - **Series in the details popup**: a title's details show its series (linked to the series page) or "No series
   (no shared glossary)". **Add to series…** / **Change…** picks an existing series, creates one ("+ New
   series…") or removes the title from its series; it works from away for an admin, and members don't see the
-  button.
+  button. Here, in Edit details and in the title's Glossary, a private title joins a shared series only after you
+  press **Add and share**, because everyone can see it there. A title that changes series keeps its speakers'
+  names, pronouns and voices, but they are no longer linked to the old series' characters, so a voice you pick
+  here no longer changes theirs.
 - **Last capture in the details popup**: after the browser extension saves a chapter into a title, its details
   show the line the capture ended with (for example "Saved 69 of 69 pages…") and when, so you can read it
   after the extension popup is gone. **Earlier captures** lists up to four before it; only the newest five are
@@ -475,43 +495,76 @@ Raw and translated text side by side, for proofing and language learning.
   PC, **Check files** reads every older title's media once, in the background, so those titles can be matched
   by file too; links to titles added from a watched folder or a download are matched after the next Check
   files.
-- **Backup and restore**: a line at the top says whether automatic backups are on and when the last one ran. A database-only snapshot or a full zip with media, streamed to disk; restore
-  validates the zip first and needs a typed confirm. Signed-in browser sessions from Sources are not included,
+- **Backup and restore**: a line at the top says whether automatic backups are on and when the last one ran. A
+  database-only zip (all text, each novel's own text included, but no audio, video or pages) or a full zip with media, streamed to disk. **Restore** takes either file, up to the
+  upload limit (Settings > Advanced > Uploads). It reads the file first and shows its kind, date and number of
+  titles beside this library's, with the titles the file does not have; only then can you type the confirm. It
+  replaces the whole library: edits made since the backup are lost also in titles it holds, spending limits
+  and this month's spending go back to the backup's values, everyone signs in again, and auto-run waits until
+  you press Continue. Titles and files the backup does not have stay in the previous library beside the
+  library folder, and media a backup leaves out is brought back for the titles it holds, also from a copy an
+  earlier restore or Reset library kept. A backup of one person's items is refused while this library has
+  titles it lacks; add its titles with "From a backup file…" instead. Making a new backup of one person's items
+  removes only that person's earlier one. If `sources.db` (tracked series and
+  source settings) is damaged, a backup is made without it and says so, and restoring a backup that has one
+  replaces it, with the source settings back at their defaults. Signed-in browser sessions from Sources are
+  not included,
   nor are API keys, members' own keys and sign-in sessions: enter the keys again after a restore. A full
   backup is read back and checked once written (the job shows the check's progress, and Cancel stops it); one
   that fails the check is removed and the job says "The backup failed its check", leaving earlier backups as
-  they were. Automatic backups are on by default (database only, daily; an install that never chose keeps them
+  they were. A file that can't be read (another program holds it, say) doesn't stop a backup: it is left out
+  and named, and so are titles whose audio, video or pages are missing from the disk. Automatic backups are on by default (database only, daily; an install that never chose keeps them
   on after the upgrade, and turning them off is a saved choice) and keep up to 11 copies: the newest from each
   of the 7 most recent days with a backup, plus the first copy of each of 4 more weeks (on Weekly or Monthly
-  that reaches back months). They are set up on Library tools > Backup (the schedule, folder, "Back up now"
+  that reaches back months). A few copies are kept on top of those: the newest one with media, however many
+  database-only copies follow it, and, while that one lacks files of some titles (they could not be read, or the
+  `dramas` folder is a link to a drive that isn't connected), the newest older one that has them. A banner says
+  so while many are missing. With "Include media" on, a database-only copy (Baihe makes one before an update)
+  doesn't count as that period's backup. They are set up on Library tools > Backup (the schedule, folder, "Back up now"
   and the copies sit there next to Restore); a search for "backup" in Settings links there. Before each
   automatic backup Baihe checks the backup drive: with less free space than 1.2 times the expected copy (the
   last copy's size, or the library's for the first one) the run is skipped, the settings page shows a warning,
-  no old copy is deleted, and it is tried again a day later. See `docs/runbook.md` section 3. Baihe records
+  no old copy is deleted, and it is tried again a day later. If the backup folder can no longer be used
+  (a `library.db` was left in it or in a folder above it, say), no copy is made and the page and a banner say
+  why. If you moved the library's `dramas` folder to another drive and left a link in its place, a backup with
+  media follows the link, so pick a backup folder outside the one it leads to; restoring that backup makes a normal
+  `dramas` folder on the library's own drive, and the files on the other drive stay there. See `docs/runbook.md` section 3. Baihe records
   which version last opened your library and refuses to start if that was a newer version than the one you are
   running, since an older build could misread the newer data. A library a source checkout opened counts as the
   next release, so an installed copy older than that release refuses it too. The exception is a newer version that never came
-  up: Baihe then puts back the copy it made just before that update and starts; otherwise the message names that
-  copy's folder if there is one. Upgrade Baihe, or restore a
+  up: Baihe then puts back the copy it made just before that update and starts, and the bell names the folder
+  that keeps the library it replaced. While another program, such as a database viewer, has the library open,
+  Baihe can't do that: it says so and doesn't start until you close that program. In every other case the
+  message names that copy's folder if there is one. Upgrade Baihe, or restore a
   backup made before you updated (later copies carry the newer version's mark too), from the backups folder in
   your Baihe data folder. Restore refuses a backup made by a newer Baihe in the same way and says so, and so
   do importing titles from a backup and restoring one title from an automatic backup copy. If `library.db`
   itself is damaged, Baihe doesn't start and says how to put back the `library.db` from your newest full
   backup; it never tries to repair the file. If your data folder can't be found, for example because the USB,
   external or network drive it is on isn't connected, Baihe doesn't start and names the folder, so it never
-  makes a second, empty library in its place: connect the drive and start again. If you deleted the folder and
-  want to start empty, create it again first. Importing titles with "From a backup file…" (Library tools >
+  makes a second, empty library in its place: connect the drive and start again. If you moved or renamed the
+  folder, run the installer again and enter the folder it is in now. If you deleted it and want to start empty,
+  run the installer and answer Yes (with `start.bat`: create the folder again first). An update that runs on
+  its own stops instead of asking. If an installed Baihe says it can't tell where your library is, the file that
+  names your data folder is damaged: run the installer again and keep the folder it shows. Baihe also doesn't start
+  when the `library` folder is gone from a data folder it has used, or `library.db` is gone from a library that
+  still has title files: it says what to put back, or how to start empty. Importing titles with "From a backup file…" (Library tools >
   Backup) adds each series as a new "… (imported <date>)" series, unless you tick "Add each series to the one
-  of the same name here": then a series whose name matches one you may add titles to joins it, its new
+  of the same name here": then a series whose name matches one you may add titles to joins it (not one that is private in the
+  file while yours is shared), its new
   characters and glossary terms are added, a character with the same name stays yours with the two voice
   prints combined (a print from a different voice model is left out), and anything else you already have stays
   as it is. Two more tick boxes appear when the file has them. One adds the file's voice bank (a full backup
   zip only; an entry whose clip you already have in your bank is skipped, even if you renamed it). The other
   takes the file's translation style and engine defaults. API keys are never in a backup, and the monthly cap,
-  the Gemini free-tier switch, "Show the comic page to the translator", "Allow a hosted Ollama model as the
-  default", the pop-up when a job finishes, the sharing default, folders, App updates and hardware settings
-  stay as this PC has them; the result says to enter the keys again in Settings > Engines and keys. Titles
-  imported from a backup made before lines had ids keep their translation notes on the right lines. Imported
+  the Gemini free-tier switch, "Show the comic page to the translator", "Show the cast's pictures to the
+  translator", "Allow a hosted Ollama model as the default", the pop-up when a job finishes, the sharing default, folders, App updates and hardware settings
+  stay as this PC has them; the result says to enter the keys again in Settings > Engines and keys. A title or
+  series that was private in the file is imported private, a title's own glossary comes with it, and an
+  imported series has auto-run off. Titles
+  imported from a backup made before lines had ids keep their translation notes on the right lines, and comics
+  from an older Windows library keep their chapter names, hidden pages and cover pages when the backup
+  includes their pictures. Imported
   titles bring their spend history with them, so the Library's "spent" total includes what they cost in the
   library they came from; a call this library already has is not counted twice, and calls dated this month
   count toward this PC's monthly cap (the month's total in Settings then says "includes $X imported"). The
@@ -533,13 +586,21 @@ Raw and translated text side by side, for proofing and language learning.
   folder or program path in Settings, the watch folder, the weekly log copy's folder, the automatic backup folder
   and the comic save folder stay as this PC has them, and a file name in the backup that points outside its
   title's folder is cleared. A library that already has accounts keeps its own: each restored title then goes to the account with the same email (or to the PC owner when there is
-  none), private titles stay private, the restore summary says how many titles changed owner, and the backup's
+  none), and so do that person's settings, spending, shared glossary groups, auto-run and queue items (a daily job limit
+  set on this PC stays as it is). Before
+  you confirm, the card names anyone in the backup with no account here: their notes, bookmarks and reading
+  places are not restored, so to keep them add the person in People and access first, with the same email.
+  Private titles stay private, the restore summary says how many titles changed owner, and the backup's
   followed live channels pass to the PC owner with automatic checks off. Restoring one title from an automatic
   backup copy matches its owner the same way (by email, or the PC owner when there is no match or the copy
-  holds no accounts), keeps a private title private, and the result says how many owners changed. Media of
-  titles added since a database-only backup, and folders that backup lacks, stay in the previous library
-  beside the library folder; Storage > Previous library shows its size and deletes it. Reset library keeps a
-  copy of the last library there too.
+  holds no accounts), keeps a private title private (also one that was private only through its series), and
+  the result says how many owners changed. A series deleted since comes back once, with auto-run off, and its
+  other titles join it as you restore them. A novel's own
+  text comes back from a database-only backup too (not from one an older version made); a different text the
+  library has for that title is kept in its `kept_media` folder. Storage >
+  Previous library shows the size of the previous libraries a restore kept and deletes them, but not while a
+  title in your library still needs a file that is only there. Reset library keeps a copy of the last library
+  there too.
 - **Keep original files** (a title's Media > Add media tab): when on, the storage scan presets never remove
   that title's source audio and video, uploaded files, raw novel text, raw transcripts or page scans; the
   export zip puts them in the title's `originals/` folder; and deleting an item from Trash that came from the
@@ -554,12 +615,15 @@ Raw and translated text side by side, for proofing and language learning.
   on and fades a moment later (PC and phone).
 - **Translation versions**: every translation run is saved with its engine and model; compare versions side by
   side and activate one (the current one is snapshotted first).
+- **What Line history keeps**: a find and replace takes a copy too. Beside the 20 most recent copies, the newest
+  of each kind always stays, and copies from before a change to a single line (a split, a delete, a line heard
+  again) have 20 places of their own, so small fixes never push out the copy from before a re-transcribe.
 - **Undo**: line snapshots are taken before risky edits (a force re-translate, an applied merge, a
-  re-transcribe, a shorten, a cleanup, activating a version); restore from Records → Line history (the 20 most
-  recent are kept; all but the newest 3 are stored compressed, and they restore the same way).
+  re-transcribe, a shorten, a cleanup, new speakers from a detection, activating a version); restore from
+  Records → Line history (the 20 most recent are kept; all but the newest 3 are stored compressed, and they
+  restore the same way).
 - **Drama IDs skip numbers after a deletion, on purpose.** Lines, glossaries and versions reference a drama by
-  id, so reusing one could re-attach stale rows or conflict with an older backup. The Library shows a separate
-  sequential **#** column.
+  id, so reusing one could re-attach stale rows or conflict with an older backup.
 
 ### Discover and titles
 
@@ -634,8 +698,10 @@ Deleting an account deletes its marks.
 Finished, a comic's resume page), your reading history (**Clear reading history**, which is a PC-only button,
 clears only the history of the account you are on, or the PC's), your personal notes on a title, and how you
 set the comic viewer for it (mode, direction, fit) are kept per sign-in account, and at the PC without sign-in
-they are the PC's. Before this, everyone shared one set; it stayed the PC's and each admin account started
-from a copy of it, and other accounts start empty. Deleting an account deletes its reading data. The
+they are the PC's. A comic or novel opened at a page named in its address (a link, a tab left open, a comic's
+chapter list) keeps your earlier place until you go to another page. Before this, everyone shared one set; it
+stayed the PC's and each admin account started from a copy of it, and other accounts start empty. Deleting an
+account deletes its reading data. The
 new-chapter notices (Sources > Notifications) and the Library's "new chapters" badge are yours too: dismissing
 a notice hides it for your account only.
 
@@ -690,7 +756,8 @@ title.
 
 **Add a Comic** (on the Comic page) makes a comic title and fills it from a pasted **Link**, picked
 **Images**, a **CBZ** file or a whole **Folder** (a folder's pictures are added in name order, subfolders
-included; images, CBZ and folder need upload rights), and sets the **Reading mode** the title opens in. A CBZ
+included, except folders whose name starts with a dot and the thumbnail, recycle and snapshot folders a NAS
+adds; images, CBZ and folder need upload rights), and sets the **Reading mode** the title opens in. A CBZ
 that unpacks to more than 20 GB is refused.
 1. Upload page images or PDFs (PC only; optionally "Slice tall strips").
 2. Pick, when the title has chapters, this chapter or all chapters. Advanced holds the **AI engine** and
@@ -738,32 +805,56 @@ that unpacks to more than 20 GB is refused.
 4. Read the result with the **Typeset pages** view setting, then Export ZIP or PDF. The export follows that
    setting (off exports the original pages) and says which pages are untranslated.
 
-**Glossary and characters.** Scanlate translates with the title's series glossary and the series characters:
-each character's pronouns (the Gender field, such as she/her) and voice notes are sent with every page, so a
-character keeps one gender and manner of speaking. A title with no series is translated without them. The
-Scanlate panel's Advanced section and the "Comics are translated in Scanlate" page both link to **Glossary and
-characters**, where you edit them.
+**Glossary and cast.** Scanlate translates with the title's series glossary and the series' cast: everyone's
+name and pronouns, and the notes (how they speak) of the first 20 people who have one, go with every page, so a
+character keeps one name, one he or she and one manner of speaking. The Scanlate panel's Engine and options
+section, the comic's **⋯** menu and the page that says comics are translated in the reader link to **Glossary
+and characters** and to **Cast**. A title with no series has neither: the Cast panel offers to create one.
+
+**Cast** lists the people of the series, shared by every title in it. Add a person with their pronouns, a note
+(its first 300 characters are used), and, under Aliases, every way the comic writes their name (the name itself
+first, then nicknames and titles), separated by |, which is how the text on a page is matched to them. **Add picture**
+then opens a page of the comic: put the box over one clear view of the person (drag it, tap the page to move it
+there, drag a corner to size it) and press **Use this picture**. The picture is a small copy kept with the
+series, so it stays when the page or the title is deleted; **Change picture** also offers to remove it, on the
+PC. While Settings > Translation > Translation style > **Show the cast's pictures to the translator** is on (the
+default) and pages are sent as pictures, up to 8 of these go along with each page, the people its text names
+first, so the translator can tell who is on it. They go to the same model as the page's picture. A page that
+could pass your monthly spending cap with them, or that the model refuses with them, is translated without them,
+and an engine that takes no pictures gets the names, pronouns and notes only. When two places disagree, the
+glossary decides the spelling of what it lists, the cast decides who someone is, their pronouns and any other
+spelling of their name, and what earlier pages settled on only fills in what neither says. Pages already
+translated change when you translate them again.
 
 A text box can be fixed on its own: its English, position and size, font size and style, its kind, and its
 colour (left unset, the typeset text is white on a dark balloon and black otherwise), with undo of the latest
 changes on that page (the last 50). The comic editor is the page `#/comic/<id>/edit?page=N`: pick a text box
 on the page, drag it, drag a corner to resize it, or change its English, font, kind, size and colour in the
-side panel and press **Apply**; each drop or Apply is one change. **Kind** sets how the box is typeset:
-`bubble` and `thought` fit the text to the balloon's outline, `narration` and `sign` to the box, `caption`
-paints out lettering on the art and re-letters it, and `sfx` is lettered across the box (the automatic run
-leaves sound effects it finds alone; one you set to `sfx` here is translated and typeset). **Draw** (left of
+side panel and press **Apply**; each drop or Apply is one change. What you type stays with its box until you
+press **Apply**, also when you move the box or work on another one. **Kind** says what the text is, which
+changes both how it is translated and how it is typeset: **Speech** and **Thought** fit the text to the
+balloon's outline, **Narration box** and **Sign** to the box, **Art text** paints out lettering on the art and
+re-letters it, and **Sound effect** is lettered across the box (the automatic run leaves sound effects it finds
+alone; one you set here is translated and typeset). After changing it, press **Translate again** to have the
+English fit the new kind; lock the box to keep the kind when the whole page is read again. **Draw** (left of
 the page) lets you drag a rectangle for a new text box, up to 200 on a page, which is then selected; a new box
-is a `bubble` until you pick another **Kind** and press **Apply**; **Brush** (under Draw) drags the same
+is **Speech** until you pick another **Kind** and press **Apply**; **Brush** (under Draw) drags the same
 rectangle over a bubble the run missed, then reads and translates it (two **Undo** steps: the read, then the
-box); **Remove** paints over a leftover mark and **Clean painted area** paints just that spot out and redraws the page (**Undo stroke** drops the last stroke before that; **Restore** paints the page back as downloaded where a clean went too far; the ring shows the brush size); **Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
-was), **Show Original** shows the page without the typeset text, **Previous** and **Next** change page, and
-**Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page, and asks first if
-a box has text you haven't applied.
+box); **Mark checked** ticks the page as proofread (the mark stays on the page, **Checked** takes it off) and **Next unchecked** jumps to the next page not ticked yet;
+**Find and replace** (top right) changes the English in every text box of the title: type the text, press **Preview** to see how many boxes on how many pages would change, then **Replace all**; **Undo last replace** puts back the boxes it changed unless you edited them since (the changed pages are drawn again);
+**Remove** paints over a leftover mark and **Clean painted area** paints just that spot out and redraws the page (**Undo stroke** drops the last stroke before that; **Restore** paints the page back as downloaded where a clean went too far; the ring shows the brush size); **Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
+was), **Show Original** shows the page without the typeset text, **Preview text** draws over the page where each
+line of English will sit, without waiting for the page to be drawn (boxes whose text only fits very small are
+outlined in orange), **Previous** and **Next** change page, and
+**Save page** re-renders the typeset image. **Editor** on the Comic page opens it at the page you are reading. **Back to reader** returns to the Comic page. Leaving a page while
+a box has text you haven't applied asks first and names the boxes: **Apply** saves them all, **Discard** drops the text.
 With **Text** on, tapping a text box on the Comic page opens a sheet with that line's original (**Copy**
 copies it) and its English; **Save page** saves the change and re-renders the page, without leaving the
 reader. **Show Original** on the Comic page switches the current page between its typeset and original image.
-A change is refused, never saved over, when a job or another edit wrote the page after you opened it; reload
-the page and make it again. Undo is refused the same way when something else changed the page after your edit.
+A change is refused, never saved over, when a job or another edit wrote the page after you opened it. The page
+is then loaded again and the text you typed stays in its box, unless a job replaced that box: check it against
+the page as it is now, then save it again. Undo is refused the same way when something else changed the page
+after your edit.
 Re-render the page to see the change in the typeset image.
 
 The Chapters & pages sheet can also list the source's chapters and import one. On a title saved before
@@ -842,7 +933,7 @@ run (the queue lists it as "to the last chapter"). Keep going stops at, and Save
 chapter this phone already sent in full (every page with English back; a novel chapter once it is saved),
 remembered apart from Queue and history, so Clear history does not make them grab it again. **Read now** (a
 Quick read) reads the page without saving it: the PC translates and redraws the pages and Grab shows them one
-after another, with nothing added to the library. The temporary pages stay after you close the reader, so **More > Open reader** (and a "Last Quick read" line on Grab) open them again, until the next Quick read starts or the app is restarted. In
+after another, with nothing added to the library. The temporary pages stay after you close the reader, so **More > Open reader** (and a "Last Quick read" line on Grab) open them again, until the next Quick read starts or the app is restarted. Turning the phone keeps your place on the page. In
 that reader, pinch or double-tap to zoom (in up to four times, drag sideways while zoomed; out to half size to
 see more of a page at once), the volume keys scroll most of a screen down or up, and the screen stays awake.
 Once you are halfway through a chapter (or three pages from its end, if that is sooner) and the site has a
@@ -886,7 +977,8 @@ save is running asks whether to add it to the queue or open it now; the queue ho
 in one list and each row names its site, and a page added while a save runs starts by itself when that save
 ends. In Grab, Save chapters > Add to queue lines up this chapter (and the ones after it, up to 20) to be saved after
 the grab that is running; the queue runs one after another until you press Cancel or Stop, or until the PC
-refuses a chapter (a spent monthly cap or a refused key), which stops it and keeps its chapters waiting, and
+refuses a chapter (a spent monthly cap or a refused key) or the phone cannot reach the PC or the site, which
+stops it and keeps its chapters waiting, the one that found no connection first, and
 More > Queue and history opens a page of its own (it also lists the Quick reads still working on the PC, each
 with Drop, which stops its pages that have not started): what is waiting (a small cross to remove, Start the queue beside the title, Back as the arrow)
 and the last 50 runs with how each ended (Clear history at the right of the heading, with Undo for five seconds), tap a row to go back to where it started, and Read
@@ -934,7 +1026,7 @@ stream scheduled. The chips All, Comics, Novels and Channels narrow it. A chapte
 in Browse) and **×** (Dismiss, with an Undo line); a channel row has **Open** (the Live page). **Check now**,
 at the top right, looks for new chapters; the list reloads by itself when a check ends. Under the list, **Update
 settings** holds the check interval and Auto-import, and **Checking for new chapters** lists each tracked series with its last check,
-"Auto-import into", "Save new chapters as CBZ" and "Untrack…". If a list fails to load, Updates says so with
+"Auto-import into", "Save new chapters as CBZ", "Move…" and "Untrack…". If a list fails to load, Updates says so with
 **Retry** instead of "Nothing new", and an empty Updates page links to **Browse for a series** (to **Follow a
 channel** when site search is off). **History** (the last tab of the Library | Series | History switch at the top of Library) lists the titles you opened under day headings with
 a button that opens the title the way its card does (**Watch**, **Listen** or **Read**), a search box and, on the PC, **Clear history…** (it keeps where you left off in each title); it moved
@@ -956,10 +1048,14 @@ of them. New chapters are on the Updates page. "Auto-import
 into" (under Checking for new chapters there) picks the title that receives a series' new chapters; with it off they are only
 listed. A title that a tracked series is linked to shows a badge on its Library card ("3 new chapters") for the
 new chapters a check found; the badge goes when you dismiss them in Updates. "Untrack…" asks first. When a site
-dies, open the same series on another source and use "Move a tracked title here": "Compare chapters" shows
-which chapters match (they stay as they are), which are only on the old source (they stay saved) and which are
-new, and "Move here…" points the tracked title at the new source. Saved chapters and translated pages are
-never deleted, and a move that fails changes nothing. **Sites** is one list of folds: Sites (every
+dies or drops a series, use **Move…** on it (in Tracked series, or in Updates under Checking for new chapters),
+**Move to another site…** on its page when that fails to load, or **Continue from another site…** on a saved
+manga series. Baihe searches your other sites for the same series and ranks the matches; pick one, check which
+chapters match, which stay only on the old site and which are new, then confirm. The Library link, tracking,
+auto-import and CBZ settings, and your place in this browser carry over by chapter number; saved chapters stay
+where they are and new ones are saved beside them. Nothing is deleted, a failed move changes nothing, and
+**Undo move…** puts it back for 30 days. If the search misses it, open the series yourself on the other site and
+use **Move a tracked title here**. **Sites** is one list of folds: Sites (every
 site, including ones that only work through the browser extension, and adult works), Timing and cache (pacing
 between requests, advanced timing, the saved-pages cache with "Clear cache…", developer options), Network
 (proxy, which is the only proxy Sources uses: the Windows or environment proxy settings are ignored; and saved
