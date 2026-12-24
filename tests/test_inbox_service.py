@@ -555,6 +555,19 @@ def test_a_full_disk_holds_a_file_up_only_until_there_is_room(folder, made, monk
     assert _message() == 'Added "ep1".'
 
 
+def test_a_waiting_file_that_changes_is_looked_at_again_at_once(folder, made, monkeypatch):
+    """Mostly a copy that had only stalled: it is whole soon after, and nothing is wrong with it."""
+    _on(folder)
+    path = _drop(folder)
+    with monkeypatch.context() as m:
+        _free_space(m, 0)
+        _scan_until_started()
+    path.write_bytes(b"xyz" * 100)
+    os.utime(path, ns=(0, path.stat().st_mtime_ns + 10**9))
+    _scan_until_started(1030.0)
+    assert made == ["ep1", "ep1"] and _message() == 'Added "ep1".'
+
+
 def test_a_file_that_goes_on_failing_is_tried_less_and_less_often(folder, made, monkeypatch):
     """A try can be a whole copy of a large video over a slow share."""
     _on(folder)
