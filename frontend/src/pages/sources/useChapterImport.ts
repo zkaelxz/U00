@@ -12,8 +12,10 @@ import { useSourcesJob } from './useSourcesJob'
 
 // The chapter import for one open series: the drama list, the remembered
 // drama and the sourceimport_<drama> job (see ChapterImport.tsx). Nothing
-// loads while `enabled` is false (no import for this source or viewer).
-export function useChapterImport(source: string, seriesId: string, comic: boolean, enabled: boolean) {
+// loads while `enabled` is false (no import for this source or viewer), and
+// the import state waits for the chapter list (`listed`): the server needs the
+// listed titles to tell which chapters a novel's text still has.
+export function useChapterImport(source: string, seriesId: string, comic: boolean, enabled: boolean, listed: boolean) {
   const dramas = useDramaList(enabled)
   const choices = dramas.items ? chapterImportDramas(dramas.items, comic) : null
   const hiddenCount = dramas.items ? hiddenDramaCount(dramas.items, comic) : 0
@@ -65,7 +67,7 @@ export function useChapterImport(source: string, seriesId: string, comic: boolea
   }
   // What's already in the drama, and "Retry failed chapters (N)":
   // exactly the retry ids (the server re-reads the list), at most 200 a run.
-  const importState = useImportState(source, seriesId, dramaId, enabled, running)
+  const importState = useImportState(source, seriesId, dramaId, enabled && listed, running)
   const retry = retryIds(importState.state, shownResult)
   const startRetry = () => {
     if (!dramaId || running || !retry.length) return
