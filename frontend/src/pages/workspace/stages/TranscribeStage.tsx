@@ -502,7 +502,7 @@ export default function TranscribeStage({
       input.focus()
     } else {
       // "From a URL" is showing: switch back to the file picker.
-      document.querySelector<HTMLInputElement>('[aria-label="Get audio or video"] input[type="radio"]')?.click()
+      document.querySelector<HTMLInputElement>('[aria-label="Add audio or video by"] input[type="radio"]')?.click()
     }
   }
   useEffect(() => {

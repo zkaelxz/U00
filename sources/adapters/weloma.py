@@ -35,6 +35,7 @@ from urllib.parse import quote, urlsplit
 from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only
 from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, PageRef,
                       SearchResult, SeriesInfo)
+from ..pacing import PaceLevel, PacingProfile
 from ..registry import register
 
 BASE_URL = "https://weloma.net"
@@ -88,8 +89,15 @@ class WelomaSource(PlainImageDownload, SourceAdapter):
     content_types = [ContentType.MANGA.value]
     languages = ["ja"]
     url_patterns = [r"weloma\.net/m/[A-Za-z0-9]"]
-    # robots.txt has no Crawl-delay and the site has no terms page to vet, so Fast stays off.
+    # The 2.5 s floor is kept under every level; Fast only drops the longer random waits and the
+    # session breaks.
     host_min_interval = {HOST: 2.5}
+    pacing_profile = PacingProfile(
+        fast=PaceLevel(min_delay=2.5, max_delay=4.0, max_concurrent=1, session_breaks=False),
+        evidence=("robots.txt fetched 2026-12-23: User-agent * with Allow: / and no Crawl-delay; "
+                  "footer links only a privacy page, no terms page; its AI-training reservation "
+                  "does not cover fetching pages to read."),
+        fast_allowed=True)
     default_headers = {"Referer": REFERER}
     images_only = True
 

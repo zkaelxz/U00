@@ -7,6 +7,7 @@ import { listAllSeries } from '../../api/series'
 import { ButtonLink } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { ErrorBanner } from '../../components/ErrorBanner'
+import { EmptyState } from '../../components/EmptyState'
 import { PageShell } from '../../components/PageShell'
 import { useLoad } from '../../hooks/useLoad'
 import { plural } from '../../labels'
@@ -42,8 +43,9 @@ export default function SeriesListPage({ streamer }: { streamer?: string }) {
       <ErrorBanner error={all.error} />
       {streamer === undefined && all.data && total === 0 && (
         <Card>
-          <p className="muted">No series yet. Add a title to a new series from its details.</p>
-          <div className="actions"><ButtonLink href={routeHref({ name: 'library' })}>Go to Library</ButtonLink></div>
+          <EmptyState variant="first-run" action={<ButtonLink href={routeHref({ name: 'library' })}>Go to Library</ButtonLink>}>
+            No series yet: add a title to a new series from its details.
+          </EmptyState>
         </Card>
       )}
       {total > 6 && (
@@ -68,7 +70,7 @@ export default function SeriesListPage({ streamer }: { streamer?: string }) {
               </li>
             ))}
           </ul>
-          {folders.length === 0 && <p className="muted">No streamers match "{query}".</p>}
+          {folders.length === 0 && <EmptyState variant="filtered" onClear={() => setQuery('')}>No streamers match "{query}".</EmptyState>}
           <p className="muted">A streamer is a name you give a series in its Settings tab.</p>
         </Card>
       )}
@@ -89,11 +91,13 @@ export default function SeriesListPage({ streamer }: { streamer?: string }) {
               </li>
             ))}
           </ul>
-          {shown.length === 0 && <p className="muted">No series match "{query}".</p>}
+          {shown.length === 0 && <EmptyState variant="filtered" onClear={() => setQuery('')}>No series match "{query}".</EmptyState>}
         </Card>
       )}
       {streamer !== undefined && all.data && total === 0 && (
-        <p className="muted">No series are filed under this streamer now.</p>
+        <EmptyState variant="first-run" action={<ButtonLink href={routeHref({ name: 'series-list' })}>All series</ButtonLink>}>
+          No series are filed under this streamer now.
+        </EmptyState>
       )}
     </PageShell>
   )

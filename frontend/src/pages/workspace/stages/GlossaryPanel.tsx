@@ -353,7 +353,7 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
   // series the Series section above is the first thing to do.
   const showStart = !!terms && terms.length === 0 && seriesId != null
   const hasTerms = !!terms && terms.length > 0
-  const emptyCtx = { hasSeries: seriesId != null, termCount: terms ? terms.length : null }
+  const emptyCtx = { hasSeries: seriesId != null }
   const tabs = GLOSSARY_TABS.map((t) =>
     t.id === 'find' && held ? { ...t, attention: held.kind === 'ready' ? held.count : 1 } : t,
   )
@@ -367,7 +367,7 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
       className="stack glossary-panel"
       hidden={tab !== id}
     >
-      {emptyTabText(id, emptyCtx) !== null && id !== 'terms' ? <p className="muted" role="status">{emptyTabText(id, emptyCtx)}</p> : children}
+      {emptyTabText(id, emptyCtx) !== null ? <p className="muted" role="status">{emptyTabText(id, emptyCtx)}</p> : children}
     </div>
   )
   const openNames = (open: () => void) => {
@@ -392,7 +392,6 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
       <SeriesAssign />
       <GlossaryTitleTerms onCopied={() => setReloads((n) => n + 1)} />
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
-      {emptyTabText('terms', emptyCtx) && <p className="muted" role="status">{emptyTabText('terms', emptyCtx)}</p>}
       {showStart && !editing && (
         <div className="glossary-start" role="group" aria-label="Start your glossary" data-testid="glossary-start">
           <h2 className="subhead">Start your glossary</h2>

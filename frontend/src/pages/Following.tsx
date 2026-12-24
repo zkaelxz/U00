@@ -6,6 +6,8 @@ import { useMemo, useState } from 'react'
 
 import { listNotifications, listSources, listTracked, untrackSeries } from '../api/sources'
 import { ConfirmButton } from '../components/ConfirmButton'
+import { EmptyState } from '../components/EmptyState'
+import { ButtonLink } from '../components/Button'
 import { PageShell } from '../components/PageShell'
 import { RetryBanner } from '../components/RetryBanner'
 import { browserStorage } from '../hooks/usePersistedState'
@@ -47,11 +49,15 @@ export default function FollowingPage() {
       <RetryBanner error={error} stale={stale} what="your tracked series" onRetry={() => setReloadKey((k) => k + 1)} />
       {loading && <p className="muted">Loading…</p>}
       {!loading && !error && rows.length === 0 && onPhone === 0 && (
-        <p className="muted" data-testid="following-empty">
-          Nothing here yet. In <a href={routeHref({ name: 'sources' })}>{PAGE_NAMES.browse}</a>, tap the heart on an English series to track it.
-        </p>
+        <EmptyState variant="first-run" testId="following-empty" action={<ButtonLink href={routeHref({ name: 'sources' })}>Browse for a series</ButtonLink>}>
+          Nothing here yet: tap the heart on an English series to track it.
+        </EmptyState>
       )}
-      {!loading && !error && rows.length > 0 && shown.length === 0 && <p className="muted" data-testid="following-nothing">Nothing matches the search or filter.</p>}
+      {!loading && !error && rows.length > 0 && shown.length === 0 && (
+        <EmptyState variant="filtered" testId="following-nothing" onClear={() => { setQuery(''); setView({ ...view, onlyUnread: false, onlyStarted: false }) }}>
+          Nothing matches the search or filter.
+        </EmptyState>
+      )}
       <ul className={`following-grid mode-${view.mode}`} style={view.cols ? ({ '--following-cols': view.cols } as React.CSSProperties) : undefined} aria-label="Tracked series">
         {shown.map((r) => {
           const last = loadLastRead(browserStorage(), r.source, r.series_id)

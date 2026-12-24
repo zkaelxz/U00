@@ -15,6 +15,7 @@ from .local import (OllamaEngine, _ollama_chat, abort_check_var, is_ollama_cloud
                     ollama_max_request_seconds, ollama_task_reply)
 from .openai_compat import OpenAIEngine
 from .paid_calls import TranslateRunStopped, current_limits
+from .prompts import page_data_block
 from .shared import (
     _empty_usage,
     _backoff_wait_var,
@@ -27,6 +28,7 @@ from .shared import (
     claude_usage,
     redact_secrets,
     request_translations_with_retry,
+    scrub_url_credentials,
     SDK_REQUEST_TIMEOUT,
     usable_reply,
     TranslationCancelled,
@@ -841,7 +843,8 @@ def generate_episode_brief(lines, engine, drama_meta=None, character_names=None,
     if reference:
         source += ("\n\n[Reference only, not part of the episode: the video site's own captions, which "
                    "may be machine-made and wrong. Use them only to settle how names and terms are "
-                   "spelled.]\n" + reference.replace("[", "(").replace("]", ")"))
+                   "spelled.]\n" + page_data_block("site_captions", scrub_url_credentials(
+                       reference.replace("[", "(").replace("]", ")"))))
     language = (drama_meta or {}).get("source_language") or "zh"
     # The stream brief leaves names out on purpose (measured that way), so it gets neither list.
     earlier = ((drama_meta or {}).get("series_note") or "")[-EPISODE_BRIEF_NOTE_CHARS:]
