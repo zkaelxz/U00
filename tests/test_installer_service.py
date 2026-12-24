@@ -1194,7 +1194,7 @@ class TestPrivateFolders:
         win.opening = refuse
         with pytest.raises(service_layout.ServiceError, match=re.escape(f"{inside[0]} couldn't be removed")):
             svc.uninstall()
-        assert any(str(inside[2]) in line and "another process" in line for line in win.logs)
+        assert any(inside[2].name in line and "another process" in line for line in win.logs)
         assert inside[2].is_file() and not other.exists()
 
     def test_uninstall_gives_up_on_a_folder_that_takes_too_long(self, installed, monkeypatch):
