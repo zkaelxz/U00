@@ -5,6 +5,7 @@ import os
 
 import pytest
 
+from services import benchmark_scoring_service as scoring
 from tools import release_check as rc
 
 SRT = "1\n00:00:01,000 --> 00:00:02,000\nhello\n\n2\n00:00:03,000 --> 00:00:04,000\nworld\n"
@@ -394,3 +395,73 @@ def test_translation_runs_three_times_and_the_gate_needs_three(tmp_path, monkeyp
     one = {"id": "t", "kind": "translation", "metric": "chrf", "score": 0.6, "baseline": 0.6}
     assert not rc.gate_passed(_run([one]))
     assert rc.gate_passed(_run([{**one, "scores": [0.59, 0.6, 0.61]}]))
+
+
+def test_golden_lines_ignore_extra_speech_and_punctuation():
+    got = scoring.golden_line_score(
+        [(0.0, 4.0, "um so Hello, WORLD! and more talk"), (60.0, 61.0, "unsubtitled speech")],
+        [(1.0, 2.0, "hello world")], "en")
+    assert got == {"matched": 1.0, "lines": 1, "exact": 1, "missed": 0}
+
+
+def test_golden_lines_count_wrong_missing_and_out_of_window_characters():
+    got = scoring.golden_line_score(
+        [(0.0, 1.0, "abcdx"), (20.0, 21.0, "fghij")],
+        [(0.0, 1.0, "abcde"), (10.0, 11.0, "fghij"), (30.0, 31.0, "♪")], "en")
+    # One wrong character in the first line; the second was heard 9 s late, so all 5 are missing.
+    assert got["matched"] == pytest.approx(1 - 6 / 10)
+    assert (got["lines"], got["exact"], got["missed"]) == (2, 0, 1)
+
+
+def test_a_golden_line_exactly_a_fifth_matched_is_not_missed():
+    assert scoring.golden_line_score([(0.0, 1.0, "a")], [(0.0, 1.0, "abcde")], "en")["missed"] == 0
+    assert scoring.golden_line_score([(0.0, 1.0, "a")], [(0.0, 1.0, "abcdef")], "en")["missed"] == 1
+
+
+def test_golden_lines_reach_one_and_a_half_seconds_and_compare_chinese_as_simplified():
+    reference = [(10.0, 11.0, "這個")]
+    assert scoring.golden_line_score([(12.4, 13.0, "这个")], reference)["matched"] == 1.0
+    assert scoring.golden_line_score([(12.5, 13.0, "这个")], reference)["matched"] == 0.0
+
+
+def test_golden_lines_merge_only_close_identical_subtitles():
+    heard = [(0.0, 2.0, "abc")]
+    close = [(0.0, 1.0, "abc"), (1.2, 2.0, "ABC.")]
+    assert scoring.golden_line_score(heard, close, "en")["lines"] == 1
+    apart = [(0.0, 1.0, "abc"), (2.5, 3.0, "abc")]
+    assert scoring.golden_line_score(heard, apart, "en")["lines"] == 2
+
+
+def test_transcripts_are_saved_per_run_and_kept_out_of_the_results(tmp_path, monkeypatch):
+    clip = {"id": "a/1", "kind": "transcription", "audio": "a.wav", "language": "en", "reference_srt": "r.srt"}
+    path = _write(tmp_path, [clip])
+    import whisper_transcribe
+    monkeypatch.setattr(whisper_transcribe, "transcribe_for_timing", lambda *a, **k: [
+        {"start": 0.5, "end": 1.4, "text": "hello"}, {"start": 60.0, "end": 61.0, "text": "extra"}])
+    monkeypatch.setattr(rc.media_inspect, "duration_seconds", lambda p: 4.0)
+    monkeypatch.setattr(rc.whisper_models, "release_gpu_models", lambda: None)
+    monkeypatch.setattr(rc, "gpu_name", lambda: None)
+    kept, out = tmp_path / "kept", tmp_path / "out"
+    assert rc.main([path, "--yes", "--cpu", "--repeats", "2", "--out", str(out),
+                    "--save-transcripts", str(kept)]) == 0
+    (saved,) = kept.iterdir()
+    assert saved.name.startswith("transcript-") and saved.name.endswith("-1-a_1.json")
+    data = json.loads(saved.read_text(encoding="utf-8"))
+    assert data["id"] == "a/1" and len(data["runs"]) == 2
+    assert data["runs"][0][0] == {"start": 0.5, "end": 1.4, "text": "hello"}
+    (result,) = out.glob("*.json")
+    row = json.loads(result.read_text(encoding="utf-8"))["results"][0]
+    assert "transcript" not in row and "transcripts" not in row
+    assert row["golden"] == {"matched": 0.5, "lines": 2, "exact": 1, "missed": 1}
+    (report,) = out.glob("*.md")
+    assert "| 0.500 | 2 | 1 | 1 |" in report.read_text(encoding="utf-8")
+
+
+def test_the_golden_score_shown_is_the_median_runs():
+    runs = iter([0.9, 0.2, 0.5])
+
+    def one(clip, opts):
+        matched = next(runs)
+        return {"score": matched, "metric": "cer", "golden": {"matched": matched}}
+
+    assert rc.run_repeated(one, {}, None, 3)["golden"] == {"matched": 0.5}
