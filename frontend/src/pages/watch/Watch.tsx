@@ -53,6 +53,7 @@ import { WatchParty } from './WatchParty'
 import { Bookmarks } from './Bookmarks'
 import { TopicChapterList } from './TopicChapterList'
 import { NotesCard } from './NotesCard'
+import { useSuggestion } from './useSuggestion'
 import { useWatchNotes } from './noteOverlay'
 import { useEarMarks } from './useEarMarks'
 import { useLockScreen } from './useLockScreen'
@@ -220,6 +221,8 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
   }
   const fixIndex = fix ? lineIndex.get(fix.lineId) : undefined
   const fixLine = fixIndex === undefined ? null : ordered[fixIndex]
+  const { suggestLine, boxFor } = useSuggestion(canEdit ? ordered : [], setLines, say)
+  const shownLine = fixLine ?? suggestLine ?? current
 
   // Keys anywhere on the page. The picture's frame answers Space and the arrows itself while it has focus (that press
   // arrives already handled); elsewhere, and on an audio title, which has no frame, they are passed to the player here.
@@ -394,25 +397,25 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
             )}
             {original && ordered.length > 0 && (
               <NowCard
-                line={fixLine ?? current}
-                ear={ears.get((fixLine ?? current)?.id ?? -1)}
+                line={shownLine}
+                ear={ears.get(shownLine?.id ?? -1)}
                 dramaId={id}
                 sourceLanguage={sourceLanguage}
                 canEdit={canEdit}
                 fix={fix}
                 busy={busy}
                 status={markStatus || status}
-                onMark={canEdit ? (verdict) => void mark(fixLine ?? current, verdict) : undefined}
-                check={checkOf(fixLine ?? current, checks)}
+                onMark={canEdit ? (verdict) => void mark(shownLine, verdict) : undefined}
+                check={checkOf(shownLine, checks)}
                 onJump={jumpToMarked}
                 markBusy={markBusy}
-                feedback={canEdit && (fixLine ?? current)?.mark === 'wrong' && !fix ? <LineFeedback key={(fixLine ?? current)?.id} id={id} line={(fixLine ?? current) as ReviewLine} onSaved={(saved) => setLines((ls) => ls?.map((l) => (l.id === saved.id ? saved : l)) ?? ls)} /> : undefined}
-                onOpen={startFix}
+                feedback={canEdit && shownLine?.mark === 'wrong' && !fix ? <LineFeedback key={shownLine.id} id={id} line={shownLine} {...boxFor(shownLine)} /> : undefined}
+                onOpen={() => startFix(suggestLine)}
                 onDraft={setDraft}
                 onSave={() => void save()}
                 onCancel={cancel}
                 onAgain={() => {
-                  const line = fixLine ?? current
+                  const line = shownLine
                   if (!line) return
                   resume()
                   player.current?.playLine(line)
@@ -809,11 +812,11 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
     else offer()
   }, [id, boxOpen, ready, canEdit, known, lineIndex, ordered])
 
-  const startFix = () => {
+  const startFix = (held: ReviewLine | null = null) => {
     if (!canEdit || fix || !ready) return
     const el = mediaRef.current
     if (el && !el.paused) player.current?.togglePlay()
-    const line = lineToFix(ordered, el ? el.currentTime : null, current)
+    const line = held ?? lineToFix(ordered, el ? el.currentTime : null, current)
     if (!line) return
     setStatus('')
     setFix(openFix(line))
