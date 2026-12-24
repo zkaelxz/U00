@@ -31,6 +31,7 @@ def track_series(source: str, series_id: str, title: str, url: str = "",
     user can still edit the drama. `follower_id`: who tracks it (default the linker, 0 the PC)."""
     now = time.time()
     with connect() as conn:
+        forget_earlier_arrivals(conn, source, series_id)
         conn.execute("INSERT INTO tracked_series(source, series_id, title, url, drama_id, "
                      "last_checked, linked_by_user_id) VALUES(?, ?, ?, ?, ?, ?, ?) "
                      "ON CONFLICT(source, series_id) DO UPDATE SET title=excluded.title, "
@@ -161,6 +162,8 @@ def forget_drama_links(conn) -> None:
     conn.execute("UPDATE tracked_series SET drama_id=NULL, linked_by_user_id=NULL")
     conn.execute("DELETE FROM imported_chapters")
     conn.execute("DELETE FROM import_retry")
+    from sources.store import forget_move_undo
+    forget_move_undo(conn)
 
 
 def unlink_all_dramas() -> None:
@@ -229,10 +232,24 @@ _SERIES_TABLES = ("tracked_series", "known_chapters", "chapter_poll_validators",
                   "tracked_series_followers")
 
 
+def delete_series_rows(conn, source: str, series_id: str) -> None:
+    for table in _SERIES_TABLES:
+        conn.execute(f"DELETE FROM {table} WHERE source=? AND series_id=?", (source, series_id))
+
+
+def forget_earlier_arrivals(conn, source: str, series_id: str) -> None:
+    """Call before a series starts being tracked: a move that brought an earlier tracking of the same
+    series here is not this one's, and undoing it would replace this one. Nor is a move away from here
+    that was undone: whoever tracks the series next would see it."""
+    conn.execute("DELETE FROM series_migrations WHERE kind='tracked' AND ((new_source=? AND new_series_id=?) "
+                 "OR (undone_at IS NOT NULL AND old_source=? AND old_series_id=?)) "
+                 "AND NOT EXISTS (SELECT 1 FROM tracked_series WHERE source=? AND series_id=?)",
+                 (source, series_id) * 3)
+
+
 def untrack_series(source: str, series_id: str):
     with connect() as conn:
-        for table in _SERIES_TABLES:
-            conn.execute(f"DELETE FROM {table} WHERE source=? AND series_id=?", (source, series_id))
+        delete_series_rows(conn, source, series_id)
 
 
 def follow_series(source: str, series_id: str, user_id: int) -> bool:
@@ -255,8 +272,7 @@ def unfollow_series(source: str, series_id: str, user_id: int) -> bool:
         gone = conn.execute("SELECT 1 FROM tracked_series_followers WHERE source=? AND series_id=?",
                             (source, series_id)).fetchone() is None
         if gone:
-            for table in _SERIES_TABLES:
-                conn.execute(f"DELETE FROM {table} WHERE source=? AND series_id=?", (source, series_id))
+            delete_series_rows(conn, source, series_id)
         conn.commit()
         return gone
     except BaseException:
@@ -283,8 +299,8 @@ def known_chapters(source: str, series_id: str) -> list:
             "ORDER BY first_seen, rowid", (source, series_id))]
 
 
-def chapters_waiting(conn, source: str, series_id: str, drama_id: int) -> tuple:
-    """(imported ids, held ids) of a tracked series for one drama. Held chapters still owe a
+def chapters_waiting(conn, source: str, series_id: str, drama_id: int | None) -> tuple:
+    """(imported ids, held ids) of a tracked series for one drama (None: only CBZ saves can be owed). Held chapters still owe a
     retry or a CBZ save under the old series' ids, so a move must not count them as done."""
     imported = {r[0] for r in conn.execute(
         "SELECT chapter_id FROM imported_chapters WHERE source=? AND series_id=? AND drama_id=?",
@@ -296,74 +312,6 @@ def chapters_waiting(conn, source: str, series_id: str, drama_id: int) -> tuple:
                        (source, series_id)).fetchone()
     held |= set(save_pending_ids(dict(row) if row else {}))
     return imported, held - imported
-
-
-def move_tracked_series(source: str, series_id: str, new_source: str, new_series_id: str,
-                        title: str, url: str, matched, expected_drama_id,
-                        lease_seconds: float, keep_link: bool = True) -> str | None:
-    """Re-points one tracked series at a series on another source in a single write
-    transaction (BEGIN IMMEDIATE, like claim_check_cycle), so a failure leaves the old link
-    exactly as it was and nothing can change the link or the import records between the
-    checks below and the writes. `matched` is (old_chapter_id, new_chapter_id, new_title)
-    per chapter both sources list. The drama link, its owner and the CBZ setting carry over;
-    the old series' import records stay (they are the history). Matched chapters the title
-    already has are recorded as known and as imported into the drama; those still owed a
-    retry or a CBZ save are left unknown so the next check announces them. `expected_drama_id`
-    is the link as stored; with `keep_link` False (that drama was deleted) the new row is
-    unlinked instead of inheriting the dead id. Returns None when
-    moved, else why not: "missing", "taken", "changed" (the drama link is no longer the one
-    the plan was made for) or "busy" (a chapter check holds its lease)."""
-    now = time.time()
-    conn = connect()
-    try:
-        conn.execute("BEGIN IMMEDIATE")
-        old = conn.execute("SELECT * FROM tracked_series WHERE source=? AND series_id=?",
-                           (source, series_id)).fetchone()
-        if old is None:
-            conn.rollback()
-            return "missing"
-        if conn.execute("SELECT 1 FROM tracked_series WHERE source=? AND series_id=?",
-                        (new_source, new_series_id)).fetchone() is not None:
-            conn.rollback()
-            return "taken"
-        if old["drama_id"] != expected_drama_id:
-            conn.rollback()
-            return "changed"
-        started = _setting_float(conn, CHECK_CYCLE_LEASE_KEY)
-        if started and now - started < lease_seconds:
-            conn.rollback()
-            return "busy"
-        drama_id = old["drama_id"] if keep_link else None
-        imported, held = (chapters_waiting(conn, source, series_id, drama_id)
-                          if drama_id is not None else (set(), set()))
-        done = [m for m in matched if m[0] not in held]
-        conn.execute("INSERT INTO tracked_series(source, series_id, title, url, drama_id, "
-                     "last_checked, linked_by_user_id, save_cbz, save_cbz_by_user_id, auto_import) "
-                     "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                     (new_source, new_series_id, title, stored_url(url), drama_id, now,
-                      old["linked_by_user_id"], old["save_cbz"], old["save_cbz_by_user_id"],
-                      old["auto_import"]))
-        conn.executemany("INSERT OR IGNORE INTO known_chapters(source, series_id, chapter_id, "
-                         "title, first_seen) VALUES(?, ?, ?, ?, ?)",
-                         [(new_source, new_series_id, str(n), t, now) for _, n, t in done])
-        conn.executemany("INSERT OR IGNORE INTO imported_chapters(source, series_id, "
-                         "chapter_id, drama_id, imported_at) VALUES(?, ?, ?, ?, ?)",
-                         [(new_source, new_series_id, str(n), drama_id, now)
-                          for o, n, _ in done if o in imported])
-        conn.execute("INSERT OR IGNORE INTO tracked_series_followers(source, series_id, user_id) "
-                     "SELECT ?, ?, user_id FROM tracked_series_followers WHERE source=? AND series_id=?",
-                     (new_source, new_series_id, source, series_id))
-        conn.execute("UPDATE chapter_notifications SET dismissed=1 WHERE source=? AND series_id=?",
-                     (source, series_id))
-        for table in _SERIES_TABLES:
-            conn.execute(f"DELETE FROM {table} WHERE source=? AND series_id=?", (source, series_id))
-        conn.commit()
-        return None
-    except BaseException:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
 
 
 def poll_validators(source: str, series_id: str, max_age: float | None = None) -> dict:
@@ -466,6 +414,11 @@ def claim_check_cycle(now: float, lease_seconds: float):
         return token
     finally:
         conn.close()
+
+
+def check_running(conn, lease_seconds: float) -> bool:
+    started = _setting_float(conn, CHECK_CYCLE_LEASE_KEY)
+    return bool(started) and time.time() - started < lease_seconds
 
 
 def release_check_cycle(token) -> None:

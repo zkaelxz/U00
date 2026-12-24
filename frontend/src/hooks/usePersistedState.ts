@@ -14,7 +14,7 @@ export const ACCOUNT_KEYS: readonly string[] = [
   'baihe.run.', 'baihe.draft.',
   // Typed names, reading places, and pointers to the last person's own run, stream, series and titles.
   'baihe.pref.glossary.ui.', 'baihe.pref.makeSubtitles.run', 'baihe.pref.live.startedLink', 'baihe.pref.sources.lastSeries',
-  'baihe.pref.sources.lastRead.', 'baihe.pref.sources.readList.', 'baihe.pref.sources.importInto.', 'baihe.pref.manga.last.', 'baihe.pref.manga.view.', 'baihe.pref.review.at.',
+  'baihe.pref.sources.lastRead.', 'baihe.pref.sources.moveUndo.', 'baihe.pref.sources.readList.', 'baihe.pref.sources.importInto.', 'baihe.pref.manga.last.', 'baihe.pref.manga.view.', 'baihe.pref.review.at.',
   'baihe.pref.review.compare.cleared.', 'baihe.pref.source.optionsSaved.', 'baihe.pref.jobs.filters',
   // How a comic is shown is sent to the account that has none yet, and the others start translating it.
   'baihe.pref.comic.view.', 'baihe.pref.comic.chapters.', 'baihe.pref.comic.readTranslated', 'baihe.pref.comic.englishAsIRead.',
