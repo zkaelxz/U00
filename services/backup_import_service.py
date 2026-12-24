@@ -668,6 +668,9 @@ def _import_from(snap_db, ids, stagings, staging, principal, join=None, bank=(No
                      "is_private": defaults["is_private"], "series": {}, "media_dir": None,
                      "join": join or {}}
         try:
+            for folder in filter(None, stagings.values()):
+                # copy_drama writes the page rows' names with "/".
+                comic_chapters.use_forward_slashes(folder)
             dst.execute("BEGIN IMMEDIATE")
             drs.refuse_newer_copy(src)
             for old_id in ids:
@@ -692,12 +695,6 @@ def _import_from(snap_db, ids, stagings, staging, principal, join=None, bank=(No
             bank_added = _import_voice_bank(dst, bank[0], bank[1], clips)
             if folders:
                 drs.move_media_in(staging, folders, _FOLDER_EXISTS)
-                for did in folders:
-                    # copy_drama wrote the page rows' names with "/". One title's damaged file must
-                    # not cost the others their import. A write that fails does stop it: trying
-                    # again can still keep the labels.
-                    if not comic_chapters.use_forward_slashes(did):
-                        log.warning("Drama import: title %s keeps its chapter file as it was", did)
             dst.commit()
         except BaseException as exc:
             dst.rollback()

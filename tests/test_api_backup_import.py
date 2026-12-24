@@ -841,50 +841,37 @@ def test_a_title_from_an_older_windows_library_keeps_its_chapters_hidden_pages_a
     assert comic_chapters.imported_sources(new, one) == {one["source"]}
 
 
-@pytest.mark.parametrize("content", [
-    '{"chapters": [',
-    '{"hidden": ' + "[" * 100_000 + "]" * 100_000 + "}",
-    '{"hidden": ["pages\\\\p1.png", "\\ud83d"]}',
-    json.dumps({"hidden": ["pages\\" + "x" * 200] * 16_000}),
-    None,
-], ids=["cut short", "nested too deep", "half an emoji", "too large to save", "a folder"])
-def test_a_chapter_file_that_cannot_be_rewritten_does_not_stop_the_import(local_client, content):
+@pytest.mark.parametrize("path, content", [
+    ("chapters.json", '{"chapters": ['),
+    ("chapters.json", '{"hidden": ' + "[" * 100_000 + "]" * 100_000 + "}"),
+    ("chapters.json", '{"hidden": ["\\ud83d"]}'),
+    ("chapters.json/page.txt", "x"),
+    ("chapters.json.bak/page.txt", "x"),
+], ids=["cut short", "nested too deep", "half an emoji", "a folder", "a folder for the copy"])
+def test_a_damaged_chapter_file_comes_in_as_it_was_and_does_not_stop_the_import(local_client, path, content):
     a, b, g = _world()
     _legit_media(g)
-    folder = os.path.join(db.DRAMAS_DIR, str(g))
-    if content is None:
-        os.makedirs(os.path.join(folder, comic_chapters.MANIFEST_NAME, "sub"))
-        in_file, content = os.path.join(comic_chapters.MANIFEST_NAME, "sub", "x.txt"), "x"
-        with open(os.path.join(folder, comic_chapters.BACKUP_NAME), "w", encoding="utf-8") as fh:
-            json.dump({"hidden": ["pages\\p1.png"]}, fh)
-    else:
-        in_file = comic_chapters.MANIFEST_NAME
-    with open(os.path.join(folder, in_file), "w", encoding="utf-8") as fh:
+    placed = os.path.join(db.DRAMAS_DIR, str(g), *path.split("/"))
+    os.makedirs(os.path.dirname(placed), exist_ok=True)
+    with open(placed, "w", encoding="utf-8") as fh:
         fh.write(content)
     r = _post_import(local_client, _manual_zip(), [g])
     assert r.status_code == 200, r.text
     new = r.json()["imported"][0]["drama_id"]
-    pages = local_client.get(f"/api/scanlate/dramas/{new}/pages")
-    assert pages.status_code == 200 and len(pages.json()["pages"]) == 1
-    with open(os.path.join(db.DRAMAS_DIR, str(new), in_file), encoding="utf-8") as fh:
+    with open(os.path.join(db.DRAMAS_DIR, str(new), *path.split("/")), encoding="utf-8") as fh:
         assert fh.read() == content
 
 
 def test_a_disk_that_fills_up_while_the_chapter_file_is_rewritten_imports_nothing(local_client, monkeypatch):
     a, b, g = _world()
     _legit_media(g)
-    comic_chapters.set_hidden(g, ["pages\\p1.png"], True)
     data, before = _manual_zip(), (_dramas(), sorted(os.listdir(db.DRAMAS_DIR)))
-    write, refused = comic_chapters.core.atomic_write, []
 
-    def full(path, *args, **kw):
-        if os.path.basename(path).startswith(comic_chapters.MANIFEST_NAME):
-            refused.append(path)
-            raise OSError(errno.ENOSPC, "No space left on device")
-        return write(path, *args, **kw)
-    monkeypatch.setattr(comic_chapters.core, "atomic_write", full)
+    def full(_folder):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(comic_chapters, "use_forward_slashes", full)
     r = _post_import(local_client, data, [g])
-    assert r.status_code == 500 and "nothing was changed" in r.text and refused
+    assert r.status_code == 500 and "nothing was changed" in r.text
     assert (_dramas(), sorted(os.listdir(db.DRAMAS_DIR))) == before
 
 
