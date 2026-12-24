@@ -134,9 +134,21 @@ export default function ExportStage() {
   const sentForm = earMarks || !form.earPlacement ? form : { ...form, earPlacement: false }
   // The ASS style is one form for every export that uses it, so it renders once: in the first of these blocks that does.
   const styleHome: ExportBlockId = fmt === 'ass' ? 'subtitles' : videoUsesAssStyle(video) ? 'export_video' : 'burned_video'
-  const styleForm = styleHome === 'export_video' ? { ...form, field: videoAssField(video) } : form
+  // Export video has its own language, so one of those exports can hold source text while another is English.
+  const shown = shownExportBlocks(kind, simple, inputs)
+  const fileText = fmt === 'ass' || shown.includes('burned_video') ? form.field : 'en'
+  const videoText = shown.includes('export_video') && videoUsesAssStyle(video) ? videoAssField(video) : 'en'
   const assStyle = options
-    ? <ExportAss form={styleForm} setForm={(f) => setForm({ ...f, field: form.field })} options={options} earMarks={earMarks} sourceLanguage={drama.source_language} />
+    ? (
+      <ExportAss
+        form={form}
+        setForm={setForm}
+        options={options}
+        sourceText={fileText !== 'en' || videoText !== 'en'}
+        earMarks={earMarks}
+        sourceLanguage={drama.source_language}
+      />
+    )
     : <ErrorBanner error={optionsError} />
   const styleIn = (id: ExportBlockId) => styleHome === id ? assStyle : <p className="muted">Uses the ASS style set in {EXPORT_BLOCK_TITLES[styleHome]}.</p>
   const mediaRequest = (field = form.field) =>
@@ -144,7 +156,6 @@ export default function ExportStage() {
       ? buildAssRequest({ ...sentForm, field, soundCaptions: !!r?.sound_captioned_lines && form.soundCaptions }, options)
       : { error: 'The style options have not loaded yet.' }
   const reasonOf = (id: ExportBlockId) => exportBlockReason(id, inputs) ?? (id === 'burned_video' && libass ? NO_LIBASS : null)
-  const shown = shownExportBlocks(kind, simple, inputs)
   // Picked once, after the reads that decide the reasons have answered, and the blocks mount only then: a block that
   // opened later could fold under a click aimed at it, and remounting one would drop a started export. From then on
   // only the viewer opens and folds blocks. The libass check is not awaited: Burned-in video always comes after Export

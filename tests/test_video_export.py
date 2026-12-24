@@ -366,14 +366,15 @@ def _values(cmd, flag):
 class TestExportVideoCommand:
     def test_a_soft_mkv_copies_the_picture_and_sound_and_adds_the_track(self):
         assert _export("out.mkv") == [
-            "ffmpeg", "-y", *ve.local_input(), "-i", "in.mkv", *ve.local_input("srt"), "-i", "subs0.srt",
+            "ffmpeg", "-y", "-fflags", "+genpts", *ve.local_input(), "-i", "in.mkv",
+            *ve.local_input("srt"), "-i", "subs0.srt",
             "-map", "0:V:0", "-map", "0:a:0", "-map", "1:s:0",
             "-c:v", "copy", "-c:a:0", "copy",
-            "-c:s", "srt", "-metadata:s:s:0", "language=eng", "-disposition:s:0", "default", "out.mkv"]
+            "-c:s", "copy", "-metadata:s:s:0", "language=eng", "-disposition:s:0", "default", "out.mkv"]
 
     def test_an_ass_track_stays_ass_in_an_mkv(self):
         cmd = _export("out.mkv", subtitles=[("subs0.ass", "eng")])
-        assert _values(cmd, "-c:s") == ["ass"]
+        assert _values(cmd, "-c:s") == ["copy"]
         assert _values(cmd, "-format_whitelist")[1] == "ass"
 
     def test_a_soft_mp4_holds_mov_text_and_starts_before_it_has_loaded(self):
@@ -389,10 +390,13 @@ class TestExportVideoCommand:
         assert _values(cmd, "-metadata:s:s:1") == ["language=jpn"]
         assert _values(cmd, "-disposition:s:0") == ["default"] and _values(cmd, "-disposition:s:1") == ["0"]
 
-    @pytest.mark.parametrize("out,codecs", [("out.mp4", ["copy", "aac", "aac"]), ("out.mkv", ["copy"] * 3)])
-    def test_only_an_mp4_has_sound_it_cannot_hold_converted(self, out, codecs):
-        cmd = _export(out, audio_codecs=["aac", "opus", "flac"])
-        assert [_values(cmd, f"-c:a:{i}") for i in range(3)] == [[c] for c in codecs]
+    @pytest.mark.parametrize("out,converted", [
+        ("out.mp4", {"opus", "flac", "mp3", "pcm_s16le", "adpcm_ima_qt"}), ("out.mkv", {"adpcm_ima_qt"})])
+    def test_sound_the_file_type_cannot_hold_or_play_is_converted(self, out, converted):
+        codecs = ["aac", "ac3", "opus", "flac", "mp3", "pcm_s16le", "adpcm_ima_qt"]
+        cmd = _export(out, audio_codecs=codecs)
+        done = {codec: _values(cmd, f"-c:a:{i}")[0] for i, codec in enumerate(codecs)}
+        assert done == {codec: "aac" if codec in converted else "copy" for codec in codecs}
 
     def test_a_sound_track_ffprobe_cannot_name_is_left_out(self):
         cmd = _export(audio_codecs=["?", "aac"])
@@ -405,18 +409,24 @@ class TestExportVideoCommand:
     @pytest.mark.parametrize("out", ["out.mp4", "out.mkv"])
     def test_burning_in_re_encodes_the_picture_and_adds_no_track(self, out):
         cmd = _export(out, subtitles=[("subs0.ass", "eng")], burn=True)
-        assert _values(cmd, "-vf") == ["subtitles=subs0.ass,pad=ceil(iw/2)*2:ceil(ih/2)*2"]
+        assert _values(cmd, "-vf") == ["subtitles=subs0.ass,crop=trunc(iw/2)*2:trunc(ih/2)*2"]
         assert _values(cmd, "-c:v") == ["libx264"] and _values(cmd, "-pix_fmt") == ["yuv420p"]
         assert _values(cmd, "-i") == ["in.mkv"] and _values(cmd, "-map") == ["0:V:0", "0:a:0"]
         assert "-c:s" not in cmd and _values(cmd, "-c:a:0") == ["copy"]
 
-    @pytest.mark.parametrize("dub_first,maps,codecs", [
-        (False, ["0:a:0", "1:a:0"], ["copy", "aac"]), (True, ["1:a:0", "0:a:0"], ["aac", "copy"])])
-    def test_an_added_dub_is_a_second_track_and_the_chosen_one_plays_first(self, dub_first, maps, codecs):
+    def test_burning_in_caps_a_frame_rate_the_source_does_not_name(self):
+        assert _values(_export(subtitles=[("subs0.ass", "eng")], burn=True), "-fpsmax") == ["60"]
+        assert "-fpsmax" not in _export()   # a copied picture has nothing to cap, and ffmpeg refuses it there
+
+    @pytest.mark.parametrize("dub_first,maps,codecs,flags", [
+        # The source's own flag says which of its tracks plays, and that need not be its first.
+        (False, ["0:a:0", "1:a:0"], ["copy", "aac"], [[], ["-default"]]),
+        (True, ["1:a:0", "0:a:0"], ["aac", "copy"], [["default"], ["-default"]])])
+    def test_an_added_dub_is_a_second_track_and_the_chosen_one_plays_first(self, dub_first, maps, codecs, flags):
         cmd = _export(dub_path="dub.wav", dub_language="eng", dub_first=dub_first)
         assert _values(cmd, "-map") == ["0:V:0", *maps, "2:s:0"]
         assert [_values(cmd, f"-c:a:{i}")[0] for i in range(2)] == codecs
-        assert _values(cmd, "-disposition:a:0") == ["default"] and _values(cmd, "-disposition:a:1") == ["0"]
+        assert [_values(cmd, f"-disposition:a:{i}") for i in range(2)] == flags
         dub = maps.index("1:a:0")
         assert _values(cmd, f"-metadata:s:a:{dub}") == ["language=eng", "handler_name=Dub"]
         assert f"-metadata:s:a:{1 - dub}" not in cmd
@@ -431,6 +441,11 @@ class TestExportVideoCommand:
         assert _values(cmd, "-disposition:a:0") == ["default"]
         # A dub shorter than the video must not cut the video off.
         assert "-shortest" not in cmd
+
+    def test_a_dub_added_to_a_silent_video_plays_by_default(self):
+        cmd = _export(audio_codecs=[], dub_path="dub.wav")
+        assert _values(cmd, "-map") == ["0:V:0", "1:a:0", "2:s:0"]
+        assert _values(cmd, "-disposition:a:0") == ["default"]
 
     def test_chapters_are_read_from_the_last_input(self):
         cmd = _export(dub_path="dub.wav", chapters_path="chapters.ffmeta",
@@ -481,7 +496,7 @@ def test_export_video_with_real_ffmpeg(tmp_path, out, burn, picture, tracks):
     result = subprocess.run(cmd, cwd=tmp_path, capture_output=True, timeout=60)
     assert result.returncode == 0, result.stderr[-800:]
     video, *others = media_inspect.run_ffprobe(str(tmp_path / out))["streams"]
-    assert video["codec_name"] == picture
+    assert (video["codec_name"], video["width"], video["height"]) == (picture, *((64, 48) if burn else (65, 49)))
     assert [(s["codec_name"], s.get("tags", {}).get("language")) for s in others] == tracks
     on = [s["codec_type"] for s in others if s["disposition"]["default"]]
     assert on == (["audio"] if burn else ["audio", "subtitle"])

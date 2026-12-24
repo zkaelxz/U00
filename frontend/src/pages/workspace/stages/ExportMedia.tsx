@@ -162,7 +162,7 @@ function MediaJobSection({ id, label, kind, start, blockedReason, opening, start
                 <a href={artifactUrl(dramaId, kind)} download>Download {artifact.name}</a>{' '}
                 <span className="muted">({formatBytes(artifact.size)})</span>
               </span>
-              {openFolder && <OpenFolderButton open={openFolder} size="sm" title="Show this file on the PC" />}
+              {openFolder && <OpenFolderButton open={openFolder} size="sm" title="Show this file on the PC" inside={`exports\\${kind}`} />}
             </div>
           )}
         </>
@@ -256,13 +256,13 @@ export function ExportVideoBlock({ choices, onChange, hasDub, request, reason, o
       <div className="export-form export-video-form">
         {pick('container', 'File type', [['mp4', 'MP4'], ['mkv', 'MKV']], 'MP4 plays on most phones and TVs. MKV holds any video, and ASS subtitles.')}
         {pick('subtitles', 'Subtitles', [['soft', 'Track to turn on and off'], ['burned', 'Burned into the picture']])}
-        {pick('field', 'Language', burned ? VIDEO_LANGUAGES : [...VIDEO_LANGUAGES, ['both', 'Both (two tracks)']], burned ? 'Only one language can be burned in. For both, choose a track.' : undefined)}
+        {pick('field', 'Language', burned ? VIDEO_LANGUAGES : [...VIDEO_LANGUAGES, ['both', 'Both (two tracks)']], burned ? 'Only one language can be burned in here. For both, choose a track.' : undefined)}
         {choices.container === 'mkv' && !burned && pick('subtitle_format', 'Subtitle format', [['srt', 'SRT (works everywhere)'], ['ass', 'ASS (keeps the styling)']], ASS_TRACK_HELP)}
         {hasDub && pick('dub', 'Dub track', [['none', 'Leave out'], ['add', 'Add as a second audio track'], ['replace', 'Replace the original sound']])}
         {choices.dub === 'add' && pick('default_audio', 'Plays first', [['original', 'Original sound'], ['dub', 'Dub']], 'The audio track that plays unless another one is picked in the player.')}
       </div>
       {children}
-      <p className="muted">{burned ? 'Burning in re-encodes the video and takes a while.' : 'The picture is copied as it is, so this is quick.'}</p>
+      <p className="muted">{burned ? 'Burning in re-encodes the video and takes a while.' : "The picture is copied as it is, so this is quick. If a phone or TV can't play the file, burn the subtitles in instead."}</p>
     </MediaJobSection>
   )
 }

@@ -363,6 +363,30 @@ test('Export video: burning in says it takes a while, sends the ASS style, can b
   await expect(group.getByLabel('Language', { exact: true })).toHaveValue('both')
 })
 
+test('the shared ASS style offers Reading line and Karaoke while any export using it has source text', async ({ page }) => {
+  const group = exportBlock(page, 'Export video')
+  // Opening one block folds the other.
+  const setFileLanguage = async (language: 'en' | 'zh') => {
+    await openExportBlock(page, 'Subtitle file')
+    await exportBlock(page, 'Subtitle file').getByLabel('Language', { exact: true }).selectOption(language)
+    await openExportBlock(page, 'Export video')
+  }
+  await page.goto('/#/drama/1/export')
+  await setFileLanguage('zh')
+  await group.getByLabel('Subtitles', { exact: true }).selectOption('burned')
+  await group.getByText('ASS style', { exact: true }).click()
+  const sourceOnly = group.getByRole('switch', { name: /^(Reading line|Karaoke)$/ })
+  // Burned-in video takes the Subtitle file's language, so an Export video in English must not hide them.
+  await expect(group.getByLabel('Language', { exact: true })).toHaveValue('en')
+  await expect(sourceOnly).toHaveCount(2)
+
+  await setFileLanguage('en')
+  await expect(group.getByRole('switch', { name: 'Colour each speaker' })).toBeVisible()
+  await expect(sourceOnly).toHaveCount(0)
+  await group.getByLabel('Language', { exact: true }).selectOption('zh')
+  await expect(sourceOnly).toHaveCount(2)
+})
+
 test('mark as exported posts once and shows the new status', async ({ page }) => {
   let posts = 0
   await page.route('**/api/export/dramas/1/mark-exported', (route) => {

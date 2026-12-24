@@ -22,7 +22,7 @@ from services import listen_service
 import storage
 import video_export
 from core import Line
-from lib import proc
+from lib import atomic_write, proc
 from services import artifact_service, export_service, media_export_service
 from lib.errors import NotFoundError
 from tests.api_helpers import error_of
@@ -589,8 +589,8 @@ def _values(cmd, flag):
 
 @pytest.mark.parametrize("body,codec,text", [
     ({}, "mov_text", "subs0.srt"),
-    ({"container": "mkv"}, "srt", "subs0.srt"),
-    ({"container": "mkv", "subtitle_format": "ass"}, "ass", "subs0.ass"),
+    ({"container": "mkv"}, "copy", "subs0.srt"),
+    ({"container": "mkv", "subtitle_format": "ass"}, "copy", "subs0.ass"),
 ])
 def test_export_video_adds_a_subtitle_track(local_client, drama, isolated_db, fake_ffmpeg, body, codec, text):
     _add_video(isolated_db, drama, "source.mkv")
@@ -619,6 +619,15 @@ def test_export_video_adds_a_track_per_language(local_client, drama, isolated_db
     assert 'filename="D - subtitled (ja+en).mp4"' in r.headers["content-disposition"]
 
 
+@pytest.mark.parametrize("container,written", [("mp4", "C:\\\u2060new"), ("mkv", "C:\\new")])
+def test_a_backslash_in_a_line_is_kept_from_reading_as_a_line_break(
+        local_client, drama, isolated_db, fake_ffmpeg, container, written):
+    isolated_db.save_lines(drama, [Line(idx=0, start=0.0, end=2.0, zh="你好", en="It is in C:\\new")])
+    _add_video(isolated_db, drama)
+    assert _export_video(local_client, drama, container=container)["status"] == "done"
+    assert f"It is in {written}\n" in fake_ffmpeg.texts["subs0.srt"]
+
+
 def test_export_video_burns_in_one_language_with_the_ass_style(local_client, drama, isolated_db, fake_ffmpeg):
     _add_video(isolated_db, drama, "source.webm")
     # The style's own language is ignored: the form has one language choice.
@@ -631,13 +640,13 @@ def test_export_video_burns_in_one_language_with_the_ass_style(local_client, dra
     assert "你好" in ass and "Hello" not in ass and ",37," in ass
 
 
-@pytest.mark.parametrize("body,sound,first", [
-    ({"dub": "add"}, ["0:a:0", "1:a:0"], "0:a:0"),
-    ({"dub": "add", "default_audio": "dub"}, ["1:a:0", "0:a:0"], "1:a:0"),
-    ({"dub": "replace"}, ["1:a:0"], "1:a:0"),
-    ({"dub": "none", "default_audio": "dub"}, ["0:a:0"], None),
+@pytest.mark.parametrize("body,sound,flags", [
+    ({"dub": "add"}, ["0:a:0", "1:a:0"], [[], ["-default"]]),
+    ({"dub": "add", "default_audio": "dub"}, ["1:a:0", "0:a:0"], [["default"], ["-default"]]),
+    ({"dub": "replace"}, ["1:a:0"], [["default"], []]),
+    ({"dub": "none", "default_audio": "dub"}, ["0:a:0"], [[], []]),
 ])
-def test_export_video_puts_the_dub_where_asked(local_client, drama, isolated_db, fake_ffmpeg, body, sound, first):
+def test_export_video_puts_the_dub_where_asked(local_client, drama, isolated_db, fake_ffmpeg, body, sound, flags):
     _add_video(isolated_db, drama)
     _touch(isolated_db, drama, "dub_track.wav")
     assert _export_video(local_client, drama, **body)["status"] == "done"
@@ -645,7 +654,7 @@ def test_export_video_puts_the_dub_where_asked(local_client, drama, isolated_db,
     maps = [m for m in _values(cmd, "-map") if ":a:" in m]
     assert maps == sound
     assert (os.path.join(isolated_db.drama_dir(drama), "dub_track.wav") in cmd) is (body["dub"] != "none")
-    assert _values(cmd, "-disposition:a:0") == (["default"] if first else [])
+    assert [_values(cmd, f"-disposition:a:{i}") for i in range(2)] == flags
 
 
 def test_export_video_carries_the_titles_chapters(local_client, drama, isolated_db, fake_ffmpeg):
@@ -670,7 +679,7 @@ def test_export_video_works_for_a_title_and_file_with_awkward_characters(
 
 @pytest.mark.parametrize("body,message", [
     ({"subtitles": "burned", "field": "both"},
-     "Only one language can be burned in. Pick one, or keep both as subtitle tracks."),
+     "Only one language can be burned in here. Pick one, or keep both as subtitle tracks."),
     ({"subtitle_format": "ass"}, "An MP4 can't hold ASS subtitles. Pick SRT, or export an MKV."),
     ({"dub": "add"}, "There is no dub track for this title."),
     ({"dub": "replace"}, "There is no dub track for this title."),
@@ -700,7 +709,7 @@ def test_export_video_keeps_a_picture_an_mp4_cannot_hold_out_of_a_soft_mp4_only(
     r = local_client.post(f"/api/export/dramas/{drama}/export-video", json={})
     assert r.status_code == 422
     assert error_of(r)["message"] == \
-        "An MP4 can't hold this video as it is. Export an MKV, or burn the subtitles in."
+        "This video won't work in an MP4 as it is. Export an MKV, or burn the subtitles in."
     assert _export_video(local_client, drama, container="mkv")["status"] == "done"
     assert _export_video(local_client, drama, subtitles="burned")["status"] == "done"
 
@@ -742,6 +751,16 @@ def test_export_video_refuses_a_language_with_no_text(local_client, isolated_db,
     assert _export_video(local_client, raw, field="zh")["status"] == "done"
 
 
+def test_a_second_export_video_is_refused_before_the_source_is_read(
+        local_client, drama, isolated_db, monkeypatch):
+    _add_video(isolated_db, drama)
+    with job_table._lock:
+        job_table._jobs[f"export_video_{drama}"] = {"status": "running"}
+    monkeypatch.setattr(media_inspect, "run_ffprobe", lambda path, **kw: pytest.fail("the source was read"))
+    r = local_client.post(f"/api/export/dramas/{drama}/export-video")
+    assert r.status_code == 409 and "already running" in error_of(r)["message"]
+
+
 def test_export_video_waits_for_a_running_dub_only_when_it_uses_one(local_client, drama, isolated_db):
     _add_video(isolated_db, drama)
     _touch(isolated_db, drama, "dub_track.wav")
@@ -765,6 +784,74 @@ def test_export_video_failure_leaves_no_file_and_names_no_path(
     served = local_client.get(f"/api/jobs/export_video_{drama}").text + local_client.get("/api/jobs").text
     assert isolated_db.drama_dir(drama) not in served and "source.mp4" not in served
     _no_artifact(drama, "export_video")
+
+
+@pytest.fixture
+def held_by_windows(monkeypatch):
+    """Names of files another program has open, which Windows won't let anything replace or delete."""
+    held = set()
+
+    def refusing(real):
+        def act(*paths, **kw):
+            if os.path.basename(paths[-1]) in held:
+                error = PermissionError(13, "Access is denied")
+                error.winerror = 5
+                raise error
+            return real(*paths, **kw)
+        return act
+    monkeypatch.setattr(os, "replace", refusing(os.replace))
+    monkeypatch.setattr(os, "remove", refusing(os.remove))
+    monkeypatch.setattr(atomic_write, "_ON_WINDOWS", True)
+    monkeypatch.setattr(atomic_write, "_REPLACE_DELAY", 0)
+    return held
+
+
+def test_an_export_finished_while_the_earlier_one_is_open_is_kept_and_offered(
+        local_client, drama, isolated_db, fake_ffmpeg, held_by_windows, monkeypatch):
+    _add_video(isolated_db, drama)
+    assert _export_video(local_client, drama)["status"] == "done"
+    first = f"export_video_{drama}.mp4"
+    held_by_windows.add(first)
+    os.utime(artifact_service.get_artifact(drama, "export_video")["path"], (1, 1))
+
+    assert _export_video(local_client, drama, field="zh")["status"] == "done"
+    assert artifact_service.get_artifact(drama, "export_video")["name"] == f"export_video_{drama}_2.mp4"
+    r = local_client.get(f"/api/artifacts/dramas/{drama}/export_video")
+    assert 'filename="D - subtitled (zh).mp4"' in r.headers["content-disposition"]
+
+    held_by_windows.clear()
+    assert _export_video(local_client, drama)["status"] == "done"
+    folder = os.path.dirname(artifact_service.get_artifact(drama, "export_video")["path"])
+    assert [name for name in os.listdir(folder) if not name.startswith(".")] == [first]
+
+
+def test_export_video_takes_the_length_from_the_titles_sound_when_the_video_names_none(
+        local_client, drama, isolated_db, fake_ffmpeg, monkeypatch):
+    """A browser recording states no length, and the progress is a share of it."""
+    _add_video(isolated_db, drama, "source.webm")
+    _touch(isolated_db, drama, "audio.wav")
+    isolated_db.update_drama(drama, audio_filename="audio.wav")
+    silent = {"format": {}, "streams": fake_ffmpeg.probe["streams"]}
+    monkeypatch.setattr(media_inspect, "run_ffprobe", lambda path, **kw: (
+        {"format": {"duration": "8.0"}, "streams": []} if path.endswith("audio.wav") else silent))
+    seen = []
+
+    def half_way(cmd, timeout, **kwargs):
+        yield {"line": "out_time_us=4000000\n"}
+        seen.append(background_jobs.get_status(f"export_video_{drama}")["progress"])
+        with open(os.path.join(kwargs["cwd"], cmd[-1]), "wb") as f:
+            f.write(b"media")
+        yield dict(fake_ffmpeg.end)
+    monkeypatch.setattr(proc, "stream_tree", half_way)
+    assert _export_video(local_client, drama)["status"] == "done"
+    assert seen == [0.5]
+
+
+def test_a_long_video_gets_the_time_its_burn_in_takes(local_client, drama, isolated_db, fake_ffmpeg):
+    _add_video(isolated_db, drama)
+    fake_ffmpeg.probe["format"]["duration"] = str(5 * 3600)
+    assert _export_video(local_client, drama, subtitles="burned")["status"] == "done"
+    assert fake_ffmpeg.calls[0][1]["timeout"] > 24 * 3600
 
 
 def test_export_video_responses_hold_no_path(local_client, drama, isolated_db):

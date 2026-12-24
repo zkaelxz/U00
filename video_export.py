@@ -167,10 +167,16 @@ def replace_audio_with_dub_cmd(video_path: str, dub_audio_path: str, out_path: s
     ]
 
 
-# What an MP4 takes as it is. ffmpeg would also copy Opus, FLAC or PCM sound into one, but many phones and TVs
-# then play the picture in silence, so any other sound is converted to AAC.
+# The pictures copied into an MP4 as they are. Any other either can't go in one (VP8) or plays almost nowhere from one.
 MP4_VIDEO_CODECS = frozenset(("h264", "hevc", "av1", "vp9", "mpeg4"))
-MP4_AUDIO_CODECS = frozenset(("aac", "mp3", "ac3", "eac3"))
+# The sound each file type keeps as it is; any other becomes AAC. ffmpeg would also copy Opus, FLAC or PCM into an
+# MP4, but many phones and TVs then play the picture in silence, and it refuses low-rate MP3 there and some
+# QuickTime formats in an MKV.
+KEPT_AUDIO_CODECS = {
+    ".mp4": frozenset(("aac", "ac3", "eac3")),
+    ".mkv": frozenset(("aac", "ac3", "eac3", "mp3", "mp2", "opus", "vorbis", "flac", "alac", "dts", "truehd",
+                       "pcm_s16le", "pcm_s16be", "pcm_s24le", "pcm_s24be")),
+}
 
 
 def export_video_cmd(video_path: str, out_path: str, *, video_codec: str | None, audio_codecs: list,
@@ -184,43 +190,48 @@ def export_video_cmd(video_path: str, out_path: str, *, video_codec: str | None,
     file drawn into the picture. That file's name goes into a filter string unescaped, so it must be a plain
     name in ffmpeg's working folder. The dub joins the source's sound, or stands in for it when keep_original
     is off; dub_first makes it the track that plays by default."""
-    mp4 = os.path.splitext(out_path)[1].lower() == ".mp4"
+    ext = os.path.splitext(out_path)[1].lower()
+    mp4 = ext == ".mp4"
     files = [(LOCAL_MEDIA_FORMATS, video_path)]
     # V rather than v: cover art counts as a video stream too.
     maps = ["-map", "0:V:0"]
 
     # "?" is a track ffprobe can't name (a phone's spatial audio): ffmpeg fails the whole run over one.
-    tracks = [(f"0:a:{i}", "aac" if mp4 and codec not in MP4_AUDIO_CODECS else "copy")
+    tracks = [(f"0:a:{i}", "copy" if codec in KEPT_AUDIO_CODECS[ext] else "aac")
               for i, codec in enumerate(audio_codecs) if codec != "?"]
     dub = None
     if dub_path:
         dub = (f"{len(files)}:a:0", "aac")
         files.append(("wav", dub_path))
         original = tracks if keep_original else []
+        dub_first = dub_first or not original
         tracks = [dub, *original] if dub_first else [*original, dub]
     sound = []
     for i, track in enumerate(tracks):
         maps += ["-map", track[0]]
         sound += [f"-c:a:{i}", track[1]]
-        if dub:
-            # The default track also comes first in the file, for players that ignore the flag.
-            sound += [f"-disposition:a:{i}", "0" if i else "default"]
+        if track is dub or (dub and dub_first):
+            # A dub that plays first is also first in the file, for players that ignore the flag. Otherwise the source's
+            # own flags stand: its main track need not be its first.
+            sound += [f"-disposition:a:{i}", "default" if track is dub and dub_first else "-default"]
         if track is dub:
-            # An MP4 keeps no track title; its players show the handler name instead.
+            # In an MP4 many players show a track's handler name and not its title.
             sound += [f"-metadata:s:a:{i}", f"language={dub_language}",
                       f"-metadata:s:a:{i}", "handler_name=Dub" if mp4 else "title=Dub"]
 
     if burn:
-        # The pad only acts on an odd width or height, which H.264 refuses.
-        picture = ["-vf", f"subtitles={subtitles[0][0]},pad=ceil(iw/2)*2:ceil(ih/2)*2",
-                   *burn_video_codec_args(".mp4" if mp4 else ".mkv")]
+        # The crop only acts on an odd width or height, which H.264 refuses; padding it instead leaves a black line.
+        # A browser recording names no frame rate and ffmpeg then assumes 1000 a second: marked too fast for most
+        # phones and TVs, and in an MP4 with about 30 copies of every picture.
+        picture = ["-vf", f"subtitles={subtitles[0][0]},crop=trunc(iw/2)*2:trunc(ih/2)*2", "-fpsmax", "60",
+                   *burn_video_codec_args(ext)]
         text = []
     else:
         picture = ["-c:v", "copy"]
         if mp4:
             # ffmpeg tags HEVC hev1 in an MP4, which Apple's players refuse.
             picture += [*(["-tag:v", "hvc1"] if video_codec == "hevc" else []), "-movflags", "+faststart"]
-        text = ["-c:s", "mov_text" if mp4 else os.path.splitext(subtitles[0][0])[1].lstrip(".")]
+        text = ["-c:s", "mov_text" if mp4 else "copy"]
         for i, (path, language) in enumerate(subtitles):
             maps += ["-map", f"{len(files)}:s:0"]
             files.append((os.path.splitext(path)[1].lstrip("."), path))
@@ -231,7 +242,9 @@ def export_video_cmd(video_path: str, out_path: str, *, video_codec: str | None,
         maps += ["-map_chapters", str(len(files))]
         files.append(("ffmetadata", chapters_path))
     inputs = [arg for formats, path in files for arg in (*local_input(formats), "-i", path)]
-    return ["ffmpeg", "-y", *inputs, *maps, *picture, *sound, *text, out_path]
+    # genpts is for the source, the first input: old AVI-style videos leave out when some pictures are shown, and an
+    # MKV can't be written without it.
+    return ["ffmpeg", "-y", "-fflags", "+genpts", *inputs, *maps, *picture, *sound, *text, out_path]
 
 
 def progress_seconds(line: str) -> float | None:
