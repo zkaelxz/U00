@@ -66,8 +66,8 @@ test('a link can open a sub-tab, and moving between tabs while open follows the 
 test('Add media holds the upload, the transcript mode, the subtitle import and Keep original files', async ({ page }) => {
   await gotoMedia(page, 'add')
   const panel = mediaPanel(page, 'add')
-  await expect(panel.getByRole('radiogroup', { name: 'Where the lines come from' })).toBeVisible()
-  await expect(panel.getByRole('radiogroup', { name: 'Get audio or video' })).toBeVisible()
+  await expect(panel.getByRole('radiogroup', { name: 'Lines come from' })).toBeVisible()
+  await expect(panel.getByRole('radiogroup', { name: 'Add audio or video by' })).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Upload', exact: true })).toBeVisible()
   await expect(panel.locator('.section-title', { hasText: /^Import subtitle file$/ })).toBeVisible()
   await expect(panel.getByTestId('keep-original')).toBeVisible()
