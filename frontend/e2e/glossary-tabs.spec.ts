@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
-import { glossaryTab, type GlossaryTabName } from './glossaryTabs'
+import { glossaryTab, glossaryTermsFold, type GlossaryTabName } from './glossaryTabs'
 import { glossarySetup, TERM } from './glossaryScanMocks'
 import { mockLanguagePacks } from './languagePacksMocks'
 import { gotoTranslate } from './translateTabs'
 
-// The Glossary panel under one level of tabs: Terms | Find terms | Names | Packs | Instructions | Replacements |
-// Re-translate. Terms, instructions and the scans are mocked.
+// The Glossary panel under one level of tabs: Terms | Find terms | Names | Re-translate, with Instructions and
+// Word replacements as folds at the foot of Terms and the packs under Find terms. Terms, instructions and the
+// scans are mocked.
 
 test.use({ viewport: { width: 1280, height: 800 } })
 
@@ -13,7 +14,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
-const TABS: GlossaryTabName[] = ['Terms', 'Find terms', 'Names', 'Packs', 'Instructions', 'Replacements', 'Re-translate']
+const TABS: GlossaryTabName[] = ['Terms', 'Find terms', 'Names', 'Re-translate']
 const region = (page: Page) => page.getByRole('region', { name: 'Glossary' })
 
 async function open(page: Page, opts: Parameters<typeof glossarySetup>[1] = {}) {
@@ -23,7 +24,7 @@ async function open(page: Page, opts: Parameters<typeof glossarySetup>[1] = {}) 
   await expect(region(page).getByRole('tab', { name: 'Terms', exact: true })).toBeVisible()
 }
 
-test('seven tabs in one row, and no other tab row inside the Glossary', async ({ page }) => {
+test('four tabs in one row, and no other tab row inside the Glossary', async ({ page }) => {
   await open(page)
   await expect(region(page).getByRole('tablist')).toHaveCount(1)
   await expect(region(page).getByRole('tab')).toHaveText(TABS)
@@ -86,7 +87,7 @@ test('Instructions: project and series are saved separately, each with a count a
   })
   await page.route('**/api/glossary/dramas/1/from-lines', (r) => r.fulfill({ json: { job_id: '', status: 'idle', progress: 0, message: '', proposals: null, run_id: null } }))
   await gotoTranslate(page, 'glossary')
-  await glossaryTab(page, 'Instructions')
+  await glossaryTermsFold(page, 'Instructions')
   const state = page.getByTestId('instructions-state')
   await expect(state).toHaveText('Title: not set · Series: not set')
 
@@ -106,10 +107,21 @@ test('Instructions: project and series are saved separately, each with a count a
   expect(saved.map((s) => s.scope)).toEqual(['project', 'series'])
 })
 
+test('Instructions and Word replacements are closed folds at the foot of Terms, each with its state', async ({ page }) => {
+  await open(page)
+  const foldOf = (title: string) => region(page).locator('details.section', {
+    has: page.locator('.section-title', { hasText: new RegExp(`^${title}$`) }),
+  })
+  await expect(foldOf('Instructions')).not.toHaveAttribute('open', '')
+  await expect(foldOf('Instructions').locator(':scope > summary .section-summary')).toHaveText('Title: not set · Series: not set')
+  await expect(foldOf('Word replacements')).not.toHaveAttribute('open', '')
+  await expect(foldOf('Word replacements').locator(':scope > summary .section-summary')).toHaveText('None yet')
+})
+
 test('Instructions: the first card is open the first time and the rest closed', async ({ page }) => {
   await open(page)
-  await glossaryTab(page, 'Instructions')
-  const sections = region(page).locator('details.section', { has: page.locator('.section-title', { hasText: /instructions$/ }) })
+  await glossaryTermsFold(page, 'Instructions')
+  const sections = region(page).locator('details.section', { has: page.locator(':scope > summary .section-title', { hasText: / instructions$/ }) })
   await expect(sections).toHaveCount(2)
   await expect(sections.nth(0)).toHaveAttribute('open', '')
   await expect(sections.nth(1)).not.toHaveAttribute('open', '')
@@ -129,7 +141,7 @@ test('tabs with nothing to act on say why', async ({ page }) => {
   await expect(region(page).getByText('No terms yet. Add this title to a series first')).toHaveCount(0)
   await glossaryTab(page, 'Re-translate')
   await expect(region(page).getByRole('status').filter({ hasText: 'Add this title to a series first' })).toBeVisible()
-  await glossaryTab(page, 'Instructions')
+  await glossaryTermsFold(page, 'Instructions')
   await expect(page.getByText('Series instructions need a series')).toBeVisible()
 })
 
@@ -156,14 +168,14 @@ for (const scheme of ['light', 'dark'] as const) {
   })
 }
 
-test('Packs holds Language packs and VTuber names, and Terms keeps only the terms', async ({ page }) => {
+test('Find terms holds Language packs and VTuber names after Import or export', async ({ page }) => {
   await mockLanguagePacks(page)
   await open(page)
   const packs = region(page).getByText('Language packs', { exact: true })
   const vtubers = region(page).getByText('VTuber names', { exact: true })
   await expect(packs).toBeHidden()
   await expect(vtubers).toBeHidden()
-  await glossaryTab(page, 'Packs')
+  await glossaryTab(page, 'Find terms')
   await expect(packs).toBeVisible()
   await expect(vtubers).toBeVisible()
   // Both cards start folded so the tab stays one screen; opening one shows its body.
@@ -172,7 +184,7 @@ test('Packs holds Language packs and VTuber names, and Terms keeps only the term
   await expect(region(page).getByText('Starter packs, review them.')).toBeVisible()
   await expect(region(page).getByText('A personal list of VTuber names')).toBeHidden()
   await page.reload()
-  await expect(region(page).getByRole('tab', { name: 'Packs', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(region(page).getByRole('tab', { name: /^Find terms/ })).toHaveAttribute('aria-selected', 'true')
   await expect(packs).toBeVisible()
 })
 

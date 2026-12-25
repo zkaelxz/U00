@@ -182,6 +182,7 @@ describe('parseRoute', () => {
     expect(parseRoute('#/series/3')).toEqual({ name: 'series', id: 3 })
     expect(parseRoute('#/series/3?tab=glossary')).toEqual({ name: 'series', id: 3, tab: 'glossary' })
     expect(parseRoute('#/series/3?tab=bogus')).toEqual({ name: 'series', id: 3 })
+    expect(parseRoute('#/series/3?tab=defaults')).toEqual({ name: 'series', id: 3, tab: 'settings' })
     expect(parseRoute('#/series')).toEqual({ name: 'series-list' })
     expect(routeHref({ name: 'series-list' })).toBe('#/series')
     expect(parseRoute('#/series?streamer=Chime%20%E5%BE%B7%E5%A1%94')).toEqual({ name: 'series-list', streamer: 'Chime 德塔' })
