@@ -74,6 +74,12 @@ export function useCheckQueue(d: Deps) {
     openRef.current = async () => {
       const { filter, searching, page, shown } = st.current
       if (filter === QUEUE_FILTER && !searching && page === 1) {
+        // Lines that have just mounted (the title page's Check button opens its Lines tab first) have no cards yet: their
+        // first page lands on the first card.
+        if (!shown[0] && d.loading) {
+          pending.current = { target: 'first' }
+          return
+        }
         // A phone draws only the open card, so a draft on another card is saved before the first card takes its place.
         if (shown[0] && (await ctl.leaveEdit())) ctl.focusTo(shown[0].id)
         return

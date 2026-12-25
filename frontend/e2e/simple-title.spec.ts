@@ -1315,7 +1315,9 @@ test.describe('the check queue', () => {
     await toggle.click()
     await expect(player).toBeVisible()
     await page.reload()
-    await expect(allRadio(page)).toBeChecked()
+    // Review opens on Need a look again; the open Player is what a reload keeps.
+    await expect(player).toBeVisible()
+    await allRadio(page).check({ force: true })
     await expect(player).toBeVisible()
     await queueRadio(page).check({ force: true })
     await expect(player).toBeVisible()

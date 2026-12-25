@@ -10,10 +10,17 @@ const ID = 1
 const FIELD = 'Source link (where you got it)'
 const field = (page: Page) => page.getByLabel(FIELD, { exact: true })
 
-// Both views keep the link in a menu in the header: the title page's ⋯ (Title actions) in Simple, More in Full.
+// Both views keep the link behind the header's menu: in Simple a More button on a step's page and the ⋯ menu (Title actions)
+// on the title page, in Full the More menu.
 async function addLink(page: Page, view: 'simple' | 'full') {
-  const menu = page.locator(view === 'simple' ? '.title-home-head .ws-more-menu' : '.ws-more-menu')
-  if (!(await menu.evaluate((d) => (d as HTMLDetailsElement).open))) await menu.locator('> summary').click()
+  const titlePage = view === 'simple' && (await page.locator('.title-home-head').count()) > 0
+  if (view === 'simple' && !titlePage) {
+    const more = page.getByRole('button', { name: 'More', exact: true })
+    if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click()
+  } else {
+    const menu = page.locator(titlePage ? '.title-home-head .ws-more-menu' : '.ws-more-menu')
+    if (!(await menu.evaluate((d) => (d as HTMLDetailsElement).open))) await menu.locator('> summary').click()
+  }
   return page.getByRole('link', { name: 'Add a source link' })
 }
 
@@ -65,6 +72,7 @@ for (const view of ['simple', 'full'] as const) {
 test('simple view: the title page link lands on Details with the link field ready to type in', async ({ page }) => {
   await withoutLink(page, 'simple')
   await page.goto(`/#/drama/${ID}`)
+  await expect(page.locator('.title-home-head')).toBeVisible()
   await (await addLink(page, 'simple')).click()
   await expect(field(page)).toBeFocused()
   await expect(field(page)).toBeInViewport()
