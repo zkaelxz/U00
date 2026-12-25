@@ -80,11 +80,14 @@ export default defineConfig({
     // Recording costs every test about a sixth of its time, so CI records only the retry of a failed one.
     trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
     screenshot: 'only-on-failure',
-    // Lets a machine with a preinstalled Chromium (e.g. PLAYWRIGHT_CHROMIUM_PATH=
-    // /opt/pw-browsers/chromium) skip `playwright install`.
-    launchOptions: process.env.PLAYWRIGHT_CHROMIUM_PATH
-      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH }
-      : {},
+    launchOptions: {
+      // Specs type real-looking links and pages embed players; on a shared CI machine the browser must reach only this
+      // machine, as the Python side must (e2e/python-site). Every other name fails to resolve; page.route mocks still answer.
+      args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'],
+      // Lets a machine with a preinstalled Chromium (e.g. PLAYWRIGHT_CHROMIUM_PATH=
+      // /opt/pw-browsers/chromium) skip `playwright install`.
+      ...(process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {}),
+    },
   },
   projects: projectGroup(process.env.E2E_PROJECT_GROUP, [
     // Every other spec runs at the default desktop viewport.
