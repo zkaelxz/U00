@@ -7,7 +7,7 @@ import { JobPanel } from './stages/JobPanel'
 import { pillText, type PillFlash } from './jobPillState'
 import { useDramaJobs } from './useDramaJobs'
 
-const FLASH_TEXT: Record<PillFlash, string> = { done: '✓ Done', failed: 'Failed', cancelled: 'Cancelled', lost: 'Ended' }
+const FLASH_TEXT: Record<PillFlash, string> = { done: '✓ Done', partial: 'Finished with problems', failed: 'Failed', cancelled: 'Cancelled', lost: 'Ended' }
 
 // Progress of what is running on this title, visible on every stage. The
 // popover reuses the stage Job panel; the server still decides who may cancel.
