@@ -1340,7 +1340,8 @@ test.describe('the check queue', () => {
     await expect(player).toBeHidden()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(await page.evaluate(() => localStorage.getItem('baihe.pref.review.queue.media'))).toBe('false')
-    // Play on a line still fails, and brings the folded player out again with its error.
+    // Play on a line still fails, and brings the folded player out again with its error. Line 5 is listed under All.
+    await allRadio(page).check({ force: true })
     await card(page, 5).locator('.review-line-meta').click()
     await card(page, 5).getByRole('button', { name: '▶ Play' }).click()
     await expect(player).toBeVisible()
