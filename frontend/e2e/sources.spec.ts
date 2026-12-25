@@ -396,7 +396,7 @@ test('series B on the same source while A is still running never shows A', async
   // while the start is still in flight, so it is not the signal.)
   await expect.poll(() => posted(s, '/api/sources/search').length).toBe(1)
   s.search = 'done'
-  await expect(page.getByText('3 results', { exact: true })).toBeVisible()
+  await expect(page.getByText('Results for "Heaven"', { exact: true })).toBeVisible()
 
   // A (a0) starts and keeps running. A double click starts it once.
   await page.getByRole('button', { name: 'Open on Alpha Comics' }).nth(0).dblclick()
