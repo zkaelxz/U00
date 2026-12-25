@@ -22,6 +22,7 @@ import { PageShell } from '../../components/PageShell'
 import { RetryBanner } from '../../components/RetryBanner'
 import { buttonClass } from '../../components/uiClasses'
 import { useDetailsMenu } from '../../hooks/useDetailsMenu'
+import { useKeyScope } from '../../hooks/useKeyScope'
 import { scrollBehavior, useMediaQuery } from '../../hooks/useMediaQuery'
 import { readPref } from '../../hooks/usePersistedState'
 import { accountKnown, accountStorage, accountWritesBlocked, copiesInDoubt, sessionExpired, useAccountKnown, useSession } from '../../hooks/useSession'
@@ -65,6 +66,10 @@ import {
 } from './watchLogic'
 import { forgetPlace, keptPlace, noteServerPlace, openedAt, savePlace } from './watchPlace'
 import './watch.css'
+
+// A letter that marks, edits or loops needs focus in the player, the line card or the list; stepping keys do not.
+const KEY_SCOPE = '.watch-player, .watch-now, .watch-list'
+const SCOPED_KEYS = new Set<string | null>(['loop', 'good', 'wrong', 'mixed', 'fix'])
 
 const titleOf = (d: DramaDetail) => d.title_en || d.title_zh || `Title #${d.id}`
 
@@ -224,6 +229,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
   const { suggestLine, boxFor } = useSuggestion(canEdit ? ordered : [], setLines, say)
   const shownLine = fixLine ?? suggestLine ?? current
 
+  const { inScope, enter: enterKeyScope } = useKeyScope(KEY_SCOPE)
   // Keys anywhere on the page. The picture's frame answers Space and the arrows itself while it has focus (that press
   // arrives already handled); elsewhere, and on an audio title, which has no frame, they are passed to the player here.
   useShortcut((combo, { inText, event }) => {
@@ -234,6 +240,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
       return true
     }
     if (inText) return false
+    if (SCOPED_KEYS.has(key) && !inScope(event.target)) return false
     if (key === 'loop') {
       player.current?.toggleLoop()
       return true
@@ -256,6 +263,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
     if (key === 'prev' || key === 'next') {
       const to = stepIndex(ordered, currentIndex >= 0 ? currentIndex : null, key === 'next' ? 1 : -1)
       if (to === null) return false
+      enterKeyScope()
       goTo(ordered[to])
       return true
     }

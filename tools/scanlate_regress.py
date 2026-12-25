@@ -89,7 +89,8 @@ def check_page(image: Path, regions: list, out_dir: Path, stem: str, judge: bool
         scanlate_render.process_page(str(image), shown, str(typeset), notes=[])
     # A zero-width character is not in every font; one that draws a missing-glyph box makes every
     # balloon look like it still has lettering, so the blank pass skips drawing text instead.
-    with mock.patch.object(scanlate_render, "_letter_balloons", lambda *a, **k: None):
+    with mock.patch.object(scanlate_render, "_letter_balloons", lambda *a, **k: None), \
+            mock.patch.object(scanlate_render, "_render_captions", lambda *a, **k: None):
         scanlate_render.process_page(str(image), blank, str(erased), notes=[])
     after = cv2.imread(str(typeset), cv2.IMREAD_GRAYSCALE)
     cleaned = cv2.imread(str(erased), cv2.IMREAD_GRAYSCALE)

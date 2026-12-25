@@ -305,7 +305,7 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
   const replaceLabels = simple ? [] : wide ? [REPLACE_NAME, REPLACE_SHORT] : [REPLACE_SHORT]
   const replaceLabel = p.isPhone || simple ? null : fit.replaceLabel
 
-  const radio = (f: LineFilter, name: string, onPick?: () => void) => {
+  const radio = (f: LineFilter, name: string) => {
     const count = countOf(p.counts, f)
     return (
       <input
@@ -314,11 +314,61 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
         name={name}
         value={f}
         checked={p.filter === f}
-        onChange={() => {
-          p.onFilter(f)
-          onPick?.()
-        }}
+        onChange={() => p.onFilter(f)}
       />
+    )
+  }
+  // In a list that closes on a pick, the arrow keys only move the choice: applying one would close the list, and in
+  // More filters would move that filter out into a chip. Enter, Apply or a pointer press applies it.
+  const [browsed, setBrowsed] = useState<LineFilter | null>(null)
+  const byKeys = useRef(false)
+  const pickList = (list: LineFilter[], name: string, className: string, rowClass: string, label: string, close: () => void) => {
+    const apply = (f: LineFilter) => {
+      setBrowsed(null)
+      p.onFilter(f)
+      close()
+    }
+    return (
+      <div
+        className={className}
+        role="radiogroup"
+        aria-label={label}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setBrowsed(null) }}
+      >
+        {list.map((f) => {
+          const count = countOf(p.counts, f)
+          return (
+            <label
+              key={f}
+              className={rowClass}
+              onPointerDown={() => { byKeys.current = false }}
+              // A press on the filter already chosen fires no change, and should still close the list.
+              onClick={() => { if (f === p.filter && !byKeys.current) close() }}
+            >
+              <input
+                type="radio"
+                aria-label={count === null ? FULL[f] : `${FULL[f]} ${count}`}
+                name={name}
+                value={f}
+                checked={(browsed ?? p.filter) === f}
+                onKeyDown={(e) => {
+                  byKeys.current = e.key.startsWith('Arrow')
+                  if (e.key !== 'Enter') return
+                  e.preventDefault()
+                  apply(f)
+                }}
+                onKeyUp={() => { byKeys.current = false }}
+                onChange={() => {
+                  if (byKeys.current) setBrowsed(f === p.filter ? null : f)
+                  else apply(f)
+                }}
+              />
+              <span aria-hidden="true">{listLabel(f, count)}</span>
+            </label>
+          )
+        })}
+        {browsed && <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => apply(browsed)}>Apply</button>}
+      </div>
     )
   }
   const suspectItem = (after?: () => void) => p.suspectCount > 0 && (
@@ -352,16 +402,7 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
     <RowMenu label="More filters" className="review-filter-menu" summary={<span className="review-menu-summary">More filters <span aria-hidden="true">▾</span></span>}>
       {(close) => (
         <>
-          {inMenu.length > 0 && (
-            <div className="review-menu-group" role="radiogroup" aria-label="More filters">
-              {inMenu.map((f) => (
-                <label key={f} className="review-menu-radio">
-                  {radio(f, 'review-filter-more', close)}
-                  <span aria-hidden="true">{listLabel(f, countOf(p.counts, f))}</span>
-                </label>
-              ))}
-            </div>
-          )}
+          {inMenu.length > 0 && pickList(inMenu, 'review-filter-more', 'review-menu-group', 'review-menu-radio', 'More filters', close)}
           {suspectItem(close)}
         </>
       )}
@@ -481,14 +522,7 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
       {!p.bare && count && <div className="review-search-count">{count}</div>}
       <Sheet open={filtersOpen} title="Show" onClose={() => setFiltersOpen(false)}>
         {countsHelpTip}
-        <div className="review-sheet-list" role="radiogroup" aria-label="Show">
-          {filters.map((f) => (
-            <label key={f} className="review-sheet-radio">
-              {radio(f, 'review-filter-sheet', () => setFiltersOpen(false))}
-              <span aria-hidden="true">{listLabel(f, countOf(p.counts, f))}</span>
-            </label>
-          ))}
-        </div>
+        {pickList(filters, 'review-filter-sheet', 'review-sheet-list', 'review-sheet-radio', 'Show', () => setFiltersOpen(false))}
         {suspectItem(() => setFiltersOpen(false))}
       </Sheet>
       <Sheet open={moreOpen} title="More" onClose={closeMore}>

@@ -414,7 +414,9 @@ link that names a stage always opens that stage. Guided also trims the stages: i
 start time only (no end time, characters-per-second number or dub file name; the number still appears on a
 line flagged for reading speed), and under All (in All tools too) the active line's buttons are Play, Edit
 details, Re-write, Mark checked and **More**; More holds Why this?, Split, Merge, Mark wrong, Mark mixed,
-Dismiss flag, Snap to speech and the rest, and every one keeps its key (O opens More). On a window 1280 px or
+Dismiss flag, Snap to speech and the rest, and every one keeps its key (O opens More). A key that changes or plays
+something (R, E, the timing keys, Space and the like) works only while you are in the line list or the player: click a
+line, or move to one with J, first. J and K, U, N, G, the page keys, /, H and ? work from anywhere on the page. On a window 1280 px or
 wider More opens a menu under the button, grouped Listen, Fix, Structure, Mark and Advanced with Delete line
 last (arrow keys move, a letter jumps to the item it starts, Esc closes it); narrower windows keep the sheet,
 which starts with Mark checked, Mark wrong and Play line. With a mouse, each button shows its key
@@ -1037,8 +1039,7 @@ changes no speaker and ends with "Nothing was produced". With the Qwen3-ASR spee
 failure in the forced aligner keeps the finished transcription with its estimated line times and the job
 reports that timing was not refined. A line the forced aligner could not time at all, or timed out of order,
 keeps its approximate window times and is flagged "Timing uncertain"; one fast character with no width no
-longer does that to the whole line. Characters the aligner put on background noise a second or more
-before anyone speaks start where the speech starts instead; with no speech found nothing moves.
+longer does that to the whole line.
 
 On a title that transcribes with Whisper, the Source language box has **Auto (any language)**: the run first
 listens to the opening with Whisper large-v3 (never turbo), uses the language it hears (Chinese, Japanese,

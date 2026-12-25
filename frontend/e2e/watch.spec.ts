@@ -1343,3 +1343,29 @@ test('a novel reached by this address says it is read, not watched, with a butto
   await expect(page.getByText('This title is read, not watched.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open the Reader' })).toHaveAttribute('href', '#/read/2')
 })
+
+test.describe('sound controls', () => {
+  test.beforeEach(() => seedCheckLines({ warnings: false, audio: true }))
+
+  test('the player mutes, the volume is kept, and Study keeps focus while the line changes', async ({ page }) => {
+    await page.goto('/#/watch/3')
+    await ready(page)
+    const sound = () => page.locator('audio, video').first().evaluate((el) => ({ muted: (el as HTMLMediaElement).muted, volume: (el as HTMLMediaElement).volume }))
+    const mute = page.getByRole('button', { name: 'Mute' })
+    await mute.click()
+    await expect.poll(async () => (await sound()).muted).toBe(true)
+    await mute.click()
+    await page.getByRole('slider', { name: 'Volume' }).fill('0.4')
+    await expect.poll(async () => await sound()).toEqual({ muted: false, volume: 0.4 })
+    await page.reload()
+    await ready(page)
+    await expect.poll(async () => (await sound()).volume).toBe(0.4)
+
+    await rowButton(page, 2).click()
+    const study = now(page).getByRole('button', { name: 'Study' })
+    await study.focus()
+    await page.locator('audio, video').first().evaluate((el) => { (el as HTMLMediaElement).currentTime = 4.2 })
+    await expect(rowButton(page, 3)).toHaveAttribute('aria-current', 'true')
+    await expect(study).toBeFocused()
+  })
+})
