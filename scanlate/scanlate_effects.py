@@ -1,4 +1,4 @@
-"""Owns the hand-set lettering effects of one text box (drop shadow, two-colour gradient, stretched width or height)."""
+"""Owns the hand-set lettering effects of one text box (drop shadow, gradient of one chosen colour, stretched width or height)."""
 import json
 import re
 
@@ -10,6 +10,8 @@ _HEX = re.compile(r"^#[0-9a-f]{6}$")
 # A lettering pixel this close to the text colour takes the gradient; the outline keeps its own colour.
 _FILL_MATCH_DISTANCE = 80
 _SHADOW_STRENGTH = 0.6
+# How far the top of a gradient is lightened toward white, and how far the bottom is darkened.
+_GRADIENT_LIGHTEN, _GRADIENT_DARKEN = 0.55, 0.6
 # Share of the lettering's ink allowed outside the box or balloon shape after a stretch.
 _OUTSIDE_SHARE = 0.02
 # Smallest share of its fitted size a stretched lettering is shrunk to.
@@ -163,13 +165,15 @@ def _stretched(coverage, premult, want_x: float, want_y: float, room):
     return cov, pre, True
 
 
-def _with_gradient(colour, coverage, start, end):
-    """`colour` with the text's own colour blended from `start` at the top of the lettering to `end` at the bottom."""
+def _with_gradient(colour, coverage, text_colour, end):
+    """`colour` with the text's own fill replaced by a ramp of the chosen colour, light at the top of the
+    lettering to dark at the bottom. The ramp uses only the chosen colour: a ramp that starts at black or
+    white text colour hid most of the chosen colour in the upper half."""
     rows = np.flatnonzero((coverage > 0.02).any(axis=1))
     top, bottom = rows[0], rows[-1]
     t = np.clip((np.arange(coverage.shape[0]) - top) / max(1, bottom - top), 0.0, 1.0)[:, None, None]
-    ramp = start * (1.0 - t) + end * t
-    is_fill = np.abs(colour - start).mean(axis=2, keepdims=True) < _FILL_MATCH_DISTANCE
+    ramp = (end + (255 - end) * _GRADIENT_LIGHTEN) * (1.0 - t) + end * _GRADIENT_DARKEN * t
+    is_fill = np.abs(colour - text_colour).mean(axis=2, keepdims=True) < _FILL_MATCH_DISTANCE
     return np.where(is_fill, np.broadcast_to(ramp, colour.shape), colour)
 
 
