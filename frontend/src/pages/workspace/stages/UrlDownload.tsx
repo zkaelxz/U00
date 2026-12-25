@@ -78,6 +78,11 @@ export function UrlDownload({ dramaId, hasAudio, hasSourceVideo, readsBurnedInSu
   const [partEnd, setPartEnd] = useState('')
   const [exactCuts, setExactCuts] = useState(false)
   const partStartRef = useRef<HTMLInputElement>(null)
+  // Guided view leaves the part fields out until "Download only part" asks for them.
+  const [partAsked, setPartAsked] = useState(false)
+  useEffect(() => {
+    if (partAsked) partStartRef.current?.focus()
+  }, [partAsked])
   // The job this form started, to offer the choices after a "longer than 6 hours" refusal.
   const [started, setStarted] = useState<{ id: string; key: number } | null>(null)
   const { job } = useJob(started?.id ?? null, { runKey: started?.key })
@@ -169,7 +174,7 @@ export function UrlDownload({ dramaId, hasAudio, hasSourceVideo, readsBurnedInSu
           </Field>
         )}
       </div>
-      {!simple && !again && !isDirectAudioUrl(url) && (
+      {(!simple || partAsked) && !again && !isDirectAudioUrl(url) && (
         <fieldset className="url-download-part">
           <legend>Only this part (optional)</legend>
           <div className="url-download-part-times">
@@ -267,7 +272,7 @@ export function UrlDownload({ dramaId, hasAudio, hasSourceVideo, readsBurnedInSu
         <div className="url-download-long" data-testid="url-download-long">
           <p>Download only part of it, or all of it anyway (up to 12 hours; free disk space is checked first).</p>
           <div className="actions">
-            <button type="button" className={buttonClass('secondary')} onClick={() => partStartRef.current?.focus()}>
+            <button type="button" className={buttonClass('secondary')} onClick={() => (partStartRef.current ? partStartRef.current.focus() : setPartAsked(true))}>
               Download only part
             </button>
             <button type="button" disabled={!!reason || starting} onClick={() => start(true)}>

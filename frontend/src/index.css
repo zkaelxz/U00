@@ -525,6 +525,8 @@ a.button-link:hover { border-color: var(--accent); background: color-mix(in srgb
 .filters { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-2); }
 .filters input { flex: 1 1 200px; width: auto; }
 .filters select { width: auto; flex: 1 1 140px; }
+.filters label { display: flex; flex-direction: column; flex: 1 1 140px; margin: 0; font-size: var(--text-sm); color: var(--muted); }
+.filters label select { width: 100%; flex: none; }
 
 .delete-confirm { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
 
@@ -1369,7 +1371,7 @@ dialog.sheet details.section { border: 0; padding-inline: 0; margin: 0; }
 
 /* Phone Library: the filters live in a Sheet, one control per row. */
 .filter-sheet { display: grid; gap: var(--space-3); }
-.filter-sheet .filters select { width: 100%; flex-basis: 100%; }
+.filter-sheet .filters label { flex-basis: 100%; }
 @media (max-width: 640px) {
   /* The sheet scrolls, so Create and Cancel stay in reach however long the form is. */
   .create-form .sheet-actions { position: sticky; bottom: 0; z-index: 1; padding-block: var(--space-2); background: var(--bg); border-top: 1px solid var(--border); }

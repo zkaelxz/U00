@@ -275,7 +275,7 @@ Raw and translated text side by side, for proofing and language learning.
   have chapters you have not seen. The series list is the **Series** tab above the heading, there once you have a series. On Hold and Plan to Translate
   are no longer shown. The **Continue** shelf shows up to four titles on a computer and two on a phone.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
-  number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
+  number on it counts the ones in use, and **Clear filters** resets them. Each box has its name above it. On a phone the title list shows 20
   cards at a time with **Show more** (a computer shows 50).
 - **Coming back**: Back and Forward return a page to where you had scrolled. The Library also keeps its filters
   (**Filters**, **Favorite** and the other chips) on this browser, and says **2 filters on · Clear** under the

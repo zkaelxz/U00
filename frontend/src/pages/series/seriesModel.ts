@@ -1,3 +1,4 @@
+import { choiceValueLabel } from '../workspace/stages/transcribeConfigForm'
 import type {
   SeriesConsistencyReport, SeriesCopyTermsPreview, SeriesDefaultsField, SeriesDefaultsPreview, SeriesDeletePreview, SeriesListItem, SettingValue,
 } from '../../api/series'
@@ -135,7 +136,8 @@ export function settingsFromForm(fields: SeriesDefaultsField[], form: DefaultsFo
   return { settings }
 }
 
-export const shownValue = (v: SettingValue | null) => (v === null ? 'app default' : v === true ? 'on' : v === false ? 'off' : String(v))
+export const shownValue = (v: SettingValue | null, key = '') =>
+  v === null ? 'app default' : v === true ? 'on' : v === false ? 'off' : typeof v === 'string' ? choiceValueLabel(key, v) : String(v)
 
 export function defaultsPreviewText(p: SeriesDefaultsPreview): string {
   if (p.title_count === 0) return 'This series has no titles yet.'

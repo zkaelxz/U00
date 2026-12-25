@@ -106,6 +106,7 @@ describe('series page model', () => {
       .toBe('Nothing to change: every title already matches.')
     expect(defaultsPreviewText({ ...p, title_count: 0, changed_titles: 0, fields_changed: 0 })).toBe('This series has no titles yet.')
     expect([shownValue(null), shownValue(true), shownValue(false), shownValue(5)]).toEqual(['app default', 'on', 'off', '5'])
+    expect([shownValue('deepseek', 'translation_engine'), shownValue('large-v3', 'whisper_size')]).toEqual(['DeepSeek', 'large-v3'])
   })
 })
 
