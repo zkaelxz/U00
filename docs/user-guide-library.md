@@ -140,7 +140,7 @@ Raw and translated text side by side, for proofing and language learning.
   Diagnostics > Packages" instead of failing partway. Each line's clip is kept in the title's folder so the
   next run reuses it; after a run that made a track, clips no line uses any more (left by a changed voice,
   text or Voice language) are deleted.
-- **Watch bookmarks**: with none saved, a **Bookmark this moment** button sits under the player; the
+- **Watch bookmarks**: with none saved, a **Bookmark this moment** button sits under the line being spoken; the
   Bookmarks card at the bottom of the Watch page appears with the first one. **Bookmark this moment** saves
   where the sound is now; each bookmark plays from its moment when tapped, can be given or change a note (up to 300
   characters) with **Note**, and is removed with **Delete** (an **Undo** next to the status line puts it back,

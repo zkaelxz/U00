@@ -150,17 +150,21 @@ function GoTo({ count, onGo, withLabel = false }: { count: number; onGo: (n: num
 
 /** The title's saved note. An empty note shows as a one-line link at the foot of the sections instead of a fold
  * that opens onto nothing; the link brings the fold back, open, and so does a saved note. */
-function useReaderNotes(dramaId: number) {
+function useReaderNotes(dramaId: number, ready: boolean) {
   // Each value remembers the title it belongs to, so another title starts blank without a reset in an effect.
   const [state, setState] = useState<{ id: number; saved: string | null; error: unknown; adding: number }>(
     { id: dramaId, saved: null, error: null, adding: 0 })
   const mine = state.id === dramaId ? state : { id: dramaId, saved: null, error: null, adding: 0 }
+  // Loaded once per title, and only once the sections show: a comic with no lines leaves for the comic viewer first.
+  const loadedFor = useRef<number | null>(null)
   useEffect(() => {
+    if (!ready || loadedFor.current === dramaId) return
+    loadedFor.current = dramaId
     readerApi.notes(dramaId).then(
       (n) => setState((s) => ({ id: dramaId, saved: n.notes, error: null, adding: s.id === dramaId ? s.adding : 0 })),
       (error: unknown) => setState({ id: dramaId, saved: null, error, adding: 0 }),
     )
-  }, [dramaId])
+  }, [dramaId, ready])
   const { saved, error: loadError, adding } = mine
   const setSaved = (notes: string) => setState((s) => ({ ...s, id: dramaId, saved: notes }))
   const add = () => setState((s) => ({ ...(s.id === dramaId ? s : mine), adding: (s.id === dramaId ? s.adding : 0) + 1 }))
@@ -299,7 +303,6 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
   }, [id, loadTick])
 
   const { vocab, engines, enginesOff, media, setMedia, terms, setTerms } = useReaderLists(id, loadTick, vocabTick)
-  const notes = useReaderNotes(id)
   const empty = overview !== null && overview.line_count === 0
 
   // A manga/manhua/manhwa with no lines is read as pages (History links carry no type).
@@ -491,6 +494,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
     goToPage(id, clampPage(n, count))
   }
   const sectionsReady = page !== null && !!overview && !!data
+  const notes = useReaderNotes(id, sectionsReady)
   const onFrameLoad = useFrameShow(frameRef, prefs.show, live.onFrameLoad)
   const workspaceHref = routeHref({ name: 'drama', id, stage: 'source' })
   const metrics = overview && !empty ? metricsLine(overview) : null

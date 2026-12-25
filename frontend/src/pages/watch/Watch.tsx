@@ -386,7 +386,6 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
                 </div>
               </section>
             )}
-            {original && <BookmarkButton bookmarks={bookmarks} canEdit={canEdit} />}
             {original === 'video' && <CastCard key={id} id={id} canMake={holds(session, 'jobs.start')} canCast={holds(session, 'media.stream')} />}
             {original === 'video' && <NotesCard key={id} dramaId={id} line={current} notes={notes} canEdit={canEdit} />}
             {original && <NextCard key={id} id={id} boxRef={playerBoxRef} canStart={holds(session, 'jobs.start')} />}
@@ -434,6 +433,8 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
                 mediaRef={mediaRef}
               />
             )}
+            {/* Below the line card, so on a phone the line being spoken stays on the first screen. */}
+            {original && <BookmarkButton bookmarks={bookmarks} canEdit={canEdit} />}
             {original && <SleepTimerCard key={id} boxRef={playerBoxRef} />}
           </div>
           <div className="watch-side">
