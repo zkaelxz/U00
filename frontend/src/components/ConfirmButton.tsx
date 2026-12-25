@@ -69,7 +69,7 @@ export function ConfirmButton({ name, onConfirm, label = 'Delete…', confirmLab
 
   const on = (event: ConfirmEvent) => {
     const next = confirmStep(live, event, blocked)
-    // Refocus only after a disarm the user made; after a blur or timeout focus has moved on and must not be pulled back.
+    // Refocus only after a disarm the user made; after a blur focus has moved on and must not be pulled back. The timeout below decides for itself.
     if (live && !next.armed && event !== 'blur' && event !== 'timeout') refocus.current = true
     setArmed(next.armed)
     if (next.run) onConfirm()
@@ -78,7 +78,11 @@ export function ConfirmButton({ name, onConfirm, label = 'Delete…', confirmLab
   useEffect(() => {
     if (!live) return
     confirmRef.current?.focus()
-    const timer = setTimeout(() => setArmed(false), CONFIRM_REVERT_MS)
+    const timer = setTimeout(() => {
+      // Focus still on the pair would fall to the page as it goes, so it moves to the first step.
+      refocus.current = !!wrapRef.current?.contains(document.activeElement)
+      setArmed(false)
+    }, CONFIRM_REVERT_MS)
     return () => clearTimeout(timer)
   }, [live])
 
