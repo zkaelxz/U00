@@ -125,6 +125,13 @@ def _open_series(new_source: str, new_series_id: str, principal, whole: bool = F
 # Save folders
 # ---------------------------------------------------------------------------
 
+def _refuse_without_save_folder() -> None:
+    """The series' saved chapters can't be seen, so its next ones would start a second folder."""
+    if saves.get_save_folder()["picked_missing"]:
+        raise ConflictError("The save folder on the PC is missing (its drive may be unplugged), so the chapters "
+                            "saved there can't be found. Plug it in or pick another folder, then move the series.")
+
+
 def _own_folder(source: str, series_id: str, series: list, principal) -> tuple | None:
     """The folder among `series` (saved_comics_service.list_series rows) that holds this
     series' saves: the one it was moved into, else the latest one named after its id. The title
@@ -151,8 +158,11 @@ def _current_folder(source: str, series_id: str, principal) -> tuple | None:
 
 def _folder_plan(source: str, series_id: str, new_source: str, new_series_id: str, principal) -> tuple:
     """("adopt" | "separate" | "none", the folder to adopt)."""
+    if not require_source(new_source)().supports("get_pages"):
+        return "none", None
+    _refuse_without_save_folder()
     folder = _own_folder(source, series_id, saved_comics_service.list_series(principal), principal)
-    if folder is None or not require_source(new_source)().supports("get_pages"):
+    if folder is None:
         return "none", None
     if _current_folder(new_source, new_series_id, principal) not in (None, folder):
         return "separate", None
@@ -295,6 +305,7 @@ def move_tracked(source: str, series_id: str, new_source: str, new_series_id: st
 
 def _saved_plan(source_dir: str, series_dir: str, new_source: str, new_series_id: str,
                 principal) -> dict:
+    _refuse_without_save_folder()
     folder, saved = saved_series(source_dir, series_dir, principal)
     if not require_source(new_source)().supports("get_pages"):
         raise UnsupportedOperationError("Only comic sources can save chapters as CBZ files.",

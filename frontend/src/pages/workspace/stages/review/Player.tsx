@@ -19,6 +19,8 @@ import { titleKind } from '../../titleKind'
 import { FloatingFrame } from './FloatingFrame'
 import { PopOutButton } from './PopOutButton'
 import { useFloatBox } from './useFloatBox'
+import { useVolume } from './useVolume'
+import { VolumeControl } from './Volume'
 
 export interface PlayerHandle {
   // Seek to the line's start and stop at its end (or repeat it with Loop line).
@@ -206,6 +208,7 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
     if ('preservesPitch' in el) el.preservesPitch = true
   }, [rate])
   useEffect(() => applyRate(media.current), [applyRate])
+  const volume = useVolume(media)
 
   // Browsers without Document Picture-in-Picture get a box inside the page instead.
   const { boxed, setBoxed, boxHost, setBoxHost, boxWidth, setBoxWidth } = useFloatBox()
@@ -472,6 +475,7 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
     onLoadedMetadata: (e: SyntheticEvent<HTMLMediaElement>) => {
       setDuration(e.currentTarget.duration)
       applyRate(e.currentTarget)
+      volume.apply(e.currentTarget)
       pickUp(e.currentTarget, play)
     },
     onError: () => mediaFailed(false),
@@ -504,6 +508,13 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
       value={known ? Math.min(time, duration) : 0}
       disabled={!known || failed}
       onChange={(e) => seekTo(Number(e.target.value))}
+      // A second a press; the slider's own step stays fine for dragging.
+      onKeyDown={(e) => {
+        const by = ['ArrowLeft', 'ArrowDown'].includes(e.key) ? -1 : ['ArrowRight', 'ArrowUp'].includes(e.key) ? 1 : 0
+        if (!by || e.altKey || e.ctrlKey || e.metaKey) return
+        e.preventDefault()
+        seekTo((media.current?.currentTime ?? time) + by)
+      }}
     />
   )
   const jumpForm = <JumpToTime time={time} failed={failed} onSeek={seekTo} />
@@ -522,6 +533,8 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
       {open ? 'Hide player' : 'Show player'}
     </button>
   )
+  // The Watch page on a phone has no room for another row of tools, and has room in the strip.
+  const volumeInStrip = phone && alwaysOpen
   const popOut = <PopOutButton supported={pop.supported} floating={floating} boxed={boxed} onPop={() => void pop.open()} onReturn={pop.close} onToggleBox={() => setBoxed(!boxed)} />
   // The menu's Player group. "Seek to", not "Go to": the menu's other "Go to line #" opens a line in the list.
   const menuItems = inMenu && menuHost && createPortal(
@@ -604,6 +617,7 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
             </button>
           )}
           {speed}
+          {!volumeInStrip && <VolumeControl {...volume} />}
           {subtitles}
           {canFullscreen && (
             <button
@@ -649,6 +663,7 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
         {stripAudio && !loopInMenu && speed}
         {!inMenu && hideToggle}
         {!inMenu && popOut}
+        {volumeInStrip && <VolumeControl {...volume} />}
         {trailing}
       </div>
       {menuItems}

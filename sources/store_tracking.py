@@ -7,9 +7,11 @@ this module first, because it needs `sources.store` fully defined.
 
 import json
 import math
+import os
 import time
 
 from engine_backends.shared import redact_for_storage
+from lib import pid as pid_lib
 from sources import chapter_order
 from sources.store import connect, stored_key_url, stored_text, stored_url
 
@@ -666,6 +668,7 @@ def _renumber(conn, source: str, series_id: str, moved: dict, gone: set) -> None
 
 
 CHECK_CYCLE_LEASE_KEY = "check_cycle_started_at"
+CHECK_CYCLE_OWNER_KEY = "check_cycle_owner"
 
 
 def _setting_float(conn, key: str) -> float:
@@ -676,22 +679,42 @@ def _setting_float(conn, key: str) -> float:
         return 0.0
 
 
+def _claimer_gone(conn) -> bool:
+    """Whether the process that claimed the check cycle was killed. Anything unknown says it still runs."""
+    row = conn.execute("SELECT value FROM settings WHERE key=?", (CHECK_CYCLE_OWNER_KEY,)).fetchone()
+    try:
+        owner = json.loads(row["value"]) if row else {}
+        pid, started = int(owner["pid"]), owner["started"]
+    except (TypeError, ValueError, KeyError):
+        return False
+    if not pid_lib.pid_alive(pid):
+        return True
+    # The id of a killed process can belong to another program by now, or to this one.
+    now = pid_lib.process_start_token(pid)
+    return bool(started and now) and now != started
+
+
+def _claim_held(conn, now: float, lease_seconds: float) -> bool:
+    started = _setting_float(conn, CHECK_CYCLE_LEASE_KEY)
+    return bool(started) and now - started < lease_seconds and not _claimer_gone(conn)
+
+
 def claim_check_cycle(now: float, lease_seconds: float):
     """Claims the next chapter-check cycle for the caller, atomically across
     processes (BEGIN IMMEDIATE: one writer at a time). Refused (None) while
-    another cycle's claim is younger than `lease_seconds`. Returns the claim
-    token to pass to release_check_cycle."""
+    another cycle's claim is younger than `lease_seconds` and its process runs.
+    Returns the claim token to pass to release_check_cycle."""
     conn = connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
-        started = _setting_float(conn, CHECK_CYCLE_LEASE_KEY)
-        if started and now - started < lease_seconds:
+        if _claim_held(conn, now, lease_seconds):
             conn.rollback()
             return None
         token = json.dumps(now)
-        conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
-                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                     (CHECK_CYCLE_LEASE_KEY, token))
+        owner = {"pid": os.getpid(), "started": pid_lib.process_start_token(os.getpid())}
+        conn.executemany("INSERT INTO settings(key, value) VALUES(?, ?) "
+                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                         [(CHECK_CYCLE_LEASE_KEY, token), (CHECK_CYCLE_OWNER_KEY, json.dumps(owner))])
         conn.commit()
         return token
     finally:
@@ -699,8 +722,7 @@ def claim_check_cycle(now: float, lease_seconds: float):
 
 
 def check_running(conn, lease_seconds: float) -> bool:
-    started = _setting_float(conn, CHECK_CYCLE_LEASE_KEY)
-    return bool(started) and time.time() - started < lease_seconds
+    return _claim_held(conn, time.time(), lease_seconds)
 
 
 def release_check_cycle(token) -> None:

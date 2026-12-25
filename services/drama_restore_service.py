@@ -685,7 +685,7 @@ def _copy_bubbles(src, dst, page_ids: dict) -> int:
 
 
 def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owners=None,
-               media_dir=None) -> tuple:
+               media_dir=None, line_map=None) -> tuple:
     """Inserts the drama and its children into dst (inside the caller's
     transaction). new_id None = a fresh id. Returns (live id, counts,
     series outcome -- see _resolve_series).
@@ -702,7 +702,7 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
     mean something else here) are not copied, and each file
     reference (library_restore_sql.FILE_COLUMNS) is kept only when it names a file inside
     media_dir (None = no files imported, so all are cleared).
-    media_dir: a restore's staged folder of the title, whose files are pointed at the new lines."""
+    media_dir: a restore's staged folder of the title, whose files are pointed at the new lines; line_map: filled {old line id: new}."""
     drama = table_rows(src, "dramas", "id = ?", (old_id,))
     if not drama:
         raise NotFoundError("That title isn't in the snapshot.")
@@ -740,7 +740,7 @@ def copy_drama(src, dst, old_id: int, new_id, title_suffix, import_as=None, owne
         _relink_own_glossary(src, dst, old_id, live_id, row["owner_user_id"], owners, counts, import_as)
 
     line_by_idx, new_ids = {}, {t: {} for t in ("lines", "pages", "translation_notes", "line_emotions")}
-    line_map = new_ids["lines"]
+    new_ids["lines"] = line_map = {} if line_map is None else line_map
     for table in CHILD_TABLES:
         if table == "bug_reports" and not has_table(dst, table) and has_table(src, table):
             db.ensure_legacy_bug_reports(dst)

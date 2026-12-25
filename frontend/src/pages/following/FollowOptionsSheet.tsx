@@ -1,6 +1,7 @@
 /** The Options sheet of one tracked series: its last check, where its new chapters go, moving it to another site, and Untrack. */
 import { setTrackedDrama, setTrackedSave, untrackSeries } from '../../api/sources'
 import { ButtonLink } from '../../components/Button'
+import { CommitSelect } from '../../components/CommitSelect'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
@@ -89,11 +90,11 @@ function ImportInto({ series, source, sitesFailed, busy, onPick }: { series: Tra
   const failed = (titles.items === null && !!titles.error) || sitesFailed
   return (
     <Field label="Auto-import into" help="Where new chapters go when auto-import is on." error={failed ? "Couldn't load your titles." : null}>
-      <select value={series.drama_id ?? ''} disabled={busy || !source || !titles.items} onChange={(e) => onPick(e.target.value ? Number(e.target.value) : null)}>
+      <CommitSelect value={String(series.drama_id ?? '')} disabled={busy || !source || !titles.items} onCommit={(v) => onPick(v ? Number(v) : null)}>
         <option value="">None</option>
         {linked !== null && <option value={linked}>{linkedTitle ? dramaLabel(linkedTitle) : `Title #${linked}`}</option>}
         {choices.map((d) => <option key={d.id} value={d.id}>{dramaLabel(d)}</option>)}
-      </select>
+      </CommitSelect>
     </Field>
   )
 }

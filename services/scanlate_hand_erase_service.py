@@ -22,9 +22,12 @@ def add_strokes(drama_id: int, page_id: int, strokes: list[dict], expected_rev: 
         points = s.get("p") or []
         if not points or any(len(pt) != 2 for pt in points):
             raise InvalidInputError("A stroke needs points of x and y.")
-        clamped.append({"r": int(s["r"]),
-                        "p": [[min(max(int(x), 0), width - 1), min(max(int(y), 0), height - 1)]
-                              for x, y in points]})
+        stroke = {"r": int(s["r"]),
+                  "p": [[min(max(int(x), 0), width - 1), min(max(int(y), 0), height - 1)]
+                        for x, y in points]}
+        if s.get("m") == "restore":
+            stroke["m"] = "restore"  # an erase stays unmarked so older saved strokes read the same
+        clamped.append(stroke)
     status, rev = db.add_erase_marks(page_id, clamped, expected_rev,
                                      scanlate_hand_erase.MAX_STROKES_PER_PAGE)
     if status == "full":
@@ -32,10 +35,11 @@ def add_strokes(drama_id: int, page_id: int, strokes: list[dict], expected_rev: 
             f"A page can hold at most {scanlate_hand_erase.MAX_STROKES_PER_PAGE} brush strokes. "
             "Undo some, or save and start from a fresh page.")
     pages_svc._raise_for_write(status, rev)
+    started = True
     try:
         render_svc.start_render(drama_id, page_id)
     except ConflictError:
-        # A job claimed the title after the check above; the strokes are saved and the page
-        # shows the old image until the next render.
-        pass
-    return pages_svc.get_page_detail(drama_id, page_id)
+        # A job claimed the title after the check above; the strokes are saved but nothing will draw
+        # them, so the editor must not count the page as drawn (render_started False).
+        started = False
+    return {**pages_svc.get_page_detail(drama_id, page_id), "render_started": started}
