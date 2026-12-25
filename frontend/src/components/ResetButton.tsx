@@ -7,14 +7,14 @@ interface Props {
   size?: 'sm'
 }
 
-// "Reset to defaults" that turns into "Reset. Undo" for a few seconds.
+// "Reset to defaults" that turns into "Reset. Undo" for a few seconds. One button for both, so focus stays on it.
 export function ResetButton({ offered, onReset, onUndo, size }: Props) {
-  if (!offered) {
-    return <button type="button" className={buttonClass('ghost', size)} onClick={onReset}>Reset to defaults</button>
-  }
   return (
-    <span role="status">
-      Reset. <button type="button" className={buttonClass('ghost', size)} onClick={onUndo}>Undo</button>
+    <span>
+      <span role={offered ? 'status' : undefined}>{offered ? 'Reset. ' : ''}</span>
+      <button type="button" className={buttonClass('ghost', size)} data-reset-undo={offered || undefined} onClick={offered ? onUndo : onReset}>
+        {offered ? 'Undo' : 'Reset to defaults'}
+      </button>
     </span>
   )
 }
