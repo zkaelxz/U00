@@ -409,7 +409,11 @@ under half the reserve, it stops at once instead of waiting the minutes. Other j
 stopped. After three restarts in a row a job stops for good and says so. A transcription whose model would not
 fit yet waits instead of failing: it says "Waiting for GPU memory" and starts by itself once there is room for
 the model on top of the reserve. After an hour without room it ends Failed, and only then sends a failure
-alert. On a PC shared with Jellyfin, set Keep free graphics memory to about 1.2 GB per stream you expect.
+alert. On a PC shared with Jellyfin, set Keep free graphics memory to about 1.2 GB per stream you expect. When a GPU job waits because
+another program is using the GPU and the Jellyfin connector is on, Baihe asks Jellyfin (in the background,
+every 30 seconds or so while the job waits) whether it is transcoding video on the graphics card; if it is, the wait reads "Waiting for
+the GPU: the TV (Jellyfin) is using it. Starts by itself once the GPU is free", so anyone who can see the job
+learns someone is watching. If Jellyfin can't be reached the wait keeps its usual text.
 
 ### GPU PyTorch (NVIDIA)
 
