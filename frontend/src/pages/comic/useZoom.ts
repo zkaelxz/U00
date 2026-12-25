@@ -35,7 +35,8 @@ const local = (e: { clientX: number; clientY: number }, r: DOMRect): Pt => ({ x:
 
 export function useZoom(
   boxRef: RefObject<HTMLElement | null>,
-  onTap: (fraction: number) => void,
+  // `at`: the tap in window coordinates.
+  onTap: (fraction: number, at: { x: number; y: number }) => void,
   resetKey: unknown,
 ) {
   // The zoom belongs to one resetKey (page, mode, fit); a new key starts unzoomed.
@@ -134,8 +135,9 @@ export function useZoom(
     if (!b) return
     const p = g.down
     const fraction = b.w > 0 ? p.x / b.w : 0.5
+    const at = { x: p.x + b.r.left, y: p.y + b.r.top }
     if (e.pointerType === 'mouse') {
-      tapRef.current(fraction)
+      tapRef.current(fraction, at)
       return
     }
     // Touch: wait briefly so a second tap can make it a double-tap (zoom).
@@ -150,7 +152,7 @@ export function useZoom(
     clearTimeout(tapTimer.current)
     tapTimer.current = setTimeout(() => {
       lastTap.current = null
-      tapRef.current(fraction)
+      tapRef.current(fraction, at)
     }, DOUBLE_TAP_MS)
   }
 

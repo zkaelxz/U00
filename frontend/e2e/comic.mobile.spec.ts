@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { expectTargetsAtLeast44 } from './hitArea'
 import { mockComic, SHOTS_DIR } from './comicMocks'
-import { expectNoSidewaysScroll } from './mockHelpers'
+import { expectNoSidewaysScroll, json } from './mockHelpers'
 
 // Phone project (390x844, touch): the comic viewer. Every /api call is mocked
 // (comicMocks.ts); a catch-all aborts anything else and must stay unused.
@@ -100,6 +100,36 @@ test('phone: manga pages right to left with tap thirds; the middle hides the bar
   await expect.poll(() => s.progressPosts.at(-1), { timeout: 5000 }).toBe(2)
   expect(s.progressPosts).not.toContain(1)
   expect(s.unmocked).toEqual([])
+})
+
+test('phone: tapping text left as drawn shows its English instead of turning the page, and asks once', async ({ page }) => {
+  // On the left edge, where a tap turns a right-to-left page. The page's only text, as on a credits page.
+  const leftText = { x: 0, y: 300, w: 200, h: 500, source_text: '星星酒店' }
+  await mockComic(page, { id: 9, mediaType: 'manga', pageCount: 4, lastPage: 1, noRegions: [0], leftText })
+  const sent: unknown[] = []
+  await page.route('**/api/translate', (route) => {
+    sent.push(route.request().postDataJSON())
+    return json(route, { translated_text: 'Star Hotel' })
+  })
+  await page.goto('/#/comic/9')
+  await expect(label(page)).toHaveText('1 / 4')
+  const mark = page.locator('[data-left-text]')
+  await expect(mark).toHaveCount(1)
+  const box = (await mark.boundingBox())!
+  const sheet = page.getByRole('dialog', { name: 'Text left as drawn' })
+  for (let i = 0; i < 2; i++) {
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(sheet.getByText('Star Hotel')).toBeVisible()
+    await expect(sheet.getByText('星星酒店')).toBeVisible()
+    if (i === 0 && SHOTS_DIR) await page.screenshot({ path: `${SHOTS_DIR}/left-text-phone.png` })
+    await sheet.getByRole('button', { name: 'Close' }).click()
+    await expect(sheet).toHaveCount(0)
+  }
+  expect(sent).toEqual([{ text: '星星酒店', source_language: 'zh', target_language: 'en' }])
+  await expect(label(page)).toHaveText('1 / 4')
+  // Beside the text, the same edge still turns the page.
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height + 40)
+  await expect(label(page)).toHaveText('2 / 4')
 })
 
 test('phone: one page at a time at original size scrolls to both edges of a wide page', async ({ page }) => {

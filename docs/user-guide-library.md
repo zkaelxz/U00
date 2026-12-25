@@ -853,7 +853,9 @@ outlined in orange), **Previous** and **Next** change page, and
 a box has text you haven't applied asks first and names the boxes: **Apply** saves them all, **Discard** drops the text.
 With **Text** on, tapping a text box on the Comic page opens a sheet with that line's original (**Copy**
 copies it) and its English; **Save page** saves the change and re-renders the page, without leaving the
-reader. **Show Original** on the Comic page switches the current page between its typeset and original image.
+reader. Text the app leaves as drawn, such as a sign or a big sound effect, isn't changed on the picture: tap it in
+the reader to see its English in a small pop-up. Each new text is one small translation, asked for only when you tap.
+**Show Original** on the Comic page switches the current page between its typeset and original image.
 A change is refused, never saved over, when a job or another edit wrote the page after you opened it. The page
 is then loaded again and the text you typed stays in its box, unless a job replaced that box: check it against
 the page as it is now, then save it again. Undo is refused the same way when something else changed the page

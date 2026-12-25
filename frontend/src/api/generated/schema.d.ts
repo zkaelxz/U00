@@ -3853,6 +3853,11 @@ export interface components {
              * @default false
              */
             cover_guess: boolean;
+            /**
+             * Has Left Text
+             * @default false
+             */
+            has_left_text: boolean;
             /** Has Regions */
             has_regions: boolean;
             /** Has Rendered */
@@ -3924,6 +3929,8 @@ export interface components {
         ComicPageRegions: {
             /** Height */
             height: number;
+            /** Left As Drawn */
+            left_as_drawn: components["schemas"]["ComicRegion"][];
             /** Page Id */
             page_id: number;
             /** Regions */

@@ -1,4 +1,4 @@
-// Settings > Weekly log copy: the Send logs zip, saved by itself once a week into a folder on the Baihe PC.
+// Diagnostics > Log > Weekly log copy: the Send logs zip, saved by itself once a week into a folder on the Baihe PC.
 import { useState } from 'react'
 
 import { getLogCopy, setLogCopyFolder, type LogCopyState } from '../../api/logCopy'
