@@ -202,7 +202,7 @@ def test_already_installed_is_a_conflict(client, env):
 
 def test_status_has_no_paths_or_urls(client, env):
     s = client.get("/api/diagnostics/ffmpeg").json()
-    assert s["app_ffmpeg_installed"] is False and s["version"] == "9.0.2" and s["required_mb"] == 500
+    assert s["app_ffmpeg_installed"] is False and s["version"] == "9.1" and s["required_mb"] == 500
     assert str(env["data"]) not in str(s) and "http" not in str(s)
 
 

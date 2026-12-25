@@ -41,6 +41,10 @@ onnxruntime-gpu>=1.19.2,<1.21  # the Korean text reader's GPU build (install_reg
                       # a V100 with PyTorch's CUDA 12 DLLs; 1.19 has no Python 3.13 wheel, 1.22+ lacks V100 kernels.
 urllib3>=2.6           # a floor, not a cap: requests alone would allow 1.26, which has no
                        # read1 (sources/http.py, url_media_service) and CVE-2025-66471.
+hydra-core>=1.3.8      # floor: funasr pulls it in unpinned; 1.3.7 loads model config YAML unsafely
+                       # (GHSA-wf6j-7hvr-gr93).
+filelock>=4.3.0        # floor: transformers and huggingface-hub pull it in unpinned; older releases
+                       # have local temp-file and symlink races.
 nvidia-cublas-cu12>=12.9.2.10,<13         # the CUDA 12 / cuDNN 9 build of CTranslate2 (faster-whisper's
 nvidia-cudnn-cu12>=9.29.0.40,<10       # GPU runtime) needs cuBLAS 12 and cuDNN 9; a 13 or a cuDNN 8
                                # would not load. Only the Diagnostics CUDA runtime row installs them.
