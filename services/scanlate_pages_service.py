@@ -378,8 +378,9 @@ def _include_chosen_sfx(values: dict):
 
 
 def _letter_typed_english(changes: dict, current: dict):
-    # English typed into a box that is left as drawn would be saved and never show on the page.
-    if current.get("skip") and (changes.get("translated_text") or "").strip():
+    # English typed into a box that was left as drawn would be saved and never show on the page. A box that
+    # has English already was turned off by hand, and mending its text is no reason to turn it on.
+    if current.get("skip") and not (current.get("translated_text") or "").strip() and (changes.get("translated_text") or "").strip():
         changes.setdefault("skip", False)
 
 

@@ -1918,7 +1918,7 @@ def test_the_remove_brush_works_over_a_censored_area(tmp_path, cv2):
 class TestCreditsAndTitlesLeftAsDrawn:
     """What is printed round the story is left as drawn; what is told in it never is."""
 
-    def _skipped(self, *texts, rule="light", w=200, h=60, width=800, **kw):
+    def _skipped(self, *texts, rule: str | None = "light", w=200, h=60, width=800, **kw):
         from scanlate.scanlate_regions import flag_credits_and_titles
         regions = [{"x": 10, "y": 10, "w": w, "h": h, "kind": "bubble", "kind_rule": rule, "skip": False,
                     "source_text": text, **kw} for text in texts]
@@ -1927,9 +1927,9 @@ class TestCreditsAndTitlesLeftAsDrawn:
         return [r["skip"] for r in regions]
 
     @pytest.mark.parametrize("text", [
-        "主笔：甲\n编剧：乙\n线稿：丙", "【辅助人员】\n勾线助理:甲\n责编：乙", "原作：甲\n漫画：乙", "글/그림: 갑\n채색: 을",
+        "主笔：甲\n编剧：乙\n线稿：丙", "【辅助人员】\n勾线助理:甲\n责编：乙", "原作：甲\n漫画：乙", "글/그림: 갑\n채색: 을", "美术：甲\n作画者：乙",
         "本作品禁止任何形式转载，一经发现，将追究其法律责任。", "無断転載を禁じます", "무단 전재 및 재배포 금지",
-        "第20号は5月8日(月)発売!", "来週月曜日\n12日発売", "次号、センターカラー!", "待望のコミカライズ!", "漫画の持ち込み、大歓迎!!"])
+        "第20号は5月8日(月)発売!", "来週月曜日\n12日発売", "次号、センターカラー!", "大好評発売中", "待望のコミカライズ!", "漫画の持ち込み、大歓迎!!"])
     def test_credits_copyright_and_magazine_ads(self, text):
         assert self._skipped(text) == [True]
 
@@ -1938,13 +1938,20 @@ class TestCreditsAndTitlesLeftAsDrawn:
 
     @pytest.mark.parametrize("text", [
         "作者：谢谢大家的支持", "未经许可不得入内", "3号室", "第1号室", "今日発売だって!", "連載が決まった!", "댓글: 재밌다",
-        "他是主笔", "週刊誌に撮られた", "持ち込み禁止"])
+        "他是主笔", "週刊誌に撮られた", "持ち込み禁止",
+        "週刊少年の漫画読んだ？", "新刊もう発売中だよ", "新刊は3日発売だよ", "新連載が決まったんです！", "次号が待ちきれない", "俺は第1号の弟子だ",
+        "第3号车厢出事了", "第13号台風が来る", "コミカライズおめでとう！", "作者：你稿子呢\n编辑：明天一定要交", "助理：好的\n助理：马上来"])
     def test_story_text_with_the_same_words_is_kept(self, text):
         assert self._skipped(text) == [False]
 
     def test_lettering_as_wide_as_a_title_is_left_and_narration_is_not(self):
-        assert self._skipped("夏日祭", w=180, h=500) == [True]
-        assert self._skipped("오늘은날씨가좋네", w=491, h=130) == [False]
+        for kind, rule in (("sign", "too_large"), ("sign", "blends"), ("caption", None)):
+            assert self._skipped("夏日祭", w=180, h=500, kind=kind, rule=rule) == [True]
+            assert self._skipped("오늘은날씨가좋네", w=491, h=130, kind=kind, rule=rule) == [False]
+
+    @pytest.mark.parametrize("rule", ["light", "flat_dark", "burst", "fallback"])
+    def test_a_big_shout_in_what_may_be_a_balloon_is_kept(self, rule):
+        assert self._skipped("滚！", w=220, h=220, rule=rule) == [False]
 
     @pytest.mark.parametrize("rule", ["detector", "outlined_interior", "outlined_dark"])
     def test_a_balloon_is_never_skipped(self, rule):
@@ -1952,8 +1959,8 @@ class TestCreditsAndTitlesLeftAsDrawn:
         assert self._skipped("主笔：甲\n编剧：乙", "禁止转载", rule=rule) == [False, False]
 
     def test_a_page_of_unknown_width_and_a_box_without_text_are_left_alone(self):
-        assert self._skipped("啊", w=400, h=400, width=0) == [False]
-        assert self._skipped("", w=400, h=400) == [False]
+        assert self._skipped("啊", w=400, h=400, width=0, kind="sign") == [False]
+        assert self._skipped("", w=400, h=400, kind="sign") == [False]
 
     def test_a_sound_effect_already_left_to_the_art_is_not_touched(self):
         assert self._skipped("ドン", w=600, h=600, kind="sfx") == [False]

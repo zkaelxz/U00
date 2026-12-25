@@ -924,9 +924,15 @@ def test_a_box_can_be_left_as_drawn_and_turned_back_on(client):
 
 def test_english_typed_into_a_box_left_as_drawn_turns_it_on(client):
     did, pid, (rid, _other) = _page()
-    _patch(client, did, pid, rid, 0, skip=True)
+    _patch(client, did, pid, rid, 0, skip=True, translated_text="")
     assert _patch(client, did, pid, rid, 1, font_size=20)["skip"] is True
     assert _patch(client, did, pid, rid, 2, translated_text="Summer fair")["skip"] is False
+
+
+def test_mending_the_english_of_a_box_turned_off_by_hand_leaves_it_off(client):
+    did, pid, (rid, _other) = _page()
+    _patch(client, did, pid, rid, 0, skip=True)
+    assert _patch(client, did, pid, rid, 1, translated_text="Hello!")["skip"] is True
 
 
 def test_english_typed_while_leaving_the_box_as_drawn_keeps_it_off(client):
