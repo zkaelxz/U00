@@ -32,6 +32,7 @@ import { formatJobDuration, isActive, isFinished, jobBaseName, jobTimeLeftText, 
 import { JobStagesPanel } from './diagnostics/JobStagesPanel'
 import { ActivityLog } from './jobs/ActivityLog'
 import { JobQueue } from './jobs/JobQueue'
+import { QuickReadCacheCard } from './jobs/QuickReadCacheCard'
 import { QuickReadRuns } from './jobs/QuickReadRuns'
 import { Tabs } from '../components/Tabs'
 import { Toggle } from '../components/Toggle'
@@ -215,6 +216,7 @@ export default function JobsPage() {
       <PageShell width="wide" title="Jobs" label="Jobs" className="jobs-page" tabs={tabs}>
         <div id={tabPanelId('jobs', 'quick')} role="tabpanel" aria-labelledby={tabButtonId('jobs', 'quick')}>
           <QuickReadRuns />
+          {pc !== 'remote' && <QuickReadCacheCard />}
         </div>
       </PageShell>
     )

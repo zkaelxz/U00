@@ -44,6 +44,7 @@ import type {
   TranscribeRunRequest,
   UploadAndTranscribeResult,
   WorkflowProgress,
+  TitleOverview,
 } from '../types/workspace'
 import { getJson, postJson, postMultipart, queryOf, uploadProgressFetch, type Fetch } from './client'
 import { pcOnlyFetch } from './pcOnly'
@@ -248,6 +249,9 @@ export const applyCompare = (id: number, req: CompareApplyRequest, f?: Fetch) =>
 // P16/P17: the drama's current stage and per-stage state for the stage bar.
 export const getWorkflowProgress = (id: number, f?: Fetch) =>
   getJson<WorkflowProgress>(`/api/workflow/dramas/${id}/progress`, f)
+
+export const getTitleOverview = (id: number, f?: Fetch) =>
+  getJson<TitleOverview>(`/api/workflow/dramas/${id}/overview`, f)
 
 // Review > Re-time with the Qwen3 aligner: new start/end for lines that already exist.
 const retimeBase = (id: number) => `/api/transcribe/dramas/${id}/retime`

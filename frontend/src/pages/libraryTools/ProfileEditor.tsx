@@ -10,6 +10,7 @@ import { buttonClass } from '../../components/uiClasses'
 import { engineLabel, languageLabel } from '../../labels'
 import type { LibraryPreset, ProfileField } from '../../types/library'
 import type { TranslateEngine } from '../../types/translate'
+import { choiceValueLabel } from '../workspace/stages/transcribeConfigForm'
 import { toBody, validateProfile, MAX_FALLBACKS, type ProfileForm } from './profileForm'
 
 export interface ProfileEditorData {
@@ -34,7 +35,7 @@ function TitleOption({ spec, value, onChange }: { spec: ProfileField; value: str
     return (
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{NOT_SET}</option>
-        {spec.choices?.map((c) => <option key={c} value={c}>{c}</option>)}
+        {spec.choices?.map((c) => <option key={c} value={c}>{choiceValueLabel(spec.key, c)}</option>)}
       </select>
     )
   }

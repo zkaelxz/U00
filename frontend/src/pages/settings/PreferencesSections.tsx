@@ -13,6 +13,7 @@
  */
 import { useState } from 'react'
 
+import { listAdminUsers } from '../../api/adminUsers'
 import { installDependency } from '../../api/diagnostics'
 import { clearEndpointUrl, getSettings, resetMonthCounter, setEndpointUrl, undoMonthCounterReset } from '../../api/settings'
 import { Card } from '../../components/Card'
@@ -23,8 +24,10 @@ import { RowMenu } from '../../components/RowMenu'
 import { humanize, humanizeValue } from '../../components/labels'
 import { spendLevel } from '../../components/spendBannerLevel'
 import { buttonClass } from '../../components/uiClasses'
+import { useCancellableEffect } from '../../hooks/useCancellableEffect'
 import { plusUnpriced } from '../../helpText'
 import { usePcOnly } from '../../hooks/usePcOnly'
+import type { AdminUserList } from '../../types/adminUsers'
 import type { EndpointName, SettingsOverview, SettingsSchemaRow } from '../../types/settings'
 import {
   capSummary,
@@ -43,6 +46,7 @@ import { formatSizeMb } from '../../labels'
 import { SchemaCard } from './SchemaCard'
 import { useCardAttention } from './settingsAttention'
 import { SourceMatchModel } from './SourceMatchModel'
+import { byPersonText, nextResetLabel, personLimits, spendBar } from './spendingModel'
 
 const grid = { display: 'grid', gap: 'var(--space-3)' } as const
 
@@ -110,10 +114,15 @@ export function SpendingCard(props: Props) {
       summary={capSummary(settings.preferences.monthly_cap_usd, settings.monthly_cap_env_usd)}
       placeholderOverride={{ monthly_cap_usd: settings.monthly_cap_env_usd ? String(settings.monthly_cap_env_usd) : 'None' }}
       before={<MonthCounter {...props} remote={remote} />}
-      // With no cap the month line already says "no cap".
-      after={settings.effective_monthly_cap_usd > 0 ? (
-        <p className="muted" data-testid="cap-effective">Cap in effect: ${settings.effective_monthly_cap_usd.toFixed(2)} a month.</p>
-      ) : undefined}
+      after={(
+        <>
+          {/* With no cap the month line already says "no cap". */}
+          {settings.effective_monthly_cap_usd > 0 ? (
+            <p className="muted" data-testid="cap-effective">Cap in effect: ${settings.effective_monthly_cap_usd.toFixed(2)} a month.</p>
+          ) : null}
+          <PeopleSpend />
+        </>
+      )}
     />
   )
 }
@@ -137,6 +146,8 @@ function MonthCounter({ settings, onSettings, remote }: Props & { remote: boolea
       },
     )
   }
+  // Fixed at first render: the clock is impure, and the reset date needs no live tick.
+  const [now] = useState(() => new Date())
   const resetAt = settings.month_spend_reset_at
   const imported = settings.month_spend_imported_usd ?? 0
   return (
@@ -147,7 +158,9 @@ function MonthCounter({ settings, onSettings, remote }: Props & { remote: boolea
         {plusUnpriced(settings.month_unpriced_calls)}
         {resetAt ? `, counted toward the cap since reset: $${settings.month_spend_counted_usd.toFixed(2)}` : ''}
         {cap > 0 ? ` · cap $${cap.toFixed(2)}` : ' · no cap'}
+        {` · resets ${nextResetLabel(now)}`}
       </p>
+      <SpendMeter counted={settings.month_spend_counted_usd} cap={cap} warn={settings.preferences.spend_warning_usd} />
       {resetAt ? (
         <p className="muted" data-testid="month-reset-at">
           Counter reset on {new Date(resetAt + 'Z').toLocaleString()}.
@@ -172,6 +185,54 @@ function MonthCounter({ settings, onSettings, remote }: Props & { remote: boolea
           <p className="muted">Keeps your history, starts counting from now.</p>
         </RowMenu>
       )}
+    </div>
+  )
+}
+
+function SpendMeter({ counted, cap, warn }: { counted: number; cap: number; warn: number }) {
+  const bar = spendBar(counted, cap, warn)
+  if (!bar) return null
+  return (
+    <div className={`spend-meter spend-meter-${bar.tone}`} role="img" aria-label={bar.label} data-testid="spend-meter">
+      <span className="spend-meter-track"><span style={{ width: `${bar.usedPct}%` }} /></span>
+      {bar.warnPct !== null && <WarnMark pct={bar.warnPct} />}
+      <span className="spend-meter-mark spend-meter-end" aria-hidden="true" data-testid="spend-meter-cap">cap ▴</span>
+    </div>
+  )
+}
+
+// The ▴ points at the warning amount (0.4em: half the ▴). The word sits on the side with more room, so it stays
+// on the card; past the middle it also keeps 3.5em from the right end, clear of "cap ▴" on a phone-width card.
+function WarnMark({ pct }: { pct: number }) {
+  const right = pct > 50
+  const style = right
+    ? { right: `max(calc(${100 - pct}% - 0.4em), 3.5em)` }
+    : { left: `max(0px, calc(${pct}% - 0.4em))` }
+  return (
+    <span className="spend-meter-mark" style={style} aria-hidden="true" data-testid="spend-meter-warn">
+      {right ? 'warning ▴' : '▴ warning'}
+    </span>
+  )
+}
+
+// Each person's spend and own limit, from People and access. That list needs admin.users.read, so a
+// refusal leaves these lines out rather than showing an error on the household's spending card.
+function PeopleSpend() {
+  const [list, setList] = useState<AdminUserList | null>(null)
+  useCancellableEffect((cancelled) => {
+    listAdminUsers().then((r) => { if (!cancelled()) setList(r) }, () => undefined)
+  }, [])
+  if (!list) return null
+  const spend = byPersonText(list.users, list.at_pc_month_paid_spend_usd ?? 0)
+  const limits = personLimits(list.users)
+  return (
+    <div className="spend-people" data-testid="spend-people">
+      {spend && <p><span className="muted">By person:</span> {spend}</p>}
+      {limits.map((l) => (
+        <p key={l.id} className="spend-limit">
+          <span>{l.label}</span> <span>{l.usd}</span> <a href={routeHref({ name: 'admin', card: 'people', user: l.id })}>Change</a>
+        </p>
+      ))}
     </div>
   )
 }

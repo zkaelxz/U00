@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { installFakeDom, type FakeElement } from '../../testDom'
 import type { SourceSummary } from '../../types/sources'
@@ -9,7 +9,7 @@ const src = (name: string, languages: string[]): SourceSummary => ({
   name, display_name: name, homepage: '', content_types: ['manhua'], languages,
   supports: { popular: false, latest: false, search: true, get_series: true, get_chapters: true, get_pages: true, download_page: false, get_chapter_text: false, get_audio_url: false, login: false },
   import_supported: true, auth_supported: false, supports_adult_toggle: false, enabled: true, adult_enabled: false, watermark_auto: true,
-  health: 'green', has_saved_signin: false, pace: 'normal', fast_allowed: false, slowed_down: false, extension_only: false, needs_browser: false, filter_schema: {},
+  health: 'green', has_saved_signin: false, pace: 'normal', fast_allowed: false, slowed_down: false, extension_only: false, failing_stages: [], needs_browser: false, filter_schema: {},
 })
 const CHAPTERS = [{ chapter_id: 'c1', title: 'Chapter 1' }, { chapter_id: 'c2', title: 'Chapter 2' }]
 
@@ -22,10 +22,9 @@ const show = (source: SourceSummary, readHere: boolean, track: { tracked?: boole
   )
 
 describe('series top actions', () => {
-  // The cover asks the window whether the phone app is around; these render on the server, where there is none.
-  beforeEach(() => vi.stubGlobal('window', {}))
-  afterEach(() => vi.unstubAllGlobals())
-
+  // The cover asks the window whether the phone app loads covers; a server render has none.
+  beforeAll(() => vi.stubGlobal('window', {}))
+  afterAll(() => vi.unstubAllGlobals())
   it('on a wide screen, starts reading from the top and steps Track down to secondary', () => {
     const html = show(src('mangak', ['en']), true)
     expect(html).toContain('aria-label="Start reading"')

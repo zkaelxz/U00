@@ -9,7 +9,7 @@ const src = (name: string, display: string, over: Partial<SourceSummary> = {}): 
   name, display_name: display, homepage: '', content_types: [], languages: ['en'],
   supports: { popular: false, latest: false, search: true, get_series: true, get_chapters: true, get_pages: true, download_page: false, get_chapter_text: false, get_audio_url: false, login: false },
   import_supported: true, auth_supported: false, supports_adult_toggle: false, enabled: true, adult_enabled: false, watermark_auto: true,
-  health: 'green', has_saved_signin: false, pace: 'normal', fast_allowed: false, slowed_down: false, extension_only: false, needs_browser: false, filter_schema: {}, ...over,
+  health: 'green', has_saved_signin: false, pace: 'normal', fast_allowed: false, slowed_down: false, extension_only: false, failing_stages: [], needs_browser: false, filter_schema: {}, ...over,
 })
 const SOURCES = [src('a', 'Site A'), src('b', 'Site B', { languages: ['ko'], health: 'yellow' })]
 

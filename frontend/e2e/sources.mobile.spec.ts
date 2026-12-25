@@ -42,7 +42,7 @@ test('phone: series replaces results, ‹ Results restores them, no sideways scr
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page.getByText(/Searching…/)).toBeVisible()
   s.search = 'done'
-  await expect(page.getByText('12 results', { exact: true })).toBeVisible()
+  await expect(page.getByText('Results for "Heaven"', { exact: true })).toBeVisible()
   await expectNoSidewaysScroll(page)
   await tallTargets(page)
 

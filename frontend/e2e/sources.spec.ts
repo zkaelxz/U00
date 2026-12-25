@@ -87,7 +87,7 @@ test('search: running line, cancel, results, per-source errors, series', async (
   // All sources ticked: `sources` is left out.
   expect(posted(s, '/api/sources/search')[0].body).toEqual({ query: 'Heaven' })
   // The Library answers first; Clear waits for the sites, since it can't stop their search (Cancel does).
-  await expect(page.getByTestId('search-results').getByLabel('In your Library')).toBeVisible()
+  await expect(page.getByTestId('search-results').getByRole('list', { name: 'In your Library' })).toBeVisible()
   await expect(page.getByTestId('search-results').getByRole('button', { name: 'Clear' })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Cancel' }).click()
@@ -267,9 +267,10 @@ test('a 409 on start reattaches; a done job survives a reload; Clear empties', a
   s.searchBody = { ...searchResult(35), errors: {} }
   await page.reload()
   await expect(page.getByText('Results for "Heaven"', { exact: true })).toBeVisible()
-  await expect(page.locator('ul.source-results > li')).toHaveCount(30)
+  // One row per site: the first title is on two sites, so 30 titles make 31 rows.
+  await expect(page.locator('ul.source-results > li')).toHaveCount(31)
   await page.getByRole('button', { name: 'Show 5 more' }).click()
-  await expect(page.locator('ul.source-results > li')).toHaveCount(35)
+  await expect(page.locator('ul.source-results > li')).toHaveCount(36)
   await page.getByRole('button', { name: 'Clear' }).click()
   await expect(page.getByTestId('search-results')).toHaveCount(0)
 })
@@ -396,7 +397,7 @@ test('series B on the same source while A is still running never shows A', async
   // while the start is still in flight, so it is not the signal.)
   await expect.poll(() => posted(s, '/api/sources/search').length).toBe(1)
   s.search = 'done'
-  await expect(page.getByText('3 results', { exact: true })).toBeVisible()
+  await expect(page.getByText('Results for "Heaven"', { exact: true })).toBeVisible()
 
   // A (a0) starts and keeps running. A double click starts it once.
   await page.getByRole('button', { name: 'Open on Alpha Comics' }).nth(0).dblclick()

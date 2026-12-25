@@ -1,4 +1,5 @@
 import { humanizeValue } from '../../../components/labels'
+import { engineLabel } from '../../../labels'
 import { changedKeys } from '../../../hooks/useStageDraft'
 import type { TranscribeConfig, TranscribeConfigUpdate } from '../../../types/workspace'
 
@@ -123,6 +124,10 @@ const OPTION_LABELS: Record<string, string> = {
   paddle: 'PaddleOCR',
 }
 export const optionLabel = (o: string) => OPTION_LABELS[o] ?? humanizeValue(o)
+
+// A stored choice as a settings list shows it, by the setting's key. Model sizes are names and stay as written.
+export const choiceValueLabel = (key: string, value: string) =>
+  key.includes('engine') ? engineLabel(value) : key === 'whisper_size' ? value : optionLabel(value)
 
 // advancedSummary names changed backends by their raw value; show their labels.
 export const readableSummary = (summary: string) =>

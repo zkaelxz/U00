@@ -69,6 +69,9 @@ __all__ = [
     "MarkExportedResult",
     "WorkflowStageState",
     "WorkflowProgress",
+    "TitleCost",
+    "TitleMade",
+    "TitleOverview",
     "DeleteConfirm",
     "MediaRemoveResult",
     "RawNovelRemoveResult",
@@ -626,6 +629,36 @@ class WorkflowProgress(BaseModel):
     has_narration_track: bool = False
     exported: bool
     stages: List[WorkflowStageState]
+
+
+class TitleCost(BaseModel):
+    """Estimated USD logged against the title, ever; the two parts are what the
+    Cost row names, the rest counts only in the total."""
+    total_usd: float
+    translation_usd: float
+    checks_usd: float
+
+
+class TitleMade(BaseModel):
+    """What made the title's lines: the latest transcription run's engine and
+    model and the latest recorded translation's; null where none is known."""
+    made_at: Optional[str] = None
+    speech_engine: Optional[str] = None
+    speech_model: Optional[str] = None
+    translation_engine: Optional[str] = None
+    translation_model: Optional[str] = None
+
+
+class TitleOverview(BaseModel):
+    """GET /api/workflow/dramas/{id}/overview: the title page's Overview facts.
+    `length_seconds` is where the last line ends; `owner_name` is the owner's
+    display name (never the email), null for a title made at the PC."""
+    drama_id: int
+    cost: TitleCost
+    made: TitleMade
+    length_seconds: float
+    owner_name: Optional[str] = None
+    private: bool
 
 
 # ---------------------------------------------------------------------------
