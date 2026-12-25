@@ -34,6 +34,9 @@ REGION_KINDS = tuple(TEXT_REGION_KINDS) + ("caption",)
 
 _CJK_LANGUAGES = ("ja", "zh", "ko")
 
+# The kind rules that found a balloon (the model itself, or an outline round the text) instead of guessing one.
+_BALLOON_RULES = ("detector", "outlined_interior", "outlined_dark")
+
 
 def region_excluded_from_auto(region: dict) -> bool:
     """True for a region the automated inpaint-and-replace pass (and the
@@ -180,6 +183,40 @@ def flag_furniture_rows(regions: list) -> int:
             continue
         for region in row:
             region.update(kind="sign", kind_rule="furniture_row", skip=True)
+            changed += 1
+    return changed
+
+
+# A role, then the person. One such line can be a chat message ("the author: thanks"), so a page needs two.
+_CREDIT_LINE = re.compile(
+    r"^\s*(?:\S{0,4}(?:主[笔筆]|编剧|編劇|[线線]稿|上色|色助|助理|[责責][编編]|[监監][制製]|[统統][筹籌]|制作|製作|出品|原著|原作"
+    r"|[脚腳]本|分[镜鏡]|作画|構成)|作者|[编編][辑輯集]|漫[画畫]|著者|企画"
+    r"|글|그림|글\s?[/·]\s?그림|원작|각색|채색|콘티|편집|제작)\s*[:：]\s*\S", re.M)
+_CREDIT_LINES_MIN = 2
+_COPYRIGHT = re.compile(r"(?:禁止|不得|[严嚴]禁|[请請]勿|未[经經]).{0,12}[转轉][载載]|無断(?:転載|複製)|転載.{0,4}禁|무단(?:전재|복제|배포|도용)")
+# What a magazine prints round a chapter. The plain words for "on sale" and "serial" are left out: people say them.
+_MAGAZINE_AD = re.compile(r"次号|新連載|(?:巻頭|センター)カラー|コミカライズ|発売中|\d日発売|[)）]発売|週刊少年|増刊|持ち込み.{0,6}歓迎"
+                          r"|第\d+号(?![室車館棟機艦線])")
+
+
+def flag_credits_and_titles(regions: list, page_width: int) -> int:
+    """Leaves as drawn, neither erased nor lettered, what is printed round the story rather than told in
+    it: credits, copyright notices, magazine ads, and lettering too large to be speech (a title or a big
+    effect). A balloon is never skipped, whatever it says: leaving a title in English costs less than
+    losing a line. Returns the count."""
+    loose = [r for r in regions if not r.get("skip") and not region_excluded_from_auto(r)
+             and r.get("kind_rule") not in _BALLOON_RULES]
+    credit_lines = {id(r): len(_CREDIT_LINE.findall(r.get("source_text") or "")) for r in loose}
+    has_credits = sum(credit_lines.values()) >= _CREDIT_LINES_MIN
+    changed = 0
+    for region in loose:
+        text = "".join((region.get("source_text") or "").split())
+        if not text:
+            continue
+        glyph = (region["w"] * region["h"] / len(text)) ** 0.5
+        if ((has_credits and credit_lines[id(region)]) or _COPYRIGHT.search(text) or _MAGAZINE_AD.search(text)
+                or 0 < scanlate_tuning.TITLE_MIN_GLYPH_SHARE * page_width <= glyph):
+            region["skip"] = True
             changed += 1
     return changed
 

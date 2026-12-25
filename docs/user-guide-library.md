@@ -778,10 +778,10 @@ that unpacks to more than 20 GB is refused.
    page. **Translate the rest** (for the chosen chapter or all chapters) detects, reads, cleans, translates
    and typesets each page, skipping pages that already have text; **Start fresh…** (beside it, on phones too)
    redoes this page, the chosen pages, this chapter or all pages after a confirm, replacing their text;
-   Translate the rest is the way to carry on a partly done chapter. **Translate captions on the art** (off by
-   default) also paints out large lettering drawn on the artwork and sets the English in the same colour and
-   glow, in a regular face when the original strokes are thin (needs PaddleOCR and the LaMa-manga model; about
-   5 seconds per caption). A caption cut by the page break is translated as one line and the English split
+   Translate the rest is the way to carry on a partly done chapter. **Translate captions on the art** (on by
+   default once the models it needs are installed) also paints out large lettering drawn on the artwork and
+   sets the English in the same colour and glow, in a regular face when the original strokes are thin (needs
+   RapidOCR or PaddleOCR, and the LaMa-manga model; about 5 seconds per caption). A caption cut by the page break is translated as one line and the English split
    between the two pages when one run (**Translate the rest** or **Start fresh…**) translates both. The
    English starts at the size of the original lettering and is set smaller when it, or a word, doesn't fit its
    bubble; before shrinking, a speech balloon's lettering is first set in a slightly narrower line (on by default). Cleanup erases only inside a bubble's outline, so the outline and the art around it stay. If a

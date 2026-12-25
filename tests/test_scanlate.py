@@ -1118,6 +1118,19 @@ class TestArtCaptionsAlone:
         assert [b["kind"] for b in bubbles] == ["caption"]
         assert not any("No bubbles found" in m for _, m in notes)
 
+    def test_a_title_drawn_on_the_art_is_left_as_drawn_and_said_so(self, tmp_path, monkeypatch):
+        from scanlate import scanlate_art_text
+        from PIL import Image
+        path = tmp_path / "p.png"
+        Image.new("RGB", (200, 200), (20, 20, 20)).save(path)
+        monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [])
+        monkeypatch.setattr(scanlate_art_text, "find_art_captions", lambda *a, **k: [
+            {"x": 5, "y": 5, "w": 60, "h": 180, "source_text": "夏日祭"},
+            {"x": 80, "y": 5, "w": 100, "h": 20, "source_text": "天色渐渐暗了"}])
+        bubbles, notes = scanlate.detect_and_ocr_page(str(path), "zh", art_captions=True)
+        assert [b["skip"] for b in bubbles] == [True, False]
+        assert ("info", "1 title, credit or ad left as drawn.") in notes
+
     def test_the_stamp_search_choice_reaches_the_caption_reader(self, tmp_path, monkeypatch):
         from scanlate import scanlate_art_text
         from PIL import Image

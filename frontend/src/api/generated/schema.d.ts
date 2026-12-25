@@ -4017,6 +4017,8 @@ export interface components {
             locked?: boolean | null;
             /** Outline */
             outline?: ("on" | "off") | null;
+            /** Skip */
+            skip?: boolean | null;
             /** Source Text */
             source_text?: string | null;
             /** Text Color */

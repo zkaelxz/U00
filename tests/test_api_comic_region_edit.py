@@ -199,7 +199,7 @@ def test_original_edge_values(client, value, status):
 
 
 @pytest.mark.parametrize("changes", [
-    {"skip": True}, {"kind": "speech"}, {"kind": None}, {"kind": ""},
+    {"include_sfx": True}, {"skip": None}, {"kind": "speech"}, {"kind": None}, {"kind": ""},
     {"idx": 3}, {"page_id": 2},
     {"translated_text": None}, {"x": None}, {"x": -1}, {"w": 0}, {"font_size": 2},
     {"font_size": 500}, {"font_category": "comic-sans"}, {"text_color": "red"},
@@ -289,7 +289,7 @@ def test_unknown_top_level_and_expected_fields_are_422(client):
     url = _url(did, pid, rid)
     for body in ({"expected_rev": 0, "changes": {"x": 1}, "force": True},
                  {"changes": {"x": 1}},
-                 {"expected_rev": 0, "expected": {"skip": False}, "changes": {"x": 1}}):
+                 {"expected_rev": 0, "expected": {"include_sfx": False}, "changes": {"x": 1}}):
         assert client.patch(url, json=body).status_code == 422, body
     assert db.get_page(pid)["rev"] == 0
 
@@ -905,6 +905,33 @@ def test_a_box_can_be_locked_and_unlocked(client):
     assert next(g for g in r.json()["regions"] if g["id"] == rid)["locked"] is False
     r = client.patch(_url(did, pid, rid), json={"expected_rev": 2, "changes": {"locked": None}})
     assert r.status_code in (400, 422)
+
+
+def _patch(client, did, pid, rid, rev, **changes):
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": rev, "changes": changes})
+    assert r.status_code == 200, r.text
+    return next(g for g in r.json()["regions"] if g["id"] == rid)
+
+
+def test_a_box_can_be_left_as_drawn_and_turned_back_on(client):
+    did, pid, (rid, other) = _page()
+    assert _patch(client, did, pid, rid, 0, skip=True)["skip"] is True
+    assert _row(pid, other)["skip"] == 0
+    assert _patch(client, did, pid, rid, 1, skip=False)["skip"] is False
+    _undo(client, did, pid, 2)
+    assert _row(pid, rid)["skip"] == 1
+
+
+def test_english_typed_into_a_box_left_as_drawn_turns_it_on(client):
+    did, pid, (rid, _other) = _page()
+    _patch(client, did, pid, rid, 0, skip=True)
+    assert _patch(client, did, pid, rid, 1, font_size=20)["skip"] is True
+    assert _patch(client, did, pid, rid, 2, translated_text="Summer fair")["skip"] is False
+
+
+def test_english_typed_while_leaving_the_box_as_drawn_keeps_it_off(client):
+    did, pid, (rid, _other) = _page()
+    assert _patch(client, did, pid, rid, 0, translated_text="Summer fair", skip=True)["skip"] is True
 
 
 def test_a_box_can_take_its_own_alignment_outline_and_line_spacing(client):

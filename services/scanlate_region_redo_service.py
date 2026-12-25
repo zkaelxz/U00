@@ -72,7 +72,8 @@ def redo_region(drama_id: int, page_id: int, region_id: int, expected_rev: int,
     replace = word_replacements.replacer_for(drama)
     translated = replace(translated.strip()) if replace is not None else translated.strip()
     status, rev = db.edit_region(page_id, region_id,
-                                 {"source_text": source, "translated_text": translated},
+                                 # Asking for its English means the box is wanted on the page.
+                                 {"source_text": source, "translated_text": translated, "skip": False},
                                  expected_rev)
     pages_svc._raise_for_write(status, rev)
     try:

@@ -178,6 +178,9 @@ STAMP_MIN_INK_FLOOR = 90
 # within CORNER_MARK_EDGE_PX of each of the two edges.
 CORNER_MARK_MAX_SIDE_SHARE = 0.08
 CORNER_MARK_EDGE_PX = 4
+# Lettering outside a balloon whose characters are this share of the page's width or more is a title or a
+# big effect. Narration set loose on the art reached 11% on the test pages.
+TITLE_MIN_GLYPH_SHARE = 0.18
 # A dark balloon with white lettering: the box is mostly dark pixels of one flat tone with a
 # minority of light lettering. Tuned on a flat dark-brown balloon. A busy ground stays a sign; white
 # lettering on a flat dark-grey wall is indistinguishable from this by pixels and is read as a balloon.
