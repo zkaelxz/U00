@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { installFakeDom, type FakeElement } from '../../testDom'
 import type { SourceSummary } from '../../types/sources'
@@ -22,6 +22,9 @@ const show = (source: SourceSummary, readHere: boolean) =>
   )
 
 describe('series top actions', () => {
+  // The cover asks the window whether the phone app loads covers; a server render has none.
+  beforeAll(() => vi.stubGlobal('window', {}))
+  afterAll(() => vi.unstubAllGlobals())
   it('on a wide screen, starts reading from the top and steps Track down to secondary', () => {
     const html = show(src('mangak', ['en']), true)
     expect(html).toContain('aria-label="Start reading"')

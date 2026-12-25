@@ -429,7 +429,7 @@ export function SearchResults({ result, library, running = false, sources, remot
         />
       ))}
       {siteRows.length > 0 && (
-        <ul className="source-results" aria-label="On sites">
+        <ul className="source-results" aria-label={libraryMatches.length > 0 ? 'On sites' : undefined}>
           {siteRows.map(({ m, e }) => {
             const src = sources.find((x) => x.name === e.source)
             const status = siteStatus(src)

@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import type { SeriesResult, SourceSummary, TrackedSeries } from '../../types/sources'
 import { SeriesPanel } from './SeriesPanel'
@@ -37,6 +37,9 @@ describe('a series page that fails to load', () => {
 })
 
 describe('the open series meta line', () => {
+  // The series top's cover asks the window whether the phone app loads covers; a server render has none.
+  beforeAll(() => vi.stubGlobal('window', {}))
+  afterAll(() => vi.unstubAllGlobals())
   const site = (health: string): SourceSummary => ({
     name: 'old', display_name: 'Old Site', homepage: '', content_types: [], languages: ['zh'],
     supports: { popular: false, latest: false, search: true, get_series: true, get_chapters: true, get_pages: false, download_page: false, get_chapter_text: false, get_audio_url: false, login: false },
