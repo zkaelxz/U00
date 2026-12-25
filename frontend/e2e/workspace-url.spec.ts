@@ -188,6 +188,18 @@ test('From a URL: a refused long video offers a part or Download anyway', async 
   expect(s.unmocked).toEqual([])
 })
 
+test('From a URL in the Guided view: "Download only part" brings up the part times', async ({ page }) => {
+  await mockUrlDownload(page, { refuseFirst: true })
+  await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
+  await page.goto('/#/drama/1/source')
+  await page.getByRole('radio', { name: 'From a URL' }).check()
+  await page.getByRole('textbox', { name: 'Video or audio link' }).fill('https://video.example/watch?v=long')
+  await page.getByRole('button', { name: 'Download', exact: true }).click()
+  await expect(page.getByLabel('Part start (h:mm:ss)')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Download only part' }).click()
+  await expect(page.getByLabel('Part start (h:mm:ss)')).toBeFocused()
+})
+
 test('From a URL: Only this part sends the times and says subtitles start at 0', async ({ page }) => {
   const s = await mockUrlDownload(page)
   await page.goto('/#/drama/1/source')

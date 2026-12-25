@@ -1,5 +1,5 @@
-/** The top of an audio or video title's Simple pages: the header with the title's controls, the step links and the one main button. */
-// The title's other controls sit behind More, and on a phone the steps also fold behind one "Step N of 5" button, so the page's own content starts high.
+/** The top of the step pages an audio or video title's own page links to: the header with the title's controls, the step links and the one main button. */
+// The title's other controls sit behind More, and on a phone the steps also fold behind one "Step N of 4" button, so the page's own content starts high.
 import { useId, useRef, useState, type ReactNode } from 'react'
 
 import { nameLang } from '../../hanScript'
@@ -33,48 +33,62 @@ export interface TitleProgressInput extends StepInput {
   countFailed?: boolean
 }
 
-const stepHrefs = (id: number): Record<StepKey, string> => {
+// Words opens the Media stage's Transcribe tab once there is something to transcribe, its Add tab before.
+const stepHrefs = (id: number, input: StepInput): Record<StepKey, string> => {
   const href = (stage: string, tab?: 'add' | 'transcribe') => routeHref({ name: 'drama', id, stage, ...(tab ? { tab } : {}) })
-  return { add: href('source', 'add'), transcribe: href('source', 'transcribe'), translate: href('translate'), check: href('review'), export: href('export') }
+  const words = input.audioReady || (input.lineCount ?? 0) > 0 ? href('source', 'transcribe') : href('source', 'add')
+  return { words, english: href('translate'), checked: href('review'), jellyfin: href('export') }
 }
 
-/** The current step's action. Where the lines are on the page, the Check button opens the queue there instead of linking to Review. */
-export function TitleMainAction({ id, progress, onCheck }: {
+/**
+ * The current step's action. Where the lines are on the page, the Check button opens the queue there instead of linking to
+ * Review. `secondary` draws it as a plain button, for the title page's head, which leads with Watch with English once there
+ * is English.
+ */
+export function TitleMainAction({ id, progress, onCheck, secondary = false }: {
   id: number
   progress: TitleProgressInput
   onCheck?: () => void
+  secondary?: boolean
 }) {
   const { flowOn, onFlowProgress, ...input } = progress
   // The run writes the lines it then goes on from, so it keeps its button and progress text while the steps move on.
   if (flowOn) return <TitleFlowStart id={id} onProgress={onFlowProgress} />
   const current = titleSteps(input).find((s) => s.state === 'current')
+  const variant = secondary ? 'secondary' : 'primary'
   if (!current) return null
-  const to = stepHrefs(id)
+  const to = stepHrefs(id, input)
   const left = (input.lineCount ?? 0) - input.translatedCount
   switch (current.key) {
-    case 'add':
-      return <ButtonLink variant="primary" href={to.add}>Add media</ButtonLink>
-    case 'transcribe':
+    case 'words':
       // With audio attached one button transcribes, finds glossary names and stops at the glossary review.
-      return input.audioReady && input.lineCount !== null
+      return input.audioReady
         ? <TitleFlowStart id={id} onProgress={onFlowProgress} />
-        : <ButtonLink variant="primary" href={to.transcribe}>Transcribe and build glossary</ButtonLink>
-    case 'translate':
-      return <ButtonLink variant="primary" href={to.translate}>{left > 0 ? `Translate ${left} ${left === 1 ? 'line' : 'lines'}` : 'Translate'}</ButtonLink>
-    case 'check': {
-      const label = checkActionLabel(input.riskCount ?? null)
-      if (label === null) return <ButtonLink variant="primary" href={to.export}>Export</ButtonLink>
+        : <ButtonLink variant={variant} href={to.words}>Add media</ButtonLink>
+    case 'english':
+      return <ButtonLink variant={variant} href={to.english}>{left > 0 ? `Translate ${left} ${left === 1 ? 'line' : 'lines'}` : 'Translate'}</ButtonLink>
+    case 'checked': {
+      const label = checkActionLabel(input.riskCount ?? null) ?? 'Check the lines'
       return onCheck
-        ? <button type="button" className={buttonClass('primary')} onClick={onCheck}>{label}</button>
-        : <ButtonLink variant="primary" href={to.check}>{label}</ButtonLink>
+        ? <button type="button" className={buttonClass(variant)} onClick={onCheck}>{label}</button>
+        : <ButtonLink variant={variant} href={to.checked}>{label}</ButtonLink>
     }
-    case 'export':
-      return <ButtonLink variant="primary" href={to.export}>Export</ButtonLink>
+    case 'jellyfin':
+      return <ButtonLink variant={variant} href={to.jellyfin}>Export</ButtonLink>
   }
 }
 
-function StepRow({ id, input, openStep }: { id: number; input: StepInput; openStep: StepKey | null }) {
-  const to = stepHrefs(id)
+/** The title's own sound or video with its English following it (the Watch page, where its share link also lives). */
+export function WatchButton({ id }: { id: number }) {
+  return (
+    <ButtonLink variant="primary" href={routeHref({ name: 'watch', id })} data-testid="watch-english">
+      <span aria-hidden="true">▶ </span>Watch with English
+    </ButtonLink>
+  )
+}
+
+export function StepRow({ id, input, openStep }: { id: number; input: StepInput; openStep: StepKey | null }) {
+  const to = stepHrefs(id, input)
   return (
     <ol className="title-steps" aria-label="Steps">
       {stepLinks(input, openStep).map((s) => (
@@ -97,14 +111,12 @@ interface Props {
   drama: DramaDetail
   title: string
   back: { href: string; label: string; text: string }
-  /** The title page and Review show the kind of title beside its name; the other stage pages leave it out. */
+  /** Review shows the kind of title beside its name; the other stage pages leave it out. */
   badge?: boolean
-  /** The title's own page, which outlines the current step and, on a phone, puts the main button where that step wants it. */
-  home?: boolean
   onJobFinished: () => void
   onView: (v: TitleView) => void
   progress: TitleProgressInput
-  /** The step whose page is open; null on the title page. */
+  /** The step whose page is open; null when none of the steps' pages is. */
   openStep?: StepKey | null
   onCheck?: () => void
   /** Search pressed: the lines show All and their search box, from this page or from Review. Absent, no Search button. */
@@ -120,7 +132,7 @@ interface Props {
   onQueueView?: (to: 'queue' | 'all') => void
 }
 
-export function TitleTop({ id, drama, title, back, badge = false, home = false, onJobFinished, onView, progress, openStep = null, onCheck, onSearch, playerSlot, position = null, mainElsewhere = false, queueView = null, onQueueView }: Props) {
+export function TitleTop({ id, drama, title, back, badge = false, onJobFinished, onView, progress, openStep = null, onCheck, onSearch, playerSlot, position = null, mainElsewhere = false, queueView = null, onQueueView }: Props) {
   const phone = useMediaQuery(TITLE_TOP_PHONE)
   const [moreOpen, setMoreOpen] = useState(false)
   const [foldOpen, setFoldOpen] = useState(false)
@@ -131,13 +143,12 @@ export function TitleTop({ id, drama, title, back, badge = false, home = false, 
   const steps = titleSteps(progress)
   const current = steps.find((s) => s.state === 'current')
   const hasLines = (progress.lineCount ?? 0) > 0
-  const to = stepHrefs(id)
 
   const main = <TitleMainAction id={id} progress={progress} onCheck={onCheck} />
   const secondary = (
     <>
-      {current?.key !== 'add' && <ButtonLink href={to.add}>Add media</ButtonLink>}
-      {hasLines && <ButtonLink href={to.transcribe}>Redo transcription</ButtonLink>}
+      {(progress.audioReady || hasLines) && <ButtonLink href={routeHref({ name: 'drama', id, stage: 'source', tab: 'add' })}>Add media</ButtonLink>}
+      {hasLines && <ButtonLink href={routeHref({ name: 'drama', id, stage: 'source', tab: 'transcribe' })}>Redo transcription</ButtonLink>}
       <ButtonLink href={routeHref({ name: 'drama', id, stage: 'translate', tab: 'glossary' })}>Glossary</ButtonLink>
       {hasLines && onSearch && (
         <button type="button" className={buttonClass('secondary')} onClick={() => {
@@ -164,11 +175,11 @@ export function TitleTop({ id, drama, title, back, badge = false, home = false, 
   )
   const focus = focusStep(steps, openStep)
   // On the Check step the phone keeps the main button inside the panel, so the check card stays near the top.
-  const mainInPanel = mainInStepsPanel(openStep, current?.key ?? null, home, progress.riskCount ?? null)
-  const mainIsRun = progress.flowOn || (current?.key === 'transcribe' && !!progress.audioReady && progress.lineCount !== null)
+  const mainInPanel = mainInStepsPanel(openStep, progress.riskCount ?? null)
+  const mainIsRun = progress.flowOn || (current?.key === 'words' && !!progress.audioReady && progress.lineCount !== null)
   const showMain = !!current && !mainLinksHere(openStep, current.key, mainIsRun)
   // Off the queue the panel's Back to the check already goes there, to the card left open, so the Check button that would open it at its first card is left out.
-  const checkBesideBack = !!queueView && !queueView.on && current?.key === 'check' && !!onCheck && checkActionLabel(progress.riskCount ?? null) !== null
+  const checkBesideBack = !!queueView && !queueView.on && current?.key === 'checked' && !!onCheck && checkActionLabel(progress.riskCount ?? null) !== null
   // Until the line count arrives no step is current, so the main button is missing and would push the page down when it appears. A step's own page shows that button itself, so only a page with no open step holds a place.
   const mainPending = !current && openStep === null && progress.lineCount === null && !progress.countFailed && !progress.flowOn
 
@@ -193,7 +204,7 @@ export function TitleTop({ id, drama, title, back, badge = false, home = false, 
             </button>
             <button type="button" ref={foldButton} className={buttonClass('secondary', undefined, 'steps-fold-toggle')} aria-expanded={foldOpen} aria-controls={foldId} onClick={() => { setMoreOpen(false); setFoldOpen((o) => !o) }}>
               <span>{(focus && stepPlace(steps, focus)) ?? 'Steps'}</span>
-              {/* A space between them, so the button's name reads "Step 4 of 5 · Check 1 of 3 to look at" and not "Check1". */}
+              {/* A space between them, so the button's name reads "Step 3 of 4 · Checked 1 of 3 to look at" and not "Checked1". */}
               {position && ' '}
               {position && <span className="steps-fold-position" data-testid="queue-position">{placeText(position)}</span>}
             </button>

@@ -264,6 +264,11 @@ export interface components {
         /** AdminUserList */
         AdminUserList: {
             /**
+             * At Pc Month Paid Spend Usd
+             * @default 0
+             */
+            at_pc_month_paid_spend_usd: number;
+            /**
              * Member Permissions
              * @default []
              */
@@ -3856,6 +3861,11 @@ export interface components {
              * @default false
              */
             cover_guess: boolean;
+            /**
+             * Has Left Text
+             * @default false
+             */
+            has_left_text: boolean;
             /** Has Regions */
             has_regions: boolean;
             /** Has Rendered */
@@ -3927,6 +3937,8 @@ export interface components {
         ComicPageRegions: {
             /** Height */
             height: number;
+            /** Left As Drawn */
+            left_as_drawn: components["schemas"]["ComicRegion"][];
             /** Page Id */
             page_id: number;
             /** Regions */
@@ -10861,6 +10873,8 @@ export interface components {
             session_id: string;
             /** Source Language */
             source_language: string | null;
+            /** Spent Usd */
+            spent_usd: number | null;
             /** Status */
             status: string;
             /** Stop Reason */
@@ -18912,6 +18926,11 @@ export interface components {
              */
             extension_works_without: boolean;
             /**
+             * Failing Stages
+             * @description The stages whose light is red in SourceHealth.stages, in fetch order.
+             */
+            failing_stages: ("search" | "series" | "chapters" | "pages")[];
+            /**
              * Fast Allowed
              * @description False until the adapter records evidence for fast.
              */
@@ -19480,6 +19499,11 @@ export interface components {
              * @default false
              */
             extension_only: boolean;
+            /**
+             * Failing Stages
+             * @description The stages whose light is red in SourceHealth.stages, in fetch order.
+             */
+            failing_stages: ("search" | "series" | "chapters" | "pages")[];
             /**
              * Fast Allowed
              * @description False until the adapter records evidence for fast.
@@ -20871,6 +20895,19 @@ export interface components {
             stale_ids: number[];
         };
         /**
+         * TitleCost
+         * @description Estimated USD logged against the title, ever; the two parts are what the
+         *     Cost row names, the rest counts only in the total.
+         */
+        TitleCost: {
+            /** Checks Usd */
+            checks_usd: number;
+            /** Total Usd */
+            total_usd: number;
+            /** Translation Usd */
+            translation_usd: number;
+        };
+        /**
          * TitleFlowRun
          * @description How far a title's one-button run got, audio and video or a novel's link (services/page_run_service.py).
          */
@@ -20923,6 +20960,41 @@ export interface components {
             drama_id: number;
             link: components["schemas"]["MediaLinkProbe"];
             suggested: components["schemas"]["LinkDetailFields"];
+        };
+        /**
+         * TitleMade
+         * @description What made the title's lines: the latest transcription run's engine and
+         *     model and the latest recorded translation's; null where none is known.
+         */
+        TitleMade: {
+            /** Made At */
+            made_at: string | null;
+            /** Speech Engine */
+            speech_engine: string | null;
+            /** Speech Model */
+            speech_model: string | null;
+            /** Translation Engine */
+            translation_engine: string | null;
+            /** Translation Model */
+            translation_model: string | null;
+        };
+        /**
+         * TitleOverview
+         * @description GET /api/workflow/dramas/{id}/overview: the title page's Overview facts.
+         *     `length_seconds` is where the last line ends; `owner_name` is the owner's
+         *     display name (never the email), null for a title made at the PC.
+         */
+        TitleOverview: {
+            cost: components["schemas"]["TitleCost"];
+            /** Drama Id */
+            drama_id: number;
+            /** Length Seconds */
+            length_seconds: number;
+            made: components["schemas"]["TitleMade"];
+            /** Owner Name */
+            owner_name: string | null;
+            /** Private */
+            private: boolean;
         };
         /** TitleRestructureApplyRequest */
         TitleRestructureApplyRequest: {

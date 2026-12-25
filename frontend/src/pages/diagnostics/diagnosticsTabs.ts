@@ -39,6 +39,7 @@ export const CARD_TAB = {
   ports: 'system',
   usage: 'usage',
   log: 'log',
+  'log-copy': 'log',
   reset: 'reset',
 } as const satisfies Record<string, DiagnosticsTab>
 

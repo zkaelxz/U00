@@ -284,7 +284,8 @@ matches stay below; if no engine is available it says so and search still works.
 - **Only this part**: fill **From** and **To** (h:mm:ss) to download just that section. The default is a fast
   copy that starts at the nearest keyframe; **Exact cuts** re-encodes the part so it starts exactly where you
   chose, which takes about as long as the part itself. Subtitle times for a part start at 0:00 for the clip,
-  so add the offset yourself if you need the original times. Not for direct file links, and not while cookie
+  so add the offset yourself if you need the original times. In the Guided view the two boxes appear when you
+  press **Download only part** after a link was refused as too long. Not for direct file links, and not while cookie
   login is on in Settings (the part is fetched by ffmpeg, which would see the cookies on its command line).
 - **Why a download failed**: a private video names itself as private (not as a sign-in prompt), and so do
   age-restricted and members-only videos. A direct file link names a missing file (404), a refusal or rate

@@ -912,9 +912,13 @@ def test_people_list_shows_each_accounts_spend_and_the_members_limit(isolated_db
         db.log_usage(None, "claude", "m", "translate", 1, 1, 1.5)
     with db.spending_for(a["id"]):
         db.log_usage(None, "claude", "m", "translate", 1, 1, 0.5)
-    rows = {u["id"]: u for u in c.get("/api/admin/users", headers=_h(s)).json()["users"]}
+    # The owner at the PC spends for no account; the Spending card's By person names it "At the PC".
+    db.log_usage(None, "claude", "m", "translate", 1, 1, 2.25)
+    body = c.get("/api/admin/users", headers=_h(s)).json()
+    rows = {u["id"]: u for u in body["users"]}
     assert (rows[m["id"]]["month_paid_spend_usd"], rows[m["id"]]["monthly_paid_cap_usd"]) == (1.5, 5.0)
     assert (rows[a["id"]]["month_paid_spend_usd"], rows[a["id"]]["monthly_paid_cap_usd"]) == (0.5, None)
+    assert body["at_pc_month_paid_spend_usd"] == pytest.approx(2.25)
 
 
 def test_remote_admin_sets_and_clears_a_members_limit_with_audit(isolated_db):

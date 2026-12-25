@@ -65,7 +65,8 @@ _Permission = Path(..., min_length=1, max_length=40)
 def list_users(request: Request, response: Response):
     mark_no_store(response)
     return {"users": auth_service.admin_list_users(principal_user_id(request)),
-            "member_permissions": list(auth_service.MEMBER_PERMISSIONS)}
+            "member_permissions": list(auth_service.MEMBER_PERMISSIONS),
+            "at_pc_month_paid_spend_usd": auth_service.at_pc_month_spend()}
 
 
 @router.post("/users", dependencies=_ADMIN, response_model=AdminUser,

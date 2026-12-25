@@ -1,24 +1,31 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
+import { api } from '../../api/client'
+import { coverThumbUrl } from '../../api/metadata'
 import { startSearch } from '../../api/sources'
 import { startUrlPreview, URL_PREVIEW_JOB_ID } from '../../api/sourcesImport'
+import type { DramaSummary } from '../../api/types'
+import { Badge } from '../../components/Badge'
+import { ButtonLink } from '../../components/Button'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
+import { humanize } from '../../components/labels'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
 import { useDeveloperMode } from '../../hooks/developerMode'
+import { useHolds } from '../../hooks/useHolds'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { useReadiness } from '../../hooks/useReadiness'
 import { routeHref } from '../../router'
+import { isComicType } from '../comic/comicLogic'
 import { browserTierNeed } from '../readiness/needs'
-import { useAddToLibrary } from './useAddToLibrary'
 import { SearchCover } from './SearchCover'
 import { NeedsInstall } from '../readiness/NeedsInstall'
 import type { OpenSeries, SearchResult, SourceSummary } from '../../types/sources'
 import type { UrlPreview } from '../../types/sourcesImport'
-import { RESULTS_PAGE, browserHeldSources, describeSourceError, excludedAfterBulkPick, groupSourcesByKindAndLanguage, looksLikeUrl, sourceProgressPercent, resultsHeader, searchAction, searchDisabledReason, searchInSummary, searchSourcesParam, searchableSources, selectedSources } from './sourcesFormat'
+import { RESULTS_PAGE, browserHeldSources, describeSourceError, excludedAfterBulkPick, groupSourcesByKindAndLanguage, libraryMatchMeta, looksLikeUrl, sourceProgressPercent, resultsHeader, searchAction, searchDisabledReason, searchInSummary, searchSourcesParam, searchableSources, selectedSources, siteResultMeta, siteStatus } from './sourcesFormat'
 import type { SourceErrorCopy } from './sourcesFormat'
 import { openerKey } from './sourcesFormat'
 import { UrlBox } from './UrlBox'
@@ -28,6 +35,34 @@ import { WebSearchFallback } from './WebSearchFallback'
 
 // The server refuses a longer title.
 const MAX_TITLE_LEN = 200
+// Library matches sit above the site results, so a long list would push those out of sight.
+const LIBRARY_MATCHES = 5
+
+// Browse searches comic and novel sites, so an audio drama or a video from the Library is no match here.
+const browsable = (d: DramaSummary) => isComicType(d.media_type) || d.media_type === 'novel'
+
+/** The Library's answer to one search: the matches shown, and how many more it found. */
+type LibraryHits = { query: string; items: DramaSummary[]; more: number }
+
+/** A title already in the Library that matches the search: its cover, how far it is read, and Open. */
+function LibraryMatch({ drama }: { drama: DramaSummary }) {
+  const [broken, setBroken] = useState(false)
+  const title = drama.title_en || drama.title_zh || `Title ${drama.id}`
+  return (
+    <li>
+      {drama.has_cover_art && !broken
+        ? <img className="source-cover" src={coverThumbUrl(drama.id)} alt="" loading="lazy" onError={() => setBroken(true)} />
+        : <span className="source-cover" aria-hidden="true" />}
+      <span className="source-result-text">
+        <strong>{title}</strong>
+        <span className="muted">{libraryMatchMeta(humanize('mediaType', drama.media_type), drama.read_percent)}</span>
+      </span>
+      <ButtonLink size="sm" href={routeHref({ name: 'drama', id: drama.id, stage: null })} aria-label={`Open ${title} in your Library`}>
+        Open
+      </ButtonLink>
+    </li>
+  )
+}
 
 /** One failed source call: the copy, a browser-check link and Try again. */
 export function SourceErrorLine({ copy, onRetry }: { copy: SourceErrorCopy; onRetry?: () => void }) {
@@ -75,7 +110,7 @@ type Props = {
   sharedUrl?: string
 }
 
-/** Browse's one box: a title searches the sites, a link opens its preview (UrlBox) under the box. */
+/** Browse's one box: a title searches the Library and the sites, a link opens its preview (UrlBox) under the box. */
 export function SearchPanel({ sources: loaded, remote, canLink, job, resultsHidden, onOpen, onOpenLinked, only = null, handoff = null, sharedUrl }: Props) {
   const sources = loaded ?? []
   const ready = loaded !== null
@@ -124,7 +159,33 @@ export function SearchPanel({ sources: loaded, remote, canLink, job, resultsHidd
   const reason = action.reason ?? (action.link || !ready ? null : searchDisabledReason(names.length, selected.length, remote))
   const busy = action.link ? previewing : running || !ready
   const display = (name: string) => sources.find((s) => s.name === name)?.display_name ?? name
-  const library = useAddToLibrary(sources)
+  const holdsLibrary = useHolds('library.read')
+  // The Library answers at once, so its matches show while the paced site search still runs.
+  const [libraryHits, setLibraryHits] = useState<LibraryHits | null>(null)
+  // A slow answer to an earlier search must not land under a newer one.
+  const librarySearch = useRef(0)
+
+  function searchLibrary(q: string) {
+    const ask = ++librarySearch.current
+    setLibraryHits(null)
+    if (!holdsLibrary) return
+    // A Library that can't be read just adds nothing: the site search carries on and reports its own problems.
+    // Progress stays on: without it the server sends no reading marks, and every match would read "not started".
+    api.listDramas({ search: q }).then(
+      (r) => {
+        if (ask !== librarySearch.current) return
+        const matches = r.items.filter(browsable)
+        setLibraryHits({ query: q, items: matches.slice(0, LIBRARY_MATCHES), more: Math.max(0, matches.length - LIBRARY_MATCHES) })
+      },
+      () => undefined,
+    )
+  }
+
+  function clearResults() {
+    librarySearch.current += 1
+    job.reset()
+    setLibraryHits(null)
+  }
 
   function toggleSource(name: string, on: boolean) {
     const next = on ? selected.filter((n) => n !== name).concat(name) : selected.filter((n) => n !== name)
@@ -137,6 +198,7 @@ export function SearchPanel({ sources: loaded, remote, canLink, job, resultsHidd
     setQuery(handoff)
     if (names.length === 0 || selected.length === 0) return
     setShown(RESULTS_PAGE)
+    searchLibrary(handoff)
     job.start(() => startSearch(handoff, searchSourcesParam(names, selected)))
     // A new name is the only trigger, once the source list is there to pick from.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -173,13 +235,14 @@ export function SearchPanel({ sources: loaded, remote, canLink, job, resultsHidd
     if (!previewing) closePreview()
     setShown(RESULTS_PAGE)
     const param = searchSourcesParam(names, selected)
-    job.start(() => startSearch(text.slice(0, MAX_TITLE_LEN), param))
+    const q = text.slice(0, MAX_TITLE_LEN)
+    searchLibrary(q)
+    job.start(() => startSearch(q, param))
   }
 
   // The docked menu leaves the box too narrow for the full hint. A phone has no docked menu and gives the box its own row.
   const narrow = useMediaQuery('(min-width: 641px) and (max-width: 800px)')
   const result = job.status === 'done' ? job.result : null
-  const errors = result ? Object.entries(result.errors ?? {}) : []
 
   return (
     <>
@@ -217,7 +280,7 @@ export function SearchPanel({ sources: loaded, remote, canLink, job, resultsHidd
           <Section
             title="Search in"
             storageKey="sources.searchIn"
-            summary={searchInSummary(selected.length, names.length)}
+            summary={searchInSummary(selected.length, names.length, holdsLibrary)}
           >
             <p className="sources-search-in-pick">
               <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => setExcluded(excludedAfterBulkPick(names, 'all'))}>
@@ -280,71 +343,126 @@ export function SearchPanel({ sources: loaded, remote, canLink, job, resultsHidd
         <SourceErrorLine copy={describeSourceError(job.error, 'The search', remote)} />
       )}
 
-      {result && (
-        <div className="sources-results" hidden={resultsHidden} data-testid="search-results">
-          <div className="list-head">
-            <p>
-              <strong>{resultsHeader(result.results.length, errors.length)}</strong>
-            </p>
-            <button type="button" className={buttonClass('ghost', 'sm')} onClick={job.reset}>
-              Clear
-            </button>
-          </div>
-          {result.cancelled && <p className="muted">Stopped. Showing what came back before you cancelled.</p>}
-          {!result.results.length && <p className="muted">No results for "{result.query}".</p>}
-          {!result.results.length && !result.cancelled && (
-            <WebSearchFallback key={result.query} query={result.query} onUseLink={canLink ? fillWithLink : null} />
-          )}
-          {errors.map(([name, err]) => (
-            <SourceErrorLine
-              key={name}
-              copy={describeSourceError(err, display(name), remote)}
-              onRetry={() => job.start(() => startSearch(result.query, searchSourcesParam(names, selected)))}
-            />
-          ))}
-          <ErrorBanner error={library.addError} onDismiss={library.clearAddError} />
-          {result.results.length > 0 && (
-            <ul className="source-results">
-              {result.results.slice(0, shown).map((m) => (
-                <li key={m.key}>
-                  <SearchCover entry={m.entries.find((e) => e.cover_url)} />
-                  <span className="source-result-text">
-                    <strong>{m.title}</strong>
-                    <span className="muted">on {m.sources.map(display).join(' · ')}</span>
-                  </span>
-                  <div className="actions">
-                    {m.entries.map((e) => {
-                      const key = `${e.source}:${e.series_id}`
-                      return (
-                      <Fragment key={key}>
-                      {library.action(e, e.title || m.title)}
-                      <button
-                        key={`${e.source}:${e.series_id}`}
-                        type="button"
-                        className={buttonClass('secondary', 'sm')}
-                        data-opener={openerKey(e.source, e.series_id)}
-                        onClick={() =>
-                          onOpen({ source: e.source, series_id: e.series_id, title: e.title || m.title },
-                            openerKey(e.source, e.series_id))
-                        }
-                      >
-                        Open on {display(e.source)}
-                      </button>
-                      </Fragment>
-                      )
-                    })}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          {result.results.length > shown && (
-            <button type="button" className={buttonClass('secondary')} onClick={() => setShown((n) => n + RESULTS_PAGE)}>
-              Show {Math.min(RESULTS_PAGE, result.results.length - shown)} more
-            </button>
-          )}
-        </div>
-      )}
+      <SearchResults
+        result={result}
+        library={libraryHits}
+        running={running}
+        sources={sources}
+        remote={remote}
+        hidden={resultsHidden}
+        shown={shown}
+        onShowMore={() => setShown((n) => n + RESULTS_PAGE)}
+        onClear={clearResults}
+        onRetry={(q) => {
+          searchLibrary(q)
+          job.start(() => startSearch(q, searchSourcesParam(names, selected)))
+        }}
+        onOpen={onOpen}
+        onUseLink={canLink ? fillWithLink : null}
+      />
     </>
+  )
+}
+
+/**
+ * What a search found: titles already in the Library first, then one row per site with how that site is doing and
+ * its Open. The Library answers before the paced site search ends, so it can show on its own.
+ */
+export function SearchResults({ result, library, running = false, sources, remote, hidden, shown, onShowMore, onClear, onRetry, onOpen, onUseLink }: {
+  result: SearchResult | null
+  // Each search clears the last Library answer first, so this always belongs to the search on show.
+  library: LibraryHits | null
+  // Clearing can't stop a running site search (its poll would bring the results back), so Clear waits; Cancel stops it.
+  running?: boolean
+  sources: SourceSummary[]
+  remote: boolean
+  hidden: boolean
+  shown: number
+  onShowMore: () => void
+  onClear: () => void
+  onRetry: (query: string) => void
+  onOpen: (series: OpenSeries, opener: string) => void
+  onUseLink: ((url: string) => void) | null
+}) {
+  const display = (name: string) => sources.find((s) => s.name === name)?.display_name ?? name
+  const errors = result ? Object.entries(result.errors ?? {}) : []
+  const libraryMatches = library?.items ?? []
+  const shownQuery = result?.query ?? library?.query ?? ''
+  const siteRows = result ? result.results.slice(0, shown).flatMap((m) => m.entries.map((e) => ({ m, e }))) : []
+  if (!result && !libraryMatches.length) return null
+  return (
+    <div className="sources-results" hidden={hidden} data-testid="search-results">
+      <div className="list-head">
+        <h2>{resultsHeader(shownQuery, errors.length)}</h2>
+        {!running && (
+          <button type="button" className={buttonClass('ghost', 'sm')} onClick={onClear}>
+            Clear
+          </button>
+        )}
+      </div>
+      {libraryMatches.length > 0 && (
+        <>
+          <p className="muted sources-result-group">In your Library</p>
+          <ul className="source-results" aria-label="In your Library">
+            {libraryMatches.map((d) => <LibraryMatch key={d.id} drama={d} />)}
+          </ul>
+          {library && library.more > 0 && (
+            <p className="muted">
+              {library.more} more in your Library. <a href={routeHref({ name: 'library' })}>Open Library</a>
+            </p>
+          )}
+          {result && result.results.length > 0 && <p className="muted sources-result-group">On sites</p>}
+        </>
+      )}
+      {result?.cancelled && <p className="muted">Stopped. Showing what came back before you cancelled.</p>}
+      {result && !result.results.length && (
+        <p className="muted">{libraryMatches.length ? 'Nothing on the sites.' : `No results for "${result.query}".`}</p>
+      )}
+      {result && !result.results.length && !result.cancelled && (
+        <WebSearchFallback key={result.query} query={result.query} onUseLink={onUseLink} />
+      )}
+      {result && errors.map(([name, err]) => (
+        <SourceErrorLine
+          key={name}
+          copy={describeSourceError(err, display(name), remote)}
+          onRetry={() => onRetry(result.query)}
+        />
+      ))}
+      {siteRows.length > 0 && (
+        <ul className="source-results" aria-label={libraryMatches.length > 0 ? 'On sites' : undefined}>
+          {siteRows.map(({ m, e }) => {
+            const src = sources.find((x) => x.name === e.source)
+            const status = siteStatus(src)
+            return (
+              <li key={`${e.source}:${e.series_id}`}>
+                <SearchCover entry={e.cover_url ? e : undefined} />
+                <span className="source-result-text">
+                  <strong>{e.title || m.title}</strong>
+                  <span className="muted">{siteResultMeta(display(e.source), src)}</span>
+                </span>
+                {status && <Badge tone={status.tone}>{status.text}</Badge>}
+                <button
+                  type="button"
+                  className={buttonClass('secondary', 'sm')}
+                  data-opener={openerKey(e.source, e.series_id)}
+                  aria-label={`Open on ${display(e.source)}`}
+                  onClick={() =>
+                    onOpen({ source: e.source, series_id: e.series_id, title: e.title || m.title },
+                      openerKey(e.source, e.series_id))
+                  }
+                >
+                  Open
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {result && result.results.length > shown && (
+        <button type="button" className={buttonClass('secondary')} onClick={onShowMore}>
+          Show {Math.min(RESULTS_PAGE, result.results.length - shown)} more
+        </button>
+      )}
+    </div>
   )
 }

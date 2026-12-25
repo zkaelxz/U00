@@ -35,6 +35,8 @@
 .sources-results[hidden] { display: none; }
 .sources-results p { margin: 0; }
 .sources-results .list-head button { flex: 0 0 auto; white-space: nowrap; }
+.sources-results .list-head h2 { margin: 0; }
+.sources-result-group { font-size: var(--text-sm); }
 .source-error { margin: 0; }
 .source-error button { margin-left: var(--space-2); }
 
@@ -297,6 +299,8 @@ ul.source-cards > li {
 .series-hero .source-cover { width: 7.5rem; height: 10.6rem; }
 .series-hero-actions { display: grid; gap: var(--space-2); align-content: start; flex: 1 1 auto; min-width: 0; }
 .series-hero-actions > * { min-height: 44px; }
+.series-hero-actions > .series-hero-why { min-height: 0; margin: 0; font-size: var(--text-sm); }
+.sources-meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .read-fab {
   position: fixed; right: var(--page-inset-right, var(--space-4)); bottom: calc(var(--page-inset-bottom, 0px) + var(--space-4)); z-index: 5; display: inline-flex; align-items: center; gap: var(--space-2);
   min-height: 48px; padding: 0 var(--space-4); border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent);

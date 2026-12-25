@@ -5,6 +5,7 @@ import {
   type ApplyMode, type SeriesDefaults, type SeriesDefaultsField, type SeriesDefaultsPreview, type SeriesPageData,
 } from '../../api/series'
 import { Card } from '../../components/Card'
+import { CardFoldContext } from '../../components/cardFold'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 import { buttonClass } from '../../components/uiClasses'
@@ -12,7 +13,8 @@ import { dramaName } from '../../components/libraryView'
 import { useLoad } from '../../hooks/useLoad'
 import { AutoRunCard } from './AutoRunCard'
 import { SpeakerModeCard } from './SpeakerModeCard'
-import { defaultsForm, defaultsPreviewText, settingsFromForm, shownValue, type DefaultsForm } from './seriesModel'
+import { choiceValueLabel } from '../workspace/stages/transcribeConfigForm'
+import { defaultsForm, defaultsPreviewText, defaultsSummary, settingsFromForm, shownValue, type DefaultsForm } from './seriesModel'
 
 const GROUPS: { id: string; title: string }[] = [
   { id: 'translate', title: 'Translate' },
@@ -30,7 +32,7 @@ function SettingControl({ field, value, disabled, onChange, ...aria }: {
   'aria-invalid'?: boolean
 }) {
   if (field.type === 'bool' || field.type === 'choice') {
-    const options = field.type === 'bool' ? [['true', 'On'], ['false', 'Off']] : (field.choices ?? []).map((c) => [c, c])
+    const options = field.type === 'bool' ? [['true', 'On'], ['false', 'Off']] : (field.choices ?? []).map((c) => [c, choiceValueLabel(field.key, c)])
     return (
       <select {...aria} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
         <option value="">Not set</option>
@@ -122,7 +124,6 @@ function ApplyCard({ data, defaults }: { data: SeriesPageData; defaults: SeriesD
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const labels = new Map(defaults.fields.map((f) => [f.key, f.label]))
-  const nothingSet = Object.keys(defaults.settings).length === 0
 
   const run = <T,>(p: Promise<T>, done: (v: T) => void) => {
     setBusy(true)
@@ -131,36 +132,31 @@ function ApplyCard({ data, defaults }: { data: SeriesPageData; defaults: SeriesD
   }
   const pick = (m: ApplyMode) => { setMode(m); setPreview(null); setResult(null) }
 
-  if (!data.can_edit) return null
+  // With no default saved there is nothing to apply, so the card waits until one is.
+  if (!data.can_edit || Object.keys(defaults.settings).length === 0) return null
   return (
     <Card title="Apply to all titles in this series" className="series-defaults-apply">
-      {nothingSet ? (
-        <p className="muted">Save at least one default first.</p>
-      ) : (
-        <>
-          <fieldset className="series-defaults-mode">
-            <legend className="visually-hidden">Which settings to change</legend>
-            <label>
-              <input type="radio" name="defaults-mode" checked={mode === 'fill'} onChange={() => pick('fill')} />
-              {' '}Only fill settings a title hasn't changed (a value equal to the app's default counts as unchanged)
-            </label>
-            <label>
-              <input type="radio" name="defaults-mode" checked={mode === 'overwrite'} onChange={() => pick('overwrite')} />
-              {' '}Overwrite every title's settings
-            </label>
-          </fieldset>
-          <div className="actions">
-            <button
-              type="button"
-              className={buttonClass('secondary')}
-              disabled={busy}
-              onClick={() => run(getDefaultsPreview(data.id, mode), (p) => { setPreview(p); setResult(null) })}
-            >
-              Preview
-            </button>
-          </div>
-        </>
-      )}
+      <fieldset className="series-defaults-mode">
+        <legend className="visually-hidden">Which settings to change</legend>
+        <label>
+          <input type="radio" name="defaults-mode" checked={mode === 'fill'} onChange={() => pick('fill')} />
+          {' '}Only fill settings a title hasn't changed (a value equal to the app's default counts as unchanged)
+        </label>
+        <label>
+          <input type="radio" name="defaults-mode" checked={mode === 'overwrite'} onChange={() => pick('overwrite')} />
+          {' '}Overwrite every title's settings
+        </label>
+      </fieldset>
+      <div className="actions">
+        <button
+          type="button"
+          className={buttonClass('secondary')}
+          disabled={busy}
+          onClick={() => run(getDefaultsPreview(data.id, mode), (p) => { setPreview(p); setResult(null) })}
+        >
+          Preview
+        </button>
+      </div>
       {preview && (
         <div className="series-defaults-preview" data-testid="series-defaults-preview">
           <p role="status">{defaultsPreviewText(preview)}</p>
@@ -169,7 +165,7 @@ function ApplyCard({ data, defaults }: { data: SeriesPageData; defaults: SeriesD
               <li key={t.id}>
                 <strong>{dramaName(t)}</strong>
                 {Object.keys(t.changes).length > 0 && (
-                  <>: {Object.entries(t.changes).map(([k, c]) => `${labels.get(k) ?? k} ${shownValue(c.from)} → ${shownValue(c.to)}`).join(' · ')}</>
+                  <>: {Object.entries(t.changes).map(([k, c]) => `${labels.get(k) ?? k} ${shownValue(c.from, k)} → ${shownValue(c.to, k)}`).join(' · ')}</>
                 )}
                 {t.unsuited.length > 0 && (
                   <span className="muted"> (skipped for its language: {t.unsuited.map((k) => labels.get(k) ?? k).join(', ')})</span>
@@ -204,7 +200,8 @@ function ApplyCard({ data, defaults }: { data: SeriesPageData; defaults: SeriesD
   )
 }
 
-export function DefaultsTab({ data }: { data: SeriesPageData }) {
+// The series' defaults, at the head of the Series page's Settings tab.
+export function DefaultsCards({ data }: { data: SeriesPageData }) {
   const [reloadKey, setReloadKey] = useState(0)
   const load = useCallback(() => getSeriesDefaults(data.id), [data.id])
   const defaults = useLoad(load, reloadKey)
@@ -216,7 +213,9 @@ export function DefaultsTab({ data }: { data: SeriesPageData }) {
         <>
           <AutoRunCard data={data} />
           <SpeakerModeCard data={data} />
-          <SettingsCard data={data} defaults={defaults.data} onSaved={() => setReloadKey((k) => k + 1)} />
+          <CardFoldContext.Provider value={{ storageKey: 'series.defaults', defaultOpen: false, summary: defaultsSummary(Object.keys(defaults.data.settings).length) }}>
+            <SettingsCard data={data} defaults={defaults.data} onSaved={() => setReloadKey((k) => k + 1)} />
+          </CardFoldContext.Provider>
           <ApplyCard key={`apply-${reloadKey}`} data={data} defaults={defaults.data} />
         </>
       )}

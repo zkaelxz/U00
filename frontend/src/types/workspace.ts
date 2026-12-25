@@ -167,6 +167,8 @@ export type GapAddLinesResult = Schemas['GapAddLinesResult']
 export type TalkOverAddResult = Schemas['TalkOverAddResult']
 
 export type WorkflowProgress = Schemas['WorkflowProgress']
+// GET /api/workflow/dramas/{id}/overview: the title page's Overview facts.
+export type TitleOverview = Schemas['TitleOverview']
 
 // api/schemas/transcribe.py Compare* (Review: Compare transcription).
 export type CompareSelection =

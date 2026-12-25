@@ -17,21 +17,21 @@ export const SOURCES = [
     supports: { popular: false, latest: false, search: true, get_series: true, get_chapters: true, get_pages: true, download_page: true, get_chapter_text: false, get_audio_url: false, login: false },
     import_supported: true, auth_supported: false, supports_adult_toggle: true, enabled: true, adult_enabled: false, watermark_auto: true,
     health: 'green', has_saved_signin: false,
-    pace: 'normal', fast_allowed: false, slowed_down: false,
+    pace: 'normal', fast_allowed: false, slowed_down: false, failing_stages: [],
   },
   {
     name: 'beta', display_name: 'Beta Novels', content_types: ['novel'], languages: ['zh'],
     supports: { popular: false, latest: false, search: true, get_series: true, get_chapters: true, get_pages: false, download_page: false, get_chapter_text: true, get_audio_url: false, login: false },
     import_supported: true, auth_supported: true, supports_adult_toggle: false, enabled: true, adult_enabled: false, watermark_auto: true,
     health: 'yellow', has_saved_signin: true,
-    pace: 'normal', fast_allowed: true, slowed_down: false,
+    pace: 'normal', fast_allowed: true, slowed_down: false, failing_stages: [],
   },
   {
     name: 'gamma', display_name: 'Gamma Video', content_types: ['video'], languages: ['zh'],
     supports: { popular: false, latest: false, search: false, get_series: false, get_chapters: false, get_pages: false, download_page: false, get_chapter_text: false, get_audio_url: false, login: false },
     import_supported: false, auth_supported: false, supports_adult_toggle: false, enabled: true, adult_enabled: false, watermark_auto: true,
     health: 'red', has_saved_signin: false,
-    pace: 'normal', fast_allowed: false, slowed_down: false,
+    pace: 'normal', fast_allowed: false, slowed_down: false, failing_stages: [],
   },
 ]
 
@@ -145,6 +145,8 @@ export interface MockState {
   // Moves of a series to another site, as GET tracked/migrations lists them.
   migrations: unknown[]
   local: boolean
+  // Library titles Browse's search finds (GET /api/library/dramas?search=...), so the seeded Library never leaks in.
+  library: unknown[]
   // Calls that nothing mocks: aborted, and must stay empty.
   unmocked: string[]
 }
@@ -154,7 +156,7 @@ export interface MockState {
 export async function mockSources(page: Page, over: Partial<MockState> = {}): Promise<MockState> {
   const s: MockState = {
     calls: [], search: 'none', searchBody: searchResult(), series: 'none', seriesId: 'a0', seriesTitle: 'Heaven Book 1',
-    seriesHold: false, tracked: [], notifications: [], migrations: [], local: true, unmocked: [], ...over,
+    seriesHold: false, tracked: [], notifications: [], migrations: [], local: true, library: [], unmocked: [], ...over,
   }
   const record = (route: Route) => {
     const req = route.request()
@@ -184,6 +186,13 @@ export async function mockSources(page: Page, over: Partial<MockState> = {}): Pr
     return route.fulfill({ status: 200, contentType: 'image/png', body: COVER_PNG })
   })
 
+  await page.route(/\/api\/library\/dramas\?(.*&)?search=/, (route) => {
+    record(route)
+    // As the server does: progress=false skips the reading marks, so every title reads 0%.
+    const bare = new URL(route.request().url()).searchParams.get('progress') === 'false'
+    const items = bare ? s.library.map((d) => ({ ...(d as object), read_percent: 0 })) : s.library
+    return json(route, { items, count: items.length })
+  })
   await page.route(/\/api\/meta$/, (route) => json(route, { app: 'Baihe Studio', api_version: '0.1', environment: 'test', local: s.local }))
   await page.route(/\/api\/sources(\?.*)?$/, (route) => {
     record(route)

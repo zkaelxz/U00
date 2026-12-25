@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   extendLabel, chosenForYou, DEFAULT_FORM, DEFAULT_OPTIONS, FAST_CAPTIONS, BALANCED_CAPTIONS, captionPresetModel, applyCaptionPreset, checkOllama, LIVE_FORBIDDEN, LIVE_DEFAULT_MODEL, THINKING_SWITCH_ENGINES, pickEngine, advancedSummary, buildStartBody, whisperLanguageProblem, glossaryChoices, glossaryIds, glossaryValue, hasPending, mergeCues, readFrom, checkLiveUrl, resolveModel,
-  LIVE_CLOUD_MODEL, LIVE_FORM_FALLBACK, SPEND_LIMIT_RANGE, liveEngineView, chatReadFrom, mergeChat, formDefaults, languageWhisperDefault, getLiveOptions, describeLiveError, feedCues, fmtTs, getLive, isActive, lagLine, pickSession, startLive, statusLine, statusTone, stopLive, fixLiveName, WHISPER_SIZES, joinedNote, startFailureText,
+  LIVE_CLOUD_MODEL, LIVE_FORM_FALLBACK, SPEND_LIMIT_RANGE, liveEngineView, chatReadFrom, mergeChat, formDefaults, languageWhisperDefault, getLiveOptions, describeLiveError, feedCues, fmtTs, getLive, isActive, lagLine, pickSession, spendLine, startLive, statusLine, statusTone, stopLive, fixLiveName, WHISPER_SIZES, joinedNote, startFailureText,
 } from './live'
 import { ApiError } from './client'
 
@@ -334,6 +334,16 @@ describe('chosenForYou', () => {
   it('keeps a Balanced captions pick but not Fast, which is what everyone gets', () => {
     expect(chosenForYou({ caption_preset: 'balanced', segment_seconds: 8 })).toEqual({ caption_preset: 'balanced' })
     expect(chosenForYou({ caption_preset: 'fast' })).toEqual({})
+  })
+})
+
+describe('spendLine', () => {
+  it('says what the session has cost, and nothing on a free engine', () => {
+    expect(spendLine({ status: 'running', spent_usd: null })).toBeNull()
+    expect(spendLine({ status: 'running' })).toBeNull()
+    expect(spendLine({ status: 'running', spent_usd: 0.3166 })).toBe('$0.32 so far')
+    expect(spendLine({ status: 'queued', spent_usd: 0 })).toBe('$0.00 so far')
+    expect(spendLine({ status: 'cancelled', spent_usd: 1.5 })).toBe('$1.50 spent')
   })
 })
 
