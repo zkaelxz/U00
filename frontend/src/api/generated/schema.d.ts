@@ -6071,6 +6071,11 @@ export interface components {
              * @description Null when the walk limit was reached before this item was measured.
              */
             size_bytes: number | null;
+            /**
+             * Title
+             * @description The title's name when a whole title was moved here; Restore puts it back in the library.
+             */
+            title: string | null;
             /** Trashed At */
             trashed_at: string | null;
         };

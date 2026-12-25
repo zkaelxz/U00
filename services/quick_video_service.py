@@ -7,10 +7,11 @@ hold, ownership and the spending caps apply exactly as for a click. The profile 
 saved preset (profile_service) plus its quick_* options: the source language the title is
 created in, the export it ends with and the language packs.
 
-A "watch once" title is recorded in `RUNS_KEY` and can be removed later, by the person or
-by the startup sweep, through `drama_service.delete_drama`. Nothing else is ever deleted
-here: the id must be in that list.
+A "watch once" title is recorded in `RUNS_KEY`. The person can delete it from the Add page
+(`drama_service.delete_drama`); the startup sweep moves one they left to Trash. Nothing else is
+ever removed here: the title must be the one that list recorded.
 """
+import datetime
 import logging
 import threading
 import time
@@ -20,14 +21,15 @@ from typing import Optional
 import db
 from engine_backends import engine_registry, shared
 from lib.errors import ForbiddenError, InvalidInputError, NotFoundError
-from services import drama_service, language_pack_service, paid_job_service, profile_service, url_media_service
+from services import (drama_service, language_pack_service, paid_job_service, profile_service, title_trash_service,
+                      url_media_service)
 
 _log = logging.getLogger(__name__)
 
 PROFILE_KEY = "quick_video.profile_id"
 RUNS_KEY = "quick_video.runs"
 MAX_RUNS = 30
-# A watch-once title nobody removed (the person closed the page, the PC was off) goes after this.
+# A watch-once title nobody removed (the person closed the page, the PC was off) goes to Trash after this.
 TEMPORARY_MAX_AGE_SECONDS = 48 * 3600
 _lock = threading.Lock()
 
@@ -198,6 +200,18 @@ def _forget(drama_id: int) -> None:
         _write_runs([r for r in _read_runs() if r["drama_id"] != drama_id])
 
 
+def _is_recorded(run: dict, drama: dict) -> bool:
+    """Whether `drama` is the title the run made. Ids repeat after a whole-library restore."""
+    if run.get("title_created"):
+        return drama.get("created_at") == run["title_created"]
+    # A run saved without the title's creation time: it was recorded moments after the title was made.
+    try:
+        made = datetime.datetime.fromisoformat(drama["created_at"]).replace(tzinfo=datetime.timezone.utc)
+        return -60 <= float(run["created_at"]) - made.timestamp() <= 600
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def start_download(drama: dict, url, at_pc: bool, principal=None) -> str:
     """Starts the chain's download item as the video download of the title (the video is kept for watching).
     Only a run added at the PC uses the PC owner's saved yt-dlp login. The adder's principal
@@ -276,7 +290,8 @@ def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bo
     except BaseException:
         drama_service.hard_delete_drama(drama_id)
         raise
-    _remember({"drama_id": drama_id, "chain": chain, "watch_once": watch_once, "created_at": time.time()})
+    _remember({"drama_id": drama_id, "chain": chain, "watch_once": watch_once, "created_at": time.time(),
+               "title_created": drama["created_at"]})
     if owner:
         queue_service.start(principal)
     return {"drama_id": drama_id, "watch_once": watch_once}
@@ -291,7 +306,7 @@ def runs(principal) -> list:
     for run in reversed(_read_runs()):
         drama = db.get_drama(run["drama_id"])
         mine = [i for i in items if i["drama_id"] == run["drama_id"] and i["step"] in _RUN_STEPS]
-        if drama is None or not mine:
+        if drama is None or not mine or not _is_recorded(run, drama):
             continue
         mine.sort(key=lambda i: _RUN_STEPS.index(i["step"]))
         bad = next((i for i in mine if i["status"] in ("failed", "skipped", "interrupted", "cancelled")), None)
@@ -312,7 +327,9 @@ def delete_temporary(principal, drama_id: int, confirm=False) -> dict:
     from services import ownership_service
     if confirm is not True:
         raise InvalidInputError("Confirm removing the title first.")
-    if not any(r["drama_id"] == drama_id and r.get("watch_once") for r in _read_runs()):
+    drama = db.get_drama(drama_id)
+    if drama is None or not any(r["drama_id"] == drama_id and r.get("watch_once") and _is_recorded(r, drama)
+                                for r in _read_runs()):
         raise InvalidInputError(_NOT_TEMPORARY)
     ownership_service.require_editable(principal, "drama", drama_id)
     result = drama_service.delete_drama(drama_id, confirm=True, confirm_text="DELETE")
@@ -321,16 +338,17 @@ def delete_temporary(principal, drama_id: int, confirm=False) -> dict:
 
 
 def sweep_temporary(now: float | None = None) -> int:
-    """Removes watch-once titles older than TEMPORARY_MAX_AGE_SECONDS that are not running; returns how
-    many. A run whose title is already gone is just forgotten. Never raises."""
+    """Moves watch-once titles older than TEMPORARY_MAX_AGE_SECONDS to Trash; returns how many. A run
+    whose title is gone, or whose id is now another title's, is just forgotten. Never raises."""
     now = time.time() if now is None else now
     removed = 0
     for run in _read_runs():
         try:
-            if db.get_drama(run["drama_id"]) is None:
+            drama = db.get_drama(run["drama_id"])
+            if drama is None or not _is_recorded(run, drama):
                 _forget(run["drama_id"])
             elif run.get("watch_once") and now - float(run.get("created_at") or now) > TEMPORARY_MAX_AGE_SECONDS:
-                drama_service.delete_drama(run["drama_id"], confirm=True, confirm_text="DELETE")
+                title_trash_service.move_to_trash(run["drama_id"])
                 _forget(run["drama_id"])
                 removed += 1
         except Exception as exc:
