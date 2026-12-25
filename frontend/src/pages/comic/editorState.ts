@@ -31,12 +31,24 @@ export interface EditorState {
   error: unknown
 }
 
-const FIELDS = ['translated_text', 'source_text', 'x', 'y', 'w', 'h', 'font_size', 'font_category', 'kind', 'text_color', 'locked', 'align', 'outline', 'line_spacing', 'tilt'] as const
+const FIELDS = ['translated_text', 'source_text', 'x', 'y', 'w', 'h', 'font_size', 'font_category', 'kind', 'text_color', 'locked', 'align', 'outline', 'line_spacing', 'tilt', 'effects'] as const
+
+type Effects = ScanlateRegion['effects'] | undefined
+
+/** Effects compared by what they set: a stretch of 1 and a shadow of false are no effect. */
+function sameEffects(a: Effects, b: Effects): boolean {
+  const flat = (e: Effects) => JSON.stringify([!!e?.shadow, e?.gradient?.toLowerCase() ?? null, e?.stretch_x ?? null, e?.stretch_y ?? null])
+  return flat(a) === flat(b)
+}
 
 /** Only the fields that differ from the box as the editor last saw it. */
 export function changedFields(region: ScanlateRegion, next: ScanlateRegionFields): ScanlateRegionFields {
   const out: Record<string, unknown> = {}
-  for (const k of FIELDS) if (k in next && next[k] !== region[k]) out[k] = next[k]
+  for (const k of FIELDS) {
+    if (!(k in next)) continue
+    const same = k === 'effects' ? sameEffects(region.effects, next.effects) : next[k] === region[k]
+    if (!same) out[k] = next[k]
+  }
   return out as ScanlateRegionFields
 }
 
@@ -173,10 +185,14 @@ export interface Draft {
   outline: string | null
   spacing: string
   tilt: string
+  shadow: boolean
+  gradient: string | null
+  stretchX: string
+  stretchY: string
 }
 
 export function draftOf(r: ScanlateRegion): Draft {
-  return { text: r.translated_text, source: r.source_text, fontCategory: r.font_category, kind: r.kind, size: String(r.font_size), color: r.text_color, locked: r.locked, align: r.align, outline: r.outline, spacing: r.line_spacing === null ? '' : String(r.line_spacing), tilt: r.tilt === null ? '' : String(r.tilt) }
+  return { text: r.translated_text, source: r.source_text, fontCategory: r.font_category, kind: r.kind, size: String(r.font_size), color: r.text_color, locked: r.locked, align: r.align, outline: r.outline, spacing: r.line_spacing === null ? '' : String(r.line_spacing), tilt: r.tilt === null ? '' : String(r.tilt), shadow: !!r.effects?.shadow, gradient: r.effects?.gradient ?? null, stretchX: r.effects?.stretch_x ? String(r.effects.stretch_x) : '', stretchY: r.effects?.stretch_y ? String(r.effects.stretch_y) : '' }
 }
 
 /** The size as a whole number the server accepts, or null. */
@@ -200,8 +216,25 @@ export function parseTilt(tilt: string): number | null | undefined {
   return Number.isFinite(n) && n >= -45 && n <= 45 ? n : undefined
 }
 
+/** A stretch factor the server accepts, null for none (empty or 1), undefined if it is not a number in range. */
+export function parseStretch(stretch: string): number | null | undefined {
+  if (stretch.trim() === '') return null
+  const n = Number(stretch)
+  if (!Number.isFinite(n) || n < 0.5 || n > 2.5) return undefined
+  return n === 1 ? null : n
+}
+
+/** The effects the draft sets, or null when it sets none (which puts plain lettering back). */
+export function draftEffects(d: Draft): NonNullable<Effects> | null {
+  const stretchX = parseStretch(d.stretchX) ?? null
+  const stretchY = parseStretch(d.stretchY) ?? null
+  if (!d.shadow && !d.gradient && stretchX === null && stretchY === null) return null
+  return { shadow: d.shadow, gradient: d.gradient, stretch_x: stretchX, stretch_y: stretchY }
+}
+
 export function draftValid(d: Draft): boolean {
   return d.text.length <= MAX_REGION_TEXT_CHARS && d.source.length <= MAX_REGION_TEXT_CHARS && parseSize(d.size) !== null && parseSpacing(d.spacing) !== undefined && parseTilt(d.tilt) !== undefined
+    && parseStretch(d.stretchX) !== undefined && parseStretch(d.stretchY) !== undefined
 }
 
 /** Whether the draft holds text or settings Apply has not saved yet. */
@@ -250,7 +283,7 @@ export async function applyDrafts(state: EditorState, api: EditorApi, boxes: Box
 
 /** What Apply sends for a valid draft (changedFields drops what did not change). */
 export function draftFields(d: Draft): ScanlateRegionFields {
-  return { translated_text: d.text, source_text: d.source, font_category: d.fontCategory, kind: d.kind, font_size: parseSize(d.size) ?? undefined, text_color: d.color, locked: d.locked, align: d.align, outline: d.outline, line_spacing: parseSpacing(d.spacing) ?? null, tilt: parseTilt(d.tilt) ?? null }
+  return { translated_text: d.text, source_text: d.source, font_category: d.fontCategory, kind: d.kind, font_size: parseSize(d.size) ?? undefined, text_color: d.color, locked: d.locked, align: d.align, outline: d.outline, line_spacing: parseSpacing(d.spacing) ?? null, tilt: parseTilt(d.tilt) ?? null, effects: draftEffects(d) }
 }
 
 export type PictureStatus = { kind: 'current' | 'undrawn' | 'failed' } | { kind: 'drawing'; message: string }

@@ -4002,6 +4002,7 @@ export interface components {
         ComicRegionFields: {
             /** Align */
             align?: ("left" | "center" | "right") | null;
+            effects?: components["schemas"]["LetteringEffects"] | null;
             /** Font Category */
             font_category?: string | null;
             /** Font Size */
@@ -9067,6 +9068,24 @@ export interface components {
             title: string;
             /** Version */
             version: number;
+        };
+        /**
+         * LetteringEffects
+         * @description Hand-set looks of one text box's lettering; a missing field is plain lettering.
+         *     stretch_x and stretch_y scale the letters across the box (1 = as drawn).
+         */
+        LetteringEffects: {
+            /** Gradient */
+            gradient?: string | null;
+            /**
+             * Shadow
+             * @default false
+             */
+            shadow?: boolean;
+            /** Stretch X */
+            stretch_x?: number | null;
+            /** Stretch Y */
+            stretch_y?: number | null;
         };
         /**
          * LibraryArtifactInfo
@@ -16664,6 +16683,7 @@ export interface components {
         ScanlateRegion: {
             /** Align */
             align: string | null;
+            effects: components["schemas"]["LetteringEffects"] | null;
             /** Font Category */
             font_category: string;
             /** Font Size */

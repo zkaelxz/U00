@@ -26,7 +26,7 @@ import { draftFor, forgetSent, typeInto, unappliedIn, type Typed } from './useBo
 
 const region = (over: Partial<ScanlateRegion> = {}): ScanlateRegion => ({
   id: 5, idx: 0, x: 10, y: 20, w: 100, h: 50, source_text: '原文', translated_text: 'Hello',
-  font_size: 18, font_category: 'regular', kind: 'bubble', text_color: null, include_sfx: false, language: null, orientation: null, skip: false, locked: false, align: null, outline: null, line_spacing: null, tilt: null, ...over,
+  font_size: 18, font_category: 'regular', kind: 'bubble', text_color: null, include_sfx: false, language: null, orientation: null, skip: false, locked: false, align: null, outline: null, line_spacing: null, tilt: null, effects: null, ...over,
 })
 const detail = (over: Partial<ScanlatePageDetail> = {}): ScanlatePageDetail => ({
   id: 1, drama_id: 7, ordinal: 1, width: 800, height: 1200, rev: 3, undo_depth: 0, has_rendered: false, render_started: null,
@@ -321,6 +321,21 @@ describe('draft', () => {
     expect(changedFields(r, draftFields({ ...draftOf(r), tilt: '' }))).toEqual({ tilt: null })
     expect(draftValid({ ...draftOf(r), tilt: '60' })).toBe(false)
     expect(draftValid({ ...draftOf(r), tilt: '-30' })).toBe(true)
+  })
+  it('sends effects only when they differ, and null puts plain lettering back', () => {
+    const r = region()
+    expect(changedFields(r, draftFields(draftOf(r)))).toEqual({})
+    const set = { ...draftOf(r), shadow: true, gradient: '#ff0000', stretchX: '1.5' }
+    expect(changedFields(r, draftFields(set))).toEqual({ effects: { shadow: true, gradient: '#ff0000', stretch_x: 1.5, stretch_y: null } })
+    const had = region({ effects: { shadow: true, gradient: null, stretch_x: null, stretch_y: null } })
+    expect(changedFields(had, draftFields(draftOf(had)))).toEqual({})
+    expect(changedFields(had, draftFields({ ...draftOf(had), shadow: false }))).toEqual({ effects: null })
+  })
+  it('treats a stretch of 1 as none and refuses one out of range', () => {
+    const r = region()
+    expect(changedFields(r, draftFields({ ...draftOf(r), stretchX: '1' }))).toEqual({})
+    expect(draftValid({ ...draftOf(r), stretchY: '3' })).toBe(false)
+    expect(draftValid({ ...draftOf(r), stretchY: '0.8' })).toBe(true)
   })
   it('sends a kind change alone, with the kind the editor saw', async () => {
     const api = fakeApi()
