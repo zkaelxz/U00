@@ -649,34 +649,52 @@ class TestAlignChunkPunctuation:
         assert (min(result[1]), max(result[1])) == (1.0, 2.0)
 
 
-class TestQuietLinesStayWhereTheAlignerPutThem:
-    """A speech detector misses short quiet lines, so silence under a unit is not proof that
-    the aligner put it in noise. On a real 40 s clip a rule that moved units to the next
-    detected speech pushed four correctly timed quiet lines 2 to 3 s late."""
+class TestStrandedFirstUnit:
+    """The aligner stretched the first unit of a line over background noise and left it seconds
+    ahead of the rest of the line. Unit times below are real aligner output (characters are
+    placeholders): 42 units over 9 lines of a Chinese clip whose line 0 starts at 9.2 s and
+    is spoken from about 14 s, and 130 units over 24 lines of a Japanese clip timed correctly."""
 
-    # The detector found speech only at 14.3-15.8, 20.4-20.7, 21.8-22.6, 24.1-24.6, 27.8-30.6 and 35.9-36.4 s.
-    # Aligner start of each line before any repair: line 0 is the early one.
-    STARTS = [9.2, 17.68, 19.28, 26.24, 27.6]
+    CHINESE = "0:9.2-13.12 0:14.16-14.32 0:14.32-14.48 0:14.56-14.72 0:14.72-14.8 0:14.8-14.96 0:14.96-15.04 0:15.12-15.28 0:15.36-15.52 0:17.6-17.6 1:17.68-19.28 2:22.48-22.48 2:22.48-22.88 3:23.28-23.68 3:24.08-24.16 3:24.176-24.192 4:24.208-24.224 4:24.24-24.24 4:24.24-26.24 5:26.24-26.4 6:27.6-27.68 6:27.68-27.84 6:27.84-28.0 6:28.0-28.0 6:28.0-28.16 6:28.32-28.48 6:28.56-28.56 6:28.56-28.88 6:28.88-28.88 6:28.88-29.28 6:29.28-29.6 6:29.6-29.84 6:29.84-29.92 6:29.92-33.28 6:35.52-35.6 7:35.6-35.6 7:35.6-35.68 7:35.76-36.0 7:36.08-36.16 8:38.48-38.56 8:38.64-38.8 8:38.8-39.04"
+    JAPANESE = "0:0.0-0.48 0:0.48-0.64 0:0.64-0.8 0:0.8-1.04 0:1.04-1.44 0:1.44-1.84 0:1.84-2.4 0:2.4-2.48 0:2.48-2.56 0:2.56-2.88 0:3.44-3.6 0:3.76-3.92 1:4.08-4.24 1:4.4-4.56 1:4.72-4.8 1:4.8-4.96 1:4.96-5.04 1:5.04-5.2 1:5.2-5.52 1:5.52-5.68 1:5.68-5.84 1:5.84-6.0 1:6.0-6.08 1:6.08-6.48 2:6.48-6.56 2:6.56-6.72 2:6.72-6.8 2:6.8-7.2 2:7.2-7.28 2:7.28-7.44 2:7.44-7.52 3:7.52-7.76 3:7.76-7.84 3:7.84-8.08 3:8.08-8.24 3:8.24-8.56 3:8.56-8.64 3:8.64-8.72 3:8.72-9.04 3:9.04-9.2 3:9.2-9.28 4:9.44-9.92 4:9.92-10.0 4:10.0-10.4 4:10.4-10.56 4:10.56-10.56 4:10.56-10.72 4:10.72-11.04 4:11.04-11.36 4:11.36-11.68 5:11.76-11.84 5:11.84-11.92 5:11.92-12.32 5:12.32-12.4 5:12.4-12.48 5:12.48-12.72 5:12.72-12.96 5:13.04-13.28 5:13.36-13.6 6:13.84-14.24 6:14.24-14.4 6:14.4-14.56 7:14.64-14.88 8:15.2-15.44 8:15.44-15.52 8:15.52-15.68 8:15.68-15.92 8:15.92-16.0 8:16.0-16.16 8:16.16-16.48 9:16.48-16.8 9:16.8-17.36 10:17.36-17.6 10:17.6-18.24 11:18.32-18.4 11:18.4-18.88 11:18.88-19.44 11:19.44-19.6 12:20.0-20.64 13:20.72-21.2 13:21.2-21.28 13:21.28-21.76 14:21.84-22.32 14:22.32-22.4 14:22.4-22.88 15:22.88-23.12 16:23.44-23.76 16:23.76-24.0 16:24.0-24.16 16:24.16-24.4 17:24.4-24.72 17:24.72-24.8 17:24.8-25.36 18:25.52-25.68 18:25.68-25.92 18:25.92-26.0 18:26.0-26.24 18:26.24-26.32 18:26.32-26.48 18:26.48-26.64 18:26.64-26.8 18:26.8-26.88 18:26.88-26.88 18:26.88-26.96 19:27.04-27.12 19:27.2-27.28 19:27.28-27.68 19:27.68-27.92 20:27.92-28.4 20:28.4-28.48 20:28.48-28.8 21:28.96-29.28 21:29.28-29.6 21:29.68-29.92 21:29.92-30.08 21:30.08-30.24 21:30.24-30.48 21:30.48-30.64 22:30.72-31.04 22:31.04-31.28 22:31.44-31.52 22:31.52-31.68 22:31.68-32.32 22:32.32-32.32 23:32.64-32.96 23:33.04-33.28 23:33.28-33.6 23:33.6-33.76 23:33.76-34.56 23:34.56-34.56"
 
-    def _run(self, monkeypatch, tmp_path, starts):
+    def _times(self, monkeypatch, tmp_path, units):
         import forced_align as fa
         monkeypatch.setattr(
             fa, "_extract_audio_slice",
             lambda audio_path, start, end, out_path: open(out_path, "wb").close())
-        lines = [Line(idx=i, start=0.0, end=40.0, zh=chr(0x4e00 + i)) for i in range(len(starts))]
+        parsed = [(int(a), *map(float, b.split("-")))
+                  for a, b in (p.split(":") for p in units.split())]
+        lines = [Line(idx=i, start=0.0, end=40.0, zh="".join(chr(0x4e00 + k) for k, p in enumerate(parsed) if p[0] == i))
+                 for i in sorted({p[0] for p in parsed})]
+        fake = [FakeUnit(chr(0x4e00 + k), s, e) for k, (_, s, e) in enumerate(parsed)]
 
         class FakeModel:
             def align(self, audio, text, language):
-                return [[FakeUnit(c, s, s + 0.2) for c, s in zip(text, starts)]]
+                return [fake]
 
-        return fa._align_chunk(FakeModel(), "/a.wav", lines, "Chinese", str(tmp_path))
+        return fa._align_chunk(FakeModel(), "/a.wav", lines, "Chinese", str(tmp_path)), parsed
 
-    def test_quiet_lines_the_detector_misses_keep_their_times(self, monkeypatch, tmp_path):
-        times = self._run(monkeypatch, tmp_path, self.STARTS)
-        assert [times[i][0] for i in (1, 2, 3, 4)] == self.STARTS[1:]
+    def test_the_stranded_first_unit_moves_up_against_the_rest_of_its_line(self, monkeypatch, tmp_path):
+        import forced_align as fa
+        times, _ = self._times(monkeypatch, tmp_path, self.CHINESE)
+        monkeypatch.setattr(fa, "_pull_stranded_first_units", lambda per_line: None)
+        before, _ = self._times(monkeypatch, tmp_path, self.CHINESE)
+        assert before[0][0] == 9.2
+        assert 13.8 <= times[0][0] <= 14.16
+        assert times[0][1] == 14.16
+        assert times[0][2:] == before[0][2:]
 
-    @pytest.mark.xfail(strict=True, reason="a rule for the early first line that quiet lines survive "
-                                           "is not found yet; this pins the target (speech from 14.3 s)")
-    def test_a_line_started_in_noise_before_the_first_speech_starts_with_it(self, monkeypatch, tmp_path):
-        times = self._run(monkeypatch, tmp_path, self.STARTS)
-        assert times[0][0] >= 14.0
+    @pytest.mark.parametrize("clip", ["CHINESE", "JAPANESE"])
+    def test_every_other_line_keeps_its_times(self, monkeypatch, tmp_path, clip):
+        import forced_align as fa
+        times, parsed = self._times(monkeypatch, tmp_path, getattr(self, clip))
+        monkeypatch.setattr(fa, "_pull_stranded_first_units", lambda per_line: None)
+        before, _ = self._times(monkeypatch, tmp_path, getattr(self, clip))
+        moved = {line for line in before if times[line] != before[line]}
+        assert moved == ({0} if clip == "CHINESE" else set())
+
+    def test_a_long_first_unit_touching_the_next_one_stays(self, monkeypatch, tmp_path):
+        # A drawn-out first syllable is speech: no gap follows it, so it is not stranded.
+        times, _ = self._times(monkeypatch, tmp_path, "0:10.0-12.0 0:12.0-12.2 0:12.2-12.4")
+        assert times[0] == [10.0, 12.0, 12.0, 12.2, 12.2, 12.4]

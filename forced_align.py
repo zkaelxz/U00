@@ -215,6 +215,31 @@ def _repair_unit_spans(spans, lo: float, hi: float):
     return [tuple(f) for f in fixed]
 
 
+# A line's first unit is stranded when the aligner leaves it alone, this far ahead of the rest
+# of the line: a speaker does not say one syllable and then wait this long in the middle of a
+# phrase (lines are cut at pauses of 0.35 s elsewhere in the app). It was seen on background
+# noise before the speech, the unit stretched over the noise and the rest correctly timed.
+_STRANDED_FIRST_UNIT_GAP_S = 1.0
+_STRANDED_MIN_UNITS = 3
+
+
+def _pull_stranded_first_units(per_line_times) -> None:
+    """Moves a line's first unit up against the second when the aligner put it at least
+    _STRANDED_FIRST_UNIT_GAP_S earlier, giving it the typical unit length of the line.
+    Times of a line with fewer units, or with no such gap, are untouched. Needs no speech
+    detector, which misses short quiet lines and so cannot tell noise from speech."""
+    for times in per_line_times.values():
+        if len(times) < 2 * _STRANDED_MIN_UNITS:
+            continue
+        first_end, second_start = times[1], times[2]
+        if second_start - first_end < _STRANDED_FIRST_UNIT_GAP_S:
+            continue
+        rest = sorted(e - s for s, e in zip(times[2::2], times[3::2]))
+        typical = rest[len(rest) // 2]
+        times[0] = max(second_start - min(typical, first_end - times[0]), times[0])
+        times[1] = second_start
+
+
 def _align_chunk(model, audio_path: str, chunk_lines, language_name: str, tmp_dir: str,
                  repaired_lines=None, unaligned_lines=None):
     """Runs the aligner on one chunk's audio slice against the REAL text
@@ -292,6 +317,7 @@ def _align_chunk(model, audio_path: str, chunk_lines, language_name: str, tmp_di
             if orig[1] <= orig[0]:
                 zero_units_of[li] = zero_units_of.get(li, 0) + 1
         pos += unit_len
+    _pull_stranded_first_units(per_line_times)
     if unaligned_lines is not None:
         unaligned_lines.update(li for li, n in units_of.items() if zero_units_of.get(li) == n)
     return per_line_times

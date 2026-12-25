@@ -1039,7 +1039,8 @@ changes no speaker and ends with "Nothing was produced". With the Qwen3-ASR spee
 failure in the forced aligner keeps the finished transcription with its estimated line times and the job
 reports that timing was not refined. A line the forced aligner could not time at all, or timed out of order,
 keeps its approximate window times and is flagged "Timing uncertain"; one fast character with no width no
-longer does that to the whole line.
+longer does that to the whole line. A line's first character that the aligner left a second or more ahead
+of the rest of the line starts next to them instead.
 
 On a title that transcribes with Whisper, the Source language box has **Auto (any language)**: the run first
 listens to the opening with Whisper large-v3 (never turbo), uses the language it hears (Chinese, Japanese,
