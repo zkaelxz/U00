@@ -332,8 +332,8 @@ Raw and translated text side by side, for proofing and language learning.
 - **Dashboard**: totals, translated lines, API calls, estimated spend, cache-hit rate, per-drama costs.
 - **Series**: dramas sharing a glossary or characters get a consolidated view. Each series has its own page
   (`#/series/<id>`), opened from **Series** on the Library page or from "Open series page" in a title's
-  Glossary. It has four tabs: **Titles** (every title in the series with its media type and line count; each
-  opens the title), **Defaults** (below), **Glossary tools** (the term count, a link to the glossary and
+  Glossary. It has three tabs: **Titles** (every title in the series with its media type and line count; each
+  opens the title), **Glossary tools** (the term count, a link to the glossary and
   series instructions, and **Shared glossary** (create a named glossary, for example one per creator, or join
   an existing one; every series that joined it inherits its terms, such as slang, catchphrases and ASR
   mishearings, in translation prompts, the glossary check, name fixes after transcription and the
@@ -362,7 +362,7 @@ Raw and translated text side by side, for proofing and language learning.
   shows plain numbers you can compare before and after a fix: names with more than one rendering, off-glossary
   lines and lines still flagged for a missing glossary name. Nothing changes until you press **Redo … lines…**
   on a flag and confirm: that sends those lines (without the ones marked Checked), title by title, to the
-  stronger engine picked in Settings, so it costs like any run) and **Settings** (**Rename series**, refused when another series you can see has the
+  stronger engine picked in Settings, so it costs like any run) and **Settings** (the series defaults first, below, then **Rename series**, refused when another series you can see has the
   same name ignoring case; **Delete series…**, PC only, first lists what goes and what stays: the titles are
   kept and become "No series", while the series glossary, word replacements, series characters, instructions,
   translation memory, dismissed suggestions and learned style profile are deleted with it. A series holding
@@ -371,11 +371,11 @@ Raw and translated text side by side, for proofing and language learning.
   series instructions, so a single novel can have a glossary; pick a series, or "New series…", in its Glossary
   to share one between titles. A title you take out of its own series goes back to it with the next term you
   save, unless the title was made private, shared or given to someone else since: then it gets a new one with
-  its terms copied, so saving a term never changes who can see a title. The Series page's **Defaults** tab holds default title settings (translation
+  its terms copied, so saving a term never changes who can see a title. The Series page's **Settings** tab starts with the series defaults (an old `?tab=defaults` link opens it): **Default title settings**, a closed fold that says how many are set, holds default title settings (translation
   engine, the Translate toggles and the Transcribe tuning; never API keys, Groq transcription or Thinking,
   which only someone allowed to use paid engines may switch on for a title): a new title in the series starts
   with them, a title moved into it gets them only for settings it has no value for, and **Apply to all titles
-  in this series** previews, per title, what would change before writing it ("Only fill settings a title
+  in this series**, shown once at least one default is saved, previews, per title, what would change before writing it ("Only fill settings a title
   hasn't changed" by default, where a value equal to the app's default counts as unchanged, or "Overwrite
   every title's settings"); it changes only titles you may edit and is refused while a job runs for any title
   in the series. The same tab has **Run new episodes automatically**: turn it on with a spending ceiling

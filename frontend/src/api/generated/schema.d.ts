@@ -256,6 +256,11 @@ export interface components {
         /** AdminUserList */
         AdminUserList: {
             /**
+             * At Pc Month Paid Spend Usd
+             * @default 0
+             */
+            at_pc_month_paid_spend_usd: number;
+            /**
              * Member Permissions
              * @default []
              */
@@ -10853,6 +10858,8 @@ export interface components {
             session_id: string;
             /** Source Language */
             source_language: string | null;
+            /** Spent Usd */
+            spent_usd: number | null;
             /** Status */
             status: string;
             /** Stop Reason */
