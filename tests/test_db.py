@@ -1017,7 +1017,7 @@ _INIT_DB_MIGRATED_COLUMNS = {
                   "imported_at"),
     "bubbles": ("font_category", "kind", "kind_confidence", "confidence", "language",
                 "orientation", "panel_id", "include_sfx", "text_color", "locked", "align", "outline",
-                "line_spacing"),
+                "line_spacing", "tilt", "effects"),
     "pages": ("rev", "context_summary", "run_notes", "edit_history", "erase_marks", "checked",
               "rendered_rev"),
     "bulk_jobs": ("kind", "stage", "pipeline_id", "estimated_usd", "user_id"),

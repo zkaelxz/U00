@@ -18,7 +18,7 @@ language packs. The video is downloaded at 1080p at most, the From a URL picker'
 phone or another computer too, for an admin and for anyone given **Import from a link** in People and access
 (with Start jobs, on by default); the download and the work still run on the main PC, and a model that isn't
 downloaded yet has to be downloaded at the PC first. Without that right the Add box says so and offers Add
-only. **Done watching, delete** is at the PC only; a watch-once title is removed on its own after 48 hours
+only. **Done watching, delete** is at the PC only; a watch-once title goes to Trash on its own after 48 hours
 anyway. From any device, the person who made a title (and still owns it) can delete it themselves: Library >
 the title's Details > **Delete title…** (type DELETE); titles made at the PC or by someone else are deleted at
 the PC, and each delete goes in the Activity log. A member account can have at most 100 titles; at 100,
@@ -38,8 +38,10 @@ audio apart by itself, so only this choice turns it on. Drama and Video or strea
 
 "Watch once" marks the title as temporary. When the run is done, Open shows it in Review with the video, and
 "Done watching, delete" removes that title with its files; it is offered only for runs that finished. The card
-lists the newest three runs and Show more lists the rest. Only a title made that way can be removed there, and
-one nobody removed goes after 48 hours, when the app starts.
+lists the newest three runs and Show more lists the rest. Only a title made that way can be removed there.
+One nobody removed moves to Trash after 48 hours, when the app next starts, even if you have worked on it:
+Library tools > Storage lists it by name, Restore brings the whole title back (it is then an ordinary title),
+and it uses disk space until you delete it there.
 
 ## The job queue
 

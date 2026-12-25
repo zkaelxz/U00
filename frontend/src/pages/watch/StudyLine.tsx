@@ -16,6 +16,14 @@ export function StudyLine({ dramaId, lineId, language }: { dramaId: number; line
   const [open, setOpen] = useState(false)
   const [study, setStudy] = useState<Study | null>(null)
   const [failed, setFailed] = useState(false)
+  // Reset for the next line rather than remounted by it: a remount would drop focus from the button to the page.
+  const [shownLine, setShownLine] = useState(lineId)
+  if (shownLine !== lineId) {
+    setShownLine(lineId)
+    setOpen(false)
+    setStudy(null)
+    setFailed(false)
+  }
 
   useEffect(() => {
     if (!open || study) return
@@ -97,6 +105,12 @@ export function OriginalLine({ dramaId, lineId, text, language, mediaRef, childr
   const [study, setStudy] = useState<Study | null>(null)
   const [heard, setHeard] = useState(-1)
   const on = canRead && reading
+  const [shownLine, setShownLine] = useState(lineId)
+  if (shownLine !== lineId) {
+    setShownLine(lineId)
+    setStudy(null)
+    setHeard(-1)
+  }
 
   useEffect(() => {
     if (!on || study) return

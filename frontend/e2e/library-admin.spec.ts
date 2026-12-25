@@ -73,6 +73,17 @@ test.describe('selection bar (real API)', () => {
     await statusQuestion.getByRole('button', { name: 'Cancel' }).click()
     await expect(status).toHaveValue('')
     await expect(rows.filter({ hasText: 'Transcribed' })).toHaveCount(0)
+    // Arrow keys only move the choice: nothing is asked until Enter or Apply, so every option can be reached.
+    await status.focus()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowDown')
+    await expect(statusQuestion).toHaveCount(0)
+    const moved = await status.inputValue()
+    expect(moved).not.toBe('')
+    await page.keyboard.press('Enter')
+    await expect(statusQuestion).toBeVisible()
+    await expect(status).toHaveValue(moved)
+    await statusQuestion.getByRole('button', { name: 'Cancel' }).click()
     for (const [value, label] of [['aligned', 'Transcribed'], ['translated', 'Translated']] as const) {
       await status.selectOption(value)
       await statusQuestion.getByRole('button', { name: 'Confirm' }).click()
@@ -378,7 +389,7 @@ test('an armed delete reverts after the idle time', async ({ page }) => {
   await page.getByRole('button', { name: 'Delete Narrator' }).click()
   await expect(page.getByRole('button', { name: 'Confirm delete Narrator' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Confirm delete Narrator' })).toHaveCount(0, { timeout: CONFIRM_REVERT_MS + 2000 })
-  await expect(page.getByRole('button', { name: 'Delete Narrator' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete Narrator' })).toBeFocused()
 })
 
 test('voice bank Details: English is a clip language, and after Replace the cursor is on what the clip says', async ({ page }) => {
