@@ -149,20 +149,22 @@ def trash_restore(trash_id, confirm=False) -> dict:
                 or _too_deep(meas["deepest"], payload, dest)):
             raise ConflictError("It can't be put back there from here (another drive, or the "
                                 "path would be too long).", details={"reason": "cannot_restore"})
+        line_map: dict = {}
+        added = False
+        if "title" in manifest:
+            from services import title_trash_service
+            added = title_trash_service.put_rows_back(payload, manifest["parts"], line_map)
         try:
             if os.path.lexists(dest):
                 os.rmdir(dest)  # checked above: an empty folder, never a link
             _rename_no_overwrite(payload, dest, manifest["kind"])
         except OSError:
+            if added:
+                title_trash_service.take_rows_out(manifest["parts"], dest)
             raise ConflictError("Couldn't put it back (it may be in use), so nothing was "
                                 "changed.", details={"reason": "cannot_restore"}) from None
         if "title" in manifest:
-            from services import title_trash_service
-            try:
-                title_trash_service.bring_back(dest, manifest["parts"])
-            except BaseException:
-                _rename_no_overwrite(dest, payload, manifest["kind"])
-                raise
+            title_trash_service.finish_restore(dest, line_map)
         _drop_entry_shell(entry)
         if manifest["kind"] == "file":
             from services import raw_video_cleanup_service

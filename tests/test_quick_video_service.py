@@ -17,6 +17,7 @@ from lib.errors import ConflictError, ForbiddenError, InvalidInputError
 from services import (drama_restore_service, drama_service, language_pack_service, pc_profile_service, profile_service,
                       quick_video_service as qv, queue_service as q, url_media_service)
 from services import disk_usage_trash_service as trash
+from services import title_trash_service
 from tests.test_queue_service import jobs  # noqa: F401  (fixture)
 
 pytestmark = pytest.mark.usefixtures("isolated_db", "free_engine")
@@ -293,6 +294,18 @@ def _watched(title="The clip"):
     return did
 
 
+def _record_provenance(did, line_id):
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("INSERT INTO line_provenance (drama_id, line_id, engine, created_at) VALUES (?, ?, 'echo', 1)",
+                     (did, line_id))
+        conn.commit()
+
+
+def _provenance(did):
+    with contextlib.closing(db.get_conn()) as conn:
+        return [tuple(r) for r in conn.execute("SELECT line_id, engine FROM line_provenance WHERE drama_id = ?", (did,))]
+
+
 def _swept_entry(did):
     assert qv.sweep_temporary() == 1
     assert db.get_drama(did) is None and not os.path.exists(os.path.join(db.DRAMAS_DIR, str(did)))
@@ -306,6 +319,7 @@ def test_a_swept_title_goes_to_trash_and_comes_back_whole(jobs, started_download
     ids = [ln.id for ln in db.load_line_objects(did)]
     with open(os.path.join(db.drama_dir(did), "audio_tags.json"), "w", encoding="utf-8") as f:
         json.dump({str(ids[1]): ["laugh"]}, f)
+    _record_provenance(did, ids[1])
     item = _swept_entry(did)
     assert item["title"] == "The clip" and item["restorable"] is True and item["from_kept_title"] is True
     with monkeypatch.context() as guest:
@@ -322,6 +336,7 @@ def test_a_swept_title_goes_to_trash_and_comes_back_whole(jobs, started_download
         assert json.load(f) == {str(lines[1].id): ["laugh"]}
     assert sorted(os.listdir(db.drama_dir(did))) == ["audio_tags.json", "source.mp4"]
     assert db.get_app_setting(language_pack_service._TITLE_KEY.format(did)) == choice
+    assert _provenance(did) == [(lines[1].id, "echo")]
     assert trash.trash_list()["items"] == []
     assert qv.sweep_temporary() == 0 and db.get_drama(did) is not None
 
@@ -362,16 +377,86 @@ def test_a_trashed_title_is_not_restored_over_another_that_took_its_id(jobs, sta
     assert db.get_drama(did)["title_en"] == "Newer" and len(trash.trash_list()["items"]) == 1
 
 
-def test_a_restore_that_cannot_put_the_title_back_leaves_it_in_trash(jobs, started_downloads, monkeypatch):
+def _tag_second_line(did):
+    second = db.load_line_objects(did)[1].id
+    with open(os.path.join(db.drama_dir(did), "audio_tags.json"), "w", encoding="utf-8") as f:
+        json.dump({str(second): ["laugh"]}, f)
+
+
+def _tags(did):
+    with open(os.path.join(db.drama_dir(did), "audio_tags.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+@pytest.mark.parametrize("broken", ["rows", "folder"])
+def test_a_restore_that_fails_leaves_the_title_whole_in_trash(jobs, started_downloads, monkeypatch, broken):
     did = _watched()
+    _tag_second_line(did)
     item = _swept_entry(did)
-    with monkeypatch.context() as broken:
-        broken.setattr(drama_restore_service, "copy_drama", lambda *a, **kw: (_ for _ in ()).throw(sqlite3.OperationalError()))
+
+    def fail(*args, **kwargs):
+        raise sqlite3.OperationalError() if broken == "rows" else OSError()
+
+    with monkeypatch.context() as patch:
+        if broken == "rows":
+            patch.setattr(drama_restore_service, "_take_back_edit_log", fail)
+        else:
+            patch.setattr(trash, "_rename_no_overwrite", fail)
         with pytest.raises(ConflictError):
             trash.trash_restore(item["id"], confirm=True)
-    assert db.get_drama(did) is None and not os.path.exists(os.path.join(db.DRAMAS_DIR, str(did)))
+    assert db.get_drama(did) is None
     trash.trash_restore(item["id"], confirm=True)
-    assert db.get_drama(did) is not None and len(db.load_line_objects(did)) == 2
+    assert _tags(did) == {str(db.load_line_objects(did)[1].id): ["laugh"]}
+    assert "title.rows" not in os.listdir(db.drama_dir(did))
+
+
+def test_a_restore_stopped_before_the_folder_moved_can_be_run_again(jobs, started_downloads, monkeypatch):
+    did = _watched()
+    item = _swept_entry(did)
+
+    def stop(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(trash, "_rename_no_overwrite", stop)
+        with pytest.raises(KeyboardInterrupt):
+            trash.trash_restore(item["id"], confirm=True)
+    assert trash.trash_list()["items"][0]["restorable"] is True
+    trash.trash_restore(item["id"], confirm=True)
+    assert os.listdir(db.drama_dir(did)) == ["source.mp4"] and len(db.load_line_objects(did)) == 2
+
+
+def test_a_sweep_stopped_before_the_rows_went_does_not_make_a_second_trash_entry(jobs, started_downloads, monkeypatch):
+    did = _watched()
+
+    def stop(*args):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:    # nothing runs after a killed process, the undo included
+        patch.setattr(drama_service, "hard_delete_drama", stop)
+        patch.setattr(title_trash_service.store, "_rename_no_overwrite", stop)
+        with pytest.raises(KeyboardInterrupt):
+            qv.sweep_temporary()
+    assert db.get_drama(did) is not None
+    assert qv.sweep_temporary() == 1 and db.get_drama(did) is None
+    items = trash.trash_list()["items"]
+    assert len(items) == 1
+    trash.trash_restore(items[0]["id"], confirm=True)
+    assert os.listdir(db.drama_dir(did)) == ["source.mp4"] and len(db.load_line_objects(did)) == 2
+
+
+def test_an_account_owned_title_is_restored_to_the_same_person_not_the_same_number(jobs, started_downloads):
+    did = _watched()
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("INSERT INTO users (id, email, created_at) VALUES (7, 'alex@example.com', '2026-01-01')")
+        conn.execute("UPDATE dramas SET owner_user_id = 7 WHERE id = ?", (did,))
+        conn.commit()
+    item = _swept_entry(did)
+    with contextlib.closing(db.get_conn()) as conn:     # as after restoring a library with other accounts
+        conn.execute("UPDATE users SET email = 'sam@example.com' WHERE id = 7")
+        conn.commit()
+    trash.trash_restore(item["id"], confirm=True)
+    assert db.get_drama(did)["owner_user_id"] is None
 
 
 def test_a_sweep_that_cannot_remove_the_title_leaves_it_where_it_was(jobs, started_downloads, monkeypatch):

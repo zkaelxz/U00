@@ -2,6 +2,7 @@
 the folder moves to the data folder's Trash and the title leaves the library. Restoring that Trash
 entry brings the title back."""
 import contextlib
+import logging
 import os
 import sqlite3
 
@@ -15,8 +16,10 @@ from services import disk_usage_guard as guard
 from services import disk_usage_hold as hold
 from services import disk_usage_service as dus
 from services import disk_usage_trash_store as store
-from services import drama_service, keep_original_service, language_pack_service, vdb_names_service
+from services import drama_service, keep_original_service, language_pack_service, library_restore_sql, vdb_names_service
 from services.auto_backup_files import ro_uri
+
+log = logging.getLogger(__name__)
 
 # Not named like a database, or Trash would refuse the folder as holding one.
 ROWS_FILENAME = "title.rows"
@@ -37,6 +40,8 @@ def _save_rows(drama_id: int, path: str) -> None:
               ("bubbles", "page_id IN (SELECT id FROM main.pages WHERE drama_id = :id)"),
               ("series", f"id IN {series}"),
               *((t, f"series_id IN {series}") for t in restore.SERIES_CHILDREN),
+              ("line_provenance", "drama_id = :id"),
+              ("profiles", "user_id IS NOT NULL"),
               ("app_settings", "key IN (:pack, :vdb, :marker)")]
     values = {"id": drama_id, "pack": pack, "vdb": vdb, "marker": HARDSUB_INTERVAL_MARKER}
     with contextlib.suppress(FileNotFoundError):
@@ -48,10 +53,33 @@ def _save_rows(drama_id: int, path: str) -> None:
                 if restore.has_table(conn, table):
                     conn.execute(f'CREATE TABLE saved."{table}" AS SELECT * FROM main."{table}" WHERE {where}',
                                  values)
+            # Ids alone can name another person after a whole-library restore; no other account field is kept.
+            conn.execute("CREATE TABLE saved.users AS SELECT id, email, google_sub FROM main.users")
             conn.commit()
         finally:
             conn.rollback()
             conn.execute("DETACH DATABASE saved")
+
+
+def _rel_parts(path: str) -> list:
+    return guard.split_rel(os.path.relpath(path, os.path.dirname(os.path.abspath(db.LIBRARY_DIR))))
+
+
+def _already_in_trash(drama: dict) -> bool:
+    """Whether a stop between the folder move and the row delete left this title in Trash already.
+    Moving what is left again would make a second entry with no media in it."""
+    folder = os.path.join(db.DRAMAS_DIR, str(drama["id"]))
+    trash = store._trash_root()
+    if trash is None or (os.path.isdir(folder) and os.listdir(folder)):
+        return False
+    for _trash_id, entry in store._trash_entries(trash):
+        manifest = store._read_manifest(entry)
+        if not manifest or "title" not in manifest or manifest["parts"] != _rel_parts(folder):
+            continue
+        with _saved_rows(os.path.join(entry, store.TRASH_PAYLOAD)) as src:
+            if src is not None and _saved_created_at(src, drama["id"]) == drama.get("created_at"):
+                return True
+    return False
 
 
 def move_to_trash(drama_id: int) -> None:
@@ -61,9 +89,10 @@ def move_to_trash(drama_id: int) -> None:
         drama = db.get_drama(drama_id)
         if drama is None:
             raise NotFoundError("Title not found.")
-        data_folder = os.path.dirname(os.path.abspath(db.LIBRARY_DIR))
-        parts, real, item = dus._inspect_for_change(
-            "/".join(guard.split_rel(os.path.relpath(db.drama_dir(drama_id), data_folder))), "moving it")
+        if _already_in_trash(drama):
+            drama_service.hard_delete_drama(drama_id)
+            return
+        parts, real, item = dus._inspect_for_change("/".join(_rel_parts(db.drama_dir(drama_id))), "moving it")
         if item["contains_link"]:
             # Restore refuses an entry with a link in it.
             raise InvalidInputError(dus.LINK_INSIDE)
@@ -82,11 +111,13 @@ def move_to_trash(drama_id: int) -> None:
         try:
             drama_service.hard_delete_drama(drama_id)
         except BaseException:
-            entry = store._entry_path(trash_id, store._trash_root() or "")
-            store._rename_no_overwrite(os.path.join(entry, store.TRASH_PAYLOAD), real, "folder")
-            store._drop_entry_shell(entry)
-            with contextlib.suppress(OSError):
-                os.remove(rows)
+            # With the row already gone, the Trash entry is the only copy and stays as it is.
+            if db.get_drama(drama_id) is not None:
+                entry = store._entry_path(trash_id, store._trash_root() or "")
+                store._rename_no_overwrite(os.path.join(entry, store.TRASH_PAYLOAD), real, "folder")
+                store._drop_entry_shell(entry)
+                with contextlib.suppress(OSError):
+                    os.remove(rows)
             raise
 
 
@@ -105,12 +136,9 @@ def _saved_rows(folder: str):
         yield src
 
 
-def _live_is_another(src, drama_id: int) -> bool:
-    live = db.get_drama(drama_id)
-    if live is None:
-        return False
+def _saved_created_at(src, drama_id: int):
     saved = src.execute("SELECT created_at FROM dramas WHERE id = ?", (drama_id,)).fetchone()
-    return saved is None or saved[0] != live.get("created_at")
+    return saved[0] if saved else None
 
 
 def restore_refusal(folder: str, parts) -> str | None:
@@ -121,38 +149,62 @@ def restore_refusal(folder: str, parts) -> str | None:
         return None
     try:
         with _saved_rows(folder) as src:
-            if src is not None and _live_is_another(src, drama_id):
+            live = db.get_drama(drama_id)
+            if src is not None and live is not None and _saved_created_at(src, drama_id) != live.get("created_at"):
                 return "Another title now uses this title's place in the library, so it can't be restored."
     except sqlite3.Error:
         return "The saved record of this title can't be read, so it can't be restored."
     return None
 
 
-def bring_back(folder: str, parts) -> None:
-    """The second half of restoring from Trash, once the folder is in its old place."""
+def put_rows_back(folder: str, parts, line_map: dict) -> bool:
+    """Restore's first half, while the folder is still in Trash, so a stop at any point leaves an
+    entry that can be restored again. True when the rows were added here."""
     drama_id = _drama_id(parts)
     if drama_id is None:
-        return
+        return False
     try:
         with _saved_rows(folder) as src:
-            if src is None:
-                return
-            if db.get_drama(drama_id) is None:
-                _insert_rows(src, drama_id, folder)
+            if src is None or db.get_drama(drama_id) is not None:
+                return False
+            _insert_rows(src, drama_id, line_map)
+            return True
     except (sqlite3.Error, ServiceError, OSError):
         raise ConflictError("The title could not be put back in the library, so it stays in Trash.",
                             details={"reason": "cannot_restore"}) from None
-    with contextlib.suppress(OSError):
-        os.remove(os.path.join(folder, ROWS_FILENAME))
 
 
-def _insert_rows(src, drama_id: int, folder: str) -> None:
+def take_rows_out(parts, folder: str) -> None:
+    """Undoes put_rows_back when the folder could not be moved. A folder that has since gained
+    content keeps its row: deleting the title would take that content with it."""
+    drama_id = _drama_id(parts)
+    if drama_id is not None and not (os.path.lexists(folder) and os.listdir(folder)):
+        db.delete_drama(drama_id)
+
+
+def finish_restore(folder: str, line_map: dict) -> None:
+    """Restore's last half, once the folder is in its old place. The title is back by now, so a
+    file that can't be tidied is logged, not an error."""
+    try:
+        if line_map:
+            # Lines come back with new ids, which some of the title's own files name.
+            restore.renumber_line_files(folder, line_map)
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(os.path.join(folder, ROWS_FILENAME))
+    except OSError:
+        log.warning("A restored title's files could not all be updated")
+
+
+def _insert_rows(src, drama_id: int, line_map: dict) -> None:
     with contextlib.closing(db.get_conn()) as dst:
         dst.execute("BEGIN IMMEDIATE")
-        accounts = {r[0]: r[0] for r in dst.execute("SELECT id FROM users")}
-        # media_dir: lines come back with new ids, which the title's own files name.
-        restore.copy_drama(src, dst, drama_id, drama_id, None, owners=accounts, media_dir=folder)
+        owners = library_restore_sql.owner_map_between(dst, src)
+        restore.copy_drama(src, dst, drama_id, drama_id, None, owners=owners, line_map=line_map)
         restore._take_back_edit_log(dst, drama_id, drama_id)
+        for row in restore.table_rows(src, "line_provenance", "drama_id = ?", (drama_id,)):
+            if row["line_id"] in line_map:
+                row["line_id"] = line_map[row["line_id"]]
+                restore._insert(dst, "line_provenance", row, restore.columns(dst, "line_provenance"))
         for key in _title_setting_keys(drama_id):
             for row in restore.table_rows(src, "app_settings", "key = ?", (key,)):
                 dst.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)", (key, row["value"]))
