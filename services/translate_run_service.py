@@ -70,6 +70,12 @@ def month_cap_usd() -> float:
     return settings_service.get_monthly_cap_usd()
 
 
+def confirm_paid_run_setting() -> float:
+    """The Settings amount above which a paid run asks first, 0.0 when unset."""
+    saved = settings_service.get("confirm_paid_run_usd")
+    return float(saved) if isinstance(saved, (int, float)) else 0.0
+
+
 def engine_cap_applies(engine_name: str, gemini_free_tier: bool, model) -> bool:
     """`model` has no default so a caller cannot forget it; pass None only where
     the engine runs its default model."""
@@ -195,7 +201,7 @@ def get_translate_config(drama_id: int) -> dict:
         # The form shows it as "X of $cap" (what the cap counts, since any
         # reset) or, with no cap, as the month's real spend.
         "month_spend": db.get_month_spend(since_reset=monthly_cap > 0),
-        "confirm_paid_run_usd": float(settings_service.get("confirm_paid_run_usd") or 0),
+        "confirm_paid_run_usd": confirm_paid_run_setting(),
         "cap_applies_by_engine": {name: engine_cap_applies(name, free_tier, None)
                                   for name in engine_registry.ENGINES},
         "bulk_supported_engines": [e for e in bulk_translate.BULK_ENGINES
@@ -398,7 +404,7 @@ def confirm_above_usd(monthly_cap: float, spend: float) -> Optional[float]:
     """What a paid Translate run may cost above which it asks first: the Settings amount, or 10% of what is
     left of the monthly cap when that is lower, so a nearly spent cap asks about small runs too.
     None when the setting is 0."""
-    amount = float(settings_service.get("confirm_paid_run_usd") or 0)
+    amount = confirm_paid_run_setting()
     if amount <= 0:
         return None
     if monthly_cap > 0:
