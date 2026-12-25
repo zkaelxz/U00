@@ -632,44 +632,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         report = _placing(placed, b)
         region = (max(0, b["x"]), max(0, b["y"]), b["x"] + b["w"], b["y"] + b["h"])
         before = pil_img.crop(region) if fade else None
-        tilted = False
-        effects = scanlate_effects.parse(b.get("effects"))
-        if angle or line or effects:
-            fill = _text_fill(pil_img, b, ink)
-
-            # The outline the halo path would give lettering over art stays with the effects and with a
-            # hand-set tilt (which would otherwise drop it), unless the box turns its outline off: the
-            # shadow goes under it and the gradient fills inside it. A tilt read from the original
-            # keeps its plain look as before.
-            box_style = style.for_box(b)
-            if (effects or b.get("tilt") is not None) and b.get("outline") != "off" and not box_style.stroke and style.halo and m is None \
-                    and scanlate_halo.over_art(pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
-                box_style = box_style.outlined()
-            turned = bool(angle or line)
-
-            def draw_level(target, shifted, sz, shifted_mask):
-                render_text_in_box(
-                    target, shifted, b["translated_text"], font_size=sz, font_path=font_path,
-                    font_category=b.get("font_category") or "regular", custom_fonts=custom_fonts,
-                    mask=shifted_mask, rect_layout=rect_layout, style=box_style, fill=fill, report=report)
-                if report is not None and turned:
-                    _off_the_tilted_layer(report, b, shifted, angle)
-            fx_report = {}
-            effect_letter = (lambda target, shifted, sz, shifted_mask:
-                             scanlate_effects.draw(target, shifted, sz, shifted_mask, effects, fill, draw_level, fx_report)
-                             ) if effects else draw_level
-        if angle or line:
-            tilted = scanlate_tilt.draw_tilted(
-                pil_img, b, line[0] if line else m, angle, min(size, line[2]) if line else size, effect_letter)
-        if effects and not tilted:
-            # Effects replace the halo: the shadow does the halo's job of lifting the text off the art.
-            if report is not None:
-                report["angle"] = 0.0
-            effect_letter(pil_img, _lettering_box(gray, b) if m is None else b, size, m)
-            tilted = True
-        if effects and fx_report.get("limited") and notes is not None:
-            notes.append(("info", f"Region {b.get('reading_order', '?')}: the letters were made smaller to fit the "
-                                  "stretch in the box; widen or heighten the box to keep their size."))
+        tilted = _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, report, notes,
+                                            style, font_path, custom_fonts, rect_layout)
         # A tilted balloon keeps the plain look: the halo is cut from the unrotated lettering.
         if not tilted:
             if report is not None:
@@ -693,6 +657,51 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             lettered = pil_img.crop(region)
             _fade_lettering(before, lettered, *fade)
             pil_img.paste(lettered, region[:2])
+
+
+def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, report, notes,
+                               style, font_path, custom_fonts, rect_layout) -> bool:
+    """Letters a box that is tilted or has hand-set effects; True when it did, so the halo and plain
+    paths are skipped. False for any other box, which is lettered as it always was."""
+    effects = scanlate_effects.parse(b.get("effects"))
+    if not (angle or line or effects):
+        return False
+    tilted = False
+    fill = _text_fill(pil_img, b, ink)
+    # The outline the halo path would give lettering over art stays with the effects and with a
+    # hand-set tilt (which would otherwise drop it), unless the box turns its outline off: the
+    # shadow goes under it and the gradient fills inside it. A tilt read from the original
+    # keeps its plain look as before.
+    box_style = style.for_box(b)
+    if (effects or b.get("tilt") is not None) and b.get("outline") != "off" and not box_style.stroke and style.halo and m is None \
+            and scanlate_halo.over_art(pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
+        box_style = box_style.outlined()
+    turned = bool(angle or line)
+
+    def draw_level(target, shifted, sz, shifted_mask):
+        render_text_in_box(
+            target, shifted, b["translated_text"], font_size=sz, font_path=font_path,
+            font_category=b.get("font_category") or "regular", custom_fonts=custom_fonts,
+            mask=shifted_mask, rect_layout=rect_layout, style=box_style, fill=fill, report=report)
+        if report is not None and turned:
+            _off_the_tilted_layer(report, b, shifted, angle)
+    fx_report: dict = {}
+    effect_letter = (lambda target, shifted, sz, shifted_mask:
+                     scanlate_effects.draw(target, shifted, sz, shifted_mask, effects, fill, draw_level, fx_report)
+                     ) if effects else draw_level
+    if turned:
+        tilted = scanlate_tilt.draw_tilted(
+            pil_img, b, line[0] if line else m, angle, min(size, line[2]) if line else size, effect_letter)
+    if effects and not tilted:
+        # Effects replace the halo: the shadow does the halo's job of lifting the text off the art.
+        if report is not None:
+            report["angle"] = 0.0
+        effect_letter(pil_img, _lettering_box(gray, b) if m is None else b, size, m)
+        tilted = True
+    if effects and fx_report.get("limited") and notes is not None:
+        notes.append(("info", f"Region {b.get('reading_order', '?')}: the letters were made smaller to fit the "
+                              "stretch in the box; widen or heighten the box to keep their size."))
+    return tilted
 
 
 def _sfx_start(b: dict) -> int:
