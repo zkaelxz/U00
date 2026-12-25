@@ -283,14 +283,16 @@ ADMIN_AWAY_WRITES = [
 
 
 # admin.users routes the app keeps at the PC: Remove admin always targets an
-# admin, and a new person could sign in from the internet.
+# admin, a new person could sign in from the internet, and the address to send
+# that person is read only where they can be added.
 PC_ONLY_ADMIN_USERS = {("POST", "/api/admin/users/{user_id}/revoke-admin"),
-                       ("POST", "/api/admin/users")}
+                       ("POST", "/api/admin/users"),
+                       ("GET", "/api/admin/household-link")}
 
 
 def test_member_account_changes_pass_and_nothing_else_there(routes):
-    """Exactly the admin.users routes other than Remove admin and Add a
-    person, and only for their own method; each with a path that only looks
+    """Exactly the admin.users routes other than Remove admin, Add a person
+    and its household link, and only for their own method; each with a path that only looks
     like one is refused."""
     matchers = _blocking_matchers()
     away = {(m, p) for p, methods, decls in routes for m in methods
@@ -305,6 +307,7 @@ def test_member_account_changes_pass_and_nothing_else_there(routes):
         assert _blocked(method, _sample(path) + "/x", matchers), f"{method} {path}/x"
     assert _blocked("POST", "/api/admin/users/7/revoke-admin", matchers)
     assert _blocked("POST", "/api/admin/users", matchers)
+    assert _blocked("GET", "/api/admin/household-link", matchers)
     for method in ("POST", "DELETE"):
         for perm in auth_service.MEMBER_PERMISSIONS:
             assert not _blocked(method, f"/api/admin/users/7/permissions/{perm}", matchers), perm
