@@ -20,7 +20,12 @@ export function useResetUndo() {
     apply()
     if (timer.current) clearTimeout(timer.current)
     setRestore(() => undo)
-    timer.current = setTimeout(clear, RESET_UNDO_MS)
+    // Not taken away from under the focus: it waits until that has moved on.
+    const expire = () => {
+      if (document.activeElement?.hasAttribute('data-reset-undo')) timer.current = setTimeout(expire, 1000)
+      else clear()
+    }
+    timer.current = setTimeout(expire, RESET_UNDO_MS)
   }, [clear])
 
   const undo = useCallback(() => {

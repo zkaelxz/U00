@@ -17,6 +17,8 @@ export function useRemoveBrush(pagePoint: (e: React.PointerEvent) => Point | nul
   const [inking, setInking] = useState<Point[] | null>(null)
   const inkRef = useRef<Point[] | null>(null)
   const [radius, setRadius] = useState(DEFAULT_BRUSH_RADIUS)
+  const [restore, setRestore] = useState(false)
+  const [hover, setHover] = useState<Point | null>(null)
   const cancel = () => {
     inkRef.current = null
     setInking(null)
@@ -26,12 +28,18 @@ export function useRemoveBrush(pagePoint: (e: React.PointerEvent) => Point | nul
     inking,
     radius,
     setRadius,
+    restore,
+    setRestore,
+    hover,
+    leave: () => setHover(null),
+    undoStroke: () => setPainted((all) => all.slice(0, -1)),
     clear: () => setPainted([]),
     clean: async () => {
       if (painted.length > 0 && (await send(painted))) setPainted([])
     },
     reset: () => {
       setPainted([])
+      setHover(null)
       cancel()
     },
     begin: (e: React.PointerEvent) => {
@@ -43,6 +51,7 @@ export function useRemoveBrush(pagePoint: (e: React.PointerEvent) => Point | nul
     },
     move: (e: React.PointerEvent) => {
       const p = pagePoint(e)
+      setHover(p)
       if (!inkRef.current || !p) return
       inkRef.current = [...inkRef.current, p]
       setInking(inkRef.current)
@@ -51,7 +60,7 @@ export function useRemoveBrush(pagePoint: (e: React.PointerEvent) => Point | nul
     end: () => {
       const points = inkRef.current
       cancel()
-      if (points) setPainted((all) => [...all, { r: radius, p: strokePoints(points) }])
+      if (points) setPainted((all) => [...all, { r: radius, p: strokePoints(points), ...(restore ? { m: 'restore' as const } : {}) }])
     },
   }
 }

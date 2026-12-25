@@ -119,7 +119,8 @@ export function useTvMode(root: RefObject<HTMLElement | null>, pinned = false) {
   }, [on, requestFullscreen])
 
   // The bar hides after a few idle seconds, but never while the pointer rests on it: a timer that ignored that made it vanish under the owner's mouse mid-choice.
-  // A tap on the picture or Hide controls hides it at once and keeps it hidden (quiet) until a tap or key; after the timer alone, a pointer move brings it back.
+  // A touch or pen tap on the picture, or Hide controls, hides it at once and keeps it hidden (quiet) until a tap, click or key; after the timer alone, a pointer move brings it back.
+  // A mouse click never hides it: someone who moved the mouse to reach the bar and clicked beside a button would lose it at once.
   useEffect(() => {
     if (!on) return
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -141,7 +142,8 @@ export function useTvMode(root: RefObject<HTMLElement | null>, pinned = false) {
     }
     const onPointerDown = (e: Event) => {
       const target = e.target as Element | null
-      if (target?.closest?.('.live-tv-bar')) return wake(e)
+      const mouse = e instanceof PointerEvent && e.pointerType === 'mouse'
+      if (mouse || target?.closest?.('.live-tv-bar')) return wake(e)
       if (!pinned && barRef.current && touchedRef.current) {
         quiet.current = true
         clearTimeout(timer)

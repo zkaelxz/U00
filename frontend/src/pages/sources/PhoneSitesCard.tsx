@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { addPhoneSite, exportPhoneSetup, importPhoneSetup, listPhoneSites, removePhoneSite, setupSummary, type PhoneSetupFile, type PhoneSetupResult, type PhoneSiteRow } from '../../api/phoneSites'
 import { downloadText } from '../../components/downloadBlob'
@@ -20,6 +20,7 @@ export function PhoneSitesCard() {
   const [lang, setLang] = useState('en')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(() => { void listPhoneSites().then(setSites, setError) }, [])
   useEffect(load, [load])
@@ -89,10 +90,8 @@ export function PhoneSitesCard() {
           <button type="button" className={buttonClass('secondary')} disabled={busy} onClick={() => void run(async () => {
             downloadText(JSON.stringify(await exportPhoneSetup(), null, 2), 'baihe-phone-setup.json', 'application/json')
           })}>Export setup</button>
-          <label className={buttonClass('secondary')}>
-            Import setup…
-            <input type="file" accept="application/json,.json" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }} />
-          </label>
+          <button type="button" className={buttonClass('secondary')} disabled={busy} onClick={() => fileRef.current?.click()}>Import setup…</button>
+          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }} />
         </div>
         {imported && <p role="status" data-testid="phone-setup-result">{setupSummary(imported)}</p>}
         <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true, serverText: true }} />
