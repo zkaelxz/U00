@@ -16,11 +16,11 @@ import db
 from api import auth as api_auth
 from api.api_config import ApiSettings
 from api.server import create_app
-from services import auth_service, drama_service
+from services import auth_service, delete_service, drama_service, novel_chapter_edit_service
 from services import sources_import_service as imp
 from services import sources_search_service as search
 from lib.errors import ConflictError
-from sources import chapter_check, pipeline, registry, store
+from sources import chapter_check, chapter_manifest, pipeline, registry, store
 from services import chapter_check_service
 from sources.adapters.missevan import MissEvanSource
 from sources.base import SourceAdapter
@@ -162,6 +162,128 @@ def test_import_by_id_not_found_and_reimport_skipped(client, fakes):
     assert b["result"]["skipped_count"] == 1
     assert fakes["alpha"].calls == ["c1", "c2", "c10"]
     assert _raw(did).count("text of c1 ") == text.count("text of c1 ") == 20
+
+
+# A chapter's mark is in sources.db and its text in the title's folder, so the mark outlives
+# text that was removed, replaced or lost in a restore.
+
+def _import(client, did, ids, name="alpha"):
+    r = client.post(f"/api/sources/{name}/import",
+                    json={"series_id": "s1", "chapter_ids": ids, "drama_id": did})
+    assert r.status_code == 200, r.text
+    rows = _result(client, f"sourceimport_{did}")[1]["result"]["chapters"]
+    return {c["chapter_id"]: c["outcome"] for c in rows}
+
+
+def _state(client, did, name="alpha"):
+    r = client.get(f"/api/sources/{name}/import-state", params={"series_id": "s1", "drama_id": did})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _open_series(client, name="alpha"):
+    assert client.post(f"/api/sources/{name}/series", json={"series_id": "s1"}).status_code == 200
+    wait_for_job(f"sources_series_{name}")
+
+
+def _text_files(did):
+    folder = db.drama_dir(did)
+    return {n: open(os.path.join(folder, n), "rb").read()
+            for n in (pipeline.RAW_NOVEL_FILENAME, chapter_manifest.MANIFEST_FILENAME)}
+
+
+def _put_text_back(did, files):
+    """What restoring the title from a copy of that day does."""
+    for name, data in files.items():
+        with open(os.path.join(db.drama_dir(did), name), "wb") as f:
+            f.write(data)
+
+
+def _listing(monkeypatch, cls, *chapters):
+    """`cls` lists `chapters` [(id, title, path)] instead of the usual three."""
+    monkeypatch.setattr(cls, "get_chapters", lambda self, sid: [
+        ChapterInfo(cls.name, sid, cid, title, f"https://{cls.name}.invalid{path}")
+        for cid, title, path in chapters])
+
+
+def test_chapters_are_imported_again_once_their_text_is_removed(client, fakes):
+    fakes["alpha"] = _make("alpha")
+    did = _novel()
+    _import(client, did, ["c1", "c2"])
+    before = _raw(did)
+    delete_service.remove_raw_novel(did, confirm=True)
+    assert _state(client, did)["imported_chapter_ids"] == []
+    assert _import(client, did, ["c1", "c2"]) == {"c1": "imported", "c2": "imported"}
+    assert _raw(did) == before and _state(client, did)["imported_chapter_ids"] == ["c1", "c2"]
+
+
+def test_only_the_chapters_a_restored_text_lacks_are_imported_again(client, fakes):
+    fakes["alpha"] = _make("alpha")
+    did = _novel()
+    _import(client, did, ["c1", "c2"])
+    older = _text_files(did)
+    _import(client, did, ["c10"])
+    whole = _raw(did)
+    _put_text_back(did, older)
+    _open_series(client)
+    assert _state(client, did)["imported_chapter_ids"] == ["c1", "c2"]
+    assert _import(client, did, ["c1", "c2", "c10"]) == {
+        "c1": "skipped", "c2": "skipped", "c10": "imported"}
+    assert _raw(did) == whole
+
+
+def test_text_from_before_chapters_were_listed_keeps_its_marks(client, fakes):
+    fakes["alpha"] = _make("alpha")
+    did = _novel()
+    _import(client, did, ["c1", "c2"])
+    os.remove(chapter_manifest.manifest_path(did))
+    assert _import(client, did, ["c1", "c2"]) == {"c1": "skipped", "c2": "skipped"}
+
+
+def test_a_chapter_renamed_in_the_app_is_still_in_the_title(client, fakes):
+    fakes["alpha"] = _make("alpha")
+    did = _novel()
+    _import(client, did, ["c1", "c2"])
+    novel_chapter_edit_service.rename_chapter(did, 2, "The gate")
+    _open_series(client)
+    assert _state(client, did)["imported_chapter_ids"] == ["c1", "c2"]
+    assert _import(client, did, ["c2"]) == {"c2": "skipped"}
+
+
+def test_a_number_used_again_in_the_next_volume_is_another_chapter(client, fakes, monkeypatch):
+    fakes["alpha"] = _make("alpha")
+    _listing(monkeypatch, fakes["alpha"], ("a1", "第1章", "/v1/1"), ("b1", "第1章", "/v2/1"))
+    did = _novel()
+    _import(client, did, ["a1"])
+    older = _text_files(did)
+    _import(client, did, ["b1"])
+    _put_text_back(did, older)
+    assert _import(client, did, ["a1", "b1"]) == {"a1": "skipped", "b1": "imported"}
+
+
+def test_chapters_marked_by_a_move_to_another_site_are_found_by_number(client, fakes, monkeypatch):
+    """Moving a series marks the new site's chapters; the text has the old site's titles."""
+    fakes["alpha"], fakes["beta"] = _make("alpha"), _make("beta")
+    _listing(monkeypatch, fakes["beta"], ("n1", "第一章 初见", "/1"), ("n2", "第二章 重逢", "/2"),
+             ("n3", "第三章 离别", "/3"))
+    did = _novel()
+    _import(client, did, ["c1", "c2"])
+    for cid in ("n1", "n2", "n3"):
+        store.record_imported("beta", "s1", cid, did)
+    assert _import(client, did, ["n1", "n2", "n3"], "beta") == {
+        "n1": "skipped", "n2": "skipped", "n3": "imported"}
+
+
+def test_a_lost_chapter_that_fails_again_can_be_retried(client, fakes):
+    fakes["alpha"] = _make("alpha")
+    did = _novel()
+    _import(client, did, ["c1", "c2"])
+    delete_service.remove_raw_novel(did, confirm=True)
+    fakes["alpha"] = _make("alpha", fail={"c2": SourceUnavailable("down")})
+    assert _import(client, did, ["c1", "c2"]) == {"c1": "imported", "c2": "failed"}
+    state = _state(client, did)
+    assert state["imported_chapter_ids"] == ["c1"]
+    assert [(r["chapter_id"], r["status"]) for r in state["retry"]] == [("c2", "failed")]
 
 
 def test_comic_import_writes_pages(client, fakes):
@@ -315,6 +437,15 @@ def _load_series(client, name="alpha", series_id="s1"):
     wait_for_job(search.SERIES_JOB_PREFIX + name, missing_ok=True)
 
 
+def test_a_series_is_not_tracked_from_a_list_with_chapters_left_out(client, fakes):
+    fakes["alpha"] = _make("alpha")
+    fakes["alpha"].chapter_notice = "Some volumes could not be loaded."
+    _load_series(client)
+    r = client.post("/api/sources/tracked", json={"source": "alpha", "series_id": "s1", "tracked": True})
+    assert r.status_code == 409 and "Some volumes could not be loaded" in r.json()["error"]["message"]
+    assert store.list_tracked_series() == []
+
+
 def test_track_needs_a_loaded_series(client, fakes):
     fakes["alpha"] = _make("alpha")
     body = {"source": "alpha", "series_id": "s1", "tracked": True}
@@ -412,6 +543,23 @@ def test_chapter_check_auto_import_skips_a_busy_drama(client, fakes, monkeypatch
     assert store.list_tracked_series()[0]["last_check_error"]
 
 
+def test_new_chapters_are_imported_in_reading_order(client, fakes, monkeypatch):
+    fakes["alpha"] = _make("alpha")
+    fakes["alpha"].chapters_in_site_order = False
+    listed = fakes["alpha"].get_chapters
+    monkeypatch.setattr(fakes["alpha"], "get_chapters", lambda self, sid: listed(self, sid)[::-1])
+    did = _novel()
+    store.track_series("alpha", "s1", "Series T", "", did,
+                       known_chapters=[c for c in _chapters("alpha", "s1") if c.chapter_id == "c1"])
+    store.set_setting("auto_queue_new_chapters", True)
+    monkeypatch.setattr(registry, "is_enabled", lambda name: True)
+    sent = []
+    monkeypatch.setattr(pipeline, "start_import", lambda source, sid, chapters, *a, **k: sent.append(
+        [c.chapter_id for c in chapters]) or True)
+    chapter_check_service.run_check_cycle(adapter_factory=lambda n: fakes["alpha"]())
+    assert sent == [["c2", "c10"]]
+
+
 def test_direct_import_keeps_a_failed_chapter_for_retry(client, fakes):
     fakes["alpha"] = _make("alpha", fail={"c2": SourceUnavailable("down")})
     did = _novel()
@@ -499,7 +647,7 @@ def test_add_page_images_never_overwrites_an_existing_file(fakes):
     assert pipeline.add_page_images(did, [(png(20, 30, seed=1), ".png")]) == 1
     assert open(foreign, "rb").read() == before
     assert [(p["idx"], p["filename"]) for p in db.list_pages(did)] == [
-        (1, os.path.join("pages", "page_0001.png"))]
+        (1, "pages/page_0001.png")]
 
 
 def test_add_page_images_concurrent_writers_get_distinct_pages(fakes):
@@ -606,7 +754,7 @@ def test_add_page_images_claims_the_index_whatever_the_extension(fakes, monkeypa
     monkeypatch.setattr(pipeline, "_next_page_index", lambda drama_id, d: 0)   # stale scan
     assert pipeline.add_page_images(did, [(png(20, 30, seed=1), ".png")]) == 1
     assert [(p["idx"], p["filename"]) for p in db.list_pages(did)] == [
-        (2, os.path.join("pages", "page_0002.png"))]
+        (2, "pages/page_0002.png")]
     assert sorted(os.listdir(pages_dir)) == ["page_0000.jpg", "page_0001.claim", "page_0002.png"]
 
 

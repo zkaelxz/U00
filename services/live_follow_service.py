@@ -291,6 +291,7 @@ def clean_options(options, principal=None) -> dict:
         raise InvalidInputError(engine_registry.unknown_engine_message(out["engine"]))
     if out["model"] is not None and (not isinstance(out["model"], str) or len(out["model"]) > 100):
         raise InvalidInputError("model must be a short string.")
+    out["model"] = engine_registry.model_to_save(out["engine"], out["model"])
     if out["max_minutes"] is not None:
         out["max_minutes"] = int(live_service._num("max_minutes", out["max_minutes"],
                                                    *live_service.MAX_MINUTES_RANGE))

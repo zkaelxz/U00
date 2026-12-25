@@ -195,6 +195,7 @@ class TestChapters:
             ("1", "第1話", "第一章"), ("2", "第2話", "第一章"), ("3", "第3話", "第二章")]
         assert chapters[0].url == f"{BASE}/n0063lr/1/"
         assert a.chapters_in_site_order is True
+        assert a.chapter_ids_are_places is True     # the ids above are only places in the list
         assert len(t.calls) == 1
 
     def test_walks_every_page_and_carries_the_part_heading_across_pages(self):

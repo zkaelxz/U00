@@ -47,9 +47,12 @@ class SessionBudget:
 
 def session_budget(engine, engine_name: str, limit_usd: float):
     """A SessionBudget when the engine is billed and no monthly cap is set, else
-    None: a monthly cap already bounds every session, and a free engine costs nothing."""
+    None: a monthly cap already bounds every session, a free engine costs nothing, and an
+    engine whose price is not known would never use the limit up."""
     if translate_run_service.month_cap_usd() or not translate_run_service.engine_cap_applies(
             engine_name, bool(getattr(engine, "free_tier", False)), getattr(engine, "model", None)):
+        return None
+    if engine_registry.price_unknown(engine_name):
         return None
     return SessionBudget(limit_usd)
 
@@ -63,7 +66,7 @@ class LiveSpendGuard:
         self._budget = budget
         self._streak = FailureStreak()
         self._halted = False
-        self._metered = engine_name not in engine_registry.FREE_ENGINES
+        self._metered = not engine_registry.is_free_engine(engine_name)
 
     @property
     def halted(self) -> bool:

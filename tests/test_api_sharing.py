@@ -265,6 +265,19 @@ class TestOwner:
         assert c.post(f"/api/sharing/series/{world['series']}/owner", headers=world["admin"],
                       json={"owner_user_id": None}).json()["owner_name"] == "PC owner"
 
+    def test_a_private_series_takes_its_owners_titles_along_and_names_them(self, world):
+        c = loopback_client(_app("off"))
+        assert c.post(f"/api/sharing/series/{world['series']}/private", json={"private": True}).status_code == 200
+        r = c.post(f"/api/sharing/series/{world['series']}/owner", json={"owner_user_id": world["b_id"]})
+        assert r.status_code == 200, r.text
+        assert r.json()["titles_moved"] == [world["ep1"]]
+        household = _client(_app())
+        items = household.get("/api/sharing/items", headers=world["admin"]).json()["items"]
+        assert next(i for i in items if i["kind"] == "drama" and i["id"] == world["ep1"])["owner_user_id"] == world["b_id"]
+        assert household.get(f"/api/library/dramas/{world['ep1']}", headers=world["b"]).status_code == 200
+        r = c.post(f"/api/sharing/dramas/{world['solo']}/owner", json={"owner_user_id": world["b_id"]})
+        assert r.json()["titles_moved"] == []
+
     def test_members_are_refused(self, world):
         c = _client(_app())
         r = c.post(f"/api/sharing/dramas/{world['solo']}/owner", headers=world["a"],

@@ -182,6 +182,7 @@ test('a refused write shows the error and reloads the page', async ({ page }) =>
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
   await expect.poll(() => s.pageGets).toBeGreaterThan(before)
+  await expect(page.getByLabel('English')).toHaveValue('Changed')
   // The reloaded rev (2) is what the next write carries.
   await page.getByLabel('English').fill('Changed again')
   await page.getByRole('button', { name: 'Apply' }).click()
@@ -200,6 +201,50 @@ test('Show Original swaps the picture; Save page starts the render', async ({ pa
   await page.getByRole('button', { name: 'Save page' }).click()
   await expect.poll(() => s.renders.length).toBe(1)
   expect(s.renders[0]).toEqual({ page_id: 701 })
+})
+
+test('Preview text draws the lines over the page and follows an edit', async ({ page }) => {
+  const s = await open(page)
+  const button = page.getByRole('button', { name: 'Preview text' })
+  const layer = page.getByTestId('ce-layout')
+  await page.getByRole('button', { name: 'Show Original' }).click()
+  await button.click()
+  await expect(page.getByRole('button', { name: 'Show Original' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByText('Preview on: 2 boxes placed, 1 at a tiny size.')).toBeVisible()
+  await expect(layer.locator('text')).toHaveText(['I told you not to open that door.', 'Then who is standing behind you?'])
+  await page.getByRole('button', { name: 'Show next tiny box' }).click()
+  await expect(box(page, 12)).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByLabel('English').fill('Who is there?')
+  await expect(layer).toHaveCount(0)
+  await expect(button).toBeDisabled()
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(button).toBeEnabled()
+  s.layoutFails = true
+  await button.click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(layer.locator('text').nth(1)).toHaveText('Who is there?')
+  const before = s.layouts
+  await dragBy(page, box(page, 11), 48, 24)
+  await expect.poll(() => s.layouts).toBe(before + 1)
+  expect(s.comic.unmocked).toEqual([])
+})
+
+test('Compare shows the original left of a divider without moving the stage', async ({ page }) => {
+  await open(page)
+  const stage = page.getByTestId('ce-stage')
+  // Focusing the slider may scroll the page; the stage's place in the document is what must hold.
+  const top = async () => (await stage.boundingBox())!.y + (await page.evaluate(() => window.scrollY))
+  const before = await top()
+  await page.getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(stage.locator('img').nth(1)).toHaveAttribute('src', /variant=original/)
+  await page.getByLabel('Compare position').fill('20')
+  await expect(stage.locator('img').nth(1)).toHaveCSS('clip-path', /inset\(0px 80/)
+  expect(await top()).toBe(before)
+  await page.getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(page.getByLabel('Compare position')).toHaveCount(0)
 })
 
 test('Previous and Next move between pages', async ({ page }) => {
@@ -249,6 +294,65 @@ test('leaving a changed page renders it, and unapplied text asks first', async (
   expect(s.patches).toHaveLength(patches + 1)
 })
 
+test('text typed but not applied stays when its box is moved, and Apply still saves it', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 11).click()
+  await page.getByLabel('English').fill('Typed, not applied')
+  await dragBy(page, box(page, 11), 48, 24)
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  // The move saves the new place alone.
+  expect(s.patches).toHaveLength(1)
+  expect(Object.keys(s.patches[0].body.changes).sort()).toEqual(['x', 'y'])
+  await expect(page.getByLabel('English')).toHaveValue('Typed, not applied')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect.poll(() => s.patches.length).toBe(2)
+  expect(s.patches[1].body).toEqual({
+    expected_rev: 2,
+    expected: { translated_text: 'I told you not to open that door.' },
+    changes: { translated_text: 'Typed, not applied' },
+  })
+})
+
+test('text typed in two boxes stays while each is worked on, and leaving saves both', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 11).click()
+  await page.getByLabel('English').fill('First, not applied')
+  await dragBy(page, box(page, 12), 24, 24)
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  await page.getByLabel('English').fill('Second, not applied')
+  await box(page, 11).click()
+  await expect(page.getByLabel('English')).toHaveValue('First, not applied')
+
+  // Nothing selected, yet leaving still asks, and says which boxes.
+  await page.getByTestId('ce-stage').click({ position: { x: 5, y: 5 } })
+  await expect(page.getByLabel('English')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Next' }).click()
+  const bar = page.getByRole('group', { name: 'Unapplied text' })
+  await expect(bar).toContainText('Text boxes 1 and 2')
+  await bar.getByRole('button', { name: 'Apply' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Page 2 of 4$/)
+  expect(s.patches.slice(1).map((p) => [p.path.split('/').at(-1), p.body.expected_rev, p.body.changes])).toEqual([
+    ['11', 2, { translated_text: 'First, not applied' }],
+    ['12', 3, { translated_text: 'Second, not applied' }],
+  ])
+  await expect(bar).toHaveCount(0)
+})
+
+test('Discard forgets the typed text and does not ask again on the next page', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 11).click()
+  await page.getByLabel('English').fill('Typed, not applied')
+  await page.getByRole('button', { name: 'Next' }).click()
+  const bar = page.getByRole('group', { name: 'Unapplied text' })
+  await bar.getByRole('button', { name: 'Discard' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Page 2 of 4$/)
+  await page.getByRole('button', { name: 'Previous' }).click()
+  await box(page, 11).click()
+  await expect(page.getByLabel('English')).toHaveValue('I told you not to open that door.')
+  await expect(bar).toHaveCount(0)
+  expect(s.patches).toHaveLength(0)
+})
+
 test('Back to reader and the trail ask before dropping unapplied text', async ({ page }) => {
   await page.route('**/api/library/dramas/7', (route) => route.fulfill({ json: { id: 7, title_en: 'Example Comic' } }))
   await open(page)
@@ -293,6 +397,8 @@ test('disabled editor buttons stay readable in dark mode', async ({ page }) => {
 
 // A mouse drag between two page points (800 x 1200 page), which may lie outside the stage.
 async function drawBetween(page: Page, from: [number, number], to: [number, number]) {
+  // The mouse can't press below the window, which is where the foot of the page starts under a wrapped header.
+  await page.getByTestId('ce-stage').scrollIntoViewIfNeeded()
   const b = (await page.getByTestId('ce-stage').boundingBox())!
   const at = ([px, py]: [number, number]) => [b.x + (px / 800) * b.width, b.y + (py / 1200) * b.height] as const
   const [x1, y1] = at(from)
@@ -391,8 +497,28 @@ test('Remove paints strokes, shows them, and Clean sends them with the page rev'
   await expect(page.getByTestId('ce-ink')).toHaveCount(0)
   expect(s.posts).toEqual([])
   // Undo takes the strokes back at once but the picture only follows on a redraw, and the status line says so.
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: /picture|drawn/i })).toContainText('Edits not drawn yet. Save page to see them.')
+  expect(s.comic.unmocked).toEqual([])
+})
+
+test('Remove: Undo stroke drops the last painted stroke, Restore marks its strokes, and a ring shows the brush', async ({ page }) => {
+  const s = await open(page)
+  await page.getByRole('button', { name: 'Remove' }).click()
+  const clean = page.getByRole('button', { name: 'Clean painted area' })
+  const undoStroke = page.getByRole('button', { name: 'Undo stroke' })
+  await expect(undoStroke).toBeDisabled()
+  await drawBetween(page, [200, 800], [500, 900])
+  await page.getByRole('button', { name: 'Restore', exact: true }).click()
+  await drawBetween(page, [200, 1000], [500, 1100])
+  await undoStroke.click()
+  await expect(clean).toBeEnabled()
+  await drawBetween(page, [200, 1000], [500, 1100])
+  await clean.click()
+  await expect.poll(() => s.erases.length).toBe(1)
+  expect(s.erases[0].strokes).toHaveLength(2)
+  expect(s.erases[0].strokes[0].m).toBeUndefined()
+  expect(s.erases[0].strokes[1].m).toBe('restore')
   expect(s.comic.unmocked).toEqual([])
 })
 
@@ -434,15 +560,23 @@ test('a refused Draw shows the error and reloads the page', async ({ page }) => 
 test('a Kind change is one PATCH with the page rev, and Undo puts the kind back', async ({ page }) => {
   const s = await open(page)
   await box(page, 11).click()
-  await expect(page.getByLabel('Kind')).toHaveValue('bubble')
-  await page.getByLabel('Kind').selectOption('narration')
+  await expect(page.getByLabel('Kind', { exact: true })).toHaveValue('bubble')
+  await page.getByLabel('Kind', { exact: true }).selectOption('narration')
   expect(s.patches).toHaveLength(0)
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect.poll(() => s.patches.length).toBe(1)
   expect(s.patches[0].body).toEqual({ expected_rev: 1, expected: { kind: 'bubble' }, changes: { kind: 'narration' } })
-  await expect(page.getByLabel('Kind')).toHaveValue('narration')
+  await expect(page.getByLabel('Kind', { exact: true })).toHaveValue('narration')
+  const stale = page.getByText('Kind changed. Translate again to use it.')
+  await expect(stale).toBeVisible()
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(page.getByLabel('Kind')).toHaveValue('bubble')
+  await expect(page.getByLabel('Kind', { exact: true })).toHaveValue('bubble')
+  await expect(stale).toHaveCount(0)
+  await page.getByLabel('Kind', { exact: true }).selectOption({ label: 'Thought' })
+  await expect(stale).toBeVisible()
+  await page.getByRole('button', { name: 'Translate again' }).click()
+  await expect(stale).toHaveCount(0)
+  await expect(page.getByLabel('Kind', { exact: true })).toHaveValue('thought')
   expect(s.comic.unmocked).toEqual([])
 })
 
@@ -451,8 +585,8 @@ test('a drawn box starts as a bubble and takes the Kind chosen after it', async 
   await page.getByRole('button', { name: 'Draw' }).click()
   await drawBetween(page, [200, 800], [500, 900])
   await expect(box(page, 32)).toHaveAttribute('data-selected', 'true')
-  await expect(page.getByLabel('Kind')).toHaveValue('bubble')
-  await page.getByLabel('Kind').selectOption('sfx')
+  await expect(page.getByLabel('Kind', { exact: true })).toHaveValue('bubble')
+  await page.getByLabel('Kind', { exact: true }).selectOption('sfx')
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect.poll(() => s.patches.length).toBe(1)
   expect(s.patches[0].path).toMatch(/\/regions\/32$/)
@@ -523,7 +657,7 @@ test('Find and replace previews first, applies the previewed count, and undo sen
   await page.getByLabel('Find', { exact: true }).fill('door')
   await page.getByLabel('Replace with').fill('gate')
   await expect(page.getByRole('button', { name: 'Replace all' })).toBeDisabled()
-  await page.getByRole('button', { name: 'Preview' }).click()
+  await page.getByRole('button', { name: 'Preview', exact: true }).click()
   await expect(page.getByTestId('replace-preview')).toContainText('1 text boxes on 1 pages would change')
   await page.getByRole('button', { name: 'Replace all' }).click()
   await expect(page.getByRole('dialog').getByRole('status')).toContainText('Changed 1 text boxes')

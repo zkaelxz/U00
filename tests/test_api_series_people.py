@@ -46,7 +46,7 @@ class TestService:
         sid = _series(isolated_db)
         e = svc.add_person(sid, "  Mei  ", pronouns="she/her", aliases="梅|Meimei", notes="calm")
         assert e == {"id": e["id"], "character_name": "Mei", "aliases": "梅|Meimei",
-                     "notes": "calm", "pronouns": "she/her"}
+                     "notes": "calm", "pronouns": "she/her", "picture_version": ""}
         row = _people(isolated_db, sid)[e["id"]]
         assert row["gender"] == "she/her"
 
@@ -145,7 +145,7 @@ class TestRoutes:
         r = client.post(_edit_url(sid, cid), json={"aliases": "梅", "character_name": "Meiling"})
         assert r.status_code == 200
         assert r.json() == {"id": cid, "character_name": "Meiling", "aliases": "梅",
-                            "notes": "", "pronouns": "she/her"}
+                            "notes": "", "pronouns": "she/her", "picture_version": ""}
         listed = client.get(_add_url(sid)).json()
         assert listed == [r.json()]
 
@@ -199,7 +199,7 @@ class TestRoutes:
         cid = r.json()["id"]
         isolated_db.update_series_character_voice_fingerprint(cid, [0.1, 0.2])
         r = client.post(_edit_url(sid, cid), json={"notes": "x"})
-        assert set(r.json()) == {"id", "character_name", "aliases", "notes", "pronouns"}
+        assert set(r.json()) == {"id", "character_name", "aliases", "notes", "pronouns", "picture_version"}
         text = r.text + client.post(_add_url(sid), json={"character_name": "Lan"}).text
         for needle in (str(tmp_path), "fingerprint", "/home", "\\\\", "sqlite"):
             assert needle not in text

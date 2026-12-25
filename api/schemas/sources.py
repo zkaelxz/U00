@@ -5,7 +5,7 @@ from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 
-from api.schemas.common import ConfirmRequest, JobStarted
+from api.schemas.common import ConfirmRequest, JobStarted, SourceFailedChapter
 
 __all__ = [
     "ComicOptionsUpdate",
@@ -33,6 +33,7 @@ __all__ = [
     "DiscoverSearchLinks",
     "SourceSupports",
     "SourceSummary",
+    "SourceStageHealth",
     "SourceHealth",
     "SourceTierResult",
     "SourceDetail",
@@ -204,6 +205,18 @@ class SourceSummary(BaseModel):
     filter_schema: Dict[str, List[str]] = Field(default_factory=dict, description="Available filter keys and their selectable values for popular/latest, empty when the source supports no filters.")
 
 
+class SourceStageHealth(BaseModel):
+    """How one stage of a fetch last went, from real use. `last_error_category` is the last failure's,
+    also after a success since."""
+    stage: Literal["search", "series", "chapters", "pages"]
+    light: Optional[Literal["green", "yellow", "red"]] = Field(
+        default=None, description="green when the last try worked, yellow after a failure, red once it "
+                                  "keeps failing; null while the stage has not been used.")
+    last_success: Optional[float] = None
+    last_failure: Optional[float] = None
+    last_error_category: Optional[str] = Field(default=None, description="As in SourceHealth.")
+
+
 class SourceHealth(BaseModel):
     light: str
     consecutive_failures: int
@@ -213,10 +226,10 @@ class SourceHealth(BaseModel):
     last_error_category: Optional[str] = Field(
         default=None, description="blocked, site_down, page_missing, layout_changed, slow, "
                                   "needs_sign_in or other; null when there is no error.")
-    last_error: Optional[str] = None
     last_latency: Optional[float] = None
     unavailable_until: Optional[float] = None
     retry_after: Optional[float] = None
+    stages: List[SourceStageHealth] = Field(description="The stages this source has, in the order a fetch takes them.")
 
 
 class SourceTierResult(BaseModel):
@@ -340,7 +353,10 @@ class TrackedSeries(BaseModel):
     extension_only: bool = Field(default=False, description="Scheduled checks skip this series: its source works only through the browser extension.")
     # New chapters are also saved as CBZ files (comic sources).
     save_cbz: bool = False
+    failing_saves: List[SourceFailedChapter] = Field(default_factory=list, description="Chapters those saves keep failing to get, so they are tried less and less often. Shown to the account that saves the series.")
     auto_import: Optional[bool] = Field(default=None, description="Import new chapters into the linked title; null follows the global Auto-import switch.")
+    site_trouble: Optional[Literal["removed", "silent", "unreadable"]] = Field(default=None, description="Why the series may need another source. removed: its source is gone; silent: the site doesn't answer; unreadable: the site answers, but the last check could not read this series.")
+    silent_since: Optional[float] = Field(default=None, description="When a silent site last answered; null when it never has.")
 
 
 class SourceNotification(BaseModel):
@@ -694,7 +710,9 @@ class SourceMigration(BaseModel):
     kind: Literal["tracked", "saved"]
     title: str
     old_source: str = Field(description="A source name; for a saved series, the name of its source folder.")
+    old_series_id: str = Field(description="A series id; for a saved series, the name of its folder.")
     new_source: str
+    new_series_id: str
     moved_at: float
     can_undo: bool
 
@@ -857,7 +875,7 @@ class PhoneSyncRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
     key: StrictStr = Field(min_length=1, max_length=2000)
     kind: Literal["tracked", "reads"]
-    payload: StrictStr = Field(max_length=100000)
+    payload: StrictStr = Field(max_length=256 * 1024)
     updated_ms: StrictInt = Field(ge=0, le=2**53)
     deleted: StrictBool = False
 
@@ -865,10 +883,14 @@ class PhoneSyncRow(BaseModel):
 class PhoneSyncRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     since: StrictInt = Field(0, ge=0)
+    # The phone's clock (ms) as it sends this. Every time in `rows`, here and in the answer, is by that clock.
+    now: Optional[StrictInt] = Field(None, ge=0, le=2**53)
     rows: List[PhoneSyncRow] = Field(default_factory=list, max_length=500)
 
 
 class PhoneSyncStored(PhoneSyncRow):
+    # The marks of several phones together can be longer than what one may send.
+    payload: str
     seq: int
 
 

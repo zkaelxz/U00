@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { mockSources } from './sourcesMocks'
+import { browseBox, mockSources } from './sourcesMocks'
 import { emptySearch, mockWebSearch } from './webSearchMocks'
 import { openSettingsGroups } from './settingsNav'
 import { hitHeight, installHitArea } from './hitArea'
@@ -16,7 +16,7 @@ test('phone: web results fit, targets are 44px', async ({ page }) => {
   const s = await mockSources(page, { searchBody: emptySearch() })
   await mockWebSearch(page, true)
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Nowhere Title')
+  await browseBox(page).fill('Nowhere Title')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   s.search = 'done'
   await page.getByRole('button', { name: 'Search the web' }).click()
@@ -34,7 +34,7 @@ test('phone: web results fit, targets are 44px', async ({ page }) => {
   )
   expect(small).toEqual([])
   await page.getByRole('button', { name: 'Use this link' }).first().click()
-  await expect(page.getByRole('textbox', { name: 'Paste a link' })).toHaveValue('https://wiki.example/nowhere')
+  await expect(browseBox(page)).toHaveValue('https://wiki.example/nowhere')
 })
 
 test('phone: settings card fits', async ({ page }) => {

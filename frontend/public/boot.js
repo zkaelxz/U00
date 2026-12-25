@@ -13,3 +13,18 @@ try {
   if (localStorage.getItem('baihe.density') === 'compact') document.documentElement.setAttribute('data-density', 'compact')
   if (localStorage.getItem('baihe.style') === 'soft') document.documentElement.setAttribute('data-style', 'soft')
 } catch {}
+
+// The browser's own bars take the page's background. The stylesheets are still loading here, so this repeats each
+// theme's --bg, [Frost, Soft], from src/index.css and src/soft.css; src/bootThemeColor.test.ts fails when they differ.
+{
+  const bars = {
+    light: ['#f3f6fc', '#f7f5f1'],
+    dark: ['#0d1220', '#14102b'],
+    oled: ['#000000', '#000000'],
+    sepia: ['#efe4cb', '#f1e4c8'],
+  }
+  const root = document.documentElement
+  const theme = root.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+  const style = root.getAttribute('data-style') === 'soft' ? 1 : 0
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', bars[theme][style])
+}

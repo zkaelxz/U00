@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { isMarked, loadReads, readCount, recordOpen, recordRead, resumeTarget, setRead, toggleMark, unreadChapters } from './phoneReads'
+import { changeReads, historyRows, isMarked, loadReads, readCount, recordOpen, recordRead, resumeTarget, setRead, toggleMark, unreadChapters } from './phoneReads'
 
 function stubStorage() {
   const data = new Map<string, string>()
@@ -55,6 +55,26 @@ describe('phoneReads', () => {
   })
 })
 
+describe('a series moved to another site', () => {
+  const info = { title: 'Owl Tales', cover: '', site: { name: 'Site A', url: 'https://a.example/list', lang: 'en' }, chapter: 'c1' }
+  const listed = () => historyRows(loadReads()).map((r) => r.url)
+
+  it('is not in History, until a chapter is opened there again', () => {
+    stubStorage()
+    recordOpen('s1', 'c1', 10, info)
+    recordOpen('s2', 'c1', 5, info)
+    expect(listed()).toEqual(['s1', 's2'])
+    changeReads((all) => ({ ...all, s1: { ...all.s1, movedTo: 's9' } }))
+    expect(loadReads().s1.movedTo).toBe('s9')
+    expect(listed()).toEqual(['s2'])
+    // Marking a chapter by hand is not reading there.
+    setRead('s1', ['c2'], true, 20)
+    expect(listed()).toEqual(['s2'])
+    recordOpen('s1', 'c2', 30)
+    expect(listed()).toEqual(['s1', 's2'])
+  })
+})
+
 describe('setRead and toggleMark', () => {
   it('marks chapters read or unread and bookmarks them without touching what was last opened', () => {
     stubStorage()
@@ -68,5 +88,17 @@ describe('setRead and toggleMark', () => {
     expect(isMarked(loadReads().s, 'c2')).toBe(true)
     toggleMark('s', 'c2')
     expect(isMarked(loadReads().s, 'c2')).toBe(false)
+  })
+
+  it('dates a change after what it takes back, also when that came from a clock ahead of this one', () => {
+    stubStorage()
+    setRead('s', ['c1'], true, 1000)
+    setRead('s', ['c1'], false, 400)
+    expect(loadReads().s.unread).toEqual({ c1: 1001 })
+    recordRead('s', 'c1', 500)
+    expect(loadReads().s.read).toEqual({ c1: 1002 })
+    recordRead('s', 'c1', 600)
+    setRead('s', ['c1'], false, 700)
+    expect(loadReads().s.unread).toEqual({ c1: 1003 })
   })
 })

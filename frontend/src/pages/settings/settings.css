@@ -17,7 +17,7 @@
 .settings-search input { width: 100%; box-sizing: border-box; }
 .settings-panel { display: grid; gap: var(--page-gap); min-width: 0; }
 .settings-panel[hidden], .settings-card[hidden], .settings-card:empty { display: none; }
-.settings-card { display: grid; gap: var(--page-gap); min-width: 0; scroll-margin-top: var(--space-4); }
+.settings-card { display: grid; gap: var(--page-gap); min-width: 0; scroll-margin-top: calc(var(--bar-h, 0px) + var(--space-4)); }
 /* A closed card is one 44px summary row: the card's own padding plus the fold's padding left it about 60px taller than its row. */
 .settings-card:focus { outline: none; }
 .settings-card-arrived { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--radius-md, 8px); }

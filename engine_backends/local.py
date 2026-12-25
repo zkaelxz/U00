@@ -19,11 +19,10 @@ from .shared import (
     _is_rate_limit_error,
     read_json_capped,
     redact_secrets,
-    request_translations_with_retry,
+    request_checked_translations,
 )
 from .temperature import ollama_sampling
 from .thinking import ollama_chat_with_think
-from .translation_guard import allowed_source_runs
 from .ollama_server import (  # noqa: F401  (re-exported; callers and tests use local.*)
     OLLAMA_REACHABILITY_CACHE_SECONDS,
     _ollama_reachability_cache,
@@ -714,28 +713,6 @@ class OllamaEngine:
                 return _ollama_chat(self.base_url, payload)
             return ollama_chat_with_think(_ollama_chat, self.base_url, payload)
 
-        rejected = {}
-        line_ids = context.get("line_ids") or []
-        try:
-            return request_translations_with_retry(
-                zh_lines, context.get("speaker_labels"), call_model,
-                engine_name="ollama",
-                line_languages=context.get("line_languages"),
-                sentence_groups=context.get("sentence_groups"), recover_replies=True,
-                # The reply guard set to Off in Settings switches these off too. Its
-                # checks read the reply as English (CJK in it is source left behind),
-                # so a request into Chinese, Japanese or Korean skips them.
-                check_replies=(context.get("check_replies") is not False
-                               and context.get("target_language", "en") == "en"),
-                allowed_runs=allowed_source_runs(context.get("glossary_terms"),
-                                                 context.get("style_guidelines") or ""),
-                rejected=rejected)
-        finally:
-            # Merged, not replaced: an extra call for some of a batch's lines
-            # (sentence mode, the reply guard) must not unflag the others.
-            for line_id in line_ids:
-                self.last_rejected.pop(line_id, None)
-            self.last_rejected.update({line_ids[p]: reason for p, reason in rejected.items()
-                                       if p < len(line_ids) and isinstance(line_ids[p], int)})
+        return request_checked_translations(self, zh_lines, context, call_model)
 
 

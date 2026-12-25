@@ -75,6 +75,37 @@ def _row(pid, rid):
 
 # --- edit ---------------------------------------------------------------------
 
+@pytest.mark.parametrize("kind, font, new_kind, expected", [
+    ("bubble", "bold", "thought", "regular"),
+    ("thought", "regular", "narration", "bold"),
+    ("bubble", "handwritten", "thought", "handwritten"),
+    ("bubble", "regular", "narration", "regular"),
+    ("bubble", "bold", "sign", "bold"),
+    ("sign", "bold", "thought", "bold"),
+], ids=["speech to thought", "thought to narration", "a face picked by hand", "a whisper",
+        "a sign has no usual face", "from a sign"])
+def test_a_new_kind_brings_its_face_unless_another_was_picked(client, kind, font, new_kind, expected):
+    did, pid, (rid, _other) = _page()
+    assert db.update_bubble_fields(rid, {"kind": kind, "font_category": font})
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 1, "expected": {"kind": kind},
+                                                "changes": {"kind": new_kind}})
+    assert r.status_code == 200, r.text
+    box = next(g for g in r.json()["regions"] if g["id"] == rid)
+    assert (box["kind"], box["font_category"]) == (new_kind, expected)
+    r = _undo(client, did, pid, 2)
+    assert r.status_code == 200, r.text
+    assert (_row(pid, rid)["kind"], _row(pid, rid)["font_category"]) == (kind, font)
+
+
+def test_a_face_sent_with_the_new_kind_is_kept(client):
+    did, pid, (rid, _other) = _page()
+    assert db.update_bubble_fields(rid, {"font_category": "bold"})
+    r = client.patch(_url(did, pid, rid), json={
+        "expected_rev": 1, "changes": {"kind": "thought", "font_category": "handwritten"}})
+    assert r.status_code == 200, r.text
+    assert _row(pid, rid)["font_category"] == "handwritten"
+
+
 def test_patch_changes_one_box_and_bumps_rev(client):
     did, pid, (rid, other) = _page()
     r = client.patch(_url(did, pid, rid), json={

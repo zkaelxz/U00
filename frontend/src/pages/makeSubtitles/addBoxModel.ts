@@ -161,10 +161,11 @@ export function previewRows(
 }
 
 /** The line saying what "Make English subtitles" will do with a file, from the choices on screen. */
-export function planForFile(o: { pc: PcMode; language: string; engine: string }): string {
+export function planForFile(o: { pc: PcMode; language: string; engine: string; priceUnknown?: boolean }): string {
   const where = o.pc === 'remote' ? 'on the main PC' : 'on this PC'
   const how = o.engine ? `, then translate it with ${engineLabel(o.engine)}` : ', then translate it'
-  return `Transcribe it as ${languageLabel(o.language)} speech ${where}${how}.`
+  const price = o.priceUnknown ? ' The provider bills the translation, and no spending cap in Baihe can stop it.' : ''
+  return `Transcribe it as ${languageLabel(o.language)} speech ${where}${how}.${price}`
 }
 
 /** Shown only when the profile was set to None in Settings: a fresh install has the Default one. The box links it to that card. */

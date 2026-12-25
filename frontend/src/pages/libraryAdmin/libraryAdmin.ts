@@ -10,6 +10,7 @@ import type {
   LibraryStorageCleanResult,
   LibraryStorageScan,
 } from '../../types/libraryAdmin'
+import { statusLabel, tagLabel } from '../../labels'
 import { deleteNotice } from '../libraryForm'
 
 // services/library_admin_service.MAX_BULK_IDS.
@@ -102,13 +103,24 @@ export const exportableIds = (items: readonly Pick<DramaSummary, 'id' | 'status'
 export const exportableCount = (byStatus: Record<string, number> | undefined) =>
   EXPORTABLE.reduce((n, s) => n + (byStatus?.[s] ?? 0), 0)
 
-export const TRANSLATE_NEEDS = "Translate is off. Still needed: a selected title with status 'aligned'."
+// Each finishes DisabledReason's "Still needed: …", with a status named as the Status menu names it.
+export const TRANSLATE_NEEDS = `a selected title with status ${statusLabel('aligned')}.`
+export const EXPORT_NEEDS = `a selected title with status ${new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(EXPORTABLE.map(statusLabel))}.`
 // Originals can be many GB; the finished zip's size shows before the download link.
 export const ORIGINALS_LABEL = 'With originals'
 export const ORIGINALS_HELP = 'Also zip the original video, audio, novel text and page scans (large).'
 
-export const EXPORT_NEEDS =
-  "Export is off. Still needed: a selected title with status 'translated', 'dubbed' or 'exported'."
+const titles = (n: number) => `${n} title${n === 1 ? '' : 's'}`
+
+/** The narrow bar's sheet of actions. */
+export const actionsTitle = (n: number) => `Actions for ${titles(n)}`
+
+/** A pick in the bar's Status… (a status) or Lists… ("add:Favorite") menu, as the question asked before it applies. */
+export function changeQuestion(menu: 'status' | 'lists', pick: string, n: number): string {
+  if (menu === 'status') return `Set ${titles(n)} to ${statusLabel(pick)}?`
+  const [action, tag] = pick.split(':')
+  return action === 'add' ? `Add ${titles(n)} to ${tagLabel(tag)}?` : `Remove ${titles(n)} from ${tagLabel(tag)}?`
+}
 
 const ERROR_WORDS: Record<string, string> = {
   not_found: 'not found',
@@ -118,8 +130,11 @@ const ERROR_WORDS: Record<string, string> = {
   not_translated: 'not translated yet',
   not_aligned: 'not aligned',
   engine_changed: 'its engine changed',
+  price_unknown: "its engine's price isn't known, so it must be started by hand",
+  no_server: "its engine's server isn't set up",
   not_allowed: 'not yours to move',
   conflict: 'refused by that series',
+  confirm_share: 'private and not moved',
 }
 const reasonText = (code: string | null | undefined) => ERROR_WORDS[code ?? ''] ?? 'failed'
 
@@ -133,6 +148,12 @@ export function describeBulkResult(r: LibraryBulkResult): string {
   for (const x of failed) counts.set(reasonText(x.error), (counts.get(reasonText(x.error)) ?? 0) + 1)
   return `${r.updated} updated, ${[...counts].map(([why, n]) => `${n} ${why}`).join(', ')}.`
 }
+
+/** Asked before private titles join a series everyone sees; the server leaves them where they are until then. */
+export const shareQuestion = (ids: readonly number[], names: Names): string =>
+  ids.length === 1
+    ? `“${names(ids[0])}” is private. Adding it to a shared series lets everyone see it.`
+    : `${ids.length} of these titles are private. Adding them to a shared series lets everyone see them.`
 
 function skippedList(items: { id: number; why: string }[], names: Names): string {
   return items.map((x) => `${names(x.id)} (${x.why})`).join(', ')
@@ -176,7 +197,7 @@ export function describeNoKeySkips(result: JobRecord['result'] | undefined, name
   if (count <= 0) return null
   const shown = (entry?.drama_ids ?? []).filter((x): x is number => typeof x === 'number').slice(0, 3).map(names)
   const more = count > shown.length ? ` and ${count - shown.length} more` : ''
-  return `${count} title${count === 1 ? ' was' : 's were'} not translated: no key for ${count === 1 ? 'its' : 'their'} engine${shown.length ? ` (${shown.join(', ')}${more})` : ''}.`
+  return `${count} title${count === 1 ? ' was' : 's were'} not translated: no key or server set up for ${count === 1 ? 'its' : 'their'} engine${shown.length ? ` (${shown.join(', ')}${more})` : ''}.`
 }
 
 /** Decimal units, one decimal from KB up: "48.2 GB", "512 B". */
@@ -216,3 +237,10 @@ export const anyJobActive = (jobs: readonly JobLike<'status'>[]) =>
 /** "40%" from a 0..1 progress, or '' when unknown. */
 export const adminPercent = (p: number | null | undefined) =>
   p == null ? '' : `${Math.round(Math.min(Math.max(p, 0), 1) * 100)}%`
+
+/** Asked before a bulk move; an empty target takes the titles out of their series. */
+export function seriesQuestion(target: string, n: number): string {
+  return target === ''
+    ? `Take ${titles(n)} out of their series? Their glossaries stop being shared with it.`
+    : `Move ${titles(n)} into ${target}? They take the series' defaults for settings left blank, and moving them out again does not undo that.`
+}

@@ -236,6 +236,11 @@ export interface components {
              * @default 0
              */
             month_paid_spend_usd: number;
+            /**
+             * Month Unpriced Calls
+             * @default 0
+             */
+            month_unpriced_calls: number;
             /** Monthly Paid Cap Usd */
             monthly_paid_cap_usd: number | null;
             /** Permissions */
@@ -592,6 +597,11 @@ export interface components {
              * @description "" = the library's own backups folder.
              */
             folder: string;
+            /**
+             * Folder Problem
+             * @description Why the chosen folder can't be used now (it still is the setting); no copy is made until it is fixed.
+             */
+            folder_problem: string | null;
             /** Frequencies */
             frequencies: string[];
             /**
@@ -606,19 +616,29 @@ export interface components {
             /** Last Error */
             last_error: string | null;
             /**
+             * Last Media Run At
+             * @description The last run with media that reached all of the library's folders.
+             */
+            last_media_run_at: string | null;
+            /**
              * Last Note
-             * @description A note on the last successful run (a damaged sources.db left out).
+             * @description A note on the last successful run (a damaged sources.db left out, novel text that could not be read).
              */
             last_note: string | null;
             /** Last Run At */
             last_run_at: string | null;
+            /**
+             * Media Note
+             * @description What the last copy with media lacks; it may name titles.
+             */
+            media_note: string | null;
             /** Next Run At */
             next_run_at: string | null;
             /**
              * Problem
-             * @description Why the owner should look: the last run failed, no success for a long while, or (until dismissed, once the library has a few titles) the copies share the library's drive. Never set while backups are off.
+             * @description Why the owner should look: the chosen folder can't be used (folder_problem), the last run failed, no run that counts for a long while, the last copies lack many of the library's files (media_note, last_note), or (until dismissed, once the library has a few titles) the copies share the library's drive. Never set while backups are off.
              */
-            problem: ("failing" | "stale" | "same_drive") | null;
+            problem: ("folder" | "failing" | "stale" | "files_missing" | "same_drive") | null;
             /** Running */
             running: boolean;
             /**
@@ -1111,6 +1131,11 @@ export interface components {
             estimated_cost_usd: number;
             /** Model */
             model: string | null;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
         };
         /** BenchmarkCorrectionsAddRequest */
         BenchmarkCorrectionsAddRequest: {
@@ -1204,6 +1229,11 @@ export interface components {
             monthly_cap_usd: number;
             /** Monthly Refusal */
             monthly_refusal: string | null;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
             /** Remaining Usd */
             remaining_usd: number | null;
             /** Stage */
@@ -1482,6 +1512,11 @@ export interface components {
             estimated_cost_usd: number;
             /** Model */
             model: string | null;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
             /** Same As Tested */
             same_as_tested: string[];
             /** Warning */
@@ -1508,7 +1543,7 @@ export interface components {
              * Cost Usd
              * @default 0
              */
-            cost_usd: number;
+            cost_usd: number | null;
             /** Engine */
             engine: string | null;
             /** Model */
@@ -2652,6 +2687,11 @@ export interface components {
             passes_done: number;
             /** Passes To Run */
             passes_to_run: number;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
             /** Remaining Usd */
             remaining_usd: number | null;
             /** Series Id */
@@ -3453,7 +3493,10 @@ export interface components {
         CharactersRenameUndoRequest: {
             undo: components["schemas"]["CharactersRenameUndo"];
         };
-        /** CharactersSeriesEntry */
+        /**
+         * CharactersSeriesEntry
+         * @description `picture_version` changes with the person's reference picture and is "" when they have none.
+         */
         CharactersSeriesEntry: {
             /** Aliases */
             aliases: string;
@@ -3463,6 +3506,8 @@ export interface components {
             id: number;
             /** Notes */
             notes: string;
+            /** Picture Version */
+            picture_version: string;
             /** Pronouns */
             pronouns: string;
         };
@@ -3722,10 +3767,55 @@ export interface components {
          * @description One brushed stroke in page pixels: a round brush of radius r along the points.
          */
         ComicEraseStroke: {
+            /** M */
+            m?: ("erase" | "restore") | null;
             /** P */
             p: number[][];
             /** R */
             r: number;
+        };
+        /**
+         * ComicLayoutLine
+         * @description One line of English in page pixels, level; it is turned about its own middle by the region's angle.
+         */
+        ComicLayoutLine: {
+            /** H */
+            h: number;
+            /** Text */
+            text: string;
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** ComicLayoutPreview */
+        ComicLayoutPreview: {
+            /** Height */
+            height: number;
+            /** Page Id */
+            page_id: number;
+            /** Regions */
+            regions: components["schemas"]["ComicLayoutRegion"][];
+            /** Width */
+            width: number;
+        };
+        /**
+         * ComicLayoutRegion
+         * @description tiny: the text fits only at a size that is hard to read. angle: degrees clockwise.
+         */
+        ComicLayoutRegion: {
+            /** Angle */
+            angle: number;
+            /** Id */
+            id: number;
+            /** Lines */
+            lines: components["schemas"]["ComicLayoutLine"][];
+            /** Size */
+            size: number;
+            /** Tiny */
+            tiny: boolean;
         };
         /** ComicOptionsUpdate */
         ComicOptionsUpdate: {
@@ -4080,8 +4170,8 @@ export interface components {
             pages_with_text: number;
             /** Regions Kept */
             regions_kept: number;
-            /** Regions Lost */
-            regions_lost: number;
+            /** Regions Trimmed */
+            regions_trimmed: number;
             /** Runs */
             runs: number;
         };
@@ -4268,6 +4358,11 @@ export interface components {
             max_lines: number;
             /** Monthly Refusal */
             monthly_refusal: boolean;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
             /** Translate */
             translate: boolean;
         };
@@ -4461,6 +4556,19 @@ export interface components {
             /** To Number */
             to_number?: number | null;
         };
+        /**
+         * CompatibleModelList
+         * @description What the saved OpenAI-compatible server lists; `hidden` counts the names Baihe can't use.
+         */
+        CompatibleModelList: {
+            /**
+             * Hidden
+             * @default 0
+             */
+            hidden: number;
+            /** Models */
+            models: string[];
+        };
         /** ConsistencyExample */
         ConsistencyExample: {
             /** Drama Id */
@@ -4529,7 +4637,7 @@ export interface components {
             line_count: number;
             /**
              * Line Ids
-             * @description Empty unless the rendering is flagged; capped.
+             * @description The lines a redo takes: empty unless the rendering is flagged, without the ones marked Checked; capped.
              */
             line_ids: number[];
         };
@@ -6458,6 +6566,14 @@ export interface components {
             /** Voice Actors Romanized */
             voice_actors_romanized: string | null;
         };
+        /**
+         * DramaFolderOpen
+         * @description Which of the title's folders to open: its own, or the one an export's file is in.
+         */
+        DramaFolderOpen: {
+            /** Export */
+            export?: "export_video" | null;
+        };
         /** DramaFolderOpened */
         DramaFolderOpened: {
             /** Folder */
@@ -6479,13 +6595,21 @@ export interface components {
          *     `chapter_count`/`episode_number`, 0 clears the value; `series_id` 0
          *     takes the drama out of its series. `new_series_name` ("+ New series")
          *     moves it into the series of that name, created for the caller if none
-         *     exists; not together with `series_id`.
+         *     exists; not together with `series_id`. `expected` maps a field to the
+         *     value the client was shown: a mismatch is a 409 naming those fields, with
+         *     nothing saved. A private title joins a shared series only with
+         *     `confirm_share` (422, reason "confirm_share", without it).
          */
         DramaMetadataUpdate: {
             /** Author */
             author?: string | null;
             /** Chapter Count */
             chapter_count?: number | null;
+            /**
+             * Confirm Share
+             * @default false
+             */
+            confirm_share?: boolean;
             /** Custom Tags */
             custom_tags?: string | null;
             /** Default Female Pronouns */
@@ -6498,6 +6622,10 @@ export interface components {
             episode_number?: number | null;
             /** Episode Summary */
             episode_summary?: string | null;
+            /** Expected */
+            expected?: {
+                [key: string]: unknown;
+            } | null;
             /** Genre */
             genre?: string | null;
             /** Include Genre Notes */
@@ -6551,9 +6679,19 @@ export interface components {
         /**
          * DramaSeriesUpdate
          * @description Put a title in a series and nothing else: `series_id` (0 takes it out
-         *     of its series) or `new_series_name`, exactly one.
+         *     of its series) or `new_series_name`, exactly one. `expected` and
+         *     `confirm_share` as in DramaMetadataUpdate.
          */
         DramaSeriesUpdate: {
+            /**
+             * Confirm Share
+             * @default false
+             */
+            confirm_share?: boolean;
+            /** Expected */
+            expected?: {
+                [key: string]: unknown;
+            } | null;
             /** New Series Name */
             new_series_name?: string | null;
             /** Series Id */
@@ -6908,6 +7046,11 @@ export interface components {
         EndpointUrlResult: {
             /** Configured */
             configured: boolean;
+            /**
+             * Key Removed
+             * @default false
+             */
+            key_removed: boolean;
             /** Name */
             name: string;
             /** Url */
@@ -7066,6 +7209,49 @@ export interface components {
             total_lines: number;
             /** Zh Filled */
             zh_filled: number;
+        };
+        /**
+         * ExportVideoRequest
+         * @description What "Export video" puts in the MP4 or MKV it makes.
+         */
+        ExportVideoRequest: {
+            ass?: components["schemas"]["AssExportRequest"] | null;
+            /**
+             * Container
+             * @default mp4
+             * @enum {string}
+             */
+            container?: "mp4" | "mkv";
+            /**
+             * Default Audio
+             * @default original
+             * @enum {string}
+             */
+            default_audio?: "original" | "dub";
+            /**
+             * Dub
+             * @default none
+             * @enum {string}
+             */
+            dub?: "none" | "add" | "replace";
+            /**
+             * Field
+             * @default en
+             * @enum {string}
+             */
+            field?: "en" | "zh" | "both";
+            /**
+             * Subtitle Format
+             * @default srt
+             * @enum {string}
+             */
+            subtitle_format?: "srt" | "ass";
+            /**
+             * Subtitles
+             * @default soft
+             * @enum {string}
+             */
+            subtitles?: "soft" | "burned";
         };
         /** ExtensionEnabledRequest */
         ExtensionEnabledRequest: {
@@ -7603,6 +7789,8 @@ export interface components {
         };
         /** GlossaryAffectedLine */
         GlossaryAffectedLine: {
+            /** Checked */
+            checked: boolean;
             /** En */
             en: string;
             /** End */
@@ -8086,7 +8274,8 @@ export interface components {
         /**
          * GlossaryTermUpsert
          * @description With `id` the term is updated in place (omitted fields keep their
-         *     stored value); without it the term is keyed on term_original.
+         *     stored value); without it the term is new, and a 409 names the one that
+         *     already has that term_original (details: reason term_exists, term_id).
          *     term_original/term_translation are required for a new term (the
          *     service enforces that).
          */
@@ -8979,9 +9168,16 @@ export interface components {
         /**
          * LibraryBulkSeriesRequest
          * @description Puts every picked title in one series: `series_id` (0 takes them out)
-         *     or `new_series_name`, exactly one.
+         *     or `new_series_name`, exactly one. A private title that a shared series
+         *     would show to everyone needs `confirm_share`; without it that title's
+         *     result is the error "confirm_share".
          */
         LibraryBulkSeriesRequest: {
+            /**
+             * Confirm Share
+             * @default false
+             */
+            confirm_share?: boolean;
             /** Drama Ids */
             drama_ids: number[];
             /** New Series Name */
@@ -9095,6 +9291,11 @@ export interface components {
             title_zh: string | null;
             /** Translation Engine */
             translation_engine: string | null;
+            /**
+             * Unpriced Calls
+             * @default 0
+             */
+            unpriced_calls: number;
         };
         /** LibraryDashboard */
         LibraryDashboard: {
@@ -9264,6 +9465,31 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * LibraryRestoreCheck
+         * @description What an uploaded backup holds, beside this library, before a restore replaces it.
+         */
+        LibraryRestoreCheck: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "full" | "db-only" | "one-person";
+            /** Library Titles */
+            library_titles: number;
+            /** Made At */
+            made_at: string | null;
+            /** People Missing */
+            people_missing: string[];
+            /** Refusal */
+            refusal: string | null;
+            /** Titles */
+            titles: number;
+            /** Titles Missing */
+            titles_missing: number;
+            /** Titles Missing Names */
+            titles_missing_names: string[];
+        };
         /** LibraryRestoreDone */
         LibraryRestoreDone: {
             /**
@@ -9276,6 +9502,11 @@ export interface components {
              * @default true
              */
             backup_has_accounts: boolean;
+            /**
+             * Files Left Behind
+             * @default 0
+             */
+            files_left_behind: number;
             /**
              * Folders Left Behind
              * @default []
@@ -9295,6 +9526,16 @@ export interface components {
             restored: boolean;
             /** Sessions Revoked */
             sessions_revoked: number;
+            /**
+             * Source Settings Reset
+             * @default false
+             */
+            source_settings_reset: boolean;
+            /**
+             * Titles Left Behind
+             * @default 0
+             */
+            titles_left_behind: number;
             /**
              * Titles Reassigned
              * @default 0
@@ -9439,6 +9680,11 @@ export interface components {
             input_tokens: number;
             /** Output Tokens */
             output_tokens: number;
+            /**
+             * Unpriced Calls
+             * @default 0
+             */
+            unpriced_calls: number;
         };
         /**
          * LibraryUserBackupRequest
@@ -9663,6 +9909,11 @@ export interface components {
         };
         /** LinesFindReplaceApplyRequest */
         LinesFindReplaceApplyRequest: {
+            /**
+             * History Id
+             * @description When a replace is sent in parts: the history_id the part before answered with.
+             */
+            history_id?: number | null;
             /** Matches */
             matches: components["schemas"]["LinesMatchIn"][];
         };
@@ -9672,6 +9923,11 @@ export interface components {
             applied: number;
             /** Applied Ids */
             applied_ids: number[];
+            /**
+             * History Id
+             * @description The line-history copy of the lines as they were before; null when nothing was written.
+             */
+            history_id: number | null;
             /** Stale */
             stale: number;
             /** Stale Ids */
@@ -11484,6 +11740,11 @@ export interface components {
             month_spend_reset_at: string | null;
             /** Month Spend Usd */
             month_spend_usd: number;
+            /**
+             * Month Unpriced Calls
+             * @default 0
+             */
+            month_unpriced_calls: number;
         };
         /** NameConsistency */
         NameConsistency: {
@@ -11796,6 +12057,8 @@ export interface components {
             follow_id: number | null;
             /** Id */
             id: number;
+            /** Job Id */
+            job_id: string | null;
             /**
              * Kind
              * @enum {string}
@@ -11974,8 +12237,8 @@ export interface components {
         };
         /**
          * NovelChapterRetranslatePreview
-         * @description One chapter's lines before translating it again; estimate is None when
-         *     every line was edited by hand.
+         * @description One chapter's lines before translating it again; hand_edited_count also
+         *     counts lines marked Checked. estimate is None when it counts every line.
          */
         NovelChapterRetranslatePreview: {
             /** Drama Id */
@@ -12725,6 +12988,8 @@ export interface components {
         };
         /** PhoneSyncRequest */
         PhoneSyncRequest: {
+            /** Now */
+            now?: number | null;
             /** Rows */
             rows?: components["schemas"]["PhoneSyncRow"][];
             /**
@@ -13464,7 +13729,7 @@ export interface components {
              * Cost Usd
              * @default 0
              */
-            cost_usd: number;
+            cost_usd: number | null;
             /** Ended Seconds Ago */
             ended_seconds_ago: number;
             /**
@@ -13728,6 +13993,15 @@ export interface components {
             /** Drama Id */
             drama_id: number;
         };
+        /** ReaderAskAnswer */
+        ReaderAskAnswer: {
+            /** Answer */
+            answer: string | null;
+            /** Drama Id */
+            drama_id: number;
+            /** First Lines Only */
+            first_lines_only: number | null;
+        };
         /** ReaderAskRequest */
         ReaderAskRequest: {
             /** Chat History */
@@ -13950,6 +14224,8 @@ export interface components {
             }[];
             /** Drama Id */
             drama_id: number;
+            /** First Lines Only */
+            first_lines_only: number | null;
             /** Mermaid */
             mermaid: string;
             /** Relationships */
@@ -15336,6 +15612,12 @@ export interface components {
          */
         RetranscribeManyRequest: {
             /**
+             * Engine
+             * @default whisper
+             * @enum {string}
+             */
+            engine?: "whisper" | "second";
+            /**
              * Extra Names
              * @default
              */
@@ -15356,6 +15638,12 @@ export interface components {
         RetranscribeManyResult: {
             /** Device Notice */
             device_notice: string | null;
+            /**
+             * Engine
+             * @default whisper
+             * @enum {string}
+             */
+            engine: "whisper" | "second";
             /** Failures */
             failures: components["schemas"]["RetranscribeManyFailure"][];
             /** Job Id */
@@ -15631,6 +15919,12 @@ export interface components {
              * @default false
              */
             use_regex?: boolean;
+            /**
+             * Whole Word
+             * @description Leave out matches inside a longer word.
+             * @default false
+             */
+            whole_word?: boolean;
         };
         /** ReviewLinesLine */
         ReviewLinesLine: {
@@ -16082,6 +16376,11 @@ export interface components {
          * @description Lines whose source text changed after they were translated, in line order.
          */
         ReviewSourceChanged: {
+            /**
+             * Checked Count
+             * @description Those of them marked Checked, which Retranslate leaves as they are.
+             */
+            checked_count: number;
             /** Count */
             count: number;
             /** Line Ids */
@@ -16229,7 +16528,7 @@ export interface components {
         /**
          * SavedComicsFolder
          * @description PC only: where chapters saved as CBZ go. `custom`: the owner picked
-         *     it; `picked_missing`: a picked folder is gone, so the default is used.
+         *     it; `picked_missing`: a picked folder is gone, so nothing is saved until it is back.
          */
         SavedComicsFolder: {
             /** Custom */
@@ -16357,6 +16656,8 @@ export interface components {
             ordinal: number;
             /** Regions */
             regions: components["schemas"]["ScanlateRegion"][];
+            /** Render Started */
+            render_started: boolean | null;
             /** Rev */
             rev: number;
             /** Run Notes */
@@ -16841,6 +17142,8 @@ export interface components {
             title_count: number;
             /** Translation Memory Count */
             translation_memory_count: number;
+            /** Word Replacement Count */
+            word_replacement_count: number;
         };
         /** SeriesDeleteRequest */
         SeriesDeleteRequest: {
@@ -16952,6 +17255,25 @@ export interface components {
              * @default
              */
             pronouns?: string;
+        };
+        /**
+         * SeriesPersonPicture
+         * @description The part of a comic page to keep as someone's reference picture: a box in the page's own
+         *     pixels. The page belongs to a title of the same series.
+         */
+        SeriesPersonPicture: {
+            /** Drama Id */
+            drama_id: number;
+            /** H */
+            h: number;
+            /** Page Id */
+            page_id: number;
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /**
          * SeriesPersonUpdate
@@ -17091,6 +17413,8 @@ export interface components {
             owner_name: string;
             /** Owner User Id */
             owner_user_id: number | null;
+            /** Titles Moved */
+            titles_moved: number[];
         };
         /** SetPrivateRequest */
         SetPrivateRequest: {
@@ -17133,7 +17457,7 @@ export interface components {
          * SettingsOverview
          * @description Non-secret settings snapshot -- engine_keys
          *     reports only whether a key/endpoint is configured, never its value
-         *     (keys are server-side only). endpoints carries the Ollama
+         *     (keys are server-side only). endpoints carries a server's
          *     URL only when it has no userinfo,
          *     query or fragment (settings_service.validate_endpoint_url).
          */
@@ -17197,6 +17521,11 @@ export interface components {
              */
             month_spend_usd: number;
             /**
+             * Month Unpriced Calls
+             * @default 0
+             */
+            month_unpriced_calls: number;
+            /**
              * Monthly Cap Env Usd
              * @default 0
              */
@@ -17208,6 +17537,13 @@ export interface components {
              * @default false
              */
             offer_provider_models: boolean;
+            /**
+             * Openai Compatible At Home
+             * @default false
+             */
+            openai_compatible_at_home: boolean;
+            /** Openai Compatible Free */
+            openai_compatible_free: boolean | null;
             preferences: components["schemas"]["SettingsPreferences"];
             /**
              * Remote Uploads
@@ -17368,6 +17704,11 @@ export interface components {
             /** Ollama Num Ctx Override */
             ollama_num_ctx_override: number;
             /**
+             * Openai Compatible Model
+             * @default
+             */
+            openai_compatible_model: string;
+            /**
              * Openai Reasoning
              * @default less
              */
@@ -17477,6 +17818,11 @@ export interface components {
              * @default 3
              */
             retime_window_pad_seconds: number;
+            /**
+             * Scanlate Cast Pictures
+             * @default true
+             */
+            scanlate_cast_pictures: boolean;
             /**
              * Scanlate Chapter Brief
              * @default true
@@ -17776,6 +18122,8 @@ export interface components {
             ollama_cloud_default?: boolean | null;
             /** Ollama Num Ctx Override */
             ollama_num_ctx_override?: number | null;
+            /** Openai Compatible Model */
+            openai_compatible_model?: string | null;
             /** Openai Reasoning */
             openai_reasoning?: string | null;
             /** Quick Read Cover Pages */
@@ -17824,6 +18172,8 @@ export interface components {
             repeat_loop_min_repeats?: number | null;
             /** Retime Window Pad Seconds */
             retime_window_pad_seconds?: number | null;
+            /** Scanlate Cast Pictures */
+            scanlate_cast_pictures?: boolean | null;
             /** Scanlate Chapter Brief */
             scanlate_chapter_brief?: boolean | null;
             /** Scanlate Detector */
@@ -17949,6 +18299,8 @@ export interface components {
             onnxruntime: boolean;
             /** Openai */
             openai: boolean;
+            /** Openai Compatible Set Up */
+            openai_compatible_set_up: boolean;
             /** Paddle Ocr */
             paddle_ocr: boolean;
             /** Playwright */
@@ -18185,9 +18537,9 @@ export interface components {
             drama_count: number | null;
             /**
              * Kept As
-             * @description Which rotation slot keeps this copy (the 2 newest are daily, then the first copy of each of the 2 most recent older weeks); "sources": kept because later copies left a damaged sources.db out, until the owner deletes it.
+             * @description Why the rotation keeps this copy: its daily or weekly slot; "sources": later copies left a damaged sources.db out, so it stays until the owner deletes it; "files": it holds media or novel text that newer copies lack.
              */
-            kept_as: ("daily" | "weekly" | "sources") | null;
+            kept_as: ("daily" | "weekly" | "sources" | "files") | null;
             /** Kind */
             kind: ("db-only" | "full") | null;
             /**
@@ -18755,12 +19107,37 @@ export interface components {
             /** Technical Protection */
             technical_protection: string | null;
         };
+        /**
+         * SourceFailedChapter
+         * @description A chapter an import or a save could not get.
+         */
+        SourceFailedChapter: {
+            /**
+             * Attempts
+             * @description How many times in a row the site failed to give this chapter.
+             */
+            attempts: number;
+            /** Chapter Id */
+            chapter_id: string;
+            /** Error */
+            error: string;
+            /**
+             * Error Category
+             * @description As in SourceHealth; null when the last failure was not the site's.
+             */
+            error_category: string | null;
+            /**
+             * Last Attempt
+             * @description When it last did; null when it never has.
+             */
+            last_attempt: number | null;
+            /** Title */
+            title: string;
+        };
         /** SourceHealth */
         SourceHealth: {
             /** Consecutive Failures */
             consecutive_failures: number;
-            /** Last Error */
-            last_error: string | null;
             /**
              * Last Error Category
              * @description blocked, site_down, page_missing, layout_changed, slow, needs_sign_in or other; null when there is no error.
@@ -18778,6 +19155,11 @@ export interface components {
             light: string;
             /** Retry After */
             retry_after: number | null;
+            /**
+             * Stages
+             * @description The stages this source has, in the order a fetch takes them.
+             */
+            stages: components["schemas"]["SourceStageHealth"][];
             /** Unavailable Until */
             unavailable_until: number | null;
         };
@@ -18825,8 +19207,15 @@ export interface components {
             kind: "tracked" | "saved";
             /** Moved At */
             moved_at: number;
+            /** New Series Id */
+            new_series_id: string;
             /** New Source */
             new_source: string;
+            /**
+             * Old Series Id
+             * @description A series id; for a saved series, the name of its folder.
+             */
+            old_series_id: string;
             /**
              * Old Source
              * @description A source name; for a saved series, the name of its source folder.
@@ -19033,6 +19422,32 @@ export interface components {
              * @default
              */
             url?: string;
+        };
+        /**
+         * SourceStageHealth
+         * @description How one stage of a fetch last went, from real use. `last_error_category` is the last failure's,
+         *     also after a success since.
+         */
+        SourceStageHealth: {
+            /**
+             * Last Error Category
+             * @description As in SourceHealth.
+             */
+            last_error_category: string | null;
+            /** Last Failure */
+            last_failure: number | null;
+            /** Last Success */
+            last_success: number | null;
+            /**
+             * Light
+             * @description green when the last try worked, yellow after a failure, red once it keeps failing; null while the stage has not been used.
+             */
+            light: ("green" | "yellow" | "red") | null;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "search" | "series" | "chapters" | "pages";
         };
         /** SourceSummary */
         SourceSummary: {
@@ -19442,10 +19857,30 @@ export interface components {
         };
         /** SourcesImportRetryRow */
         SourcesImportRetryRow: {
+            /**
+             * Attempts
+             * @description How many times in a row the site failed to give this chapter.
+             */
+            attempts: number;
             /** Chapter Id */
             chapter_id: string;
             /** Error */
             error: string;
+            /**
+             * Error Category
+             * @description As in SourceHealth; null when the last failure was not the site's.
+             */
+            error_category: string | null;
+            /**
+             * Keeps Failing
+             * @description The site failed to give it so often that it is retried only on its own.
+             */
+            keeps_failing: boolean;
+            /**
+             * Last Attempt
+             * @description When it last did; null when it never has.
+             */
+            last_attempt: number | null;
             /**
              * Status
              * @enum {string}
@@ -19460,7 +19895,7 @@ export interface components {
          *     ones the last imports left failed or not attempted. `retry` also lists
          *     "partial" chapters (interrupted mid-write: check before re-importing)
          *     and "needs_ai" ones (layout changed: waiting for an AI-recovery confirm);
-         *     `retry_count` counts only the retryable ones.
+         *     `retry_count` counts only the ones to retry together, so not those that keep failing.
          */
         SourcesImportState: {
             /** Drama Id */
@@ -19945,6 +20380,11 @@ export interface components {
             label: string;
             /** Output Tokens */
             output_tokens: number;
+            /**
+             * Unpriced Calls
+             * @default 0
+             */
+            unpriced_calls: number;
         };
         /** SpendHistory */
         SpendHistory: {
@@ -19983,6 +20423,11 @@ export interface components {
             output_tokens: number;
             /** Overlaps Reset */
             overlaps_reset: boolean;
+            /**
+             * Unpriced Calls
+             * @default 0
+             */
+            unpriced_calls: number;
         };
         /** StrongerEngineSuggestions */
         StrongerEngineSuggestions: {
@@ -20006,7 +20451,7 @@ export interface components {
             /** Based On En */
             based_on_en: string;
             /** Cost Usd */
-            cost_usd: number;
+            cost_usd: number | null;
             /** Drama Id */
             drama_id: number;
             /** Engine */
@@ -20021,7 +20466,7 @@ export interface components {
         /** StrongerLineSuggestion */
         StrongerLineSuggestion: {
             /** Estimate Usd */
-            estimate_usd: number;
+            estimate_usd: number | null;
             /** Line Id */
             line_id: number;
             /** Reasons */
@@ -20743,6 +21188,11 @@ export interface components {
              * @default false
              */
             extension_only: boolean;
+            /**
+             * Failing Saves
+             * @description Chapters those saves keep failing to get, so they are tried less and less often. Shown to the account that saves the series.
+             */
+            failing_saves: components["schemas"]["SourceFailedChapter"][];
             /** Last Check Error */
             last_check_error: string | null;
             /** Last Checked */
@@ -20759,6 +21209,16 @@ export interface components {
             save_cbz: boolean;
             /** Series Id */
             series_id: string;
+            /**
+             * Silent Since
+             * @description When a silent site last answered; null when it never has.
+             */
+            silent_since: number | null;
+            /**
+             * Site Trouble
+             * @description Why the series may need another source. removed: its source is gone; silent: the site doesn't answer; unreadable: the site answers, but the last check could not read this series.
+             */
+            site_trouble: ("removed" | "silent" | "unreadable") | null;
             /** Source */
             source: string;
             /** Title */
@@ -21199,6 +21659,11 @@ export interface components {
              * @default true
              */
             package_installed: boolean;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
         };
         /** TranslateEngineListResponse */
         TranslateEngineListResponse: {
@@ -21229,13 +21694,18 @@ export interface components {
             /** Engine */
             engine: string;
             /** Estimated Usd */
-            estimated_usd: number;
+            estimated_usd: number | null;
             /** Fits Cap */
             fits_cap: boolean;
             /** Model */
             model: string | null;
             /** Monthly Cap Usd */
             monthly_cap_usd: number | null;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
             /** Requests */
             requests: number;
         };
@@ -21573,6 +22043,11 @@ export interface components {
             model: string | null;
             /** Monthly Refusal */
             monthly_refusal: boolean;
+            /**
+             * Price Unknown
+             * @default false
+             */
+            price_unknown: boolean;
             /** Target Line Count */
             target_line_count: number;
         };

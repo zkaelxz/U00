@@ -38,7 +38,7 @@ from api.auth import holds, holds_paid_engines, is_at_pc, local_only, require_en
 from api.conditional_get import or_not_modified
 from api.routers.library_routes import to_detail
 from api.schemas import (CoverArtResult, SiteCoverResult, SourceProgressResult, DramaCreateRequest, DramaCreateResult,
-                         DramaDeleteResult, DramaDetail, DramaFolderOpened, DramaMetadataUpdate,
+                         DramaDeleteResult, DramaDetail, DramaFolderOpen, DramaFolderOpened, DramaMetadataUpdate,
                          DramaSeriesUpdate, NextEpisode, OwnTitleDelete, SameTitleList, SameTitleQuery, TitleSettingSources,
                          DramaSourceLink, DuplicateGroups, JobStarted, TitleRestructureApplyRequest, TitleRestructureInfo,
                          TitleRestructurePreview, TitleRestructureRequest, TitleRestructureResult,
@@ -182,10 +182,12 @@ def get_source_link(drama_id: int = Path(ge=1, le=2**31 - 1)):
 # anywhere else could do nothing useful with it.
 @router.post("/{drama_id}/folder/open", dependencies=[local_only()],
              response_model=DramaFolderOpened,
-             summary="PC only: open the title's folder in this PC's file manager",
+             summary="PC only: open the title's folder, or an exported file's, in this PC's file manager",
              responses=error_responses(400, 404, 409, 422))
-def post_open_folder(request: Request, drama_id: int = Path(ge=1, le=2**31 - 1)):
-    return drama_service.open_drama_folder(drama_id, request.state.principal)
+def post_open_folder(request: Request, drama_id: int = Path(ge=1, le=2**31 - 1),
+                     payload: DramaFolderOpen | None = None):
+    return drama_service.open_drama_folder(drama_id, request.state.principal,
+                                           export=payload.export if payload else None)
 
 
 _COVER_MULTIPART_OVERHEAD = 64 * 1024

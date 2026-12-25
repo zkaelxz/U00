@@ -22,11 +22,12 @@
  *
  * `side` draws the tabs as a list down the left of a SidePane on wider screens. On a phone it stays one row that
  * scrolls sideways, never the picker, so switching section is one tap; a SidePane with `phoneList` instead shows the
- * list alone and opens a section on its own page.
+ * list alone, under the tabs' `group` headings and with the badges in words, and opens a section on its own page.
  */
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { usePhoneList } from './phoneListContext'
+import { badgeWords, phoneRows } from './phoneRows'
 import './tabs.css'
 import { tabButtonId, tabPanelId } from './tabIds'
 import { badgeClass } from './uiClasses'
@@ -49,7 +50,7 @@ export function TabLabel<T extends string>({ t, short }: { t: TabInfo<T>; short:
   )
 }
 
-function TabExtras<T extends string>({ t }: { t: TabInfo<T> }) {
+function TabMarks<T extends string>({ t }: { t: TabInfo<T> }) {
   return (
     <>
       {t.count !== undefined && <span className="badge section-count">{t.count}</span>}
@@ -58,6 +59,19 @@ function TabExtras<T extends string>({ t }: { t: TabInfo<T> }) {
           <span className="visually-hidden"> (unsaved changes)</span>
         </span>
       )}
+    </>
+  )
+}
+
+function WordBadge<T extends string>({ t }: { t: TabInfo<T> }) {
+  const words = badgeWords(t)
+  return words && <span className={badgeClass('warn')}>{words}</span>
+}
+
+function TabExtras<T extends string>({ t }: { t: TabInfo<T> }) {
+  return (
+    <>
+      <TabMarks t={t} />
       {!!t.attention && (
         <span className={badgeClass('warn')} title={`${t.attention} ${t.attentionUnit?.spoken ?? 'to look at'}`}>
           {t.attention}
@@ -177,25 +191,28 @@ export function Tabs<T extends string>({ tabs, active, onSelect, label, idPrefix
             <span aria-hidden="true">‹</span> {label}
           </button>
           <span className="ui-phone-back-current" aria-hidden="true">{current.label}</span>
+          <WordBadge t={current} />
         </div>
       )
     }
     return (
       <div role="tablist" aria-label={label} aria-orientation="vertical" className="ui-phone-list" onKeyDown={onKeyDown}>
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            id={tabButtonId(idPrefix, t.id)}
-            type="button"
-            role="tab"
-            aria-selected={t.id === active}
-            aria-controls={tabPanelId(idPrefix, t.id)}
-            className={t.danger ? 'ui-phone-row ui-phone-row-danger' : 'ui-phone-row'}
-            onClick={() => { onSelect(t.id); phoneList.open() }}
-          >
-            <span className="ui-phone-row-label">{t.label}<TabExtras t={t} /></span>
-            <span className="ui-phone-row-chevron" aria-hidden="true">›</span>
-          </button>
+        {phoneRows(tabs).map(({ tab: t, heading }) => (
+          <Fragment key={t.id}>
+            {heading && <div role="presentation" className="ui-tab-group">{heading}</div>}
+            <button
+              id={tabButtonId(idPrefix, t.id)}
+              type="button"
+              role="tab"
+              aria-selected={t.id === active}
+              aria-controls={tabPanelId(idPrefix, t.id)}
+              className={t.danger ? 'ui-phone-row ui-phone-row-danger' : 'ui-phone-row'}
+              onClick={() => { onSelect(t.id); phoneList.open() }}
+            >
+              <span className="ui-phone-row-label">{t.label}<TabMarks t={t} /><WordBadge t={t} /></span>
+              <span className="ui-phone-row-chevron" aria-hidden="true">›</span>
+            </button>
+          </Fragment>
         ))}
       </div>
     )

@@ -14,7 +14,8 @@ __all__ = ["ComicRegionFields", "ComicRegionEditRequest", "ComicRegionUndoReques
            "ComicRegionNew", "ComicRegionCreateRequest", "MAX_REGION_TEXT_CHARS",
            "ComicEraseStroke", "ComicEraseRequest", "ComicPageCheckedRequest", "ComicPageChecked", "ComicReplaceRequest",
            "ComicReplaceApplyRequest", "ComicReplaceChange", "ComicReplacePreview", "ComicReplaceApplied",
-           "ComicReplaceUndoRequest", "ComicReplaceUndone"]
+           "ComicReplaceUndoRequest", "ComicReplaceUndone",
+           "ComicLayoutLine", "ComicLayoutRegion", "ComicLayoutPreview"]
 
 MAX_REGION_TEXT_CHARS = 2000
 _PIXELS = 100_000
@@ -94,6 +95,8 @@ class ComicEraseStroke(BaseModel):
     model_config = ConfigDict(extra="forbid")
     r: int = Field(ge=1, le=200)
     p: list[list[int]] = Field(min_length=1, max_length=400)
+    # "restore" paints the page's original pixels back; absent or "erase" paints the area out.
+    m: Literal["erase", "restore"] | None = None
 
 
 class ComicEraseRequest(BaseModel):
@@ -144,3 +147,28 @@ class ComicReplaceUndone(BaseModel):
     restored: int
     skipped: int
     render_started: bool
+
+
+class ComicLayoutLine(BaseModel):
+    """One line of English in page pixels, level; it is turned about its own middle by the region's angle."""
+    text: str
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class ComicLayoutRegion(BaseModel):
+    """tiny: the text fits only at a size that is hard to read. angle: degrees clockwise."""
+    id: int
+    size: int
+    tiny: bool
+    angle: float
+    lines: list[ComicLayoutLine]
+
+
+class ComicLayoutPreview(BaseModel):
+    page_id: int
+    width: int
+    height: int
+    regions: list[ComicLayoutRegion]

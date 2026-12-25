@@ -89,7 +89,7 @@ def suggest_speaker_matches(embeddings_by_speaker: dict, series_characters: list
 
 
 def solo_turns(turns: list, embeddings_by_speaker: dict, series_characters: list,
-               threshold: float = DEFAULT_THRESHOLD):
+               threshold: float = DEFAULT_THRESHOLD, known_labels=frozenset()):
     """(turns, main_character) for a series whose speaker mode is solo: one
     creator talking, so every cluster pyannote split off is the same person.
 
@@ -100,7 +100,8 @@ def solo_turns(turns: list, embeddings_by_speaker: dict, series_characters: list
     rather than gain a wrong speaker. Without one (nobody enrolled, or no
     embeddings stored) every cluster merges into the biggest one's label and
     main_character is None. main_character is the series_characters row to
-    link to the kept label."""
+    link to the kept label. A label in known_labels goes before a bigger one:
+    the title's name and voice for the creator are stored under it."""
     spoken: dict = {}
     for t in turns:
         spoken[t["speaker"]] = spoken.get(t["speaker"], 0.0) + max(0.0, t["end"] - t["start"])
@@ -108,7 +109,7 @@ def solo_turns(turns: list, embeddings_by_speaker: dict, series_characters: list
         return [], None
 
     def merged(keep: set):
-        label = max(keep, key=lambda s: spoken[s])
+        label = max(keep, key=lambda s: (s in known_labels, spoken[s]))
         return [{**t, "speaker": label} for t in turns if t["speaker"] in keep]
 
     enrolled = [sc for sc in series_characters if sc.get("voice_fingerprint")]

@@ -65,6 +65,15 @@ export const GROUP_BYS: [GroupBy, string][] = [
 
 export const isGroupBy = (v: unknown): v is GroupBy => GROUP_BYS.some(([id]) => id === v)
 
+/** The Library's sort and grouping in words, leaving out a default (newest first, no grouping); null when both are. */
+export function viewSummary(sort: TitleSort, group: GroupBy): string | null {
+  const parts = [
+    sort === 'added' ? '' : `Sorted: ${new Map(TITLE_SORTS).get(sort)}`,
+    group === 'none' ? '' : `Grouped: ${new Map(GROUP_BYS).get(group)}`,
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') : null
+}
+
 const NO_SERIES = 'No series'
 
 export interface GroupableTitle extends Sortable {

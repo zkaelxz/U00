@@ -37,7 +37,7 @@ function detail(m: ExtensionMockState) {
     technical: {}, terms: {}, terms_enforced: false,
     health_detail: {
       light: 'green', consecutive_failures: 0, last_success: null, last_failure: null, last_error_type: null,
-      last_error_category: null, last_error: null, last_latency: null, unavailable_until: null, retry_after: null,
+      last_error_category: null, last_latency: null, unavailable_until: null, retry_after: null,
     },
   }
 }

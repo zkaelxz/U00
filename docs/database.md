@@ -113,11 +113,15 @@ Things to know:
 
 - **A copy before each upgrade.** When a version is about to change a library
   another version last changed (the `library_changed_by_version` row in
-  `app_settings`, else the version stamp; a checkout only when it is ahead),
+  `app_settings`, else the version stamp; a checkout when it is ahead, or when the code that
+  makes tables in `db/` changed since it last opened the library: its version text stays
+  the same between pulls, so it keeps a digest of that code in the
+  `library_schema_fingerprint` row),
   `init_db` first copies `library.db` and `sources.db` to
   `<library>/backups/pre-upgrade/<utc>-from-<old>-to-<new>/` with an
   `info.json`. A fresh library, a same-version start and a staged restore get
-  none; too little disk space skips it with a note. The newest 3 are kept, and
+  none; too little disk space skips it, with a note on the console and in the
+  bell. The newest 3 are kept, and
   a failed upgrade prunes nothing except the in-between copies of the same
   failing update. The copy is exact, so it holds what `library.db` holds; the
   one cut is the source proxy's sign-in, which the copied `sources.db` leaves
@@ -130,17 +134,28 @@ Things to know:
     and the row then no longer counts.
   - Only the server's start (`api/__main__.py` `_open_library`) puts one back:
     when its own upgrade fails (not when that was a locked database), or when
-    a version finds a library another one changed, whose newest copy is from
-    this version and still `confirmed: false`.
+    a version finds a library another one changed and its own copy from before
+    that is still `confirmed: false`. It looks through all copies: a clock that
+    was wrong names one out of order.
+  - Both files are locked before either is replaced. When a copy is due but
+    can't go back now (another program has a file open, the disk is full), the
+    server refuses to start, since a start would mark the copy as used. A copy
+    that is itself damaged doesn't stop it.
   - What it replaces is first kept as `<utc>-replaced-<version>/` in the same
     folder (the newest 3); when that can't be written, nothing is replaced.
     Nor is anything when another process has the library open, then or when the
     upgrade began: a process that has used the library keeps a pooled connection
     open for this.
   - `confirmed` means "the library may have been used since": the server sets
-    it on every copy just before its first answer, and any other process that
-    opens the library sets it at once. A confirmed copy is only ever put back
-    by hand.
+    it on every copy before its start-up sweeps and background services (one
+    that runs without them, just before its first answer), and any other
+    process that opens the library sets it at once. A confirmed copy is only
+    ever put back by hand.
+- **One server per data folder.** The server holds
+  `<data>/launcher/server.lock` (`portable.server_lock_path`) from before it
+  opens the library until it exits, and a second one refuses to start: its
+  start-up sweeps would close the first one's running jobs. Tools and job
+  processes don't take the lock.
 - **`_safe_alter`** swallows only `duplicate column name`. `init_db` has no
   cross-process lock, so the API server and a second process can both reach
   the same missing-column check; the second `ALTER` then fails even though the
@@ -183,6 +198,7 @@ or `series` go when the parent goes.
 | `characters` | Per-drama speaker: `speaker_label` (unique per drama), `character_name`, voices, clone reference (`ref_audio_filename`, `ref_text`), `series_character_id` | `characters_service` | `upsert_character`, `rename_speaker_atomic`, `merge_speakers_atomic` |
 | `series` | Groups titles; `name` (unique), `instructions`, `owner_user_id`, `is_private` | `services/ownership_service.py` (`get_or_create_series_for`) | `create_series`, `get_or_create_series` |
 | `series_characters` | Characters shared across a series: `aliases`, `gender`, `voice_fingerprint(_samples)`, `voice_bank_id` (the bank voice last applied; a new title linked to the character starts from it) | `characters_service`, `series_people_service` | `upsert_series_character`, `accept_voice_link`, fingerprint blend |
+| `series_character_pictures` | At most one reference picture per series character, cut from a comic page: `image` (a small JPEG), `version` (start of its SHA-256); goes with the character or the series | `cast_picture_service` | `save_series_character_picture`, `delete_series_character_picture` |
 | `glossary_terms` | Per-series glossary: `term_original`, `term_translation`, `policy`, `enforce_exact`, `aliases`, `banned_translations` | `glossary_service` | `upsert_glossary_term`, `insert_glossary_term_if_absent`, `update_glossary_term` |
 | `shared_glossary_groups` / `shared_glossary_terms` | A named glossary several series inherit (`series.shared_group_id` links one); terms have the `glossary_terms` columns | `shared_glossary_service` | `db.list_effective_glossary_terms` (the group overlaid by the series' own terms; read by every consumer), `save_shared_glossary_term` |
 | `translation_memory` | Per-series source -> translation pairs with `use_count` | `lines_service` | `record_translation_memory` |
@@ -192,16 +208,16 @@ or `series` go when the parent goes.
 | `speaker_merge_undos` | Single-use snapshot (`snapshot`, `stale`, `expires_at`) to undo a speaker merge | `characters_service` | written inside `merge_speakers_atomic`; consumed by `undo_merge_speakers_atomic`; `drop_speaker_merge_undos` expires old ones |
 | `pages`, `bubbles` | Comic pages and their text bubbles; `pages.rev` is bumped on bubble edits | `scanlate_*_service`, `scanlate/scanlate.py` | `create_page`, `update_bubble_fields` (compare-and-set), `replace_bubbles_if_unchanged`, `save_bubbles` |
 | `known_titles` | The discover catalogue | `discover_catalog_service` | `create_known_title` |
-| `translation_notes`, `line_emotions` | Per-line notes/emotion, keyed by `line_id` (not `idx`) | `lines_service`, `workspace_job_service`, `bulk/bulk_apply.py` | `save_translation_notes`, `save_emotions` |
+| `translation_notes`, `line_emotions` | Per-line notes/emotion, keyed by `line_id` (not `idx`). `translation_notes.typed`: 1 a person's note, which a generated one never replaces; 0 generated; NULL saved before it was recorded, treated as a person's | `lines_service`, `workspace_job_service`, `bulk/bulk_apply.py` | `save_translation_notes`, `save_emotions` |
 | `consistency_issues`, `vocab_lookups`, `wiki_entries`, `edit_samples` | Review and reading records per drama | `review_records_service`, `reader_service`, `lines_service` | `save_consistency_issues`, `save_vocab_lookup`, `upsert_wiki_entry`, `record_edit_sample` |
 | `bug_reports` (old libraries only) | No longer created or written; libraries made before keep the table, and restore and single-title copy recreate it (`db.ensure_legacy_bug_reports`) when the source has it (bug reports are files now, see `bug_report_service`) | none | none |
-| `line_history` | Whole-drama line snapshots taken before risky bulk edits; `snapshot_json`, newest 20 kept per drama | `lines_service`, `line_tools_service`, `translation_version_service`, `transcribe_service` | `save_line_history_snapshot` (insert and prune in one transaction) |
+| `line_history` | Whole-drama line snapshots taken before risky bulk edits, each line with its notes and emotion tag (`attached`); `snapshot_json`. The newest 20 are kept per drama, plus the newest of each label, and on their own the newest 20 with `small_change` 1 (taken before a change to one line, not kept by label; NULL is an older copy, counted with the bulk ones but not kept by label). `memory_changes`: JSON of what a find-and-replace changed in `translation_memory`, put back with the lines | `lines_service`, `line_tools_service`, `translation_version_service`, `transcribe_service` | `save_line_history_snapshot` (insert and prune in one transaction) |
 | `translation_versions` | Named full translations (`lines_json`, `engine`, `model`, `is_active`) so a re-translation does not destroy the previous one | `translation_version_service`, `bulk/bulk_apply.py`, `translate/translation_finish.py` | `save_translation_version`, `set_active_translation_version` |
 | `profiles`, `progress`, `personal_notes`, `reading_history` | Reader profiles (a default one always exists) and each profile's place, notes and history | `reader_service`, `comic_view_service` | `save_progress`, `save_personal_notes`; `progress` is keyed `(drama_id, profile_id)` |
 | `style_profile` | Learned style per scope (`global` or a series), with `history_json` (last 5 kept) | `review_extras_service` | `save_style_profile`, `replace_style_profile`, `restore_style_profile` |
 | `presets` | Saved translation settings | `translate_run_service`, `glossary_service` | `save_preset`, `insert_preset` |
 | `translate_history` | Standalone translations, `user_id` per owner | `translate_service`, `services/page_server.py` | `save_translate_history` |
-| `usage_log` | Token and cost log; `drama_id` is `ON DELETE SET NULL`, so spend survives deleting a title | engine callers via `log_usage` | `log_usage`; `get_month_spend` reads it |
+| `usage_log` | Token and cost log (a NULL cost: the engine's price isn't known); `drama_id` is `ON DELETE SET NULL`, so spend survives deleting a title | engine callers via `log_usage` | `log_usage`; `get_month_spend` reads it |
 | `bulk_jobs`, `bulk_job_lines` | Provider batch-API translations in flight | `bulk/bulk_translate.py`, `bulk/bulk_apply.py`, `bulk/bulk_reflect.py`, `bulk/bulk_poll.py` | `create_bulk_job`, `update_bulk_job`, `set_bulk_job_line_result_texts` |
 | `voice_bank` | Reusable voice clips; the file lives in `library/voice_bank/` | `voice_clone_service` | `save_voice_bank_entry` copies the clip first, then inserts |
 | `job_records` | Mirror of `background_jobs` job status for other processes | `jobs/job_store.py` | its own writes (upsert); see section 5 |
@@ -257,7 +273,9 @@ nothing there can interfere with `db.save_lines()` or a library backup.
   added. A full sync (`fields=None`) makes the list the drama's lines: update by
   id, insert new, delete rows missing from the list (their notes and emotions go
   with them, except that a line's `merged_ids` are re-pointed first by
-  `_repoint_line_refs`).
+  `_repoint_line_refs`). A line from a history snapshot that has to be inserted
+  again gets its old id back if no line has it, and its notes and emotion tag
+  (`put_back_attached`), so saved translation versions still match it.
 - *Only changed fields are written.* A Line from `core.line_from_row` carries
   `orig`; a field equal to `orig` is skipped so another writer's newer value
   survives. After a save `orig` is refreshed. Build Lines with
@@ -345,7 +363,7 @@ last known state.
 | What | Where | Database part | Media |
 |---|---|---|---|
 | Manual full backup | `library_backup_service.start_backup`, `write_backup_zip` | `_sanitized_snapshot`: backup-API copy with every `auth_sessions` and `extension_device_tokens` row deleted (`secure_delete`), journal mode `DELETE`; accounts (`users`, `user_permissions`) stay | yes |
-| Database-only backup | `start_database_backup` | same snapshot | no |
+| Database-only backup | `start_database_backup` | same snapshot | no; only the text files the databases don't hold: each comic's `chapters.json` and each novel's text (`novel_text/<id>/`, `backup_novel_text`) |
 | Automatic backup | `auto_backup_service` (settings in `app_settings`) | same writer | `include_media`, off by default |
 | My-items backup | `write_user_backup_zip`, per `USER_BACKUP_TABLES` | filtered copy: owner's rows only, auth and machine-local tables emptied | owner's drama media |
 | Single-drama restore / import | `drama_restore_service.restore_drama`, `backup_import_service.import_dramas` | `copy_drama` copies rows with new ids | staged, then moved in |
@@ -356,8 +374,20 @@ What they skip or keep:
 - **Never in a backup:** `backups/`, `profiles/` (saved site sign-ins),
   `source_profiles/`, the extension token, `tmp/`
   (`library_restore_service.restore_kept_names`), `source_cache/`, live `-wal` /
-  `-shm` files, symlinks and `.env`. A full restore keeps the current copies of
-  these instead of taking them from the upload.
+  `-shm` files, links and `.env`. A full restore keeps the current copies of
+  these instead of taking them from the upload. The library's own media folders
+  (`_RESTORE_MEDIA_DIRS`) are the exception: one that is a link is followed.
+- **What a backup lacks** is said, not hidden (`library_backup_service.backup_report`):
+  a file that can't be read is skipped and named, and the titles whose media
+  the zip should have but doesn't are counted against the database in it. An
+  automatic copy records them in its manifest, and the rotation keeps an older
+  copy for the titles the newest one lacks files of
+  (`auto_backup_copies._kept_for_files`). A restore of a copy that lacks files
+  its database names takes them from the library it replaces, when that holds
+  the same title (`library_copy_media.bring_back`).
+- **Novel text in a database-only backup** sits in `novel_text/`, not under
+  `dramas/`: a restore takes any file under `dramas/` for the library's media
+  and then leaves the current media in the previous library.
 - **A full restore keeps** the live `users`, `user_permissions`, `audit_log`, the
   sources settings table and the `app_settings` automatic-backup identity,
   settings and state (`_RESTORE_KEPT_APP_SETTINGS`); every session is revoked and an audit row
@@ -375,26 +405,47 @@ What they skip or keep:
   device tokens never come from a backup. When
   the live accounts are kept, the backup's `followed_channels` (sources.db)
   pass to the PC owner (`owner_user_id` NULL, `pc_owner` 0, automatic checks
-  off, mode `notify`); every account id the restored rows name (titles,
-  series, job records, translate history, and in a
+  off, mode `notify`); every account id the restored rows name (the columns in
+  `library_restore_sql._ACCOUNT_ID_COLUMNS`, the settings kept under an account's
+  id, auto-run's owner, the queue's items, and in a
   restored `sources.db` tracked-series links, followers and extension-only marks) becomes
   the live account with the same email, or NULL (the PC owner) when there is
   none, its Google sign-in differs, or the backup's account row has no integer
   id or text email (`library_restore_sql.owner_map`; private
   flags unchanged, the count of titles moved is in the result as
-  `titles_reassigned` and in the audit entry). New account ids still start
-  above every id the backup's rows named (`library_restore_sql.settle_accounts`).
+  `titles_reassigned` and in the audit entry). The personal rows of someone with
+  none (notes, places, settings, queue items) are dropped, and their auto-run is
+  switched off; the check before the confirm names them (`people_missing`).
+- **Ids are given out once.** What outlives a library (`sources.db`, the Trash)
+  names titles and accounts by id, so a restore starts every table's new ids
+  above the backup's and this PC's counters (`library_restore_sql.keep_id_counters`),
+  and a Reset carries the counters over (`db.raise_id_counters`). New account ids
+  also start above every id the restored rows name (`settle_accounts`,
+  `raise_account_floor`).
 - **A single-title restore** from an automatic copy matches the same way: the
   title's owner, and a recreated series' owner, become the live account with
   the copy's account's email (`library_restore_sql.owner_map_between`), or
   NULL (the PC owner) when there is none or the copy has no `users` table;
   never the copy's id alone. Private flags are unchanged; the result
   (`owners_reassigned`, `copy_has_accounts`) and the audit entry give the count.
-- **The previous library** (`<library>.pre_restore_<time>`) is deleted once
-  everything was carried across. It stays when something couldn't be: the
-  media of titles added since a database-only backup, and any folder the zip
-  lacks other than media and the folders the app rebuilds (named in the
-  restore result as `folders_left_behind`). Disk usage lists it, an unfinished
+- **One person's zip** (Back up just these items) carries no mark of its own:
+  it is the one whose `users`, `app_settings` and `job_records` are all empty
+  (`library_restore_service.backup_kind`). A restore refuses it while the
+  library has titles it lacks.
+- **Media a backup leaves out** is matched title by title
+  (`services/library_copy_media.py`): the previous library first, then the
+  copies earlier restores and resets kept. A title is the same one when its id
+  and `created_at` both match. Where a copy's database doesn't know the id (an
+  empty one replaced a lost one), the recorded file hashes decide, or, without
+  any, whether the folder holds every file the title was made from. A title
+  folder that is a link or junction (moved to another drive) comes back as the
+  link; no backup holds what a symbolic link points to.
+- **The previous library** (`<library>.pre_restore_<time>`) is deleted only when
+  the restored one lacks nothing it holds. It stays when it has a title or a
+  file the restored library doesn't (`titles_left_behind`, `files_left_behind`:
+  missing, or changed since the backup; a link to a folder counts as one file), a folder the zip lacks other than media and what
+  the app rebuilds (`folders_left_behind`), something that couldn't be moved, or
+  a damaged `sources.db`. Disk usage lists it, an unfinished
   `.restore_staging_*` folder and the copy kept before a Reset library
   (`<library>.pre_reset_<time>`, the last one only) as one entry, "Previous
   library kept after a restore or reset", deleted after typing `DELETE`
@@ -402,12 +453,25 @@ What they skip or keep:
   `library.db` is missing, fails `quick_check`, or holds no titles while a
   `.pre_restore_*` copy does (a start during a restore can create a fresh, empty
   library while the real one is set aside); the previous library may then be the
-  only good copy. A `.restore_staging_*` folder is taken only once nothing has
+  only good copy. It is refused too while a live title's row names a file that
+  only a kept copy has. A `.restore_staging_*` folder is taken only once nothing has
   written to it for 6 hours, since a restore in another process stages without
   the restore lock. Only the names Baihe gives these copies count (digits after
-  the marker; `tempfile.mkdtemp`'s suffix after `.restore_staging_`): a folder
+  the marker; letters, digits and `_` after `.restore_staging_`): a folder
   someone else named `<library>.pre_restore_...` is never put back, listed or
   deleted, and Setup still treats it as foreign (`db.is_kept_copy_name`).
+- **`sources.db` and the log don't make the library folder again while it is
+  away.** Between a restore's two renames there is no library folder, and one
+  made in that moment is in the way of the second. Both ask
+  `db.library_is_away` first, and a second process waits for the restore
+  (`db.settle_library_folder`). Anything else that makes it (a temp file) is
+  moved out of the way by the swap.
+- **A missing library is refused, not replaced** (`LibraryMissingError`, on the
+  first use of the database): no library folder in a data folder that has
+  `browser-extension/` (every server start writes it), or no `library.db` beside
+  numbered title folders with files. A first install into a data folder an
+  uninstall emptied makes an empty library folder itself
+  (`installer/postinstall.py --first-install`).
 - **`<library>.restore-lock`** (beside the library folder) is an OS lock a
   restore holds across its renames and the start-up recovery takes before
   putting a set-aside library back. The holder removes the file when it lets
@@ -499,6 +563,9 @@ Add a column:
 2. Add the `if col not in cols: _safe_alter(conn, "ALTER TABLE t ADD COLUMN c
    <type> [DEFAULT ...]")` to the matching `_migrate_*_columns` helper (existing
    installs). Give it a default that keeps old rows meaning what they meant.
+   One `if` per column: each `ALTER` can be on disk by itself, so after a start
+   cut off between two, the next one must still find the second missing
+   (`test_an_upgrade_cut_off_after_any_added_column_still_adds_the_rest`).
 3. Add the column name to `_INIT_DB_MIGRATED_COLUMNS["t"]` in
    `tests/test_db.py`. `test_every_added_column_is_listed` fails if you forget.
 4. If the value is written through a whitelist (`drama_service`, `_LINE_COLUMNS`

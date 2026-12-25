@@ -8,6 +8,7 @@ import { ErrorBanner } from '../../../../components/ErrorBanner'
 import { Section } from '../../../../components/Section'
 import { CHANGE_FOLDS } from './reviewToolsTabs'
 import { buttonClass } from '../../../../components/uiClasses'
+import { PRICE_NOT_KNOWN } from '../../../../helpText'
 import { useJob, useJobRun } from '../../../../hooks/useJob'
 import { useCancelsAnyJob } from '../../../../hooks/useSession'
 import { cancelHint, isTerminalStatus, offersCancel, type JobRecord } from '../../../../types/jobs'
@@ -200,7 +201,7 @@ export function ThreeRunReview({ dramaId, jobRunning, onChanged }: { dramaId: nu
             <p className="muted">
               Translates the ticked lines (every line when none is ticked) three times with this title’s settings, then shows only the
               lines where the runs differ so you can pick one. Lines all three agree on keep the last run’s English. It replaces their
-              English, hand edits included; a snapshot is taken first. Keep this page open while the runs go; if they stop, Run the remaining picks up from there.
+              English, hand edits and lines marked Checked included; a snapshot is taken first. Keep this page open while the runs go; if they stop, Run the remaining picks up from there.
             </p>
             <LineAiPicker picker={picker} disabled={busy} />
             {(engine || config?.translation_engine) === 'ollama' && (
@@ -211,7 +212,7 @@ export function ThreeRunReview({ dramaId, jobRunning, onChanged }: { dramaId: nu
             )}
             <p data-testid="three-run-estimate">
               {selectedIds.length ? `${selectedIds.length} line${selectedIds.length === 1 ? '' : 's'} ticked` : 'All lines'}
-              {per != null && ` · 3 runs, estimate ${formatUsd(per * RUNS)}`}
+              {per != null ? ` · 3 runs, estimate ${formatUsd(per * RUNS)}` : estimate?.price_unknown && ` · 3 runs, ${PRICE_NOT_KNOWN}`}
             </p>
             <div className="review-actions">
               {confirming && !busy ? (

@@ -14,6 +14,10 @@ test.describe.configure({ timeout: 90_000 })
 const SHOTS = process.env.STEP107_SHOTS_DIR
 const TIMED_OUT = 'The site took too long to answer.'
 const NOT_ATTEMPTED = 'Not attempted: the import stopped before this chapter.'
+const KEEPS_FAILING = {
+  chapter_id: 'c6', title: 'Chapter 6', status: 'failed', error: 'SERVER_ERROR: STATIC_HTTP at https://alpha.example/a/c6',
+  attempts: 3, last_attempt: Date.now() / 1000 - 7200, error_category: 'site_down', keeps_failing: true,
+}
 
 // Open series alpha:a0 (124 chapters) with drama 12 (Alpha Comic) remembered.
 async function openSeries(page: Page, dramaId: number | null = 12) {
@@ -40,6 +44,7 @@ test('marks imported, failed and not-attempted chapters; Select all skips import
       retry: [
         { chapter_id: 'c3', title: 'Chapter 3', status: 'failed', error: TIMED_OUT },
         { chapter_id: 'c4', title: 'Chapter 4', status: 'not_attempted', error: NOT_ATTEMPTED },
+        KEEPS_FAILING,
       ],
     },
   })
@@ -52,6 +57,8 @@ test('marks imported, failed and not-attempted chapters; Select all skips import
   await expect(row(page, 'Chapter 3').getByText(TIMED_OUT)).toBeVisible()
   await expect(row(page, 'Chapter 4').getByText('Not attempted', { exact: true })).toBeVisible()
   await expect(row(page, 'Chapter 5').locator('.pill')).toHaveCount(0)
+  await expect(row(page, 'Chapter 6').getByText('Keeps failing', { exact: true })).toBeVisible()
+  await expect(row(page, 'Chapter 6').getByText('site error · tried 3 times, last 2 h ago')).toBeVisible()
 
   // Select all leaves the imported ones out; they can still be ticked by hand.
   await panel.getByRole('checkbox', { name: 'Select all 122 not yet imported' }).check()
@@ -82,10 +89,18 @@ test('marks imported, failed and not-attempted chapters; Select all skips import
     ],
     imported_count: 2, skipped_count: 0, failed_count: 0, retry_chapter_ids: [], partial: false,
   })
-  m.importState = { imported_chapter_ids: ['c1', 'c2', 'c3', 'c4'], retry: [] }
+  m.importState = { imported_chapter_ids: ['c1', 'c2', 'c3', 'c4'], retry: [KEEPS_FAILING] }
   m.importHold = false
   await expect(panel.getByTestId('import-outcomes').getByText('2 imported', { exact: true })).toBeVisible()
   await expect(row(page, 'Chapter 4').getByText('Imported', { exact: true })).toBeVisible()
+
+  // The one that keeps failing was left out of that; its own Retry fetches it.
+  await expect(panel.getByRole('button', { name: /^Retry failed chapters/ })).toHaveCount(0)
+  await expect(panel.getByTestId('import-retry').getByRole('button', { name: 'Retry 1 chapter that keeps failing' })).toBeEnabled()
+  m.importState = { imported_chapter_ids: ['c1', 'c2', 'c3', 'c4', 'c6'], retry: [] }
+  await row(page, 'Chapter 6').getByRole('button', { name: 'Retry Chapter 6' }).click()
+  await expect.poll(() => posted(s, '/api/sources/alpha/import')[1]?.body).toEqual({ series_id: 'a0', chapter_ids: ['c6'], drama_id: 12 })
+  await expect(row(page, 'Chapter 6').getByText('Imported', { exact: true })).toBeVisible()
   await expect(panel.getByTestId('import-retry')).toHaveCount(0)
   expect(stateGets(s).length).toBeGreaterThanOrEqual(2)
   expect(s.unmocked).toEqual([])

@@ -11,6 +11,7 @@ skip them.
 from comic import comic_chapters
 import db
 from services import ownership_service
+from services import scanlate_pages_service as pages_svc
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 
 
@@ -35,6 +36,7 @@ def set_visibility(drama_id: int, hidden: bool, page_ids=None, chapter_id=None, 
     if (page_ids is None) == (chapter_id is None):
         raise InvalidInputError("Send page_ids, or chapter_id with edge.")
     pages, groups = _groups(drama_id)
+    pages_svc.refuse_while_replaced(drama_id)
     if page_ids is not None:
         by_id = {p["id"]: p["filename"] for p in pages}
         if any(pid not in by_id for pid in page_ids):
@@ -57,6 +59,7 @@ def set_visibility(drama_id: int, hidden: bool, page_ids=None, chapter_id=None, 
 def set_covers(drama_id: int, page_ids, cover: bool) -> dict:
     """Marks or unmarks cover pages. A cover stays visible, and automatic runs leave it as drawn."""
     pages, _ = _groups(drama_id)
+    pages_svc.refuse_while_replaced(drama_id)
     by_id = {p["id"]: p["filename"] for p in pages}
     if any(pid not in by_id for pid in page_ids):
         raise NotFoundError("No such page in this title.")
@@ -79,6 +82,7 @@ def start_chapter(drama_id: int, page_id: int, title: str = "") -> dict:
     cuts them up by hand. A page that already opens a named chapter is refused; one that
     opens the unnamed run may name it."""
     pages, groups = _groups(drama_id)
+    pages_svc.refuse_while_replaced(drama_id)
     ordinal = next((i for i, p in enumerate(pages, start=1) if p["id"] == page_id), None)
     if ordinal is None:
         raise NotFoundError("No such page in this title.")

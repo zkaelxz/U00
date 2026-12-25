@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import type { DramaDetail } from '../../api/types'
 import { useCancellableEffect } from '../../hooks/useCancellableEffect'
+import { claimDrafts } from '../../hooks/useStageDraft'
 
 interface Tagged {
   id: number
@@ -22,7 +23,11 @@ export function useDrama(id: number) {
 
   useCancellableEffect((cancelled) => {
     api.getDrama(id).then(
-      (drama) => !cancelled() && setState({ id, drama }),
+      (drama) => {
+        if (cancelled()) return
+        claimDrafts(drama)
+        setState({ id, drama })
+      },
       (e: unknown) => {
         if (cancelled()) return
         const error =

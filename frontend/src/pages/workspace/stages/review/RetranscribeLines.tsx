@@ -89,6 +89,8 @@ export function RetranscribeLines({
   // '' means the title's saved model / each line's own language.
   const [size, setSize] = useState('')
   const [language, setLanguage] = useState('')
+  // Hears blank gap lines with the second engine instead of Whisper; off on every visit.
+  const [secondEngine, setSecondEngine] = useState(false)
   const [options, setOptions] = useState<CompareOptions | null>(null)
   useEffect(() => {
     getCompareOptions(dramaId).then(setOptions, () => undefined)
@@ -167,7 +169,7 @@ export function RetranscribeLines({
     setStarting(true)
     startRetranscribeLines(dramaId, {
       line_ids: ids,
-      ...(size ? { whisper_size: size } : {}),
+      ...(secondEngine ? { engine: 'second' as const } : size ? { whisper_size: size } : {}),
       ...(language ? { language } : {}),
     })
       .then((r) => {
@@ -253,6 +255,17 @@ export function RetranscribeLines({
               </Field>
             </div>
           )}
+          <label className="check">
+            <input type="checkbox" checked={secondEngine} onChange={(e) => setSecondEngine(e.target.checked)} disabled={busy} data-testid="retranscribe-lines-second-engine" />
+            Use the second engine (Cohere Transcribe 2.0) for blank gap lines
+          </label>
+          {secondEngine && (
+            <p className="muted" data-testid="retranscribe-lines-second-engine-note">
+              For lines added by “Transcribe this gap” that Whisper left empty. It hears more quiet speech but can repeat
+              or invent words, so it only fills blank lines, shows its text here for you to tick, and the lines stay
+              flagged “check the text”. Needs transformers 5.27 or newer and a one-time download of about 4.5 GB.
+            </p>
+          )}
           <div className="review-actions">
             <button type="button" onClick={() => start(selectedIds)} disabled={busy || applying || !!blocked}>
               {busy ? 'Re-transcribing…' : 'Re-transcribe selected'}
@@ -272,6 +285,7 @@ export function RetranscribeLines({
           {result && (
             <div data-testid="retranscribe-lines-results">
               {result.device_notice && <p className="muted" role="status">{result.device_notice}</p>}
+              {result.engine === 'second' && <p className="muted" role="status" data-testid="retranscribe-lines-second-engine-result">Heard by the second engine: check each line against the audio before applying it.</p>}
               {failed && <p className="muted" data-testid="retranscribe-lines-failed">Nothing to propose for: {failed}.</p>}
               {result.unchanged_count > 0 && (
                 <p className="muted">{result.unchanged_count} line{result.unchanged_count === 1 ? '' : 's'} heard the same text.</p>

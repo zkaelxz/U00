@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { openLibraryFilters } from './mockHelpers'
+import { openLibraryFilters, openLibraryView, setLibraryView } from './mockHelpers'
 import { navLink, openMenu } from './settingsNav'
 
 // Library parity (inventory L02, L07, L15). Filters run against the real
@@ -19,7 +19,7 @@ test('Filters: language, studio, author, voice actor and custom tags go through 
   await more.getByLabel('Language', { exact: true }).selectOption('ko')
   await expect(page.getByTestId('drama-count')).toHaveText('1 title')
   await expect(dramas(page).getByRole('link', { name: 'Signal', exact: true })).toBeVisible()
-  await expect(page.locator('.filters-menu > summary')).toHaveText('Filters (1)')
+  await expect(page.locator('.toolbar-menu > summary', { hasText: 'Filters' })).toHaveText('Filters (1)')
   await page.getByRole('button', { name: 'Clear these filters' }).click()
   await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
 
@@ -42,7 +42,7 @@ test('Filters: Reading state goes through the API', async ({ page }) => {
   await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
   const more = await openLibraryFilters(page)
   await more.getByLabel('Reading state', { exact: true }).selectOption('not_started')
-  await expect(page.locator('.filters-menu > summary')).toHaveText('Filters (1)')
+  await expect(page.locator('.toolbar-menu > summary', { hasText: 'Filters' })).toHaveText('Filters (1)')
   await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
   const sent = page.waitForRequest((r) => r.url().includes('/api/library/dramas') && r.url().includes('reading_state=finished'))
   await more.getByLabel('Reading state', { exact: true }).selectOption('finished')
@@ -58,7 +58,7 @@ test('a Filters choice with no match: Clear filters resets it too', async ({ pag
   await expect(page.getByText('No titles match.')).toBeVisible()
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click()
   await expect(page.getByTestId('drama-count')).toHaveText('3 titles')
-  await expect(page.locator('.filters-menu > summary')).toHaveText('Filters')
+  await expect(page.locator('.toolbar-menu > summary', { hasText: 'Filters' })).toHaveText('Filters')
   await expect((await openLibraryFilters(page)).getByRole('checkbox', { name: 'wuxia' })).not.toBeChecked()
 })
 
@@ -191,8 +191,7 @@ test('Show covers off drops the card pictures, asks for no cover, and is remembe
     return route.fulfill({ status: 404, body: '' })
   })
   await page.goto('/')
-  await page.getByRole('radio', { name: 'Cards' }).check()
-  const toggle = page.getByRole('switch', { name: 'Show covers' })
+  const toggle = (await openLibraryView(page)).getByRole('switch', { name: 'Show covers' })
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
   await expect(dramas(page).locator('.drama-card .drama-tile')).toHaveCount(3)
 
@@ -202,11 +201,11 @@ test('Show covers off drops the card pictures, asks for no cover, and is remembe
 
   coverAsks.length = 0
   await page.reload()
-  await expect(page.getByRole('switch', { name: 'Show covers' })).toHaveAttribute('aria-checked', 'false')
+  await expect((await openLibraryView(page)).getByRole('switch', { name: 'Show covers' })).toHaveAttribute('aria-checked', 'false')
   await expect(dramas(page).locator('.drama-card')).toHaveCount(3)
-  await page.getByRole('radio', { name: 'Covers' }).check()
+  await setLibraryView(page, { layout: 'Covers' })
   await expect(dramas(page).locator('.drama-tile img')).toHaveCount(0)
-  await page.getByRole('radio', { name: 'List' }).check()
-  await expect(page.getByRole('switch', { name: 'Show covers' })).toHaveCount(0)
+  await setLibraryView(page, { layout: 'List' })
+  await expect((await openLibraryView(page)).getByRole('switch', { name: 'Show covers' })).toHaveCount(0)
   expect(coverAsks).toEqual([])
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { closeNext, foldNotices, NOTICE_RANK, orderNotices, type Notice, type NoticeId } from './noticeModel'
+import { closeNext, dismissedNotices, foldNotices, NOTICE_RANK, orderNotices, type Notice, type NoticeId } from './noticeModel'
 
 type Kind = keyof typeof NOTICE_RANK
 
@@ -42,6 +42,16 @@ describe('orderNotices', () => {
 
   it('falls back to urgency when the held notice has gone', () => {
     expect(texts(order(['spendNear', 'remoteWarn'], 'backup'))).toEqual(['remoteWarn', 'spendNear'])
+  })
+})
+
+describe('a notice the person closed', () => {
+  it('leaves the page and is listed for the bell, most urgent first', () => {
+    const closed = (kind: Kind): Notice => ({ ...notice(kind), dismissed: true })
+    const found = [closed('spendNear'), notice('remoteWarn'), null, closed('backupProblem')]
+    expect(texts(orderNotices(found, 'backup'))).toEqual(['remoteWarn'])
+    expect(texts(dismissedNotices(found))).toEqual(['backupProblem', 'spendNear'])
+    expect(dismissedNotices([null, notice('spendNear')])).toEqual([])
   })
 })
 

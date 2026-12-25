@@ -8,8 +8,9 @@ No FastAPI import: plain dicts in and out. Nothing returns line text.
 """
 import db
 import source_change
+from core import kept_as_checked
 from services import ownership_service, translate_run_service
-from lib.errors import ConflictError, InvalidInputError
+from lib.errors import ConflictError, InvalidInputError, UnsupportedOperationError
 
 MAX_LINES = 10000
 
@@ -33,9 +34,11 @@ def _id_list(line_ids) -> list:
 
 
 def get_source_changed(drama_id: int) -> dict:
-    """The lines flagged `source_changed`, in line order: {count, line_ids}."""
-    ids = [ln.id for ln in _lines_by_id(drama_id).values() if _flagged(ln)]
-    return {"count": len(ids), "line_ids": ids}
+    """The lines flagged `source_changed`, in line order: {count, line_ids,
+    checked_count}; the last counts those start_retranslate leaves alone."""
+    flagged = [ln for ln in _lines_by_id(drama_id).values() if _flagged(ln)]
+    return {"count": len(flagged), "line_ids": [ln.id for ln in flagged],
+            "checked_count": sum(kept_as_checked(ln, True) for ln in flagged)}
 
 
 def keep_english(drama_id: int, line_ids) -> dict:
@@ -61,15 +64,21 @@ def start_retranslate(drama_id: int, line_ids, **run_options) -> dict:
     the caller's run options, over exactly the given lines still flagged
     `source_changed`. A line whose English is edited while the run works
     keeps the edit (own_lines_only, with the English read here as
-    expected_en). ConflictError when none of them is flagged any more."""
+    expected_en), and one marked Checked is left alone. ConflictError when
+    none of them is flagged any more, UnsupportedOperationError when those
+    that are are all Checked."""
     wanted = _id_list(line_ids)
     by_id = _lines_by_id(drama_id)
     if not set(wanted) <= set(by_id):
         raise InvalidInputError("line_ids must be this title's line ids.")
-    ids = sorted(lid for lid in wanted if _flagged(by_id[lid]))
-    if not ids:
+    flagged = sorted(lid for lid in wanted if _flagged(by_id[lid]))
+    if not flagged:
         raise ConflictError('None of these lines is marked "source changed" any more.',
                             details={"reason": "stale_preview"})
+    ids = [lid for lid in flagged if not kept_as_checked(by_id[lid], True)]
+    if not ids:
+        raise UnsupportedOperationError(
+            "These lines are Checked, so their English stays. Untick Checked on the ones to retranslate.")
     return translate_run_service.start_translate_run(
         drama_id, line_ids=ids, force_retranslate=True, own_lines_only=True,
-        expected_en={lid: by_id[lid].en or "" for lid in ids}, **run_options)
+        expected_en={lid: by_id[lid].en or "" for lid in ids}, keep_checked=True, **run_options)

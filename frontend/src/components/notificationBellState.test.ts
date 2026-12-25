@@ -8,8 +8,10 @@ import {
   isUnread,
   isoTime,
   kindBadge,
+  noRowsText,
   readSeen,
   retriedText,
+  rowLink,
   seenAfter,
   shortAgo,
   startsAtText,
@@ -27,6 +29,7 @@ const item = (id: number, at: number, kind: NotificationItem['kind'] = 'job_done
   follow_id: null,
   starts_at: null,
   target: null,
+  job_id: null,
 })
 
 function memoryStorage(): Storage {
@@ -130,6 +133,27 @@ describe('labels', () => {
     expect(targetLink({ page: 'review', drama_id: 1.5, series_id: null, follow_id: null })).toBeNull()
     expect(targetLink({ page: 'settings', drama_id: 1 } as unknown as NotificationTarget)).toBeNull()
     expect(targetLink({ page: 'jobs', href: 'https://example.com' } as unknown as NotificationTarget)?.href).toBe('#/jobs')
+  })
+
+  it('sends a failed job to its own details, and other rows to the place they name', () => {
+    const target = { page: 'watch', drama_id: 4, series_id: null, follow_id: null } as const
+    const failed = { ...item(1, 1, 'job_failed'), job_id: 'translate_4' }
+    expect(rowLink(failed)).toEqual({ href: '#/jobs?job=translate_4', title: 'Open this job on the Jobs page', label: 'See details' })
+    expect(rowLink({ ...failed, target })?.href).toBe('#/jobs?job=translate_4')
+    expect(rowLink({ ...failed, job_id: null })).toMatchObject({ href: '#/jobs', label: 'Open' })
+    // A finished job opens its title; one that finished with errors, or has no title, comes with no target.
+    const done = { ...item(1, 1, 'job_done'), job_id: 'translate_4' }
+    expect(rowLink({ ...done, target })).toMatchObject({ href: '#/watch/4', label: 'Open' })
+    expect(rowLink(done)).toMatchObject({ href: '#/jobs?job=translate_4', label: 'See details' })
+    expect(rowLink(item(1, 1, 'chapters'))).toMatchObject({ href: '#/updates', label: 'Open' })
+    expect(rowLink(item(1, 1, 'resource'))).toBeNull()
+  })
+
+  it('says there is nothing new only once a list has arrived', () => {
+    expect(noRowsText(false, false)).toBe('Loading…')
+    expect(noRowsText(false, true)).toBe('Could not load alerts.')
+    expect(noRowsText(true, false)).toBe('Nothing new. Finished, failed and waiting jobs show up here.')
+    expect(noRowsText(true, true)).toBe('Nothing new. Finished, failed and waiting jobs show up here.')
   })
 
   it('shows a scheduled start in this browser\'s time, and nothing without one', () => {

@@ -39,8 +39,9 @@ Click the extension on a page you're reading:
 
 - **Translate this page** — the largest page-sized image on screen.
 - **Everything visible** — a spread, or a whole visible strip. For a whole chapter in a scrolling reader, see *Capturing a whole chapter* below.
-- **Send pages to** — which drama they land in. Remembered per site, so
-  reading a long series isn't a per-page decision.
+- **Send pages to** — which drama they land in. Remembered per site as soon
+  as you pick it (picking Auto forgets it), so reading a long series isn't a
+  per-page decision.
 - **Auto (the default when no drama is picked)** — the app finds or
   creates the title the page belongs to, so nothing needs picking first.
   The page's titles (sharing title, first heading, tab title) are cleaned
@@ -234,7 +235,7 @@ overwritten; only bubbles still untranslated are translated, or a note points
 to Scanlate when no engine is set. Capture sends no chapter labels, so an
 identical page shared by two chapters (credits) is reused too, not duplicated.
 
-A translated page gets what a Scanlate run sends with it: the series cast's pronouns and voice notes, and, while *Show the comic page to the translator* is on, the page's picture, read as Scanlate reads it: by Gemma 4 31B on Ollama's servers when the engine is a cloud one (DeepSeek included) and Ollama is signed in, else by the engine itself (Claude as Haiku 5.5; DeepSeek then sends text only). That setting's cost note applies: a page with its picture costs several times the text alone. If the picture request fails, the page is translated from its text.
+A translated page gets what a Scanlate run sends with it: the series cast's names, pronouns and voice notes, and, while *Show the comic page to the translator* is on, the page's picture (with the cast's own pictures, while *Show the cast's pictures to the translator* is on too), read as Scanlate reads it: by Gemma 4 31B on Ollama's servers when the engine is a cloud one (DeepSeek included) and Ollama is signed in, else by the engine itself (Claude as Haiku 5.5; DeepSeek then sends text only). That setting's cost note applies: a page with its picture costs several times the text alone. If the picture request fails, the page is translated from its text.
 
 Everything funnels into the existing, tested pipeline
 (`scanlate.detect_and_ocr_page` → `scanlate_translate.translate_page_bubbles`) and

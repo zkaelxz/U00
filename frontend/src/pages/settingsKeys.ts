@@ -3,6 +3,7 @@
 // dropped the moment a request is sent (success or failure).
 import { ApiError } from '../api/client'
 import { humanize } from '../components/labels'
+import { COMPATIBLE_ADDRESS, COMPATIBLE_ENGINE } from './settings/openaiCompatible'
 import { ENDPOINTS } from './settings/preferences'
 import { couldNotReachBaihe, keyWritesRefused, SESSION_ENDED } from '../components/errorMessages'
 
@@ -13,17 +14,22 @@ const SECRET_ENGINES: { engine: string; label: string }[] = [
   { engine: 'deepseek', label: 'DeepSeek' },
   { engine: 'gemini', label: 'Gemini' },
   { engine: 'openai', label: 'OpenAI' },
+  { engine: 'openai_compatible', label: 'OpenAI-compatible' },
   { engine: 'groq', label: 'Groq' },
   { engine: 'hf_token', label: 'Hugging Face' },
 ]
 
 type KeyRow = { engine: string; label: string; writable: boolean }
 
+// The OpenAI-compatible server's key belongs to its address, so both are set on that server's own card.
+const ON_THEIR_OWN_CARD: string[] = [COMPATIBLE_ENGINE, COMPATIBLE_ADDRESS]
+
 /** The rows to show: write-only secrets first, then any other key the API reports (not the server addresses, which have their own block). */
 export function keyRows(engineKeys: Record<string, boolean>): KeyRow[] {
-  const secrets = SECRET_ENGINES.filter(({ engine }) => engine in engineKeys).map((e) => ({ ...e, writable: true }))
+  const secrets = SECRET_ENGINES.filter(({ engine }) => engine in engineKeys && !ON_THEIR_OWN_CARD.includes(engine))
+    .map((e) => ({ ...e, writable: true }))
   const others = Object.keys(engineKeys)
-    .filter((name) => !SECRET_ENGINES.some((e) => e.engine === name) && !ENDPOINTS.some((e) => e.name === name))
+    .filter((name) => !SECRET_ENGINES.some((e) => e.engine === name) && !ENDPOINTS.some((e) => e.name === name) && !ON_THEIR_OWN_CARD.includes(name))
     .map((name) => ({ engine: name, label: humanize('engine', name), writable: false }))
   return [...secrets, ...others]
 }

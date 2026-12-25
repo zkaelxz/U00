@@ -151,10 +151,13 @@ def _context_tokens(recent: list) -> float:
     return sum(pricing.estimate_text_tokens(z) + pricing.estimate_text_tokens(e) for z, e in recent)
 
 
-def _estimate(engine_name: str, zh: str, prompt_tokens: float, context_tokens: float = 0) -> float:
+def _estimate(engine_name: str, zh: str, prompt_tokens: float, context_tokens: float = 0) -> float | None:
     """Cost of one single-line call: the whole fixed prompt (instructions,
     glossary, style guide, novel excerpt) plus the line and its context,
-    with the same CJK-aware token estimate as the run estimate. No key needed."""
+    with the same CJK-aware token estimate as the run estimate. No key needed.
+    None for an engine whose price is not known."""
+    if engine_registry.price_unknown(engine_name):
+        return None
     probe = _Probe(engine_name)
     input_tokens = int(prompt_tokens + context_tokens + pricing.estimate_text_tokens(zh)) + 100
     output_tokens = int(len(zh) / 2.5) + 20
@@ -214,7 +217,7 @@ def _log_failure(exc: Exception):
         pass
 
 
-def _refuse_over_cap(engine_name: str, free_tier: bool, estimate: float):
+def _refuse_over_cap(engine_name: str, free_tier: bool, estimate: float | None):
     # The engine is built with its default model, which is never a hosted tag.
     if not translate_run_service.engine_cap_applies(engine_name, free_tier, None):
         return
@@ -225,14 +228,14 @@ def _refuse_over_cap(engine_name: str, free_tier: bool, estimate: float):
     _, refusal = pricing.resolve_cost_cap(None, monthly, spent)
     if refusal:
         raise UnsupportedOperationError(refusal)
-    if spent + estimate > monthly:
+    if estimate is not None and spent + estimate > monthly:
         raise UnsupportedOperationError(
             "This would go over your monthly spending cap. Raise the cap in Settings to try it.")
 
 
 def _log_spend(drama_id: int, engine_name: str, engine) -> float:
     """Logs whatever the engine reports it used (a failed or rejected call
-    can still be billed) and returns its cost."""
+    can still be billed) and returns its cost, 0 when its price is not known."""
     usage = getattr(engine, "last_usage", None) or {}
     if not usage:
         return 0.0
@@ -327,4 +330,5 @@ def try_line(drama_id: int, line_id: int, engine_name: str) -> dict:
         raise ServiceError("The engine returned no translation for this line.")
     return {"drama_id": drama_id, "line_id": line.id, "engine": engine_name,
             "model": getattr(engine, "model", None), "text": drop_em_dashes(text.strip(), line.zh),
-            "based_on_en": line.en or "", "cost_usd": round(cost, 6)}
+            "based_on_en": line.en or "",
+            "cost_usd": None if engine_registry.price_unknown(engine_name) else round(cost, 6)}

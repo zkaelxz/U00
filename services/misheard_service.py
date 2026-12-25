@@ -230,7 +230,7 @@ def apply(drama_id: int, heard: str, suggested: str, line_id: int | None = None,
                        {"zh": ln.zh, "en": ln.en, "flag": ln.flag}))
     if not writes:
         return {"applied": 0, "skipped": 0}
-    db.save_line_history_snapshot(drama_id, lines, "before mis-heard word fix")
+    db.save_line_history_snapshot(drama_id, lines, "before mis-heard word fix", small_change=len(writes) == 1)
     missed = set(db.update_lines_fields_if_many(drama_id, writes))
     done = [ln for ln in changing if ln.id not in missed]
     if done:
