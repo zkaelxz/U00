@@ -357,6 +357,7 @@ export function ReviewToolbar({ searchRef, ...p }: Props) {
                   e.preventDefault()
                   apply(f)
                 }}
+                onKeyUp={() => { byKeys.current = false }}
                 onChange={() => {
                   if (byKeys.current) setBrowsed(f === p.filter ? null : f)
                   else apply(f)

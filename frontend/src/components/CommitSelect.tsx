@@ -43,6 +43,8 @@ export function CommitSelect({ value, onCommit, children, disabled, ...rest }: P
             setDraft(null)
           } else byKeys.current = movesChoice(e)
         }}
+        // A change with no key down (assistive tech, a picker) is a pick.
+        onKeyUp={() => { byKeys.current = false }}
         onChange={(e) => {
           const next = e.target.value
           if (byKeys.current) setDraft(next === value ? null : next)
