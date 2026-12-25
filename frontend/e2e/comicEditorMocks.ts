@@ -27,6 +27,7 @@ export interface EditorRegion {
   align: string | null
   outline: string | null
   line_spacing: number | null
+  tilt: number | null
 }
 
 export interface EditorStub {
@@ -41,7 +42,7 @@ export interface EditorStub {
   patches: { path: string; body: { expected_rev: number; expected?: unknown; changes: Record<string, unknown> } }[]
   undos: { expected_rev: number }[]
   redos: { expected_rev: number; mode: string }[]
-  erases: { expected_rev: number; strokes: { r: number; p: number[][] }[] }[]
+  erases: { expected_rev: number; strokes: { r: number; p: number[][]; m?: string }[] }[]
   renders: unknown[]
   pageGets: number
   // Layout previews answered so far; `layoutFails` refuses the next one.
@@ -52,7 +53,7 @@ export interface EditorStub {
 const region = (id: number, idx: number, x: number, y: number, text: string, source: string): EditorRegion => ({
   id, idx, x, y, w: 300, h: 100, source_text: source, translated_text: text, font_size: 18, font_category: 'regular',
   kind: 'bubble', skip: false, include_sfx: false, text_color: null, locked: false,
-  align: null, outline: null, line_spacing: null,
+  align: null, outline: null, line_spacing: null, tilt: null,
 })
 
 export async function mockEditor(page: Page): Promise<EditorStub> {

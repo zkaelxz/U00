@@ -69,6 +69,9 @@
 .ce-ink polyline { fill: none; stroke: var(--accent); stroke-opacity: 0.45; stroke-linecap: round; stroke-linejoin: round; }
 .ce-remove { display: grid; gap: var(--space-2); padding: var(--space-2); border-radius: 8px; background: rgb(0 0 0 / 55%); color: #fff; font-size: var(--text-xs); }
 
+.ce-ink polyline.ce-ink-restore { stroke: #2e9e5b; }
+.ce-ink-ring { fill: none; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ce-remove-mode { display: flex; gap: var(--space-2); }
 /* A text-style button beside the status line, so the header keeps its height and the page stays where it was. */
 .ce-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
 .ce-find { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text); text-decoration: underline; cursor: pointer; }

@@ -38,6 +38,7 @@ class ComicRegionFields(BaseModel):
     align: Optional[Literal["left", "center", "right"]] = None
     outline: Optional[Literal["on", "off"]] = None
     line_spacing: Optional[float] = Field(None, ge=0.7, le=1.6)
+    tilt: Optional[float] = Field(None, ge=-45, le=45)
 
 
 class ComicRegionEditRequest(BaseModel):
@@ -91,6 +92,8 @@ class ComicEraseStroke(BaseModel):
     model_config = ConfigDict(extra="forbid")
     r: int = Field(ge=1, le=200)
     p: list[list[int]] = Field(min_length=1, max_length=400)
+    # "restore" paints the page's original pixels back; absent or "erase" paints the area out.
+    m: Literal["erase", "restore"] | None = None
 
 
 class ComicEraseRequest(BaseModel):

@@ -77,10 +77,12 @@ def _tilts_and_lines(page, regions: list):
     """Per region its text angle, and for a sign whose lettering is one line on a pale band the
     (strip, angle, size) of that line, which also gives the angle: the skew detector is thrown off by
     the busy art round such a band."""
-    lines = [sign_text_line(page, b) if b.get("kind") == "sign" else None for b in regions]
+    # A box's own tilt, even 0, wins over every estimate: it is the hand correction of a wrong one.
+    lines = [sign_text_line(page, b) if b.get("kind") == "sign" and b.get("tilt") is None else None for b in regions]
     # A few columns of vertical lettering can score best at a slant; the English that replaces
     # them reads across, so it is set level.
-    angles = [line[1] if line else 0.0 if b.get("orientation") == "vertical"
+    angles = [float(b["tilt"]) if b.get("tilt") is not None else line[1] if line
+              else 0.0 if b.get("orientation") == "vertical"
               else scanlate_tilt.estimate_text_angle(page, b)
               for line, b in zip(lines, regions)]
     return angles, lines
@@ -340,6 +342,7 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
     os.close(fd)
     try:
         page = decode_page(image_path)
+        untouched = scanlate_hand_erase.copy_for_restore(page, erase_marks)
         masked = _timed_page_mask(page, notes)
         found = _read_lettering(image_path, page, bubbles, match_color, erase_marks, masked[0])
         captions = found.captions
@@ -349,8 +352,7 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         _erase_lettering_of(image_path, found.balloons, page, found.gray, notes, look.erase_grow, masked)
 
         _erase_captions(page, captions, masked[0], notes)
-        if erase_marks and not scanlate_hand_erase.paint_out(page, erase_marks):
-            _note_inpaint_fallback(notes, "The brushed areas were painted out with plain OpenCV, which leaves faint ghosts.")
+        _apply_brush_strokes(page, erase_marks, untouched, notes)
         found.censored.put_back(page)
         pil_img = Image.fromarray(np.ascontiguousarray(page[:, :, ::-1]))
         _letter_page(pil_img, image_path, found, font_path, custom_fonts, rect_layout, look, notes)
@@ -362,6 +364,11 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         if os.path.exists(result_path):
             os.remove(result_path)
     return out_path, skipped_blank
+
+
+def _apply_brush_strokes(page, erase_marks, untouched, notes) -> None:
+    if erase_marks and not scanlate_hand_erase.apply_strokes(page, erase_marks, untouched):
+        _note_inpaint_fallback(notes, "The brushed areas were painted out with plain OpenCV, which leaves faint ghosts.")
 
 
 def _note_inpaint_fallback(notes, message: str) -> None:

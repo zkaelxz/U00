@@ -408,6 +408,14 @@ h4 { margin-block: 1.67em; font-size: 0.83em; }
 .skip-link:focus { top: var(--space-2); }
 #main-content:focus { outline: none; }
 
+/* A focused control must not be scrolled to a place under the sticky header or the phone bar. Per control, not scroll-padding
+   on html, because --bar-h and --page-inset-bottom are set further down. The bars' own controls are left out: their room
+   above would scroll the page to the top to make it. */
+:where(a[href], button, input, select, textarea, summary, [tabindex]):where(:not(:is(.app-header, .app-rail, .phone-bar, .ws-strip, .ws-next-bar, .review-toolbar, .review-editbar, .review-selbar, .selection-bar, .review-float, dialog) *)) {
+  scroll-margin-top: calc(var(--bar-h, 0px) + var(--space-2));
+  scroll-margin-bottom: calc(var(--page-inset-bottom, 0px) + var(--space-2));
+}
+
 a { color: var(--accent-text); text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); transition: text-decoration-color var(--dur-2) var(--ease); }
 /* A faint underline keeps inline links findable without the heavy default; hover and focus restore it. */
 a:hover { text-decoration-color: currentColor; }

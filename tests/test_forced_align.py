@@ -491,8 +491,10 @@ class TestLoadQwen3Aligner:
         sys.modules["torch"] = fake_torch
 
         import qwen3_native
-        self._native_saved = (qwen3_native.NativeQwen3Aligner.__dict__["from_pretrained"],
-                              qwen3_native.installed_transformers_version)
+        # A test that installs twice must still restore the real loader, not the first fake.
+        if not hasattr(self, "_native_saved"):
+            self._native_saved = (qwen3_native.NativeQwen3Aligner.__dict__["from_pretrained"],
+                                  qwen3_native.installed_transformers_version)
         qwen3_native.NativeQwen3Aligner.from_pretrained = staticmethod(
             lambda model_id, device, dtype: from_pretrained(model_id, dtype, device))
         qwen3_native.installed_transformers_version = lambda: "5.19.0"
@@ -645,3 +647,55 @@ class TestAlignChunkPunctuation:
                                  str(tmp_path))
         assert (min(result[0]), max(result[0])) == (0.0, 1.0)
         assert (min(result[1]), max(result[1])) == (1.0, 2.0)
+
+
+class TestEarlyUnitsMoveToSpeech:
+    """The aligner put a line's first characters on background noise seconds before the speech."""
+
+    def _times(self, monkeypatch, tmp_path, units, speech):
+        import forced_align as fa
+        monkeypatch.setattr(
+            fa, "_extract_audio_slice",
+            lambda audio_path, start, end, out_path: open(out_path, "wb").close())
+        monkeypatch.setattr(fa, "_speech_spans_of_slice", lambda path: speech)
+        text = "".join(c for c, _, _ in units)
+        lines = [Line(idx=0, start=0.0, end=30.0, zh=text)]
+
+        class FakeModel:
+            def align(self, audio, text, language):
+                return [[FakeUnit(c, s, e) for c, s, e in units]]
+
+        return fa._align_chunk(FakeModel(), "/a.wav", lines, "Chinese", str(tmp_path))[0]
+
+    def test_characters_in_noise_before_the_speech_start_with_the_speech(self, monkeypatch, tmp_path):
+        # Title 99: the first two characters at 9.2 s and 11.68 s, speech from about 14 s.
+        units = [("你", 9.2, 9.28), ("好", 11.68, 11.76), ("我", 14.4, 14.6), ("们", 14.6, 14.8)]
+        times = self._times(monkeypatch, tmp_path, units, [(14.0, 20.0)])
+        starts = times[0::2]
+        assert min(starts) >= 14.0
+        assert starts == sorted(starts)
+        assert times[4:] == [14.4, 14.6, 14.6, 14.8]
+
+    def test_correct_times_do_not_move(self, monkeypatch, tmp_path):
+        units = [("你", 14.1, 14.3), ("好", 14.3, 14.5), ("吗", 16.0, 16.2)]
+        times = self._times(monkeypatch, tmp_path, units, [(14.0, 17.0)])
+        assert times == [14.1, 14.3, 14.3, 14.5, 16.0, 16.2]
+
+    def test_a_unit_just_before_detected_speech_stays(self, monkeypatch, tmp_path):
+        # Quiet speech the detector clips: only a unit a full second or more ahead of it moves.
+        units = [("你", 13.4, 13.6), ("好", 14.2, 14.4)]
+        times = self._times(monkeypatch, tmp_path, units, [(14.0, 17.0)])
+        assert times == [13.4, 13.6, 14.2, 14.4]
+
+    @pytest.mark.parametrize("speech", [None, []])
+    def test_without_speech_regions_the_aligner_times_stand(self, monkeypatch, tmp_path, speech):
+        units = [("你", 9.2, 9.28), ("好", 14.4, 14.6)]
+        times = self._times(monkeypatch, tmp_path, units, speech)
+        assert times == [9.2, 9.28, 14.4, 14.6]
+
+    def test_a_line_after_a_pause_is_moved_the_same_way(self, monkeypatch, tmp_path):
+        units = [("你", 2.0, 2.2), ("好", 2.2, 2.4), ("我", 9.0, 9.2), ("们", 20.4, 20.6)]
+        times = self._times(monkeypatch, tmp_path, units, [(2.0, 3.0), (20.0, 21.0)])
+        starts = times[0::2]
+        assert starts[:2] == [2.0, 2.2]
+        assert starts[2] >= 20.0 and starts[3] >= starts[2]

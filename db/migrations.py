@@ -417,6 +417,9 @@ def _migrate_scanlate_columns(conn):
         db._safe_alter(conn, "ALTER TABLE bubbles ADD COLUMN outline TEXT")
     if "line_spacing" not in bubble_cols:
         db._safe_alter(conn, "ALTER TABLE bubbles ADD COLUMN line_spacing REAL")
+    if "tilt" not in bubble_cols:
+        # Degrees set by hand to slant a box's lettering; NULL keeps the angle read from the original.
+        db._safe_alter(conn, "ALTER TABLE bubbles ADD COLUMN tilt REAL")
     page_cols = {r[1] for r in conn.execute("PRAGMA table_info(pages)").fetchall()}
     if "rev" not in page_cols:
         # rev is bumped by every id-preserving region write

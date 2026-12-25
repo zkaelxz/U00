@@ -9,6 +9,8 @@ dialog.sheet {
   max-height: calc(100dvh - 2 * var(--space-4));
   overflow-y: auto;
 }
+/* Keeps a focused field above a sheet's sticky buttons. */
+dialog.sheet:has(.sheet-actions, .drama-detail-actions) { scroll-padding-bottom: 5rem; }
 dialog.sheet::backdrop { background: color-mix(in srgb, black 45%, transparent); }
 /* Fade only: a transform would shift the sheet's box while it opens. */
 @keyframes sheet-in { from { opacity: 0; } }

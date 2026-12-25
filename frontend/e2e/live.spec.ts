@@ -672,7 +672,7 @@ test('watching: stream chips switch sessions, lines scroll in their own box with
   expect(await tv.evaluate((el) => getComputedStyle(el).position)).toBe('fixed')
   await expect(page.getByRole('button', { name: 'Exit TV mode' })).toBeVisible()
   await expect(live.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
-  // The bar stays while the pointer rests on it, hides after idle time away from it, and a tap on the picture shows and hides it.
+  // The bar stays while the pointer rests on it, hides after idle time away from it, a mouse click on the picture never hides it, and a touch tap shows and hides it.
   const bar = page.locator('.live-tv-bar')
   await bar.getByRole('radio', { name: 'Large', exact: true }).hover()
   await page.clock.runFor(20_000)
@@ -680,14 +680,28 @@ test('watching: stream chips switch sessions, lines scroll in their own box with
   await page.mouse.move(300, 100)
   await page.clock.runFor(9_000)
   await expect(bar).not.toHaveAttribute('data-shown', 'true')
-  // Not mouse.click: it sends a pointer move first, which brings the bar back by itself, and the press then hides it.
-  const tap = async () => {
-    await page.mouse.down()
-    await page.mouse.up()
-  }
+  await page.mouse.move(310, 110)
+  await expect(bar).toHaveAttribute('data-shown', 'true')
+  await page.mouse.click(310, 110)
+  // Time for a wrong hide to reach the page, so the check after it cannot pass early.
+  await page.clock.runFor(1_000)
+  await expect(bar).toHaveAttribute('data-shown', 'true')
+  await page.clock.runFor(9_000)
+  await expect(bar).not.toHaveAttribute('data-shown', 'true')
+  // A synthetic press: the desktop project has no touch screen.
+  const tap = () => tv.dispatchEvent('pointerdown', { pointerType: 'touch', bubbles: true })
   await tap()
   await expect(bar).toHaveAttribute('data-shown', 'true')
   await tap()
+  await expect(bar).not.toHaveAttribute('data-shown', 'true')
+  // Quiet after that tap: a pointer move leaves it hidden, a click brings it back.
+  await page.mouse.move(320, 120)
+  await expect(bar).not.toHaveAttribute('data-shown', 'true')
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(bar).toHaveAttribute('data-shown', 'true')
+  await bar.getByRole('button', { name: 'Hide controls' }).click()
+  await page.mouse.move(330, 130)
   await expect(bar).not.toHaveAttribute('data-shown', 'true')
   await page.keyboard.press('ArrowLeft')
   await expect(bar).toHaveAttribute('data-shown', 'true')

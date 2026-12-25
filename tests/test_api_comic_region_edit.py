@@ -927,3 +927,23 @@ def test_alignment_outline_and_line_spacing_refuse_other_values(client):
                     {"line_spacing": 0.2}):
         r = client.patch(_url(did, pid, rid), json={"expected_rev": 0, "changes": changes})
         assert r.status_code in (400, 422), changes
+
+
+def test_a_box_can_take_its_own_tilt_and_clear_it(client):
+    did, pid, (rid, other) = _page()
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 0, "changes": {"tilt": -12.5}})
+    assert r.status_code == 200, r.text
+    box = next(g for g in r.json()["regions"] if g["id"] == rid)
+    assert box["tilt"] == -12.5
+    assert _row(pid, other)["tilt"] is None
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 1, "changes": {"tilt": 0}})
+    assert next(g for g in r.json()["regions"] if g["id"] == rid)["tilt"] == 0
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 2, "changes": {"tilt": None}})
+    assert next(g for g in r.json()["regions"] if g["id"] == rid)["tilt"] is None
+
+
+def test_tilt_refuses_a_turn_past_45_degrees(client):
+    did, pid, (rid, _o) = _page()
+    for tilt in (46, -90):
+        r = client.patch(_url(did, pid, rid), json={"expected_rev": 0, "changes": {"tilt": tilt}})
+        assert r.status_code in (400, 422), tilt
