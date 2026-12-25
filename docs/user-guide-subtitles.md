@@ -308,8 +308,8 @@ In Guided, the Run tab leaves out its **Advanced options** (the tuning); the bas
 estimate stay, and the **Tools** tab keeps a **Speakers** group (expected, min and max speakers, re-detect). With
 Nemotron, Min and Max speakers are hidden, and the line under Transcribe says "speakers on, auto" until you type
 a count. All tools shows everything.
-An audio or video title's Guided page is the title's own page. Its head has a back link to the series (by name; the
-Library for a title outside a series), the cover (or a coloured tile with the name's first character), the name
+An audio or video title's Guided page is the title's own page. Its head has a back link to the page you came from
+(the Library, a series, Jobs, search..., by name; the Library when you opened the title directly), the cover (or a coloured tile with the name's first character), the name
 ("Ep 3 · The Lantern"), one line with the episode, length, languages, owner and sharing, at most one chip
 ("9 lines worth a look") and the main button: the step to do (**Add media**, **Transcribe and build glossary**,
 **Translate N lines**) until every line has English, then **▶ Watch with English** (the Watch page, where the share

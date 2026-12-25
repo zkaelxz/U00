@@ -1,4 +1,4 @@
-/** The head of an audio or video title's own page: back to its series, the cover, the name, one meta line, one status chip, the main buttons and the grouped ⋯ menu. */
+/** The head of an audio or video title's own page: back to the page that opened it, the cover, the name, one meta line, one status chip, the main buttons and the grouped ⋯ menu. */
 import { useId, useState } from 'react'
 
 import { nameLang } from '../../hanScript'
@@ -9,6 +9,7 @@ import { DramaTile } from '../../components/DramaCards'
 import { OpenFolderButton } from '../../components/OpenFolderButton'
 import { Sheet } from '../../components/Sheet'
 import { badgeClass, buttonClass } from '../../components/uiClasses'
+import { titleOrigin } from '../../nav/navHistory'
 import { routeHref } from '../../router'
 import type { TitleOverview } from '../../types/workspace'
 import { safeHref } from '../discover/discoverFormat'
@@ -29,8 +30,6 @@ interface Props {
   progress: TitleProgressInput
   /** Null until the Overview facts arrive (or when they can't be read). */
   facts: TitleOverview | null
-  /** The series' name once known; the back link reads "Series" until then. */
-  seriesName: string | null
   phone: boolean
   onJobFinished: () => void
   onView: (v: TitleView) => void
@@ -40,7 +39,7 @@ interface Props {
   onSearch: () => void
 }
 
-export function TitleHead({ id, drama, title, progress, facts, seriesName, phone, onJobFinished, onView, onCheck, onSearch }: Props) {
+export function TitleHead({ id, drama, title, progress, facts, phone, onJobFinished, onView, onCheck, onSearch }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const steps = titleSteps(progress)
   const englishDone = steps.find((s) => s.key === 'english')?.state === 'done'
@@ -49,8 +48,9 @@ export function TitleHead({ id, drama, title, progress, facts, seriesName, phone
   const heading = titleHeading(title, drama.episode_number)
   const meta = metaLine({ episode: drama.episode_number, sourceLanguage: drama.source_language, facts })
   const chip = statusChip(progress.riskCount, englishDone)
-  const back = drama.series_id != null
-    ? { href: routeHref({ name: 'series', id: drama.series_id }), text: seriesName ?? 'Series', label: `Back to ${seriesName ?? 'the series'}` }
+  const from = titleOrigin()
+  const back = from
+    ? { href: from.href, text: from.name || 'Back', label: from.name ? `Back to ${from.name}` : 'Back' }
     : { href: routeHref({ name: 'library' }), text: 'Library', label: 'Back to Library' }
   // Once every line has English the title can be watched, so Watch leads and the step still to do (Check, then Export)
   // follows it; before that the step to do leads, as it always has. A run under way keeps its own button and progress.

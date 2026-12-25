@@ -71,7 +71,7 @@ function useTitleFacts(id: number, on: boolean, tick: number): TitleOverview | n
   return facts
 }
 
-// The title's series, for the back link's name and the Episodes row; null outside a series or when it can't be read.
+// The title's series, for the Episodes row; null outside a series or when it can't be read.
 function useSeries(seriesId: number | null, on: boolean): SeriesPageData | null {
   const [series, setSeries] = useState<SeriesPageData | null>(null)
   useEffect(() => {
@@ -202,7 +202,7 @@ export function SimpleStagePage({ id, title, error, refetch, drama, simple, stag
   )
   // `simple` is true only for audio and video, the only kinds whose Simple pages link to Review.
   const Stage = shown ? STAGE_COMPONENTS[shown] : null
-  // Review leads back to the Library, as the title page does (to its series there); the other steps lead back to the title page.
+  // Review leads back to the Library, as a title page opened directly does; the other steps lead back to the title page.
   const back = stage === 'review'
     ? { href: routeHref({ name: 'library' }), label: 'Back to Library', text: 'Library' }
     : { href: routeHref({ name: 'drama', id, stage: null }), label: 'Back to title page', text: 'Title page' }
@@ -220,7 +220,6 @@ export function SimpleStagePage({ id, title, error, refetch, drama, simple, stag
           title={title}
           progress={steps}
           facts={facts}
-          seriesName={series?.name ?? null}
           phone={phone}
           onJobFinished={onJobDone}
           onView={onView}

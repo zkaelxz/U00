@@ -207,8 +207,8 @@ test('a title in a series lists its episodes in order: a strip on the Overview, 
   )
   await page.goto('/#/drama/1')
   await page.getByRole('radio', { name: 'Guided', exact: true }).check()
-  // The head goes back to the series by name.
-  await expect(page.getByRole('link', { name: 'Back to Series Seven' })).toHaveAttribute('href', '#/series/7')
+  // Opened directly, the head goes back to the Library (from another page it goes back there instead).
+  await expect(page.getByRole('link', { name: 'Back to Library' })).toHaveAttribute('href', '#/library')
   const strip = page.getByRole('list', { name: 'Episodes' }).getByRole('link')
   await expect(strip).toHaveText(['Ep 1', 'Ep 2 ✓', 'Ep 3'])
   await expect(strip.nth(1)).toHaveAttribute('aria-current', 'page')

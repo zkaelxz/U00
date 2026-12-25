@@ -7,11 +7,17 @@ import type { TitleOverview } from '../../types/workspace'
 import { TitleHead } from './TitleHead'
 import type { TitleProgressInput } from './TitleTop'
 
+const nav = vi.hoisted(() => ({ origin: null as { href: string; name: string } | null }))
+vi.mock('../../nav/navHistory', () => ({ titleOrigin: () => nav.origin }))
+
 beforeEach(() => {
   const localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
   vi.stubGlobal('window', { location: { hash: '#/drama/3' }, localStorage, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  nav.origin = null
+})
 
 const drama = {
   id: 3, title_en: 'The Lantern', title_zh: '灯笼', media_type: 'video_drama', source_language: 'zh', source_url: null,
@@ -33,11 +39,10 @@ const AT = {
   loading: { ...base, audioReady: null, lineCount: null, translatedCount: 0, riskCount: null },
 } satisfies Record<string, TitleProgressInput>
 
-const render = (progress: TitleProgressInput, over: { drama?: DramaDetail; seriesName?: string | null; phone?: boolean; facts?: TitleOverview | null } = {}) =>
+const render = (progress: TitleProgressInput, over: { drama?: DramaDetail; phone?: boolean; facts?: TitleOverview | null } = {}) =>
   renderToStaticMarkup(
     <JobsContext.Provider value={{ jobs: [], error: null, polling: false, reload: () => {} }}>
-      <TitleHead id={3} drama={over.drama ?? drama} title="The Lantern" progress={progress} facts={over.facts === undefined ? facts : over.facts}
-        seriesName={over.seriesName === undefined ? 'Night Market Stories' : over.seriesName} phone={over.phone ?? false}
+      <TitleHead id={3} drama={over.drama ?? drama} title="The Lantern" progress={progress} facts={over.facts === undefined ? facts : over.facts} phone={over.phone ?? false}
         onJobFinished={() => {}} onView={() => {}} onCheck={() => {}} onSearch={() => {}} />
     </JobsContext.Provider>,
   )
@@ -47,10 +52,13 @@ const actions = (html: string) => {
 }
 
 describe('the title page head', () => {
-  it('goes back to the series by name, or to the Library outside a series', () => {
-    expect(render(AT.check)).toMatch(/<a [^>]*href="#\/series\/7"[^>]*aria-label="Back to Night Market Stories"[^>]*>.*Night Market Stories<\/span><\/a>/)
-    expect(render(AT.check, { seriesName: null })).toContain('<span class="ws-back-text">Series</span>')
-    expect(render(AT.check, { drama: { ...drama, series_id: null } })).toMatch(/href="#\/library"[^>]*aria-label="Back to Library"/)
+  it('goes back to the page that opened the title, by its name, or to the Library when opened directly', () => {
+    nav.origin = { href: '#/jobs', name: 'Jobs' }
+    expect(render(AT.check)).toMatch(/<a [^>]*href="#\/jobs"[^>]*aria-label="Back to Jobs"[^>]*>.*Jobs<\/span><\/a>/)
+    nav.origin = { href: '#/series/7', name: '' }
+    expect(render(AT.check)).toMatch(/href="#\/series\/7"[^>]*aria-label="Back"[^>]*>.*<span class="ws-back-text">Back<\/span>/)
+    nav.origin = null
+    expect(render(AT.check)).toMatch(/href="#\/library"[^>]*aria-label="Back to Library"/)
   })
 
   it('shows the cover tile with the first character, the episode and name, and one meta line', () => {
