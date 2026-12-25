@@ -326,6 +326,20 @@ const versionName = (v: { id: number; label: string | null }) => v.label || `Ver
 // line numbers are those saved with the versions, so they are shown, not
 // opened.
 function CompareSection({ dramaId, versions }: { dramaId: number; versions: VersionItem[] }) {
+  const [pair, setPair] = useState<[number, number]>([versions[1].id, versions[0].id])
+  const name = (id: number) => {
+    const v = versions.find((x) => x.id === id)
+    return v ? versionName(v) : `Version ${id}`
+  }
+  return (
+    <Section storageKey="review.compare" title="Compare versions" count={versions.length} summary={`${name(pair[0])} → ${name(pair[1])}`}>
+      <CompareVersions dramaId={dramaId} versions={versions} onPick={(l, r) => setPair([l, r])} />
+    </Section>
+  )
+}
+
+/** Two of a title's saved translations side by side: the lines whose English differs. Needs two versions or more. */
+export function CompareVersions({ dramaId, versions, onPick }: { dramaId: number; versions: VersionItem[]; onPick?: (left: number, right: number) => void }) {
   const textLang = useTitleTextLang()
   const [left, setLeft] = useState(versions[1].id)
   const [right, setRight] = useState(versions[0].id)
@@ -352,19 +366,14 @@ function CompareSection({ dramaId, versions }: { dramaId: number; versions: Vers
       {v.is_active ? ' (active)' : ''}
     </option>
   ))
-  const name = (id: number) => {
-    const v = versions.find((x) => x.id === id)
-    return v ? versionName(v) : `Version ${id}`
-  }
-
   return (
-    <Section storageKey="review.compare" title="Compare versions" count={versions.length} summary={`${name(left)} → ${name(right)}`}>
+    <>
       <div className="review-edit-row review-compare-pick">
         <Field label="Older">
-          <select value={left} disabled={busy} onChange={(e) => { setLeft(Number(e.target.value)); setResult(null) }}>{options}</select>
+          <select value={left} disabled={busy} onChange={(e) => { setLeft(Number(e.target.value)); onPick?.(Number(e.target.value), right); setResult(null) }}>{options}</select>
         </Field>
         <Field label="Newer">
-          <select value={right} disabled={busy} onChange={(e) => { setRight(Number(e.target.value)); setResult(null) }}>{options}</select>
+          <select value={right} disabled={busy} onChange={(e) => { setRight(Number(e.target.value)); onPick?.(left, Number(e.target.value)); setResult(null) }}>{options}</select>
         </Field>
       </div>
       <div className="review-actions">
@@ -406,6 +415,6 @@ function CompareSection({ dramaId, versions }: { dramaId: number; versions: Vers
           )}
         </>
       )}
-    </Section>
+    </>
   )
 }

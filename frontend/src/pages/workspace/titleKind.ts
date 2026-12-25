@@ -39,8 +39,14 @@ export const foldsTranslateOptions = (kind: TitleKind): boolean => kind === 'nov
 /** "Audio drama · Chinese to English" when the source language has a label, else just the kind of title. */
 export function kindBadgeText(mediaType: string | null | undefined, sourceLanguage: string | null | undefined): string {
   const kind = mediaTypeLabel(mediaType)
+  const languages = languagesText(sourceLanguage)
+  return languages ? `${kind} · ${languages}` : kind
+}
+
+/** "Chinese to English", or null for a language the app does not name. */
+export function languagesText(sourceLanguage: string | null | undefined): string | null {
   const code = (sourceLanguage ?? '').toLowerCase()
   // English is the language every title is translated into, so "English to English" would say nothing.
-  if (!code || code === 'en' || !Object.hasOwn(LANGUAGE_LABELS, code)) return kind
-  return `${kind} · ${languageLabel(code)} to English`
+  if (!code || code === 'en' || !Object.hasOwn(LANGUAGE_LABELS, code)) return null
+  return `${languageLabel(code)} to English`
 }
