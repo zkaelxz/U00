@@ -2,19 +2,27 @@
 // state and an open editor survive a tab switch.
 import type { TabInfo } from '../../../components/Tabs'
 
-export type GlossaryTab = 'terms' | 'find' | 'names' | 'packs' | 'instructions' | 'replacements' | 'retranslate'
+export type GlossaryTab = 'terms' | 'find' | 'names' | 'retranslate'
 
 export const GLOSSARY_TABS: TabInfo<GlossaryTab>[] = [
   { id: 'terms', label: 'Terms' },
   { id: 'find', label: 'Find terms' },
   { id: 'names', label: 'Names' },
-  { id: 'packs', label: 'Packs' },
-  { id: 'instructions', label: 'Instructions' },
-  { id: 'replacements', label: 'Replacements' },
   { id: 'retranslate', label: 'Re-translate' },
 ]
 
 export const isGlossaryTab = (v: unknown): v is GlossaryTab => GLOSSARY_TABS.some((t) => t.id === v)
+
+// Tabs that became folds inside another tab: a title remembered on one of them opens where it went.
+const MOVED_TABS: Record<string, GlossaryTab> = { packs: 'find', instructions: 'terms', replacements: 'terms' }
+
+export const glossaryTabFrom = (v: unknown): GlossaryTab | null =>
+  isGlossaryTab(v) ? v : typeof v === 'string' && Object.hasOwn(MOVED_TABS, v) ? MOVED_TABS[v] : null
+
+export function replacementsSummary(count: number | null): string | undefined {
+  if (count === null) return undefined
+  return count ? `${count} replacement${count === 1 ? '' : 's'}` : 'None yet'
+}
 
 export function instructionsSummary(text: string): string {
   const n = text.length

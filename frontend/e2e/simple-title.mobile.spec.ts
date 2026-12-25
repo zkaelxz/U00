@@ -5,6 +5,7 @@ import { expectNoSidewaysScroll } from './mockHelpers'
 import { clearLines } from './resegmentLlmMocks'
 import { serveJobs } from './workspaceJobPillMocks'
 import { openReviewMore, pickReviewFilter } from './reviewToolbar'
+import { pickTab } from './tabPicker'
 
 // The Simple title view at phone width. Title 1 is the seeded audio drama.
 
@@ -18,7 +19,7 @@ const main = 'Translate 10 lines'
 const more = ['Add media', 'Redo transcription', 'Glossary']
 const headerMore = (page: Page) => page.locator('.workspace-header').getByRole('button', { name: 'More', exact: true })
 // Its name starts with the ▸ marker its CSS draws, so the pattern is not anchored.
-const stepsButton = (page: Page) => page.getByRole('button', { name: /Step \d of 5 · / })
+const stepsButton = (page: Page) => page.getByRole('button', { name: /Step \d of 4 · / })
 // Under All a phone has no switch row: All is reached by the card's link or the footer's, and the queue by the steps
 // panel's Back to the check. All's rows are numbered "#12", where the queue's card says "Line 12".
 const allShown = (page: Page) => expect(page.locator('.review-line .review-idx').filter({ hasText: /^#\d+$/ }).first()).toBeVisible()
@@ -51,25 +52,53 @@ const headerTextsCut = (page: Page) => page.locator('.workspace-header').evaluat
   [...h.querySelectorAll('h1, button, a.btn')].filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent))
 
 // In Full on a phone the switch lives in the Title actions sheet, which keeps the sticky strip one row. In Simple it is
-// behind the steps button, so the click is not followed by check()'s look at a radio that is no longer on screen.
+// in the title page's ⋯ sheet, so the click is not followed by check()'s look at a radio that is no longer on screen.
 async function chooseSimple(page: Page) {
   await page.getByRole('button', { name: 'Title actions' }).tap()
   await page.getByRole('radio', { name: 'Guided', exact: true }).click({ force: true })
-  await expect(stepsButton(page)).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Steps' })).toBeVisible()
 }
 
-test('Simple fits a phone: More and the steps button each open their panel, the main button under the header, no sideways scroll', async ({ page }) => {
+test('the title page fits a phone: the head\'s buttons tall enough to tap, the ⋯ sheet grouped with the switch, no sideways scroll', async ({ page }) => {
   await page.goto('/#/drama/1')
   await chooseSimple(page)
   for (const width of [390, 360, 320]) {
     await page.setViewportSize({ width, height: 844 })
+    expect(await headerTextsCut(page), `head texts cut at ${width}px`).toEqual([])
+    const mainLink = page.getByRole('link', { name: main, exact: true })
+    await expectTall(mainLink, `${main} at ${width}px`)
+    const menu = page.getByRole('button', { name: 'Title actions' })
+    await expectTall(menu, `⋯ at ${width}px`)
+    expect((await menu.boundingBox())!.width, `⋯ is wide enough to tap at ${width}px`).toBeGreaterThanOrEqual(44)
+    // The steps are the Overview's row, one per line on a phone, each tall enough to tap.
+    const steps = page.getByRole('list', { name: 'Steps' }).getByRole('link')
+    await expect(steps).toHaveText(['Done · Words, 10 lines', 'Now · English, 10 of 10 left', 'Next · Checked', 'In Jellyfin'])
+    for (let n = 0; n < 4; n++) await expectTall(steps.nth(n), `step ${n + 1} at ${width}px`)
+    await expectNoSidewaysScroll(page)
+  }
+  // The ⋯ sheet groups the title's actions and holds the Guided | All tools switch.
+  await page.getByRole('button', { name: 'Title actions' }).tap()
+  const sheet = page.getByRole('dialog', { name: 'Title actions' })
+  await expect(sheet.getByText('Make', { exact: true })).toBeVisible()
+  await expect(sheet.getByText('Manage', { exact: true })).toBeVisible()
+  await expectTall(sheet.getByRole('link', { name: 'Redo transcription', exact: true }), 'Redo transcription in the sheet')
+  await expect(sheet.getByRole('radio', { name: 'Guided', exact: true })).toBeChecked()
+  await expectNoSidewaysScroll(page)
+})
+
+test('Simple fits a phone on a step page: More and the steps button each open their panel, the main button under the header, no sideways scroll', async ({ page }) => {
+  await page.goto('/#/drama/1')
+  await chooseSimple(page)
+  await page.goto('/#/drama/1/export')
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 844 })
     const header = page.locator('.workspace-header')
     const button = stepsButton(page)
-    await expect(button).toHaveText('Step 3 of 5 · Translate')
+    await expect(button).toHaveText('Step 4 of 4 · In Jellyfin')
     await expectTall(button, `the steps button at ${width}px`)
     // The name and every button of the header show their whole text, whatever the width.
     expect(await headerTextsCut(page), `header texts cut at ${width}px`).toEqual([])
-    await expect(header.getByRole('button', { name: 'Step 3 of 5 · Translate' })).toHaveCount(1)
+    await expect(header.getByRole('button', { name: 'Step 4 of 4 · In Jellyfin' })).toHaveCount(1)
     // More is at the right of the name's row: 44px high, at least 44px wide.
     const [moreBox, nameBox] = [(await headerMore(page).boundingBox())!, (await page.getByTestId('drama-title').boundingBox())!]
     expect(moreBox.height, `More is tall enough to tap at ${width}px`).toBeGreaterThanOrEqual(44)
@@ -93,8 +122,8 @@ test('Simple fits a phone: More and the steps button each open their panel, the 
     const panel = page.locator(`[id="${await button.getAttribute('aria-controls')}"]`)
     await expect(panel).toBeVisible()
     const tabs = panel.getByRole('list', { name: 'Steps' }).getByRole('link')
-    await expect(tabs).toHaveText(['Done · Add', 'Done · Transcribe, 10 lines', 'Now · Translate, 10 of 10 left', /^Next · Review(, .+)?$/, 'Export'])
-    for (let n = 0; n < 5; n++) await expectTall(tabs.nth(n), `step ${n + 1} at ${width}px`)
+    await expect(tabs).toHaveText(['Done · Words, 10 lines', 'Now · English, 10 of 10 left', 'Next · Checked', 'In Jellyfin'])
+    for (let n = 0; n < 4; n++) await expectTall(tabs.nth(n), `step ${n + 1} at ${width}px`)
     // The radios are visually hidden; the visible control is their label. The switch stays with the steps.
     for (const name of ['Guided', 'All tools']) {
       await expectTall(panel.locator('label').filter({ hasText: new RegExp(`^${name}$`) }).first(), `${name} switch at ${width}px`)
@@ -144,8 +173,8 @@ test('choosing Simple then reloading keeps Simple', async ({ page }) => {
   await page.reload()
   await expect(page.getByRole('link', { name: 'Translate 10 lines', exact: true })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Stages' })).toHaveCount(0)
-  // The switch is in the panel the steps button opens.
-  await stepsButton(page).tap()
+  // The switch is in the ⋯ sheet.
+  await page.getByRole('button', { name: 'Title actions' }).tap()
   await expect(page.getByRole('radio', { name: 'Guided', exact: true })).toBeChecked()
 })
 
@@ -161,6 +190,7 @@ test('with lines the phone shows the lines themselves, long lines wrapped, with 
   }))
   await page.goto('/#/drama/1')
   await chooseSimple(page)
+  await pickTab(page, 'Lines', 'Title sections')
   await expect(page.getByRole('progressbar', { name: 'Lines translated' })).toHaveCount(0)
   const orig = page.locator('.review-line .review-zh').first()
   await expect(orig).toBeVisible()
@@ -179,13 +209,13 @@ test('the step links and buttons on a stage page are tall enough to tap and do n
   await page.goto('/#/drama/1/translate')
   await expect(page.getByRole('link', { name: main, exact: true })).toHaveCount(0)
   // The open stage's step names the button.
-  await expect(stepsButton(page)).toHaveText('Step 3 of 5 · Translate')
+  await expect(stepsButton(page)).toHaveText('Step 2 of 4 · English')
   await page.goto('/#/drama/1/export')
-  await expect(stepsButton(page)).toHaveText('Step 5 of 5 · Export')
+  await expect(stepsButton(page)).toHaveText('Step 4 of 4 · In Jellyfin')
   await stepsButton(page).tap()
   const links = page.getByRole('list', { name: 'Steps' }).getByRole('link')
-  await expect(links).toHaveCount(5)
-  for (let n = 0; n < 5; n++) await expectTall(links.nth(n), `step link ${n + 1}`)
+  await expect(links).toHaveCount(4)
+  for (let n = 0; n < 4; n++) await expectTall(links.nth(n), `step link ${n + 1}`)
   await headerMore(page).tap()
   for (const name of more) await expectTall(page.getByRole('link', { name, exact: true }), name)
   await expectNoSidewaysScroll(page)
@@ -347,13 +377,13 @@ test.describe(() => {
     }
 
     // One button stands for the steps; it opens them as they are on the title page, with the title's controls, and closes again.
-    const fold = page.getByRole('button', { name: 'Step 4 of 5 · Review' })
+    const fold = page.getByRole('button', { name: 'Step 3 of 4 · Checked' })
     await expectTall(fold, 'the steps line')
     await expect(fold).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByRole('list', { name: 'Steps' })).toBeHidden()
     await fold.tap()
     await expect(fold).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.getByRole('list', { name: 'Steps' }).getByRole('link')).toHaveCount(5)
+    await expect(page.getByRole('list', { name: 'Steps' }).getByRole('link')).toHaveCount(4)
     await expect(page.getByRole('button', { name: 'Check the 3 lines', exact: true })).toBeVisible()
     await expect(page.getByRole('radio', { name: 'Guided', exact: true })).toBeChecked()
     await expectNoSidewaysScroll(page)
@@ -549,14 +579,14 @@ test.describe(() => {
     await expect(headerMore(page)).toBeFocused()
   })
 
-  test('the title page on the Check step: the card first, then the footer and the tools, all clear of the bottom bar', async ({ page }) => {
+  test('Review on the Check step: the card first, then the footer and the tools, all clear of the bottom bar; the title page\'s Check opens the same card', async ({ page }) => {
     seedCheckLines({ audio: true })
     await mockPeaks(page)
     await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
-    await page.goto('/#/drama/3')
+    await page.goto('/#/drama/3/review')
     const cards = page.locator('.review-line')
     await expect(cards.locator('.review-idx')).toHaveText('Line 24')
-    await expect(page).toHaveURL(/#\/drama\/3$/)
+    await expect(page).toHaveURL(/#\/drama\/3\/review$/)
     const main = page.getByRole('button', { name: 'Check the 3 lines', exact: true })
     // On the Check step the main button waits in the steps panel, so the card comes first, as on Review.
     await expect(main).toBeHidden()
@@ -576,11 +606,21 @@ test.describe(() => {
     }
     await page.evaluate(() => window.scrollTo(0, 0))
     await stepsButton(page).tap()
-    await expect(stepsButton(page)).toHaveText('Step 4 of 5 · Review 1 of 3 to look at')
+    await expect(stepsButton(page)).toHaveText('Step 3 of 4 · Checked 1 of 3 to look at')
     await expectTall(main, 'the main button in the steps panel')
     await main.tap()
     await expect(cards.locator('.review-idx')).toHaveText('Line 24')
+    await expect(page).toHaveURL(/#\/drama\/3\/review$/)
+
+    // On the title page the Check button is in the head, after Watch with English, and opens the Lines tab on that card.
+    await page.goto('about:blank')
+    await page.goto('/#/drama/3')
+    await expect(page.getByTestId('title-status')).toHaveText('3 lines worth a look')
+    await expectTall(page.getByTestId('watch-english'), 'Watch with English')
+    await main.tap()
+    await expect(cards.locator('.review-idx')).toHaveText('Line 24')
     await expect(page).toHaveURL(/#\/drama\/3$/)
+    await expectNoSidewaysScroll(page)
   })
 
   test('a long name wraps beside the back arrow, so the card starts at most one name line lower than with a short one', async ({ page }) => {
@@ -618,13 +658,13 @@ test.describe(() => {
     }
   })
 
-  test('the title page on the Translate step: the main button under the header, then the lines and the tools with Episodes', async ({ page }) => {
+  test('the title page\'s Lines tab on the English step: the main button in the head, then the lines and the tools; Episodes on the Overview', async ({ page }) => {
     seedCheckLines({ untranslated: true, audio: true })
     joinSeries()
     await mockPeaks(page)
     await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
     await page.goto('/#/drama/3')
-    await expect(stepsButton(page)).toHaveText('Step 3 of 5 · Translate')
+    await pickTab(page, 'Lines', 'Title sections')
     // Under All a phone has no switch: the lines show with no queue position, and no button above them goes back to the queue.
     await expect(page.getByTestId('queue-position')).toHaveCount(0)
     await expect(page.getByRole('group', { name: 'Lines to show' })).toHaveCount(0)
@@ -634,7 +674,8 @@ test.describe(() => {
     const tabs = tools.getByRole('tablist', { name: 'Review tools' })
     await expect(tabs).toBeHidden()
     await tools.getByRole('button', { name: 'Checks and tools' }).tap()
-    await expect(tabs.getByRole('tab')).toHaveText([/^Look for problems/, /^Change many lines/, 'Finish', 'Episodes'])
+    // The title page has its episodes on the Overview, so the tools end with Finish.
+    await expect(tabs.getByRole('tab')).toHaveText([/^Look for problems/, /^Change many lines/, 'Finish'])
     // Line #1, not the first row: while the lines load, the list holds placeholder rows that are then replaced.
     const firstLine = page.locator('.review-line').filter({ has: page.locator('.review-idx', { hasText: /^#1$/ }) })
     await expect(firstLine).toBeVisible()
@@ -657,7 +698,7 @@ test.describe(() => {
         }).map((t) => t.textContent)
       })
       expect(cut, `tabs cut at ${width}px`).toEqual([])
-      for (let n = 0; n < 4; n++) await expectTall(tabs.getByRole('tab').nth(n), `tab ${n + 1} at ${width}px`)
+      for (let n = 0; n < 3; n++) await expectTall(tabs.getByRole('tab').nth(n), `tab ${n + 1} at ${width}px`)
       await expectNoSidewaysScroll(page)
       // The first screen shows a whole line, its source and its English, above the bottom bar: the player is folded away.
       await page.evaluate(() => window.scrollTo(0, 0))
@@ -669,17 +710,15 @@ test.describe(() => {
       expect(lineBottom, `the first line ends above the bottom bar at ${width}px`).toBeLessThanOrEqual(await barTop(page))
       await expectEndClearOfBars(page, tools, `the tools at ${width}px`)
     }
-    // Player is in the panel More opens, so it costs the first screen nothing; it brings the player back, as in Need a look.
+    // Player sits above the lines, folded until pressed; it brings the player back, as in Need a look.
     await page.evaluate(() => window.scrollTo(0, 0))
-    await headerMore(page).tap()
-    const toggle = page.locator('.steps-fold-controls').getByRole('button', { name: 'Player', exact: true })
-    await expectTall(toggle, 'Player in More')
+    const toggle = page.locator('.title-lines-row').getByRole('button', { name: 'Player', exact: true })
     await toggle.tap()
     await expect(page.getByRole('group', { name: 'Player' })).toBeVisible()
     await toggle.tap()
     await expect(page.getByRole('group', { name: 'Player' })).toBeHidden()
-    await tabs.getByRole('tab', { name: 'Episodes' }).tap()
-    await expect(page.getByRole('list', { name: 'Episodes' }).getByRole('link', { name: /Signal/ })).toHaveAttribute('aria-current', 'page')
+    await pickTab(page, 'Overview', 'Title sections')
+    await expect(page.getByRole('list', { name: 'Episodes' }).locator('[aria-current="page"]')).toHaveCount(1)
     await expectNoSidewaysScroll(page)
   })
 
@@ -688,7 +727,8 @@ test.describe(() => {
     await mockPeaks(page)
     await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/#/drama/3')
+    await page.goto('/#/drama/3/review')
+    await openAll(page)
     await expect(page.getByRole('group', { name: 'Lines to show' })).toHaveCount(0)
     const sheet = await openReviewMore(page)
     const replace = sheet.getByRole('button', { name: 'Find and replace…', exact: true })
@@ -698,6 +738,8 @@ test.describe(() => {
     await expect(sheet.getByRole('button', { name: 'Player', exact: true })).toHaveCount(0)
     await expect(sheet.getByRole('region', { name: 'Player' })).toHaveCount(0)
     await sheet.getByRole('button', { name: 'Close' }).tap()
+    // In context scrolled the line into view; the header's More is at the top.
+    await page.evaluate(() => window.scrollTo(0, 0))
     await headerMore(page).tap()
     const panel = page.locator('.steps-fold-controls')
     const [player, folder] = [(await panel.getByRole('button', { name: 'Player', exact: true }).boundingBox())!, (await panel.getByRole('button', { name: 'Open folder' }).boundingBox())!]
@@ -778,10 +820,15 @@ test.describe(() => {
   test('on the Check step with nothing to look at, Export stays under the header, with the steps closed', async ({ page }) => {
     seedCheckLines({ warnings: false })
     await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
-    for (const address of ['/#/drama/3', '/#/drama/3/review']) {
+    // The title has no sound or video, so Export is the head's main button and Watch with English is not offered.
+    await page.goto('/#/drama/3')
+    await expect(page.getByTestId('watch-english')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Export', exact: true })).toHaveAttribute('href', '#/drama/3/export')
+    await expect(page.getByTestId('title-status')).toHaveCount(0)
+    for (const address of ['/#/drama/3/review']) {
       await page.goto('about:blank')
       await page.goto(address)
-      await expect(stepsButton(page)).toHaveText('Step 4 of 5 · Review')
+      await expect(stepsButton(page)).toHaveText('Step 3 of 4 · Checked')
       await expect(stepsButton(page)).toHaveAttribute('aria-expanded', 'false')
       const exportButton = page.getByRole('link', { name: 'Export', exact: true })
       for (const width of [390, 320] as const) {

@@ -7,6 +7,9 @@ Off by default; API + filesystem only, never a Jellyfin plugin.
     goes to .env (BAIHE_JELLYFIN_API_KEY) like the engine keys. Nothing here
     returns, logs or puts the key in an error; callers see `key_configured`.
   - test_connection: GET /System/Info (server name and version only).
+  - transcoding_video: GET /Sessions, reduced to one yes/no (a hardware video
+    transcode on a server on this PC) for the GPU wait message
+    (jobs/gpu_wait_message.py).
   - scan: a read-only report of the library's movies and episodes, with
     counts of the ones missing a subtitle in the target language. Changes
     nothing.
@@ -47,6 +50,7 @@ from urllib.parse import urlsplit
 import db
 import env_reader
 from core import ISO_639_2
+from jobs import gpu_wait_message
 from lib import http
 from lib.safe_paths import contained as _inside, is_device_name
 from services import (artifact_service, drama_service, export_service,
@@ -62,6 +66,10 @@ HTTP_TIMEOUT = (3.05, 20)
 PAGE_SIZE = 200
 MAX_RESPONSE_BYTES = 20_000_000
 READ_DEADLINE = 60.0
+# The sessions read only picks the wording of a GPU wait message, so a slow
+# server may cost a background thread a few seconds, never a job.
+SESSIONS_TIMEOUT = (2.0, 3.0)
+SESSIONS_DEADLINE = 5.0
 MAX_SCAN_ITEMS = 5000
 MAX_REPORT_ITEMS = 500
 MAX_LIBRARY_DIR_LEN = 1000
@@ -193,7 +201,9 @@ def _server() -> tuple[str, str]:
 
 
 def _request(method: str, path: str, params: Optional[dict] = None,
-             url: Optional[str] = None, key: Optional[str] = None):
+             url: Optional[str] = None, key: Optional[str] = None,
+             timeout=HTTP_TIMEOUT, deadline: float = READ_DEADLINE,
+             quiet: bool = False):
     if url is None:
         url, key = _server()
     _check_target(url)
@@ -204,7 +214,7 @@ def _request(method: str, path: str, params: Optional[dict] = None,
         resp = http.request(method, url + path, params=params,
                             headers={"Authorization": f'MediaBrowser Token="{key}"',
                                      "Accept": "application/json"},
-                            timeout=HTTP_TIMEOUT, deadline=READ_DEADLINE,
+                            timeout=timeout, deadline=deadline,
                             max_bytes=MAX_RESPONSE_BYTES, max_error_bytes=1,
                             guard=None, trust_env=False)  # a proxy would reach the LAN server
     except (http.ResponseTooLarge, http.ResponseTooSlow):
@@ -214,7 +224,10 @@ def _request(method: str, path: str, params: Optional[dict] = None,
     if resp.status in (401, 403):
         raise DependencyUnavailableError(_BAD_KEY)
     if resp.status >= 300:
-        log.info("Jellyfin answered HTTP %s", resp.status)
+        # quiet: the GPU wait's sessions read repeats every 30 seconds while
+        # a job waits, so its failures would flood the log; it falls back to
+        # the plain message anyway.
+        log.log(logging.DEBUG if quiet else logging.INFO, "Jellyfin answered HTTP %s", resp.status)
         raise DependencyUnavailableError(
             _REDIRECTED if resp.status < 400 else _NOT_JELLYFIN if resp.status in (404, 405)
             else _SERVER_ERROR if resp.status >= 500 else _UNREACHABLE)
@@ -241,6 +254,61 @@ def test_connection() -> dict:
     info = _json(_request("GET", "/System/Info", url=url, key=key))
     return {"ok": True, "server_name": str(info.get("ServerName") or "")[:200],
             "version": str(info.get("Version") or "")[:50]}
+
+
+def _on_this_pc(url: str) -> bool:
+    """True when the server address is this PC (loopback or one of its own
+    addresses): only then can a Jellyfin transcode be what loads this GPU."""
+    def addresses(host):
+        ips = set()
+        for info in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP):
+            ip = ipaddress.ip_address(str(info[4][0]).split("%")[0])
+            if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+                ip = ip.ipv4_mapped
+            ips.add(ip)
+        return ips
+    try:
+        server = addresses(urlsplit(url).hostname)
+        if server and all(ip.is_loopback for ip in server):
+            return True
+        return bool(server) and server <= addresses(socket.gethostname())
+    except (OSError, ValueError, UnicodeError):
+        return False
+
+
+def _gpu_transcode(info) -> bool:
+    # VideoCodec is the output video codec: empty for an audio-only (music)
+    # transcode. A software transcode loads the CPU, not the GPU; older
+    # servers that don't report the type count as no.
+    return (isinstance(info, dict) and info.get("IsVideoDirect") is not True
+            and bool(info.get("VideoCodec"))
+            and str(info.get("HardwareAccelerationType") or "none").lower() != "none")
+
+
+def transcoding_video() -> bool:
+    """True when the connector is on, the server runs on this PC and Jellyfin
+    reports a playback transcoding video on a GPU right now;
+    remuxes, audio-only and software transcodes don't count. Raises like the
+    other calls when it is off or unreachable; returns nothing about who is
+    watching or what."""
+    url, key = _server()
+    if not _on_this_pc(url):
+        return False
+    body = _request("GET", "/Sessions", url=url, key=key, timeout=SESSIONS_TIMEOUT,
+                    deadline=SESSIONS_DEADLINE, quiet=True)
+    try:
+        sessions = json.loads(body.decode("utf-8")) if body else []
+    except (ValueError, UnicodeDecodeError):
+        raise DependencyUnavailableError(_BAD_REPLY) from None
+    if not isinstance(sessions, list):
+        raise DependencyUnavailableError(_BAD_REPLY)
+    return any(_gpu_transcode(playback.get("TranscodingInfo"))
+               for playback in sessions if isinstance(playback, dict))
+
+
+# Hand the check down to the GPU wait message (jobs sit below services). The
+# lambda looks the function up on each call, so a patched one is used too.
+gpu_wait_message.set_jellyfin_reader(lambda: transcoding_video())
 
 
 # --- scan ------------------------------------------------------------------------

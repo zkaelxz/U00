@@ -294,3 +294,67 @@ class TestSessionSpendLimit:
         assert seen["guard"]._budget.limit_usd == 100.0
         options = live_service.form_options()
         assert options["defaults"]["spend_limit_usd"] == 2.0 and options["monthly_cap_set"] is False
+
+
+class TestSpentSoFar:
+    """The Live screen's "$X so far" line: counted with or without a session budget, since a monthly
+    cap leaves a session without one."""
+
+    def test_a_guard_counts_its_spend_under_a_monthly_cap(self, guard_env):
+        engine = _PaidEngine(["ok", "fail", "ok"])
+        guard = _guard(engine, guard_env)
+        assert guard.session_spend() is None and guard.spent_usd() == 0.0
+        t = CueTranslator(engine, "zh", spend_guard=guard)
+        t.translate("a")
+        t.translate("b")
+        t.translate("c")
+        costs = [r["estimated_cost_usd"] for r in _usage_rows()]
+        assert guard.spent_usd() == pytest.approx(sum(costs)) and guard.spent_usd() > 0
+
+    def test_a_guard_with_a_budget_counts_the_same_figure(self, isolated_db, monkeypatch):
+        from services import live_spend_service
+        monkeypatch.setattr(translate_run_service, "month_cap_usd", lambda: 0.0)
+        engine = _PaidEngine()
+        budget = live_spend_service.session_budget(engine, "claude", 1.0)
+        guard = live_spend_service.LiveSpendGuard(engine, "claude", lambda *a: None, budget)
+        CueTranslator(engine, "zh", spend_guard=guard).translate("a")
+        assert guard.spent_usd() == pytest.approx(guard.session_spend()[0]) and guard.spent_usd() > 0
+
+    @pytest.mark.parametrize("name, model, counted", [
+        ("echo", None, False), ("ollama", "qwen3:8b", False), ("ollama", "gemma4:31b-cloud", True)])
+    def test_only_a_billed_engine_has_a_figure(self, guard_env, name, model, counted):
+        from services import live_spend_service
+        engine = _PaidEngine()
+        engine.model = model
+        guard = live_spend_service.LiveSpendGuard(engine, name, lambda *a: None)
+        CueTranslator(engine, "zh", spend_guard=guard).translate("a")
+        assert (guard.spent_usd() is not None) is counted
+
+    def test_the_status_sums_cue_and_chat_spend_for_the_starter_only(self, live, monkeypatch):
+        from engine_backends import engine_registry
+        monkeypatch.setattr(translate_run_service, "month_cap_usd", lambda: 5.0)
+        engine = _PaidEngine()
+        monkeypatch.setattr(engine_registry, "get_engine", lambda *a, **k: engine)
+        monkeypatch.setattr(live_translate, "run_live_job", lambda job_id, *a, spend_guard=None, **k:
+                            CueTranslator(engine, "zh", spend_guard=spend_guard).translate("a"))
+        sid = _start(engine="claude", model=next(iter(translate_service.ENGINE_MODEL_DICTS["claude"])))
+        assert _terminal(sid)
+        cue_cost = _usage_rows()[0]["estimated_cost_usd"]
+        assert live_service.get_session(sid)["spent_usd"] == pytest.approx(cue_cost, abs=1e-4)
+
+        class ChatGuard:
+            def spent_usd(self):
+                return 0.25
+        entry = live_service._sessions[sid]
+        entry["spend_guards"] = (*entry["spend_guards"], ChatGuard())
+        assert live_service.get_session(sid)["spent_usd"] == pytest.approx(cue_cost + 0.25, abs=1e-4)
+        entry["owner_user_id"] = 1
+        assert live_service.get_session(sid, principal={"user_id": 1})["spent_usd"] is not None
+        admin = {"user_id": 3, "is_admin": True, "admin_override": True}
+        assert live_service.get_session(sid, principal=admin)["spent_usd"] is None
+
+    def test_a_free_engine_session_has_no_figure(self, live, monkeypatch):
+        monkeypatch.setattr(live_translate, "run_live_job", lambda *a, **k: None)
+        sid = _start()
+        assert _terminal(sid)
+        assert live_service.get_session(sid)["spent_usd"] is None

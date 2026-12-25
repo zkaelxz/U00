@@ -29,7 +29,7 @@ import {
   type SeriesTab,
 } from './seriesModel'
 import { ConsistencyCard } from './ConsistencyCard'
-import { DefaultsTab } from './DefaultsTab'
+import { DefaultsCards } from './DefaultsCards'
 import { SharedGlossaryCard } from './SharedGlossaryCard'
 import { TmxCard } from './TmxCard'
 import { TITLE_SORTS, defaultSeriesSort, isTitleSort, sortTitles, type TitleSort } from '../titleOrder'
@@ -408,10 +408,10 @@ export default function SeriesPage({ id, tab: initialTab }: { id: number; tab?: 
       {shown && (
         <>
           {panel('titles', <TitlesTab key={shown.id} data={shown} />)}
-          {panel('defaults', <DefaultsTab data={shown} />)}
           {panel('glossary', <GlossaryTab data={shown} onCopied={reload} />)}
           {panel('settings', (
             <>
+              <DefaultsCards data={shown} />
               <RenameCard key={shown.name} data={shown} onRenamed={reload} />
               <StreamerCard key={`streamer-${shown.streamer ?? ''}`} data={shown} onSaved={reload} />
               <DeleteCard data={shown} />

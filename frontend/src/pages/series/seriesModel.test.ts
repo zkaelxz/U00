@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import type { SeriesDefaultsField, SeriesDeletePreview, SeriesListItem } from '../../api/series'
 import {
-  ceilingProblem, money, copyPreviewText, copyResultText, copySources, defaultsForm, defaultsPreviewText, deleteBlocked, deleteLines, isSeriesTab,
-  filterSeries, filterStreamers, renameProblem, seriesOfStreamer, streamerFolders, settingsFromForm, shownValue,
+  ceilingProblem, money, copyPreviewText, copyResultText, copySources, defaultsForm, defaultsPreviewText, deleteBlocked, deleteLines, isSeriesTab, defaultsSummary,
+  filterSeries, filterStreamers, renameProblem, seriesTabFrom, seriesOfStreamer, streamerFolders, settingsFromForm, shownValue,
 } from './seriesModel'
 
 const preview = (over: Partial<SeriesDeletePreview> = {}): SeriesDeletePreview => ({
@@ -20,6 +20,20 @@ describe('series page model', () => {
   it('knows its tabs', () => {
     expect(isSeriesTab('glossary')).toBe(true)
     expect(isSeriesTab('nope')).toBe(false)
+    expect(isSeriesTab('defaults')).toBe(false)
+  })
+
+  it('opens an old Defaults link on Settings, where its cards went', () => {
+    expect(seriesTabFrom('defaults')).toBe('settings')
+    expect(seriesTabFrom('titles')).toBe('titles')
+    expect(seriesTabFrom('nope')).toBeNull()
+    expect(seriesTabFrom(null)).toBeNull()
+  })
+
+  it('sums up the closed defaults fold', () => {
+    expect(defaultsSummary(0)).toBe("None set: a new title starts with the app's own defaults")
+    expect(defaultsSummary(1)).toBe('1 default set')
+    expect(defaultsSummary(3)).toBe('3 defaults set')
   })
 
   it('checks a rename like the API does', () => {
