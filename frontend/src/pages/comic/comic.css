@@ -102,6 +102,9 @@
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--comic-box-line) 8%, transparent);
 }
+/* No pointer events: the picture below keeps its long press and its right-click; the reader finds the box from the tap. */
+.comic-left-text { position: absolute; pointer-events: none; }
+.comic-left-english { font-size: 1.15rem; margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .comic-box[data-tappable] { pointer-events: auto; cursor: pointer; }
 .comic-box-text {
   display: flex;
