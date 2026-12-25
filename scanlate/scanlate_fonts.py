@@ -205,6 +205,8 @@ _CJK_PUNCTUATION = str.maketrans({
     "：": ":", "；": ";", "（": "(", "）": ")", "　": " ", "・": " ",
     # The bundled faces draw every dash but the hyphen as an empty box.
     "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2015": "-", "\u2212": "-", "\u2500": "-", "\uff0d": "-",
+    # An emoji heart is the plain one, which more fonts have, and an invisible selector or joiner behind it.
+    "\u2764": "\u2665", "\ufe0e": None, "\ufe0f": None, "\u200d": None,
 })
 
 
@@ -213,6 +215,7 @@ _LATIN_EXTRAS = {"œ": "oe", "Œ": "OE", "æ": "ae", "Æ": "AE", "ø": "o", "Ø"
 
 # Marks with a meaning that would be lost if they were left out.
 _MARKS_IN_ASCII = {"×": "x", "÷": "/", "•": "-", "→": "-", "←": "-", "‐": "-", "‑": "-", "⋯": "...", "°": " deg"}
+_SKIN_TONES = "".join(map(chr, range(0x1F3FB, 0x1F400)))
 
 
 @functools.lru_cache(maxsize=4096)
@@ -240,11 +243,13 @@ def draw_safe_text(text: str, font_path: str | None) -> str:
     Mixing in another face for one glyph would break the width measuring used to wrap."""
     if not font_path or text.isascii():
         return text
+    if not _font_draws(font_path, "\u00b0"):
+        text = re.sub("\u00b0(?=[CF])", "", text)
     out = []
     for c in text:
         if not c.isascii() and unicodedata.category(c)[0] in "CPS" and not _font_draws(font_path, c):
             plain = _MARKS_IN_ASCII.get(c) or unicodedata.normalize("NFKC", c)
-            decoration = unicodedata.category(c) in ("So", "Cf")
+            decoration = unicodedata.category(c) in ("So", "Cf") or c in _SKIN_TONES
             out.append(plain if plain.isascii() else "" if decoration else c)
             continue
         if c.isascii() or not 0xC0 <= ord(c) <= 0x24F or _font_draws(font_path, c):

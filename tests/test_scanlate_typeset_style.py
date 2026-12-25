@@ -212,6 +212,8 @@ def test_a_mark_the_face_cannot_draw_is_left_out_or_spelled_instead_of_set_as_an
         assert scanlate_fonts.draw_safe_text("2\u00d73", face) in ("2x3", "2\u00d73")
         assert scanlate_fonts.draw_safe_text("What\u2049", face) in ("What!?", "What\u2049")
         assert scanlate_fonts.draw_safe_text("30\u00b0", face) in ("30 deg", "30\u00b0")
+        assert scanlate_fonts.draw_safe_text("38.5\u00b0C", face) in ("38.5C", "38.5\u00b0C")
+        assert scanlate_fonts.draw_safe_text("Nice \U0001f44d\U0001f3fd", face).strip() == "Nice"
         assert scanlate_fonts.draw_safe_text("a\u2011b", face) in ("a-b", "a\u2011b")
         assert scanlate_fonts.draw_safe_text("\u20a9500", face) == "\u20a9500", "a lost currency sign changes the meaning"
 
@@ -224,6 +226,17 @@ def test_a_balloon_with_only_a_note_is_set_in_a_font_that_has_it(monkeypatch):
     text, face = scanlate_text_layout.face_and_text("La \u266a", None, "regular", None)
     assert text.strip() == "La" and face != "cjk.ttc"
     assert scanlate_text_layout.face_and_text("\u20a9500", None, "regular", None) == ("\u20a9500", "cjk.ttc")
+    for heart in ("\u2665\ufe0f", "\u2764\ufe0f", "\u2764"):        # an emoji heart is not left as nothing but its selector
+        assert scanlate_text_layout.face_and_text(heart, None, "regular", None) == ("\u2665", "cjk.ttc")
+
+
+def test_the_font_with_the_currency_sign_gets_no_empty_box_for_a_mark_it_lacks_itself(monkeypatch):
+    from scanlate import scanlate_fonts, scanlate_text_layout
+    monkeypatch.setattr(scanlate_text_layout, "find_cjk_font", lambda: "cjk.ttc")
+    has = {"cjk.ttc": "\u20a9\u2665"}
+    monkeypatch.setattr(scanlate_fonts, "_font_draws", lambda path, c: c in has.get(path, ""))
+    text, face = scanlate_text_layout.face_and_text("\u20a9500 \u2665 \U0001f495", None, "regular", None)
+    assert (text.strip(), face) == ("\u20a9500 \u2665", "cjk.ttc")
 
 
 @pytest.mark.parametrize("draw", ["caption", "gloss"])

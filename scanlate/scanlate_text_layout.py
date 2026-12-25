@@ -581,7 +581,8 @@ def face_and_text(text: str, font_path, font_category, custom_fonts=None) -> tup
     safe = draw_safe_text(text, resolved_font_path)
     # Only a note or a heart, or a mark that must not be lost (a currency sign): the CJK fonts have those.
     if (text.strip() and not safe.strip()) or not draws_all(safe, resolved_font_path):
-        return text, find_cjk_font() or resolved_font_path
+        resolved_font_path = find_cjk_font() or resolved_font_path
+        safe = draw_safe_text(text, resolved_font_path)
     return safe, resolved_font_path
 
 

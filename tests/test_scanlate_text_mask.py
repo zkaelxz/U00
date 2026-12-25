@@ -557,6 +557,7 @@ def test_only_lettering_on_one_flat_colour_is_filled_without_the_model(scribblin
 @pytest.mark.parametrize("marks", [
     [(np.s_[:42, 150:156], 20)],                                                    # a drawing's tip
     [(np.s_[:42, x:x + 4], 190) for x in (90, 180)],                                # pale lines through the lettering
+    [(np.s_[60:62], 215)],                                                          # a paler line right across it
 ])
 def test_a_flat_ground_with_a_drawing_running_into_the_lettering_is_left_to_the_model(marks):
     page = np.full((120, 300, 3), 240, np.uint8)
@@ -583,6 +584,16 @@ def test_the_brightness_mask_stays_where_the_model_missed_the_title():
     tag[120:128, 200:208] = True                # all the model found, well off the title
     assert tm.caption_letters(tag, title, box) is title
     assert tm.caption_letters(letters, np.zeros_like(title), box).any()
+
+
+def test_a_coloured_tag_with_its_own_letters_stays_when_the_model_finds_the_title():
+    page, letters, box = _pale_caption((255, 255, 255), (150, 215, 150))
+    y, x = box["y"] + 4, box["x"] + 4
+    tag, tag_letters = np.s_[y:y + 24, x:x + 40], np.s_[y + 8:y + 14, x + 8:x + 30]
+    page[tag], page[tag_letters], letters[tag_letters] = (40, 40, 200), (255, 255, 255), True
+    before = page.copy()
+    scanlate_art_text.paint_out_captions(page, [box], text_mask=letters)
+    assert (page[tag] == before[tag]).all() and (page != before).any()
 
 
 def test_the_outline_of_a_light_guess_that_is_a_balloon_stays():

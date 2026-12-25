@@ -585,7 +585,7 @@ def paint_out_captions(page, boxes: list, backend: str = "auto", text_mask=None)
     for box in boxes:
         mask = caption_mask(page, box, for_erase=True)
         if text_mask is not None:
-            mask = caption_letters(text_mask, mask, box)
+            mask = caption_letters(text_mask, mask, box, decoration_blocks(page, box))
         if not mask.any():
             continue
         if _ground_is_dark(page, box):

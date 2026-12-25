@@ -356,10 +356,14 @@ def lettering_beside_a_drawing(page: np.ndarray, page_mask: np.ndarray, box: dic
     return radius >= _SOLID_RADIUS_SHARE * min(own.shape)
 
 
-def caption_letters(page_mask: np.ndarray, mask: np.ndarray, box: dict) -> np.ndarray:
+_GLYPH_FILL = 0.6  # share of a solid coloured block the model reads as lettering when the block is a glyph
+
+
+def caption_letters(page_mask: np.ndarray, mask: np.ndarray, box: dict, blocks=()) -> np.ndarray:
     """`mask` (0/255, page-sized), or the model's own where `mask` misses most of the lettering in `box`:
     it is read from brightness, and pale coloured letters do not stand out in that. Where the model
-    found far less than `mask` holds, it is the one that missed the lettering."""
+    found far less than `mask` holds, it is the one that missed the lettering. `blocks`: solid coloured
+    rectangles (x0, y0, x1, y1) in the box; one with letters on it is a tag, which stays."""
     import cv2
 
     own, letters = _box_of(page_mask, box), region_erase_mask(page_mask, box)
@@ -369,7 +373,11 @@ def caption_letters(page_mask: np.ndarray, mask: np.ndarray, box: dict) -> np.nd
     out = np.zeros_like(mask)
     _box_of(out, box)[:] = letters * np.uint8(255)
     # A tip of a letter in a gap between the others is what the fill would go on from.
-    return cv2.morphologyEx(out, cv2.MORPH_CLOSE, np.ones((_ERASE_DILATION_PX,) * 2, np.uint8))
+    out = np.asarray(cv2.morphologyEx(out, cv2.MORPH_CLOSE, np.ones((_ERASE_DILATION_PX,) * 2, np.uint8)))
+    for x0, y0, x1, y1 in blocks:
+        if page_mask[y0:y1, x0:x1].mean() < _GLYPH_FILL:
+            out[y0:y1, x0:x1] = 0
+    return out
 
 
 def without_art(page: np.ndarray, page_mask: np.ndarray, mask: np.ndarray, box: dict) -> np.ndarray:
@@ -386,7 +394,7 @@ def without_art(page: np.ndarray, page_mask: np.ndarray, mask: np.ndarray, box: 
 _FLAT_RING_PX = 6  # page round the lettering that shows what it was drawn on
 _FLAT_SPREAD = 8  # one flat colour varies less than this, JPEG noise included
 _FLAT_SHARE = 0.95  # of the ring; faint print next to the lettering can take the rest
-_FLAT_ART_CONTRAST = 35  # a drawn mark, even a pale one, differs from the flat colour by at least this
+_FLAT_ART_CONTRAST = 20  # a drawn mark, even a pale one, differs from the flat colour by at least this
 _FLAT_ART_PX = 3
 
 
