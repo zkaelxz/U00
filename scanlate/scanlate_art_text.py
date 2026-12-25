@@ -578,12 +578,14 @@ def paint_out_captions(page, boxes: list, backend: str = "auto", text_mask=None)
     Hi-SAM lettering mask, which tells a drawing beside the caption from its letters."""
     import cv2
     from scanlate.scanlate_inpaint import _resolve_inpaint_backend
-    from scanlate.scanlate_text_mask import without_art
+    from scanlate.scanlate_text_mask import caption_letters, fill_flat_ground, without_art
     model_usable = _resolve_inpaint_backend(backend) == "ml"
     all_by_model = model_usable
     panels = [f for f in (_light_frame_round(page, box) for box in boxes) if f is not None]
     for box in boxes:
         mask = caption_mask(page, box, for_erase=True)
+        if text_mask is not None:
+            mask = caption_letters(text_mask, mask, box, decoration_blocks(page, box))
         if not mask.any():
             continue
         if _ground_is_dark(page, box):
@@ -605,6 +607,9 @@ def paint_out_captions(page, boxes: list, backend: str = "auto", text_mask=None)
             mask = without_art(page, text_mask, mask, box)
             if not mask.any():
                 continue
+        mask = fill_flat_ground(page, mask)
+        if not mask.any():
+            continue
         # The model repaints from the pixels the mask leaves clear; a crop cut tight round big
         # lettering has few, and it filled the area with a flat pale patch. The margin of
         # untouched art gives it the picture to continue, and only the masked pixels are taken
@@ -868,12 +873,11 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
     original strokes were. Without a glow (lettering on a light background) a
     dark outline keeps it readable. `report` as in render_text_in_box."""
     from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
-    from scanlate.scanlate_fonts import _find_font
-    from scanlate.scanlate_text_layout import report_line
+    from scanlate.scanlate_text_layout import face_and_text, report_line
     style = style or {"fill": (255, 255, 255), "glow": None}
     align = style.get("align", "center")
     # Bold is the default for a style that carries no measured weight.
-    path = _find_font(font_path, category=style.get("weight", "bold"))
+    text, path = face_and_text(text, font_path, style.get("weight", "bold"))
     draw = ImageDraw.Draw(pil_img)
     words = text.split()
     line_h0 = style.get("line_h") or box["h"]

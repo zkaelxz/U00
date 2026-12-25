@@ -161,10 +161,18 @@ test('Glossary tools: export the translation memory as TMX and import a TMX file
   await expect(page.getByTestId('series-tmx-result')).toHaveText('Added 1, kept 0')
 })
 
-test('Defaults: save title settings, preview and apply them to every title', async ({ page }) => {
+test('Settings: the defaults head the tab; save title settings, preview and apply them to every title', async ({ page }) => {
   const posts = await mockSeries(page)
+  // An old link to the Defaults tab opens Settings, where its cards went.
   await page.goto('/#/series/9?tab=defaults')
+  await expect(page.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab')).toHaveText(['Titles', 'Glossary tools', 'Settings'])
+  const headings = page.getByRole('tabpanel').locator('.card-title, .section-title')
+  await expect(headings).toHaveText(['Run new episodes automatically', 'Speakers', 'Default title settings', 'Apply to all titles in this series', 'Rename series', 'Streamer', 'Delete series'])
   const card = page.locator('.series-defaults-card')
+  await expect(card.locator('details.section')).not.toHaveAttribute('open', '')
+  await expect(card.locator('.section-summary')).toHaveText('1 default set')
+  await card.locator('summary').click()
   await expect(card.getByLabel('Default to she/her')).toHaveValue('true')
   await card.getByLabel('Beam size').fill('99')
   await card.getByRole('button', { name: 'Save defaults' }).click()
@@ -190,6 +198,18 @@ test('Defaults: save title settings, preview and apply them to every title', asy
   ])
 })
 
+test('Apply to all titles waits until a default is saved', async ({ page }) => {
+  await mockSeries(page)
+  await page.route('**/api/series/9/defaults', (route) => route.request().method() === 'GET'
+    ? route.fulfill({ json: { series_id: 9, settings: {}, fields: FIELDS } })
+    : route.fallback())
+  await page.goto('/#/series/9?tab=settings')
+  const card = page.locator('.series-defaults-card')
+  await expect(card.locator('.section-summary')).toHaveText("None set: a new title starts with the app's own defaults")
+  await expect(page.getByRole('heading', { name: 'Rename series' })).toBeVisible()
+  await expect(page.locator('.series-defaults-apply')).toHaveCount(0)
+})
+
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
@@ -198,7 +218,7 @@ test.describe('phone', () => {
     await page.goto('/#/series/9')
     await expect(page.getByTestId('series-titles')).toContainText('very long title')
     await noSidewaysScroll(page)
-    for (const tab of ['Defaults', 'Glossary tools', 'Settings']) {
+    for (const tab of ['Glossary tools', 'Settings']) {
       await page.getByRole('tab', { name: tab }).tap()
       await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true')
       await noSidewaysScroll(page)

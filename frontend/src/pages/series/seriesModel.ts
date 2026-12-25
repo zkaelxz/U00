@@ -28,16 +28,22 @@ export function consistencySummaryText(s: SeriesConsistencyReport['summary']): s
 }
 
 // The Series page tabs. A deep link names one ("#/series/3?tab=glossary").
-export type SeriesTab = 'titles' | 'defaults' | 'glossary' | 'settings'
+export type SeriesTab = 'titles' | 'glossary' | 'settings'
 
 export const SERIES_TABS: { id: SeriesTab; label: string }[] = [
   { id: 'titles', label: 'Titles' },
-  { id: 'defaults', label: 'Defaults' },
   { id: 'glossary', label: 'Glossary tools' },
   { id: 'settings', label: 'Settings' },
 ]
 
 export const isSeriesTab = (v: unknown): v is SeriesTab => SERIES_TABS.some((t) => t.id === v)
+
+/** The tab a deep link opens: the Defaults tab's cards now head Settings, so an old "?tab=defaults" opens Settings. */
+export const seriesTabFrom = (v: unknown): SeriesTab | null => (v === 'defaults' ? 'settings' : isSeriesTab(v) ? v : null)
+
+/** The closed "Default title settings" fold's line. */
+export const defaultsSummary = (setCount: number): string =>
+  setCount ? `${plural(setCount, 'default')} set` : "None set: a new title starts with the app's own defaults"
 
 // Same limit as a new series' name (services/series_service.py MAX_NAME_LEN).
 export const MAX_SERIES_NAME = 300
@@ -97,7 +103,7 @@ export function copyPreviewText(p: SeriesCopyTermsPreview): string {
 export const copyResultText = (r: { added: number; skipped: number; replacements_added: number }) =>
   `Added ${plural(r.added, 'term')}${r.replacements_added ? ` and ${plural(r.replacements_added, 'word replacement')}` : ''}${r.skipped ? `; skipped ${r.skipped} already there` : ''}.`
 
-// ---- Defaults tab -----------------------------------------------------------
+// ---- Series defaults --------------------------------------------------------
 
 /** The form holds strings: '' = not set, 'true'/'false' for on/off, the number as typed. */
 export type DefaultsForm = Record<string, string>

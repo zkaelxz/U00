@@ -111,8 +111,10 @@ def draw_gloss(pil_img, region: dict, font_path: str | None = None, avoid: tuple
     when the first one has no free spot.
     `page_bgr`: the page as BGR, for sampling the SFX ink colour (a glossed sound effect is never erased, so it is still its original ink)."""
     from PIL import ImageDraw, ImageFont
-    from scanlate.scanlate_fonts import _find_font
-    path = _find_font(font_path, category="regular")
+    from scanlate.scanlate_text_layout import face_and_text
+    text, path = face_and_text(region["translated_text"].strip(), font_path, "regular")
+    if not text.strip():
+        return
     short_side = min(region["w"], region["h"])
     cap = _LARGE_MAX_PX if short_side >= _LARGE_REGION_PX else _MAX_PX
     size = int(min(max(short_side * 0.4, _MIN_PX), cap))
@@ -125,7 +127,7 @@ def draw_gloss(pil_img, region: dict, font_path: str | None = None, avoid: tuple
         line_h = int(try_size * 1.2)
         for share in ((_MAX_WIDTH_SHARE, _MAX_WIDTH_SHARE / 2, _MAX_WIDTH_SHARE / 4) if (avoid or bounds)
                       else (_MAX_WIDTH_SHARE,)):
-            lines = _wrap(draw, region["translated_text"].strip(), font, int(page_w * share))
+            lines = _wrap(draw, text, font, int(page_w * share))
             width = int(max(draw.textlength(line, font=font) for line in lines))
             left, top = _origin(region, width, line_h * len(lines), page_w, page_h, avoid, bounds)
             rect = (left, top, width, line_h * len(lines))
