@@ -132,8 +132,8 @@ matches stay below; if no engine is available it says so and search still works.
   access, Diagnostics and Benchmark Lab. A phone's bottom bar has Library, Online, Add, Live and **More**, which
   opens the rest, with Settings first in the block at the bottom. Tapping the bar tab you are under goes back to
   its first page, or scrolls that page to the top. Running jobs are counted on the **Jobs** button at the top.
-  A title's pages also show its own running job; when it ends, the pill briefly says **✓ Done**, **Failed**,
-  **Cancelled**, or **Ended** if the job left the list before saying how it went.
+  A title's pages also show its own running job; when it ends, the pill briefly says **✓ Done**, **Finished with problems**,
+  **Failed**, **Cancelled**, or **Ended** if the job left the list before saying how it went.
 - **Pages.** Library, Series, History (the titles you opened), Library tools (with
   Saved manga), Online (Browse, Tracked series, Updates for new chapters and live channels, and Recently read; Browse is one box that searches your comic and novel sites, each match with **Add to Library**, with Sources and Sites tabs), Add (a
   link, a file or a title made by hand, with Discover as a tab beside Add (Developer Mode only); a name typed in its box opens Browse with
