@@ -35,7 +35,6 @@ const PREFS = {
   episode_summary_engine: 'claude',
   monthly_cap_usd: null as number | null,
   spend_warning_usd: 20,
-  confirm_paid_run_usd: 0,
   narration_pace: 0.9,
   max_upload_mb: 20480,
   member_upload_mb: 1024,

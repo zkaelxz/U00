@@ -87,7 +87,6 @@ export interface SettingsPreferences extends TimingPreferences {
   episode_summary_engine: string
   monthly_cap_usd: number | null // null: BAIHE_MONTHLY_CAP_USD from .env applies
   spend_warning_usd: number // 0: no warning bar
-  confirm_paid_run_usd: number // 0: Translate never asks before a paid run
   narration_pace: number // 0.75..1.25, 1: as the voice speaks, default 0.9
   max_upload_mb: number // media/backup upload cap; BAIHE_MAX_UPLOAD_MB wins when set
   member_upload_mb: number // the smaller cap for a member's upload from their phone

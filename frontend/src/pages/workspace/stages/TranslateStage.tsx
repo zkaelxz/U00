@@ -58,7 +58,6 @@ import {
   buildPresetBody,
   buildRunBody,
   bulkAvailable,
-  confirmRunText,
   FALLBACK_KIND_MESSAGE,
   fallbackKindMismatch,
   fallbackOptions,
@@ -296,39 +295,6 @@ function ReplaceExisting({ config, f, keepChecked, onKeepChecked, onConfirm, foc
   )
 }
 
-// Starts a Translate run, first asking when it may cost more than Settings > Costs' "Confirm Translate runs above"
-// (`settingUsd`; 0: never asks).
-// The question is kept with the form it was asked for, so changing the form drops it rather than confirming a
-// different run. start() resolves to null while the question is showing.
-function usePaidRunStart(dramaId: number, f: RunForm, keepChecked: boolean, settingUsd: number) {
-  const [ask, setAsk] = useState<{ key: string | null; text: string } | null>(null)
-  const text = ask && ask.key === estimateKeyFor(f, keepChecked) ? ask.text : null
-  const start = async (run: RunForm, confirmed: boolean) => {
-    setAsk(null)
-    const params = settingUsd > 0 && !confirmed ? buildEstimateParams(run) : null
-    // The estimate only decides whether to ask: one that fails leaves the run to the server's own cap checks.
-    const question = params
-      ? await getTranslateEstimate(dramaId, withKeepChecked(params, keepChecked)).then((e) => confirmRunText(e, settingUsd), () => null)
-      : null
-    if (question !== null) {
-      setAsk({ key: estimateKeyFor(f, keepChecked), text: question })
-      return null
-    }
-    return startTranslateRun(dramaId, withKeepChecked(buildRunBody(run), keepChecked))
-  }
-  return { text, start, clear: () => setAsk(null) }
-}
-
-function PaidRunConfirm({ text, busy, onYes, onNo }: { text: string; busy: boolean; onYes: () => void; onNo: () => void }) {
-  return (
-    <div className="translate-go" role="group" aria-label="Confirm paid run" data-testid="confirm-paid-run">
-      <span>{text}</span>
-      <button type="button" className={buttonClass('primary')} disabled={busy} onClick={onYes}>Translate anyway</button>
-      <button type="button" className={buttonClass('ghost')} onClick={onNo}>Cancel</button>
-    </div>
-  )
-}
-
 function RunPanel({
   config,
   onStarted,
@@ -412,7 +378,6 @@ function RunPanel({
   const batchOverridden = batchOverride(config, f)
   const guidance = styleGuidance(config, f.style_preset)
   const effEngineLabel = effEngine ? engineLabel(effEngine) : ''
-  const paidRun = usePaidRunStart(dramaId, f, keepChecked, effEngine && config.cap_applies_by_engine[effEngine] ? config.confirm_paid_run_usd : 0)
   const styleLabel = config.style_presets.find((p) => p.key === f.style_preset)?.label ?? ''
   const blocker = translateBlocker(config.line_count, config.untranslated_count, f.force, f.forceConfirmed)
   const gate = useEngineGate(config.engines, effEngine, config.ollama_reachable)
@@ -442,7 +407,7 @@ function RunPanel({
     )
   }
 
-  const start = (afterReview = false, confirmed = false) => {
+  const start = (afterReview = false) => {
     const bad = validateRun(member ? memberRunForm(f) : f, config.translation_engine, config.bulk_supported_engines)
     setProblem(bad)
     if (bad) return
@@ -457,9 +422,9 @@ function RunPanel({
     }
     if (starting) return
     setStarting(true)
-    paidRun.start(member ? memberRunForm(f) : f, confirmed).then((r) => {
+    startTranslateRun(dramaId, withKeepChecked(buildRunBody(member ? memberRunForm(f) : f), keepChecked)).then((r) => {
       setError(null)
-      if (r) onStarted(r.job_id)
+      onStarted(r.job_id)
     }, setError).finally(() => setStarting(false))
   }
   useEffect(() => {
@@ -587,7 +552,6 @@ function RunPanel({
         )}
         {!folded && !simple && !member && estimateControls}
       </div>
-      {paidRun.text && <PaidRunConfirm text={paidRun.text} busy={starting} onYes={() => start(true, true)} onNo={paidRun.clear} />}
       {f.force && (
         <ReplaceExisting
           config={config}

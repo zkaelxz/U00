@@ -41,7 +41,6 @@ const saved: SettingsPreferences = {
   member_upload_mb: 1024,
   monthly_cap_usd: null,
   spend_warning_usd: 20,
-  confirm_paid_run_usd: 0,
   ollama_num_ctx_override: 0,
   keep_free_vram_gb: 0,
   keep_free_ram_gb: 0,
