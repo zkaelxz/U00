@@ -873,12 +873,11 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
     original strokes were. Without a glow (lettering on a light background) a
     dark outline keeps it readable. `report` as in render_text_in_box."""
     from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
-    from scanlate.scanlate_fonts import _find_font
-    from scanlate.scanlate_text_layout import report_line
+    from scanlate.scanlate_text_layout import face_and_text, report_line
     style = style or {"fill": (255, 255, 255), "glow": None}
     align = style.get("align", "center")
     # Bold is the default for a style that carries no measured weight.
-    path = _find_font(font_path, category=style.get("weight", "bold"))
+    text, path = face_and_text(text, font_path, style.get("weight", "bold"))
     draw = ImageDraw.Draw(pil_img)
     words = text.split()
     line_h0 = style.get("line_h") or box["h"]

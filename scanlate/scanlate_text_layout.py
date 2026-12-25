@@ -567,9 +567,10 @@ def _squeeze_drawn(image, box, draw, text, mask, laid_out, font_size, load_font,
     return True
 
 
-def _face_and_text(text: str, font_path, font_category, custom_fonts) -> tuple:
+def face_and_text(text: str, font_path, font_category, custom_fonts=None) -> tuple:
     """(text, font path) to draw with. One face serves the whole region when it has CJK: the CJK fonts
     carry Latin too, and mixing faces per glyph would break the width measuring used to wrap."""
+    text = text.translate(_CJK_PUNCTUATION)
     resolved_font_path = _find_font(font_path, category=font_category, custom_fonts=custom_fonts)
     if has_cjk(text):
         cjk_font = find_cjk_font()
@@ -591,7 +592,7 @@ def as_large_as_speech(style: TypesetStyle, box: dict, text: str, face, font_pat
     read as large as the speech beside it."""
     if box.get("kind") != "thought" or font_category != BALLOON_FONTS["thought"]:
         return style
-    return style.as_tall_as(_face_and_text(text, font_path, BALLOON_FONTS["bubble"], custom_fonts)[1], face)
+    return style.as_tall_as(face_and_text(text, font_path, BALLOON_FONTS["bubble"], custom_fonts)[1], face)
 
 
 def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
@@ -629,9 +630,8 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
     """
     if report is not None:
         report.pop("lines", None)      # drawn once already, for its halo
-    text = text.translate(_CJK_PUNCTUATION)
     draw = ImageDraw.Draw(image)
-    text, resolved_font_path = _face_and_text(text, font_path, font_category, custom_fonts)
+    text, resolved_font_path = face_and_text(text, font_path, font_category, custom_fonts)
     style = as_large_as_speech(style, box, text, resolved_font_path, font_path, font_category, custom_fonts)
     font_size = style.scaled(font_size)
     load_font = _font_loader(resolved_font_path, {} if fonts is None else fonts)

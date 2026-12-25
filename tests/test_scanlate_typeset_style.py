@@ -219,8 +219,24 @@ def test_a_mark_the_face_cannot_draw_is_left_out_or_spelled_instead_of_set_as_an
 def test_a_balloon_with_only_a_note_is_set_in_a_font_that_has_it(monkeypatch):
     from scanlate import scanlate_text_layout
     monkeypatch.setattr(scanlate_text_layout, "find_cjk_font", lambda: "cjk.ttc")
-    text, face = scanlate_text_layout._face_and_text("\u266a", None, "regular", None)
+    text, face = scanlate_text_layout.face_and_text("\u266a", None, "regular", None)
     assert (text, face) == ("\u266a", "cjk.ttc")
-    text, face = scanlate_text_layout._face_and_text("La \u266a", None, "regular", None)
+    text, face = scanlate_text_layout.face_and_text("La \u266a", None, "regular", None)
     assert text.strip() == "La" and face != "cjk.ttc"
-    assert scanlate_text_layout._face_and_text("\u20a9500", None, "regular", None) == ("\u20a9500", "cjk.ttc")
+    assert scanlate_text_layout.face_and_text("\u20a9500", None, "regular", None) == ("\u20a9500", "cjk.ttc")
+
+
+@pytest.mark.parametrize("draw", ["caption", "gloss"])
+def test_a_caption_and_a_sound_effect_note_get_no_empty_box_for_a_mark_the_font_lacks(draw):
+    from PIL import Image
+    from scanlate import scanlate_art_text, scanlate_sfx
+
+    def drawn(text):
+        page = Image.new("RGB", (400, 200), "white")
+        box = {"x": 60, "y": 50, "w": 200, "h": 40, "translated_text": text}
+        if draw == "caption":
+            scanlate_art_text.draw_caption(page, box, text, {"fill": (0, 0, 0), "glow": None})
+        else:
+            scanlate_sfx.draw_gloss(page, box)
+        return page.tobytes()
+    assert drawn("Bang \u2665") == drawn("Bang") != drawn("")
