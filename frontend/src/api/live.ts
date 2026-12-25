@@ -491,6 +491,12 @@ export function lagLine(s: Partial<Pick<LiveSessionStatus, 'lag_seconds' | 'tran
   return line
 }
 
+/** What the session's translations have cost: "$0.32 so far" while it runs, "$0.32 spent" after; null on a free engine. */
+export function spendLine(s: Partial<Pick<LiveSessionStatus, 'spent_usd' | 'status'>>): string | null {
+  if (s.spent_usd == null) return null
+  return `$${s.spent_usd.toFixed(2)} ${isActive(s.status) ? 'so far' : 'spent'}`
+}
+
 /** One line for the Advanced summary: the values Start would send (a cleared field reads as its default, overlap capped at half the chunk). */
 export function advancedSummary(form: LiveForm, opts: LiveFormOptions = LIVE_FORM_FALLBACK): string {
   const f = buildStartBody(form, opts)

@@ -104,6 +104,11 @@ describe('parseRoute', () => {
     expect(parseRoute('#/updates')).toEqual({ name: 'updates' })
     // The old Sharing address opens its pane of People and access.
     expect(parseRoute('#/sharing')).toEqual({ name: 'admin', card: 'sharing' })
+    // Settings > Costs' Change on a person's limit opens their People row.
+    expect(parseRoute('#/admin?card=people&user=3')).toEqual({ name: 'admin', card: 'people', user: 3 })
+    expect(routeHref({ name: 'admin', card: 'people', user: 3 })).toBe('#/admin?card=people&user=3')
+    expect(parseRoute('#/admin?card=people&user=x')).toEqual({ name: 'admin', card: 'people' })
+    expect(parseRoute('#/admin?card=sharing&user=3')).toEqual({ name: 'admin', card: 'sharing' })
     expect(parseRoute('#/history')).toEqual({ name: 'history' })
     expect(parseRoute('#/history/x')).toEqual({ name: 'library' })
     expect(parseRoute('#/updates/x')).toEqual({ name: 'library' })
@@ -182,6 +187,7 @@ describe('parseRoute', () => {
     expect(parseRoute('#/series/3')).toEqual({ name: 'series', id: 3 })
     expect(parseRoute('#/series/3?tab=glossary')).toEqual({ name: 'series', id: 3, tab: 'glossary' })
     expect(parseRoute('#/series/3?tab=bogus')).toEqual({ name: 'series', id: 3 })
+    expect(parseRoute('#/series/3?tab=defaults')).toEqual({ name: 'series', id: 3, tab: 'settings' })
     expect(parseRoute('#/series')).toEqual({ name: 'series-list' })
     expect(routeHref({ name: 'series-list' })).toBe('#/series')
     expect(parseRoute('#/series?streamer=Chime%20%E5%BE%B7%E5%A1%94')).toEqual({ name: 'series-list', streamer: 'Chime 德塔' })

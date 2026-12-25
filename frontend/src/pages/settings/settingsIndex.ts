@@ -123,7 +123,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   e('language-packs', 'Language packs', 'honorifics address terms kinship set phrases glossary built-in defaults'),
   e('quick-video', 'One-click translate', 'quick video link profile one button download watch once translation profile default'),
 
-  e('spending', 'Spending', 'monthly cap budget cost counter reset usd'),
+  e('spending', 'Spending', 'monthly cap budget cost counter reset usd person limit'),
   e('past-costs', 'Recalculate past costs', 'cost by title history spend'),
   e('spend-history', 'Spend history', 'monthly spend chart months'),
 

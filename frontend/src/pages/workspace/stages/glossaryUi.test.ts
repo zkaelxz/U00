@@ -36,6 +36,11 @@ describe('glossary UI memory (per title, versioned)', () => {
     expect(readGlossaryUi(s, 1).english).toEqual({ '1': 'A', '2': 'B' })
   })
 
+  it('reads a tab that became a fold as the tab it moved into', () => {
+    expect(parseGlossaryUi({ v: 1, tab: 'packs' }).tab).toBe('find')
+    expect(parseGlossaryUi({ v: 1, tab: 'replacements' }).tab).toBe('terms')
+  })
+
   it('ignores another version, corrupt json and wrong types', () => {
     expect(parseGlossaryUi({ v: 2, tab: 'find' })).toEqual(EMPTY_GLOSSARY_UI)
     expect(parseGlossaryUi('x')).toEqual(EMPTY_GLOSSARY_UI)

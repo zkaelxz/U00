@@ -5,7 +5,7 @@
 import { browserStorage, readPref, writePref } from '../../../hooks/usePersistedState'
 import type { StorageLike } from '../../../components/sectionStorage'
 import type { GlossarySource } from './glossaryExtract'
-import { isGlossaryTab, type GlossaryTab } from './glossaryTabs'
+import { glossaryTabFrom, type GlossaryTab } from './glossaryTabs'
 
 const GLOSSARY_UI_VERSION = 1
 
@@ -31,7 +31,7 @@ export function parseGlossaryUi(raw: unknown): GlossaryUi {
     for (const [k, v] of Object.entries(r.english)) if (typeof v === 'string') english[k] = v
   }
   return {
-    tab: isGlossaryTab(r.tab) ? r.tab : null,
+    tab: glossaryTabFrom(r.tab),
     source: isSource(r.source) ? r.source : null,
     spellingTermId: typeof r.spellingTermId === 'number' ? r.spellingTermId : null,
     english,
