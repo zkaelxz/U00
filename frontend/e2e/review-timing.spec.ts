@@ -79,3 +79,19 @@ test('the new keys are in the shortcut list', async ({ page }) => {
   await page.keyboard.press('?')
   await expect(page.getByText('Nudge the start 0.1 s earlier / later (Shift: 0.5 s)')).toBeVisible()
 })
+
+test('a single key changes nothing until focus is in the line list or the player', async ({ page }) => {
+  await page.goto('/#/drama/3/review')
+  const rows = page.locator('.review-line:not(.review-skeleton)')
+  await expect(rows).toHaveCount(3)
+  const first = rows.first()
+  await page.keyboard.press('z')
+  await page.keyboard.press('r')
+  await page.keyboard.press('e')
+  await expect(page.getByRole('textbox', { name: 'Translation' })).toHaveCount(0)
+  await expect(first).toContainText('0:00.00')
+
+  await first.focus()
+  await page.keyboard.press('e')
+  await expect(page.getByRole('textbox', { name: 'Translation' })).toBeVisible()
+})

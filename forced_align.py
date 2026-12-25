@@ -49,7 +49,6 @@ import tempfile
 
 import qwen3_native
 import memory_headroom
-import vad_segments
 import model_activity
 from whisper_models import ModelDownloadError, is_gpu_error, is_network_error, diagnose_hostname
 from core import CJK_LANGUAGES, Line, LANGUAGE_NAMES as _ALL_LANGUAGE_NAMES
@@ -216,55 +215,6 @@ def _repair_unit_spans(spans, lo: float, hi: float):
     return [tuple(f) for f in fixed]
 
 
-# The aligner can place the first characters of a line on background noise seconds before
-# anyone speaks (a title's opening 9.2 s and 11.68 s with speech from 14 s). A unit with no speech
-# under it and speech starting this much later is moved to where the speech starts.
-_EARLY_UNIT_GAP_S = 1.0
-# Speech detectors trim word edges; a unit this close to a detected span still counts as speech.
-_SPEECH_EDGE_S = 0.2
-# Width given to each moved unit when the next aligned unit leaves no room.
-_MOVED_UNIT_S = 0.04
-
-
-def _speech_spans_of_slice(slice_path: str):
-    """Speech spans of one extracted chunk (seconds from its start), or None when they can't
-    be found: an unknown answer must leave the aligner's times alone."""
-    return vad_segments.speech_spans_in_file(slice_path)
-
-
-def _move_early_units(units, speech):
-    """Moves each run of units that sits in silence at least _EARLY_UNIT_GAP_S before the next
-    detected speech to start at that speech. Units over or near speech, and everything when no
-    speech was found, keep the aligner's times."""
-    if not speech:
-        return units
-
-    def on_speech(unit):
-        return any(s - _SPEECH_EDGE_S < unit[1] and e + _SPEECH_EDGE_S > unit[0]
-                   for s, e in speech)
-
-    def next_speech_start(t):
-        return next((s for s, _ in speech if s >= t), None)
-
-    out = list(units)
-    i = 0
-    while i < len(units):
-        target = None if on_speech(units[i]) else next_speech_start(units[i][1])
-        if target is None or target - units[i][1] < _EARLY_UNIT_GAP_S:
-            i += 1
-            continue
-        j = i
-        while j < len(units) and not on_speech(units[j]) \
-                and next_speech_start(units[j][1]) == target:
-            j += 1
-        room = units[j][0] - target if j < len(units) else 0.0
-        step = max(room, (j - i) * _MOVED_UNIT_S) / (j - i)
-        for k in range(i, j):
-            out[k] = (target + (k - i) * step, target + (k - i + 1) * step)
-        i = j
-    return out
-
-
 def _align_chunk(model, audio_path: str, chunk_lines, language_name: str, tmp_dir: str,
                  repaired_lines=None, unaligned_lines=None):
     """Runs the aligner on one chunk's audio slice against the REAL text
@@ -303,7 +253,6 @@ def _align_chunk(model, audio_path: str, chunk_lines, language_name: str, tmp_di
     _extract_audio_slice(audio_path, chunk_start, chunk_end, slice_path)
     try:
         results = model.align(audio=slice_path, text=concatenated, language=language_name)
-        speech = _speech_spans_of_slice(slice_path)
     finally:
         if os.path.exists(slice_path):
             os.unlink(slice_path)
@@ -311,7 +260,7 @@ def _align_chunk(model, audio_path: str, chunk_lines, language_name: str, tmp_di
     units = results[0] if results else []
     # The upper bound never cuts off a real unit that runs past the coarse
     # chunk end; it only limits where a zero-length tail can be spread.
-    raw = _move_early_units([(u.start_time, u.end_time) for u in units], speech)
+    raw = [(u.start_time, u.end_time) for u in units]
     spans = _repair_unit_spans(
         raw, 0.0, max([chunk_end - chunk_start] + [e for _, e in raw]))
     per_line_times = {}

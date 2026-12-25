@@ -947,3 +947,24 @@ def test_tilt_refuses_a_turn_past_45_degrees(client):
     for tilt in (46, -90):
         r = client.patch(_url(did, pid, rid), json={"expected_rev": 0, "changes": {"tilt": tilt}})
         assert r.status_code in (400, 422), tilt
+
+
+def test_a_box_can_take_lettering_effects_and_clear_them(client):
+    did, pid, (rid, other) = _page()
+    effects = {"shadow": True, "gradient": "#AA0000", "stretch_x": 1.5}
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 0, "changes": {"effects": effects}})
+    assert r.status_code == 200, r.text
+    box = next(g for g in r.json()["regions"] if g["id"] == rid)
+    assert box["effects"] == {"shadow": True, "gradient": "#aa0000", "stretch_x": 1.5, "stretch_y": None}
+    assert _row(pid, other)["effects"] is None
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 1, "changes": {"effects": {"shadow": False}}})
+    assert next(g for g in r.json()["regions"] if g["id"] == rid)["effects"] is None
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 2, "changes": {"effects": None}})
+    assert r.status_code == 200, r.text
+
+
+def test_effects_refuse_a_stretch_out_of_range_and_a_bad_colour(client):
+    did, pid, (rid, _o) = _page()
+    for effects in ({"stretch_x": 5}, {"stretch_y": 0.1}, {"gradient": "red"}, {"glow": True}):
+        r = client.patch(_url(did, pid, rid), json={"expected_rev": 0, "changes": {"effects": effects}})
+        assert r.status_code in (400, 422), effects

@@ -154,8 +154,8 @@ export function keptTitlesLine(items: { from_kept_title?: boolean }[]): string |
 export const trashLine = (size_bytes: number, partial = false) =>
   `Trash uses ${partial ? 'at least ' : ''}${formatDecimalBytes(size_bytes)}; nothing is freed until you delete from it.`
 
-export const trashItemName = (t: Pick<DiskUsageTrashItem, 'original_path_relative'>) =>
-  t.original_path_relative ?? 'Unknown item (its record is missing)'
+export const trashItemName = (t: Pick<DiskUsageTrashItem, 'original_path_relative'> & Partial<Pick<DiskUsageTrashItem, 'title'>>) =>
+  t.title ? `${t.title} (whole title)` : t.original_path_relative ?? 'Unknown item (its record is missing)'
 
 /** "2026-10-03", or '' when unknown. */
 export const trashedOn = (t: Pick<DiskUsageTrashItem, 'trashed_at'>) => (t.trashed_at ?? '').slice(0, 10)

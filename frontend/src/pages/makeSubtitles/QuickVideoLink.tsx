@@ -140,6 +140,10 @@ export function QuickVideoLinkPlan({ url, onStarted, onOnlyAdd, onClear }: {
           <Field label="Watch once">
             <Toggle checked={watchOnce} onChange={setWatchOnce} />
           </Field>
+          <p className="muted">
+            The title moves to Trash after 48 hours, even if you have worked on it. You can restore it from
+            Library tools &gt; Storage.
+          </p>
           <div className="actions">
             {profile && <p className="muted">Profile: {profile.name}</p>}
             {summary.length > 0 && (
