@@ -40,14 +40,11 @@ test('Updates: day headings, chips, Dismiss with Undo, and the way to the tracke
   await expect(page.getByTestId('update-chapter:beta:b0')).toBeVisible()
   await page.getByRole('button', { name: 'All', exact: true }).click()
 
-  // A dismissed series has nothing new left, so it moves under Up to date.
   await page.getByRole('button', { name: 'Dismiss Heaven Book 1' }).click()
   await expect(heaven).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Up to date' }).getByTestId('uptodate-alpha:a0')).toContainText('Not started')
   await expect(page.getByTestId('new-chapters-undo')).toContainText('Dismissed Heaven Book 1.')
   await page.getByTestId('new-chapters-undo').getByRole('button', { name: 'Undo' }).click()
   await expect(heaven).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Up to date' })).toHaveCount(0)
   expect(posted(s, '/api/sources/notifications/7/dismiss')).toHaveLength(1)
   expect(posted(s, '/api/sources/notifications/7/restore')).toHaveLength(1)
 
@@ -58,26 +55,19 @@ test('Updates: day headings, chips, Dismiss with Undo, and the way to the tracke
   expect(s.unmocked).toEqual([])
 })
 
-test('Updates: with nothing new it says so above Up to date, Resume goes back to the place, and a failed load lists nothing', async ({ page }) => {
+test('Updates: a row with new chapters says where this browser stopped reading', async ({ page }) => {
   const read = [{ source: 'mangak', series_id: 'm1', title: 'Iron Lotus', url: '', drama_id: null, last_checked: 1, last_check_error: null, save_cbz: false }]
+  const notes = [{ id: 9, source: 'mangak', series_id: 'm1', chapter_id: 'c13', title: 'Iron Lotus', created_at: NOW - 60, dismissed: false }]
   await page.addInitScript(() => {
     localStorage.setItem('baihe.pref.sources.lastRead.mangak/m1', JSON.stringify({ chapter: 'c12', page: 4 }))
     localStorage.setItem('baihe.pref.sources.readList.mangak/m1', JSON.stringify([{ id: 'c12', title: 'Chapter 12' }]))
   })
-  const s = await mockSources(page, { tracked: read, notifications: [] })
+  const s = await mockSources(page, { tracked: read, notifications: notes })
   await page.route('**/api/live/follows', (route) => json(route, { items: [] }))
   await page.goto('/#/updates')
-  await expect(page.getByTestId('updates-nothing-new')).toBeVisible()
-  const row = page.getByRole('region', { name: 'Up to date' }).getByTestId('uptodate-mangak:m1')
+  const row = page.getByTestId('update-chapter:mangak:m1')
   await expect(row).toContainText('Chapter 12 · page 4')
-  await expect(row.getByRole('link', { name: 'Resume' })).toHaveAttribute('href', /#\/online\/mangak\/m1\/c12/)
-
-  // Without the new-chapter list nothing can be called up to date.
-  await page.route(/\/api\/sources\/notifications(\?.*)?$/, (route) => route.fulfill({ status: 500, body: '{}' }))
-  await page.reload()
-  await expect(page.getByRole('button', { name: /Retry/ })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Up to date' })).toHaveCount(0)
-  await expect(page.getByTestId('updates-nothing-new')).toHaveCount(0)
+  await expect(row.getByText('+1 new', { exact: true })).toBeVisible()
   expect(s.unmocked).toEqual([])
 })
 

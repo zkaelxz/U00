@@ -74,22 +74,6 @@ export function buildUpdates(
   return items.sort((a, b) => b.at - a.at || a.key.localeCompare(b.key))
 }
 
-/** A tracked series with nothing new: it is listed under Up to date, after the new ones. */
-export interface UpToDateRow { kind: 'tracked'; key: string; title: string; sourceName: string; series: TrackedSeries; sourceKind: SourceKind }
-
-/** Every tracked series without a row of new chapters in `items`, in the order they were tracked. */
-export function upToDateRows(
-  tracked: TrackedSeries[],
-  items: UpdateItem[],
-  display: (source: string) => string,
-  kindOf: (source: string) => SourceKind = () => 'comics',
-): UpToDateRow[] {
-  const withNew = new Set(items.map((i) => i.key))
-  return tracked
-    .filter((t) => !withNew.has(`chapter:${t.source}:${t.series_id}`))
-    .map((t) => ({ kind: 'tracked' as const, key: `${t.source}:${t.series_id}`, title: t.title || t.series_id, sourceName: display(t.source), series: t, sourceKind: kindOf(t.source) }))
-}
-
 /** " · 2 with new chapters", said after the tracked count; empty when nothing is new. */
 export function withNewText(items: UpdateItem[]): string {
   const n = items.filter((i) => i.kind === 'chapter').length
@@ -105,14 +89,11 @@ export const UPDATE_FILTERS: { id: UpdateFilter; label: string }[] = [
   { id: 'channels', label: 'Channels' },
 ]
 
-/** Channels are the live rows; a chapter or series of audio or video shows under All only. */
-export function filterUpdates<T extends UpdateItem | UpToDateRow>(items: T[], filter: UpdateFilter): T[] {
+/** Channels are the live rows; a chapter of an audio or video series shows under All only. */
+export function filterUpdates(items: UpdateItem[], filter: UpdateFilter): UpdateItem[] {
   if (filter === 'all') return items
   if (filter === 'channels') return items.filter((i) => i.kind === 'live')
-  return items.filter((i) => {
-    const row: UpdateItem | UpToDateRow = i
-    return row.kind !== 'live' && row.sourceKind === filter
-  })
+  return items.filter((i) => i.kind === 'chapter' && i.sourceKind === filter)
 }
 
 /** Day heading by the viewer's local calendar: Today, Yesterday, This week (the last six days), then Earlier. */

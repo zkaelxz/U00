@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { LiveFollow } from '../../types/live'
 import type { SourceNotification, TrackedSeries } from '../../types/sources'
-import { buildUpdates, dayHeading, filterUpdates, groupByDay, upToDateRows, withNewText } from './updatesModel'
+import { buildUpdates, dayHeading, filterUpdates, groupByDay, withNewText } from './updatesModel'
 
 const note = (id: number, series: string, at: number, extra: Partial<SourceNotification> = {}): SourceNotification => ({
   id, source: 'mh', series_id: series, chapter_id: `c${id}`, title: null, created_at: at, dismissed: false, ...extra,
@@ -74,34 +74,8 @@ describe('filters and day headings', () => {
   })
 })
 
-describe('up to date and the new count', () => {
-  const kindOf = (source: string) => (source === 'nv' ? 'novels' : 'comics')
-  const all = [
-    ...tracked,
-    { source: 'nv', series_id: 'n1', title: '' },
-    { source: 'mh', series_id: 's3', title: 'Quiet one' },
-  ] as TrackedSeries[]
-
-  it('lists every tracked series with nothing new, in tracked order, and none that has a new row', () => {
-    const items = buildUpdates([note(1, 's1', 50)], all, [follow(1)], display, kindOf)
-    const rows = upToDateRows(all, items, display, kindOf)
-    expect(rows.map((r) => [r.key, r.title, r.sourceName, r.sourceKind])).toEqual([
-      ['nv:n1', 'n1', 'NV', 'novels'],
-      ['mh:s3', 'Quiet one', 'MH', 'comics'],
-    ])
-  })
-
-  it('a series whose new chapters were all dismissed is up to date again', () => {
-    const items = buildUpdates([note(1, 's1', 50, { dismissed: true })], all, [], display, kindOf)
-    expect(upToDateRows(all, items, display, kindOf).map((r) => r.key)).toContain('mh:s1')
-  })
-
-  it('narrows with the same filters, and Channels hides them all', () => {
-    const rows = upToDateRows(all, [], display, kindOf)
-    expect(filterUpdates(rows, 'novels').map((r) => r.key)).toEqual(['nv:n1'])
-    expect(filterUpdates(rows, 'comics').map((r) => r.key)).toEqual(['mh:s1', 'mh:s3'])
-    expect(filterUpdates(rows, 'channels')).toEqual([])
-  })
+describe('the new count', () => {
+  const all = [...tracked, { source: 'mh', series_id: 's3', title: 'Quiet one' }] as TrackedSeries[]
 
   it('counts the series with new chapters, not the chapters or the channels', () => {
     const items = buildUpdates([note(1, 's1', 50), note(2, 's1', 60), note(3, 's2', 70)], all, [follow(1)], display)
