@@ -506,6 +506,9 @@ class LiveSessionStatus(BaseModel):
     time_left_seconds: Optional[int] = None
     # Whether this caller may move that limit (POST .../extend).
     can_extend: bool = False
+    # What this session's translations (chat included) have cost so far; only for its starter, and
+    # None on a free engine or one whose price Baihe can't count.
+    spent_usd: Optional[float] = None
     cues: List[LiveCue]
     next_index: int
 
