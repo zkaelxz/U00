@@ -26,10 +26,10 @@ FFMPEG_JOB_ID = "ffmpeg_install"
 # subtitle export needs. It is downloaded from the vendor on the user's request
 # and never bundled in the installer, so Baihe does not redistribute GPL code.
 # Both URLs serve the same file; changing the version means new URLs, size and hash.
-FFMPEG_VERSION = "9.0.2"
+FFMPEG_VERSION = "9.1"
 FFMPEG_ZIP_NAME = f"ffmpeg-{FFMPEG_VERSION}-essentials_build.zip"
-FFMPEG_SHA256 = "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba"
-FFMPEG_SIZE = 114768076
+FFMPEG_SHA256 = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
+FFMPEG_SIZE = 119467219
 FFMPEG_URLS = (
     f"https://github.com/GyanD/codexffmpeg/releases/download/{FFMPEG_VERSION}/{FFMPEG_ZIP_NAME}",
     f"https://www.gyan.dev/ffmpeg/builds/packages/{FFMPEG_ZIP_NAME}",
