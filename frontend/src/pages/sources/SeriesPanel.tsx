@@ -17,6 +17,7 @@ import type { OpenSeries, SeriesResult, SourceSummary, TrackedSeries } from '../
 import { ImportBar, ImportSetup, TrackRow } from './ChapterImport'
 import { MoveHere } from './MoveHere'
 import { ReadFab, SeriesHero } from './SeriesHero'
+import { isEnglishSource } from '../following/followingModel'
 import { ChapterSave, FailingSaves } from './ChapterSave'
 import { useChapterImport } from './useChapterImport'
 import { useSaveRun } from './useSaveRun'
@@ -127,6 +128,8 @@ export function SeriesPanel({
   const importBarShown = importing && (selected.length > 0 || imp.running)
   // Tracking (R4) works for any source, not only those with import; same remote rule.
   const canTrack = !!result && !tracked && mayImport
+  // An English site's Track sits in the hero at the top (SeriesHero), never again further down.
+  const english = isEnglishSource(sourceInfo ?? undefined)
   // Chapters already in the chosen drama are marked and left out of Select all.
   const selectable = selectableChapters(chapters, imp.importState.state)
   const status = siteStatus(sourceInfo ?? undefined)
@@ -205,7 +208,9 @@ export function SeriesPanel({
 
       {result && (
         <>
-          <SeriesHero open={open} title={title} siteUrl={siteUrl} sourceInfo={sourceInfo} about={info ? { description: info.description, genres: info.genres } : undefined} chapters={chapters} readHere={wide} onReadInView={setHeroReadInView} />
+          <SeriesHero open={open} title={title} siteUrl={siteUrl} sourceInfo={sourceInfo} about={info ? { description: info.description, genres: info.genres } : undefined} chapters={chapters} readHere={wide} onReadInView={setHeroReadInView}
+            tracked={!!tracked} canTrack={canTrack} onTracked={(list) => onTracked?.(list)}
+          />
           <div className="sources-meta-row">
             <p className="sources-meta">{seriesMeta(display, info, chapters.length)}</p>
             {status && <Badge tone={status.tone}>{status.text}</Badge>}
@@ -285,12 +290,16 @@ export function SeriesPanel({
             title={title}
             language={info?.language ?? null}
             tracked={tracked}
+            trackHere={!english}
             onTracked={(list) => onTracked?.(list)}
           />
         </Section>
       )}
-      {!importing && canTrack && (
-        <TrackRow source={open.source} seriesId={open.series_id} dramaId={null} onTracked={(list) => onTracked?.(list)} />
+      {!importing && canTrack && !english && (
+        <TrackRow
+          source={open.source} seriesId={open.series_id} dramaId={null} title={title} saveable={!!sourceInfo?.supports.get_pages}
+          onTracked={(list) => onTracked?.(list)}
+        />
       )}
       {result && mayImport && chapters.length > 0 && (
         <MoveHere to={open} site={display} candidates={tracked ? [] : moveCandidates} onTracked={(list) => onTracked?.(list)} />

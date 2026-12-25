@@ -16,6 +16,7 @@ from jobs import run_settings as job_run_settings
 # absolute paths collapsed to ".../name") and URLs are replaced.
 RESULT_ALLOWED_KEYS = (
     "failed_reason", "detail", "errors", "lines_replaced", "cap_reached", "glossary_reasks", "translated_count",
+    "left_out_count", "left_out_pages",
     "fixed_count", "total_flagged", "timing_skipped_count", "checked_skipped_count",
     "existing_line_count", "line_count",
     "gpu_fallback", "device_notice", "device", "word_align_error", "forced_align_error",
@@ -364,6 +365,17 @@ NO_TEXT_MESSAGE = (
     "no burned-in subtitles in this video.")
 
 
+def left_out_text(result):
+    """"2 pages left out (pages 3, 5). See the page notes." for a comic job that left pages out."""
+    count = result.get("left_out_count") if isinstance(result, dict) else None
+    if not count:
+        return None
+    named = result.get("left_out_pages") or []
+    more = f" and {count - len(named)} more" if count > len(named) else ""
+    word = "page" if count == 1 else "pages"
+    return f"{count} {word} left out ({word} {', '.join(map(str, named))}{more}). See the page notes."
+
+
 def speaker_skip_text(result):
     """"Speaker detection did not run: <reason>." when the switch was on and nothing started."""
     why = result.get("diarize_skipped_reason") if isinstance(result, dict) else None
@@ -498,7 +510,8 @@ def _first_error(errors) -> str:
 def _summary_outcome(result: dict) -> tuple:
     errors = result.get("errors") or []
     cap = result.get("cap_reached")
-    parts = []
+    left_out = left_out_text(result)
+    parts = [left_out] if left_out else []
     if "fixed_count" in result:
         parts.append(f"Fixed {result.get('fixed_count') or 0} of "
                      f"{result.get('total_flagged') or 0} flagged line(s).")
@@ -564,7 +577,7 @@ def _summary_outcome(result: dict) -> tuple:
                                 for later in fallbacks[n + 1:]))
             for n, f in enumerate(fallbacks) if f.get("reason") == engine_fallback.OUT_OF_CREDIT))
     unaligned = "aligned" in result and bool(result.get("failed_count"))
-    if cap is not None or errors or stopped or result.get("partial") or warnings or unaligned:
+    if cap is not None or errors or stopped or result.get("partial") or warnings or unaligned or left_out:
         return "partial", " ".join(parts)
     return "ok", (" ".join(parts) or "Finished.")
 

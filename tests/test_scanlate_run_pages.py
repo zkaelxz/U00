@@ -5,6 +5,7 @@ the engine are doubles, so no OpenCV or model is needed."""
 import io
 import json
 import os
+import time
 
 import pytest
 
@@ -13,10 +14,13 @@ from PIL import Image
 
 import background_jobs
 import db
+from jobs import job_launch, job_results
 from scanlate import scanlate
 from scanlate import scanlate_detect
 from scanlate import scanlate_box_merge
+from services import notification_service
 from services import scanlate_run_service as run_svc
+from tests.job_helpers import wait_for_job
 from lib.errors import ConflictError, InvalidInputError
 from tests.saved_settings import patch_setting
 
@@ -1092,3 +1096,61 @@ def test_a_runs_looping_answer_is_left_as_drawn_with_a_note(harness, monkeypatch
     assert _texts(pid) == {"对不起": ""}
     notes = " ".join(n["message"] for n in run_svc.pages_svc.parse_notes(db.get_page(pid).get("run_notes")))
     assert "one phrase repeated over and over" in notes
+
+
+@pytest.fixture
+def results(monkeypatch):
+    stored = {}
+    monkeypatch.setattr(background_jobs, "set_result", stored.__setitem__)
+    return stored
+
+
+def test_a_translate_run_that_left_pages_out_finishes_with_problems(harness, results, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    pages = [_page(did, i) for i in range(3)]
+
+    def detect(path, lang, page_id=None, **kw):
+        if page_id == pages[1]:
+            raise RuntimeError("unreadable page")
+        return [_region("破裂" if page_id == pages[2] else "你好")], []
+    monkeypatch.setattr(scanlate, "detect_and_ocr_page", detect)
+
+    class Refuses(_MT):
+        def translate_batch(self, lines, context):
+            if "破裂" in lines:
+                raise RuntimeError("refused")
+            return super().translate_batch(lines, context)
+
+    run_svc._run_job("j", did, "all", pages, "mt", Refuses(), "auto")
+    assert job_results.derive_outcome("done", None, job_results.project_result(results["j"])) == (
+        "partial", "2 pages left out (pages 2, 3). See the page notes.")
+
+
+def test_an_export_that_left_a_page_out_finishes_with_problems(harness, results, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    pages = [_page(did, i) for i in range(2)]
+
+    def typeset(drama_id, page, cancel_check):
+        if page["id"] == pages[1]:
+            raise RuntimeError("cannot draw")
+        return None, 0
+    monkeypatch.setattr(run_svc.render_svc, "_typeset_for_export", typeset)
+    run_svc.render_svc._export_job("j", did, ["zip"])
+    assert job_results.derive_outcome("done", None, job_results.project_result(results["j"])) == (
+        "partial", "1 page left out (page 2). See the page notes.")
+
+
+def test_the_bell_says_how_many_pages_a_comic_job_left_out(isolated_db):
+    def job():
+        background_jobs.set_result("scanlate_1", {"left_out_count": 1, "left_out_pages": [2]})
+
+    assert job_launch.start_job("scanlate_1", job, description="Scanlate export (title 1)", line_fields=())
+    wait_for_job("scanlate_1")
+
+    def bell():
+        return [n["text"] for n in notification_service.list_recent() if n["job_id"] == "scanlate_1"]
+    until = time.monotonic() + 5
+    while not bell() and time.monotonic() < until:
+        time.sleep(0.01)                        # the bell is told just after the job reads done
+    assert bell()[-1].startswith("Finished with errors: Scanlate export")
+    assert bell()[-1].endswith("1 page left out (page 2). See the page notes.")

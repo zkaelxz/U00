@@ -368,7 +368,7 @@ def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
     pages = [p for p in pages if p["filename"] not in hidden]
     if not pages:
         raise RuntimeError("No page could be exported: they are all hidden.")
-    files, originals, failed = [], 0, 0
+    files, originals, failed = [], 0, []
     shown: dict = {}            # page id -> the rev its picture in the export shows
     total = len(pages)
     for n, page in enumerate(pages, start=1):
@@ -388,7 +388,7 @@ def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
         except background_jobs.JobCancelled:
             raise                                # a cancel is not a skipped page
         except Exception as exc:
-            failed += 1
+            failed.append(page["id"])
             append_notes(page["id"], [("error", f"Export skipped this page: "
                                                  f"{type(exc).__name__}: {exc}")])
     if not files:
@@ -416,7 +416,8 @@ def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
     if edited:
         msg += f"; {edited} page(s) were edited meanwhile and show the text from before: export again to include it"
     if failed:
-        msg += f"; {failed} failed (see page notes)"
+        msg += f"; {len(failed)} failed (see page notes)"
+        background_jobs.set_result(jid, pages_svc.left_out_fields(drama_id, failed))
     background_jobs.update_progress(jid, 1.0, msg + ".")
 
 
