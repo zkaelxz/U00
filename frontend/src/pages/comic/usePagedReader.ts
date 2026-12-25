@@ -9,7 +9,7 @@ import { setShellBarsHidden } from '../../phoneShell'
 import type { ComicPageInfo } from '../../types/comic'
 import { keyAction, preloadWindow, spreadIndex, spreadStep, tapAction, ZOOM, type ComicAction, type ComicPrefs } from './comicLogic'
 import type { TapZones } from './readerLook'
-import { usePanels } from './usePanels'
+import { usePanels, usePanelSwitch } from './usePanels'
 import { useZoom } from './useZoom'
 
 interface Options {
@@ -96,7 +96,9 @@ export function usePagedReader({ stageRef, pages, prefs, current, count, go, src
     },
     [rtl, paged, advance, tapZones, invertTaps],
   )
-  const zoom = useZoom(stageRef, onTap, `${prefs.mode}:${paged ? current : ''}:${prefs.fit}`)
+  // Panel reading sets its own zoom for each page, so none is carried over to a page without panels.
+  const panelsOn = usePanelSwitch() && panelsFor !== undefined
+  const zoom = useZoom(stageRef, onTap, `${prefs.mode}:${prefs.fit}:${panelsOn && paged ? current : ''}`, paged ? current : null, rtl)
   const shownPage = current !== null ? (pages[current - 1] ?? null) : null
   const panels = usePanels({
     dramaId: panelsFor,
@@ -125,6 +127,11 @@ export function usePagedReader({ stageRef, pages, prefs, current, count, go, src
   }
   useShortcut((combo, { inText }) => {
     if (inText || current === null || document.querySelector('dialog[open]')) return false
+    // A tap can hide every bar; a keyboard needs a way to get them back. Tab is left to move focus.
+    if (!chrome && (combo === 'escape' || combo === 'tab' || combo === 'shift+tab')) {
+      setChrome(true)
+      return combo === 'escape'
+    }
     const a = keyAction(combo, prefs.mode, rtl)
     if (!a) return false
     act(a)

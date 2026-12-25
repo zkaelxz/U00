@@ -732,7 +732,8 @@ title.
 
 **Tap to hide the bars**: tapping the middle third of a page hides the reader's top and bottom bars, the app's
 header and, in the Android app, the Studio | Grab strip, for a clean full-screen page; tap the middle again to
-bring them back (they also return when you leave the reader). The outer thirds still turn the page.
+bring them back, or press Tab or Esc (they also return when you leave the reader). The outer thirds still turn
+the page. A page you have zoomed stays at that zoom when you turn to the next one, starting at its top.
 
 **Auto-scroll** (View settings, in vertical scroll): Slow, Medium or Fast makes the page glide down by itself
 so a long strip can be read hands-free; touching, wheeling or pressing a scrolling key stops it, and it starts
