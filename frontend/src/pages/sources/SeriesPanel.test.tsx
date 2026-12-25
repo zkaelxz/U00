@@ -44,7 +44,7 @@ describe('the open series meta line', () => {
     name: 'old', display_name: 'Old Site', homepage: '', content_types: [], languages: ['zh'],
     supports: { popular: false, latest: false, search: true, get_series: true, get_chapters: true, get_pages: false, download_page: false, get_chapter_text: false, get_audio_url: false, login: false },
     import_supported: false, auth_supported: false, supports_adult_toggle: false, enabled: true, adult_enabled: false, watermark_auto: true,
-    health, has_saved_signin: false, pace: 'normal', fast_allowed: false, slowed_down: false, extension_only: false, needs_browser: false, filter_schema: {},
+    health, has_saved_signin: false, pace: 'normal', fast_allowed: false, slowed_down: false, extension_only: false, failing_stages: [], needs_browser: false, filter_schema: {},
   })
   const result: SeriesResult = {
     kind: 'series', source: 'old', series_id: 'o1', info: null,

@@ -17,6 +17,7 @@ const src = (name: string, over: Partial<SourceSummary> = {}): SourceSummary => 
     get_chapter_text: false, get_audio_url: false, login: false,
   },
   extension_only: false,
+  failing_stages: [],
   needs_browser: false,
   import_supported: false,
   auth_supported: false,
@@ -127,6 +128,10 @@ describe('search form', () => {
     expect(siteStatus(src('a', { extension_only: true }))).toEqual({ text: 'works through the extension', tone: 'info' })
     // Paused wins: even an extension-only site is not being asked right now.
     expect(siteStatus(src('a', { health: 'red', extension_only: true }))).toEqual({ text: 'paused after failures', tone: 'bad' })
+    // A part the site's details list as Failing shows here too, ahead of the gentler phrases.
+    expect(siteStatus(src('a', { failing_stages: ['pages'] }))).toEqual({ text: 'chapter pages failing', tone: 'bad' })
+    expect(siteStatus(src('a', { failing_stages: ['search', 'chapters'], extension_only: true })))
+      .toEqual({ text: 'search, chapter list failing', tone: 'bad' })
     expect(siteStatus(undefined)).toBeNull()
   })
 

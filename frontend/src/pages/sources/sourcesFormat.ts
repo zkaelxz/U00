@@ -159,10 +159,14 @@ export function siteResultMeta(display: string, source: SourceSummary | undefine
   return langs.length ? `${display} · ${langs.join(' / ')}` : display
 }
 
-/** One phrase on how the site is doing now, from the health the app already keeps for it. */
+/**
+ * One phrase on how the site is doing now, from the health the app already keeps for it: the site's own light,
+ * then the parts its details list as Failing (the same record, so the two never disagree).
+ */
 export function siteStatus(source: SourceSummary | undefined): { text: string; tone: 'ok' | 'warn' | 'bad' | 'info' } | null {
   if (!source) return null
   if (source.health === 'red') return { text: 'paused after failures', tone: 'bad' }
+  if (source.failing_stages.length) return { text: `${source.failing_stages.map((s) => STAGE_LABELS[s].toLowerCase()).join(', ')} failing`, tone: 'bad' }
   if (source.extension_only) return { text: 'works through the extension', tone: 'info' }
   if (source.health === 'yellow' || source.slowed_down) return { text: 'slow right now', tone: 'warn' }
   return { text: 'works well', tone: 'ok' }

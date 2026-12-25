@@ -18904,6 +18904,11 @@ export interface components {
              */
             extension_works_without: boolean;
             /**
+             * Failing Stages
+             * @description The stages whose light is red in SourceHealth.stages, in fetch order.
+             */
+            failing_stages: ("search" | "series" | "chapters" | "pages")[];
+            /**
              * Fast Allowed
              * @description False until the adapter records evidence for fast.
              */
@@ -19472,6 +19477,11 @@ export interface components {
              * @default false
              */
             extension_only: boolean;
+            /**
+             * Failing Stages
+             * @description The stages whose light is red in SourceHealth.stages, in fetch order.
+             */
+            failing_stages: ("search" | "series" | "chapters" | "pages")[];
             /**
              * Fast Allowed
              * @description False until the adapter records evidence for fast.
