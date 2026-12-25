@@ -726,7 +726,10 @@ Run Diagnostics first whenever something isn't working.
 ### Costs
 
 Costs are estimates from the app's price table. Settings > Costs > Spending sets the caps and the Spending warning (default $20):
-admins get a bar at the top of the app at 80% of it and again when it is reached; 0 turns it off. Settings > Costs >
+admins get a bar at the top of the app at 80% of it and again when it is reached; 0 turns it off. Under the month
+line, which says when the month resets, a bar fills toward the cap with marks at the warning and the cap; below
+the fields each person's spend this month is listed (with "At the PC" for the owner's own), and each person with
+their own limit has a row with Change, which opens their row in People and access. Settings > Costs >
 Recalculate past costs (closed until you open it; "Check past costs") previews entries that were priced at a higher
 model's rate; nothing changes until you press Apply, and "Undo re-cost" puts the old figures back. Settings >
 Costs > Spend history lists spend and calls by month for the last months, with By operation, By engine and
