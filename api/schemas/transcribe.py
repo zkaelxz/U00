@@ -506,6 +506,9 @@ class LiveSessionStatus(BaseModel):
     time_left_seconds: Optional[int] = None
     # Whether this caller may move that limit (POST .../extend).
     can_extend: bool = False
+    # What this session's translations (chat included) have cost so far; only for its starter, and
+    # None on a free engine or one whose price Baihe can't count.
+    spent_usd: Optional[float] = None
     cues: List[LiveCue]
     next_index: int
 
@@ -549,6 +552,8 @@ class LiveSessionSummary(BaseModel):
     # What the stream chips show: the language and the site, never the link.
     source_language: Optional[str] = None
     stream: Optional[LiveStreamRef] = None
+    # The caller started it (or, for one the PC started, acts as the PC): the header's LIVE pill.
+    started_by_me: bool = False
 
 
 class LiveSessionExtended(BaseModel):

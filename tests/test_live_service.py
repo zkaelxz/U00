@@ -776,7 +776,25 @@ def test_list_sessions(live, monkeypatch):
     assert _terminal(sid)
     listed = live_service.list_sessions()
     assert [s["session_id"] for s in listed] == [sid]
-    assert set(listed[0]) == {"session_id", "status", "engine", "model", "cue_count", "source_language", "stream"}
+    assert set(listed[0]) == {"session_id", "status", "engine", "model", "cue_count", "source_language", "stream",
+                              "started_by_me"}
+
+
+def test_started_by_me_marks_only_the_starters_sessions(live, monkeypatch):
+    """The header's LIVE pill: an admin who sees another account's session, or a viewer who joined
+    it, did not start it."""
+    monkeypatch.setattr(live_translate, "run_live_job", lambda *a, **k: None)
+    sid = _start()
+    assert _terminal(sid)
+    live_service._sessions[sid]["owner_user_id"] = 1
+    live_service._sessions[sid]["viewers"].add(2)
+    mine = lambda principal, everyone=False: [  # noqa: E731
+        s["started_by_me"] for s in live_service.list_sessions(principal, everyone)]
+    assert mine({"user_id": 1}) == [True]
+    assert mine({"user_id": 2}) == [False]
+    assert mine({"user_id": 3, "is_admin": True, "admin_override": True}, everyone=True) == [False]
+    live_service._sessions[sid]["owner_user_id"] = None
+    assert mine({"user_id": 3, "is_admin": True, "admin_override": True}) == [True]
 
 
 def test_url_guard_is_the_one_policy(live, monkeypatch):
