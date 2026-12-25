@@ -38,7 +38,10 @@ test('every tab starts with only its first card open', async ({ page }) => {
 
   await tab(page, 'Transcription and jobs').click()
   expect(await isOpen(page, 'Jobs and GPU')).toBe(true)
-  for (const name of ['Transcription tuning', 'Timing and splitting']) expect(await isOpen(page, name)).toBe(false)
+  expect(await isOpen(page, 'Transcription tuning')).toBe(false)
+  // Its parts are folds inside it: hidden while it is closed, and still closed once it opens.
+  await fold(page, 'Transcription tuning').locator('> summary').click()
+  for (const name of ['Timing and splitting', 'Blocked phrases']) expect(await isOpen(page, name)).toBe(false)
 
   await tab(page, 'Advanced').click()
   await expect(page.getByRole('region', { name: 'Offline, paths and limits' })).toBeVisible()
