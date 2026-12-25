@@ -1048,7 +1048,7 @@ large-v3 with beam 5, and sets the title's language to it. It adds a minute or s
 
 Other transcribe options (Workspace > Transcribe > Run > Advanced options, folded into Speakers, Timing,
 Models and backends, Guards (Developer Mode) and Switches, which lists every on/off option and names the ones
-that are on when folded. Switches opens on a title whose options were never saved, and Speakers opens once
+that are on when folded; Use Groq appears there only once a Groq key is set in Settings. Switches opens on a title whose options were never saved, and Speakers opens once
 they are; each fold remembers how you left it. "Extra names to expect" sits with the replacement prompt in the
 "More: replace the automatic prompt" fold, whose header says what is set. Ranges read like "0.1-2.0 s, default
 0.35 s"):

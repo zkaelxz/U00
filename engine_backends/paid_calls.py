@@ -272,7 +272,7 @@ def logged_calls(engine, operation: str, *, drama_id: int | None = None):
     if current_limits() is not None:
         yield current_limits()
         return
-    # A block outside any job (Reader tools, Discover, metadata autofill, the
+    # A block outside any job (Reader tools, metadata autofill, the
     # wiki loop) has no per-run cap, so the monthly cap is the only brake.
     name = getattr(engine, "name", None) or type(engine).__name__
     if _default_cap_check_factory is None:

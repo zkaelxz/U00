@@ -80,7 +80,7 @@ def test_find_long_set_reversed_and_scored_by_name_language(monkeypatch):
     assert "24 of 24 queries" in out
 
 
-def test_find_seed_names_posts_every_pair_to_the_catalog(monkeypatch):
+def test_find_seed_names_posts_every_pair_to_the_library(monkeypatch):
     posted = []
 
     class Fake(ui_timing.Client):
@@ -97,7 +97,7 @@ def test_find_seed_names_posts_every_pair_to_the_catalog(monkeypatch):
     monkeypatch.setattr(ui_timing, "Client", lambda port: Fake())
     ui_timing.find_http("8640", seed=True)
     assert len(posted) == len(ui_timing.FIND_NAME_PAIRS)
-    assert all(m == "POST" and p == "/discover/titles" for m, p, _ in posted)
+    assert all(m == "POST" and p == "/dramas" for m, p, _ in posted)
 
 
 def test_find_expected_title_accepts_any_listed_spelling(monkeypatch):

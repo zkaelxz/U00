@@ -59,7 +59,6 @@ export type Route =
   // The old Manage sources page, kept as a deep link: it opens the Sites tab of Browse and
   // scrolls to the area named by "?tab=network".
   | { name: 'sources-manage'; tab?: ManageTab }
-  | { name: 'discover' }
   // url: "#/live?url=<link>" (the share picker's Start Live) fills the stream address.
   // follow: "#/live?follow=<id>" (a bell alert) opens Live with that followed channel picked.
   | { name: 'live'; url?: string; follow?: number }
@@ -196,7 +195,8 @@ export function parseRoute(hash: string): Route {
     const tab = new URLSearchParams(qs).get('tab')
     return isManageTab(tab) ? { name: 'sources-manage', tab } : { name: 'sources-manage' }
   }
-  if (head === 'discover' && parts.length === 1) return { name: 'discover' }
+  // Discover was removed; an old link or bookmark lands on Add.
+  if (head === 'discover' && parts.length === 1) return { name: 'make-subtitles' }
   if (head === 'help' && parts.length === 1) {
     const q = new URLSearchParams(qs)
     const s = q.get('s')

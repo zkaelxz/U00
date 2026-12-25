@@ -140,8 +140,9 @@ Raw and translated text side by side, for proofing and language learning.
   Diagnostics > Packages" instead of failing partway. Each line's clip is kept in the title's folder so the
   next run reuses it; after a run that made a track, clips no line uses any more (left by a changed voice,
   text or Voice language) are deleted.
-- **Watch bookmarks** (a card at the bottom of the Watch page): **Bookmark this moment** saves where the sound
-  is now; each bookmark plays from its moment when tapped, can be given or change a note (up to 300
+- **Watch bookmarks**: with none saved, a **Bookmark this moment** button sits under the player; the
+  Bookmarks card at the bottom of the Watch page appears with the first one. **Bookmark this moment** saves
+  where the sound is now; each bookmark plays from its moment when tapped, can be given or change a note (up to 300
   characters) with **Note**, and is removed with **Delete** (an **Undo** next to the status line puts it back,
   with its note, for about 8 seconds). A title keeps up to 200 per account, and each account sees only its own
   (the PC has its own too, which the PC's Guest profile shares). Saving needs permission to edit lines.
@@ -174,6 +175,9 @@ Raw and translated text side by side, for proofing and language learning.
   original; tap one to change its translation, category and notes, or Delete it (**Delete term…**, then a
   second press to confirm). Select any English text to **Preview** and then **Replace** it in every line
   (lines edited since the preview are skipped), or **Add as term** to put it in the glossary.
+- **My notes**: your own notes on the title, which other accounts don't see. Until you save one, the Reader shows
+  only an **Add a note for this title** link under Save to phone; it opens the My notes fold, which stays once
+  a note is saved.
 - **Save to phone**: under the Reader's notes, **Save the e-book** downloads the English text as one .epub to
   read with no signal (the Android app hands it to the phone's download manager). A comic chapter's Export CBZ
   / PDF / ZIP in Scanlate then Download does the same for pages.
@@ -627,30 +631,6 @@ Raw and translated text side by side, for proofing and language learning.
   restore the same way).
 - **Drama IDs skip numbers after a deletion, on purpose.** Lines, glossaries and versions reference a drama by
   id, so reusing one could re-attach stale rows or conflict with an older backup.
-
-### Discover and titles
-
-Discover is shown only while Developer Mode is on; the rest of this section describes it with that mode on.
-
-- Discover shows **Find a title** only. The Catalogue (a search of titles you've saved locally, with "Load
-  starter titles" and "Import to library") is currently hidden, and so is **Add titles** (add one title or
-  bulk import from listing pages), since everything it adds goes into the Catalogue. Discover > "Find a title" >
-  "Find on official platforms" builds site-scoped search links across known platforms. It deliberately never
-  asks a model to suggest titles, since a model invents plausible ones. The **Genre** filter ("All genres"
-  and the JJWXC tag) is for admins and the PC owner; members always search baihe only, and the server refuses
-  the other-genre search from a member.
-- Baihehub search translates your query to Chinese first and is best effort; if it comes back empty you get a
-  link to its own search page.
-- While the Catalogue is shown, Add titles adds a title by URL (a listing page), by hand, or by **bulk
-  import** of up to 10 tag/ranking listing pages (title, author, tags, audio-drama flag; never content). A
-  review table always comes before saving, with a "paste the page text" fallback for JS-only sites. Members
-  can add titles and bulk import on a phone too (up to 200 each); reading a page or listing from a link needs
-  the Import from a link right, while pasted text does not.
-- **Known sites** (`known_sites.py`): a curated directory of official platforms for Chinese baihe, Korean GL
-  and Japanese yuri, browsable in Discover's "Open a site or explain a page". No aggregator or scanlation
-  sites.
-- "Open a site or explain a page" opens a site in a new tab (most sites refuse to be shown inside another
-  page), or has the PC read a public page in a language you don't read and write step-by-step help for it.
 
 ### Manhua and Scanlate
 

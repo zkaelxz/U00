@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 
-import { hideDiscoverFromSettings } from './customizeMenu'
+import { hideAddFromSettings } from './customizeMenu'
 
 const LABEL = 'Search pages, settings, titles and help'
 export const searchButton = (page: Page) => page.getByRole('button', { name: LABEL, exact: true })
@@ -32,18 +32,19 @@ export async function expectNoMatches(page: Page, open: () => Promise<void>) {
 }
 
 export async function expectHiddenItemNotListed(page: Page, open: () => Promise<void>) {
-  await hideDiscoverFromSettings(page)
+  await hideAddFromSettings(page)
   await page.goto('/#/translate')
   await open()
   await expect(palette(page).getByRole('option', { name: /^Library Page/ })).toBeVisible()
   await expect(palette(page).getByRole('option', { name: /^Settings Page/ })).toBeVisible()
   await expect(palette(page).getByRole('option', { name: /^Add ?Page/ })).toHaveCount(0)
-  await paletteInput(page).fill('discover')
+  // A word only the Add page's keywords carry.
+  await paletteInput(page).fill('srt')
   // The guide still answers a question about it; the hidden page itself is not offered.
   await expect(palette(page).getByRole('option', { name: /Guide$/ }).first()).toBeVisible()
   await expect(palette(page).getByRole('option', { name: /(Page|Settings)$/ })).toHaveCount(0)
   // Hiding is tidiness only: the address still opens.
   await page.keyboard.press('Escape')
-  await page.goto('/#/discover')
-  await expect(page.getByRole('heading', { name: 'Find on official platforms' })).toBeVisible()
+  await page.goto('/#/make-subtitles')
+  await expect(page.getByRole('heading', { level: 1, name: 'Add', exact: true })).toBeVisible()
 }

@@ -1,9 +1,8 @@
 """
 api/schemas/sources_tools.py -- request/response models for the Sources
-tools routes (api/routers/sources_tools_routes.py) and the Discover pasted
-listing route. The shared SourcesJobStarted lives in api/schemas/sources.py.
+tools routes (api/routers/sources_tools_routes.py). The shared SourcesJobStarted lives in api/schemas/sources.py.
 
-Pasted page source and pasted listing text are capped by the request body
+Pasted page source is capped by the request body
 size in the router (413), then by these models (422).
 """
 
@@ -11,12 +10,11 @@ from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 
-from services.discover_lookup_service import MAX_PASTED_LISTING_CHARS
 from services.sources_tools_service import MAX_PASTED_HTML_BYTES
 
 __all__ = ["SourcesPreflightRequest", "SourcesPastedPreviewRequest", "SourcesPastedImportRequest",
            "SourcesIdentifyMediaRequest", "SourcesMediaResource", "SourcesPastedPreview", "SourceExtractionAccess",
-           "SourceExtraction", "DiscoverBulkPastedRequest"]
+           "SourceExtraction"]
 
 _URL = Field(min_length=1, max_length=2000)
 
@@ -98,11 +96,3 @@ class SourceExtraction(BaseModel):
     resource_types: List[str]
     reason: str
     lines: List[str]
-
-
-class DiscoverBulkPastedRequest(BaseModel):
-    """Listing text copied from the browser (select all, copy)."""
-    model_config = ConfigDict(extra="forbid")
-    text: StrictStr = Field(min_length=1, max_length=MAX_PASTED_LISTING_CHARS)
-    source_label: StrictStr = Field(default="", max_length=100)
-    engine: Optional[StrictStr] = Field(default=None, max_length=40)

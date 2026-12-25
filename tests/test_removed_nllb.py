@@ -108,11 +108,10 @@ class TestBulkResume:
 
     def test_startup_resume_does_not_crash_on_it(self, isolated_db, monkeypatch):
         did, jid = self._job("submitted")
-        patch_setting(monkeypatch, "bulk_auto_resume", True)
         monkeypatch.setattr(bulk_poll, "start_poller",
                             lambda *a, **k: pytest.fail("a removed engine must not poll"))
         out = svc.resume_interrupted_at_startup()
-        assert out["enabled"] is True and out["resumed"] == 0
+        assert out["resumed"] == 0
 
     def test_cancelling_it_does_not_crash(self, isolated_db):
         did, jid = self._job("submitted")

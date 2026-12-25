@@ -11,8 +11,8 @@ import { OpenInWindowButton } from '../../nav/OpenInWindowButton'
 import { isPopOutWindow } from '../../nav/popOut'
 import { routeHref } from '../../router'
 import { isComicType } from '../comic/comicLogic'
-import { safeHref } from '../discover/discoverFormat'
-import { SourceLink } from '../discover/ExternalLink'
+import { safeHref } from '../../safeHref'
+import { SourceLink } from '../../components/ExternalLink'
 import { AddSourceLink } from './AddSourceLink'
 
 const ROW = buttonClass('secondary', 'md', 'ws-menu-row')

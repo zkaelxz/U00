@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { previewMove, seriesJobId, startSeries } from '../../api/sources'
-import { ExternalLink } from '../discover/ExternalLink'
+import { ExternalLink } from '../../components/ExternalLink'
 import { buttonClass } from '../../components/uiClasses'
 import { useAction } from '../../hooks/useAction'
 import type { MigrateCandidate, MovingSeries, SeriesResult, SourceMoveDone, SourceMovePreview } from '../../types/sources'

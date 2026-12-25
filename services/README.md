@@ -1,7 +1,7 @@
 # services/
 
 UI-free application logic used by `api/routers/`. Mostly
-`<area>_service.py`; a few helpers have other names (`safe_fetch.py`, `egress_proxy.py`).
+`<area>_service.py`; a few helpers have other names (`egress_proxy.py`).
 Domain-free helpers (`errors.py`, `url_guard.py`, `capped_body.py`) live in `lib/`.
 
 ## Start here
@@ -19,7 +19,7 @@ Domain-free helpers (`errors.py`, `url_guard.py`, `capped_body.py`) live in `lib
 - Jobs write only their own fields: `db.save_lines(drama_id, lines, fields=("en",))`;
   build Lines with `core.line_from_row`.
 - Every HTTP call has `timeout=` (enforced for all of `services/`). Fetch user-given
-  URLs through `safe_fetch.py` / `lib/url_guard.py`.
+  URLs through `lib/http.py` / `lib/url_guard.py`.
 - Pass error text through `engine_backends.shared.redact_secrets` before storing or returning it.
 
 ## Tests

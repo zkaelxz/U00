@@ -75,12 +75,11 @@ def test_all_off_still_serves_the_rest_of_the_app(isolated_db):
     paths = _paths(client)
     for prefix in ("/api/jellyfin", "/api/source-domains", "/api/ext-bridge"):
         assert not any(p.startswith(prefix) for p in paths), prefix
-    # Pasted-text import and Discover's pasted listing stay: other areas call them.
+    # Pasted-text import stays: other areas call it.
     assert {p for p in paths if p.startswith("/api/sources")} == {
         "/api/sources/url/preview-pasted", "/api/sources/url/import-pasted",
         "/api/sources/url/extractions", "/api/sources/url/identify-media",
         "/api/sources/url/identify-media/resource", "/api/sources/url/preflight"}
-    assert "/api/discover/bulk-extract/pasted" in paths
     # Device tokens stay revocable and deletable with the extension off.
     assert {p for p in paths if p.startswith("/api/extension")} == {
         "/api/extension/devices", "/api/extension/devices/{device_token_id}",

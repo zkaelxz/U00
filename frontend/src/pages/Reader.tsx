@@ -3,7 +3,8 @@
  * shown in a sandboxed iframe (scripts only, no same-origin), never
  * injected into the React DOM. Without ?page it resumes at the saved page.
  * Folded Sections below: Watch / listen, Words, Vocabulary, Glossary,
- * Story tools and My notes; Sections with no data are not rendered.
+ * Story tools and My notes; Sections with no data are not rendered (an empty My notes is an
+ * "Add a note for this title" link at the foot).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
@@ -18,7 +19,7 @@ import { Field } from '../components/Field'
 import { Section } from '../components/Section'
 import { Sheet } from '../components/Sheet'
 import { buttonClass } from '../components/uiClasses'
-import { SourceLink } from './discover/ExternalLink'
+import { SourceLink } from '../components/ExternalLink'
 import { useDelayedSave } from '../hooks/useDelayedSave'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { usePersistedState } from '../hooks/usePersistedState'
@@ -147,20 +148,36 @@ function GoTo({ count, onGo, withLabel = false }: { count: number; onGo: (n: num
   )
 }
 
-function NotesSection({ dramaId }: { dramaId: number }) {
-  const [saved, setSaved] = useState<string | null>(null)
-  const [text, setText] = useState('')
-  const [status, setStatus] = useState<string | null>(null)
-  const [loadError, setLoadError] = useState<unknown>(null)
+/** The title's saved note. An empty note shows as a one-line link at the foot of the sections instead of a fold
+ * that opens onto nothing; the link brings the fold back, open, and so does a saved note. */
+function useReaderNotes(dramaId: number) {
+  // Each value remembers the title it belongs to, so another title starts blank without a reset in an effect.
+  const [state, setState] = useState<{ id: number; saved: string | null; error: unknown; adding: number }>(
+    { id: dramaId, saved: null, error: null, adding: 0 })
+  const mine = state.id === dramaId ? state : { id: dramaId, saved: null, error: null, adding: 0 }
   useEffect(() => {
     readerApi.notes(dramaId).then(
-      (n) => {
-        setSaved(n.notes)
-        setText(n.notes)
-      },
-      setLoadError,
+      (n) => setState((s) => ({ id: dramaId, saved: n.notes, error: null, adding: s.id === dramaId ? s.adding : 0 })),
+      (error: unknown) => setState({ id: dramaId, saved: null, error, adding: 0 }),
     )
   }, [dramaId])
+  const { saved, error: loadError, adding } = mine
+  const setSaved = (notes: string) => setState((s) => ({ ...s, id: dramaId, saved: notes }))
+  const add = () => setState((s) => ({ ...(s.id === dramaId ? s : mine), adding: (s.id === dramaId ? s.adding : 0) + 1 }))
+  // A load that failed still shows the fold, with the error in it.
+  const showFold = adding > 0 || !!saved || (saved === null && !!loadError)
+  return { saved, setSaved, loadError, adding, showFold, offerLink: saved === '' && adding === 0, add }
+}
+
+function NotesSection({ dramaId, notes }: { dramaId: number; notes: ReturnType<typeof useReaderNotes> }) {
+  const { saved, setSaved, loadError } = notes
+  const [text, setText] = useState(saved ?? '')
+  const [status, setStatus] = useState<string | null>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+  // Pressing "Add a note for this title" lands in the box it opened.
+  useEffect(() => {
+    if (notes.adding > 0) box.current?.focus()
+  }, [notes.adding])
   const save = useAction(async () => {
     const n = await readerApi.saveNotes(dramaId, text)
     setSaved(n.notes)
@@ -168,7 +185,7 @@ function NotesSection({ dramaId }: { dramaId: number }) {
   })
   const dirty = saved !== null && text !== saved
   return (
-    <Section title="My notes" storageKey="reader.notes" summary={saved ? 'Has notes' : 'Empty'}>
+    <Section title="My notes" storageKey="reader.notes" openSignal={notes.adding} summary={saved ? 'Has notes' : 'Empty'}>
       <ErrorBanner error={loadError} />
       <Field label="Notes" help="Your own notes for this title. Other accounts don’t see them. Saved when you press Save.">
         <textarea
@@ -176,6 +193,7 @@ function NotesSection({ dramaId }: { dramaId: number }) {
           maxLength={100_000}
           value={text}
           disabled={saved === null}
+          ref={box}
           onChange={(e) => {
             setText(e.target.value)
             setStatus(null)
@@ -281,6 +299,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
   }, [id, loadTick])
 
   const { vocab, engines, enginesOff, media, setMedia, terms, setTerms } = useReaderLists(id, loadTick, vocabTick)
+  const notes = useReaderNotes(id)
   const empty = overview !== null && overview.line_count === 0
 
   // A manga/manhua/manhwa with no lines is read as pages (History links carry no type).
@@ -500,8 +519,13 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
       {vocab && vocab.count > 0 && <VocabSection dramaId={id} vocab={vocab} onChanged={() => setVocabTick((n) => n + 1)} />}
       {terms.length > 0 && <GlossarySection dramaId={id} terms={terms} />}
       <StorySection dramaId={id} page={page} chapterSize={prefs.chapterSize} boundary={boundary} spoilerFree={prefs.spoilerFree} {...picker} />
-      <NotesSection dramaId={id} />
+      {notes.showFold && <NotesSection key={id} dramaId={id} notes={notes} />}
       <SaveBookCard id={id} canRead={holds(session, 'lines.read')} />
+      {notes.offerLink && (
+        <p className="muted">
+          <button type="button" className="link" onClick={notes.add}>Add a note for this title</button>
+        </p>
+      )}
     </div>
   )
 

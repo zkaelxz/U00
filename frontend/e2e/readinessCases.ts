@@ -100,8 +100,9 @@ export function registerReadinessCases(prefix: string) {
     await expect(tools.getByRole('switch', { name: 'Realign long segments' })).toBeDisabled()
     await expect(tools.getByTestId('needs-realign')).toContainText('torch, torchaudio and uroman')
 
-    await expect(tools.getByRole('switch', { name: 'Use Groq' })).toBeDisabled()
-    await expect(tools.getByTestId('needs-groq_key').getByRole('link', { name: 'Add in Settings' })).toHaveAttribute('href', '#/settings')
+    // No Groq key: the switch is not offered at all (it appears once Settings has a key).
+    await expect(tools.getByRole('switch', { name: 'Use Groq' })).toHaveCount(0)
+    await expect(tools.getByTestId('needs-groq_key')).toHaveCount(0)
 
     await expect(tools.getByRole('button', { name: 'Detect speakers only' })).toBeDisabled()
     // The toggle's own list is the one place the missing pieces are named; the Advanced panel doesn't repeat it.

@@ -862,16 +862,6 @@ from db.comic_pages import (  # noqa: F401
 
 
 # ---------------------------------------------------------------------------
-# Known titles (searchable discovery library, separate from your working
-# drama catalog -- import a known_title into `dramas` when you're ready
-# to actually work on it)
-# ---------------------------------------------------------------------------
-
-from db.known_titles import (  # noqa: E402,F401
-    count_known_titles_by, create_known_title, delete_known_title, list_known_titles)
-
-
-# ---------------------------------------------------------------------------
 # Series & shared glossaries (terms consistent across multiple dramas of
 # the same series, e.g. book 1/2/3 of the same title by the same author)
 # ---------------------------------------------------------------------------

@@ -107,6 +107,8 @@ def _create_library_tables(conn):
             FOREIGN KEY (page_id) REFERENCES pages(id) ON DELETE CASCADE
         );
 
+        -- The removed Discover catalogue. Nothing reads or writes it any more; it stays so an
+        -- existing library and its backups keep the same tables.
         CREATE TABLE IF NOT EXISTS known_titles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title_original TEXT,

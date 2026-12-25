@@ -13,13 +13,19 @@ from api.auth import require_engines_allowed, require_permission
 from api.llm_slots import llm_slot
 from api.routers.library_routes import to_detail
 from api.schemas import (AutofillApply, AutofillRequest, AutofillSuggestion, DramaDetail,
-                         MediaAnalysis, RomanizeCreditsRequest,
+                         KnownPlatforms, MediaAnalysis, RomanizeCreditsRequest,
                          RomanizeCreditsResult, error_responses)
 from services import metadata_service
 
 router = APIRouter(prefix="/api/metadata", tags=["metadata"])
 
 _ERRS = error_responses(404, 422, 503)
+
+
+@router.get("/platforms", dependencies=[require_permission("library.read")], response_model=KnownPlatforms,
+            summary="Known official platforms, for the Details auto-fill (static list)", responses=_ERRS)
+def get_platforms():
+    return metadata_service.list_platforms()
 
 
 @router.post("/dramas/{drama_id}/analyze-media", dependencies=[require_permission("library.read")], response_model=MediaAnalysis,

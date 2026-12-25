@@ -1,8 +1,8 @@
 import type { MouseEvent, ReactNode } from 'react'
 
-import { getSourceLink } from '../../api/library'
-import { usePcOnly } from '../../hooks/usePcOnly'
-import { safeHref } from './discoverFormat'
+import { getSourceLink } from '../api/library'
+import { usePcOnly } from '../hooks/usePcOnly'
+import { safeHref } from '../safeHref'
 
 /**
  * "Open original page": a link to the address an import came from, or nothing unless it is http(s).

@@ -78,12 +78,10 @@ def test_signed_url_and_bare_signature_params_are_stripped_for_support():
     "Authorization: Bearer abcdefghij0123456789 rejected",
     "sk-" + "Ab12Cd34Ef56Gh78Ij90Kl12" + " in the body",
 ])
-def test_fetch_and_adaptive_modules_use_the_shared_redactor(text):
-    from services import safe_fetch
+def test_the_adaptive_module_uses_the_shared_redactor(text):
     from sources import adaptive
     expected = shared.redact_secrets(text)
     assert expected != text
-    assert safe_fetch.redact_secrets(text) == expected
     assert adaptive.redact_secrets(text) == expected
 
 

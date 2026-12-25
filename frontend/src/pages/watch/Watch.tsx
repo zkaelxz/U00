@@ -51,7 +51,8 @@ import '../workspace/stages/review/review.css'
 import { titleKind } from '../workspace/titleKind'
 import { NowCard } from './NowCard'
 import { WatchParty } from './WatchParty'
-import { Bookmarks } from './Bookmarks'
+import { BookmarkButton, Bookmarks } from './Bookmarks'
+import { useBookmarks } from './useBookmarks'
 import { TopicChapterList } from './TopicChapterList'
 import { NotesCard } from './NotesCard'
 import { useSuggestion } from './useSuggestion'
@@ -160,12 +161,10 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
   const player = useRef<PlayerHandle | null>(null)
   const list = useRef<HTMLOListElement | null>(null)
   const { playerBoxRef, mediaRef, currentId, showCurrent, lineAt, resumedAt, clearResumed, skipTo } = useWatchClock(id, playable, ordered, player, drama)
+  const bookmarks = useBookmarks(id, mediaRef)
   const { resume: backToSound, scrollHandlers } = useFollow(list, currentId)
   // Every move of the playhead by the person also ends "Back where you stopped", which would name a place left behind.
-  const resume = useCallback(() => {
-    backToSound()
-    clearResumed()
-  }, [backToSound, clearResumed])
+  const resume = useCallback(() => { backToSound(); clearResumed() }, [backToSound, clearResumed])
 
   const currentIndex = currentId === null ? -1 : lineIndex.get(currentId) ?? -1
   const current = currentIndex >= 0 ? ordered[currentIndex] : null
@@ -387,6 +386,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
                 </div>
               </section>
             )}
+            {original && <BookmarkButton bookmarks={bookmarks} canEdit={canEdit} />}
             {original === 'video' && <CastCard key={id} id={id} canMake={holds(session, 'jobs.start')} canCast={holds(session, 'media.stream')} />}
             {original === 'video' && <NotesCard key={id} dramaId={id} line={current} notes={notes} canEdit={canEdit} />}
             {original && <NextCard key={id} id={id} boxRef={playerBoxRef} canStart={holds(session, 'jobs.start')} />}
@@ -476,7 +476,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
           </div>
         </div>
         {/* Under both columns: a card that appears or changes above the lines would move them (and the page) under the person. */}
-        {original && <Bookmarks dramaId={id} mediaRef={mediaRef} canEdit={canEdit} onPlay={playFrom} />}
+        {original && <Bookmarks bookmarks={bookmarks} canEdit={canEdit} onPlay={playFrom} />}
         {original && <WatchParty dramaId={id} mediaRef={mediaRef} joinCode={party} />}
         </>
       )}

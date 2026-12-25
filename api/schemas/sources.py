@@ -1,4 +1,4 @@
-"""api/schemas/sources.py -- Sources, Discover and tracked-series shapes.
+"""api/schemas/sources.py -- Sources, known platforms and tracked-series shapes.
 """
 
 from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple, Union
@@ -23,14 +23,7 @@ __all__ = [
     "PhoneSetupSite",
     "PhoneSite",
     "PhoneSiteRequest",
-    "KnownTitle",
-    "KnownTitleList",
-    "KnownTitleCreate",
-    "KnownTitleDelete",
-    "KnownTitleDeleted",
-    "KnownTitleSeedResult",
-    "DiscoverPlatforms",
-    "DiscoverSearchLinks",
+    "KnownPlatforms",
     "SourceSupports",
     "SourceSummary",
     "SourceStageHealth",
@@ -62,21 +55,7 @@ __all__ = [
     "SourceCacheClearRequest",
     "SourceProfileRollbackRequest",
     "SourceTrackRequest",
-    "DiscoverTranslateQueryRequest",
-    "DiscoverTranslateQueryResult",
     "ExtensionSite",
-    "DiscoverBaihehubSearchRequest",
-    "DiscoverBaihehubHit",
-    "DiscoverBaihehubResult",
-    "DiscoverImportSuggestionRequest",
-    "DiscoverImportSuggestion",
-    "DiscoverBulkExtractRequest",
-    "DiscoverNavigationHelpRequest",
-    "DiscoverJobStarted",
-    "DiscoverJobResult",
-    "DiscoverBulkEntry",
-    "DiscoverBulkCommitRequest",
-    "DiscoverBulkCommitResult",
     "SourcesSearchRequest",
     "SourcesSeriesRequest",
     "SourcesBrowseRequest",
@@ -104,63 +83,9 @@ __all__ = [
 ]
 
 
-# --- Discover catalog -------------------------------------------------------
-class KnownTitle(BaseModel):
-    id: int
-    title_original: Optional[str] = None
-    title_en: Optional[str] = None
-    author: Optional[str] = None
-    tags: Optional[str] = None
-    summary_en: Optional[str] = None
-    summary_original: Optional[str] = None
-    source_name: Optional[str] = None
-    source_url: Optional[str] = None
-    language: Optional[str] = None
-    media_type: Optional[str] = None
-    created_at: Optional[str] = None
-
-
-class KnownTitleList(BaseModel):
-    titles: List[KnownTitle]
-    total: int
-
-
-class KnownTitleCreate(BaseModel):
-    """Whitelisted manual-add fields; unknown fields are 422."""
-    model_config = ConfigDict(extra="forbid")
-    title_original: str = Field(max_length=300)
-    title_en: str = Field("", max_length=300)
-    author: str = Field("", max_length=300)
-    tags: str = Field("", max_length=500)
-    summary_en: str = Field("", max_length=5000)
-    summary_original: str = Field("", max_length=5000)
-    source_name: str = Field("", max_length=100)
-    source_url: str = Field("", max_length=2000)
-    language: str = Field(max_length=10)
-    media_type: str = Field(max_length=40)
-
-
-class KnownTitleDelete(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    confirm: bool = False
-
-
-class KnownTitleDeleted(BaseModel):
-    deleted: bool
-    id: int
-
-
-class KnownTitleSeedResult(BaseModel):
-    added: int
-    total: int
-
-
-class DiscoverPlatforms(BaseModel):
+# --- Known platforms (GET /api/metadata/platforms) ---------------------------
+class KnownPlatforms(BaseModel):
     platforms: List[Dict[str, Any]]
-
-
-class DiscoverSearchLinks(BaseModel):
-    links: List[Dict[str, Any]]
 
 
 # ---------------------------------------------------------------------------
@@ -434,108 +359,6 @@ class SourceTrackRequest(BaseModel):
     title: str = Field("", max_length=300)
     url: str = Field("", max_length=1000)
     drama_id: Optional[int] = Field(None, ge=1)
-
-
-# ---------------------------------------------------------------------------
-# Discover network helpers -- /api/discover/...
-# ---------------------------------------------------------------------------
-class DiscoverTranslateQueryRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    q: str = Field(max_length=500)
-    engine: Optional[str] = Field(None, max_length=40,
-                                  description="None = Claude, the Discover default (checked as paid).")
-
-
-class DiscoverTranslateQueryResult(BaseModel):
-    query: str
-    translated: str
-    engine: str
-
-
-class DiscoverBaihehubSearchRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    q: str = Field(max_length=500)
-
-
-class DiscoverBaihehubHit(BaseModel):
-    title: str
-    url: str
-    snippet: str
-
-
-class DiscoverBaihehubResult(BaseModel):
-    results: List[DiscoverBaihehubHit]
-    fallback_url: str
-
-
-class DiscoverImportSuggestionRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    url: str = Field(max_length=2000)
-    engine: Optional[str] = Field(None, max_length=40)
-
-
-class DiscoverImportSuggestion(BaseModel):
-    """A suggestion only; nothing is written. Apply it with POST /api/discover/titles."""
-    suggestion: Dict[str, str]
-    found: bool
-    needs_manual: bool
-    message: str
-
-
-class DiscoverBulkExtractRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    urls: List[str] = Field(min_length=1, max_length=10)
-    source_label: str = Field("", max_length=100)
-    engine: Optional[str] = Field(None, max_length=40)
-
-
-class DiscoverNavigationHelpRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    url: str = Field(max_length=2000)
-    goal: str = Field(max_length=500)
-    target_language: str = Field("English", max_length=20)
-    engine: Optional[str] = Field(None, max_length=40)
-
-
-class DiscoverJobStarted(JobStarted):
-    pass
-
-
-class DiscoverJobResult(BaseModel):
-    """`result` is the job's own result once set: bulk extract
-    {entries, pages, source_label}; navigation help {labels, steps,
-    needs_manual, message}. Nothing run yet in this process: status "idle",
-    job_id "", progress 0, no result."""
-    job_id: str
-    status: Optional[str] = None
-    progress: float
-    message: str
-    result: Optional[Dict[str, Any]] = None
-
-
-class DiscoverBulkEntry(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    title: str = Field(max_length=300)
-    author: str = Field("", max_length=300)
-    tags: str = Field("", max_length=500)
-    source_url: str = Field("", max_length=2000)
-    has_audio_drama: StrictBool = False
-    language: str = Field("zh", max_length=10)
-    # From the bulk-extract result: the server stores its own full URL for
-    # it and ignores source_url (which the result shows without a query).
-    entry_id: Optional[str] = Field(None, max_length=40)
-
-
-class DiscoverBulkCommitRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    entries: List[DiscoverBulkEntry] = Field(min_length=1, max_length=500)
-    source_label: str = Field("", max_length=100)
-
-
-class DiscoverBulkCommitResult(BaseModel):
-    added: int
-    skipped: int
-    ids: List[int]
 
 
 # ---------------------------------------------------------------------------

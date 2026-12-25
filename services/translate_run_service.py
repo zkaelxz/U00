@@ -819,21 +819,16 @@ def resume_bulk_translations(drama_id: int) -> dict:
 
 
 def resume_interrupted_at_startup() -> dict:
-    """API startup, only while the "bulk.auto_resume" setting is on: resumes
+    """API startup: resumes
     every drama's pending bulk jobs through resume_pending, the same call as
     the manual resume, but only those on a free or local engine. A job on a
     paid engine (or whose engine has no key) is left pending and one
     notification says so; the person resumes it by hand.
     Nothing starts while a restore or maintenance holds the library. Never
-    raises; returns {"enabled", "resumed", "skipped"} counts."""
-    out = {"enabled": False, "resumed": 0, "skipped": 0}
+    raises; returns {"resumed", "skipped"} counts."""
+    out = {"resumed": 0, "skipped": 0}
     try:
         pending = db.list_bulk_jobs(statuses=bulk_poll.RESUMABLE_STATUSES)
-        if not settings_service.get("bulk_auto_resume"):
-            for job in pending:
-                _log_bulk_resume(job, "left pending: automatic resume is off")
-            return out
-        out["enabled"] = True
         if not pending:
             return out
         if job_launch.exclusive_active() or job_launch.maintenance_active():

@@ -136,7 +136,7 @@ matches stay below; if no engine is available it says so and search still works.
   **Cancelled**, or **Ended** if the job left the list before saying how it went.
 - **Pages.** Library, Series, History (the titles you opened), Library tools (with
   Saved manga), Online (Browse, Tracked series, Updates for new chapters and live channels, and Recently read; Browse is one box that searches your comic and novel sites, each match with **Add to Library**, with Sources and Sites tabs), Add (a
-  link, a file or a title made by hand, with Discover as a tab beside Add (Developer Mode only); a name typed in its box opens Browse with
+  link, a file or a title made by hand; a name typed in its box opens Browse with
   the search running), Text, Live, Jobs, Settings, People and access, Diagnostics, and Benchmark Lab
   (Developer Mode), plus each drama's Workspace stages, the Reader and Comic
   (`frontend/src/pages/`). In a title's stage tabs the underlined, bold
@@ -385,7 +385,7 @@ In the app, **Help: user guide** at the top of Settings opens this guide.
 - [Setup](user-guide-setup.md): installing from source, portable mode, ffmpeg and updates, developer setup and
   ports, resetting for testing.
 - [Subtitles](user-guide-subtitles.md): translation, transcription and OCR, dubbing and voice cloning.
-- [Reader and library](user-guide-library.md): the Reader, the Library, Discover, Manhua and Scanlate,
+- [Reader and library](user-guide-library.md): the Reader, the Library, Manhua and Scanlate,
   metadata and site tools.
 - [Running and fixing it](user-guide-operations.md): the job queue, reliability, troubleshooting, Diagnostics,
   costs and the Benchmark Lab.

@@ -62,7 +62,7 @@ export type CoverArtResult = Schemas['CoverArtResult']
 export type SiteCoverResult = Schemas['SiteCoverResult']
 export type SourceProgressResult = Schemas['SourceProgressResult']
 
-// GET /api/discover/platforms (known_sites.KNOWN_SITES)
+// GET /api/metadata/platforms (known_sites.KNOWN_SITES)
 export interface KnownPlatform {
   name: string
   url: string

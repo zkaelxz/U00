@@ -867,25 +867,6 @@ class TestOtherPaidPathsAreLogged:
         (row,) = _usage_rows()
         assert row["operation"] == "reader_ask" and row["input_tokens"] == 0
 
-    def test_a_discover_search_translation_is_logged(self, monkeypatch):
-        from services import discover_lookup_service
-        engine = FakeBatchEngine()
-        monkeypatch.setattr(discover_lookup_service, "_build_engine", lambda name: engine)
-        out = discover_lookup_service.translate_query("wandering princess", "claude")
-        assert out["translated"] == "EN:wandering princess"
-        (row,) = _usage_rows()
-        assert (row["operation"], row["input_tokens"], row["output_tokens"], row["cache_read_tokens"]) == (
-            "discover_translate_query", 1000, 200, 400)
-
-    def test_a_discover_search_translation_stops_at_the_monthly_cap(self, monkeypatch):
-        from services import discover_lookup_service
-        engine = FakeBatchEngine()
-        monkeypatch.setattr(discover_lookup_service, "_build_engine", lambda name: engine)
-        db.log_usage(None, "claude", engine.model, "earlier", 1, 1, 50.0)
-        with pytest.raises(UnsupportedOperationError, match="cap"):
-            discover_lookup_service.translate_query("wandering princess", "claude")
-        assert engine.requests == 0
-
     def test_a_groq_transcription_is_logged_by_the_audio_hour(self):
         from services import transcribe_service
         did = _drama()

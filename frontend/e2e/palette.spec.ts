@@ -64,7 +64,7 @@ test('a plain k typed in a text field does not open it, and Ctrl+K again closes 
 })
 
 test('every page has the header search button, beside any search box of its own', async ({ page }) => {
-  for (const hash of ['#/library', '#/make-subtitles', '#/discover', '#/sources', '#/history', '#/jobs', '#/settings', '#/help', '#/translate']) {
+  for (const hash of ['#/library', '#/make-subtitles', '#/sources', '#/history', '#/jobs', '#/settings', '#/help', '#/translate']) {
     await page.goto(`/${hash}`)
     await headerReady(page)
     await expect(searchButton(page), hash).toBeVisible()

@@ -232,9 +232,8 @@ except jobs sent from the browser extension, which are held like a member's.
   only the entries that appear on a page; write `source = English` lines there to change one, leave the
   English empty to drop it; a series or title glossary term always wins), Language packs. **Costs:** Spending
   (monthly cap), Recalculate past costs, Spend history. **Transcription and jobs:** Jobs and GPU (GPU use, a limit on GPU
-  jobs at once, Keep free memory, Resume interrupted batches, on by default: after a restart only batches on a
-  free engine restart by themselves, and a paid engine's batches wait until you press Resume, with one
-  notification saying so), Timing and splitting, Blocked phrases, Advanced transcription (only while Developer
+  jobs at once, Keep free memory; after a restart, translation batches on a free engine restart by themselves,
+  and a paid engine's batches wait until you press Resume, with one notification saying so), Timing and splitting, Blocked phrases, Advanced transcription (only while Developer
   Mode is on; the values you saved keep applying to new transcriptions while it is hidden). **Connections:**
   Notifications (the Windows pop-up, "Pop-up on this PC when a job finishes", is on by default; when Baihe
   runs as the Windows boot service, which has no desktop, the card says pop-ups can't show and Discord and
@@ -801,7 +800,7 @@ check against the cap count those pending batches too, so the "X of $cap" figure
 member sends also counts against their own monthly limit while it is pending, and its cost is recorded against
 them when it is billed; a member's DeepSeek off-peak run doesn't start once their limit is used up. The
 monthly cap also covers Ollama's hosted "-cloud" models, and the
-Reader's Ask is logged and stop at the cap. Line actions, Reader, Discover, metadata lookup, the Sources AI
+Reader's Ask is logged and stop at the cap. Line actions, Reader, metadata lookup, the Sources AI
 fallback and Groq transcription now write every paid call to the usage log, failed requests too (Groq at no
 cost when it failed, and under its own name when the audio length could not be read); the review passes, Fix
 flagged, glossary, narration, re-segmentation and Scanlate keep logging each successful request through their

@@ -1,22 +1,13 @@
 // Pure helpers for the Sources tools (SO02 site check, SO03 pasted page
-// source, SO08 identify media, SO16 pasted-URL diagnostics) and the
-// Discover pasted listing (DI07).
+// source, SO08 identify media, SO16 pasted-URL diagnostics).
 import { sentenceCase } from '../../labels'
-import { MAX_PASTED_HTML_BYTES, MAX_PASTED_LISTING_CHARS, utf8Bytes } from '../../api/sourcesTools'
+import { MAX_PASTED_HTML_BYTES, utf8Bytes } from '../../api/sourcesTools'
 import type { MediaResource, SourceExtraction, UrlPreflight } from '../../types/sourcesTools'
 
 /** Why pasted page source can't be sent yet, or null. */
 export function pastedHtmlProblem(html: string): string | null {
   if (!html.trim()) return 'Paste the page source first.'
   if (utf8Bytes(html) > MAX_PASTED_HTML_BYTES) return 'That is more than 5 MB; copy just the page source.'
-  return null
-}
-
-/** Why pasted listing text can't be sent yet, or null. */
-export function pastedListingProblem(text: string): string | null {
-  if (!text.trim()) return 'Paste the listing text first.'
-  if (text.length > MAX_PASTED_LISTING_CHARS)
-    return `That is more than ${MAX_PASTED_LISTING_CHARS.toLocaleString('en-US')} characters; paste one page at a time.`
   return null
 }
 
