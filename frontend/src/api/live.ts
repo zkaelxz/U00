@@ -21,7 +21,7 @@ import type {
   LiveSessionStopped,
   LiveSessionSummary,
 } from '../types/live'
-import { isActiveStatus } from '../types/jobs'
+import { isActiveStatus, type JobRecord } from '../types/jobs'
 import { ApiError, getJson, postJson, type Fetch } from './client'
 import { describeError, MODEL_NOT_DOWNLOADED } from '../components/errorMessages'
 
@@ -454,6 +454,21 @@ export function pickSession(list: LiveSessionSummary[]): string | null {
   return (active ?? list[list.length - 1])?.session_id ?? null
 }
 
+/** The header's LIVE pill: a session this viewer started that is capturing now. Not a queued one, nor one
+ *  they joined or (as an admin) can merely see. */
+export function ownRunningLive(list: LiveSessionSummary[]): LiveSessionSummary | null {
+  return list.find((s) => s.started_by_me && s.status === 'running') ?? null
+}
+
+/** The viewer's running Live jobs (a Live job's id is its session's). */
+export const ownLiveJobIds = (jobs: readonly JobRecord[]) => jobs.filter((j) => j.page === 'live' && j.status === 'running' && j.owned_by_me).map((j) => j.job_id)
+
+/** The session the LIVE pill names: the viewer's own running session, while the jobs list still has it running as one of
+ *  the viewer's Live jobs (the Live list it came from is read only when that set changes). */
+export function livePillSession(jobs: readonly JobRecord[], own: LiveSessionSummary | null): LiveSessionSummary | null {
+  return own && ownLiveJobIds(jobs).includes(own.session_id) ? own : null
+}
+
 /** One status line for the session. */
 export function statusLine(
   s: Pick<LiveSessionStatus, 'status' | 'message'> & Partial<Pick<LiveSessionStatus, 'stop_reason' | 'model'>>,
@@ -489,6 +504,12 @@ export function lagLine(s: Partial<Pick<LiveSessionStatus, 'lag_seconds' | 'tran
   const fallback = s.overlap_fallback ?? 0
   if (fallback) line += ` ${fallback} of ${fallback + (s.overlap_matched ?? 0)} chunk joins used the rougher rule.`
   return line
+}
+
+/** What the session's translations have cost: "$0.32 so far" while it runs, "$0.32 spent" after; null on a free engine. */
+export function spendLine(s: Partial<Pick<LiveSessionStatus, 'spent_usd' | 'status'>>): string | null {
+  if (s.spent_usd == null) return null
+  return `$${s.spent_usd.toFixed(2)} ${isActive(s.status) ? 'so far' : 'spent'}`
 }
 
 /** One line for the Advanced summary: the values Start would send (a cleared field reads as its default, overlap capped at half the chunk). */
