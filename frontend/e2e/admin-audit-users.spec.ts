@@ -335,12 +335,11 @@ test('People and access: a list down the left, People first, the pane remembered
   await expect(page.locator('section[aria-label="People and access"]')).toHaveAttribute('data-page-shell', 'standard')
   // Empty text names no command.
   await expect(page.getByText('No one added yet. Use Add person to add someone by their Google email; then they can sign in with that Google account.')).toBeVisible()
-  // The form opens from + Add person; its help says what a new person starts with (playing media is a default since 2026-11-17).
+  // The form opens from + Add person; its Household member line says what a new person starts with (playing media is a default since 2026-11-17).
   await expect(page.getByRole('form', { name: 'Add a person' })).toHaveCount(0)
   await page.getByRole('button', { name: '+ Add person' }).click()
   const form = page.getByRole('form', { name: 'Add a person' })
-  await form.getByRole('button', { name: 'Help: Add a person' }).focus()
-  await expect(form.getByRole('tooltip')).toContainText('import chapters from novel and comic sites)')
+  await expect(form.locator('dd').first()).toContainText('play audio and video, add their own titles, and import chapters from novel and comic sites.')
   await expect(page.locator('section[aria-label="People and access"]')).not.toContainText('grant-admin')
 
   await openPane(page, 'Remote access')
@@ -545,7 +544,7 @@ test('People: on the PC, adds a person; away from the PC there is no form', asyn
   await expect(presets.getByRole('radio', { name: 'Household member' })).toBeChecked()
   await expect(presets.getByRole('radio')).toHaveCount(2)
   // The paid preset needs its own limit before it is sent.
-  await presets.getByText('Member + paid AI', { exact: true }).click()
+  await presets.getByRole('radio', { name: 'Member + paid AI' }).check()
   const submit = form.getByRole('button', { name: 'Add Second PC' })
   await submit.click()
   await expect(form.getByRole('alert')).toContainText('Enter their paid limit a month')
