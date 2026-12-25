@@ -34,7 +34,7 @@ export interface TitleProgressInput extends StepInput {
 }
 
 // Words opens the Media stage's Transcribe tab once there is something to transcribe, its Add tab before.
-export const stepHrefs = (id: number, input: StepInput): Record<StepKey, string> => {
+const stepHrefs = (id: number, input: StepInput): Record<StepKey, string> => {
   const href = (stage: string, tab?: 'add' | 'transcribe') => routeHref({ name: 'drama', id, stage, ...(tab ? { tab } : {}) })
   const words = input.audioReady || (input.lineCount ?? 0) > 0 ? href('source', 'transcribe') : href('source', 'add')
   return { words, english: href('translate'), checked: href('review'), jellyfin: href('export') }
@@ -143,7 +143,6 @@ export function TitleTop({ id, drama, title, back, badge = false, onJobFinished,
   const steps = titleSteps(progress)
   const current = steps.find((s) => s.state === 'current')
   const hasLines = (progress.lineCount ?? 0) > 0
-  const to = stepHrefs(id, progress)
 
   const main = <TitleMainAction id={id} progress={progress} onCheck={onCheck} />
   const secondary = (

@@ -19,7 +19,7 @@ import { TitleMoreMenu } from './TitleMoreMenu'
 import { TitleMainAction, WatchButton, type TitleProgressInput } from './TitleTop'
 import { TitleViewSwitch } from './TitleViewSwitch'
 import { titleSteps } from './stepModel'
-import { metaLine, statusChip, titleHeading } from './titleOverview'
+import { metaLine, statusChip, titleHeading } from './titleOverviewModel'
 import type { TitleView } from './titleView'
 
 interface Props {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { VersionItem } from '../../types/review'
-import { costText, lengthText, madeText, metaLine, statusChip, stripItems, titleHeading, versionsText } from './titleOverview'
+import { costText, lengthText, madeText, metaLine, statusChip, stripItems, titleHeading, versionsText } from './titleOverviewModel'
 
 const facts = (over: Partial<{ length_seconds: number; owner_name: string | null; private: boolean }> = {}) =>
   ({ length_seconds: 2820, owner_name: null, private: false, ...over })

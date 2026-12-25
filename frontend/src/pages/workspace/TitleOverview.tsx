@@ -17,7 +17,7 @@ import { SettingSources } from './SettingSources'
 import { CompareVersions } from './stages/review/ReviewChecks'
 import { useTitleSpeakers } from './stages/review/useTitleSpeakers'
 import { StepRow, type TitleProgressInput } from './TitleTop'
-import { costText, madeText, stripItems, versionsText } from './titleOverview'
+import { costText, madeText, stripItems, versionsText } from './titleOverviewModel'
 import { sortedEpisodes } from './titleView'
 
 export function OverviewPanel({ id, progress, facts, series, refreshKey, onActivity }: {
