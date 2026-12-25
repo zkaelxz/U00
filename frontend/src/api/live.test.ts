@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   extendLabel, chosenForYou, DEFAULT_FORM, DEFAULT_OPTIONS, FAST_CAPTIONS, BALANCED_CAPTIONS, captionPresetModel, applyCaptionPreset, checkOllama, LIVE_FORBIDDEN, LIVE_DEFAULT_MODEL, THINKING_SWITCH_ENGINES, pickEngine, advancedSummary, buildStartBody, whisperLanguageProblem, glossaryChoices, glossaryIds, glossaryValue, hasPending, mergeCues, readFrom, checkLiveUrl, resolveModel,
-  LIVE_CLOUD_MODEL, LIVE_FORM_FALLBACK, SPEND_LIMIT_RANGE, liveEngineView, chatReadFrom, mergeChat, formDefaults, languageWhisperDefault, getLiveOptions, describeLiveError, feedCues, fmtTs, getLive, isActive, lagLine, ownRunningLive, pickSession, spendLine, startLive, statusLine, statusTone, stopLive, fixLiveName, WHISPER_SIZES, joinedNote, startFailureText,
+  LIVE_CLOUD_MODEL, LIVE_FORM_FALLBACK, SPEND_LIMIT_RANGE, liveEngineView, chatReadFrom, mergeChat, formDefaults, languageWhisperDefault, getLiveOptions, describeLiveError, feedCues, fmtTs, getLive, isActive, lagLine, pickSession, spendLine, startLive, statusLine, statusTone, stopLive, fixLiveName, WHISPER_SIZES, joinedNote, startFailureText,
 } from './live'
 import { ApiError } from './client'
 
@@ -173,19 +173,12 @@ describe('cues', () => {
 
 describe('sessions', () => {
   it('picks an active session, else the newest', () => {
-    const s = (id: string, status: string) => ({ session_id: id, status, engine: null, model: null, cue_count: 0, source_language: null, stream: null, started_by_me: false })
+    const s = (id: string, status: string) => ({ session_id: id, status, engine: null, model: null, cue_count: 0, source_language: null, stream: null })
     expect(pickSession([])).toBeNull()
     expect(pickSession([s('a', 'done'), s('b', 'running'), s('c', 'cancelled')])).toBe('b')
     expect(pickSession([s('a', 'done'), s('c', 'error')])).toBe('c')
     expect(isActive('queued')).toBe(true)
     expect(isActive('done')).toBe(false)
-  })
-
-  it('gives the header pill only a running session the viewer started', () => {
-    const s = (id: string, status: string, mine: boolean) => ({ session_id: id, status, engine: null, model: null, cue_count: 0, source_language: null, stream: null, started_by_me: mine })
-    expect(ownRunningLive([])).toBeNull()
-    expect(ownRunningLive([s('a', 'running', false), s('b', 'queued', true), s('c', 'done', true)])).toBeNull()
-    expect(ownRunningLive([s('a', 'running', false), s('b', 'running', true)])?.session_id).toBe('b')
   })
 
   it('writes one status line', () => {

@@ -1064,6 +1064,5 @@ def list_sessions(principal=None, everyone: bool = False) -> list:
         cues = (job or {}).get("result") or []
         result.append({"session_id": sid, "status": _status(job), "engine": entry.get("engine"),
                        "model": entry.get("model"), "cue_count": len(cues) if isinstance(cues, list) else 0,
-                       "source_language": entry.get("source_language"), "stream": entry.get("stream"),
-                       "started_by_me": _started(principal, entry)})
+                       "source_language": entry.get("source_language"), "stream": entry.get("stream")})
     return result

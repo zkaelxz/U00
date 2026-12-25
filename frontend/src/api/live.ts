@@ -21,7 +21,7 @@ import type {
   LiveSessionStopped,
   LiveSessionSummary,
 } from '../types/live'
-import { isActiveStatus, type JobRecord } from '../types/jobs'
+import { isActiveStatus } from '../types/jobs'
 import { ApiError, getJson, postJson, type Fetch } from './client'
 import { describeError, MODEL_NOT_DOWNLOADED } from '../components/errorMessages'
 
@@ -452,21 +452,6 @@ export function fmtSentAt(sec: number): string {
 export function pickSession(list: LiveSessionSummary[]): string | null {
   const active = list.find((s) => isActive(s.status))
   return (active ?? list[list.length - 1])?.session_id ?? null
-}
-
-/** The header's LIVE pill: a session this viewer started that is capturing now. Not a queued one, nor one
- *  they joined or (as an admin) can merely see. */
-export function ownRunningLive(list: LiveSessionSummary[]): LiveSessionSummary | null {
-  return list.find((s) => s.started_by_me && s.status === 'running') ?? null
-}
-
-/** The viewer's running Live jobs (a Live job's id is its session's). */
-export const ownLiveJobIds = (jobs: readonly JobRecord[]) => jobs.filter((j) => j.page === 'live' && j.status === 'running' && j.owned_by_me).map((j) => j.job_id)
-
-/** The session the LIVE pill names: the viewer's own running session, while the jobs list still has it running as one of
- *  the viewer's Live jobs (the Live list it came from is read only when that set changes). */
-export function livePillSession(jobs: readonly JobRecord[], own: LiveSessionSummary | null): LiveSessionSummary | null {
-  return own && ownLiveJobIds(jobs).includes(own.session_id) ? own : null
 }
 
 /** One status line for the session. */

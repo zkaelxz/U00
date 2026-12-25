@@ -552,8 +552,6 @@ class LiveSessionSummary(BaseModel):
     # What the stream chips show: the language and the site, never the link.
     source_language: Optional[str] = None
     stream: Optional[LiveStreamRef] = None
-    # The caller started it (or, for one the PC started, acts as the PC): the header's LIVE pill.
-    started_by_me: bool = False
 
 
 class LiveSessionExtended(BaseModel):

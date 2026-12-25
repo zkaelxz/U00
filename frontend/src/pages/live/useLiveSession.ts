@@ -34,13 +34,8 @@ type StartedLink = { id: string; url: string }
 const canReplace = (cur: Session | null) =>
   !cur || (cur.status !== null && !isActive(cur.status.status) && cur.cues.length === 0)
 
-/** The session the page opens with: one announced before it mounted (the header's LIVE pill, a followed channel), else the list's pick. */
+/** The session the page opens with: one announced before it mounted (a followed channel's Start Live), else the list's pick. */
 export const sessionOnLoad = (list: LiveSessionSummary[]): string | null => takeAnnouncedLive() ?? pickSession(list)
-
-/** The session an announcement switches to. The header's LIVE pill announces the session it names even when this page already
- *  shows it: re-adopting would blank the feed and reload the picture. */
-export const sessionOnStarted = (detail: unknown, shown: string | undefined): string | null =>
-  typeof detail === 'string' && detail !== shown ? detail : null
 
 export function useLiveSession(setError: (text: string | null) => void) {
   const canSeeEveryone = cancelsAnyJob(useSession())
@@ -92,8 +87,8 @@ export function useLiveSession(setError: (text: string | null) => void) {
     // A session started from a followed channel (its card or the bell).
     const onStarted = (e: Event) => {
       takeAnnouncedLive()
-      const id = sessionOnStarted((e as CustomEvent<unknown>).detail, sessionRef.current?.id)
-      if (id) adopt(id)
+      const id = (e as CustomEvent<unknown>).detail
+      if (typeof id === 'string') adopt(id)
     }
     window.addEventListener(LIVE_STARTED_EVENT, onStarted)
     return () => window.removeEventListener(LIVE_STARTED_EVENT, onStarted)

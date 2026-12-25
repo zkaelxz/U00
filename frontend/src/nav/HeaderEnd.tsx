@@ -3,11 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 
 import { type AuthUser } from '../api/auth'
 import { api } from '../api/client'
-import { listLive, livePillSession, ownLiveJobIds, ownRunningLive } from '../api/live'
-import { announceLiveStarted } from '../api/liveFollows'
-import { useJobs } from '../hooks/useJobs'
-import { chipLabels } from '../pages/live/useRunningSessions'
-import type { LiveSessionSummary } from '../types/live'
 import { lockPcProfile, rememberProfilePicked } from '../api/pcProfile'
 import { watchApiReachability, type ApiState } from '../apiReachability'
 import { HelpTip } from '../components/HelpTip'
@@ -40,43 +35,6 @@ function ApiDownBadge({ state }: { state: ApiState }) {
       <HelpTip label="Can't reach Baihe" id="api-status-help">Check that Baihe Studio is still running on this PC.</HelpTip>
     </span>
   )
-}
-
-export function LivePillLink({ session }: { session: LiveSessionSummary }) {
-  return (
-    <a className="badge bad header-live" data-testid="header-live" href={routeHref({ name: 'live' })}
-      title="Open your Live session" onClick={() => announceLiveStarted(session.session_id)}>
-      <span className="header-live-dot" aria-hidden="true" />
-      LIVE<span className="header-live-label">· {chipLabels([session])[0]}</span>
-    </a>
-  )
-}
-
-// A failed Live read is tried again after this long; otherwise the pill would stay hidden until another Live job starts or stops.
-const PILL_RETRY_MS = 15_000
-
-// The jobs list (pushed, already read for the Jobs button) says when a Live job of the viewer's runs; only then is the Live
-// list read, because owned_by_me is true for every job of the PC owner and the list alone knows who started a session.
-function LivePill() {
-  const jobs = useJobs().jobs ?? []
-  const candidates = ownLiveJobIds(jobs).join(' ')
-  const [own, setOwn] = useState<LiveSessionSummary | null>(null)
-  const [retry, setRetry] = useState(0)
-  useEffect(() => {
-    if (!candidates) return
-    let alive = true
-    let timer: ReturnType<typeof setTimeout> | undefined
-    listLive().then(
-      (list) => { if (alive) setOwn(ownRunningLive(list)) },
-      () => { if (alive) timer = setTimeout(() => setRetry((n) => n + 1), PILL_RETRY_MS) },
-    )
-    return () => {
-      alive = false
-      clearTimeout(timer)
-    }
-  }, [candidates, retry])
-  const shown = livePillSession(jobs, own)
-  return shown ? <LivePillLink session={shown} /> : null
 }
 
 // The display name wins over the email: an address's first letter is rarely the person's.
@@ -248,7 +206,6 @@ export function HeaderEnd({ route, context, room, session, viewMode, onViewMode 
   useEffect(() => watchApiReachability(() => api.meta(), setApiState, window, document), [])
   return (
     <div className={room ? 'header-end has-room' : 'header-end'}>
-      <LivePill />
       <CommandPalette route={route} context={context} />
       <ReportProblemHost />
       <JobsMenu />

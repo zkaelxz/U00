@@ -10897,11 +10897,6 @@ export interface components {
             session_id: string;
             /** Source Language */
             source_language: string | null;
-            /**
-             * Started By Me
-             * @default false
-             */
-            started_by_me: boolean;
             /** Status */
             status: string;
             stream: components["schemas"]["LiveStreamRef"] | null;
