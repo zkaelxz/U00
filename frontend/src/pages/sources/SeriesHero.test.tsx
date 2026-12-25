@@ -13,11 +13,11 @@ const src = (name: string, languages: string[]): SourceSummary => ({
 })
 const CHAPTERS = [{ chapter_id: 'c1', title: 'Chapter 1' }, { chapter_id: 'c2', title: 'Chapter 2' }]
 
-const show = (source: SourceSummary, readHere: boolean) =>
+const show = (source: SourceSummary, readHere: boolean, track: { tracked?: boolean; canTrack?: boolean } = { canTrack: true }) =>
   renderToStaticMarkup(
     <SeriesHero
       open={{ source: source.name, series_id: 's1', title: 'Iron Lotus' }} title="Iron Lotus" siteUrl="https://x.example/s1"
-      sourceInfo={source} chapters={CHAPTERS} readHere={readHere}
+      sourceInfo={source} chapters={CHAPTERS} readHere={readHere} {...track} onTracked={() => {}}
     />,
   )
 
@@ -37,6 +37,20 @@ describe('series top actions', () => {
     const html = show(src('mangak', ['en']), false)
     expect(html).not.toContain('Start reading')
     expect(html).toMatch(/class="btn btn-primary"[^>]*>♡ Track</)
+  })
+
+  it('on a site that hands over pages, Track asks first what should happen to new chapters', () => {
+    expect(show(src('mangak', ['en']), false)).toMatch(/aria-haspopup="dialog"[^>]*>♡ Track</)
+    const noPages = { ...src('mangak', ['en']), supports: { ...src('mangak', ['en']).supports, get_pages: false } }
+    expect(show(noPages, false)).not.toContain('aria-haspopup')
+  })
+
+  it('offers no Track to a viewer who may not track, and the way to Tracked series once it is tracked', () => {
+    expect(show(src('mangak', ['en']), false, { canTrack: false })).not.toContain('♡ Track')
+    const done = show(src('mangak', ['en']), false, { tracked: true })
+    expect(done).not.toContain('♡ Track')
+    expect(done).toContain('In Tracked series: Open')
+    expect(done).toContain('href="#/following"')
   })
 
   it('offers no Start on a site the app cannot read in place', () => {

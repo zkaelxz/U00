@@ -300,6 +300,12 @@ ul.source-cards > li {
 .series-hero-actions { display: grid; gap: var(--space-2); align-content: start; flex: 1 1 auto; min-width: 0; }
 .series-hero-actions > * { min-height: 44px; }
 .series-hero-actions > .series-hero-why { min-height: 0; margin: 0; font-size: var(--text-sm); }
+.track-choice { border: 0; padding: 0; margin: 0 0 var(--space-3); min-width: 0; display: grid; gap: var(--space-2); }
+.track-choice label { display: flex; align-items: baseline; gap: var(--space-2); }
+.track-choice label > span { display: grid; }
+@media (pointer: coarse), (max-width: 640px) {
+  .track-choice label { min-height: 44px; align-items: center; }
+}
 .sources-meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .read-fab {
   position: fixed; right: var(--page-inset-right, var(--space-4)); bottom: calc(var(--page-inset-bottom, 0px) + var(--space-4)); z-index: 5; display: inline-flex; align-items: center; gap: var(--space-2);
