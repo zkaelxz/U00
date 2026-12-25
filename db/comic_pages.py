@@ -27,7 +27,7 @@ def create_page(drama_id: int, idx: int, filename: str, width: int, height: int)
 
 
 _PAGE_UPDATE_FIELDS = ("idx", "filename", "rendered_filename", "rendered_rev", "width", "height",
-                       "context_summary", "run_notes")
+                       "context_summary", "run_notes", "erase_marks")
 
 
 def update_page(page_id: int, **fields):

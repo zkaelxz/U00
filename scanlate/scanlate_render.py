@@ -340,6 +340,7 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
     os.close(fd)
     try:
         page = decode_page(image_path)
+        untouched = scanlate_hand_erase.copy_for_restore(page, erase_marks)
         masked = _timed_page_mask(page, notes)
         found = _read_lettering(image_path, page, bubbles, match_color, erase_marks, masked[0])
         captions = found.captions
@@ -349,8 +350,7 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         _erase_lettering_of(image_path, found.balloons, page, found.gray, notes, look.erase_grow, masked)
 
         _erase_captions(page, captions, masked[0], notes)
-        if erase_marks and not scanlate_hand_erase.paint_out(page, erase_marks):
-            _note_inpaint_fallback(notes, "The brushed areas were painted out with plain OpenCV, which leaves faint ghosts.")
+        _apply_brush_strokes(page, erase_marks, untouched, notes)
         found.censored.put_back(page)
         pil_img = Image.fromarray(np.ascontiguousarray(page[:, :, ::-1]))
         _letter_page(pil_img, image_path, found, font_path, custom_fonts, rect_layout, look, notes)
@@ -362,6 +362,11 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         if os.path.exists(result_path):
             os.remove(result_path)
     return out_path, skipped_blank
+
+
+def _apply_brush_strokes(page, erase_marks, untouched, notes) -> None:
+    if erase_marks and not scanlate_hand_erase.apply_strokes(page, erase_marks, untouched):
+        _note_inpaint_fallback(notes, "The brushed areas were painted out with plain OpenCV, which leaves faint ghosts.")
 
 
 def _note_inpaint_fallback(notes, message: str) -> None:

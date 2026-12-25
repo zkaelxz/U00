@@ -3767,6 +3767,8 @@ export interface components {
          * @description One brushed stroke in page pixels: a round brush of radius r along the points.
          */
         ComicEraseStroke: {
+            /** M */
+            m?: ("erase" | "restore") | null;
             /** P */
             p: number[][];
             /** R */
@@ -16633,6 +16635,8 @@ export interface components {
             ordinal: number;
             /** Regions */
             regions: components["schemas"]["ScanlateRegion"][];
+            /** Render Started */
+            render_started: boolean | null;
             /** Rev */
             rev: number;
             /** Run Notes */

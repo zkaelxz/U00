@@ -41,7 +41,7 @@ export interface EditorStub {
   patches: { path: string; body: { expected_rev: number; expected?: unknown; changes: Record<string, unknown> } }[]
   undos: { expected_rev: number }[]
   redos: { expected_rev: number; mode: string }[]
-  erases: { expected_rev: number; strokes: { r: number; p: number[][] }[] }[]
+  erases: { expected_rev: number; strokes: { r: number; p: number[][]; m?: string }[] }[]
   renders: unknown[]
   pageGets: number
   // Layout previews answered so far; `layoutFails` refuses the next one.
