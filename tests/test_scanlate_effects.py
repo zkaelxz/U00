@@ -48,7 +48,7 @@ def test_shadow_darkens_beside_light_text_and_leaves_the_text_alone():
     assert (np.asarray(shaded) == 250).all(axis=2).sum() >= (np.asarray(plain) == 250).all(axis=2).sum() * 0.95
 
 
-def test_gradient_runs_from_the_text_colour_to_the_chosen_one():
+def test_gradient_is_the_chosen_colour_light_at_the_top_and_dark_at_the_bottom():
     page = _page()
     scanlate_effects.draw(page, BOX, 40, None, {"gradient": "#ff0000"}, (250, 250, 250), _plain)
     arr = np.asarray(page).astype(int)
@@ -56,7 +56,8 @@ def test_gradient_runs_from_the_text_colour_to_the_chosen_one():
     rows = np.flatnonzero(ink.any(axis=1))
     top = arr[rows[0]:rows[0] + 3][ink[rows[0]:rows[0] + 3]].mean(axis=0)
     bottom = arr[rows[-1] - 2:rows[-1] + 1][ink[rows[-1] - 2:rows[-1] + 1]].mean(axis=0)
-    assert top[1] > bottom[1] + 60 and bottom[0] > bottom[1] + 60
+    assert top[1] > 100 and bottom[1] < 30
+    assert top[0] > bottom[0] > 100 and bottom[0] > bottom[1] + 60
 
 
 def _extent(img):
@@ -135,8 +136,8 @@ def test_an_outlined_effect_keeps_its_outline_unless_the_box_turns_it_off():
     with_outline = _lettered(effects=shadow, outline="on")
     none = _lettered(effects=shadow, outline="off")
     assert not np.array_equal(with_outline, none)
-    # the outline colour (black under light text) is present only when it is on
-    assert (with_outline.sum(axis=2) < 60).sum() > (none.sum(axis=2) < 60).sum()
+    # the outline (white round the dark automatic text colour, on a grey page) is present only when it is on
+    assert (with_outline.sum(axis=2) > 740).sum() > (none.sum(axis=2) > 740).sum()
 
 
 def test_effects_follow_a_box_tilt():

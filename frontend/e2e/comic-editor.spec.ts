@@ -99,7 +99,7 @@ test('Effects send a shadow, a gradient and a stretch, and refuse a stretch out 
   const s = await open(page)
   await box(page, 12).click()
   await page.getByLabel('Shadow').check()
-  await page.getByLabel('Gradient to').check()
+  await page.getByLabel('Gradient', { exact: true }).check()
   await page.getByLabel('Stretch wide').fill('1.5')
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()

@@ -1,4 +1,4 @@
-/* The lettering effects of the selected text box: a shadow, a two-colour gradient and a stretch across the box. Part of the editor panel. */
+/* The lettering effects of the selected text box: a shadow, a one-colour gradient (light to dark) and a stretch across the box. Part of the editor panel. */
 import type { Draft } from './editorState'
 
 interface Props {
@@ -23,12 +23,12 @@ export function LetteringEffects({ draft, setDraft }: Props) {
             checked={draft.gradient !== null}
             onChange={(e) => setDraft({ gradient: e.target.checked ? '#b3261e' : null })}
           />
-          <span>Gradient to</span>
+          <span>Gradient</span>
         </label>
         {draft.gradient !== null && (
           <input
             type="color"
-            aria-label="Gradient end colour"
+            aria-label="Gradient colour"
             value={draft.gradient}
             onChange={(e) => setDraft({ gradient: e.target.value })}
           />
