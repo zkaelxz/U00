@@ -44,7 +44,7 @@ test('spending: reset this month\'s counter with a confirm, then undo', async ({
   // Calls the cap can't count are named beside the amount.
   unpriced = 3
   await page.reload()
-  await expect(page.getByTestId('month-spend')).toHaveText('This month: $12.50, plus 3 calls with no known price · cap $20.00')
+  await expect(page.getByTestId('month-spend')).toHaveText(/^This month: \$12\.50, plus 3 calls with no known price · cap \$20\.00 · resets 1 [A-Z][a-z]{2}$/)
 })
 
 // The Spending card's bar and people lines. /api/admin/users is mocked; nothing is changed.
@@ -76,6 +76,6 @@ test('spending: each person\'s spend adds up with the owner\'s at the PC, and Ch
   await expect(page).toHaveURL(/#\/admin\?card=people&user=3$/)
   const kim = page.locator('details.admin-person', { hasText: 'kim@example.com' })
   await expect(kim).toHaveAttribute('open', '')
-  await expect(kim.getByLabel('Paid limit a month (USD)')).toBeInViewport()
+  await expect(kim.getByRole('textbox', { name: 'Paid limit a month (USD)' })).toBeInViewport()
   await expect(page.locator('details.admin-person', { hasText: 'sam@example.com' })).not.toHaveAttribute('open', '')
 })
