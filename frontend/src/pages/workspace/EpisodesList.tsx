@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { getSeriesPage } from '../../api/series'
 import type { DramaDetail } from '../../api/types'
+import { noteSeriesTitles } from '../../nav/navHistory'
 import { routeHref } from '../../router'
 import { episodeRows, type EpisodeInput } from './titleView'
 import './stages/novelChapters.css'
@@ -26,6 +27,7 @@ export function EpisodesList({ id, drama, comic = false, lineCount, translatedCo
     let cancelled = false
     getSeriesPage(seriesId).then(
       (s) => {
+        noteSeriesTitles(s.titles.map((t) => t.id))
         if (cancelled) return
         setSiblings(s.titles)
         setSeriesDone(true)

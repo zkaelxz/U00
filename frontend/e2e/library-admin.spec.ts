@@ -389,7 +389,7 @@ test('an armed delete reverts after the idle time', async ({ page }) => {
   await page.getByRole('button', { name: 'Delete Narrator' }).click()
   await expect(page.getByRole('button', { name: 'Confirm delete Narrator' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Confirm delete Narrator' })).toHaveCount(0, { timeout: CONFIRM_REVERT_MS + 2000 })
-  await expect(page.getByRole('button', { name: 'Delete Narrator' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete Narrator' })).toBeFocused()
 })
 
 test('voice bank Details: English is a clip language, and after Replace the cursor is on what the clip says', async ({ page }) => {

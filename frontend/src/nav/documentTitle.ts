@@ -8,6 +8,12 @@ export function formatDocumentTitle(heading: string | null | undefined): string 
   return h && h !== APP_NAME ? `${h} · ${APP_NAME}` : APP_NAME
 }
 
+/** The page's own name back out of a formatDocumentTitle result; empty when the tab shows only the app's name. */
+export function pageHeading(documentTitle: string): string {
+  const suffix = ` · ${APP_NAME}`
+  return documentTitle.endsWith(suffix) ? documentTitle.slice(0, -suffix.length).trim() : ''
+}
+
 /**
  * Keeps document.title on the page's own h1. Read from the DOM rather than passed in because pages
  * load their title (a title's name, a series) after they mount, and each page already renders it.

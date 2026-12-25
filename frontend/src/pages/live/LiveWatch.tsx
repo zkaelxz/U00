@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 
-import { EXTEND_OFFER_SECONDS, describeLiveError, extendLabel, extendLive, feedCues, isActive, lagLine, statusLine, statusTone } from '../../api/live'
+import { EXTEND_OFFER_SECONDS, describeLiveError, extendLabel, extendLive, feedCues, isActive, lagLine, spendLine, statusLine, statusTone } from '../../api/live'
 import { buttonClass } from '../../components/uiClasses'
 import { cancelsAnyJob, useSession } from '../../hooks/useSession'
 import { useHolds } from '../../hooks/useHolds'
@@ -82,6 +82,7 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
   const streamRef = videoLive ? sessionStream(session.url, session.status?.stream) : null
   const [feed, total] = [feedCues(session.cues), session.next ?? 0]
   const lag = session.status ? lagLine(session.status) : null
+  const spend = session.status ? spendLine(session.status) : null
 
   // Held steady between small changes of the estimate: each change seeks the picture.
   const estimate = autoDelay(session.status?.segment_seconds || segmentSeconds,
@@ -194,6 +195,7 @@ export function LiveWatch({ session, stopping, joined, onStop, onClear, onSwitch
         </p>
         {extendError && <p className="error" role="alert">{extendError}</p>}
         {lag && !focused && <p className="muted" data-testid="live-lag">{lag}</p>}
+        {spend && !focused && <p className="muted" data-testid="live-spend">{spend}</p>}
         {!focused && !!session.status?.notes?.length && (
           <ul className="muted live-notes" data-testid="live-notes" aria-label="Live events">
             {session.status.notes.map((n, i) => <li key={`${i}-${n}`}>{n}</li>)}

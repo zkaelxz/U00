@@ -183,7 +183,19 @@ export function describeFollowError(err: unknown): string {
 // channel (the card's or the bell's Start Live) without a reload.
 export const LIVE_STARTED_EVENT = 'baihe:live-started'
 
+// Kept for a Live page that mounts after the event fired (the announcer then navigates there), so it opens this
+// session rather than the first one its list holds.
+let announced: string | null = null
+
+/** The session last announced and not yet shown, once. */
+export function takeAnnouncedLive(): string | null {
+  const id = announced
+  announced = null
+  return id
+}
+
 export function announceLiveStarted(sessionId: string): void {
+  announced = sessionId
   try {
     window.dispatchEvent(new CustomEvent(LIVE_STARTED_EVENT, { detail: sessionId }))
   } catch {

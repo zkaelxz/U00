@@ -409,7 +409,11 @@ under half the reserve, it stops at once instead of waiting the minutes. Other j
 stopped. After three restarts in a row a job stops for good and says so. A transcription whose model would not
 fit yet waits instead of failing: it says "Waiting for GPU memory" and starts by itself once there is room for
 the model on top of the reserve. After an hour without room it ends Failed, and only then sends a failure
-alert. On a PC shared with Jellyfin, set Keep free graphics memory to about 1.2 GB per stream you expect.
+alert. On a PC shared with Jellyfin, set Keep free graphics memory to about 1.2 GB per stream you expect. When a GPU job waits because
+another program is using the GPU and the Jellyfin connector is on, Baihe asks Jellyfin (in the background,
+every 30 seconds or so while the job waits) whether it is transcoding video on the graphics card; if it is, the wait reads "Waiting for
+the GPU: the TV (Jellyfin) is using it. Starts by itself once the GPU is free", so anyone who can see the job
+learns someone is watching. If Jellyfin can't be reached the wait keeps its usual text.
 
 ### GPU PyTorch (NVIDIA)
 
@@ -722,7 +726,10 @@ Run Diagnostics first whenever something isn't working.
 ### Costs
 
 Costs are estimates from the app's price table. Settings > Costs > Spending sets the caps and the Spending warning (default $20):
-admins get a bar at the top of the app at 80% of it and again when it is reached; 0 turns it off. Settings > Costs >
+admins get a bar at the top of the app at 80% of it and again when it is reached; 0 turns it off. Under the month
+line, which says when the month resets, a bar fills toward the cap with marks at the warning and the cap; below
+the fields each person's spend this month is listed (with "At the PC" for the owner's own), and each person with
+their own limit has a row with Change, which opens their row in People and access. Settings > Costs >
 Recalculate past costs (closed until you open it; "Check past costs") previews entries that were priced at a higher
 model's rate; nothing changes until you press Apply, and "Undo re-cost" puts the old figures back. Settings >
 Costs > Spend history lists spend and calls by month for the last months, with By operation, By engine and
