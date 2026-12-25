@@ -731,6 +731,15 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
   .review-zh, .stage-review button.review-en { line-height: 1.2; }
 }
 
+/* A one-line translation is about 20px high. It gets real height rather than a wider invisible reach, which covered the
+   source text above it. On a phone only the active line's: a tap anywhere on another row just selects it. */
+@media (pointer: coarse) {
+  .stage-review .review-line.is-active button.review-en { min-height: var(--touch); }
+}
+@media (pointer: coarse) and (min-width: 641px) {
+  .stage-review button.review-en { min-height: var(--touch); }
+}
+
 .review-suspect-chip { align-items: center; min-height: 32px; padding-inline: 12px; border: 1px solid var(--accent); border-radius: 999px; background: var(--field-bg); color: var(--text); font: inherit; cursor: pointer; }
 .review-suspect-chip[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 16%, var(--field-bg)); font-weight: 600; }
 .review-suspect { display: grid; gap: var(--space-2); padding: var(--space-2); border-left: 3px solid var(--accent); min-width: 0; overflow-wrap: anywhere; }

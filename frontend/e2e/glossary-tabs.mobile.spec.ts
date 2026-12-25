@@ -66,3 +66,18 @@ test('Find terms shows both pack cards and fits the phone', async ({ page }) => 
   }))
   expect(scroll, 'Find terms scrolls sideways').toBeLessThanOrEqual(client)
 })
+
+test('the Terms tick boxes are drawn and big enough to tap, "Select all" included', async ({ page }) => {
+  await glossarySetup(page)
+  await gotoTranslate(page, 'translate')
+  await glossaryTab(page, 'Terms')
+  const glossary = page.getByRole('region', { name: 'Glossary' })
+  await expect(glossary.locator('.glossary-table .glossary-check').last()).toBeVisible()
+  await expect(glossary.getByText('Select all', { exact: true })).toBeVisible()
+  for (const box of await glossary.locator('.glossary-table .glossary-check').all()) {
+    const b = (await box.boundingBox())!
+    expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44)
+  }
+  await glossary.getByRole('checkbox', { name: 'Select all terms' }).check()
+  await expect(glossary.locator('tbody').getByRole('checkbox')).toBeChecked()
+})

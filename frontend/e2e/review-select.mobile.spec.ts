@@ -47,6 +47,8 @@ test('phone: 44px tick box, range, select all, bar, and taps still reach the row
 
   await rows.nth(7).locator('.review-body').tap()
   await expect(rows.nth(7)).toHaveAttribute('aria-current', 'true')
+  // The selected line's translation is what a tap edits, so it is a full target even when it is one line.
+  expect((await rows.nth(7).getByTestId('line-en').boundingBox())!.height).toBeGreaterThanOrEqual(44)
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 })

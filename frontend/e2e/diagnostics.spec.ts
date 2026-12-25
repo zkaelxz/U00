@@ -21,3 +21,14 @@ test('diagnostics and jobs endpoints match what the page reads', async ({ reques
   expect(stages.status()).toBe(404)
   expect((await stages.json()).error.code).toBe('not_found')
 })
+
+test('with the PC not answering there is one alert with Retry, which reloads the page', async ({ page }) => {
+  let down = true
+  await page.route((u) => u.pathname.startsWith('/api/') && u.pathname !== '/api/meta' && u.pathname !== '/api/auth/me',
+    (route) => (down ? route.abort('connectionrefused') : route.fallback()))
+  await page.goto('/#/diagnostics')
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  down = false
+  await page.getByRole('alert').getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})

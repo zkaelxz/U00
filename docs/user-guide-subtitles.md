@@ -474,6 +474,7 @@ profiles in groups; tap one to choose it.
   meaning (听雨阁 → Listening Rain Pavilion), keep + note, or contextual (姐姐 → "jiejie" or "older sister"). Terms
   are categorized (name, sect, title, honorific, place, artifact, concept...) and grouped by policy in the
   prompt.
+- On a phone the Terms table shows as cards, with **Select all** above them.
 - **The Glossary panel has four tabs**, and it remembers the last one per title: **Terms** (the table with a
   search box, a sort choice and a count of matching terms, and Add term, which never replaces a term: when the
   glossary already has that original it offers **Edit the existing term**, as the Reader's **Add as term**

@@ -15,6 +15,7 @@ import { useDeveloperMode } from '../hooks/developerMode'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { PageShell } from '../components/PageShell'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { RetryBanner } from '../components/RetryBanner'
 import { EmptyState } from '../components/EmptyState'
 import { statusTone } from '../components/labels'
 import { buttonClass } from '../components/uiClasses'
@@ -106,6 +107,7 @@ export default function JobsPage() {
   const statusKey = all.map((j) => `${j.job_id}:${j.status}`).join(',')
   const loaded = jobs !== null
   const [queueTick, setQueueTick] = useState(0)
+  const [retries, setRetries] = useState(0)
   useInterval(() => setQueueTick((n) => n + 1), QUEUE_POLL_MS, { pauseWhenHidden: true })
   useEffect(() => {
     if (!loaded) return
@@ -240,7 +242,7 @@ export default function JobsPage() {
         </EmptyState>
       ) : (
         <>
-          {error != null && <ErrorBanner error={error} />}
+          <RetryBanner error={error} onRetry={() => { setRetries((n) => n + 1); void reload() }} />
           <ErrorBanner error={actionError} onDismiss={() => setActionError(null)} />
           {attention.length > 0 && <AttentionCard jobs={attention} cardRef={attentionCard} {...rowProps} />}
           {queue && queue.running + queue.waiting > 0 && (
@@ -357,8 +359,8 @@ export default function JobsPage() {
           )}
         </>
       )}
-      <JobQueue titles={titles} addSignal={addSignal} onShown={setQueueShown} />
-      <ActivityLog />
+      <JobQueue titles={titles} addSignal={addSignal} onShown={setQueueShown} pageFailed={error != null} retries={retries} />
+      <ActivityLog pageFailed={error != null} retries={retries} />
       </div>
     </PageShell>
   )

@@ -181,6 +181,8 @@ except jobs sent from the browser extension, which are held like a member's.
   NVIDIA GPU or has not been sampled yet, and members never see it.
 - Settings holds each API key once; keys are never shown back by the API. When Settings can't load (Baihe
   stopped, say), it says so in one banner with Retry, which reloads the settings and their list together.
+  Jobs, Diagnostics, Sources, Series, Saved manga and Translate do the same: one message with **Retry**, not one
+  for each part of the page that could not load.
   Settings has seven sections (Engines and keys, Costs, Transcription and jobs, Alerts and connections,
   Updates, My account and look, Advanced), listed down the left with the one you pick shown on the right (on a
   phone the list comes first, and the section you tap opens on its own page; in a window up to 900 pixels

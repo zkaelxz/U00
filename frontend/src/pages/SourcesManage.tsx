@@ -21,7 +21,8 @@ import { timingSummary } from './sources/sourcesSettings'
 import { TimingTab } from './sources/TimingTab'
 import './sources/sources.css'
 
-export default function SourcesManagePanel({ area }: { area?: ManageTab }) {
+// pageFailed: the page above already shows that its read failed; reloadKey counts its Retry presses.
+export default function SourcesManagePanel({ area, reloadKey = 0, pageFailed = false }: { area?: ManageTab; reloadKey?: number; pageFailed?: boolean }) {
   const phone = useMediaQuery('(max-width: 640px)')
   const developerMode = useDeveloperMode()
   const [sources, setSources] = useState<SourceSummary[] | null>(null)
@@ -35,6 +36,7 @@ export default function SourcesManagePanel({ area }: { area?: ManageTab }) {
     let off = false
     void loadPcMode().then(() => {
       if (off || getPcMode() === 'remote') return
+      setError(null)
       listSources().then((s) => !off && setSources(s), (e: unknown) => !off && setError(e))
       getSourcesSettings()
         .then((s) => !off && setSettings(s), (e: unknown) => !off && setError(e))
@@ -43,7 +45,7 @@ export default function SourcesManagePanel({ area }: { area?: ManageTab }) {
     return () => {
       off = true
     }
-  }, [])
+  }, [reloadKey])
 
   // The areas mount late (they wait for their data), so scroll once the one the link names exists.
   const ready = sources !== null && settingsDone
@@ -86,7 +88,7 @@ export default function SourcesManagePanel({ area }: { area?: ManageTab }) {
           {settings && ` · ${timingSummary(settings)}`}
         </p>
       )}
-      <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true, serverText: true }} />
+      <ErrorBanner error={pageFailed ? null : error} onDismiss={() => setError(null)} describe={{ pcOnly: true, serverText: true }} />
       <div id={manageAreaId('sites')} className="manage-area">
         {!sources ? loading : sources.length === 0
           ? <p className="muted">{emptyTabMessage('sites')}</p>
@@ -101,7 +103,7 @@ export default function SourcesManagePanel({ area }: { area?: ManageTab }) {
         {settings ? <NetworkTab settings={settings} onSaved={setSettings} /> : unavailable}
       </div>
       <div id={manageAreaId('activity')} className="manage-area">
-        <ActivityTab />
+        <ActivityTab reloadKey={reloadKey} pageFailed={pageFailed} />
       </div>
     </div>
   )

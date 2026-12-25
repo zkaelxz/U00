@@ -12,7 +12,7 @@ export type Extractions = {
   clearError: () => void
 }
 
-export function useExtractions(): Extractions {
+export function useExtractions(reloadKey = 0): Extractions {
   const [rows, setRows] = useState<SourceExtraction[] | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -35,7 +35,7 @@ export function useExtractions(): Extractions {
     return () => {
       off = true
     }
-  }, [load])
+  }, [load, reloadKey])
 
   return { rows, error, busy, load, clearError: () => setError(null) }
 }

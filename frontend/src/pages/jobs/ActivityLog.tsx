@@ -39,22 +39,22 @@ export function GpuChart({ data }: { data: GpuDaily }) {
   )
 }
 
-export function ActivityLog() {
+export function ActivityLog({ pageFailed = false, retries = 0 }: { pageFailed?: boolean; retries?: number }) {
   const [items, setItems] = useState<ActivityItem[] | null>(null)
   const [next, setNext] = useState<number | null>(null)
   const [gpu, setGpu] = useState<GpuDaily | null>(null)
   const [error, setError] = useState<unknown>(null)
 
   useEffect(() => {
-    getActivity().then((r) => { setItems(r.items); setNext(r.next_before_id) }, setError)
+    getActivity().then((r) => { setItems(r.items); setNext(r.next_before_id); setError(null) }, setError)
     getGpuDaily().then(setGpu, () => undefined)
-  }, [])
+  }, [retries])
   const more = () => getActivity(next).then((r) => { setItems((cur) => [...(cur ?? []), ...r.items]); setNext(r.next_before_id) }, setError)
 
   return (
     <div className="activity-log" data-testid="activity-log">
     <Section title="Past runs and GPU time" keepFold>
-      {error != null && <ErrorBanner error={error} />}
+      {error != null && !pageFailed && <ErrorBanner error={error} />}
       {gpu && gpu.total_gpu_seconds > 0 && <GpuChart data={gpu} />}
       {items === null && error == null && <p className="muted">Loading past runs…</p>}
       {items !== null && items.length === 0 && <p className="muted">No past runs yet. Runs stay here after you delete jobs above.</p>}
