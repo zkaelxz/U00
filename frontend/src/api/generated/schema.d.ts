@@ -122,7 +122,7 @@ export interface components {
              * @default member
              * @enum {string}
              */
-            preset?: "member" | "paid" | "admin";
+            preset?: "member" | "paid";
         };
         /** AdminDevice */
         AdminDevice: {

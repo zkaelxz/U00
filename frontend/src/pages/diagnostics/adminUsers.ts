@@ -159,7 +159,6 @@ const ACTIONS: Record<string, string> = {
   'user.deactivate': 'User deactivated',
   'user.delete': 'User deleted',
   'user.grant_admin_local': 'Admin granted on the PC',
-  'user.grant_admin': 'Added as an admin on the PC',
   'user.revoke_admin': 'Admin rights removed',
   'user.bind_google': 'Google account linked',
   'permission.grant': 'Permission granted',
@@ -304,7 +303,7 @@ export function matchesPerson(u: AdminUser, query: string): boolean {
 }
 
 /** What a person starts with when added (api/schemas AdminAddUserRequest.preset). */
-export type AddPreset = 'member' | 'paid' | 'admin'
+export type AddPreset = 'member' | 'paid'
 
 export const ADD_PRESETS: { value: AddPreset; label: string; about: string }[] = [
   {
@@ -313,24 +312,17 @@ export const ADD_PRESETS: { value: AddPreset; label: string; about: string }[] =
     about: 'See the library, read and edit subtitles, start and stop jobs, use Review, play audio and video, add their own titles, and import chapters from novel and comic sites.',
   },
   { value: 'paid', label: 'Member + paid AI', about: 'Same, plus Paid engines, up to their own limit.' },
-  {
-    value: 'admin',
-    label: 'Admin',
-    about: 'Every right, plus managing people and their limits and updating Baihe. Settings and admin accounts change only at this PC.',
-  },
 ]
 
 /** The add request from the form, or why it can't be sent yet. The paid preset needs its own limit. */
 export function addPersonRequest(form: { email: string; name: string; preset: AddPreset; paidLimit: string; extension: boolean }): Parsed<AdminAddUserRequest> {
-  const base = { email: form.email.trim(), display_name: form.name.trim(), preset: form.preset }
-  // An admin holds every right through the admin flag, so the extension switch means nothing there.
-  if (form.preset === 'admin') return { value: base }
-  if (form.preset === 'member') return { value: { ...base, extension_send: form.extension } }
+  const base = { email: form.email.trim(), display_name: form.name.trim(), preset: form.preset, extension_send: form.extension }
+  if (form.preset === 'member') return { value: base }
   const usd = parsePaidLimit(form.paidLimit)
   if (usd === null) {
     return { problem: `Enter their paid limit a month: above $0 and up to $${MAX_PAID_LIMIT_USD.toLocaleString('en-US')}, such as 5 or 12.50.` }
   }
-  return { value: { ...base, extension_send: form.extension, monthly_paid_cap_usd: usd } }
+  return { value: { ...base, monthly_paid_cap_usd: usd } }
 }
 
 /** "Add Kim" once a name is typed, else "Add person". */

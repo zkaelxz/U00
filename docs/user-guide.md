@@ -165,10 +165,9 @@ matches stay below; if no engine is available it says so and search still works.
   the installed app runs. At the main PC, People's **+ Add person** opens a form (a name, their Google email, **What can
   they do?**, and an "Also allow the browser extension and Baihe Grab" switch). **Household member** (the
   default) gives the household rights (including playing audio and video); **Member + paid AI** adds Paid
-  engines up to the monthly limit you type there; **Admin** makes an admin account, the same as `python -m api
-  grant-admin` (press **Add ‹name› as admin…** twice; it goes in the Activity log). Their first Google sign-in
+  engines up to the monthly limit you type there. Their first Google sign-in
   links the account; nobody can sign in before they are added here, the same as `python -m api add-user`. It is
-  not offered away from the PC. After **Add**, a card shows the two steps (send them your Baihe web address;
+  not offered away from the PC, and it never makes an admin. After **Add**, a card shows the two steps (send them your Baihe web address;
   they sign in with Google as that email) and the Google test-user reminder; **Done** closes it. Each person in People is one row (name, email and a short status); click it to open
   their details, fields and buttons. There are no Save buttons: a field saves when you press Enter or leave
   it, shows **✓ Saved** once the PC has answered, and on a refusal turns red with the reason and keeps what

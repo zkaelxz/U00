@@ -267,8 +267,8 @@ function PersonRow({ user: u, users, pc, busy, canChange, onRun, onName, onPaidL
   )
 }
 
-/** Adds a person as a household member, a member with paid engines up to their own limit, or an admin;
- * `python -m api add-user` (and, for an admin, `grant-admin`) from the page. */
+/** Adds a person as a household member or a member with paid engines up to their own limit;
+ * `python -m api add-user` from the page. Never an admin: that stays `python -m api grant-admin`. */
 function AddPersonForm({ busy, onAdded }: { busy: boolean; onAdded: (user: AdminUser) => void }) {
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
@@ -299,7 +299,7 @@ function AddPersonForm({ busy, onAdded }: { busy: boolean; onAdded: (user: Admin
   return (
     <form className="admin-add-user" aria-label="Add a person" onSubmit={(e) => {
       e.preventDefault()
-      if (email.trim() && preset !== 'admin') void submit()
+      if (email.trim()) void submit()
     }}>
       <h3 className="subhead">Add a person</h3>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
@@ -342,21 +342,13 @@ function AddPersonForm({ busy, onAdded }: { busy: boolean; onAdded: (user: Admin
           </div>
         ))}
       </dl>
-      {preset !== 'admin' && (
-        <Field label="Also allow the browser extension and Baihe Grab" help={rightAbout('extension.send') ?? undefined}>
-          <Toggle checked={extension} disabled={adding} onChange={setExtension} />
-        </Field>
-      )}
+      <Field label="Also allow the browser extension and Baihe Grab" help={rightAbout('extension.send') ?? undefined}>
+        <Toggle checked={extension} disabled={adding} onChange={setExtension} />
+      </Field>
       <div className="actions">
-        {preset === 'admin' ? (
-          // Making an admin can't be undone from away from the PC, so it takes a second press.
-          <ConfirmButton name={name.trim() || email.trim()} label={`${label} as admin…`} verb="add as admin" tone="primary"
-            firstClass={buttonClass('primary')} busy={adding} disabled={blocked} onConfirm={() => void submit()} />
-        ) : (
-          <button type="submit" className={buttonClass('primary')} disabled={blocked}>
-            {adding ? 'Adding…' : label}
-          </button>
-        )}
+        <button type="submit" className={buttonClass('primary')} disabled={blocked}>
+          {adding ? 'Adding…' : label}
+        </button>
       </div>
     </form>
   )

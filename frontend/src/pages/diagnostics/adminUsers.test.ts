@@ -260,8 +260,8 @@ describe('People rows', () => {
 describe('add a person', () => {
   const form = { email: ' kim@example.com ', name: ' Kim ', preset: 'member' as const, paidLimit: '', extension: true }
 
-  it('offers the three presets, Household member first', () => {
-    expect(ADD_PRESETS.map((p) => p.label)).toEqual(['Household member', 'Member + paid AI', 'Admin'])
+  it('offers the two presets, Household member first', () => {
+    expect(ADD_PRESETS.map((p) => p.label)).toEqual(['Household member', 'Member + paid AI'])
   })
 
   it('a household member gets the extension switch and no limit', () => {
@@ -277,18 +277,8 @@ describe('add a person', () => {
     }
   })
 
-  it('an admin sends neither the extension switch nor a limit', () => {
-    expect(addPersonRequest({ ...form, preset: 'admin', paidLimit: '5' })).toEqual({
-      value: { email: 'kim@example.com', display_name: 'Kim', preset: 'admin' },
-    })
-  })
-
   it('the button names the person once a name is typed', () => {
     expect(addPersonLabel('  Kim   Example ')).toBe('Add Kim Example')
     expect(addPersonLabel(' ')).toBe('Add person')
-  })
-
-  it('names the new audit action', () => {
-    expect(auditActionLabel('user.grant_admin')).toBe('Added as an admin on the PC')
   })
 })

@@ -543,10 +543,7 @@ test('People: on the PC, adds a person; away from the PC there is no form', asyn
   await form.getByLabel('Name', { exact: true }).fill('Second PC')
   const presets = form.getByRole('radiogroup', { name: 'What can they do?' })
   await expect(presets.getByRole('radio', { name: 'Household member' })).toBeChecked()
-  // An admin holds every right, so the extension switch goes, and adding one takes a second press.
-  await presets.getByText('Admin', { exact: true }).click()
-  await expect(form.getByRole('switch', { name: 'Also allow the browser extension and Baihe Grab' })).toHaveCount(0)
-  await expect(form.getByRole('button', { name: /^Add Second PC as admin…/ })).toBeVisible()
+  await expect(presets.getByRole('radio')).toHaveCount(2)
   // The paid preset needs its own limit before it is sent.
   await presets.getByText('Member + paid AI', { exact: true }).click()
   const submit = form.getByRole('button', { name: 'Add Second PC' })
@@ -576,39 +573,6 @@ test('People: on the PC, adds a person; away from the PC there is no form', asyn
   await expect(page.getByRole('button', { name: '+ Add person' })).toHaveCount(0)
   // Away from the PC: People and Activity only.
   await expect(page.getByRole('tablist', { name: 'People and access' }).getByRole('tab')).toHaveText(['People3', 'Sharing', 'Activity log'])
-})
-
-test('People: adds an admin on the second press', async ({ page }) => {
-  const unmocked = await guard(page)
-  await mockPage(page, ['admin.users.read', 'admin.users'])
-  const added = user({ id: 6, email: 'pc3@example.com', display_name: 'Third PC', has_google_binding: false,
-    active_sessions: 0, is_admin: true })
-  let users = [ME_ADMIN, KID]
-  const bodies: unknown[] = []
-  await page.route('**/api/admin/users', (r) => {
-    if (r.request().method() === 'POST') {
-      bodies.push(r.request().postDataJSON())
-      users = [ME_ADMIN, KID, added]
-      return r.fulfill({ json: added })
-    }
-    return r.fulfill({ json: { users, member_permissions: RIGHTS } })
-  })
-  await page.goto('/#/admin')
-  await page.getByRole('button', { name: '+ Add person' }).click()
-  const form = page.getByRole('form', { name: 'Add a person' })
-  await form.getByLabel('Google email', { exact: true }).fill('pc3@example.com')
-  await form.getByLabel('Name', { exact: true }).fill('Third PC')
-  await form.getByRole('radiogroup', { name: 'What can they do?' }).getByText('Admin', { exact: true }).click()
-  await form.getByRole('button', { name: /^Add Third PC as admin…/ }).click()
-  expect(bodies).toEqual([])
-  await form.getByRole('button', { name: 'Confirm add as admin Third PC' }).click()
-  const card = page.getByTestId('admin-added')
-  await expect(card).toContainText('Third PC can sign in now.')
-  expect(bodies).toEqual([{ email: 'pc3@example.com', display_name: 'Third PC', preset: 'admin' }])
-  await expect(card.getByRole('listitem')).toHaveText(['Send them your Baihe web address.', 'They sign in with Google as pc3@example.com.'])
-  await card.getByRole('button', { name: 'Done' }).click()
-  await expect(card).toHaveCount(0)
-  expect(unmocked).toEqual([])
 })
 
 test('People: with 8 or more people a search narrows the list and the grid', async ({ page }) => {

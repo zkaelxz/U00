@@ -352,7 +352,7 @@ def _require_pc_for_admin(row, at_pc: bool):
 MAX_DISPLAY_NAME = 100   # matches AdminAddUserRequest and the form
 
 ADD_AT_PC_ONLY = "People can only be added at the main PC."
-ADD_PRESETS = ("member", "paid", "admin")
+ADD_PRESETS = ("member", "paid")
 
 
 def _check_paid_cap(monthly_cap_usd) -> float:
@@ -370,16 +370,15 @@ def admin_add_user(email: str, display_name: str = "", extension_send: bool = Fa
     plus `extension.send` when asked; returns the admin_list_users row.
     `preset` "paid" also gives Paid engines with the member's own monthly
     limit (required, so a paid member never starts with only the library-wide
-    cap as their brake); "admin" makes the account an admin (`grant_admin`).
-    Every input is checked before anything is written.
+    cap as their brake). Every input is checked before anything is written.
     PC-only (403 elsewhere, checked before the email is looked at, so a
     remote session learns nothing about who is listed): a new account can
     sign in from the internet, and a remote admin session has no second
-    factor."""
+    factor. Never makes an admin; that stays `python -m api grant-admin`."""
     if not at_pc:
         raise ForbiddenError(ADD_AT_PC_ONLY)
     if preset not in ADD_PRESETS:
-        raise InvalidInputError("Choose Household member, Member + paid AI or Admin.")
+        raise InvalidInputError("Choose Household member or Member + paid AI.")
     if preset == "paid":
         if monthly_paid_cap_usd is None:
             raise InvalidInputError("Enter their paid limit a month.")
@@ -388,47 +387,14 @@ def admin_add_user(email: str, display_name: str = "", extension_send: bool = Fa
         raise InvalidInputError("Only Member + paid AI has a paid limit.")
     user = add_user(email, " ".join(str(display_name or "").split()), actor_id=actor_id)
     uid = user["id"]
-    if preset == "admin":
-        # An admin holds every right through the flag, so the extension switch would store a row that
-        # only comes back on demotion.
-        user = grant_admin(uid, actor_id=actor_id, at_pc=at_pc)
-    else:
-        if extension_send:
-            user = grant_permission(uid, "extension.send", actor_id=actor_id)
-        if preset == "paid":
-            grant_permission(uid, PAID_PERMISSION, actor_id=actor_id)
-            db.auth_update_user(uid, monthly_paid_cap_usd=monthly_paid_cap_usd)
-            write_audit(actor_id, "user.paid_limit", f"user {uid}: ${monthly_paid_cap_usd:.2f}")
-            user = get_user(uid)
+    if extension_send:
+        user = grant_permission(uid, "extension.send", actor_id=actor_id)
+    if preset == "paid":
+        grant_permission(uid, PAID_PERMISSION, actor_id=actor_id)
+        db.auth_update_user(uid, monthly_paid_cap_usd=monthly_paid_cap_usd)
+        write_audit(actor_id, "user.paid_limit", f"user {uid}: ${monthly_paid_cap_usd:.2f}")
+        user = get_user(uid)
     return _admin_view(user, actor_id, time.time())
-
-
-ALREADY_ADMIN = "That user is already an admin."
-
-
-def grant_admin(user_id: int, actor_id=None, at_pc: bool = False) -> dict:
-    """Makes an active member an admin from the People screen, with the
-    safety of `python -m api grant-admin` (grant_admin_local): PC-only (403
-    elsewhere: a remote admin session has no second factor), audited, and the
-    member's remote access keys are revoked so a device added away from the PC
-    never becomes an admin's device; their sessions end too, so each device
-    signs in again as the admin. It only ever adds an admin, so it can't leave
-    Baihe without one. Checks: 403 away, 404, inactive (409), already an admin
-    (409)."""
-    if not at_pc:
-        raise ForbiddenError(ADMIN_AT_PC_ONLY)
-    row = _require_user(user_id)
-    if not row["is_active"]:
-        raise ConflictError("Activate the account first.")
-    if row["is_admin"]:
-        raise ConflictError(ALREADY_ADMIN)
-    db.auth_update_user(user_id, is_admin=1)
-    from services import device_token_service   # it imports this module
-    device_token_service.revoke_all_for_user(user_id, actor_id=actor_id)
-    db.auth_delete_user_sessions(user_id)
-    _recheck_streams(user_id)
-    write_audit(actor_id, "user.grant_admin", f"user {user_id}")
-    return get_user(user_id)
 
 
 def admin_delete_user(user_id: int, actor_id=None) -> dict:

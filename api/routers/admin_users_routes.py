@@ -3,7 +3,7 @@ api/routers/admin_users_routes.py -- user administration and the read-only
 audit log view. Thin: the rules live in `services/auth_service.py`.
 
     GET  /api/admin/users                            list users
-    POST /api/admin/users                            add a person (PC only), as a member, paid member or admin
+    POST /api/admin/users                            add a person (PC only), as a member or paid member
     DELETE /api/admin/users/{user_id}                delete a deactivated member
     POST /api/admin/users/{user_id}/deactivate       block + end their sessions
     POST /api/admin/users/{user_id}/activate         unblock
@@ -34,9 +34,7 @@ which holds every right through the flag, and so on the caller's own), and
 only the member permissions the list returns as `member_permissions`; they
 never make or unmake an admin. Unknown user: 404. The service audits every
 write. Adding a person is PC-only on every listener (403 from away): the
-new account can sign in from the internet. Its "admin" preset makes the new
-account an admin (auth_service.grant_admin: PC-only and audited, like
-`python -m api grant-admin`).
+new account can sign in from the internet. It never makes an admin.
 Deleting a person works from away too (owner decision 2026-11-25), only on a
 deactivated member (409 otherwise): it can't be undone. Setting a name works
 on any account, an admin's too.
@@ -71,7 +69,7 @@ def list_users(request: Request, response: Response):
 
 
 @router.post("/users", dependencies=_ADMIN, response_model=AdminUser,
-             summary="Add a person as a household member, paid member or admin (PC only)")
+             summary="Add a person as a household member or paid member (PC only)")
 def add_user(body: AdminAddUserRequest, request: Request, response: Response):
     mark_no_store(response)
     return auth_service.admin_add_user(body.email, body.display_name,

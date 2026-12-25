@@ -15,7 +15,7 @@ const AUDIT_PAGE_SIZE = 25
 
 export const listAdminUsers = (f?: Fetch) => getJson<AdminUserList>(`${BASE}/users`, f)
 
-/** Adds a person as a household member, paid member or admin (main PC only). */
+/** Adds a person as a household member or paid member (main PC only); never an admin. */
 export const addAdminUser = (body: AdminAddUserRequest, f?: Fetch) =>
   postJson<AdminUser>(`${BASE}/users`, body, f)
 
