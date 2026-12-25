@@ -61,6 +61,8 @@ test('a critical notice that arrives goes first, but not under the focus', async
   await page.clock.install()
   await page.goto('/')
   const close = host(page).getByRole('button', { name: 'Dismiss backup notice' })
+  // Jumping the clock while the spending figure is still loading times that read out, and its notice never comes.
+  await expect(host(page).getByRole('button', { name: 'Show 1 more notice', exact: true })).toBeVisible()
   await close.focus()
   state.remote = 'critical'
   await page.clock.fastForward(5 * 60_000)

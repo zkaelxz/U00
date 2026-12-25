@@ -17,16 +17,10 @@ def _mask_band_span(mask, top: int, bottom: int):
     has no room at all."""
     if top < 0 or bottom > mask.shape[0] or bottom <= top:
         return None
-    cols = np.all(mask[top:bottom], axis=0)
-    best, run_start = None, None
-    for i, inside in enumerate(list(cols) + [False]):
-        if inside and run_start is None:
-            run_start = i
-        elif not inside and run_start is not None:
-            if best is None or (i - run_start) > (best[1] - best[0]):
-                best = (run_start, i)
-            run_start = None
-    return best
+    outside = np.flatnonzero(~mask[top:bottom].all(axis=0))
+    ends = [-1, *outside.tolist(), mask.shape[1]]
+    left, right = max(zip(ends, ends[1:]), key=lambda gap: gap[1] - gap[0])
+    return (left + 1, right) if right - left > 1 else None
 
 
 _DIGRAPHS = {"th", "ch", "sh", "ph", "wh", "ck", "gh", "ng"}
@@ -156,9 +150,10 @@ def _layout_in_mask(draw, text: str, mask, font_size: int, load_font, style=_PLA
     if pad_em:
         passes += ((False, comfort, True, 0.0), (True, comfort, False, 0.0))
     passes += ((True, smallest, False, 0.0), (True, smallest, True, 0.0))
+    bands: dict = {}      # every pass tries the same sizes, and so the same rows of the mask
     for hyphenate, floor, split_twice_ok, pad_em in passes:
         for size in range(font_size, style.floor(floor, font_size) - 1, -1):
-            laid_out = _layout_at_size(draw, words, mask, mh, load_font(size), hyphenate, pad_em, style)
+            laid_out = _layout_at_size(draw, words, mask, mh, load_font(size), hyphenate, pad_em, style, bands)
             if laid_out is not None and (split_twice_ok
                                          or not _split_twice([ln[0] for ln in laid_out[1]])):
                 laid_out = _prefer_whole_words(draw, words, mask, mh, load_font, laid_out, hyphenate, pad_em, style)
@@ -313,7 +308,8 @@ def _narrowest(fits, hi: int, lo: int = 1):
     return best
 
 
-def _layout_at_size(draw, words, mask, mh, font, hyphenate, pad_em=0.0, style=_PLAIN):
+def _layout_at_size(draw, words, mask, mh, font, hyphenate, pad_em=0.0, style=_PLAIN, bands: dict | None = None):
+    bands = {} if bands is None else bands
     natural = draw.textbbox((0, 0), "Ag", font=font)[3] + scanlate_tuning.TYPESET_LINE_GAP_PX
     line_height = style.spaced(natural)
 
@@ -321,13 +317,27 @@ def _layout_at_size(draw, words, mask, mh, font, hyphenate, pad_em=0.0, style=_P
         return _ink_width(draw, t, font)
 
     pad = int(pad_em * (natural - scanlate_tuning.TYPESET_LINE_GAP_PX))
+    if "size" not in bands:
+        rows = np.count_nonzero(mask, axis=1)
+        bands["size"] = int(rows.max(initial=0)), int(rows.sum())
+    widest, area = bands["size"]
+    # Most sizes tried are far too big, which the bare words show at once; a tenth is left for letters that overlap.
+    widths = [width_of(word) for word in words]
+    needed = 0.9 * sum(widths)
+    if needed * line_height > area or (not hyphenate and max(widths) > widest):
+        return None
     for n_lines in range(1, max(mh // line_height, 0) + 1):
         top0 = (mh - line_height * n_lines) // 2
-        found = [_mask_band_span(mask, top0 + i * line_height, top0 + (i + 1) * line_height)
-                 for i in range(n_lines)]
-        spans = [(left + pad, right - pad) for left, right in (sp for sp in found if sp is not None)
-                 if right - left > 2 * pad]
-        if len(spans) != len(found):
+        spans = []
+        for i in range(n_lines):
+            rows = (top0 + i * line_height, top0 + (i + 1) * line_height)
+            if rows not in bands:
+                bands[rows] = _mask_band_span(mask, *rows)
+            band = bands[rows]
+            if band is None or band[1] - band[0] <= 2 * pad:
+                break
+            spans.append((band[0] + pad, band[1] - pad))
+        if len(spans) != n_lines or sum(right - left for left, right in spans) < needed:
             continue
         placed, queue, _ = _fill_spans(words, spans, [right - left for left, right in spans],
                                        width_of, hyphenate, top0, line_height)
@@ -491,7 +501,17 @@ def _recentred_too_far(free, centred, width: int) -> bool:
     return abs(mean_centre(centred) - mean_centre(free)) > _MAX_RECENTRE_SHIFT * width
 
 
-def _draw_laid_out(draw, box: dict, laid_out, align: str, fill, style=_PLAIN) -> None:
+def report_line(report: dict | None, draw, font, line: str, x: float, y: float) -> None:
+    """Adds where `line` lands when it is drawn at (x, y) to `report["lines"]`; the height is that of
+    capitals with room for a descender, the same for every line of a size."""
+    if report is not None:
+        left, _top, right, _bottom = draw.textbbox((0, 0), line, font=font)
+        top, bottom = draw.textbbox((0, 0), "Ag", font=font)[1::2]
+        report.setdefault("lines", []).append(
+            {"text": line, "x": x + left, "y": y + top, "w": right - left, "h": bottom - top})
+
+
+def _draw_laid_out(draw, box: dict, laid_out, align: str, fill, style=_PLAIN, report: dict | None = None) -> None:
     font, placed = laid_out
     align = align if style.align == "auto" else style.align
     for line, left, right, top in placed:
@@ -501,6 +521,7 @@ def _draw_laid_out(draw, box: dict, laid_out, align: str, fill, style=_PLAIN) ->
         lx = left + (room // 2 if align == "center" else room if align == "right" else 0)
         # textbbox's own left offset, so the ink starts where it was measured
         style.draw_text(draw, (box["x"] + lx - bbox[0], box["y"] + top), line, font, fill)
+        report_line(report, draw, font, line, box["x"] + lx - bbox[0], box["y"] + top)
 
 
 # A balloon the page's bottom edge cuts goes on below it, so the middle of the part showing is above
@@ -542,7 +563,7 @@ def _squeeze_drawn(image, box, draw, text, mask, laid_out, font_size, load_font,
     if report is not None:
         report["size"] = stretched_laid[0].size
         report["squeeze"] = factor
-    _draw_squeezed(image, box, stretched_laid, stretched_mask.shape, mask.shape[1], align, fill, style)
+    _draw_squeezed(image, box, stretched_laid, stretched_mask.shape, mask.shape[1], align, fill, style, report)
     return True
 
 
@@ -578,7 +599,7 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
     """
     image: PIL Image (already inpainted/cleaned) -- mutated in place.
     report: when given, receives {"size": the font size that was drawn}, in the sizes speech is set
-    in (as_large_as_speech).
+    in (as_large_as_speech), and "lines": [{text, x, y, w, h}], where each line lies in the image.
     balance: balance the wrapped lines so the last one is not a stub; a pass that only wants
     the size can turn it off, since balancing never changes the size or the line count.
     cut_bottom: the page's bottom edge cuts the balloon (_lowered_in_cut_balloon).
@@ -602,6 +623,8 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
     between a bold/regular/handwritten face via _find_font() -- see that
     function for the full resolution order and custom_fonts.
     """
+    if report is not None:
+        report.pop("lines", None)      # drawn once already, for its halo
     text = text.translate(_CJK_PUNCTUATION)
     draw = ImageDraw.Draw(image)
     text, resolved_font_path = _face_and_text(text, font_path, font_category, custom_fonts)
@@ -618,7 +641,7 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
             if report is not None:
                 report["size"] = style.unscaled(laid_out[0].size)
             laid_out = _lowered_in_cut_balloon(laid_out, mask) if cut_bottom else laid_out
-            _draw_laid_out(draw, box, laid_out, align, fill, style)
+            _draw_laid_out(draw, box, laid_out, align, fill, style, report)
             return image
 
     def wrap_lines(font, hyphenate, balance):
@@ -665,7 +688,7 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
 
     if report is not None:
         report["size"] = style.unscaled(size)
-    _draw_box_lines(draw, box, lines, font, line_height, align, fill, style)
+    _draw_box_lines(draw, box, lines, font, line_height, align, fill, style, report)
     return image
 
 
@@ -686,13 +709,15 @@ def _squeezed(draw, text, mask, font_size, load_font, rect_layout, style, balanc
     return None
 
 
-def _draw_squeezed(image, box, laid_out, stretched_shape, width, align, fill, style):
+def _draw_squeezed(image, box, laid_out, stretched_shape, width, align, fill, style, report=None):
     """Draw `laid_out` (made for a balloon stretched to `stretched_shape`) on a transparent layer and paste it back
     squeezed to the balloon's own `width`."""
     from PIL import Image
     h, wide = stretched_shape
     layer = Image.new("RGBA", (wide, h), (0, 0, 0, 0))
-    _draw_laid_out(ImageDraw.Draw(layer), {"x": 0, "y": 0}, laid_out, align, fill, style)
+    _draw_laid_out(ImageDraw.Draw(layer), {"x": 0, "y": 0}, laid_out, align, fill, style, report)
+    for line in (report or {}).get("lines", []):
+        line.update(x=box["x"] + line["x"] * width / wide, y=box["y"] + line["y"], w=line["w"] * width / wide)
     narrow = layer.resize((width, h), Image.Resampling.LANCZOS)
     image.paste(narrow, (box["x"], box["y"]), narrow)
 
@@ -707,7 +732,7 @@ def _font_loader(path: str | None, fonts: dict):
     return load_font
 
 
-def _draw_box_lines(draw, box: dict, lines, font, line_height, align, fill, style) -> None:
+def _draw_box_lines(draw, box: dict, lines, font, line_height, align, fill, style, report=None) -> None:
     """The rectangle layout's lines, centred vertically in `box`."""
     total_h = line_height * len(lines)
     start_y = box["y"] + max(0, (box["h"] - total_h) // 2)
@@ -722,6 +747,7 @@ def _draw_box_lines(draw, box: dict, lines, font, line_height, align, fill, styl
         else:
             lx = box["x"] + 4
         style.draw_text(draw, (lx, start_y + i * line_height), line, font, fill)
+        report_line(report, draw, font, line, lx, start_y + i * line_height)
 
 
 def _dark_under(gray, box: dict, shape) -> "np.ndarray":

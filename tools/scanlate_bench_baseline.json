@@ -37,7 +37,7 @@
     {"art_lost": 0.0, "fill": 0.2956, "ground_shift": 0.0, "letter_px": 11, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "fill": 0.3483, "ground_shift": 0.0, "letter_px": 21, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0}
    ]},
-  "ja-censor-00": {"balloons_drawn": 5, "page": {"censor_false_alarms": 0, "censor_kept": 0.8865, "ocr_wasted": 3, "order_pairs": 1.0, "precision": 0.625, "recall": 1.0},
+  "ja-censor-00": {"balloons_drawn": 5, "page": {"censor_false_alarms": 0, "censor_kept": 1.0, "ocr_wasted": 0, "order_pairs": 1.0, "precision": 1.0, "recall": 1.0},
    "balloons": [
     {"art_lost": 0.0, "fill": 0.5056, "ground_shift": 0.0, "letter_px": 22, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "ground_shift": 0.0, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
@@ -139,7 +139,7 @@
     {"art_lost": 0.1194, "fill": 0.1023, "ground_shift": 0.0, "letter_px": 10, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0112, "fill": 0.0877, "ground_shift": 0.0, "letter_px": 10, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0}
    ]},
-  "ko-censor-00": {"balloons_drawn": 8, "page": {"censor_false_alarms": 0, "censor_kept": 0.8316, "ocr_wasted": 4, "order_pairs": 0.9643, "precision": 0.6667, "recall": 1.0},
+  "ko-censor-00": {"balloons_drawn": 8, "page": {"censor_false_alarms": 0, "censor_kept": 1.0, "ocr_wasted": 0, "order_pairs": 0.9643, "precision": 1.0, "recall": 1.0},
    "balloons": [
     {"art_lost": 0.0, "fill": 0.0788, "ground_shift": 0.0, "letter_px": 10, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "ground_shift": 0.0, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
@@ -253,7 +253,7 @@
     {"art_lost": 0.0, "fill": 0.4167, "ground_shift": 0.0, "letter_px": 13, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.1332, "fill": 0.3909, "ground_shift": 0.0, "letter_px": 17, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0}
    ]},
-  "zh-censor-00": {"balloons_drawn": 8, "page": {"censor_false_alarms": 0, "censor_kept": 0.5631, "ocr_wasted": 3, "order_pairs": 1.0, "precision": 0.7273, "recall": 1.0},
+  "zh-censor-00": {"balloons_drawn": 8, "page": {"censor_false_alarms": 0, "censor_kept": 1.0, "ocr_wasted": 0, "order_pairs": 1.0, "precision": 1.0, "recall": 1.0},
    "balloons": [
     {"art_lost": 0.0, "fill": 0.2019, "ground_shift": 0.0, "letter_px": 12, "orientation_right": 1.0, "overflow_px": 0, "residue": 0.0},
     {"art_lost": 0.0, "ground_shift": 0.0, "orientation_right": 1.0, "overflow_px": 141, "residue": 0.0},

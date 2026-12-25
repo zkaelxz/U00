@@ -3767,10 +3767,55 @@ export interface components {
          * @description One brushed stroke in page pixels: a round brush of radius r along the points.
          */
         ComicEraseStroke: {
+            /** M */
+            m?: ("erase" | "restore") | null;
             /** P */
             p: number[][];
             /** R */
             r: number;
+        };
+        /**
+         * ComicLayoutLine
+         * @description One line of English in page pixels, level; it is turned about its own middle by the region's angle.
+         */
+        ComicLayoutLine: {
+            /** H */
+            h: number;
+            /** Text */
+            text: string;
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** ComicLayoutPreview */
+        ComicLayoutPreview: {
+            /** Height */
+            height: number;
+            /** Page Id */
+            page_id: number;
+            /** Regions */
+            regions: components["schemas"]["ComicLayoutRegion"][];
+            /** Width */
+            width: number;
+        };
+        /**
+         * ComicLayoutRegion
+         * @description tiny: the text fits only at a size that is hard to read. angle: degrees clockwise.
+         */
+        ComicLayoutRegion: {
+            /** Angle */
+            angle: number;
+            /** Id */
+            id: number;
+            /** Lines */
+            lines: components["schemas"]["ComicLayoutLine"][];
+            /** Size */
+            size: number;
+            /** Tiny */
+            tiny: boolean;
         };
         /** ComicOptionsUpdate */
         ComicOptionsUpdate: {
@@ -3957,6 +4002,7 @@ export interface components {
         ComicRegionFields: {
             /** Align */
             align?: ("left" | "center" | "right") | null;
+            effects?: components["schemas"]["LetteringEffects"] | null;
             /** Font Category */
             font_category?: string | null;
             /** Font Size */
@@ -3975,6 +4021,8 @@ export interface components {
             source_text?: string | null;
             /** Text Color */
             text_color?: string | null;
+            /** Tilt */
+            tilt?: number | null;
             /** Translated Text */
             translated_text?: string | null;
             /** W */
@@ -6023,6 +6071,11 @@ export interface components {
              * @description Null when the walk limit was reached before this item was measured.
              */
             size_bytes: number | null;
+            /**
+             * Title
+             * @description The title's name when a whole title was moved here; Restore puts it back in the library.
+             */
+            title: string | null;
             /** Trashed At */
             trashed_at: string | null;
         };
@@ -9020,6 +9073,24 @@ export interface components {
             title: string;
             /** Version */
             version: number;
+        };
+        /**
+         * LetteringEffects
+         * @description Hand-set looks of one text box's lettering; a missing field is plain lettering.
+         *     stretch_x and stretch_y scale the letters across the box (1 = as drawn).
+         */
+        LetteringEffects: {
+            /** Gradient */
+            gradient?: string | null;
+            /**
+             * Shadow
+             * @default false
+             */
+            shadow?: boolean;
+            /** Stretch X */
+            stretch_x?: number | null;
+            /** Stretch Y */
+            stretch_y?: number | null;
         };
         /**
          * LibraryArtifactInfo
@@ -16462,7 +16533,7 @@ export interface components {
         /**
          * SavedComicsFolder
          * @description PC only: where chapters saved as CBZ go. `custom`: the owner picked
-         *     it; `picked_missing`: a picked folder is gone, so the default is used.
+         *     it; `picked_missing`: a picked folder is gone, so nothing is saved until it is back.
          */
         SavedComicsFolder: {
             /** Custom */
@@ -16590,6 +16661,8 @@ export interface components {
             ordinal: number;
             /** Regions */
             regions: components["schemas"]["ScanlateRegion"][];
+            /** Render Started */
+            render_started: boolean | null;
             /** Rev */
             rev: number;
             /** Run Notes */
@@ -16615,6 +16688,7 @@ export interface components {
         ScanlateRegion: {
             /** Align */
             align: string | null;
+            effects: components["schemas"]["LetteringEffects"] | null;
             /** Font Category */
             font_category: string;
             /** Font Size */
@@ -16648,6 +16722,8 @@ export interface components {
             source_text: string;
             /** Text Color */
             text_color: string | null;
+            /** Tilt */
+            tilt: number | null;
             /** Translated Text */
             translated_text: string;
             /** W */

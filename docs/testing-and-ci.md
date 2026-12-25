@@ -444,7 +444,8 @@ A folder path runs every test under it. Add `tests/test_api_permissions.py` when
   `paddleocr`, ...) should `pytest.importorskip` it, not hard-import it,
   so a core-only install still gets a clean run.
   Shards leave these libraries out, so a file that needs one at import is listed in the `optional-tests`
-  command in `.github/workflows/tests.yml` (a guard test checks), and a single test that needs it skips on its own.
+  command in `.github/workflows/tests.yml` (a guard test checks), and a single test that needs it skips on its own:
+  list that file there too, or the test runs in no CI job (the guard test sees only a skip at import).
 - **Diarization (pyannote) needs a real, gated-access-accepted Hugging
   Face token to run outside the mocked test suite.**
   `pyannote/speaker-diarization-community-1` is a gated model — an

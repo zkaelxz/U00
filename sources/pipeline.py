@@ -366,15 +366,6 @@ def _mark_retryable(source: str, ch, drama_id: int, error: str):
         _warn("Could not mark a chapter retryable")
 
 
-def _clear_in_flight(source: str, ch, drama_id: int):
-    """Best effort: import_retry_rows already hides a recorded chapter."""
-    try:
-        store.record_import_retry(source, ch.series_id, drama_id, [],
-                                  done_ids=[ch.chapter_id])
-    except Exception:
-        _warn("Could not clear an import retry marker")
-
-
 def _record_imported(source: str, ch, drama_id: int) -> bool:
     """False (logged) when the record could not be written; the caller
     must then not report the chapter as imported."""
@@ -479,17 +470,14 @@ def _append_chapter_text(source: str, ch, drama_id: int, text: str) -> str:
 def append_recovered_chapter(source: str, ch, drama_id: int, text: str) -> str:
     """Writes a chapter the adapter could not read (text an AI-assisted
     extraction recovered, confirmed by the person) the way run_import_job
-    writes one: appended, recorded as imported, then its retry marker
-    cleared. Returns "" on success, else the error (the chapter is marked
-    retryable)."""
+    writes one: appended, then recorded as imported. Returns "" on success,
+    else the error (the chapter is marked retryable)."""
     error = _append_chapter_text(source, ch, drama_id, text)
     if not error and not _record_imported(source, ch, drama_id):
         error = _NOT_RECORDED
     if error:
         _mark_retryable(source, ch, drama_id, error)
-        return error
-    _clear_in_flight(source, ch, drama_id)
-    return ""
+    return error
 
 
 def run_import_job(job_id: str, source: str, chapters, drama_id: int, adapter=None,
@@ -664,7 +652,6 @@ def _finish_chapter(source: str, ch, drama_id: int, recorded: bool, outcome: dic
     if not recorded:
         _mark_retryable(source, ch, drama_id, _NOT_RECORDED)
         return _chapter_result(ch, False, error=_NOT_RECORDED)
-    _clear_in_flight(source, ch, drama_id)
     return _chapter_result(ch, True, **outcome)
 
 

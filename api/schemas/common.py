@@ -10,6 +10,7 @@ from lib import clock
 
 __all__ = [
     "API_VERSION",
+    "LetteringEffects",
     "ErrorInfo",
     "ErrorResponse",
     "error_responses",
@@ -410,3 +411,13 @@ class PlaceTime(BaseModel):
 
     def server_at_ms(self) -> Optional[int]:
         return clock.device_time_ms(self.at_ms, self.sent_at_ms)
+
+
+class LetteringEffects(BaseModel):
+    """Hand-set looks of one text box's lettering; a missing field is plain lettering.
+    stretch_x and stretch_y scale the letters across the box (1 = as drawn)."""
+    model_config = ConfigDict(extra="forbid")
+    shadow: bool = False
+    gradient: Optional[str] = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    stretch_x: Optional[float] = Field(None, ge=0.5, le=2.5)
+    stretch_y: Optional[float] = Field(None, ge=0.5, le=2.5)

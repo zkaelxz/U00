@@ -38,6 +38,10 @@
 .ce-row { display: flex; gap: var(--space-2); align-items: end; }
 .ce-row .ce-field { flex: 1; }
 .ce-row .ce-size { flex: 0 0 5rem; }
+.ce-effects { margin: 0; padding: var(--space-2) var(--space-3); display: grid; gap: var(--space-2); border: 1px solid var(--border); border-radius: 8px; min-width: 0; font-size: var(--text-sm); color: var(--muted); }
+.ce-effects .ce-row { flex-wrap: wrap; align-items: center; }
+.ce-check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
+.ce-effects input[type='color'] { width: 44px; height: 36px; padding: 0; border: 1px solid var(--muted); border-radius: 6px; background: none; }
 .ce-swatches { display: flex; gap: var(--space-2); }
 .ce-swatch { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--muted); padding: 0; cursor: pointer; }
 .ce-swatch[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -52,8 +56,9 @@
   .ce-swatch { width: 44px; height: 44px; }
   .ce-actions .btn, .ce-panel .btn, .ce-tools .btn, .ce-leave .btn { min-height: 44px; }
   .ce-actions .btn-primary { flex: 1 0 100%; }
-  /* The proofreading buttons take a row of their own so the header never grows wider than the screen. */
-  .ce-proof { order: 1; display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-2); }
+  /* Preview text and the proofreading buttons share a row under Save page; a row more above pushes the page down. */
+  .ce-preview-btn { order: 1; }
+  .ce-proof { order: 1; display: flex; flex-wrap: wrap; gap: var(--space-2); }
   /* Fixed to the viewport so Apply is reachable while the panel is still below the fold; the panel's bottom padding keeps the last field clear of it. */
   .ce-apply { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; padding: var(--space-2) 16px calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--border); }
   .ce-panel { padding-bottom: calc(var(--space-3) + 44px + var(--space-2) * 2 + env(safe-area-inset-bottom, 0px)); }
@@ -68,6 +73,9 @@
 .ce-ink polyline { fill: none; stroke: var(--accent); stroke-opacity: 0.45; stroke-linecap: round; stroke-linejoin: round; }
 .ce-remove { display: grid; gap: var(--space-2); padding: var(--space-2); border-radius: 8px; background: rgb(0 0 0 / 55%); color: #fff; font-size: var(--text-xs); }
 
+.ce-ink polyline.ce-ink-restore { stroke: #2e9e5b; }
+.ce-ink-ring { fill: none; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ce-remove-mode { display: flex; gap: var(--space-2); }
 /* A text-style button beside the status line, so the header keeps its height and the page stays where it was. */
 .ce-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
 .ce-find { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
@@ -75,3 +83,9 @@
 .ce-compare-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px #000; pointer-events: none; }
 .ce-compare-range { position: absolute; left: 0; right: 0; bottom: var(--space-2); width: 100%; margin: 0; z-index: 3; accent-color: var(--accent); }
 .ce-compare-btn { position: absolute; top: var(--space-2); right: var(--space-2); z-index: 3; }
+/* Preview text: a light plate behind each line, so it reads over the lettering already on the page. */
+.ce-layout { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ce-layout rect { fill: rgb(255 255 255 / 88%); stroke: var(--accent); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.ce-layout text { fill: #111; font-family: inherit; }
+.ce-layout [data-tiny] rect { stroke: #d97a00; stroke-width: 3px; }
+.ce-stage[data-preview] .ce-box:not([data-selected]) { opacity: 0.4; }

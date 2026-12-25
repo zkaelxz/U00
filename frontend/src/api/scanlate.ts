@@ -6,6 +6,7 @@
 
 import type {
   ScanlateConfig,
+  ScanlateLayoutPreview,
   ScanlatePageDetail,
   ScanlateRegionCreate,
   ScanlateRegionEdit,
@@ -37,6 +38,9 @@ export const scanlateApi = {
   },
   // The page's text boxes with its edit revision (lines.read); the editor sends this rev back with every write.
   page: (id: number, pageId: number, f?: Fetch) => getJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}`, f),
+  // Where typesetting would set each box's lines, worked out from the saved boxes (lines.read); nothing is drawn.
+  layoutPreview: (id: number, pageId: number, f?: Fetch) =>
+    getJson<ScanlateLayoutPreview>(`${root(id)}/pages/${pageId}/layout-preview`, f),
   // One text box, compare-and-set on expectedRev (lines.edit). `expected` checks the box's own values too.
   editRegion: (id: number, pageId: number, regionId: number, edit: ScanlateRegionEdit, f?: Fetch) =>
     patchJson<ScanlatePageDetail>(`${root(id)}/pages/${pageId}/regions/${regionId}`, edit, f),

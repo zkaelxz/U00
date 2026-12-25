@@ -95,6 +95,30 @@ test('Apply sends one PATCH with the page rev, and Undo goes back', async ({ pag
   expect(s.comic.unmocked).toEqual([])
 })
 
+test('Effects send a shadow, a gradient and a stretch, and refuse a stretch out of range', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 12).click()
+  await page.getByLabel('Shadow').check()
+  await page.getByLabel('Gradient', { exact: true }).check()
+  await page.getByLabel('Stretch wide').fill('1.5')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  expect(s.patches[0].body.changes).toEqual({ effects: { shadow: true, gradient: '#b3261e', stretch_x: 1.5, stretch_y: null } })
+  await page.getByLabel('Stretch tall').fill('4')
+  await expect(page.getByRole('button', { name: 'Apply' })).toBeDisabled()
+})
+
+test('Tilt sends degrees and refuses a turn past 45', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 12).click()
+  await page.getByLabel('Tilt (degrees)').fill('-12')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  expect(s.patches[0].body.changes).toEqual({ tilt: -12 })
+  await page.getByLabel('Tilt (degrees)').fill('60')
+  await expect(page.getByRole('button', { name: 'Apply' })).toBeDisabled()
+})
+
 test('Translate again saves the corrected original, then redoes the box from it', async ({ page }) => {
   const s = await open(page)
   await box(page, 12).click()
@@ -177,6 +201,35 @@ test('Show Original swaps the picture; Save page starts the render', async ({ pa
   await page.getByRole('button', { name: 'Save page' }).click()
   await expect.poll(() => s.renders.length).toBe(1)
   expect(s.renders[0]).toEqual({ page_id: 701 })
+})
+
+test('Preview text draws the lines over the page and follows an edit', async ({ page }) => {
+  const s = await open(page)
+  const button = page.getByRole('button', { name: 'Preview text' })
+  const layer = page.getByTestId('ce-layout')
+  await page.getByRole('button', { name: 'Show Original' }).click()
+  await button.click()
+  await expect(page.getByRole('button', { name: 'Show Original' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByText('Preview on: 2 boxes placed, 1 at a tiny size.')).toBeVisible()
+  await expect(layer.locator('text')).toHaveText(['I told you not to open that door.', 'Then who is standing behind you?'])
+  await page.getByRole('button', { name: 'Show next tiny box' }).click()
+  await expect(box(page, 12)).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByLabel('English').fill('Who is there?')
+  await expect(layer).toHaveCount(0)
+  await expect(button).toBeDisabled()
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(button).toBeEnabled()
+  s.layoutFails = true
+  await button.click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(layer.locator('text').nth(1)).toHaveText('Who is there?')
+  const before = s.layouts
+  await dragBy(page, box(page, 11), 48, 24)
+  await expect.poll(() => s.layouts).toBe(before + 1)
+  expect(s.comic.unmocked).toEqual([])
 })
 
 test('Compare shows the original left of a divider without moving the stage', async ({ page }) => {
@@ -344,6 +397,8 @@ test('disabled editor buttons stay readable in dark mode', async ({ page }) => {
 
 // A mouse drag between two page points (800 x 1200 page), which may lie outside the stage.
 async function drawBetween(page: Page, from: [number, number], to: [number, number]) {
+  // The mouse can't press below the window, which is where the foot of the page starts under a wrapped header.
+  await page.getByTestId('ce-stage').scrollIntoViewIfNeeded()
   const b = (await page.getByTestId('ce-stage').boundingBox())!
   const at = ([px, py]: [number, number]) => [b.x + (px / 800) * b.width, b.y + (py / 1200) * b.height] as const
   const [x1, y1] = at(from)
@@ -442,8 +497,28 @@ test('Remove paints strokes, shows them, and Clean sends them with the page rev'
   await expect(page.getByTestId('ce-ink')).toHaveCount(0)
   expect(s.posts).toEqual([])
   // Undo takes the strokes back at once but the picture only follows on a redraw, and the status line says so.
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: /picture|drawn/i })).toContainText('Edits not drawn yet. Save page to see them.')
+  expect(s.comic.unmocked).toEqual([])
+})
+
+test('Remove: Undo stroke drops the last painted stroke, Restore marks its strokes, and a ring shows the brush', async ({ page }) => {
+  const s = await open(page)
+  await page.getByRole('button', { name: 'Remove' }).click()
+  const clean = page.getByRole('button', { name: 'Clean painted area' })
+  const undoStroke = page.getByRole('button', { name: 'Undo stroke' })
+  await expect(undoStroke).toBeDisabled()
+  await drawBetween(page, [200, 800], [500, 900])
+  await page.getByRole('button', { name: 'Restore', exact: true }).click()
+  await drawBetween(page, [200, 1000], [500, 1100])
+  await undoStroke.click()
+  await expect(clean).toBeEnabled()
+  await drawBetween(page, [200, 1000], [500, 1100])
+  await clean.click()
+  await expect.poll(() => s.erases.length).toBe(1)
+  expect(s.erases[0].strokes).toHaveLength(2)
+  expect(s.erases[0].strokes[0].m).toBeUndefined()
+  expect(s.erases[0].strokes[1].m).toBe('restore')
   expect(s.comic.unmocked).toEqual([])
 })
 
@@ -548,7 +623,7 @@ test('an answer that arrives after Next belongs to the old page and is not drawn
     route.fulfill({
       json: {
         id: pageTwo, drama_id: 7, ordinal: 2, width: 800, height: 1200, rev: 1, undo_depth: 0, has_rendered: true, run_notes: [],
-        regions: [{ id: 51, idx: 0, x: 50, y: 50, w: 200, h: 100, translated_text: 'Page two only.', source_text: '第二页', kind: 'bubble', skip: false, font_size: 0, font: null, color: null, locked: false, align: null, outline: null, line_spacing: null, include_sfx: false }],
+        regions: [{ id: 51, idx: 0, x: 50, y: 50, w: 200, h: 100, translated_text: 'Page two only.', source_text: '第二页', kind: 'bubble', skip: false, font_size: 0, font: null, color: null, locked: false, align: null, outline: null, line_spacing: null, tilt: null, include_sfx: false }],
       },
     }))
   let release: () => void = () => {}
@@ -582,7 +657,7 @@ test('Find and replace previews first, applies the previewed count, and undo sen
   await page.getByLabel('Find', { exact: true }).fill('door')
   await page.getByLabel('Replace with').fill('gate')
   await expect(page.getByRole('button', { name: 'Replace all' })).toBeDisabled()
-  await page.getByRole('button', { name: 'Preview' }).click()
+  await page.getByRole('button', { name: 'Preview', exact: true }).click()
   await expect(page.getByTestId('replace-preview')).toContainText('1 text boxes on 1 pages would change')
   await page.getByRole('button', { name: 'Replace all' }).click()
   await expect(page.getByRole('dialog').getByRole('status')).toContainText('Changed 1 text boxes')
