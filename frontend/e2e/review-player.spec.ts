@@ -45,10 +45,10 @@ test('Left and Right seek 5 s (Shift 1 s) only while the player has focus', asyn
   await page.getByLabel('Jump to time').fill('1')
   await page.keyboard.press('ArrowRight')
   expect(await currentTime(page)).toBeCloseTo(6, 1)
-  // The seek bar uses the arrows itself (a small step), not the 5 s jump.
+  // The seek bar uses the arrows itself (a second a press), not the 5 s jump.
   await page.getByLabel('Seek', { exact: true }).focus()
   await page.keyboard.press('ArrowRight')
-  expect(await currentTime(page)).toBeLessThan(7)
+  expect(await currentTime(page)).toBeCloseTo(7, 1)
   // With focus on the line list nothing seeks either.
   await page.locator('body').click({ position: { x: 1, y: 1 } })
   await seekVideo(page, 6)

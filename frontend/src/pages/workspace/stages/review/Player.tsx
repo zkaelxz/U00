@@ -19,6 +19,8 @@ import { titleKind } from '../../titleKind'
 import { FloatingFrame } from './FloatingFrame'
 import { PopOutButton } from './PopOutButton'
 import { useFloatBox } from './useFloatBox'
+import { useVolume } from './useVolume'
+import { VolumeControl } from './Volume'
 
 export interface PlayerHandle {
   // Seek to the line's start and stop at its end (or repeat it with Loop line).
@@ -206,6 +208,7 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
     if ('preservesPitch' in el) el.preservesPitch = true
   }, [rate])
   useEffect(() => applyRate(media.current), [applyRate])
+  const volume = useVolume(media)
 
   // Browsers without Document Picture-in-Picture get a box inside the page instead.
   const { boxed, setBoxed, boxHost, setBoxHost, boxWidth, setBoxWidth } = useFloatBox()
@@ -472,6 +475,7 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
     onLoadedMetadata: (e: SyntheticEvent<HTMLMediaElement>) => {
       setDuration(e.currentTarget.duration)
       applyRate(e.currentTarget)
+      volume.apply(e.currentTarget)
       pickUp(e.currentTarget, play)
     },
     onError: () => mediaFailed(false),
@@ -504,6 +508,13 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
       value={known ? Math.min(time, duration) : 0}
       disabled={!known || failed}
       onChange={(e) => seekTo(Number(e.target.value))}
+      // A second a press; the slider's own step stays fine for dragging.
+      onKeyDown={(e) => {
+        const by = ['ArrowLeft', 'ArrowDown'].includes(e.key) ? -1 : ['ArrowRight', 'ArrowUp'].includes(e.key) ? 1 : 0
+        if (!by || e.altKey || e.ctrlKey || e.metaKey) return
+        e.preventDefault()
+        seekTo((media.current?.currentTime ?? time) + by)
+      }}
     />
   )
   const jumpForm = <JumpToTime time={time} failed={failed} onSeek={seekTo} />
@@ -604,6 +615,7 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
             </button>
           )}
           {speed}
+          <VolumeControl {...volume} />
           {subtitles}
           {canFullscreen && (
             <button
