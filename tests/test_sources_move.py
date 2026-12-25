@@ -746,6 +746,38 @@ def test_a_saved_series_moves_without_downloading(client, root):
     assert store.save_folder("new", "n1") is None and len(_files(root)) == 3
 
 
+def test_a_series_is_not_moved_while_the_save_drive_is_unplugged(client, root, tmp_path):
+    drive, away = tmp_path / "USB", tmp_path / "away"
+    drive.mkdir()
+    assert client.post("/api/saved-comics/folder", json={"folder": str(drive)}).status_code == 200
+    _tracked_old()
+    _cbz(str(drive), "Old", "Series T [o1]", "0001 第1话")
+    _cbz(root, "Gone Site", "Lost Series [z9]", "0001 第1话")      # in the default folder, from before
+    _open_new(client)
+    drive.rename(away)
+    for path, body in (("tracked", BODY), ("saved", _saved_body())):
+        for step in ("move/preview", "move"):
+            r = client.post(f"/api/sources/{path}/{step}", json=body)
+            assert r.status_code == 409 and "save folder" in r.text and str(drive) not in r.text
+    assert _migrations(client) == [] and store.save_folder("new", "n1") is None
+    away.rename(drive)
+    assert client.post("/api/sources/tracked/move/preview", json=BODY).json()["save_folder"] == "adopt"
+    _move(client)
+    assert _save(["b1", "b2"]) == ["skipped", "saved"]
+    assert _files(str(drive)) == ["Old/Series T [o1]/0001 第1话.cbz", "Old/Series T [o1]/0002 Chapter 2.cbz"]
+
+
+def test_a_novel_moves_while_the_save_drive_is_unplugged(client, root, tmp_path):
+    drive = tmp_path / "USB"
+    drive.mkdir()
+    client.post("/api/saved-comics/folder", json={"folder": str(drive)})
+    drive.rmdir()
+    _tracked_old()
+    LISTINGS[("text", "t1")] = LISTINGS[("new", "n1")]
+    _open_new(client, "text", "t1")
+    _move(client, new_source="text", new_series_id="t1")
+
+
 def test_a_saved_series_never_takes_over_another_folder(client, root):
     _cbz(root, "Gone Site", "Lost Series [z9]", "0001 第1话")
     _cbz(root, "New", "Series T [n1]", "0001 Chapter 1")

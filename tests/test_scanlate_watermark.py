@@ -295,7 +295,164 @@ def test_stamp_erase_leaves_a_neighbouring_balloon_untouched():
     area = wm.logo_box(stamp, 400, 600)
     assert area["y"] < balloon["y"] + balloon["h"]
     page[balloon["y"]:balloon["y"] + balloon["h"], balloon["x"]:balloon["x"] + balloon["w"]] = 10
+    page[423:477, 153:267] = 200        # paper inside a black rim
+    page[440:460, 180:240] = 10         # its lettering
+    page[385:400, 110:140] = 170        # the stamp's faint logo, above the balloon
     before = page.copy()
     r._erase_site_stamps(page, [stamp, balloon])
     assert (page[420:480, 150:270] == before[420:480, 150:270]).all()
-    assert (page[area["y"]:420, 100:240] != before[area["y"]:420, 100:240]).any()
+    assert abs(page[385:400, 110:140].astype(int) - 200).max() <= 2
+
+
+def _stamped_page(np, ground):
+    """`ground` with a see-through stamp (logo and address strip) laid over it."""
+    page = ground.copy()
+    for y0, y1, x0, x1 in ((400, 440, 140, 200), (505, 510, 105, 235), (518, 524, 105, 235)):
+        page[y0:y1, x0:x1] = (page[y0:y1, x0:x1].astype(int) * 3 // 4 + 20).astype(np.uint8)
+    return page
+
+
+_STAMP = {"x": 100, "y": 500, "w": 140, "h": 30, "source_text": "www.site.com", "skip": True}
+
+
+def test_a_stamp_on_shaded_ground_is_replaced_by_the_shading():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    shaded = np.repeat(np.linspace(120, 230, 600).astype(np.uint8)[:, None, None], 400, axis=1).repeat(3, axis=2)
+    page = _stamped_page(np, shaded)
+    assert abs(page.astype(int) - shaded).max() > 20
+    assert wm.erase_stamp(page, _STAMP)
+    assert abs(page.astype(int) - shaded).max() <= 4
+
+
+def test_drawn_lines_under_a_stamp_are_kept():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    ground = np.full((600, 400, 3), 220, np.uint8)
+    ground[380:384, :] = 20                 # a black outline
+    ground[455:458, :] = 170                # a pale line that runs on past the stamp's area
+    page = _stamped_page(np, ground)
+    assert wm.erase_stamp(page, _STAMP)
+    assert abs(page[382, 100:240].astype(int) - 20).max() <= 2
+    assert abs(page[456, 130:235].astype(int) - 170).max() <= 2
+    assert abs(page[405:435, 150:190].astype(int) - 220).max() <= 3
+
+
+def test_a_stamp_over_a_drawing_is_left_rather_than_smeared():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    ground = np.full((600, 400, 3), 220, np.uint8)
+    for y in range(360, 560, 12):           # hatching all over the area
+        ground[y:y + 4] = 60
+    page = _stamped_page(np, ground)
+    before = page.copy()
+    assert wm.erase_stamp(page, _STAMP) is False
+    assert (page == before).all()
+
+
+def test_a_stamp_over_a_pale_drawing_is_left_too():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    ground = np.full((600, 400, 3), 220, np.uint8)
+    for x in range(95, 250, 14):            # pale strokes, none of them as dark as drawn ink
+        ground[350:560, x:x + 5] = 175
+    page = _stamped_page(np, ground)
+    before = page.copy()
+    assert wm.erase_stamp(page, _STAMP) is False
+    assert (page == before).all()
+
+
+def test_a_white_stamp_on_a_dark_page_is_erased():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    page = np.full((600, 400, 3), 25, np.uint8)
+    page[400:440, 140:200] = 160
+    for x in range(105, 235, 12):
+        page[508:522, x:x + 4] = 160
+    assert wm.erase_stamp(page, _STAMP)
+    assert abs(page.astype(int) - 25).max() <= 3
+
+
+def test_a_stamp_line_that_runs_past_the_area_is_still_erased():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    page = np.full((600, 400, 3), 220, np.uint8)
+    page[512:518, 105:262] = 180            # the area ends at x=248
+    assert wm.erase_stamp(page, _STAMP)
+    assert abs(page[505:525, 95:240].astype(int) - 220).max() <= 3
+
+
+def test_the_page_shows_through_where_the_stamp_leaves_it_clear():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    ys, xs = np.mgrid[0:600, 0:400]
+    glow = 200 + 10 * np.exp(-((ys - 420) ** 2 + (xs - 170) ** 2) / (2 * 40.0 ** 2))
+    ground = glow.round().astype(np.uint8)[..., None].repeat(3, axis=2)
+    page = ground.copy()
+    for x in range(105, 235, 16):
+        page[508:522, x:x + 4] -= 40
+    assert wm.erase_stamp(page, _STAMP)
+    assert abs(page.astype(int) - ground).max() <= 2
+
+
+def test_a_stamp_across_two_tones_is_left_rather_than_blurring_their_edge():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    page = np.full((600, 400, 3), 230, np.uint8)
+    page[:, 170:] = 150
+    page = _stamped_page(np, page)
+    before = page.copy()
+    assert wm.erase_stamp(page, _STAMP) is False
+    assert (page == before).all()
+
+
+def test_ink_beside_a_stamp_as_strong_as_itself_is_kept():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    page = np.full((600, 400, 3), 235, np.uint8)
+    for x in range(105, 235, 12):
+        page[508:522, x:x + 4] = 90         # a strong stamp
+    page[400:404, 60:180] = 60              # a drawn line that comes in from outside
+    page[420:432, 150:156] = 60             # and a stroke that stands alone inside the area
+    before = page.copy()
+    assert wm.erase_stamp(page, _STAMP)
+    assert page[505:525, 100:240].min() > 230, "the stamp itself is still there"
+    assert (page[395:440, 90:200] == before[395:440, 90:200]).all()
+
+
+def test_a_black_stamp_beside_a_panel_border_is_erased():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    page = np.full((600, 400, 3), 245, np.uint8)
+    for x in range(105, 235, 12):
+        page[508:522, x:x + 4] = 20
+    page[542:546, :] = 0                    # the border, just below the stamp
+    assert wm.erase_stamp(page, _STAMP)
+    assert page[500:530, 95:245].min() > 235
+    assert (page[542:546] == 0).all()
+
+
+def test_a_panel_border_through_a_black_stamp_keeps_both():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    page = np.full((600, 400, 3), 245, np.uint8)
+    for x in range(105, 235, 12):
+        page[508:522, x:x + 4] = 20
+    page[514:517, :] = 0
+    wm.erase_stamp(page, _STAMP)
+    assert (page[514:517] == 0).all()
+
+
+def test_pale_lettering_of_a_balloon_beside_a_stamp_is_kept():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    from scanlate import scanlate_render
+    page = np.full((600, 400, 3), 235, np.uint8)
+    page[430:450, 160:166] = 175
+    page[430:450, 180:186] = 175
+    for x in range(105, 235, 16):
+        page[508:522, x:x + 4] = 195
+    before = page.copy()
+    scanlate_render._erase_site_stamps(page, [dict(_STAMP), _r("a", x=150, y=420, w=60, h=40)])
+    assert (page[420:460, 150:210] == before[420:460, 150:210]).all()
+    assert page[505:525, 100:240].min() > 230

@@ -92,6 +92,11 @@
 .review-menu-radio { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-2); border-radius: var(--radius-sm); cursor: pointer; font-size: var(--text-sm); white-space: nowrap; }
 .review-menu-radio:hover { background: var(--row-active); }
 .review-menu-player .review-jump input { width: 6.5em; }
+.review-volume { display: inline-flex; align-items: center; gap: var(--space-1); }
+.review-volume button { min-width: 44px; }
+.review-volume input { width: 6rem; margin: 0; accent-color: var(--accent); }
+/* A phone has volume keys, and iOS ignores a page's volume; Mute stays. */
+@media (max-width: 640px) { .review-volume input { display: none; } }
 .review-menu-player .review-subs { justify-content: space-between; }
 .review-chip { position: relative; display: inline-flex; }
 .review-chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }

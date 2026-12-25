@@ -1,6 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 
 import type { PlayerMediaKind } from '../../../../api/media'
+import { useKeyScope } from '../../../../hooks/useKeyScope'
 import { useShortcut } from '../../../../hooks/useShortcut'
 import type { ReviewLine, SpeakerGuess } from '../../../../types/review'
 import type { EditState, RowActions } from './LineRow'
@@ -10,6 +11,10 @@ import type { PanelMode } from './reviewLogic'
 import type { LineSelection } from './useLineSelection'
 
 const ALL_LINES_ONLY = 'Merge and add work in the All lines view (no filter or search).'
+// The line list and the player (with its waveform): where a single key may change or play something.
+const KEY_SCOPE = '.review-lines, .review-player, .review-player-panel, .review-float, .review-wave'
+// Keys that only move about or open a view; they work from the page too.
+const PAGE_KEYS = ['j', 'k', 'n', 'u', 'g', ']', '[', '?', '/', 'h']
 
 interface ReviewShortcutsDeps {
   ctl: ReturnType<typeof createLinesController>
@@ -58,6 +63,7 @@ export function useReviewShortcuts(deps: ReviewShortcutsDeps) {
     if (!queue) selection.toggle(id)
     return true
   }
+  const { inScope } = useKeyScope(KEY_SCOPE)
   useShortcut((combo, { inText, event }) => {
     if (sheetOpen || keysOpen) return false
     if (combo === 'alt+ ') {
@@ -70,10 +76,8 @@ export function useReviewShortcuts(deps: ReviewShortcutsDeps) {
     const inList = target === document.body || !!listRef.current?.contains(target)
     const onRow = target === document.body || target.matches?.('.review-line')
     const isControl = !!target.closest?.('input, select')
-    // Single-key shortcuts only while focus is in the list (or nowhere), but for the ones that act on the whole title.
-    if ((combo.length === 1 && !['?', '/', 'h'].includes(combo)) || combo === 'shift+delete') {
-      if (!inList) return false
-    }
+    const singleKey = combo.length === 1 || ['enter', 'shift+ ', 'shift+delete'].includes(combo)
+    if (singleKey && !PAGE_KEYS.includes(combo) && !inScope(target)) return false
     switch (combo) {
       case 'arrowdown':
       case 'arrowup':

@@ -79,7 +79,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
   const brush = useRemoveBrush((e) => pagePoint(e), busy, async (strokes) => {
     const next = await run((state, a) => eraseStrokes(state, a, strokes))
     if (!next?.page || next.error || pageId === null) return false
-    watchRender(pageId, next.page.rev)
+    if (next.page.render_started !== false) watchRender(pageId, next.page.rev)
     return true
   })
   const [showOriginal, setShowOriginal] = useState(false)
@@ -397,6 +397,7 @@ export default function ComicEditor({ id, page: routePage }: { id: number; page:
               onPointerMove={tool === 'remove' ? brush.move : drawTool ? moveDraw : undefined}
               onPointerUp={tool === 'remove' ? brush.end : drawTool ? endDraw : undefined}
               onPointerCancel={tool === 'remove' ? brush.cancel : drawTool ? cancelDraw : undefined}
+              onPointerLeave={tool === 'remove' ? brush.leave : undefined}
             >
               <img className="ce-img" alt="" draggable={false} src={comicImageUrl(id, info.id, variant, info.image_version)} />
               <CompareButton compare={compare} disabled={!info?.has_rendered || showOriginal} />

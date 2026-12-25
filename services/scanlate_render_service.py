@@ -151,9 +151,10 @@ def _placed_regions(bubbles: list) -> list:
 
 
 def _pages_with_work(drama_id: int) -> set:
-    """Pages a render has something to draw on: those with text boxes, or with brushed strokes."""
+    """Pages a render has something to do on: those with text boxes or brushed strokes, and those
+    still holding a typeset picture (a render drops it once its boxes are gone, B19)."""
     return ({b["page_id"] for b in db.list_bubbles_for_drama(drama_id)}
-            | {p["id"] for p in db.list_pages(drama_id) if db.load_erase_marks(p)})
+            | {p["id"] for p in db.list_pages(drama_id) if db.load_erase_marks(p) or p.get("rendered_filename")})
 
 
 def _drop_stale_typeset(drama_id: int, page: dict):
