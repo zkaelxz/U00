@@ -33,7 +33,6 @@ __all__ = [
     "MemberPaidLimitRequest",
     "MemberJobLimitRequest",
     "AdminAddUserRequest",
-    "AdminHouseholdLink",
     "AdminDisplayNameRequest",
     "NotificationChannel",
     "NotificationOutcome",
@@ -192,13 +191,6 @@ class AdminAddUserRequest(BaseModel):
     extension_send: StrictBool = False
     preset: Literal["member", "paid", "admin"] = "member"
     monthly_paid_cap_usd: Optional[float] = Field(None, gt=0, le=100000, strict=True)
-
-
-class AdminHouseholdLink(BaseModel):
-    """The address a new person opens on their phone; "" when Baihe has no public name yet.
-    `restart_needed`: it was saved in Remote access but Baihe has not loaded it yet."""
-    public_url: str
-    restart_needed: bool
 
 class AdminDisplayNameRequest(BaseModel):
     """People > Edit name; empty clears it."""

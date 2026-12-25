@@ -168,10 +168,8 @@ matches stay below; if no engine is available it says so and search still works.
   engines up to the monthly limit you type there; **Admin** makes an admin account, the same as `python -m api
   grant-admin` (press **Add ‹name› as admin…** twice; it goes in the Activity log). Their first Google sign-in
   links the account; nobody can sign in before they are added here, the same as `python -m api add-user`. It is
-  not offered away from the PC. After **Add**, a card shows the link to send them (the public name saved in
-  Remote access; if Baihe has not restarted since you saved it, the card says to restart first) with **Copy**,
-  the two steps for their phone, and the Google test-user reminder; **Done** closes it.
-  There is no QR code yet. Each person in People is one row (name, email and a short status); click it to open
+  not offered away from the PC. After **Add**, a card shows the two steps (send them your Baihe web address;
+  they sign in with Google as that email) and the Google test-user reminder; **Done** closes it. Each person in People is one row (name, email and a short status); click it to open
   their details, fields and buttons. There are no Save buttons: a field saves when you press Enter or leave
   it, shows **✓ Saved** once the PC has answered, and on a refusal turns red with the reason and keeps what
   you typed (Esc puts the saved value back). The **Name** field (empty clears it) works for any account, from

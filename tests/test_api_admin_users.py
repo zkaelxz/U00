@@ -38,8 +38,7 @@ ROUTES = [("GET", "/api/admin/users"), ("GET", "/api/admin/audit"), ("POST", "/a
           ("POST", "/api/admin/users/{id}/display-name"),
           ("GET", "/api/admin/users/{id}/devices"),
           ("POST", "/api/admin/users/{id}/devices/{device_session_id}/revoke"),
-          ("DELETE", "/api/admin/users/{id}"),
-          ("GET", "/api/admin/household-link")]
+          ("DELETE", "/api/admin/users/{id}")]
 
 
 def _app(auth="on"):
@@ -131,10 +130,8 @@ def test_reads_are_admin_users_read_and_writes_admin_users(isolated_db):
     decls = {(m, p): d for _r, p, ms, d in api_auth.iter_route_declarations(_app())
              for m in ms if p.startswith("/api/admin/")}
     assert {(m, p.replace("{id}", "{user_id}")) for m, p in ROUTES} == set(decls)
-    # The household link is only for those who may add people, so it is a read held to the write right.
-    writes_only = {("GET", "/api/admin/household-link")}
     for (method, path), d in decls.items():
-        want = "admin.users.read" if method == "GET" and (method, path) not in writes_only else "admin.users"
+        want = "admin.users.read" if method == "GET" else "admin.users"
         assert d == [("permission", want)], (method, path)
 
 
@@ -1189,42 +1186,6 @@ def test_grant_admin_has_the_safety_of_the_pc_command(isolated_db):
     with pytest.raises(ConflictError):
         auth_service.grant_admin(other["id"], at_pc=True)
     assert len(_audit("user.grant_admin")) == 1
-
-
-def _settings_app(public_url, auth="on"):
-    return create_app(ApiSettings(auth_mode=auth, serve_frontend=False, public_url=public_url), frontend_dist=None)
-
-
-def test_household_link_is_read_at_the_pc_by_those_who_may_add_people(isolated_db, tmp_path, monkeypatch):
-    env = tmp_path / ".env"
-    monkeypatch.setattr(env_reader, "default_env_path", lambda: str(env))
-    _a, s = _admin()
-    r = loopback_client(_settings_app("https://baihe-home.example.net")).get("/api/admin/household-link", headers=_h(s))
-    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
-    assert r.json() == {"public_url": "https://baihe-home.example.net", "restart_needed": False}
-    assert loopback_client(_settings_app("")).get("/api/admin/household-link",
-                                                  headers=_h(s)).json() == {"public_url": "", "restart_needed": False}
-    r = _remote(_settings_app("https://baihe-home.example.net")).get("/api/admin/household-link", headers=_h(s))
-    assert r.status_code == 403 and r.json()["error"]["message"] == auth_service.ADD_AT_PC_ONLY
-    _m, ms = _member()
-    r = loopback_client(_settings_app("https://baihe-home.example.net")).get("/api/admin/household-link", headers=_h(ms))
-    assert r.status_code == 403 and "baihe-home" not in r.text
-
-
-def test_household_link_is_the_saved_name_even_before_a_restart(isolated_db, tmp_path, monkeypatch):
-    env = tmp_path / ".env"
-    monkeypatch.setattr(env_reader, "default_env_path", lambda: str(env))
-    _a, s = _admin()
-    env.write_text("BAIHE_PUBLIC_URL=https://baihe-new.example.net\n", encoding="utf-8")
-    assert loopback_client(_settings_app("")).get("/api/admin/household-link", headers=_h(s)).json() == \
-        {"public_url": "https://baihe-new.example.net", "restart_needed": True}
-    # Saved and loaded agree: nothing to restart.
-    assert loopback_client(_settings_app("https://baihe-new.example.net")).get(
-        "/api/admin/household-link", headers=_h(s)).json() == {"public_url": "https://baihe-new.example.net", "restart_needed": False}
-    # A hand-edited name start-up would refuse is never sent; the loaded one is.
-    env.write_text("BAIHE_PUBLIC_URL=http://203.0.113.10\n", encoding="utf-8")
-    assert loopback_client(_settings_app("https://baihe-home.example.net")).get(
-        "/api/admin/household-link", headers=_h(s)).json() == {"public_url": "https://baihe-home.example.net", "restart_needed": False}
 
 
 # --- delete a person ------------------------------------------------------------

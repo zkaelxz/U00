@@ -1,22 +1,20 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 
 import {
-  addAdminUser, deleteAdminUser, getHouseholdLink, listAdminUsers, revokeUserAdmin, revokeUserSessions, setUserActive, setUserDisplayName, setUserJobLimit, setUserPaidLimit, setUserPermission,
+  addAdminUser, deleteAdminUser, listAdminUsers, revokeUserAdmin, revokeUserSessions, setUserActive, setUserDisplayName, setUserJobLimit, setUserPaidLimit, setUserPermission,
 } from '../../api/adminUsers'
 import { removeUserOllamaKey } from '../../api/memberKey'
 import { Badge } from '../../components/Badge'
-import { copyText } from '../../components/clipboard'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { WarnBar } from '../../components/WarnBar'
-import { useMediaQuery } from '../../hooks/useMediaQuery'
 import type { PcMode } from '../../hooks/usePcOnly'
 import { useSession } from '../../hooks/useSession'
 import { routeHref } from '../../router'
-import type { AdminHouseholdLink, AdminUser } from '../../types/adminUsers'
+import type { AdminUser } from '../../types/adminUsers'
 import {
   ADD_PRESETS, addPersonLabel, addPersonRequest, type AddPreset,
   canChangeUsers, canViewUsers, CHANGES_AT_PC, FIND_PEOPLE_AT, MAX_DISPLAY_NAME_CHARS, MAX_EMAIL_CHARS, matchesPerson, paidSpendText, personStatus,
@@ -25,7 +23,7 @@ import {
 import { MemberDevices } from './MemberDevices'
 import { PersonFields } from './PeopleFields'
 import { RightsGrid } from './RightsGrid'
-import { copyFallbackText, useDetailsOpen } from './diagnosticsAdmin'
+import { useDetailsOpen } from './diagnosticsAdmin'
 import { buttonClass } from '../../components/uiClasses'
 
 type Action = 'active' | 'revoke' | 'admin' | 'ollama-key' | 'delete'
@@ -364,30 +362,8 @@ function AddPersonForm({ busy, onAdded }: { busy: boolean; onAdded: (user: Admin
   )
 }
 
-/** After Add: the address to send the new person, how they get in, and the Google test-user reminder. No QR
- * code: the app has no QR library, and the code must not come from a web service. */
+/** After Add: how the new person gets in, and the Google test-user reminder. */
 function AddedCard({ user, onDone }: { user: AdminUser; onDone: () => void }) {
-  const touch = useMediaQuery('(pointer: coarse)')
-  const inputRef = useRef<HTMLInputElement>(null)
-  const [found, setFound] = useState<AdminHouseholdLink | null>(null)
-  const [announce, setAnnounce] = useState('')
-  useEffect(() => {
-    let live = true
-    // A failed read leaves only the link out; the person was added either way.
-    getHouseholdLink().then((r) => live && setFound(r), () => live && setFound({ public_url: '', restart_needed: false }))
-    return () => {
-      live = false
-    }
-  }, [])
-  const link = found?.public_url ?? ''
-  const copy = async () => {
-    if (link && await copyText(link)) {
-      setAnnounce('Copied.')
-    } else {
-      inputRef.current?.focus()
-      setAnnounce(copyFallbackText(touch))
-    }
-  }
   const who = user.display_name || user.email
   return (
     <div className="diag-stack admin-added" role="group" aria-label={`${who} was added`} data-testid="admin-added">
@@ -395,43 +371,18 @@ function AddedCard({ user, onDone }: { user: AdminUser; onDone: () => void }) {
         <strong>{`${who} can sign in now.`}</strong>{' '}
         <span className="muted">{`${user.email} was added. Their first Google sign-in links the account.`}</span>
       </p>
-      {found === null ? (
-        <div className="token-row">
-          <span className="muted">Loading…</span>
-          <button type="button" className={buttonClass('ghost')} onClick={onDone}>Done</button>
-        </div>
-      ) : link ? (
-        <>
-          <span className="muted">Send them this link:</span>
-          <div className="token-row">
-            <input ref={inputRef} readOnly value={link} autoComplete="off" spellCheck={false}
-              aria-label="Link to send them" onFocus={(e) => e.currentTarget.select()} />
-            <button type="button" className={buttonClass('secondary')} onClick={() => void copy()}>Copy</button>
-            <button type="button" className={buttonClass('ghost')} onClick={onDone}>Done</button>
-          </div>
-          {found.restart_needed && (
-            <span className="muted">Restart Baihe before they open it: this address was saved in Remote access and is not live yet.</span>
-          )}
-          <span className="muted" aria-live="polite">{announce}</span>
-        </>
-      ) : (
-        <div className="token-row">
-          <span className="muted">
-            There is no address to send yet: <a href={routeHref({ name: 'admin', card: 'remote' })}>set up remote access</a>,
-            then send them its public name.
-          </span>
-          <button type="button" className={buttonClass('ghost')} onClick={onDone}>Done</button>
-        </div>
-      )}
       <ol className="admin-added-steps">
-        <li>Open it on their phone and sign in with Google.</li>
-        <li>Add it to the home screen, or install the app.</li>
+        <li>Send them your Baihe web address.</li>
+        <li>{`They sign in with Google as ${user.email}.`}</li>
       </ol>
       {/* Without it the person's first sign-in fails before it reaches Baihe. */}
       <p className="muted">
         While your Google app is in testing, also add the same email to its test users (Google Cloud Console, OAuth
         consent screen), or Google refuses the sign-in before it reaches Baihe.
       </p>
+      <div className="actions">
+        <button type="button" className={buttonClass('ghost')} onClick={onDone}>Done</button>
+      </div>
     </div>
   )
 }

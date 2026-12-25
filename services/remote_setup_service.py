@@ -5,10 +5,9 @@ and answers one state per setup step, with a fixed message. It looks outward
 only in three ways, all bounded: one loopback connect to the household
 listener, one DNS lookup of the public name (and the public-address check,
 if the owner set one), and, once remote access is on, a read-only
-`netsh ... show rule` for the firewall rule. It never returns the Google
-id or secret, an address or a path: states and fixed sentences only. The
-public name is returned only by `household_link`, to an admin at the PC who
-is adding a person and has to send it to them.
+`netsh ... show rule` for the firewall rule. It never returns the public
+name, the Google id or secret, an address or a path: states and fixed
+sentences only.
 
 The router forward can't be seen from the PC, so it stays `manual` and the
 page says "yours to do" instead of guessing. `docs/household-access.md` holds the full steps.
@@ -22,7 +21,7 @@ from urllib.parse import urlsplit
 import db
 import env_reader
 from lib import proc as proc_run
-from lib.errors import ForbiddenError, InvalidInputError
+from lib.errors import InvalidInputError
 from services import remote_health_service, settings_service
 
 # Tells the page who acts: the app can do it, or the owner has to.
@@ -236,24 +235,6 @@ def get_setup_status(settings, env_path=None) -> dict:
     pending = next((s["id"] for s in steps if s["state"] != "done"), None)
     fields, restart = _fields_and_restart(settings, env_reader.read_env_file(env_path))
     return {"steps": steps, "next": pending, "fields": fields, "restart_needed": restart}
-
-
-def household_link(settings, at_pc: bool, env_path=None) -> dict:
-    """The address a new person opens on their phone: the public name saved in
-    Remote access, else the one Baihe loaded ("" when there is none). A saved
-    name Baihe has not loaded yet won't answer until a restart, so
-    `restart_needed` lets the card say so. Only at the PC, like adding a
-    person (403 elsewhere)."""
-    from services import auth_service
-    if not at_pc:
-        raise ForbiddenError(auth_service.ADD_AT_PC_ONLY)
-    loaded = settings.public_url or ""
-    try:
-        saved = _clean_public_url(_file_value(env_reader.read_env_file(env_path), PUBLIC_URL_ENV))
-    except InvalidInputError:
-        # Empty or hand-edited into a shape start-up would refuse: no link to send from it.
-        saved = ""
-    return {"public_url": saved or loaded, "restart_needed": bool(saved) and saved != loaded.rstrip("/")}
 
 
 # --- saving the sign-in settings (PC only) ---------------------------------

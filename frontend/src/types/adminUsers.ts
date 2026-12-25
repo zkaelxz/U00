@@ -9,7 +9,6 @@ type LaterFields = 'has_own_ollama_key' | 'month_paid_spend_usd' | 'month_unpric
 export type AdminUser = Omit<Schemas['AdminUser'], LaterFields> & Partial<Pick<Schemas['AdminUser'], LaterFields>>
 export type AdminUserList = Omit<Schemas['AdminUserList'], 'users'> & { users: AdminUser[] }
 export type AdminAddUserRequest = Schemas['AdminAddUserRequest']
-export type AdminHouseholdLink = Schemas['AdminHouseholdLink']
 export type AdminDevice = Schemas['AdminDevice']
 export type AdminSessionsRevoked = Schemas['AdminSessionsRevoked']
 export type AdminUserDeleted = Schemas['AdminUserDeleted']

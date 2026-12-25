@@ -195,17 +195,6 @@ export interface components {
             /** Display Name */
             display_name: string;
         };
-        /**
-         * AdminHouseholdLink
-         * @description The address a new person opens on their phone; "" when Baihe has no public name yet.
-         *     `restart_needed`: it was saved in Remote access but Baihe has not loaded it yet.
-         */
-        AdminHouseholdLink: {
-            /** Public Url */
-            public_url: string;
-            /** Restart Needed */
-            restart_needed: boolean;
-        };
         /** AdminSessionsRevoked */
         AdminSessionsRevoked: {
             /** Revoked */
