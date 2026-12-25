@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { setSeriesSpeakerMode, type SeriesPageData, type SpeakerMode } from '../../api/series'
 import { Card } from '../../components/Card'
+import { CommitSelect } from '../../components/CommitSelect'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 
@@ -28,15 +29,15 @@ export function SpeakerModeCard({ data }: { data: SeriesPageData }) {
         detected or re-assigned; lines already labelled are not changed.
       </p>
       <Field label="Speakers in this series" help={data.can_edit ? undefined : 'You can view this but not change it.'}>
-          <select
+          <CommitSelect
             value={mode}
             disabled={busy || !data.can_edit}
             data-testid="series-speaker-mode"
-            onChange={(e) => change(e.target.value as SpeakerMode)}
+            onCommit={(v) => change(v as SpeakerMode)}
           >
             <option value="auto">Auto (keep every voice found)</option>
             <option value="solo">Solo creator (one speaker)</option>
-          </select>
+          </CommitSelect>
       </Field>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
     </Card>

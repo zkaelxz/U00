@@ -95,6 +95,30 @@ test('Apply sends one PATCH with the page rev, and Undo goes back', async ({ pag
   expect(s.comic.unmocked).toEqual([])
 })
 
+test('Effects send a shadow, a gradient and a stretch, and refuse a stretch out of range', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 12).click()
+  await page.getByLabel('Shadow').check()
+  await page.getByLabel('Gradient', { exact: true }).check()
+  await page.getByLabel('Stretch wide').fill('1.5')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  expect(s.patches[0].body.changes).toEqual({ effects: { shadow: true, gradient: '#b3261e', stretch_x: 1.5, stretch_y: null } })
+  await page.getByLabel('Stretch tall').fill('4')
+  await expect(page.getByRole('button', { name: 'Apply' })).toBeDisabled()
+})
+
+test('Tilt sends degrees and refuses a turn past 45', async ({ page }) => {
+  const s = await open(page)
+  await box(page, 12).click()
+  await page.getByLabel('Tilt (degrees)').fill('-12')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  expect(s.patches[0].body.changes).toEqual({ tilt: -12 })
+  await page.getByLabel('Tilt (degrees)').fill('60')
+  await expect(page.getByRole('button', { name: 'Apply' })).toBeDisabled()
+})
+
 test('Translate again saves the corrected original, then redoes the box from it', async ({ page }) => {
   const s = await open(page)
   await box(page, 12).click()
@@ -599,7 +623,7 @@ test('an answer that arrives after Next belongs to the old page and is not drawn
     route.fulfill({
       json: {
         id: pageTwo, drama_id: 7, ordinal: 2, width: 800, height: 1200, rev: 1, undo_depth: 0, has_rendered: true, run_notes: [],
-        regions: [{ id: 51, idx: 0, x: 50, y: 50, w: 200, h: 100, translated_text: 'Page two only.', source_text: '第二页', kind: 'bubble', skip: false, font_size: 0, font: null, color: null, locked: false, align: null, outline: null, line_spacing: null, include_sfx: false }],
+        regions: [{ id: 51, idx: 0, x: 50, y: 50, w: 200, h: 100, translated_text: 'Page two only.', source_text: '第二页', kind: 'bubble', skip: false, font_size: 0, font: null, color: null, locked: false, align: null, outline: null, line_spacing: null, tilt: null, include_sfx: false }],
       },
     }))
   let release: () => void = () => {}

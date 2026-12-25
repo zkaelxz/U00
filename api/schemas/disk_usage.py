@@ -170,6 +170,8 @@ class DiskUsageTrashItem(BaseModel):
     original_path_relative: Optional[str] = Field(
         None, description="Where it came from, relative to the data folder; null when its "
                           "record is missing or damaged.")
+    title: Optional[str] = Field(None, description="The title's name when a whole title was moved here; "
+                                                   "Restore puts it back in the library.")
     kind: Optional[Literal["file", "folder"]] = None
     size_bytes: Optional[int] = Field(None, description="Null when the walk limit was reached "
                                                         "before this item was measured.")
