@@ -211,6 +211,9 @@ _CJK_PUNCTUATION = str.maketrans({
 # Letters NFKD does not split into a base letter plus a mark.
 _LATIN_EXTRAS = {"œ": "oe", "Œ": "OE", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "ß": "ss", "đ": "d", "Đ": "D", "ł": "l", "Ł": "L"}
 
+# Marks with a meaning that would be lost if they were left out.
+_MARKS_IN_ASCII = {"×": "x", "÷": "/", "•": "-", "→": "-", "←": "-", "‐": "-", "‑": "-", "⋯": "...", "°": " deg"}
+
 
 @functools.lru_cache(maxsize=4096)
 def _font_draws(font_path: str, char: str) -> bool:
@@ -226,14 +229,24 @@ def _font_draws(font_path: str, char: str) -> bool:
         return True
 
 
+def draws_all(text: str, font_path: str | None) -> bool:
+    return not font_path or all(c.isascii() or _font_draws(font_path, c) for c in text)
+
+
 def draw_safe_text(text: str, font_path: str | None) -> str:
     """`text` with each accented Latin letter the face cannot draw (the bundled comic faces have none)
-    replaced by its plain letter, so "fiancé" is set as "fiance" rather than with an empty box.
+    replaced by its plain letter, so "fiancé" is set as "fiance" rather than with an empty box, and
+    without each decoration it cannot draw: a note, a heart, a star, an invisible space.
     Mixing in another face for one glyph would break the width measuring used to wrap."""
     if not font_path or text.isascii():
         return text
     out = []
     for c in text:
+        if not c.isascii() and unicodedata.category(c)[0] in "CPS" and not _font_draws(font_path, c):
+            plain = _MARKS_IN_ASCII.get(c) or unicodedata.normalize("NFKC", c)
+            decoration = unicodedata.category(c) in ("So", "Cf")
+            out.append(plain if plain.isascii() else "" if decoration else c)
+            continue
         if c.isascii() or not 0xC0 <= ord(c) <= 0x24F or _font_draws(font_path, c):
             out.append(c)
             continue

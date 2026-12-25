@@ -308,9 +308,9 @@ def _fill_two_tones(roi: np.ndarray, erase: np.ndarray, art: np.ndarray) -> tupl
     return filled, erase & ~redraw
 
 
-def whole_letters(page_mask: np.ndarray, box: dict) -> np.ndarray:
+def whole_letters(page_mask: np.ndarray, box: dict, grow: int | None = None) -> np.ndarray:
     """region_erase_mask() of only the letters that lie wholly inside `box`: one cut by the box's edge
-    can belong to the balloon beside it."""
+    can belong to the balloon beside it. `grow`: px to grow them by, instead of the erase's own."""
     import cv2
 
     local = region_erase_mask(page_mask, box)
@@ -320,8 +320,11 @@ def whole_letters(page_mask: np.ndarray, box: dict) -> np.ndarray:
     count, labels = cv2.connectedComponents(own.astype(np.uint8), connectivity=8)
     whole = np.ones(count, bool)
     whole[np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]).astype(np.intp)] = False
+    kept = whole[labels.astype(np.intp)] & own
+    if grow is not None:
+        return cv2.dilate(kept.astype(np.uint8), np.ones((2 * grow + 1,) * 2, np.uint8)) > 0
     alone = np.zeros(page_mask.shape, bool)
-    _box_of(alone, box)[:] = whole[labels.astype(np.intp)] & own
+    _box_of(alone, box)[:] = kept
     return region_erase_mask(alone, box)
 
 
@@ -353,6 +356,22 @@ def lettering_beside_a_drawing(page: np.ndarray, page_mask: np.ndarray, box: dic
     return radius >= _SOLID_RADIUS_SHARE * min(own.shape)
 
 
+def caption_letters(page_mask: np.ndarray, mask: np.ndarray, box: dict) -> np.ndarray:
+    """`mask` (0/255, page-sized), or the model's own where `mask` misses most of the lettering in `box`:
+    it is read from brightness, and pale coloured letters do not stand out in that. Where the model
+    found far less than `mask` holds, it is the one that missed the lettering."""
+    import cv2
+
+    own, letters = _box_of(page_mask, box), region_erase_mask(page_mask, box)
+    if own.sum() < _MIN_MASK_PX or letters.sum() < 0.5 * np.count_nonzero(mask) \
+            or (_box_of(mask, box) > 0)[own].mean() >= 0.5:
+        return mask
+    out = np.zeros_like(mask)
+    _box_of(out, box)[:] = letters * np.uint8(255)
+    # A tip of a letter in a gap between the others is what the fill would go on from.
+    return cv2.morphologyEx(out, cv2.MORPH_CLOSE, np.ones((_ERASE_DILATION_PX,) * 2, np.uint8))
+
+
 def without_art(page: np.ndarray, page_mask: np.ndarray, mask: np.ndarray, box: dict) -> np.ndarray:
     """`mask` (0/255, page-sized, over the lettering of `box`) without the drawings that run out of the
     box and that the model read no lettering in."""
@@ -362,6 +381,42 @@ def without_art(page: np.ndarray, page_mask: np.ndarray, mask: np.ndarray, box: 
     out = np.zeros_like(mask)
     out[area] = spared.astype(mask.dtype) * 255
     return out
+
+
+_FLAT_RING_PX = 6  # page round the lettering that shows what it was drawn on
+_FLAT_SPREAD = 8  # one flat colour varies less than this, JPEG noise included
+_FLAT_SHARE = 0.95  # of the ring; faint print next to the lettering can take the rest
+_FLAT_ART_CONTRAST = 35  # a drawn mark, even a pale one, differs from the flat colour by at least this
+_FLAT_ART_PX = 3
+
+
+def fill_flat_ground(page: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Fills each patch of `mask` (0/255) that lies on one flat colour with that colour (in place), and
+    returns the rest of `mask` for the model: that goes on from any print touching the patch, or draws a
+    faint scribble in the middle of a wide one."""
+    import cv2
+
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    rest, r = mask.copy(), _FLAT_RING_PX
+    for i in range(1, count):
+        x, y, w, h = (int(v) for v in stats[i, :4])
+        area = np.s_[max(0, y - r):y + h + r, max(0, x - r):x + w + r]
+        patch = labels[area] == i
+        near = cv2.dilate(patch.astype(np.uint8), np.ones((2 * r + 1,) * 2, np.uint8)) > 0
+        ring = near & (mask[area] == 0)
+        if not ring.any():
+            continue
+        colour = np.median(page[area][ring], axis=0)
+        off = np.abs(page[area].astype(np.int16) - colour).max(axis=2)
+        # Only the model can continue a mark that runs into the patch. A pale one that meets it in a
+        # single place does not run through it: it is print that begins beside the lettering.
+        places = cv2.connectedComponents(cv2.dilate((ring & (off > _FLAT_ART_CONTRAST)).astype(np.uint8),
+                                                    np.ones((2 * r + 1,) * 2, np.uint8)))[0] - 1
+        if (off[ring] <= _FLAT_SPREAD).mean() >= _FLAT_SHARE and places <= 1 \
+                and (off[ring] > _STROKE_CONTRAST).sum() <= _FLAT_ART_PX:
+            page[area][patch] = colour
+            rest[area][patch] = 0
+    return rest
 
 
 def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None) -> bool:
@@ -377,6 +432,10 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
     own = page_mask[y0:y0 + local.shape[0], x0:x0 + local.shape[1]]
     if inside is not None and np.shape(inside) == local.shape:
+        if box.get("kind_rule") == "light":
+            # Floating text mostly, whose "inside" leaves out letters that touch art. Not the whole growth:
+            # some of these are balloons, and it reaches over the outline.
+            inside = np.asarray(inside, bool) | whole_letters(page_mask, box, _STROKE_GROW_PX)
         local = local & np.asarray(inside, bool)
         own = own & np.asarray(inside, bool)
     # The model misses very small lettering ("..."). The grown edge of a neighbour's lettering
@@ -399,8 +458,11 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     if art is not None:
         roi, erase = _fill_two_tones(roi, erase, art)
     roi_mask = erase.astype(np.uint8) * 255
-    painted = None
-    if lama_ml_weights_cached():
+    if inside is None:  # a balloon's own flat ground is evened out afterwards (scanlate_mopup)
+        roi = roi.copy()
+        roi_mask = fill_flat_ground(roi, roi_mask)
+    painted = None if roi_mask.any() else roi
+    if painted is None and lama_ml_weights_cached():
         try:
             painted = _run_ml_inpaint(roi, roi_mask, allow_download=False)
         except Exception:

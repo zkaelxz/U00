@@ -6,7 +6,7 @@ import numpy as np
 from PIL import ImageDraw, ImageFont
 
 from scanlate import scanlate_tuning
-from scanlate.scanlate_fonts import (BALLOON_FONTS, _CJK_CHARS, draw_safe_text, _CJK_PUNCTUATION, _PLAIN, TypesetStyle,
+from scanlate.scanlate_fonts import (BALLOON_FONTS, _CJK_CHARS, draw_safe_text, draws_all, _CJK_PUNCTUATION, _PLAIN, TypesetStyle,
                                      _find_font, find_cjk_font, has_cjk)
 
 
@@ -577,7 +577,11 @@ def _face_and_text(text: str, font_path, font_category, custom_fonts) -> tuple:
             resolved_font_path = cjk_font
         else:
             text = " ".join(_CJK_CHARS.sub("", text).split())
-    return draw_safe_text(text, resolved_font_path), resolved_font_path
+    safe = draw_safe_text(text, resolved_font_path)
+    # Only a note or a heart, or a mark that must not be lost (a currency sign): the CJK fonts have those.
+    if (text.strip() and not safe.strip()) or not draws_all(safe, resolved_font_path):
+        return text, find_cjk_font() or resolved_font_path
+    return safe, resolved_font_path
 
 
 def as_large_as_speech(style: TypesetStyle, box: dict, text: str, face, font_path, font_category,

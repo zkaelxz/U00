@@ -197,3 +197,30 @@ def test_no_accented_latin_letter_is_set_as_an_empty_box_in_any_bundled_face():
     for face in glob.glob(os.path.join(os.path.dirname(scanlate_fonts.__file__), "..", "assets", "fonts", "*.ttf")):
         safe = scanlate_fonts.draw_safe_text("".join(letters), face)
         assert all(scanlate_fonts._font_draws(face, c) for c in safe if not c.isascii()), face
+
+
+def test_a_mark_the_face_cannot_draw_is_left_out_or_spelled_instead_of_set_as_an_empty_box():
+    import glob
+    import os
+    from scanlate import scanlate_fonts
+    faces = glob.glob(os.path.join(os.path.dirname(scanlate_fonts.__file__), "..", "assets", "fonts", "*.ttf"))
+    assert faces
+    for face in faces:
+        assert scanlate_fonts.draw_safe_text("La la \u266a", face).strip() == "La la"
+        assert scanlate_fonts.draw_safe_text("Yay\u2665\u2605!", face) == "Yay!"
+        assert scanlate_fonts.draw_safe_text("Well\u2026 \u201cno\u201d", face) == "Well\u2026 \u201cno\u201d"
+        assert scanlate_fonts.draw_safe_text("2\u00d73", face) in ("2x3", "2\u00d73")
+        assert scanlate_fonts.draw_safe_text("What\u2049", face) in ("What!?", "What\u2049")
+        assert scanlate_fonts.draw_safe_text("30\u00b0", face) in ("30 deg", "30\u00b0")
+        assert scanlate_fonts.draw_safe_text("a\u2011b", face) in ("a-b", "a\u2011b")
+        assert scanlate_fonts.draw_safe_text("\u20a9500", face) == "\u20a9500", "a lost currency sign changes the meaning"
+
+
+def test_a_balloon_with_only_a_note_is_set_in_a_font_that_has_it(monkeypatch):
+    from scanlate import scanlate_text_layout
+    monkeypatch.setattr(scanlate_text_layout, "find_cjk_font", lambda: "cjk.ttc")
+    text, face = scanlate_text_layout._face_and_text("\u266a", None, "regular", None)
+    assert (text, face) == ("\u266a", "cjk.ttc")
+    text, face = scanlate_text_layout._face_and_text("La \u266a", None, "regular", None)
+    assert text.strip() == "La" and face != "cjk.ttc"
+    assert scanlate_text_layout._face_and_text("\u20a9500", None, "regular", None) == ("\u20a9500", "cjk.ttc")

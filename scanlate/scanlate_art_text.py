@@ -578,12 +578,14 @@ def paint_out_captions(page, boxes: list, backend: str = "auto", text_mask=None)
     Hi-SAM lettering mask, which tells a drawing beside the caption from its letters."""
     import cv2
     from scanlate.scanlate_inpaint import _resolve_inpaint_backend
-    from scanlate.scanlate_text_mask import without_art
+    from scanlate.scanlate_text_mask import caption_letters, fill_flat_ground, without_art
     model_usable = _resolve_inpaint_backend(backend) == "ml"
     all_by_model = model_usable
     panels = [f for f in (_light_frame_round(page, box) for box in boxes) if f is not None]
     for box in boxes:
         mask = caption_mask(page, box, for_erase=True)
+        if text_mask is not None:
+            mask = caption_letters(text_mask, mask, box)
         if not mask.any():
             continue
         if _ground_is_dark(page, box):
@@ -605,6 +607,9 @@ def paint_out_captions(page, boxes: list, backend: str = "auto", text_mask=None)
             mask = without_art(page, text_mask, mask, box)
             if not mask.any():
                 continue
+        mask = fill_flat_ground(page, mask)
+        if not mask.any():
+            continue
         # The model repaints from the pixels the mask leaves clear; a crop cut tight round big
         # lettering has few, and it filled the area with a flat pale patch. The margin of
         # untouched art gives it the picture to continue, and only the masked pixels are taken
