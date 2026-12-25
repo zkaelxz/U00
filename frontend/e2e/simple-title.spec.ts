@@ -46,6 +46,8 @@ async function mockLines(page: Page, id: number, total: number, untranslated: nu
 // A step link reads "Done · Words, 10 lines", "Now · Checked 7 of 10" or just "In Jellyfin": this matches the step's name in any of them.
 const step = (name: string) => new RegExp(`(^|· )${name}(,| \\d|$)`)
 // The title page opens on Overview; the lines are its Lines tab.
+// On a desktop the head's ⋯ menu is a <summary> named Title actions (a phone has a button and a sheet instead).
+const titleActions = (page: Page) => page.locator('.title-home-head summary[aria-label="Title actions"]')
 const linesTab = (page: Page) => page.getByRole('tablist', { name: 'Title sections' }).getByRole('tab', { name: 'Lines' })
 
 test('Simple shows the four steps, the head and the lines in their tab, and Full brings the stage tabs back', async ({ page }) => {
@@ -63,7 +65,7 @@ test('Simple shows the four steps, the head and the lines in their tab, and Full
   await expect(tabs.getByRole('link', { name: step('Checked') })).toHaveAttribute('href', '#/drama/1/review')
   await expect(tabs.getByRole('link', { name: step('In Jellyfin') })).toHaveAttribute('href', '#/drama/1/export')
   await expect(page.getByRole('link', { name: 'Translate 10 lines', exact: true })).toHaveAttribute('href', '#/drama/1/translate')
-  await page.getByRole('button', { name: 'Title actions' }).click()
+  await titleActions(page).click()
   await expect(page.getByRole('link', { name: 'Redo transcription' })).toHaveAttribute('href', '#/drama/1/source?tab=transcribe')
   await expect(page.getByRole('link', { name: 'Add media', exact: true })).toHaveAttribute('href', '#/drama/1/source?tab=add')
   await page.keyboard.press('Escape')
@@ -405,7 +407,7 @@ test('without lines the title page has its five tabs, the glossary in Names, and
   await expect(page.locator('video.title-files-video')).toHaveCount(0)
   await expect(page.getByText('Where settings come from')).toBeVisible()
   // Details, which the old panel opened, is in the ⋯ menu's Manage group.
-  await page.getByRole('button', { name: 'Title actions' }).click()
+  await titleActions(page).click()
   await expect(page.getByRole('link', { name: 'Details' })).toHaveAttribute('href', '#/drama/1/source?tab=details')
   await page.keyboard.press('Escape')
 
@@ -576,8 +578,8 @@ test.describe('the check queue', () => {
     await page.goto('/#/drama/3')
     const steps = page.getByRole('list', { name: 'Steps' })
     await expect(steps.locator('[aria-current="step"]')).toHaveText('Now · Checked 21 of 24')
-    // Every line has English: Watch with English leads, the one status chip counts the queue, and Check follows Watch.
-    await expect(page.getByTestId('watch-english')).toHaveAttribute('href', '#/watch/3')
+    // Every line has English, but the title has no sound or video, so Check stays the main button; the one status chip counts the queue.
+    await expect(page.getByTestId('watch-english')).toHaveCount(0)
     await expect(page.getByTestId('title-status')).toHaveText('3 lines worth a look')
     // The title page has the lines in its Lines tab, so the button opens the queue there instead of linking to Review.
     await page.getByRole('button', { name: 'Check the 3 lines', exact: true }).click()
@@ -620,6 +622,8 @@ test.describe('the check queue', () => {
   test('Mark the rest is not offered from another view\'s lines while the queue is still loading', async ({ page }) => {
     seedCheckLines()
     await simple(page)
+    // A fresh page, as a link followed from elsewhere is: the lines just opened on Review would still be loading the queue.
+    await page.goto('about:blank')
     await page.goto('/#/drama/3/review?focus=flagged')
     // Both flagged lines fit one page: read as the queue, this page alone would let Mark the rest run over the unsure #7.
     await expect(page.locator('.review-line .review-idx')).toHaveText(['#12', '#24'])
@@ -758,7 +762,7 @@ test.describe('the check queue', () => {
     // On the title page it is the ⋯ menu's Search the lines, which opens the Lines tab.
     await page.goto('/#/drama/3')
     await expect(box).toHaveCount(0)
-    await page.getByRole('button', { name: 'Title actions' }).click()
+    await titleActions(page).click()
     await page.getByRole('button', { name: 'Search the lines', exact: true }).click()
     await expect(linesTab(page)).toHaveAttribute('aria-selected', 'true')
     await expect(allRadio(page)).toBeChecked()
@@ -1293,6 +1297,8 @@ test.describe('the check queue', () => {
     await mockPeaks(page)
     await page.setViewportSize({ width: 1440, height: 900 })
     await simple(page)
+    // Review opens on Need a look (only the title page's Lines tab opens on All while lines lack English), so All is picked here.
+    await allRadio(page).check({ force: true })
     await expect(allRadio(page)).toBeChecked()
     const player = page.getByRole('group', { name: 'Player' })
     await expect(player).toBeHidden()

@@ -10,14 +10,10 @@ const ID = 1
 const FIELD = 'Source link (where you got it)'
 const field = (page: Page) => page.getByLabel(FIELD, { exact: true })
 
-// Both views keep the link behind More: a button in Simple, a menu in Full.
+// Both views keep the link in a menu in the header: the title page's ⋯ (Title actions) in Simple, More in Full.
 async function addLink(page: Page, view: 'simple' | 'full') {
-  if (view === 'simple') {
-    const more = page.getByRole('button', { name: 'More', exact: true })
-    if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click()
-  } else if (!(await page.locator('.ws-more-menu').evaluate((d) => (d as HTMLDetailsElement).open))) {
-    await page.locator('.ws-more-menu > summary').click()
-  }
+  const menu = page.locator(view === 'simple' ? '.title-home-head .ws-more-menu' : '.ws-more-menu')
+  if (!(await menu.evaluate((d) => (d as HTMLDetailsElement).open))) await menu.locator('> summary').click()
   return page.getByRole('link', { name: 'Add a source link' })
 }
 

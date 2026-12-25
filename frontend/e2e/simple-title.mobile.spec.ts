@@ -383,7 +383,7 @@ test.describe(() => {
     await expect(page.getByRole('list', { name: 'Steps' })).toBeHidden()
     await fold.tap()
     await expect(fold).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.getByRole('list', { name: 'Steps' }).getByRole('link')).toHaveCount(5)
+    await expect(page.getByRole('list', { name: 'Steps' }).getByRole('link')).toHaveCount(4)
     await expect(page.getByRole('button', { name: 'Check the 3 lines', exact: true })).toBeVisible()
     await expect(page.getByRole('radio', { name: 'Guided', exact: true })).toBeChecked()
     await expectNoSidewaysScroll(page)
@@ -738,6 +738,8 @@ test.describe(() => {
     await expect(sheet.getByRole('button', { name: 'Player', exact: true })).toHaveCount(0)
     await expect(sheet.getByRole('region', { name: 'Player' })).toHaveCount(0)
     await sheet.getByRole('button', { name: 'Close' }).tap()
+    // In context scrolled the line into view; the header's More is at the top.
+    await page.evaluate(() => window.scrollTo(0, 0))
     await headerMore(page).tap()
     const panel = page.locator('.steps-fold-controls')
     const [player, folder] = [(await panel.getByRole('button', { name: 'Player', exact: true }).boundingBox())!, (await panel.getByRole('button', { name: 'Open folder' }).boundingBox())!]
@@ -818,9 +820,9 @@ test.describe(() => {
   test('on the Check step with nothing to look at, Export stays under the header, with the steps closed', async ({ page }) => {
     seedCheckLines({ warnings: false })
     await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
-    // The title page's head leads with Watch with English, with Export beside it.
+    // The title has no sound or video, so Export is the head's main button and Watch with English is not offered.
     await page.goto('/#/drama/3')
-    await expect(page.getByTestId('watch-english')).toBeVisible()
+    await expect(page.getByTestId('watch-english')).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Export', exact: true })).toHaveAttribute('href', '#/drama/3/export')
     await expect(page.getByTestId('title-status')).toHaveCount(0)
     for (const address of ['/#/drama/3/review']) {

@@ -49,8 +49,8 @@ test('under a background service Open folder shows the folder path to copy, in t
 
   await page.getByRole('radio', { name: 'Guided', exact: true }).check()
   await expect(page.getByRole('navigation', { name: 'Stages' })).toHaveCount(0)
-  // In Simple, Open folder is under the header's More.
-  await page.locator('.workspace-header').getByRole('button', { name: 'More', exact: true }).click()
+  // In Simple, Open folder is under the head's ⋯ menu (Title actions), in its Manage group.
+  await page.locator('.title-home-head summary[aria-label="Title actions"]').click()
   await page.getByRole('button', { name: 'Open folder' }).click()
   await expect(page.getByLabel('Folder path')).toHaveValue('D:\\Baihe\\library\\dramas\\3')
   const notice = (await page.getByRole('status').filter({ hasText: 'Open this folder yourself' }).boundingBox())!
