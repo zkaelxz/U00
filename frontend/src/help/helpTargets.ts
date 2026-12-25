@@ -77,7 +77,7 @@ const SCREENS: Record<string, HelpTarget> = {
 
   'subtitles/translation-engines': { settings: 'engine-routing' },
   'subtitles/translation-guide-style-terms-and-notes': { stage: 'translate' },
-  'subtitles/translation-guide-style-terms-and-notes/the-glossary-panel-has-seven-tabs': { stage: 'translate', tab: 'glossary' },
+  'subtitles/translation-guide-style-terms-and-notes/the-glossary-panel-has-four-tabs': { stage: 'translate', tab: 'glossary' },
   'subtitles/translation-guide-style-terms-and-notes/language-packs': { settings: 'language-packs' },
   'subtitles/review-queue': { stage: 'review' },
   'subtitles/transcription-accuracy': { stage: 'source' },
