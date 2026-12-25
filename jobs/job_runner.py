@@ -133,7 +133,7 @@ def _soft_ending(result):
 def _done_note(result):
     """Short plain note a finished job adds to its bell text, or None."""
     from jobs import job_results
-    return job_results.speaker_skip_text(result)
+    return job_results.left_out_text(result) or job_results.speaker_skip_text(result)
 
 
 def _refused_need_mb(result):
@@ -207,7 +207,8 @@ def _spawn(job_id, target, args, kwargs, gpu_touching=False, run=None):
             with _lock:
                 if _still_running_locked(job_id, run):
                     _result = _jobs[job_id].get("result")
-                    _with_errors = isinstance(_result, dict) and bool(_result.get("errors"))
+                    _with_errors = isinstance(_result, dict) and bool(
+                        _result.get("errors") or _result.get("left_out_count"))
                     _failed, _soft, _note, _waiting = _judge_result(_result, job_id)
                     _recorded = not (_failed and _waits_for_room_locked(
                         job_id, _refused_need_mb(_result), _failed))

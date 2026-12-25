@@ -166,6 +166,8 @@ export interface ComicMockOptions {
   noRegions?: number[]
   // The first text-box request fails (a server fault); later ones succeed.
   regionsFailFirst?: boolean
+  // Text left as drawn on the first page, as a box in the page's pixels.
+  leftText?: { x: number; y: number; w: number; h: number; source_text: string }
 }
 
 export interface ComicMockState {
@@ -279,7 +281,7 @@ export async function mockComic(page: Page, over: Partial<ComicMockOptions> = {}
       pages: Array.from({ length: opts.pageCount }, (_, i) => ({
         id: pageIdOf(id, i), ordinal: i + 1, width: opts.width, height: opts.height,
         has_rendered: opts.rendered.includes(i), has_regions: !(opts.noRegions ?? []).includes(i),
-        image_version: 1700000000 + i,
+        has_left_text: i === 0 && !!opts.leftText, image_version: 1700000000 + i,
         ...(groups.length
           ? { chapter_id: groupOf(i)?.id ?? null, chapter_page: i + 2 - (groupOf(i)?.first_page ?? 1), hidden: hidden.has(i) }
           : {}),
@@ -355,6 +357,7 @@ export async function mockComic(page: Page, over: Partial<ComicMockOptions> = {}
         idx: k, ...boxes[k], kind: 'bubble', source_text: LINES[k][1],
         translated_text: n === 1 && k === 0 && opts.firstPageText ? opts.firstPageText : `${LINES[k][0]} (p${n})`,
       })),
+      left_as_drawn: n === 1 && opts.leftText ? [{ idx: 9, kind: 'sign', translated_text: '', ...opts.leftText }] : [],
     })
   })
   // Every page but the last has two panels, top and bottom; the last shows whole.

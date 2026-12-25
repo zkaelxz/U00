@@ -132,8 +132,8 @@ matches stay below; if no engine is available it says so and search still works.
   access, Diagnostics and Benchmark Lab. A phone's bottom bar has Library, Online, Add, Live and **More**, which
   opens the rest, with Settings first in the block at the bottom. Tapping the bar tab you are under goes back to
   its first page, or scrolls that page to the top. Running jobs are counted on the **Jobs** button at the top.
-  A title's pages also show its own running job; when it ends, the pill briefly says **✓ Done**, **Failed**,
-  **Cancelled**, or **Ended** if the job left the list before saying how it went.
+  A title's pages also show its own running job; when it ends, the pill briefly says **✓ Done**, **Finished with problems**,
+  **Failed**, **Cancelled**, or **Ended** if the job left the list before saying how it went.
 - **Pages.** Library, Series, History (the titles you opened), Library tools (with
   Saved manga), Online (Browse, Tracked series, Updates for new chapters and live channels, and Recently read; Browse is one box that searches your comic and novel sites, each match with **Add to Library**, with Sources and Sites tabs), Add (a
   link, a file or a title made by hand; a name typed in its box opens Browse with
@@ -162,11 +162,13 @@ matches stay below; if no engine is available it says so and search still works.
   A lost PIN is cleared with `python -m api clear-pc-pin`. This hides titles from view in the app; it does not
   lock the files; Guest keeps every owner power (Settings, backups, People and so on), someone who knows a
   title's direct address can still open it, and it works only for the PC window with sign-in off, which is how
-  the installed app runs. At the main PC, People's **+ Add person** opens a form (email, an optional name, and
-  an "Also allow the browser extension and Baihe Grab" switch): the person gets the household rights
-  (including playing audio and video) and their first Google sign-in links the account; nobody can sign in
-  before they are added here, the same as `python -m api add-user`. It is not offered away from the PC, and it
-  never makes an admin. Each person in People is one row (name, email and a short status); click it to open
+  the installed app runs. At the main PC, People's **+ Add person** opens a form (a name, their Google email, **What can
+  they do?**, and an "Also allow the browser extension and Baihe Grab" switch). **Household member** (the
+  default) gives the household rights (including playing audio and video); **Member + paid AI** adds Paid
+  engines up to the monthly limit you type there. Their first Google sign-in
+  links the account; nobody can sign in before they are added here, the same as `python -m api add-user`. It is
+  not offered away from the PC, and it never makes an admin. After **Add**, a card shows the two steps (send them your Baihe web address;
+  they sign in with Google as that email) and the Google test-user reminder; **Done** closes it. Each person in People is one row (name, email and a short status); click it to open
   their details, fields and buttons. There are no Save buttons: a field saves when you press Enter or leave
   it, shows **✓ Saved** once the PC has answered, and on a refusal turns red with the reason and keeps what
   you typed (Esc puts the saved value back). The **Name** field (empty clears it) works for any account, from
@@ -177,7 +179,7 @@ matches stay below; if no engine is available it says so and search still works.
   new person; their titles and series stay in the library (Sharing shows their owner as "Removed user" until
   you give them to someone), and the delete goes in the Activity log. A backup of one person's items can't be
   made for a deleted account, so make it (or give their items to someone) first. Admin accounts and active
-  accounts can't be deleted. The form reminds you that, while your Google app is in testing, the same email
+  accounts can't be deleted. The card after Add reminds you that, while your Google app is in testing, the same email
   must also be on its test users list in Google Cloud; the "isn't on this household's list" sign-in message
   only asks the person to have the PC owner add them, since Google itself turns away an email that is missing
   from that list. Below the people, **Rights** is one grid: a row per right and a column per active member
@@ -282,7 +284,8 @@ matches stay below; if no engine is available it says so and search still works.
 - **Only this part**: fill **From** and **To** (h:mm:ss) to download just that section. The default is a fast
   copy that starts at the nearest keyframe; **Exact cuts** re-encodes the part so it starts exactly where you
   chose, which takes about as long as the part itself. Subtitle times for a part start at 0:00 for the clip,
-  so add the offset yourself if you need the original times. Not for direct file links, and not while cookie
+  so add the offset yourself if you need the original times. In the Guided view the two boxes appear when you
+  press **Download only part** after a link was refused as too long. Not for direct file links, and not while cookie
   login is on in Settings (the part is fetched by ffmpeg, which would see the cookies on its command line).
 - **Why a download failed**: a private video names itself as private (not as a sign-in prompt), and so do
   age-restricted and members-only videos. A direct file link names a missing file (404), a refusal or rate

@@ -175,7 +175,7 @@ sudo apt install ffmpeg        # Ubuntu/Debian
 # Windows: Diagnostics > Setup > ffmpeg > Install ffmpeg (below)
 ```
   On Windows, if no ffmpeg is found, **Diagnostics > Setup** shows an **ffmpeg** bar with **Install ffmpeg**,
-  at the PC only. It downloads a fixed ffmpeg build (about 110 MB; GPL v3, with libass) from its publisher,
+  at the PC only. It downloads a fixed ffmpeg build (about 115 MB; GPL v3, with libass) from its publisher,
   checks it against a SHA-256 built into the app, and unpacks it into `tools\ffmpeg` in your data folder.
   Nothing is installed system-wide and your Windows PATH is not changed. An ffmpeg you installed yourself is
   always used first. Tesseract is still installed by hand.

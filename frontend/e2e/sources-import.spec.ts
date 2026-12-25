@@ -70,13 +70,19 @@ test('chapter link: preview, open series with the chapter ticked, new title, imp
   await expect(outcomes.getByText(/^Imported 20 pages\. There’s no page viewer here yet/)).toBeVisible()
   await expect(outcomes.getByRole('link', { name: 'Open workspace' })).toHaveAttribute('href', '#/drama/21/source')
 
-  // Track for new chapters (with the chosen drama).
-  await panel.getByRole('button', { name: 'Track for new chapters' }).click()
+  // Track (with the chosen drama): a comic site can also save new chapters as CBZ, so a sheet asks.
+  await panel.getByRole('button', { name: '♡ Track' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Track Heaven Book 1' })
+  await expect(sheet.getByRole('radio', { name: /Tell me/ })).toBeChecked()
+  await sheet.getByRole('radio', { name: /Save as a file for offline/ }).check()
+  await sheet.getByRole('button', { name: 'Track', exact: true }).click()
   await expect.poll(() => posted(s, '/api/sources/tracked')[0]?.body).toEqual({ source: 'alpha', series_id: 'a0', tracked: true, drama_id: 21 })
   // A series followed from here downloads its new chapters by default.
   await expect.poll(() => posted(s, '/api/sources/tracked/auto-import')[0]?.body).toEqual({ source: 'alpha', series_id: 'a0', auto_import: true })
+  await expect.poll(() => posted(s, '/api/sources/tracked/save-cbz')[0]?.body).toEqual({ source: 'alpha', series_id: 'a0', save_cbz: true })
+  await expect(sheet).toBeHidden()
   await expect(panel.getByText('Tracked', { exact: true })).toBeVisible()
-  await expect(panel.getByRole('button', { name: 'Track for new chapters' })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: '♡ Track' })).toHaveCount(0)
 
   // Another drama's stored run (the job id is per drama) is not shown as this one's.
   await into.selectOption({ label: 'Alpha Comic' })
@@ -286,9 +292,12 @@ test('Track shows for a source without chapter import', async ({ page }) => {
   await expect(panel.getByRole('combobox', { name: 'Import into' })).toHaveCount(0)
   // No import picker, so no drama list (New chapters loads one once something is tracked).
   expect(s.calls.some((c) => c.path.startsWith('/api/library/dramas'))).toBe(false)
-  await panel.getByRole('button', { name: 'Track for new chapters' }).click()
+  await panel.getByRole('button', { name: '♡ Track' }).click()
+  await page.getByRole('dialog', { name: 'Track Heaven Book 1' }).getByRole('button', { name: 'Track', exact: true }).click()
   await expect.poll(() => posted(s, '/api/sources/tracked')[0]?.body).toEqual({ source: 'alpha', series_id: 'a0', tracked: true })
-  await expect(panel.getByRole('button', { name: 'Track for new chapters' })).toHaveCount(0)
+  // Tell me, the first choice, only tracks: nothing is saved.
+  expect(posted(s, '/api/sources/tracked/save-cbz')).toEqual([])
+  await expect(panel.getByRole('button', { name: '♡ Track' })).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })
 

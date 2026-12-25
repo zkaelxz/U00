@@ -14,6 +14,8 @@ export interface ComicPageInfo {
   height: number | null
   has_rendered: boolean
   has_regions: boolean
+  // Text left as drawn (a title, credits, a big sound effect) that a tap can translate. Absent from older servers.
+  has_left_text?: boolean
   // Changes when the file is rewritten (e.g. re-typeset); used as a cache-buster.
   image_version: number | string | null
   // The chapter group this page is in ('unknown' for pages with no chapter data).
@@ -56,6 +58,8 @@ export interface ComicRegionsResponse {
   width: number | null
   height: number | null
   regions: ComicRegion[]
+  // Absent from older servers.
+  left_as_drawn?: ComicRegion[]
 }
 
 // GET /pages/{page_id}/panels: fractions of the page, in reading order; empty means show the whole page.

@@ -1015,9 +1015,9 @@ def _process_page(drama_id: int, drama: dict, page_id: int, mode: str, engine, e
                   previous_id: int | None = None, chapter_brief: str = "",
                   keep_text: bool = False, typeset=None, memory=None) -> str:
     """One page. Returns "skipped", "stale", "kept" (a redo that failed; the
-    old regions stay), "done" or "translated". `detected` is the page's
-    _detect_stage result when the run already started it (a Future), else it
-    runs here. `previous_id` is the page just before it in the run, when this
+    old regions stay), "untranslated" (its translation failed), "done" or "translated".
+    `detected` is the page's _detect_stage result when the run already started it
+    (a Future), else it runs here. `previous_id` is the page just before it in the run, when this
     run translated that page: a caption cut between the two is then joined."""
     translated = _translate_stage(drama_id, drama, page_id, mode, engine, engine_name,
                                   detect_kwargs, guide, jid, detected, chapter_brief, keep_text,
@@ -1131,7 +1131,9 @@ def _save_stage(drama_id: int, drama: dict, page_id: int, engine, engine_name: s
     if previous_id is not None and new_context is not None:
         _join_page_break_caption(drama_id, drama, previous_id, page_id, engine, engine_name,
                                  guide, jid, typeset)
-    return "translated" if new_context is not None else "done"
+    if new_context is not None:
+        return "translated"
+    return "done" if translated_ok else "untranslated"
 
 
 def _side_by_side(width, page_ids, detected, drama_id, drama, mode, engine, engine_name,
@@ -1415,6 +1417,37 @@ def _start_text_reader_gpu(ocr_backend: str, lang: str) -> None:
         ocr_worker.start_gpu_load("ko" if lang == "ko" else "medium")
 
 
+def _finish_run(jid: str, drama_id: int, counts: dict, left_out: list, limits, first_errors: list):
+    """The run's summary line and result; raises when every page failed."""
+    stop_reason = limits.stop_reason
+    # Problems lead so a long "6 translated" tail cannot hide them.
+    parts = []
+    if counts["failed"]:
+        parts.append(f"{counts['failed']} failed")
+    if counts["kept"]:
+        parts.append(f"{counts['kept']} kept unchanged (redo failed)")
+    if counts["stale"]:
+        parts.append(f"{counts['stale']} edited meanwhile")
+    no_translation = counts["done"] + counts["untranslated"]
+    if no_translation:
+        parts.append(f"{no_translation} with no translation (no text found or translation failed)")
+    parts.append(f"{counts['translated']} translated")
+    if counts["skipped"]:
+        parts.append(f"{counts['skipped']} skipped (already done)")
+    background_jobs.update_progress(jid, 1.0, "Pages: " + ", ".join(parts) + "."
+                                    + (f" {stop_reason}." if stop_reason else ""))
+    if (counts["failed"] and not stop_reason and not any(
+            counts[k] for k in ("translated", "done", "untranslated", "skipped", "stale", "kept"))):
+        # A run that got nowhere must not end as Finished; the Jobs list and the bell show the
+        # error. One page succeeding keeps the run finished, with the failures in its summary.
+        raise RuntimeError(pages_svc.clean_note(first_errors[0]))
+    result = pages_svc.left_out_fields(drama_id, left_out)
+    if stop_reason:
+        result.update(paid_job_service.stop_fields(limits))
+    if result:
+        background_jobs.set_result(jid, result)
+
+
 def _run_job_pages(jid: str, drama_id: int, mode: str, page_ids: list, engine_name: str, engine,
                    detect_backend: str, art_captions: bool = False, keep_text: bool = False):
     from scanlate import scanlate_detect
@@ -1430,7 +1463,8 @@ def _run_job_pages(jid: str, drama_id: int, mode: str, page_ids: list, engine_na
                      "ocr_backend": ocr_backend,
                      "tesseract_cmd": settings_service.get("tesseract_cmd") or None,
                      "art_captions": art_captions}
-    counts = {"translated": 0, "done": 0, "skipped": 0, "stale": 0, "kept": 0, "failed": 0}
+    counts = {"translated": 0, "done": 0, "untranslated": 0, "skipped": 0, "stale": 0, "kept": 0, "failed": 0}
+    left_out = []
     total = len(page_ids)
     first_errors = []
     # Cancel and a total deadline for every AI call of the run, not only between
@@ -1493,25 +1527,6 @@ def _run_job_pages(jid: str, drama_id: int, mode: str, page_ids: list, engine_na
                     break  # the pages still to do stay as they are
                 if outcome == "translated":
                     saved_before = pid
-    # Problems lead so a long "6 translated" tail cannot hide them.
-    parts = []
-    if counts["failed"]:
-        parts.append(f"{counts['failed']} failed")
-    if counts["kept"]:
-        parts.append(f"{counts['kept']} kept unchanged (redo failed)")
-    if counts["stale"]:
-        parts.append(f"{counts['stale']} edited meanwhile")
-    if counts["done"]:
-        parts.append(f"{counts['done']} with no translation (no text found or translation failed)")
-    parts.append(f"{counts['translated']} translated")
-    if counts["skipped"]:
-        parts.append(f"{counts['skipped']} skipped (already done)")
-    background_jobs.update_progress(jid, 1.0, "Pages: " + ", ".join(parts) + "."
-                                    + (f" {limits.stop_reason}." if limits.stop_reason else ""))
-    if limits.stop_reason:
-        background_jobs.set_result(jid, paid_job_service.stop_fields(limits))
-    elif counts["failed"] and not any(
-            counts[k] for k in ("translated", "done", "skipped", "stale", "kept")):
-        # A run that got nowhere must not end as Finished; the Jobs list and the bell show the
-        # error. One page succeeding keeps the run finished, with the failures in its summary.
-        raise RuntimeError(pages_svc.clean_note(first_errors[0]))
+                elif outcome in ("untranslated", "kept", "stale", "failed"):
+                    left_out.append(pid)
+    _finish_run(jid, drama_id, counts, left_out, limits, first_errors)

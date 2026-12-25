@@ -394,6 +394,15 @@ def get_spend_for_dramas(drama_ids) -> float:
     return total
 
 
+def get_drama_spend_by_operation(drama_id: int) -> dict:
+    """{operation: estimated USD} for everything logged against one title, ever."""
+    with contextlib.closing(db.get_conn()) as conn:
+        rows = conn.execute(
+            "SELECT COALESCE(operation, ''), COALESCE(SUM(estimated_cost_usd), 0) FROM usage_log "
+            "WHERE drama_id = ? GROUP BY operation", (drama_id,)).fetchall()
+    return {op: float(total or 0.0) for op, total in rows}
+
+
 def get_usage_by_drama(visible_to: int | None = None):
     """Per-drama cost breakdown, joined with drama titles, for the dashboard.
     Includes translation_engine so the dashboard can show "$0.00 (free)"

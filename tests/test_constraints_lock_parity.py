@@ -27,6 +27,17 @@ def test_av_is_capped_below_19():
     assert re.search(r"^av<19\b", text, re.MULTILINE)
 
 
+def test_rfdetr_stays_on_the_versions_that_load_the_koharu_checkpoint():
+    """The strict load of the real checkpoint passed on 1.7.0 and 1.7.1 and failed on each of 1.8.0,
+    1.8.3, 1.9.0, 1.12.1 and 1.13.2. The checkpoint is too big for CI, so raise the cap only after
+    loading it on the new version. Retire this when a checkpoint for a newer rfdetr is pinned."""
+    from dependency_updates import constraint_specifiers
+
+    allowed = constraint_specifiers(str(ROOT))["rfdetr"][0]
+    tried = ["1.6.5", "1.7.0", "1.7.1", "1.8.0", "1.8.3", "1.9.0", "1.12.1", "1.13.2", "1.14.0"]
+    assert [v for v in tried if v in allowed] == ["1.7.0", "1.7.1"]
+
+
 def test_faster_whisper_decodes_a_wav(tmp_path):
     import wave
 

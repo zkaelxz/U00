@@ -954,6 +954,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/web-search/search` | library.read |
 | `GET /api/web-search/status` | library.read |
 | `POST /api/web-search/test` | local_only() |
+| `GET /api/workflow/dramas/{drama_id}/overview` | library.read |
 | `GET /api/workflow/dramas/{drama_id}/progress` | library.read |
 | `GET /private/{name}` | pages.private |
 | `GET /{path:path}` | public() |

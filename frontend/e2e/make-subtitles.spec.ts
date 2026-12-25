@@ -293,7 +293,7 @@ test('the English variant options are spelled out', async ({ page }) => {
   await expect(c.getByLabel('English variant').locator('option')).toHaveText([/^(Default \(.+\)|Settings default)$/, 'English (US)', 'English (UK)', 'English (Australia)'])
 })
 
-test('Add hands a name to Browse, whose result is added to the Library in one tap', async ({ page }) => {
+test('Add hands a name to Browse, whose result opens and is added to the Library in one tap', async ({ page }) => {
   const s = await mockSources(page)
   const created: Record<string, unknown>[] = []
   await page.route((u) => u.pathname === '/api/dramas', (r) => {
@@ -321,11 +321,14 @@ test('Add hands a name to Browse, whose result is added to the Library in one ta
   expect(posted(s, '/api/sources/search')[0].body).toEqual({ query: 'Heaven' })
   await page.getByRole('button', { name: 'Cancel' }).click()
   const results = page.getByTestId('search-results')
-  await expect(results.getByRole('button', { name: /^Open on / }).first()).toBeVisible()
-  await results.getByRole('button', { name: 'Add to Library' }).first().click()
-  await expect(results.getByRole('link', { name: 'In your Library: Open' })).toHaveAttribute('href', '#/drama/77')
+  // The result rows only open a series; adding lives on the open series, once.
+  await expect(results.getByRole('button', { name: 'Add to Library' })).toHaveCount(0)
+  await results.getByRole('button', { name: /^Open on / }).first().click()
+  const panel = page.getByRole('region', { name: 'Series' })
+  await panel.getByRole('button', { name: '♡ Add to Library' }).click()
+  await expect(panel.getByRole('link', { name: 'In your Library: Open' })).toHaveAttribute('href', '#/drama/77')
   // The same press follows the series for new chapters, with downloads on.
-  await expect(results.getByText('Tracked', { exact: true })).toBeVisible()
+  await expect(panel.getByText('Tracked', { exact: true })).toBeVisible()
   expect(followed).toEqual([
     { source: 'alpha', series_id: 'a0', tracked: true, drama_id: 77 },
     { source: 'alpha', series_id: 'a0', auto_import: true },

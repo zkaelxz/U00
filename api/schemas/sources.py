@@ -127,6 +127,8 @@ class SourceSummary(BaseModel):
     fast_allowed: bool = Field(description="False until the adapter records evidence for fast.")
     slowed_down: bool = Field(description="True while this session's automatic slowdown is active.")
     extension_only: bool = Field(default=False, description="The person marked this source as working only through the browser extension.")
+    failing_stages: List[Literal["search", "series", "chapters", "pages"]] = Field(
+        default_factory=list, description="The stages whose light is red in SourceHealth.stages, in fetch order.")
     filter_schema: Dict[str, List[str]] = Field(default_factory=dict, description="Available filter keys and their selectable values for popular/latest, empty when the source supports no filters.")
 
 

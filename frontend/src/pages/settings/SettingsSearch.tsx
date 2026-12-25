@@ -54,8 +54,8 @@ export function SettingsCard({ id, summary, children }: { id: string; summary?: 
   )
 }
 
-// The cards of the tab on screen: the folds the bulk button acts on.
-const TAB_CARD_FOLDS = '.settings-panel:not([hidden]) > .settings-card:not([hidden]) > .card-fold > details.section'
+// The cards of the tab on screen, the parts folded inside a card too: the folds the bulk button acts on.
+const TAB_CARD_FOLDS = '.settings-panel:not([hidden]) .settings-card:not([hidden]) > .card-fold > details.section'
 
 // A card folds itself and can load late, so the button reads the page instead of remembering its last press.
 function useTabFullyOpen() {

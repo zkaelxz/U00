@@ -6,7 +6,12 @@ model on the CPU, translate with the Echo engine, edit a line, export SRT,
 back up and restore the library, cancel a running job, then restart with
 sign-in on and check that a member is refused an admin route. It needs the
 `faster-whisper` package and the `Systran/faster-whisper-tiny` model (downloaded
-on first use, about 75 MB), and uses no key, GPU or paid engine.
+before the server starts, about 75 MB), and uses no key, GPU or paid engine.
+
+Apart from that one model download, the run never leaves this machine: the
+server and every Python process it starts get the same loopback-only guard as
+pytest (tests/network_guard.py, through tests/network_guard_site), and any
+attempt to reach another host fails the run.
 
 The mocked suite cannot catch what only a real process shows: a route or
 service import that fails at startup, a job that never leaves "running", a
@@ -32,12 +37,15 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from tests import network_guard  # noqa: E402
+
 CLIP = REPO_ROOT / "assets" / "smoke" / "speech-zh.wav"
 LOCAL = {"X-Baihe-Local": "1"}
 START_TIMEOUT = 60
 JOB_TIMEOUT = 150
 REQUEST_TIMEOUT = 60
 LOG_TAIL_LINES = 40
+NETWORK_GUARD_SITE = REPO_ROOT / "tests" / "network_guard_site"
 FINISHED = ("done", "failed", "cancelled")
 
 
@@ -82,7 +90,12 @@ class Server:
         self.log_path = log_path
         env = dict(os.environ)
         env.pop("BAIHE_API_HOUSEHOLD_PORT", None)
+        from lib.model_offline import OFFLINE_ENV
+        # The model is fetched before the server starts; offline, the loaders read it
+        # from the cache instead of asking the Hub, which the guard would refuse.
+        env.update(OFFLINE_ENV)
         env.update({
+            "PYTHONPATH": os.pathsep.join(filter(None, [str(NETWORK_GUARD_SITE), env.get("PYTHONPATH")])),
             "BAIHE_DATA_DIR": str(data_dir),
             "BAIHE_API_PORT": str(self.port),
             "BAIHE_API_BACKGROUND": "0",
@@ -165,6 +178,14 @@ class Server:
                 self.proc.kill()
                 self.proc.wait()
         self._log.close()
+
+    def refused(self) -> list:
+        """The guard's lines from this server's log: each is a try to reach another host."""
+        try:
+            text = self.log_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return []
+        return [line.strip() for line in text.splitlines() if network_guard.REFUSED_MARKER in line]
 
     def log_tail(self) -> str:
         try:
@@ -282,6 +303,12 @@ def mint_member(library_dir: Path) -> dict:
     return auth_service.create_session(user["id"])
 
 
+def fetch_whisper_model():
+    """The one download of the run, made here so the server can stay offline."""
+    import whisper_models
+    whisper_models._download_model("tiny", None)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m tools.smoke_test", description=__doc__.splitlines()[0])
     parser.add_argument("--keep", action="store_true", help="keep the throwaway data folder and print its location")
@@ -314,14 +341,23 @@ def main(argv=None) -> int:
         return register
 
     try:
+        fetch_whisper_model()
+        network_guard.install_for_process()
         server = Server(data_dir, work / "owner.log", auth=False)
         server.wait_ready()
         run_owner_flows(server, step)
         server.stop()
+        refused = server.refused()
         member = mint_member(data_dir / "library")
         server = Server(data_dir, work / "member.log", auth=True)
         server.wait_ready()
         run_member_flows(server, step, member)
+        server.stop()
+
+        @step("Nothing tried to reach another host")
+        def _():
+            found = refused + server.refused()
+            check(not found, f"{len(found)} refused: " + "; ".join(found[:5]))
     except SmokeFailure:
         if server is not None:
             print("--- server log (tail) ---\n" + server.log_tail(), flush=True)

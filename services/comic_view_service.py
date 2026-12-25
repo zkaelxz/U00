@@ -54,6 +54,13 @@ def _visible(bubble: dict) -> bool:
     return not (bubble.get("kind") == "sfx" and not bubble.get("include_sfx"))
 
 
+def _left_text(bubble: dict) -> bool:
+    """Text the page keeps as drawn that a reader may want explained. Latin letters are left out: on
+    these pages they are a site's stamp, or already readable."""
+    text = (bubble.get("source_text") or "").strip()
+    return not _visible(bubble) and bool(text) and not text.isascii()
+
+
 def safe_file(drama_id: int, name):
     """(real path, os.stat_result) for a stored page file, or None."""
     if not name or not isinstance(name, str) or "\x00" in name:
@@ -138,11 +145,14 @@ def list_pages(drama_id: int, user_id: int = 0) -> dict:
     overwritten in place. The chapters carry `user_id`'s read marks (0: the PC itself)."""
     drama = ownership_service.require_drama(drama_id)
     visible_counts = {}
+    left_text = set()
     bubbles_by_page = {}
     for b in db.list_bubbles_for_drama(drama_id):
         bubbles_by_page.setdefault(b["page_id"], []).append(b)
         if _visible(b):
             visible_counts[b["page_id"]] = visible_counts.get(b["page_id"], 0) + 1
+        elif _left_text(b):
+            left_text.add(b["page_id"])
     pages = []
     rows = db.list_pages(drama_id)
     manifest = comic_chapters.load(drama_id)
@@ -161,6 +171,7 @@ def list_pages(drama_id: int, user_id: int = 0) -> dict:
             "width": int(page.get("width") or 0), "height": int(page.get("height") or 0),
             "has_rendered": rendered is not None,
             "has_regions": visible_counts.get(page["id"], 0) > 0,
+            "has_left_text": page["id"] in left_text,
             "image_version": max(mtimes) if mtimes else 0,
             "chapter_id": gid, "chapter_page": i + 2 - first if gid else i + 1,
             "hidden": page.get("filename") in hidden,
@@ -205,15 +216,20 @@ def get_page_regions(drama_id: int, page_id: int) -> dict:
     reading-order idx, not bubble id (ids change on every save)."""
     ownership_service.require_drama(drama_id)
     _ordinal, page, _count = _find_page(drama_id, page_id)
-    regions = [{"idx": int(b.get("idx") or 0),
-                "x": int(b.get("x") or 0), "y": int(b.get("y") or 0),
-                "w": int(b.get("w") or 0), "h": int(b.get("h") or 0),
-                "translated_text": b.get("translated_text") or "",
-                "source_text": b.get("source_text") or "",
-                "kind": b.get("kind") or "bubble"}
-               for b in db.load_bubbles(page["id"]) if _visible(b)]
+    bubbles = db.load_bubbles(page["id"])
     return {"page_id": page["id"], "width": int(page.get("width") or 0),
-            "height": int(page.get("height") or 0), "regions": regions}
+            "height": int(page.get("height") or 0),
+            "regions": [_region_view(b) for b in bubbles if _visible(b)],
+            "left_as_drawn": [_region_view(b) for b in bubbles if _left_text(b)]}
+
+
+def _region_view(b: dict) -> dict:
+    return {"idx": int(b.get("idx") or 0),
+            "x": int(b.get("x") or 0), "y": int(b.get("y") or 0),
+            "w": int(b.get("w") or 0), "h": int(b.get("h") or 0),
+            "translated_text": b.get("translated_text") or "",
+            "source_text": b.get("source_text") or "",
+            "kind": b.get("kind") or "bubble"}
 
 
 _PREF_CHOICES = {"mode": ("vertical", "paged"), "fit": ("width", "height", "original")}

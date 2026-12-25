@@ -65,7 +65,8 @@ export function useReviewShortcuts(deps: ReviewShortcutsDeps) {
   }
   const { inScope } = useKeyScope(KEY_SCOPE)
   useShortcut((combo, { inText, event }) => {
-    if (sheetOpen || keysOpen) return false
+    // Escape in any open dialog closes that dialog and must not also reach the ticked lines behind it.
+    if (sheetOpen || keysOpen || (combo === 'escape' && document.querySelector('dialog[open]'))) return false
     if (combo === 'alt+ ') {
       if (!mediaKind) return false
       player.current?.togglePlay()

@@ -37,7 +37,7 @@ test('spending: reset with a confirm, then undo, on a phone', async ({ page }) =
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'Costs')
   const box = page.getByTestId('month-counter')
-  await expect(page.getByTestId('month-spend')).toHaveText('This month: $12.50 · cap $20.00')
+  await expect(page.getByTestId('month-spend')).toHaveText(/^This month: \$12\.50 · cap \$20\.00 · resets 1 [A-Z][a-z]{2}$/)
   await noSideways(page)
 
   await box.locator('summary').tap()
@@ -56,7 +56,32 @@ test('spending: reset with a confirm, then undo, on a phone', async ({ page }) =
   expect(await hitHeight(undo)).toBeGreaterThanOrEqual(44)
   await noSideways(page)
   await undo.tap()
-  await expect(page.getByTestId('month-spend')).toHaveText('This month: $12.50 · cap $20.00')
+  await expect(page.getByTestId('month-spend')).toHaveText(/^This month: \$12\.50 · cap \$20\.00 · resets 1 [A-Z][a-z]{2}$/)
   await expect(page.getByTestId('month-reset-at')).toHaveCount(0)
   await noSideways(page)
+})
+
+test('spending: the warning and cap marks stay apart and on the card on a phone', async ({ page }) => {
+  let warn = 50
+  await page.route('**/api/settings', async (route) => {
+    const body = await (await route.fetch()).json()
+    await route.fulfill({ json: {
+      ...body, effective_monthly_cap_usd: 60, month_spend_usd: 36.4, month_spend_counted_usd: 36.4, month_spend_reset_at: null,
+      preferences: { ...body.preferences, spend_warning_usd: warn },
+    } })
+  })
+  // 50 of 60 is the design's own example (83%); 59 sits at the cap's end and 1 at the start.
+  for (const amount of [50, 59, 1]) {
+    warn = amount
+    await page.goto('/#/settings')
+    await openSettingsGroups(page, 'Costs')
+    const meter = await page.getByTestId('spend-meter').boundingBox()
+    const mark = await page.getByTestId('spend-meter-warn').boundingBox()
+    const cap = await page.getByTestId('spend-meter-cap').boundingBox()
+    if (!meter || !mark || !cap) throw new Error('spend meter not drawn')
+    expect(mark.x).toBeGreaterThanOrEqual(meter.x)
+    expect(mark.x + mark.width).toBeLessThanOrEqual(cap.x)
+    expect(cap.x + cap.width).toBeLessThanOrEqual(meter.x + meter.width + 0.5)
+    await noSideways(page)
+  }
 })

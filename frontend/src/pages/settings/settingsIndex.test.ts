@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import settingsSource from '../Settings.tsx?raw'
-import { settingsCardStartsOpen, filterElsewhere, filterSettings, SETTINGS_INDEX, SETTINGS_TABS, tabOfCard } from './settingsIndex'
+import { cardsToShow, settingsCardStartsOpen, filterElsewhere, filterSettings, SETTINGS_INDEX, SETTINGS_TABS, tabOfCard, withParents } from './settingsIndex'
 
 const all = new Set(SETTINGS_INDEX.map((entry) => entry.cardId))
 
@@ -51,6 +51,17 @@ describe('settings tabs', () => {
     expect(tabOfCard('developer-mode')).toBe('advanced')
     expect(tabOfCard('ports')).toBeUndefined()
     expect(tabOfCard('loaded-models')).toBeUndefined()
+    expect(tabOfCard('web-search')).toBe('advanced')
+    expect(tabOfCard('inbox')).toBe('connections')
+    expect(tabOfCard('quick-read-cache')).toBeUndefined()
+    expect(tabOfCard('log-copy')).toBeUndefined()
+  })
+
+  it('has two top-level cards on Transcription and jobs, the four tuning cards folded inside Transcription tuning', () => {
+    const cards = SETTINGS_TABS.find((t) => t.id === 'transcription')!.cards
+    expect(cards.filter((c) => !c.in).map((c) => c.id)).toEqual(['performance', 'transcription-tuning'])
+    expect(cards.filter((c) => c.in === 'transcription-tuning').map((c) => c.id))
+      .toEqual(['timing-splitting', 'blocked-phrases', 'speaker-detection', 'transcription-experiments'])
   })
 
   it('opens only the first card of every tab', () => {
@@ -79,6 +90,20 @@ describe('filterSettings', () => {
     expect(where('notify me')).toEqual(['notifications'])
     expect(where('tesseract')).toContain('advanced')
     expect(where('ports')).toEqual([])
+  })
+
+  it('opens and shows the card a hit on a tuning part folds inside, without its other parts', () => {
+    const m = filterSettings('blocked phrases', all)
+    expect([...m.cardIds]).toEqual(['blocked-phrases'])
+    expect(m.total).toBe(1)
+    expect([...withParents(m.cardIds)].sort()).toEqual(['blocked-phrases', 'transcription-tuning'])
+    expect([...cardsToShow(m.cardIds)].sort()).toEqual(['blocked-phrases', 'transcription-tuning'])
+    expect([...withParents(['notifications'])]).toEqual(['notifications'])
+  })
+
+  it('shows every part of Transcription tuning when the search names the card itself', () => {
+    expect([...cardsToShow(filterSettings('transcription tuning', all).cardIds)].sort())
+      .toEqual(['blocked-phrases', 'speaker-detection', 'timing-splitting', 'transcription-experiments', 'transcription-tuning'])
   })
 
   it('counts hits on the tab that holds each card', () => {
@@ -124,6 +149,11 @@ describe('filterElsewhere', () => {
     expect(filterElsewhere('address tunnel', everyone).map((entry) => entry.to)).toEqual([{ name: 'admin', card: 'address' }])
     expect(labels('audit')).toEqual(['People and access: Activity log'])
     expect(labels('accounts', (entry) => entry.requires !== 'admin.users.read')).toEqual([])
+  })
+
+  it('points a search for the Quick read cache at Jobs and the weekly log copy at Diagnostics > Log', () => {
+    expect(filterElsewhere('quick read cache', everyone).map((entry) => entry.to)).toEqual([{ name: 'jobs', view: 'quick' }])
+    expect(filterElsewhere('weekly log copy', everyone).map((entry) => entry.to)).toEqual([{ name: 'diagnostics', card: 'log-copy' }])
   })
 
   it('leaves out what the caller says this person cannot open', () => {

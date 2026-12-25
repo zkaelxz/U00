@@ -14,7 +14,7 @@ test.afterEach(async ({ page }) => {
 
 async function openPacks(page: Page) {
   await gotoTranslate(page, 'glossary')
-  await glossaryTab(page, 'Packs')
+  await glossaryTab(page, 'Find terms')
   for (const title of ['Glossary', 'Language packs']) {
     const summary = page.locator('summary').filter({ has: page.locator('.section-title', { hasText: new RegExp(`^${title}$`) }) }).first()
     if ((await summary.locator('xpath=..').getAttribute('open')) === null) await summary.click()

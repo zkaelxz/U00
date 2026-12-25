@@ -4,7 +4,7 @@
 import { plusUnpriced, unpricedCalls } from '../../helpText'
 import type { PcMode } from '../../hooks/usePcOnly'
 import type { SessionState } from '../../hooks/useSession'
-import type { AdminUser } from '../../types/adminUsers'
+import type { AdminAddUserRequest, AdminUser } from '../../types/adminUsers'
 import { agoText } from '../settings/deviceSessionsModel'
 
 export function holds(s: SessionState, permission: string): boolean {
@@ -300,4 +300,33 @@ export const FIND_PEOPLE_AT = 8
 export function matchesPerson(u: AdminUser, query: string): boolean {
   const q = query.trim().toLowerCase()
   return !q || u.email.toLowerCase().includes(q) || (u.display_name ?? '').toLowerCase().includes(q)
+}
+
+/** What a person starts with when added (api/schemas AdminAddUserRequest.preset). */
+export type AddPreset = 'member' | 'paid'
+
+export const ADD_PRESETS: { value: AddPreset; label: string; about: string }[] = [
+  {
+    value: 'member',
+    label: 'Household member',
+    about: 'See the library, read and edit subtitles, start and stop jobs, use Review, play audio and video, add their own titles, and import chapters from novel and comic sites.',
+  },
+  { value: 'paid', label: 'Member + paid AI', about: 'Same, plus Paid engines, up to their own limit.' },
+]
+
+/** The add request from the form, or why it can't be sent yet. The paid preset needs its own limit. */
+export function addPersonRequest(form: { email: string; name: string; preset: AddPreset; paidLimit: string; extension: boolean }): Parsed<AdminAddUserRequest> {
+  const base = { email: form.email.trim(), display_name: form.name.trim(), preset: form.preset, extension_send: form.extension }
+  if (form.preset === 'member') return { value: base }
+  const usd = parsePaidLimit(form.paidLimit)
+  if (usd === null) {
+    return { problem: `Enter their paid limit a month: above $0 and up to $${MAX_PAID_LIMIT_USD.toLocaleString('en-US')}, such as 5 or 12.50.` }
+  }
+  return { value: { ...base, monthly_paid_cap_usd: usd } }
+}
+
+/** "Add Kim" once a name is typed, else "Add person". */
+export function addPersonLabel(name: string): string {
+  const n = name.trim().replace(/\s+/g, ' ')
+  return n ? `Add ${n}` : 'Add person'
 }

@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures'
 import type { Page, Route } from '@playwright/test'
 import { shot } from './shots'
-import { glossaryTab } from './glossaryTabs'
+import { glossaryTab, glossaryTermsFold } from './glossaryTabs'
 import { suggestFrom } from './suggestTerms'
 
 import { ME } from './authMocks'
@@ -465,14 +465,14 @@ test('series instructions follow a series assigned here, so Save never writes th
 
   await page.goto('/#/drama/1/translate')
   await openSection(page, 'Glossary')
-  await glossaryTab(page, 'Instructions')
+  await glossaryTermsFold(page, 'Instructions')
   await expect(page.getByText('Series instructions need a series')).toBeVisible()
   await page.getByLabel('Title instructions').fill('Project rules, typed')
   await expect(page.getByTestId('project-instructions-count')).toHaveText('20 characters')
 
   await glossaryTab(page, 'Terms')
   await page.getByTestId('series-assign').getByRole('button', { name: /^Create series/ }).click()
-  await glossaryTab(page, 'Instructions')
+  await glossaryTermsFold(page, 'Instructions')
   const series = page.getByLabel('Series instructions')
   await page.getByRole('region', { name: 'Glossary' }).getByText('Series instructions', { exact: true }).first().click()
   await expect(series).toHaveValue('Series 7 rules')

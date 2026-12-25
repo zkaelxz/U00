@@ -7,6 +7,7 @@ import { ErrorBanner } from '../../components/ErrorBanner'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { Section } from '../../components/Section'
 import { buttonClass } from '../../components/uiClasses'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { useReadiness } from '../../hooks/useReadiness'
 import { ExternalLink } from '../../components/ExternalLink'
 import { browserTierNeed } from '../readiness/needs'
@@ -16,13 +17,14 @@ import type { OpenSeries, SeriesResult, SourceSummary, TrackedSeries } from '../
 import { ImportBar, ImportSetup, TrackRow } from './ChapterImport'
 import { MoveHere } from './MoveHere'
 import { ReadFab, SeriesHero } from './SeriesHero'
+import { isEnglishSource } from '../following/followingModel'
 import { ChapterSave, FailingSaves } from './ChapterSave'
 import { useChapterImport } from './useChapterImport'
 import { useSaveRun } from './useSaveRun'
 import { SourceErrorLine } from './SearchPanel'
 import { browserStorage } from '../../hooks/usePersistedState'
 import { canReadInApp, saveReadInfo, saveReadList, sourceReadHref } from './sourceReadLogic'
-import { CHAPTERS_PAGE, describeSourceError, failingNote, sourceProgressPercent } from './sourcesFormat'
+import { CHAPTERS_PAGE, describeSourceError, failingNote, siteStatus, sourceProgressPercent } from './sourcesFormat'
 import { groupChapters, limitGroups, seriesSafeHref, seriesExtra, seriesLinks, seriesMeta, type SeriesView } from './sourcesSeries'
 import type { SourcesJob } from './useSourcesJob'
 import { canImportSources, useSession } from '../../hooks/useSession'
@@ -72,6 +74,10 @@ export function SeriesPanel({
   const session = useSession()
   const mayImport = !remote || canImportSources(session)
   const headRef = useRef<HTMLHeadingElement>(null)
+  // Same breakpoint as the page's two columns: there reading starts from the series top, and the floating button
+  // only comes back once that top has scrolled away (the series panel flows with the page, it is not sticky).
+  const wide = useMediaQuery('(min-width: 1024px)')
+  const [heroReadInView, setHeroReadInView] = useState(true)
   const [more, setMore] = useState(false)
   const [shown, setShown] = useState(CHAPTERS_PAGE)
   // "Cancel it" was accepted for the other series; reset whenever busyOther changes.
@@ -122,8 +128,11 @@ export function SeriesPanel({
   const importBarShown = importing && (selected.length > 0 || imp.running)
   // Tracking (R4) works for any source, not only those with import; same remote rule.
   const canTrack = !!result && !tracked && mayImport
+  // An English site's Track sits in the hero at the top (SeriesHero), never again further down.
+  const english = isEnglishSource(sourceInfo ?? undefined)
   // Chapters already in the chosen drama are marked and left out of Select all.
   const selectable = selectableChapters(chapters, imp.importState.state)
+  const status = siteStatus(sourceInfo ?? undefined)
   const savesCbz = importing && !!sourceInfo?.supports.get_pages
   // A save can settle a chapter the series' own saving kept failing to get, and only the server knows.
   const save = useSaveRun(open.source, open.series_id, savesCbz, () => {
@@ -199,8 +208,13 @@ export function SeriesPanel({
 
       {result && (
         <>
-          <SeriesHero open={open} title={title} siteUrl={siteUrl} sourceInfo={sourceInfo} about={info ? { description: info.description, genres: info.genres } : undefined} />
-          <p className="sources-meta">{seriesMeta(display, info, chapters.length)}</p>
+          <SeriesHero open={open} title={title} siteUrl={siteUrl} sourceInfo={sourceInfo} about={info ? { description: info.description, genres: info.genres } : undefined} chapters={chapters} readHere={wide} onReadInView={setHeroReadInView}
+            tracked={!!tracked} canTrack={canTrack} onTracked={(list) => onTracked?.(list)}
+          />
+          <div className="sources-meta-row">
+            <p className="sources-meta">{seriesMeta(display, info, chapters.length)}</p>
+            {status && <Badge tone={status.tone}>{status.text}</Badge>}
+          </div>
           {extra && <p className="muted">{extra}</p>}
           {description && (
             <div className="sources-description">
@@ -276,12 +290,16 @@ export function SeriesPanel({
             title={title}
             language={info?.language ?? null}
             tracked={tracked}
+            trackHere={!english}
             onTracked={(list) => onTracked?.(list)}
           />
         </Section>
       )}
-      {!importing && canTrack && (
-        <TrackRow source={open.source} seriesId={open.series_id} dramaId={null} onTracked={(list) => onTracked?.(list)} />
+      {!importing && canTrack && !english && (
+        <TrackRow
+          source={open.source} seriesId={open.series_id} dramaId={null} title={title} saveable={!!sourceInfo?.supports.get_pages}
+          onTracked={(list) => onTracked?.(list)}
+        />
       )}
       {result && mayImport && chapters.length > 0 && (
         <MoveHere to={open} site={display} candidates={tracked ? [] : moveCandidates} onTracked={(list) => onTracked?.(list)} />
@@ -334,7 +352,7 @@ export function SeriesPanel({
           )}
         </Section>
       )}
-      <ReadFab open={open} chapters={chapters} hidden={importBarShown} />
+      <ReadFab open={open} chapters={chapters} hidden={(wide && heroReadInView) || importBarShown} />
       {importBarShown && <ImportBar imp={imp} chapters={chapters} selected={selected} phone={phone} />}
       {savesCbz && <ChapterSave run={save} display={display} chapters={chapters} selected={selected} busy={imp.running} />}
       {showBack && result && (

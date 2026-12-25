@@ -34,9 +34,10 @@ import { checkSummary } from './sources/sourcesSettings'
 import { useSourcesJob } from './sources/useSourcesJob'
 import { sourcesHref } from './sources/manageTabs'
 import { browserStorage } from '../hooks/usePersistedState'
-import { canReadInApp, saveReadInfo, sourceReadHref } from './sources/sourceReadLogic'
+import { canReadInApp, loadLastRead, loadReadList, saveReadInfo, sourceReadHref } from './sources/sourceReadLogic'
+import { placeLabel } from './following/followingModel'
 import { OnlineSegment } from './libraryNav/OnlineSegment'
-import { UPDATE_FILTERS, buildUpdates, filterUpdates, groupByDay, type UpdateFilter, type UpdateItem } from './updates/updatesModel'
+import { UPDATE_FILTERS, buildUpdates, filterUpdates, groupByDay, withNewText, type UpdateFilter, type UpdateItem } from './updates/updatesModel'
 import './updates/updates.css'
 
 type Loaded = { notifications: SourceNotification[]; tracked: TrackedSeries[]; sources: SourceSummary[]; follows: LiveFollow[] }
@@ -46,19 +47,31 @@ function startsText(at: number | null): string {
   return ` · starts ${new Date(at * 1000).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`
 }
 
+/** Where this browser stopped reading the series, as "Chapter 12 · page 4", or null. */
+function placeOf(series: { source: string; series_id: string }): string | null {
+  const last = loadLastRead(browserStorage(), series.source, series.series_id)
+  return last && placeLabel(last, loadReadList(browserStorage(), series.source, series.series_id))
+}
+
 function Row({ item, busy, onDismiss }: { item: UpdateItem; busy: boolean; onDismiss: (item: UpdateItem) => void }) {
   const href = item.kind === 'chapter' ? routeHref({ name: 'sources', open: item.series }) : routeHref({ name: 'live' })
   // A site the app reads in place opens the chapter itself; others open the series.
   const readHref = item.kind === 'chapter' && canReadInApp(item.series.source)
     ? sourceReadHref(item.series.source, item.series.series_id, item.firstChapterId)
     : href
+  const place = item.kind === 'chapter' ? placeOf(item.series) : null
   return (
     <li className="updates-row" data-testid={`update-${item.key}`}>
       {item.kind === 'chapter' && <SearchCover entry={{ source: item.series.source, series_id: item.series.series_id, cover_url: '' }} />}
       <span className="updates-main">
-        <a className="updates-title" href={href}>{item.title}</a>
+        <span className="updates-head">
+          <a className="updates-title" href={href}>{item.title}</a>
+          {item.kind === 'chapter' && (
+            <Badge tone="accent">+{item.count} new</Badge>
+          )}
+        </span>
         <span className="muted updates-sub">
-          {item.kind === 'chapter' ? item.sourceName : `${item.detail}${item.state === 'upcoming' ? startsText(item.startsAt) : ''}`}
+          {item.kind === 'chapter' ? `${item.sourceName}${place ? ` · ${place}` : ''}` : `${item.detail}${item.state === 'upcoming' ? startsText(item.startsAt) : ''}`}
           {' · '}
           <time dateTime={isoTime(item.at)}>{ago(item.at)}</time>
         </span>
@@ -176,7 +189,7 @@ export default function UpdatesPage() {
       title="Updates"
       label="Updates"
       meta={sourcesOn
-        ? <p className="page-meta"><a className="touch-link" href={routeHref({ name: 'following' })}>{data && !error ? `${tracked.length} tracked series` : PAGE_NAMES.tracked}</a></p>
+        ? <p className="page-meta"><a className="touch-link" href={routeHref({ name: 'following' })}>{data && !error ? `${tracked.length} tracked series` : PAGE_NAMES.tracked}</a>{data && !error && withNewText(all)}</p>
         : 'New chapters and channels that are live or scheduled, newest first.'}
       back={sourcesOn ? <OnlineSegment current="updates" /> : undefined}
       actions={canAct && tracked.length > 0 ? (

@@ -261,7 +261,9 @@ this process. A failing `gpu_lock` read fails closed: the job queues.
 
 What a waiting job shows: always the plain `GPU_WAIT_MESSAGE` ("Waiting for the GPU
 (another job is running)"), with its place in line from the second entry on
-(`_queue_message`), or the external-load text for the first. It never names the job
+(`_queue_message`), or the external-load text for the first. That text names Jellyfin when
+the connector, pointed at a server on this PC, reports a hardware video transcode (`jellyfin_service.transcoding_video`, read on a
+background thread and cached in `jobs/gpu_wait_message.py`, never under `_lock`). It never names the job
 holding the GPU: the message is visible to anyone who can see the waiting job and is
 mirrored to `job_records`.
 
