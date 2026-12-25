@@ -18,7 +18,7 @@ import stat
 
 import db
 
-from services import keep_original_service
+from services import keep_original_service, ownership_service
 from services.disk_usage_guard import (_Ctx, _is_link_stat, _norm, _protection, _resolve,
                                        _within)
 from services.disk_usage_hold import _changing, _require_confirm, busy_reason
@@ -73,6 +73,13 @@ def _restore_target(manifest: dict, meas: dict, ctx: _Ctx):
     return dest, None
 
 
+def _title_refusal(entry: str, manifest: dict):
+    if "title" not in manifest:
+        return None
+    from services import title_trash_service
+    return title_trash_service.restore_refusal(os.path.join(entry, TRASH_PAYLOAD), manifest["parts"])
+
+
 def trash_list() -> dict:
     """Every entry in Trash with what it was, its measured size and whether
     Restore would work now. A read-only walk with its own budget; it does not
@@ -83,6 +90,7 @@ def trash_list() -> dict:
     ctx = _Ctx()
     items = []
     total = 0
+    guest = ownership_service.guest_view(None)      # lists no private title's name
     entries = _trash_entries(trash) if trash else []
     for trash_id, entry in entries:
         manifest = _read_manifest(entry)
@@ -93,17 +101,20 @@ def trash_list() -> dict:
             meas = _measure_payload(entry, budget, manifest["parts"] if manifest else ())
             if not budget.hit:
                 size, files = meas["size"], meas["files"]
-                restorable = bool(manifest) and _restore_target(manifest, meas, ctx)[1] is None
+                restorable = (bool(manifest) and _restore_target(manifest, meas, ctx)[1] is None
+                              and _title_refusal(entry, manifest) is None)
                 kind = kind or meas["kind"]
         total += size or 0
         items.append({
             "id": trash_id,
             "original_path_relative": "/".join(manifest["parts"]) if manifest else None,
+            "title": None if guest and (manifest or {}).get("private") else (manifest or {}).get("title"),
             "kind": kind, "size_bytes": size, "file_count": files,
             "trashed_at": manifest["trashed_at"] if manifest else None,
             "restorable": restorable,
             "from_kept_title": bool(manifest)
-                               and keep_original_service.trashed_from_pinned_title(manifest["parts"]),
+                               and (manifest.get("kept", False)
+                                    or keep_original_service.trashed_from_pinned_title(manifest["parts"])),
         })
     return {"items": items, "size_bytes": total, "item_count": len(items),
             "partial": bool(budget.hit), "busy_reason": busy_reason()}
@@ -130,6 +141,7 @@ def trash_restore(trash_id, confirm=False) -> dict:
             raise ConflictError("This is too large to check completely before restoring.",
                                 details={"reason": "cannot_restore"})
         dest, reason = _restore_target(manifest, meas, _Ctx())
+        reason = reason or _title_refusal(entry, manifest)
         if reason or dest is None:
             raise ConflictError(str(reason), details={"reason": "cannot_restore"})
         payload = os.path.join(entry, TRASH_PAYLOAD)
@@ -144,6 +156,13 @@ def trash_restore(trash_id, confirm=False) -> dict:
         except OSError:
             raise ConflictError("Couldn't put it back (it may be in use), so nothing was "
                                 "changed.", details={"reason": "cannot_restore"}) from None
+        if "title" in manifest:
+            from services import title_trash_service
+            try:
+                title_trash_service.bring_back(dest, manifest["parts"])
+            except BaseException:
+                _rename_no_overwrite(dest, payload, manifest["kind"])
+                raise
         _drop_entry_shell(entry)
         if manifest["kind"] == "file":
             from services import raw_video_cleanup_service
