@@ -5,7 +5,7 @@ from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 
-from api.schemas.common import ConfirmRequest, JobStarted, SourceFailedChapter
+from api.schemas.common import ConfirmRequest, SourceFailedChapter
 
 __all__ = [
     "ComicOptionsUpdate",

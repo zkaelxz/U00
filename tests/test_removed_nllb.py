@@ -10,7 +10,6 @@ from core import Line
 from services import (benchmark_lab_service, drama_service, engine_routing_service, settings_service,
                       translate_preset_service, translate_run_service as svc, translate_service)
 from lib.errors import InvalidInputError
-from tests.saved_settings import patch_setting
 
 
 @pytest.fixture(autouse=True)
