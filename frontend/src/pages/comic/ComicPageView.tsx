@@ -41,6 +41,8 @@ type Props = {
   boxText: boolean
   // Set when a tap on a text box should open it for editing.
   onLineTap?: (idx: number) => void
+  // Text left as drawn on this page: marks where a tap shows its English (drawn as nothing).
+  leftText?: ComicRegionsResponse | null
   // Box numbers to mark (from a warning that names them).
   flashBoxes?: number[]
   // Set where a held finger or a right-click on the picture opens the page menu (save, share, cover).
@@ -57,7 +59,7 @@ type Props = {
   adStrips?: { key: string; srcs: string[]; series: string }
 }
 
-export function ComicPageView({ page, number, count, src, fit, eager, mounted = true, regions, described = null, boxText, onLineTap, flashBoxes, menu, peekSrc, onProblem, figureRef, retryBusy = false, cropBorders = false, adStrips }: Props) {
+export function ComicPageView({ page, number, count, src, fit, eager, mounted = true, regions, described = null, boxText, onLineTap, leftText = null, flashBoxes, menu, peekSrc, onProblem, figureRef, retryBusy = false, cropBorders = false, adStrips }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [peeking, setPeeking] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -240,6 +242,18 @@ export function ComicPageView({ page, number, count, src, fit, eager, mounted = 
             })}
           </div>
         )}
+        {!shownProblem && mounted && leftText?.left_as_drawn?.map((r) => {
+          const whole = regionBox(r, leftText.width ?? w, leftText.height ?? h)
+          const box = whole && crop ? boxInCrop(whole, crop) : whole
+          return box && (
+            <span
+              key={r.idx}
+              className="comic-left-text"
+              data-left-text={`${page.id}:${r.idx}`}
+              style={{ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` }}
+            />
+          )
+        })}
       </div>
       {/* Mounted only while open: a long strip has hundreds of pages and each sheet is a dialog. */}
       {menu && menuOpen && (

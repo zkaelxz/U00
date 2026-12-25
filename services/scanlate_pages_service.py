@@ -152,6 +152,12 @@ def notes_to_json(notes) -> str:
     return json.dumps(out, ensure_ascii=False)
 
 
+def left_out_fields(drama_id: int, page_ids: list) -> dict:
+    """What a job's result says about the pages it left out, by the numbers the page view shows."""
+    numbers = [n for n, p in enumerate(db.list_pages(drama_id), start=1) if p["id"] in set(page_ids)]
+    return {"left_out_count": len(numbers), "left_out_pages": numbers} if numbers else {}
+
+
 def parse_notes(raw) -> list:
     try:
         data = json.loads(raw or "[]")

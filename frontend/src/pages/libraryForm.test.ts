@@ -137,3 +137,9 @@ describe('createProblemField', () => {
     expect(createProblemField({ source_language: 'zh', title_en: 'A', source_url: 'x' })).toBeNull()
   })
 })
+
+describe('validateCreate names the field that is too long', () => {
+  it('uses the form label, not the stored field name', () => {
+    expect(validateCreate({ source_language: 'zh', media_type: 'anime', title_zh: 'x'.repeat(301) })).toBe('Original title is too long (max 300 characters).')
+  })
+})

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { getNextEpisode, prepareNextEpisode } from '../../api/nextEpisode'
 import { ButtonLink } from '../../components/Button'
 import { buttonClass } from '../../components/uiClasses'
+import { noteSeriesTitles } from '../../nav/navHistory'
 import { routeHref } from '../../router'
 import type { NextEpisode } from '../../types/nextEpisode'
 import { nextCardText, shouldPrepareNext } from './nextLogic'
@@ -83,6 +84,12 @@ export function NextCard({ id, boxRef, canStart }: { id: number; boxRef: RefObje
       window.clearInterval(timer)
     }
   }, [near, id, canStart, prepare])
+
+  // The next episode is in this title's series, so opening it keeps the page Watch was opened from.
+  const nextId = next?.drama_id
+  useEffect(() => {
+    if (nextId != null) noteSeriesTitles([id, nextId])
+  }, [id, nextId])
 
   const label = nextCardText(next, ended)
   if (!next || label === null) return null

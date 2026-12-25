@@ -594,3 +594,71 @@ def test_a_file_held_open_on_windows_is_not_called_a_rights_problem(setup, monke
     with pytest.raises(DependencyUnavailableError) as e:
         jf.send_to_jellyfin(drama, item_id="ep1", refresh=False)
     assert str(e.value) == jf._WRITE_FAILED
+
+
+def test_transcoding_video_reads_sessions_with_a_short_timeout(setup, monkeypatch):
+    seen = []
+    real = jf.http.request
+
+    def spy(*a, **kw):
+        seen.append((kw["timeout"], kw["deadline"]))
+        return real(*a, **kw)
+    monkeypatch.setattr(jf.http, "request", spy)
+    sessions = [{"UserName": "Alex Example"},
+                {"NowPlayingItem": {"Name": "Movie"}, "TranscodingInfo": {"IsVideoDirect": False, "VideoCodec": "h264",
+                                     "HardwareAccelerationType": "nvenc"}}]
+    FakeSession.routes[("GET", "/Sessions")] = lambda p: Resp(200, sessions)
+    assert jf.transcoding_video() is True
+    assert seen == [(jf.SESSIONS_TIMEOUT, jf.SESSIONS_DEADLINE)]
+    assert FakeSession.calls[-1][3]["Authorization"] == f'MediaBrowser Token="{KEY}"'
+
+
+def test_transcoding_video_ignores_direct_play_and_remux(setup):
+    sessions = [{"NowPlayingItem": {"Name": "Movie"}},
+                {"TranscodingInfo": {"IsVideoDirect": True, "IsAudioDirect": False}}]
+    FakeSession.routes[("GET", "/Sessions")] = lambda p: Resp(200, sessions)
+    assert jf.transcoding_video() is False
+    FakeSession.routes[("GET", "/Sessions")] = lambda p: Resp(200, [])
+    assert jf.transcoding_video() is False
+
+
+def test_transcoding_video_fails_closed_with_fixed_text(setup):
+    FakeSession.routes[("GET", "/Sessions")] = lambda p: Resp(200, {"not": "a list"})
+    with pytest.raises(DependencyUnavailableError):
+        jf.transcoding_video()
+    FakeSession.routes[("GET", "/Sessions")] = lambda p: Resp(401)
+    with pytest.raises(DependencyUnavailableError) as e:
+        jf.transcoding_video()
+    assert KEY not in str(e.value) and URL not in str(e.value)
+    jf.set_config(enabled=False)
+    with pytest.raises(ConflictError):
+        jf.transcoding_video()
+
+
+def test_transcoding_video_ignores_audio_only_and_software_transcodes(setup):
+    music = {"IsVideoDirect": False, "IsAudioDirect": False, "VideoCodec": None,
+             "AudioCodec": "aac", "HardwareAccelerationType": "nvenc"}
+    software = {"IsVideoDirect": False, "VideoCodec": "h264", "HardwareAccelerationType": "none"}
+    older_server = {"IsVideoDirect": False, "VideoCodec": "h264"}
+    for info in (music, software, older_server):
+        FakeSession.routes[("GET", "/Sessions")] = lambda p, info=info: Resp(
+            200, [{"TranscodingInfo": info}])
+        assert jf.transcoding_video() is False
+
+
+def test_transcoding_video_ignores_a_server_on_another_machine(setup, monkeypatch):
+    monkeypatch.setattr(jf.socket, "getaddrinfo",
+                        lambda host, port, **kw: [(2, 1, 6, "", (
+                            "192.168.1.20" if host == "192.168.1.20" else "192.168.1.30", port))])
+    FakeSession.routes[("GET", "/Sessions")] = lambda p: Resp(200, [{"TranscodingInfo": {
+        "IsVideoDirect": False, "VideoCodec": "h264", "HardwareAccelerationType": "nvenc"}}])
+    assert jf.transcoding_video() is False
+    assert not [c for c in FakeSession.calls if c[1] == "/Sessions"]
+
+
+def test_transcoding_video_failures_are_logged_at_debug_only(setup, caplog):
+    FakeSession.routes[("GET", "/Sessions")] = lambda p: Resp(500)
+    with caplog.at_level("INFO", logger=jf.log.name):
+        with pytest.raises(DependencyUnavailableError):
+            jf.transcoding_video()
+    assert not [r for r in caplog.records if r.levelno >= 20]
