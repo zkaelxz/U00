@@ -7,7 +7,6 @@ export type SettingsToggleKey =
   | 'notify_on_completion'
   | 'use_gpu'
   | 'gemini_free_tier'
-  | 'bulk_auto_resume'
   | 'offer_provider_models'
   | 'remote_uploads'
   | 'remote_uploads_auto_off'

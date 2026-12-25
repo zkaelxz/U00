@@ -62,7 +62,6 @@ export const ROUTE_SWEEP: Record<Route['name'], Entry> = {
   share: { hash: '#/share?url=https%3A%2F%2Fvideo.example%2Fwatch%3Fv%3D1' },
   sources: { hash: '#/sources', mocks: mockSources },
   'sources-manage': { hash: '#/sources/manage', mocks: mockSources },
-  discover: { hash: '#/discover' },
   live: { hash: '#/live' },
   updates: { hash: '#/updates', mocks: trackedSeries },
   history: { hash: '#/history' },

@@ -5,7 +5,6 @@ import {
   extractionAccess,
   extractionMeta,
   pastedHtmlProblem,
-  pastedListingProblem,
   playableResources,
   preflightFacts,
   preflightTone,
@@ -29,11 +28,6 @@ describe('pasted input checks', () => {
     expect(pastedHtmlProblem('  ')).toMatch(/Paste/)
     expect(pastedHtmlProblem('<html>')).toBeNull()
     expect(pastedHtmlProblem('白'.repeat(1_700_000))).toMatch(/5 MB/)
-  })
-  it('listing: empty and too long', () => {
-    expect(pastedListingProblem('')).toMatch(/Paste/)
-    expect(pastedListingProblem('x')).toBeNull()
-    expect(pastedListingProblem('x'.repeat(200_001))).toMatch(/200,000/)
   })
 })
 

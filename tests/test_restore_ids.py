@@ -92,7 +92,9 @@ THEMES = {"ann": "dark", "ben": "sepia", "cid": "oled"}
 def _things_of(name, uid):
     did = db.create_drama(title_en=name, owner_user_id=uid)
     db.create_shared_glossary_group(name, uid)
-    db.create_known_title(title_original=name, created_by_user_id=uid)
+    # The removed Discover catalogue's table stays in old libraries, so a restore still maps its owner column.
+    with db.get_conn() as conn:
+        conn.execute("INSERT INTO known_titles (title_original, created_by_user_id) VALUES (?, ?)", (name, uid))
     with db.spending_for(uid):
         db.log_usage(did, "claude", "m", "translate", estimated_cost_usd=uid + 0.5)
         db.create_bulk_job(did, "claude", "m", "submitted", [], provider_batch_id=name)

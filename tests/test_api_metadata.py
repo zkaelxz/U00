@@ -36,6 +36,15 @@ PROBE = {"format": {"duration": "12.5"},
                      {"codec_type": "audio", "sample_rate": "44100"}]}
 
 
+def test_known_platforms_list_the_directory_for_the_details_autofill(local_client, isolated_db):
+    from sources import known_sites
+    r = local_client.get("/api/metadata/platforms")
+    assert r.status_code == 200
+    platforms = r.json()["platforms"]
+    assert len(platforms) == len(known_sites.KNOWN_SITES) > 0
+    assert {"name", "url"} <= set(platforms[0])
+
+
 def test_analyze_media(local_client, drama, monkeypatch):
     folder = db.drama_dir(drama)
     with open(os.path.join(folder, "audio.wav"), "wb") as f:

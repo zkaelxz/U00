@@ -170,7 +170,6 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   e('extension', 'Browser extension', 'bridge capture'),
 
   e('performance', 'Jobs and GPU', 'performance gpu use gpu limit jobs at once parallel ollama graphics'),
-  e('performance', 'Resume interrupted batches', 'batch resume bulk auto resume startup translation batches'),
   e('performance', 'Keep free memory', 'vram ram graphics reserve other programs pause hot temperature stop jellyfin'),
   e('advanced', 'Offline, paths and limits', 'advanced ocr offline models downloads uploads'),
   e('advanced', 'Ollama context window', 'num_ctx tokens offline'),

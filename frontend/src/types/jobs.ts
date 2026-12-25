@@ -20,7 +20,7 @@ type LooseJobKeys =
 export type JobLike<K extends keyof JobRecord> =
   Pick<JobRecord, Exclude<K, LooseJobKeys>> & Partial<Pick<JobRecord, Extract<K, LooseJobKeys>>>
 
-export type JobPage = 'title' | 'sources' | 'discover' | 'live' | 'settings' | 'diagnostics'
+export type JobPage = 'title' | 'sources' | 'live' | 'settings' | 'diagnostics'
 
 export type JobKind =
   | 'transcribe' | 'translate' | 'align' | 'dub' | 'export' | 'review' | 'import' | 'other'

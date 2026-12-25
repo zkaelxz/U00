@@ -68,7 +68,6 @@ function overview() {
     gemini_free_tier: false,
     openai_compatible_free: null as boolean | null,
     openai_compatible_at_home: false,
-    bulk_auto_resume: false,
     preferences: { ...PREFS },
     endpoints: { ollama_url: null as string | null, openai_compatible_url: null as string | null },
     upload_max_mb_from_env: false,

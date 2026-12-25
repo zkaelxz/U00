@@ -370,8 +370,8 @@ def test_saved_preference_reads_back_through_get(isolated_db):
 
 
 def test_legacy_toggles_read_back_under_their_old_names(isolated_db):
-    settings_service.set_settings({"bulk_auto_resume": True, "use_gpu": True})
-    assert settings_service.get("bulk_auto_resume") is True
+    settings_service.set_settings({"gemini_free_tier": True, "use_gpu": True})
+    assert settings_service.get("gemini_free_tier") is True
     assert settings_service.get("use_gpu") is True
 
 

@@ -567,8 +567,7 @@ def test_stored_names_of_a_title_become_aliases_and_private_ones_stay_private(is
     db.create_drama(title_en="Sample Quest", title_zh="样例任务", source_language="zh", media_type="audio")
     db.create_drama(title_en="Hidden Quest", title_zh="隐藏任务", source_language="zh",
                               media_type="audio", owner_user_id=7, is_private=1)
-    db.create_known_title(title_original="サンプル探索", title_en="Sample Quest", language="ja", media_type="audio")
-    assert title_alias_service.stored_aliases("sample quest") == ["样例任务", "サンプル探索"]
+    assert title_alias_service.stored_aliases("sample quest") == ["样例任务"]
     assert title_alias_service.stored_aliases("hidden quest") == ["隐藏任务"]
     assert title_alias_service.stored_aliases("hidden quest", owner_user_id=8) == []
     assert title_alias_service.stored_aliases("hidden quest", owner_user_id=7) == ["隐藏任务"]

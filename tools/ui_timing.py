@@ -57,7 +57,7 @@ FIND_QUERIES_LONG = FIND_QUERIES + [
     ("zh", "一人之下", "一人之下"),
     ("zh", "Under One Person", "under one person|outcast"),
 ]
-# Original/English pairs from the set above, stored in the Discover catalog of a test instance so the alias lookup has names to find.
+# Original/English pairs from the set above, stored as library titles of a test instance so the alias lookup has names to find.
 FIND_NAME_PAIRS = [
     ("ja", "進撃の巨人", "Attack on Titan"), ("ja", "鬼滅の刃", "Demon Slayer"), ("ja", "呪術廻戦", "Jujutsu Kaisen"),
     ("ko", "나 혼자만 레벨업", "Solo Leveling"), ("ko", "전지적 독자 시점", "Omniscient Reader"),
@@ -220,11 +220,11 @@ def review_synthetic(line_count: int) -> str:
 
 
 def seed_names(client: "Client") -> int:
-    """Adds FIND_NAME_PAIRS to a test instance's catalog (an empty one gives the alias lookup nothing to read)."""
+    """Adds FIND_NAME_PAIRS to a test instance's library (an empty one gives the alias lookup nothing to read)."""
     added = 0
     for lang, original, english in FIND_NAME_PAIRS:
-        status, _ = client.call("POST", "/discover/titles", {
-            "title_original": original, "title_en": english, "language": lang,
+        status, _ = client.call("POST", "/dramas", {
+            "title_zh": original, "title_en": english, "source_language": lang,
             "media_type": {"ja": "manga", "ko": "manhwa", "zh": "manhua"}[lang]})
         added += status == 201
     return added
@@ -234,7 +234,7 @@ def find_http(port: str, long_set: bool = False, reverse: bool = False, gap_seed
               seed: bool = False) -> str:
     client = Client(port)
     if seed:
-        print(f"Catalog: {seed_names(client)} of {len(FIND_NAME_PAIRS)} name pairs added.", file=sys.stderr)
+        print(f"Library: {seed_names(client)} of {len(FIND_NAME_PAIRS)} name pairs added.", file=sys.stderr)
     queries = list(FIND_QUERIES_LONG if long_set else FIND_QUERIES)
     if reverse:
         queries.reverse()  # a site's rate limit after the first run must not favour the same searches twice
@@ -329,7 +329,7 @@ def main(argv=None) -> int:
     ap.add_argument("--long", action="store_true", help="find: the 24-search set")
     ap.add_argument("--reverse", action="store_true", help="find: run the set last to first")
     ap.add_argument("--gap-seed", type=int, default=None, help="find: wait 30-60 s between searches (seeded)")
-    ap.add_argument("--seed-names", action="store_true", help="find: first add the name pairs to the test catalog")
+    ap.add_argument("--seed-names", action="store_true", help="find: first add the name pairs to the test library")
     args = ap.parse_args(argv)
     if args.screen == "library":
         print(library_synthetic(args.synthetic, args.lines_per_title) if args.synthetic else library_http(args.port))

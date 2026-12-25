@@ -13,7 +13,6 @@ import { humanize } from '../../components/labels'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { buttonClass } from '../../components/uiClasses'
-import { useDeveloperMode } from '../../hooks/developerMode'
 import { useHolds } from '../../hooks/useHolds'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { usePersistedState } from '../../hooks/usePersistedState'
@@ -116,7 +115,6 @@ export function SearchPanel({ sources: loaded, remote, canLink, job, resultsHidd
   const ready = loaded !== null
   const [query, setQuery] = useState('')
   const box = useRef<HTMLInputElement>(null)
-  const developerMode = useDeveloperMode()
   // Unticked source names; everything else searchable is ticked.
   const [excluded, setExcluded] = usePersistedState<string[]>('sources.searchIn', [])
   const [shown, setShown] = useState(RESULTS_PAGE)
@@ -323,7 +321,6 @@ export function SearchPanel({ sources: loaded, remote, canLink, job, resultsHidd
           sources={sources}
         />
       )}
-      {canLink && developerMode && <p className="muted">No link yet? <a href={routeHref({ name: 'discover' })}>Discover</a> finds titles on official platforms and baihehub.</p>}
 
       <ErrorBanner error={job.startError} onDismiss={job.clearStartError} describe={{ serverText: true }} />
 

@@ -93,8 +93,6 @@ const TOGGLE_HELP: Partial<Record<SettingsToggleKey, string>> = {
   notify_on_completion: 'Shows a Windows pop-up on this PC when a job finishes.',
   use_gpu:
     'Transcription, speaker detection and comic text removal run on the GPU when there is one (much faster). Off runs them on the processor, and a title with Separate vocals first turned on stops, because that step cannot be kept off the GPU.',
-  bulk_auto_resume:
-    'On: after a restart, unfinished translation batches wait until you press Resume on the title, and one notification says so, so nothing is spent until then. Off: they still wait for Resume, with no notification.',
 }
 
 // A tab left open would otherwise show old text, and typing in it would save over what another tab changed.
@@ -430,7 +428,6 @@ export default function SettingsPage() {
                         )}
                       </span>
                     </Field>
-                    {toggleField('bulk_auto_resume')}
                   </div>
                   <KeepFreeMemory {...prefProps} />
                 </Card>

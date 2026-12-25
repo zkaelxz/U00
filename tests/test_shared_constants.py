@@ -11,7 +11,7 @@ from story import story_context
 from core import LANGUAGE_NAMES
 from translate import translation_guide
 from api.schemas import benchmark as benchmark_schemas
-from services import (reader_service, source_service, benchmark_lab_service, discover_catalog_service, drama_service,
+from services import (reader_service, source_service, benchmark_lab_service, drama_service,
                       live_service, media_export_service, media_upload_service,
                       transcribe_service, voice_clone_service)
 
@@ -40,12 +40,10 @@ def test_language_copies_are_the_shared_objects():
         assert mod.LANGUAGE_NAMES is core.LANGUAGE_NAMES
     assert drama_service.SOURCE_LANGUAGES is core.SOURCE_LANGUAGES
     assert live_service.SOURCE_LANGUAGES is core.SOURCE_LANGUAGES
-    assert discover_catalog_service.SOURCE_LANGUAGES is core.SOURCE_LANGUAGES
     assert benchmark_lab_service.SOURCE_LANGUAGES is core.SOURCE_LANGUAGES
     assert transcribe_service.SOURCE_LANGUAGES is core.SOURCE_LANGUAGES
     assert not hasattr(transcribe_service, "_SOURCE_LANGUAGES")
     assert not hasattr(drama_service, "_SOURCE_LANGUAGES")
-    assert not hasattr(discover_catalog_service, "LANGUAGES")
 
 
 def test_benchmark_schema_literal_matches_source_languages():

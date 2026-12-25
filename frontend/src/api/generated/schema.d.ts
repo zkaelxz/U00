@@ -5616,188 +5616,6 @@ export interface components {
             /** Job Id */
             job_id: string;
         };
-        /** DiscoverBaihehubHit */
-        DiscoverBaihehubHit: {
-            /** Snippet */
-            snippet: string;
-            /** Title */
-            title: string;
-            /** Url */
-            url: string;
-        };
-        /** DiscoverBaihehubResult */
-        DiscoverBaihehubResult: {
-            /** Fallback Url */
-            fallback_url: string;
-            /** Results */
-            results: components["schemas"]["DiscoverBaihehubHit"][];
-        };
-        /** DiscoverBaihehubSearchRequest */
-        DiscoverBaihehubSearchRequest: {
-            /** Q */
-            q: string;
-        };
-        /** DiscoverBulkCommitRequest */
-        DiscoverBulkCommitRequest: {
-            /** Entries */
-            entries: components["schemas"]["DiscoverBulkEntry"][];
-            /**
-             * Source Label
-             * @default
-             */
-            source_label?: string;
-        };
-        /** DiscoverBulkCommitResult */
-        DiscoverBulkCommitResult: {
-            /** Added */
-            added: number;
-            /** Ids */
-            ids: number[];
-            /** Skipped */
-            skipped: number;
-        };
-        /** DiscoverBulkEntry */
-        DiscoverBulkEntry: {
-            /**
-             * Author
-             * @default
-             */
-            author?: string;
-            /** Entry Id */
-            entry_id?: string | null;
-            /**
-             * Has Audio Drama
-             * @default false
-             */
-            has_audio_drama?: boolean;
-            /**
-             * Language
-             * @default zh
-             */
-            language?: string;
-            /**
-             * Source Url
-             * @default
-             */
-            source_url?: string;
-            /**
-             * Tags
-             * @default
-             */
-            tags?: string;
-            /** Title */
-            title: string;
-        };
-        /** DiscoverBulkExtractRequest */
-        DiscoverBulkExtractRequest: {
-            /** Engine */
-            engine?: string | null;
-            /**
-             * Source Label
-             * @default
-             */
-            source_label?: string;
-            /** Urls */
-            urls: string[];
-        };
-        /**
-         * DiscoverImportSuggestion
-         * @description A suggestion only; nothing is written. Apply it with POST /api/discover/titles.
-         */
-        DiscoverImportSuggestion: {
-            /** Found */
-            found: boolean;
-            /** Message */
-            message: string;
-            /** Needs Manual */
-            needs_manual: boolean;
-            /** Suggestion */
-            suggestion: {
-                [key: string]: string;
-            };
-        };
-        /** DiscoverImportSuggestionRequest */
-        DiscoverImportSuggestionRequest: {
-            /** Engine */
-            engine?: string | null;
-            /** Url */
-            url: string;
-        };
-        /**
-         * DiscoverJobResult
-         * @description `result` is the job's own result once set: bulk extract
-         *     {entries, pages, source_label}; navigation help {labels, steps,
-         *     needs_manual, message}. Nothing run yet in this process: status "idle",
-         *     job_id "", progress 0, no result.
-         */
-        DiscoverJobResult: {
-            /** Job Id */
-            job_id: string;
-            /** Message */
-            message: string;
-            /** Progress */
-            progress: number;
-            /** Result */
-            result: {
-                [key: string]: unknown;
-            } | null;
-            /** Status */
-            status: string | null;
-        };
-        /** DiscoverJobStarted */
-        DiscoverJobStarted: {
-            /** Job Id */
-            job_id: string;
-            /** Started */
-            started: boolean;
-        };
-        /** DiscoverNavigationHelpRequest */
-        DiscoverNavigationHelpRequest: {
-            /** Engine */
-            engine?: string | null;
-            /** Goal */
-            goal: string;
-            /**
-             * Target Language
-             * @default English
-             */
-            target_language?: string;
-            /** Url */
-            url: string;
-        };
-        /** DiscoverPlatforms */
-        DiscoverPlatforms: {
-            /** Platforms */
-            platforms: {
-                [key: string]: unknown;
-            }[];
-        };
-        /** DiscoverSearchLinks */
-        DiscoverSearchLinks: {
-            /** Links */
-            links: {
-                [key: string]: unknown;
-            }[];
-        };
-        /** DiscoverTranslateQueryRequest */
-        DiscoverTranslateQueryRequest: {
-            /**
-             * Engine
-             * @description None = Claude, the Discover default (checked as paid).
-             */
-            engine?: string | null;
-            /** Q */
-            q: string;
-        };
-        /** DiscoverTranslateQueryResult */
-        DiscoverTranslateQueryResult: {
-            /** Engine */
-            engine: string;
-            /** Query */
-            query: string;
-            /** Translated */
-            translated: string;
-        };
         /** DiskUsageClearDone */
         DiskUsageClearDone: {
             /** File Count */
@@ -8827,7 +8645,7 @@ export interface components {
              */
             owned_by_me: boolean;
             /** Page */
-            page: ("title" | "sources" | "discover" | "live" | "settings" | "diagnostics") | null;
+            page: ("title" | "sources" | "live" | "settings" | "diagnostics") | null;
             /** Progress */
             progress: number | null;
             /** Result */
@@ -8914,108 +8732,12 @@ export interface components {
             /** Total Bytes */
             total_bytes: number | null;
         };
-        /** KnownTitle */
-        KnownTitle: {
-            /** Author */
-            author: string | null;
-            /** Created At */
-            created_at: string | null;
-            /** Id */
-            id: number;
-            /** Language */
-            language: string | null;
-            /** Media Type */
-            media_type: string | null;
-            /** Source Name */
-            source_name: string | null;
-            /** Source Url */
-            source_url: string | null;
-            /** Summary En */
-            summary_en: string | null;
-            /** Summary Original */
-            summary_original: string | null;
-            /** Tags */
-            tags: string | null;
-            /** Title En */
-            title_en: string | null;
-            /** Title Original */
-            title_original: string | null;
-        };
-        /**
-         * KnownTitleCreate
-         * @description Whitelisted manual-add fields; unknown fields are 422.
-         */
-        KnownTitleCreate: {
-            /**
-             * Author
-             * @default
-             */
-            author?: string;
-            /** Language */
-            language: string;
-            /** Media Type */
-            media_type: string;
-            /**
-             * Source Name
-             * @default
-             */
-            source_name?: string;
-            /**
-             * Source Url
-             * @default
-             */
-            source_url?: string;
-            /**
-             * Summary En
-             * @default
-             */
-            summary_en?: string;
-            /**
-             * Summary Original
-             * @default
-             */
-            summary_original?: string;
-            /**
-             * Tags
-             * @default
-             */
-            tags?: string;
-            /**
-             * Title En
-             * @default
-             */
-            title_en?: string;
-            /** Title Original */
-            title_original: string;
-        };
-        /** KnownTitleDelete */
-        KnownTitleDelete: {
-            /**
-             * Confirm
-             * @default false
-             */
-            confirm?: boolean;
-        };
-        /** KnownTitleDeleted */
-        KnownTitleDeleted: {
-            /** Deleted */
-            deleted: boolean;
-            /** Id */
-            id: number;
-        };
-        /** KnownTitleList */
-        KnownTitleList: {
-            /** Titles */
-            titles: components["schemas"]["KnownTitle"][];
-            /** Total */
-            total: number;
-        };
-        /** KnownTitleSeedResult */
-        KnownTitleSeedResult: {
-            /** Added */
-            added: number;
-            /** Total */
-            total: number;
+        /** KnownPlatforms */
+        KnownPlatforms: {
+            /** Platforms */
+            platforms: {
+                [key: string]: unknown;
+            }[];
         };
         /** LanguagePack */
         LanguagePack: {
@@ -17489,11 +17211,6 @@ export interface components {
          *     query or fragment (settings_service.validate_endpoint_url).
          */
         SettingsOverview: {
-            /**
-             * Bulk Auto Resume
-             * @default false
-             */
-            bulk_auto_resume: boolean;
             choices: components["schemas"]["SettingsChoices"];
             /**
              * Desktop Popups
@@ -18085,8 +17802,6 @@ export interface components {
             asmr_stop_threshold?: number | null;
             /** Blocked Phrases */
             blocked_phrases?: string | null;
-            /** Bulk Auto Resume */
-            bulk_auto_resume?: boolean | null;
             /** Claude Reasoning */
             claude_reasoning?: string | null;
             /** Comic Glossary Custom */

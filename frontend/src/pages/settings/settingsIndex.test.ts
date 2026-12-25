@@ -86,7 +86,6 @@ describe('filterSettings', () => {
     expect(where('customize menu')).toEqual(['customize-menu'])
     expect(where('browser extension devices')).toEqual(['extension-devices'])
     expect(where('transcription experiments')).toEqual(['transcription-experiments'])
-    expect(where('batch resume')).toEqual(['performance'])
     expect(where('keep free')).toEqual(['performance'])
     expect(where('notify me')).toEqual(['notifications'])
     expect(where('tesseract')).toContain('advanced')

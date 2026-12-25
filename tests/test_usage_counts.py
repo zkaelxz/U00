@@ -80,10 +80,10 @@ def test_prune_drops_rows_past_retention(isolated_db):
 
 
 def test_settings_changes_count_the_key_not_the_value(isolated_db):
-    settings_service.set_settings({"default_locale": "en-GB", "bulk_auto_resume": False})
+    settings_service.set_settings({"default_locale": "en-GB", "use_gpu": True})
     ucs.flush()
     rows = [r for r in _rows() if r[1] == "setting"]
-    assert sorted(r[2] for r in rows) == ["bulk_auto_resume", "default_locale"]
+    assert sorted(r[2] for r in rows) == ["default_locale", "use_gpu"]
     assert "en-GB" not in json.dumps(rows)
 
 

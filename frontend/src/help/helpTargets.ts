@@ -54,7 +54,6 @@ const SCREENS: Record<string, HelpTarget> = {
   'library/library/series': { page: { name: 'series-list' }, label: 'Series' },
   'library/library/library-tools': { nav: 'library-tools' },
   'library/library/backup-and-restore': { page: { name: 'library-tools', tab: 'backup' }, label: 'Backups', pcOnly: true },
-  'library/discover-and-titles': { page: { name: 'discover' }, label: 'Discover' },
   'library/browser-extension': { settings: 'extension' },
   'library/online': { nav: 'sources' },
   'library/online/tracked-series': { page: { name: 'following' }, label: PAGE_NAMES.tracked },

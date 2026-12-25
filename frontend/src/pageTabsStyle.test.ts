@@ -5,11 +5,11 @@ const css = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8
 const frost = css('./frost.css')
 const workspace = css('./pages/workspace/workspace.css')
 
-// Rules whose selector targets a page tab strip (Tabs, the workspace stage strip, Discover's strip).
+// Rules whose selector targets a page tab strip (Tabs and the workspace stage strip).
 function tabRules(source: string) {
   return [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .map(([, selector, body]) => ({ selector: selector.replace(/\/\*[\s\S]*?\*\//g, '').trim(), body }))
-    .filter((r) => /\.ui-tab\b|\.ui-tabs\b|\.stage-tabs\b|\.discover-tab/.test(r.selector))
+    .filter((r) => /\.ui-tab\b|\.ui-tabs\b|\.stage-tabs\b/.test(r.selector))
 }
 
 describe('page tabs are underline tabs', () => {

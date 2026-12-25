@@ -85,7 +85,7 @@ const RIGHTS: Record<string, { name: string; about: string }> = {
   'engines.paid': { name: 'Paid engines', about: 'Use engines that cost money, such as Claude, Gemini, OpenAI, DeepSeek or Ollama cloud models other than Gemma 31B cloud, which everyone may use.' },
   'media.upload_member': { name: 'Upload audio and video', about: 'Send audio and video files from their phone into titles they own, up to the member upload limit in Settings (1 GB unless changed). Off unless you turn it on.' },
   'extension.send': { name: 'Browser extension and Baihe Grab', about: 'Send pages to Baihe from the browser extension or from Baihe Grab on their phone.' },
-  'library.create': { name: 'Add titles', about: 'Add titles of their own, in the Library and in Discover (up to 200), and import them from the Discover catalogue.' },
+  'library.create': { name: 'Add titles', about: 'Add titles of their own to the Library (up to 200).' },
   'media.stream': { name: 'Play media', about: 'Play audio and video and view comic pages from the PC.' },
 }
 

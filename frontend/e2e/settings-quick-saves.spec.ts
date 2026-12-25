@@ -5,7 +5,7 @@ test('two quick toggle saves keep both, even when the first answer arrives last'
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'Transcription and jobs')
   const a = page.getByRole('switch', { name: 'Use the GPU' })
-  const b = page.getByRole('switch', { name: 'Resume translation batches on start' })
+  const b = page.getByRole('switch', { name: 'Limit GPU jobs running at once' })
   const aBefore = await a.isChecked()
   const bBefore = await b.isChecked()
 

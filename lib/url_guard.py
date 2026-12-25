@@ -9,8 +9,7 @@ home's own public addresses (`set_home_addresses`), are refused before any
 connection. It returns the first validated address so
 the caller can pin its connection to it.
 
-Callers: `lib.http` (and through it `services.safe_fetch`,
-`services.metadata_service`), `services.metadata_service.check_public_url`, `sources.http_transport._requests_transport`, which re-validate every redirect hop, and
+Callers: `lib.http` (and through it `services.metadata_service`), `services.metadata_service.check_public_url`, `sources.http_transport._requests_transport`, which re-validate every redirect hop, and
 `services.egress_proxy`, which checks every connection ffmpeg and yt-dlp
 make during live capture. Error
 messages are fixed strings with no URL, host or IP in them.

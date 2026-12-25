@@ -216,7 +216,7 @@ new engine should call `post_json` rather than `requests` and `resp.json()`.
     models. Pro isn't available. The free-tier note drops these numbers. Google may use the text to improve its
     products, and people may read it.
   Callers without `engines.paid` are limited to `open_to_all_accounts` engines
-  (`translate_run_service`, `discover_lookup_service`).
+  (`translate_run_service`).
 - **Capabilities.** `ENGINE_CAPABILITIES` tags (`translate`, `instructions`,
   `long_context`, `local`, `cheap`, `grounded_search`) feed
   `services/engine_routing_service`, which resolves a task such as "episode

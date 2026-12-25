@@ -14,20 +14,6 @@ import { buildGuideIndexFile, GUIDE_INDEX_FILE } from './src/help/guideIndexFile
 const apiTarget = process.env.BAIHE_API_URL ?? 'http://127.0.0.1:8600'
 const proxy = { '/api': { target: apiTarget, changeOrigin: false } }
 
-// The Discover Catalogue tab is a compile-time constant that the minifier removes along with the tab, so only
-// a build with the constant on can run its e2e tests: BAIHE_E2E_CATALOGUE=1 (playwright.config.ts) makes one.
-const catalogueFile = 'src/pages/discover/discoverFormat.ts'
-const catalogueOn = {
-  name: 'e2e-catalogue-tab',
-  enforce: 'pre' as const,
-  transform(code: string, id: string) {
-    if (!id.endsWith(catalogueFile)) return null
-    const on = code.replace('CATALOGUE_TAB_ENABLED = false', 'CATALOGUE_TAB_ENABLED = true')
-    if (on === code) throw new Error(`${catalogueFile} no longer declares CATALOGUE_TAB_ENABLED = false`)
-    return on
-  },
-}
-
 // Help's Ask is answered by the server from the guide, and docs/ is not shipped with the app: the build
 // writes the guide's sections beside the app under a fixed name, where the server (and a content pack) finds them.
 const guideIndex: Plugin = {
@@ -42,7 +28,7 @@ const guideIndex: Plugin = {
 }
 
 export default defineConfig({
-  plugins: [react(), guideIndex, ...(process.env.BAIHE_E2E_CATALOGUE === '1' ? [catalogueOn] : [])],
+  plugins: [react(), guideIndex],
   // Pages load as separate JS chunks, but the CSS stays one file loaded up front: some pages lean on rules
   // another page's stylesheet defines, which would go missing or change order if CSS were split per page.
   build: { cssCodeSplit: false },

@@ -76,7 +76,12 @@ test('opens at page 1, pages forward and updates ?page', async ({ page }) => {
   // Only sections with data: no media, vocabulary or glossary on this drama.
   await expect(page.locator('summary', { hasText: 'Words' })).toBeVisible()
   await expect(page.locator('summary', { hasText: 'Story tools' })).toBeVisible()
+  // No note yet: a one-line link instead of an empty My notes fold; it opens the fold with the box focused.
+  await expect(page.locator('summary', { hasText: 'My notes' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Add a note for this title' }).click()
   await expect(page.locator('summary', { hasText: 'My notes' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Notes' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Add a note for this title' })).toHaveCount(0)
   for (const t of ['Watch / listen', 'Vocabulary', 'Glossary']) {
     await expect(page.locator('summary', { hasText: t })).toHaveCount(0)
   }
