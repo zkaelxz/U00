@@ -659,44 +659,65 @@ function FilterFields({ status, onStatus, value, onChange, reloadKey, active }: 
   return (
     <>
       <div className="filters">
-        <select aria-label="Language" value={value.source_language} onChange={set('source_language')}>
-          <option value="">Any language</option>
-          {SOURCE_LANGUAGES.map((l) => (
-            <option key={l} value={l}>{languageLabel(l)}</option>
-          ))}
-        </select>
-        <select aria-label="Status" value={status} onChange={(e) => onStatus(e.target.value)}>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>{s ? statusLabel(s) : 'Any status'}</option>
-          ))}
-        </select>
-        <select aria-label="Studio" value={value.studio} onChange={set('studio')}>
-          <option value="">Any studio</option>
-          {withCurrent(options?.studios ?? [], value.studio).map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
-        <select aria-label="Reading state" value={value.reading_state} onChange={set('reading_state')}>
-          {READING_STATES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-        </select>
-        <select aria-label="Author" value={value.author} onChange={set('author')}>
-          <option value="">Any author</option>
-          {withCurrent(options?.authors ?? [], value.author).map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
-        <select aria-label="Voice actor" value={value.voice_actor} onChange={set('voice_actor')}>
-          <option value="">Any voice actor</option>
-          {withCurrent(options?.voice_actors ?? [], value.voice_actor).map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
-        <select aria-label="Type" value={value.media_type} onChange={set('media_type')}>
-          <option value="">Any type</option>
-          {withCurrent(MEDIA_TYPES, value.media_type).map((t) => (
-            <option key={t} value={t}>{mediaTypeLabel(t)}</option>
-          ))}
-        </select>
+        <label>
+          Language
+          <select aria-label="Language" value={value.source_language} onChange={set('source_language')}>
+            <option value="">Any language</option>
+            {SOURCE_LANGUAGES.map((l) => (
+              <option key={l} value={l}>{languageLabel(l)}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Status
+          <select aria-label="Status" value={status} onChange={(e) => onStatus(e.target.value)}>
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>{s ? statusLabel(s) : 'Any status'}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Studio
+          <select aria-label="Studio" value={value.studio} onChange={set('studio')}>
+            <option value="">Any studio</option>
+            {withCurrent(options?.studios ?? [], value.studio).map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Reading state
+          <select aria-label="Reading state" value={value.reading_state} onChange={set('reading_state')}>
+            {READING_STATES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          </select>
+        </label>
+        <label>
+          Author
+          <select aria-label="Author" value={value.author} onChange={set('author')}>
+            <option value="">Any author</option>
+            {withCurrent(options?.authors ?? [], value.author).map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Voice actor
+          <select aria-label="Voice actor" value={value.voice_actor} onChange={set('voice_actor')}>
+            <option value="">Any voice actor</option>
+            {withCurrent(options?.voice_actors ?? [], value.voice_actor).map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Type
+          <select aria-label="Type" value={value.media_type} onChange={set('media_type')}>
+            <option value="">Any type</option>
+            {withCurrent(MEDIA_TYPES, value.media_type).map((t) => (
+              <option key={t} value={t}>{mediaTypeLabel(t)}</option>
+            ))}
+          </select>
+        </label>
       </div>
       {options && visibleTags(options.custom_tags).length > 0 && (
         <fieldset className="tag-filter">
