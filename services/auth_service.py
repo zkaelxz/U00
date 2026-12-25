@@ -359,21 +359,48 @@ def _require_pc_for_admin(row, at_pc: bool):
 MAX_DISPLAY_NAME = 100   # matches AdminAddUserRequest and the form
 
 ADD_AT_PC_ONLY = "People can only be added at the main PC."
+ADD_PRESETS = ("member", "paid")
+
+
+def _check_paid_cap(monthly_cap_usd) -> float:
+    if isinstance(monthly_cap_usd, bool) or not isinstance(monthly_cap_usd, (int, float)) \
+            or not 0 < monthly_cap_usd <= MAX_MEMBER_PAID_CAP_USD:
+        raise InvalidInputError(f"Enter a limit above $0 and at most ${MAX_MEMBER_PAID_CAP_USD:,.0f}, "
+                                "or clear it.")
+    return float(monthly_cap_usd)
 
 
 def admin_add_user(email: str, display_name: str = "", extension_send: bool = False,
-                   actor_id=None, at_pc: bool = False) -> dict:
+                   actor_id=None, at_pc: bool = False, preset: str = "member",
+                   monthly_paid_cap_usd=None) -> dict:
     """The People screen's "Add a person": `add_user` (household defaults),
     plus `extension.send` when asked; returns the admin_list_users row.
+    `preset` "paid" also gives Paid engines with the member's own monthly
+    limit (required, so a paid member never starts with only the library-wide
+    cap as their brake). Every input is checked before anything is written.
     PC-only (403 elsewhere, checked before the email is looked at, so a
     remote session learns nothing about who is listed): a new account can
     sign in from the internet, and a remote admin session has no second
     factor. Never makes an admin; that stays `python -m api grant-admin`."""
     if not at_pc:
         raise ForbiddenError(ADD_AT_PC_ONLY)
+    if preset not in ADD_PRESETS:
+        raise InvalidInputError("Choose Household member or Member + paid AI.")
+    if preset == "paid":
+        if monthly_paid_cap_usd is None:
+            raise InvalidInputError("Enter their paid limit a month.")
+        monthly_paid_cap_usd = _check_paid_cap(monthly_paid_cap_usd)
+    elif monthly_paid_cap_usd is not None:
+        raise InvalidInputError("Only Member + paid AI has a paid limit.")
     user = add_user(email, " ".join(str(display_name or "").split()), actor_id=actor_id)
+    uid = user["id"]
     if extension_send:
-        user = grant_permission(user["id"], "extension.send", actor_id=actor_id)
+        user = grant_permission(uid, "extension.send", actor_id=actor_id)
+    if preset == "paid":
+        grant_permission(uid, PAID_PERMISSION, actor_id=actor_id)
+        db.auth_update_user(uid, monthly_paid_cap_usd=monthly_paid_cap_usd)
+        write_audit(actor_id, "user.paid_limit", f"user {uid}: ${monthly_paid_cap_usd:.2f}")
+        user = get_user(uid)
     return _admin_view(user, actor_id, time.time())
 
 
@@ -540,11 +567,7 @@ def admin_set_paid_limit(user_id: int, monthly_cap_usd, actor_id=None) -> dict:
     if row["is_admin"]:
         raise ConflictError("Admins have no limit of their own; the monthly cap in Settings applies.")
     if monthly_cap_usd is not None:
-        if isinstance(monthly_cap_usd, bool) or not isinstance(monthly_cap_usd, (int, float)) \
-                or not 0 < monthly_cap_usd <= MAX_MEMBER_PAID_CAP_USD:
-            raise InvalidInputError(f"Enter a limit above $0 and at most ${MAX_MEMBER_PAID_CAP_USD:,.0f}, "
-                                    "or clear it.")
-        monthly_cap_usd = float(monthly_cap_usd)
+        monthly_cap_usd = _check_paid_cap(monthly_cap_usd)
     db.auth_update_user(user_id, monthly_paid_cap_usd=monthly_cap_usd)
     write_audit(actor_id, "user.paid_limit",
                 f"user {user_id}: " + ("none" if monthly_cap_usd is None else f"${monthly_cap_usd:.2f}"))

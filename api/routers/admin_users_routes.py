@@ -3,7 +3,7 @@ api/routers/admin_users_routes.py -- user administration and the read-only
 audit log view. Thin: the rules live in `services/auth_service.py`.
 
     GET  /api/admin/users                            list users
-    POST /api/admin/users                            add a person (PC only)
+    POST /api/admin/users                            add a person (PC only), as a member or paid member
     DELETE /api/admin/users/{user_id}                delete a deactivated member
     POST /api/admin/users/{user_id}/deactivate       block + end their sessions
     POST /api/admin/users/{user_id}/activate         unblock
@@ -70,13 +70,15 @@ def list_users(request: Request, response: Response):
 
 
 @router.post("/users", dependencies=_ADMIN, response_model=AdminUser,
-             summary="Add a person with the household rights (PC only)")
+             summary="Add a person as a household member or paid member (PC only)")
 def add_user(body: AdminAddUserRequest, request: Request, response: Response):
     mark_no_store(response)
     return auth_service.admin_add_user(body.email, body.display_name,
                                        extension_send=body.extension_send,
                                        actor_id=principal_user_id(request),
-                                       at_pc=is_local_request(request))
+                                       at_pc=is_local_request(request),
+                                       preset=body.preset,
+                                       monthly_paid_cap_usd=body.monthly_paid_cap_usd)
 
 
 @router.delete("/users/{user_id}", dependencies=_ADMIN, response_model=AdminUserDeleted,

@@ -1124,6 +1124,31 @@ def test_adding_a_person_never_makes_an_admin(isolated_db):
     assert not any(p.startswith("admin.") for p in r.json()["permissions"])
 
 
+def test_adding_a_paid_member_gives_paid_engines_with_their_own_limit(isolated_db):
+    a, s = _admin()
+    r = loopback_client(_app()).post("/api/admin/users", headers=_h(s),
+                                     json={"email": "kim@example.com", "preset": "paid", "monthly_paid_cap_usd": 5})
+    assert r.status_code == 200
+    body = r.json()
+    assert not body["is_admin"] and body["monthly_paid_cap_usd"] == 5.0
+    assert sorted(body["permissions"]) == sorted(auth_service.HOUSEHOLD_DEFAULT_PERMISSIONS + ("engines.paid",))
+    assert [e["detail_redacted"] for e in _audit("permission.grant")] == [f"user {body['id']}: engines.paid"]
+    assert [e["detail_redacted"] for e in _audit("user.paid_limit")] == [f"user {body['id']}: $5.00"]
+
+
+def test_adding_a_person_checks_the_preset_and_its_limit_before_writing(isolated_db):
+    c = loopback_client(_app("off"))
+    for bad in ({"email": "kim@example.com", "preset": "paid"},
+                {"email": "kim@example.com", "preset": "paid", "monthly_paid_cap_usd": 0},
+                {"email": "kim@example.com", "preset": "paid", "monthly_paid_cap_usd": 100001},
+                {"email": "kim@example.com", "preset": "paid", "monthly_paid_cap_usd": "5"},
+                {"email": "kim@example.com", "monthly_paid_cap_usd": 5},
+                {"email": "kim@example.com", "preset": "owner"}):
+        assert c.post("/api/admin/users", headers=LOCAL_POST, json=bad).status_code in (400, 422), bad
+    assert auth_service.list_users() == []
+    assert _audit("user.add") == []
+
+
 # --- delete a person ------------------------------------------------------------
 
 def test_admin_at_the_pc_deletes_a_deactivated_member_for_good(isolated_db):
