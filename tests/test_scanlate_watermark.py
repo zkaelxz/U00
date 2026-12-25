@@ -325,6 +325,18 @@ def test_a_stamp_on_shaded_ground_is_replaced_by_the_shading():
     assert abs(page.astype(int) - shaded).max() <= 4
 
 
+def test_a_star_under_a_stamp_keeps_no_square_of_the_stamp_round_it():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    sky = np.zeros((600, 400, 3), np.uint8)
+    sky[418:421, 160:163] = 230
+    page = _stamped_page(np, sky)
+    assert page[414, 156].max() == 20
+    assert wm.erase_stamp(page, _STAMP)
+    assert page[419, 161].min() > 150
+    assert page[413:416, 155:168].max() <= 4 and page[417:422, 155:158].max() <= 4
+
+
 def test_drawn_lines_under_a_stamp_are_kept():
     np = pytest.importorskip("numpy")
     pytest.importorskip("cv2")

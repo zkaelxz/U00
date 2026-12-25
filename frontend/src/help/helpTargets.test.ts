@@ -122,7 +122,7 @@ describe('helpAction', () => {
   it('opens a stage only in the title that was open', () => {
     expect(helpAction(REVIEW, atPc, null)).toEqual(note(OPEN_TITLE_FIRST))
     expect(helpAction(REVIEW, member, 4)).toEqual(open('#/drama/4/review', 'Review in your title'))
-    expect(helpAction('subtitles/translation-guide-style-terms-and-notes/the-glossary-panel-has-seven-tabs', atPc, 4))
+    expect(helpAction('subtitles/translation-guide-style-terms-and-notes/the-glossary-panel-has-four-tabs', atPc, 4))
       .toEqual(open('#/drama/4/translate?tab=glossary', 'Translate in your title'))
   })
 })

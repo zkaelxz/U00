@@ -13,11 +13,11 @@ import { hasStatus } from '../../api/client'
 import {
   POLL_MS, describeLiveError, getLive, hasPending, isActive, listLive, mergeCues, pickSession, readFrom, startFailureText, stopLive,
 } from '../../api/live'
-import { LIVE_STARTED_EVENT } from '../../api/liveFollows'
+import { LIVE_STARTED_EVENT, takeAnnouncedLive } from '../../api/liveFollows'
 import { useLatest } from '../../hooks/useLatest'
 import { useEventStream } from '../../hooks/useEventStream'
 import { usePersistedState } from '../../hooks/usePersistedState'
-import type { LiveCue, LiveSessionStatus } from '../../types/live'
+import type { LiveCue, LiveSessionStatus, LiveSessionSummary } from '../../types/live'
 
 // Consecutive failed reads (about 10 s at POLL_MS) before the page says so.
 const POLL_FAILURES_SHOWN = 5
@@ -33,6 +33,9 @@ type StartedLink = { id: string; url: string }
  *  finished feed someone may still be reading or copying is kept. */
 const canReplace = (cur: Session | null) =>
   !cur || (cur.status !== null && !isActive(cur.status.status) && cur.cues.length === 0)
+
+/** The session the page opens with: one announced before it mounted (a followed channel's Start Live), else the list's pick. */
+export const sessionOnLoad = (list: LiveSessionSummary[]): string | null => takeAnnouncedLive() ?? pickSession(list)
 
 export function useLiveSession(setError: (text: string | null) => void) {
   const canSeeEveryone = cancelsAnyJob(useSession())
@@ -76,13 +79,14 @@ export function useLiveSession(setError: (text: string | null) => void) {
   useEffect(() => {
     listLive().then(
       (list) => {
-        const id = pickSession(list)
+        const id = sessionOnLoad(list)
         if (id && !sessionRef.current) adopt(id)
       },
       (err: unknown) => setError(`Could not check for a running live session. ${describeLiveError(err)}`),
     )
     // A session started from a followed channel (its card or the bell).
     const onStarted = (e: Event) => {
+      takeAnnouncedLive()
       const id = (e as CustomEvent<unknown>).detail
       if (typeof id === 'string') adopt(id)
     }
