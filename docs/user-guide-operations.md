@@ -114,6 +114,9 @@ except jobs sent from the browser extension, which are held like a member's.
   not come back to within 90 seconds is dropped the same way; the page being worked on still finishes and is
   remembered. A page the phone asks for again while the PC is still working on it (after a dropped connection)
   is translated once, not twice. Members see and drop only their own; the PC owner and admins see everyone's.
+  On the PC, a **Quick read cache** card below the runs shows what the finished Quick read pages take on the PC
+  and how old the oldest is, with **Clear now** and **Clear older pages** for pages older than the days you
+  type (no confirmation; saved titles are not touched).
 - **Past runs and GPU time** (the folded card at the bottom of the Jobs page): every job that ends,
   finished, failed or cancelled, with when, how long it ran and a GPU tag, kept for a year even after you
   delete jobs from the list above, plus a bar chart of GPU time per day for the last 30 days. Members see only
@@ -234,13 +237,15 @@ except jobs sent from the browser extension, which are held like a member's.
   (monthly cap), Recalculate past costs, Spend history. **Transcription and jobs:** Jobs and GPU (GPU use, a limit on GPU
   jobs at once, Keep free memory, Resume interrupted batches, on by default: after a restart only batches on a
   free engine restart by themselves, and a paid engine's batches wait until you press Resume, with one
-  notification saying so), Timing and splitting, Blocked phrases, Advanced transcription (only while Developer
-  Mode is on; the values you saved keep applying to new transcriptions while it is hidden). **Connections:**
+  notification saying so), and Transcription tuning (how speech becomes lines; its closed line names its parts,
+  each a fold of its own inside it: Timing and splitting, Blocked phrases, Speaker detection, Advanced
+  transcription (only while Developer Mode is on; the values you saved keep applying to new transcriptions
+  while it is hidden); searching Settings for a part's name opens Transcription tuning at that part). **Connections:**
   Notifications (the Windows pop-up, "Pop-up on this PC when a job finishes", is on by default; when Baihe
   runs as the Windows boot service, which has no desktop, the card says pop-ups can't show and Discord and
   ntfy still work, and its summary leaves the pop-up out; otherwise the card's summary counts it with Discord
   and ntfy, and the notes about the ntfy address and where secrets are saved sit inside the channel form they
-  belong to), Jellyfin, Web search, Watch folder (off by default: audio and video files dropped into one
+  belong to), Jellyfin, Browser extension, Watch folder (off by default: audio and video files dropped into one
   folder on the PC become titles, once they have stopped changing (on Windows, one that another program
   still has open for writing goes on waiting, and the card names it), and their Transcribe goes on the Jobs
   queue, or the series' own auto-run takes over when you pick a series; one that was still being added when
@@ -249,9 +254,9 @@ except jobs sent from the browser extension, which are held like a member's.
   up by something that passes, such as a full disk, is tried again after 5 minutes, then less often, at
   most an hour apart (or when you switch the watch folder off and on), and one that is itself the problem,
   such as a video whose sound can't be read, once you change or rename it; the originals are never deleted,
-  and only moved into a Done folder, after they are added, if you tick that), Weekly log copy (off by
-  default: once a week the cleaned
-  Send logs zip is saved into a folder you pick on the PC, and the last 4 are kept), Quick read cache (what the finished Quick read pages take on the PC and how old the oldest is, with **Clear now** and **Clear older pages** for pages older than the days you type; no confirmation, saved titles are not touched), Browser extension. **Updates:** one Updates card with
+  and only moved into a Done folder, after they are added, if you tick that). Web search is on the Advanced
+  tab, Weekly log copy on Diagnostics > Log and Quick read cache on Jobs > Quick read; searching Settings for
+  them links there. **Updates:** one Updates card with
   everything that updates, the phone app, packages and extension as plain rows under thin lines: App updates or Update Baihe (whichever this copy uses), Phone app ("Get the newest
   phone app"; the phone's app info shows the installed build as "build <number>", and in the phone app the
   version line at the top of Settings adds "Phone app build <number> · built <date>"), Packages (how many have
@@ -291,7 +296,7 @@ except jobs sent from the browser extension, which are held like a member's.
   started today and titles owned against the limits the PC owner set, marked "Almost used up" from 80% and
   "Used up" once reached), Display, Menu items, Signed-in devices, Extension and Grab devices, Your Ollama key.
   **Advanced:** Offline, paths and limits (context window, offline Whisper model folder, OCR backend,
-  Downloads, Program locations, Upload size limit), Keys file and environment (a read-only list of where each
+  Downloads, Program locations, Upload size limit), Web search, Keys file and environment (a read-only list of where each
   setting is saved, each shown as set or not set, never with its value; most are changed only in the `.env`
   file or in Windows, while the Jellyfin key, the Discord and ntfy addresses, the public address, Google
   sign-in and the address check are saved there by their own forms; PC only), Developer Mode (while it is on,
@@ -676,7 +681,9 @@ and Reset library are left out away from the main PC.
   reading is OK, past its limit or alerting; it refreshes every 30 seconds), **Ports**, **Log** (recent
   redacted lines of the app's own log, 50/100/200, with one stats line per finished job (stage seconds, queue wait,
   error kinds), a daily summary, text-reader read counts and, in a Live session, a stats line every 10 minutes: no
-  titles, paths or URLs, and Send logs scrubs the file as before; a filter word searches the last 5,000 lines) and, last in
+  titles, paths or URLs, and Send logs scrubs the file as before; a filter word searches the last 5,000 lines), with
+  **Weekly log copy** below it on the PC (off by default: once a week the cleaned Send logs zip is saved into a
+  folder you pick on the PC, and the last 4 are kept) and, last in
   the list and in red, **Reset library** (described in
   [Resetting for testing](user-guide-setup.md#resetting-for-testing)).
 

@@ -30,7 +30,7 @@ test('every tab starts with only its first card open', async ({ page }) => {
   await page.goto('/#/settings')
   await tab(page, 'Alerts and connections').click()
   expect(await isOpen(page, 'Notifications')).toBe(true)
-  for (const name of ['Jellyfin', 'Web search', 'Browser extension']) expect(await isOpen(page, name)).toBe(false)
+  for (const name of ['Jellyfin', 'Browser extension']) expect(await isOpen(page, name)).toBe(false)
 
   await tab(page, 'Costs').click()
   expect(await isOpen(page, 'Spending')).toBe(true)
@@ -38,11 +38,12 @@ test('every tab starts with only its first card open', async ({ page }) => {
 
   await tab(page, 'Transcription and jobs').click()
   expect(await isOpen(page, 'Jobs and GPU')).toBe(true)
-  for (const name of ['Timing and splitting']) expect(await isOpen(page, name)).toBe(false)
+  for (const name of ['Transcription tuning', 'Timing and splitting']) expect(await isOpen(page, name)).toBe(false)
 
   await tab(page, 'Advanced').click()
   await expect(page.getByRole('region', { name: 'Offline, paths and limits' })).toBeVisible()
   expect(await isOpen(page, 'Developer Mode')).toBe(false)
+  expect(await isOpen(page, 'Web search')).toBe(false)
   await expect(page.getByRole('region', { name: 'Automatic backups' })).toHaveCount(0)
   // A closed card still tells the current value.
   await expect(fold(page, 'Developer Mode').locator('> summary .section-summary')).toBeVisible()
@@ -108,6 +109,29 @@ test('a search hit on a card the person closed opens it again, on its own tab', 
   await expect(page.getByRole('tab', { name: /^Alerts and connections/ })).toHaveAttribute('aria-selected', 'true')
   await expect(fold(page, 'Notifications')).toHaveAttribute('open', '')
   await expect(page.getByRole('switch', { name: /Pop-up on this PC when a job finishes/ })).toBeVisible()
+})
+
+test('a search for a Transcription tuning part opens that card at the part, and leaves its other parts out', async ({ page }) => {
+  await page.goto('/#/settings')
+  await tab(page, 'Engines and keys').waitFor()
+  await page.getByRole('searchbox', { name: 'Search settings' }).fill('blocked phrases')
+  await expect(page.getByRole('tab', { name: /^Transcription and jobs/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(fold(page, 'Transcription tuning')).toHaveAttribute('open', '')
+  await expect(fold(page, 'Blocked phrases')).toHaveAttribute('open', '')
+  await expect(page.getByRole('region', { name: 'Timing and splitting', exact: true })).toBeHidden()
+  await expect(page.getByRole('region', { name: 'Jobs and GPU', exact: true })).toBeHidden()
+})
+
+test('a search for the moved Quick read cache and Weekly log copy links to their pages', async ({ page }) => {
+  await page.goto('/#/settings')
+  const search = page.getByRole('searchbox', { name: 'Search settings' })
+  const others = page.getByRole('navigation', { name: 'On other pages' })
+  await search.fill('weekly log copy')
+  await expect(others.getByRole('link', { name: 'Diagnostics: Weekly log copy' })).toBeVisible()
+  await search.fill('quick read cache')
+  await others.getByRole('link', { name: 'Jobs: Quick read cache' }).click()
+  await expect(page).toHaveURL(/#\/jobs\?view=quick$/)
+  await expect(page.getByRole('heading', { name: 'Quick read cache' })).toBeVisible()
 })
 
 test('a search with no hits says so', async ({ page }) => {

@@ -16,7 +16,7 @@ behaviour.
 | Japanese Whisper fine-tune `ja-1.5b` | per title (Workspace) and Live, Japanese only | not offered | Opt-in, never a default or part of a preset. See "whisper-ja 1.5B" below. |
 | Chinese Whisper model `breeze-asr-25` | per title (Workspace), Chinese titles only | not offered | Default for Chinese Live streams once downloaded (otherwise large-v3 / small); Chinese titles with no saved model start on large-v3; not part of a preset. See "Breeze-ASR-25 in the app" below. |
 | ASR backend | per title | `whisper` | `whisper`, `qwen3_asr`, `qwen3_asr_vad`, `qwen3_asr_long`, and the opt-in Japanese-only `anime_whisper` (see "anime-whisper in the app"). |
-| Qwen3-ASR batch size | Settings > Transcription and jobs > Advanced transcription (PC only; the card shows only while Developer Mode is on) | 1 | Range 1-16. |
+| Qwen3-ASR batch size | Settings > Transcription and jobs > Transcription tuning > Advanced transcription (PC only; the card shows only while Developer Mode is on) | 1 | Range 1-16. |
 | Refine line timing with the forced aligner | same card | off | |
 | Mixed languages | same card | off | |
 | Voice detector | the Transcribe stage's voice detector field (no Settings card holds it) | `auto` | Choices come from `settings_service._voice_detector_choices`. Used by the speech-detection backends. |

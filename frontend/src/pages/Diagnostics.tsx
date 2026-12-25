@@ -23,6 +23,7 @@ import { VoiceEngineInstall } from './diagnostics/VoiceEngineInstall'
 import { DangerZone } from './diagnostics/DangerZone'
 import { CudaRuntimeInstall } from './diagnostics/CudaRuntimeInstall'
 import { DenoInstall } from './diagnostics/DenoInstall'
+import { LogCopyCard } from './diagnostics/LogCopyCard'
 import { LogSection } from './diagnostics/LogSection'
 import { buttonClass } from '../components/uiClasses'
 import { refreshedLine } from './settings/loadedModelsModel'
@@ -350,7 +351,12 @@ function DiagnosticsContent() {
         </>
       ))}
       {panel('usage', card('usage', <UsageSection openSignal={signal('usage')} />))}
-      {panel('log', card('log', <LogSection openSignal={signal('log')} />))}
+      {panel('log', (
+        <>
+          {card('log', <LogSection openSignal={signal('log')} />)}
+          {pc !== 'remote' && card('log-copy', <LogCopyCard />)}
+        </>
+      ))}
       {panel('reset', card('reset', (
         <DangerZone pc={pc} jobsActive={active} busy={adminBusy} onBusy={setAdminBusy} onReset={afterReset}
           onOpenChange={setDangerOpen} openSignal={signal('reset')} />
