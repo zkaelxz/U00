@@ -205,11 +205,17 @@ _CJK_PUNCTUATION = str.maketrans({
     "：": ":", "；": ";", "（": "(", "）": ")", "　": " ", "・": " ",
     # The bundled faces draw every dash but the hyphen as an empty box.
     "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2015": "-", "\u2212": "-", "\u2500": "-", "\uff0d": "-",
+    # An emoji heart is the plain one, which more fonts have, and an invisible selector or joiner behind it.
+    "\u2764": "\u2665", "\ufe0e": None, "\ufe0f": None, "\u200d": None,
 })
 
 
 # Letters NFKD does not split into a base letter plus a mark.
 _LATIN_EXTRAS = {"œ": "oe", "Œ": "OE", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "ß": "ss", "đ": "d", "Đ": "D", "ł": "l", "Ł": "L"}
+
+# Marks with a meaning that would be lost if they were left out.
+_MARKS_IN_ASCII = {"×": "x", "÷": "/", "•": "-", "→": "-", "←": "-", "‐": "-", "‑": "-", "⋯": "...", "°": " deg"}
+_SKIN_TONES = "".join(map(chr, range(0x1F3FB, 0x1F400)))
 
 
 @functools.lru_cache(maxsize=4096)
@@ -226,14 +232,26 @@ def _font_draws(font_path: str, char: str) -> bool:
         return True
 
 
+def draws_all(text: str, font_path: str | None) -> bool:
+    return not font_path or all(c.isascii() or _font_draws(font_path, c) for c in text)
+
+
 def draw_safe_text(text: str, font_path: str | None) -> str:
     """`text` with each accented Latin letter the face cannot draw (the bundled comic faces have none)
-    replaced by its plain letter, so "fiancé" is set as "fiance" rather than with an empty box.
+    replaced by its plain letter, so "fiancé" is set as "fiance" rather than with an empty box, and
+    without each decoration it cannot draw: a note, a heart, a star, an invisible space.
     Mixing in another face for one glyph would break the width measuring used to wrap."""
     if not font_path or text.isascii():
         return text
+    if not _font_draws(font_path, "\u00b0"):
+        text = re.sub("\u00b0(?=[CF])", "", text)
     out = []
     for c in text:
+        if not c.isascii() and unicodedata.category(c)[0] in "CPS" and not _font_draws(font_path, c):
+            plain = _MARKS_IN_ASCII.get(c) or unicodedata.normalize("NFKC", c)
+            decoration = unicodedata.category(c) in ("So", "Cf") or c in _SKIN_TONES
+            out.append(plain if plain.isascii() else "" if decoration else c)
+            continue
         if c.isascii() or not 0xC0 <= ord(c) <= 0x24F or _font_draws(font_path, c):
             out.append(c)
             continue
