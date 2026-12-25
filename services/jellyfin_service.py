@@ -50,6 +50,7 @@ from urllib.parse import urlsplit
 import db
 import env_reader
 from core import ISO_639_2
+from jobs import gpu_wait_message
 from lib import http
 from lib.safe_paths import contained as _inside, is_device_name
 from services import (artifact_service, drama_service, export_service,
@@ -303,6 +304,11 @@ def transcoding_video() -> bool:
         raise DependencyUnavailableError(_BAD_REPLY)
     return any(_gpu_transcode(playback.get("TranscodingInfo"))
                for playback in sessions if isinstance(playback, dict))
+
+
+# Hand the check down to the GPU wait message (jobs sit below services). The
+# lambda looks the function up on each call, so a patched one is used too.
+gpu_wait_message.set_jellyfin_reader(lambda: transcoding_video())
 
 
 # --- scan ------------------------------------------------------------------------

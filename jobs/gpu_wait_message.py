@@ -13,13 +13,24 @@ JELLYFIN_TRUST_SECONDS = 90
 
 _jellyfin_lock = threading.Lock()
 _jellyfin = {"at": None, "transcoding": False, "reading": False}
+# Set by the Jellyfin connector (services/jellyfin_service.py) when it loads:
+# jobs sit below services, so the connector hands its check down rather than
+# being imported from here. Unset means no Jellyfin wording.
+_jellyfin_reader = None
+
+
+def set_jellyfin_reader(reader) -> None:
+    """Register the no-argument check that says whether Jellyfin is
+    transcoding video on this PC's GPU."""
+    global _jellyfin_reader
+    _jellyfin_reader = reader
 
 
 def _read_jellyfin() -> None:
     transcoding = False
     try:
-        from services import jellyfin_service
-        transcoding = jellyfin_service.transcoding_video()
+        reader = _jellyfin_reader
+        transcoding = bool(reader()) if reader is not None else False
     except Exception:
         # Off, not set up, unreachable or an odd reply all mean the plain
         # message; the connector's errors are fixed text, but nothing here
