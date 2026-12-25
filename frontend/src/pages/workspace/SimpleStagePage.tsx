@@ -11,6 +11,7 @@ import { ErrorBanner } from '../../components/ErrorBanner'
 import { Tabs, type TabInfo } from '../../components/Tabs'
 import { tabButtonId, tabPanelId } from '../../components/tabIds'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
+import { noteSeriesTitles } from '../../nav/navHistory'
 import { useWantsPhoneBar } from '../../nav/phoneBarRequest'
 import { routeHref, useRoute, type Route } from '../../router'
 import { safeHref } from '../discover/discoverFormat'
@@ -77,7 +78,10 @@ function useSeries(seriesId: number | null, on: boolean): SeriesPageData | null 
   useEffect(() => {
     if (!on || seriesId == null) return
     let cancelled = false
-    getSeriesPage(seriesId).then((s) => !cancelled && setSeries(s), () => undefined)
+    getSeriesPage(seriesId).then((s) => {
+      noteSeriesTitles(s.titles.map((t) => t.id))
+      if (!cancelled) setSeries(s)
+    }, () => undefined)
     return () => {
       cancelled = true
     }

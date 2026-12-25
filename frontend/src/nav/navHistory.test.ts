@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { noteTitleOrigin, titleOrigin } from './navHistory'
+import { noteSeriesTitles, noteTitleOrigin, titleOrigin } from './navHistory'
 
 // One browser history entry per address; going somewhere new starts an entry with no state, as the browser does.
 let entries: Record<string, unknown>
@@ -41,5 +41,21 @@ describe('the page a title was opened from', () => {
     expect(titleOrigin()).toBeNull()
     go('#/drama/3', 'Library', true)
     expect(titleOrigin()).toEqual({ href: '#/series/7', name: 'Night Market Stories' })
+  })
+
+  it('is kept while moving between episodes of one series, so Back still goes to the series', () => {
+    const series = { href: '#/series/8', name: 'Harbour Lights' }
+    go('#/series/8', 'Library')
+    go('#/drama/11', 'Harbour Lights')
+    noteSeriesTitles([11, 12, 13])
+    expect(titleOrigin()).toEqual(series)
+    go('#/drama/12', 'Ep 1 · Low Tide')
+    expect(titleOrigin()).toEqual(series)
+    go('#/watch/12', 'Ep 2 · The Pier')
+    go('#/drama/13', 'Ep 2 · The Pier')
+    expect(titleOrigin()).toEqual(series)
+    // A title outside the series still starts from the page it was opened from.
+    go('#/drama/20', 'Ep 3 · Fog')
+    expect(titleOrigin()).toEqual({ href: '#/drama/13', name: 'Ep 3 · Fog' })
   })
 })
