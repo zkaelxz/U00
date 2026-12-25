@@ -139,7 +139,7 @@ def test_each_stage_is_remembered_on_its_own(site, client):
     assert SECRET not in r.text and "/read/" not in r.text
 
 
-def test_a_stage_turns_red_once_it_keeps_failing_and_keeps_its_last_failure_after_it_works(site):
+def test_a_stage_turns_red_once_it_keeps_failing_and_keeps_its_last_failure_after_it_works(site, client):
     adapter = site.cls()
     site.web.routes[f"{HOST}/read/c1"] = text("gone", 404)
     lights = []
@@ -150,12 +150,16 @@ def test_a_stage_turns_red_once_it_keeps_failing_and_keeps_its_last_failure_afte
     assert lights == [health.YELLOW, health.YELLOW, health.RED]
     # A missing page is no fault of the site's as a whole.
     assert health.light("alpha") == health.GREEN
+    # The site list's one-line status reads the same record as the details, so it names the failing part.
+    summary = next(x for x in client.get("/api/sources").json() if x["name"] == "alpha")
+    assert (summary["health"], summary["failing_stages"]) == ("green", ["pages"])
 
     site.web.routes.update(working())
     adapter.get_pages(chapter())
     pages = health.stages("alpha")["pages"]
     assert pages["light"] == health.GREEN and pages["last_success"] >= pages["last_failure"]
     assert pages["last_error_type"] == "NOT_FOUND"
+    assert next(x for x in client.get("/api/sources").json() if x["name"] == "alpha")["failing_stages"] == []
 
 
 @pytest.mark.parametrize("error", [

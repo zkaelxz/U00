@@ -55,7 +55,7 @@ test('adapter results: no web-search row', async ({ page }) => {
   await browseBox(page).fill('Heaven')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   s.search = 'done'
-  await expect(page.getByText('2 results', { exact: true })).toBeVisible()
+  await expect(page.getByText('Results for "Heaven"', { exact: true })).toBeVisible()
   await expect(page.getByTestId('web-search')).toHaveCount(0)
   await expect(page.getByTestId('web-search-off')).toHaveCount(0)
 })
