@@ -2,7 +2,7 @@
 // handlers go on an untransformed box; the returned zoom is applied as a CSS
 // transform to its child. While not zoomed the stage keeps native scrolling
 // (touch-action pan-x pan-y); once zoomed a one-finger drag pans instead.
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 
 import { clampZoom, NO_ZOOM, toggleZoomAt, zoomAt, type Zoom } from './comicLogic'
 
@@ -38,8 +38,11 @@ export function useZoom(
   // `at`: the tap in window coordinates.
   onTap: (fraction: number, at: { x: number; y: number }) => void,
   resetKey: unknown,
+  // The page shown: turning it keeps the zoom level and starts the new page from its first corner.
+  page: unknown = null,
+  rtl = false,
 ) {
-  // The zoom belongs to one resetKey (page, mode, fit); a new key starts unzoomed.
+  // The zoom belongs to one resetKey (mode, fit); a new key starts unzoomed.
   const [state, setState] = useState<{ key: unknown; zoom: Zoom }>({ key: resetKey, zoom: NO_ZOOM })
   const zoom = state.key === resetKey ? state.zoom : NO_ZOOM
   const zoomRef = useRef<Zoom>(zoom)
@@ -61,6 +64,15 @@ export function useZoom(
   }, [])
 
   useEffect(() => () => clearTimeout(tapTimer.current), [])
+
+  const shownPage = useRef(page)
+  useLayoutEffect(() => {
+    if (shownPage.current === page) return
+    shownPage.current = page
+    const { scale } = zoomRef.current
+    const b = measure(boxRef.current)
+    if (scale > 1 && b) setZoom({ scale, x: rtl ? b.w - scale * b.w : 0, y: 0 })
+  }, [page, rtl, boxRef, setZoom])
 
   const box = () => measure(boxRef.current)
 

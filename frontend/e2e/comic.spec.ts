@@ -158,12 +158,14 @@ test('manga: one page at a time, right to left, keys, taps and the scrubber', as
   await page.keyboard.press('Home')
   await expect(label(page)).toHaveText('Page 1 of 5')
 
-  // Zoom from the bar; a page turn resets it.
+  // Zoom from the bar; a page turn keeps it.
   await page.getByRole('button', { name: 'Zoom in' }).click()
   await expect(page.getByRole('button', { name: 'Reset zoom' })).toHaveText('125%')
   await expect(page.getByTestId('comic-zoom-layer')).toHaveAttribute('style', /scale\(1\.25\)/)
   await page.keyboard.press('ArrowLeft')
-  await expect(page.getByRole('button', { name: 'Reset zoom' })).toHaveText('100%')
+  await expect(label(page)).toHaveText('Page 2 of 5')
+  await expect(page.getByRole('button', { name: 'Reset zoom' })).toHaveText('125%')
+  await expect(page.getByTestId('comic-zoom-layer')).toHaveAttribute('style', /scale\(1\.25\)/)
 
   // The view choice is remembered for this drama.
   await page.getByRole('button', { name: 'View settings' }).click()
@@ -209,6 +211,13 @@ test('reader settings: tap zones, background and the page number are kept on thi
   await expect(label(page)).toBeHidden()
   await page.mouse.click(box.x + box.width * 0.1, box.y + box.height / 2)
   await expect(label(page)).toHaveText('Page 4 of 5')
+  // The keyboard gets hidden bars back too.
+  for (const key of ['Escape', 'Tab']) {
+    await page.mouse.click(box.x + box.width * 0.1, box.y + box.height / 2)
+    await expect(label(page)).toBeHidden()
+    await page.keyboard.press(key)
+    await expect(label(page)).toBeVisible()
+  }
   await page.reload()
   await expect(page.locator('.comic')).toHaveClass(/comic-bg-black/)
   await expect(stage(page)).toHaveCSS('filter', /grayscale\(1\)/)

@@ -716,7 +716,8 @@ installed, settings without keys or addresses), the last 50 jobs (kind, status, 
 last 5 MB of the app log. Keys, tokens, cookies, passwords, emails, signed links and folder and user names are
 removed first. In the phone app the zip goes to the phone's Downloads folder like other downloads.
 The redacted support report (strips API keys, paths and user names) is in the "Report a problem" dialog (in
-the **You** menu at the top right, or the Menu on a phone) ("Copy a report for a bug"). A sent report also
+the **You** menu at the top right, or the Menu on a phone) ("Copy a report for a bug"). What you type in the
+dialog is still there if it closes before you send; **Cancel** empties it. A sent report also
 lists the page title (left out of the text the **Open GitHub issue** link carries, since it can name what you
 were reading), the newest job ids and states, and the extension version the app ships (the server part only
 the PC owner and admins see); IP addresses are removed, and a Share button sends the report to a chat or mail

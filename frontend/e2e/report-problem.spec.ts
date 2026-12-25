@@ -59,6 +59,23 @@ function reportPart(req: Request): Record<string, unknown> {
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
+test('Report a problem: Escape keeps what was typed; Cancel empties it', async ({ page }) => {
+  await guard(page)
+  await page.goto('/#/library')
+  await openReport(page)
+  const dialog = page.getByRole('dialog', { name: 'Report a problem' })
+  await dialog.getByLabel(/What happened/).fill('Half a sentence')
+  await dialog.getByLabel('What did you expect?').fill('More')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await openReport(page)
+  await expect(dialog.getByLabel(/What happened/)).toHaveValue('Half a sentence')
+  await expect(dialog.getByLabel('What did you expect?')).toHaveValue('More')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await openReport(page)
+  await expect(dialog.getByLabel(/What happened/)).toHaveValue('')
+})
+
 test('Report a problem: send, saved as #N, copy, GitHub link', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const unmocked = await guard(page)
