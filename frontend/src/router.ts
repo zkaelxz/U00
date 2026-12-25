@@ -9,7 +9,7 @@ import { asMediaTab, type MediaTab } from './pages/workspace/mediaTabs'
 import { isTranslateTab, type TranslateTab } from './pages/workspace/translateTabs'
 import { tabOfCard } from './pages/settings/settingsIndex'
 import { isBenchmarkTab, type BenchmarkTab } from './pages/benchmark/benchmarkTabs'
-import { isSeriesTab, type SeriesTab } from './pages/series/seriesModel'
+import { seriesTabFrom, type SeriesTab } from './pages/series/seriesModel'
 import { GUIDE_ID, GUIDE_ID_MAX, HELP_QUERY_MAX } from './help/guideParse'
 import { isDiagnosticsCard, isDiagnosticsTab, type DiagnosticsCard, type DiagnosticsTab } from './pages/diagnostics/diagnosticsTabs'
 
@@ -228,8 +228,8 @@ export function parseRoute(hash: string): Route {
     return streamer === null || [...streamer].length > 1000 ? { name: 'series-list' } : { name: 'series-list', streamer }
   }
   if (head === 'series' && a && /^\d+$/.test(a) && Number(a) >= 1 && parts.length === 2) {
-    const tab = new URLSearchParams(qs).get('tab')
-    return isSeriesTab(tab) ? { name: 'series', id: Number(a), tab } : { name: 'series', id: Number(a) }
+    const tab = seriesTabFrom(new URLSearchParams(qs).get('tab'))
+    return tab ? { name: 'series', id: Number(a), tab } : { name: 'series', id: Number(a) }
   }
   if (head === 'watch' && a && /^\d+$/.test(a) && Number(a) >= 1 && parts.length === 2) {
     const party = new URLSearchParams(qs).get('party')

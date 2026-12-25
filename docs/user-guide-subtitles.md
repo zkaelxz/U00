@@ -467,22 +467,23 @@ profiles in groups; tap one to choose it.
   meaning (听雨阁 → Listening Rain Pavilion), keep + note, or contextual (姐姐 → "jiejie" or "older sister"). Terms
   are categorized (name, sect, title, honorific, place, artifact, concept...) and grouped by policy in the
   prompt.
-- **The Glossary panel has seven tabs**, and it remembers the last one per title: **Terms** (the table with a
+- **The Glossary panel has four tabs**, and it remembers the last one per title: **Terms** (the table with a
   search box, a sort choice and a count of matching terms, and Add term, which never replaces a term: when the
   glossary already has that original it offers **Edit the existing term**, as the Reader's **Add as term**
-  does), **Find terms** (Suggest terms from the transcript or the novel; on a title with saved chapters a
+  does, then two closed folds at the end, **Instructions** (project and series instructions, each with its own
+  Save and a character count; closed it reads, for example, "Title: not set · Series: not set") and **Word
+  replacements** (whole-word swaps for the series, such as "thee" to "you": every line a translation run writes
+  has them applied, ignoring case; lines already translated are not changed, and a title with no series gets
+  one of its own on the first one you add; closed it reads "None yet" or how many there are)), **Find terms** (Suggest terms from the transcript or the novel; on a title with saved chapters a
   chooser next to it scans one chapter instead of the whole title, and the button then reads **Scan this
   chapter**, and **Scan all chapters** scans each chapter in turn and adds the terms it finds without overwriting yours (a term must appear at least twice in
   a chapter; ones you ignored stay out; one call per chapter, so a paid engine is billed per chapter; it runs
   on the server and carries on if you leave the page), Import or export; every scan, Suggest spellings and the
   drafted instruction use the model the title last translated with (such as Gemma 31b cloud), or the engine's
   default when it has none, and a cloud model doesn't wait for the PC's GPU; an imported file saved as GBK,
-  Big5, Shift-JIS, EUC-KR or UTF-16, such as a CSV from Chinese Excel, is read in that encoding), **Names**
-  (Find possible names, the Find similar and Suggest spellings panels, Check names across all titles),
-  **Packs** (language packs and VTuber names), **Instructions** (project and series instructions, each with
-  its own Save and a character count), **Replacements** (whole-word swaps for the series, such as "thee" to
-  "you": every line a translation run writes has them applied, ignoring case; lines already translated are not
-  changed, and a title with no series gets one of its own on the first one you add) and **Re-translate**
+  Big5, Shift-JIS, EUC-KR or UTF-16, such as a CSV from Chinese Excel, is read in that encoding; after Import or
+  export come the **Language packs** and **VTuber names** folds), **Names**
+  (Find possible names, the Find similar and Suggest spellings panels, Check names across all titles) and **Re-translate**
   (re-translate the lines the glossary affects). A scan outlives the page: leave and come back, or reload, and
   a banner on the Translate stage says "A glossary scan is running" or "Scan finished: N proposals to review"
   with a button to open it, whether or not "Review glossary before translating" is on. A Suggest spellings
@@ -514,7 +515,7 @@ profiles in groups; tap one to choose it.
 - **Translation notes** flag what didn't survive the crossing (set phrases, puns, allusions, honorifics); they
   are stored per line and export as a Markdown appendix. **Generate notes** and a translation run never replace
   a note you typed on the same line and term.
-- **Language packs** (Glossary > Packs) are built-in lists of honorifics, address terms, family words and set
+- **Language packs** (Glossary > Find terms) are built-in lists of honorifics, address terms, family words and set
   phrases for Chinese, Japanese and Korean, plus shared drama terms. Each title turns packs on or off; "View
   entries" lists a pack and can add one entry to the title's glossary. Settings > Language packs shows every
   pack with its entries and notes, which are on by default, and lets you open a pack to read it; a title
@@ -1252,7 +1253,7 @@ sentence in that script ("以下是普通话的句子。" or "以下是普通話
 punctuation; a line that is only that sentence is dropped. A Simplified title's transcript lines are also converted to Simplified
 after transcribing, since Whisper drifts to Traditional after the first stretch (OpenCC ships with Baihe, so there is nothing to install). Translation is unaffected.
 
-**VTuber names (optional, personal use).** In a title's Glossary > Packs tab, *VTuber names* can download a
+**VTuber names (optional, personal use).** In a title's Glossary > Find terms tab, *VTuber names* can download a
 list of VTuber names from the public dd-center/vdb database to this PC (about 2.4 MB, only when you press
 Download). It is under the VTuber Public Database International License v1.0 (CC BY-NC-SA 4.0 plus GPL text):
 it is for your own non-commercial use, Baihe never exports, backs up for sharing or uploads it, and it is not
