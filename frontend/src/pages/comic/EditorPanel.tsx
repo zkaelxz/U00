@@ -132,6 +132,21 @@ export function EditorPanel({ number, draft, kindChanged, busy, canRedo, setDraf
             onChange={(e) => setDraft({ spacing: e.target.value })}
           />
         </label>
+        <label className="ce-field ce-size">
+          <span>Tilt (degrees)</span>
+          <input
+            title="Positive runs down to the right. Empty keeps the angle read from the original. Level lettering is used if the turned text would not fit the balloon."
+            disabled={draft.kind === 'caption'}
+            type="number"
+            inputMode="decimal"
+            min={-45}
+            max={45}
+            step={1}
+            placeholder="auto"
+            value={draft.tilt}
+            onChange={(e) => setDraft({ tilt: e.target.value })}
+          />
+        </label>
       </div>
       <label className="ce-field ce-lock">
         <input type="checkbox" checked={draft.locked} onChange={(e) => setDraft({ locked: e.target.checked })} />

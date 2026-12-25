@@ -38,6 +38,7 @@ class ComicRegionFields(BaseModel):
     align: Optional[Literal["left", "center", "right"]] = None
     outline: Optional[Literal["on", "off"]] = None
     line_spacing: Optional[float] = Field(None, ge=0.7, le=1.6)
+    tilt: Optional[float] = Field(None, ge=-45, le=45)
 
 
 class ComicRegionEditRequest(BaseModel):

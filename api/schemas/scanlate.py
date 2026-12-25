@@ -84,6 +84,8 @@ class ScanlateRegion(BaseModel):
     align: Optional[str] = None
     outline: Optional[str] = None
     line_spacing: Optional[float] = None
+    # Degrees set by hand; None keeps the angle read from the original lettering.
+    tilt: Optional[float] = None
 
 
 class ScanlatePageDetail(BaseModel):
