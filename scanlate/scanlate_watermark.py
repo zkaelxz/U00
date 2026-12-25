@@ -348,6 +348,7 @@ _STAMP_MAX_OF_STRIP = 1.5
 _STAMP_MIN_CONTRAST = 6         # JPEG noise stays under this
 _STAMP_MARK_CONTRAST = 25       # tells one mark from the next, over the blur between them
 _STAMP_SOFT_EDGE_PX = 11
+_STAMP_SPECK_PX = 8
 _GROUND_RING_PX = 16            # page round the area that the ground under the stamp is read from
 _GROUND_WINDOW_PX = 31
 _GROUND_INK_CONTRAST = 30
@@ -402,6 +403,14 @@ def _drawn_marks(contrast, inside, strip):
     return runs_on[marks], of_strip[marks], bool((of_strip[marks] & round_strip).any())
 
 
+def _marks_longer_than(ink, longest: int):
+    import cv2
+    _count, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    longer = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT]) > longest
+    longer[0] = False
+    return longer[labels.astype(np.intp)]
+
+
 def _on_a_drawing(contrast, ground, inside, strong, drawn) -> bool:
     """Whether what is under the stamp can't be told from its surroundings."""
     ys, xs = np.nonzero(inside)
@@ -449,8 +458,10 @@ def erase_stamp(page, region: dict, balloons: Sequence[dict] = ()) -> bool:
         strong &= (contrast > limit) | ~(address | alone)
     if _on_a_drawing(contrast, ground, inside, strong, drawn):
         return False
+    # The margin kept round a drawn line shows as a grey square of stamp round each star of a night sky.
+    specks = strong & ~_marks_longer_than(strong, _STAMP_SPECK_PX)
     paint = inside & _grown(contrast >= _STAMP_MIN_CONTRAST, _STAMP_SOFT_EDGE_PX) \
-        & ~_grown(_grown(strong, 5) | drawn, 3)
+        & ~_grown(_grown(strong & ~specks, 5) | strong | drawn, 3)
     for b in balloons:
         paint[max(0, int(b["y"]) - y0):max(0, int(b["y"]) + int(b["h"]) - y0),
               max(0, int(b["x"]) - x0):max(0, int(b["x"]) + int(b["w"]) - x0)] = False

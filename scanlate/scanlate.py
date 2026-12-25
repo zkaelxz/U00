@@ -44,7 +44,7 @@ from scanlate.scanlate_regions import (analyze_page_regions, detect_script_langu
                               lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
 from scanlate.scanlate_fonts import BALLOON_FONTS, sample_text_style
-from scanlate.scanlate_translate import translate_page_bubbles
+from scanlate.scanlate_translate import marks_only_english, translate_page_bubbles
 from scanlate.scanlate_watermark import flag_site_marks, looks_like_site_mark, reads_as_stamp
 
 
@@ -410,6 +410,7 @@ def _post_classify_flags(bubbles: list, source_language: str, notes: list, gray=
     flag_grey_stamps(bubbles)
     english_flagged = flag_english_text(bubbles, source_language)
     flag_bare_numbers(bubbles, source_language)
+    flag_marks_only_guesses(bubbles)
     _flag_already_english_page(bubbles, english_flagged, notes)
     _note_skipped_sfx(bubbles, notes)
     _warn_ambiguous_sfx(bubbles, notes)
@@ -600,6 +601,19 @@ def flag_english_text(regions: list, source_language: str) -> int:
 
 
 _BARE_NUMBER = re.compile(r"(?=.*[0-9０-９])[0-9０-９\s.,:;!?！？…%％/\-–—]+")
+
+
+def flag_marks_only_guesses(regions: list) -> int:
+    """Sets skip on a light area that only looks like a balloon and that OCR read nothing but marks in
+    ("...", "♪"). The marks read the same in English, and "..." is what OCR makes of a small drawing,
+    whose face was then painted out. Returns how many it flagged."""
+    flagged = 0
+    for region in regions:
+        if not region.get("skip") and region.get("kind_rule") == "light" \
+                and marks_only_english(region.get("source_text") or ""):
+            region["skip"] = True
+            flagged += 1
+    return flagged
 
 
 def flag_bare_numbers(regions: list, source_language: str) -> int:

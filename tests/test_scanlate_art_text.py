@@ -865,6 +865,7 @@ def test_a_caption_is_repainted_with_art_round_it_and_only_its_lettering_changes
     monkeypatch.setattr(scanlate_lama, "_run_ml_inpaint", model)
     monkeypatch.setattr(scanlate_inpaint, "_resolve_inpaint_backend", lambda backend: "ml")
     page = np.full((400, 600, 3), (200, 150, 120), np.uint8)
+    page[:, :, 1] = np.linspace(110, 170, 600)      # flat ground is filled without the model
     cv2.putText(page, "TITLE", (120, 220), cv2.FONT_HERSHEY_SIMPLEX, 3, (255, 255, 255), 10)
     before = page.copy()
     art.paint_out_captions(page, [{"x": 100, "y": 130, "w": 400, "h": 140}])
