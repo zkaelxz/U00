@@ -533,6 +533,8 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
       {open ? 'Hide player' : 'Show player'}
     </button>
   )
+  // The Watch page on a phone has no room for another row of tools, and has room in the strip.
+  const volumeInStrip = phone && alwaysOpen
   const popOut = <PopOutButton supported={pop.supported} floating={floating} boxed={boxed} onPop={() => void pop.open()} onReturn={pop.close} onToggleBox={() => setBoxed(!boxed)} />
   // The menu's Player group. "Seek to", not "Go to": the menu's other "Go to line #" opens a line in the list.
   const menuItems = inMenu && menuHost && createPortal(
@@ -615,7 +617,7 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
             </button>
           )}
           {speed}
-          <VolumeControl {...volume} />
+          {!volumeInStrip && <VolumeControl {...volume} />}
           {subtitles}
           {canFullscreen && (
             <button
@@ -661,6 +663,7 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
         {stripAudio && !loopInMenu && speed}
         {!inMenu && hideToggle}
         {!inMenu && popOut}
+        {volumeInStrip && <VolumeControl {...volume} />}
         {trailing}
       </div>
       {menuItems}
