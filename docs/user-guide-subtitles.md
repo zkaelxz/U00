@@ -1109,7 +1109,7 @@ they are; each fold remembers how you left it. "Extra names to expect" sits with
   `python -m tools.asr_bench TITLE_ID --config whisper:large-v3 --config whisper:large-v3,vad=sensitive --config whisper:large-v3,difficult=on`.
   With Developer Mode on, Settings > Timing and splitting also holds the two Whisper numbers it relaxes (the
   confidence floor is negative, for example -1.5).
-- **Timing and splitting** (Settings > Transcription and jobs). Shows the numbers that decide how long a line
+- **Timing and splitting** (Settings > Transcription and jobs > Transcription tuning). Shows the numbers that decide how long a line
   may run (default 8 s or 40 characters), how long a pause counts as a scene change when translating (3 s) and
   how fragments are joined into a sentence (1 s apart), each with its default, a plain tooltip and a Reset
   button. The speech-detection and tidy-up numbers behind them appear when Developer Mode is on, and read as
@@ -1137,7 +1137,7 @@ they are; each fold remembers how you left it. "Extra names to expect" sits with
   without the speech detector and keeps the new text if it is longer. Those lines are flagged "text_uncertain"
   ("May not be real speech") so you can check them against the audio; a Qwen3-ASR run replaces the text
   afterwards, so it carries no such flag.
-- **Blocked phrases** (Settings > Transcription and jobs > Blocked phrases; one phrase per line): a new
+- **Blocked phrases** (Settings > Transcription and jobs > Transcription tuning > Blocked phrases; one phrase per line): a new
   transcription removes a line that contains one of these only when Whisper made it up: the voice detector,
   listening around that line, finds no speech within about a second of it. Where the detector hears a voice
   the line is kept, even when it is only the phrase, since streamers really say these (this holds for every
@@ -1278,7 +1278,7 @@ https://huggingface.co/pyannote/speaker-diarization-community-1. First run downl
 Face refuses the token or the terms aren't accepted yet, the run says so in one sentence (the server log has
 Hugging Face's own reply). CPU works, GPU is faster.
 
-**Speaker detection model** (Settings > Transcription and jobs > Speaker detection) picks Nemotron-3 (the
+**Speaker detection model** (Settings > Transcription and jobs > Transcription tuning > Speaker detection) picks Nemotron-3 (the
 default) or pyannote community-1. Nemotron-3 is NVIDIA's newer model and mixed up fewer lines on the four
 titles we scored (those four only; on a 3 h and a 5.5 h file it ran without errors and about 6-8 times faster,
 but without corrected labels to score it against; not tried on a V100). It needs `transformers` 5.18 or newer,

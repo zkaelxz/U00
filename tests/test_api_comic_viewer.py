@@ -75,7 +75,7 @@ def test_list_pages_shape(client, comic):
                                    "first_page": 1, "page_count": 2, "hidden_count": 0, "url": "",
                                    "read": False, "bookmarked": False}
     p1, p2 = body["pages"]
-    assert set(p1) == {"id", "ordinal", "width", "height", "has_rendered", "has_regions",
+    assert set(p1) == {"id", "ordinal", "width", "height", "has_rendered", "has_regions", "has_left_text",
                        "image_version", "chapter_id", "chapter_page", "hidden", "cover", "cover_guess", "checked"}
     assert (p1["id"], p1["ordinal"], p1["width"], p1["height"]) == (comic["p1"], 1, 800, 1200)
     assert p1["has_rendered"] is True and p1["has_regions"] is True and p1["image_version"] > 0
@@ -276,6 +276,25 @@ def test_regions_filter_skip_and_sfx(client, comic):
                      "source_text": "你好", "kind": "bubble"}
     assert "id" not in first
     _no_leak(r)
+
+
+def test_text_left_as_drawn_is_listed_apart_from_the_lines(client, comic):
+    import db
+    # A credits page: nothing on it is translated, so only its left text says there is something to tap.
+    db.save_bubbles(comic["p2"], [
+        {"x": 1, "y": 2, "w": 30, "h": 40, "source_text": "编剧：某某", "skip": True},
+        {"x": 5, "y": 5, "w": 5, "h": 5, "source_text": "example.com", "skip": True},
+        {"x": 6, "y": 6, "w": 5, "h": 5, "source_text": "  ", "skip": True},
+    ])
+    pages = client.get(f"/api/scanlate/dramas/{comic['drama']}/pages").json()["pages"]
+    assert [(p["has_regions"], p["has_left_text"]) for p in pages] == [(True, True), (False, True)]
+
+    def left(page_id):
+        body = client.get(f"/api/scanlate/dramas/{comic['drama']}/pages/{page_id}/regions").json()
+        return [(b["idx"], b["source_text"], b["translated_text"]) for b in body["left_as_drawn"]]
+    # The sound effect nobody included, but not the skipped box that reads "x".
+    assert left(comic["p1"]) == [(2, "砰", "BANG")]
+    assert left(comic["p2"]) == [(0, "编剧：某某", "")]
 
 
 def test_regions_other_drama_404(client, isolated_db, comic):

@@ -100,7 +100,7 @@ export interface components {
         };
         /**
          * AdminAddUserRequest
-         * @description People > Add a person. The service checks the email's shape.
+         * @description People > Add a person. The service checks the email, and that only `paid` has a limit (it needs one).
          */
         AdminAddUserRequest: {
             /**
@@ -115,6 +115,14 @@ export interface components {
              * @default false
              */
             extension_send?: boolean;
+            /** Monthly Paid Cap Usd */
+            monthly_paid_cap_usd?: number | null;
+            /**
+             * Preset
+             * @default member
+             * @enum {string}
+             */
+            preset?: "member" | "paid";
         };
         /** AdminDevice */
         AdminDevice: {
@@ -3853,6 +3861,11 @@ export interface components {
              * @default false
              */
             cover_guess: boolean;
+            /**
+             * Has Left Text
+             * @default false
+             */
+            has_left_text: boolean;
             /** Has Regions */
             has_regions: boolean;
             /** Has Rendered */
@@ -3924,6 +3937,8 @@ export interface components {
         ComicPageRegions: {
             /** Height */
             height: number;
+            /** Left As Drawn */
+            left_as_drawn: components["schemas"]["ComicRegion"][];
             /** Page Id */
             page_id: number;
             /** Regions */
@@ -18911,6 +18926,11 @@ export interface components {
              */
             extension_works_without: boolean;
             /**
+             * Failing Stages
+             * @description The stages whose light is red in SourceHealth.stages, in fetch order.
+             */
+            failing_stages: ("search" | "series" | "chapters" | "pages")[];
+            /**
              * Fast Allowed
              * @description False until the adapter records evidence for fast.
              */
@@ -19479,6 +19499,11 @@ export interface components {
              * @default false
              */
             extension_only: boolean;
+            /**
+             * Failing Stages
+             * @description The stages whose light is red in SourceHealth.stages, in fetch order.
+             */
+            failing_stages: ("search" | "series" | "chapters" | "pages")[];
             /**
              * Fast Allowed
              * @description False until the adapter records evidence for fast.

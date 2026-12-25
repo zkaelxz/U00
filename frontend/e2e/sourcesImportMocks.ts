@@ -291,6 +291,13 @@ export async function mockImports(page: Page, s: MockState, over: Partial<Import
     return json(route, s.tracked)
   })
 
+  await page.route(/\/api\/sources\/tracked\/save-cbz$/, (route) => {
+    record(route)
+    const body = route.request().postDataJSON() as { source: string; series_id: string; save_cbz: boolean }
+    s.tracked = (s.tracked as { source: string; series_id: string }[]).map((t) => (t.source === body.source && t.series_id === body.series_id ? { ...t, save_cbz: body.save_cbz } : t))
+    return json(route, s.tracked)
+  })
+
   // R5 video download (PC only) and its job.
   await page.route(/\/api\/media\/dramas\/\d+\/download-url$/, (route) => {
     const url = record(route)

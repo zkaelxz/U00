@@ -23,6 +23,8 @@ class ComicPage(BaseModel):
     height: int
     has_rendered: bool
     has_regions: bool
+    # Text left as drawn (a title, credits, a big sound effect) that a tap in the reader can translate.
+    has_left_text: bool = False
     image_version: int
     chapter_id: Optional[str] = None
     chapter_page: int = 0
@@ -73,6 +75,7 @@ class ComicPageRegions(BaseModel):
     width: int
     height: int
     regions: List[ComicRegion]
+    left_as_drawn: List[ComicRegion] = Field(default_factory=list)
 
 
 class ComicPanel(BaseModel):

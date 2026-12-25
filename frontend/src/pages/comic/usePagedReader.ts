@@ -9,7 +9,7 @@ import { setShellBarsHidden } from '../../phoneShell'
 import type { ComicPageInfo } from '../../types/comic'
 import { keyAction, preloadWindow, spreadIndex, spreadStep, tapAction, ZOOM, type ComicAction, type ComicPrefs } from './comicLogic'
 import type { TapZones } from './readerLook'
-import { usePanels } from './usePanels'
+import { usePanels, usePanelSwitch } from './usePanels'
 import { useZoom } from './useZoom'
 
 interface Options {
@@ -29,9 +29,11 @@ interface Options {
   invertTaps?: boolean
   // A phone reads full screen from the start: the app's own bars give way to the reader's.
   phone?: boolean
+  // Asked first about every tap; true when it used the tap, which then turns no page.
+  onTextTap?: (at: { x: number; y: number }) => boolean
 }
 
-export function usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads = null, panelsFor, tapZones = 'thirds', invertTaps = false, phone = false }: Options) {
+export function usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads = null, panelsFor, tapZones = 'thirds', invertTaps = false, phone = false, onTextTap }: Options) {
   const paged = prefs.mode === 'paged'
   const rtl = paged && prefs.rtl
   const [chrome, setChrome] = useState(true)
@@ -88,15 +90,18 @@ export function usePagedReader({ stageRef, pages, prefs, current, count, go, src
   )
 
   const onTap = useCallback(
-    (fraction: number) => {
+    (fraction: number, at: { x: number; y: number }) => {
+      if (onTextTap?.(at)) return
       const a = tapAction(fraction, rtl, tapZones, invertTaps)
       if (a === 'chrome') setChrome((v) => !v)
       else if (paged) advance(a === 'next' ? 1 : -1)
       else window.scrollBy({ top: (a === 'next' ? 0.85 : -0.85) * window.innerHeight })
     },
-    [rtl, paged, advance, tapZones, invertTaps],
+    [rtl, paged, advance, tapZones, invertTaps, onTextTap],
   )
-  const zoom = useZoom(stageRef, onTap, `${prefs.mode}:${paged ? current : ''}:${prefs.fit}`)
+  // Panel reading sets its own zoom for each page, so none is carried over to a page without panels.
+  const panelsOn = usePanelSwitch() && panelsFor !== undefined
+  const zoom = useZoom(stageRef, onTap, `${prefs.mode}:${prefs.fit}:${panelsOn && paged ? current : ''}`, paged ? current : null, rtl)
   const shownPage = current !== null ? (pages[current - 1] ?? null) : null
   const panels = usePanels({
     dramaId: panelsFor,
@@ -125,6 +130,11 @@ export function usePagedReader({ stageRef, pages, prefs, current, count, go, src
   }
   useShortcut((combo, { inText }) => {
     if (inText || current === null || document.querySelector('dialog[open]')) return false
+    // A tap can hide every bar; a keyboard needs a way to get them back. Tab is left to move focus.
+    if (!chrome && (combo === 'escape' || combo === 'tab' || combo === 'shift+tab')) {
+      setChrome(true)
+      return combo === 'escape'
+    }
     const a = keyAction(combo, prefs.mode, rtl)
     if (!a) return false
     act(a)

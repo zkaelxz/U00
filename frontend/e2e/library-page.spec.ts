@@ -72,6 +72,24 @@ test('create form puts focus on the invalid field and hides credits that do not 
   await expect(sheet.getByLabel('Studio')).toHaveCount(0)
 })
 
+test('New title: Escape closes an open help tip first, however it was opened, then the sheet', async ({ page }) => {
+  await page.goto('/')
+  await openNewTitle(page)
+  const sheet = page.getByRole('dialog', { name: 'New title' })
+  const help = sheet.getByRole('button', { name: /^Help:/ }).first()
+  for (const open of [() => help.click(), () => help.hover()]) {
+    await page.mouse.move(0, 0)
+    await sheet.getByLabel('English title').focus()
+    await open()
+    await expect(help).toHaveAttribute('aria-expanded', 'true')
+    await page.keyboard.press('Escape')
+    await expect(help).toHaveAttribute('aria-expanded', 'false')
+    await expect(sheet).toBeVisible()
+  }
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+})
+
 test('New title keeps what was typed when the sheet closes; Cancel discards it', async ({ page }) => {
   await page.goto('/')
   await openNewTitle(page)

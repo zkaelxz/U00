@@ -1,4 +1,4 @@
-// Settings > Quick read cache: what finished Quick read pages take on this PC, cleared at once or by age.
+// Jobs > Quick read > Quick read cache: what finished Quick read pages take on this PC, cleared at once or by age.
 import { useState } from 'react'
 
 import { clearQuickReadCache, getQuickReadCache } from '../../api/quickReadCache'

@@ -72,6 +72,7 @@
 }
 .workspace-header > .job-pill { flex: 0 0 auto; }
 span.job-pill[data-state='done'] { border-color: var(--ok); color: var(--ok); }
+span.job-pill[data-state='partial'] { border-color: var(--warn); color: var(--warn); }
 span.job-pill[data-state='failed'] { border-color: var(--bad); color: var(--bad); }
 .job-pill-panel {
   position: absolute; z-index: 10; left: 0; top: calc(100% + var(--space-1));

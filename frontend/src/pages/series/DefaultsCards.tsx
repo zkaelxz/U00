@@ -13,6 +13,7 @@ import { dramaName } from '../../components/libraryView'
 import { useLoad } from '../../hooks/useLoad'
 import { AutoRunCard } from './AutoRunCard'
 import { SpeakerModeCard } from './SpeakerModeCard'
+import { choiceValueLabel } from '../workspace/stages/transcribeConfigForm'
 import { defaultsForm, defaultsPreviewText, defaultsSummary, settingsFromForm, shownValue, type DefaultsForm } from './seriesModel'
 
 const GROUPS: { id: string; title: string }[] = [
@@ -31,7 +32,7 @@ function SettingControl({ field, value, disabled, onChange, ...aria }: {
   'aria-invalid'?: boolean
 }) {
   if (field.type === 'bool' || field.type === 'choice') {
-    const options = field.type === 'bool' ? [['true', 'On'], ['false', 'Off']] : (field.choices ?? []).map((c) => [c, c])
+    const options = field.type === 'bool' ? [['true', 'On'], ['false', 'Off']] : (field.choices ?? []).map((c) => [c, choiceValueLabel(field.key, c)])
     return (
       <select {...aria} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
         <option value="">Not set</option>
@@ -164,7 +165,7 @@ function ApplyCard({ data, defaults }: { data: SeriesPageData; defaults: SeriesD
               <li key={t.id}>
                 <strong>{dramaName(t)}</strong>
                 {Object.keys(t.changes).length > 0 && (
-                  <>: {Object.entries(t.changes).map(([k, c]) => `${labels.get(k) ?? k} ${shownValue(c.from)} → ${shownValue(c.to)}`).join(' · ')}</>
+                  <>: {Object.entries(t.changes).map(([k, c]) => `${labels.get(k) ?? k} ${shownValue(c.from, k)} → ${shownValue(c.to, k)}`).join(' · ')}</>
                 )}
                 {t.unsuited.length > 0 && (
                   <span className="muted"> (skipped for its language: {t.unsuited.map((k) => labels.get(k) ?? k).join(', ')})</span>
