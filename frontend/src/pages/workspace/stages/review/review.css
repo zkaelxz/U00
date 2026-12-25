@@ -731,6 +731,12 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
   .review-zh, .stage-review button.review-en { line-height: 1.2; }
 }
 
+/* A one-line translation is about 20px high: on touch the tap reaches past it without making the row taller. */
+@media (pointer: coarse) {
+  .stage-review button.review-en { position: relative; }
+  .stage-review button.review-en::after { content: ''; position: absolute; inset: -18px 0 -6px; }
+}
+
 .review-suspect-chip { align-items: center; min-height: 32px; padding-inline: 12px; border: 1px solid var(--accent); border-radius: 999px; background: var(--field-bg); color: var(--text); font: inherit; cursor: pointer; }
 .review-suspect-chip[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 16%, var(--field-bg)); font-weight: 600; }
 .review-suspect { display: grid; gap: var(--space-2); padding: var(--space-2); border-left: 3px solid var(--accent); min-width: 0; overflow-wrap: anywhere; }

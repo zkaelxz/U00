@@ -178,12 +178,14 @@ function TermRow({ t, checked, editing, catalogues, onToggle, onEdit, onSave, on
     <>
               <tr role="row" className="card-main">
                 <td role="cell" className="card-check">
-                  <input
-                    type="checkbox"
-                    aria-label={`Select ${t.term_original}`}
-                    checked={checked}
-                    onChange={onToggle}
-                  />
+                  <label className="glossary-check">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${t.term_original}`}
+                      checked={checked}
+                      onChange={onToggle}
+                    />
+                  </label>
                 </td>
                 <td role="cell" data-label="Original" className="card-title">{t.term_original}</td>
                 <td role="cell" data-label="Translation" className="card-wide">{t.term_translation}</td>
@@ -476,15 +478,18 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
           <thead>
             <tr role="row">
               <th role="columnheader">
-                <input
-                  type="checkbox"
-                  aria-label="Select all terms"
-                  checked={allOn}
-                  onChange={() => {
-                    setConfirming(false)
-                    setSelected((cur) => toggleAll(cur, ids))
-                  }}
-                />
+                <label className="glossary-check">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all terms"
+                    checked={allOn}
+                    onChange={() => {
+                      setConfirming(false)
+                      setSelected((cur) => toggleAll(cur, ids))
+                    }}
+                  />
+                  <span className="glossary-check-text" aria-hidden="true">Select all</span>
+                </label>
               </th>
               <th role="columnheader">Original</th><th role="columnheader">Translation</th><th role="columnheader">Aliases</th><th role="columnheader">Banned</th><th role="columnheader">Exact</th><th role="columnheader"><span className="visually-hidden">Edit</span></th></tr>
           </thead>

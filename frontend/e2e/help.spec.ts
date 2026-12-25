@@ -117,3 +117,15 @@ test('Ask shows the answer as plain text with buttons for the parts it cites, an
   await expect(results.getByText(/AI help is not available right now/)).toBeVisible()
   await expect(results.getByRole('link', { name: 'The job queue', exact: true }).first()).toBeVisible()
 })
+
+test.describe('on a touch screen', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('the contents links are 44px targets', async ({ page }) => {
+    await page.goto('/#/help')
+    await expect(page.locator('.help-list a').first()).toBeVisible()
+    for (const a of (await page.locator('.help-list a').all()).slice(0, 6)) {
+      expect((await a.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+  })
+})

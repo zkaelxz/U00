@@ -4,7 +4,7 @@ import { getDiagnostics, getModelCache, getSetupChecks } from '../api/diagnostic
 import { withTimeout } from '../api/client'
 import { AppVersionLine } from '../components/AppVersionLine'
 import { PageShell } from '../components/PageShell'
-import { ErrorBanner } from '../components/ErrorBanner'
+import { RetryBanner } from '../components/RetryBanner'
 import { RemoteHealthLine } from '../components/RemoteHealthLine'
 import { FlatPaneContext } from '../components/flatPane'
 import { SidePane } from '../components/SidePane'
@@ -178,6 +178,7 @@ function DiagnosticsContent() {
     refreshCache()
   }, [refreshSetup, refreshCache])
 
+  const loadError = error || jobsError || cacheError
   const active = jobs !== null && jobs.some((j) => isActive(j.status))
   const running = jobs?.filter((j) => isActive(j.status)).length ?? 0
   // While the stream is down: poll while a job runs, and while Packages or
@@ -234,9 +235,8 @@ function DiagnosticsContent() {
         </p>
       )}
     >
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
-      <ErrorBanner error={jobsError} />
-      <ErrorBanner error={cacheError} />
+      {/* One banner for the page's reads: with the PC not answering they all fail with the same words. */}
+      <RetryBanner error={loadError} onRetry={() => { setSetupError(null); refreshSetup(); refreshCache(); void refreshJobs() }} />
       <SidePane phoneList openKey={route.name === 'diagnostics' ? (route.card ?? route.tab ?? null) : null} nav={(
         <Tabs
           side
@@ -278,9 +278,9 @@ function DiagnosticsContent() {
               refreshSetup()
             }}
           />
-        ) : setupError ? (
+        ) : setupError && !loadError ? (
           <SetupReadFailed error={setupError} onRetry={() => { setSetupError(null); refreshSetup() }} />
-        ) : (
+        ) : !setupError && (
           <p className="muted">Loading…</p>
         ))}
         </>

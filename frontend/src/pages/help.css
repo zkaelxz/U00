@@ -2,6 +2,7 @@
 .help-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .help-list .help-list { margin-block-start: var(--space-2); padding-inline-start: var(--space-4); }
 .help-list > li > .muted { margin-inline-start: var(--space-2); }
+@media (pointer: coarse) { .help-list a { display: inline-block; min-height: 44px; padding-block: 12px; } }
 .help-text { overflow-wrap: anywhere; }
 .help-text ul, .help-text ol { padding-inline-start: var(--space-5); }
 .help-text li + li { margin-block-start: var(--space-2); }
