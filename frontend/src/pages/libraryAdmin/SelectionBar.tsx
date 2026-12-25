@@ -6,6 +6,7 @@ import { addQueueBulk } from '../../api/queue'
 import { listAllSeries, type SeriesListItem } from '../../api/series'
 import { bulkDelete, bulkSetSeries, bulkSetStatus, bulkSetTag, bulkTranslate, startExport, type BulkSeries } from '../../api/libraryAdmin'
 import type { DramaSummary } from '../../api/types'
+import { CommitSelect } from '../../components/CommitSelect'
 import { DisabledReason } from '../../components/DisabledReason'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
@@ -245,20 +246,20 @@ export function SelectionBar({
   const change = canEdit
     ? (
       <>
-        <select
+        <CommitSelect
           aria-label="Set status"
           value={picked?.menu === 'status' ? picked.value : ''}
           disabled={busy || !n}
-          onChange={(e) => pick('status', e.target.value)}
+          onCommit={(v) => pick('status', v)}
         >
           <option value="">Status…</option>
           {LIBRARY_STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
-        </select>
-        <select
+        </CommitSelect>
+        <CommitSelect
           aria-label="Lists"
           value={picked?.menu === 'lists' ? picked.value : ''}
           disabled={busy || !n}
-          onChange={(e) => pick('lists', e.target.value)}
+          onCommit={(v) => pick('lists', v)}
         >
           <option value="">Lists…</option>
           <optgroup label="Add to list">
@@ -267,13 +268,12 @@ export function SelectionBar({
           <optgroup label="Remove from list">
             {LIBRARY_LIST_TAGS.map((t) => <option key={t} value={`remove:${t}`}>Remove from {tagLabel(t)}</option>)}
           </optgroup>
-        </select>
-        <select
+        </CommitSelect>
+        <CommitSelect
           aria-label="Series"
           value={seriesChoice}
           disabled={busy || !n}
-          onChange={(e) => {
-            const v = e.target.value
+          onCommit={(v) => {
             if (v === NEW_SERIES || v === '') setSeriesChoice(v)
             else askSeries(v === '0' ? '' : (seriesList.find((x) => String(x.id) === v)?.name ?? 'that series'), { series_id: Number(v) })
           }}
@@ -282,7 +282,7 @@ export function SelectionBar({
           <option value="0">No series</option>
           {seriesList.map((x) => <option key={x.id} value={String(x.id)}>{x.name}</option>)}
           <option value={NEW_SERIES}>+ New series…</option>
-        </select>
+        </CommitSelect>
         {seriesChoice === NEW_SERIES && (
           <>
             <input aria-label="New series name" value={newSeriesName} maxLength={300} placeholder="Series name"
