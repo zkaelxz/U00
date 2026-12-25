@@ -729,6 +729,12 @@ div.section-flat div.section-flat > .section-flat-head .section-title { font-siz
 /* While the server does not answer, the badge ("Can't reach Baihe" and its help mark) is part of the row's natural width. */
 .header-end.has-room:has(.api-down) { min-width: min(24rem, 100%); }
 @media (max-width: 640px) { .header-end.has-room:has(.api-down) { min-width: 0; } }
+/* The viewer's running Live session. Its own dot: live.css's chip dot loads only with the Live page. */
+.header-live { min-height: 32px; max-width: 14rem; overflow: hidden; text-decoration: none; font-weight: var(--weight-bold); }
+.header-live-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* The phone header's icon buttons already fill the row: the pill keeps its dot and LIVE, the session name is on the Live page. */
+@media (max-width: 640px) { .header-live-label { display: none; } }
+.header-live-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 
 /* The page-view switch as drawn: a white box holding two choices, the chosen one tinted and bold. Scoped to the header (the You menu); the phone
    drawer and the other segmented controls keep their own look. */
