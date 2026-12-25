@@ -136,12 +136,89 @@ def test_straight_diagonal_mark_across_level_text_is_not_a_tilt():
     assert scanlate_tilt.estimate_text_angle(page, BOX) == 0.0
 
 
+def _page_with_sign_band():
+    """A line of white letters on a dark band, under a red rule, as a sign box of 400 x 140."""
+    page = np.full((500, 600, 3), 255, np.uint8)
+    cv2.rectangle(page, (110, 160), (490, 220), (10, 10, 10), -1)
+    for k in range(8):
+        cv2.putText(page, "A", (140 + k * 40, 202), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+    cv2.rectangle(page, (180, 112), (420, 115), (0, 0, 220), -1)
+    return page, {"x": 100, "y": 100, "w": 400, "h": 140, "kind": "sign", "font_size": 18}
+
+
+def _rendered(tmp_path, monkeypatch, page, regions):
+    from scanlate import scanlate_render
+    monkeypatch.setattr(scanlate_render, "lama_ml_weights_cached", lambda: False)
+    monkeypatch.setattr("scanlate.scanlate_inpaint.lama_ml_weights_cached", lambda: False)
+    monkeypatch.setenv("BAIHE_HISAM_ERASE", "0")
+    source, out = tmp_path / "in.png", tmp_path / "out.png"
+    cv2.imwrite(str(source), page)
+    scanlate_render.process_page(str(source), regions, str(out))
+    return cv2.imread(str(out))
+
+
+@pytest.mark.parametrize("cut_by", ["rule", "neighbour", "page edge"])
+def test_a_sign_whose_box_was_cut_after_its_band_was_read_still_renders(tmp_path, monkeypatch, cut_by):
+    """The band kept the size of the uncut box, and laying the text out stopped the whole page."""
+    from scanlate import scanlate_render
+    page, sign = _page_with_sign_band()
+    regions = [dict(sign, translated_text="THIS IS A VERY LONG NOTICE " * 12)]
+    if cut_by == "neighbour":
+        page[112:116] = 255
+        regions.append({"x": 300, "y": 225, "w": 120, "h": 90, "kind": "sign", "font_size": 18, "translated_text": "Hi"})
+    elif cut_by == "page edge":
+        page, regions[0] = page[:, 110:], dict(regions[0], x=-10)
+    lines = scanlate_render._tilts_and_lines(page, regions)[1]
+    assert lines[0] is not None
+    out = _rendered(tmp_path, monkeypatch, page, regions)
+    assert (out != page).any()
+
+
+def test_a_box_too_low_for_the_gap_beside_its_rule_is_not_cut():
+    """The cut left it a negative height, which stopped the whole page."""
+    from scanlate import scanlate_art_text
+    page = np.full((60, 500, 3), 255, np.uint8)
+    page[22:28, 60:440] = (0, 0, 220)
+    box = {"x": 40, "y": 20, "w": 420, "h": 14}
+    assert scanlate_art_text.between_rules(page, box) == box
+
+
+def test_a_strip_is_moved_with_the_box_it_was_read_in():
+    from scanlate import scanlate_render
+    strip = np.zeros((40, 90), bool)  # read in a box that starts 10 px left of the page
+    strip[10:20, 30:60] = True
+    box, room = {"x": -10, "y": 5, "w": 100, "h": 40}, {"x": 20, "y": 10, "w": 50, "h": 20}
+    (fitted, angle, size), = scanlate_render._strips_in_rooms([(strip, 3.0, 12)], [box], [room])
+    assert (fitted.shape, angle, size) == ((20, 50), 3.0, 12)
+    ys, xs = np.nonzero(fitted)
+    assert (ys.min(), ys.max(), xs.min(), xs.max()) == (5, 14, 10, 39)
+    assert scanlate_render._strips_in_rooms([(strip, 3.0, 12), None], [box, box], [dict(room, y=26), room]) == [None, None]
+
+
 def test_vertical_lettering_is_set_level_even_when_its_ink_scores_a_slant():
     from scanlate import scanlate_render
     page = _page_with_blocks(25)
     box = dict(BOX, orientation="vertical")
     assert scanlate_render._tilts_and_lines(page, [box])[0] == [0.0]
     assert scanlate_render._tilts_and_lines(page, [dict(BOX)])[0][0] != 0.0
+
+
+def test_a_boxs_own_tilt_replaces_the_read_angle_and_zero_means_level():
+    from scanlate import scanlate_render
+    page = _page_with_blocks(25)
+    read = scanlate_render._tilts_and_lines(page, [dict(BOX)])[0][0]
+    assert read != 0.0
+    assert scanlate_render._tilts_and_lines(page, [dict(BOX, tilt=-10.0)])[0] == [-10.0]
+    assert scanlate_render._tilts_and_lines(page, [dict(BOX, tilt=0.0)])[0] == [0.0]
+    # A box without a tilt reads its angle exactly as before.
+    assert scanlate_render._tilts_and_lines(page, [dict(BOX, tilt=None)])[0] == [read]
+
+
+def test_a_sign_with_its_own_tilt_skips_the_band_reading():
+    from scanlate import scanlate_render
+    page = _page_with_blocks(25)
+    angles, lines = scanlate_render._tilts_and_lines(page, [dict(BOX, kind="sign", tilt=5.0)])
+    assert (angles, lines) == ([5.0], [None])
 
 
 def test_a_slanted_thought_is_set_as_tall_as_slanted_speech():

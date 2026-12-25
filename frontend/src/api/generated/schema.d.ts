@@ -3786,6 +3786,8 @@ export interface components {
          * @description One brushed stroke in page pixels: a round brush of radius r along the points.
          */
         ComicEraseStroke: {
+            /** M */
+            m?: ("erase" | "restore") | null;
             /** P */
             p: number[][];
             /** R */
@@ -4019,6 +4021,7 @@ export interface components {
         ComicRegionFields: {
             /** Align */
             align?: ("left" | "center" | "right") | null;
+            effects?: components["schemas"]["LetteringEffects"] | null;
             /** Font Category */
             font_category?: string | null;
             /** Font Size */
@@ -4037,6 +4040,8 @@ export interface components {
             source_text?: string | null;
             /** Text Color */
             text_color?: string | null;
+            /** Tilt */
+            tilt?: number | null;
             /** Translated Text */
             translated_text?: string | null;
             /** W */
@@ -6085,6 +6090,11 @@ export interface components {
              * @description Null when the walk limit was reached before this item was measured.
              */
             size_bytes: number | null;
+            /**
+             * Title
+             * @description The title's name when a whole title was moved here; Restore puts it back in the library.
+             */
+            title: string | null;
             /** Trashed At */
             trashed_at: string | null;
         };
@@ -9082,6 +9092,24 @@ export interface components {
             title: string;
             /** Version */
             version: number;
+        };
+        /**
+         * LetteringEffects
+         * @description Hand-set looks of one text box's lettering; a missing field is plain lettering.
+         *     stretch_x and stretch_y scale the letters across the box (1 = as drawn).
+         */
+        LetteringEffects: {
+            /** Gradient */
+            gradient?: string | null;
+            /**
+             * Shadow
+             * @default false
+             */
+            shadow?: boolean;
+            /** Stretch X */
+            stretch_x?: number | null;
+            /** Stretch Y */
+            stretch_y?: number | null;
         };
         /**
          * LibraryArtifactInfo
@@ -16652,6 +16680,8 @@ export interface components {
             ordinal: number;
             /** Regions */
             regions: components["schemas"]["ScanlateRegion"][];
+            /** Render Started */
+            render_started: boolean | null;
             /** Rev */
             rev: number;
             /** Run Notes */
@@ -16677,6 +16707,7 @@ export interface components {
         ScanlateRegion: {
             /** Align */
             align: string | null;
+            effects: components["schemas"]["LetteringEffects"] | null;
             /** Font Category */
             font_category: string;
             /** Font Size */
@@ -16710,6 +16741,8 @@ export interface components {
             source_text: string;
             /** Text Color */
             text_color: string | null;
+            /** Tilt */
+            tilt: number | null;
             /** Translated Text */
             translated_text: string;
             /** W */

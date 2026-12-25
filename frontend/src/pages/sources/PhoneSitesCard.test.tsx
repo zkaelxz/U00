@@ -11,6 +11,7 @@ describe('PhoneSitesCard', () => {
     expect(html).toContain('Address of its Popular list')
     expect(html).toContain('Address of its Latest list')
     expect(html).toContain('Export setup')
-    expect(html).toContain('Import setup')
+    // A button, not a label round a hidden input, so Tab reaches it.
+    expect(html).toMatch(/<button type="button"[^>]*>Import setup…<\/button>/)
   })
 })

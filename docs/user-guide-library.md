@@ -38,7 +38,8 @@ Raw and translated text side by side, for proofing and language learning.
   there. While no one is speaking and the next line is at least four seconds away (an intro, music, a long
   pause), **Skip quiet** appears under the player and plays on from just before that line. On a video, the translator's note for the line being spoken (idioms, wordplay, cultural items) shows at the top of the picture when the title has one and you may use Review. A **Translator's notes** card under the line lets you hide that overlay (remembered in this browser) and, if you may edit lines, add, change or delete the current line's notes; each note needs its term (the word it is about), and a line keeps one note per term. When the lines have
   speakers, each line shows its speaker's name in that speaker's own colour with a bar of it beside the line
-  (the first six speakers get different colours, a seventh repeats the first). **Listen** replays the line. If
+  (the first six speakers get different colours, a seventh repeats the first). **Listen** replays the line. The player has **Mute** and a volume slider (a phone uses its own volume keys), and
+  the arrow keys on the seek bar move one second. If
   you may edit lines, **Fix Line**, a click on the English or the E key pauses the sound and opens that line's
   English to fix; **Save and play** (Ctrl+Enter) saves it and plays on from the start of the line, and Esc
   cancels from anywhere in the fix. Leaving the page with a fix typed saves it (closing the tab asks first);
@@ -46,6 +47,7 @@ Raw and translated text side by side, for proofing and language learning.
   this tab only, also when a phone puts the tab away). If someone changed the line meanwhile, the save is
   refused, the new text is shown under **It now says** and your fix stays in the box to check and save again;
   leaving the page then does not save it, and it comes back the same way, with what the line says by then.
+  The keys E, L, G, X and M work while you are in the player, the line card or the list (click or Tab into one, or step with Up and Down, first).
   Space or Alt+Space plays or pauses (Alt+Space also while you fix a line), L turns Loop line on or off (while
   it is on, the line being spoken repeats until you turn it off; on this page it starts off each time you open
   it), and Up and Down move to the previous and next line. Under the line being spoken, three small buttons
@@ -404,7 +406,8 @@ Raw and translated text side by side, for proofing and language learning.
 - **Search and bulk actions**: a global search over every drama's original and translated lines; bulk status,
   **Series…** (put every selected title in an existing or new series, or take them out; private titles going
   into a shared series are asked about first; the library admin's
-  bar, like status and lists), delete (typed confirm) and translate (skips dramas without a key, lines, or
+  bar, like status and lists; picking one of these with the arrow keys does nothing until you press Enter or
+  **Apply**), delete (typed confirm) and translate (skips dramas without a key, lines, or
   already running). After **Select**, click titles to pick them. **Shift+click** (or Shift+Space on a title)
   picks every title from the last one you clicked to this one, or clears them when that last click un-picked
   its title, up to 500 at a time. The bar at the bottom has two groups: **Change** (status, lists, series) and
@@ -842,7 +845,7 @@ is **Speech** until you pick another **Kind** and press **Apply**; **Brush** (un
 rectangle over a bubble the run missed, then reads and translates it (two **Undo** steps: the read, then the
 box); **Mark checked** ticks the page as proofread (the mark stays on the page, **Checked** takes it off) and **Next unchecked** jumps to the next page not ticked yet;
 **Find and replace** (top right) changes the English in every text box of the title: type the text, press **Preview** to see how many boxes on how many pages would change, then **Replace all**; **Undo last replace** puts back the boxes it changed unless you edited them since (the changed pages are drawn again);
-**Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
+**Remove** paints over a leftover mark and **Clean painted area** paints just that spot out and redraws the page (**Undo stroke** drops the last stroke before that; **Restore** paints the page back as downloaded where a clean went too far; the ring shows the brush size); **Delete box** removes the selected one; **Undo** takes back the latest (a deleted box returns as it
 was), **Show Original** shows the page without the typeset text, **Preview text** draws over the page where each
 line of English will sit, without waiting for the page to be drawn (boxes whose text only fits very small are
 outlined in orange), **Previous** and **Next** change page, and

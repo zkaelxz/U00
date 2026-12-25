@@ -199,6 +199,16 @@ test('Reset to defaults can be undone', async ({ page }) => {
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(format).toHaveValue('ass')
   await expect(page.getByRole('button', { name: 'Reset to defaults' })).toBeVisible()
+
+  // From the keyboard: focus stays on the button, and Undo waits for as long as it does.
+  await page.getByRole('button', { name: 'Reset to defaults' }).focus()
+  await page.keyboard.press('Enter')
+  const undo = page.getByRole('button', { name: 'Undo' })
+  await expect(undo).toBeFocused()
+  await page.waitForTimeout(9000)
+  await expect(undo).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Reset to defaults' })).toBeVisible()
 })
 
 test('a title that is not novel narration has no EPUB block', async ({ page }) => {

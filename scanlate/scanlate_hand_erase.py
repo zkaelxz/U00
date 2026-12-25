@@ -23,6 +23,38 @@ def stroke_mask(shape, strokes: list):
     return mask
 
 
+def _runs(strokes: list):
+    """Consecutive strokes of one kind, in the order they were brushed, as (is_restore, strokes)."""
+    runs: list = []
+    for stroke in strokes:
+        restore = stroke.get("m") == "restore"
+        if runs and runs[-1][0] == restore:
+            runs[-1][1].append(stroke)
+        else:
+            runs.append((restore, [stroke]))
+    return runs
+
+
+def copy_for_restore(page, strokes: list | None):
+    """A copy of the untouched page when any stroke restores, else None (no copy cost for most pages)."""
+    return page.copy() if any(m.get("m") == "restore" for m in strokes or []) else None
+
+
+def apply_strokes(page, strokes: list, original=None) -> bool:
+    """Applies the brushed strokes in order: erase runs through `paint_out`, restore runs copy the
+    matching pixels of `original` (the page as downloaded, same size) back. Order matters so a
+    restore can be brushed over a bad erase, and an erase over a restore. Returns paint_out's flag
+    (False when any erase fell back to OpenCV). Restore strokes are ignored without an `original`."""
+    clean = True
+    for restore, run in _runs(strokes):
+        if not restore:
+            clean = paint_out(page, run) and clean
+        elif original is not None and original.shape == page.shape:
+            mask = stroke_mask(page.shape, run) > 0
+            page[mask] = original[mask]
+    return clean
+
+
 def paint_out(page, strokes: list) -> bool:
     """Repaints the brushed pixels of `page` (a BGR array, changed in place), one crop per separate
     mark so a stroke far from another never costs a page-sized model call. Returns False when OpenCV

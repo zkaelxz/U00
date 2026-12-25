@@ -569,14 +569,16 @@ def _model_paint(page, mask) -> None:
     roi[roi_mask > 0] = painted[roi_mask > 0]
 
 
-def paint_out_captions(page, boxes: list, backend: str = "auto"):
+def paint_out_captions(page, boxes: list, backend: str = "auto", text_mask=None):
     """Erases each caption's lettering from `page` (a BGR array, changed in
     place) with the LaMa-manga model. Returns False when OpenCV painted any
     caption (its result is ghostier): the model isn't downloaded or can't load,
     or a caption off dark art was too large for it. The tone fill on dark art
-    doesn't count. Nothing is raised: the caller shows the result with a note."""
+    doesn't count. Nothing is raised: the caller shows the result with a note. `text_mask`: the page's
+    Hi-SAM lettering mask, which tells a drawing beside the caption from its letters."""
     import cv2
     from scanlate.scanlate_inpaint import _resolve_inpaint_backend
+    from scanlate.scanlate_text_mask import without_art
     model_usable = _resolve_inpaint_backend(backend) == "ml"
     all_by_model = model_usable
     panels = [f for f in (_light_frame_round(page, box) for box in boxes) if f is not None]
@@ -598,6 +600,10 @@ def paint_out_captions(page, boxes: list, backend: str = "auto"):
                 except Exception:
                     model_usable = all_by_model = False
             if _paint_out_over_dark_art(page, box):
+                continue
+        if text_mask is not None:
+            mask = without_art(page, text_mask, mask, box)
+            if not mask.any():
                 continue
         # The model repaints from the pixels the mask leaves clear; a crop cut tight round big
         # lettering has few, and it filled the area with a flat pale patch. The margin of
@@ -829,7 +835,8 @@ def between_rules(page, box: dict) -> dict:
     edges.append((y1 - y0, y1 - y0))
     gaps = [(edges[i][1], edges[i + 1][0]) for i in range(len(edges) - 1)]
     top, bottom = max(gaps, key=lambda g: g[1] - g[0])
-    if bottom - top < 0.3 * (y1 - y0):
+    # A box only a few pixels tall has no room left once the gap to the rule is kept.
+    if bottom - top < max(0.3 * (y1 - y0), _DECOR_GAP_PX + 1):
         return box
     return {**box, "y": y0 + top + _DECOR_GAP_PX // 2, "h": bottom - top - _DECOR_GAP_PX}
 
