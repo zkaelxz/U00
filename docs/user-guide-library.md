@@ -46,6 +46,7 @@ Raw and translated text side by side, for proofing and language learning.
   this tab only, also when a phone puts the tab away). If someone changed the line meanwhile, the save is
   refused, the new text is shown under **It now says** and your fix stays in the box to check and save again;
   leaving the page then does not save it, and it comes back the same way, with what the line says by then.
+  The keys E, L, G, X and M work while you are in the player, the line card or the list (click or Tab into one, or step with Up and Down, first).
   Space or Alt+Space plays or pauses (Alt+Space also while you fix a line), L turns Loop line on or off (while
   it is on, the line being spoken repeats until you turn it off; on this page it starts off each time you open
   it), and Up and Down move to the previous and next line. Under the line being spoken, three small buttons
@@ -404,7 +405,8 @@ Raw and translated text side by side, for proofing and language learning.
 - **Search and bulk actions**: a global search over every drama's original and translated lines; bulk status,
   **Series…** (put every selected title in an existing or new series, or take them out; private titles going
   into a shared series are asked about first; the library admin's
-  bar, like status and lists), delete (typed confirm) and translate (skips dramas without a key, lines, or
+  bar, like status and lists; picking one of these with the arrow keys does nothing until you press Enter or
+  **Apply**), delete (typed confirm) and translate (skips dramas without a key, lines, or
   already running). After **Select**, click titles to pick them. **Shift+click** (or Shift+Space on a title)
   picks every title from the last one you clicked to this one, or clears them when that last click un-picked
   its title, up to 500 at a time. The bar at the bottom has two groups: **Change** (status, lists, series) and
