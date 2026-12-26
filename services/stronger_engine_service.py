@@ -74,8 +74,7 @@ def _glossary(drama: dict) -> list:
 
 
 def _current_engine(drama: dict) -> str:
-    return (drama.get("translation_engine")
-            or engine_routing_service.resolve_capability("translation.cheap"))
+    return engine_routing_service.title_translation_engine(drama)
 
 
 def _stronger(drama: dict):

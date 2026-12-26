@@ -152,8 +152,7 @@ def get_translate_config(drama_id: int) -> dict:
     translated = [ln for ln in lines if ln.zh.strip() and ln.en.strip()]
     monthly_cap = month_cap_usd()
     free_tier = bool(settings_service.get("gemini_free_tier"))
-    engine_name = (drama.get("translation_engine")
-                   or engine_routing_service.resolve_capability("translation.cheap"))
+    engine_name = engine_routing_service.title_translation_engine(drama)
     translate_start = profile_service.translate_start(drama)
     # The form starts on the model the last run used, so that is the model the plain
     # prompt would apply to.
@@ -309,8 +308,7 @@ def estimate_translate_cost(drama_id: int, engine_name: str | None = None, model
     gemini_free_tier = settings_service.resolve_gemini_free_tier(gemini_free_tier)
     drama = ownership_service.require_drama(drama_id)
     line_ids = translate_run_options.chapter_line_ids(drama_id, chapter_from, chapter_to, line_ids)
-    engine_name = (engine_name or drama.get("translation_engine")
-                   or engine_routing_service.resolve_capability("translation.cheap"))
+    engine_name = engine_name or engine_routing_service.title_translation_engine(drama)
     if engine_name not in engine_registry.ENGINES:
         raise InvalidInputError(engine_registry.unknown_engine_message(engine_name))
     if reflect and engine_name in engine_registry.TRANSLATION_ONLY_ENGINES:
@@ -676,8 +674,7 @@ def _launch_translate(job_id, drama_id, drama, lines, engine, cost_cap, chain, o
 def run_engine_name(drama_id: int) -> str:
     """The engine a run on this title uses when the caller names none."""
     drama = ownership_service.require_drama(drama_id)
-    return (drama.get("translation_engine")
-            or engine_routing_service.resolve_capability("translation.cheap"))
+    return engine_routing_service.title_translation_engine(drama)
 
 
 def run_model_and_batch_size(drama_id: int, engine_name: str) -> tuple:
@@ -695,13 +692,11 @@ def _resolve_run_options(drama, engine_name, model, style_preset, style_note, lo
                          job_cost_cap_usd, gemini_free_tier) -> SimpleNamespace:
     """The run's engine, model and knobs: what the caller passed, else the title's
     last run's, else the defaults -- validated."""
-    engine_name = (engine_name or drama.get("translation_engine")
-                   or engine_routing_service.resolve_capability("translation.cheap"))
+    engine_name = engine_name or engine_routing_service.title_translation_engine(drama)
     if engine_name not in engine_registry.ENGINES:
         raise InvalidInputError(engine_registry.unknown_engine_message(engine_name))
     is_novel = drama.get("content_mode") == "novel_narration"
-    title_engine = (drama.get("translation_engine")
-                    or engine_routing_service.resolve_capability("translation.cheap"))
+    title_engine = engine_routing_service.title_translation_engine(drama)
     last = profile_service.title_run_defaults(drama, engine_name, title_engine)
     style_preset = style_preset or last.get("style_preset") or ("novel" if is_novel else "audio_drama")
     style_note = last.get("style_note", "") if style_note is None else style_note

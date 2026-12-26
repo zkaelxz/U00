@@ -179,7 +179,7 @@ def translate_run_tracker(drama_id, lines, engine, engine_choice, glossary_terms
     """The tracker for one translate run, shared by the Workspace job and
     other translate runs. A FallbackEngine's active engine is read at every
     save; `options` are the run's plain settings (locale, style...)."""
-    from engine_backends import translate_pipeline
+    from engine_backends import novel_recipe, translate_pipeline
     from engine_backends import fallback as engine_fallback
 
     def engine_info():
@@ -188,5 +188,6 @@ def translate_run_tracker(drama_id, lines, engine, engine_choice, glossary_terms
         return name, getattr(engine, "model", None) or name
 
     settings = {k: (v if v is not None else "") for k, v in options.items()}
-    return tracker(drama_id, lines, engine_info, translate_pipeline.TRANSLATE_PROMPT_VERSION,
-                   glossary_terms, settings=settings)
+    version = (novel_recipe.PROMPT_VERSION if novel_recipe.is_active(options.get("style_guidelines"))
+               else translate_pipeline.TRANSLATE_PROMPT_VERSION)
+    return tracker(drama_id, lines, engine_info, version, glossary_terms, settings=settings)
