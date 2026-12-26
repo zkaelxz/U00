@@ -86,6 +86,39 @@ def test_a_title_with_its_own_engine_keeps_it(isolated_db, monkeypatch):
     assert translate_run_service.run_engine_name(own["id"]) == "deepseek"
 
 
+def _novel_made_in_app(texts, preset_id=None):
+    from services import drama_service
+    did = drama_service.create_drama(source_language="zh", title_zh="D", media_type="novel",
+                                     preset_id=preset_id)["id"]
+    db.save_lines(did, [Line(idx=i, start=i, end=i + 1, zh=z) for i, z in enumerate(texts)])
+    return did
+
+
+def test_an_engine_chosen_for_the_title_wins_even_when_it_is_the_everyday_one(isolated_db, monkeypatch):
+    from services import settings_service
+    _ollama_answers(monkeypatch)
+    everyday = settings_service.get("default_engine")
+    assert everyday != "ollama"
+    stamped = _novel_made_in_app(HISTORICAL)
+    assert translate_run_service.run_engine_name(stamped) == "ollama"
+    # Set on purpose afterwards (a tier, a profile, a series default, a bulk run).
+    db.update_drama(stamped, translation_engine=everyday)
+    assert translate_run_service.run_engine_name(stamped) == everyday
+    # Or by the profile the title was made with.
+    profiled = _novel_made_in_app(HISTORICAL, db.save_preset("Mine", translation_engine=everyday))
+    assert translate_run_service.run_engine_name(profiled) == everyday
+
+
+def test_the_creation_stamp_is_not_a_choice_after_settings_change(isolated_db, monkeypatch):
+    from services import settings_service
+    _ollama_answers(monkeypatch)
+    did = _novel_made_in_app(HISTORICAL)
+    stamp = db.get_drama(did)["translation_engine"]
+    other = next(e for e in ("deepseek", "gemini", "claude") if e != stamp)
+    settings_service.set_settings({"default_engine": other})
+    assert translate_run_service.run_engine_name(did) == "ollama"
+
+
 def test_without_ollama_or_a_hosted_default_a_historical_novel_keeps_the_settings_engine(isolated_db, monkeypatch):
     historical = _novel(HISTORICAL)
     everyday = translate_run_service.run_engine_name(_novel(MODERN)["id"])

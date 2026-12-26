@@ -430,6 +430,8 @@ def apply_series_settings(series_id: int, plan: dict, allowed: frozenset) -> boo
                     conn.execute("ROLLBACK")
                     return False
                 sets = ", ".join(f"{k} = ?" for k in change["new"])
+                if "translation_engine" in change["new"]:
+                    sets += ", translation_engine_chosen = 1"   # as in db.update_drama_if
                 conn.execute(f"UPDATE dramas SET {sets}, updated_at = ? WHERE id = ?",
                              (*change["new"].values(), now, drama_id))
             conn.execute("COMMIT")

@@ -94,7 +94,9 @@ the original's point of view kept); clear it or write your own to change it. Mem
 novels, and any title with a note of its own or a Settings default note, are unchanged. A historical Chinese
 novel also starts on Gemma 4 through Ollama instead of the Settings engine, with a short "literary translator"
 prompt in place of the long novel rules and the built-in note (a note you wrote yourself is still sent). It
-keeps its own engine when that differs from the Settings engine, and stays on the Settings engine when Ollama
+keeps an engine you gave the title (a profile, a workflow tier, a series default or a Bulk run), even the
+Settings engine itself (a title made before this version keeps only an engine that differs from the Settings
+engine, as the app cannot tell which one you picked), and stays on the Settings engine when Ollama
 is not answering or a hosted Ollama default is switched off; any other engine you pick for a run uses the long
 prompt as before. A novel that already has English from before keeps the engine and prompt it started with, so
 its voice does not change partway; only a novel with nothing translated yet starts this way.
