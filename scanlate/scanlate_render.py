@@ -171,8 +171,16 @@ def balloon_text(b: dict) -> str:
 
 def _in_balloon_capitals(regions: list) -> list:
     """Copies, so the stored text keeps the case the person sees in Review."""
-    return [{**b, "translated_text": balloon_text(b)} if (b.get("kind") or "bubble") in _CAPS_KINDS else b
+    # A sentence read as a sign (wordy_sfx) is speech or narration the detector took for lettering on the art.
+    return [{**b, "translated_text": balloon_text(b), **_speech_face(b)}
+            if (b.get("kind") or "bubble") in _CAPS_KINDS or b.get("kind_rule") == "wordy_sfx" else b
             for b in regions]
+
+
+def _speech_face(b: dict) -> dict:
+    """The letter style of a sentence read as a sign: the handwriting face the detector guessed would
+    put one page's speech in a second font beside the balloons."""
+    return {"font_category": "bold"} if b.get("kind_rule") == "wordy_sfx" and b.get("font_category") == "handwritten" else {}
 
 
 def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_fonts: dict | None = None,
@@ -820,6 +828,10 @@ def _lettering_box(gray, b: dict) -> dict:
         pad_x, pad_y = int(b["w"] * scanlate_tuning.SFX_BOX_INSET), int(b["h"] * scanlate_tuning.SFX_BOX_INSET)
         return dict(b, x=b["x"] + pad_x, y=b["y"] + pad_y, w=b["w"] - 2 * pad_x, h=b["h"] - 2 * pad_y)
     if gray is None or (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
+        return b
+    # A sentence read as a sign has no rim to keep off, and English in capitals is wider than the
+    # Korean or Chinese it replaces, so narrowing the box to the source ink left it a few pixels tall.
+    if b.get("kind_rule") == "wordy_sfx":
         return b
     import cv2
     x0, y0 = max(0, b["x"]), max(0, b["y"])
