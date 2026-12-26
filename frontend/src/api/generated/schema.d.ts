@@ -18829,7 +18829,7 @@ export interface components {
             /** Headline */
             headline: string;
             /** Id */
-            id?: number | null;
+            id: number | null;
             /** Lines */
             lines: string[];
             /** Llm Calls */
