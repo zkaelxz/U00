@@ -44,7 +44,6 @@ ALONG_EDGE_STEP = 40
 # old seam at most, and neither part may end up shorter than the minimum.
 RECUT_REACH_PX = 500
 RECUT_MIN_PART_PX = 400
-RECUT_MAX_PIXELS = 8_000_000
 # Only a real gutter counts: a thinner flat band can be the space between two lines inside a balloon.
 RECUT_GUTTER_MIN_PX = 24
 
@@ -165,53 +164,38 @@ def _quiet_cut(rows, lo: int, hi: int, ideal: int, minimum: int):
     return min(found, key=lambda y: abs(y - ideal)) if found else None
 
 
-def recut_pair(upper: bytes, lower: bytes):
-    """(upper, lower) as two new PNGs cut at a quiet row near the seam they met at, or None when no
-    row near it is quiet (nothing crosses it). Each part stays about as tall as the page it replaces,
-    so the reader, which shrinks a tall picture, sees the lettering as large as it does now."""
-    from PIL import Image
+def seam_cut(upper: bytes, lower: bytes):
+    """The row of the two pictures stacked (upper on top) at which they can be cut again without
+    cutting lettering: a gutter near the seam they met at. None when no gutter lies near, or a
+    picture cannot be read. Never raises: pictures come from sites."""
+    import numpy as np
     sizes = [_size(upper), _size(lower)]
     if None in sizes or abs(sizes[0][0] - sizes[1][0]) > PAGE_PAIR_WIDTH_TOLERANCE:
         return None
-    # The pair is held whole as pixels and grey rows, so a very tall one is not cut here.
-    if sizes[0][0] * (sizes[0][1] + sizes[1][1]) > RECUT_MAX_PIXELS:
-        return None
     try:
-        joined = _join([(upper, sizes[0]), (lower, sizes[1])])
-        empty = row_stats(joined)[0]
+        # Row by row for each picture, so the pair is never held as one tall picture.
+        empty = np.concatenate([row_stats(upper)[0], row_stats(lower)[0]])
     except Exception:
         return None
     total, seam = len(empty), sizes[0][1]
     lo, hi = max(RECUT_MIN_PART_PX, seam - RECUT_REACH_PX), min(total - RECUT_MIN_PART_PX, seam + RECUT_REACH_PX)
-    cut = _quiet_cut(empty, lo, hi, seam, RECUT_GUTTER_MIN_PX)
-    if cut is None:
-        return None
-    parts = []
-    with Image.open(io.BytesIO(joined)) as image:
-        for box in ((0, 0, image.size[0], cut), (0, cut, image.size[0], total)):
-            out = io.BytesIO()
-            image.crop(box).save(out, "PNG", compress_level=1)
-            parts.append(out.getvalue())
-    return parts[0], parts[1]
+    return _quiet_cut(empty, lo, hi, seam, RECUT_GUTTER_MIN_PX)
 
 
 def _seam_runs_on(upper: bytes, lower: bytes, dark_seams: bool) -> bool:
     return drawing_runs_on(upper, lower) or (dark_seams and dark_seam_runs_on(upper, lower))
 
 
-def _moved_seam(upper: dict, lower: dict, max_bytes: int):
-    """A pair too tall to read as one picture, with a drawing running across its seam: the seam
-    moves to a gutter near it, so no lettering is cut. With no gutter near (or a failure, or parts
-    too big to send), the two edges are named as cut, and what touches them is left as drawn
-    rather than half erased."""
-    try:
-        parts = recut_pair(upper["content"], lower["content"])
-    except Exception:
-        parts = None
-    if parts is None or max(len(part) for part in parts) > max_bytes:
+def _moved_seam(upper: dict, lower: dict):
+    """A pair too tall to read as one picture, with a drawing running across its seam. With a gutter
+    near the seam, the two are marked as one pair to be read as two parts cut there (the bridge puts
+    the redraws back at the seam, so each page keeps its own size). With none, the two edges are
+    named as cut, and what touches them is left as drawn rather than half erased."""
+    cut = seam_cut(upper["content"], lower["content"])
+    if cut is None:
         return (dict(upper, cut_edges=tuple(upper.get("cut_edges", ())) + ("bottom",)),
                 dict(lower, cut_edges=tuple(lower.get("cut_edges", ())) + ("top",)))
-    return dict(upper, content=parts[0]), dict(lower, content=parts[1])
+    return dict(upper, pair_cut=cut, pair_role="upper"), dict(lower, pair_cut=cut, pair_role="lower")
 
 
 def _join(parts: list) -> bytes:
@@ -293,7 +277,7 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
                 or not _seam_runs_on(before[0]["content"], image["content"], dark_seams)):
             return False
         if size[0] * (size[1] + before[1][1]) > PAGE_PAIR_MAX_PIXELS:
-            out[-1:] = _moved_seam(before[0], image, max_bytes)
+            out[-1:] = _moved_seam(before[0], image)
             return True
         # flush() leaves both as they were when the pair can't be joined or is too large to send;
         # the second may then still pair with the next.

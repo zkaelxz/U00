@@ -214,11 +214,12 @@ def _strip_cut_in_two(key_a, key_b, gutter_at=None, height=1900, width=800):
     return pages
 
 
-def test_a_pair_over_the_readers_size_moves_its_seam_to_a_gutter_near_it():
+def test_a_pair_over_the_readers_size_is_marked_for_a_cut_at_a_gutter_near_its_seam():
     pages = _strip_cut_in_two("p0", "p1", gutter_at=1700)
     out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
     assert [c["key"] for c in out] == ["p0", "p1"] and not any("merged_keys" in c for c in out)
-    assert _size(out[0])[1] == 1720 and _size(out[0])[1] + _size(out[1])[1] == 3800
+    assert [c["content"] for c in out] == [p["content"] for p in pages]
+    assert [(c["pair_role"], c["pair_cut"]) for c in out] == [("upper", 1720), ("lower", 1720)]
     assert not any("cut_edges" in c for c in out)
 
 
@@ -235,17 +236,11 @@ def test_a_gutter_too_far_from_the_seam_is_not_used():
     assert [_size(c) for c in out] == [_size(p) for p in pages] and out[0]["cut_edges"] == ("bottom",)
 
 
-def test_parts_too_big_to_send_leave_the_pair_marked_as_cut():
-    pages = _strip_cut_in_two("p0", "p1", gutter_at=1700)
-    out = quick_read_stitch.stitch(pages, 1000)
-    assert [_size(c) for c in out] == [_size(p) for p in pages] and out[1]["cut_edges"] == ("top",)
-
-
 def test_a_third_page_is_not_joined_to_a_pair_whose_seam_was_moved():
     third = _page("p2", height=300)
     pages = _strip_cut_in_two("p0", "p1") + [third]
     out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
-    assert [c["key"] for c in out] == ["p0", "p1", "p2"] and out[1]["cut_edges"] == ("top",)
+    assert [c["key"] for c in out] == ["p0", "p1", "p2"] and out[1]["cut_edges"] == ("top",) and out[2] is third
 
 
 def test_tall_pages_of_different_widths_are_left_alone():
