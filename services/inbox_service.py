@@ -545,7 +545,8 @@ def scan(now: Optional[float] = None) -> None:
         # A copy that starts during a stop is cut off by the end of the process, and its title stays.
         if importing or not cfg["on"] or not cfg["path"] or job_launch.is_stopping():
             return
-        # A restore or reset is about to move the library folder; its title ids may then name other titles.
+        # Any exclusive hold pauses the folder: one may be a restore or reset about to move the library, whose
+        # title ids may then name other titles, and the other holds would refuse an extraction anyway.
         if job_launch.exclusive_active():
             return
         if not os.path.isdir(cfg["path"]):
