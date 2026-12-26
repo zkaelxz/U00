@@ -517,6 +517,7 @@ def test_a_short_list_leaves_waiting_imports_waiting(env, monkeypatch):
     _short_listing(env["alpha"])
     _retried(did, ["c2", "c3"])
     assert _waiting(did) == [("c2", "not_attempted"), ("c3", "not_attempted")]
+    assert [r["title"] for r in store.import_retry_rows("alpha", SERIES, did)] == ["Chapter c2", "Chapter c3"]
 
 
 def test_a_waiting_import_is_made_from_the_copy_the_site_lists_now(env, monkeypatch):
@@ -526,3 +527,11 @@ def test_a_waiting_import_is_made_from_the_copy_the_site_lists_now(env, monkeypa
     chapter_check_service.run_check_cycle()
     _retried(did, ["c2", "c3"])
     assert _waiting(did) == [] and sorted(env["alpha"].calls) == ["c2b", "c3"]
+
+
+def test_a_title_two_listed_chapters_share_finds_neither(env, monkeypatch):
+    did = _owed_imports(env, monkeypatch)
+    env["alpha"].chapter_ids_change = True
+    _listing(env["alpha"], ("c1", "Chapter c1"), ("c2b", "Chapter c2"), ("c2x", "Chapter c2"), ("c3", "Chapter c3"))
+    _retried(did, ["c2", "c3"])
+    assert env["alpha"].calls == ["c3"] and _waiting(did) == []

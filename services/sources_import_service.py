@@ -220,11 +220,13 @@ def _import_result(chapters: list, cancelled: bool | None, handoff) -> dict:
             "cancelled": bool(cancelled), "handoff": handoff}
 
 
-def _save_manifest(name: str, series_id: str, drama_id: int, chapters: list, raw: dict | None = None):
+def _save_manifest(name: str, series_id: str, drama_id: int, chapters: list, raw: dict | None = None,
+                   asked: dict | None = None):
     """Remembers which chapters failed or were never attempted
     (redacted text only, as shown in the result), so the retry survives a
     reload or a restart. `raw` is the pipeline's own result, which says which of them the
-    site failed to give. Best effort: the import itself already happened."""
+    site failed to give; its rows go by the listed id, which `asked` maps back to the id asked for
+    as in _chapter_outcomes. Best effort: the import itself already happened."""
     try:
         store.record_import_retry(
             name, series_id, drama_id,
@@ -234,7 +236,8 @@ def _save_manifest(name: str, series_id: str, drama_id: int, chapters: list, raw
             # A chapter no longer on the site can't be retried either.
             [c["chapter_id"] for c in chapters
              if c["outcome"] in ("imported", "skipped", "not_found")],
-            failures=pipeline.site_failures((raw or {}).get("chapters") or []))
+            failures={(asked or {}).get(cid, cid): kind
+                      for cid, kind in pipeline.site_failures((raw or {}).get("chapters") or []).items()})
     except Exception:
         import applog
         applog.get_logger().warning("Could not save the import retry manifest", exc_info=True)
@@ -368,7 +371,7 @@ def _chapter_import_job(job_id: str, name: str, series_id: str, chapter_ids: lis
         # the chapters that failed or never ran in the retry manifest.
         raw = (background_jobs.get_status(job_id) or {}).get("result") or {}
         _save_manifest(name, series_id, drama_id,
-                       _chapter_outcomes(raw, wanted, [], skip=skip, crashed=True, asked=asked), raw)
+                       _chapter_outcomes(raw, wanted, [], skip=skip, crashed=True, asked=asked), raw, asked)
         raise
     raw = (background_jobs.get_status(job_id) or {}).get("result") or {}
     # Not after a cancel or an import that brought in nothing: the series page is a network call the
@@ -386,7 +389,7 @@ def _chapter_import_job(job_id: str, name: str, series_id: str, chapter_ids: lis
         handoff = {"reason": str(h.get("reason") or ""), "handoff": True,
                    "open_url": safe_url(h.get("url")),
                    "chapter_id": str(h.get("chapter_id") or "") or None}
-    _save_manifest(name, series_id, drama_id, chapters, raw)
+    _save_manifest(name, series_id, drama_id, chapters, raw, asked)
     background_jobs.set_result(job_id, _import_result(chapters, raw.get("cancelled"), handoff))
 
 

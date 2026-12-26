@@ -131,17 +131,21 @@ def owed_in_list(adapter, source: str, series_id: str, chapter_ids, listed) -> d
     """Which listed chapter each of `chapter_ids` (asked for or owed) is now, as {listed id: asked id}.
     On a site whose chapter ids change, an id the list no longer has is found again by the title it was
     recorded with: the check files the copy listed now as known with no notice (record_other_copies), so
-    nothing would offer the chapter again if the old id were dropped as no longer on the site."""
+    nothing would offer the chapter again if the old id were dropped as no longer on the site.
+    A title two listed chapters share ("Extra") matches neither, so an owed chapter is never settled
+    as another one; an id with no known title can't be found again either and stays missing."""
     asked = [str(c) for c in chapter_ids]
     listed_ids = {str(c.chapter_id) for c in listed}
     owed = {c: c for c in asked if c in listed_ids}
     missing = [c for c in asked if c not in listed_ids]
     if missing and getattr(adapter, "chapter_ids_change", False):
         title_of = {c["chapter_id"]: c["title"] for c in store.known_chapters(source, series_id) if c["title"]}
-        by_title = {}
+        by_title, shared = {}, set()
         for ch in listed:
-            if ch.title:
-                by_title.setdefault(ch.title, str(ch.chapter_id))
+            if ch.title and by_title.setdefault(ch.title, str(ch.chapter_id)) != str(ch.chapter_id):
+                shared.add(ch.title)
+        for title in shared:
+            del by_title[title]
         for c in missing:
             if (copy := by_title.get(title_of.get(c, ""))) is not None:
                 owed.setdefault(copy, c)
