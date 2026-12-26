@@ -6,9 +6,11 @@ import {
   confirmDomainProposal,
   dismissDomainProposal,
   isMissingRoute,
+  keepAutoDomain,
   listSourceDomains,
   resetSourceDomains,
   saveSourceDomains,
+  undoAutoDomain,
 } from './sourceDomains'
 
 function reply(status: number, body: unknown) {
@@ -52,6 +54,14 @@ describe('source domains api', () => {
     expect(mock.mock.calls[0][0]).toBe('/api/source-domains/proposals/confirm')
     expect(mock.mock.calls[1][0]).toBe('/api/source-domains/proposals/dismiss')
     expect(JSON.parse(mock.mock.calls[1][1].body)).toEqual({ source: 'a', host: 'n.example' })
+  })
+
+  it('keep and undo post to the source', async () => {
+    const { mock, f } = reply(200, {})
+    await keepAutoDomain('a b', f)
+    await undoAutoDomain('a', f)
+    expect(mock.mock.calls[0][0]).toBe('/api/source-domains/a%20b/keep-auto')
+    expect(mock.mock.calls[1][0]).toBe('/api/source-domains/a/undo-auto')
   })
 
   it('tells a missing route from other errors', async () => {

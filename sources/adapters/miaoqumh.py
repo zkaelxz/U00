@@ -62,6 +62,7 @@ import json
 import re
 from urllib.parse import urljoin, urlsplit
 
+from ..domains import SiteDomains
 from ..base import PlainImageDownload, SourceAdapter, layout_changed_class, https_only, soup as _soup
 from ..models import ChapterInfo, ContentAccess, ContentType, SearchResult, SeriesInfo
 from ..registry import register
@@ -116,17 +117,45 @@ class MiaoqumhSource(PlainImageDownload, SourceAdapter):
     content_types = [ContentType.MANHUA.value]
     languages = ["zh"]
     url_patterns = [r"(?:^|//|\.)miaoqumh\.org/\d+/\d+\.html", r"(?:^|//|\.)miaoqumh\.org/[^/?#]+/?$"]
+    base_urls = [BASE_URL]
+    path_patterns = [r"/\d+/\d+\.html$", r"/[^/?#]+/?$"]
+    # Its own name, an optional number and a country or generic ending: what a move would look like.
+    host_pattern = r"(?:www\.)?miaoqumh[0-9]{0,3}\.(?:org|com|net|cc|top|xyz)"
 
     def __init__(self, client=None, base_url: str | None = None, mobile_base_url: str | None = None,
                 **client_kwargs):
         super().__init__(client, **client_kwargs)
-        self.base_url = base_url or BASE_URL
-        self.mobile_base_url = mobile_base_url or MOBILE_BASE_URL
+        self.site = SiteDomains(self, base_url)
+        self._mobile_base_url = mobile_base_url
         self._series_pages = {}
 
+    @property
+    def base_url(self) -> str:
+        return self.site.base
+
+    @property
+    def mobile_base_url(self) -> str:
+        """The phone site is the main address with `m.` in place of `www.`, so it follows a move too."""
+        if self._mobile_base_url:
+            return self._mobile_base_url
+        scheme, _, host = self.base_url.partition("://")
+        return f"{scheme}://m.{host.removeprefix('www.')}"
+
+    @classmethod
+    def verify_site(cls, text: str) -> bool:
+        """A page of this site: its list or its series page shows the site's own markup with titles."""
+        soup = _soup(text or "")
+        wrap = soup.select_one("#mangawrap")
+        if wrap is not None:
+            return len([n for n in wrap.select(".manga-name") if n.get_text(strip=True)]) >= 3
+        box = soup.select_one(".infobox")
+        title = box.select_one(".title") if box is not None else None
+        return title is not None and bool(title.get_text(strip=True))
+
     def _get(self, base: str, path: str, action: str) -> str:
-        resp = self.client.get(urljoin(base, path), action=action)
-        return resp.text
+        if base == self.base_url:
+            return self.site.get(path, action=action).text
+        return self.client.get(urljoin(base, path), action=action).text
 
     def popular(self, page: int = 1):
         html = self._get(self.base_url, f"/category/order/hits/page/{int(page)}",
@@ -220,10 +249,13 @@ class MiaoqumhSource(PlainImageDownload, SourceAdapter):
         return [PageRef(self.name, chapter.chapter_id, i, u) for i, u in enumerate(urls)]
 
     def parse_url(self, url: str):
-        m = re.search(r"miaoqumh\.org/(\d+)/(\d+)\.html", url or "")
+        if not self.matches_url(url):
+            return None
+        path = urlsplit(url or "").path
+        m = re.fullmatch(r"/(\d+)/(\d+)\.html", path)
         if m:
             return ("chapter", ChapterInfo(self.name, m.group(1), m.group(2), m.group(2), url))
-        m = re.search(r"miaoqumh\.org/([^/?#]+)/?$", url or "")
+        m = re.fullmatch(r"/([^/?#]+)/?", path)
         return ("series", m.group(1)) if m else None
 
     def capabilities(self):

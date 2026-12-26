@@ -126,6 +126,27 @@ def set_last_good_domain(source: str, origin):
     set_setting(_last_good_key(source), origin or None)
 
 
+def _auto_key(source: str) -> str:
+    return f"source_domain_auto.{source}"
+
+
+def auto_applied(source: str):
+    """{host, previous (the saved list before it, or None), at} of the last address the app put on
+    the list by itself and the owner has not yet kept or undone; None otherwise."""
+    value = get_setting(_auto_key(source))
+    return value if isinstance(value, dict) and value.get("host") else None
+
+
+def set_auto_applied(source: str, record):
+    set_setting(_auto_key(source), record or None)
+
+
+def domain_dismissed(source: str, host: str) -> bool:
+    with connect() as conn:
+        return conn.execute("SELECT 1 FROM domain_proposals WHERE source=? AND host=? AND dismissed=1",
+                            (source, host)).fetchone() is not None
+
+
 MAX_PENDING_PROPOSALS = 5
 
 
@@ -152,6 +173,14 @@ def domain_proposals(source: str | None = None) -> list:
         args = (source,)
     with connect() as conn:
         return [dict(r) for r in conn.execute(sql + " ORDER BY found_at DESC", args)]
+
+
+def dismiss_host(source: str, host: str) -> None:
+    """Records `host` as dismissed whether or not it was ever a pending proposal (the pending cap can
+    refuse a new row), so it is neither proposed nor applied again."""
+    with connect() as conn:
+        conn.execute("INSERT INTO domain_proposals(source, host, found_at, dismissed) VALUES(?, ?, ?, 1) "
+                     "ON CONFLICT(source, host) DO UPDATE SET dismissed=1", (source, host, time.time()))
 
 
 def dismiss_domain_proposal(source: str, host: str) -> bool:
