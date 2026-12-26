@@ -102,6 +102,8 @@ BALLOON_COLUMN_VIEW_PADS = (0.3, 0.6, 1.0)
 # A sound effect larger than this share of the page is display lettering (a cover title) whose
 # erase left a blotchy patch on real pages, so it stays untouched rather than risk a smear.
 SFX_AUTO_MAX_PAGE_SHARE = 0.03
+# As many boxes with the same single kana are a crowd's shout spread over the picture, not stray letters.
+LONE_KANA_CROWD = 3
 SFX_START_MAX_PX = 120
 # Margin kept clear of a sound effect's box edge, as a share of its width and height, so the
 # lettering does not touch the ribbon or label's rim.

@@ -115,6 +115,53 @@ def flag_katakana_effects(regions: list) -> int:
     return changed
 
 
+_KANA_ONLY = re.compile(r"^[ぁ-ゟァ-ヿ]+$")
+_NOT_LETTERS = re.compile(r"[\s・･…⋯.。、,！？!?~〜～ー—\-゙゚♡♥☆★♪]")
+_ON_ART_RULES = ("blends", "fallback")
+# A box the detector did not name a balloon: speech, or lettering that is part of the picture.
+_ON_THE_PAGE_RULES = ("light", "too_large", *_ON_ART_RULES)
+
+
+def _letters_of(region: dict) -> str:
+    return _NOT_LETTERS.sub("", region.get("source_text") or "")
+
+
+def is_kana_effect(region: dict) -> bool:
+    """A sound effect written in kana: drawn straight on the picture, where one with kanji can be a label."""
+    return region.get("kind") == "sfx" and bool(_KANA_ONLY.match(_letters_of(region)))
+
+
+def flag_kana_on_the_page(regions: list, page_area: int) -> int:
+    """Sorts out kana that no balloon holds, which the pixels alone make speech when the ground is light:
+    a single kana is a letter written in the picture or a stroke of the art misread, and stays as drawn
+    (unless a crowd shouts it: the same one several times); more of it, larger than the size limit for
+    translated effects or on the art, is a sound effect. Speech there carries kanji. Returns the count."""
+    t = scanlate_tuning
+    # The plain outline finder gives no labels: a balloon of its own looks like any other light box here.
+    kana = [r for r in regions if r.get("kind_rule") in (*_ON_THE_PAGE_RULES, "dark_busy") and r.get("detector_labels")
+            and not r.get("skip") and not r.get("include_sfx") and _KANA_ONLY.match(_letters_of(r))]
+    alone = [r for r in kana if len((r["source_text"] or "").strip()) == 1]
+    alone = [r for r in alone if sum(o["source_text"].strip() == r["source_text"].strip() for o in alone) < t.LONE_KANA_CROWD]
+    changed = 0
+    for region in kana:
+        if region in alone or any(_holds(region, one) for one in alone):
+            region.update(kind="sign", kind_rule="lone_kana", skip=True)
+        elif region["kind"] != "sfx" and len(_letters_of(region)) <= t.SFX_MAX_CHARS and (
+                region["kind_rule"] in _ON_ART_RULES
+                or region["w"] * region["h"] > t.SFX_AUTO_MAX_PAGE_SHARE * page_area):
+            region.update(kind="sfx", kind_rule="kana_effect")
+        else:
+            continue
+        changed += 1
+    return changed
+
+
+def _holds(region: dict, other: dict) -> bool:
+    """Whether the middle of `other` lies in `region`."""
+    x, y = other["x"] + other["w"] / 2, other["y"] + other["h"] / 2
+    return region["x"] <= x <= region["x"] + region["w"] and region["y"] <= y <= region["y"] + region["h"]
+
+
 def include_small_sfx(regions: list, page_area: int) -> int:
     """Lets each sound effect take part in the erase, translation and redraw, unless it is display-size
     lettering (a cover title), whose erase left a blotchy patch on real pages. Runs after the reclassifying

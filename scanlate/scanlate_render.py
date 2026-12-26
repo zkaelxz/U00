@@ -37,7 +37,7 @@ from scanlate.scanlate_inpaint import (
     _lettering_mask,
 )
 from scanlate.scanlate_lama import lama_ml_weights_cached
-from scanlate.scanlate_regions import SHAPE_FITTED_KINDS, region_excluded_from_auto
+from scanlate.scanlate_regions import SHAPE_FITTED_KINDS, is_kana_effect, region_excluded_from_auto
 from scanlate.scanlate_text_layout import (
     _dark_under, _ink_share, _layout_balloon_text, _layout_in_mask, _symmetrised, as_large_as_speech,
     render_text_in_box,
@@ -1051,9 +1051,11 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
         scanlate_mopup.clean(page, b, before, inside)
         return
     # A sign's or sound effect's box is painted whole below, which fits lettering that fills it. In a
-    # loose box (a cover title with a figure beside it) that would paint out the art too.
+    # loose box (a cover title with a figure beside it) that would paint out the art too, and kana drawn on the
+    # picture (a sound effect over someone's hair) has art between its letters.
     if text_mask is not None and b.get("kind") in ("sign", "sfx") and \
-            scanlate_text_mask.lettering_beside_a_drawing(page, text_mask, b) and \
+            (scanlate_text_mask.lettering_beside_a_drawing(page, text_mask, b)
+             or is_kana_effect(b) and scanlate_text_mask.found_an_effect(text_mask, b)) and \
             scanlate_text_mask.erase_region(page, b, text_mask):
         return
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
