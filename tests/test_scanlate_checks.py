@@ -209,3 +209,107 @@ def test_the_area_the_text_was_laid_out_in_does_not_hide_a_fill_that_leaks():
     _words(rendered, 100, 150, rows=1)
     assert "fill-outside-balloon" in checks.region_problems(
         original, rendered, None, BOX, interior, _own_below_the_neighbour(interior))
+
+
+def _page_with_lines(lines, art=None):
+    """A white page, its copy with a dark bar drawn in each line's rectangle, and the lines."""
+    before = np.full((300, 300), 255, np.uint8)
+    if art is not None:
+        before[art] = 0
+    after = before.copy()
+    for line in lines:
+        after[line["y"] + 2:line["y"] + line["h"] - 2, line["x"]:line["x"] + line["w"]] = 0
+    return before, after
+
+
+def _lines(x, y, w, rows, h=14):
+    return [{"x": x, "y": y + i * h, "w": w, "h": h} for i in range(rows)]
+
+
+def _room(box, inset=0):
+    room = np.zeros((box["h"], box["w"]), bool)
+    room[inset:box["h"] - inset, inset:box["w"] - inset] = True
+    return room
+
+
+def test_english_inside_its_balloon_raises_nothing():
+    box = {"x": 20, "y": 20, "w": 100, "h": 80}
+    lines = _lines(30, 30, 80, 3)
+    before, after = _page_with_lines(lines)
+    assert checks.lettering_problems(before, after, [{"box": box, "room": _room(box), "lines": lines}]) == ([], [])
+
+
+def test_english_set_past_its_balloon_is_a_spill():
+    # The text did not fit even at the smallest size and was set over the outline and beyond the box.
+    box = {"x": 50, "y": 50, "w": 60, "h": 60}
+    lines = _lines(30, 40, 100, 5)
+    before, after = _page_with_lines(lines)
+    assert checks.lettering_problems(before, after, [{"box": box, "room": _room(box, inset=5), "lines": lines}]) \
+        == ([0], [])
+
+
+def test_a_one_line_sound_word_over_the_art_is_not_a_spill():
+    box = {"x": 50, "y": 50, "w": 20, "h": 60}
+    lines = _lines(30, 70, 70, 1)
+    before, after = _page_with_lines(lines)
+    assert checks.lettering_problems(before, after, [{"box": box, "room": _room(box), "lines": lines}]) == ([], [])
+
+
+def test_two_balloons_whose_english_overlaps_collide():
+    a = {"x": 20, "y": 20, "w": 100, "h": 80}
+    b = {"x": 90, "y": 20, "w": 100, "h": 80}
+    first, second = _lines(30, 30, 90, 3), _lines(100, 44, 80, 3)
+    before, after = _page_with_lines(first + second)
+    found = checks.lettering_problems(before, after, [
+        {"box": a, "room": None, "lines": first}, {"box": b, "room": None, "lines": second}])
+    assert found == ([], [(0, 1)])
+
+
+def test_line_rectangles_that_overlap_over_paper_or_old_art_do_not_collide():
+    # A line's rectangle is wider than its letters; two neighbours' rectangles may share a strip where
+    # neither drew, or where the art was already dark before the lettering.
+    a = {"x": 20, "y": 20, "w": 100, "h": 80}
+    b = {"x": 120, "y": 20, "w": 100, "h": 80}
+    first, second = _lines(30, 30, 60, 3), _lines(75, 30, 45, 3)
+    art = np.zeros((300, 300), bool)
+    art[30:72, 76:84] = True
+    before, after = _page_with_lines([], art=art)
+    after[32:70, 30:60] = 0      # the first balloon's letters
+    after[32:70, 92:120] = 0     # the second's
+    assert checks.lettering_problems(before, after, [
+        {"box": a, "room": None, "lines": first}, {"box": b, "room": None, "lines": second}]) == ([], [])
+
+
+def test_a_balloon_with_no_lines_on_the_page_is_skipped():
+    before, after = _page_with_lines([])
+    assert checks.lettering_problems(before, after, [
+        {"box": {"x": 0, "y": 0, "w": 10, "h": 10}, "room": None, "lines": [{"x": 400, "y": 400, "w": 5, "h": 5}]},
+        {"box": {"x": 0, "y": 0, "w": 10, "h": 10}, "room": None, "lines": []}]) == ([], [])
+
+
+def test_the_render_notes_name_boxes_by_the_page_views_number():
+    from PIL import Image
+
+    from scanlate import scanlate_render
+
+    bubbles = [{"id": 11}, {"id": 12}, {"id": 13}, {"id": 14}]
+    spill_box = {"id": 12, "x": 50, "y": 150, "w": 60, "h": 60}
+    spill_lines = _lines(30, 140, 100, 5)
+    a, b = {"id": 13, "x": 20, "y": 20, "w": 100, "h": 80}, {"id": 11, "x": 90, "y": 20, "w": 100, "h": 80}
+    first, second = _lines(30, 30, 90, 3), _lines(100, 44, 80, 3)
+    turned = {"id": 14, "x": 200, "y": 200, "w": 40, "h": 40}
+    before, after = _page_with_lines(spill_lines + first + second)
+    lettered = [{"region": spill_box, "box": spill_box, "room": _room(spill_box, inset=5),
+                 "report": {"lines": spill_lines, "angle": 0.0}},
+                {"region": a, "box": a, "room": None, "report": {"lines": first, "angle": 0.0}},
+                {"region": b, "box": b, "room": None, "report": {"lines": second, "angle": 0.0}},
+                # Turned lettering is reported level, so its rectangles say nothing of where it is.
+                {"region": turned, "box": turned, "room": _room(turned), "report": {"lines": first, "angle": 12.0}}]
+    notes = []
+    scanlate_render._note_lettering_problems(notes, lettered, bubbles, np.dstack([before] * 3),
+                                             Image.fromarray(after).convert("RGB"))
+    assert notes == [
+        ("warning", "Region 2: the English runs outside its balloon. Check it in the editor."),
+        ("warning", "Regions 1 and 3: their English runs into each other. Check them in the editor.")]
+    scanlate_render._note_lettering_problems(None, lettered, bubbles, np.dstack([before] * 3),
+                                             Image.fromarray(after).convert("RGB"))
