@@ -63,6 +63,20 @@ class TestNeighbouringBalloonsKeepTheirOwnRoom:
         assert masks[1].all()
         assert masks[0][:, :190].all() and not masks[0][:, 193:].any()
 
+    def test_a_small_balloon_under_a_wide_one_takes_only_the_room_round_itself(self):
+        from scanlate import scanlate_render
+        wide, small = {"x": 0, "y": 0, "w": 600, "h": 100}, {"x": 270, "y": 55, "w": 60, "h": 100}
+        _regions, masks = scanlate_render._clear_of_neighbouring_balloons([wide, small], self._masks([wide, small]))
+        assert masks[1].all()
+        assert not masks[0][55:, 270:330].any() and masks[0][:, :250].all() and masks[0][:, 350:].all()
+
+    def test_two_balloons_of_one_size_are_parted_too(self):
+        from scanlate import scanlate_render
+        boxes = [{"x": 0, "y": 0, "w": 100, "h": 100}, {"x": 80, "y": 60, "w": 100, "h": 100}]
+        _regions, masks = scanlate_render._clear_of_neighbouring_balloons(boxes, self._masks(boxes))
+        first, second = (self._on_page(b, m) for b, m in zip(boxes, masks))
+        assert not (first & second).any() and first.any() and second.any()
+
     def test_a_balloon_with_its_own_outline_in_front_of_another_keeps_all_its_room(self):
         from scanlate import scanlate_render
         boxes = [self.BIG, self.SMALL]

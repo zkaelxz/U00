@@ -87,6 +87,11 @@ RULE_MAX_GAP_PX = 3
 # One balloon is nowhere narrower between two of its lines than round them. A box is cut where its
 # paper narrows to this share or less.
 JOINED_BALLOON_MAX_WAIST = 0.89
+# ... and the notch there is NECK times as deep as the balloon's OTHER_NOTCHES-th deepest notch elsewhere;
+# one within SAME_NOTCH of the balloon's size (the root of its area) from the cut is the cut's own.
+JOINED_BALLOON_NECK = 2.0
+JOINED_BALLOON_OTHER_NOTCHES = 4
+JOINED_BALLOON_SAME_NOTCH = 0.2
 JOINED_BALLOON_WORK_SIDE = 320
 # Two text boxes sharing this much of the smaller are the same lines.
 JOINED_BALLOON_SAME_TEXT = 0.3

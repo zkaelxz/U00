@@ -121,14 +121,26 @@ def _burst(mask):
     cv2.fillPoly(mask, [np.array(points, np.int32)], 1)
 
 
-@pytest.mark.parametrize("shape", [_oval, _oval_with_tail, _frame, _burst])
+def _deep_burst(mask):
+    points = [(200 + r * 1.3 * np.cos(a), 150 + r * np.sin(a))
+              for k in range(28) for a, r in [(k * np.pi / 14, 140 if k % 2 else 100)]]
+    cv2.fillPoly(mask, [np.array(points, np.int32)], 1)
+
+
+def _cloud(mask):
+    _ellipse(mask, 200, 150, 125, 95)
+    for k in range(8):
+        _ellipse(mask, int(200 + 125 * np.cos(k * np.pi / 4)), int(150 + 95 * np.sin(k * np.pi / 4)), 34, 34)
+
+
+@pytest.mark.parametrize("shape", [_oval, _oval_with_tail, _frame, _burst, _deep_burst, _cloud])
 @pytest.mark.parametrize("texts", [((225, 90, 60, 110), (120, 110, 60, 100)), ((150, 60, 100, 60), (150, 170, 90, 50))],
                          ids=["side by side", "stacked"])
 def test_one_balloon_with_two_blocks_of_text_stays_whole(shape, texts):
     page = _page(shape)
     for text in texts:
         _write(page, text)
-    box = _box(50, 28, 302, 270, *texts)
+    box = _box(10, 5, 380, 293, *texts)
     assert split_joined_balloons([box], page) == [box]
 
 
@@ -149,6 +161,12 @@ def test_a_balloon_filled_with_tone_dots_stays_whole():
         page[y:y + h, x:x + w] = PAPER
         _write(page, (x, y, w, h))
     box = _box(50, 28, 302, 244, *texts)
+    assert split_joined_balloons([box], page) == [box]
+
+
+def test_a_sliver_of_text_at_the_far_edge_of_a_tall_box_is_no_crash():
+    page = np.full((3000, 505), PAPER, np.uint8)
+    box = _box(0, 0, 505, 3000, (10, 10, 100, 100), (501, 500, 4, 60))
     assert split_joined_balloons([box], page) == [box]
 
 
@@ -179,12 +197,44 @@ def test_a_sound_effect_over_the_edge_does_not_stop_a_joined_pair_from_being_spl
     _each_has_its_own([p for p in parts if p["label"] == "bubble"], UPPER, LOWER)
 
 
+def test_a_sound_effect_that_cannot_be_kept_out_of_the_balloon_is_not_read_twice():
+    box = _box(100, 25, 250, 240, (110, 60, 180, 190), (270, 200, 120, 60))
+    assert split_joined_balloons([box], _page(_pair)) == [box]
+
+
+def test_a_balloons_box_stops_short_of_the_other_balloons_text():
+    texts = (217, 70, 100, 70), (110, 125, 85, 100)
+    page = _page(_pair)
+    for text in texts:
+        _write(page, text)
+    _each_has_its_own(split_joined_balloons([_box(*PAIR_BOX, *texts)], page), *texts)
+
+
 def test_only_balloon_boxes_are_looked_at_and_a_page_without_pixels_is_left_alone():
     page = _page(_pair)
     loose = _box(*PAIR_BOX, UPPER, LOWER, label="text_free")
     assert split_joined_balloons([loose], page) == [loose]
     balloon = _box(*PAIR_BOX, UPPER, LOWER)
     assert split_joined_balloons([balloon], None) == [balloon]
+
+
+def test_a_page_reads_each_of_two_joined_balloons_on_its_own(monkeypatch, tmp_path):
+    from scanlate import scanlate
+    page = _page(_pair)
+    for text in (UPPER, LOWER):
+        _write(page, text)
+    path = str(tmp_path / "p.png")
+    cv2.imwrite(path, page)
+    monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [_box(*PAIR_BOX, UPPER, LOWER)])
+    read = []
+
+    def ocr(_path, box, *_a, **_k):
+        read.append(box)
+        return "あ"
+    monkeypatch.setattr(scanlate, "_ocr_scored", ocr)
+    scanlate.detect_and_ocr_page(path, "ja")
+    assert len(read) == 2
+    assert [sum(_touches(b, text) for b in read) for text in (UPPER, LOWER)] == [1, 1]
 
 
 def test_koharus_one_balloon_round_a_joined_pair_comes_out_as_two():

@@ -587,23 +587,27 @@ def _clear_of_neighbouring_balloons(regions: list, masks: list) -> tuple:
     out_regions, out_masks = list(regions), list(masks)
     for i, big in enumerate(regions):
         for j, small in enumerate(regions):
-            if i == j or small["w"] * small["h"] >= big["w"] * big["h"]:
+            if (small["w"] * small["h"], j) >= (big["w"] * big["h"], i):
                 continue
             x0, y0 = max(big["x"], small["x"]), max(big["y"], small["y"])
             x1, y1 = min(big["x"] + big["w"], small["x"] + small["w"]), min(big["y"] + big["h"], small["y"] + small["h"])
             shared = max(0, x1 - x0) * max(0, y1 - y0)
             if shared >= scanlate_tuning.TYPESET_NEIGHBOUR_INSIDE * small["w"] * small["h"]:
                 continue
+            gap = 0
             if masks[i] is not None and masks[j] is not None and _rooms_meet(big, masks[i], small, masks[j]):
                 gap = round(scanlate_tuning.TYPESET_NEIGHBOUR_GAP * min(small["w"], small["h"]))
-                out_masks[i] = out_masks[i] & _this_side(big, small, (x0, y0, x1, y1), gap)
-                out_masks[j] = out_masks[j] & _this_side(small, big, (x0, y0, x1, y1), 0)
-                continue
+                # Boxes that share a corner, or only touch: neither lies within the other's width or height.
+                if not shared or (x1 - x0 < min(big["w"], small["w"]) and y1 - y0 < min(big["h"], small["h"])):
+                    out_masks[i] = out_masks[i] & _this_side(big, small, (x0, y0, x1, y1), gap)
+                    out_masks[j] = out_masks[j] & _this_side(small, big, (x0, y0, x1, y1), 0)
+                    continue
             if not shared:
                 continue
             if masks[i] is not None:
                 out_masks[i] = out_masks[i].copy()
-                out_masks[i][y0 - big["y"]:y1 - big["y"], x0 - big["x"]:x1 - big["x"]] = False
+                out_masks[i][max(0, y0 - gap - big["y"]):y1 + gap - big["y"],
+                             max(0, x0 - gap - big["x"]):x1 + gap - big["x"]] = False
                 continue
             cur = out_regions[i]
             cx0, cy0, cx1, cy1 = cur["x"], cur["y"], cur["x"] + cur["w"], cur["y"] + cur["h"]

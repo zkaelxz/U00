@@ -21,24 +21,33 @@ def split_joined_balloons(boxes: list, gray) -> list:
         if box.get("label") != _BALLOON_LABEL:
             out.append(box)
             continue
-        balloon, across = _without_lettering_across_its_edge(box)
-        out.extend([*_parts(balloon, gray), *across])
+        out.extend(_without_lettering_across_its_edge(box, gray) or _parts(box, gray))
     return out
 
 
-def _without_lettering_across_its_edge(box: dict) -> tuple:
-    """(box, loose text boxes): a sound effect or stamp drawn over a balloon's edge was folded into the
-    balloon and read as part of its speech; it comes back as lettering of its own."""
+def _without_lettering_across_its_edge(box: dict, gray) -> list | None:
+    """The balloons of `box` and, as lettering of its own, each sound effect or stamp drawn over its
+    edge, which was folded into the balloon and read as part of its speech. None when there is none,
+    or when it can't be kept out of a balloon's box and would be read twice."""
     bounds = (box["x"], box["y"], box["x"] + box["w"], box["y"] + box["h"])
-    rects = [(t["x"], t["y"], t["x"] + t["w"], t["y"] + t["h"]) for t in box.get("text_boxes") or ()]
+    rects = [_as_rect(t) for t in box.get("text_boxes") or ()]
     own = [r for r in rects if _share_in(r, bounds) >= scanlate_tuning.JOINED_BALLOON_TEXT_INSIDE]
     across = [r for r in rects if scanlate_tuning.JOINED_BALLOON_TEXT_ACROSS <= _share_in(r, bounds)
               < scanlate_tuning.JOINED_BALLOON_TEXT_INSIDE
               and all(_share_in(r, o) < scanlate_tuning.JOINED_BALLOON_SAME_TEXT for o in own)]
     if not own or not across:
-        return box, []
-    a, b, c, d = _clear_of(bounds, _around(own), across)
-    return dict(box, x=a, y=b, w=c - a, h=d - b, text_boxes=[_as_box(r) for r in own]), [_loose(box, r) for r in across]
+        return None
+    balloons = []
+    for part in _parts(dict(box, text_boxes=[_as_box(r) for r in own]), gray):
+        rect = _clear_of(_as_rect(part), _around([_as_rect(t) for t in part["text_boxes"]]), across)
+        if any(_share_in(r, rect) >= scanlate_tuning.JOINED_BALLOON_SAME_TEXT for r in across):
+            return None
+        balloons.append(dict(part, **_as_box(rect)))
+    return balloons + [_loose(box, r) for r in across]
+
+
+def _as_rect(box: dict) -> tuple:
+    return (box["x"], box["y"], box["x"] + box["w"], box["y"] + box["h"])
 
 
 def _loose(box: dict, rect: tuple) -> dict:
@@ -130,7 +139,11 @@ def _cut(paper, texts: list):
     import cv2
 
     _count, labels = cv2.connectedComponents(paper.astype(np.uint8), connectivity=4)
-    sheet_of = [int(np.bincount(labels[b:max(d, b + 1), a:max(c, a + 1)].ravel()).argmax()) for a, b, c, d in texts]
+    height, width = paper.shape
+    # A thin text at the far edge shrinks to a sliver past it in the small copy.
+    texts = [(a, b, max(c, a + 1), max(d, b + 1)) for a, b, c, d in
+             ((min(a, width - 1), min(b, height - 1), c, d) for a, b, c, d in texts)]
+    sheet_of = [int(np.bincount(labels[b:d, a:c].ravel()).argmax()) for a, b, c, d in texts]
     if len(set(sheet_of)) > 1:
         return _by_outline(labels, sheet_of, texts)
     # Its holes count as paper: tone dots or a small drawing in a balloon are no waist.
@@ -161,9 +174,38 @@ def _cut(paper, texts: list):
     if best is None or best[0] > scanlate_tuning.JOINED_BALLOON_MAX_WAIST:
         return None
     _share, dx, dy, at, before, after = best
+    if not _is_a_neck(sheet, xs, ys, np.abs(xs * dx + ys * dy - at) < 1):
+        return None
     rows, cols = np.mgrid[:paper.shape[0], :paper.shape[1]]
     side = cols * dx + rows * dy < at
     return [(sheet & side, before), (sheet & ~side, after)]
+
+
+def _is_a_neck(sheet, xs, ys, on_the_cut) -> bool:
+    """False when the notch at the cut is one of many alike round the outline: the bumps of a thought
+    cloud and the points of a shout make one balloon just as narrow between two of its lines."""
+    import cv2
+
+    outlines, _ = cv2.findContours(sheet.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    outline = max(outlines, key=cv2.contourArea)
+    hull = cv2.convexHull(outline)
+    cut_x, cut_y = xs[on_the_cut], ys[on_the_cut]
+    # The cut's two ends: the pixels furthest apart along it.
+    along = cut_x if np.ptp(cut_x) >= np.ptp(cut_y) else cut_y
+    ends = [(float(cut_x[k]), float(cut_y[k])) for k in (along.argmin(), along.argmax())]
+    depth = max(cv2.pointPolygonTest(hull, end, True) for end in ends)
+    near = scanlate_tuning.JOINED_BALLOON_SAME_NOTCH * np.sqrt(cv2.contourArea(outline))
+    corners = np.sort(cv2.convexHull(outline, returnPoints=False), axis=0)
+    notches = cv2.convexityDefects(outline, corners) if len(corners) > 3 else None
+    others = []
+    for _start, _end, deepest, notch_depth in ([] if notches is None else notches.reshape(-1, 4)):
+        x, y = outline.reshape(-1, 2)[deepest]
+        if min(np.hypot(x - ex, y - ey) for ex, ey in ends) >= near:
+            others.append(notch_depth / 256)
+    others.sort(reverse=True)
+    # A tail and a head drawn over the balloon make a few deep notches too, never as many as this.
+    many = scanlate_tuning.JOINED_BALLOON_OTHER_NOTCHES
+    return len(others) < many or depth >= scanlate_tuning.JOINED_BALLOON_NECK * others[many - 1]
 
 
 def _by_outline(labels, sheet_of: list, texts: list):
