@@ -141,6 +141,49 @@ def test_a_part_with_no_redraw_leaves_both_pages_read_alone():
     assert len(sent) == 4 and not kept and all("pair_half" not in o[1] for o in outs)
 
 
+def test_a_saved_half_beside_a_page_read_alone_reads_the_pair_together():
+    _, pages = _pair()
+    sent = []
+    saved = {"p0": {"typeset_image": "x", "pair_half": True}, "p1": {"typeset_image": "x"}}
+    _read(pages, lambda image, turn: sent.append(Image.open(io.BytesIO(image["content"])).size[1]) or ("page", _answer(image)),
+          saved=lambda image: saved[image["key"]])
+    assert sent == [CUT, UPPER + LOWER - CUT]
+
+
+def test_a_pair_that_must_be_read_alone_is_not_cut():
+    _, pages = _pair()
+    sent = []
+    outs = quick_read_pairs.read_pair(pages[0], pages[1], {}, (None, None),
+                                      lambda image, turn: sent.append(len(image["content"])) or ("page", _answer(image)),
+                                      lambda image: None, lambda image, result: None, allowed=False)
+    assert sent == [len(pages[0]["content"]), len(pages[1]["content"])] and len(outs) == 2
+
+
+def test_a_fatal_answer_from_the_lower_part_is_reported_on_the_lower_page():
+    _, pages = _pair()
+
+    def translate(image, turn):
+        if Image.open(io.BytesIO(image["content"])).size[1] == CUT:
+            return "page", _answer(image)
+        return "fatal", {"key": "p1", "error": "x"}
+    outs, _ = _read(pages, translate)
+    assert [o[0] for o in outs] == ["stopped", "fatal"] and outs[1][1]["key"] == "p1"
+
+
+def test_a_part_that_came_back_as_the_original_leaves_the_pair_read_alone():
+    _, pages = _pair()
+    sent = []
+
+    def translate(image, turn):
+        sent.append(1)
+        answer = _answer(image)
+        if len(sent) == 1:
+            answer.pop("typeset")
+        return "page", answer
+    outs, kept = _read(pages, translate)
+    assert len(sent) == 4 and not kept
+
+
 def test_unit_ends_pairs_only_a_marked_upper_and_lower_of_one_cut():
     _, pages = _pair()
     plain = {"key": "p2", "content": b""}
@@ -152,6 +195,8 @@ def test_unit_ends_pairs_only_a_marked_upper_and_lower_of_one_cut():
 
 def test_a_chapter_run_answers_every_page_in_order_with_a_pair_between_two_plain_pages(monkeypatch):
     _, pair = _pair()
+    for page, key in zip(pair, ("p4", "p5")):
+        page["key"], page["url"] = key, f"u/{key}"
     plain = [{"key": f"s{i}", "url": f"u/s{i}", "content_type": "image/png", "content": _png(Image.new("RGB", (WIDTH, 100)))}
              for i in range(2)]
     decoded = [plain[0], *pair, plain[1]]
@@ -165,10 +210,10 @@ def test_a_chapter_run_answers_every_page_in_order_with_a_pair_between_two_plain
     monkeypatch.setattr(bridge, "_remember_on_disk", lambda *args, **kwargs: None)
     monkeypatch.setattr(bridge.quick_read_runs, "page_finished", lambda *args, **kwargs: None)
     monkeypatch.setattr(bridge, "_run_cancelled", lambda run_id: False)
-    job = {"store": False, "run_id": "r", "source_url": "", "reader": None}
+    job = {"store": False, "run_id": "r", "source_url": "", "reader": None, "typeset": True}
     seen = []
     outcomes = bridge._translate_all(decoded, job, seen.append)
     assert [o[0] for o in outcomes] == ["page"] * 4
-    assert [o[1]["key"] for o in outcomes] == ["s0", "p0", "p1", "s1"]
-    assert sorted(p["key"] for p in seen) == ["p0", "p1", "s0", "s1"]
+    assert [o[1]["key"] for o in outcomes] == ["s0", "p4", "p5", "s1"]
+    assert sorted(p["key"] for p in seen) == ["p4", "p5", "s0", "s1"]
     assert [o[1]["height"] for o in outcomes] == [100, UPPER, LOWER, 100]

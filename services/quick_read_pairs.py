@@ -27,6 +27,8 @@ def _parts(upper: dict, lower: dict) -> tuple:
     cut = upper["pair_cut"]
     with Image.open(io.BytesIO(upper["content"])) as top, Image.open(io.BytesIO(lower["content"])) as bottom:
         top, bottom = top.convert("RGB"), bottom.convert("RGB")
+        if bottom.width != top.width:   # sites cut a strip into pictures a pixel or two apart in width
+            bottom = bottom.resize((top.width, max(1, round(bottom.height * top.width / bottom.width))))
         stack = Image.new("RGB", (top.width, top.height + bottom.height), (255, 255, 255))
         stack.paste(top, (0, 0))
         stack.paste(bottom, (0, top.height))
@@ -58,7 +60,7 @@ def rejoin(first: dict, second: dict, upper_height: int, lower_height: int, cut:
     """(upper page, lower page) from the two parts' answers: the redraws stacked, then cut at the
     pair's own seam. None when either part came back without a picture the size it should be."""
     from PIL import Image
-    top, bottom = _picture(first), _picture(second)
+    top, bottom = (_picture(first), _picture(second)) if first.get("typeset") and second.get("typeset") else (None, None)
     if top is None or bottom is None or top.width != bottom.width:
         return None
     scale = top.width / first["width"]
@@ -68,7 +70,12 @@ def rejoin(first: dict, second: dict, upper_height: int, lower_height: int, cut:
     stack.paste(top, (0, 0))
     stack.paste(bottom, (0, top.height))
     seam = round(upper_height * scale)
-    regions = list(first.get("regions") or []) + [{**r, "y": r["y"] + cut} for r in second.get("regions") or []]
+    before = list(first.get("regions") or [])
+    regions = before + [{**r, "y": r["y"] + cut, "reading_order": r.get("reading_order", 0) + len(before)}
+                        for r in second.get("regions") or []]
+    # A warning of either part belongs to the pair: its regions may now sit on either page.
+    notes = list(first.get("notes") or []) + list(second.get("notes") or [])
+    untranslated = (first.get("untranslated_lines") or 0) + (second.get("untranslated_lines") or 0)
     pages = []
     for source, box, rows in ((first, (0, 0, stack.width, seam), (0, upper_height)),
                               (second, (0, seam, stack.width, stack.height), (upper_height, upper_height + lower_height))):
@@ -78,23 +85,26 @@ def rejoin(first: dict, second: dict, upper_height: int, lower_height: int, cut:
         if not picture:
             return None
         page = {k: v for k, v in source.items() if k not in ("merged_keys",)}
-        page.update(typeset=True, typeset_image=picture, width=first["width"], height=rows[1] - rows[0],
+        page.update(typeset=True, typeset_image=picture, width=first["width"], height=rows[1] - rows[0], notes=notes, untranslated_lines=untranslated,
                     regions=[c for c in (_clip(r, *rows) for r in regions) if c is not None], pair_half=True)
         pages.append(page)
     return pages[0], pages[1]
 
 
-def read_pair(upper: dict, lower: dict, job: dict, turns: tuple, translate, lookup, remember, first_done=lambda: None):
+def read_pair(upper: dict, lower: dict, job: dict, turns: tuple, translate, lookup, remember, first_done=lambda: None,
+              allowed: bool = True):
     """[(outcome, value), (outcome, value)] for the two pages of a pair, in order. `translate(image,
     turn)` reads one picture; `lookup(image)` is its saved answer or None; `remember(image, result)`
-    saves a page's answer; `first_done()` runs once the upper part has been read, so the next part's
+    saves a page's answer; `allowed` is False for a pair that must be read alone (a cover, or no redraw wanted);
+    `first_done()` runs once the upper part has been read, so the next part's
     turn does not wait on it. A page already read alone (a saved answer that is not half of a pair)
     keeps the pair apart, so one bubble is never half in each version; a half that stopped, or a
     part that failed or came back unsized, leaves both pages to be read alone as before."""
     saved = (lookup(upper), lookup(lower))
-    half_of_a_pair = any(s is not None and s.get("pair_half") for s in saved)
-    # A redo reads again whatever was saved.
-    if job.get("redo") or all(s is None for s in saved) or (None in saved and half_of_a_pair):
+    halves = [s is not None and bool(s.get("pair_half")) for s in saved]
+    # A redo reads again whatever was saved. A saved half of a pair with its partner missing or read
+    # alone brings the pair back together, so no bubble is half in each version.
+    if allowed and (job.get("redo") or all(s is None for s in saved) or (any(halves) and not all(halves))):
         try:
             first_part, second_part = _parts(upper, lower)
             heights = [page_capture_checks.image_size(upper["content"])[1],
@@ -127,5 +137,6 @@ def _alone_pair(upper, lower, turns, translate, *earlier):
     hit a fatal error says so for both without reading on."""
     for outcome in earlier:
         if outcome[0] in ("stopped", "fatal"):
-            return [outcome, ("stopped", None) if outcome[0] == "fatal" else outcome]
+            # The fatal entry names the page it came from; the other page is only stopped.
+            return [outcome, ("stopped", None)] if earlier.index(outcome) == 0 else [("stopped", None), outcome]
     return [translate(_alone(upper), turns[0]), translate(_alone(lower), turns[1])]

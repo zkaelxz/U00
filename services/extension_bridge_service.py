@@ -1153,6 +1153,9 @@ QUICK_READ_PAGES_AT_ONCE = 6
 
 def _read_pair_of(upper: dict, lower: dict, job: dict, turns: tuple, first_done) -> list:
     """The two pages of a tall pair as `_translate_one` answers them, read as two parts (see quick_read_pairs)."""
+    # A cover is left alone, and with no redraw asked for a pair has nothing to put back.
+    allowed = job["typeset"] and not any(_called_a_cover(i, job) or i["key"] == "p0" for i in (upper, lower))
+
     def saved(image):
         key = _quick_read_key(image, job)
         return _cached_quick_read(key) or _disk_cached(key)
@@ -1162,7 +1165,7 @@ def _read_pair_of(upper: dict, lower: dict, job: dict, turns: tuple, first_done)
         _remember_quick_read(key, result)
         _remember_on_disk(key, _quick_read_url_key(image, job), result, job["source_url"], job.get("reader"))
     return quick_read_pairs.read_pair(upper, lower, job, turns, lambda image, turn: _translate_one(image, job, turn),
-                                      saved, remember, first_done)
+                                      saved, remember, first_done, allowed=allowed)
 
 
 def _translate_all(decoded: list, job: dict, on_page=None) -> list:
