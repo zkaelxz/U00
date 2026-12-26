@@ -576,3 +576,53 @@ def test_voice_clip_lookup_finds_the_stored_shapes(isolated_db):
         _write(os.path.join("dramas", str(did), rel))
         assert voice_clone_service._safe_file(db.drama_dir(did), rel)
         assert characters_service._clip_exists(did, rel)
+
+
+def _with_planted_wal(data, wal_name):
+    """data whose library.db is in WAL mode, plus a `wal_name` member holding a write-ahead log
+    that adds the title "Planted" to that exact file image (same salts)."""
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        raw = zf.read("library.db")
+    folder = tempfile.mkdtemp()
+    path = os.path.join(folder, "x.db")
+    with open(path, "wb") as f:
+        f.write(raw)
+    conn = sqlite3.connect(path)
+    try:
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("PRAGMA wal_autocheckpoint = 0")
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        with open(path, "rb") as f:
+            image = f.read()
+        conn.execute("INSERT INTO dramas (title_en) VALUES ('Planted')")
+        conn.commit()
+        with open(path + "-wal", "rb") as f:
+            wal = f.read()
+    finally:
+        conn.close()
+        for name in os.listdir(folder):
+            os.remove(os.path.join(folder, name))
+        os.rmdir(folder)
+    return _rewrite(data, replace={"library.db": image}, extra={wal_name: wal})
+
+
+@pytest.mark.parametrize("wal_name", [".migrated_upload.db-wal", ".uploaded_library.db-wal"])
+def test_planted_wal_for_staging_scratch_not_replayed(isolated_db, wal_name):
+    """The staging folder's own scratch copies of the upload are opened read-write; a zip member
+    beside one must not change the rows the check step saw."""
+    _new("A")
+    data = _with_planted_wal(_backup_bytes(), wal_name)
+    lrs.restore_library_backup(data, db.LIBRARY_DIR)
+    assert [d["title_en"] for d in db.list_dramas()] == ["A"]
+
+
+def test_folder_entries_alone_do_not_make_a_database_only_zip_a_media_backup(isolated_db):
+    """A database-only backup unpacked and zipped again with an ordinary tool gains
+    'dramas/<id>/' folder entries; the live media must still all be kept."""
+    from tests.test_library_admin_service import _db_only_backup
+    did = _new("With audio")
+    work = _write(os.path.join("dramas", str(did), "raw_transcript.json"), b"{}")
+    data = _rewrite(_db_only_backup(), extra={"dramas/": b"", f"dramas/{did}/": b""})
+    r = _restore(data)
+    assert r["media_kept"] is True and r["previous_library_kept"] is False
+    assert os.path.isfile(work)

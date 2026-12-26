@@ -125,10 +125,18 @@ _RESTORE_MEDIA_DIRS = ("dramas", "voice_bank", "benchmark_cases")
 _REBUILDABLE = ("logs", "source_review_tmp", "updates", "piper_voices", "cedict.txt")
 
 DATABASES = ("library.db", "sources.db")
+# Where staging keeps the uploaded databases while it migrates and copies them.
+_UPLOADED_LIBRARY_DB = ".uploaded_library.db"
+_MIGRATED_UPLOAD_DB = ".migrated_upload.db"
+_UPLOADED_SOURCES_DB = ".uploaded_sources.db"
 # SQLite side files a restore never extracts: the validated library.db /
-# sources.db image must be exactly what goes live.
-_RESTORE_SKIPPED_SIDECARS = tuple(f"{base}{ext}" for base in DATABASES
-                                  for ext in ("-wal", "-shm", "-journal"))
+# sources.db image must be exactly what goes live, and the scratch copies
+# above are opened read-write, so a planted log beside one would be replayed
+# into rows the check step never saw.
+_RESTORE_SKIPPED_SIDECARS = tuple(
+    f"{base}{ext}"
+    for base in (*DATABASES, _UPLOADED_LIBRARY_DB, _MIGRATED_UPLOAD_DB, _UPLOADED_SOURCES_DB)
+    for ext in ("-wal", "-shm", "-journal"))
 _SQLITE_MAGIC = b"SQLite format 3\x00"
 
 
@@ -364,13 +372,13 @@ def _stage_library_db(staging_dir: str, library_dir: str) -> tuple:
     from jobs import gpu_slots
     from services import queue_service, series_auto_service
     staged = os.path.join(staging_dir, "library.db")
-    upload = os.path.join(staging_dir, ".uploaded_library.db")
+    upload = os.path.join(staging_dir, _UPLOADED_LIBRARY_DB)
     os.replace(staged, upload)
     # The app's data migrations (line refs -> line ids, profiles)
     # run on a scratch COPY of the validated upload -- safe because the
     # allowlist leaves only plain tables/indexes; its DDL is discarded, only
     # its rows are copied into the fresh file below.
-    scratch = os.path.join(staging_dir, ".migrated_upload.db")
+    scratch = os.path.join(staging_dir, _MIGRATED_UPLOAD_DB)
     try:
         shutil.copyfile(upload, scratch)
         try:
@@ -459,7 +467,7 @@ def _stage_sources_db(staging_dir: str, library_dir: str, from_upload: bool, own
     settings_kept = True
     if os.path.lexists(staged_src):
         message = BAD_SOURCES_DB
-        upload_src = os.path.join(staging_dir, ".uploaded_sources.db")
+        upload_src = os.path.join(staging_dir, _UPLOADED_SOURCES_DB)
         os.replace(staged_src, upload_src)
         try:
             try:
@@ -792,8 +800,8 @@ def _extract_to_staging(zf, infos, staging_dir: str, kept) -> tuple:
     carries. Those are held back and not counted as `dramas`: a zip that holds nothing else
     under dramas/ has no media, and the current pages and audio must survive the restore."""
     names = [(info, info.filename.replace("\\", "/").lstrip("/")) for info in infos]
-    media_under_dramas = any(norm.startswith("dramas/") and not _MANIFEST_MEMBER.fullmatch(norm)
-                             for _, norm in names)
+    media_under_dramas = any(norm.startswith("dramas/") and not norm.endswith("/")
+                             and not _MANIFEST_MEMBER.fullmatch(norm) for _, norm in names)
     zipped = set()
     manifests = {}
     held = 0
