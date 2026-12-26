@@ -305,6 +305,20 @@ test('installed packages show versions; Update appears only after a check, with 
   expect(unmocked).toEqual([])
 })
 
+test('a task that warns about an old package offers Update these beside the warning', async ({ page }) => {
+  const { unmocked } = await mockPage(page)
+  await page.route('**/api/diagnostics/install-presets', (r) => r.fulfill({ json: { ...presets, outdated: ['transformers'] } }))
+  await page.goto('/#/diagnostics')
+  await openSection(page, /^Packages/)
+  await openSection(page, /^Video/)
+
+  const ocr = page.getByTestId('task-hardsub_ocr')
+  await expect(ocr).toContainText('transformers 4.40.0 is older than the 4.46 the app needs.')
+  await expect(ocr.getByRole('button', { name: 'Update these' })).toBeVisible()
+  await expect(page.getByTestId('task-scanlate').getByRole('button', { name: 'Update these' })).toHaveCount(0)
+  expect(unmocked).toEqual([])
+})
+
 test('a single package update shows its progress and Cancel, like an install', async ({ page }) => {
   const { unmocked } = await mockPage(page)
   await mockDependencyInstall(page, () => ({ ok: true, output_tail: [] }), { hold: new Promise<void>(() => undefined) })
