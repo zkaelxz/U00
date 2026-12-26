@@ -203,6 +203,23 @@ def test_a_balloon_that_would_need_more_than_a_trim_is_left_at_its_small_size():
     assert len(asked) == 1 and asked[0]["0"][1] >= 0.6 * len(bubbles[0]["translated_text"])
 
 
+def test_a_balloon_whose_text_fits_at_no_size_is_trimmed_as_far_as_allowed():
+    line = "So, what's the deal with the Manticores at the pass?"
+    bubbles, asked = [{"kind": "bubble", "translated_text": line}], []
+    changed = scanlate_condense.condense_long_texts(
+        bubbles, lambda b: scanlate_tuning.TYPESET_SMALLEST_PX - 1,
+        lambda wanted: asked.append(wanted) or {"0": "What's the deal with the Manticores?"}, "bubble")
+    assert 0.6 * len(line) < asked[0]["0"][1] < 0.75 * len(line)
+    assert changed == bubbles and bubbles[0]["translated_text"] == "What's the deal with the Manticores?"
+
+
+def test_floating_text_without_an_outline_is_measured_in_its_box():
+    page = np.full((400, 400), 128, np.uint8)
+    box = {"x": 150, "y": 160, "w": 26, "h": 60, "kind": "bubble", "kind_rule": "light", "font_size": 14}
+    size = scanlate_render.balloon_fitted_size("unused", page, box, "Which side am I supposed to take here?")
+    assert size == scanlate_tuning.TYPESET_SMALLEST_PX - 1
+
+
 def test_a_balloon_answer_that_cuts_more_than_a_trim_keeps_the_full_text():
     line = "So, what's the deal with the Manticores at the pass?"
     bubbles = [{"kind": "bubble", "translated_text": line}]
