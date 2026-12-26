@@ -68,9 +68,11 @@ HARD_CAP_SECONDS = 300.0
 LANGUAGE_NAMES = {code: _ALL_LANGUAGE_NAMES[code] for code in CJK_LANGUAGES}
 ALIGNER_LANGUAGE_NAMES = {**LANGUAGE_NAMES, "en": "English"}
 
-# Space-delimited languages: the aligner returns whole words, so word breaks
-# must survive into the text it is given (CJK is sent as one run of characters).
-_WORD_UNIT_LANGUAGES = {"English"}
+# Languages the aligner splits on spaces: the aligner returns whole words, so word breaks
+# must survive into the text it is given (Chinese and Japanese are sent as one run of
+# characters). Korean is split by soynlp's LTokenizer, which keeps a spaceless run as one
+# token, so without the spaces every line of a clip would get the same single unit.
+_WORD_UNIT_LANGUAGES = {"English", "Korean"}
 
 # Loaded models stay cached across calls; whisper_models.release_gpu_models() clears
 # this dict by name (it never imports this module), so keep the name.
