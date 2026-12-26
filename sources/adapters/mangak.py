@@ -127,7 +127,13 @@ class MangaKSource(PlainImageDownload, SourceAdapter):
         return self._results(items)
 
     def popular(self, page: int = 1):
-        return self._home_items("popularItems", "popular", page)
+        # The home page no longer carries a popular list; the site's own trending page is the nearest one.
+        if page > 1:
+            return []
+        items = self._props("/trending/manga", "Loading MangaK's popular list", use_cache=False).get("items")
+        if not isinstance(items, list):
+            raise LayoutChanged("the popular list")
+        return self._results(items)
 
     def latest(self, page: int = 1):
         return self._home_items("latest", "latest", page)
