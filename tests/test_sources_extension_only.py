@@ -23,8 +23,8 @@ from sources import extension_marker, generic_import, ladder, registry, store
 from services import chapter_check_service
 from sources.base import SourceAdapter
 
-SOURCE = "miaoqumh"
-CHAPTER_URL = "https://www.miaoqumh.org/12/345.html"
+SOURCE = "mh03"
+CHAPTER_URL = "https://www.mh03.com/comic_12.html"
 OTHER_URL = "https://novel.example/book/1/ch2.html"
 
 
@@ -243,7 +243,7 @@ def test_explicit_search_stops_and_a_general_search_skips_quietly(client):
 
 
 def test_scheduled_check_skips_quietly(isolated_db):
-    store.track_series(SOURCE, "12", "Marked", url="https://www.miaoqumh.org/12/")
+    store.track_series(SOURCE, "12", "Marked", url="https://www.mh03.com/comic_12.html")
     store.track_series("manhuagui", "1", "Other", url="https://www.manhuagui.com/comic/1/")
     asked = []
 
