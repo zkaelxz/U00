@@ -73,6 +73,7 @@ __all__ = [
     "SourceTrackedSaveRequest",
     "SourceTrackedAutoImportRequest",
     "SourcesProxyRequest",
+    "SourceDomainAuto",
     "SourceDomainList",
     "SourceDomainsUpdate",
     "SourceDomainProposal",
