@@ -132,10 +132,21 @@ def _in_balloon_capitals(regions: list) -> list:
             for b in regions]
 
 
+def _runs_out_of_box(box: dict, text: str, custom_fonts: dict | None, rect_layout: bool) -> bool:
+    """Whether text without an outline to fit sticks out of its box even at the smallest size."""
+    drawn: dict[str, Any] = {}
+    render_text_in_box(Image.new("L", (1, 1)), box, text, font_size=scanlate_tuning.TYPESET_SMALLEST_PX, fill=0,
+                       font_category=box.get("font_category") or "regular", custom_fonts=custom_fonts,
+                       rect_layout=rect_layout, report=drawn, balance=False)
+    lines = drawn.get("lines") or []
+    return any(n["x"] < box["x"] or n["x"] + n["w"] > box["x"] + box["w"]
+               or n["y"] < box["y"] or n["y"] + n["h"] > box["y"] + box["h"] for n in lines)
+
+
 def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_fonts: dict | None = None,
                         rect_layout: bool = False) -> int | None:
-    """The font size `text` would be set at inside the balloon's own outline, or in its box when it
-    has none, or None when the balloon is roomy enough not to need measuring. It lays the text out
+    """The font size `text` would be set at inside the balloon's own outline, or None when the
+    balloon is roomy enough not to need measuring, or has no outline and holds the text. It lays the text out
     the way _letter_balloons does, so a line too long for its balloon is seen before it is
     typeset; one that fits at none is one below the smallest size."""
     if (box["w"] * box["h"] >= _CRAMPED_PX_PER_CHAR * len(text)
@@ -143,7 +154,8 @@ def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_font
         return None
     mask = _layout_mask(image_path, box, gray)
     if mask is None:
-        mask = np.ones((box["h"], box["w"]), bool)
+        runs_out = _runs_out_of_box(box, text, custom_fonts, rect_layout)
+        return scanlate_tuning.TYPESET_SMALLEST_PX - 1 if runs_out else None
     category = box.get("font_category") or "regular"
     font = _find_font(None, category=category, custom_fonts=custom_fonts)
     style = as_large_as_speech(_PLAIN, box, text, font, None, category, custom_fonts)

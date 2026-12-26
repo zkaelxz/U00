@@ -213,11 +213,13 @@ def test_a_balloon_whose_text_fits_at_no_size_is_trimmed_as_far_as_allowed():
     assert changed == bubbles and bubbles[0]["translated_text"] == "What's the deal with the Manticores?"
 
 
-def test_floating_text_without_an_outline_is_measured_in_its_box():
+def test_floating_text_without_an_outline_is_shortened_only_when_it_runs_out_of_its_box():
     page = np.full((400, 400), 128, np.uint8)
-    box = {"x": 150, "y": 160, "w": 26, "h": 60, "kind": "bubble", "kind_rule": "light", "font_size": 14}
-    size = scanlate_render.balloon_fitted_size("unused", page, box, "Which side am I supposed to take here?")
-    assert size == scanlate_tuning.TYPESET_SMALLEST_PX - 1
+    line = "Which side am I supposed to take here?"
+    sizes = [scanlate_render.balloon_fitted_size("unused", page, {
+        "x": 150, "y": 160, "w": w, "h": h, "kind": "bubble", "kind_rule": "light", "font_size": 14}, line)
+        for w, h in ((26, 60), (216, 44), (96, 100))]
+    assert sizes == [scanlate_tuning.TYPESET_SMALLEST_PX - 1, None, None]
 
 
 def test_a_balloon_answer_that_cuts_more_than_a_trim_keeps_the_full_text():
