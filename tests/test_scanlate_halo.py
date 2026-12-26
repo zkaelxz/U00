@@ -174,3 +174,22 @@ def test_the_halo_of_a_sampled_blue_glow_is_bluer_than_without():
         a = np.asarray(page).astype(int)[30:70, 50:150]
         return a[:, :, 2].mean() - a[:, :, 0].mean()
     assert painted((30, 90, 230)) > painted(None) + 10
+
+
+def test_a_sound_effect_on_art_beside_a_censored_patch_keeps_its_outline():
+    from types import SimpleNamespace
+
+    def lettered(censored):
+        page = _page(180, noise=20)
+        region = dict(x=30, y=30, w=90, h=60, kind="sfx", translated_text="THUMP", font_size=30)
+        scanlate_render._letter_balloons(page, "x.png", [region], None, None, None, [None], censored=censored)
+        return np.asarray(page)
+
+    def room(_box, _mask):
+        left = np.ones((60, 90), bool)
+        left[55:, 85:] = False
+        return left
+
+    beside_a_patch = SimpleNamespace(room=room, boxes=[], clear_box=lambda b: b)
+    pale = lambda page: (page.min(axis=2) > 245).sum()
+    assert pale(lettered(beside_a_patch)) > 0.7 * pale(lettered(None))

@@ -82,6 +82,15 @@ def test_tiny_floating_text_on_art_goes_across_its_whole_box(monkeypatch):
     assert on_art["size"] > kept["size"]
 
 
+def test_floating_text_does_not_go_over_art_for_a_size_that_splits_a_word(monkeypatch):
+    page = np.random.default_rng(0).integers(0, 255, (260, 300)).astype(np.uint8)
+    box = dict(BOX, w=70, h=120)
+    beside_the_art = _whole(box)
+    beside_the_art[:, :18] = False
+    kept = _drawn_box(page, box, "Dammit... I can't think straight", beside_the_art, monkeypatch)
+    assert not any(line["text"].endswith("-") for line in kept["lines"])
+
+
 def test_floating_text_whose_middle_a_balloon_takes_goes_into_the_free_part(monkeypatch):
     page, box = _paper((300, 300)), dict(BOX, y=20, w=100, h=200)
     mask = _whole(box)

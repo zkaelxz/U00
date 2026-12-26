@@ -676,7 +676,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         size = rep.get("size", start)
         if m is not None and b.get("kind_rule") == "light" and not (angles and angles[i]) and not (lines and lines[i]):
             others = [*(o for o in to_render if o is not b), *(censored.boxes if censored is not None else ())]
-            to_render[i], masks[i], size = _roomier(page, (b, m, size), others, start, len(rep.get("lines", ())), style,
+            to_render[i], masks[i], size = _roomier(page, (b, m, size), others, start, rep.get("lines", ()), style,
                                                     partial(draw, scratch, ink=ink))
         fitted.append(size)
     _note_tiny_text(notes, to_render, fitted)
@@ -706,7 +706,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             def draw_here(*args, **kwargs):
                 draw(*args, report=report, **kwargs)
             # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.
-            if style.halo and m is None and scanlate_halo.over_art(
+            if style.halo and _floats(b, m) and scanlate_halo.over_art(
                     pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
                 if plan_only:
                     draw_here(pil_img, b, m, size, ink, outlined=True)
@@ -723,8 +723,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             pil_img.paste(faded, region[:2])
 
 
-def _roomier(page, fit: tuple, others: list, start: int, lines: int, style: TypesetStyle, draw) -> tuple:
-    """`fit`, the (box, mask, size) at which floating text fits in that many `lines`, or the same for the blank paper
+def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetStyle, draw) -> tuple:
+    """`fit`, the (box, mask, size) at which floating text fits in those `lines`, or the same for the blank paper
     round it or, when it is tiny, for its whole box, where that sets it larger. `draw`: the scratch pass."""
     b, mask, size = fit
     wanted = min(start, style.scaled(scanlate_tuning.FLOATING_ROOM_BELOW_PX))
@@ -733,7 +733,7 @@ def _roomier(page, fit: tuple, others: list, start: int, lines: int, style: Type
     rooms = scanlate_room.on_blank_paper(page, b, mask, others)
     if size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX) and (whole := scanlate_room.beside(b, others)):
         rooms.append((whole, None))  # over any art in the box, as the original's letters were
-    best = (size, -lines)
+    best = (size, -len(lines))
     for box, room in rooms:
         if best[0] >= wanted:
             break
@@ -741,9 +741,20 @@ def _roomier(page, fit: tuple, others: list, start: int, lines: int, style: Type
         draw(box, room, start, report=tried, balance=False)
         # Text too long for the box even at the smallest size runs out of it by fewer lines.
         got = (tried.get("size", start), -len(tried.get("lines", ())))
-        if got > best and (room is not None or got[0] >= scanlate_tuning.FLOATING_OVER_ART_MIN_GAIN * best[0]):
+        over_art_pays = (got[0] >= scanlate_tuning.FLOATING_OVER_ART_MIN_GAIN * best[0]
+                         and _splits(tried.get("lines", ())) <= _splits(lines))
+        if got > best and (room is not None or over_art_pays):
             fit, best = (box, room, got[0]), got
     return fit
+
+
+def _floats(b: dict, mask) -> bool:
+    """True when no balloon was traced round `b`. A sign or a sound effect beside a censored patch has a mask too."""
+    return mask is None or (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS
+
+
+def _splits(lines) -> int:
+    return sum(line["text"].endswith("-") for line in lines)
 
 
 def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, report, notes,
@@ -755,12 +766,12 @@ def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, repo
         return False
     tilted = False
     fill = _text_fill(pil_img, b, ink)
-    # The outline the halo path would give lettering over art stays with the effects and with a
-    # hand-set tilt (which would otherwise drop it), unless the box turns its outline off: the
-    # shadow goes under it and the gradient fills inside it. A tilt read from the original
-    # keeps its plain look as before.
+    # The outline the halo path would give lettering over art stays (plain black letters are lost on
+    # dark art), unless the box turns its outline off: the shadow goes under it and the gradient
+    # fills inside it. A sign set along its own band (`line`) has plain ground.
     box_style = style.for_box(b)
-    if (effects or b.get("tilt") is not None) and b.get("outline") != "off" and not box_style.stroke and style.halo and m is None \
+    outlined = (effects or not line or b.get("tilt") is not None) and b.get("outline") != "off" and not box_style.stroke
+    if outlined and style.halo and _floats(b, m) \
             and scanlate_halo.over_art(pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
         box_style = box_style.outlined()
     turned = bool(angle or line)
