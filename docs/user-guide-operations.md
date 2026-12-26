@@ -908,8 +908,8 @@ repo (the clips are private) listing `clips`, each with an `id`, a `kind` and it
 (`audio`, `language`, and `reference_srt` or `reference_text`; add `title_settings`, a title's saved
 transcription settings, plus an optional `initial_prompt` to run the app's whole transcription pipeline with
 them instead of plain Whisper; add `"fixed_decoding": true` to pin Whisper's temperature at 0 for that run
-only, so the score is the same every time and a later run can be compared with it closely; the app's own
-decoding is unchanged), `diarization` (`audio`, `reference_rttm`, optional `num_speakers`, optional `backend`:
+only; the app's own Whisper decoding now uses temperature 0 as well, so a title's run repeats exactly and
+this flag only keeps older manifests working), `diarization` (`audio`, `reference_rttm`, optional `num_speakers`, optional `backend`:
 `nemotron`, which needs no Hugging Face token, or `pyannote`; default your Speaker detection model setting;
 with Nemotron, `num_speakers` merges extra
 speakers afterwards, as the app does) or `translation` (`source_srt` and `reference_srt` with the
@@ -923,7 +923,8 @@ names, a series' learned style and memory examples are not used). It scores 1 - 
 (frame-based, no collar, so use it to compare runs rather than against papers) and translation chrF, plus
 speed and peak GPU memory, and writes `release-check-DATE.md` and a `.json` to the data folder. Give the last
 `.json` as `--previous` to flag any score that got worse. Each transcription clip runs 5 times and scores the
-median (`--repeats N` to change it), since Whisper's default decoding varies from run to run; a later run is
+median (`--repeats N` to change it), since engines other than Whisper (Qwen3-ASR) can vary from run to run;
+a later run is
 then flagged only when it is worse than the lowest of those runs. A clip's optional `baseline` is the score it
 must keep: the report marks a clip BELOW BASELINE when it is worse by more than 0.02 and ends with "Release
 gate: passed" (and the stamp Promote Release asks for) only when nothing failed or fell below its baseline and

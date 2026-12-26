@@ -91,7 +91,7 @@ const CHANGE_LABELS: Record<(typeof TRANSCRIBE_OPTION_KEYS)[number], (v: unknown
   whisper_repeat_guard: (v) => (v ? 'repeat guard' : 'no repeat guard'),
   difficult_audio: (v) => (v ? 'difficult audio' : 'no difficult audio'),
   separate_vocals_first: (v) => (v ? 'vocals separated' : 'vocals not separated'),
-  decode_randomness: (v) => (v === 'temperature_0' ? 'temperature 0' : 'default randomness'),
+  decode_randomness: (v) => (v === 'sampled' ? 'sampled retries' : 'default randomness'),
   initial_prompt: () => 'initial prompt',
   speech_pad_ms: (v) => `speech pad ${v} ms`,
   refine_timing: (v) => (v ? 'timing refined' : 'timing not refined'),
