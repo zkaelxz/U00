@@ -52,10 +52,18 @@ def on_blank_paper(gray, b: dict, mask, others: list) -> list:
     return found
 
 
-def shares_ground(b: dict, others: list) -> bool:
-    """Whether the box `b` overlaps one of `others`."""
-    return any(min(b["x"] + b["w"], o["x"] + o["w"]) > max(b["x"], o["x"])
-               and min(b["y"] + b["h"], o["y"] + o["h"]) > max(b["y"], o["y"]) for o in others)
+def beside(b: dict, others: list) -> dict | None:
+    """The box `b` cut back on the side where it loses least, once for each of `others` it overlaps. None when
+    less than FLOATING_BOX_MIN_SHARE of its width or height is left."""
+    x0, y0, x1, y1 = b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"]
+    for o in others:
+        ox0, oy0, ox1, oy1 = o["x"], o["y"], o["x"] + o["w"], o["y"] + o["h"]
+        if min(x1, ox1) > max(x0, ox0) and min(y1, oy1) > max(y0, oy0):
+            x0, y0, x1, y1 = max(((ox1, y0, x1, y1), (x0, y0, ox0, y1), (x0, oy1, x1, y1), (x0, y0, x1, oy0)),
+                                 key=lambda c: max(0, c[2] - c[0]) * max(0, c[3] - c[1]))
+    if min((x1 - x0) / b["w"], (y1 - y0) / b["h"]) < t.FLOATING_BOX_MIN_SHARE:
+        return None
+    return {**b, "x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0}
 
 
 def _grown_over(blank, left: int, top: int, right: int, bottom: int, most: int) -> tuple:

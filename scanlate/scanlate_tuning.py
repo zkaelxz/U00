@@ -390,6 +390,8 @@ FLOATING_ROOM_STEP_PX = 4
 FLOATING_ROOM_COLUMN = 1.5
 # The room must let the letters grow this much before English is set over the art its original stood on.
 FLOATING_OVER_ART_MIN_GAIN = 1.15
+# Of the box that such English takes, once the balloons beside it are cut off.
+FLOATING_BOX_MIN_SHARE = 0.7
 # Blank paper is this even, noise of a saved picture included.
 FLOATING_ROOM_PAPER_SPREAD = 20
 # In a balloon with a notch, lobe or tail, each line keeps this share of its lettering's height

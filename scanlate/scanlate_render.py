@@ -10,6 +10,7 @@ colours in scanlate_ink.
 import math
 import os
 import time
+from functools import partial
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -670,28 +671,13 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         masks = [m if m is None else scanlate_room.clear_of_drawings(page, b, m) for b, m in zip(to_render, masks)]
     fitted = []
     for i, (b, m, start, ink) in enumerate(zip(to_render, masks, starts, inks)):
-        rep = {}
-        # Only the size is kept from this pass, and balancing never changes it.
+        rep = {}        # only the size is kept from this pass, and balancing never changes it
         draw(scratch, b, m, start, ink, rep, balance=False)
         size = rep.get("size", start)
-        wanted = min(start, style.scaled(scanlate_tuning.FLOATING_ROOM_BELOW_PX))
-        if size < wanted and m is not None and b.get("kind_rule") == "light" \
-                and not (angles and angles[i]) and not (lines and lines[i]):
+        if m is not None and b.get("kind_rule") == "light" and not (angles and angles[i]) and not (lines and lines[i]):
             others = [*(o for o in to_render if o is not b), *(censored.boxes if censored is not None else ())]
-            rooms = scanlate_room.on_blank_paper(page, b, m, others)
-            if size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX) and not scanlate_room.shares_ground(b, others):
-                rooms.append((b, None))  # the whole box, over any art in it, as the original's letters were
-            best = (size, -len(rep.get("lines", ())))
-            for box, room in rooms:
-                tried: dict = {}
-                draw(scratch, box, room, start, ink, tried, balance=False)
-                # Text too long for the box even at the smallest size runs out of it by fewer lines.
-                got = (tried.get("size", start), -len(tried.get("lines", ())))
-                if got > best and (room is not None or got[0] >= scanlate_tuning.FLOATING_OVER_ART_MIN_GAIN * best[0]):
-                    to_render[i], masks[i], best = box, room, got
-                if best[0] >= wanted:
-                    break
-            size = best[0]
+            to_render[i], masks[i], size = _roomier(page, (b, m, size), others, start, len(rep.get("lines", ())), style,
+                                                    partial(draw, scratch, ink=ink))
         fitted.append(size)
     _note_tiny_text(notes, to_render, fitted)
     if style.bubble_fill:
@@ -735,6 +721,29 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             faded = pil_img.crop(region)
             _fade_lettering(before, faded, *fade)
             pil_img.paste(faded, region[:2])
+
+
+def _roomier(page, fit: tuple, others: list, start: int, lines: int, style: TypesetStyle, draw) -> tuple:
+    """`fit`, the (box, mask, size) at which floating text fits in that many `lines`, or the same for the blank paper
+    round it or, when it is tiny, for its whole box, where that sets it larger. `draw`: the scratch pass."""
+    b, mask, size = fit
+    wanted = min(start, style.scaled(scanlate_tuning.FLOATING_ROOM_BELOW_PX))
+    if size >= wanted:
+        return fit
+    rooms = scanlate_room.on_blank_paper(page, b, mask, others)
+    if size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX) and (whole := scanlate_room.beside(b, others)):
+        rooms.append((whole, None))  # over any art in the box, as the original's letters were
+    best = (size, -lines)
+    for box, room in rooms:
+        if best[0] >= wanted:
+            break
+        tried: dict = {}
+        draw(box, room, start, report=tried, balance=False)
+        # Text too long for the box even at the smallest size runs out of it by fewer lines.
+        got = (tried.get("size", start), -len(tried.get("lines", ())))
+        if got > best and (room is not None or got[0] >= scanlate_tuning.FLOATING_OVER_ART_MIN_GAIN * best[0]):
+            fit, best = (box, room, got[0]), got
+    return fit
 
 
 def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, report, notes,

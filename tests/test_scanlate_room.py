@@ -91,23 +91,29 @@ def test_floating_text_whose_middle_a_balloon_takes_goes_into_the_free_part(monk
     assert all(ln["x"] + ln["w"] <= 100 + 65 and ln["y"] >= 20 + 110 for ln in drawn["lines"])
 
 
-def test_floating_text_does_not_spread_over_a_box_that_shares_its_ground(monkeypatch):
+def test_tiny_floating_text_on_art_keeps_off_the_balloon_beside_it(monkeypatch):
     page = np.random.default_rng(0).integers(0, 255, (220, 300)).astype(np.uint8)
-    box, words = dict(BOX, w=110), "You can just be a ghost member"
+    box = dict(BOX, w=110)
     dented = _whole(box)
     dented[:, 47:63] = False
-    seen: list = []
-    draw = scanlate_render.render_text_in_box
     monkeypatch.setattr(scanlate_render, "_layout_mask", lambda *_a: dented)
-    monkeypatch.setattr(scanlate_render, "render_text_in_box",
-                        lambda *a, **k: seen.append((a[2], k["mask"] is None)) or draw(*a, **k))
-    for x in (240, 190):                          # a neighbour well away, then one over the box's right side
-        seen.clear()
-        regions = [{**box, "id": 1, "translated_text": words, "font_size": 30},
-                   {"x": x, "y": 60, "w": 40, "h": 20, "id": 2, "kind": "sign", "translated_text": "Bar", "font_size": 12}]
-        scanlate_render._letter_balloons(Image.fromarray(page).convert("RGB"), "p.png", regions, page, None, None,
-                                         [None, None])
-        assert ((words, True) in seen) == (x == 240)
+    regions = [{**box, "id": 1, "translated_text": "You can just be a ghost member", "font_size": 30},
+               {"x": 190, "y": 60, "w": 60, "h": 90, "id": 2, "kind": "sign", "translated_text": "Bar", "font_size": 12}]
+    placed: list = []
+    scanlate_render._letter_balloons(Image.fromarray(page).convert("RGB"), "p.png", regions, page, None, None,
+                                     [None, None], placed=placed)
+    assert placed[0]["size"] >= 13 and all(ln["x"] + ln["w"] <= 190 for ln in placed[0]["lines"])
+
+
+@pytest.mark.parametrize("others,left", [
+    ([], (100, 60, 40, 100)),
+    ([{"x": 0, "y": 150, "w": 300, "h": 50}], (100, 60, 40, 90)),
+    ([{"x": 90, "y": 0, "w": 15, "h": 300}, {"x": 90, "y": 0, "w": 100, "h": 70}], (105, 70, 35, 90)),
+    ([{"x": 110, "y": 100, "w": 20, "h": 20}], None),
+])
+def test_a_box_gives_way_to_what_stands_beside_it_but_not_to_half_of_it(others, left):
+    found = scanlate_room.beside(BOX, others)
+    assert (found and (found["x"], found["y"], found["w"], found["h"])) == left
 
 
 def test_a_planned_page_keeps_the_room_that_the_original_letters_stand_in(monkeypatch):
