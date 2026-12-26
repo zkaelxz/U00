@@ -610,7 +610,7 @@ and Reset library are left out away from the main PC.
 - **Setup** -- **Recommended installs** (each optional
   piece with Ready or Missing, why you would want it, its size and how to install it; **Install all** sets up
   GPU PyTorch first, then every other missing package; **Update these**, at the top of Packages > Install by
-  task, updates every installed package older than the app needs in one go, and refreshes Playwright's browser
+  task and beside the "older than the app needs" warning on a task, updates every installed package older than the app needs in one go, and refreshes Playwright's browser
   if you use one; when a package it would replace is in use, Windows can't swap it, so the preview offers
   "Install when I restart Baihe" (always, with the Windows service installed; Baihe is away a few minutes, and updating one package, PyTorch and the CUDA runtime can't be queued and say so), and the queued install then shows "Restart and install now…" (a copy started
   with start.bat): it lists any running jobs, stops none unless you tick that, and after "Confirm: restart and

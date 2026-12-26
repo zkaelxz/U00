@@ -732,9 +732,9 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             else:
                 draw_here(pil_img, b, m, size, ink)
         if fade:
-            lettered = pil_img.crop(region)
-            _fade_lettering(before, lettered, *fade)
-            pil_img.paste(lettered, region[:2])
+            faded = pil_img.crop(region)
+            _fade_lettering(before, faded, *fade)
+            pil_img.paste(faded, region[:2])
 
 
 def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, report, notes,

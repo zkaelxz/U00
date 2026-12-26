@@ -114,6 +114,19 @@ test('a search hit on a card the person closed opens it again, on its own tab', 
   await expect(page.getByRole('switch', { name: /Pop-up on this PC when a job finishes/ })).toBeVisible()
 })
 
+test('a search holds its hits open only while it lasts: typing through other words leaves nothing opened', async ({ page }) => {
+  await page.goto('/#/settings')
+  await tab(page, 'Alerts and connections').click()
+  await fold(page, 'Notifications').locator('> summary').click()
+  expect(await isOpen(page, 'Notifications')).toBe(false)
+  const search = page.getByRole('searchbox', { name: 'Search settings' })
+  await search.pressSequentially('notify me')
+  await expect(fold(page, 'Notifications')).toHaveAttribute('open', '')
+  await search.press('Escape')
+  await expect(search).toHaveValue('')
+  await expect(fold(page, 'Notifications')).not.toHaveAttribute('open', '')
+})
+
 test('a search for a Transcription tuning part opens that card at the part, and leaves its other parts out', async ({ page }) => {
   await page.goto('/#/settings')
   await tab(page, 'Engines and keys').waitFor()

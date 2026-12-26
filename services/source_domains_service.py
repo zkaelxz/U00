@@ -50,7 +50,20 @@ def _entry(name: str, cls) -> dict:
         "customized": store.domain_list(name) is not None,
         "last_good": domains.hostport(last) if last in listed else None,
         "pending_proposals": len(store.domain_proposals(name)),
+        "auto_applied": _auto_entry(name),
     }
+
+
+def _dismiss_removed_auto(name: str, kept: list) -> None:
+    """An address the app added by itself and the owner then removed must not come back."""
+    record = store.auto_applied(name)
+    if record and record["host"] not in kept:
+        store.dismiss_host(name, record["host"])
+
+
+def _auto_entry(name: str):
+    record = store.auto_applied(name)
+    return {"host": record["host"], "at": record.get("at") or 0.0} if record else None
 
 
 def list_domains() -> list:
@@ -70,6 +83,8 @@ def set_domains(name: str, hosts) -> dict:
         if host not in clean:
             clean.append(host)
     store.set_domain_list(name, [f"https://{h}" for h in clean])
+    _dismiss_removed_auto(name, clean)
+    store.set_auto_applied(name, None)
     return _entry(name, cls)
 
 
@@ -77,6 +92,8 @@ def reset_domains(name: str) -> dict:
     """Back to the adapter's own list; forgets the last good domain."""
     cls = _require(name)
     store.set_domain_list(name, None)
+    _dismiss_removed_auto(name, [])
+    store.set_auto_applied(name, None)
     store.set_last_good_domain(name, None)
     return _entry(name, cls)
 
@@ -108,6 +125,7 @@ def confirm_proposal(name: str, host) -> dict:
     store.set_domain_list(name, [f"https://{h}" for h in new])
     store.set_last_good_domain(name, f"https://{host}")
     store.delete_domain_proposal(name, stored)
+    store.set_auto_applied(name, None)
     health.reset(name)
     return _entry(name, cls)
 
@@ -118,3 +136,25 @@ def dismiss_proposal(name: str, host) -> dict:
     _host, stored = _require_pending(name, host)
     store.dismiss_domain_proposal(name, stored)
     return {"dismissed": True}
+
+
+def keep_auto_applied(name: str) -> dict:
+    """The owner has seen the automatic change and wants it: only the notice goes."""
+    cls = _require(name)
+    store.set_auto_applied(name, None)
+    return _entry(name, cls)
+
+
+def undo_auto_applied(name: str) -> dict:
+    """Puts the list back as it was before the automatic change and keeps that host from being
+    applied or proposed again."""
+    cls = _require(name)
+    record = store.auto_applied(name)
+    if record is None:
+        raise NotFoundError("No automatic address change to undo for that source.")
+    previous = record.get("previous")
+    store.set_domain_list(name, previous if isinstance(previous, list) and previous else None)
+    store.set_last_good_domain(name, None)
+    store.dismiss_host(name, record["host"])
+    store.set_auto_applied(name, None)
+    return _entry(name, cls)

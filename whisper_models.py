@@ -700,6 +700,13 @@ def _fetch_anime_whisper(token) -> str:
             return folder
     except ModelDownloadError:
         raise
+    except PermissionError as exc:
+        # An install made under another Windows account, or with inheritance off, is not
+        # writable by the service account; only the owner can fix that, so say so plainly.
+        raise ModelDownloadError(
+            "The app can't change the anime_whisper folder inside its model_cache folder: the "
+            "account the app runs as has no rights to it. Give that account full control of "
+            "the folder, or remove the folder, then download again.") from exc
     except Exception as exc:
         if model_pins.is_revision_gone(exc):
             raise ModelDownloadError(model_pins.revision_gone_message(repo)) from exc

@@ -62,6 +62,7 @@ DEFAULT_SETTINGS = {
     "auto_queue_new_chapters": False,
     "demo_source_enabled": False,
     "disabled_sources": [],
+    "reopened_sources": [],
     "source_pace": {},              # source -> careful|normal|fast; absent means the profile's default
     "adult_sources": [],            # sources the person opted in to adult-flagged works for
     "extraction_diagnostics": False,  # Always show Review Extraction + diagnostics
@@ -928,7 +929,7 @@ def log_attempt(source: str, url: str, data: dict):
 
 
 def recent_attempts(source: str | None = None, limit: int = 50) -> list:
-    q = "SELECT source, url, data, created_at FROM access_attempts"
+    q = "SELECT id, source, url, data, created_at FROM access_attempts"
     args = ()
     if source:
         q += " WHERE source=?"
@@ -937,7 +938,15 @@ def recent_attempts(source: str | None = None, limit: int = 50) -> list:
     with connect() as conn:
         rows = conn.execute(q, args + (limit,)).fetchall()
     return [{"source": r["source"], "url": r["url"], "created_at": r["created_at"],
-             **json.loads(r["data"])} for r in rows]
+             **json.loads(r["data"]), "attempt_id": r["id"]} for r in rows]
+
+
+def delete_attempt(attempt_id: int, source: str) -> bool:
+    """Removes one log row. The source is part of the match so a caller can
+    only reach its own kind of row; nothing else refers to these rows."""
+    with connect() as conn:
+        cur = conn.execute("DELETE FROM access_attempts WHERE id=? AND source=?", (attempt_id, source))
+    return cur.rowcount > 0
 
 
 # Defined in sources/store_tracking.py, store_moves.py and store_domains.py; re-exported so
@@ -958,5 +967,6 @@ from sources.store_moves import (  # noqa: E402,F401
 from sources.store_domains import (  # noqa: E402,F401
     remember_images, hashes_seen_elsewhere, get_extraction, put_extraction, delete_extraction,
     _domains_key, _last_good_key, domain_list, set_domain_list, last_good_domain,
-    set_last_good_domain, MAX_PENDING_PROPOSALS, propose_domain, domain_proposals,
+    set_last_good_domain, auto_applied, set_auto_applied, domain_dismissed, dismiss_host, MAX_PENDING_PROPOSALS,
+    propose_domain, domain_proposals,
     dismiss_domain_proposal, delete_domain_proposal)

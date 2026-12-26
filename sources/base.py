@@ -315,6 +315,9 @@ class SourceAdapter:
     #: list, failover and proposals of sources/domains.py (the adapter
     #: fetches through a SiteDomains and implements verify_site).
     base_urls = []
+    #: Regexes for the part of a link after the host, for an adapter on a domain list: a link on any
+    #: listed address with such a path is this source's, whatever host the fixed `url_patterns` name.
+    path_patterns = []
     #: Adapter-specific auth. `auth_required` seeds the capability
     #: record's `authentication_required` (REQUIRED if True, else UNKNOWN
     #: until a real attempt observes it).
@@ -467,7 +470,24 @@ class SourceAdapter:
 
     @classmethod
     def matches_url(cls, url: str) -> bool:
-        return host_url_search(cls.url_patterns, url)
+        if host_url_search(cls.url_patterns, url):
+            return True
+        return bool(cls.base_urls) and cls._on_listed_domain(url)
+
+    @classmethod
+    def _on_listed_domain(cls, url: str) -> bool:
+        """A link on an address the site moved to, which the fixed patterns can't name: its host is
+        on the source's own domain list and the path fits `path_patterns`."""
+        from .domains import configured_origins, hostport
+        host = hostport(url)
+        try:
+            listed = {hostport(o) for o in configured_origins(cls)}
+        except store.SourcesDatabaseBusy:
+            return False
+        if not host or host not in listed:
+            return False
+        path = urlsplit(url).path or "/"
+        return any(re.match(p, path) for p in cls.path_patterns)
 
     def parse_url(self, url: str):
         """Optional: map a pasted URL to ("series", series_id) or

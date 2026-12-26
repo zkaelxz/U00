@@ -122,6 +122,14 @@ export function loadPcMode(meta: () => Promise<MetaResponse> = () => api.meta())
   return metaLoad
 }
 
+/** Re-read the Owner/Guest state: the server holds it in memory, so it can change while this page sits open. */
+export function refreshPcProfile(meta: () => Promise<MetaResponse> = () => api.meta()): Promise<void> {
+  return meta().then(
+    (m) => { profile = m.pc_profile && typeof m.pc_profile.pin_set === 'boolean' ? m.pc_profile : null; listeners.forEach((l) => l()) },
+    () => undefined,
+  )
+}
+
 /** The error code of a JSON error body, read from a clone so the caller can still read it. */
 async function errorCode(resp: Response): Promise<string | null> {
   try {

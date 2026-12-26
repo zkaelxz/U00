@@ -58,6 +58,8 @@ export function BrowsePanel({ sources, job, onSearchIn, onOpen }: {
     job.start(() => startBrowse(name, kind, page, fs))
   }
   const pick = (s: SourceSummary) => {
+    // One browse job runs at a time; a start for another site would attach to the running one and show its list here.
+    if (running) return
     setFilters({})
     setPicked(s.name)
     setLastUsed(s.name)
@@ -73,7 +75,7 @@ export function BrowsePanel({ sources, job, onSearchIn, onOpen }: {
         <ul className="browse-sites">
           {[...browsable].sort((a, b) => rank(a.name) - rank(b.name)).map((s) => (
             <li key={s.name} className="browse-site-row">
-              <button type="button" className="browse-site" onClick={() => pick(s)}>
+              <button type="button" className="browse-site" disabled={running} onClick={() => pick(s)}>
                 <span>{s.display_name}</span>
                 {lastUsed === s.name && <span className="muted">Last used</span>}
               </button>
@@ -104,7 +106,7 @@ export function BrowsePanel({ sources, job, onSearchIn, onOpen }: {
   return (
     <section className="sources-browse" aria-label="Browse a site">
       <div className="browse-head">
-        <button type="button" className="browse-back" aria-label="All sites" onClick={() => setPicked('')}>‹</button>
+        <button type="button" className="browse-back" aria-label="All sites" disabled={running} onClick={() => setPicked('')}>‹</button>
         <h2>{source.display_name}</h2>
       </div>
       <div className="browse-segment" role="group" aria-label="List">
@@ -116,6 +118,7 @@ export function BrowsePanel({ sources, job, onSearchIn, onOpen }: {
         )}
         {canSearch && <button type="button" aria-label={`Search ${source.display_name}`} onClick={() => onSearchIn(source.name)}>Search</button>}
       </div>
+      {!source.supports.search && <p className="muted">Searching inside this site is not available yet; use Popular or Latest, or paste a link.</p>}
       {Object.keys(source.filter_schema ?? {}).length > 0 && (
         <div className="browse-filters" role="group" aria-label="Filters">
           {Object.entries(source.filter_schema ?? {}).map(([key, options]) =>
@@ -143,7 +146,11 @@ export function BrowsePanel({ sources, job, onSearchIn, onOpen }: {
       <ErrorBanner error={job.startError ?? job.error} onDismiss={job.clearStartError} describe={{ serverText: true }} />
       <ErrorBanner error={library.addError} onDismiss={library.clearAddError} />
       <CoverGrid entries={entries} library={library} onOpen={onOpen} />
-      {running && <p className="muted" role="status">Loading the list…</p>}
+      {running && (
+        <p className="muted" role="status">
+          Loading the list… <button type="button" className={buttonClass('secondary')} onClick={() => void job.cancel()}>Cancel</button>
+        </p>
+      )}
       {open && !running && lastPageEmpty && <p className="muted">That is the end of the list.</p>}
       {open && !running && !lastPageEmpty && entries.length > 0 && (
         <div className="actions">

@@ -35,6 +35,24 @@ EXTENSION_ONLY_SITES = ((ROTATING_SITE_NAME, "blacktoon511.com"), ("MangaFire", 
 _ROTATING_EXTENSION_ONLY_HOST = re.compile(r"(^|\.)blacktoon\d*\.com$")
 
 
+_ROTATING_HOST_NAME = re.compile(r"(?:^|\.)(blacktoon[0-9]*\.com)$")
+
+
+def remember_rotating_host(url) -> None:
+    """The person's own browser just sent a page from the rotating site: the address it shows is the
+    one in use, so the saved one follows it. The app never fetches this site (only the extension
+    reads it), so nothing here sends a request or a cookie; only the name shown in Manage sources
+    changes. Never raises."""
+    from sources import store
+    try:
+        host = (urlsplit(str(url or "")).hostname or "").lower().rstrip(".")
+        m = _ROTATING_HOST_NAME.search(host)
+        if m and store.get_setting("blacktoon_host") != m.group(1):
+            store.set_setting("blacktoon_host", m.group(1))
+    except Exception:
+        return
+
+
 def extension_only_error() -> ExtensionOnlyError:
     return ExtensionOnlyError(EXTENSION_ONLY_MESSAGE, details={"reason": "EXTENSION_ONLY",
                                                                "help": HELP_ROUTE})
