@@ -117,3 +117,16 @@ def test_a_character_the_erase_missed_is_cleaned_whole():
     before, after = _erased([(slice(60, 66), slice(40, 70), (20, 20, 20))])     # 30 px, over the speck size
     assert _clean(before, after) > 0
     assert int(np.abs(after.astype(int) - _page().astype(int)).max()) <= 3
+
+
+def test_a_small_drawing_partly_in_reach_of_the_erase_keeps_all_of_itself():
+    before, after = _erased([(slice(66, 92), slice(60, 88), (20, 20, 20))])     # hair, 6 px under the lettering
+    kept = after.copy()
+    assert _clean(before, after) == 0
+    assert (after == kept).all()
+
+
+def test_a_missed_heart_mostly_in_reach_of_the_erase_goes_whole():
+    before, after = _erased([(slice(62, 80), slice(60, 78), (20, 20, 20))])     # its tip is out of reach
+    assert _clean(before, after) > 0
+    assert int(np.abs(after.astype(int) - _page().astype(int)).max()) <= 3

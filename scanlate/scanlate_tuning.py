@@ -527,6 +527,9 @@ MOPUP_MIN_AREA_PX = 400
 # dot, stroke or character of lettering the erase missed.
 MOPUP_SPECK_PX = 24
 MOPUP_SPECK_SHARE = 0.35
+# A small face drawn in a balloon lost the part of its hair that was in reach: a missed letter or heart lies in
+# reach with at least this share of itself.
+MOPUP_BESIDE_SHARE = 0.5
 
 # Censor bars and mosaic (scanlate_censor). A bar is one dark tone with straight edges, at least MIN_SIDE px
 # thick so that no pen line is one, either stretched or a block of a middling share of the page, with no
