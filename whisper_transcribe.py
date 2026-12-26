@@ -478,17 +478,21 @@ def _skips_detector(language: str | None, difficult_audio: bool) -> bool:
 
 
 DECODE_DEFAULT = "default"
+DECODE_SAMPLED = "sampled"
+# What the default was called while it still sampled; a Lab case saved then still runs.
 DECODE_TEMPERATURE_0 = "temperature_0"
-DECODE_RANDOMNESS_CHOICES = (DECODE_DEFAULT, DECODE_TEMPERATURE_0)
+DECODE_RANDOMNESS_CHOICES = (DECODE_DEFAULT, DECODE_SAMPLED, DECODE_TEMPERATURE_0)
 
 
 def _decode_randomness_kwargs(choice: str) -> dict:
-    """The transcribe kwargs for `choice`. DECODE_DEFAULT leaves faster-whisper's own ladder, which
-    retries a failed window at sampled temperatures, so two runs of one file differ.
-    DECODE_TEMPERATURE_0 never samples. Only the Benchmark Lab chooses; titles keep the default."""
+    """The transcribe kwargs for `choice`. DECODE_DEFAULT decodes at temperature 0 only, so running
+    a title again gives the same lines. DECODE_SAMPLED is faster-whisper's own ladder, which retries
+    a failed window at sampled temperatures, so two runs of one file differ: on three gold clips it
+    swung up to 0.06 in 1 - CER between runs and was no more accurate on average. Only the
+    Benchmark Lab offers it."""
     if choice not in DECODE_RANDOMNESS_CHOICES:
         raise ValueError(f"Unknown decode_randomness {choice!r}.")
-    return {"temperature": 0.0} if choice == DECODE_TEMPERATURE_0 else {}
+    return {} if choice == DECODE_SAMPLED else {"temperature": 0.0}
 
 
 def _transcribe(model, audio, kwargs: dict, standalone_extra_speech: bool):
