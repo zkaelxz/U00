@@ -3,7 +3,7 @@ import { diagSection, diagSectionHead, openDiagTab } from './diagnosticsTabsNav'
 
 import { guardWrites, mockDiagnostics } from './diagnosticsConsolidateMocks'
 import { installHitArea } from './hitArea'
-import { expectNoSidewaysScroll } from './mockHelpers'
+import { expectNoSidewaysScroll, openAllFolds } from './mockHelpers'
 
 test.beforeEach(async ({ page }) => {
   await installHitArea(page)
@@ -18,6 +18,7 @@ test('Setup with models, speaker detection and a task fit a phone with 44px targ
   await openDiagTab(page, 'Setup')
   await expect(diagSection(page, /^Setup/)).toBeVisible()
   await openDiagTab(page, 'On disk')
+  await openAllFolds(page)
   await expect(diagSection(page, /^Models$/).getByRole('list', { name: 'Whisper (faster-whisper) downloads' })).toBeVisible()
   await openDiagTab(page, 'Speaker detection')
   await expect(page.getByRole('button', { name: 'Check access online' })).toBeVisible()

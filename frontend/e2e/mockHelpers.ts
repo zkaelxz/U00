@@ -77,3 +77,10 @@ export async function setLibraryView(page: Page, pick: {
   await page.keyboard.press('Escape')
   await expect(view).toBeHidden()
 }
+
+/** Opens every closed fold on the page by clicking it, so a test can read rows inside Models' groups. */
+export async function openAllFolds(page: Page) {
+  await page.evaluate(() => {
+    document.querySelectorAll<HTMLElement>('details.section:not([open]) > summary').forEach((s) => s.click())
+  })
+}

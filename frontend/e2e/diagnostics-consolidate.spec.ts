@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { diagSection, diagSectionHead, diagTab, openDiagTab } from './diagnosticsTabsNav'
 import { status } from './modelHealthMocks'
 
+import { openAllFolds } from './mockHelpers'
 import { REV_OTHER, REV_WHISPER, cacheMock, guardWrites, mockDiagnostics } from './diagnosticsConsolidateMocks'
 
 // Diagnostics (desktop): each pane shows its sections in full. GPU PyTorch sits in Packages with a one-line state,
@@ -54,6 +55,7 @@ test('Models on disk holds one model list with sizes and Delete; speaker detecti
   await expect(page.locator('summary', { hasText: /^Model cache/ })).toHaveCount(0)
 
   await openDiagTab(page, 'On disk')
+  await openAllFolds(page)
   const models = fold(page, /^Models$/)
   await expect(models).toBeVisible()
   // Each engine row carries its own downloads; an installed engine with none says so.
@@ -95,6 +97,7 @@ test('each model download names its model and its own state; pyannote gets its o
   await page.route('**/api/jobs/**', (r) => r.fulfill({ status: 404, json: { detail: 'No such job.' } }))
   await page.goto('/#/diagnostics')
   await openDiagTab(page, 'On disk')
+  await openAllFolds(page)
   const models = fold(page, /^Models$/)
   const list = models.getByRole('list', { name: 'Whisper (faster-whisper) models' })
   await expect(list.locator('> li')).toHaveCount(4)
@@ -132,6 +135,7 @@ test('a not-installed engine on Models says what it is for and links to Packages
   const unmocked = await guardWrites(page)
   await mockDiagnostics(page)
   await page.goto('/#/diagnostics?card=models')
+  await openAllFolds(page)
   const models = fold(page, /^Models$/)
   const engines = models.getByRole('list', { name: 'Model engines', exact: true })
   await expect(engines).toHaveCount(1)
