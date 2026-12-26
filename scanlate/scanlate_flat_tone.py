@@ -54,7 +54,7 @@ def flat_paper_inside(gray: np.ndarray, box: dict) -> np.ndarray | None:
 _RING_PX = 6  # ground this close to the erased lettering is what it was drawn on
 _COLOUR_SPREAD = 12  # one flat colour varies less than this, JPEG noise included
 _COLOUR_BIN = 8
-_COLOUR_MIN_GAP = 48  # closer colours are as likely one ground that fades
+_COLOUR_MIN_GAP = 64  # closer colours are as likely one ground that fades, or a soft tone laid on paper
 _COLOUR_MIN_SHARE = 0.15  # of the ground, for each of the two
 _GROUND_MIN_SHARE = 0.4  # of the ring; drawn lines can take the rest
 _GROUND_MIN_FLAT = 0.95
