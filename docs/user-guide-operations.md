@@ -41,7 +41,9 @@ audio apart by itself, so only this choice turns it on. Drama and Video or strea
 lists the newest three runs and Show more lists the rest. Only a title made that way can be removed there.
 One nobody removed moves to Trash after 48 hours, when the app next starts, even if you have worked on it:
 Library tools > Storage lists it by name, Restore brings the whole title back (it is then an ordinary title),
-and it uses disk space until you delete it there.
+and it uses disk space until you delete it there. A title that can never go to Trash (for example, its folder is
+on another drive from the data folder or holds a link) is deleted instead; one whose Bulk batch
+is still pending waits until the batch is done.
 
 ## The job queue
 
