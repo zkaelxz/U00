@@ -20,7 +20,7 @@ from typing import Optional
 
 import db
 from engine_backends import engine_registry, shared
-from lib.errors import ConflictError, ForbiddenError, InvalidInputError, NotFoundError, ServiceError
+from lib.errors import ForbiddenError, InvalidInputError, NotFoundError, ServiceError
 from services import (drama_service, language_pack_service, paid_job_service, profile_service, title_trash_service,
                       url_media_service)
 from services.translate_run_options import BULK_IN_FLIGHT_STATUSES
@@ -339,18 +339,21 @@ def delete_temporary(principal, drama_id: int, confirm=False) -> dict:
 
 
 def _remove_old(drama_id: int) -> None:
-    """To Trash when the folder can go there, else deleted. A refusal that won't pass on its own
-    (another drive, a link or protected file inside, too large to check) would keep the title
-    forever; a busy or changed title raises, so the next sweep tries again."""
+    """To Trash when the folder can go there, else deleted. Only a refusal that repeats on every try
+    (another drive, a path too long for Trash, a link or protected file inside, too large to check,
+    no folder left) falls back to the delete, as it would otherwise keep the title forever; anything
+    that may pass (a busy title, a file briefly in use, a failed database delete) raises, so the next
+    sweep tries again."""
     try:
         title_trash_service.move_to_trash(drama_id)
-    except ConflictError as exc:
-        if (exc.details or {}).get("reason") != "too_large":
-            raise
-    except ServiceError:
+    except (InvalidInputError, NotFoundError):
         pass
+    except ServiceError as exc:
+        if (exc.details or {}).get("reason") not in ("too_large", "cannot_trash"):
+            raise
     else:
         return
+    _log.info("Watch-once title %d can't go to Trash, so it is deleted", drama_id)
     drama_service.delete_drama(drama_id, confirm=True, confirm_text="DELETE")
 
 
