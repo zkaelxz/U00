@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { api, ApiError, buildDramaQuery } from './client'
+import { captureSnapshot, resetCaptureForTests } from '../report/capture'
 
 function fakeFetch(status: number, body: unknown, calls: string[] = []): typeof fetch {
   return (async (input: RequestInfo | URL) => {
@@ -76,6 +77,25 @@ describe('api client', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  // A 200 whose body errors part way, as when the connection drops or the caller cancels.
+  const bodyFails = (cause: Error) =>
+    (async () => new Response(new ReadableStream({ start: (c) => c.error(cause) }), { status: 200 })) as typeof fetch
+
+  it('fails a 2xx whose body breaks mid-read, and records it', async () => {
+    resetCaptureForTests()
+    const err = await api.health(bodyFails(new TypeError('network error'))).catch((e) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err.code).toBe('network_error')
+    expect(captureSnapshot().failed_requests.map((r) => r.code)).toEqual(['network_error'])
+  })
+
+  it('does not record a cancel during the body as a failure', async () => {
+    resetCaptureForTests()
+    const err = await api.health(bodyFails(new DOMException('aborted', 'AbortError'))).catch((e) => e)
+    expect(err.code).toBe('network_error')
+    expect(captureSnapshot().failed_requests).toEqual([])
   })
 
   it('reports an unreachable server as a network error', async () => {
