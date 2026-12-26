@@ -43,6 +43,24 @@ def test_copy_has_own_rows_and_files(isolated_db):
     assert not os.path.samefile(new_file, os.path.join(db.DRAMAS_DIR, str(did), "a.mp3"))
 
 
+def test_copy_keeps_what_made_each_line(isolated_db):
+    """A novel started on the translator prompt stays on it in the copy (novel_genre_service)."""
+    did, _ = _source(isolated_db)
+    first = db.load_lines(did)[0]["id"]
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("INSERT INTO line_provenance (drama_id, line_id, engine, model, prompt_version, "
+                     "output_hash, created_at) VALUES (?, ?, 'ollama', 'm', 'novel-translator-1', 'h', 1.0)",
+                     (did, first))
+        conn.commit()
+    new_id = tcs.duplicate_title(did)["id"]
+    copied_first = db.load_lines(new_id)[0]["id"]
+    with contextlib.closing(db.get_conn()) as conn:
+        rows = conn.execute("SELECT line_id, engine, prompt_version FROM line_provenance "
+                            "WHERE drama_id = ?", (new_id,)).fetchall()
+    assert [tuple(r) for r in rows] == [(copied_first, "ollama", "novel-translator-1")]
+    assert db.has_line_provenance_prompt(did, "novel-translator-1")
+
+
 def _snapshot_during_copy(monkeypatch, snapshot):
     real_folder, real_rows = tcs._copy_folder, tcs._copy_rows
 

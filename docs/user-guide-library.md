@@ -443,7 +443,8 @@ Raw and translated text side by side, for proofing and language learning.
   kept, and a title never captured by the extension shows nothing.
 - **Make test copy**: in a title's details, **Make test copy** makes "<name> (copy)", tagged "Test copy", with
   its own copy of the files, lines, speakers and comic pages, in the same series, so a rerun on the copy never
-  changes the original. It copies the files (check free disk space), leaves out translation notes, emotion
+  changes the original. It keeps the record of which engine and prompt made each line, so a novel's copy
+  carries on with the same engine and prompt. It copies the files (check free disk space), leaves out translation notes, emotion
   tags, reading progress and the source link, and is refused while a job runs on the original. It works from
   away too for an admin; members don't see the button.
 - **Library tools** (page; the breadcrumb at the top leads back to the Library; its sections are listed down

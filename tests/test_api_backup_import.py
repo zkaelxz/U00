@@ -161,6 +161,11 @@ def test_list_bare_database_file(local_client):
 
 def test_import_selected_as_new_dramas_series_and_children(local_client):
     a, b, g = _world()
+    with _conn() as c:
+        first = c.execute("SELECT MIN(id) FROM lines WHERE drama_id = ?", (a,)).fetchone()[0]
+        _ins(c, "line_provenance", drama_id=a, line_id=first, engine="ollama",
+             prompt_version="novel-translator-1", created_at=1.0)
+        c.commit()
     data = _manual_zip(media={a: "audio.mp3"})
     before = _dramas()
     r = _post_import(local_client, data, [a, b])
@@ -191,6 +196,9 @@ def test_import_selected_as_new_dramas_series_and_children(local_client):
                          ).fetchone()[0] == 1
         assert c.execute("SELECT COUNT(*) FROM progress WHERE drama_id IN (?, ?)",
                          (new_a, new_b)).fetchone()[0] == 0   # profile progress is not copied
+        assert c.execute("SELECT p.prompt_version FROM line_provenance p JOIN lines l ON l.id = p.line_id "
+                         "WHERE p.drama_id = ? AND l.drama_id = ? AND l.idx = 0", (new_a, new_a)
+                         ).fetchall() == [("novel-translator-1",)]
     assert os.path.isfile(os.path.join(db.DRAMAS_DIR, str(new_a), "audio.mp3"))
     assert not [n for n in os.listdir(db.DRAMAS_DIR) if n.startswith(".restoring")]
 
