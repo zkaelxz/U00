@@ -702,7 +702,8 @@ bar: a background job (up to 200 lines, shown under Jobs) hears each ticked line
 only its words. A line you edit or retime while it runs is left as you made it, and Jobs says how many; a line
 it can't place, or one over a minute long, keeps its old words. It needs torch, torchaudio and uroman (Diagnostics). On a title with a video, **Frame timing** opens the picture at the line's first
 and last frame side by side: ◀ frame and frame ▶ (or ← and →, Shift for ten frames) step the edge you are on,
-and `,` and `.` jump it to the previous or next shot change. On a wide screen, a title with a video keeps the
+and `,` and `.` jump it to the previous or next shot change. While it, or any other dialog, is open, the line list's
+keyboard shortcuts are off. On a wide screen, a title with a video keeps the
 video and the waveform pinned in a card beside the line list, so you can adjust a line's edges on the
 waveform, read the lines and watch the video without scrolling. On a screen at least 1100 px wide, Review fits
 the window and the page itself does not scroll: the lines scroll on their own, together with their toolbar and

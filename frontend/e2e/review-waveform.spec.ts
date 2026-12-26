@@ -221,6 +221,17 @@ db.update_drama(3, source_video_filename='e2e.mp4')
   await sheet.getByRole('group', { name: 'In' }).getByRole('button', { name: '◀ frame' }).focus()
   await page.keyboard.press('Shift+ArrowRight')
   await expect(sheet.getByTestId('frame-clock-start')).toContainText('frame 82')
+
+  // The list's single keys are off under the dialog: J would move to another line and Z retime this one.
+  await expect.poll(async () => (await lineTimes(page))[1][0]).toBeCloseTo(82 / 24, 2)
+  const before = await lineTimes(page)
+  await page.keyboard.press('z')
+  await page.keyboard.press('j')
+  await page.keyboard.press('e')
+  await expect(page.getByTestId(`line-${ids[1]}`)).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByTestId(`line-${ids[1]}`).locator('textarea')).toHaveCount(0)
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  expect(await lineTimes(page)).toEqual(before)
 })
 
 test('beside a video, every waveform button fits inside the card at a laptop width', async ({ page }) => {
