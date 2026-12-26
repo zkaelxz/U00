@@ -20,9 +20,10 @@ from typing import Optional
 
 import db
 from engine_backends import engine_registry, shared
-from lib.errors import ForbiddenError, InvalidInputError, NotFoundError
+from lib.errors import ConflictError, ForbiddenError, InvalidInputError, NotFoundError, ServiceError
 from services import (drama_service, language_pack_service, paid_job_service, profile_service, title_trash_service,
                       url_media_service)
+from services.translate_run_options import BULK_IN_FLIGHT_STATUSES
 
 _log = logging.getLogger(__name__)
 
@@ -337,9 +338,27 @@ def delete_temporary(principal, drama_id: int, confirm=False) -> dict:
     return result
 
 
+def _remove_old(drama_id: int) -> None:
+    """To Trash when the folder can go there, else deleted. A refusal that won't pass on its own
+    (another drive, a link or protected file inside, too large to check) would keep the title
+    forever; a busy or changed title raises, so the next sweep tries again."""
+    try:
+        title_trash_service.move_to_trash(drama_id)
+    except ConflictError as exc:
+        if (exc.details or {}).get("reason") != "too_large":
+            raise
+    except ServiceError:
+        pass
+    else:
+        return
+    drama_service.delete_drama(drama_id, confirm=True, confirm_text="DELETE")
+
+
 def sweep_temporary(now: float | None = None) -> int:
-    """Moves watch-once titles older than TEMPORARY_MAX_AGE_SECONDS to Trash; returns how many. A run
-    whose title is gone, or whose id is now another title's, is just forgotten. Never raises."""
+    """Moves watch-once titles older than TEMPORARY_MAX_AGE_SECONDS to Trash, or deletes those that
+    can't go there; returns how many. A title whose Bulk batch is still pending waits: removing it
+    would drop the batch and its share of the monthly cap. A run whose title is gone, or whose id is
+    now another title's, is just forgotten. Never raises."""
     now = time.time() if now is None else now
     removed = 0
     for run in _read_runs():
@@ -347,8 +366,9 @@ def sweep_temporary(now: float | None = None) -> int:
             drama = db.get_drama(run["drama_id"])
             if drama is None or not _is_recorded(run, drama):
                 _forget(run["drama_id"])
-            elif run.get("watch_once") and now - float(run.get("created_at") or now) > TEMPORARY_MAX_AGE_SECONDS:
-                title_trash_service.move_to_trash(run["drama_id"])
+            elif (run.get("watch_once") and now - float(run.get("created_at") or now) > TEMPORARY_MAX_AGE_SECONDS
+                  and not db.list_bulk_jobs(run["drama_id"], statuses=BULK_IN_FLIGHT_STATUSES)):
+                _remove_old(run["drama_id"])
                 _forget(run["drama_id"])
                 removed += 1
         except Exception as exc:
