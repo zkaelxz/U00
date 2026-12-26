@@ -6,6 +6,7 @@ counts from 1. Where a copy's database is lost, empty or older than its folders,
 """
 
 import contextlib
+import errno
 import filecmp
 import glob
 import logging
@@ -18,7 +19,7 @@ import zlib
 from lib.folder_junk import is_junk
 from lib.safe_paths import stored_file_ref
 from services.library_restore_sql import (FILE_COLUMNS, SHARED_FILE_COLUMNS, _columns, _fsync_dir, _ro_uri,
-                                          titles_in, untouched_uri)
+                                          flush_tree, titles_in, untouched_uri)
 
 log = logging.getLogger(__name__)
 
@@ -92,7 +93,7 @@ class _Library:
             self.aside[title] = found[0]
 
 
-def _is_link(path: str) -> bool:
+def is_link(path: str) -> bool:
     return os.path.islink(path) or getattr(os.path, "isjunction", lambda _p: False)(path)
 
 
@@ -106,7 +107,7 @@ def _has_files(folder: str, but=()) -> bool:
 
 def _may_hold_files(folder: str, but=()) -> bool:
     """A link into a drive that isn't connected now counts: what is there can't be seen."""
-    return _has_files(folder, but) or (_is_link(folder) and not os.path.isdir(folder))
+    return _has_files(folder, but) or (is_link(folder) and not os.path.isdir(folder))
 
 
 def _lacking(live: _Library, copy: _Library, title: str, whole: bool) -> tuple:
@@ -133,7 +134,7 @@ def _titles_lacking(live: _Library, copy: _Library, whole: bool) -> dict:
             if title not in copy.aside:
                 continue
         folder = copy.folder_of(title)
-        if not (os.path.isdir(folder) or _is_link(folder)):
+        if not (os.path.isdir(folder) or is_link(folder)):
             continue
         everything, names = _lacking(live, copy, title, whole)
         if everything or names:
@@ -173,31 +174,66 @@ def _own_folders(live: _Library, copy: _Library, titles) -> set:
     return own | set(unknown if alike is not False else ())
 
 
+def _rename(src: str, dst: str) -> None:
+    """os.rename, or a copy and then a delete where `src` is on another drive: a copy's dramas folder can be a
+    link to one (the media was moved there) while the live library's is not, as after a Reset."""
+    try:
+        os.rename(src, dst)
+        return
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+    if is_link(src):
+        shutil.move(src, dst)
+        return
+    try:
+        # Flushed before `src` is deleted: until then it is the only copy that surely reached the disk.
+        if os.path.isdir(src):
+            shutil.copytree(src, dst, symlinks=True)
+            flush_tree(dst)
+        else:
+            shutil.copy2(src, dst)
+            with open(dst, "r+b") as fh:
+                os.fsync(fh.fileno())
+    except BaseException:
+        # Half a copy must not pass for the title's media; the whole of it is still at `src`.
+        if os.path.isdir(dst) and not is_link(dst):
+            shutil.rmtree(dst, ignore_errors=True)
+        else:
+            with contextlib.suppress(OSError):
+                os.remove(dst)
+        raise
+    if os.path.isdir(src):
+        shutil.rmtree(src)
+    else:
+        os.remove(src)
+
+
 def _merge(src: str, dst: str) -> None:
     """Moves what is in `src` into `dst`, never over anything already there."""
     if not os.path.lexists(dst):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        os.rename(src, dst)
+        _rename(src, dst)
         return
     for name in os.listdir(src):
         a, b = os.path.join(src, name), os.path.join(dst, name)
-        if os.path.isdir(a) and not _is_link(a):
+        if os.path.isdir(a) and not is_link(a):
             _merge(a, b)
         elif not os.path.lexists(b):
-            os.rename(a, b)
+            _rename(a, b)
     with contextlib.suppress(OSError):
         os.rmdir(src)
 
 
 def _move(src: str, dst: str, everything: bool, names) -> None:
     if everything:
-        if _is_link(src) and os.path.isdir(dst):
+        if is_link(src) and os.path.isdir(dst):
             # Moved as it is, not entered: it often points to another drive. `dst` holds no file (_lacking).
             shutil.rmtree(dst)
         _merge(src, dst)
     for name in names:
         os.makedirs(os.path.dirname(os.path.join(dst, name)), exist_ok=True)
-        os.rename(os.path.join(src, name), os.path.join(dst, name))
+        _rename(os.path.join(src, name), os.path.join(dst, name))
 
 
 def _clips_lacking(live: _Library, copy: _Library, folder: str) -> list:
@@ -319,7 +355,7 @@ def only_in(copy_dir: str, library_dir: str, skip, entries) -> tuple:
     for root, dirs, names in os.walk(copy_dir):
         skipped = (_VIEW_CACHE, *(skip if root == copy_dir else ()))
         dirs[:] = [d for d in dirs if d not in skipped and not is_junk(d)]
-        links = [d for d in dirs if _is_link(os.path.join(root, d))]
+        links = [d for d in dirs if is_link(os.path.join(root, d))]
         # A link is the only way back to what it points to, so it counts as one file whatever that is.
         files += sum(_may_hold_files(os.path.join(root, d)) for d in links)
         dirs[:] = [d for d in dirs if d not in links]

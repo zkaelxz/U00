@@ -536,7 +536,7 @@ class TestFoldersOnAnotherDrive:
 
     @pytest.mark.parametrize("connected", [True, False])
     def test_all_media_behind_one_link_keeps_the_previous_library(self, isolated_db, tmp_path, monkeypatch, connected):
-        """The title folders can't be renamed across drives, so the link is the only way back to them."""
+        """The title folders can't be moved, so the link is the only way back to them."""
         did = _new("On another drive")
         _audio(did)
         outside = str(tmp_path / "other drive")
@@ -544,11 +544,11 @@ class TestFoldersOnAnotherDrive:
         data = _db_only_backup()
         rename = os.rename
 
-        def across_drives(src, dst, **kwargs):
+        def refused(src, dst, **kwargs):
             if os.path.realpath(os.path.dirname(src)).startswith(os.path.realpath(outside)):
-                raise OSError(errno.EXDEV, "Invalid cross-device link")
+                raise OSError(errno.EACCES, "Permission denied")
             return rename(src, dst, **kwargs)
-        monkeypatch.setattr(os, "rename", across_drives)
+        monkeypatch.setattr(os, "rename", refused)
         if not connected:
             rename(outside, outside + " unplugged")
         result = _restore(data)
@@ -573,6 +573,59 @@ class TestFoldersOnAnotherDrive:
         assert _read(_media(did)) == b"RIFF"
         if backup is _db_only_backup:
             assert result["media_kept"] and not result["previous_library_kept"] and not _kept()
+        else:
+            # The old folder is reached only through the previous library's link.
+            assert (result["previous_library_kept"], result["files_left_behind"]) == (True, 1)
+            [kept] = _kept()
+            assert os.path.samefile(os.path.join(kept, "dramas"), os.path.join(other_drive, "media"))
+            assert _read(os.path.join(other_drive, "media", str(did), "source.wav")) == b"RIFF"
+
+    def test_media_a_reset_moved_with_the_link_comes_back_across_drives(self, isolated_db, other_drive):
+        """The reset renames the link into its copy, and the live library gets a folder on its own drive."""
+        did = _new("On another drive")
+        _audio(did)
+        self._move_out(db.DRAMAS_DIR, os.path.join(other_drive, "media"))
+        data = _db_only_backup()
+        dest = previous_library_service.snapshot_before_reset()
+        previous_library_service.move_media_before_reset(dest)
+        db.reset_library()
+        previous_library_service.after_reset(dest, ok=True)
+        assert not os.path.islink(db.DRAMAS_DIR)
+        assert _restore(data)["media_kept"] is True
+        assert _read(_media(did)) == b"RIFF"
+        assert not os.path.exists(os.path.join(other_drive, "media", str(did)))
+
+    def test_media_a_copy_holds_behind_its_link_comes_back_across_drives(self, isolated_db, other_drive):
+        """A restore that left the link in the previous library and a plain folder in the live one."""
+        did = _new("On another drive")
+        _audio(did)
+        self._move_out(db.DRAMAS_DIR, os.path.join(other_drive, "media"))
+        data = _db_only_backup()
+        aside = db.LIBRARY_DIR + ".pre_restore_100"
+        db.close_this_threads_connections()
+        os.makedirs(aside)
+        db.snapshot_database(os.path.join(aside, "library.db"))
+        os.rename(db.DRAMAS_DIR, os.path.join(aside, "dramas"))
+        os.makedirs(db.DRAMAS_DIR)
+        result = _restore(data)
+        assert result["media_kept"] is True
+        assert _read(_media(did)) == b"RIFF"
+        assert not os.path.islink(db.DRAMAS_DIR)
+
+    def test_without_a_link_the_media_is_copied_to_the_librarys_drive(self, isolated_db, other_drive, monkeypatch):
+        did = _new("On another drive")
+        _audio(did)
+        self._move_out(db.DRAMAS_DIR, os.path.join(other_drive, "media"))
+        data = _db_only_backup()
+
+        def no_link(*_args):
+            raise OSError(errno.EPERM, "not allowed")
+        monkeypatch.setattr(lrs, "_link_dir", no_link)
+        result = _restore(data)
+        assert result["media_kept"] and not result["previous_library_kept"]
+        assert not os.path.islink(db.DRAMAS_DIR)
+        assert _read(_media(did)) == b"RIFF"
+        assert os.listdir(other_drive) == ["media"]
 
     def test_a_restore_that_stops_leaves_nothing_on_the_other_drive(self, isolated_db, other_drive):
         _audio(_new("On another drive"))

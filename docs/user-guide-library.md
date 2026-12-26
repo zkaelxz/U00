@@ -536,7 +536,9 @@ Raw and translated text side by side, for proofing and language learning.
   why. If you moved the library's `dramas` folder to another drive and left a link in its place, a backup with
   media follows the link, so pick a backup folder outside the one it leads to; restoring a backup puts
   the restored media in a new folder beside the one the link led to (its name ends in `.restored_` and a number), and
-  the link leads there; what is left in the old folder stays with the previous library. See `docs/runbook.md` section 3. Baihe records
+  the link leads there. The old folder is reached through the previous library; deleting that library leaves the
+  old folder on the other drive, so delete it by hand once you have checked the restored library. If no link can
+  be made, the media is copied to a normal `dramas` folder on the library's own drive. See `docs/runbook.md` section 3. Baihe records
   which version last opened your library and refuses to start if that was a newer version than the one you are
   running, since an older build could misread the newer data. A library a source checkout opened counts as the
   next release, so an installed copy older than that release refuses it too. The exception is a newer version that never came

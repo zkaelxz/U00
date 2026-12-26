@@ -149,6 +149,19 @@ if lzma is not None:
     _DAMAGED_ZIP += (lzma.LZMAError,)
 
 
+def _room_to_extract(infos, need: int) -> bool:
+    """Where dramas is a link to another drive, a backup's media is extracted onto that drive
+    (lrs._stage_linked_media), so its bytes are checked there and the rest on the library's."""
+    home = os.path.dirname(os.path.abspath(db.LIBRARY_DIR))
+    target = lrs.linked_media_target(db.LIBRARY_DIR)
+    if target is not None:
+        media = sum(i.file_size for i in infos if i.filename.replace("\\", "/").startswith("dramas/"))
+        with contextlib.suppress(OSError):
+            if os.stat(target).st_dev != os.stat(home).st_dev:
+                return has_disk_room(home, need - media) and has_disk_room(os.path.dirname(target), media)
+    return has_disk_room(home, need)
+
+
 def _validate_zip(source, size: int, check_disk: bool, check_limits: bool = True,
                   on_read=None, read_all: bool = True) -> None:
     try:
@@ -182,8 +195,7 @@ def _validate_zip(source, size: int, check_disk: bool, check_limits: bool = True
             # The rebuild writes a scratch copy and a fresh file of each
             # database beside the extracted one.
             rebuild = 2 * sum(i.file_size for i in infos if i.filename in lrs.DATABASES)
-            if check_disk and not has_disk_room(os.path.dirname(os.path.abspath(db.LIBRARY_DIR)),
-                                                 total + rebuild):
+            if check_disk and not _room_to_extract(infos, total + rebuild):
                 raise InvalidInputError(lrs.NO_DISK_ROOM)
             if on_read is not None:
                 _read_every_member(zf, infos, on_read)

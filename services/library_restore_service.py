@@ -546,32 +546,62 @@ def _link_dir(target: str, path: str) -> None:
         _winapi.CreateJunction(target, path)
 
 
+def linked_media_target(library_dir: str) -> str | None:
+    """The folder the library's dramas link leads to (media moved to another drive), or None: no
+    link, its target is away, or it leads back inside the library, which the swap renames aside."""
+    live = os.path.join(library_dir, "dramas")
+    if not library_copy_media.is_link(live) or not os.path.isdir(live):
+        return None
+    target, home = os.path.realpath(live), os.path.realpath(library_dir)
+    with contextlib.suppress(ValueError):
+        if os.path.commonpath([target, home]) == home:
+            return None
+    return target
+
+
 def _stage_linked_media(library_dir: str, staging_dir: str):
     """Where the live library's dramas folder is a link (media moved to another drive), makes the
     staged one a link to a new folder beside its target, so the restored library keeps its media
     on that drive: a backup's media is extracted there, and the previous library's title folders
-    come over with one rename each, which can't cross drives. Returns that new folder, or None
-    when the staged library gets a folder of its own (no link, its target is away, or no link
-    can be made)."""
-    live = os.path.join(library_dir, "dramas")
-    if not library_copy_media._is_link(live) or not os.path.isdir(live):
+    come over with one rename each. Returns that new folder, or None when the staged library gets
+    a folder of its own (see linked_media_target, or the new folder would be on another drive than
+    the target, as beside a mount point, or no link can be made); title folders are then copied
+    across drives."""
+    target = linked_media_target(library_dir)
+    if target is None:
         return None
-    target = os.path.realpath(live)
+    # Named from the owner's folder, so names don't grow with each restore.
+    base = re.sub(r"\.restored_\d+$", "", target)
     stamp = int(time.time())
-    while os.path.lexists(f"{target}.restored_{stamp}"):
+    while os.path.lexists(f"{base}.restored_{stamp}"):
         stamp += 1
-    fresh = f"{target}.restored_{stamp}"
+    fresh = f"{base}.restored_{stamp}"
+    made = False
     try:
         os.mkdir(fresh)
+        made = True
+        if os.stat(fresh).st_dev != os.stat(target).st_dev:
+            raise OSError(errno.EXDEV, "not on the drive the media folder is on", fresh)
         _link_dir(fresh, os.path.join(staging_dir, "dramas"))
     except OSError:
         logging.getLogger(__name__).warning(
             "Restore: no link to the media folder on another drive could be made; the restored "
             "library's media goes in its own folder.", exc_info=True)
-        with contextlib.suppress(OSError):
-            os.rmdir(fresh)
+        if made:
+            with contextlib.suppress(OSError):
+                os.rmdir(fresh)
         return None
     return fresh
+
+
+def _leads_to(link: str, folder: str) -> bool:
+    """Whether `link` is `folder`; True when that can't be told, since the caller deletes `folder` otherwise."""
+    if not os.path.lexists(link):
+        return False
+    try:
+        return os.path.samefile(link, folder)
+    except OSError:
+        return True
 
 
 def _aside_path(library_dir: str) -> str:
@@ -734,7 +764,7 @@ def restore_library_backup(source, library_dir: str, before_swap=None) -> dict:
     """
     kept = restore_kept_names()
     staging_dir = _staging_path(library_dir)
-    linked_media = None
+    linked_media, swapped = None, False
     try:
         with as_backup_zip(source) as fh, zipfile.ZipFile(fh) as zf:
             infos = _checked_members(zf)
@@ -772,6 +802,7 @@ def restore_library_backup(source, library_dir: str, before_swap=None) -> dict:
             raise ConflictError("Baihe is starting in another window; try again in a moment.")
         try:
             old_dir = _swap_in(staging_dir, library_dir)
+            swapped = True
             library_restore_sql.flush_tree(library_dir)
             if linked_media:
                 library_restore_sql.flush_tree(linked_media)
@@ -788,7 +819,9 @@ def restore_library_backup(source, library_dir: str, before_swap=None) -> dict:
     finally:
         # Gone already once it was swapped in; back under this name when it failed there.
         shutil.rmtree(staging_dir, ignore_errors=True)
-        if linked_media and os.path.realpath(os.path.join(library_dir, "dramas")) != linked_media:
+        # Before the swap the new media folder holds only what this restore extracted; after it,
+        # the library's media.
+        if linked_media and not swapped and not _leads_to(os.path.join(library_dir, "dramas"), linked_media):
             shutil.rmtree(linked_media, ignore_errors=True)
 
 
