@@ -409,14 +409,14 @@ def _note_lettering_problems(notes: list | None, lettered: list, bubbles: list, 
         return
     import cv2
 
-    level = [dict(item, lines=item["report"].get("lines") or []) for item in lettered
+    level: list[dict] = [dict(item, lines=item["report"].get("lines") or []) for item in lettered
              if abs(float(item["report"].get("angle") or 0.0)) < 0.5]
     spilled, collided = scanlate_checks.lettering_problems(
         cv2.cvtColor(np.ascontiguousarray(erased), cv2.COLOR_BGR2GRAY), np.asarray(pil_img.convert("L")), level)
     numbers = {b.get("id"): i + 1 for i, b in enumerate(bubbles) if b.get("id") is not None}
 
     def number(i: int):
-        b = level[i]["region"]
+        b: dict = level[i]["region"]
         order = b.get("reading_order")
         return numbers.get(b.get("id"), order + 1 if isinstance(order, int) and not isinstance(order, bool) else None)
 

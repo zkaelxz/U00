@@ -214,7 +214,7 @@ MIN_SHARED_INK_PX = 20
 MAX_SPILL_SHARE = 0.2
 
 
-def _line_area(lines: list, shape) -> tuple:
+def _line_area(lines: list, shape) -> tuple | None:
     """(y0, x0, mask) for the rectangles of `lines` cut to an image of `shape`, or None when none is on it."""
     rects = []
     for line in lines:
