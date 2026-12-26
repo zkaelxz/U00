@@ -18,6 +18,10 @@ _KINDS = {"sign": ("signs", "a sign or notice", "the sign's band"),
 # line that would need more cut than that stays at the small size it fits at, and an answer that
 # cut more is not used.
 _MIN_KEPT_SHARE = {"sign": 0.0, "bubble": 0.6}
+# Speech that fits at no size runs out of its balloon, over the art or the next one, so it is trimmed
+# all the same. It is asked for with some room above the least share, or most answers would come back
+# just under it.
+_ASKED_SHARE_WHEN_IT_RUNS_OUT = 0.7
 
 
 # A budget this small is a sound word or an exclamation ("Guh...") on a tiny band: there is
@@ -44,7 +48,9 @@ def condense_long_texts(bubbles: list, measure, ask, kind: str = "sign") -> list
         # readable size.
         budget = int(len(text) * (fitted / comfort) ** 2)
         if budget < _MIN_KEPT_SHARE[kind] * len(text):
-            continue
+            if fitted >= scanlate_tuning.TYPESET_SMALLEST_PX:
+                continue
+            budget = int(len(text) * _ASKED_SHARE_WHEN_IT_RUNS_OUT)
         if budget >= _SMALLEST_USEFUL_BUDGET:
             wanted[str(key)] = (text, budget)
     if not wanted:
