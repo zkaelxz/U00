@@ -561,9 +561,11 @@ def _layout_mask(image_path: str, b: dict, gray, text_mask=None):
 def _dark_balloon_layout_mask(gray, b: dict):
     """The room a near-black balloon gives its text, in the box's frame, or None: the rectangle
     around the balloon's inside, kept off the outline. The shape tracer only knows paper-coloured
-    balloons, so without this the text is set across the whole box and runs into the rim. A
-    rectangle, not the traced shape, because a tail or bump in the shape squeezed the text small
-    and low."""
+    balloons, so without this the text is set across the whole box and runs into the rim. The
+    rectangle loses the corners that lie outside the balloon, traced without its tail and bumps,
+    which squeezed the text small and low."""
+    import cv2
+
     # The strict check, which also tells a balloon from dark art, misses one whose box takes in the light rim.
     found = _traced_dark_balloon(gray, b) if b.get("kind_rule") == "detector" else \
         dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
@@ -578,9 +580,16 @@ def _dark_balloon_layout_mask(gray, b: dict):
     right, bottom = min(b["w"], right), min(b["h"], bottom)
     if right <= left or bottom <= top:
         return None
+    size = max(3, int(scanlate_tuning.DARK_BALLOON_TAIL_SHARE * min(np.ptp(rows), np.ptp(cols))))
+    # Padded: a balloon cut off by the page's edge goes on there.
+    body = cv2.morphologyEx(cv2.copyMakeBorder(inside, size, size, size, size, cv2.BORDER_REPLICATE), cv2.MORPH_OPEN,
+                            cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size)))
+    edge = 2 * scanlate_tuning.TYPESET_OUTLINE_MARGIN_PX + 1
+    body = cv2.erode(body, np.ones((edge, edge), np.uint8))
+    y, x = b["y"] + top - y0 + size, b["x"] + left - x0 + size
     mask = np.zeros((b["h"], b["w"]), bool)
-    mask[top:bottom, left:right] = True
-    return mask
+    mask[top:bottom, left:right] = body[y:y + bottom - top, x:x + right - left] > 0
+    return mask if mask.any() else None
 
 
 def _clear_of_neighbouring_balloons(regions: list, masks: list) -> tuple:

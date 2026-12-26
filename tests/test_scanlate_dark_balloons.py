@@ -244,6 +244,19 @@ def test_text_of_a_detected_dark_balloon_keeps_inside_it_also_when_its_box_is_lo
     assert rows.min() + LOOSE_BOX["y"] > 120 and rows.max() + LOOSE_BOX["y"] < 380
 
 
+def test_the_room_in_a_dark_balloon_follows_its_curve_and_leaves_its_tail_out(monkeypatch):
+    from scanlate import scanlate_render
+    inside = np.zeros((300, 400), np.uint8)
+    cv2.ellipse(inside, (150, 150), (100, 80), 0, 0, 360, 1, -1)
+    cv2.rectangle(inside, (200, 140), (360, 160), 1, -1)
+    monkeypatch.setattr(scanlate_render, "_traced_dark_balloon", lambda *_a: (inside, 0, 0))
+    box = {"x": 40, "y": 60, "w": 340, "h": 180, "kind_rule": "detector"}
+    room = np.zeros(inside.shape, bool)
+    room[60:240, 40:380] = scanlate_render._dark_balloon_layout_mask(np.zeros((300, 400), np.uint8), box)
+    assert room[150, 70:230].all() and not room[:, 260:].any()
+    assert room[90, 150] and not room[90, 80] and not room[90, 220]
+
+
 def test_one_heavy_light_glyph_does_not_make_a_dark_balloon_white(tmp_path):
     page = np.full((500, 600, 3), 255, np.uint8)
     cv2.ellipse(page, (300, 265), (150, 130), 0, 0, 360, (0, 0, 0), -1)

@@ -213,6 +213,9 @@ DARK_BALLOON_GLOW_PX = 6
 DARK_BALLOON_RETRY_INSET = 0.12
 # Text in a near-black balloon keeps this far from its outline.
 DARK_BALLOON_TEXT_MARGIN_PX = 14
+# A part of a near-black balloon narrower than this share of its width or height is its tail or a
+# bump, no room for text.
+DARK_BALLOON_TAIL_SHARE = 0.4
 # A light balloon on a black panel: one light area fills at least this share of the box's middle half
 # (real ones read 0.72 and 0.93), is at least this much paper rather than ink (0.90 and 0.96), and holds
 # at least this many separate ink marks (15 and 15). The marks keep out a dark balloon with one heavy
