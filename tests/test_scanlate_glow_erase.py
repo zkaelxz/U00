@@ -119,3 +119,40 @@ def test_letters_that_touch_the_box_edge_in_their_own_colour_are_lettering():
     page[letters > 0] = (20, 20, 20)
     box = {"x": 112, "y": 90, "w": 40, "h": 50, "kind": "caption"}   # cuts through the letters
     assert not scanlate_glow_erase.drawn_marks(page, letters > 0, box).any()
+
+
+def test_a_glow_inside_a_balloon_is_erased_but_not_past_its_outline():
+    page, letters, glow = _page_with_glowing_caption(16)
+    inside = np.zeros(page.shape[:2], bool)
+    inside[BOX["y"]:BOX["y"] + BOX["h"], BOX["x"]:BOX["x"] + BOX["w"]] = True
+    outside_glow = glow & ~inside
+    before = page.copy()
+    local = inside[BOX["y"]:BOX["y"] + BOX["h"], BOX["x"]:BOX["x"] + BOX["w"]]
+    assert tm.erase_region(page, dict(BOX, kind="bubble"), letters, local)
+    assert (page[outside_glow] == before[outside_glow]).all()
+    near = cv2.dilate(letters.astype(np.uint8), np.ones((19,) * 2, np.uint8)) > 0
+    ring = glow & ~near & inside
+    assert (np.abs(page[ring].astype(int) - np.array(PURPLE)).sum(axis=1) < 30).mean() < 0.2
+
+
+def test_a_sign_with_a_glow_is_erased_by_the_lettering_mask(monkeypatch):
+    from scanlate import scanlate_render
+    page, letters, _ = _page_with_glowing_caption(16)
+    calls = []
+    monkeypatch.setattr(tm, "erase_region", lambda *args, **kwargs: calls.append(args[1]) or True)
+    monkeypatch.setattr(tm, "lettering_beside_a_drawing", lambda *args: False)
+    scanlate_render.erase_lettering("", dict(BOX, kind="sign"), page, None, text_mask=letters)
+    assert calls == [dict(BOX, kind="sign")]
+
+
+def test_a_sign_without_a_glow_keeps_the_whole_box_erase(monkeypatch):
+    from scanlate import scanlate_render
+    page = np.full((220, 360, 3), GREY, np.uint8)
+    letters = np.zeros(page.shape[:2], bool)
+    letters[100:110, 120:200] = True
+    calls = []
+    monkeypatch.setattr(tm, "erase_region", lambda *args, **kwargs: calls.append(1) or True)
+    monkeypatch.setattr(tm, "lettering_beside_a_drawing", lambda *args: False)
+    monkeypatch.setattr(scanlate_render, "inpaint_region", lambda *args, **kwargs: calls.append("whole box"))
+    scanlate_render.erase_lettering("", dict(BOX, kind="sign"), page, None, text_mask=letters)
+    assert calls == ["whole box"]

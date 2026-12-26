@@ -1056,6 +1056,11 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
             scanlate_text_mask.lettering_beside_a_drawing(page, text_mask, b) and \
             scanlate_text_mask.erase_region(page, b, text_mask):
         return
+    # A sign whose lettering has a coloured glow goes through the mask erase too: the whole-box fill below
+    # leaves the glow's ghost behind the English.
+    if text_mask is not None and b.get("kind") == "sign" and scanlate_halo.sample_glow(page, b) is not None and \
+            scanlate_text_mask.erase_region(page, b, text_mask):
+        return
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
     if b.get("kind") == "sfx":
         # A sound effect's box is often a whole ribbon or label; its rim and notches sit in the box margin
