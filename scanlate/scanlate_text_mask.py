@@ -163,6 +163,8 @@ _ART_CONTEXT_PX = 90  # the same for the model on art, which it can't go on with
 _WIDE_VIEW_MIN_PX = 1300  # letters that hide less than this leave enough of the picture beside them
 _MIN_MASK_PX = 20  # fewer pixels are specks, not lettering
 _LOOSE_BOX_SHARE = 0.5  # a box the grown lettering covers less of than this holds something else too
+_EFFECT_SPAN = 0.75  # along the box's longer side, which a sound effect's letters follow
+_SMALL_EFFECT_SPAN = 0.4  # the same with every letter found: the box can be a whole balloon round small ones
 _LOOSE_BOX_SPAN = 0.8  # of the box's width and height, from the first letter to the last
 _SOLID_RADIUS_SHARE = 0.2  # of the box's short side; even a single bold character's strokes are thinner
 
@@ -371,6 +373,26 @@ def holds_lettering(page_mask: np.ndarray, box: dict) -> bool:
     return int(_box_of(page_mask, box).sum()) >= _MIN_MASK_PX
 
 
+def _span(own: np.ndarray) -> tuple:
+    """The share of the box's height and of its width that its lettering `own` reaches across."""
+    rows, columns = np.flatnonzero(own.any(axis=1)), np.flatnonzero(own.any(axis=0))
+    return np.ptp(rows) / own.shape[0], np.ptp(columns) / own.shape[1]
+
+
+def found_an_effect(page_mask: np.ndarray, box: dict, letters: int) -> bool:
+    """Whether `page_mask` has all of a sound effect's `letters` (their count) in `box`, not just one of them:
+    the rest would stay standing."""
+    import cv2
+
+    own = _box_of(page_mask, box)
+    if int(own.sum()) < _MIN_MASK_PX:
+        return False
+    down, across = _span(own)
+    reach = down if box["h"] >= box["w"] else across
+    marks = cv2.connectedComponents(own.astype(np.uint8), connectivity=8)[0] - 1
+    return reach >= _EFFECT_SPAN or (marks >= letters and reach >= _SMALL_EFFECT_SPAN)
+
+
 def lettering_beside_a_drawing(page: np.ndarray, page_mask: np.ndarray, box: dict) -> bool:
     """Whether `box` holds a drawing as well as lettering, and the mask can be trusted to have all of the
     lettering: it spans the box, or the rest of the box is too solid to be letters. Anything less can be
@@ -380,8 +402,7 @@ def lettering_beside_a_drawing(page: np.ndarray, page_mask: np.ndarray, box: dic
     own, area = _box_of(page_mask, box), _box_of(page, box)
     if int(own.sum()) < _MIN_MASK_PX or region_erase_mask(page_mask, box).mean() >= _LOOSE_BOX_SHARE:
         return False
-    rows, columns = np.flatnonzero(own.any(axis=1)), np.flatnonzero(own.any(axis=0))
-    if min(np.ptp(rows) / own.shape[0], np.ptp(columns) / own.shape[1]) >= _LOOSE_BOX_SPAN:
+    if min(_span(own)) >= _LOOSE_BOX_SPAN:
         return True
     _level, dark = cv2.threshold(cv2.cvtColor(area, cv2.COLOR_BGR2GRAY), 0, 1, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
     same_tone = dark if dark[own].mean() >= 0.5 else 1 - dark
