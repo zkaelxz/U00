@@ -578,26 +578,36 @@ def _dark_balloon_layout_mask(gray, b: dict):
 
 
 def _clear_of_neighbouring_balloons(regions: list, masks: list) -> tuple:
-    """(regions, masks) with the area a bigger balloon's box shares with a smaller balloon's box taken
-    out of the bigger one's room, when the smaller box is mostly outside it: two balloons tucked
-    together have boxes that overlap, and the bigger one's last line ran into the smaller one's room.
-    A balloon with a traced shape loses that area from its mask; one set in its box has the box cut
-    on the side that loses the smaller share of its width or height. A box mostly inside another is
-    a piece of that balloon and is left alone."""
+    """(regions, masks) with each balloon's room kept off its neighbour's, where two boxes overlap or
+    touch and neither lies mostly inside the other (that one is a piece of the balloon, left alone).
+    Two balloons drawn into each other have no outline between them, and one's lines ran into the
+    other's: they are parted along the line where they meet. Otherwise the bigger one
+    gives way: its mask loses the shared area, or its box is cut on the side that loses the smaller
+    share of its width or height."""
     out_regions, out_masks = list(regions), list(masks)
     for i, big in enumerate(regions):
         for j, small in enumerate(regions):
-            if i == j or small["w"] * small["h"] >= big["w"] * big["h"]:
+            if (small["w"] * small["h"], j) >= (big["w"] * big["h"], i):
                 continue
             x0, y0 = max(big["x"], small["x"]), max(big["y"], small["y"])
             x1, y1 = min(big["x"] + big["w"], small["x"] + small["w"]), min(big["y"] + big["h"], small["y"] + small["h"])
-            if x1 <= x0 or y1 <= y0:
+            shared = max(0, x1 - x0) * max(0, y1 - y0)
+            if shared >= scanlate_tuning.TYPESET_NEIGHBOUR_INSIDE * small["w"] * small["h"]:
                 continue
-            if (x1 - x0) * (y1 - y0) >= scanlate_tuning.TYPESET_NEIGHBOUR_INSIDE * small["w"] * small["h"]:
+            gap = 0
+            if masks[i] is not None and masks[j] is not None and _rooms_meet(big, masks[i], small, masks[j]):
+                gap = round(scanlate_tuning.TYPESET_NEIGHBOUR_GAP * min(small["w"], small["h"]))
+                # Boxes that share a corner, or only touch: neither lies within the other's width or height.
+                if not shared or (x1 - x0 < min(big["w"], small["w"]) and y1 - y0 < min(big["h"], small["h"])):
+                    out_masks[i] = out_masks[i] & _this_side(big, small, (x0, y0, x1, y1), gap)
+                    out_masks[j] = out_masks[j] & _this_side(small, big, (x0, y0, x1, y1), 0)
+                    continue
+            if not shared:
                 continue
             if masks[i] is not None:
                 out_masks[i] = out_masks[i].copy()
-                out_masks[i][y0 - big["y"]:y1 - big["y"], x0 - big["x"]:x1 - big["x"]] = False
+                out_masks[i][max(0, y0 - gap - big["y"]):y1 + gap - big["y"],
+                             max(0, x0 - gap - big["x"]):x1 + gap - big["x"]] = False
                 continue
             cur = out_regions[i]
             cx0, cy0, cx1, cy1 = cur["x"], cur["y"], cur["x"] + cur["w"], cur["y"] + cur["h"]
@@ -615,6 +625,40 @@ def _clear_of_neighbouring_balloons(regions: list, masks: list) -> tuple:
             if cx1 > cx0 and cy1 > cy0:
                 out_regions[i] = dict(cur, x=cx0, y=cy0, w=cx1 - cx0, h=cy1 - cy0)
     return out_regions, out_masks
+
+
+def _rooms_meet(a: dict, room_a, b: dict, room_b) -> bool:
+    """True when two balloons' rooms run into each other: no outline lies between them."""
+    import cv2
+    x0, y0 = max(a["x"], b["x"]) - 1, max(a["y"], b["y"]) - 1
+    x1, y1 = min(a["x"] + a["w"], b["x"] + b["w"]) + 1, min(a["y"] + a["h"], b["y"] + b["h"]) + 1
+    if x1 <= x0 or y1 <= y0:
+        return False
+    shared = []
+    for box, room in ((a, room_a), (b, room_b)):
+        window = np.zeros((y1 - y0, x1 - x0), np.uint8)
+        ox, oy = max(box["x"], x0), max(box["y"], y0)
+        part = room[oy - box["y"]:y1 - box["y"], ox - box["x"]:x1 - box["x"]]
+        window[oy - y0:oy - y0 + part.shape[0], ox - x0:ox - x0 + part.shape[1]] = part
+        shared.append(window)
+    # Boxes cut apart at the waist only touch, so a pixel beside the other's room counts too.
+    ours, theirs = shared
+    return bool((cv2.dilate(ours, np.ones((3, 3), np.uint8)) & theirs).any())
+
+
+def _this_side(box: dict, other: dict, shared: tuple, gap: int):
+    """Mask of `box` True on its own side of the line between it and `other`, `gap` off it. Two
+    round balloons cross at two corners of the area their boxes share (`shared`), so the line runs
+    from one to the other; boxes that only touch are parted along the side they touch on."""
+    x0, y0, x1, y1 = shared
+    toward_x = np.sign(other["x"] + other["w"] / 2 - box["x"] - box["w"] / 2) or 1
+    toward_y = np.sign(other["y"] + other["h"] / 2 - box["y"] - box["h"] / 2) or 1
+    normal = np.array([toward_x * max(0, y1 - y0), toward_y * max(0, x1 - x0)], float)
+    if not normal.any():
+        normal = np.array([toward_x, toward_y], float)
+    normal /= np.hypot(*normal)
+    rows, cols = np.ogrid[:box["h"], :box["w"]]
+    return ((cols + box["x"] - (x0 + x1) / 2) * normal[0] + (rows + box["y"] - (y0 + y1) / 2) * normal[1]) <= -gap
 
 
 def _letter_balloons(pil_img, image_path: str, to_render: list, gray,

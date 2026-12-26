@@ -35,6 +35,7 @@ from image_ocr.ocr import auto_ocr_backend, take_read_confidence
 
 from scanlate import scanlate_censor
 from scanlate.scanlate_box_merge import merge_fragment_boxes
+from scanlate.scanlate_joined_balloons import split_joined_balloons
 from scanlate.scanlate_detect import BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv, inset_box_for_ocr
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_panels import split_webtoon_strip
@@ -399,6 +400,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         page = None
     gray = page_gray(image_path, page) if page is not None else None
     boxes = merge_fragment_boxes(_detected_boxes(image_path, detect_backend, hf_token, page, notes), gray)
+    boxes = split_joined_balloons(boxes, gray)
     boxes, split_parts = _split_frames(boxes, gray)
     boxes = _without_censored(page, boxes, notes)
 
