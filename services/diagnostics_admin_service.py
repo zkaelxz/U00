@@ -158,9 +158,9 @@ def reset_library(confirm: bool = False, confirm_text: str | None = None) -> dic
     guard(confirm)
     # Hold the library exclusively for the reset, as a restore does, so no
     # job can start mid-reset (start_job refuses while the hold is taken).
-    if not job_launch.acquire_exclusive("Library reset"):
+    if not job_launch.acquire_exclusive("Library reset", replaces_library=True):
         raise AdminActionJobsRunning(
-            "A job, restore or cleanup is in progress; try again when it ends.")
+            "A job, restore, cleanup or file upload is in progress; try again when it ends.")
     warning = None
     try:
         from services import library_admin_service

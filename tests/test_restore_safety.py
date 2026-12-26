@@ -938,3 +938,23 @@ class TestWhatIsAccepted:
                 use(io.BytesIO(raw))
             assert "disk space" in refused.value.message
         assert db.get_drama(did) and not _leftovers()
+
+
+def test_a_restore_or_reset_is_refused_while_a_file_is_being_added_and_refuses_new_ones(isolated_db):
+    """An upload or a watch-folder import is not a job, so the job checks alone would let the folder move mid-copy."""
+    from services import diagnostics_admin_service, media_upload_service
+    with job_launch.writing_library("busy"):
+        with pytest.raises(ConflictError, match="A file is being added"):
+            lbr.restore_backup(b"", confirm=True, confirm_text=las.RESTORE_CONFIRM_TEXT)
+        with pytest.raises(diagnostics_admin_service.AdminActionJobsRunning):
+            diagnostics_admin_service.reset_library(confirm=True, confirm_text="RESET")
+        assert job_launch.acquire_exclusive("Dependency install")   # it does not touch the titles' folders
+        job_launch.release_exclusive()
+    drama_id = db.create_drama(title_en="Moonlit Garden", source_language="ja")
+    assert job_launch.acquire_exclusive("Library restore", replaces_library=True)
+    try:
+        with pytest.raises(ConflictError, match="being restored or reset"):
+            media_upload_service.upload_media(drama_id, "ep1.mp3", io.BytesIO(b"abc" * 100))
+    finally:
+        job_launch.release_exclusive()
+    assert os.listdir(db.drama_dir(drama_id)) == []

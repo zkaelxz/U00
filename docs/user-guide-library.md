@@ -508,7 +508,8 @@ Raw and translated text side by side, for proofing and language learning.
   titles beside this library's, with the titles the file does not have; only then can you type the confirm. It
   replaces the whole library: edits made since the backup are lost also in titles it holds, spending limits
   and this month's spending go back to the backup's values, everyone signs in again, and auto-run waits until
-  you press Continue. Titles and files the backup does not have stay in the previous library beside the
+  you press Continue. It is refused while a file is still being uploaded or added from the watch folder,
+  and neither can start while it runs (Reset library too). Titles and files the backup does not have stay in the previous library beside the
   library folder, and media a backup leaves out is brought back for the titles it holds, also from a copy an
   earlier restore or Reset library kept. A backup of one person's items is refused while this library has
   titles it lacks; add its titles with "From a backup file…" instead. Making a new backup of one person's items

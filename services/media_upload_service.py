@@ -125,6 +125,7 @@ def follow_deadline_seconds(media_seconds) -> float:
 # process), so recovery leaves it for a later pass.
 UNNAMED_MIN_AGE_SECONDS = 10 * 60
 _BUSY = "A job is running for this title. Wait for it to finish or cancel it."
+REPLACING_LIBRARY = "The library is being restored or reset. Upload the file again when that finishes."
 # Per-drama upload claim: held from the running-job check until the
 # file is in place and any extraction job is registered, so a concurrent
 # upload is refused before it touches `source<ext>`. In-process only;
@@ -829,6 +830,12 @@ def upload_media(drama_id, client_filename, fileobj, transcribe_options=None,
     if not isinstance(confirm_replace_audio, bool):
         raise InvalidInputError("confirm_replace_audio must be true or false.")
     ownership_service.require_own_drama(principal, drama_id)
+    with job_launch.writing_library(REPLACING_LIBRARY):
+        return _claim_and_save(drama_id, client_filename, fileobj, transcribe_options, confirm_replace_audio,
+                               principal)
+
+
+def _claim_and_save(drama_id, client_filename, fileobj, transcribe_options, confirm_replace_audio, principal):
     with claims_lock:
         if drama_id in claimed:
             raise ConflictError("Another upload is in progress for this title.")

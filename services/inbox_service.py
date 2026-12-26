@@ -151,10 +151,19 @@ def _take_over(cfg: dict) -> None:
             continue  # Baihe was started a second time, and the first one is still at it
         taken = _Taken(left["name"], left["path"], tuple(left["mark"]), left["title"])
         row = db.get_drama(taken.title["id"])
-        if row and media_upload_service.has_media(row, row["id"]):
+        if row and not _same_title(taken, row):
+            _close(row["id"])   # the library was restored since: the file was never added to this one
+        elif row and media_upload_service.has_media(row, row["id"]):
             _awaiting[row["id"]] = taken
         else:
             _drop_title(taken)
+
+
+def _same_title(taken: _Taken, row: dict) -> bool:
+    """Whether the row is still the title made for the file, and not another one that a restored or reset
+    library has under its id. Not the edit time: adding the file itself changes that. An entry stored by an
+    older version has no creation time, and is taken to be the same."""
+    return taken.title.get("created_at", row["created_at"]) == row["created_at"]
 
 
 def _fingerprint(name: str, size: int, mtime_ns: Optional[int] = None) -> str:
@@ -344,7 +353,8 @@ def _import(cfg: dict, name: str, path: str, mark: tuple[int, int]) -> None:
         source_language=cfg["source_language"], title_en=title, series_id=cfg["series_id"],
         media_type="video_drama" if os.path.splitext(name)[1].lower()
         in media_upload_service.VIDEO_EXTENSIONS else "audio_drama")
-    taken = _Taken(name, path, mark, {key: created[key] for key in ("id", "title_en", "series_id", "updated_at")})
+    taken = _Taken(name, path, mark, {
+        key: created[key] for key in ("id", "title_en", "series_id", "created_at", "updated_at")})
     try:
         _note_open(taken)
         with open(path, "rb") as fh:
@@ -480,6 +490,11 @@ def _finish_extractions(cfg: dict) -> None:
             continue
         try:
             row = db.get_drama(drama_id)
+            if row is not None and not _same_title(taken, row):
+                # The library was restored or reset meanwhile, so the file is not in this one: it is taken again.
+                _close(drama_id)
+                _awaiting.pop(drama_id, None)
+                continue
             # The audio can be there although the job failed on something after it, or its record was cleared.
             if job.get("status") == "done" or (row and media_upload_service.has_media(row, drama_id)):
                 _added(cfg, taken)
@@ -503,7 +518,10 @@ def _can_pass(exc: ServiceError) -> bool:
 
 def _run(cfg: dict, name: str, path: str, mark: tuple[int, int]) -> None:
     try:
-        _import(cfg, name, path, mark)
+        with job_launch.writing_library(media_upload_service.REPLACING_LIBRARY):
+            _import(cfg, name, path, mark)
+    except job_launch.LibraryReplacing:
+        pass   # a restore or reset began after the pass checked: the file is taken once it ends
     except ServiceError as exc:
         # The upload's own words for this one speak of a copy kept in the title's folder, as in _why_no_audio.
         not_saved = (exc.details or {}).get("reason") == "save_failed"
@@ -526,6 +544,9 @@ def scan(now: Optional[float] = None) -> None:
         _finish_extractions(cfg)
         # A copy that starts during a stop is cut off by the end of the process, and its title stays.
         if importing or not cfg["on"] or not cfg["path"] or job_launch.is_stopping():
+            return
+        # A restore or reset is about to move the library folder; its title ids may then name other titles.
+        if job_launch.exclusive_active():
             return
         if not os.path.isdir(cfg["path"]):
             _status.update(folder="The watch folder is missing.", in_use="")

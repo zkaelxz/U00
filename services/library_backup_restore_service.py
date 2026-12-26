@@ -56,6 +56,7 @@ _BAD_ZIP = "This file is not a valid Baihe library backup."
 _CRC_CHUNK = 1024 * 1024
 _BUSY = ("A background job is running -- wait for it to finish or cancel it before "
          "restoring.")
+_ADDING = "A file is being added to a title -- wait for it to finish before restoring."
 
 # Restore-specific limits for an uploaded (network) zip, on top of
 # library_restore_service's generous guardrails: expanded total at
@@ -291,8 +292,8 @@ def restore_backup(source, confirm=False, confirm_text="", actor_id=None) -> dic
     is written (attributed to actor_id, the signed-in user, if given).
     Returns {restored, sessions_revoked} and restore_library_backup's answer."""
     require_confirm(confirm, confirm_text, RESTORE_CONFIRM_TEXT, "Restoring a backup")
-    if not job_launch.acquire_exclusive("Library restore"):
-        raise ConflictError(_BUSY)
+    if not job_launch.acquire_exclusive("Library restore", replaces_library=True):
+        raise ConflictError(_ADDING if job_launch.library_writes_active() else _BUSY)
     try:
         if any_job_running():
             raise ConflictError(_BUSY)

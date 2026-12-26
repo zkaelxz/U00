@@ -46,22 +46,29 @@ def _with_member_key(target):
 # then (start_job/start_process_job return False, the same "not started"
 # answer as a duplicate). See services/library_admin_service.restore_backup.
 _exclusive_label = None
+_exclusive_replaces_library = False
+# Uploads and watch-folder imports copying a file into a title (writing_library).
+_library_writes = 0
 
 
-def acquire_exclusive(label: str, ignore_job_id: str | None = None) -> bool:
+def acquire_exclusive(label: str, ignore_job_id: str | None = None, replaces_library: bool = False) -> bool:
     """Atomically: refuse (False) if any job is running/queued in this
     process or another exclusive hold is active; otherwise take the hold,
     so no new job can start until release_exclusive(). `ignore_job_id` is
-    the caller's own job, for a job that holds the library while it runs."""
-    global _exclusive_label
+    the caller's own job, for a job that holds the library while it runs.
+    `replaces_library` (a restore or reset) also refuses while a file is
+    being copied into a title, and refuses new copies while held."""
+    global _exclusive_label, _exclusive_replaces_library
     from live import live_whisper
     with _lock:
         if _exclusive_label is not None or _maintenance_count or any(
                 j.get("status") in ("running", "queued")
                 for jid, j in _jobs.items() if jid != ignore_job_id
-        ) or live_whisper.thread_label() or job_force_stop.any_abandoned_alive_locked():
+        ) or live_whisper.thread_label() or job_force_stop.any_abandoned_alive_locked() or (
+                replaces_library and _library_writes):
             return False
         _exclusive_label = label
+        _exclusive_replaces_library = replaces_library
         return True
 
 
@@ -71,9 +78,38 @@ def exclusive_held() -> bool:
 
 
 def release_exclusive():
-    global _exclusive_label
+    global _exclusive_label, _exclusive_replaces_library
     with _lock:
         _exclusive_label = None
+        _exclusive_replaces_library = False
+
+
+class LibraryReplacing(ConflictError):
+    """writing_library found a restore or reset holding the library."""
+
+
+@contextlib.contextmanager
+def writing_library(busy_message: str):
+    """Held while an upload or a watch-folder import copies a file into a
+    title. Neither is a job, so without this a restore or reset could move
+    the library folder away mid-copy. Raises LibraryReplacing(busy_message)
+    while one of those holds the library. Not a maintenance hold: that
+    would stop the queue and backups for the length of a large copy."""
+    global _library_writes
+    with _lock:
+        if _exclusive_replaces_library:
+            raise LibraryReplacing(busy_message)
+        _library_writes += 1
+    try:
+        yield
+    finally:
+        with _lock:
+            _library_writes -= 1
+
+
+def library_writes_active() -> bool:
+    with _lock:
+        return _library_writes > 0
 
 
 _maintenance_count = 0

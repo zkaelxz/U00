@@ -1,5 +1,6 @@
 """services/inbox_service.py: the watch folder. Uploads are real (a tiny .mp3 body); the queue is
 checked through its saved document, and time is passed in so no test sleeps."""
+import contextlib
 import errno
 import io
 import os
@@ -681,21 +682,37 @@ def test_a_file_that_could_not_be_put_in_place_is_tried_again(folder, monkeypatc
 
 
 def test_a_file_dropped_during_a_restore_is_added_after_it_and_leaves_no_second_title(folder, made, monkeypatch):
-    """The restore refuses the audio extraction, and the deleting of the title that was made for it."""
+    """Nothing is copied into a library that is about to be moved aside."""
     _ffmpeg(monkeypatch)
     _on(folder)
     _drop(folder, "ep1.mkv")
-    assert job_launch.acquire_exclusive("restore")
-    for now in (1000.0, 5000.0, 10000.0):   # long past the wait
+    assert job_launch.acquire_exclusive("Library restore", replaces_library=True)
+    for now in (1000.0, 5000.0, 10000.0):
         _scan_until_started(now)
-    assert made == ["ep1"] and len(_titles()) == 1
-    assert _message().startswith('"ep1.mkv" was not added') and _message().endswith("It will be tried again.")
+    assert made == [] and _titles() == [] and _message() == ""
     job_launch.release_exclusive()
-    _scan(20000.0)
-    assert _titles() == []
-    _scan_until_started(20030.0)
+    _scan_until_started(20000.0)
     _scan_after_extraction(20060.0)
     assert [t["title_en"] for t in _titles()] == ["ep1"] and _message() == 'Added "ep1".'
+
+
+def test_an_import_whose_pass_came_just_before_a_restore_leaves_the_library_alone(folder, made, monkeypatch):
+    _on(folder)
+    _drop(folder)
+    inbox.scan(1000.0)
+    start = inbox.threading.Thread.start
+
+    def restore_first(thread):
+        assert job_launch.acquire_exclusive("Library restore", replaces_library=True)
+        start(thread)
+    monkeypatch.setattr(inbox.threading.Thread, "start", restore_first)
+    inbox.scan(1021.0)
+    inbox._worker.join(10)
+    job_launch.release_exclusive()
+    assert made == [] and _titles() == [] and _message() == ""
+    monkeypatch.undo()
+    _scan_until_started(2000.0)
+    assert [t["title_en"] for t in _titles()] == ["ep1"]
 
 
 def test_a_refused_file_is_still_named_after_a_restart(folder, made, monkeypatch):
@@ -1129,3 +1146,30 @@ def test_a_title_another_running_server_is_filling_is_left_alone(folder, monkeyp
     monkeypatch.setattr(inbox.job_store, "owner_gone", lambda left: left["owner_pid"] != os.getpid())
     _scan(5000.0)
     assert [t["id"] for t in _titles()] == [title["id"]] == _open_titles()
+
+
+def _restored_under_the_same_id(drama_id):
+    """As a restore whose library has another title, with media of its own, under this id."""
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("UPDATE dramas SET created_at = ?, title_en = ? WHERE id = ?",
+                     ("2020-01-01T00:00:00", "Another title", drama_id))
+        conn.commit()
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_restored_title_under_the_same_id_is_not_taken_for_the_import(folder, made, monkeypatch, restart):
+    _ffmpeg(monkeypatch)
+    _on(folder, move=True)
+    path = _drop(folder, "ep1.mkv")
+    _scan_until_started()
+    [title] = _titles()
+    wait_for_job(f"extract_audio_{title['id']}")
+    if restart:
+        _restart(monkeypatch)
+    _restored_under_the_same_id(title["id"])
+    _scan(5000.0)
+    assert [t["title_en"] for t in _titles()] == ["Another title"] and _open_titles() == []
+    assert q._load()["items"] == [] and inbox._read()["seen"] == [] and path.exists()
+    assert "Added" not in _message()
+    _scan_until_started(5005.0)   # the file was never added to this library
+    assert made == ["ep1", "ep1"]
