@@ -185,6 +185,21 @@ def test_an_empty_first_page_is_an_error_not_the_end_of_the_list(client, fakes):
     assert "Nothing could be read" in b["error"]["message"]
 
 
+def test_a_list_load_gives_up_fast_on_a_dead_site(client, fakes):
+    seen = []
+    cls = _make("alpha")
+
+    def popular(self, page=1):
+        seen.append((self.client.policy.max_retries, self.client.policy.backoff_base, self.client.timeout))
+        return [SearchResult("alpha", "a1", "A", f"{HOST}/a1", "")]
+
+    cls.popular = popular
+    fakes["alpha"] = cls
+    client.post("/api/sources/alpha/browse", json={"kind": "popular"})
+    wait_for_job("sources_browse", missing_ok=True)
+    assert seen == [(1, 1.0, 8)]
+
+
 def test_browse_refuses_a_list_the_source_does_not_have_and_bad_pages(client, fakes):
     _listing(fakes, kinds=("popular",))
     assert client.post("/api/sources/alpha/browse", json={"kind": "latest"}).status_code == 400

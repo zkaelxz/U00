@@ -21,6 +21,7 @@ Results live only in this process's in-memory job table
 another process, `get_job_result` answers 404.
 """
 
+import dataclasses
 import threading
 
 import applog
@@ -39,6 +40,10 @@ from sources.http_transport import Cancelled, ResponseRefused
 from sources.models import (ChallengeDetected, ContentHidden, FailureReason, NotSupportedError,
                             SourceError, SourceUnavailable, TermsProhibited)
 
+# One quick retry for a dropped connection, and a shorter wait for an answer than the 20 s of a download.
+BROWSE_MAX_RETRIES = 1
+BROWSE_BACKOFF = 1.0
+BROWSE_TIMEOUT = 8
 SEARCH_JOB_ID = "sources_search"
 # A source's Popular or Latest list, one at a time in the process like search.
 BROWSE_JOB_ID = "sources_browse"
@@ -352,6 +357,11 @@ def _browse_job(job_id: str, name: str, kind: str, page: int, filters: dict | No
     cancelled = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
     adapter = registry.get_adapter(name, cancel_check=cancelled)
     adapter.allow_browser = False  # a list is read over plain HTTP; a browser tier is for what the person opens
+    # The person watches a bare "Loading the list..." with nothing to do but wait, so a dead site must fail in
+    # seconds, not after the usual 3 retries with 2, 4 and 8 s waits. The gap between requests is not touched.
+    adapter.client.policy = dataclasses.replace(adapter.client.policy, max_retries=BROWSE_MAX_RETRIES,
+                                                backoff_base=BROWSE_BACKOFF)
+    adapter.client.timeout = BROWSE_TIMEOUT
     try:
         ladder.check_terms(name, adapter.capabilities())
         background_jobs.update_progress(job_id, 0.2, "Loading the list...")
