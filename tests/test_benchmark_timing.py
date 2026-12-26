@@ -317,3 +317,14 @@ class TestIncludeAllLines:
         did = isolated_db.create_drama(title_en="Silent", source_language="zh", audio_filename="audio.wav")
         with pytest.raises(InvalidInputError, match="no spoken lines"):
             refs.add_title_lines(None, did, "timed", include_all=True)
+
+
+def test_timing_from_numpy_segments_can_be_saved_as_json():
+    """Real audio gives segment times as numpy floats: the comparisons then made numpy bools, and saving a
+    run's timing failed with "Object of type bool is not JSON serializable"."""
+    import numpy as np
+    lines = [{"start": np.float64(0.9), "end": np.float64(4.2)}]
+    spans = [(np.float64(0.0), np.float64(0.5))]
+    out = timing.case_timing(lines, 1.0, 3.0, spans)
+    assert json.loads(json.dumps(out)) == out
+    assert out["merged"] is False and out["silence"] == 1 and isinstance(out["start_error_s"], float)
