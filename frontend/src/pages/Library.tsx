@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 
+import { usePcProfile } from '../hooks/usePcProfile'
 import { PAGE_NAMES } from '../nav/navItems'
 import { createDrama, getContinueReading, getPresets, getRecent, getStats } from '../api/library'
 import { listLines } from '../api/review'
@@ -406,6 +407,7 @@ export default function LibraryPage() {
   const narrow = useMediaQuery('(max-width: 1023px)')
   const newTitleIds = useNewTitleIds(featureOn('sources', useFeatures()))
   const stats = useLoad(getStats, reloadKey)
+  const guestProfile = !!usePcProfile().status?.guest
   const getStarted = showGetStarted(stats.data?.total_dramas, startedDismissed)
   const showFirstSteps = canCreate && startedDismissed && stats.data?.total_dramas === 0
   const showAdd = (canCreate || canLinkRun) && !phone && !getStarted
@@ -546,6 +548,11 @@ export default function LibraryPage() {
         <p className="banner" role="status">
           {createdNote.text} <a href={workspaceHref(createdNote.id)}>Open the title</a>{' '}
           <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => setCreatedNote(null)}>Dismiss</button>
+        </p>
+      )}
+      {guestProfile && (
+        <p className="banner" role="status" data-testid="guest-note">
+          This is the Guest profile: private titles are hidden. Use You, then Switch profile, to open the Owner profile.
         </p>
       )}
       <MonthRecap />

@@ -31,7 +31,7 @@ export const FULL_RESOURCE = 'https://cdn.example/a.mp4?sig=abc'
 
 const EXTRACTIONS = [
   {
-    url: 'https://novels.example/book/5', created_at: Date.now() / 1000 - 300, content_type: 'novel',
+    id: 7, url: 'https://novels.example/book/5', created_at: Date.now() / 1000 - 300, content_type: 'novel',
     headline: 'Worked: Static HTTP + Deterministic extraction', tier: 'STATIC_HTTP', extraction_tier: 'deterministic',
     llm_calls: 0, cache_hit: false, profile: 'Site profile (novels.example): no saved profile for this site.',
     confidence: 'HIGH',
@@ -111,9 +111,15 @@ export async function mockTools(page: Page, s: MockState, m: ImportMockState, ov
     if (url.searchParams.get('run_id') !== 'run1') return notFound(route)
     return json(route, { run_id: 'run1', index: Number(url.searchParams.get('index')), resource_url: FULL_RESOURCE })
   })
+  const extractions = [...EXTRACTIONS]
   await page.route(/\/api\/sources\/url\/extractions(\?.*)?$/, (route) => {
     record(route)
-    return json(route, EXTRACTIONS)
+    return json(route, extractions)
+  })
+  await page.route(/\/api\/sources\/url\/extractions\/\d+$/, (route) => {
+    record(route)
+    extractions.splice(0, extractions.length, ...extractions.filter((e) => e.id !== Number(route.request().url().split('/').pop())))
+    return route.fulfill({ status: 204 })
   })
   return t
 }

@@ -174,6 +174,17 @@ def test_browse_lists_a_page_of_popular_without_site_addresses_or_secrets(client
     assert {k[0] for k in covers._remembered} == {"pc"} and len(covers._remembered) == 2
 
 
+def test_an_empty_first_page_is_an_error_not_the_end_of_the_list(client, fakes):
+    cls = _make("alpha")
+    cls.popular = lambda self, page=1: []
+    fakes["alpha"] = cls
+    client.post("/api/sources/alpha/browse", json={"kind": "popular", "page": 1})
+    wait_for_job("sources_browse", missing_ok=True)
+    b = _clean(client.get("/api/sources/jobs/sources_browse/result"))
+    assert b["error"]["details"] == {"reason": "LAYOUT_CHANGED"}
+    assert "Nothing could be read" in b["error"]["message"]
+
+
 def test_browse_refuses_a_list_the_source_does_not_have_and_bad_pages(client, fakes):
     _listing(fakes, kinds=("popular",))
     assert client.post("/api/sources/alpha/browse", json={"kind": "latest"}).status_code == 400
