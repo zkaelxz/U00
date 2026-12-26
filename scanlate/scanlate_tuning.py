@@ -83,6 +83,28 @@ RULE_CONTRAST = 15
 RULE_SPAN = 0.8
 RULE_MAX_GAP_PX = 3
 
+# --- Two balloons in one box (scanlate_joined_balloons.split_joined_balloons) ---
+# One balloon is nowhere narrower between two of its lines than round them. A box is cut where its
+# paper narrows to this share or less.
+JOINED_BALLOON_MAX_WAIST = 0.89
+JOINED_BALLOON_WORK_SIDE = 320
+# Two text boxes sharing this much of the smaller are the same lines.
+JOINED_BALLOON_SAME_TEXT = 0.3
+JOINED_BALLOON_TEXT_TRIM = 0.12
+# A text with at least INSIDE of its area in the balloon's box is the balloon's; one with less, down to
+# ACROSS, is lettering drawn over the balloon's edge.
+JOINED_BALLOON_TEXT_INSIDE = 0.75
+JOINED_BALLOON_TEXT_ACROSS = 0.3
+# The balloon's ground: a text's median below DARK_GROUND is a dark balloon; paper is within TONE of the
+# ground, or at least LIGHT.
+JOINED_BALLOON_DARK_GROUND = 110
+JOINED_BALLOON_TONE = 40
+JOINED_BALLOON_LIGHT = 215
+# A balloon's paper covers at least MIN_RING of the band round its text, RING of the text's short side
+# wide; a text with less lies on the art beside the balloon.
+JOINED_BALLOON_RING = 0.25
+JOINED_BALLOON_MIN_RING = 0.6
+
 # Two boxes touching or this close (as a share of the narrower one's width, or
 # height when stacked) are the columns of one balloon when this share of each
 # lies inside the one balloon found around them.
@@ -301,6 +323,8 @@ TYPESET_START_MAX_PX = 50
 # A balloon box with at least this share of its area inside another is a piece of that balloon, not a
 # neighbour tucked against it (scanlate_render._clear_of_neighbouring_balloons).
 TYPESET_NEIGHBOUR_INSIDE = 0.5
+# Room kept between the texts of two such balloons, as a share of the smaller one's shorter side.
+TYPESET_NEIGHBOUR_GAP = 0.08
 # A box set in its rectangle is cut clear of a neighbour only if that costs at most this share of its
 # width or height, and by the vertical cut unless the horizontal one is smaller by more than the margin.
 TYPESET_NEIGHBOUR_MAX_CUT = 0.4

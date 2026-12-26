@@ -31,12 +31,46 @@ class TestNeighbouringBalloonsKeepTheirOwnRoom:
     def _masks(self, boxes):
         return [np.ones((b["h"], b["w"]), bool) for b in boxes]
 
-    def test_a_traced_balloon_loses_the_shared_area_from_its_mask(self):
+    def test_a_traced_balloon_loses_the_area_it_shares_with_one_set_in_its_box(self):
+        from scanlate import scanlate_render
+        boxes = [self.BIG, self.SMALL]
+        regions, masks = scanlate_render._clear_of_neighbouring_balloons(boxes, [self._masks(boxes)[0], None])
+        assert not masks[0][304 - 68:, :428 - 305].any() and masks[0][:304 - 68].all()
+        assert masks[1] is None and regions == boxes
+
+    def _on_page(self, box, mask):
+        page = np.zeros((600, 800), bool)
+        page[box["y"]:box["y"] + box["h"], box["x"]:box["x"] + box["w"]] = mask
+        return page
+
+    def test_two_balloons_drawn_into_each_other_are_parted_where_they_meet(self):
         from scanlate import scanlate_render
         boxes = [self.BIG, self.SMALL]
         regions, masks = scanlate_render._clear_of_neighbouring_balloons(boxes, self._masks(boxes))
-        assert not masks[0][304 - 68:, :428 - 305].any() and masks[0][:304 - 68].all()
-        assert masks[1].all() and regions == boxes
+        big, small = (self._on_page(b, m) for b, m in zip(boxes, masks))
+        assert not (big & small).any() and regions == boxes
+        # Each keeps its own corner of the shared area, up to the line between its crossing points.
+        assert big[310, 420] and not small[310, 420]
+        assert small[420, 310] and not big[420, 310]
+        # And room is left between the two along that line.
+        ys, xs = np.nonzero(small[304:426, 305:428])
+        assert not big[np.minimum(ys + 304, 599), xs + 305 + 8].any()
+
+    def test_boxes_that_only_touch_are_kept_apart_too(self):
+        from scanlate import scanlate_render
+        left, right = {"x": 100, "y": 100, "w": 200, "h": 200}, {"x": 300, "y": 120, "w": 100, "h": 150}
+        _regions, masks = scanlate_render._clear_of_neighbouring_balloons([left, right], self._masks([left, right]))
+        assert masks[1].all()
+        assert masks[0][:, :190].all() and not masks[0][:, 193:].any()
+
+    def test_a_balloon_with_its_own_outline_in_front_of_another_keeps_all_its_room(self):
+        from scanlate import scanlate_render
+        boxes = [self.BIG, self.SMALL]
+        masks = self._masks(boxes)
+        masks[1][:, :4] = masks[1][:, -4:] = masks[1][:4] = masks[1][-4:] = False
+        masks[0][304 - 68:, :428 - 305] = False
+        _regions, out = scanlate_render._clear_of_neighbouring_balloons(boxes, masks)
+        assert (out[1] == masks[1]).all()
 
     def test_a_balloon_set_in_its_box_has_the_box_cut_clear_of_the_neighbour(self):
         from scanlate import scanlate_render
