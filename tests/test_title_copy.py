@@ -7,7 +7,7 @@ import pytest
 import db
 from core import Line
 from lib.errors import ConflictError, ForbiddenError, NotFoundError
-from services import drama_service, ownership_service, title_copy_service as tcs
+from services import drama_service, novel_genre_service, ownership_service, title_copy_service as tcs
 
 
 def _source(isolated_db):
@@ -58,7 +58,7 @@ def test_copy_keeps_what_made_each_line(isolated_db):
         rows = conn.execute("SELECT line_id, engine, prompt_version FROM line_provenance "
                             "WHERE drama_id = ?", (new_id,)).fetchall()
     assert [tuple(r) for r in rows] == [(copied_first, "ollama", "novel-translator-1")]
-    assert db.has_line_provenance_prompt(did, "novel-translator-1")
+    assert not novel_genre_service.keeps_earlier_voice(db.get_drama(new_id))
 
 
 def _snapshot_during_copy(monkeypatch, snapshot):

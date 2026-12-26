@@ -20,7 +20,8 @@ _NOT_COPIED = ("id", "created_at", "updated_at", "notion_page_id", "source_url",
                "source_url_full", "episode_number", "last_translate_errors",
                "owner_user_id", "is_private", "series_id", "media_hash")
 # Per-title tables copied row for row. Line ids are new, so tables that point
-# at a line id (notes, emotions, reading history) are left out.
+# at a line id (notes, emotions, reading history) are left out, except
+# line_provenance, which _copy_provenance copies through the line id map.
 _CHILD_TABLES = ("lines", "characters", "pages")
 # Written only once the files and rows are in: a series title with media and
 # no lines is what series auto-run queues paid runs on. The series itself is
