@@ -213,6 +213,20 @@ DARK_BALLOON_GLOW_PX = 6
 DARK_BALLOON_RETRY_INSET = 0.12
 # Text in a near-black balloon keeps this far from its outline.
 DARK_BALLOON_TEXT_MARGIN_PX = 14
+# A see-through grey or brown balloon inside a light outline: no lighter than MAX_TONE, with at least MIN_SHARE of
+# its inside within SPREAD of its tone; its lettering, the glow round that and the art behind it take the rest.
+TINTED_BALLOON_MAX_TONE = 190
+TINTED_BALLOON_SPREAD = 12
+TINTED_BALLOON_MIN_SHARE = 0.6
+# The detector's box takes in a burst's points and the part that a bright picture shows through.
+TINTED_BALLOON_BOX_COVER = 0.6
+# Its lettering differs from its tone by at least MARK_CONTRAST; what is this close to the lettering and more
+# than GLOW_CONTRAST off the tone is the lettering's soft halo.
+TINTED_BALLOON_MARK_CONTRAST = 45
+TINTED_BALLOON_GLOW_PX = 16
+TINTED_BALLOON_GLOW_CONTRAST = 4
+# In the middle of a balloon, a tone darker than this is easier to read in white than in black.
+BALLOON_WHITE_TEXT_BELOW = 117
 # A light balloon on a black panel: one light area fills at least this share of the box's middle half
 # (real ones read 0.72 and 0.93), is at least this much paper rather than ink (0.90 and 0.96), and holds
 # at least this many separate ink marks (15 and 15). The marks keep out a dark balloon with one heavy

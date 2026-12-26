@@ -26,9 +26,10 @@ from scanlate import scanlate_mopup
 from scanlate import scanlate_sfx
 from scanlate import scanlate_text_mask
 from scanlate import scanlate_effects
+from scanlate import scanlate_flat_tone
 from scanlate import scanlate_tilt
 from scanlate import scanlate_tuning
-from scanlate.scanlate_balloons import balloon_outside_mask, bubble_erase_mask, bubble_shape_mask, dark_balloon_inside, paper_balloon_in
+from scanlate.scanlate_balloons import balloon_outside_mask, bubble_erase_mask, bubble_shape_mask, dark_balloon_inside, one_tone, paper_balloon_in, with_kind_rule
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_fonts import _CJK_PUNCTUATION, _PLAIN, TypesetStyle, _find_font, _note_missing_cjk_font
 from scanlate.scanlate_ink import _fade_lettering, _sampled_inks, _text_fill, chosen_color
@@ -141,7 +142,7 @@ def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_font
     if (box["w"] * box["h"] >= _CRAMPED_PX_PER_CHAR * len(text)
             or (box.get("kind") or "bubble") not in SHAPE_FITTED_KINDS):
         return None
-    mask = _layout_mask(image_path, box, gray)
+    mask = _layout_mask(image_path, with_kind_rule(box), gray)
     if mask is None:
         return None
     category = box.get("font_category") or "regular"
@@ -246,7 +247,7 @@ def _placed_text(bubbles: list) -> tuple:
 def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, erase_marks: list | None,
                     text_mask=None) -> _Lettering:
     censored = scanlate_censor.Protected(page, bubbles, erase_marks)
-    to_render = [b for b in _placed_text(bubbles)[0] if not censored.covers(b)]
+    to_render = [with_kind_rule(b) for b in _placed_text(bubbles)[0] if not censored.covers(b)]
     # Shape masks follow the original lettering, so they are taken before
     # any bubble is erased.
     gray = (page_gray(image_path, page) if any(
@@ -532,13 +533,29 @@ def _cut_at_bottom(b: dict, shape_mask, gray) -> bool:
     return bool(shape_mask[-1].mean() > scanlate_tuning.CUT_BALLOON_EDGE_SHARE)
 
 
+_NO_OUTLINE_SHARE = 0.95  # of a balloon's box; an interior that fills more of it was stopped by no outline
+
+
+def _eroded(inside, margin: int):
+    import cv2
+
+    return cv2.erode(inside.astype(np.uint8), np.ones((2 * margin + 1,) * 2, np.uint8)) > 0
+
+
 def _layout_mask(image_path: str, b: dict, gray, text_mask=None):
     """The shape a balloon's text is set in: its interior with hatching dents filled in. `text_mask`:
     the page's Hi-SAM lettering mask. Letters joined to a drawing or a change of tone are a dent in
     the interior too, but they are erased before the text is set, so their room is given back."""
-    mask = bubble_shape_mask(image_path, b, image=gray, margin=scanlate_tuning.TYPESET_OUTLINE_MARGIN_PX)
+    if b.get("kind_rule") == "detector" and (room := _dark_balloon_layout_mask(gray, b)) is not None:
+        return room
+    margin = scanlate_tuning.TYPESET_OUTLINE_MARGIN_PX
+    mask = bubble_shape_mask(image_path, b, image=gray, margin=margin)
     if mask is None:
         return _dark_balloon_layout_mask(gray, b)
+    if b.get("kind_rule") == "detector" and mask.mean() >= _NO_OUTLINE_SHARE:
+        inside = scanlate_flat_tone.flat_paper_inside(gray, b)
+        if inside is not None:
+            return _eroded(inside, margin)
     mask = _without_small_dents(mask, _box_gray(gray, b, mask.shape),
                                 balloon_outside_mask(image_path, b, image=gray),
                                 _page_edge(gray.shape, b, mask.shape))
@@ -958,7 +975,7 @@ def _traced_dark_balloon(gray, b: dict):
     import cv2
 
     x, y, w, h = max(0, b["x"]), max(0, b["y"]), b["w"], b["h"]
-    found = dark_balloon_inside(gray, x, y, w, h)
+    found = dark_balloon_inside(gray, x, y, w, h, tinted=b.get("kind_rule") == "detector")
     if found is not None:
         return found
     t = scanlate_tuning
@@ -1011,6 +1028,8 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
     if not dark.any():
         return False
     tone = float(np.median(area[dark]))
+    if tone > t.CLASSIFY_OUTLINE_MAX_TONE and b.get("kind_rule") == "detector" and one_tone(area[dark]):
+        return _erase_from_tinted(page[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]], area, kept, tone)
     lettering = (area > tone + t.DARK_BALLOON_LETTERING_ABOVE) & kept
     glow = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.DARK_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
     erase = glow & kept
@@ -1028,6 +1047,24 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
     for r in np.flatnonzero(erase.any(axis=1)):
         nearest = clean_rows[np.abs(clean_rows - r).argmin()]
         ground[r][erase[r]] = row_tone[np.searchsorted(clean_rows, nearest)].astype(page.dtype)
+    return True
+
+
+def _erase_from_tinted(ground, area, kept, tone: float) -> bool:
+    """Paints the lettering out of `ground` (BGR, in place), the area of a see-through balloon, with the tone beside
+    it. `area`: the same in gray, `kept`: the balloon's inside off its rim. Dark letters have a light halo there and
+    light ones a dark one, which both fade out over many pixels. False when there was no lettering to paint out."""
+    import cv2
+
+    t = scanlate_tuning
+    off = np.abs(area.astype(np.int16) - tone)
+    marks = ((off > t.TINTED_BALLOON_MARK_CONTRAST) & kept).astype(np.uint8)
+    near = cv2.dilate(marks, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * t.TINTED_BALLOON_GLOW_PX + 1,) * 2)) > 0
+    soiled = (near & kept & (off > t.TINTED_BALLOON_GLOW_CONTRAST)).astype(np.uint8)
+    erase = (cv2.dilate(soiled, np.ones((5, 5), np.uint8)) > 0) & kept
+    if not erase.any() or not (kept & ~erase).any():
+        return False
+    ground[erase] = scanlate_text_mask.ground_without(ground, erase | ~kept)[erase]
     return True
 
 

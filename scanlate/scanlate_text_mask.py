@@ -204,7 +204,7 @@ _HALO_CONTRAST = 15
 _HALO_SHARE = 0.4  # of the ring round the lettering; a drawn mark passing by touches less of it
 
 
-def _ground_without(window: np.ndarray, taken: np.ndarray) -> np.ndarray:
+def ground_without(window: np.ndarray, taken: np.ndarray) -> np.ndarray:
     """`window` as it would be without the pixels in `taken`: each takes its nearest other pixel's colour,
     and marks narrower than _GROUND_PX are smoothed out."""
     import cv2
@@ -236,7 +236,7 @@ def _spare_art(page: np.ndarray, page_mask: np.ndarray, found: np.ndarray, x0: i
     fringe = distance <= _FRINGE_PX
     if not letters.any() or (distance <= _ERASE_DILATION_PX).all():
         return found, None
-    off_ground = cv2.absdiff(window, _ground_without(window, fringe)).max(axis=2)
+    off_ground = cv2.absdiff(window, ground_without(window, fringe)).max(axis=2)
     count, labels = cv2.connectedComponents(((off_ground > _ART_CONTRAST) & ~fringe).astype(np.uint8), connectivity=8)
     labels = labels.astype(np.intp)
     reach = np.zeros(count)
@@ -252,7 +252,7 @@ def _spare_art(page: np.ndarray, page_mask: np.ndarray, found: np.ndarray, x0: i
     if not (art & found).any():
         return found, None
     ring = ~fringe & (distance <= _HALO_PX)
-    halo = cv2.absdiff(window, _ground_without(window, distance <= _ERASE_DILATION_PX)).max(axis=2) > _HALO_CONTRAST
+    halo = cv2.absdiff(window, ground_without(window, distance <= _ERASE_DILATION_PX)).max(axis=2) > _HALO_CONTRAST
     if halo[ring].mean() > _HALO_SHARE:
         return found, None
     soiled = cv2.dilate(((off_ground > _PLAIN_CONTRAST) | fringe).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0

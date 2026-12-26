@@ -54,7 +54,9 @@ def estimate_text_angle(page_bgr, box: dict) -> float:
     if _row_sharpness(points, 90.0) >= scores[best]:
         return 0.0
     angle = float(angles[best])
-    if abs(angle) < scanlate_tuning.TILT_MIN_DEG or scores[best] < scanlate_tuning.TILT_MIN_GAIN * level:
+    # Sharpest at the end of the search means still getting sharper: corners of art, not rows of lettering.
+    if not scanlate_tuning.TILT_MIN_DEG <= abs(angle) < scanlate_tuning.TILT_MAX_DEG \
+            or scores[best] < scanlate_tuning.TILT_MIN_GAIN * level:
         return 0.0
     return angle
 
