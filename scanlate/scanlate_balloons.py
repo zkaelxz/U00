@@ -212,7 +212,7 @@ def dark_balloon_inside(gray, x: int, y: int, w: int, h: int, tinted: bool = Fal
             or (cx + cw >= roi.shape[1] and x1 < pw) or (cy + ch >= roi.shape[0] and y1 < ph)):
         return None
     body = (labels == label).astype(np.uint8)
-    _close_along_page_edge(body, y0 == 0, y1 == ph, x0 == 0, x1 == pw)
+    _close_along_page_edge(body, light, t.CUT_LETTERING_MAX_STROKE * min(w, h), (y0 == 0, y1 == ph, x0 == 0, x1 == pw))
     contours, _ = cv2.findContours(body, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     filled = np.zeros_like(dark)
     cv2.drawContours(filled, contours, -1, 1, thickness=-1)
@@ -240,13 +240,27 @@ def dark_balloon_inside(gray, x: int, y: int, w: int, h: int, tinted: bool = Fal
     return filled, x0, y0
 
 
-def _close_along_page_edge(body, top: bool, bottom: bool, left: bool, right: bool) -> None:
-    """Joins the ends of a balloon's inside `body` (0/1, in place) along each side that is the page's own edge.
-    Lettering that the edge cuts is open to it there, and would count as outside the balloon."""
-    for edge, cut in ((body[0], top), (body[-1], bottom), (body[:, 0], left), (body[:, -1], right)):
+def _close_along_page_edge(body, light, thickest: float, cut: tuple) -> None:
+    """Joins a balloon's inside `body` (0/1, in place) across the lettering that the page's own edge cuts, which
+    would count as outside the balloon: it is open to that edge. `cut`: whether the top, bottom, left and right side
+    are the page's edge. `light`: the light marks; one with strokes over `thickest` px is art, and stays outside."""
+    import cv2
+
+    if not any(cut):
+        return
+    count, labels = cv2.connectedComponents(light, connectivity=8)
+    thickness = np.zeros(count)
+    # Bordered: at the edge a mark is cut, not thicker.
+    bordered = cv2.copyMakeBorder(light, 1, 1, 1, 1, cv2.BORDER_CONSTANT)
+    inner = cv2.distanceTransform(bordered, cv2.DIST_L2, 5)[1:-1, 1:-1]
+    np.maximum.at(thickness, labels.ravel(), 2 * inner.ravel())
+    sides = (np.s_[0, :], np.s_[-1, :], np.s_[:, 0], np.s_[:, -1])
+    for side in (s for s, on_edge in zip(sides, cut) if on_edge):
+        edge, marks = body[side], labels[side]
         at = np.flatnonzero(edge)
-        if cut and at.size:
-            edge[at[0]:at[-1] + 1] = 1
+        for start, end in zip(at[:-1], at[1:]):
+            if thickness[marks[start:end]].max() <= thickest:
+                edge[start:end] = 1
 
 
 def one_tone(body) -> bool:

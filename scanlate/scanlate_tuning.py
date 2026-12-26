@@ -275,6 +275,9 @@ TINTED_BALLOON_BOX_COVER = 0.6
 TINTED_BALLOON_MARK_CONTRAST = 45
 TINTED_BALLOON_GLOW_PX = 16
 TINTED_BALLOON_GLOW_CONTRAST = 4
+# Light marks at the page's edge are a cut balloon's own lettering while their strokes are no thicker than this
+# share of its smaller side; hair or a face that crosses it there is.
+CUT_LETTERING_MAX_STROKE = 0.1
 # In the middle of a balloon, a tone darker than this is easier to read in white than in black.
 BALLOON_WHITE_TEXT_BELOW = 117
 # A light balloon on a black panel: one light area fills at least this share of the box's middle half
@@ -479,6 +482,9 @@ TYPESET_SIDE_PAD_EM = 0.25
 TILT_MIN_DEG = 10.0
 TILT_MAX_DEG = 45.0
 TILT_MIN_GAIN = 1.25
+# At TILT_MAX_DEG itself: level and vertical lettering reached 2.26 there on the test pages, a line that
+# does slant that far 2.5 to 6.
+TILT_END_MIN_GAIN = 2.5
 TILT_MIN_INK_PX = 40
 TILT_MIN_CHARS = 3
 TILT_GLYPH_MAX_OF_BOX = 0.4
