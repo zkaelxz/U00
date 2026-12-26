@@ -242,10 +242,11 @@ Raw and translated text side by side, for proofing and language learning.
 - **Baihe unreachable**: the Library says so once, with Retry, and reloads itself within a few seconds of
   Baihe answering again; a page you have not opened yet in that tab shows the same "Could not reach Baihe"
   text and reloads when Baihe is back, instead of the browser's error page. If that page still does not load
-  while Baihe is answering, it stops reloading and shows the error with **Copy error** and **Reload**. On a wide window a small green dot
-  on the **You** button at the top right means Baihe answers; it is checked again every 30 seconds and
-  whenever you come back to the window, so the top bar shows the "Can't reach Baihe" badge when Baihe stops
-  and the dot again once it answers (a phone shows only the badge).
+  while Baihe is answering, it reloads once, then stops and shows the error with **Copy error** and
+  **Reload**. On a wide window a small green dot on the **You** button at the top right means Baihe answers;
+  it is checked again every 30 seconds and whenever you come back to the window, so the top bar shows the
+  "Can't reach Baihe" badge when Baihe stops and the dot again once it answers (a phone shows only the
+  badge).
 - **+ Add** at the top right of the Library (for anyone who can add titles; on a phone, **Add** in the
   bottom bar) opens the Add page, which has the link box, **Choose a file**, **Add a title by hand** and **Open
   Text**. In its Add box, paste a link or choose a file, then
