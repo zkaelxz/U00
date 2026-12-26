@@ -606,12 +606,11 @@ def _with_planted_wal(data, wal_name):
     return _rewrite(data, replace={"library.db": image}, extra={wal_name: wal})
 
 
-@pytest.mark.parametrize("wal_name", [".migrated_upload.db-wal", ".uploaded_library.db-wal"])
-def test_planted_wal_for_staging_scratch_not_replayed(isolated_db, wal_name):
-    """The staging folder's own scratch copies of the upload are opened read-write; a zip member
-    beside one must not change the rows the check step saw."""
+def test_planted_wal_for_staging_scratch_not_replayed(isolated_db):
+    """Staging's scratch copy of the upload is opened read-write; a zip member beside it must
+    not change the rows the check step saw."""
     _new("A")
-    data = _with_planted_wal(_backup_bytes(), wal_name)
+    data = _with_planted_wal(_backup_bytes(), ".migrated_upload.db-wal")
     lrs.restore_library_backup(data, db.LIBRARY_DIR)
     assert [d["title_en"] for d in db.list_dramas()] == ["A"]
 
