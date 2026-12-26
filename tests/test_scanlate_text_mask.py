@@ -150,10 +150,11 @@ def test_a_drawn_line_beside_the_lettering_is_not_cut(monkeypatch):
 
 def test_clean_ground_is_kept_for_the_fill_only_where_art_is_in_the_way(monkeypatch):
     page, page_mask, asked = _page_with_art_under_the_grown_mask(monkeypatch)
+    shade = np.linspace(255, 135, 300)[None, :, None]       # lettering on flat ground never reaches the model
+    page[:] = np.where(page == 0, 0, shade).astype(np.uint8)
     plain = page.copy()
-    plain[80:83, 157:210] = 255
-    balloon = np.ones((80, 140), bool)          # outside one, lettering on flat ground never reaches the model
-    assert tm.erase_region(page, BOX, page_mask, balloon) and tm.erase_region(plain, BOX, page_mask, balloon)
+    plain[80:83, 157:210] = shade[:, 157:210]
+    assert tm.erase_region(page, BOX, page_mask) and tm.erase_region(plain, BOX, page_mask)
     beside_art, without_art = asked
     assert beside_art.sum() < 0.8 * without_art.sum()  # far more than the line's own few pixels
     assert without_art.sum() == tm.region_erase_mask(page_mask, BOX).sum()
@@ -619,10 +620,122 @@ def test_a_letter_that_touches_art_is_erased_only_where_there_is_no_balloon_outl
     assert bool(page[60:105, 135:170].min() > 200) is erased
 
 
-def test_a_sign_on_a_flat_colour_is_erased_without_the_model_but_a_balloon_is_not(scribbling_model):
+@pytest.mark.parametrize("kind, inside", [("sign", None), ("bubble", np.ones((80, 140), bool))])
+def test_lettering_on_a_flat_colour_is_erased_without_the_model(scribbling_model, kind, inside):
     page, letters = _page_with_lettering()
-    sign = page.copy()
-    assert tm.erase_region(sign, {**BOX, "kind": "sign"}, letters)
-    assert sign[letters].min() >= 250 and not scribbling_model
-    assert tm.erase_region(page, BOX, letters, np.ones((80, 140), bool))
+    assert tm.erase_region(page, {**BOX, "kind": kind}, letters, inside)
+    assert page[letters].min() >= 250 and not scribbling_model
+
+
+def _balloon_cut_by_its_panel(paper=255):
+    """(page, box, inside, letters): a balloon that runs into its panel's frame, on a striped picture, with
+    lettering 5 px from its outline."""
+    page = np.full((300, 300, 3), 255, np.uint8)
+    page[20:280, 20:280:4] = 60
+    balloon = np.zeros(page.shape[:2], np.uint8)
+    cv2.ellipse(balloon, (190, 150), (110, 90), 0, 0, 360, 1, -1)
+    balloon[:, 250:] = 0
+    page[balloon > 0] = (paper if np.isscalar(paper) else paper[balloon > 0][:, None])
+    cv2.ellipse(page, (190, 150), (110, 90), 0, 0, 360, (0, 0, 0), 3)
+    page[20:280, 250:253], page[:, 253:] = 0, 255
+    letters = np.zeros(page.shape[:2], bool)
+    for x in (92, 120, 150, 180, 210, 236):
+        for y in range(115, 185, 16):
+            letters[y:y + 11, x:x + 9:3] = letters[y:y + 11:5, x:x + 9] = True
+    page[letters] = 0
+    box = {"x": 78, "y": 58, "w": 174, "h": 184, "kind": "bubble", "kind_rule": "detector"}
+    return page, box, balloon[58:242, 78:252] > 0, letters
+
+
+def test_the_model_draws_nothing_on_the_plain_paper_of_a_balloon_cut_by_its_panel(scribbling_model):
+    page, box, inside, letters = _balloon_cut_by_its_panel()
+    before = page.copy()
+    assert tm.erase_region(page, box, letters, inside)
+    assert page[cv2.erode(np.pad(inside, ((58, 58), (78, 48))).astype(np.uint8), np.ones((13, 13))) > 0].min() >= 250
+    assert sum(scribbling_model) < 0.05 * tm.region_erase_mask(letters, box).sum()   # beside the outline
+    outside = np.ones(letters.shape, bool)
+    outside[58:242, 78:252] = ~inside
+    assert (page[outside] == before[outside]).all()
+
+
+def test_a_balloon_whose_paper_is_shaded_is_left_to_the_model(scribbling_model):
+    shade = np.tile(np.linspace(120, 250, 300).astype(np.uint8), (300, 1))
+    page, box, inside, letters = _balloon_cut_by_its_panel(shade)
+    before = page.copy()
+    assert tm.erase_region(page, box, letters, inside)
+    assert scribbling_model and (page[(page != before).any(axis=2)] == 7).all()
+
+
+def test_a_bit_of_a_letter_the_mask_missed_does_not_bring_the_model_in(scribbling_model):
+    page, box, inside, letters = _balloon_cut_by_its_panel()
+    page[190:200, 150:154] = 0                  # mostly outside the grown mask, like small print beside a letter
+    assert tm.erase_region(page, box, letters, inside)
+    assert page[115:180, 100:240].min() >= 250
+
+
+def test_a_drawing_that_runs_through_a_balloons_lettering_is_left_to_the_model(scribbling_model):
+    page, box, inside, letters = _balloon_cut_by_its_panel()
+    page[60:240, 164:168] = 90
+    letters[60:240, 160:172] = False
+    letters[140:150, 140:200] = True
+    page[letters] = 0
+    assert tm.erase_region(page, box, letters, inside)
+    assert scribbling_model
+
+
+def test_a_pale_line_drawn_behind_a_balloons_letters_is_left_to_the_model(scribbling_model):
+    page, box, inside, letters = _balloon_cut_by_its_panel()
+    page[105:190, 130:134] = 190                 # its ends beside the lettering are as small as a missed letter
+    page[letters] = 0
+    assert tm.erase_region(page, box, letters, inside)
+    assert (page[135:160, 130:134] == 7).any()
+
+
+_FLOATING = {**BOX, "kind_rule": "light"}
+
+
+def _screen(kind, size=(200, 300)):
+    page = np.full((*size, 3), 255, np.uint8)
+    rows, cols = np.indices(size)
+    pitch = 8 if kind == "small dots" else 12
+    page[(cols + rows) % pitch < 2 if kind == "hatching" else (cols % pitch < 2) & (rows % pitch < 2)] = 90
+    return page
+
+
+@pytest.mark.parametrize("kind", ["small dots", "sparse dots", "hatching"])
+@pytest.mark.parametrize("where", ["balloon", "floating", "caption"])
+def test_lettering_on_a_screen_is_left_to_the_model(kind, where):
+    page, mask = _screen(kind), np.zeros((200, 300), np.uint8)
+    mask[70:130, 50:250] = 255
+    blocked = None if where == "caption" else np.pad(np.zeros((180, 280), bool), 10, constant_values=True)
+    assert (tm.fill_flat_ground(page, mask, blocked, None, where == "floating") == mask).all()
+
+
+def test_floating_lettering_beside_a_letter_the_mask_missed_does_not_bring_the_model_in(scribbling_model):
+    page, letters = _page_with_lettering()
+    page[110:118, 60:66] = 0
+    assert tm.erase_region(page, _FLOATING, letters, np.ones((80, 140), bool))
+    assert page[letters].min() >= 250 and not scribbling_model
+
+
+@pytest.mark.parametrize("drawn", ["dots", "a line through it", "soft tone"])
+def test_floating_lettering_on_a_drawn_ground_is_left_to_the_model(scribbling_model, drawn):
+    page, letters = _page_with_lettering()
+    if drawn == "dots":
+        page[::6, ::6] = page[1::6, ::6] = page[::6, 1::6] = page[1::6, 1::6] = page[2::6, ::6] = 0
+    elif drawn == "soft tone":
+        page[50:120, 90:110] = 225
+    else:
+        page[:, 115:118] = 0
+    page[letters] = 0
+    assert tm.erase_region(page, _FLOATING, letters, np.ones((80, 140), bool))
+    assert scribbling_model
+
+
+def test_a_stray_dot_of_the_mask_beside_a_small_drawing_is_left_to_the_model(scribbling_model):
+    page, letters = np.full((200, 300, 3), 255, np.uint8), np.zeros((200, 300), bool)
+    cv2.circle(page, (100, 90), 9, (0, 0, 0), 2)            # an eye
+    letters[90:94, 107:111] = letters[60:70, 60:70] = True
+    page[letters] = 0
+    assert tm.erase_region(page, _FLOATING, letters, np.ones((80, 140), bool))
     assert scribbling_model
