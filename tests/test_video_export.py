@@ -277,6 +277,22 @@ def test_burned_in_preview_reads_supported_inputs(tmp_path, kind):
     assert os.path.getsize(out) > 0
 
 
+@_needs_ffmpeg
+def test_burned_in_preview_takes_an_odd_sized_full_colour_source(tmp_path):
+    # A window capture: odd width and height, and not 4:2:0.
+    if " subtitles " not in subprocess.run(["ffmpeg", "-hide_banner", "-filters"],
+                                           capture_output=True, text=True, timeout=30).stdout:
+        pytest.skip("this ffmpeg has no subtitles filter")
+    if " libx264 " not in _encoders():
+        pytest.skip("this ffmpeg has no libx264 encoder")
+    video = str(tmp_path / "odd.mkv")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=d=1:s=65x49:r=10",
+                    "-pix_fmt", "yuv444p", "-c:v", "ffv1", video], check=True, timeout=60)
+    out = str(tmp_path / "p.mp4")
+    ve.render_preview_clip(video, "[Script Info]\n", out, 0.0, 0.5)
+    assert os.path.getsize(out) > 0
+
+
 def test_the_local_format_whitelist_names_no_playlist_or_network_format():
     names = set(ve.LOCAL_MEDIA_FORMATS.split(","))
     risky = {"hls", "dash", "concat", "ffconcat", "imf", "image2", "lavfi", "sdp",
