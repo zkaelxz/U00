@@ -62,3 +62,35 @@ def test_glow_beyond_follows_only_the_glows_hue():
     found[28:32, 28:32] = True
     extra = scanlate_glow_erase.glow_beyond(roi, found, (110, 40, 150))
     assert extra[25, 25] and not extra[30, 45]
+
+
+def _caption_with_dots(dot_height: int = 8):
+    page = np.full((160, 420, 3), GREY, np.uint8)
+    letters = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(letters, "AB", (40, 100), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 7)
+    page[letters > 0] = (255, 255, 255)
+    box = {"x": 30, "y": 50, "w": 120, "h": 70, "kind": "caption"}
+    for left in (160, 172, 184):   # an ellipsis just past the right edge of the box
+        page[100:100 + dot_height, left:left + 8] = (255, 255, 255)
+    return page, letters > 0, box
+
+
+def test_the_dots_of_an_ellipsis_a_tight_box_leaves_out_are_erased_with_the_text():
+    page, letters, box = _caption_with_dots()
+    assert scanlate_glow_erase.trailing_dots(page, box, letters)
+    assert tm.erase_region(page, box, letters)
+    assert page[98:112, 158:196].max() < 200
+
+
+def test_a_big_light_shape_past_the_box_is_art_and_stays():
+    page, letters, box = _caption_with_dots()
+    page[60:120, 160:200] = (255, 255, 255)   # a drawn shape of the lettering's colour, far taller than a dot
+    assert scanlate_glow_erase.trailing_dots(page, box, letters) == []
+    tm.erase_region(page, box, letters)
+    assert (page[60:120, 160:200] == 255).all()
+
+
+def test_dots_of_another_grey_than_the_lettering_are_left():
+    page, letters, box = _caption_with_dots()
+    page[100:108, 160:200] = (30, 30, 30)
+    assert scanlate_glow_erase.trailing_dots(page, box, letters) == []

@@ -451,12 +451,18 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     # must not pass for this box's own, or the caller skips the erase that would remove it.
     if not own.any() or int(local.sum()) < _MIN_MASK_PX:
         return False
+    # The dots of an ellipsis that a tight box leaves just outside it go with the text.
+    dots = scanlate_glow_erase.trailing_dots(page, box, page_mask) if inside is None else []
     ax0, ay0 = max(0, x0 - _CONTEXT_PX), max(0, y0 - _CONTEXT_PX)
     ax1, ay1 = min(w, x0 + local.shape[1] + _CONTEXT_PX), min(h, y0 + local.shape[0] + _CONTEXT_PX)
+    if dots:
+        ax1 = min(w, max(ax1, max(d[2] for d in dots) + _CONTEXT_PX))
     roi = page[ay0:ay1, ax0:ax1]
     in_box = np.s_[y0 - ay0:y0 - ay0 + local.shape[0], x0 - ax0:x0 - ax0 + local.shape[1]]
     found, blocked = np.zeros(roi.shape[:2], bool), np.zeros(roi.shape[:2], bool)
     found[in_box] = local
+    for dx0, dy0, dx1, dy1 in dots:
+        found[max(0, dy0 - ay0):dy1 - ay0, max(0, dx0 - ax0):dx1 - ax0] = True
     if inside is not None and np.shape(inside) == local.shape:
         blocked[in_box] = ~np.asarray(inside, bool)
     # Without a balloon's outline to mistake for a stroke, a big title's strokes can be as long as they are.
