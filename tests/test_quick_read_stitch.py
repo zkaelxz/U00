@@ -235,6 +235,19 @@ def test_a_gutter_too_far_from_the_seam_is_not_used():
     assert [_size(c) for c in out] == [_size(p) for p in pages] and out[0]["cut_edges"] == ("bottom",)
 
 
+def test_parts_too_big_to_send_leave_the_pair_marked_as_cut():
+    pages = _strip_cut_in_two("p0", "p1", gutter_at=1700)
+    out = quick_read_stitch.stitch(pages, 1000)
+    assert [_size(c) for c in out] == [_size(p) for p in pages] and out[1]["cut_edges"] == ("top",)
+
+
+def test_a_third_page_is_not_joined_to_a_pair_whose_seam_was_moved():
+    third = _page("p2", height=300)
+    pages = _strip_cut_in_two("p0", "p1") + [third]
+    out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
+    assert [c["key"] for c in out] == ["p0", "p1", "p2"] and out[1]["cut_edges"] == ("top",)
+
+
 def test_tall_pages_of_different_widths_are_left_alone():
     narrow = _strip_cut_in_two("p0", "p1", width=700)[0]
     wide = _strip_cut_in_two("p2", "p3")[1]
