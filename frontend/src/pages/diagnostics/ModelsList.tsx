@@ -86,13 +86,14 @@ export function ModelsList({ engines, cache, pc, onChanged, onGoTo, openSignal }
       </li>
     )
   }
-  const group = (title: string, label: string, items: ReactNode[]) =>
+  const fileGroup = (items: ReactNode[]) =>
     items.length > 0 && (
-      <>
-        <h2 className="subhead">{title}</h2>
-        <ul className="diag-rows diag-cache" aria-label={label}>{items}</ul>
-      </>
+      <Section title="Other model files" count={items.length} summary={formatDecimalBytes(totalFileBytes)}
+        storageKey="diagnostics.modelgroup.files" keepFold>
+        <ul className="diag-rows diag-cache scroll-box" aria-label="Model files">{items}</ul>
+      </Section>
     )
+  const totalFileBytes = (cache?.model_files ?? []).reduce((n, m) => n + m.size_bytes, 0)
 
   const { rows, other } = reconcileModels(engines, cache?.hf_cache ?? [])
   const sortControl = (cache?.hf_cache.length ?? 0) > 1 && (
@@ -111,6 +112,7 @@ export function ModelsList({ engines, cache, pc, onChanged, onGoTo, openSignal }
   )
   return (
     <Section title="Models" storageKey="diagnostics.models" summary={cache && hasCache ? modelCacheSummary(cache) : 'No downloads yet'} openSignal={openSignal}>
+      <div className="model-groups">
       {sortControl}
       {rows.length > 0 && (
         <>
@@ -167,7 +169,7 @@ export function ModelsList({ engines, cache, pc, onChanged, onGoTo, openSignal }
           ))}
         </>
       )}
-      {cache && group('Other model files', 'Model files', cache.model_files.map((m) => (
+      {cache && fileGroup(cache.model_files.map((m) => (
         <li key={`${m.folder}:${m.name}`}>
           <span>{m.name} ({MODEL_FOLDER_LABELS[m.folder]}) · {formatDecimalBytes(m.size_bytes)}</span>
           {del(`file:${m.folder}:${m.name}`, m.name, () => deleteModelFile(m.folder, m.name))}
@@ -176,6 +178,7 @@ export function ModelsList({ engines, cache, pc, onChanged, onGoTo, openSignal }
       {hasCache && canDelete && (
         <p className="muted">A deleted model downloads again when a feature needs it. Deleting waits for running jobs.</p>
       )}
+      </div>
       {notice && <p role="status">{notice}</p>}
       <ErrorBanner error={error} describe={{ pcOnly: true, serverText: true }} onDismiss={() => setError(null)} />
     </Section>

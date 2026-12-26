@@ -230,6 +230,13 @@
 
 /* Setup > models: an engine row with its downloads indented under it. */
 .diag-rows.model-engines > li { display: block; }
+/* One rhythm for every block on the Models pane: same gap, same left edge, a divider between groups. */
+.model-groups { display: grid; gap: var(--space-3); min-width: 0; }
+.model-groups > h2.subhead { margin: var(--space-2) 0 0; }
+.model-groups details.section.section { margin: 0; padding: var(--space-2) 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; box-shadow: none; }
+.model-groups .diag-rows.model-engines > li { padding: var(--space-2) 0 var(--space-3); border-bottom: 1px solid var(--border); }
+.model-groups .diag-rows.model-engines > li > details.section.section { border-top: 0; padding: 0; }
+.model-groups .diag-cache { padding-left: var(--space-3) !important; }
 .diag-rows.model-engines .diag-cache { padding-left: var(--space-3) !important; }
 /* One model per line: name, state, then its own Download; the button wraps under the name on a phone. */
 .model-downloads { list-style: none; margin: var(--space-1) 0 0; padding-left: var(--space-3); display: grid; gap: var(--space-2); }
