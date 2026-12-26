@@ -1238,6 +1238,19 @@ test.describe('with sound', () => {
       await spokenRowAtFollowPlace(page, 3000)
     })
 
+    test("a scroll-bar drag while the page's glide is still running waits for the person", async ({ page }) => {
+      await playFrom(page, '0:14')
+      await spokenRowAtFollowPlace(page, 3000)
+      // A scrollBy that does nothing leaves the page's glide marked as running, however fast the browser is.
+      await list(page).evaluate((ol) => { ol.scrollBy = () => {} })
+      const before = await currentRow(page)
+      await expect.poll(() => currentRow(page)).toBeGreaterThan(before)
+      await list(page).evaluate((ol) => { delete (ol as Partial<HTMLElement>).scrollBy })
+      await scrollListTo(page, 'end')
+      const after = await afterNextLine(page, 20)
+      expect(Math.max(...after.map((a) => a.gap))).toBeLessThanOrEqual(2)
+    })
+
     test('a wheel that ends the first glide early does not leave a later scroll-bar drag uncounted', async ({ page }) => {
       await playFrom(page, '0:14')
       await spokenRowAtFollowPlace(page, 3000)

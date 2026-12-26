@@ -392,10 +392,16 @@ def _placing(placed: list | None, b: dict) -> dict | None:
     return placed[-1]
 
 
+def region_name(b: dict) -> str:
+    """The name the page view gives a box: "Region N", N counted from 1 in reading order."""
+    order = b.get("reading_order")
+    return f"Region {order + 1}" if isinstance(order, int) and not isinstance(order, bool) else "A region"
+
+
 def _note_tiny_text(notes: list | None, regions: list, sizes: list) -> None:
     for b, size in zip(regions, sizes):
         if notes is not None and size <= scanlate_tuning.TYPESET_MIN_READABLE_PX:
-            notes.append(("warning", f"Region {b.get('reading_order', '?')} text fits only "
+            notes.append(("warning", f"{region_name(b)} text fits only "
                                      f"at {size}px — may be illegible. Review manually."))
 
 
@@ -699,7 +705,7 @@ def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, repo
         effect_letter(pil_img, _lettering_box(gray, b) if m is None else b, size, m)
         tilted = True
     if effects and fx_report.get("limited") and notes is not None:
-        notes.append(("info", f"Region {b.get('reading_order', '?')}: the letters were made smaller to fit the "
+        notes.append(("info", f"{region_name(b)}: the letters were made smaller to fit the "
                               "stretch in the box; widen or heighten the box to keep their size."))
     return tilted
 
