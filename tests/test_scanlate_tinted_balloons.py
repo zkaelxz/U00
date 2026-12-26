@@ -99,9 +99,33 @@ def test_a_page_of_the_library_gets_back_the_rule_that_set_a_kind(confidence, ki
     assert scanlate_balloons.with_kind_rule({"kind": kind, "kind_confidence": confidence}).get("kind_rule") == rule
 
 
-def test_a_slant_at_the_end_of_the_search_is_no_slant():
+def test_the_corners_round_a_balloon_give_no_slant():
     page = np.full((300, 300, 3), 180, np.uint8)
     for corner in ((0, 0), (299, 299)):
         cv2.circle(page, corner, 105, (0, 0, 0), -1)
     box = {"x": 0, "y": 0, "w": 300, "h": 300, "source_text": "가나다라마"}
     assert scanlate_tilt.estimate_text_angle(page, box) == 0.0
+
+
+def test_hair_that_crosses_a_balloon_at_the_page_edge_is_not_its_lettering():
+    page = np.full((460, 500, 3), 255, np.uint8)
+    cv2.ellipse(page, (250, 60), (170, 150), 0, 0, 360, (15, 15, 15), -1)
+    cv2.ellipse(page, (190, 0), (35, 45), 0, 0, 360, (232, 232, 232), -1)
+    cv2.putText(page, "HOHO", (190, 130), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (255, 255, 255), 3)
+    before, box = page.copy(), dict(BOX, x=90, y=0, w=320, h=205)
+    scanlate_render._flat_erase_dark_balloon(page, cv2.cvtColor(page, cv2.COLOR_BGR2GRAY),
+                                             scanlate_balloons.with_kind_rule(box))
+    hair = np.zeros(page.shape[:2], np.uint8)
+    cv2.ellipse(hair, (190, 0), (33, 43), 0, 0, 360, 1, -1)
+    assert (page[hair > 0] == before[hair > 0]).all()
+
+
+@pytest.mark.parametrize("slant", [-45, 40, 45])
+def test_steep_rows_of_lettering_keep_their_slant(slant):
+    page = np.full((400, 400), 255, np.uint8)
+    for y in (190, 235):
+        cv2.putText(page, "HOHOHOHO", (80, y), cv2.FONT_HERSHEY_SIMPLEX, 1.1, 0, 3)
+    turned = cv2.warpAffine(page, cv2.getRotationMatrix2D((200, 200), -slant, 1), (400, 400), borderValue=255)
+    box = {"x": 0, "y": 0, "w": 400, "h": 400, "source_text": "가나다라마"}
+    angle = scanlate_tilt.estimate_text_angle(cv2.cvtColor(turned, cv2.COLOR_GRAY2BGR), box)
+    assert abs(angle - slant) <= 1
