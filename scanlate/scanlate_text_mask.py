@@ -8,6 +8,7 @@ import numpy as np
 
 import model_pins
 import vram
+from scanlate import scanlate_flat_tone
 
 TEXT_MASK_REPO = "mayocream/koharu-text-sam-ts-l"
 TEXT_MASK_FILE = "model.safetensors"
@@ -465,6 +466,8 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     erase = spared | cut
     if art is not None:
         roi, erase = _fill_two_tones(roi, erase, art)
+    elif not blocked.any() or box.get("kind_rule") == "light":
+        roi, erase = scanlate_flat_tone.fill_two_colours(roi, erase, page_mask[ay0:ay1, ax0:ax1])
     roi_mask = erase.astype(np.uint8) * 255
     if inside is None:  # a balloon's own flat ground is evened out afterwards (scanlate_mopup)
         roi = roi.copy()

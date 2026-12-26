@@ -248,6 +248,9 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
                     text_mask=None) -> _Lettering:
     censored = scanlate_censor.Protected(page, bubbles, erase_marks)
     to_render = [with_kind_rule(b) for b in _placed_text(bubbles)[0] if not censored.covers(b)]
+    if text_mask is not None:
+        to_render = [dict(b, kind="sign") if b.get("kind") == "caption"
+                     and scanlate_art_text.on_dark_bar(page, b, text_mask) else b for b in to_render]
     # Shape masks follow the original lettering, so they are taken before
     # any bubble is erased.
     gray = (page_gray(image_path, page) if any(
