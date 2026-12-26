@@ -327,8 +327,7 @@ def _title_name(drama: Optional[dict]) -> str:
 
 def _translate_engine(drama: dict) -> str:
     from services import engine_routing_service
-    return (drama.get("translation_engine")
-            or engine_routing_service.resolve_capability("translation.cheap"))
+    return engine_routing_service.title_translation_engine(drama)
 
 
 def _item_changed_rows(item: dict, drama: Optional[dict]) -> list:

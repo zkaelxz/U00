@@ -21,7 +21,7 @@ from jobs import gpu_slots, job_launch
 from engine_backends import translate_pipeline, fallback, pricing, engine_registry, llm_tasks, paid_calls
 from engine_backends import gemini as engine_gemini
 from engine_backends import shared as engine_shared
-from engine_backends import alignment_judge, medium_prompts, stream_recipe
+from engine_backends import alignment_judge, medium_prompts, novel_recipe, stream_recipe
 from engine_backends.llm_feature_prompts import matching_glossary_terms
 from translate import translation_guide as tguide
 from translate import translation_memory
@@ -70,7 +70,8 @@ def build_run_style_context(drama_id, drama, lines, style_preset, with_emotions=
     memory_examples: add the series' approved translation-memory pairs closest
     to these lines to the prompt (off unless the Translate form asks).
     engine_name/model: the run's engine (Translate, the Library batch, Fix flagged and line
-    AI pass them); the plain stream prompt applies only to a Gemma 4 run (see plain_stream_prompt)."""
+    AI pass them); the plain stream prompt and the translator novel prompt apply only to a
+    Gemma 4 run (see plain_stream_prompt, translator_novel_prompt)."""
     include_genre_notes, default_female_pronouns = resolve_style_toggles(
         drama, include_genre_notes, default_female_pronouns)
     series_id = (drama or {}).get("series_id")
@@ -98,6 +99,16 @@ def build_run_style_context(drama_id, drama, lines, style_preset, with_emotions=
         style_guidelines += language_pack_service.block_for(drama, lines, glossary_terms)
         style_guidelines += vdb_names_service.block_for(drama, lines, glossary_terms)
         return glossary_terms, style_guidelines, tguide.build_speaker_labels(drama_chars, series_chars)
+    if translator_novel_prompt(drama, engine_name, model):
+        # The preset rules, genre notes, learned style and emotion notes are left out:
+        # the recipe was preferred as a short prompt, and each of those adds rules to it.
+        style_guidelines = novel_recipe.build_guidelines(
+            glossary_terms,
+            tguide.FEMALE_PRONOUN_DEFAULT_GUIDANCE if default_female_pronouns else "",
+            tguide.build_character_guidance(series_chars, drama_chars, default_female_pronouns))
+        style_guidelines += language_pack_service.block_for(drama, lines, glossary_terms)
+        style_guidelines += vdb_names_service.block_for(drama, lines, glossary_terms)
+        return glossary_terms, style_guidelines, tguide.build_speaker_labels(drama_chars, series_chars)
     style_guidelines = tguide.build_style_guidelines(
         style_preset, glossary_terms=glossary_terms,
         include_genre_notes=include_genre_notes,
@@ -118,6 +129,13 @@ def plain_stream_prompt(drama, engine_name, model=None) -> bool:
     return (bool(engine_name) and medium_prompts.kind_for(drama) == "stream"
             and engine_registry.is_gemma4(engine_name, model)
             and bool(settings_service.get("stream_plain_prompt")))
+
+
+def translator_novel_prompt(drama, engine_name, model=None) -> bool:
+    """Whether a run uses the translator prompt: a historical Chinese novel on Gemma 4,
+    the only genre and model it was marked on."""
+    return (bool(engine_name) and bool(drama) and engine_registry.is_gemma4(engine_name, model)
+            and novel_genre_service.title_setting(drama) == "historical")
 
 
 def _memory_examples(series_id, lines) -> list:
@@ -681,8 +699,8 @@ def _plan_bulk_title(results, did, drama, api_keys, models, expected_engines,
     """Checks the engine, key and spend cap for one queued title and builds its
     engine. Records the skip or error in `results` and returns None when the
     title can't run; otherwise a dict of what the launch needs."""
-    from services import settings_service, translate_run_service
-    engine_choice = drama.get("translation_engine") or settings_service.get("default_engine")
+    from services import engine_routing_service, translate_run_service
+    engine_choice = engine_routing_service.title_translation_engine(drama)
     # expected_engines: what the caller was checked against; an engine
     # changed since then is skipped rather than used unchecked.
     if (engine_choice not in engine_registry.ENGINES

@@ -91,7 +91,12 @@ the Library batch, **Redo these with …** and Review's "Retranslate these" repe
 reads as historical (palace, sect or martial-arts setting) and has no style note yet starts with a built-in
 historical style note in More options (literary voice, single-quoted dialogue, pinyin names and kinship terms,
 the original's point of view kept); clear it or write your own to change it. Members' runs use it too. Modern
-novels, and any title with a note of its own or a Settings default note, are unchanged.
+novels, and any title with a note of its own or a Settings default note, are unchanged. A historical Chinese
+novel also starts on Gemma 4 through Ollama instead of the Settings engine, with a short "literary translator"
+prompt in place of the long novel rules and the built-in note (a note you wrote yourself is still sent). It
+keeps its own engine when that differs from the Settings engine, and stays on the Settings engine when Ollama
+is not answering or a hosted Ollama default is switched off; any other engine you pick for a run uses the long
+prompt as before.
 
 **Settings chosen for members.** On a member account, Translate (Simple or Full) shows "The engine and
 settings are chosen for you." instead of the engine, model, cost estimate and More options. Their run sends

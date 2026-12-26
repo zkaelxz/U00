@@ -3,7 +3,7 @@
 import re
 from core import LANGUAGE_NAMES
 from glossary.glossary_io import alias_note, confirmed_aliases
-from . import medium_prompts, stream_recipe
+from . import medium_prompts, novel_recipe, stream_recipe
 from .shared import scrub_url_credentials
 
 
@@ -159,6 +159,13 @@ def build_llm_instructions(style_note: str, drama_meta: dict, locale: str = "en-
             (f"- Additional style notes: {style_note}\n" if style_note else "")
             + build_project_instructions_block(drama_meta),
             (drama_meta.get("episode_brief") or "").strip())
+
+    if novel_recipe.is_active(style_guidelines):
+        return novel_recipe.build_instructions(
+            locale_instruction, style_guidelines, style_note,
+            build_project_instructions_block(drama_meta)
+            + build_previous_episode_summary_block(drama_meta)
+            + build_episode_brief_block(drama_meta))
 
     genre_framing = "baihe (GL/yuri) " if _wants_baihe_framing(drama_meta) else ""
     kind = medium_prompts.kind_for(drama_meta)

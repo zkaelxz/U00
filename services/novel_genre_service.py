@@ -1,30 +1,8 @@
-"""Built-in style note for historical Chinese novels: telling a historical title from a modern one, and the note a run gets when nobody chose one."""
+"""Built-in defaults for historical Chinese novels: telling a historical title from a modern one, and the style note and engine a run gets when nobody chose one."""
 import db
-
-# From the 2026-11-26 genre style tests (owner's blind picks plus chrF against human
-# translations): this note brought every engine closer to the preferred human style on
-# historical novels, and scored no better than the default prompt on modern ones, so
-# modern novels keep the default prompt. Spelling is left to the title's English variant.
-HISTORICAL_STYLE_NOTE = (
-    "Translate in the voice of a polished literary translation:\n"
-    "- Single quotation marks for dialogue ('like this'), double only inside them; "
-    "spaced em dashes ( — ) for asides and interruptions.\n"
-    "- Keep the source's point of view and tense exactly: first person stays first person, "
-    "third person stays third person. Never change who is narrating.\n"
-    "- Match the source's tone. Where it is comic, keep the wry, self-mocking voice and let "
-    "the humour land in English: deadpan asides, mock-formal phrasing, playful exaggeration. "
-    "Never flatten a joke into plain description.\n"
-    "- Render idioms and set phrases as natural English with the same effect; keep a vivid "
-    "Chinese image literally only when it is striking and still clear in context.\n"
-    "- Varied sentence length: long, rolling narrative sentences broken up by short, punchy "
-    "lines and one-word reactions.\n"
-    "- Narration is fairly formal; use contractions mainly in dialogue and casual asides.\n"
-    "- Names in pinyin with no tones. Keep untranslatable kinship and address terms in pinyin "
-    "(Dage, Jiejie); translate titles (Your Highness, Prince Consort, Princess). Use English "
-    "equivalents for martial-arts terms (acupoints, qinggong as \"lightness skill\").\n"
-    "- Faithful to meaning and every beat of the scene; add nothing, drop nothing, no added "
-    "explanations in the text."
-)
+from engine_backends import engine_registry, local
+from engine_backends.novel_recipe import HISTORICAL_STYLE_NOTE
+from services import settings_service
 
 # Words that are common in one setting and rare in the other, in simplified and
 # traditional script. A title is called historical only on a clear majority, so a
@@ -68,3 +46,20 @@ def default_style_note(drama: dict, settings_note: str) -> str:
     if settings_note:
         return settings_note
     return HISTORICAL_STYLE_NOTE if title_setting(drama) == "historical" else ""
+
+
+def default_engine(drama: dict) -> str | None:
+    """Ollama for a historical Chinese novel whose default model there is Gemma 4, else
+    None. The owner preferred Gemma 4 with the translator prompt to the everyday engine on
+    this genre, so it comes before the Settings default; a title's own engine still wins
+    (the callers check that first). None too when a hosted default is not allowed for this
+    caller, or when Ollama is not answering: a PC without it keeps translating on the
+    Settings engine instead of failing every historical title."""
+    if drama.get("content_mode") != "novel_narration" or (drama.get("source_language") or "zh") != "zh":
+        return None
+    model = engine_registry.effective_default_model("ollama")
+    if not engine_registry.is_gemma4("ollama", model) or engine_registry.hosted_default_blocked("ollama", model):
+        return None
+    if title_setting(drama) != "historical":
+        return None
+    return "ollama" if local.check_ollama_reachable(settings_service.ollama_url()) else None
