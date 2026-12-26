@@ -206,7 +206,13 @@ class TestNestedConnections:
     rolling back the caller's uncommitted writes."""
 
     def test_a_nested_get_conn_keeps_the_outer_transaction(self, isolated_db):
+        # This thread's only: an earlier test's background thread may still hold one of its own.
+        def mine():
+            refs = isolated_db._open_connections.get(threading.get_ident(), [])
+            return {conn for conn in (ref() for ref in refs) if conn is not None}
+
         did = isolated_db.create_drama(title_en="Before")
+        before = mine()
         with contextlib.closing(isolated_db.get_conn()) as outer:
             outer.execute("UPDATE dramas SET title_en = 'After' WHERE id = ?", (did,))
             assert outer.in_transaction
@@ -214,7 +220,7 @@ class TestNestedConnections:
             assert outer.in_transaction
             outer.commit()
         assert isolated_db.get_drama(did)["title_en"] == "After"
-        assert len(isolated_db._open_connections) == 0
+        assert mine() <= before
 
     def test_a_connection_dropped_without_close_releases_the_write_lock(self, isolated_db):
         did = isolated_db.create_drama(title_en="X")
