@@ -109,10 +109,9 @@ const owner_: NavContext = {
 }
 
 describe('page keywords', () => {
-  it('finds Browse by Sources and Add by Discover', () => {
+  it('finds Browse by Sources', () => {
     const entries = paletteEntries(owner_, { name: 'library' })
     expect(labels(filterEntries(entries, 'sources'))).toContain('Online')
-    expect(labels(filterEntries(entries, 'discover'))).toContain('Add')
   })
 
   it('finds Add by what people type, and by its old name', () => {
@@ -213,7 +212,7 @@ describe('line search', () => {
 
 describe('pageHasOwnSearch', () => {
   it('names the pages with a search box of their own', () => {
-    for (const name of ['library', 'make-subtitles', 'discover', 'sources', 'history', 'jobs', 'settings', 'help'] as const) {
+    for (const name of ['library', 'make-subtitles', 'sources', 'history', 'jobs', 'settings', 'help'] as const) {
       expect(pageHasOwnSearch({ name } as never)).toBe(true)
     }
     expect(pageHasOwnSearch({ name: 'translate' } as never)).toBe(false)

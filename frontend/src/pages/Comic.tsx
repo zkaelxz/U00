@@ -19,7 +19,7 @@ import { comicApi, comicImageUrl } from '../api/comic'
 import { RetryBanner } from '../components/RetryBanner'
 import { Sheet } from '../components/Sheet'
 import { buttonClass } from '../components/uiClasses'
-import { SourceLink } from './discover/ExternalLink'
+import { SourceLink } from '../components/ExternalLink'
 import { useJob } from '../hooks/useJob'
 import { useDelayedSave } from '../hooks/useDelayedSave'
 import { useHolds } from '../hooks/useHolds'
@@ -50,6 +50,7 @@ import { ComicGoTo, ComicPager, ComicPhoneSettings, ComicViewControl } from './c
 import { ComicToggles } from './comic/ComicToggles'
 import { PageTextSheet, PhoneBottomBar, PhoneMore, PhoneTopBar } from './comic/PhoneBars'
 import { ComicLines } from './comic/ComicText'
+import { useLeftText } from './comic/useLeftText'
 import { LineEditSheet, type TappedLine } from './comic/LineEditSheet'
 import { ComicMoreMenu } from './comic/ComicMoreMenu'
 import { ComicPageBadge } from './comic/ComicPageBadge'
@@ -312,7 +313,8 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     [id, prefs.typeset, original.originals, lowData.active],
   )
   const chapterSrcs = useMemo(() => storyPictures(pages, srcFor), [pages, srcFor]), { spreads, spread, label: spreadCounter, pagerLabel } = useSpreads(prefs, visible, pages, current, true)
-  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id, tapZones: look.tapZones, invertTaps: look.invertTaps, phone })
+  const { onTextTap, leftTextSheet } = useLeftText(stageRef, regions, data?.source_language || 'zh')
+  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id, tapZones: look.tapZones, invertTaps: look.invertTaps, phone, onTextTap })
 
   usePageJump({
     activeJump,
@@ -371,7 +373,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     if (!textKey) return
     for (const n of textKey.split(',').map(Number)) {
       const p = pages[n - 1]
-      if (!p || !p.has_regions || requested.current.has(p.id)) continue
+      if (!p || !(p.has_regions || p.has_left_text) || requested.current.has(p.id)) continue
       requested.current.add(p.id)
       comicApi.regions(id, p.id).then(
         (res) => setRegions((r) => ({ ...r, [p.id]: res })),
@@ -491,6 +493,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
               regions={overlayFor(p)}
               described={p.has_regions ? loadedText(p) : NO_REGIONS}
               boxText={!phone}
+              leftText={loadedText(p)}
               flashBoxes={flash?.page === n ? flash.boxes : undefined}
               onLineTap={canEdit ? (idx) => setEditing({ pageId: p.id, number: n, idx }) : undefined}
               menu={{ dramaId: id, title: title ?? '' }}
@@ -656,6 +659,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
         </Sheet>
       )}
       {editing && <LineEditSheet dramaId={id} line={editing} onClose={() => setEditing(null)} onSaved={setWatchedJob} />}
+      {leftTextSheet}
       {phone && currentPage && current !== null && (
         <PageTextSheet open={linesOpen} onClose={() => setLinesOpen(false)} page={current} state={regionsFor(currentPage)} onRetry={() => retryText(currentPage.id)} textOn={prefs.text} onHideBoxes={() => { setPrefs({ ...prefs, text: false }); setLinesOpen(false) }} />
       )}

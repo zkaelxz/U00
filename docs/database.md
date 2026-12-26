@@ -68,7 +68,7 @@ for backup and restore operations see `runbook.md`.
   - series, glossary and style: `db/glossary.py` (series rows, terms, ignore list,
     translation memory), `db/style.py`, `db/presets.py`, `db/wiki.py` (universe
     wiki), `db/vocab.py` (Reader lookups), `db/reading.py` (profiles, progress,
-    reading history, personal notes), `db/known_titles.py` (discovery library);
+    reading history, personal notes);
   - runs and settings: `db/bulk_jobs.py`, `db/job_records.py`,
     `db/app_settings.py` (settings, research cache, field provenance),
     `db/usage.py` (usage and cost log), `db/benchmark.py`,
@@ -207,7 +207,7 @@ or `series` go when the parent goes.
 | `misheard_keeps` | Mis-heard word suggestions answered "Keep as heard" (drama, heard, suggested); never offered again for that title until cleared | `misheard_service` | `add_misheard_keep`, `clear_misheard_keeps` |
 | `speaker_merge_undos` | Single-use snapshot (`snapshot`, `stale`, `expires_at`) to undo a speaker merge | `characters_service` | written inside `merge_speakers_atomic`; consumed by `undo_merge_speakers_atomic`; `drop_speaker_merge_undos` expires old ones |
 | `pages`, `bubbles` | Comic pages and their text bubbles; `pages.rev` is bumped on bubble edits | `scanlate_*_service`, `scanlate/scanlate.py` | `create_page`, `update_bubble_fields` (compare-and-set), `replace_bubbles_if_unchanged`, `save_bubbles` |
-| `known_titles` | The discover catalogue | `discover_catalog_service` | `create_known_title` |
+| `known_titles` | The removed Discover catalogue: kept so existing libraries and backups keep the table; nothing reads or writes it | none | none |
 | `translation_notes`, `line_emotions` | Per-line notes/emotion, keyed by `line_id` (not `idx`). `translation_notes.typed`: 1 a person's note, which a generated one never replaces; 0 generated; NULL saved before it was recorded, treated as a person's | `lines_service`, `workspace_job_service`, `bulk/bulk_apply.py` | `save_translation_notes`, `save_emotions` |
 | `consistency_issues`, `vocab_lookups`, `wiki_entries`, `edit_samples` | Review and reading records per drama | `review_records_service`, `reader_service`, `lines_service` | `save_consistency_issues`, `save_vocab_lookup`, `upsert_wiki_entry`, `record_edit_sample` |
 | `bug_reports` (old libraries only) | No longer created or written; libraries made before keep the table, and restore and single-title copy recreate it (`db.ensure_legacy_bug_reports`) when the source has it (bug reports are files now, see `bug_report_service`) | none | none |
@@ -230,7 +230,7 @@ or `series` go when the parent goes.
 | `users`, `user_permissions`, `auth_sessions`, `audit_log` | Accounts, per-user permissions, server-side sessions, audit trail | `services/auth_service.py` | `auth_*` functions; see section 4 |
 | `extension_device_tokens` | Browser-extension device tokens (SHA-256 only, revoked/expiry times, last use as an IP prefix) | `services/device_token_service.py` | `db/device_tokens.py` (created from `init_db`); a restore keeps the live rows |
 
-`app_settings` keys are declared in `lib/settings_schema.py`: each row names the key the value is saved under (`pref.<name>`, `bulk.auto_resume`, `assistant.<name>` or a bare key, so old saved values still read), its type, default and limits. `settings_service.get(key)` reads a row and returns the default for a missing or invalid value. Keys built at run time (`engine_test.<engine>`, `capability.<name>`, per-title language packs and shorten passes) and the backup state keys have no row; `tests/test_settings_schema.py` lists each with its reason. Secrets stay in `.env`.
+`app_settings` keys are declared in `lib/settings_schema.py`: each row names the key the value is saved under (`pref.<name>`, `assistant.<name>` or a bare key, so old saved values still read), its type, default and limits. `settings_service.get(key)` reads a row and returns the default for a missing or invalid value. Keys built at run time (`engine_test.<engine>`, `capability.<name>`, per-title language packs and shorten passes) and the backup state keys have no row; `tests/test_settings_schema.py` lists each with its reason. Secrets stay in `.env`.
 
 ### `sources.db` (separate file)
 

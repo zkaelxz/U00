@@ -175,7 +175,7 @@ sudo apt install ffmpeg        # Ubuntu/Debian
 # Windows: Diagnostics > Setup > ffmpeg > Install ffmpeg (below)
 ```
   On Windows, if no ffmpeg is found, **Diagnostics > Setup** shows an **ffmpeg** bar with **Install ffmpeg**,
-  at the PC only. It downloads a fixed ffmpeg build (about 110 MB; GPL v3, with libass) from its publisher,
+  at the PC only. It downloads a fixed ffmpeg build (about 115 MB; GPL v3, with libass) from its publisher,
   checks it against a SHA-256 built into the app, and unpacks it into `tools\ffmpeg` in your data folder.
   Nothing is installed system-wide and your Windows PATH is not changed. An ffmpeg you installed yourself is
   always used first. Tesseract is still installed by hand.
@@ -217,7 +217,7 @@ again after, and the Diagnostics page says when Baihe goes down for the install 
   restart. A blank `BAIHE_FEATURES_OFF=` line in `.env` turns all three back on. Jellyfin off: its Settings
   card and the Export block go. Sources off: the Online pages and menu item, its catalog, search, import and
   extraction routes, and the check for new chapters of tracked series stop, and a link to Browse opens the
-  Library. Importing a novel or comic from a URL stops with the rest. Discover, saved comics, pasting a page's
+  Library. Importing a novel or comic from a URL stops with the rest. Saved comics, pasting a page's
   text into a novel, identifying a link, and lightnovel-crawler import are not part of the switch and keep
   working, and the comic's chapter picker is hidden. Extension off: its Settings card, routes and endpoint
   stop; Extension tokens can still be revoked, and a new token can still be made. Remove the line and restart

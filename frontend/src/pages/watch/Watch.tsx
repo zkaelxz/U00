@@ -51,7 +51,8 @@ import '../workspace/stages/review/review.css'
 import { titleKind } from '../workspace/titleKind'
 import { NowCard } from './NowCard'
 import { WatchParty } from './WatchParty'
-import { Bookmarks } from './Bookmarks'
+import { BookmarkButton, Bookmarks } from './Bookmarks'
+import { useBookmarks } from './useBookmarks'
 import { TopicChapterList } from './TopicChapterList'
 import { NotesCard } from './NotesCard'
 import { useSuggestion } from './useSuggestion'
@@ -160,12 +161,10 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
   const player = useRef<PlayerHandle | null>(null)
   const list = useRef<HTMLOListElement | null>(null)
   const { playerBoxRef, mediaRef, currentId, showCurrent, lineAt, resumedAt, clearResumed, skipTo } = useWatchClock(id, playable, ordered, player, drama)
+  const bookmarks = useBookmarks(id, mediaRef)
   const { resume: backToSound, scrollHandlers } = useFollow(list, currentId)
   // Every move of the playhead by the person also ends "Back where you stopped", which would name a place left behind.
-  const resume = useCallback(() => {
-    backToSound()
-    clearResumed()
-  }, [backToSound, clearResumed])
+  const resume = useCallback(() => { backToSound(); clearResumed() }, [backToSound, clearResumed])
 
   const currentIndex = currentId === null ? -1 : lineIndex.get(currentId) ?? -1
   const current = currentIndex >= 0 ? ordered[currentIndex] : null
@@ -434,6 +433,8 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
                 mediaRef={mediaRef}
               />
             )}
+            {/* Below the line card, so on a phone the line being spoken stays on the first screen. */}
+            {original && <BookmarkButton bookmarks={bookmarks} canEdit={canEdit} />}
             {original && <SleepTimerCard key={id} boxRef={playerBoxRef} />}
           </div>
           <div className="watch-side">
@@ -476,7 +477,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
           </div>
         </div>
         {/* Under both columns: a card that appears or changes above the lines would move them (and the page) under the person. */}
-        {original && <Bookmarks dramaId={id} mediaRef={mediaRef} canEdit={canEdit} onPlay={playFrom} />}
+        {original && <Bookmarks bookmarks={bookmarks} canEdit={canEdit} onPlay={playFrom} />}
         {original && <WatchParty dramaId={id} mediaRef={mediaRef} joinCode={party} />}
         </>
       )}
@@ -636,9 +637,10 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
  */
 function useFollow(list: RefObject<HTMLOListElement | null>, currentId: number | null) {
   const scrolledAt = useRef<number | null>(null)
-  // The page's own scroll: until when its scroll events are its own, and where it ends.
+  // The page's own scroll: until when its scroll events are its own, where it ends, and how far off that it last was.
   const ownUntil = useRef(0)
   const ownTarget = useRef(0)
+  const ownGap = useRef(0)
   const [tick, setTick] = useState(0)
 
   const scrolledByHand = useCallback(() => {
@@ -661,8 +663,16 @@ function useFollow(list: RefObject<HTMLOListElement | null>, currentId: number |
       ownUntil.current = 0
       scrolledByHand()
     },
-    onScroll: () => {
-      if (Date.now() >= ownUntil.current) scrolledByHand()
+    // The page's glide only ever nears its target, so a scroll that leaves it is the person's (a scroll bar grabbed
+    // mid-glide sends no wheel or touch).
+    onScroll: (e: UIEvent<HTMLOListElement>) => {
+      const gap = Math.abs(e.currentTarget.scrollTop - ownTarget.current)
+      if (Date.now() < ownUntil.current && gap < ownGap.current + 2) {
+        ownGap.current = gap
+        return
+      }
+      ownUntil.current = 0
+      scrolledByHand()
     },
     // Only the end of the page's own scroll: another scroll's end can come while the page's glide is still running
     // (a row scrolled into view by focus just as it is pressed), and the rest of that glide is still the page's.
@@ -680,6 +690,7 @@ function useFollow(list: RefObject<HTMLOListElement | null>, currentId: number |
     if (!delta) return
     ownUntil.current = ownScrollUntil(Date.now(), 'onscrollend' in window)
     ownTarget.current = box.scrollTop + delta
+    ownGap.current = Math.abs(delta)
     // A jump (a seek, the saved place) lands at once; gliding there would leave the row out of view for a while.
     box.scrollBy({ top: delta, behavior: Math.abs(delta) > box.clientHeight ? 'auto' : scrollBehavior() })
   }, [list, currentId, tick])

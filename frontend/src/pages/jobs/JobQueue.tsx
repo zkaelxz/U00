@@ -47,9 +47,13 @@ type Props = {
   addSignal?: number
   /** Whether this viewer is shown the queue at all, so the page offers + Add to queue only then. */
   onShown?: (shown: boolean) => void
+  /** The page's own read failed and its banner says so: no second one here. */
+  pageFailed?: boolean
+  /** Counts the page's Retry presses; each one reads again. */
+  retries?: number
 }
 
-export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
+export function JobQueue({ titles, addSignal = 0, onShown, pageFailed = false, retries = 0 }: Props) {
   const [queue, setQueue] = useState<QueueState | null>(null)
   const [hidden, setHidden] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -81,7 +85,7 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
     )
   }, [])
 
-  useEffect(load, [load])
+  useEffect(load, [load, retries])
   const shownToViewer = !hidden && queue !== null
   useEffect(() => { onShown?.(shownToViewer) }, [onShown, shownToViewer])
   const active = queue?.state === 'running' || !!queue?.items.some((i) => i.status === 'running')
@@ -148,7 +152,7 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
   }
 
   if (hidden) return null
-  if (queue === null) return loadError ? <ErrorBanner error={loadError} /> : null
+  if (queue === null) return loadError && !pageFailed ? <ErrorBanner error={loadError} /> : null
   const items = queue.items
   const full = items.length >= queue.max_items
   const sched = scheduleText(queue.schedule)
@@ -176,7 +180,7 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
 
   return (
     <section className="queue-section" aria-label="Queue">
-      <ErrorBanner error={loadError} />
+      {!pageFailed && <ErrorBanner error={loadError} />}
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       <Section title="Queue" summary={queueSummary(queue)} defaultOpen={items.length > 0} openSignal={addSignal + runStarts.count}>
       {runStateText(queue) && <p className="muted" data-testid="queue-state">{runStateText(queue)}</p>}

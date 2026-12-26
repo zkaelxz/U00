@@ -43,7 +43,7 @@ OWNERSHIP_EXEMPT_PARAMS = {
     "code": "a watch party code: the room belongs to the account that made it and watch_party_service answers\n            another account with the same 404 as an unknown code",
     "group_id": "a shared glossary group: visible by name to all, changed only by its creator or an "
                 "admin at the PC (shared_glossary_service checks)",
-    "term_id": "a term of a shared glossary group; the service checks the group first",    "title_id": "discover known_titles: household-wide (plan B, decision 6)",
+    "term_id": "a term of a shared glossary group; the service checks the group first",
     "pack_id": "a built-in language pack id, not an item (read-only data shipped with the app)",
     "language": "a source language code for the language-pack default (admin.settings)",
     "name": "a source adapter name or a model file name, not an item",
@@ -838,29 +838,6 @@ class TestNewItemsAreStamped:
         row = self._row(d["id"])
         assert (row["owner_user_id"], row["is_private"]) == (None, 1)   # private by default
 
-    def test_discover_import_stamps_owner(self, world):
-        from services import discover_catalog_service as svc
-        a = {"user_id": world["a_id"], "is_admin": False, "is_local_owner": False}
-        tid = db.create_known_title(title_en="Known", language="zh", media_type="audio_drama")
-        d = svc.import_to_library(tid, principal=a)
-        assert self._row(d["id"])["owner_user_id"] == world["a_id"]
-
-
-    def test_another_members_private_copy_neither_blocks_nor_leaks(self, world):
-        from services import discover_catalog_service as svc
-        a = {"user_id": world["a_id"], "is_admin": False, "is_local_owner": False}
-        b = {"user_id": world["b_id"], "is_admin": False, "is_local_owner": False}
-        tid = db.create_known_title(title_en="Shared Known", language="zh",
-                                    media_type="audio_drama")
-        mine = svc.import_to_library(tid, principal=a)
-        assert self._row(mine["id"])["is_private"] == 1
-        theirs = svc.import_to_library(tid, principal=b)
-        assert theirs["id"] != mine["id"]
-        from lib.errors import ConflictError
-        with pytest.raises(ConflictError) as e:
-            svc.import_to_library(tid, principal=a)
-        assert e.value.details == {"drama_id": mine["id"]}
-
 
 class TestJobs:
     def test_job_records_its_starter(self, world):
@@ -926,7 +903,7 @@ class TestJobs:
     def jobs(self, world):
         w = world
         rows = {"priv": f"translate_{w['private']}", "shared": f"translate_{w['shared']}",
-                "a_fixed": "discover_bulk_extract", "pc_fixed": "library_backup",
+                "a_fixed": "sources_url_preflight", "pc_fixed": "library_backup",
                 "b_fixed": "sources_search"}
         owners = {"priv": w["a_id"], "shared": w["a_id"], "a_fixed": w["a_id"],
                   "pc_fixed": None, "b_fixed": w["b_id"]}
@@ -983,7 +960,7 @@ class TestJobs:
         # allowed; where false, only an admin (on any listener) may cancel.
         adm_drama = db.create_drama(title_en="Admin's", source_language="zh",
                                     owner_user_id=world["admin_id"], is_private=1)
-        jobs = dict(jobs, adm_fixed="discover_navigation_help",
+        jobs = dict(jobs, adm_fixed="sources_url_identify",
                     adm_drama=f"translate_{adm_drama}")
         db.save_job_record(jobs["adm_fixed"], "running", started_at=1.0,
                            owner_user_id=world["admin_id"])
@@ -1241,14 +1218,12 @@ class TestJobs:
                   "owner_user_id": world["a_id"]}
         monkeypatch.setattr(background_jobs, "get_status",
                             lambda job_id: dict(status) if job_id in (
-                                "discover_bulk_extract", "discover_navigation_help",
                                 "sources_search", "live_" + "a" * 32) else None)
         sid = "live_" + "a" * 32
         monkeypatch.setitem(live_service._sessions, sid,
                             {"dir": None, "engine": "ollama", "owner_user_id": world["a_id"]})
         client = _client(_app())
-        urls = ["/api/discover/bulk-extract/result", "/api/discover/navigation-help/result",
-                "/api/sources/jobs/sources_search/result", f"/api/live/sessions/{sid}"]
+        urls = ["/api/sources/jobs/sources_search/result", f"/api/live/sessions/{sid}"]
         for url in urls:
             hidden = client.get(url, headers=world["b"])
             if url.startswith("/api/live/"):

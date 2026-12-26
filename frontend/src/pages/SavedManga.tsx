@@ -13,7 +13,7 @@ import { featureOn } from '../api/features'
 import { listSavedChapters, listSavedSeries } from '../api/savedComics'
 import { ButtonLink } from '../components/Button'
 import { PageShell } from '../components/PageShell'
-import { ErrorBanner } from '../components/ErrorBanner'
+import { RetryBanner } from '../components/RetryBanner'
 import { EmptyState } from '../components/EmptyState'
 import type { SavedChapterList, SavedSeries } from '../types/savedComics'
 import { chapterCount, loadLastRead, mangaReadHref, mangaSeriesHref, seriesTitle, type LastRead } from './manga/mangaLogic'
@@ -34,12 +34,13 @@ function continueHref(source: string, series: string, last: LastRead | null) {
 function SeriesList() {
   const [items, setItems] = useState<SavedSeries[] | null>(null)
   const [error, setError] = useState<unknown>(null)
+  const loadSeries = useCallback(() => listSavedSeries().then((s) => { setItems(s); setError(null) }, setError), [])
   useEffect(() => {
-    listSavedSeries().then(setItems, setError)
-  }, [])
+    void loadSeries()
+  }, [loadSeries])
   return (
     <PageShell width="standard" className="manga-page" title="Saved manga" meta="Chapters saved as CBZ files, to read here or in any comic reader.">
-      <ErrorBanner error={error} />
+      <RetryBanner error={error} onRetry={() => void loadSeries()} />
       {items === null ? (
         !error && <p className="muted">Loading…</p>
       ) : items.length === 0 ? (
@@ -90,7 +91,7 @@ function ChapterList({ source, series }: { source: string; series: string }) {
   const mayMove = featureOn('sources', useFeatures()) && (!remote || canImportSources(session))
   const [data, setData] = useState<SavedChapterList | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const load = useCallback(() => listSavedChapters(source, series).then(setData, setError), [source, series])
+  const load = useCallback(() => listSavedChapters(source, series).then((d) => { setData(d); setError(null) }, setError), [source, series])
   useEffect(() => {
     void load()
   }, [load])
@@ -123,7 +124,7 @@ function ChapterList({ source, series }: { source: string; series: string }) {
         </>
       )}
     >
-      <ErrorBanner error={error} />
+      <RetryBanner error={error} onRetry={() => void load()} />
       {data === null ? (
         !error && <p className="muted">Loading…</p>
       ) : (

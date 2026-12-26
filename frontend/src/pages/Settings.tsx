@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useMemo, useState, type ComponentProps, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { hasStatus } from '../api/client'
 import {
   clampGpuMaxParallel,
@@ -40,8 +40,6 @@ import { ExtensionSection } from './settings/ExtensionSection'
 import { LanguagePacksCard } from './settings/LanguagePacksCard'
 import { KeysFileCard } from './settings/KeysFileCard'
 import { InboxCard } from './settings/InboxCard'
-import { LogCopyCard } from './settings/LogCopyCard'
-import { QuickReadCacheCard } from './settings/QuickReadCacheCard'
 import { QuickVideoCard } from './settings/QuickVideoCard'
 import { JellyfinSection } from './settings/JellyfinSection'
 import { NotificationsSection } from './settings/NotificationsSection'
@@ -66,7 +64,7 @@ import { useDeveloperMode } from '../hooks/developerMode'
 import { TranscriptionExperimentsCard } from './settings/TranscriptionExperimentsCard'
 import { WebSearchSection } from './settings/WebSearchSection'
 import type { SettingsOverview, SettingsSchemaRow, SettingsToggleKey } from '../types/settings'
-import { FEATURE_CARDS, filterElsewhere, filterSettings, PC_ONLY_CARDS, SETTINGS_INDEX, SETTINGS_TABS, tabFoldKeys, tabOfCard, type SettingsTab } from './settings/settingsIndex'
+import { cardsToShow, FEATURE_CARDS, filterElsewhere, filterSettings, PC_ONLY_CARDS, SETTINGS_INDEX, SETTINGS_TABS, tabFoldKeys, tabOfCard, withParents, type SettingsTab } from './settings/settingsIndex'
 import { CardChangesProvider, FoldControls, FoldSignalsProvider, SettingsCard, SettingsSearch, VisibleCardsProvider, type FoldSignals } from './settings/SettingsSearch'
 import { CardAttentionProvider, useCardAttention, useSettingsAttention } from './settings/settingsAttention'
 import { useSettingsChanges } from './settings/settingsChanges'
@@ -81,14 +79,20 @@ import './settings/settings.css'
 const MEMBER_CARDS = new Set([...SETTINGS_TABS.find((t) => t.id === 'account')!.cards.map((c) => c.id), 'updates'])
 const ALL_CARDS = new Set(SETTINGS_INDEX.map((entry) => entry.cardId))
 
+// The parts of Transcription tuning, named as their own cards title them, for its closed summary.
+const TUNING_PARTS = [
+  { id: 'timing-splitting', name: 'Timing and splitting' },
+  { id: 'blocked-phrases', name: 'Blocked phrases' },
+  { id: 'speaker-detection', name: 'Speaker detection' },
+  { id: 'transcription-experiments', name: 'Advanced transcription' },
+]
+
 const TOGGLE_HELP: Partial<Record<SettingsToggleKey, string>> = {
   gpu_limit_enabled:
     'Jobs beyond the number set here wait in line, so the GPU does not run out of memory. To keep graphics memory or RAM free for other programs, see Keep free memory below.',
   notify_on_completion: 'Shows a Windows pop-up on this PC when a job finishes.',
   use_gpu:
     'Transcription, speaker detection and comic text removal run on the GPU when there is one (much faster). Off runs them on the processor, and a title with Separate vocals first turned on stops, because that step cannot be kept off the GPU.',
-  bulk_auto_resume:
-    'On: after a restart, unfinished translation batches wait until you press Resume on the title, and one notification says so, so nothing is spent until then. Off: they still wait for Resume, with no notification.',
 }
 
 // A tab left open would otherwise show old text, and typing in it would save over what another tab changed.
@@ -150,7 +154,7 @@ export default function SettingsPage() {
     setSeenTarget({ card: wantedCard, uploads: wantsUploads, loaded })
     if (loaded && wantedCard) {
       if (wantsUploads) setUploadsSignal((n) => n + 1)
-      setOpens((cur) => ({ ...cur, [wantedCard]: (cur[wantedCard] ?? 0) + 1 }))
+      openCards(withParents([wantedCard]))
       setJumpTo((cur) => ({ id: wantedCard, n: (cur?.n ?? 0) + 1 }))
     }
   }
@@ -304,11 +308,12 @@ export default function SettingsPage() {
   const [seenMatch, setSeenMatch] = useState<{ match: typeof match; searching: boolean } | null>(null)
   if (seenMatch === null || seenMatch.match !== match || seenMatch.searching !== searching) {
     setSeenMatch({ match, searching })
-    if (searching) openCards(match.cardIds)
+    if (searching) openCards(withParents(match.cardIds))
   }
   const foldAll = (what: 'expand' | 'collapse') =>
     setBulk((cur) => ({ ...cur, [active]: { ...cur[active], [what]: cur[active][what] + 1 } }))
   const signals = useMemo(() => ({ opens, bulk }), [opens, bulk])
+  const searchShows = useMemo(() => cardsToShow(match.cardIds), [match])
 
   const panel = (id: SettingsTab, children: ReactNode) => (
     <div key={id} id={tabPanelId('settings', id)} role="tabpanel" aria-labelledby={tabButtonId('settings', id)} className="settings-panel" hidden={active !== id}>
@@ -373,7 +378,7 @@ export default function SettingsPage() {
       <CardChangesProvider value={cardChanges}>
       <CardAttentionProvider value={attention.report}>
       <FoldSignalsProvider value={signals}>
-      <VisibleCardsProvider value={searching ? match.cardIds : null}>
+      <VisibleCardsProvider value={searching ? searchShows : null}>
         {settings && prefProps && panel('translation', (
           <>
             <SettingsCard id="engine-routing">
@@ -423,16 +428,12 @@ export default function SettingsPage() {
                         )}
                       </span>
                     </Field>
-                    {toggleField('bulk_auto_resume')}
                   </div>
                   <KeepFreeMemory {...prefProps} />
                 </Card>
               </SettingsCard>
             )}
-            {shown('timing-splitting') && <SettingsCard id="timing-splitting"><TimingSettingsCard {...prefProps} /></SettingsCard>}
-            {shown('blocked-phrases') && <SettingsCard id="blocked-phrases"><BlockedPhrasesCard {...prefProps} /></SettingsCard>}
-            {shown('speaker-detection') && <SettingsCard id="speaker-detection"><SpeakerDetectionCard {...prefProps} /></SettingsCard>}
-            {shown('transcription-experiments') && <SettingsCard id="transcription-experiments"><TranscriptionExperimentsCard /></SettingsCard>}
+            {shown('transcription-tuning') && <TranscriptionTuning shown={shown} prefProps={prefProps} />}
           </>
         ))}
         {settings && prefProps && panel('connections', (
@@ -452,13 +453,11 @@ export default function SettingsPage() {
               </SettingsCard>
             )}
             {shown('pc-alerts') && <SettingsCard id="pc-alerts"><PcAlertsCard /></SettingsCard>}
-            {(shown('jellyfin') || shown('web-search') || shown('extension')) && <h2 className="settings-subhead subhead settings-group-head">Services</h2>}
+            {(shown('jellyfin') || shown('extension')) && <h2 className="settings-subhead subhead settings-group-head">Services</h2>}
             {shown('jellyfin') && <SettingsCard id="jellyfin"><JellyfinSection /></SettingsCard>}
-            {shown('web-search') && <SettingsCard id="web-search"><WebSearchSection /></SettingsCard>}
             {shown('extension') && <SettingsCard id="extension"><ExtensionSection /></SettingsCard>}
-            {(shown('inbox') || shown('log-copy') || shown('quick-read-cache')) && <h2 className="settings-subhead subhead settings-group-head">Folders on this PC</h2>}
+            {shown('inbox') && <h2 className="settings-subhead subhead settings-group-head">Folders on this PC</h2>}
             {shown('inbox') && <SettingsCard id="inbox"><InboxCard /></SettingsCard>}
-            {shown('log-copy') && <SettingsCard id="log-copy"><LogCopyCard /></SettingsCard>}{shown('quick-read-cache') && <SettingsCard id="quick-read-cache"><QuickReadCacheCard /></SettingsCard>}
           </>
         ))}
         {/* Outside the settings gate: every signed-in person has a share-new-items choice and
@@ -486,6 +485,7 @@ export default function SettingsPage() {
                 <AdvancedCard {...prefProps} openSignal={advancedSignal} uploadsSignal={uploadsSignal} />
               </SettingsCard>
             )}
+            {shown('web-search') && <SettingsCard id="web-search"><WebSearchSection /></SettingsCard>}
             {shown('keys-file') && <SettingsCard id="keys-file"><KeysFileCard /></SettingsCard>}
             <SettingsCard id="developer-mode"><DeveloperModeCard /></SettingsCard>
           </>
@@ -496,6 +496,22 @@ export default function SettingsPage() {
       </CardChangesProvider>
       </SidePane>
     </PageShell>
+  )
+}
+
+/** One card holding the four ways to tune how speech becomes lines, each still its own fold. */
+function TranscriptionTuning({ shown, prefProps }: { shown: (id: string) => boolean; prefProps: ComponentProps<typeof TimingSettingsCard> }) {
+  const summary = TUNING_PARTS.filter((p) => shown(p.id)).map((p) => p.name).join(' · ')
+  return (
+    <SettingsCard id="transcription-tuning" summary={summary}>
+      <Card title="Transcription tuning" aria-label="Transcription tuning">
+        <p className="muted">How speech becomes lines.</p>
+        {shown('timing-splitting') && <SettingsCard id="timing-splitting"><TimingSettingsCard {...prefProps} /></SettingsCard>}
+        {shown('blocked-phrases') && <SettingsCard id="blocked-phrases"><BlockedPhrasesCard {...prefProps} /></SettingsCard>}
+        {shown('speaker-detection') && <SettingsCard id="speaker-detection"><SpeakerDetectionCard {...prefProps} /></SettingsCard>}
+        {shown('transcription-experiments') && <SettingsCard id="transcription-experiments"><TranscriptionExperimentsCard /></SettingsCard>}
+      </Card>
+    </SettingsCard>
   )
 }
 

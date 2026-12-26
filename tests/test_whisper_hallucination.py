@@ -332,7 +332,7 @@ class TestHallucinationSilenceThreshold:
             def transcribe(self, audio_path, language=None, vad_filter=False, beam_size=5,
                            vad_parameters=None, word_timestamps=False,
                            condition_on_previous_text=True, no_repeat_ngram_size=0,
-                           repetition_penalty=1.0, initial_prompt=None):
+                           repetition_penalty=1.0, initial_prompt=None, temperature=0.0):
                 seen["ok"] = True
                 return iter([]), None
 
@@ -360,7 +360,7 @@ class TestDifficultAudioSkipRule:
         self._run(self._recording_model(seen))
         assert "no_speech_threshold" not in seen and "log_prob_threshold" not in seen
         assert set(seen) == {"language", "vad_filter", "beam_size", "vad_parameters",
-                             "word_timestamps", "condition_on_previous_text"}
+                             "word_timestamps", "condition_on_previous_text", "temperature"}
 
     def test_difficult_audio_adds_the_two_thresholds_and_turns_the_detector_off(self):
         import sensitivity_preset
@@ -413,7 +413,7 @@ class TestDifficultAudioSkipRule:
             def transcribe(self, audio_path, language=None, vad_filter=False, beam_size=5,
                            vad_parameters=None, word_timestamps=False,
                            condition_on_previous_text=True, no_repeat_ngram_size=0,
-                           repetition_penalty=1.0, log_prob_threshold=-1.0):
+                           repetition_penalty=1.0, log_prob_threshold=-1.0, temperature=0.0):
                 seen["log_prob_threshold"] = log_prob_threshold
                 return iter([]), None
 
@@ -494,7 +494,7 @@ class TestRehearSparse:
             Model.transcribe = lambda self, audio_path, **kw: transcribe(audio_path, **kw)
         else:  # a faster-whisper from before clip_timestamps
             Model.transcribe = lambda self, audio_path, language=None, vad_filter=False, beam_size=5, \
-                vad_parameters=None, word_timestamps=False, condition_on_previous_text=True: transcribe(
+                vad_parameters=None, word_timestamps=False, condition_on_previous_text=True, temperature=0.0: transcribe(
                     audio_path, language=language, vad_filter=vad_filter)
         out = TestHallucinationSilenceThreshold()._run(Model, **kwargs)
         return [(s["start"], s["end"], s["text"]) for s in out], calls

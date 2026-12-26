@@ -182,7 +182,6 @@ def get_settings_overview(env_path: str | None = None) -> dict:
         "desktop_popups": desktop_session.has_desktop(),
         "use_gpu": get("use_gpu"),
         "gemini_free_tier": get("gemini_free_tier"),
-        "bulk_auto_resume": get("bulk_auto_resume"),
         "offer_provider_models": get("offer_provider_models"),
         "remote_uploads": switch_on,
         "remote_uploads_since": _remote_uploads_since() if switch_on else None,
@@ -203,7 +202,7 @@ def get_settings_overview(env_path: str | None = None) -> dict:
 # Writable, non-secret switches whose value lives in app_settings under the
 # schema's store_key. Keys are never here (D2); preferences are the schema's
 # pref.* rows, endpoint URLs go through set_endpoint_url.
-_DB_TOGGLES = ("use_gpu", "gemini_free_tier", "bulk_auto_resume", "offer_provider_models")
+_DB_TOGGLES = ("use_gpu", "gemini_free_tier", "offer_provider_models")
 
 # With the opt-in auto-off, a stolen admin cookie's window to fill the disk with uploads
 # ends this long after the switch (or the auto-off) was turned on.

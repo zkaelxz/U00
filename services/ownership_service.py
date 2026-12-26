@@ -683,7 +683,7 @@ def can_see_job(principal, job_id, owner_user_id, writing: bool = False,
     (`<prefix><drama_id>`) is visible to whoever can see that drama --
     its starter included, so a drama that went private stops showing its
     jobs to them (review L-1). Any other job is visible only to the user
-    who started it: another user's or the PC's Discover/Sources/Live/
+    who started it: another user's or the PC's Sources/Live/
     library job is hidden. Seeing a job is not leave to stop it
     (may_cancel_job). `writing` (changing a Live follow): an admin without
     the override may act only on what a member could see. `drama_rows`:

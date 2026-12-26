@@ -18,9 +18,8 @@ update installers no longer needed, and, when the last update check failed,
 a check in its own thread (`update_service.at_start`).
 Bulk batches a stopped app left mid-apply are recovered, never applied twice
 (`bulk_poll.reconcile_stranded_applies`; it contacts no provider).
-Also, only when the owner turned "Resume interrupted translation batches"
-on (`translate_run_service.resume_interrupted_at_startup`, on by default),
-pending bulk batches are resumed through the manual resume's code path.
+Also, pending bulk batches on a free or local engine are resumed through the
+manual resume's code path (`translate_run_service.resume_interrupted_at_startup`).
 The due-check then repeats hourly from the GPU-queue poller thread below
 (`auto_backup_service.periodic_tick`), so no extra thread is added; so does
 the once-a-day update check, only when the owner turned it on

@@ -140,8 +140,9 @@ Raw and translated text side by side, for proofing and language learning.
   Diagnostics > Packages" instead of failing partway. Each line's clip is kept in the title's folder so the
   next run reuses it; after a run that made a track, clips no line uses any more (left by a changed voice,
   text or Voice language) are deleted.
-- **Watch bookmarks** (a card at the bottom of the Watch page): **Bookmark this moment** saves where the sound
-  is now; each bookmark plays from its moment when tapped, can be given or change a note (up to 300
+- **Watch bookmarks**: with none saved, a **Bookmark this moment** button sits under the line being spoken; the
+  Bookmarks card at the bottom of the Watch page appears with the first one. **Bookmark this moment** saves
+  where the sound is now; each bookmark plays from its moment when tapped, can be given or change a note (up to 300
   characters) with **Note**, and is removed with **Delete** (an **Undo** next to the status line puts it back,
   with its note, for about 8 seconds). A title keeps up to 200 per account, and each account sees only its own
   (the PC has its own too, which the PC's Guest profile shares). Saving needs permission to edit lines.
@@ -174,6 +175,9 @@ Raw and translated text side by side, for proofing and language learning.
   original; tap one to change its translation, category and notes, or Delete it (**Delete term…**, then a
   second press to confirm). Select any English text to **Preview** and then **Replace** it in every line
   (lines edited since the preview are skipped), or **Add as term** to put it in the glossary.
+- **My notes**: your own notes on the title, which other accounts don't see. Until you save one, the Reader shows
+  only an **Add a note for this title** link under Save to phone; it opens the My notes fold, which stays once
+  a note is saved.
 - **Save to phone**: under the Reader's notes, **Save the e-book** downloads the English text as one .epub to
   read with no signal (the Android app hands it to the phone's download manager). A comic chapter's Export CBZ
   / PDF / ZIP in Scanlate then Download does the same for pages.
@@ -275,7 +279,7 @@ Raw and translated text side by side, for proofing and language learning.
   have chapters you have not seen. The series list is the **Series** tab above the heading, there once you have a series. On Hold and Plan to Translate
   are no longer shown. The **Continue** shelf shows up to four titles on a computer and two on a phone.
 - **Filters** (the menu beside the search box) holds **Language**, **Status**, **Reading state** (Not started, In progress, Finished, from your own reading progress), **Author** and **Type**; the
-  number on it counts the ones in use, and **Clear filters** resets them. On a phone the title list shows 20
+  number on it counts the ones in use, and **Clear filters** resets them. Each box has its name above it. On a phone the title list shows 20
   cards at a time with **Show more** (a computer shows 50).
 - **Coming back**: Back and Forward return a page to where you had scrolled. The Library also keeps its filters
   (**Filters**, **Favorite** and the other chips) on this browser, and says **2 filters on · Clear** under the
@@ -332,8 +336,8 @@ Raw and translated text side by side, for proofing and language learning.
 - **Dashboard**: totals, translated lines, API calls, estimated spend, cache-hit rate, per-drama costs.
 - **Series**: dramas sharing a glossary or characters get a consolidated view. Each series has its own page
   (`#/series/<id>`), opened from **Series** on the Library page or from "Open series page" in a title's
-  Glossary. It has four tabs: **Titles** (every title in the series with its media type and line count; each
-  opens the title), **Defaults** (below), **Glossary tools** (the term count, a link to the glossary and
+  Glossary. It has three tabs: **Titles** (every title in the series with its media type and line count; each
+  opens the title), **Glossary tools** (the term count, a link to the glossary and
   series instructions, and **Shared glossary** (create a named glossary, for example one per creator, or join
   an existing one; every series that joined it inherits its terms, such as slang, catchphrases and ASR
   mishearings, in translation prompts, the glossary check, name fixes after transcription and the
@@ -362,7 +366,7 @@ Raw and translated text side by side, for proofing and language learning.
   shows plain numbers you can compare before and after a fix: names with more than one rendering, off-glossary
   lines and lines still flagged for a missing glossary name. Nothing changes until you press **Redo … lines…**
   on a flag and confirm: that sends those lines (without the ones marked Checked), title by title, to the
-  stronger engine picked in Settings, so it costs like any run) and **Settings** (**Rename series**, refused when another series you can see has the
+  stronger engine picked in Settings, so it costs like any run) and **Settings** (the series defaults first, below, then **Rename series**, refused when another series you can see has the
   same name ignoring case; **Delete series…**, PC only, first lists what goes and what stays: the titles are
   kept and become "No series", while the series glossary, word replacements, series characters, instructions,
   translation memory, dismissed suggestions and learned style profile are deleted with it. A series holding
@@ -371,11 +375,11 @@ Raw and translated text side by side, for proofing and language learning.
   series instructions, so a single novel can have a glossary; pick a series, or "New series…", in its Glossary
   to share one between titles. A title you take out of its own series goes back to it with the next term you
   save, unless the title was made private, shared or given to someone else since: then it gets a new one with
-  its terms copied, so saving a term never changes who can see a title. The Series page's **Defaults** tab holds default title settings (translation
+  its terms copied, so saving a term never changes who can see a title. The Series page's **Settings** tab starts with the series defaults (an old `?tab=defaults` link opens it): **Default title settings**, a closed fold that says how many are set, holds default title settings (translation
   engine, the Translate toggles and the Transcribe tuning; never API keys, Groq transcription or Thinking,
   which only someone allowed to use paid engines may switch on for a title): a new title in the series starts
   with them, a title moved into it gets them only for settings it has no value for, and **Apply to all titles
-  in this series** previews, per title, what would change before writing it ("Only fill settings a title
+  in this series**, shown once at least one default is saved, previews, per title, what would change before writing it ("Only fill settings a title
   hasn't changed" by default, where a value equal to the app's default counts as unchanged, or "Overwrite
   every title's settings"); it changes only titles you may edit and is refused while a job runs for any title
   in the series. The same tab has **Run new episodes automatically**: turn it on with a spending ceiling
@@ -628,30 +632,6 @@ Raw and translated text side by side, for proofing and language learning.
 - **Drama IDs skip numbers after a deletion, on purpose.** Lines, glossaries and versions reference a drama by
   id, so reusing one could re-attach stale rows or conflict with an older backup.
 
-### Discover and titles
-
-Discover is shown only while Developer Mode is on; the rest of this section describes it with that mode on.
-
-- Discover shows **Find a title** only. The Catalogue (a search of titles you've saved locally, with "Load
-  starter titles" and "Import to library") is currently hidden, and so is **Add titles** (add one title or
-  bulk import from listing pages), since everything it adds goes into the Catalogue. Discover > "Find a title" >
-  "Find on official platforms" builds site-scoped search links across known platforms. It deliberately never
-  asks a model to suggest titles, since a model invents plausible ones. The **Genre** filter ("All genres"
-  and the JJWXC tag) is for admins and the PC owner; members always search baihe only, and the server refuses
-  the other-genre search from a member.
-- Baihehub search translates your query to Chinese first and is best effort; if it comes back empty you get a
-  link to its own search page.
-- While the Catalogue is shown, Add titles adds a title by URL (a listing page), by hand, or by **bulk
-  import** of up to 10 tag/ranking listing pages (title, author, tags, audio-drama flag; never content). A
-  review table always comes before saving, with a "paste the page text" fallback for JS-only sites. Members
-  can add titles and bulk import on a phone too (up to 200 each); reading a page or listing from a link needs
-  the Import from a link right, while pasted text does not.
-- **Known sites** (`known_sites.py`): a curated directory of official platforms for Chinese baihe, Korean GL
-  and Japanese yuri, browsable in Discover's "Open a site or explain a page". No aggregator or scanlation
-  sites.
-- "Open a site or explain a page" opens a site in a new tab (most sites refuse to be shown inside another
-  page), or has the PC read a public page in a language you don't read and write step-by-step help for it.
-
 ### Manhua and Scanlate
 
 Detection is heuristic and surfaced for review. A speech bubble is an enclosed light region that doesn't touch
@@ -732,7 +712,8 @@ title.
 
 **Tap to hide the bars**: tapping the middle third of a page hides the reader's top and bottom bars, the app's
 header and, in the Android app, the Studio | Grab strip, for a clean full-screen page; tap the middle again to
-bring them back (they also return when you leave the reader). The outer thirds still turn the page.
+bring them back, or press Tab or Esc (they also return when you leave the reader). The outer thirds still turn
+the page. A page you have zoomed stays at that zoom when you turn to the next one, starting at its top.
 
 **Auto-scroll** (View settings, in vertical scroll): Slow, Medium or Fast makes the page glide down by itself
 so a long strip can be read hands-free; touching, wheeling or pressing a scrolling key stops it, and it starts
@@ -853,7 +834,9 @@ outlined in orange), **Previous** and **Next** change page, and
 a box has text you haven't applied asks first and names the boxes: **Apply** saves them all, **Discard** drops the text.
 With **Text** on, tapping a text box on the Comic page opens a sheet with that line's original (**Copy**
 copies it) and its English; **Save page** saves the change and re-renders the page, without leaving the
-reader. **Show Original** on the Comic page switches the current page between its typeset and original image.
+reader. Text the app leaves as drawn, such as a sign or a big sound effect, isn't changed on the picture: tap it in
+the reader to see its English in a small pop-up. Each new text is one small translation, asked for only when you tap.
+**Show Original** on the Comic page switches the current page between its typeset and original image.
 A change is refused, never saved over, when a job or another edit wrote the page after you opened it. The page
 is then loaded again and the text you typed stays in its box, unless a job replaced that box: check it against
 the page as it is now, then save it again. Undo is refused the same way when something else changed the page

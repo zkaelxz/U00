@@ -55,7 +55,7 @@ test('nav, header, empty-state and disabled reasons', async ({ page }) => {
   // Search in starts closed, with its state on the row: untick both searchable sources.
   await browseBox(page).fill('Heaven')
   await expect(page.getByRole('switch', { name: 'Alpha Comics' })).toBeHidden()
-  await expect(page.getByText('All 2 searchable sources')).toBeVisible()
+  await expect(page.getByText('Your Library and all 2 searchable sources')).toBeVisible()
   await page.getByText('Search in', { exact: true }).click()
   await page.getByRole('switch', { name: 'Alpha Comics' }).click()
   await page.getByRole('switch', { name: 'Beta Novels' }).click()
@@ -71,7 +71,14 @@ test('nav, header, empty-state and disabled reasons', async ({ page }) => {
 })
 
 test('search: running line, cancel, results, per-source errors, series', async ({ page }) => {
-  const s = await mockSources(page, { tracked: [{ source: 'alpha', series_id: 'a0', title: 'Heaven Book 1', url: '', drama_id: null, last_checked: null, last_check_error: null }] })
+  const s = await mockSources(page, {
+    tracked: [{ source: 'alpha', series_id: 'a0', title: 'Heaven Book 1', url: '', drama_id: null, last_checked: null, last_check_error: null }],
+    library: [
+      { id: 5, title_zh: '天堂', title_en: 'Heaven Kept', media_type: 'manhua', read_percent: 40, has_cover_art: false, custom_tags: [] },
+      // Browse searches comic and novel sites, so an audio drama in the Library is no match here.
+      { id: 6, title_zh: '天堂之声', title_en: 'Heaven Voices', media_type: 'audio_drama', read_percent: 0, has_cover_art: false, custom_tags: [] },
+    ],
+  })
   await page.goto('/#/sources')
   await browseBox(page).fill('Heaven')
   await browseBox(page).press('Enter')
@@ -79,10 +86,23 @@ test('search: running line, cancel, results, per-source errors, series', async (
   await expect(page.getByText('Each source is paced, so this can take a minute.')).toBeVisible()
   // All sources ticked: `sources` is left out.
   expect(posted(s, '/api/sources/search')[0].body).toEqual({ query: 'Heaven' })
+  // The Library answers first; Clear waits for the sites, since it can't stop their search (Cancel does).
+  await expect(page.getByTestId('search-results').getByRole('list', { name: 'In your Library' })).toBeVisible()
+  await expect(page.getByTestId('search-results').getByRole('button', { name: 'Clear' })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Cancel' }).click()
   expect(posted(s, '/api/jobs/sources_search/cancel')).toHaveLength(1)
-  await expect(page.getByText('3 results · 2 sources had problems')).toBeVisible()
+  await expect(page.getByText('Results for "Heaven" · 2 sources had problems')).toBeVisible()
+  // The box also searched the Library: those matches come first, then one row per site with its status.
+  expect(s.calls.some((c) => c.path === '/api/library/dramas?search=Heaven')).toBe(true)
+  const lists = page.getByTestId('search-results').locator('ul.source-results')
+  await expect(lists.first()).toHaveAccessibleName('In your Library')
+  await expect(lists.first().getByRole('link', { name: 'Open Heaven Kept in your Library' })).toHaveAttribute('href', '#/drama/5')
+  await expect(lists.first()).toContainText('Manhua · 40% read')
+  await expect(lists.first()).not.toContainText('Heaven Voices')
+  await expect(lists.nth(1)).toHaveAccessibleName('On sites')
+  await expect(lists.nth(1).locator('li').first()).toContainText('Alpha Comics · Chinese')
+  await expect(lists.nth(1).locator('li').first()).toContainText('works well')
   await expect(page.getByText('Beta Novels is paused after repeated failures. Try again in 4 min.')).toBeVisible()
   await expect(page.getByText('Alpha Comics hides some works. Turn on Adult works in Sites.')).toBeVisible()
   // Covers load only from the app's own route (the PC fetches them at the site's pace), never from the site's address.
@@ -246,10 +266,11 @@ test('a 409 on start reattaches; a done job survives a reload; Clear empties', a
 
   s.searchBody = { ...searchResult(35), errors: {} }
   await page.reload()
-  await expect(page.getByText('35 results', { exact: true })).toBeVisible()
-  await expect(page.locator('ul.source-results > li')).toHaveCount(30)
+  await expect(page.getByText('Results for "Heaven"', { exact: true })).toBeVisible()
+  // One row per site: the first title is on two sites, so 30 titles make 31 rows.
+  await expect(page.locator('ul.source-results > li')).toHaveCount(31)
   await page.getByRole('button', { name: 'Show 5 more' }).click()
-  await expect(page.locator('ul.source-results > li')).toHaveCount(35)
+  await expect(page.locator('ul.source-results > li')).toHaveCount(36)
   await page.getByRole('button', { name: 'Clear' }).click()
   await expect(page.getByTestId('search-results')).toHaveCount(0)
 })
@@ -376,7 +397,7 @@ test('series B on the same source while A is still running never shows A', async
   // while the start is still in flight, so it is not the signal.)
   await expect.poll(() => posted(s, '/api/sources/search').length).toBe(1)
   s.search = 'done'
-  await expect(page.getByText('3 results', { exact: true })).toBeVisible()
+  await expect(page.getByText('Results for "Heaven"', { exact: true })).toBeVisible()
 
   // A (a0) starts and keeps running. A double click starts it once.
   await page.getByRole('button', { name: 'Open on Alpha Comics' }).nth(0).dblclick()

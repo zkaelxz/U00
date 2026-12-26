@@ -80,6 +80,10 @@ def render_page(drama_id: int, page_id: int, notes: list | None = None, cancel_c
     notes = notes if notes is not None else []
     page = pages_svc.require_page(drama_id, page_id)
     bubbles = db.load_bubbles(page_id)
+    # Saved boxes keep no reading order; their place in the list is the number the page view draws on them,
+    # so the render's notes name the same "Region N".
+    for order, b in enumerate(bubbles):
+        b["reading_order"] = order
     erase_marks = db.load_erase_marks(page)
     if not erase_marks and not has_something_to_place(bubbles):
         _drop_stale_typeset(drama_id, page)
@@ -94,9 +98,9 @@ def render_page(drama_id: int, page_id: int, notes: list | None = None, cancel_c
             src, bubbles, out, notes=render_notes, gloss_art=bool(settings_service.get("scanlate_sfx_gloss")),
             erase_marks=erase_marks, **_lettering_options(drama_id))
     for n in render_notes:
-        # The missing-weights note is a complete sentence already.
-        notes.append((n[0], n[-1] if n[1] == "inpaint_unavailable"
-                      else "Text cleanup fell back to OpenCV: " + n[-1]))
+        # Only an inpaint fallback needs saying what fell back; every other note is a complete sentence.
+        notes.append((n[0], "Text cleanup fell back to OpenCV: " + n[-1] if len(n) > 2 and n[1] == "inpaint_fallback"
+                      else n[-1]))
     if skipped_blank:
         notes.append(("warning", _blank_regions_note(skipped_blank, bubbles)))
     # The rev read before the regions: an edit saved while the page was drawn leaves it outdated.
@@ -368,7 +372,7 @@ def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
     pages = [p for p in pages if p["filename"] not in hidden]
     if not pages:
         raise RuntimeError("No page could be exported: they are all hidden.")
-    files, originals, failed = [], 0, 0
+    files, originals, failed = [], 0, []
     shown: dict = {}            # page id -> the rev its picture in the export shows
     total = len(pages)
     for n, page in enumerate(pages, start=1):
@@ -388,7 +392,7 @@ def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
         except background_jobs.JobCancelled:
             raise                                # a cancel is not a skipped page
         except Exception as exc:
-            failed += 1
+            failed.append(page["id"])
             append_notes(page["id"], [("error", f"Export skipped this page: "
                                                  f"{type(exc).__name__}: {exc}")])
     if not files:
@@ -416,7 +420,8 @@ def _export_job(jid: str, drama_id: int, formats: list, typeset: bool = True):
     if edited:
         msg += f"; {edited} page(s) were edited meanwhile and show the text from before: export again to include it"
     if failed:
-        msg += f"; {failed} failed (see page notes)"
+        msg += f"; {len(failed)} failed (see page notes)"
+        background_jobs.set_result(jid, pages_svc.left_out_fields(drama_id, failed))
     background_jobs.update_progress(jid, 1.0, msg + ".")
 
 

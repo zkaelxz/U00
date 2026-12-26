@@ -93,6 +93,12 @@ _PROBE_FAILED = {
 }
 
 
+def list_platforms() -> dict:
+    """The curated directory of official platforms (sources/known_sites.py); nothing is fetched."""
+    from sources import known_sites
+    return {"platforms": [dict(s) for s in known_sites.KNOWN_SITES]}
+
+
 def analyze_media(drama_id: int) -> dict:
     """NotFoundError unknown drama; InvalidInputError no stored media;
     DependencyUnavailableError if ffprobe is missing or cannot read it."""

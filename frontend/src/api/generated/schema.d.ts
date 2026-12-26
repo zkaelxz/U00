@@ -100,7 +100,7 @@ export interface components {
         };
         /**
          * AdminAddUserRequest
-         * @description People > Add a person. The service checks the email's shape.
+         * @description People > Add a person. The service checks the email, and that only `paid` has a limit (it needs one).
          */
         AdminAddUserRequest: {
             /**
@@ -115,6 +115,14 @@ export interface components {
              * @default false
              */
             extension_send?: boolean;
+            /** Monthly Paid Cap Usd */
+            monthly_paid_cap_usd?: number | null;
+            /**
+             * Preset
+             * @default member
+             * @enum {string}
+             */
+            preset?: "member" | "paid";
         };
         /** AdminDevice */
         AdminDevice: {
@@ -255,6 +263,11 @@ export interface components {
         };
         /** AdminUserList */
         AdminUserList: {
+            /**
+             * At Pc Month Paid Spend Usd
+             * @default 0
+             */
+            at_pc_month_paid_spend_usd: number;
             /**
              * Member Permissions
              * @default []
@@ -3848,6 +3861,11 @@ export interface components {
              * @default false
              */
             cover_guess: boolean;
+            /**
+             * Has Left Text
+             * @default false
+             */
+            has_left_text: boolean;
             /** Has Regions */
             has_regions: boolean;
             /** Has Rendered */
@@ -3919,6 +3937,8 @@ export interface components {
         ComicPageRegions: {
             /** Height */
             height: number;
+            /** Left As Drawn */
+            left_as_drawn: components["schemas"]["ComicRegion"][];
             /** Page Id */
             page_id: number;
             /** Regions */
@@ -5597,188 +5617,6 @@ export interface components {
         DiarizationRunResult: {
             /** Job Id */
             job_id: string;
-        };
-        /** DiscoverBaihehubHit */
-        DiscoverBaihehubHit: {
-            /** Snippet */
-            snippet: string;
-            /** Title */
-            title: string;
-            /** Url */
-            url: string;
-        };
-        /** DiscoverBaihehubResult */
-        DiscoverBaihehubResult: {
-            /** Fallback Url */
-            fallback_url: string;
-            /** Results */
-            results: components["schemas"]["DiscoverBaihehubHit"][];
-        };
-        /** DiscoverBaihehubSearchRequest */
-        DiscoverBaihehubSearchRequest: {
-            /** Q */
-            q: string;
-        };
-        /** DiscoverBulkCommitRequest */
-        DiscoverBulkCommitRequest: {
-            /** Entries */
-            entries: components["schemas"]["DiscoverBulkEntry"][];
-            /**
-             * Source Label
-             * @default
-             */
-            source_label?: string;
-        };
-        /** DiscoverBulkCommitResult */
-        DiscoverBulkCommitResult: {
-            /** Added */
-            added: number;
-            /** Ids */
-            ids: number[];
-            /** Skipped */
-            skipped: number;
-        };
-        /** DiscoverBulkEntry */
-        DiscoverBulkEntry: {
-            /**
-             * Author
-             * @default
-             */
-            author?: string;
-            /** Entry Id */
-            entry_id?: string | null;
-            /**
-             * Has Audio Drama
-             * @default false
-             */
-            has_audio_drama?: boolean;
-            /**
-             * Language
-             * @default zh
-             */
-            language?: string;
-            /**
-             * Source Url
-             * @default
-             */
-            source_url?: string;
-            /**
-             * Tags
-             * @default
-             */
-            tags?: string;
-            /** Title */
-            title: string;
-        };
-        /** DiscoverBulkExtractRequest */
-        DiscoverBulkExtractRequest: {
-            /** Engine */
-            engine?: string | null;
-            /**
-             * Source Label
-             * @default
-             */
-            source_label?: string;
-            /** Urls */
-            urls: string[];
-        };
-        /**
-         * DiscoverImportSuggestion
-         * @description A suggestion only; nothing is written. Apply it with POST /api/discover/titles.
-         */
-        DiscoverImportSuggestion: {
-            /** Found */
-            found: boolean;
-            /** Message */
-            message: string;
-            /** Needs Manual */
-            needs_manual: boolean;
-            /** Suggestion */
-            suggestion: {
-                [key: string]: string;
-            };
-        };
-        /** DiscoverImportSuggestionRequest */
-        DiscoverImportSuggestionRequest: {
-            /** Engine */
-            engine?: string | null;
-            /** Url */
-            url: string;
-        };
-        /**
-         * DiscoverJobResult
-         * @description `result` is the job's own result once set: bulk extract
-         *     {entries, pages, source_label}; navigation help {labels, steps,
-         *     needs_manual, message}. Nothing run yet in this process: status "idle",
-         *     job_id "", progress 0, no result.
-         */
-        DiscoverJobResult: {
-            /** Job Id */
-            job_id: string;
-            /** Message */
-            message: string;
-            /** Progress */
-            progress: number;
-            /** Result */
-            result: {
-                [key: string]: unknown;
-            } | null;
-            /** Status */
-            status: string | null;
-        };
-        /** DiscoverJobStarted */
-        DiscoverJobStarted: {
-            /** Job Id */
-            job_id: string;
-            /** Started */
-            started: boolean;
-        };
-        /** DiscoverNavigationHelpRequest */
-        DiscoverNavigationHelpRequest: {
-            /** Engine */
-            engine?: string | null;
-            /** Goal */
-            goal: string;
-            /**
-             * Target Language
-             * @default English
-             */
-            target_language?: string;
-            /** Url */
-            url: string;
-        };
-        /** DiscoverPlatforms */
-        DiscoverPlatforms: {
-            /** Platforms */
-            platforms: {
-                [key: string]: unknown;
-            }[];
-        };
-        /** DiscoverSearchLinks */
-        DiscoverSearchLinks: {
-            /** Links */
-            links: {
-                [key: string]: unknown;
-            }[];
-        };
-        /** DiscoverTranslateQueryRequest */
-        DiscoverTranslateQueryRequest: {
-            /**
-             * Engine
-             * @description None = Claude, the Discover default (checked as paid).
-             */
-            engine?: string | null;
-            /** Q */
-            q: string;
-        };
-        /** DiscoverTranslateQueryResult */
-        DiscoverTranslateQueryResult: {
-            /** Engine */
-            engine: string;
-            /** Query */
-            query: string;
-            /** Translated */
-            translated: string;
         };
         /** DiskUsageClearDone */
         DiskUsageClearDone: {
@@ -8809,7 +8647,7 @@ export interface components {
              */
             owned_by_me: boolean;
             /** Page */
-            page: ("title" | "sources" | "discover" | "live" | "settings" | "diagnostics") | null;
+            page: ("title" | "sources" | "live" | "settings" | "diagnostics") | null;
             /** Progress */
             progress: number | null;
             /** Result */
@@ -8896,108 +8734,12 @@ export interface components {
             /** Total Bytes */
             total_bytes: number | null;
         };
-        /** KnownTitle */
-        KnownTitle: {
-            /** Author */
-            author: string | null;
-            /** Created At */
-            created_at: string | null;
-            /** Id */
-            id: number;
-            /** Language */
-            language: string | null;
-            /** Media Type */
-            media_type: string | null;
-            /** Source Name */
-            source_name: string | null;
-            /** Source Url */
-            source_url: string | null;
-            /** Summary En */
-            summary_en: string | null;
-            /** Summary Original */
-            summary_original: string | null;
-            /** Tags */
-            tags: string | null;
-            /** Title En */
-            title_en: string | null;
-            /** Title Original */
-            title_original: string | null;
-        };
-        /**
-         * KnownTitleCreate
-         * @description Whitelisted manual-add fields; unknown fields are 422.
-         */
-        KnownTitleCreate: {
-            /**
-             * Author
-             * @default
-             */
-            author?: string;
-            /** Language */
-            language: string;
-            /** Media Type */
-            media_type: string;
-            /**
-             * Source Name
-             * @default
-             */
-            source_name?: string;
-            /**
-             * Source Url
-             * @default
-             */
-            source_url?: string;
-            /**
-             * Summary En
-             * @default
-             */
-            summary_en?: string;
-            /**
-             * Summary Original
-             * @default
-             */
-            summary_original?: string;
-            /**
-             * Tags
-             * @default
-             */
-            tags?: string;
-            /**
-             * Title En
-             * @default
-             */
-            title_en?: string;
-            /** Title Original */
-            title_original: string;
-        };
-        /** KnownTitleDelete */
-        KnownTitleDelete: {
-            /**
-             * Confirm
-             * @default false
-             */
-            confirm?: boolean;
-        };
-        /** KnownTitleDeleted */
-        KnownTitleDeleted: {
-            /** Deleted */
-            deleted: boolean;
-            /** Id */
-            id: number;
-        };
-        /** KnownTitleList */
-        KnownTitleList: {
-            /** Titles */
-            titles: components["schemas"]["KnownTitle"][];
-            /** Total */
-            total: number;
-        };
-        /** KnownTitleSeedResult */
-        KnownTitleSeedResult: {
-            /** Added */
-            added: number;
-            /** Total */
-            total: number;
+        /** KnownPlatforms */
+        KnownPlatforms: {
+            /** Platforms */
+            platforms: {
+                [key: string]: unknown;
+            }[];
         };
         /** LanguagePack */
         LanguagePack: {
@@ -10855,6 +10597,8 @@ export interface components {
             session_id: string;
             /** Source Language */
             source_language: string | null;
+            /** Spent Usd */
+            spent_usd: number | null;
             /** Status */
             status: string;
             /** Stop Reason */
@@ -17469,11 +17213,6 @@ export interface components {
          *     query or fragment (settings_service.validate_endpoint_url).
          */
         SettingsOverview: {
-            /**
-             * Bulk Auto Resume
-             * @default false
-             */
-            bulk_auto_resume: boolean;
             choices: components["schemas"]["SettingsChoices"];
             /**
              * Desktop Popups
@@ -18065,8 +17804,6 @@ export interface components {
             asmr_stop_threshold?: number | null;
             /** Blocked Phrases */
             blocked_phrases?: string | null;
-            /** Bulk Auto Resume */
-            bulk_auto_resume?: boolean | null;
             /** Claude Reasoning */
             claude_reasoning?: string | null;
             /** Comic Glossary Custom */
@@ -18906,6 +18643,11 @@ export interface components {
              */
             extension_works_without: boolean;
             /**
+             * Failing Stages
+             * @description The stages whose light is red in SourceHealth.stages, in fetch order.
+             */
+            failing_stages: ("search" | "series" | "chapters" | "pages")[];
+            /**
              * Fast Allowed
              * @description False until the adapter records evidence for fast.
              */
@@ -19474,6 +19216,11 @@ export interface components {
              * @default false
              */
             extension_only: boolean;
+            /**
+             * Failing Stages
+             * @description The stages whose light is red in SourceHealth.stages, in fetch order.
+             */
+            failing_stages: ("search" | "series" | "chapters" | "pages")[];
             /**
              * Fast Allowed
              * @description False until the adapter records evidence for fast.
@@ -20865,6 +20612,19 @@ export interface components {
             stale_ids: number[];
         };
         /**
+         * TitleCost
+         * @description Estimated USD logged against the title, ever; the two parts are what the
+         *     Cost row names, the rest counts only in the total.
+         */
+        TitleCost: {
+            /** Checks Usd */
+            checks_usd: number;
+            /** Total Usd */
+            total_usd: number;
+            /** Translation Usd */
+            translation_usd: number;
+        };
+        /**
          * TitleFlowRun
          * @description How far a title's one-button run got, audio and video or a novel's link (services/page_run_service.py).
          */
@@ -20917,6 +20677,41 @@ export interface components {
             drama_id: number;
             link: components["schemas"]["MediaLinkProbe"];
             suggested: components["schemas"]["LinkDetailFields"];
+        };
+        /**
+         * TitleMade
+         * @description What made the title's lines: the latest transcription run's engine and
+         *     model and the latest recorded translation's; null where none is known.
+         */
+        TitleMade: {
+            /** Made At */
+            made_at: string | null;
+            /** Speech Engine */
+            speech_engine: string | null;
+            /** Speech Model */
+            speech_model: string | null;
+            /** Translation Engine */
+            translation_engine: string | null;
+            /** Translation Model */
+            translation_model: string | null;
+        };
+        /**
+         * TitleOverview
+         * @description GET /api/workflow/dramas/{id}/overview: the title page's Overview facts.
+         *     `length_seconds` is where the last line ends; `owner_name` is the owner's
+         *     display name (never the email), null for a title made at the PC.
+         */
+        TitleOverview: {
+            cost: components["schemas"]["TitleCost"];
+            /** Drama Id */
+            drama_id: number;
+            /** Length Seconds */
+            length_seconds: number;
+            made: components["schemas"]["TitleMade"];
+            /** Owner Name */
+            owner_name: string | null;
+            /** Private */
+            private: boolean;
         };
         /** TitleRestructureApplyRequest */
         TitleRestructureApplyRequest: {

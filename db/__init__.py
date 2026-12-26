@@ -748,7 +748,7 @@ from db.media_journal import (  # noqa: E402,F401
 
 
 from db.job_checkpoints import record_checkpoint_unit  # noqa: E402,F401
-from db.line_provenance import carry_line_provenance, provenance_hash  # noqa: E402,F401
+from db.line_provenance import carry_line_provenance, latest_line_provenance, provenance_hash  # noqa: E402,F401
 
 
 from db.library_folder import (  # noqa: E402,F401
@@ -859,16 +859,6 @@ from db.comic_pages import (  # noqa: F401
     load_bubbles,
     list_bubbles_for_drama,
 )
-
-
-# ---------------------------------------------------------------------------
-# Known titles (searchable discovery library, separate from your working
-# drama catalog -- import a known_title into `dramas` when you're ready
-# to actually work on it)
-# ---------------------------------------------------------------------------
-
-from db.known_titles import (  # noqa: E402,F401
-    count_known_titles_by, create_known_title, delete_known_title, list_known_titles)
 
 
 # ---------------------------------------------------------------------------
@@ -1010,6 +1000,7 @@ from db.usage import (  # noqa: F401
     get_usage_summary,
     get_usage_by_drama,
     get_spend_for_dramas,
+    get_drama_spend_by_operation,
     save_translate_history,
     list_translate_history,
     clear_translate_history,

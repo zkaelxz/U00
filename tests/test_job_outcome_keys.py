@@ -7,7 +7,7 @@ import background_jobs
 from bulk import bulk_poll, bulk_providers as bp
 from engine_backends import engine_registry
 from jobs import job_launch, job_results, job_runner, job_table
-from services import (benchmark_lab_service, benchmark_sweep_core, discover_lookup_service,
+from services import (benchmark_lab_service, benchmark_sweep_core,
                       notification_service, real_model_check_service, scanlate_render_service, scanlate_typeset_all_service,
                       translate_service, voice_clone_service)
 from tests.job_helpers import wait_for_job
@@ -85,12 +85,6 @@ def test_voice_auto_clips(monkeypatch, broken, outcome):
     monkeypatch.setattr(voice_clone_service, "_extract_one", extract)
     voice_clone_service._auto_clips_job(JOB, 1, ["A", "B"])
     assert _outcome() == outcome
-
-
-def test_cancelled_discover_bulk_extract(monkeypatch):
-    background_jobs.request_cancel(JOB)
-    discover_lookup_service._extract_pages(JOB, ["https://a.example/1"], "", object())
-    assert _outcome() == "cancelled"
 
 
 @pytest.mark.parametrize("broken,outcome", [({1, 2}, "failed"), ({2}, "partial")])

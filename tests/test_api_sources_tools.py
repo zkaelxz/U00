@@ -12,15 +12,12 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
 import background_jobs
-from bulk import bulk_import
 import db
-from engine_backends import engine_registry
 from api import auth as api_auth
 from api.api_config import ApiSettings
 from api.server import create_app
-from services import auth_service, settings_service
+from services import auth_service
 from lib import url_guard
-from services import discover_lookup_service as discover_svc
 from services import sources_tools_service as svc
 from sources import generic_import, ladder, pipeline, profiles, registry, store
 from sources.ladder import LadderResult
@@ -78,7 +75,7 @@ def env(isolated_db, monkeypatch):
     monkeypatch.setattr(generic_import, "fetch_page", fetch)
     yield fetch
     for jid in list(background_jobs.list_all_jobs()):
-        if jid.startswith(("sources_", "sourceimport_", "discover_")):
+        if jid.startswith(("sources_", "sourceimport_")):
             wait_for_job(jid, missing_ok=True)
             background_jobs.clear_job(jid)
 
@@ -377,62 +374,4 @@ def test_remote_permissions(env):
     r = c.get("/api/sources/url/identify-media/resource", params={"run_id": "x", "index": 0},
               headers=headers)
     assert r.status_code == 403
-    r = c.post("/api/discover/bulk-extract/pasted", json={"text": "x", "engine": "claude"},
-               headers=headers)
-    assert r.status_code == 403
     assert env.calls == [] and env.pasted == []
-
-
-# ---------------------------------------------------------------------------
-# DI07: pasted listing text
-# ---------------------------------------------------------------------------
-
-class FakeEngine:
-    supports_reference = True
-
-
-@pytest.fixture
-def discover(env, monkeypatch):
-    background_jobs.clear_job(discover_svc.BULK_JOB_ID)
-    monkeypatch.setattr(settings_service, "resolve_key", lambda *a: SECRET)
-    monkeypatch.setattr(engine_registry, "get_engine", lambda *a, **k: FakeEngine())
-    seen = []
-
-    def extract(text, engine, source_name=""):
-        seen.append(text)
-        return [{"title": "白鹤", "author": f"A {SECRET}", "tags": "百合",
-                 "has_audio_drama": True}, {"title": "白鹤"}, {"title": ""}]
-    monkeypatch.setattr(bulk_import, "extract_listing_entries_llm", extract)
-    return seen
-
-
-def test_bulk_pasted_extract_then_commit(client, discover):
-    r = client.post("/api/discover/bulk-extract/pasted",
-                    json={"text": "排行榜\n1. 白鹤 作者A", "source_label": "jj", "engine": "claude"})
-    assert r.status_code == 200 and r.json()["job_id"] == discover_svc.BULK_JOB_ID
-    wait_for_job(discover_svc.BULK_JOB_ID, missing_ok=True)
-    res = client.get("/api/discover/bulk-extract/result")
-    assert SECRET not in res.text
-    result = res.json()["result"]
-    assert discover == ["排行榜\n1. 白鹤 作者A"]
-    assert [e["title"] for e in result["entries"]] == ["白鹤"]
-    assert result["pages"] == [{"url": "Pasted text", "ok": True, "needs_manual": False,
-                                "count": 1, "message": ""}]
-    assert "_source_urls" not in result
-    c = client.post("/api/discover/bulk-commit",
-                    json={"entries": result["entries"], "source_label": "jj"})
-    assert c.status_code == 200 and c.json()["added"] == 1
-    row = db.list_known_titles()[0]
-    assert row["title_original"] == "白鹤" and (row.get("source_url") or "") == ""
-
-
-def test_bulk_pasted_input_checks(client, discover):
-    for body in ({"text": ""}, {"text": "   "}, {"text": 5}, {"text": "x", "engine": "nope"},
-                 {"text": "x" * (discover_svc.MAX_PASTED_LISTING_CHARS + 1)},
-                 {"text": "x", "extra": True}):
-        r = client.post("/api/discover/bulk-extract/pasted", json=body)
-        assert r.status_code == 422, body
-    huge = "x" * (discover_svc.MAX_PASTED_LISTING_CHARS * 4 + 70_000)
-    r = client.post("/api/discover/bulk-extract/pasted", json={"text": huge})
-    assert r.status_code == 413
-    assert discover == []

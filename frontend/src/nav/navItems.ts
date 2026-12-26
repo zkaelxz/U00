@@ -94,12 +94,12 @@ export const NAV_ITEMS: NavItem[] = [
     bar: 2,
     rail: { group: 'everyday', active: ['sources', 'sources-manage', 'following', 'updates', 'online-history', 'source-read', 'move-series'] },
   }),
-  // Adding a title from a link, a file or by hand, with Discover as its other tab. Which actions it offers follows the
+  // Adding a title from a link, a file or by hand. Which actions it offers follows the
   // person's rights (making a title, Import from a link), so a read-only account still sees the page.
   item(PAGE_NAMES.add, { name: 'make-subtitles' }, {
     requires: 'library.read',
     bar: 3,
-    rail: { group: 'everyday', active: ['make-subtitles', 'discover'] },
+    rail: { group: 'everyday', active: ['make-subtitles'] },
   }),
   item(PAGE_NAMES.text, { name: 'translate' }, {
     requires: 'library.read',

@@ -54,7 +54,6 @@ const SCREENS: Record<string, HelpTarget> = {
   'library/library/series': { page: { name: 'series-list' }, label: 'Series' },
   'library/library/library-tools': { nav: 'library-tools' },
   'library/library/backup-and-restore': { page: { name: 'library-tools', tab: 'backup' }, label: 'Backups', pcOnly: true },
-  'library/discover-and-titles': { page: { name: 'discover' }, label: 'Discover' },
   'library/browser-extension': { settings: 'extension' },
   'library/online': { nav: 'sources' },
   'library/online/tracked-series': { page: { name: 'following' }, label: PAGE_NAMES.tracked },
@@ -77,7 +76,7 @@ const SCREENS: Record<string, HelpTarget> = {
 
   'subtitles/translation-engines': { settings: 'engine-routing' },
   'subtitles/translation-guide-style-terms-and-notes': { stage: 'translate' },
-  'subtitles/translation-guide-style-terms-and-notes/the-glossary-panel-has-seven-tabs': { stage: 'translate', tab: 'glossary' },
+  'subtitles/translation-guide-style-terms-and-notes/the-glossary-panel-has-four-tabs': { stage: 'translate', tab: 'glossary' },
   'subtitles/translation-guide-style-terms-and-notes/language-packs': { settings: 'language-packs' },
   'subtitles/review-queue': { stage: 'review' },
   'subtitles/transcription-accuracy': { stage: 'source' },

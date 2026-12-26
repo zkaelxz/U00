@@ -66,9 +66,12 @@ function environment() {
   }
 }
 
+// Typed text outlives the dialog, so Escape or a stray tap outside does not lose it. Sending or Cancel empties it.
+let draft = { what: '', expected: '' }
+
 function ReportProblemDialog({ onClose }: { onClose: () => void }) {
-  const [what, setWhat] = useState('')
-  const [expected, setExpected] = useState('')
+  const [what, setWhat] = useState(draft.what)
+  const [expected, setExpected] = useState(draft.expected)
   const [includeLog, setIncludeLog] = useState(true)
   const [shot, setShot] = useState<File | null>(null)
   const [missing, setMissing] = useState(false)
@@ -94,6 +97,11 @@ function ReportProblemDialog({ onClose }: { onClose: () => void }) {
     }
   }, [])
 
+  const cancel = () => {
+    draft = { what: '', expected: '' }
+    onClose()
+  }
+
   // Sheet calls showModal() in its own (later-running) effect, which moves
   // focus to the first focusable control; hand it to the textarea after that.
   useEffect(() => {
@@ -114,6 +122,7 @@ function ReportProblemDialog({ onClose }: { onClose: () => void }) {
       meta.current, environment(), getPcMode())
     try {
       const saved = await submitBugReport(r, shotsAllowed ? shot : null)
+      draft = { what: '', expected: '' }
       setResult({
         kind: 'saved', id: saved.id, markdown: saved.markdown, issueMarkdown: saved.issue_markdown,
         issue: { what_happened: saved.what_happened, expected: saved.expected, route: r.route, title: saved.title },
@@ -150,7 +159,10 @@ function ReportProblemDialog({ onClose }: { onClose: () => void }) {
               value={what}
               aria-invalid={missing && !what.trim() ? true : undefined}
               aria-describedby={missing && !what.trim() ? `${ids}-what-err` : undefined}
-              onChange={(e) => setWhat(e.target.value)}
+              onChange={(e) => {
+                draft.what = e.target.value
+                setWhat(e.target.value)
+              }}
             />
             {missing && !what.trim() && (
               <p id={`${ids}-what-err`} className="field-error error" role="alert">Say what happened.</p>
@@ -159,7 +171,10 @@ function ReportProblemDialog({ onClose }: { onClose: () => void }) {
           <div className="field-item">
             <label htmlFor={`${ids}-exp`}>What did you expect?</label>
             <textarea id={`${ids}-exp`} rows={2} maxLength={5000} value={expected}
-              onChange={(e) => setExpected(e.target.value)} />
+              onChange={(e) => {
+                draft.expected = e.target.value
+                setExpected(e.target.value)
+              }} />
           </div>
           {shotsAllowed ? (
             <div className="field-item">
@@ -188,7 +203,7 @@ function ReportProblemDialog({ onClose }: { onClose: () => void }) {
             <button type="submit" className={buttonClass('primary')} disabled={sending}>
               {sending ? 'Sending…' : 'Send report'}
             </button>
-            <button type="button" className={buttonClass('secondary')} onClick={onClose}>Cancel</button>
+            <button type="button" className={buttonClass('secondary')} onClick={cancel}>Cancel</button>
           </div>
         </form>
       )}

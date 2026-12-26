@@ -127,7 +127,13 @@
   .stage-translate .glossary-table tr.card-main { gap: var(--space-1) var(--space-3); align-items: center; padding-bottom: var(--space-3); }
   .stage-translate .card-table td.card-meta[data-label="Reference"]::before { display: none; }
   .stage-translate .glossary-table .card-check { order: 1; flex: 0 0 44px; margin-left: calc(var(--space-2) * -1); }
-  .stage-translate .glossary-table .card-check input { width: 24px; height: 24px; margin: 10px; }
+  .stage-translate .glossary-table .card-check input, .stage-translate .glossary-table th input { width: 24px; height: 24px; margin: 10px; }
+  .stage-translate .glossary-table .glossary-check { display: flex; align-items: center; min-width: 44px; min-height: 44px; margin: 0; }
+  /* The header row stays for screen readers, but its "select all" box takes focus and ticks everything, so that one is drawn. */
+  .stage-translate .glossary-table thead { position: static; display: block; width: auto; height: auto; overflow: visible; clip: auto; }
+  .stage-translate .glossary-table thead tr { display: block; }
+  .stage-translate .glossary-table th:first-child { display: block; padding: 0; border: 0; margin-left: calc(var(--space-2) * -1); }
+  .stage-translate .glossary-table th:not(:first-child) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .stage-translate .glossary-table .card-title { order: 2; flex: 1 1 0; font-size: var(--text-lg); }
   .stage-translate .glossary-table .card-action { order: 6; flex: 1 1 100%; }
   .stage-translate .glossary-table .card-wide { order: 4; }
@@ -136,6 +142,8 @@
   .stage-translate .bulk-list .badge { white-space: normal; }
 }
 .glossary-panel[hidden] { display: none; }
+.glossary-check { margin: 0; }
+@media (min-width: 641px) { .glossary-check-text { display: none; } }
 .glossary-scan-banner { padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field-bg); }
 
 /* The switches are short rows; one column made this block a screen tall. A switch with a note under it, and the notes themselves, take the whole row so the pairs stay aligned. */

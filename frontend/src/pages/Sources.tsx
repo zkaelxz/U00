@@ -72,6 +72,7 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
   const [sources, setSources] = useState<SourceSummary[] | null>(null)
   const [tracked, setTracked] = useState<TrackedSeries[]>([])
   const [loadError, setLoadError] = useState<unknown>(null)
+  const [retries, setRetries] = useState(0)
   const [untrackBusy, setUntrackBusy] = useState<string | null>(null)
   const [untrackError, setUntrackError] = useState<unknown>(null)
 
@@ -241,7 +242,7 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
         active={shownTab}
         onSelect={selectTab}
       />
-      <RetryBanner error={loadError} what="the sources" onRetry={loadSources} />
+      <RetryBanner error={loadError} what="the sources" onRetry={() => { setRetries((n) => n + 1); loadSources() }} />
       <ErrorBanner error={untrackError} onDismiss={() => setUntrackError(null)} />
 
       {panel('find', (
@@ -304,7 +305,7 @@ export default function SourcesPage({ tab: urlTab = 'find', area, sharedUrl, ope
         </>
       ), 'sources-find-panel')}
 
-      {!remote && manageVisited && panel('manage', <SourcesManagePanel area={area} />, 'sources-manage-panel')}
+      {!remote && manageVisited && panel('manage', <SourcesManagePanel area={area} reloadKey={retries} pageFailed={loadError !== null} />, 'sources-manage-panel')}
       {remote && panel('manage', sources ? <SourcesReadList sources={sources} onSearchOnly={searchOnly} /> : loadError ? null : <p className="muted" role="status">Loading…</p>, 'sources-list-panel')}
     </PageShell>
   )

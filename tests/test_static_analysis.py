@@ -410,8 +410,8 @@ class TestSessionVerbTimeouts:
         assert _find_requests_calls_missing_timeout(str(p), session_verbs=True) == [3, 4]
         assert _find_requests_calls_missing_timeout(str(p)) == []
 
-    def test_safe_fetch_module_is_scanned(self):
-        path = os.path.join(PROJECT_ROOT, "services", "safe_fetch.py")
+    def test_a_service_module_is_scanned(self):
+        path = os.path.join(PROJECT_ROOT, "services", "metadata_service.py")
         assert path in _py_files_under("services")
         assert _find_requests_calls_missing_timeout(path, session_verbs=True) == []
 

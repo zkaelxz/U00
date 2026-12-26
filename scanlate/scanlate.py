@@ -741,6 +741,7 @@ def _leave_credits_and_titles(bubbles: list, page, notes: list) -> None:
 def _warn_ambiguous_sfx(bubbles: list, notes: list) -> None:
     """Warns when an SFX region's text reads like a sentence: the classifier may
     have mistaken dark-background dialogue for a sound effect."""
+    from scanlate import scanlate_render
     from scanlate.scanlate_regions import (
         _reads_as_japanese_sentence, _reads_as_korean_sentence, _reads_as_chinese_sentence,
     )
@@ -752,7 +753,7 @@ def _warn_ambiguous_sfx(bubbles: list, notes: list) -> None:
         if conf is not None and conf < 0.5 and text and (
                 _reads_as_japanese_sentence(text) or _reads_as_korean_sentence(text)
                 or _reads_as_chinese_sentence(text)):
-            notes.append(("warning", f"Region {b.get('reading_order', '?')} may be dialogue "
+            notes.append(("warning", f"{scanlate_render.region_name(b)} may be dialogue "
                                      "classified as SFX — review it."))
 
 

@@ -201,6 +201,9 @@ def main():
     from api.api_config import ApiSettings
     from api.server import create_app
 
+    # Also set by e2e/python-site/sitecustomize.py; here too, so a run started by hand is offline as well.
+    from tests import network_guard
+    network_guard.install_for_process()
     install_e2e_stubs()
     # The key-free fake engine (tests/fake_engine.py): lets specs run a real
     # translation through the real API with no key or network.

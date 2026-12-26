@@ -25,9 +25,13 @@ export function validateCreate(form: DramaCreateRequest): string | null {
   const link = (form.source_url ?? '').trim()
   if (link && !/^https?:\/\/\S+$/i.test(link)) return 'The link must start with http:// or https://.'
   if (link.length > MAX_URL_LEN) return `The link is too long (max ${MAX_URL_LEN} characters).`
-  for (const key of ['title_en', 'title_zh', 'author', 'studio', 'director', 'voice_actors'] as const) {
+  const names = [
+    ['title_en', 'English title'], ['title_zh', 'Original title'], ['author', 'Author'], ['studio', 'Studio'],
+    ['director', 'Director'], ['voice_actors', 'Voice actors'],
+  ] as const
+  for (const [key, name] of names) {
     if ((form[key] ?? '').length > MAX_NAME_LEN) {
-      return `${key} is too long (max ${MAX_NAME_LEN} characters).`
+      return `${name} is too long (max ${MAX_NAME_LEN} characters).`
     }
   }
   if ((form.summary ?? '').length > MAX_SUMMARY_LEN) {

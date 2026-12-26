@@ -7,6 +7,8 @@ import time
 import db
 
 
+# known_titles is the removed Discover catalogue. Nothing reads or writes it any more; it stays
+# so an existing library and its backups keep the same tables.
 def _create_library_tables(conn):
     conn.executescript("""
         CREATE TABLE IF NOT EXISTS dramas (

@@ -182,7 +182,6 @@ interface JobLinks {
 
 const PAGE_LINKS: Partial<Record<JobPage, { label: string; route: Route }>> = {
   sources: { label: 'Sources', route: { name: 'sources' } },
-  discover: { label: 'Discover', route: { name: 'discover' } },
   live: { label: 'Live', route: { name: 'live' } },
   settings: { label: 'Settings', route: { name: 'settings' } },
   // Every job that names this page is an install or update check, which live on the Packages card.

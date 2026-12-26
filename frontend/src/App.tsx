@@ -45,7 +45,6 @@ const ComicPage = lazy(() => import('./pages/Comic'))
 const ComicEditor = lazy(() => import('./pages/comic/ComicEditor'))
 const BenchmarkPage = lazy(() => import('./pages/Benchmark'))
 const DiagnosticsPage = lazy(() => import('./pages/Diagnostics'))
-const DiscoverPage = lazy(() => import('./pages/Discover'))
 const JobsPage = lazy(() => import('./pages/Jobs'))
 const LibraryToolsPage = lazy(() => import('./pages/LibraryTools'))
 const LivePage = lazy(() => import('./pages/Live'))
@@ -253,7 +252,6 @@ export default function App() {
       {(route.name === 'sources' || route.name === 'sources-manage') && featureOn('sources', features) && (
         <SourcesPage tab={route.name === 'sources' ? route.tab : 'manage'} sharedUrl={route.name === 'sources' ? route.url : undefined} openSeries={route.name === 'sources' ? route.open : undefined} query={route.name === 'sources' ? route.q : undefined} area={route.name === 'sources-manage' ? route.tab : undefined} />
       )}
-      {route.name === 'discover' && <DiscoverPage />}
       {route.name === 'live' && <LivePage initialUrl={route.url} />}
       {route.name === 'updates' && <UpdatesPage />}
       {route.name === 'history' && <HistoryPage />}

@@ -734,26 +734,6 @@ def _testclient_defaults_to_loopback():
         TestClient.__init__ = original
 
 
-_LOOPBACK_HOSTS = {"localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback", ""}
-
-
-def _is_loopback_literal(host) -> bool:
-    import ipaddress
-    try:
-        return ipaddress.ip_address(str(host).split("%")[0]).is_loopback
-    except ValueError:
-        return False
-
-
-def _is_ip_literal(host) -> bool:
-    import ipaddress
-    try:
-        ipaddress.ip_address(str(host).split("%")[0])
-    except ValueError:
-        return False
-    return True
-
-
 # Recorded like _REAL_LIBRARY_HITS: code under test often swallows the error
 # (best-effort fetches, availability probes), which used to hide the leak.
 _NETWORK_HITS = []
@@ -767,45 +747,24 @@ def _no_real_network():
     which code under test already handles; a connect fails loudly. Loopback stays open for tests that run a local server. A test that
     needs a lookup patches `socket.getaddrinfo` itself (applied after this
     fixture); one that needs a connection uses a fake, not an exemption.
+    The same guard covers the browser-test server and the smoke test's app
+    (tests/network_guard.py).
 
     Patched and restored by hand, not through `monkeypatch`, for the reason
     given on _testclient_defaults_to_loopback."""
-    import socket
-    real_getaddrinfo = socket.getaddrinfo
-    real_connect = socket.socket.connect
-    real_connect_ex = socket.socket.connect_ex
+    from tests import network_guard
 
-    def getaddrinfo(host, *args, **kwargs):
-        name = host.decode("ascii", "replace") if isinstance(host, bytes) else host
-        if name is not None and str(name).lower() not in _LOOPBACK_HOSTS and not _is_ip_literal(name):
-            raise socket.gaierror(socket.EAI_NONAME, "no DNS in tests; fake socket.getaddrinfo")
-        return real_getaddrinfo(host, *args, **kwargs)
-
-    def refuse_remote(address):
-        if (isinstance(address, tuple) and address
-                and isinstance(address[0], str) and not _is_loopback_literal(address[0])
-                and address[0].lower() not in _LOOPBACK_HOSTS):
-            _NETWORK_HITS.append(f"{address[0]} (thread {threading.current_thread().name!r})")
-            raise AssertionError("test tried a real network connection; use a fake")
-
-    def connect(self, address):
-        refuse_remote(address)
-        return real_connect(self, address)
-
-    def connect_ex(self, address):
-        refuse_remote(address)
-        return real_connect_ex(self, address)
+    def record(kind, host):
+        if kind == "connect":
+            _NETWORK_HITS.append(f"{host} (thread {threading.current_thread().name!r})")
 
     _NETWORK_HITS.clear()
-    socket.getaddrinfo = getaddrinfo
-    socket.socket.connect = connect
-    socket.socket.connect_ex = connect_ex
+    undo = network_guard.install(
+        record, lambda host: AssertionError("test tried a real network connection; use a fake"))
     try:
         yield
     finally:
-        socket.getaddrinfo = real_getaddrinfo
-        socket.socket.connect = real_connect
-        socket.socket.connect_ex = real_connect_ex
+        undo()
     hits, _NETWORK_HITS[:] = list(_NETWORK_HITS), []
     assert not hits, f"test tried a real network connection: {hits}"
 

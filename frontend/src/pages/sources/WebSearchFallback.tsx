@@ -14,7 +14,7 @@ import { Badge } from '../../components/Badge'
 import { buttonClass } from '../../components/uiClasses'
 import { routeHref } from '../../router'
 import type { WebSearchResults } from '../../types/webSearch'
-import { ExternalLink } from '../discover/ExternalLink'
+import { ExternalLink } from '../../components/ExternalLink'
 import { webResultsHeader, webSearchErrorMessage } from './webSearchFormat'
 
 type Props = {

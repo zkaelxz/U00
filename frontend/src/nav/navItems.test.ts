@@ -200,9 +200,9 @@ describe('Add menu item', () => {
     expect(labels(personas['household member'])).toContain('Add')
   })
 
-  it('lights for the page and its Discover tab', () => {
+  it('lights for its own page only', () => {
     const find = visibleRailGroups(personas['owner at the PC']).flatMap((g) => g.items).find((r) => r.item.label === 'Add')
-    expect(find?.active).toEqual(['make-subtitles', 'discover'])
+    expect(find?.active).toEqual(['make-subtitles'])
   })
 
   it('keeps Updates and History out of the sidebar (they are tabs), and lists Online for Following, Updates and both Browse tabs', () => {
@@ -244,7 +244,7 @@ describe('where am I', () => {
   const every: Record<Route['name'], true> = {
     library: true, 'library-tools': true, drama: true, jobs: true, settings: true, admin: true, diagnostics: true,
     benchmark: true, translate: true, 'make-subtitles': true, share: true, sources: true, 'sources-manage': true,
-    discover: true, live: true, updates: true, history: true, following: true, 'online-history': true, 'move-series': true,
+    live: true, updates: true, history: true, following: true, 'online-history': true, 'move-series': true,
     series: true, 'series-list': true, read: true, follow: true, watch: true, comic: true, 'comic-edit': true,
     manga: true, 'manga-series': true, 'manga-read': true, 'source-read': true, help: true,
   }

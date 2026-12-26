@@ -4,7 +4,7 @@ import { getDiagnostics, getModelCache, getSetupChecks } from '../api/diagnostic
 import { withTimeout } from '../api/client'
 import { AppVersionLine } from '../components/AppVersionLine'
 import { PageShell } from '../components/PageShell'
-import { ErrorBanner } from '../components/ErrorBanner'
+import { RetryBanner } from '../components/RetryBanner'
 import { RemoteHealthLine } from '../components/RemoteHealthLine'
 import { FlatPaneContext } from '../components/flatPane'
 import { SidePane } from '../components/SidePane'
@@ -23,6 +23,7 @@ import { VoiceEngineInstall } from './diagnostics/VoiceEngineInstall'
 import { DangerZone } from './diagnostics/DangerZone'
 import { CudaRuntimeInstall } from './diagnostics/CudaRuntimeInstall'
 import { DenoInstall } from './diagnostics/DenoInstall'
+import { LogCopyCard } from './diagnostics/LogCopyCard'
 import { LogSection } from './diagnostics/LogSection'
 import { buttonClass } from '../components/uiClasses'
 import { refreshedLine } from './settings/loadedModelsModel'
@@ -178,6 +179,7 @@ function DiagnosticsContent() {
     refreshCache()
   }, [refreshSetup, refreshCache])
 
+  const loadError = error || jobsError || cacheError
   const active = jobs !== null && jobs.some((j) => isActive(j.status))
   const running = jobs?.filter((j) => isActive(j.status)).length ?? 0
   // While the stream is down: poll while a job runs, and while Packages or
@@ -234,9 +236,8 @@ function DiagnosticsContent() {
         </p>
       )}
     >
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
-      <ErrorBanner error={jobsError} />
-      <ErrorBanner error={cacheError} />
+      {/* One banner for the page's reads: with the PC not answering they all fail with the same words. */}
+      <RetryBanner error={loadError} onRetry={() => { setSetupError(null); refreshSetup(); refreshCache(); void refreshJobs() }} />
       <SidePane phoneList openKey={route.name === 'diagnostics' ? (route.card ?? route.tab ?? null) : null} nav={(
         <Tabs
           side
@@ -278,9 +279,9 @@ function DiagnosticsContent() {
               refreshSetup()
             }}
           />
-        ) : setupError ? (
+        ) : setupError && !loadError ? (
           <SetupReadFailed error={setupError} onRetry={() => { setSetupError(null); refreshSetup() }} />
-        ) : (
+        ) : !setupError && (
           <p className="muted">Loading…</p>
         ))}
         </>
@@ -350,7 +351,12 @@ function DiagnosticsContent() {
         </>
       ))}
       {panel('usage', card('usage', <UsageSection openSignal={signal('usage')} />))}
-      {panel('log', card('log', <LogSection openSignal={signal('log')} />))}
+      {panel('log', (
+        <>
+          {card('log', <LogSection openSignal={signal('log')} />)}
+          {pc !== 'remote' && card('log-copy', <LogCopyCard />)}
+        </>
+      ))}
       {panel('reset', card('reset', (
         <DangerZone pc={pc} jobsActive={active} busy={adminBusy} onBusy={setAdminBusy} onReset={afterReset}
           onOpenChange={setDangerOpen} openSignal={signal('reset')} />

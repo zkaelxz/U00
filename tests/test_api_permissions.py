@@ -210,7 +210,7 @@ class TestEveryRouteDeclared:
         app = _app("off", dist)
         paths = {p for _r, p, _m, _d in api_auth.iter_route_declarations(app)}
         # One from each end of the router list, the frontend and a nested prefix.
-        for p in ("/api/health", "/api/sources/{name}/attempts", "/api/discover/titles",
+        for p in ("/api/health", "/api/sources/{name}/attempts", "/api/metadata/platforms",
                   "/{path:path}", "/api/library/dramas"):
             assert p in paths
         # Cross-check against the source: every @router.<method>(...) decorator in

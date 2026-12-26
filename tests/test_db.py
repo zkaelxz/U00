@@ -356,27 +356,6 @@ class TestLibraryStatsAndSearch:
         assert results == []
 
 
-class TestKnownTitles:
-    def test_create_and_list(self, isolated_db):
-        isolated_db.create_known_title(title_original="测试", title_en="Test",
-                                        source_name="manual", language="zh", media_type="novel")
-        titles = isolated_db.list_known_titles()
-        assert len(titles) == 1
-
-    def test_filter_by_source_name(self, isolated_db):
-        isolated_db.create_known_title(title_original="A", source_name="baihehub", language="zh", media_type="novel")
-        isolated_db.create_known_title(title_original="B", source_name="manual", language="zh", media_type="novel")
-        results = isolated_db.list_known_titles(source_name="baihehub")
-        assert len(results) == 1
-        assert results[0]["title_original"] == "A"
-
-    def test_delete_known_title(self, isolated_db):
-        tid = isolated_db.create_known_title(title_original="A", source_name="manual",
-                                              language="zh", media_type="novel")
-        isolated_db.delete_known_title(tid)
-        assert isolated_db.list_known_titles() == []
-
-
 class TestPagesAndBubbles:
     def test_create_page_and_list(self, isolated_db):
         did = isolated_db.create_drama(title_en="Test")

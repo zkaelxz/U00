@@ -305,7 +305,7 @@ class JobRecord(BaseModel):
     # The page a job belongs to (services/jobs_service.job_page), so a job
     # with no title can still link somewhere. A page name only; None when
     # the id names no page.
-    page: Optional[Literal["title", "sources", "discover", "live", "settings",
+    page: Optional[Literal["title", "sources", "live", "settings",
                            "diagnostics"]] = None
 
 
@@ -398,7 +398,6 @@ class SettingsOverview(BaseModel):
     desktop_popups: bool = True
     use_gpu: bool = False
     gemini_free_tier: bool = False
-    bulk_auto_resume: bool = False
     offer_provider_models: bool = False
     # On and not lapsed (settings_service.remote_uploads_on).
     remote_uploads: bool = False
@@ -452,7 +451,6 @@ class SettingsUpdateRequest(TimingPreferencesUpdate):
     notify_on_completion: Optional[StrictBool] = None
     use_gpu: Optional[StrictBool] = None
     gemini_free_tier: Optional[StrictBool] = None
-    bulk_auto_resume: Optional[StrictBool] = None
     offer_provider_models: Optional[StrictBool] = None
     remote_uploads: Optional[StrictBool] = None
     remote_uploads_auto_off: Optional[StrictBool] = None

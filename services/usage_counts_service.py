@@ -11,7 +11,7 @@ from services import jobs_service
 # Every name in the frontend's Route union (frontend/src/router.ts); tests/test_usage_counts.py fails
 # when the router gains one that is missing here, so a new page is never silently uncounted.
 PAGE_NAMES = (
-    "admin", "benchmark", "comic", "comic-edit", "diagnostics", "discover", "drama", "follow", "following",
+    "admin", "benchmark", "comic", "comic-edit", "diagnostics", "drama", "follow", "following",
     "help", "history", "jobs", "library", "library-tools", "live", "make-subtitles", "manga", "manga-read",
     "manga-series", "move-series", "online-history", "read", "series", "series-list", "settings", "share",
     "source-read", "sources", "sources-manage", "translate", "updates", "watch",

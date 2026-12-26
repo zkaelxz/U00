@@ -488,7 +488,7 @@ class TestJobKindAndDramaId:
         assert job_results.job_kind(job_id) == kind
 
     @pytest.mark.parametrize("job_id", ["mystery_5", "translate_", "translate_x", "xtranslate_5",
-                                        "discover_bulk_extract", "", None])
+                                        "", None])
     def test_unknown_ids_are_other(self, job_id):
         assert job_results.job_kind(job_id) == "other"
 
@@ -521,7 +521,6 @@ class TestJobPage:
         ("sources_stagecheck_site", "sources"),
         ("sources_url_preflight", "sources"), ("sources_url_identify", "sources"),
         ("sources_chapter_check", "sources"),
-        ("discover_bulk_extract", "discover"), ("discover_navigation_help", "discover"),
         ("live_0123abcd", "live"),
         ("library_backup", "settings"), ("library_db_backup", "settings"),
         ("library_user_backup", "settings"), ("library_auto_backup", "settings"),

@@ -9,7 +9,7 @@ import { asMediaTab, type MediaTab } from './pages/workspace/mediaTabs'
 import { isTranslateTab, type TranslateTab } from './pages/workspace/translateTabs'
 import { tabOfCard } from './pages/settings/settingsIndex'
 import { isBenchmarkTab, type BenchmarkTab } from './pages/benchmark/benchmarkTabs'
-import { isSeriesTab, type SeriesTab } from './pages/series/seriesModel'
+import { seriesTabFrom, type SeriesTab } from './pages/series/seriesModel'
 import { GUIDE_ID, GUIDE_ID_MAX, HELP_QUERY_MAX } from './help/guideParse'
 import { isDiagnosticsCard, isDiagnosticsTab, type DiagnosticsCard, type DiagnosticsTab } from './pages/diagnostics/diagnosticsTabs'
 
@@ -37,7 +37,8 @@ export type Route =
   // card: "#/settings?card=display" does the same for any card id in the settings index; an unknown id is dropped.
   | { name: 'settings'; section?: 'developer-mode' | 'uploads'; card?: string }
   // card: "#/admin?card=uploads" shows the pane holding that part of People and access and scrolls to it; an unknown id is dropped.
-  | { name: 'admin'; card?: AdminCard }
+  // user: "#/admin?card=people&user=3" also opens that person's row (Settings > Costs' Change on a limit).
+  | { name: 'admin'; card?: AdminCard; user?: number }
   // card: "#/diagnostics?card=ports" opens the tab that holds that card and scrolls to it;
   // tab alone opens that tab. install=transcription (Before-you-run) lands on the Packages card.
   // pkg: with card=packages, "&package=audio-separator" scrolls to that package and picks it.
@@ -59,7 +60,6 @@ export type Route =
   // The old Manage sources page, kept as a deep link: it opens the Sites tab of Browse and
   // scrolls to the area named by "?tab=network".
   | { name: 'sources-manage'; tab?: ManageTab }
-  | { name: 'discover' }
   // url: "#/live?url=<link>" (the share picker's Start Live) fills the stream address.
   // follow: "#/live?follow=<id>" (a bell alert) opens Live with that followed channel picked.
   | { name: 'live'; url?: string; follow?: number }
@@ -145,7 +145,10 @@ export function parseRoute(hash: string): Route {
       : { name: 'settings' }
   }
   if (head === 'admin' && parts.length === 1) {
-    const card = new URLSearchParams(qs).get('card')
+    const q = new URLSearchParams(qs)
+    const card = q.get('card')
+    const user = Number(q.get('user'))
+    if (card === 'people' && Number.isSafeInteger(user) && user > 0) return { name: 'admin', card, user }
     return isAdminCard(card) ? { name: 'admin', card } : { name: 'admin' }
   }
   if (head === 'diagnostics' && parts.length === 1) {
@@ -196,7 +199,8 @@ export function parseRoute(hash: string): Route {
     const tab = new URLSearchParams(qs).get('tab')
     return isManageTab(tab) ? { name: 'sources-manage', tab } : { name: 'sources-manage' }
   }
-  if (head === 'discover' && parts.length === 1) return { name: 'discover' }
+  // Discover was removed; an old link or bookmark lands on Add.
+  if (head === 'discover' && parts.length === 1) return { name: 'make-subtitles' }
   if (head === 'help' && parts.length === 1) {
     const q = new URLSearchParams(qs)
     const s = q.get('s')
@@ -228,8 +232,8 @@ export function parseRoute(hash: string): Route {
     return streamer === null || [...streamer].length > 1000 ? { name: 'series-list' } : { name: 'series-list', streamer }
   }
   if (head === 'series' && a && /^\d+$/.test(a) && Number(a) >= 1 && parts.length === 2) {
-    const tab = new URLSearchParams(qs).get('tab')
-    return isSeriesTab(tab) ? { name: 'series', id: Number(a), tab } : { name: 'series', id: Number(a) }
+    const tab = seriesTabFrom(new URLSearchParams(qs).get('tab'))
+    return tab ? { name: 'series', id: Number(a), tab } : { name: 'series', id: Number(a) }
   }
   if (head === 'watch' && a && /^\d+$/.test(a) && Number(a) >= 1 && parts.length === 2) {
     const party = new URLSearchParams(qs).get('party')
@@ -346,7 +350,7 @@ export function routeHref(r: Route): string {
   if ((r.name === 'make-subtitles' || r.name === 'share' || r.name === 'live' || r.name === 'sources') && r.url) return `#/${r.name}?url=${encodeURIComponent(r.url)}`
   if (r.name === 'jobs' && r.job) return `#/jobs?job=${encodeURIComponent(r.job)}`
   if (r.name === 'jobs' && r.view) return `#/jobs?view=${r.view}`
-  if (r.name === 'admin' && r.card) return `#/admin?card=${r.card}`
+  if (r.name === 'admin' && r.card) return `#/admin?card=${r.card}${r.card === 'people' && r.user ? `&user=${r.user}` : ''}`
   if (r.name === 'settings' && r.card) return `#/settings?card=${encodeURIComponent(r.card)}`
   if (r.name === 'settings' && r.section) return `#/settings?section=${r.section}`
   if (r.name === 'help') {

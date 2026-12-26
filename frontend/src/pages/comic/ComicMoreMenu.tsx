@@ -2,7 +2,7 @@
 import { useState } from 'react'
 
 import { Sheet } from '../../components/Sheet'
-import { SourceLink } from '../discover/ExternalLink'
+import { SourceLink } from '../../components/ExternalLink'
 import { AddComicDialog } from './AddComicDialog'
 
 type Props = { dramaId: number; sourceUrl: string | null | undefined; editHref: string | null }

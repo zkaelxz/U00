@@ -41,6 +41,21 @@ export function HelpTip({ label, id, children, className }: HelpTipProps) {
     return () => document.removeEventListener('pointerdown', closeOutside)
   }, [open])
 
+  // On window in the capture phase, so an open tip takes Escape before anything behind it, however it was opened:
+  // preventDefault keeps a surrounding dialog open, and stopping it keeps page shortcuts from acting too.
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      openNow.current = false
+      setOpenState(false)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [open])
+
   // Fixed to the viewport so a tip is never clipped or scrolled by a narrow panel, and clamped to stay on screen.
   // Written straight to the element: it is re-measured on every scroll, which React would not re-apply for an unchanged style.
   useLayoutEffect(() => {
@@ -100,9 +115,8 @@ export function HelpTip({ label, id, children, className }: HelpTipProps) {
           openAtPress.current = null
           setOpen(false)
         }}
-        onKeyDown={(e) => {
+        onKeyDown={() => {
           openAtPress.current = null
-          if (e.key === 'Escape') setOpen(false)
         }}
       >
         i

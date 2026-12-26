@@ -145,6 +145,12 @@ def health_view(name: str) -> dict:
     }
 
 
+def failing_stages(name: str, adapter) -> list:
+    """The stages health_view shows as red, so a site's one-line status and its part-by-part details agree."""
+    used = health.stages(name)
+    return [stage for stage in adapter.stages() if _LIGHTS.get(used.get(stage, {}).get("light", "")) == "red"]
+
+
 def _stage_view(stage: str, went: dict) -> dict:
     """`went` is empty for a stage nobody has used yet."""
     return {"stage": stage, "light": _LIGHTS.get(went.get("light", "")), "last_success": went.get("last_success"),
@@ -176,6 +182,7 @@ def _summary(name: str, cls) -> dict:
         "fast_allowed": bool(cls.pacing_profile.fast_allowed),
         "slowed_down": pacing.is_slowed(name),
         "extension_only": extension_marker.is_marked(name),
+        "failing_stages": failing_stages(name, adapter),
         "filter_schema": adapter.filter_schema(),
     }
 

@@ -173,7 +173,6 @@ JOB_PAGE_BY_ID = {
     "sources_search": "sources", "sources_url_preview": "sources", "sources_save": "sources",
     "sources_url_preflight": "sources", "sources_url_identify": "sources",
     "sources_chapter_check": "sources", "sources_migrate_search": "sources",
-    "discover_bulk_extract": "discover", "discover_navigation_help": "discover",
     "library_backup": "settings", "library_db_backup": "settings",
     "library_user_backup": "settings", "library_auto_backup": "settings",
     "deno_install": "diagnostics", "dependency_install": "diagnostics",

@@ -4,7 +4,7 @@ import { globalShortcut } from './palette'
 
 describe('globalShortcut', () => {
   it('"/" goes to the page search box on the pages that have one, else to quick search', () => {
-    for (const name of ['library', 'settings', 'sources', 'discover', 'jobs', 'history', 'help', 'make-subtitles'] as const) {
+    for (const name of ['library', 'settings', 'sources', 'jobs', 'history', 'help', 'make-subtitles'] as const) {
       expect(globalShortcut('/', { name })).toBe('search')
     }
     expect(globalShortcut('/', { name: 'translate' })).toBe('palette')

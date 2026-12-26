@@ -18,6 +18,7 @@ import { Card } from '../components/Card'
 import { ChosenForYouNote } from '../components/ChosenForYou'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { RetryBanner } from '../components/RetryBanner'
 import { copyText } from '../components/clipboard'
 import { humanize } from '../components/labels'
 import { buttonClass } from '../components/uiClasses'
@@ -102,14 +103,18 @@ export default function TranslatePage() {
 
   const refreshHistory = useCallback(() => translateApi.history(HISTORY_LIMIT).then(setHistory, setError), [])
 
-  useEffect(() => {
+  // The page's own reads, apart from `error` so their banner can offer to run them again.
+  const [loadError, setLoadError] = useState<unknown>(null)
+  const load = useCallback(() => {
+    setLoadError(null)
     translateApi.engineList().then((r) => {
       setEngines(r.items)
       setDefaultEngine(r.default_engine)
       setEnginesLoaded(true)
-    }, (e: unknown) => { setError(e); setEnginesLoaded(true) })
-    refreshHistory()
-  }, [refreshHistory])
+    }, (e: unknown) => { setLoadError(e); setEnginesLoaded(true) })
+    translateApi.history(HISTORY_LIMIT).then(setHistory, setLoadError)
+  }, [])
+  useEffect(load, [load])
 
   const clearHistory = () => {
     setClearing(true)
@@ -230,6 +235,7 @@ export default function TranslatePage() {
         />
       }
     >
+      <RetryBanner error={loadError} onRetry={load} />
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       <Card className="translate-card" as="div">
         <form onSubmit={submit} className="translate-form">

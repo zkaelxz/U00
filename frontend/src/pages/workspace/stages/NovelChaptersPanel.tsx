@@ -19,7 +19,7 @@ import { getRawChapterText, getRawChapters, moveRawChapter, renameRawChapter } f
 import { ButtonLink } from '../../../components/Button'
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { Section } from '../../../components/Section'
-import { SourceLink } from '../../discover/ExternalLink'
+import { SourceLink } from '../../../components/ExternalLink'
 import { copyText } from '../../../components/clipboard'
 import { buttonClass } from '../../../components/uiClasses'
 import { routeHref } from '../../../router'
