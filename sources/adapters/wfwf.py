@@ -52,7 +52,7 @@ class WfwfSource(PlainImageDownload, SourceAdapter):
     base_urls = [BASE_URL]
     # The name with a number, which is how this site changes address.
     host_pattern = r"wfwf[0-9]{3}\.com"
-    host_min_interval = {"wfwf546.com": 2.5}
+    host_min_interval = {"*": 2.5}
     images_only = True
 
     def __init__(self, client=None, base_url: str | None = None, **client_kwargs):

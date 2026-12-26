@@ -213,7 +213,7 @@ def clean_series_id(value) -> str:
 def enabled_source(name: str):
     cls = require_source(name)
     if not registry.is_enabled(name):
-        raise UnsupportedOperationError("That source is switched off.")
+        raise UnsupportedOperationError(registry.off_message(name))
     require_not_extension_only(name)
     return cls
 

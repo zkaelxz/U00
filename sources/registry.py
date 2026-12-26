@@ -21,6 +21,10 @@ REMOVED_SOURCES = frozenset({"mangaz", "toonkor", "ranobes", "manhuaku", "maruma
 SOURCE_REMOVED = "This source was removed."
 
 
+# An adapter with `closed = True` is a source whose site has gone: it starts switched off and fails
+# at once with `off_message`, but nothing stored for it is touched and the person can switch it on
+# again (`reopened_sources`) if the site returns.
+
 # An adapter with `unlisted = True` answers a pasted link like any other but is left
 # out of every list the person sees (Sources, search, the status board).
 def is_unlisted(cls) -> bool:
@@ -53,11 +57,25 @@ def is_enabled(name: str) -> bool:
         return False
     if getattr(cls, "is_demo", False) and not store.get_setting("demo_source_enabled"):
         return False
+    if getattr(cls, "closed", False) and name not in (store.get_setting("reopened_sources") or []):
+        return False
     return name not in (store.get_setting("disabled_sources") or [])
+
+
+def off_message(name: str) -> str:
+    """Why a source is off, for the error a caller shows."""
+    cls = adapter_classes().get(name)
+    if cls is not None and getattr(cls, "closed", False):
+        return ("This site has closed or moved, so the source is switched off. Titles already saved "
+                "stay readable. Turn it on in Sources if the site returns.")
+    return "That source is switched off."
 
 
 def set_enabled(name: str, enabled: bool):
     store.set_in_list("disabled_sources", name, not enabled)
+    cls = adapter_classes().get(name)
+    if cls is not None and getattr(cls, "closed", False):
+        store.set_in_list("reopened_sources", name, enabled)
 
 
 def get_adapter(name: str, **client_kwargs):
