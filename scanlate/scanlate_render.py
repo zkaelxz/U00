@@ -516,10 +516,15 @@ def _note_lettering_problems(notes: list | None, lettered: list, bubbles: list, 
 
 
 def _note_tiny_text(notes: list | None, regions: list, sizes: list) -> None:
-    for b, size in zip(regions, sizes):
-        if notes is not None and size <= scanlate_tuning.TYPESET_MIN_READABLE_PX:
-            notes.append(("warning", f"{region_name(b)} text fits only "
-                                     f"at {size}px — may be illegible. Review manually."))
+    """One note for all of them: a page keeps a limited number of notes, and one per box pushed out the rest."""
+    tiny = [(region_name(b), size) for b, size in zip(regions, sizes)
+            if size <= scanlate_tuning.TYPESET_MIN_READABLE_PX]
+    if notes is None or not tiny:
+        return
+    smallest, largest = min(size for _, size in tiny), max(size for _, size in tiny)
+    at = f"{smallest}px" if smallest == largest else f"{smallest} to {largest}px"
+    notes.append(("warning", f"{', '.join(dict.fromkeys(name for name, _ in tiny))} text fits only "
+                             f"at {at} — may be illegible. Review manually."))
 
 
 def _off_the_tilted_layer(report: dict, b: dict, layer_box: dict, angle: float) -> None:
