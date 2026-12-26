@@ -22,7 +22,8 @@ HISTORICAL_STYLE_NOTE = (
     "- Names in pinyin with no tones. Keep untranslatable kinship and address terms in pinyin "
     "(Dage, Jiejie); translate titles (Your Highness, Prince Consort, Princess). Use English "
     "equivalents for martial-arts terms (acupoints, qinggong as \"lightness skill\").\n"
-    "- Faithful to meaning: add nothing, lose no meaning, no added explanations in the text."
+    "- Faithful to meaning and every beat of the scene; add nothing, drop nothing, no added "
+    "explanations in the text."
 )
 
 # Words that are common in one setting and rare in the other, in simplified and

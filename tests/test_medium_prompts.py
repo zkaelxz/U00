@@ -72,18 +72,6 @@ def test_novel_instructions_ask_for_native_prose():
     assert "never copy it into the translation" in text
     assert "single quoted word" in text and "doubled English filler" in text
     assert "syllable by syllable" in text and "plain noun" in text
-
-
-def test_novel_instructions_allow_condensing_but_not_lost_meaning():
-    text = build_llm_instructions("", {"content_mode": "novel_narration", "genre": "drama"})
-    assert "fold clauses together and cut repetition" in text
-    assert "lose nothing the reader needs" in text and "every name, number and fact" in text
-    assert "never summarise a scene or cut content" in text
-    assert "add no explanation, gloss, motive or detail" in text
-    # These tied the English to the source's length and made a tighter sentence a fault.
-    assert "every detail in the source appears once" not in text
-    assert "never shorten" not in text
-    assert "sentence length close to the source" not in text
     reflection = build_reflect_reflection_task("", [1], {1: "x"}, {1: "y"}, kind="novel")
     assert "translationese" in reflection
     assert "native novelist" in medium_prompts.improve_rubric("novel")

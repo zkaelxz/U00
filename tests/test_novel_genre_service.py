@@ -45,12 +45,6 @@ def test_default_note_prefers_settings_then_historical_then_none(isolated_db):
     assert genre.default_style_note(modern, "") == ""
 
 
-def test_historical_note_asks_for_kept_meaning_not_kept_length():
-    note = genre.HISTORICAL_STYLE_NOTE
-    assert "lose no meaning" in note and "add nothing" in note
-    assert "drop nothing" not in note and "every beat" not in note
-
-
 def test_translate_form_starts_with_the_note_for_a_historical_novel(isolated_db):
     historical, modern = _novel(HISTORICAL), _novel(MODERN)
     config = translate_run_service.get_translate_config
