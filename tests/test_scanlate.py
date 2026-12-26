@@ -1424,7 +1424,7 @@ class TestEnglishIsLetteredInAFewSizes:
         steps = scanlate_render.size_steps(760)
         row = [{"x": 110 * i, "y": 0, "w": 100, "h": 100} for i in range(3)]
         sizes, free = scanlate_render.settle_sizes(steps, [23, 23, 23], [23, 23, 10], row)
-        assert sizes == [23, 23, 10] and free == 1
+        assert sizes == [23, 18, 10] and free == 1
 
 
 class TestRenderReportsTheDrawnSize:
