@@ -535,6 +535,45 @@ def _staging_path(library_dir: str) -> str:
     return os.path.join(parent, f"{previous_library_service.STAGING_PREFIX}{secrets.token_hex(4)}")
 
 
+def _link_dir(target: str, path: str) -> None:
+    try:
+        os.symlink(target, path, target_is_directory=True)
+    except OSError:
+        if os.name != "nt":
+            raise
+        # Most Windows accounts may not make a symbolic link; any account may make a junction.
+        import _winapi
+        _winapi.CreateJunction(target, path)
+
+
+def _stage_linked_media(library_dir: str, staging_dir: str):
+    """Where the live library's dramas folder is a link (media moved to another drive), makes the
+    staged one a link to a new folder beside its target, so the restored library keeps its media
+    on that drive: a backup's media is extracted there, and the previous library's title folders
+    come over with one rename each, which can't cross drives. Returns that new folder, or None
+    when the staged library gets a folder of its own (no link, its target is away, or no link
+    can be made)."""
+    live = os.path.join(library_dir, "dramas")
+    if not library_copy_media._is_link(live) or not os.path.isdir(live):
+        return None
+    target = os.path.realpath(live)
+    stamp = int(time.time())
+    while os.path.lexists(f"{target}.restored_{stamp}"):
+        stamp += 1
+    fresh = f"{target}.restored_{stamp}"
+    try:
+        os.mkdir(fresh)
+        _link_dir(fresh, os.path.join(staging_dir, "dramas"))
+    except OSError:
+        logging.getLogger(__name__).warning(
+            "Restore: no link to the media folder on another drive could be made; the restored "
+            "library's media goes in its own folder.", exc_info=True)
+        with contextlib.suppress(OSError):
+            os.rmdir(fresh)
+        return None
+    return fresh
+
+
 def _aside_path(library_dir: str) -> str:
     """The name the live library is renamed to: the time, or the next second
     no kept copy has yet."""
@@ -695,12 +734,14 @@ def restore_library_backup(source, library_dir: str, before_swap=None) -> dict:
     """
     kept = restore_kept_names()
     staging_dir = _staging_path(library_dir)
+    linked_media = None
     try:
         with as_backup_zip(source) as fh, zipfile.ZipFile(fh) as zf:
             infos = _checked_members(zf)
             # Not tempfile.mkdtemp: this folder becomes the library, and mkdtemp's opens only for the
             # account that made it, which on Windows locks out a service running as another one.
             os.mkdir(staging_dir)
+            linked_media = _stage_linked_media(library_dir, staging_dir)
             zipped, manifests = _extract_to_staging(zf, infos, staging_dir, kept)
         check_uploaded_databases(staging_dir)
         names, staged_db = [i.filename for i in infos], os.path.join(staging_dir, "library.db")
@@ -732,6 +773,8 @@ def restore_library_backup(source, library_dir: str, before_swap=None) -> dict:
         try:
             old_dir = _swap_in(staging_dir, library_dir)
             library_restore_sql.flush_tree(library_dir)
+            if linked_media:
+                library_restore_sql.flush_tree(linked_media)
             answer = _nothing_brought(old_dir)
             try:
                 answer = _carry_from_previous(old_dir, library_dir, infos, zipped, kept, manifests,
@@ -745,6 +788,8 @@ def restore_library_backup(source, library_dir: str, before_swap=None) -> dict:
     finally:
         # Gone already once it was swapped in; back under this name when it failed there.
         shutil.rmtree(staging_dir, ignore_errors=True)
+        if linked_media and os.path.realpath(os.path.join(library_dir, "dramas")) != linked_media:
+            shutil.rmtree(linked_media, ignore_errors=True)
 
 
 def _checked_members(zf) -> list:

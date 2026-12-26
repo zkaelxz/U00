@@ -596,3 +596,28 @@ def test_a_title_folder_moved_away_with_a_junction_is_restored_as_the_junction(i
     with open(os.path.join(folder, "source.wav"), "rb") as f:
         assert f.read() == b"RIFF"
     assert result["previous_library_kept"] is False
+
+
+@windows_only
+def test_a_dramas_folder_behind_a_junction_stays_linked_after_a_restore(isolated_db, tmp_path):
+    import _winapi
+
+    from services import library_backup_restore_service as lbr
+    from services import library_backup_service as lbs
+    title = isolated_db.create_drama(title_en="On another drive")
+    isolated_db.update_drama(title, audio_filename="source.wav")
+    outside = str(tmp_path / "other drive")
+    os.makedirs(os.path.join(outside, str(title)))
+    with open(os.path.join(outside, str(title), "source.wav"), "wb") as f:
+        f.write(b"RIFF")
+    if os.path.isdir(isolated_db.DRAMAS_DIR):
+        os.rmdir(isolated_db.DRAMAS_DIR)
+    _winapi.CreateJunction(outside, isolated_db.DRAMAS_DIR)
+    backup = str(tmp_path / "backup.zip")
+    lbs.write_backup_zip(backup, include_media=False)
+    with open(backup, "rb") as f:
+        result = lbr.restore_backup(f, confirm=True, confirm_text="RESTORE")
+    assert os.path.islink(isolated_db.DRAMAS_DIR) or os.path.isjunction(isolated_db.DRAMAS_DIR)
+    with open(os.path.join(isolated_db.DRAMAS_DIR, str(title), "source.wav"), "rb") as f:
+        assert f.read() == b"RIFF"
+    assert result["previous_library_kept"] is False

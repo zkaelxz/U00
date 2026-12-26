@@ -8,6 +8,7 @@ import os
 import shutil
 import sqlite3
 import stat
+import tempfile
 import threading
 import time
 import types
@@ -482,8 +483,17 @@ class TestFoldersOnAnotherDrive:
 
     @staticmethod
     def _move_out(folder, outside):
-        os.rename(folder, outside)
+        shutil.move(folder, outside)
         os.symlink(outside, folder, target_is_directory=True)
+
+    @pytest.fixture
+    def other_drive(self, tmp_path):
+        """A folder on another filesystem than the library, where a rename fails as it does across drives."""
+        if not os.path.isdir("/dev/shm") or os.stat("/dev/shm").st_dev == os.stat(tmp_path).st_dev:
+            pytest.skip("no second filesystem")
+        folder = tempfile.mkdtemp(dir="/dev/shm")
+        yield folder
+        shutil.rmtree(folder, ignore_errors=True)
 
     @pytest.mark.parametrize("backup", [_backup_bytes, _db_only_backup])
     @pytest.mark.parametrize("connected", [True, False])
@@ -549,6 +559,31 @@ class TestFoldersOnAnotherDrive:
         assert _read(os.path.join(kept, "dramas", str(did), "source.wav")) == b"RIFF"
         with pytest.raises(ConflictError):
             _delete_previous()
+
+    @pytest.mark.parametrize("backup", [_backup_bytes, _db_only_backup])
+    def test_a_linked_media_folder_on_another_drive_stays_the_librarys(self, isolated_db, other_drive, backup):
+        """A rename can't cross drives, and title folders are brought back one rename each."""
+        did = _new("On another drive")
+        _audio(did)
+        self._move_out(db.DRAMAS_DIR, os.path.join(other_drive, "media"))
+        data = backup()
+        result = _restore(data)
+        assert os.path.islink(db.DRAMAS_DIR)
+        assert os.stat(os.path.realpath(db.DRAMAS_DIR)).st_dev == os.stat(other_drive).st_dev
+        assert _read(_media(did)) == b"RIFF"
+        if backup is _db_only_backup:
+            assert result["media_kept"] and not result["previous_library_kept"] and not _kept()
+
+    def test_a_restore_that_stops_leaves_nothing_on_the_other_drive(self, isolated_db, other_drive):
+        _audio(_new("On another drive"))
+        self._move_out(db.DRAMAS_DIR, os.path.join(other_drive, "media"))
+        data = _backup_bytes()
+
+        def stop():
+            raise ConflictError("stopped")
+        with pytest.raises(ConflictError):
+            lrs.restore_library_backup(data, db.LIBRARY_DIR, before_swap=stop)
+        assert os.listdir(other_drive) == ["media"]
 
     @pytest.mark.parametrize("connected", [True, False])
     def test_delete_is_refused_while_a_title_needs_a_link_in_the_copy(self, isolated_db, tmp_path, connected):
