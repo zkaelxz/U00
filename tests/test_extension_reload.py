@@ -42,6 +42,24 @@ def test_no_reload_in_the_middle_of_a_send(during):
     assert got["ok"] is True and got["reloads"] == 0
 
 
+def test_a_tab_that_never_answers_does_not_hold_up_the_check():
+    got = run("1.2.13", "1.2.12", during="silent")
+    assert got["ok"] is True and got["reloads"] == 1
+
+
+@pytest.mark.parametrize("raised, shown", [
+    ("Could not establish connection. Receiving end does not exist.",
+     "Couldn't reach this page. Refresh it and try again."),
+    ("Cannot access a chrome:// URL", "Couldn't run on this page (Cannot access a chrome:// URL)."),
+])
+def test_the_popup_says_what_to_do_about_an_unreachable_page(raised, shown):
+    expression = f"pageError({{ message: {json.dumps(raised)} }})"
+    out = subprocess.run(["node", str(HARNESS), "popup_expression", expression],
+                         capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout.strip().splitlines()[-1]) == shown
+
+
 def test_a_reloaded_extension_takes_over_an_already_injected_tab():
     out = subprocess.run(["node", str(HARNESS), "content", "reinjection"],
                          capture_output=True, text=True, timeout=60)

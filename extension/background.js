@@ -235,14 +235,24 @@ function isNewerVersion(a, b) {
   return false;
 }
 
+const TAB_STATUS_WAIT_MS = 2000;
+
 // A page's own run is asked of the page: between two batches of a capture the worker holds nothing.
 async function sendInProgress() {
   if (activeRuns.size || inflight.size || series) return true;
   const tabs = (await chrome.tabs?.query({})) || [];
-  const running = await Promise.all(tabs.map((tab) => chrome.tabs.sendMessage(tab.id, { type: "status" })
+  return (await Promise.all(tabs.map(tabIsRunning))).includes(true);
+}
+
+// A frozen or debugger-paused tab may never answer, and health() waits on this: it counts as
+// idle, since a page that can't run its listener isn't sending.
+function tabIsRunning(tab) {
+  let timer;
+  const silent = new Promise((resolve) => { timer = setTimeout(resolve, TAB_STATUS_WAIT_MS, false); });
+  const asked = chrome.tabs.sendMessage(tab.id, { type: "status" })
     .then((reply) => !!(reply?.data?.capture || reply?.data?.visibleRun))
-    .catch(() => false)));  // no content script in that tab
-  return running.includes(true);
+    .catch(() => false);  // no content script in that tab
+  return Promise.race([asked, silent]).finally(() => clearTimeout(timer));
 }
 
 // A copy loaded from Baihe's own install folder has its files replaced by every app

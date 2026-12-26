@@ -24,15 +24,17 @@
 
   // A dead copy's drawings would ignore this copy's Show overlays switch.
   const dead = window.__baihe;
-  if (dead) {
-    dead.cancelCapture?.();
-    dead.stopSubs?.(dead.state.subs);
-    dead.state.observer?.disconnect();
-    dead.state.byPicture?.clear();
-    dead.state.active.forEach((entry) => entry.layer.remove());
-    dead.state.active.clear();
-    document.getElementById("baihe-overlay-styles")?.remove();
-  }
+  // Best effort: whatever shape an older copy left, this one must still go on to listen.
+  try {
+    dead?.cancelCapture?.();
+    dead?.stopSubs?.(dead.state.subs);
+    dead?.state.observer?.disconnect();
+    dead?.state.byPicture?.clear();
+    dead?.state.active.clear();
+  } catch (e) { /* its drawings are removed below either way */ }
+  // Found in the page, not in the dead copy's state: a new isolated world would not see its globals.
+  document.querySelectorAll(".baihe-layer, .baihe-capture-chip, #baihe-subs, #baihe-overlay-styles, #baihe-subs-styles")
+    .forEach((el) => el.remove());
 
   // Not shared.js: this file is injected on its own, and a second copy of
   // shared.js's top-level consts would throw on re-injection.

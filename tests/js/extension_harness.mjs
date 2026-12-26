@@ -148,7 +148,7 @@ function loadContent({ images = [], canvases = [], fetchImage, screenshot = null
   vm.runInContext(read("content.js"), sandbox);
   const ask = (message, sender = {}) => new Promise((resolve) => { listener(message, sender, resolve); });
   sandbox.innerWidth = 800;
-  // An extension reload: the running copy loses its runtime, then the new one is injected into the same world.
+  // An extension reload where the new copy shares the old one's globals: the old one loses its runtime.
   const reinject = ({ orphan }) => {
     let added = null;
     const onMessage = { addListener: (fn) => { added = fn; listener = fn; } };
@@ -203,7 +203,10 @@ async function content(scenario) {
       const whileAlive = h.reinject({ orphan: false });
       let removed = 0;
       const old = h.sandbox.__baihe;
-      old.state.active.set(img(), { layer: { remove: () => { removed += 1; } } });
+      // A drawing left on the page, and an older copy whose teardown fails.
+      h.sandbox.document.querySelectorAll = (sel) =>
+        (sel.includes(".baihe-layer") ? [{ remove: () => { removed += 1; } }] : []);
+      old.cancelCapture = () => { throw new Error("Extension context invalidated."); };
       const afterReload = h.reinject({ orphan: true });
       const reply = await h.ask({ type: "setOverlays", visible: false });
       return { whileAlive, afterReload, removed, answers: reply.ok, fresh: h.sandbox.__baihe !== old };
@@ -1373,6 +1376,7 @@ async function reloadAfterUpdate(scenarioJson) {
                    tabs: { query: async () => [{ id: 1 }, { id: 2 }],
                            sendMessage: async (id) => {
                              if (id === 1) throw new Error("Receiving end does not exist.");
+                             if (during === "silent") return new Promise(() => {});
                              return { ok: true, data: { capture: during === "capture" ? { running: true } : null,
                                                         visibleRun: during === "page" ? { running: true } : null } };
                            } } },
