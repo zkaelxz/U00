@@ -3,7 +3,7 @@ import json
 import pytest
 
 import db
-from core import Line
+from core import Line, line_from_row
 from engine_backends import local as engine_local
 from services import novel_genre_service as genre, profile_service, translate_run_service
 
@@ -58,3 +58,108 @@ def test_unattended_run_keeps_the_titles_own_note(isolated_db):
     # A note chosen for the title before, even an empty one, is the title's choice.
     db.update_drama(historical["id"], translate_start_json=json.dumps({"style_note": ""}))
     assert profile_service.locale_and_note(db.get_drama(historical["id"]), "en-US", "")[1] == ""
+
+
+GEMMA = "gemma4:31b-cloud"
+
+
+def _ollama_answers(monkeypatch, answers=True):
+    monkeypatch.setattr(engine_local, "check_ollama_reachable", lambda url: answers)
+
+
+def test_a_historical_novel_starts_on_gemma_and_other_titles_keep_the_settings_engine(isolated_db, monkeypatch):
+    _ollama_answers(monkeypatch)
+    historical, modern = _novel(HISTORICAL), _novel(MODERN)
+    config = translate_run_service.get_translate_config
+    everyday = config(modern["id"])["translation_engine"]
+    assert everyday != "ollama"
+    assert config(historical["id"])["translation_engine"] == "ollama"
+    assert translate_run_service.run_engine_name(historical["id"]) == "ollama"
+    # The Translate form's model is the one Ollama runs with no model named: Gemma 4.
+    assert translate_run_service.run_model_and_batch_size(historical["id"], "ollama")[0] in (None, GEMMA)
+    assert genre.default_engine(_novel(HISTORICAL, content_mode="audio_drama")) is None
+
+
+def test_a_title_with_its_own_engine_keeps_it(isolated_db, monkeypatch):
+    _ollama_answers(monkeypatch)
+    own = _novel(HISTORICAL, translation_engine="deepseek")
+    assert translate_run_service.run_engine_name(own["id"]) == "deepseek"
+
+
+def test_without_ollama_or_a_hosted_default_a_historical_novel_keeps_the_settings_engine(isolated_db, monkeypatch):
+    historical = _novel(HISTORICAL)
+    everyday = translate_run_service.run_engine_name(_novel(MODERN)["id"])
+    _ollama_answers(monkeypatch, False)
+    assert translate_run_service.run_engine_name(historical["id"]) == everyday
+    _ollama_answers(monkeypatch)
+    from services import settings_service
+    settings_service.set_settings({"ollama_cloud_default": False})
+    assert translate_run_service.run_engine_name(historical["id"]) == everyday
+
+
+def _translate_first_line(drama, engine_name, guidelines=""):
+    """One line translated and recorded the way a Translate run records it."""
+    from translate import line_provenance
+    lines = [line_from_row(row) for row in db.load_lines(drama["id"])]
+    saved = line_provenance.translate_run_tracker(
+        drama["id"], lines, object(), engine_name, None, style_guidelines=guidelines)
+    lines[0].en = "His Highness said:"
+    db.save_lines(drama["id"], lines, fields=("en",))
+    saved(lines)
+
+
+def test_a_part_translated_historical_novel_keeps_its_engine_and_prompt(isolated_db, monkeypatch):
+    _ollama_answers(monkeypatch)
+    started = _novel(HISTORICAL)
+    everyday = translate_run_service.run_engine_name(_novel(MODERN)["id"])
+    _translate_first_line(started, everyday)
+    assert translate_run_service.run_engine_name(started["id"]) == everyday
+    # Gemma picked by hand for a run still runs, on the prompt the book already has.
+    assert not _prompt(started, "ollama", GEMMA).startswith("You are a literary translator")
+
+
+def test_a_novel_that_started_on_the_translator_prompt_goes_on_with_it(isolated_db, monkeypatch):
+    from engine_backends import novel_recipe
+    _ollama_answers(monkeypatch)
+    fresh = _novel(HISTORICAL)
+    _translate_first_line(fresh, "ollama", novel_recipe.build_guidelines([]))
+    assert translate_run_service.run_engine_name(fresh["id"]) == "ollama"
+    assert _prompt(fresh, "ollama", GEMMA).startswith("You are a literary translator")
+
+
+def _prompt(drama, engine_name, model, style_note=genre.HISTORICAL_STYLE_NOTE):
+    from engine_backends.prompts import build_llm_instructions
+    from services import workspace_job_service
+    lines = [Line(idx=0, start=0, end=1, zh="北境掌门来了。")]
+    terms, guidelines, _names = workspace_job_service.build_run_style_context(
+        drama["id"], drama, lines, "novel", engine_name=engine_name, model=model)
+    return build_llm_instructions(style_note, drama, glossary_terms=terms, style_guidelines=guidelines)
+
+
+def test_gemma_gets_the_translator_prompt_on_a_historical_novel_only(isolated_db):
+    historical, modern = _novel(HISTORICAL), _novel(MODERN)
+    text = _prompt(historical, "ollama", GEMMA)
+    assert text.startswith("You are a literary translator")
+    assert "Fixed rules (these never bend):" in text and "Return ONLY a JSON object" in text
+    # The long prompt's rule list and the built-in note it carried are both gone.
+    for dropped in ("Rules:", "professional novelist", "Translate in the voice of a polished literary translation"):
+        assert dropped not in text
+    # Another engine, or a modern novel on Gemma, keeps the long prompt and the note.
+    for other in (_prompt(historical, "openai", "gpt-6-luna"), _prompt(modern, "ollama", GEMMA)):
+        assert "Rules:" in other and "Translate in the voice of a polished literary translation" in other
+        assert "literary translator with twenty years" not in other
+
+
+def test_the_translator_prompt_keeps_a_note_the_person_wrote(isolated_db):
+    text = _prompt(_novel(HISTORICAL), "ollama", GEMMA, style_note="Keep the chapter titles short.")
+    assert "The person's own notes for this book:\nKeep the chapter titles short." in text
+
+
+def test_translator_prompt_lists_the_longer_glossary_entry_first(isolated_db):
+    series = db.create_series("G")
+    db.upsert_glossary_term(series, "掌门", "Sect Leader", category="title_rank", policy="translate")
+    db.upsert_glossary_term(series, "北境掌门", "Master of the Northern Marches",
+                            category="title_rank", policy="translate")
+    text = _prompt(_novel(HISTORICAL, series_id=series), "ollama", GEMMA)
+    assert "the longer entry is the one meant" in text
+    assert text.index("北境掌门 -> Master of the Northern Marches") < text.index("\n掌门 -> Sect Leader")
