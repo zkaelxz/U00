@@ -593,6 +593,11 @@ class SourcesProxyRequest(BaseModel):
 
 # Domain lists of sources that move between domains (PC-only routes). host or
 # host:port only: never a scheme, path or query.
+class SourceDomainAuto(BaseModel):
+    host: str
+    at: float
+
+
 class SourceDomainList(BaseModel):
     source: str
     display_name: str
@@ -602,6 +607,8 @@ class SourceDomainList(BaseModel):
     last_good: Optional[str] = Field(
         default=None, description="The host that last answered (tried first); null if none.")
     pending_proposals: int
+    auto_applied: Optional[SourceDomainAuto] = Field(
+        default=None, description="An address the app added by itself that the owner has not kept or undone.")
 
 
 class SourceDomainsUpdate(BaseModel):
