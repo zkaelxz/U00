@@ -204,3 +204,76 @@ def colliding_texts(extents: list) -> set:
             if w > 0 and h > 0 and w * h >= MAX_TEXT_OVERLAP * smaller:
                 hit.update((i, j))
     return hit
+
+
+# Lettering of two balloons runs into each other when this many drawn pixels sit where both set lines.
+MIN_SHARED_INK_PX = 20
+# Share of a balloon's drawn lettering outside the shape it was fitted to (grown by EDGE_SLACK_PX) before it
+# counts as running out of the balloon. A one-line sound word set over the art is left out: it has no outline
+# to stay inside, and on 96 test pages every one past this share read fine.
+MAX_SPILL_SHARE = 0.2
+
+
+def _line_area(lines: list, shape) -> tuple | None:
+    """(y0, x0, mask) for the rectangles of `lines` cut to an image of `shape`, or None when none is on it."""
+    rects = []
+    for line in lines:
+        x0, y0 = max(0, int(line["x"])), max(0, int(line["y"]))
+        x1, y1 = min(shape[1], int(line["x"] + line["w"])), min(shape[0], int(line["y"] + line["h"]))
+        if x1 > x0 and y1 > y0:
+            rects.append((x0, y0, x1, y1))
+    if not rects:
+        return None
+    left, top = min(r[0] for r in rects), min(r[1] for r in rects)
+    area = np.zeros((max(r[3] for r in rects) - top, max(r[2] for r in rects) - left), bool)
+    for x0, y0, x1, y1 in rects:
+        area[y0 - top:y1 - top, x0 - left:x1 - left] = True
+    return top, left, area
+
+
+def _spilled_share(ink, at: tuple, box: dict, room) -> float:
+    """Share of the drawn pixels in the line area `at` that lie outside `room` (box-sized, grown by the edge slack)."""
+    import cv2
+
+    top, left, area = at
+    mine = ink[top:top + area.shape[0], left:left + area.shape[1]] & area
+    total = int(mine.sum())
+    if not total:
+        return 0.0
+    grown = cv2.dilate(np.asarray(room, np.uint8), np.ones((2 * EDGE_SLACK_PX + 1,) * 2, np.uint8)) > 0
+    inside = np.zeros(area.shape, bool)
+    bx, by = int(box["x"]) - left, int(box["y"]) - top
+    y0, x0 = max(0, by), max(0, bx)
+    y1, x1 = min(area.shape[0], by + grown.shape[0]), min(area.shape[1], bx + grown.shape[1])
+    if y1 > y0 and x1 > x0:
+        inside[y0:y1, x0:x1] = grown[y0 - by:y1 - by, x0 - bx:x1 - bx]
+    return float((mine & ~inside).sum()) / total
+
+
+def _shared_ink(ink, a: tuple, b: tuple) -> int:
+    top, left = max(a[0], b[0]), max(a[1], b[1])
+    bottom = min(a[0] + a[2].shape[0], b[0] + b[2].shape[0])
+    right = min(a[1] + a[2].shape[1], b[1] + b[2].shape[1])
+    if bottom <= top or right <= left:
+        return 0
+    both = (a[2][top - a[0]:bottom - a[0], left - a[1]:right - a[1]]
+            & b[2][top - b[0]:bottom - b[0], left - b[1]:right - b[1]])
+    return int((both & ink[top:bottom, left:right]).sum())
+
+
+def lettering_problems(before, after, lettered: list) -> tuple:
+    """(spilled, collided) for balloons lettered on a page: indexes into `lettered` whose English runs out of the
+    balloon, and index pairs whose English runs into each other. `before`/`after`: the page in grey just before
+    and after lettering. `lettered`: [{"box", "room", "lines"}], where `room` is the box-sized shape the text
+    was fitted to (None: the plain box) and `lines` are the drawn lines in page pixels. Only pixels the
+    lettering darkened count, so art under a line's rectangle is not taken for text."""
+    after = np.asarray(after)
+    ink = (after < _DARK) & (np.asarray(before) >= _DARK)
+    areas = [_line_area(item.get("lines") or [], ink.shape) for item in lettered]
+    spilled = [i for i, (item, at) in enumerate(zip(lettered, areas))
+               if at is not None and item.get("room") is not None and len(item["lines"]) >= 2
+               and _spilled_share(ink, at, item["box"], item["room"]) >= MAX_SPILL_SHARE]
+    placed = [(i, at) for i, at in enumerate(areas) if at is not None]
+    collided = [(i, j) for k, (i, a) in enumerate(placed) for j, b in placed[k + 1:]
+                if _shared_ink(ink, a, b) >= MIN_SHARED_INK_PX]
+    return spilled, collided

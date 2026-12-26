@@ -536,8 +536,9 @@ class TestSfxSkipByDefault:
         monkeypatch.setattr(scanlate_render, "inpaint_region",
                             lambda path, box, out_path=None, **kw: inpainted.append(box) or out_path)
         def draw(img, box, text, report=None, **kw):
-            # A fitting pass (report given) only measures; it draws nothing on the page.
-            if report is None:
+            # The fitting pass (balance=False, on a scratch copy) only measures; the real pass may also
+            # take a report, which collects where its lines went.
+            if kw.get("balance", True):
                 drawn.append(text)
             return img
         monkeypatch.setattr(scanlate_render, "render_text_in_box", draw)
