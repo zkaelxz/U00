@@ -273,7 +273,7 @@ def lettering_problems(before, after, lettered: list) -> tuple:
     spilled = [i for i, (item, at) in enumerate(zip(lettered, areas))
                if at is not None and item.get("room") is not None and len(item["lines"]) >= 2
                and _spilled_share(ink, at, item["box"], item["room"]) >= MAX_SPILL_SHARE]
-    collided = [(i, j) for i in range(len(areas)) for j in range(i + 1, len(areas))
-                if areas[i] is not None and areas[j] is not None
-                and _shared_ink(ink, areas[i], areas[j]) >= MIN_SHARED_INK_PX]
+    placed = [(i, at) for i, at in enumerate(areas) if at is not None]
+    collided = [(i, j) for k, (i, a) in enumerate(placed) for j, b in placed[k + 1:]
+                if _shared_ink(ink, a, b) >= MIN_SHARED_INK_PX]
     return spilled, collided
