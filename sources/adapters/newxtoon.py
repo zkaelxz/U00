@@ -66,6 +66,7 @@ class NewXToonSource(PlainImageDownload, SourceAdapter):
     # Fast stays off: no terms page to vet, and Fast is limited to vetted sites.
     host_min_interval = {"newxtoon5.com": 2.5, "xn--vg1b002axlc8ts.com": 2.5}
     images_only = True
+    chapter_notice = ""
 
     def __init__(self, client=None, base_url: str | None = None, **client_kwargs):
         super().__init__(client, **client_kwargs)
@@ -164,6 +165,8 @@ class NewXToonSource(PlainImageDownload, SourceAdapter):
 
     def get_chapters(self, series_id: str):
         sid = self._series_id(series_id)
+        # Read by the caller after the call: the list alone can't say that it is short.
+        self.chapter_notice = ""
         soup = self._series_soup(sid)
         titles: dict[str, str] = {}
 
@@ -194,7 +197,10 @@ class NewXToonSource(PlainImageDownload, SourceAdapter):
                 if not has_more:
                     break
             else:
-                raise LayoutChanged("the end of the chapter list")
+                # A very long series: one request a page at this site's pace takes minutes, and
+                # throwing away what was read would waste all of it.
+                self.chapter_notice = (f"Only the first {MAX_LIST_PAGES} pages of this chapter list were read, "
+                                       "so some chapters are missing.")
         rows = sorted((int(cid), cid, title or f"Chapter {cid}") for cid, title in titles.items())
         if not rows:
             raise LayoutChanged("any chapters in this series")

@@ -322,6 +322,12 @@ def _access_view(access: dict) -> dict:
     }
 
 
+def delete_extraction(attempt_id: int) -> None:
+    """Removes one entry from the imported-links list. Only the log row goes."""
+    if not adaptive.delete_extraction_attempt(attempt_id):
+        raise NotFoundError("That entry is already gone.")
+
+
 def recent_extractions(limit: int = 15) -> list:
     """Newest first: what each pasted-URL import/identify attempt did."""
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_EXTRACTIONS:
@@ -330,6 +336,7 @@ def recent_extractions(limit: int = 15) -> list:
     for a in adaptive.recent_extractions(limit=limit):
         conf = a.get("confidence") if isinstance(a.get("confidence"), dict) else {}
         out.append({
+            "id": a.get("attempt_id"),
             "url": safe_url(a.get("url")),
             "created_at": a.get("created_at"),
             "content_type": scrub(a.get("content_type")) or "",

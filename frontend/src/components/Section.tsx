@@ -20,6 +20,7 @@
  *                optional numbers for "Expand all" / "Collapse all" buttons: each time one changes
  *                the section opens / closes, and unlike openSignal the new state is remembered
  *                (storageKey) as if the viewer had toggled it
+ *   forceOpen    shows the section open while true (a search hit) and leaves the remembered state alone
  *   group        optional accordion id: sections on a page sharing a group are
  *                exclusive. Opening one (by hand, openSignal or defaultOpen after
  *                mount) closes the others in the group; closing is always allowed.
@@ -54,6 +55,7 @@ type SectionProps = {
   openSignal?: number
   expandSignal?: number
   closeSignal?: number
+  forceOpen?: boolean
   group?: string
   keepFold?: boolean
   // A small control beside the heading of a flat section (a fold has no room for it).
@@ -84,7 +86,7 @@ function FlatSection({ title, summary, count, headAction, children }: SectionPro
   )
 }
 
-function FoldSection({ title, summary, count, defaultOpen = false, storageKey, onToggle, openSignal, expandSignal, closeSignal, group, children }: SectionProps) {
+function FoldSection({ title, summary, count, defaultOpen = false, storageKey, onToggle, openSignal, expandSignal, closeSignal, forceOpen, group, children }: SectionProps) {
   // A signal already raised when the section mounts (a deep link to a card that renders once its data
   // loads) still opens it; the section would otherwise miss the change.
   const [open, setOpen] = useState(() =>
@@ -139,15 +141,17 @@ function FoldSection({ title, summary, count, defaultOpen = false, storageKey, o
     }
   }
 
+  const shownOpen = open || !!forceOpen
   return (
     <details
       className="section"
-      open={open}
+      open={shownOpen}
       onToggle={(e) => {
         const next = e.currentTarget.open
+        if (forceOpen && !next) return
         // React sets the `open` attribute itself and the browser then fires `toggle`; ignore that echo so
         // storage and onToggle only see toggles made by the viewer.
-        if (next === open) return
+        if (next === shownOpen) return
         setOpen(next)
         if (storageKey) writeSectionOpen(browserStorage(), storageKey, next)
         onToggle?.(next)
@@ -156,7 +160,7 @@ function FoldSection({ title, summary, count, defaultOpen = false, storageKey, o
       <summary>
         <h2 className="section-title">{title}</h2>
         {count !== undefined && <span className="badge section-count">{count}</span>}
-        {!open && summary && <span className="section-summary">{capFirst(summary)}</span>}
+        {!shownOpen && summary && <span className="section-summary">{capFirst(summary)}</span>}
       </summary>
       <div className="section-body">{children}</div>
     </details>

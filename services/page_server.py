@@ -749,7 +749,6 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
     against the other pages of the same request. See `leave_cut_lines` for `cut_edges`.
     """
     import db
-    from scanlate import scanlate
     if not data:
         raise EndpointError(400, "the image was empty")
     if len(data) > MAX_IMAGE_BYTES:
@@ -811,7 +810,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                 lang = _page_source_language(drama, source_language, source_url)
                 ocr_backend = config.get("ocr_backend") or None
                 read_started = time.monotonic()
-                bubbles, detect_notes = scanlate.detect_and_ocr_page(
+                bubbles, detect_notes = _detect_and_ocr_page(
                     image_path, lang,
                     detect_backend=(detect_backend := _detect_backend(config, lang)),
                     hf_token=config.get("hf_token") or None,
@@ -1223,34 +1222,86 @@ def ensure_server_started(port: int = DEFAULT_PORT) -> bool:
     return True
 
 
-_warm_started = False
+# The text readers a page loads stay cached in the app for its whole life (several GB of RAM
+# and GPU memory) unless something frees them. The bridge frees them once no page has been read
+# for this long; the next page loads them again, a few seconds slower. The detector and the
+# eraser are given back sooner on their own (vram.COMIC_GPU_IDLE_SECONDS).
+IDLE_RELEASE_SECONDS = 600.0
+# How soon to look again when a page or a Scanlate job holds the pipeline lock at release time.
+_IDLE_RETRY_SECONDS = 60.0
+_idle_lock = threading.Lock()
+_last_read = 0.0
+_idle_timer = None
 
 
-def warm_models_soon() -> bool:
-    """Loads the page-reading models on a background thread, once per process, so the first
-    page the extension sends does not wait for them. It holds the pipeline lock while loading,
-    so a page that arrives meanwhile waits for the load it would otherwise have done itself.
-    True if this call started it."""
-    global _warm_started
-    with _server_lock:
-        if _warm_started:
-            return False
-        _warm_started = True
+def _detect_and_ocr_page(*args, **kwargs):
+    """scanlate.detect_and_ocr_page, after which the readers it loaded are freed once idle,
+    even when the read failed."""
+    from scanlate import scanlate
+    try:
+        return scanlate.detect_and_ocr_page(*args, **kwargs)
+    finally:
+        _note_read_done()
 
-    def run():
-        from applog import get_logger
-        try:
-            from scanlate import scanlate
-            with PIPELINE_LOCK:
-                warmed = scanlate.warm_models(_detect_backend(get_translation_config()))
-            if warmed:
-                get_logger().info("Extension bridge: loaded the %s ahead of the first page", " and ".join(warmed))
-        except Exception as e:
-            # The first page loads what is missing itself, as it always did.
-            get_logger().warning("Extension bridge: models were not loaded ahead (%s)", type(e).__name__)
 
-    threading.Thread(target=run, daemon=True, name="page-server-warmup").start()
-    return True
+def _note_read_done() -> None:
+    """A page's read just ended: the readers are freed IDLE_RELEASE_SECONDS after the last one."""
+    global _last_read, _idle_timer
+    with _idle_lock:
+        _last_read = time.monotonic()
+        if _idle_timer is None:
+            _idle_timer = _start_idle_timer(IDLE_RELEASE_SECONDS)
+
+
+def _start_idle_timer(seconds: float):
+    timer = threading.Timer(seconds, _idle_check)
+    timer.daemon = True
+    timer.name = "page-server-idle-release"
+    timer.start()
+    return timer
+
+
+def _idle_check() -> None:
+    global _idle_timer
+    with _idle_lock:
+        wait = IDLE_RELEASE_SECONDS - (time.monotonic() - _last_read)
+        if wait > 0:
+            _idle_timer = _start_idle_timer(wait)
+            return
+    # Under the pipeline lock, so no page or Scanlate job is reading while the readers go.
+    if not PIPELINE_LOCK.acquire(blocking=False):
+        with _idle_lock:
+            _idle_timer = _start_idle_timer(_IDLE_RETRY_SECONDS)
+        return
+    try:
+        with _idle_lock:
+            wait = IDLE_RELEASE_SECONDS - (time.monotonic() - _last_read)
+            _idle_timer = _start_idle_timer(wait) if wait > 0 else None
+        if wait <= 0:
+            _release_readers()
+    finally:
+        PIPELINE_LOCK.release()
+
+
+def _release_readers() -> None:
+    from applog import get_logger
+    try:
+        from image_ocr import ocr
+        # The text reader's helper processes end on their own once idle.
+        ocr.release_models(keep_text_reader=True)
+        get_logger().info("Extension bridge: freed the text readers after %d minutes with no page",
+                          IDLE_RELEASE_SECONDS // 60)
+    except Exception as e:
+        get_logger().warning("Extension bridge: the text readers were not freed (%s)", type(e).__name__)
+
+
+def cancel_idle_release() -> None:
+    """Stops a pending release (tests, so no timer outlives its test)."""
+    global _idle_timer
+    with _idle_lock:
+        if _idle_timer is not None:
+            _idle_timer.cancel()
+        _idle_timer = None
 
 
 def stop_server() -> bool:

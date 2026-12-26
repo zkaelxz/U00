@@ -479,21 +479,12 @@ def _no_warm_transcription_worker():
 
 
 @pytest.fixture(autouse=True)
-def _bridge_models_not_warmed():
-    """Starting the extension bridge loads the comic models on a thread; no test may load a
-    real model, and a thread left running would log into the next test's library. The real
-    function stays on `warm_models_soon.real` for its own tests."""
+def _bridge_idle_release_cancelled():
+    """A page read through the bridge starts a timer that frees the text readers 10 minutes on;
+    none may fire inside a later test."""
+    yield
     from services import page_server
-    saved = page_server.warm_models_soon
-
-    def stub():
-        return False
-    stub.real = saved
-    page_server.warm_models_soon = stub
-    try:
-        yield
-    finally:
-        page_server.warm_models_soon = saved
+    page_server.cancel_idle_release()
 
 
 @pytest.fixture(autouse=True)

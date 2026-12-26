@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { diagSection, diagSectionHead, diagTab, openDiagTab } from './diagnosticsTabsNav'
 import { status } from './modelHealthMocks'
 
+import { openAllFolds } from './mockHelpers'
 import { REV_OTHER, REV_WHISPER, cacheMock, guardWrites, mockDiagnostics } from './diagnosticsConsolidateMocks'
 
 // Diagnostics (desktop): each pane shows its sections in full. GPU PyTorch sits in Packages with a one-line state,
@@ -54,6 +55,7 @@ test('Models on disk holds one model list with sizes and Delete; speaker detecti
   await expect(page.locator('summary', { hasText: /^Model cache/ })).toHaveCount(0)
 
   await openDiagTab(page, 'On disk')
+  await openAllFolds(page)
   const models = fold(page, /^Models$/)
   await expect(models).toBeVisible()
   // Each engine row carries its own downloads; an installed engine with none says so.
@@ -61,8 +63,8 @@ test('Models on disk holds one model list with sizes and Delete; speaker detecti
   await expect(whisper).toContainText('Systran/faster-whisper-large-v3 (model) · 3.1 GB')
   await expect(whisper.locator('code')).toHaveText(REV_WHISPER.slice(0, 12))
   await expect(models.getByRole('list', { name: 'pyannote diarization model downloads' })).toContainText('speaker-diarization-3.1')
-  await expect(models.locator('li', { hasText: 'SenseVoice (FunASR): 1.2.0' })).toContainText('not downloaded')
-  await expect(models.locator('li', { hasText: 'Qwen3-ASR: not installed' })).not.toContainText('not downloaded')
+  await expect(models.locator('li', { hasText: 'SenseVoice (FunASR)' })).toContainText('not downloaded')
+  await expect(models.locator('li', { hasText: 'Qwen3-ASR' })).not.toContainText('not downloaded')
   // Downloads no engine claims and other model files keep their own groups.
   await expect(models.getByRole('list', { name: 'Downloaded models' })).toContainText('someone/unknown-model')
   await expect(models.getByRole('list', { name: 'Model files' })).toContainText('model.pt (PyTorch hub)')
@@ -73,7 +75,7 @@ test('Models on disk holds one model list with sizes and Delete; speaker detecti
   await models.getByRole('button', { name: 'Confirm delete Systran/faster-whisper-large-v3' }).click()
   await expect(models.getByRole('status').filter({ hasText: 'Deleted Systran/faster-whisper-large-v3.' })).toBeVisible()
   expect(sent).toHaveLength(1)
-  await expect(models.locator('li', { hasText: 'Whisper (faster-whisper): 1.1.0' })).toContainText('not downloaded')
+  await expect(models.locator('li', { hasText: 'Whisper (faster-whisper)' })).toContainText('not downloaded')
   expect(REV_OTHER).toBeTruthy()
   expect(unmocked).toEqual([])
 })
@@ -95,6 +97,7 @@ test('each model download names its model and its own state; pyannote gets its o
   await page.route('**/api/jobs/**', (r) => r.fulfill({ status: 404, json: { detail: 'No such job.' } }))
   await page.goto('/#/diagnostics')
   await openDiagTab(page, 'On disk')
+  await openAllFolds(page)
   const models = fold(page, /^Models$/)
   const list = models.getByRole('list', { name: 'Whisper (faster-whisper) models' })
   await expect(list.locator('> li')).toHaveCount(4)
@@ -105,7 +108,7 @@ test('each model download names its model and its own state; pyannote gets its o
   await expect(turbo.getByRole('button', { name: 'Download Whisper large-v3-turbo (about 1.6 GB)' })).toBeVisible()
   await expect(list.getByRole('button')).toHaveCount(3)
   // The engine line does not repeat a vague "not downloaded" when its models list their own state.
-  await expect(models.locator('li', { hasText: 'Whisper (faster-whisper): 1.1.0' }).locator('> span').first()).not.toContainText('not downloaded')
+  await expect(models.locator('li', { hasText: 'Whisper (faster-whisper)' }).locator('summary').first()).not.toContainText('not downloaded')
   const pyannote = models.locator('li', { hasText: 'pyannote diarization model' })
   await expect(pyannote).toContainText('not downloaded')
   await expect(pyannote.getByRole('button', { name: /^Download pyannote speaker model community-1/ })).toBeVisible()
@@ -135,6 +138,7 @@ test('a not-installed engine on Models says what it is for and links to Packages
   const models = fold(page, /^Models$/)
   const engines = models.getByRole('list', { name: 'Model engines', exact: true })
   await expect(engines).toHaveCount(1)
+  await openAllFolds(page)
   for (const name of ['Whisper (faster-whisper)', 'Qwen3-ASR', 'SenseVoice (FunASR)', 'pyannote diarization model']) {
     await expect(engines.locator(':scope > li', { hasText: name })).toHaveCount(1)
   }

@@ -48,58 +48,6 @@ from scanlate.scanlate_translate import marks_only_english, translate_page_bubbl
 from scanlate.scanlate_watermark import flag_site_marks, looks_like_site_mark, reads_as_stamp
 
 
-# About twice the usual GPU engine load (9 s on the V100), so a slow load still finishes.
-_GPU_WARM_WAIT_SECONDS = 25
-
-
-def warm_models(detect_backend: str = "auto") -> list:
-    """Loads the balloon detector, the text eraser and the Chinese and Japanese text readers now, from weights
-    already on disk, so the first page after the app starts does not wait for them (about 6 s of
-    a first page on a 3080 Ti PC, before the reader was added). Downloads nothing; a model that is not on disk, or is not the chosen detector, is left
-    alone. Returns the names of the models it loaded. The caller holds the pipeline lock."""
-    from scanlate import scanlate_detect
-    from scanlate import scanlate_lama
-    blank = np.full((64, 64, 3), 255, dtype=np.uint8)
-    warmed = []
-    if detect_backend in ("auto", "ml") and scanlate_detect.bubble_ml_weights_cached():
-        detect_bubbles("", backend="ml", image=blank)
-        warmed.append("balloon detector")
-    elif detect_backend == "koharu":
-        from scanlate import scanlate_koharu
-        if scanlate_koharu.ready() and scanlate_koharu.detect_boxes(blank, []) is not None:
-            warmed.append("Koharu high-res detector")
-    if scanlate_lama.lama_ml_weights_cached():
-        mask = np.zeros((64, 64), dtype=np.uint8)
-        mask[24:40, 24:40] = 255
-        scanlate_lama._run_ml_inpaint(blank, mask, allow_download=False)
-        warmed.append("text eraser")
-    if _chinese_reader_on_disk():
-        from image_ocr import ocr
-        ocr._run_rapidocr("medium", blank, allow_download=False)
-        # The read above ran on the CPU while the GPU engine started; wait here, off the first
-        # page's path, so that page reads on the GPU.
-        from image_ocr import ocr_worker
-        ocr_worker.start_gpu_load("medium", wait=_GPU_WARM_WAIT_SECONDS)
-        warmed.append("Chinese text reader")
-    from image_ocr import ocr
-    if ocr.hayai_ocr_on_disk() and not ocr.hayai_code_refused():
-        ocr.load_hayai_ocr()
-        warmed.append("Japanese text reader (Hayai)")
-    elif ocr.manga_ocr_on_disk():
-        ocr.load_manga_ocr()
-        warmed.append("Japanese text reader")
-    return warmed
-
-
-def _chinese_reader_on_disk() -> bool:
-    """Whether the RapidOCR pair Chinese pages use is installed and already downloaded: building
-    is otherwise paid by the first Chinese page, and warming must never download."""
-    from image_ocr import ocr
-    return (ocr.backend_problem("rapidocr") is None
-            and all(os.path.isfile(ocr.rapidocr_model_path(spec))
-                    for spec in (ocr.RAPIDOCR_MEDIUM_DET_MODEL, ocr.RAPIDOCR_MEDIUM_REC_MODEL)))
-
-
 def slice_webtoon_to_files(image_path: str, out_dir: str, target_height: int = 1600,
                            overlap: int = 100) -> list:
     """Writes each split_webtoon_strip() slice as its own PNG in

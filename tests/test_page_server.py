@@ -256,6 +256,14 @@ class TestTheEndpointRefusesWhatItShould:
         assert handler.status == 200
         assert len(handler.payload["pages"]) == page_server.MAX_IMAGES_PER_REQUEST
 
+    def test_a_read_page_starts_the_readers_idle_release(self, token, fake_pipeline, monkeypatch):
+        noted = []
+        monkeypatch.setattr(page_server, "_note_read_done", lambda: noted.append(1))
+        handler = _post(token, {"images": [{"data": _b64(_png_bytes()), "content_type": "image/png"}],
+                                "store": False, "filter_pages": False}, path="/pages")
+        assert handler.status == 200
+        assert noted == [1]
+
     def test_sequential_batches_are_stored_in_send_order(self, token, fake_pipeline,
                                                          isolated_db):
         # The extension sends a long chapter as sequential batches in DOM

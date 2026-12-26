@@ -330,12 +330,12 @@ class TestRoutes:
         store.set_last_good_domain("xbanxia", XB_BARE)
         r = local.get("/api/source-domains")
         rows = {d["source"]: d for d in r.json()}
-        assert set(rows) == {"newxtoon", "wfwf", "xbanxia"}
+        assert set(rows) == {"miaoqumh", "newxtoon", "wfwf", "xbanxia"}
         assert rows["xbanxia"] == {"source": "xbanxia", "display_name": "xbanxia.cc",
                                    "domains": ["www.xbanxia.cc", "xbanxia.cc"],
                                    "default_domains": ["www.xbanxia.cc", "xbanxia.cc"],
                                    "customized": False, "last_good": "xbanxia.cc",
-                                   "pending_proposals": 0}
+                                   "pending_proposals": 0, "auto_applied": None}
         assert "://" not in r.text
 
     def test_confirm_puts_the_host_first_and_the_next_request_uses_it(self, local):
@@ -413,3 +413,219 @@ class TestRoutes:
                       json={"domains": ["a.org"]}).status_code == 403
         assert _hosts() == ["xbanxia1.org"]
         assert svc.list_proposals()[0]["host"] == "xbanxia1.org"
+
+
+# ---------------------------------------------------------------------------
+# Automatic move (host_pattern): a redirect that fits the site and parses as it
+# ---------------------------------------------------------------------------
+from sources.adapters import miaoqumh, wfwf  # noqa: E402
+
+MQ = miaoqumh.BASE_URL
+MQ_NEW = "https://www.miaoqumh7.com"
+MQ_LIST = ("<html><body><div id='mangawrap'><ul>"
+           + "".join(f"<li><a class='manga-img' href='/{i}/' style=\"background:url('https://i.example/{i}.jpg')\"></a>"
+                     f"<span class='manga-name'>Title {i}</span></li>" for i in (11, 12, 13))
+           + "</ul></div></body></html>")
+MQ_POPULAR = "/category/order/hits/page/1"
+
+
+def _miaoqumh(routes):
+    clock = FakeClock()
+    t = ScriptedTransport(routes, clock)
+    return miaoqumh.MiaoqumhSource(client=make_client("miaoqumh", t, clock, max_retries=0)), t
+
+
+class TestAutomaticMove:
+    def test_a_fitting_redirect_that_parses_as_the_site_is_applied_at_once(self, world):
+        a, t = _miaoqumh({f"{MQ}{MQ_POPULAR}": _moved(f"{MQ_NEW}{MQ_POPULAR}", MQ_LIST)})
+        assert [r.title for r in a.popular()] == ["Title 11", "Title 12", "Title 13"]
+        assert store.domain_list("miaoqumh") == [MQ_NEW, MQ]
+        assert store.auto_applied("miaoqumh")["host"] == "www.miaoqumh7.com"
+        assert store.auto_applied("miaoqumh")["previous"] is None
+        assert _hosts() == []
+
+    def test_the_next_request_goes_to_the_new_address_and_the_old_link_still_matches(self, world):
+        store.set_domain_list("miaoqumh", [MQ_NEW, MQ])
+        assert miaoqumh.MiaoqumhSource.matches_url(f"{MQ_NEW}/123/456.html")
+        assert miaoqumh.MiaoqumhSource.matches_url(f"{MQ}/123/456.html")
+        assert not miaoqumh.MiaoqumhSource.matches_url("https://www.other-site.example/123/456.html")
+        a, t = _miaoqumh({f"{MQ_NEW}{MQ_POPULAR}": html(MQ_LIST)})
+        a.popular()
+        assert t.urls() == [f"{MQ_NEW}{MQ_POPULAR}"]
+        assert a.parse_url(f"{MQ_NEW}/123/456.html")[0] == "chapter"
+
+    def test_a_host_that_does_not_fit_the_name_is_only_proposed(self, world):
+        other = "https://www.other-site.example"
+        a, _ = _miaoqumh({f"{MQ}{MQ_POPULAR}": _moved(f"{other}{MQ_POPULAR}", MQ_LIST)})
+        with pytest.raises(SourceUnavailable):
+            a.popular()
+        assert store.domain_list("miaoqumh") is None and store.auto_applied("miaoqumh") is None
+        assert _hosts() == ["www.other-site.example"]
+
+    def test_a_fitting_host_whose_page_is_not_the_site_is_only_proposed_if_at_all(self, world):
+        a, _ = _miaoqumh({f"{MQ}{MQ_POPULAR}": _moved(f"{MQ_NEW}{MQ_POPULAR}", "<html>parked domain</html>")})
+        with pytest.raises(SourceUnavailable):
+            a.popular()
+        assert store.domain_list("miaoqumh") is None and store.auto_applied("miaoqumh") is None
+        assert _hosts() == []
+
+    def test_plain_http_is_never_applied(self, world):
+        a, _ = _miaoqumh({f"{MQ}{MQ_POPULAR}": _moved("http://www.miaoqumh7.com" + MQ_POPULAR, MQ_LIST)})
+        with pytest.raises(SourceUnavailable):
+            a.popular()
+        assert store.auto_applied("miaoqumh") is None
+
+    def test_a_dismissed_host_is_not_applied_again(self, world):
+        store.propose_domain("miaoqumh", "www.miaoqumh7.com")
+        store.dismiss_domain_proposal("miaoqumh", "www.miaoqumh7.com")
+        a, _ = _miaoqumh({f"{MQ}{MQ_POPULAR}": _moved(f"{MQ_NEW}{MQ_POPULAR}", MQ_LIST)})
+        with pytest.raises(SourceUnavailable):
+            a.popular()
+        assert store.auto_applied("miaoqumh") is None
+
+    def test_a_source_with_a_sign_in_is_never_applied(self, world, monkeypatch):
+        monkeypatch.setattr(miaoqumh.MiaoqumhSource, "login_url", "https://www.miaoqumh.org/login")
+        a, _ = _miaoqumh({f"{MQ}{MQ_POPULAR}": _moved(f"{MQ_NEW}{MQ_POPULAR}", MQ_LIST)})
+        with pytest.raises(SourceUnavailable):
+            a.popular()
+        assert store.auto_applied("miaoqumh") is None and _hosts() == ["www.miaoqumh7.com"]
+
+    def test_a_source_without_a_pattern_keeps_the_confirm_step(self, world):
+        a, _ = _single({f"{XB}{XB_PATH}": _moved(f"{XB_NEW}{XB_PATH}", XB_SERIES.replace(
+            "<div class='book-list'>", "<div class='book-list'>"))})
+        with pytest.raises(SourceUnavailable):
+            a.get_series("2001")
+        assert store.auto_applied("xbanxia") is None
+
+    def test_the_phone_site_follows_the_main_address(self, world):
+        store.set_domain_list("miaoqumh", [MQ_NEW, MQ])
+        a, _ = _miaoqumh({})
+        assert a.mobile_base_url == "https://m.miaoqumh7.com"
+
+    def test_undo_restores_the_list_and_keeps_the_host_out(self, world):
+        a, _ = _miaoqumh({f"{MQ}{MQ_POPULAR}": _moved(f"{MQ_NEW}{MQ_POPULAR}", MQ_LIST)})
+        a.popular()
+        out = svc.undo_auto_applied("miaoqumh")
+        assert out["domains"] == ["www.miaoqumh.org"] and out["auto_applied"] is None
+        assert store.domain_list("miaoqumh") is None
+        assert store.domain_dismissed("miaoqumh", "www.miaoqumh7.com")
+
+    def test_keep_only_clears_the_notice(self, world):
+        a, _ = _miaoqumh({f"{MQ}{MQ_POPULAR}": _moved(f"{MQ_NEW}{MQ_POPULAR}", MQ_LIST)})
+        a.popular()
+        out = svc.keep_auto_applied("miaoqumh")
+        assert out["auto_applied"] is None and out["domains"][0] == "www.miaoqumh7.com"
+
+    def test_undo_without_a_change_is_not_found(self, world):
+        from lib.errors import NotFoundError
+        with pytest.raises(NotFoundError):
+            svc.undo_auto_applied("miaoqumh")
+
+
+WF = wfwf.BASE_URL
+WF_NEW = "https://wfwf599.com"
+WF_NOTICE = ("<html><head><title>address guide</title></head><body><div class='desc'>"
+             "The address changed.<br>https://wfwf599.com press the button</div>"
+             "<a href='https://wfwf599.com'>go</a></body></html>")
+WF_HOME = ("<html><body>" + "".join(f'<a href="/list?toon={i}">T{i}</a>' for i in (101, 102, 103))
+           + "</body></html>")
+
+
+def _wfwf(routes):
+    clock = FakeClock()
+    t = ScriptedTransport(routes, clock)
+    return wfwf.WfwfSource(client=make_client("wfwf", t, clock, max_retries=0)), t
+
+
+class TestAddressNotice:
+    def test_a_200_notice_is_not_alive_and_its_fitting_address_is_applied(self, world):
+        a, t = _wfwf({f"{WF}/": html(WF_NOTICE), f"{WF}/list?toon=101": html(WF_NOTICE),
+                      f"{WF_NEW}/": html(WF_HOME), f"{WF_NEW}/list?toon=101": html(WF_HOME)})
+        assert a._page("/list?toon=101", "x") == WF_HOME
+        assert store.domain_list("wfwf")[0] == WF_NEW
+        assert store.auto_applied("wfwf")["host"] == "wfwf599.com"
+        assert store.last_good_domain("wfwf") == WF_NEW
+
+    def test_the_next_request_skips_the_old_address(self, world):
+        store.set_domain_list("wfwf", [WF_NEW, WF])
+        store.set_last_good_domain("wfwf", WF_NEW)
+        a, t = _wfwf({f"{WF_NEW}/list?toon=101": html(WF_HOME)})
+        a._page("/list?toon=101", "x")
+        assert t.urls() == [f"{WF_NEW}/list?toon=101"]
+
+    def test_a_notice_naming_a_host_that_is_not_the_site_changes_nothing(self, world):
+        a, _ = _wfwf({f"{WF}/list?toon=101": html(WF_NOTICE), f"{WF_NEW}/": html("<html>parked</html>")})
+        with pytest.raises(SourceUnavailable):
+            a._page("/list?toon=101", "x")
+        assert store.auto_applied("wfwf") is None and store.domain_list("wfwf") is None
+
+    def test_a_notice_naming_a_host_that_redirects_elsewhere_is_ignored(self, world):
+        a, _ = _wfwf({f"{WF}/list?toon=101": html(WF_NOTICE),
+                      f"{WF_NEW}/": html(WF_HOME, url="https://elsewhere.example/")})
+        with pytest.raises(SourceUnavailable):
+            a._page("/list?toon=101", "x")
+        assert store.auto_applied("wfwf") is None
+
+    def test_a_normal_page_is_never_taken_for_a_notice(self, world):
+        a, t = _wfwf({f"{WF}/list?toon=101": html(WF_HOME)})
+        assert a._page("/list?toon=101", "x") == WF_HOME
+        assert t.urls() == [f"{WF}/list?toon=101"]
+
+
+class TestRotatingExtensionHost:
+    def test_a_page_from_the_new_address_updates_the_saved_one(self, world):
+        from services import sources_extension_service as ext
+        ext.remember_rotating_host("https://001.blacktoon999.com/webtoon/1/2")
+        assert store.get_setting("blacktoon_host") == "blacktoon999.com"
+
+    def test_other_hosts_change_nothing(self, world):
+        from services import sources_extension_service as ext
+        ext.remember_rotating_host("https://blacktoon999.com.evil.example/x")
+        ext.remember_rotating_host("https://evilblacktoon9.com/x")
+        assert not store.get_setting("blacktoon_host")
+
+
+class TestAutoRoutes:
+    def test_keep_and_undo_routes(self, local):
+        store.set_auto_applied("miaoqumh", {"host": "www.miaoqumh7.com", "previous": None, "at": 5.0})
+        store.set_domain_list("miaoqumh", [MQ_NEW, MQ])
+        row = [d for d in local.get("/api/source-domains").json() if d["source"] == "miaoqumh"][0]
+        assert row["auto_applied"] == {"host": "www.miaoqumh7.com", "at": 5.0}
+        r = local.post("/api/source-domains/miaoqumh/undo-auto", json={})
+        assert r.status_code == 200 and r.json()["domains"] == ["www.miaoqumh.org"]
+        assert local.post("/api/source-domains/miaoqumh/undo-auto", json={}).status_code == 404
+        store.set_auto_applied("miaoqumh", {"host": "www.miaoqumh7.com", "previous": None, "at": 5.0})
+        r = local.post("/api/source-domains/miaoqumh/keep-auto", json={})
+        assert r.status_code == 200 and r.json()["auto_applied"] is None
+
+
+class TestAutoMoveHardening:
+    def test_a_second_hop_waits_until_the_first_change_is_kept_or_undone(self, world):
+        a, _ = _miaoqumh({f"{MQ}{MQ_POPULAR}": _moved(f"{MQ_NEW}{MQ_POPULAR}", MQ_LIST)})
+        a.popular()
+        a2, _ = _miaoqumh({f"{MQ_NEW}{MQ_POPULAR}": _moved(f"https://www.miaoqumh8.com{MQ_POPULAR}", MQ_LIST),
+                           f"{MQ}{MQ_POPULAR}": _down()})
+        with pytest.raises(SourceUnavailable):
+            a2.popular()
+        assert store.auto_applied("miaoqumh")["host"] == "www.miaoqumh7.com"
+        assert store.domain_list("miaoqumh") == [MQ_NEW, MQ]
+
+    def test_undo_still_blocks_the_host_when_five_proposals_are_waiting(self, world):
+        for i in range(5):
+            store.propose_domain("miaoqumh", f"miaoqumh{i}.org")
+        store.set_auto_applied("miaoqumh", {"host": "www.miaoqumh7.com", "previous": None, "at": 1.0})
+        store.set_domain_list("miaoqumh", [MQ_NEW, MQ])
+        svc.undo_auto_applied("miaoqumh")
+        assert store.domain_dismissed("miaoqumh", "www.miaoqumh7.com")
+
+    def test_removing_the_applied_host_by_hand_keeps_it_from_coming_back(self, world):
+        store.set_auto_applied("miaoqumh", {"host": "www.miaoqumh7.com", "previous": None, "at": 1.0})
+        store.set_domain_list("miaoqumh", [MQ_NEW, MQ])
+        svc.set_domains("miaoqumh", ["www.miaoqumh.org"])
+        assert store.domain_dismissed("miaoqumh", "www.miaoqumh7.com")
+        assert store.auto_applied("miaoqumh") is None
+
+    def test_a_challenge_while_checking_a_notice_stops_the_request(self, world):
+        a, _ = _wfwf({f"{WF}/list?toon=101": html(WF_NOTICE), f"{WF_NEW}/": CHALLENGE})
+        with pytest.raises(ChallengeDetected):
+            a._page("/list?toon=101", "x")
