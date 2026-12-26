@@ -219,13 +219,29 @@ def test_a_white_balloon_on_a_black_panel_keeps_its_paper_when_erased(tmp_path):
     assert np.array_equal(out[:, 215:], page[:, 215:])
 
 
-def test_a_dark_balloon_in_a_loose_box_on_a_white_page_is_still_dark(tmp_path):
+LOOSE_BOX = {"x": 150, "y": 95, "w": 350, "h": 310}
+
+
+def _dark_balloon_on_a_white_page():
     page = np.full((1200, 1200, 3), 255, np.uint8)
     cv2.ellipse(page, (300, 250), (150, 130), 0, 0, 360, (0, 0, 0), -1)
     cv2.putText(page, "WHAT", (215, 265), cv2.FONT_HERSHEY_SIMPLEX, 2, (255, 255, 255), 5)
     cv2.circle(page, (490, 102), 3, (0, 0, 0), -1)  # a speck in the white margin
-    out = _erased(page, {"x": 150, "y": 95, "w": 350, "h": 310}, tmp_path)
+    return page
+
+
+def test_a_dark_balloon_in_a_loose_box_on_a_white_page_is_still_dark(tmp_path):
+    out = _erased(_dark_balloon_on_a_white_page(), LOOSE_BOX, tmp_path)
     assert int(out[200:300, 220:380].max()) < 60
+
+
+def test_text_of_a_detected_dark_balloon_keeps_inside_it_also_when_its_box_is_loose(tmp_path):
+    from scanlate import scanlate_render
+    gray = cv2.cvtColor(_dark_balloon_on_a_white_page(), cv2.COLOR_BGR2GRAY)
+    mask = scanlate_render._layout_mask(str(tmp_path / "p.png"), {**LOOSE_BOX, "kind_rule": "detector"}, gray)
+    rows, cols = np.nonzero(mask)
+    assert cols.min() + LOOSE_BOX["x"] > 150 and cols.max() + LOOSE_BOX["x"] < 450
+    assert rows.min() + LOOSE_BOX["y"] > 120 and rows.max() + LOOSE_BOX["y"] < 380
 
 
 def test_one_heavy_light_glyph_does_not_make_a_dark_balloon_white(tmp_path):

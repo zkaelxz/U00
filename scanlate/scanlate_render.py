@@ -564,7 +564,9 @@ def _dark_balloon_layout_mask(gray, b: dict):
     balloons, so without this the text is set across the whole box and runs into the rim. A
     rectangle, not the traced shape, because a tail or bump in the shape squeezed the text small
     and low."""
-    found = dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
+    # The strict check, which also tells a balloon from dark art, misses one whose box takes in the light rim.
+    found = _traced_dark_balloon(gray, b) if b.get("kind_rule") == "detector" else \
+        dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
     if found is None:
         return None
     inside, x0, y0 = found
@@ -1000,7 +1002,8 @@ def _traced_dark_balloon(gray, b: dict):
     whole balloon takes in the light rim, and thick light lettering cuts the inside into pieces, so the strict
     check fails on both although the ground is plainly black. The retry paints the light marks wholly inside the
     box (the lettering; the rim and outline touch its edge) to the box's own tone on a copy, and traces that.
-    Classification and layout keep the strict check, since it also tells a balloon from dark art."""
+    Classification keeps the strict check, and so does the layout of a box that the detector did not name a balloon,
+    since it also tells a balloon from dark art."""
     import cv2
 
     x, y, w, h = max(0, b["x"]), max(0, b["y"]), b["w"], b["h"]
