@@ -14,8 +14,8 @@ HARNESS = Path(__file__).resolve().parent / "js" / "extension_harness.mjs"
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 
 
-def run(shipped, mine, reloaded_for=None):
-    scenario = json.dumps({"shipped": shipped, "mine": mine, "reloadedFor": reloaded_for})
+def run(shipped, mine, reloaded_for=None, during=None):
+    scenario = json.dumps({"shipped": shipped, "mine": mine, "reloadedFor": reloaded_for, "during": during})
     out = subprocess.run(["node", str(HARNESS), "reload_after_update", scenario],
                          capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
@@ -34,3 +34,17 @@ def test_the_same_or_an_older_copy_does_not(shipped):
 
 def test_one_try_per_version_when_the_folder_isnt_baihes_own():
     assert run("1.2.13", "1.2.12", reloaded_for="1.2.13")["reloads"] == 0
+
+
+@pytest.mark.parametrize("during", ["send", "capture", "page"])
+def test_no_reload_in_the_middle_of_a_send(during):
+    got = run("1.2.13", "1.2.12", during=during)
+    assert got["ok"] is True and got["reloads"] == 0
+
+
+def test_a_reloaded_extension_takes_over_an_already_injected_tab():
+    out = subprocess.run(["node", str(HARNESS), "content", "reinjection"],
+                         capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout.strip().splitlines()[-1])
+    assert got == {"whileAlive": False, "afterReload": True, "removed": 1, "answers": True, "fresh": True}

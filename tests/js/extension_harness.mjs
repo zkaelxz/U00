@@ -106,6 +106,7 @@ function loadContent({ images = [], canvases = [], fetchImage, screenshot = null
     location: { href: "https://www.twmanga.com/comic/chapter/x/0_1.html", host: "www.twmanga.com" },
     chrome: {
       runtime: {
+        id: "baihe",
         onMessage: { addListener: (fn) => { listener = fn; } },
         sendMessage: async (message) => {
           if (message.type === "fetchImage") {
@@ -147,7 +148,20 @@ function loadContent({ images = [], canvases = [], fetchImage, screenshot = null
   vm.runInContext(read("content.js"), sandbox);
   const ask = (message, sender = {}) => new Promise((resolve) => { listener(message, sender, resolve); });
   sandbox.innerWidth = 800;
-  return { ask, sent, fetched, progress, summaries, sandbox, shots, marks };
+  // An extension reload: the running copy loses its runtime, then the new one is injected into the same world.
+  const reinject = ({ orphan }) => {
+    let added = null;
+    const onMessage = { addListener: (fn) => { added = fn; listener = fn; } };
+    if (orphan) {
+      sandbox.chrome.runtime.id = undefined;
+      sandbox.chrome = { runtime: { ...sandbox.chrome.runtime, id: "baihe", onMessage } };
+    } else {
+      sandbox.chrome.runtime.onMessage = onMessage;
+    }
+    vm.runInContext(read("content.js"), sandbox);
+    return !!added;
+  };
+  return { reinject, ask, sent, fetched, progress, summaries, sandbox, shots, marks };
 }
 
 const okImage = (bytes = JPEG, type = "image/jpeg") => async () => ({
@@ -184,6 +198,16 @@ async function content(scenario) {
   };
 
   switch (scenario) {
+    case "reinjection": {
+      const h = loadContent({ images: [img()], fetchImage: okImage() });
+      const whileAlive = h.reinject({ orphan: false });
+      let removed = 0;
+      const old = h.sandbox.__baihe;
+      old.state.active.set(img(), { layer: { remove: () => { removed += 1; } } });
+      const afterReload = h.reinject({ orphan: true });
+      const reply = await h.ask({ type: "setOverlays", visible: false });
+      return { whileAlive, afterReload, removed, answers: reply.ok, fresh: h.sandbox.__baihe !== old };
+    }
     case "img_tainted_fetches_in_worker":
       return run(visible, { images: [img()], fetchImage: okImage() });
     case "hidden_tab_capture_finishes":
@@ -1336,7 +1360,7 @@ function streamedReply(lines, { tail = "", fail = false } = {}) {
 
 // The app ships `shipped`; this copy is `mine`; `reloadedFor` is what an earlier try stored.
 async function reloadAfterUpdate(scenarioJson) {
-  const { shipped, mine, reloadedFor } = JSON.parse(scenarioJson);
+  const { shipped, mine, reloadedFor, during } = JSON.parse(scenarioJson);
   const stored = { token: "t", reloadedFor };
   let reloads = 0;
   let startup = null;
@@ -1344,9 +1368,19 @@ async function reloadAfterUpdate(scenarioJson) {
     granted: () => true, stored,
     response: () => ({ ok: true, status: 200, json: async () => ({ ok: true, extension_version: shipped }) }),
     chromeExtra: { runtime: { getManifest: () => ({ version: mine }), reload: () => { reloads += 1; },
-                              onStartup: { addListener: (fn) => { startup = fn; } } } },
+                              onStartup: { addListener: (fn) => { startup = fn; } } },
+                   // One tab without the content script, and one that is capturing or not.
+                   tabs: { query: async () => [{ id: 1 }, { id: 2 }],
+                           sendMessage: async (id) => {
+                             if (id === 1) throw new Error("Receiving end does not exist.");
+                             return { ok: true, data: { capture: during === "capture" ? { running: true } : null,
+                                                        visibleRun: during === "page" ? { running: true } : null } };
+                           } } },
   });
-  const reply = await ask({ type: "health" });
+  // A send asks for health itself, to learn the batch size.
+  const reply = await ask(during === "send"
+    ? { type: "send", images: [{ key: "k", data: "AA==" }], store: false }
+    : { type: "health" });
   return { ok: reply.ok, reloads, startupListener: typeof startup === "function" };
 }
 

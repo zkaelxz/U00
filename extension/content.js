@@ -12,10 +12,27 @@
   // Re-injection is normal: the person can click the action again on a
   // page already set up. Keep the existing state instead of stacking a
   // second set of observers and overlays.
-  if (window.__baiheContentLoaded) {
+  // Only while that copy is alive: after an extension reload it can no longer
+  // hear messages, though its globals may still be here.
+  if (window.__baiheContentAlive?.()) {
     return;
   }
-  window.__baiheContentLoaded = true;
+  const runtime = chrome.runtime;
+  window.__baiheContentAlive = () => {
+    try { return !!runtime.id; } catch (e) { return false; }
+  };
+
+  // A dead copy's drawings would ignore this copy's Show overlays switch.
+  const dead = window.__baihe;
+  if (dead) {
+    dead.cancelCapture?.();
+    dead.stopSubs?.(dead.state.subs);
+    dead.state.observer?.disconnect();
+    dead.state.byPicture?.clear();
+    dead.state.active.forEach((entry) => entry.layer.remove());
+    dead.state.active.clear();
+    document.getElementById("baihe-overlay-styles")?.remove();
+  }
 
   // Not shared.js: this file is injected on its own, and a second copy of
   // shared.js's top-level consts would throw on re-injection.
