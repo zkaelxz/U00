@@ -316,13 +316,14 @@ work".
 
 | | |
 |---|---|
-| URL patterns | `rawkuma.net/manga/<slug>/` (series), `rawkuma.net/manga/<slug>/chapter-<n>.<id>/` (chapter). `raw.senmanga.com/<slug>[/<n>[.<id>]]` links also route here: that site serves Rawkuma's catalogue under the same slugs and chapter ids (checked 2026-11-01); a bare number is resolved from the series page. |
+| URL patterns | `rawkuma.net/series/<slug>` (series), `rawkuma.net/series/<slug>/chapter/<n>` (chapter); the older `rawkuma.net/manga/<slug>/[chapter-<n>.<id>/]` links still resolve. `raw.senmanga.com/<slug>[/<n>[.<id>]]` links also route here (same slugs and numbers, checked 2026-11-01). |
 | Content type / language | manga; ja (Japanese raws) |
-| Status | **Read against the live site 2026-11-01** (plain GETs, no login): search, a 205-chapter series, its chapter links and one chapter's image URLs. No image download or import has been run through the app. |
-| Access tier | `STATIC_HTTP`. A server-rendered WordPress site behind Cloudflare that answered plainly; nothing needs JavaScript. |
-| Extraction | **Search:** GET `wp-admin/admin-ajax.php?type=search_form&action=get_nonce` for the token, then POST `...?nonce=<n>&action=search` (an HTML list of cards; no paging). **Series:** the page's ld+json `ComicSeries`. **Chapters:** every `/manga/<slug>/chapter-<n>.<id>/` link on the series page, sorted by number. **Pages:** the `cdn.rawkuma.com` `<img>` tags on the chapter page. |
-| Failures | A missing token, series details, chapter links or page images -> `LayoutChanged`. A slug that isn't a plain slug is refused before it reaches a URL. |
-| Terms | robots.txt (2026-11-01): `Disallow: /wp-admin/` with `Allow: /wp-admin/admin-ajax.php`, no Crawl-delay. No terms page found, so `automation_permission` stays `UNKNOWN`. |
+| Status | **Rebuilt 2026-12-26 against saved pages of the site's new build** (Nuxt, server-rendered): lists, series, chapter list and one chapter's images read from saved pages only; no live run through the app yet. **Search is off**: the site's own search runs in its scripts and the request it makes has not been read. |
+| Access tier | `STATIC_HTTP`. Server-rendered; nothing needs JavaScript. |
+| Extraction | **Popular / Latest:** the home page's `#top50 a.card` and `#latest .updateItem` cards (page 1 only; later pages are empty). **Series:** the page's ld+json `ComicSeries` (in `@graph`), `og:image`, `p.mangaSynopsis`, the status pill. **Chapters:** every `/series/<slug>/chapter/<n>` link on the series page, sorted by number; the id is `chapter-<n>`. **Pages:** the `img.readerPage` tags on the chapter page. |
+| Old ids | Before the rebuild a chapter id ended in the site's own id (`chapter-5.1234`). `chapter_ids_change` is on, so a listed chapter whose title a tracked series already has is recorded as known, not as new, and an old id still opens the chapter with that number. Stored rows are not rewritten. |
+| Failures | A missing list, series details, chapter links or page images -> `LayoutChanged`. A slug that isn't a plain slug is refused before it reaches a URL. |
+| Terms | robots.txt read 2026-11-01 (not read again after the rebuild): no Crawl-delay. No terms page found, so `automation_permission` stays `UNKNOWN`. |
 | Tests | `tests/test_sources_rawkuma.py` (small invented fixtures; no network). |
 
 ## NihonKuni — `sources/adapters/nihonkuni.py`
