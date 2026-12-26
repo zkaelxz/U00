@@ -1399,7 +1399,7 @@ class TestRunServers:
         _run_servers([a, b])
         assert signal.getsignal(signal.SIGINT) is before
 
-    def _serve(self, monkeypatch, env):
+    def _serve(self, monkeypatch, env, failed=None):
         import process_guard
         import uvicorn
         from api import __main__ as main_mod
@@ -1431,7 +1431,7 @@ class TestRunServers:
                 pass
         monkeypatch.setattr(uvicorn, "Server", Single)
         monkeypatch.setattr(steady_listener, "SteadyServer", Single)
-        monkeypatch.setattr(main_mod, "_run_servers", lambda servers: ran.append(servers))
+        monkeypatch.setattr(main_mod, "_run_servers", lambda servers: ran.append(servers) or failed)
         main_mod._serve()
         return single, ran, cleaned, shutdown_service
 
@@ -1528,6 +1528,11 @@ class TestRunServers:
     def test_the_server_leaves_without_teardown_after_a_clean_stop(self, isolated_db, monkeypatch):
         self._serve(monkeypatch, {"BAIHE_API_AUTH": "off"})
         assert self.left == [0]
+
+    def test_a_failed_listener_still_leaves_with_code_1(self, isolated_db, monkeypatch):
+        self._serve(monkeypatch, {"BAIHE_API_HOUSEHOLD_PORT": "8610", **SIGN_IN_ENV},
+                    failed=["a listener"])
+        assert self.left == [1]
 
     def test_no_warning_with_auth_off(self, isolated_db, monkeypatch, capsys):
         self._serve(monkeypatch, {"BAIHE_API_AUTH": "off"})
