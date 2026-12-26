@@ -75,6 +75,7 @@ test('model cache delete is two-step, PC-only and refreshes the list', async ({ 
     return r.fulfill({ json: { deleted: true, name: REV } })
   })
   await page.goto('/#/diagnostics?card=models')
+  await expect(page.getByText('Other model files')).toBeVisible()
   await openAllFolds(page)
   await page.getByRole('button', { name: 'Delete org/model' }).click()
   expect(sent).toHaveLength(0)

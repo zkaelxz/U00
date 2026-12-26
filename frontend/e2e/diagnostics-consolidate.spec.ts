@@ -135,10 +135,10 @@ test('a not-installed engine on Models says what it is for and links to Packages
   const unmocked = await guardWrites(page)
   await mockDiagnostics(page)
   await page.goto('/#/diagnostics?card=models')
-  await openAllFolds(page)
   const models = fold(page, /^Models$/)
   const engines = models.getByRole('list', { name: 'Model engines', exact: true })
   await expect(engines).toHaveCount(1)
+  await openAllFolds(page)
   for (const name of ['Whisper (faster-whisper)', 'Qwen3-ASR', 'SenseVoice (FunASR)', 'pyannote diarization model']) {
     await expect(engines.locator(':scope > li', { hasText: name })).toHaveCount(1)
   }
