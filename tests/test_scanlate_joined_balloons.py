@@ -183,7 +183,8 @@ def test_a_sound_effect_drawn_over_the_balloons_edge_comes_back_as_lettering_of_
     # Koharu's sound effects and the live detector's free text both reach here as a text box that
     # sticks out of the balloon's box.
     sfx = (330, 200, 40, 50)
-    balloon, loose = split_joined_balloons([_box(100, 25, 250, 240, LOWER, sfx)], page)
+    found_twice = (332, 202, 36, 46)
+    balloon, loose = split_joined_balloons([_box(100, 25, 250, 240, LOWER, sfx, found_twice)], page)
     assert loose["label"] == "text_free" and [loose[k] for k in "xywh"] == list(sfx)
     assert balloon["label"] == "bubble" and balloon["text_boxes"] == [dict(zip("xywh", LOWER))]
     assert _holds(balloon, LOWER) and not _touches(balloon, sfx)

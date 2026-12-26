@@ -37,6 +37,7 @@ def _without_lettering_across_its_edge(box: dict, gray) -> list | None:
               and all(_share_in(r, o) < scanlate_tuning.JOINED_BALLOON_SAME_TEXT for o in own)]
     if not own or not across:
         return None
+    across = _one_each(across)
     balloons = []
     for part in _parts(dict(box, text_boxes=[_as_box(r) for r in own]), gray):
         rect = _clear_of(_as_rect(part), _around([_as_rect(t) for t in part["text_boxes"]]), across)
@@ -102,14 +103,16 @@ def _around(rects) -> tuple:
 
 
 def _separate_texts(text_boxes, bounds: tuple) -> list:
-    """The text boxes as (x0, y0, x1, y1) inside `bounds`, those lying on each other as one: a
-    detector reports the same lines under two classes."""
+    """The text boxes as (x0, y0, x1, y1) inside `bounds`, those of one text as one, slivers left out."""
+    a, b, c, d = bounds
+    inside = [(max(a, t["x"]), max(b, t["y"]), min(c, t["x"] + t["w"]), min(d, t["y"] + t["h"])) for t in text_boxes]
+    return _one_each([r for r in inside if r[2] - r[0] >= 4 and r[3] - r[1] >= 4])
+
+
+def _one_each(found: list) -> list:
+    """`found` with those lying on each other as one: a detector reports the same lines under two classes."""
     rects = []
-    for t in sorted(text_boxes, key=lambda t: -t["w"] * t["h"]):
-        rect = (max(bounds[0], t["x"]), max(bounds[1], t["y"]),
-                min(bounds[2], t["x"] + t["w"]), min(bounds[3], t["y"] + t["h"]))
-        if rect[2] - rect[0] < 4 or rect[3] - rect[1] < 4:
-            continue
+    for rect in sorted(found, key=lambda r: -(r[2] - r[0]) * (r[3] - r[1])):
         for i, other in enumerate(rects):
             if _share_in(rect, other) >= scanlate_tuning.JOINED_BALLOON_SAME_TEXT:
                 rects[i] = _around((rect, other))
