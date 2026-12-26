@@ -10,6 +10,7 @@ import weakref
 
 from lib import capped_body, http, settings_schema
 
+from . import novel_recipe
 from .prompts import build_batch_user_message, build_stable_system_text
 from .shared import (
     PROVIDER_RESPONSE_MAX_BYTES,
@@ -80,6 +81,11 @@ def id_keyed_schema(ids) -> dict:
 # word inside a line cut the translation there ("I'm curious about ").
 _QUOTE_RULE = ("\n- Inside a translation, write quotation marks as curly quotes (\u201clike this\u201d), "
                "never a plain \" mark: a plain one ends the JSON string and cuts the line off.")
+# The translator prompt for historical novels asks for single quotation marks, and
+# this rule comes last, so the curly-double wording above would overrule it.
+_SINGLE_QUOTE_RULE = ("\n- Write the single quotation marks as curly ones (\u2018like this\u2019), and a "
+                      "quotation inside them as \u201cthis\u201d, never a plain \" mark: a plain one "
+                      "ends the JSON string and cuts the line off.")
 
 
 # (base_url, model) pairs whose server refused a JSON schema in `format`
@@ -655,7 +661,8 @@ class OllamaEngine:
         return out
 
     def _translate_batch(self, zh_lines, context: dict):
-        system_text = build_stable_system_text(context) + _QUOTE_RULE
+        single = novel_recipe.is_active(context.get("style_guidelines"))
+        system_text = build_stable_system_text(context) + (_SINGLE_QUOTE_RULE if single else _QUOTE_RULE)
         num_ctx_override = context.get("ollama_num_ctx_override")
         self.last_usage = {"input_tokens": 0, "output_tokens": 0}
 
