@@ -515,3 +515,71 @@ describe('soft style: button edge', () => {
     expect(softCss).toMatch(/\.theme-menu-btn \{ border-color: var\(--btn-edge\);/)
   })
 })
+
+// Review's rows and hidden-input controls take focus on boxes that sit on these fills as well as on the plain surfaces.
+describe('Review and Translate focus rings (3:1)', () => {
+  const translateCss = readFileSync(new URL('./pages/translate.css', import.meta.url), 'utf8')
+  const RINGS: [string, string][] = [
+    [reviewCss, '.review-chip input:focus-visible + span'],
+    [reviewCss, '.review-seg input:focus-visible + span'],
+    [reviewCss, '.review-row-a .row-menu > summary:focus-visible .review-menu-summary'],
+    [reviewCss, '.review-line:focus-visible'],
+    [reviewCss, '.review-flag-toggle:focus-visible'],
+    [css, '.section-flat .section-title:focus-visible'],
+    [translateCss, '.translate-add-file input:focus-visible + label'],
+    [translateCss, '.translate-file input:focus-visible + label'],
+  ]
+  it.each(RINGS.map(([sheet, selector]) => [selector, sheet]))('%s draws a solid accent outline', (selector, sheet) => {
+    const rule = sheet.replaceAll('\r\n', '\n').split(`\n${selector} {`)[1]?.split('}')[0]
+    expect(rule).toContain('outline: 2px solid var(--accent);')
+  })
+
+  it('no stylesheet draws a ring from the translucent halo alone', () => {
+    for (const sheet of [css, frostCss, softCss, reviewCss, translateCss]) {
+      expect(sheet).not.toMatch(/outline: [^;]*var\(--focus\)/)
+      expect(sheet).not.toMatch(/focus-visible[^{}]*\{[^}]*outline: [^;]*transparent/)
+    }
+    expect(reviewCss).not.toMatch(/\.review-line[^{}]*:focus-visible \{[^}]*var\(--focus\)/)
+  })
+
+  for (const [name, theme] of Object.entries(LOOKS)) {
+    it(`${name}: --accent on the fills a focused row or segment can have`, () => {
+      const accent = resolve(theme, '--accent')
+      const fills = [resolve(theme, '--highlight'), over(accent, 16, resolve(theme, '--field-bg')), over(accent, 16, resolve(theme, '--surface')),
+        over(resolve(theme, '--warn'), 16, resolve(theme, '--surface'))]
+      for (const fill of fills) expect(contrast(accent, fill), fill).toBeGreaterThanOrEqual(3)
+    })
+  }
+})
+
+// Soft's card rule outranks review.css's row states, so each state needs a Soft rule of its own or the row looks plain.
+describe('soft style: Review line states', () => {
+  const rule = (state: string) => {
+    const m = softCss.match(new RegExp(`\\nhtml\\[data-style='soft'\\] \\.review-line${state}[^{]*\\{([^}]*)\\}`))
+    expect(m, state).toBeTruthy()
+    return m![1]
+  }
+  const fill = (state: string) => {
+    const m = rule(state).match(/background: color-mix\(in srgb, var\((--[\w-]+)\) (\d+)%, var\(--surface\)\)/)
+    expect(m, state).toBeTruthy()
+    return { token: m![1], pct: +m![2] }
+  }
+
+  it('keeps the flag stripe', () => {
+    expect(rule("\\[data-flagged='true'\\]")).toContain('border-left: 3px solid var(--warn)')
+  })
+
+  const STATES = ["\\[data-unsure='soft'\\]", "\\[data-unsure='mid'\\]", "\\[data-unsure='low'\\]", '\\.is-selected']
+  for (const [name, theme] of Object.entries(SOFT)) {
+    it(`${name}: unsure and selected rows differ from a plain card and keep their text readable`, () => {
+      const plain = resolve(theme, '--surface')
+      for (const state of STATES) {
+        const { token, pct } = fill(state)
+        const under = over(resolve(theme, token), pct, plain)
+        expect(under, state).not.toBe(plain)
+        for (const fg of ['--text', '--muted']) expect(contrast(resolve(theme, fg), under), `${state} ${fg}`).toBeGreaterThanOrEqual(4.5)
+      }
+      expect(over(resolve(theme, '--accent'), fill('\\.is-selected').pct, plain)).not.toBe(over(resolve(theme, '--warn'), fill("\\[data-unsure='low'\\]").pct, plain))
+    })
+  }
+})

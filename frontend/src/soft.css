@@ -65,7 +65,16 @@ html[data-style='soft'] .review-chip input:checked + span { background: var(--su
 html[data-style='soft'] .review-toolbox { background: var(--surface); border: 0; border-radius: var(--radius-panel); box-shadow: var(--soft-lift); }
 html[data-style='soft'] .review-lines { background: transparent; box-shadow: none; }
 html[data-style='soft'] .review-line { background: var(--surface); border-radius: 18px; border: 0; margin-bottom: var(--space-2); box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 10%, transparent); }
+/* The card rule above outranks review.css's one-class row states, so they are restated here. The fills are opaque, so the
+   page doesn't show through a card. Check-queue rows draw their own left edge. */
+html[data-style='soft'] .review-line[data-flagged='true']:not(.is-queue) { border-left: 3px solid var(--warn); }
+html[data-style='soft'] .review-line[data-unsure='soft'] { background: color-mix(in srgb, var(--warn) 8%, var(--surface)); }
+html[data-style='soft'] .review-line[data-unsure='mid'] { background: color-mix(in srgb, var(--warn) 12%, var(--surface)); }
+html[data-style='soft'] .review-line[data-unsure='low'] { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); }
+html[data-style='soft'] .review-line.is-selected { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
 html[data-style='soft'] .review-line.is-active { background: var(--highlight); box-shadow: 0 0 0 2px var(--accent); border-radius: 18px; }
+/* The open card already has an accent ring outside; a gap keeps the focus ring apart from it. */
+html[data-style='soft'] .review-line.is-active:focus-visible { outline-offset: -4px; }
 html[data-style='soft'] .review-toolbar { background: var(--surface); border-radius: 0 0 18px 18px; }
 /* The page is one flat colour, so the sticky bars take a solid page fill in place of Frost's tinted, faded backing:
    invisible at the top of a page, and nothing scrolled shows through behind the buttons. */

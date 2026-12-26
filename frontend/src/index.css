@@ -618,7 +618,7 @@ div.section-flat > .section-flat-head .section-title { font-size: var(--text-lg)
 div.section-flat div.section-flat { margin-bottom: var(--space-3); }
 div.section-flat div.section-flat > .section-flat-head .section-title { font-size: inherit; }
 .section-flat .section-title:focus { outline: none; }
-.section-flat .section-title:focus-visible { box-shadow: 0 0 0 4px var(--focus); border-radius: var(--radius-sm); }
+.section-flat .section-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
 /* Progressive enhancement: where ::details-content exists, the opened body fades in (240ms).
    Fade only, never a height/clip animation: clipping the body would cut the 44px touch hit areas
    of switches at its edges. */
