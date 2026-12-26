@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { nameLang } from '../../hanScript'
 import { getWorkflowProgress } from '../../api/workspace'
@@ -107,12 +107,10 @@ function Workspace({ id, stage }: { id: number; stage: string | null }) {
 
   // --bar-h is the app header plus this sticky strip, which Review's own sticky
   // toolbar and side card offset from so they sit below both, not under them.
-  const sectionRef = useRef<HTMLElement>(null)
-  const stripRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const section = sectionRef.current
-    const strip = stripRef.current
-    if (!section || !strip) return
+  // A callback ref, not an effect: the Simple pages return a different tree, so the strip can mount long after this component did.
+  const measureStrip = useCallback((strip: HTMLDivElement | null) => {
+    const section = strip?.parentElement
+    if (!strip || !section) return
     const apply = () => section.style.setProperty('--bar-h', `calc(env(safe-area-inset-top, 0px) + var(--app-header-h, 0px) + ${strip.offsetHeight}px)`)
     apply()
     if (typeof ResizeObserver === 'undefined') return
@@ -133,8 +131,8 @@ function Workspace({ id, stage }: { id: number; stage: string | null }) {
     return <SimpleStagePage key="stage" id={id} drama={drama} title={title} error={error} refetch={refetch} simple={simple} stage={active} onView={chooseView} />
   }
   return (
-    <section className={`workspace${next && phone && active !== 'review' ? ' has-next-bar' : ''}`} ref={sectionRef} aria-label={`Title ${id} workspace`}>
-      <div className="ws-strip" ref={stripRef}>
+    <section className={`workspace${next && phone && active !== 'review' ? ' has-next-bar' : ''}`} aria-label={`Title ${id} workspace`}>
+      <div className="ws-strip" ref={measureStrip}>
       <header className="workspace-header">
         <ButtonLink href={routeHref({ name: 'library' })} variant="ghost" size="sm" className="ws-back" aria-label="Back to Library">
           <span aria-hidden="true">‹</span>
