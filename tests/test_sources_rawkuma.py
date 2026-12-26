@@ -85,9 +85,35 @@ class TestLists:
         with pytest.raises(rawkuma.LayoutChanged):
             a.latest()
 
-    def test_search_is_off_and_the_lists_are_on(self):
-        a, _ = _adapter({})
-        assert not a.supports("search") and a.supports("popular") and a.supports("latest")
+
+
+class TestSearch:
+    URL = f"{BASE}/search?q=camp%20site"
+    PAGE = ('<html><main><div class="catalogHeader"><h1>Search: camp site</h1></div><div class="catalogGrid">'
+            '<article class="card"><a href="/series/test-camp" title="Test Camp &amp; Co">'
+            '<div class="cover"><img src="https://cdn.rawkuma.com/cover/c1.jpg"></div></a></article>'
+            '<article class="card"><a href="/series/other-title" title="Other Title"><div class="cover"></div></a></article>'
+            '<article class="card"><a href="/series/test-camp" title="Dup"></a></article>'
+            '<article class="card"><a href="/series/../etc" title="Bad"></a></article>'
+            '</div></main></html>')
+
+    def test_reads_the_result_cards_once_per_series(self):
+        a, _ = _adapter({self.URL: html(self.PAGE)})
+        rows = a.search(" camp site ")
+        assert [(r.series_id, r.title) for r in rows] == [("test-camp", "Test Camp & Co"), ("other-title", "Other Title")]
+        assert rows[0].url == SERIES_URL and rows[0].cover_url == "https://cdn.rawkuma.com/cover/c1.jpg"
+        assert rows[1].cover_url == ""
+
+    def test_no_match_is_an_empty_list_but_a_changed_page_is_a_layout_change(self):
+        a, _ = _adapter({self.URL: html('<html><div class="catalogHeader"></div></html>')})
+        assert a.search("camp site") == []
+        b, _ = _adapter({self.URL: html("<html>new</html>")})
+        with pytest.raises(rawkuma.LayoutChanged):
+            b.search("camp site")
+
+    def test_later_pages_and_blank_queries_make_no_request(self):
+        a, t = _adapter({})
+        assert a.search("camp", page=2) == [] and a.search("  ") == [] and not t.calls
 
 
 class TestSeries:

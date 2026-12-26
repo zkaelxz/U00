@@ -4,6 +4,9 @@ sources/adapters/rawkuma.py -- Rawkuma (rawkuma.net, Japanese raw manga).
 The site is server-rendered (Nuxt), so plain GETs are enough and no JavaScript
 runs. Selectors were read from saved pages of the rebuilt site on 2026-12-26:
 
+  search      GET  /search?q=<query>             `.catalogGrid article.card` cards, one list
+                                                 (no paging); `.catalogHeader` is on the page
+                                                 even when nothing matched
   popular     GET  /                             `#top50 a.card[data-slug]`, the home page's
   latest      GET  /                             "Popular Today" row and `#latest .updateItem`
                                                  cards; the home page is the only list there
@@ -14,8 +17,7 @@ runs. Selectors were read from saved pages of the rebuilt site on 2026-12-26:
                                                  /series/<slug>/chapter/<number>
   pages       GET  /series/<slug>/chapter/<n>    `img.readerPage`
 
-Search is off: the site's own search runs in its scripts and the request it makes has not been
-read. Before the rebuild chapters were /manga/<slug>/chapter-<n>.<site id>/; a chapter id is now
+Before the rebuild chapters were /manga/<slug>/chapter-<n>.<site id>/; a chapter id is now
 `chapter-<n>` and the old suffixed ids are still understood when a chapter is opened.
 
 Series and chapter ids come from URLs the site hands us and end up in request paths and file
@@ -25,7 +27,7 @@ names, so anything that isn't a plain slug is refused rather than passed through
 import json
 import re
 from html import unescape
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from ..base import PlainImageDownload, SourceAdapter, https_only, layout_changed_class, soup as _soup
 from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentType, PageRef, SearchResult,
@@ -136,6 +138,27 @@ class RawkumaSource(PlainImageDownload, SourceAdapter):
                 rows.append((m.group(1), title, https_only(img.get("src")) if img else ""))
         return self._rows(rows, "the latest list")
 
+    def search(self, query: str, page: int = 1):
+        query = query.strip()
+        if page > 1 or not query:
+            # The results page is one fixed-size list with no paging seen.
+            return []
+        soup = _soup(self.client.get(f"{BASE_URL}/search?q={quote(query, safe='')}",
+                                     action=f"Searching Rawkuma for {query!r}", use_cache=False).text)
+        if not soup.select_one(".catalogHeader"):
+            raise LayoutChanged("the search results")
+        out, seen = [], set()
+        for card in soup.select(".catalogGrid article.card"):
+            a = card.select_one("a[href]")
+            m = _SERIES_PATH.match(urlsplit(str(a["href"])).path) if a else None
+            img = card.find("img")
+            title = str((a.get("title") if a else "") or "").strip()
+            if m and _SAFE_SLUG.fullmatch(m.group(1)) and title and m.group(1) not in seen:
+                seen.add(m.group(1))
+                out.append(SearchResult(self.name, m.group(1), title, f"{BASE_URL}/series/{m.group(1)}",
+                                        https_only(img.get("src")) if img else ""))
+        return out
+
     def _rows(self, rows: list, what: str):
         if not rows:
             raise LayoutChanged(what)
@@ -235,9 +258,9 @@ class RawkumaSource(PlainImageDownload, SourceAdapter):
         caps = super().capabilities()
         caps.content_access_status = ContentAccess.IMAGES.value
         caps.technical = {
-            "extraction_method": "static HTML: the home page's Popular and Latest cards, the series page's "
-                                 "ld+json and chapter links, the chapter page's image tags; no JavaScript "
-                                 "runs. Search is off: the site's own search runs in its scripts.",
+            "extraction_method": "static HTML: the home page's Popular and Latest cards, the search results "
+                                 "page, the series page's ld+json and chapter links, the chapter page's "
+                                 "image tags; no JavaScript runs.",
             "browser_required": False,
             "images": "cdn.rawkuma.com JPEGs; served without a Referer too, one is sent anyway",
         }
