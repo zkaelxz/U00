@@ -181,6 +181,19 @@ CORNER_MARK_EDGE_PX = 4
 # A sign or art caption whose characters are this share of the page's width or more is a title or a big
 # effect. Narration set loose on the art reached 11% on the test pages.
 TITLE_MIN_GLYPH_SHARE = 0.18
+# A magazine's margin print lies within this share of the page's width from the side and is this much
+# taller than wide. Within MARGIN_REACH_SHARE of it come a gap of clean paper and then the panels' edge,
+# each at least this share of the page's height: over 0.99 and 0.87 beside every blurb on the test pages.
+MARGIN_BLURB_WIDTH_SHARE = 0.10
+MARGIN_BLURB_MIN_ASPECT = 1.5
+MARGIN_REACH_SHARE = 0.04
+MARGIN_GAP_MIN_HEIGHT_SHARE = 0.9
+PANEL_EDGE_MIN_HEIGHT_SHARE = 0.7
+MARGIN_GAP_TOLERANCE = 60
+# Below this the brightest part of the page is art, so a dark page has no paper to compare with.
+MARGIN_PAPER_MIN_GRAY = 200
+# Taller than this is a scrolling strip, which has story text in its white margins.
+MAGAZINE_PAGE_MAX_ASPECT = 2
 # A dark balloon with white lettering: the box is mostly dark pixels of one flat tone with a
 # minority of light lettering. Tuned on a flat dark-brown balloon. A busy ground stays a sign; white
 # lettering on a flat dark-grey wall is indistinguishable from this by pixels and is read as a balloon.

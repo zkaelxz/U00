@@ -41,7 +41,7 @@ from scanlate.scanlate_panels import split_webtoon_strip
 from scanlate import scanlate_text_gate, scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
-                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, flag_credits_and_titles, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
+                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, flag_credits_and_titles, flag_furniture_rows, flag_grey_stamps, flag_margin_blurbs, include_small_sfx, drop_read_again_fragments,
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
 from scanlate.scanlate_fonts import BALLOON_FONTS, sample_text_style
 from scanlate.scanlate_translate import marks_only_english, translate_page_bubbles
@@ -507,7 +507,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
                                             ocr_backend, art_caption_stamps)
         bubbles = with_captions(bubbles, captions)
     # After the captions on the art joined: titles are mostly read there.
-    _leave_credits_and_titles(bubbles, page, notes)
+    _leave_credits_and_titles(bubbles, source_language, gray, notes)
     if ocr_failed:
         # Fixed text: the exception may carry a model path, and the caller
         # needs "OCR broke" kept apart from "the bubble holds no text".
@@ -731,8 +731,11 @@ def _note_skipped_sfx(bubbles: list, notes: list) -> None:
                       else f"{skipped} sound-effect regions left as they are."))
 
 
-def _leave_credits_and_titles(bubbles: list, page, notes: list) -> None:
-    left = flag_credits_and_titles(bubbles, page.shape[1] if page is not None else 0)
+def _leave_credits_and_titles(bubbles: list, source_language: str, gray, notes: list) -> None:
+    left = flag_credits_and_titles(bubbles, gray.shape[1] if gray is not None else 0)
+    # Japanese only: a webtoon also has a white margin all the way down, with story text in it.
+    if source_language == "ja" and gray is not None:
+        left += flag_margin_blurbs(bubbles, gray)
     if left:
         notes.append(("info", "1 title, credit or ad left as drawn." if left == 1
                       else f"{left} titles, credits or ads left as drawn."))

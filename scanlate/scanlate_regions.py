@@ -221,6 +221,36 @@ def flag_credits_and_titles(regions: list, page_width: int) -> int:
     return changed
 
 
+def flag_margin_blurbs(regions: list, gray: np.ndarray) -> int:
+    """Leaves as drawn the blurbs, series names and sale dates a Japanese magazine prints down the outer
+    margin: tall boxes with a strip of clean paper and then the panels' straight edge beside them, both
+    running most of the page. Clean paper alone is not enough: narration in a white panel or on a blank
+    page has that too. The text is not looked at, since a teaser reads like narration. Returns the count."""
+    height, width = gray.shape[:2]
+    paper = np.percentile(gray, 95)
+    if paper < scanlate_tuning.MARGIN_PAPER_MIN_GRAY or height > scanlate_tuning.MAGAZINE_PAGE_MAX_ASPECT * width:
+        return 0
+    edge, reach = scanlate_tuning.MARGIN_BLURB_WIDTH_SHARE * width, int(scanlate_tuning.MARGIN_REACH_SHARE * width)
+    changed = 0
+    for region in regions:
+        left, right = region["x"], region["x"] + region["w"]
+        if (region.get("skip") or region_excluded_from_auto(region)
+                or region.get("kind_rule") in _FOUND_BALLOON_RULES
+                or region["h"] < scanlate_tuning.MARGIN_BLURB_MIN_ASPECT * region["w"]
+                or not (right <= edge or left >= width - edge)):
+            continue
+        # From the box towards the panels. The box may take in a pixel or two of the gap itself.
+        inward = (gray[:, max(0, right - 2):right + reach] if right <= edge
+                  else gray[:, max(0, left - reach):left + 2][:, ::-1])
+        clean = inward > paper - scanlate_tuning.MARGIN_GAP_TOLERANCE
+        gap = (clean[max(0, region["y"]):region["y"] + region["h"]].all(axis=0)
+               & (clean.mean(axis=0) >= scanlate_tuning.MARGIN_GAP_MIN_HEIGHT_SHARE))
+        if gap.any() and 1 - clean[:, gap.argmax():].mean(axis=0).min() >= scanlate_tuning.PANEL_EDGE_MIN_HEIGHT_SHARE:
+            region["skip"] = True
+            changed += 1
+    return changed
+
+
 def flag_corner_marks(regions: list, page_width: int, page_height: int) -> int:
     """Leaves as drawn a tiny box in a page corner: the mark a site or reader app puts there. The
     ML detectors box it as lettering; a box that small and that far out is not dialogue or an

@@ -1131,6 +1131,21 @@ class TestArtCaptionsAlone:
         assert [b["skip"] for b in bubbles] == [True, False]
         assert ("info", "1 title, credit or ad left as drawn.") in notes
 
+    @pytest.mark.parametrize("language, left", [("ja", True), ("ko", False)])
+    def test_margin_print_is_left_as_drawn_on_japanese_pages_only(self, tmp_path, monkeypatch, language, left):
+        from scanlate import scanlate_art_text
+        from PIL import Image
+        path = tmp_path / "p.png"
+        page = Image.new("RGB", (400, 600), (255, 255, 255))
+        page.paste((120, 120, 120), (40, 20, 380, 580))
+        page.save(path)
+        monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [])
+        monkeypatch.setattr(scanlate_art_text, "find_art_captions", lambda *a, **k: [
+            {"x": 12, "y": 100, "w": 20, "h": 200, "source_text": "\u6b21\u306e\u6226\u3044\u3078"}])
+        bubbles, notes = scanlate.detect_and_ocr_page(str(path), language, art_captions=True)
+        assert [b["skip"] for b in bubbles] == [left]
+        assert (("info", "1 title, credit or ad left as drawn.") in notes) is left
+
     def test_the_stamp_search_choice_reaches_the_caption_reader(self, tmp_path, monkeypatch):
         from scanlate import scanlate_art_text
         from PIL import Image
