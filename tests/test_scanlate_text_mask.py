@@ -300,7 +300,7 @@ def test_the_art_between_the_letters_of_a_kana_sound_effect_is_kept(monkeypatch,
     page[letters] = 0
     mask = letters.copy()
     if not found:
-        mask[:, 60:] = mask[60:] = False             # a piece of one letter is all the model saw
+        mask[:, 60:] = False                         # one letter is all the model saw
     scanlate_render.erase_lettering("p.png", {**_LOOSE, "kind": "sfx", "source_text": text}, page, None, text_mask=mask)
     assert bool(whole) == erased_whole
     if not whole:

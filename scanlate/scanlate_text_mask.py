@@ -161,7 +161,8 @@ def region_erase_mask(page_mask: np.ndarray, box: dict) -> np.ndarray:
 _CONTEXT_PX = 12  # untouched art round the lettering that the fill continues from
 _MIN_MASK_PX = 20  # fewer pixels are specks, not lettering
 _LOOSE_BOX_SHARE = 0.5  # a box the grown lettering covers less of than this holds something else too
-_EFFECT_SPAN = 0.4  # the same for a sound effect, whose box can be a whole balloon round three small letters
+_EFFECT_SPAN = 0.75  # along the box's longer side, which a sound effect's letters follow
+_SMALL_EFFECT_SPAN = 0.4  # the same with every letter found: the box can be a whole balloon round small ones
 _LOOSE_BOX_SPAN = 0.8  # of the box's width and height, from the first letter to the last
 _SOLID_RADIUS_SHARE = 0.2  # of the box's short side; even a single bold character's strokes are thinner
 
@@ -345,10 +346,18 @@ def _span(own: np.ndarray) -> tuple:
     return np.ptp(rows) / own.shape[0], np.ptp(columns) / own.shape[1]
 
 
-def found_an_effect(page_mask: np.ndarray, box: dict) -> bool:
-    """Whether `page_mask` has the letters of a sound effect's `box`, not just a speck in it."""
+def found_an_effect(page_mask: np.ndarray, box: dict, letters: int) -> bool:
+    """Whether `page_mask` has all of a sound effect's `letters` (their count) in `box`, not just one of them:
+    the rest would stay standing."""
+    import cv2
+
     own = _box_of(page_mask, box)
-    return int(own.sum()) >= _MIN_MASK_PX and max(_span(own)) >= _EFFECT_SPAN
+    if int(own.sum()) < _MIN_MASK_PX:
+        return False
+    down, across = _span(own)
+    reach = down if box["h"] >= box["w"] else across
+    marks = cv2.connectedComponents(own.astype(np.uint8), connectivity=8)[0] - 1
+    return reach >= _EFFECT_SPAN or (marks >= letters and reach >= _SMALL_EFFECT_SPAN)
 
 
 def lettering_beside_a_drawing(page: np.ndarray, page_mask: np.ndarray, box: dict) -> bool:
