@@ -134,8 +134,8 @@ def _in_balloon_capitals(regions: list) -> list:
 
 def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_fonts: dict | None = None,
                         rect_layout: bool = False) -> int | None:
-    """The font size `text` would be set at inside the balloon's own outline, or None when the
-    balloon is roomy enough not to need measuring or has no outline to fit. It lays the text out
+    """The font size `text` would be set at inside the balloon's own outline, or in its box when it
+    has none, or None when the balloon is roomy enough not to need measuring. It lays the text out
     the way _letter_balloons does, so a line too long for its balloon is seen before it is
     typeset; one that fits at none is one below the smallest size."""
     if (box["w"] * box["h"] >= _CRAMPED_PX_PER_CHAR * len(text)
@@ -143,7 +143,7 @@ def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_font
         return None
     mask = _layout_mask(image_path, box, gray)
     if mask is None:
-        return None
+        mask = np.ones((box["h"], box["w"]), bool)
     category = box.get("font_category") or "regular"
     font = _find_font(None, category=category, custom_fonts=custom_fonts)
     style = as_large_as_speech(_PLAIN, box, text, font, None, category, custom_fonts)
