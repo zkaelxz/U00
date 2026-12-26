@@ -125,3 +125,24 @@ def check_series(adapter, row: dict, import_into=None) -> list:
         pass
     store.mark_checked(source, series_id)
     return new
+
+
+def owed_in_list(adapter, source: str, series_id: str, chapter_ids, listed) -> dict:
+    """Which listed chapter each of `chapter_ids` (asked for or owed) is now, as {listed id: asked id}.
+    On a site whose chapter ids change, an id the list no longer has is found again by the title it was
+    recorded with: the check files the copy listed now as known with no notice (record_other_copies), so
+    nothing would offer the chapter again if the old id were dropped as no longer on the site."""
+    asked = [str(c) for c in chapter_ids]
+    listed_ids = {str(c.chapter_id) for c in listed}
+    owed = {c: c for c in asked if c in listed_ids}
+    missing = [c for c in asked if c not in listed_ids]
+    if missing and getattr(adapter, "chapter_ids_change", False):
+        title_of = {c["chapter_id"]: c["title"] for c in store.known_chapters(source, series_id) if c["title"]}
+        by_title = {}
+        for ch in listed:
+            if ch.title:
+                by_title.setdefault(ch.title, str(ch.chapter_id))
+        for c in missing:
+            if (copy := by_title.get(title_of.get(c, ""))) is not None:
+                owed.setdefault(copy, c)
+    return owed
