@@ -473,20 +473,21 @@ Raw and translated text side by side, for proofing and language learning.
   voice-only copy a "Separate vocals first" run leaves beside the audio; after that, hearing one line again
   uses the full audio until the next full transcription. Replacing or removing a title's audio removes that
   copy by itself), unused voice clips, **Old source videos** (the source videos of titles that already have
-  English lines, older than 30, 90 or 180 days: only titles with no Keep original pin, no job running and the
-  video file still on disk are listed, you press confirm for one or all, they go to the Trash where they can be restored, and the subtitles
-  and extracted audio stay; the title then shows no source video, so restoring one from Trash puts the video
-  back on its title (if the title has no other video by then). Uploading the same video into another title is
-  no longer refused as a duplicate once its video is cleaned), the Trash and temp files), whose last fold "Folders and files" shows what
-  is using space in Baihe's data folder (the program's own files sit in one closed "Program files (protected)"
-  row; an old link to the Data folder tab opens Storage). Away from the PC, Backup and Storage are left out, and Voices is read-only. The page
-  opens on the tab you used last. The Folders and files view never follows a link or junction when it counts a
-  folder: the folder's size is what is inside it, and the folders the links lead to are shown apart as "Linked
-  folder, stored elsewhere" with their own size, and as "plus N in linked folders" next to the total. Those
-  are not counted in the folder's size or percentage, and a link, or a folder holding one, can't be moved to
-  Trash from here. In library > dramas each title also shows its size by kind: originals (source video and
-  audio, uploaded and replaced media, page scans, the novel files), raw transcripts, line history (the
-  snapshots in the database) and rebuildable files (what the storage presets may remove).
+  English lines, older than 30, 90 or 180 days: only titles with no Keep original pin, no job running and the video
+  file still on disk are listed, you press confirm for one or all, they go to the Trash where they can be restored,
+  and the subtitles and extracted audio stay; the title then shows no source video, so restoring one from Trash
+  puts the video back on its title (if the title has no other video by then). Uploading the same video into another
+  title is no longer refused as a duplicate once its video is cleaned), the Trash and temp files), whose last fold
+  "Folders and files" shows what is using space in Baihe's data folder (the program's own files sit in one closed
+  "Program files (protected)" row; an old link to the Data folder tab opens Storage). Away from the PC, Backup and
+  Storage are left out, and Voices is read-only. The page opens on the tab you used last. The Folders and files
+  view never follows a link or junction when it counts a folder: the folder's size is what is inside it, and the
+  folders the links lead to are shown apart as "Linked folder, stored elsewhere" with their own size, and as "plus
+  N in linked folders" next to the total. Those are not counted in the folder's size or percentage, and a link, or
+  a folder holding one, can't be moved to Trash from here. In library > dramas each title also shows its size by
+  kind: originals (source video and audio, uploaded and replaced media, page scans, the novel files), raw
+  transcripts, line history (the snapshots in the database) and rebuildable files (what the storage presets may
+  remove).
 - **Typeset all comics again** (Library tools > Organize, at the PC, and only once the library has a comic):
   redraws the pages of every comic that has translations, the same as Redo > Typeset only on each title, for
   example after an update changed how English sits in balloons. It is free (nothing is read or translated
