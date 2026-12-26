@@ -450,3 +450,15 @@ def test_speech_is_bold_a_thought_is_lighter_and_signs_keep_their_own_face():
     assert scanlate._font_category({"kind": "thought"}, style) == "regular"
     assert scanlate._font_category({"kind": "narration"}, style) == "bold"
     assert scanlate._font_category({"kind": "sign"}, style) == "handwritten"
+
+
+def test_a_page_with_a_fading_balloon_is_lettered_to_the_end(tmp_path):
+    page = np.vstack([_faded_page((30, 120, 230), (200, 40, 120))] * 2)
+    src, out = tmp_path / "in.png", tmp_path / "out.png"
+    cv2.imwrite(str(src), page)
+    regions = [dict(BOX, id=i + 1, y=20 + 100 * i, kind="bubble", translated_text="HELLO", font_size=20)
+               for i in range(2)]
+    notes: list = []
+    scanlate_render.process_page(str(src), regions, str(out), match_color=True, notes=notes)
+    lettered = np.asarray(Image.open(out).convert("L"))
+    assert (lettered[20:70, 20:140] < 200).any() and (lettered[120:170, 20:140] < 200).any()
