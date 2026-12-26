@@ -48,6 +48,7 @@ def _dir() -> str:
 # "11" (DRAW_VERSION only): art near erased lettering, stamps and captions is kept, and a sign without lettering is not painted over.
 # "12" (DRAW_VERSION only): pale coloured captions and letters touching art are erased, and notes and hearts are no empty boxes.
 # "13" (DRAW_VERSION only): plain paper under erased lettering gets its own colour, no smudges, and a small drawing in a balloon stays whole.
+# "13" (DRAW_VERSION only): see-through grey and brown balloons are cleaned to their own tone and lettered in white or black, whichever reads.
 READ_VERSION = "6"
 DRAW_VERSION = "13"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
