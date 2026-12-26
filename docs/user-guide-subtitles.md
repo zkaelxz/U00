@@ -422,7 +422,7 @@ it, one button such as **Step 2 of 4 · English** that opens the steps (one per 
 tools switch, with the main button across the page under the header (inside that panel on the Review step
 while something may need a look, so the first card comes first; once nothing does, **Export** stays under the
 header); a title's episodes are in Review's Episodes tab described above, and in the title page's Overview.
-On a phone the title page's tabs are one **Section** picker, and its **⋯** sheet also holds the Guided / All tools switch. The choice is remembered in this browser, Guided is the default until someone picks All tools, and a
+On a phone the title page's tabs are one **Section** picker (a ✓ marks the current section), and its **⋯** sheet also holds the Guided / All tools switch. The choice is remembered in this browser, Guided is the default until someone picks All tools, and a
 link that names a stage always opens that stage. Guided also trims the stages: in Review, a line shows its
 start time only (no end time, characters-per-second number or dub file name; the number still appears on a
 line flagged for reading speed), and under All (in All tools too) the active line's buttons are Play, Edit

@@ -842,3 +842,13 @@ test.describe(() => {
     }
   })
 })
+
+test('the Section picker ticks the open section and no other', async ({ page }) => {
+  await page.goto('/#/drama/1')
+  await chooseSimple(page)
+  await pickTab(page, 'Lines', 'Title sections')
+  await page.getByRole('button', { name: /^Title sections: / }).tap()
+  const options = page.getByRole('listbox', { name: 'Title sections' }).getByRole('option')
+  await expect(options.and(page.locator('[aria-selected="true"]'))).toContainText('✓')
+  await expect(options.and(page.locator('[aria-selected="false"]')).filter({ hasText: '✓' })).toHaveCount(0)
+})
