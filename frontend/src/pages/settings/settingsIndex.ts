@@ -9,8 +9,8 @@ import type { FeatureName } from '../../api/features'
 export type SettingsTab = 'translation' | 'costs' | 'transcription' | 'connections' | 'updates' | 'account' | 'advanced'
 
 // Each tab starts with only its first card open until the person folds things their own way, so a tab
-// reads as a list of one-line summaries with one card to start from.
-type SettingsCardSpec = { id: string }
+// reads as a list of one-line summaries with one card to start from. `in` names the card a card folds inside.
+type SettingsCardSpec = { id: string; in?: string }
 
 export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCardSpec[] }[] = [
   {
@@ -18,6 +18,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCar
     label: 'Engines and keys',
     cards: [
       { id: 'engine-routing' },
+      { id: 'openai-compatible' },
       { id: 'server-addresses' },
       { id: 'defaults' },
       { id: 'language-packs' },
@@ -38,10 +39,11 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCar
     label: 'Transcription and jobs',
     cards: [
       { id: 'performance' },
-      { id: 'timing-splitting' },
-      { id: 'blocked-phrases' },
-      { id: 'speaker-detection' },
-      { id: 'transcription-experiments' },
+      { id: 'transcription-tuning' },
+      { id: 'timing-splitting', in: 'transcription-tuning' },
+      { id: 'blocked-phrases', in: 'transcription-tuning' },
+      { id: 'speaker-detection', in: 'transcription-tuning' },
+      { id: 'transcription-experiments', in: 'transcription-tuning' },
     ],
   },
   {
@@ -51,11 +53,8 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCar
       { id: 'notifications' },
       { id: 'pc-alerts' },
       { id: 'jellyfin' },
-      { id: 'web-search' },
       { id: 'extension' },
       { id: 'inbox' },
-      { id: 'log-copy' },
-      { id: 'quick-read-cache' },
     ],
   },
   {
@@ -85,6 +84,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCar
     label: 'Advanced',
     cards: [
       { id: 'advanced' },
+      { id: 'web-search' },
       { id: 'keys-file' },
       { id: 'developer-mode' },
     ],
@@ -94,10 +94,10 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; cards: SettingsCar
 // Cards whose every action is a PC-only call (the settings POSTs are local_only): away from the PC
 // the page leaves them out instead of showing a "Run this on the main PC." note.
 export const PC_ONLY_CARDS: ReadonlySet<string> = new Set([
-  'server-addresses', 'defaults', 'quick-video', 'spending', 'spend-history', 'past-costs',
+  'openai-compatible', 'server-addresses', 'defaults', 'quick-video', 'spending', 'spend-history', 'past-costs',
   'notifications', 'pc-alerts',
-  'jellyfin', 'web-search', 'inbox', 'log-copy', 'quick-read-cache', 'extension',
-  'performance', 'advanced', 'keys-file', 'timing-splitting', 'blocked-phrases', 'speaker-detection', 'transcription-experiments', 'developer-mode',
+  'jellyfin', 'web-search', 'inbox', 'extension',
+  'performance', 'advanced', 'keys-file', 'transcription-tuning', 'timing-splitting', 'blocked-phrases', 'speaker-detection', 'transcription-experiments', 'developer-mode',
 ])
 
 // Cards that disappear with a feature switch (lib/features.py). The extension's
@@ -107,7 +107,28 @@ export const FEATURE_CARDS: Record<string, FeatureName> = { jellyfin: 'jellyfin'
 const TAB_OF_CARD = new Map(SETTINGS_TABS.flatMap((t) => t.cards.map((c) => [c.id, t.id] as const)))
 const OPEN_BY_DEFAULT = new Set(SETTINGS_TABS.map((t) => t.cards[0].id))
 
+const PARENT_OF = new Map(SETTINGS_TABS.flatMap((t) => t.cards.flatMap((c) => (c.in ? [[c.id, c.in] as const] : []))))
+
 export const tabOfCard = (cardId: string): SettingsTab | undefined => TAB_OF_CARD.get(cardId)
+export const partsOfCard = (cardId: string): string[] => [...PARENT_OF].filter(([, parent]) => parent === cardId).map(([id]) => id)
+
+/** The cards to open for `ids`: each one and the card it folds inside, so a hit or link on a part is not left inside a closed card. */
+export function withParents(ids: Iterable<string>): Set<string> {
+  const out = new Set(ids)
+  for (const id of [...out]) {
+    const parent = PARENT_OF.get(id)
+    if (parent) out.add(parent)
+  }
+  return out
+}
+
+/** The cards a search shows for its hits: withParents, plus every part of a card that matched by its own name. */
+export function cardsToShow(ids: Iterable<string>): Set<string> {
+  const matched = [...ids]
+  const out = withParents(matched)
+  for (const id of matched) for (const part of partsOfCard(id)) out.add(part)
+  return out
+}
 export const settingsCardStartsOpen = (cardId: string): boolean => OPEN_BY_DEFAULT.has(cardId)
 
 type SettingsEntry = { cardId: string; label: string; keywords: string }
@@ -116,12 +137,13 @@ const e = (cardId: string, label: string, keywords = ''): SettingsEntry => ({ ca
 
 export const SETTINGS_INDEX: SettingsEntry[] = [
   e('engine-routing', 'Which engine does what', 'engines keys api key test gemini openai routing'),
+  e('openai-compatible', 'OpenAI-compatible server', 'openrouter together lm studio vllm llama.cpp local model base url address endpoint api key custom provider engine'),
   e('server-addresses', 'Server addresses', 'ollama url server address endpoint local model'),
   e('defaults', 'Translation style', 'english variant locale style note default novel chapters parallel at once lanes faster comic glossary honorifics sound effects cultivation ranks quick read scanlate'),
   e('language-packs', 'Language packs', 'honorifics address terms kinship set phrases glossary built-in defaults'),
   e('quick-video', 'One-click translate', 'quick video link profile one button download watch once translation profile default'),
 
-  e('spending', 'Spending', 'monthly cap budget cost counter reset usd'),
+  e('spending', 'Spending', 'monthly cap budget cost counter reset usd person limit'),
   e('past-costs', 'Recalculate past costs', 'cost by title history spend'),
   e('spend-history', 'Spend history', 'monthly spend chart months'),
 
@@ -145,12 +167,9 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   e('jellyfin', 'Jellyfin', 'media server missing subtitles'),
   e('web-search', 'Web search', 'search lookup'),
   e('inbox', 'Watch folder', 'inbox drop files folder import automatically audio video'),
-  e('quick-read-cache', 'Quick read cache', 'quick read cache clear pages space disk size old days grab phone temporary'),
-  e('log-copy', 'Weekly log copy', 'logs send logs scrubbed copy weekly folder support problems'),
   e('extension', 'Browser extension', 'bridge capture'),
 
   e('performance', 'Jobs and GPU', 'performance gpu use gpu limit jobs at once parallel ollama graphics'),
-  e('performance', 'Resume interrupted batches', 'batch resume bulk auto resume startup translation batches'),
   e('performance', 'Keep free memory', 'vram ram graphics reserve other programs pause hot temperature stop jellyfin'),
   e('advanced', 'Offline, paths and limits', 'advanced ocr offline models downloads uploads'),
   e('advanced', 'Ollama context window', 'num_ctx tokens offline'),
@@ -160,6 +179,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   e('advanced', 'Program locations', 'paths cookie file tesseract lncrawl command'),
   e('advanced', 'Upload size limit', 'uploads max mb'),
   e('keys-file', 'Keys file and environment', 'env dotenv keys file environment variables set not set port public address webhook'),
+  e('transcription-tuning', 'Transcription tuning', 'how speech becomes lines'),
   e('blocked-phrases', 'Blocked phrases', 'hallucination invented made up subscribe credits remove filter'),
   e('speaker-detection', 'Speaker detection model', 'speaker model nemotron pyannote diarization who is speaking'),
   e('timing-splitting', 'Timing and splitting', 'voice detection vad silence line length split long lines sentence grouping scene break pause threshold seconds characters reset default'),
@@ -192,9 +212,9 @@ export function filterSettings(query: string, available: ReadonlySet<string>): S
   return { cardIds, counts, total: cardIds.size }
 }
 
-// Setup that lives on Diagnostics, Library tools or People and access rather than here. Search lists it as a link, so a
+// Setup that lives on Diagnostics, Jobs, Library tools or People and access rather than here. Search lists it as a link, so a
 // person who looks for "models" or "backup" in Settings is sent to the page that has it.
-type ElsewhereEntry = { label: string; page: 'Diagnostics' | 'Library tools' | 'People and access'; to: Route; keywords: string; requires: 'admin.diagnostics' | 'admin.users.read' | 'library.read'; pcOnly: boolean }
+type ElsewhereEntry = { label: string; page: 'Diagnostics' | 'Jobs' | 'Library tools' | 'People and access'; to: Route; keywords: string; requires: 'admin.diagnostics' | 'admin.users.read' | 'library.read'; pcOnly: boolean }
 
 const diag = (card: DiagnosticsCard, label: string, keywords: string): ElsewhereEntry =>
   ({ label, page: 'Diagnostics', to: { name: 'diagnostics', card }, keywords, requires: 'admin.diagnostics', pcOnly: true })
@@ -216,6 +236,8 @@ export const ELSEWHERE_INDEX: ElsewhereEntry[] = [
   diag('test-models', 'Test my models', 'models test check'),
   diag('ports', 'Ports', 'port address network server'),
   diag('log', 'Log', 'log errors app log'),
+  diag('log-copy', 'Weekly log copy', 'logs send logs scrubbed copy weekly folder support problems'),
+  { label: 'Quick read cache', page: 'Jobs', to: { name: 'jobs', view: 'quick' }, keywords: 'quick read cache clear pages space disk size old days grab phone temporary', requires: 'library.read', pcOnly: true },
   tools('organize', 'Series and presets', 'series presets organize'),
   tools('voices', 'Voices', 'voices voice bank dubbing tts clone'),
   tools('activity', 'Library costs', 'costs history log jobs cost'),

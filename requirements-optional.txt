@@ -3,7 +3,8 @@
 
 # --- alternative translation engines ---
 openai>=3.66.0            # DeepSeek (OpenAI-compatible API)
-transformers>=5.18        # Nemotron speaker detection (5.18 is the first with its model type), Qwen3-ASR
+transformers>=5.27        # Nemotron speaker detection (5.18 is the first with its model type), Review's second
+                         # speech engine (Cohere Transcribe 2.0; its processor first ships in 5.27), Qwen3-ASR
                          # and Qwen3-ForcedAligner (the Qwen/*-hf checkpoints run on
                          # transformers' own classes; 5.13/5.14 lack `prompt=` and the
                          # language prefill, so Qwen3 needs 5.15), Scanlate's ML
@@ -117,7 +118,7 @@ ebooklib>=0.21          # EPUB
 plyer>=2.1
 
 # --- JavaScript-rendered sites (baihehub, Fanjiao) ---
-playwright>=1.65.3        # uses an installed Chrome or Edge; no browser download needed then
+playwright>=1.66.1        # uses an installed Chrome or Edge; no browser download needed then
 
 # --- Sources tab: main-text extraction from a pasted novel-chapter URL ---
 # Apache-2.0. Optional -- without it a simpler built-in extractor is used.

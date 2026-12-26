@@ -106,8 +106,10 @@ the floating menu's round mark is a **Menu** button: from 900 pixels up it opens
 
 **Help** (in the **You** menu, in the phone menu, and the **?** at the top of Settings) is this guide inside
 the app. It is kept with the app, so it opens with no internet and no AI. It lists the guide's chapters and
-has a search box that takes a question ("how do I back up", "where is the job queue"); Ctrl+K searches the
-guide too, and lists what it finds as **Guide** rows under the pages, settings and titles. Where a part of the
+has a search box that takes a question ("how do I back up", "where is the job queue"). Parts with your whole
+phrase, or with your words in their title, come first; a part that lacks some of the words is still listed,
+further down. Ctrl+K searches the guide too, and lists the best matches as **Guide** rows under the pages,
+settings and titles. Where a part of the
 guide is about a screen you can open on this device, an **Open** button takes you there (a page you hid from
 your own menu still opens, and says so); where you can't, it says why instead: **Only at the PC**, **Ask the
 owner**, **Shown in the Advanced view**, **Needs Developer Mode**, or **Open a title first** for the parts
@@ -130,11 +132,11 @@ matches stay below; if no engine is available it says so and search still works.
   access, Diagnostics and Benchmark Lab. A phone's bottom bar has Library, Online, Add, Live and **More**, which
   opens the rest, with Settings first in the block at the bottom. Tapping the bar tab you are under goes back to
   its first page, or scrolls that page to the top. Running jobs are counted on the **Jobs** button at the top.
-  A title's pages also show its own running job; when it ends, the pill briefly says **✓ Done**, **Failed**,
-  **Cancelled**, or **Ended** if the job left the list before saying how it went.
+  A title's pages also show its own running job; when it ends, the pill briefly says **✓ Done**, **Finished with problems**,
+  **Failed**, **Cancelled**, or **Ended** if the job left the list before saying how it went.
 - **Pages.** Library, Series, History (the titles you opened), Library tools (with
   Saved manga), Online (Browse, Tracked series, Updates for new chapters and live channels, and Recently read; Browse is one box that searches your comic and novel sites, each match with **Add to Library**, with Sources and Sites tabs), Add (a
-  link, a file or a title made by hand, with Discover as a tab beside Add (Developer Mode only); a name typed in its box opens Browse with
+  link, a file or a title made by hand; a name typed in its box opens Browse with
   the search running), Text, Live, Jobs, Settings, People and access, Diagnostics, and Benchmark Lab
   (Developer Mode), plus each drama's Workspace stages, the Reader and Comic
   (`frontend/src/pages/`). In a title's stage tabs the underlined, bold
@@ -160,11 +162,13 @@ matches stay below; if no engine is available it says so and search still works.
   A lost PIN is cleared with `python -m api clear-pc-pin`. This hides titles from view in the app; it does not
   lock the files; Guest keeps every owner power (Settings, backups, People and so on), someone who knows a
   title's direct address can still open it, and it works only for the PC window with sign-in off, which is how
-  the installed app runs. At the main PC, People's **+ Add person** opens a form (email, an optional name, and
-  an "Also allow the browser extension and Baihe Grab" switch): the person gets the household rights
-  (including playing audio and video) and their first Google sign-in links the account; nobody can sign in
-  before they are added here, the same as `python -m api add-user`. It is not offered away from the PC, and it
-  never makes an admin. Each person in People is one row (name, email and a short status); click it to open
+  the installed app runs. At the main PC, People's **+ Add person** opens a form (a name, their Google email, **What can
+  they do?**, and an "Also allow the browser extension and Baihe Grab" switch). **Household member** (the
+  default) gives the household rights (including playing audio and video); **Member + paid AI** adds Paid
+  engines up to the monthly limit you type there. Their first Google sign-in
+  links the account; nobody can sign in before they are added here, the same as `python -m api add-user`. It is
+  not offered away from the PC, and it never makes an admin. After **Add**, a card shows the two steps (send them your Baihe web address;
+  they sign in with Google as that email) and the Google test-user reminder; **Done** closes it. Each person in People is one row (name, email and a short status); click it to open
   their details, fields and buttons. There are no Save buttons: a field saves when you press Enter or leave
   it, shows **✓ Saved** once the PC has answered, and on a refusal turns red with the reason and keeps what
   you typed (Esc puts the saved value back). The **Name** field (empty clears it) works for any account, from
@@ -175,7 +179,7 @@ matches stay below; if no engine is available it says so and search still works.
   new person; their titles and series stay in the library (Sharing shows their owner as "Removed user" until
   you give them to someone), and the delete goes in the Activity log. A backup of one person's items can't be
   made for a deleted account, so make it (or give their items to someone) first. Admin accounts and active
-  accounts can't be deleted. The form reminds you that, while your Google app is in testing, the same email
+  accounts can't be deleted. The card after Add reminds you that, while your Google app is in testing, the same email
   must also be on its test users list in Google Cloud; the "isn't on this household's list" sign-in message
   only asks the person to have the PC owner add them, since Google itself turns away an email that is missing
   from that list. Below the people, **Rights** is one grid: a row per right and a column per active member
@@ -190,7 +194,9 @@ matches stay below; if no engine is available it says so and search still works.
   too, grouped into Shared and Private (**Order**: Shared then private, Owner or Title; **Show**: Everything,
   Shared, Private or Private, created at the PC; and an **Owner** filter), with an **Owner** picker on each row once someone besides the PC owner
   has been added: give the item to another active account, or to "PC owner"; away from the PC it works on your
-  own items and the ones made at the PC. A title in someone else's private series can't be given to another
+  own items and the ones made at the PC. Giving someone a private series also gives them the titles its owner
+  had in it (the page says how many), since that person could not see them there any more; titles in it that
+  are someone else's or were made at the PC keep their owner. A title in someone else's private series can't be given to another
   person ("Move it out of the private series first."), and if the owner changed at the same moment, the picker
   says "Someone changed the owner just now. Reload and try again." Items made at the PC or with sign-in off
   belong to the PC owner and start private. Each member row also shows what that person's paid-engine requests
@@ -268,8 +274,9 @@ matches stay below; if no engine is available it says so and search still works.
   ticked, the files the earlier download of that same link left are deleted, not kept, because they can be
   downloaded again. Baihe records which files it downloaded from which link, and deletes only those: a file
   you uploaded since, a file from another link, an earlier download of only a part, a downloaded file that has
-  been changed since, and anything in a title with Keep original files on are still kept in the title's folder
-  as before. To keep the title's transcription and translation, tick **Download the same video again (keeps
+  been changed since, the video when you download **Audio only**, and anything in a title with Keep original
+  files on are still kept in the title's folder as before. To keep the title's transcription and translation,
+  tick **Download the same video again (keeps
   the lines)** instead: only the audio and video are replaced and the lines stay as they are. Leave the link
   empty to use the title's own link; a part can't be chosen. Baihe compares the new file's length with the
   current one first, and if they clearly differ ("This looks like a different video (25:00 vs 23:40)…") the
@@ -277,7 +284,8 @@ matches stay below; if no engine is available it says so and search still works.
 - **Only this part**: fill **From** and **To** (h:mm:ss) to download just that section. The default is a fast
   copy that starts at the nearest keyframe; **Exact cuts** re-encodes the part so it starts exactly where you
   chose, which takes about as long as the part itself. Subtitle times for a part start at 0:00 for the clip,
-  so add the offset yourself if you need the original times. Not for direct file links, and not while cookie
+  so add the offset yourself if you need the original times. In the Guided view the two boxes appear when you
+  press **Download only part** after a link was refused as too long. Not for direct file links, and not while cookie
   login is on in Settings (the part is fetched by ffmpeg, which would see the cookies on its command line).
 - **Why a download failed**: a private video names itself as private (not as a sign-in prompt), and so do
   age-restricted and members-only videos. A direct file link names a missing file (404), a refusal or rate
@@ -287,8 +295,9 @@ matches stay below; if no engine is available it says so and search still works.
   could not look up `googlevideo.com`. Allow that domain in your DNS filter or network and try again.
 - **Phones and large text.** Pages fit a 320 px wide screen and a phone with its text size turned up without
   scrolling sideways; a stage tab name too long for its tab ends in "…". With a phone held sideways the title
-  and stage tabs scroll away with the page instead of staying pinned. The Reader and Comic name the title as
-  the page heading, so the browser tab shows it.
+  and stage tabs scroll away with the page instead of staying pinned. On a phone with a notch the page fills the
+  whole screen, and its menus and buttons stay clear of the notch, the round corners and the home bar, held
+  upright or sideways. The Reader and Comic name the title as the page heading, so the browser tab shows it.
 - **Home screen and Share (Android Chrome).** Open Baihe at your household address and choose Install app or
   Add to Home screen from the browser menu (Chrome no longer pops up an install offer on its own); it then
   opens full screen. In the installed app, Share on a page or video in Chrome (or any app) offers Baihe, which
@@ -306,7 +315,7 @@ matches stay below; if no engine is available it says so and search still works.
   two hours after you leave the app; Android 13 and later asks once to allow notifications. Alerts need you to
   be signed in on the phone's Studio tab; after a sign-out none arrive. Settings > My account and look > Phone
   app > **Alerts on this phone** turns it off. In the alerts bell, a finished job has an **Open** link to the
-  same page, a failed job one to Jobs and new chapters one to Updates. If the PC does not answer for a whole
+  same page, a failed job **See details**, which opens that job on the Jobs page, and new chapters an **Open** link to Updates. If the PC does not answer for a whole
   hour on the network of the last good check, the phone says so once, and once more when it answers again.
 - **Copied links (Android app).** Copy a video link (YouTube, Bilibili, Twitch and similar) or a link to a
   comic or novel on a site Baihe supports, then open Baihe: it asks **Subtitle this?** (opens the share
@@ -379,7 +388,7 @@ In the app, **Help: user guide** at the top of Settings opens this guide.
 - [Setup](user-guide-setup.md): installing from source, portable mode, ffmpeg and updates, developer setup and
   ports, resetting for testing.
 - [Subtitles](user-guide-subtitles.md): translation, transcription and OCR, dubbing and voice cloning.
-- [Reader and library](user-guide-library.md): the Reader, the Library, Discover, Manhua and Scanlate,
+- [Reader and library](user-guide-library.md): the Reader, the Library, Manhua and Scanlate,
   metadata and site tools.
 - [Running and fixing it](user-guide-operations.md): the job queue, reliability, troubleshooting, Diagnostics,
   costs and the Benchmark Lab.

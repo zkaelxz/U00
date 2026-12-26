@@ -59,6 +59,14 @@ def test_media_extension_lists_match_the_upload_service():
     assert tuple(_ts_extensions(path, "VIDEO_EXTENSIONS")) == mus.VIDEO_EXTENSIONS
 
 
+def test_the_comic_folder_pick_skips_the_same_junk_as_the_scans_on_the_pc():
+    from lib import folder_junk
+    text = (SRC / "pages/comic/addComicLogic.ts").read_text(encoding="utf-8")
+    listed = re.search(r"const JUNK_NAMES = new Set\(\[([^\]]*)\]\)", text)
+    assert listed, "JUNK_NAMES not found"
+    assert set(re.findall(r"'([^']+)'", listed.group(1))) == folder_junk.JUNK_NAMES
+
+
 def test_followed_channel_input_cap_matches_the_schema():
     from api.schemas import LiveFollowAdd
     max_length = next(m.max_length for m in LiveFollowAdd.model_fields["channel"].metadata

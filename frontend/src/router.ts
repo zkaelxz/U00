@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import type { OpenSeries } from './types/sources'
+import type { MovingSeries, OpenSeries } from './types/sources'
 import { isSharedLink } from './shareTarget'
 import { isLibraryToolsTab, type LibraryToolsTab } from './pages/libraryTools/libraryToolsTabs'
 import { reviewToolsGroupForLink, type ReviewToolsGroup } from './pages/workspace/stages/review/reviewToolsTabs'
@@ -9,7 +9,7 @@ import { asMediaTab, type MediaTab } from './pages/workspace/mediaTabs'
 import { isTranslateTab, type TranslateTab } from './pages/workspace/translateTabs'
 import { tabOfCard } from './pages/settings/settingsIndex'
 import { isBenchmarkTab, type BenchmarkTab } from './pages/benchmark/benchmarkTabs'
-import { isSeriesTab, type SeriesTab } from './pages/series/seriesModel'
+import { seriesTabFrom, type SeriesTab } from './pages/series/seriesModel'
 import { GUIDE_ID, GUIDE_ID_MAX, HELP_QUERY_MAX } from './help/guideParse'
 import { isDiagnosticsCard, isDiagnosticsTab, type DiagnosticsCard, type DiagnosticsTab } from './pages/diagnostics/diagnosticsTabs'
 
@@ -31,12 +31,14 @@ export type Route =
   // "#/drama/3/translate?tab=glossary" that of the Translate stage.
   | { name: 'drama'; id: number; stage: string | null; focus?: DramaFocus; find?: string; tools?: ReviewToolsGroup; tab?: MediaTab | TranslateTab }
   // job: "#/jobs?job=transcribe_3" opens that job's details and scrolls to it.
-  | { name: 'jobs'; job?: string; view?: 'quick' }
+  // view: "#/jobs?view=quick" opens the Quick read tab; "?view=attention" goes to the Needs attention card.
+  | { name: 'jobs'; job?: string; view?: 'quick' | 'attention' }
   // section: "#/settings?section=developer-mode" (or "uploads") opens that card's fold and scrolls to it.
   // card: "#/settings?card=display" does the same for any card id in the settings index; an unknown id is dropped.
   | { name: 'settings'; section?: 'developer-mode' | 'uploads'; card?: string }
   // card: "#/admin?card=uploads" shows the pane holding that part of People and access and scrolls to it; an unknown id is dropped.
-  | { name: 'admin'; card?: AdminCard }
+  // user: "#/admin?card=people&user=3" also opens that person's row (Settings > Costs' Change on a limit).
+  | { name: 'admin'; card?: AdminCard; user?: number }
   // card: "#/diagnostics?card=ports" opens the tab that holds that card and scrolls to it;
   // tab alone opens that tab. install=transcription (Before-you-run) lands on the Packages card.
   // pkg: with card=packages, "&package=audio-separator" scrolls to that package and picks it.
@@ -51,14 +53,13 @@ export type Route =
   // The share picker: what to do with a link shared to Baihe ("#/share?url=<link>").
   | { name: 'share'; url?: string }
   // tab: "#/sources?tab=manage" opens Sites; no tab opens the source list.
-  // url: "#/sources?url=<link>" (the installed app's Share to Baihe) fills the Paste a link box.
+  // url: "#/sources?url=<link>" (the installed app's Share to Baihe) fills Browse's box.
   // open: "#/sources?source=mh&series=12&title=Name" opens that series' chapter list (the Updates page's New chapters rows).
   // q: "#/sources?q=Name" (the Add page hands a typed name over) fills the search box and runs it.
   | { name: 'sources'; tab?: SourcesTab; url?: string; open?: OpenSeries; q?: string }
   // The old Manage sources page, kept as a deep link: it opens the Sites tab of Browse and
   // scrolls to the area named by "?tab=network".
   | { name: 'sources-manage'; tab?: ManageTab }
-  | { name: 'discover' }
   // url: "#/live?url=<link>" (the share picker's Start Live) fills the stream address.
   // follow: "#/live?follow=<id>" (a bell alert) opens Live with that followed channel picked.
   | { name: 'live'; url?: string; follow?: number }
@@ -69,6 +70,9 @@ export type Route =
   | { name: 'following' }
   // Chapters read on this phone from Online, newest first.
   | { name: 'online-history' }
+  // "#/move-series?source=site&series=12": find a tracked series on another site and move it there.
+  // With kind=saved the two names are the folders of a saved series.
+  | ({ name: 'move-series' } & MovingSeries)
   // tab: "#/series/3?tab=glossary" opens that tab of a series' page.
   | { name: 'series'; id: number; tab?: SeriesTab }
   // "#/series": every series as a folder, each opening its Series page; once any series has a
@@ -100,6 +104,7 @@ const PACKAGE_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
 const SOURCE_KEY = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/
 const SERIES_ID_MAX = 300
 const TITLE_MAX = 200
+const FOLDER_NAME_MAX = 255
 const SEARCH_NAME_MAX = 200
 const JOB_KEY = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/
 // A watch party code as the server makes it (secrets.token_urlsafe), so a pasted link cannot carry anything else.
@@ -127,7 +132,8 @@ export function parseRoute(hash: string): Route {
     const q = new URLSearchParams(qs)
     const job = q.get('job')
     if (job && JOB_KEY.test(job)) return { name: 'jobs', job }
-    return q.get('view') === 'quick' ? { name: 'jobs', view: 'quick' } : { name: 'jobs' }
+    const view = q.get('view')
+    return view === 'quick' || view === 'attention' ? { name: 'jobs', view } : { name: 'jobs' }
   }
   if (head === 'settings' && parts.length === 1) {
     const q = new URLSearchParams(qs)
@@ -139,7 +145,10 @@ export function parseRoute(hash: string): Route {
       : { name: 'settings' }
   }
   if (head === 'admin' && parts.length === 1) {
-    const card = new URLSearchParams(qs).get('card')
+    const q = new URLSearchParams(qs)
+    const card = q.get('card')
+    const user = Number(q.get('user'))
+    if (card === 'people' && Number.isSafeInteger(user) && user > 0) return { name: 'admin', card, user }
     return isAdminCard(card) ? { name: 'admin', card } : { name: 'admin' }
   }
   if (head === 'diagnostics' && parts.length === 1) {
@@ -190,7 +199,8 @@ export function parseRoute(hash: string): Route {
     const tab = new URLSearchParams(qs).get('tab')
     return isManageTab(tab) ? { name: 'sources-manage', tab } : { name: 'sources-manage' }
   }
-  if (head === 'discover' && parts.length === 1) return { name: 'discover' }
+  // Discover was removed; an old link or bookmark lands on Add.
+  if (head === 'discover' && parts.length === 1) return { name: 'make-subtitles' }
   if (head === 'help' && parts.length === 1) {
     const q = new URLSearchParams(qs)
     const s = q.get('s')
@@ -207,6 +217,14 @@ export function parseRoute(hash: string): Route {
   if (head === 'history' && parts.length === 1) return { name: 'history' }
   if (head === 'following' && parts.length === 1) return { name: 'following' }
   if (head === 'online-history' && parts.length === 1) return { name: 'online-history' }
+  if (head === 'move-series' && parts.length === 1) {
+    const q = new URLSearchParams(qs)
+    const source = q.get('source') ?? ''
+    const series_id = q.get('series') ?? ''
+    const kind = q.get('kind') === 'saved' ? 'saved' : 'tracked'
+    const known = kind === 'saved' ? source.length <= FOLDER_NAME_MAX && series_id.length <= FOLDER_NAME_MAX : SOURCE_KEY.test(source) && series_id.length <= SERIES_ID_MAX
+    return source && series_id && known ? { name: 'move-series', kind, source, series_id } : { name: 'library' }
+  }
   // Sharing is a pane of People and access; its old address keeps working.
   if (head === 'sharing' && parts.length === 1) return { name: 'admin', card: 'sharing' }
   if (head === 'series' && parts.length === 1) {
@@ -214,8 +232,8 @@ export function parseRoute(hash: string): Route {
     return streamer === null || [...streamer].length > 1000 ? { name: 'series-list' } : { name: 'series-list', streamer }
   }
   if (head === 'series' && a && /^\d+$/.test(a) && Number(a) >= 1 && parts.length === 2) {
-    const tab = new URLSearchParams(qs).get('tab')
-    return isSeriesTab(tab) ? { name: 'series', id: Number(a), tab } : { name: 'series', id: Number(a) }
+    const tab = seriesTabFrom(new URLSearchParams(qs).get('tab'))
+    return tab ? { name: 'series', id: Number(a), tab } : { name: 'series', id: Number(a) }
   }
   if (head === 'watch' && a && /^\d+$/.test(a) && Number(a) >= 1 && parts.length === 2) {
     const party = new URLSearchParams(qs).get('party')
@@ -315,6 +333,7 @@ export function routeHref(r: Route): string {
     const base = `#/online/${[r.source, r.series, r.chapter].map(encodeURIComponent).join('/')}`
     return r.page ? `${base}?page=${r.page}` : base
   }
+  if (r.name === 'move-series') return `#/move-series?${r.kind === 'saved' ? 'kind=saved&' : ''}source=${encodeURIComponent(r.source)}&series=${encodeURIComponent(r.series_id)}`
   if (r.name === 'library-tools' && r.tab) return `#/library-tools?tab=${r.tab}`
   if (r.name === 'diagnostics' && (r.card || r.tab)) {
     if (!r.card) return `#/diagnostics?tab=${r.tab}`
@@ -330,8 +349,8 @@ export function routeHref(r: Route): string {
   if (r.name === 'live' && r.follow && !r.url) return `#/live?follow=${r.follow}`
   if ((r.name === 'make-subtitles' || r.name === 'share' || r.name === 'live' || r.name === 'sources') && r.url) return `#/${r.name}?url=${encodeURIComponent(r.url)}`
   if (r.name === 'jobs' && r.job) return `#/jobs?job=${encodeURIComponent(r.job)}`
-  if (r.name === 'jobs' && r.view) return '#/jobs?view=quick'
-  if (r.name === 'admin' && r.card) return `#/admin?card=${r.card}`
+  if (r.name === 'jobs' && r.view) return `#/jobs?view=${r.view}`
+  if (r.name === 'admin' && r.card) return `#/admin?card=${r.card}${r.card === 'people' && r.user ? `&user=${r.user}` : ''}`
   if (r.name === 'settings' && r.card) return `#/settings?card=${encodeURIComponent(r.card)}`
   if (r.name === 'settings' && r.section) return `#/settings?section=${r.section}`
   if (r.name === 'help') {

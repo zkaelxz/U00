@@ -8,6 +8,7 @@ import App from './App.tsx'
 import { installBootFallback, renderBootFallback } from './bootFallback'
 import { installChunkReload } from './chunkReload'
 import { RouteErrorBoundary } from './components/ErrorBoundary'
+import { trackTitleOrigins } from './nav/navHistory'
 import { suppressInstallPrompt } from './installPrompt'
 import { installCapture } from './report/capture'
 import { applyDisplay, loadDisplay } from './display'
@@ -30,6 +31,7 @@ installBootFallback(rootEl)
 installCapture()
 installChunkReload()
 suppressInstallPrompt()
+trackTitleOrigins()
 
 try {
   // React replaces index.html's static "didn't load" note on first render.

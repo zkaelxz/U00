@@ -47,10 +47,13 @@ export function episodeState(lineCount: number, translatedCount: number): string
 }
 
 // A title with no episode number sorts after the numbered ones; the id keeps ties in the order they were added.
+export function sortedEpisodes<T extends Pick<EpisodeInput, 'id' | 'episode_number'>>(titles: readonly T[]): T[] {
+  const key = (t: T) => t.episode_number ?? Number.MAX_SAFE_INTEGER
+  return [...titles].sort((a, b) => key(a) - key(b) || a.id - b.id)
+}
+
 export function episodeRows(titles: EpisodeInput[]): EpisodeRow[] {
-  const key = (t: EpisodeInput) => t.episode_number ?? Number.MAX_SAFE_INTEGER
-  return [...titles]
-    .sort((a, b) => key(a) - key(b) || a.id - b.id)
+  return sortedEpisodes(titles)
     .map((t) => ({
       id: t.id,
       title: t.title_en || t.title_zh || `Title #${t.id}`,

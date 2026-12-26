@@ -12,7 +12,8 @@ import re
 from engine_backends import paid_calls
 from engine_backends.redaction import redact_secrets
 from lib.errors import DependencyUnavailableError, InvalidInputError, ServiceError, UnsupportedOperationError
-from services import engine_failure_service, line_ai_service, reader_service, settings_service, web_bundle_service
+from services import (engine_failure_service, reader_service, settings_service, translate_run_service,
+                      web_bundle_service)
 
 INDEX_NAME = "guide-index.json"
 INDEX_VERSION = 1
@@ -207,7 +208,7 @@ def ask(question, chat_history=None, *, engine_name=None, model=None, at_pc: boo
     engine = reader_service.llm_engine(engine_name, model)
     name = getattr(engine, "name", None) or type(engine).__name__
     # A plain chat call, outside call_llm_json: the monthly cap and the usage log are applied here.
-    line_ai_service.refuse_if_over_monthly_cap(
+    translate_run_service.refuse_when_cap_spent(
         name, bool(settings_service.get("gemini_free_tier")), getattr(engine, "model", None))
     messages = history + [{"role": "user", "content": question}]
     logged = []

@@ -6,7 +6,7 @@ import { selectMediaTab } from './mediaTabs'
 // lines come from is picked on Add media and saved at once.
 test('the transcript mode is picked on Add media and saved at once', async ({ page }) => {
   await page.goto('/#/drama/1/source')
-  const group = () => page.getByRole('radiogroup', { name: 'Where the lines come from' })
+  const group = () => page.getByRole('radiogroup', { name: 'Lines come from' })
   // The transcript box itself is the Transcribe tab's input; it follows the mode.
   const transcriptBox = async (visible: boolean) => {
     await selectMediaTab(page, 'transcribe')

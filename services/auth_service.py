@@ -307,8 +307,15 @@ def admin_list_users(actor_id=None, now: float | None = None) -> list:
     user agent)."""
     now = time.time() if now is None else now
     with_key = _users_with_own_key()
-    spend = db.get_month_spend_by_user()
-    return [_admin_view(u, actor_id, now, with_key, spend) for u in list_users()]
+    spend, unpriced = db.get_month_spend_by_user(), db.get_month_unpriced_calls()
+    return [_admin_view(u, actor_id, now, with_key, spend, unpriced) for u in list_users()]
+
+
+def at_pc_month_spend() -> float:
+    """This month's counted spend logged for no account: the owner at the PC (lib.acting logs them as None).
+    Taken as the whole counted spend less every account's, which get_month_spend_by_user counts the same way."""
+    left = db.get_month_spend() - sum(db.get_month_spend_by_user().values())
+    return round(max(0.0, left), 6)
 
 
 def _users_with_own_key() -> set:
@@ -317,11 +324,13 @@ def _users_with_own_key() -> set:
 
 
 def _admin_view(user: dict, actor_id, now: float, with_key: set | None = None,
-                spend: dict | None = None) -> dict:
+                spend: dict | None = None, unpriced: dict | None = None) -> dict:
     if with_key is None:
         with_key = _users_with_own_key()
     if spend is None:
         spend = db.get_month_spend_by_user()
+    if unpriced is None:
+        unpriced = db.get_month_unpriced_calls()
     cap = (db.auth_get_user(user["id"]) or {}).get("monthly_paid_cap_usd")
     return dict(user, active_sessions=_live_session_count(user["id"], now),
                 is_self=actor_id is not None and user["id"] == actor_id,
@@ -330,6 +339,7 @@ def _admin_view(user: dict, actor_id, now: float, with_key: set | None = None,
                 daily_job_limit=None if user["is_admin"] else user_caps.jobs_per_day(user["id"]),
                 jobs_today=user_caps.jobs_today(user["id"]),
                 month_paid_spend_usd=round(spend.get(user["id"], 0.0), 6),
+                month_unpriced_calls=unpriced.get(user["id"], 0),
                 monthly_paid_cap_usd=None if user["is_admin"] or cap is None else float(cap))
 
 
@@ -349,21 +359,48 @@ def _require_pc_for_admin(row, at_pc: bool):
 MAX_DISPLAY_NAME = 100   # matches AdminAddUserRequest and the form
 
 ADD_AT_PC_ONLY = "People can only be added at the main PC."
+ADD_PRESETS = ("member", "paid")
+
+
+def _check_paid_cap(monthly_cap_usd) -> float:
+    if isinstance(monthly_cap_usd, bool) or not isinstance(monthly_cap_usd, (int, float)) \
+            or not 0 < monthly_cap_usd <= MAX_MEMBER_PAID_CAP_USD:
+        raise InvalidInputError(f"Enter a limit above $0 and at most ${MAX_MEMBER_PAID_CAP_USD:,.0f}, "
+                                "or clear it.")
+    return float(monthly_cap_usd)
 
 
 def admin_add_user(email: str, display_name: str = "", extension_send: bool = False,
-                   actor_id=None, at_pc: bool = False) -> dict:
+                   actor_id=None, at_pc: bool = False, preset: str = "member",
+                   monthly_paid_cap_usd=None) -> dict:
     """The People screen's "Add a person": `add_user` (household defaults),
     plus `extension.send` when asked; returns the admin_list_users row.
+    `preset` "paid" also gives Paid engines with the member's own monthly
+    limit (required, so a paid member never starts with only the library-wide
+    cap as their brake). Every input is checked before anything is written.
     PC-only (403 elsewhere, checked before the email is looked at, so a
     remote session learns nothing about who is listed): a new account can
     sign in from the internet, and a remote admin session has no second
     factor. Never makes an admin; that stays `python -m api grant-admin`."""
     if not at_pc:
         raise ForbiddenError(ADD_AT_PC_ONLY)
+    if preset not in ADD_PRESETS:
+        raise InvalidInputError("Choose Household member or Member + paid AI.")
+    if preset == "paid":
+        if monthly_paid_cap_usd is None:
+            raise InvalidInputError("Enter their paid limit a month.")
+        monthly_paid_cap_usd = _check_paid_cap(monthly_paid_cap_usd)
+    elif monthly_paid_cap_usd is not None:
+        raise InvalidInputError("Only Member + paid AI has a paid limit.")
     user = add_user(email, " ".join(str(display_name or "").split()), actor_id=actor_id)
+    uid = user["id"]
     if extension_send:
-        user = grant_permission(user["id"], "extension.send", actor_id=actor_id)
+        user = grant_permission(uid, "extension.send", actor_id=actor_id)
+    if preset == "paid":
+        grant_permission(uid, PAID_PERMISSION, actor_id=actor_id)
+        db.auth_update_user(uid, monthly_paid_cap_usd=monthly_paid_cap_usd)
+        write_audit(actor_id, "user.paid_limit", f"user {uid}: ${monthly_paid_cap_usd:.2f}")
+        user = get_user(uid)
     return _admin_view(user, actor_id, time.time())
 
 
@@ -530,11 +567,7 @@ def admin_set_paid_limit(user_id: int, monthly_cap_usd, actor_id=None) -> dict:
     if row["is_admin"]:
         raise ConflictError("Admins have no limit of their own; the monthly cap in Settings applies.")
     if monthly_cap_usd is not None:
-        if isinstance(monthly_cap_usd, bool) or not isinstance(monthly_cap_usd, (int, float)) \
-                or not 0 < monthly_cap_usd <= MAX_MEMBER_PAID_CAP_USD:
-            raise InvalidInputError(f"Enter a limit above $0 and at most ${MAX_MEMBER_PAID_CAP_USD:,.0f}, "
-                                    "or clear it.")
-        monthly_cap_usd = float(monthly_cap_usd)
+        monthly_cap_usd = _check_paid_cap(monthly_cap_usd)
     db.auth_update_user(user_id, monthly_paid_cap_usd=monthly_cap_usd)
     write_audit(actor_id, "user.paid_limit",
                 f"user {user_id}: " + ("none" if monthly_cap_usd is None else f"${monthly_cap_usd:.2f}"))

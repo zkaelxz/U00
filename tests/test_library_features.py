@@ -740,7 +740,7 @@ class TestBulkSeriesTranslate:
         monkeypatch.setattr(engine_registry, "get_engine", spy)
 
         self._run([d1], monkeypatch, api_keys={"claude": "sk-ant-fake"},
-                 models={"claude": "claude-opus-4"})
+                 models={(d1, "claude"): "claude-opus-4"})
         assert seen["model"] == "claude-opus-4"
 
 

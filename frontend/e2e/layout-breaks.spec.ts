@@ -21,16 +21,9 @@ test('Settings tabs keep every word whole', async ({ page }) => {
 })
 
 test('closed Settings cards are one row tall, not 60px taller', async ({ page }) => {
-  // Advanced transcription is a Developer Mode card; with it shown the tab has two closed cards to measure.
-  await page.route('**/api/developer-mode', async (route) => {
-    const resp = await route.fetch()
-    // Read the body before fulfilling: fulfilling with `response` disposes it, so a later .json() throws.
-    const body = await resp.json()
-    return route.fulfill({ response: resp, json: { ...body, developer_mode: true } })
-  })
   await page.goto('/#/settings')
-  await page.getByRole('tab', { name: 'Transcription and jobs' }).click()
-  await expect(page.getByRole('region', { name: 'Advanced transcription' })).toHaveCount(1)
+  await page.getByRole('tab', { name: 'Advanced' }).click()
+  await expect(page.getByRole('region', { name: 'Web search' })).toHaveCount(1)
   const heights = await page.evaluate(() =>
     [...document.querySelectorAll('.settings-panel:not([hidden]) > .settings-card')].slice(1).map((c) => c.getBoundingClientRect().height),
   )

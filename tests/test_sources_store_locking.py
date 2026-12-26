@@ -110,3 +110,21 @@ def test_concurrent_adult_toggles_keep_every_change(isolated_db):
     assert all(store.adult_enabled(n) for n in names)
     store.set_adult_enabled("s0", False)
     assert not store.adult_enabled("s0") and store.adult_enabled("s1")
+
+
+def test_concurrent_source_switches_keep_every_change(isolated_db):
+    import threading
+
+    from sources import registry
+    names = [f"s{i}" for i in range(8)]
+    for round_no in range(10):
+        off = round_no % 2 == 0
+        start = threading.Barrier(len(names))
+
+        def switch(name):
+            start.wait()
+            registry.set_enabled(name, not off)
+        threads = [threading.Thread(target=switch, args=(n,)) for n in names]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        assert store.get_setting("disabled_sources") == (names if off else []), round_no

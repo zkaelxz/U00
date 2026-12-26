@@ -23,12 +23,16 @@ class ComicPage(BaseModel):
     height: int
     has_rendered: bool
     has_regions: bool
+    # Text left as drawn (a title, credits, a big sound effect) that a tap in the reader can translate.
+    has_left_text: bool = False
     image_version: int
     chapter_id: Optional[str] = None
     chapter_page: int = 0
     hidden: bool = False
     cover: bool = False
     cover_guess: bool = False
+    # The proofreader marked this page done in the comic editor.
+    checked: bool = False
 
 
 class ComicChapter(BaseModel):
@@ -71,6 +75,7 @@ class ComicPageRegions(BaseModel):
     width: int
     height: int
     regions: List[ComicRegion]
+    left_as_drawn: List[ComicRegion] = Field(default_factory=list)
 
 
 class ComicPanel(BaseModel):
@@ -165,7 +170,7 @@ class ComicResliceResult(BaseModel):
     pages_after: int
     pages_with_text: int
     regions_kept: int
-    regions_lost: int
+    regions_trimmed: int
     forced_cuts: int
     applied: bool
 

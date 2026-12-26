@@ -13,7 +13,7 @@ import background_jobs as bg
 from jobs import gpu_queue, job_launch, job_runner, job_settings, job_table
 import db
 import diagnostics_torch
-from jobs import gpu_slots, user_caps
+from jobs import gpu_slots, gpu_wait_message, user_caps
 from tests.test_background_jobs import (  # noqa: F401  (_private_library is the autouse fixture)
     _boom, _isolate_library, _private_library, _restore_library, _wait, _wait_for,
 )
@@ -234,6 +234,88 @@ class TestExternalGpuWaitMessage:
         bg.clear_job("gpu_wait_b")
 
 
+class TestJellyfinGpuWaitMessage:
+    """When the load check fires and the Jellyfin connector reports a video
+    transcode, the wait names Jellyfin; the connector is read off the
+    caller's thread, and any failure keeps the plain message."""
+
+    LOAD = {"utilization_percent": 62.0, "memory_used_mb": 2355.0,
+            "memory_total_mb": 16384.0, "memory_free_mb": 14029.0}
+
+    def setup_method(self):
+        gpu_wait_message._jellyfin.update(at=None, transcoding=False, reading=False)
+
+    teardown_method = setup_method
+
+    def _settle(self):
+        _wait_for(lambda: not gpu_wait_message._jellyfin["reading"])
+
+    def test_names_jellyfin_once_the_background_read_says_so(self, monkeypatch):
+        from services import jellyfin_service
+        release = threading.Event()
+        callers = []
+
+        def slow_read():
+            callers.append(threading.current_thread().name)
+            release.wait(5)
+            return True
+        monkeypatch.setattr(jellyfin_service, "transcoding_video", slow_read)
+        first = gpu_wait_message.external_gpu_wait_message(self.LOAD)
+        assert first.startswith("Waiting for the GPU: another program is using it")
+        release.set()
+        self._settle()
+        assert callers == ["gpu-wait-jellyfin"]
+        assert gpu_wait_message.external_gpu_wait_message(self.LOAD) == (
+            "Waiting for the GPU: the TV (Jellyfin) is using it. Starts by itself once the GPU "
+            "is free (about 2.3 GB of 16.0 GB in use, GPU about 62% busy).")
+
+    def test_failed_or_idle_jellyfin_keeps_the_plain_message(self, monkeypatch):
+        from services import jellyfin_service
+
+        def boom():
+            raise RuntimeError("unreachable")
+        for read in (boom, lambda: False):
+            gpu_wait_message._jellyfin.update(at=None, transcoding=False, reading=False)
+            monkeypatch.setattr(jellyfin_service, "transcoding_video", read)
+            gpu_wait_message.external_gpu_wait_message(self.LOAD)
+            self._settle()
+            message = gpu_wait_message.external_gpu_wait_message(self.LOAD)
+            assert message.startswith("Waiting for the GPU: another program is using it")
+            assert "Jellyfin" not in message
+
+    def test_jellyfin_is_not_read_unless_the_load_check_fires(self, monkeypatch):
+        from services import jellyfin_service
+        calls = []
+        monkeypatch.setattr(jellyfin_service, "transcoding_video", lambda: calls.append(1) or True)
+        idle = {"utilization_percent": 5.0, "memory_used_mb": 100.0,
+                "memory_total_mb": 16384.0, "memory_free_mb": 16284.0}
+        assert gpu_wait_message.external_gpu_wait_message(idle) is None
+        assert calls == [] and gpu_wait_message._jellyfin["at"] is None
+
+    def test_an_old_answer_is_not_trusted(self, monkeypatch):
+        from services import jellyfin_service
+        monkeypatch.setattr(jellyfin_service, "transcoding_video", lambda: False)
+        old = time.monotonic() - gpu_wait_message.JELLYFIN_TRUST_SECONDS - 1
+        gpu_wait_message._jellyfin.update(at=old, transcoding=True, reading=False)
+        assert "Jellyfin" not in gpu_wait_message.external_gpu_wait_message(self.LOAD)
+        self._settle()
+
+    def test_queued_job_shows_the_jellyfin_text(self, monkeypatch):
+        state = _isolate_library()
+        try:
+            job_settings.set_gpu_limit_enabled(True)
+            gpu_wait_message._jellyfin.update(at=time.monotonic(), transcoding=True, reading=False)
+            monkeypatch.setattr(diagnostics_torch, "external_gpu_load", lambda: self.LOAD)
+            monkeypatch.setattr(diagnostics_torch, "external_gpu_is_busy", lambda *_a: True)
+            job_launch.start_job("gpu_wait_jf", lambda: None, gpu_touching=True)
+            status = bg.get_status("gpu_wait_jf")
+            assert status["status"] == "queued"
+            assert status["message"].startswith("Waiting for the GPU: the TV (Jellyfin) is using it.")
+            bg.clear_job("gpu_wait_jf")
+        finally:
+            _restore_library(*state)
+
+
 class TestGpuSlotRemoved:
     """Step 4k: gpu_slot() had no real callers left -- diarization and dub
     generation both moved onto start_job(gpu_touching=True) (Step 5c/8/9d
@@ -336,8 +418,9 @@ class TestPerUserJobCaps:
             raise RuntimeError("can't start new thread")
         monkeypatch.setattr(job_runner, "_spawn", no_thread)
         owner_gate.set()
-        _wait("owner_gpu")
-        assert _wait_for(lambda: user_caps.jobs_today(7) == 0)
+        # owner_gpu reads as done before its thread promotes the next job, so wait for the thread.
+        assert job_runner.wait_for_job_threads(30, ["owner_gpu"])
+        assert user_caps.jobs_today(7) == 0
         assert bg.get_status("gpu_member")["status"] == "error"
 
     @pytest.mark.parametrize("leave", ["request_cancel", "cancel_queued", "clear_job", "clear_all_jobs", "dropped"])

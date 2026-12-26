@@ -8,6 +8,7 @@ The blocked Ollama server is a real local socket that accepts and never
 replies; the capture is a real `sh` that leaves a `sleep` grandchild.
 """
 import whisper_models
+import contextlib
 import functools
 import os
 import socket
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 
 import pytest
 
@@ -276,6 +278,29 @@ class TestBlockedLookupAndCapture:
             proc.stdin.close()
 
     @pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+    def test_a_stop_on_windows_ends_an_ffmpeg_that_stopped_reading(self, monkeypatch):
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdin=subprocess.PIPE)
+
+        def write():
+            with contextlib.suppress(OSError, ValueError):
+                proc.stdin.write(b"x" * 4_000_000)      # more than the pipe holds
+        writer = threading.Thread(target=write, daemon=True)
+        writer.start()
+        pump = types.SimpleNamespace(halt=lambda: None, join=lambda: writer.join(5))
+        monkeypatch.setattr(lt.os, "name", "nt")
+        stop = threading.Thread(target=lt.stop_capture, daemon=True, kwargs={"timeout": 0.3},
+                                args=(types.SimpleNamespace(proc=proc, pump=pump),))
+        try:
+            time.sleep(0.3)
+            stop.start()
+            stop.join(10)
+            assert not stop.is_alive() and not writer.is_alive()
+            assert proc.poll() is not None
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+
     def test_stop_capture_kill_skips_the_graceful_wait(self):
         # A process that ignores SIGTERM would otherwise cost the 5 s timeout.
         proc = subprocess.Popen(["sh", "-c", "trap '' TERM; sleep 300"],

@@ -246,7 +246,9 @@ export function TranscribeAdvanced(p: Props) {
         // The chosen backend's own need is in the Before-you-run list; this is for the options it rules out.
         QWEN3_BACKENDS.includes(cf.asr_backend_choice) ? null : fix(p.needs?.qwen3)),
     voice_detector: () => ({ zone: 'grid', node: <VoiceDetectorField /> }),
-    use_groq: () => toggle('Use Groq', 'use_groq', GROQ_HELP, undefined, p.needs?.groq),
+    // Without a Groq key the switch could only sit greyed out; it appears once Settings has a key. A draft
+    // that already has it on keeps it, so it can be turned off.
+    use_groq: () => (p.needs?.groq && !cf.use_groq ? null : toggle('Use Groq', 'use_groq', GROQ_HELP, undefined, p.needs?.groq)),
     whisper_fast_mode: () =>
       toggle(
         'Whisper fast mode',

@@ -86,8 +86,7 @@ body {
 /* Same 1px border box as before, with only the top edge drawn, so a panel's height does not move (the phone Review toolbar's scroll thresholds depend on page heights). */
 .card,
 .panel,
-.tools-stack,
-.discover-panel {
+.tools-stack {
   background: none;
   border: 1px solid transparent;
   border-top-color: var(--border);
@@ -107,8 +106,8 @@ body {
 /* A fold that sits on the page is a top hairline like a panel; one inside a card, sheet or list is only a row of it. */
 details.section { background: none; border-color: transparent; border-top-color: var(--border); border-radius: 0; padding-inline: var(--space-5); }
 @media (max-width: 640px) { details.section { padding-inline: var(--space-4); } }
-.panel > details.section, .discover-panel > details.section { padding-inline: var(--space-4); }
-.card details.section, details.section details.section, .tools-stack details.section, .discover-panel details.section, .panel details.section, dialog.sheet details.section { background: none; }
+.panel > details.section { padding-inline: var(--space-4); }
+.card details.section, details.section details.section, .tools-stack details.section, .panel details.section, dialog.sheet details.section { background: none; }
 
 /* One control shape: the 8px control radius with a visible edge, so a white button never vanishes on a white panel. */
 .btn,
@@ -174,7 +173,6 @@ textarea {
   .ui-tabs { flex-wrap: wrap; overflow: visible; }
   .ui-tabs .ui-tab { flex: 1 1 auto; min-width: 44px; white-space: nowrap; }
 }
-.discover-panel { padding: var(--space-4) var(--space-5); }
 
 /* Switches */
 .toggle { border: 1px solid var(--btn-edge); }
@@ -223,13 +221,17 @@ textarea {
   .app-header::before, .ws-strip::before { inset: 0; background: var(--bg); -webkit-mask-image: none; mask-image: none; backdrop-filter: none; }
 }
 /* At the top of a page nothing sits under the bar, and the tint reads as a box on the wash, so it only appears once the page has scrolled. Browsers without scroll timelines keep it on. */
-@supports (animation-timeline: scroll()) {
-  .app-header::before, .ws-strip::before { opacity: 0; animation: bar-backing linear both; animation-timeline: scroll(root block); animation-range: 0 40px; }
-  @keyframes bar-backing { to { opacity: 1; } }
+/* Not under reduced motion: index.css switches every animation off there, which would leave the backing invisible for good. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .app-header::before, .ws-strip::before { opacity: 0; animation: bar-backing linear both; animation-timeline: scroll(root block); animation-range: 0 40px; }
+    @keyframes bar-backing { to { opacity: 1; } }
+  }
 }
 /* Sticky, so it keeps an opaque fill to hide the lines scrolling under it; only the bottom edge is drawn. */
 .review-toolbar { background: var(--surface); border: 1px solid transparent; border-bottom-color: var(--border); border-radius: 0; box-shadow: none; }
 .review-line.is-active { border-radius: 14px; }
 
 /* The button rules above set box-shadow with the same specificity as the global focus ring and load after it, so the ring is asserted again here. */
-:focus-visible { box-shadow: 0 0 0 4px var(--focus); }
+:focus-visible,
+.btn.btn-ghost:focus-visible { box-shadow: 0 0 0 4px var(--focus); }

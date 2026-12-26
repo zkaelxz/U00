@@ -59,6 +59,7 @@ function gpuRow(i: PreflightInputs): PreflightRow | null {
 function keyRow(i: PreflightInputs): PreflightRow | null {
   const e = i.engines.data?.find((x) => x.name === i.engine)
   if (!e || e.key_configured) return null
+  if (e.name === 'openai_compatible') return row('key', 'OpenAI-compatible server', "Not set up yet, so it can't translate.", 'warn', 'Missing', true)
   return row('key', `${engineLabel(e.name)} key`, `No ${engineLabel(e.name)} key is saved, so it can't translate yet.`, 'warn', 'Missing', true)
 }
 

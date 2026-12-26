@@ -18,6 +18,7 @@ import { Card } from '../components/Card'
 import { ChosenForYouNote } from '../components/ChosenForYou'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { RetryBanner } from '../components/RetryBanner'
 import { copyText } from '../components/clipboard'
 import { humanize } from '../components/labels'
 import { buttonClass } from '../components/uiClasses'
@@ -26,6 +27,7 @@ import { useHolds } from '../hooks/useHolds'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { usePersistedState } from '../hooks/usePersistedState'
 import { useStoredState } from '../hooks/useStoredRun'
+import { routeHref } from '../router'
 import { DownloadResultButton, FileOrScreenshotMenu, FileStatus } from './TranslateFileControls'
 import { appendRead } from './readImage'
 import { TranslateReadImage } from './TranslateReadImage'
@@ -50,6 +52,18 @@ import type { TranslateEngine, TranslateEstimate, TranslateHistoryEntry } from '
 
 const TEXT_KEEP_CHARS = 60_000
 const isText = (v: unknown): v is string => typeof v === 'string'
+
+function EstimateNote({ estimate }: { estimate: TranslateEstimate }) {
+  const { estimated_usd: usd, cap_left_usd: left, fits_cap: fits } = estimate
+  if (!usd && !estimate.price_unknown) return null
+  return (
+    <p data-testid="translate-estimate" className={fits ? 'muted' : 'translate-warning'} role="status">
+      {usd
+        ? `About $${usd.toFixed(2)}${left !== null ? `; cap left $${left.toFixed(2)}${fits ? '' : ': it will stop before the end'}` : ''}.`
+        : fits ? 'Price not known: the provider sets it.' : 'The monthly cap is used up, so this will not run.'}
+    </p>
+  )
+}
 
 export default function TranslatePage() {
   const [engines, setEngines] = useState<TranslateEngine[]>([])
@@ -89,14 +103,18 @@ export default function TranslatePage() {
 
   const refreshHistory = useCallback(() => translateApi.history(HISTORY_LIMIT).then(setHistory, setError), [])
 
-  useEffect(() => {
+  // The page's own reads, apart from `error` so their banner can offer to run them again.
+  const [loadError, setLoadError] = useState<unknown>(null)
+  const load = useCallback(() => {
+    setLoadError(null)
     translateApi.engineList().then((r) => {
       setEngines(r.items)
       setDefaultEngine(r.default_engine)
       setEnginesLoaded(true)
-    }, (e: unknown) => { setError(e); setEnginesLoaded(true) })
-    refreshHistory()
-  }, [refreshHistory])
+    }, (e: unknown) => { setLoadError(e); setEnginesLoaded(true) })
+    translateApi.history(HISTORY_LIMIT).then(setHistory, setLoadError)
+  }, [])
+  useEffect(load, [load])
 
   const clearHistory = () => {
     setClearing(true)
@@ -217,6 +235,7 @@ export default function TranslatePage() {
         />
       }
     >
+      <RetryBanner error={loadError} onRetry={load} />
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       <Card className="translate-card" as="div">
         <form onSubmit={submit} className="translate-form">
@@ -319,19 +338,7 @@ export default function TranslatePage() {
                 >
                   Clear
                 </button>
-                {estimate && estimate.estimated_usd > 0 && (
-                  <p
-                    data-testid="translate-estimate"
-                    className={estimate.fits_cap ? 'muted' : 'translate-warning'}
-                    role="status"
-                  >
-                    About ${estimate.estimated_usd.toFixed(2)}
-                    {estimate.cap_left_usd !== null
-                      ? `; cap left $${estimate.cap_left_usd.toFixed(2)}${estimate.fits_cap ? '' : ': it will stop before the end'}`
-                      : ''}
-                    .
-                  </p>
-                )}
+                {estimate && <EstimateNote estimate={estimate} />}
               </div>
               {!canTranslate && (
                 <p id="translate-needs-permission" className="translate-warning">
@@ -344,6 +351,9 @@ export default function TranslatePage() {
                     <>
                       {offGate.reason}{' '}
                       {offGate.id === 'engine_package' && <a href={packagesHref(offGate)}>Open Diagnostics</a>}
+                      {offGate.card && (canAddKey
+                        ? <a href={routeHref({ name: 'settings', card: offGate.card })}>Set it up in Settings</a>
+                        : 'Ask the PC owner to set it up.')}
                       {offGate.link && <a href={offGate.link.href} target="_blank" rel="noopener noreferrer">{offGate.link.label} ↗</a>}
                     </>
                   ) : (

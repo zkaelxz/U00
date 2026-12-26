@@ -41,9 +41,11 @@ import db
 from engine_backends import gemini as engine_gemini
 from engine_backends import shared as engine_shared
 from engine_backends import pricing as engine_pricing
+from engine_backends.prompts import page_data_block
 from services import drama_service, library_service, settings_service
 from lib import http
 from services.metadata_service import SUGGEST_FIELDS, require_drama
+from sources.ai_extract import prompt_safe
 from lib.errors import (ConflictError, DependencyUnavailableError,
                                      InvalidInputError, MissingKeyError, NotFoundError,
                                      ServiceError)
@@ -234,7 +236,8 @@ def _prompt(entity: dict, mode: str) -> str:
         "Use Google Search to research this drama/anime/novel adaptation and report "
         "bibliographic facts found in reliable sources (official sites, publishers, "
         "encyclopedias, major databases).",
-        f"What is already known: {json.dumps(known, ensure_ascii=False)}",
+        "What is already known:\n"
+        + page_data_block("known_fields", prompt_safe(json.dumps(known, ensure_ascii=False))),
         f"Fields:\n{wanted}",
     ]
     if mode == "deep":
@@ -242,8 +245,9 @@ def _prompt(entity: dict, mode: str) -> str:
                      "as many fields as the sources support.")
     elif mode == "verify":
         lines.append("Verify these existing values against the sources and give the correct "
-                     "value for each (the same value when it is already right): "
-                     + json.dumps(entity.get("current") or {}, ensure_ascii=False))
+                     "value for each (the same value when it is already right):\n"
+                     + page_data_block("current_values",
+                                       prompt_safe(json.dumps(entity.get("current") or {}, ensure_ascii=False))))
     else:
         lines.append("A quick identity check: confirm the titles and the main credits.")
     lines.append(

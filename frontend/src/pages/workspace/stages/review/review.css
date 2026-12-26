@@ -68,11 +68,11 @@
 }
 .review-toolbar-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; min-width: 0; }
 /* Row A, the only pinned part: one row at any width or text size. The chips take what the other controls leave and the
-   ones that don't fit go under More filters (useChipFit), so the row never wraps or scrolls sideways. */
+   ones that don't fit go under More filters (useRowFit), so the row never wraps or scrolls sideways. */
 .review-toolbar-row.review-row-a { flex-wrap: nowrap; }
 .review-chips { position: relative; display: flex; flex: 0 1 auto; flex-wrap: nowrap; gap: var(--space-1); min-width: 0; overflow: hidden; }
 .review-chips > .review-chip { flex: none; }
-/* The chips drawn once out of sight at their full width, for useChipFit to measure. */
+/* The chips and Find and replace's labels drawn once out of sight at their full width, for useRowFit to measure. */
 .review-chips-measure { position: absolute; top: 0; left: 0; display: flex; gap: inherit; width: max-content; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .review-chips-measure > * { flex: none; }
 /* More ▾ and More filters ▾: the summary reads as a small button; the menus hold rows of their own. */
@@ -92,6 +92,11 @@
 .review-menu-radio { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-2); border-radius: var(--radius-sm); cursor: pointer; font-size: var(--text-sm); white-space: nowrap; }
 .review-menu-radio:hover { background: var(--row-active); }
 .review-menu-player .review-jump input { width: 6.5em; }
+.review-volume { display: inline-flex; align-items: center; gap: var(--space-1); }
+.review-volume button { min-width: 44px; }
+.review-volume input { width: 6rem; margin: 0; accent-color: var(--accent); }
+/* A phone has volume keys, and iOS ignores a page's volume; Mute stays. */
+@media (max-width: 640px) { .review-volume input { display: none; } }
 .review-menu-player .review-subs { justify-content: space-between; }
 .review-chip { position: relative; display: inline-flex; }
 .review-chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
@@ -111,6 +116,9 @@
 /* The clear button exists only once there is text; reserving its room for the empty box cut the placeholder in Soft's wider font. */
 .review-search input:placeholder-shown { padding-right: var(--space-3); }
 .review-search input::-webkit-search-cancel-button { display: none; }
+button.review-replace-toggle { flex: none; }
+button.review-replace-toggle[aria-expanded='true'] { text-decoration: underline; }
+.review-search-count { font-size: var(--text-sm); }
 button.review-clear { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); padding: 0 10px; border: none; background: none; font-size: var(--text-lg); line-height: 1; }
 .review-pager { display: inline-flex; gap: var(--space-1); align-items: center; font-variant-numeric: tabular-nums; }
 .review-pager button { padding-inline: 12px; }
@@ -235,12 +243,38 @@ html.review-popout .review-caption { flex: 0 0 auto; font-size: var(--popout-cap
 .review-jumpto-steps { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .review-jumpto-steps > .btn { flex: 1 1 0; justify-content: center; }
 
-/* ---- find and replace (opened from the toolbar) ---- */
+/* ---- find and replace ---- */
 /* Full screen: the side-video caps above (higher specificity) would otherwise shrink the picture to a small box on a black screen. */
 .review-watch .review-player-frame.is-fullscreen .review-stage { max-height: none; }
-.review-replace { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); }
-.review-replace-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.review-replace { container: review-replace / inline-size; display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); scroll-margin-top: calc(var(--bar-h, 0px) + var(--review-toolbar-h, 9rem) + var(--space-2)); scroll-margin-bottom: 5rem; }
+.review-replace-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); }
 .review-replace-head h2 { margin: 0; }
+/* The note goes under the title and Close where the three don't share a line. */
+.review-replace-head > .muted { order: 1; flex: 1 0 100%; margin: 0; }
+.review-replace-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-4); min-width: 0; }
+.review-replace-form > .field-item { flex: 1 1 12rem; }
+.review-replace-form > .review-toggles { flex: 1 1 100%; }
+.review-replace .disabled-reason { margin: 0; }
+/* Two rows of controls, so the lines the replacement is about stay on the screen under them. The fields shrink before
+   the switches drop to a row of their own: from 1100px the lines' column can be under 500px wide. */
+@media (min-width: 900px) {
+  .review-replace-head > .muted { order: 0; flex: 1 1 0; min-width: 12rem; }
+  .review-replace-form > .field-item { flex-basis: 8rem; }
+  .stage-review .review-replace-form > .review-toggles { flex: none; border: 0; background: none; }
+  .stage-review .review-replace-form > .review-toggles > .field-item { flex-wrap: nowrap; min-height: 32px; padding: 0; }
+  .stage-review .review-replace-form > .review-toggles .field-label-row { flex: 1 1 auto; font-size: var(--text-sm); }
+  /* Stacked, the three switches are taller than the fields beside them. */
+  @container review-replace (min-width: 40rem) {
+    .stage-review .review-replace-form > .review-toggles { grid-template-columns: auto auto; column-gap: var(--space-4); }
+    .stage-review .review-replace-form > .review-toggles > .field-item:nth-child(n) { border-top: 0; }
+  }
+}
+/* A switch's touch area is 44px tall, so rows of them need that height. */
+@media (min-width: 900px) and (pointer: coarse) {
+  .stage-review .review-replace-form > .review-toggles > .field-item { min-height: var(--touch); }
+}
+/* Its card among the tools is one row where that fits, about as tall as a closed fold, so the group stays within a screen. */
+.review-replace-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
 
 /* ---- lines ---- */
 .review-lines { list-style: none; margin: 0; padding: 0; }
@@ -370,7 +404,7 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
   .review-row-a > .btn-sm { margin-inline: 2px; }
   button.review-filter-button { flex: 1 1 auto; min-width: 0; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .review-row-a .review-search { flex: 1 1 auto; min-width: 0; }
-  .review-search-count { padding: 0 var(--space-2); font-size: var(--text-sm); }
+  .review-search-count { padding: 0 var(--space-2); }
   .review-transport { padding: 0 var(--space-1); border-radius: var(--radius-sm); }
   .review-transport .review-player-row > .review-seek { flex-basis: 4rem; }
   /* Between lines the caption is a blank bar: on a phone it reads as an empty card. */
@@ -396,16 +430,25 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
   .review-ai-compare { grid-template-columns: minmax(0, 1fr); }
   .review-editbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-sticky, 3);
-    display: flex; gap: var(--space-2); align-items: center;
+    display: grid; align-content: center;
     min-height: 56px; padding: var(--space-1) var(--space-2) calc(var(--space-1) + env(safe-area-inset-bottom, 0px));
+    padding-inline: max(var(--space-2), env(safe-area-inset-left, 0px)) max(var(--space-2), env(safe-area-inset-right, 0px));
     background: var(--surface); border-top: 1px solid var(--border);
   }
   /* Wherever the phone menu is drawn under the bar (the check page) its published height clears it; a menu at the top leaves the bar at the bottom edge. */
   .review-editbar { padding-bottom: calc(var(--space-1) + var(--phone-bar-h, env(safe-area-inset-bottom, 0px))); }
   .app-shell.nav-top .review-editbar { padding-bottom: calc(var(--space-1) + env(safe-area-inset-bottom, 0px)); }
-  .review-editbar button { flex: 1 1 0; min-width: 0; min-height: var(--touch); padding-inline: var(--space-1); white-space: nowrap; }
-  .review-editbar button.btn-primary { flex-grow: 1.7; }
-  .review-editbar > [role='status'] { flex: 2 1 0; min-width: 0; font-size: var(--text-sm); }
+  .review-editbar-row { display: flex; gap: var(--space-2); align-items: center; }
+  /* A message's own button reaches 6px past its box; the gap keeps that off the row below. */
+  .review-editbar > .review-status:has(button) { margin-bottom: 6px; }
+  .review-editbar-row button { flex: 1 1 0; min-width: 0; min-height: var(--touch); padding-inline: var(--space-1); white-space: nowrap; }
+  .review-editbar-row button.btn-primary { flex-grow: 1.7; }
+  .review-editbar-row > [role='status'] { flex: 2 1 0; min-width: 0; font-size: var(--text-sm); }
+  /* Five buttons on a 360px screen: the arrows keep to a thumb's width and the step to its words, which wrap before anything is cut. */
+  .review-editbar-row:has(.review-editbar-step) { gap: var(--space-1); }
+  .review-editbar-row button.review-editbar-step { flex: none; width: var(--touch); padding: 0; }
+  .review-editbar-row button.review-editbar-next { flex: 0 1 auto; padding-inline: var(--space-2); white-space: normal; line-height: 1.2; }
+  .review-editbar-step ~ button:last-child { min-width: var(--touch); }
 }
 @media (pointer: coarse) {
   .review-chip span { min-height: var(--touch); }
@@ -563,6 +606,7 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
 .review-toolbox details.section > summary > .section-summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 640px), (min-width: 1100px) {
   .review-toolbox details.section > summary > .section-summary { flex-basis: 100%; padding-inline-start: calc(0.9em + var(--space-2)); }
+  .review-replace-card > .section-summary { flex-basis: 100%; }
 }
 
 /* Sections nested in a Section share its one border instead of stacking boxes. */
@@ -685,6 +729,15 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
 /* Phones: tighter line height on the two texts, so a scrolled screen holds 8 lines at any scroll offset: a row must be at most an eighth of the ~680px between the sticky bar and the edit bar (padding and the 44px targets are untouched). */
 @media (max-width: 640px) {
   .review-zh, .stage-review button.review-en { line-height: 1.2; }
+}
+
+/* A one-line translation is about 20px high. It gets real height rather than a wider invisible reach, which covered the
+   source text above it. On a phone only the active line's: a tap anywhere on another row just selects it. */
+@media (pointer: coarse) {
+  .stage-review .review-line.is-active button.review-en { min-height: var(--touch); }
+}
+@media (pointer: coarse) and (min-width: 641px) {
+  .stage-review button.review-en { min-height: var(--touch); }
 }
 
 .review-suspect-chip { align-items: center; min-height: 32px; padding-inline: 12px; border: 1px solid var(--accent); border-radius: 999px; background: var(--field-bg); color: var(--text); font: inherit; cursor: pointer; }
@@ -918,7 +971,10 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
 /* The tools behind one Checks and tools button (ReviewTools' folded): the wrapper adds no box while open. */
 .review-toolbox-body { display: contents; }
 .review-toolbox-body[hidden] { display: none; }
-.review-toolbox .btn.review-toolbox-fold { width: 100%; min-height: var(--touch, 44px); justify-content: center; }
+.review-toolbox-head { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.review-toolbox-head > .btn { min-height: var(--touch, 44px); justify-content: center; }
+.review-toolbox-head > .btn::after { content: none; }
+.review-toolbox .btn.review-toolbox-fold { flex: 1 1 auto; }
 
 /* This line (ThisLinePanel), in the tools column beside the queue. */
 .this-line { display: grid; gap: 0.6667rem; min-width: 0; }
@@ -1003,7 +1059,7 @@ button.review-speaker:hover, button.review-speaker[aria-expanded='true'] { backg
   .stage-review > .review-editor > .review-main > * { flex: none; }
   .stage-review > .review-editor > .review-main > .review-list-card:has(.review-line.is-queue) { flex: 1 0 auto; min-height: 0; }
   .stage-review .review-editor .review-toolbar { top: 0; }
-  .stage-review .review-editor .review-lines .review-line { scroll-margin-top: calc(var(--review-toolbar-h, 9rem) + var(--space-2)); }
+  .stage-review .review-editor :is(.review-lines .review-line, .review-replace) { scroll-margin-top: calc(var(--review-toolbar-h, 9rem) + var(--space-2)); }
 
   /* The video takes at most about 60% of the column, so the open line's panel under it keeps room on a short screen. */
   .stage-review > .review-watch-slot:not(:empty) { grid-column: 2; grid-row: 1; display: grid; min-height: 0; max-height: calc(var(--review-h) * 0.6); }

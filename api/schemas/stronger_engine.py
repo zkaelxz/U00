@@ -14,7 +14,7 @@ __all__ = ["StrongerLineSuggestion", "StrongerEngineSuggestions", "StrongerLineT
 class StrongerLineSuggestion(BaseModel):
     line_id: int
     reasons: List[str]
-    estimate_usd: float
+    estimate_usd: Optional[float] = None  # None: the engine's price is not known
 
 
 class StrongerEngineSuggestions(BaseModel):
@@ -39,4 +39,4 @@ class StrongerLineResult(BaseModel):
     model: Optional[str] = None
     text: str
     based_on_en: str
-    cost_usd: float
+    cost_usd: Optional[float] = None  # None: the engine's price is not known

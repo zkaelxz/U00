@@ -1,6 +1,7 @@
+import { hasStatus } from '../../api/client'
 import type { DramaDetail } from '../../api/types'
 import type { DramaMetadataUpdate } from '../../types/library'
-import { humanize } from '../../components/labels'
+import { humanize, humanizeValue } from '../../components/labels'
 import { MAX_NAME_LEN, MAX_SUMMARY_LEN, MEDIA_TYPES, SOURCE_LANGUAGES } from '../libraryForm'
 
 // Pure logic for the Source stage's "Edit details" form. Caps mirror
@@ -44,6 +45,7 @@ const TEXT_KEYS = [
   'episode_summary', 'episode_brief', 'release_date',
 ] as const
 const COUNT_KEYS = ['chapter_count', 'episode_number'] as const
+const NUMBER_KEYS: readonly string[] = [...COUNT_KEYS, 'series_id']
 const LONG_KEYS: readonly string[] = ['summary', 'episode_summary', 'episode_brief']
 
 export const FIELD_LABELS: Record<keyof DetailsForm, string> = {
@@ -139,7 +141,7 @@ export function validateDetails(f: DetailsForm, initial: DetailsForm): DetailsEr
   return e
 }
 
-interface DetailsPayload {
+export interface DetailsPayload {
   metadata: DramaMetadataUpdate // for POST /api/dramas/{id}/metadata
   sourceLanguage: string | null // for POST /api/source/dramas/{id}/config
 }
@@ -169,6 +171,23 @@ export function buildDetailsPayload(f: DetailsForm, initial: DetailsForm): Detai
   }
 }
 
+// What each field being saved held when its edit began (DramaMetadataUpdate.expected), so the server can refuse to
+// save over a change made since. A new series replaces the title's series_id, so that is what it is checked by.
+export function expectedValues(metadata: DramaMetadataUpdate, initial: DetailsForm): Record<string, string | number> {
+  const keys = Object.keys(metadata).map((k) => (k === 'new_series_name' ? 'series_id' : k)) as (keyof DetailsForm)[]
+  return Object.fromEntries(keys.map((k) => [k, NUMBER_KEYS.includes(k) ? Number(initial[k]) || 0 : initial[k]]))
+}
+
+/** The form fields a refused save says hold something else by now; none for any other refusal. */
+export function staleFields(e: unknown): (keyof DetailsForm)[] {
+  const fields = hasStatus(e, 409) ? (e.details as { fields?: unknown } | null)?.fields : null
+  return Array.isArray(fields) ? fields.filter((k): k is keyof DetailsForm => Object.hasOwn(FIELD_LABELS, k)) : []
+}
+
+/** The server puts a private title in a series everyone sees only once the person agreed (confirm_share). */
+export const needsShareConfirm = (e: unknown): boolean =>
+  hasStatus(e, 422) && (e.details as { reason?: unknown } | null)?.reason === 'confirm_share'
+
 // Parity P11/X09: the metadata update for a series choice. series_id 0
 // takes the drama out of its series; "+ New series…" sends the name, which
 // the server creates (or reuses) for the caller.
@@ -192,6 +211,14 @@ export function reseedForm(form: DetailsForm, initial: DetailsForm, next: Detail
   for (const k of Object.keys(next) as (keyof DetailsForm)[]) if (form[k] !== initial[k]) out[k] = form[k]
   // A half-typed new series name only matters while "+ New series…" is picked.
   if (out.series_id !== NEW_SERIES) out.new_series_name = ''
+  return out
+}
+
+// What each edit started from, after the drama changed underneath it: an edited field keeps its own, so a save that would
+// replace the newer value is refused rather than hiding that there is one.
+export function startingValues(form: DetailsForm, initial: DetailsForm, next: DetailsForm): DetailsForm {
+  const out = { ...next }
+  for (const k of Object.keys(next) as (keyof DetailsForm)[]) if (form[k] !== initial[k] && form[k] !== next[k]) out[k] = initial[k]
   return out
 }
 
@@ -227,6 +254,14 @@ const TRANSCRIPT_MODE_LABELS: Record<string, string> = {
 
 // Media type, content mode or transcript mode -> its display label.
 export const modeLabel = (m: string) => TRANSCRIPT_MODE_LABELS[m] ?? humanize('mediaType', m)
+
+/** What a field holds, in the words the form shows it with. */
+export function valueText(k: keyof DetailsForm, v: string, series: readonly { id: number; name: string }[]): string {
+  if (k === 'series_id') return v ? (series.find((s) => String(s.id) === v)?.name ?? `Series #${v}`) : 'No series'
+  if (!v.trim()) return '(empty)'
+  if (k === 'media_type') return modeLabel(v)
+  return k === 'publication_status' ? humanizeValue(v) : v
+}
 
 type TitleMediaKind = 'audio' | 'novel' | 'comic'
 

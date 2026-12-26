@@ -2,8 +2,8 @@ import { expect, type Page } from '@playwright/test'
 
 import { navLink, openMenu, openSettingsGroups } from './settingsNav'
 
-// Shared by the desktop (rail) and phone (drawer) specs: hide Find from Settings > Menu items.
-export async function hideDiscoverFromSettings(page: Page) {
+// Shared by the desktop (rail) and phone (drawer) specs: hide Add from Settings > Menu items.
+export async function hideAddFromSettings(page: Page) {
   await page.goto('/#/settings')
   await openSettingsGroups(page, 'My account and look')
   const card = page.getByRole('region', { name: 'Menu items' })
@@ -12,7 +12,7 @@ export async function hideDiscoverFromSettings(page: Page) {
   return card
 }
 
-export async function expectDiscoverGone(page: Page) {
+export async function expectAddGone(page: Page) {
   await openMenu(page)
   await expect(navLink(page, 'Library')).toBeVisible()
   await expect(navLink(page, 'Add')).toHaveCount(0)

@@ -36,6 +36,15 @@ PROBE = {"format": {"duration": "12.5"},
                      {"codec_type": "audio", "sample_rate": "44100"}]}
 
 
+def test_known_platforms_list_the_directory_for_the_details_autofill(local_client, isolated_db):
+    from sources import known_sites
+    r = local_client.get("/api/metadata/platforms")
+    assert r.status_code == 200
+    platforms = r.json()["platforms"]
+    assert len(platforms) == len(known_sites.KNOWN_SITES) > 0
+    assert {"name", "url"} <= set(platforms[0])
+
+
 def test_analyze_media(local_client, drama, monkeypatch):
     folder = db.drama_dir(drama)
     with open(os.path.join(folder, "audio.wav"), "wb") as f:
@@ -133,7 +142,7 @@ def _fake_extract(monkeypatch, result, seen=None):
 
 def test_autofill_text_returns_without_writing(local_client, drama, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
-    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k: "k")
+    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k, *_: "k")
     _fake_extract(monkeypatch, {"title_en": " New ", "author": "A", "bogus": "x", "studio": 5})
     r = local_client.post(f"/api/metadata/dramas/{drama}/autofill", json={"page_text": "page"})
     assert r.status_code == 200
@@ -142,7 +151,7 @@ def test_autofill_text_returns_without_writing(local_client, drama, monkeypatch)
 
 
 def test_autofill_url_flow_adds_source_url(local_client, drama, monkeypatch):
-    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k: "k")
+    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k, *_: "k")
     monkeypatch.setattr(metadata_service, "_fetch_page_text", lambda u: "text")
     _dns(monkeypatch, "93.184.216.34")
     _fake_extract(monkeypatch, {"summary": "S"})
@@ -153,7 +162,7 @@ def test_autofill_url_flow_adds_source_url(local_client, drama, monkeypatch):
 @pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://e.com/", "https://u:p@e.com/",
                                  "http://", "javascript:alert(1)"])
 def test_autofill_bad_scheme_422(local_client, drama, monkeypatch, url):
-    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k: "k")
+    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k, *_: "k")
     r = local_client.post(f"/api/metadata/dramas/{drama}/autofill", json={"url": url})
     assert r.status_code == 422
 
@@ -161,7 +170,7 @@ def test_autofill_bad_scheme_422(local_client, drama, monkeypatch, url):
 @pytest.mark.parametrize("ip", ["127.0.0.1", "10.0.0.5", "192.168.1.1", "169.254.169.254",
                                 "::1", "::ffff:127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::1"])
 def test_autofill_private_hosts_422(local_client, drama, monkeypatch, ip):
-    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k: "k")
+    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k, *_: "k")
     _dns(monkeypatch, ip)
     r = local_client.post(f"/api/metadata/dramas/{drama}/autofill", json={"url": "http://x.example/"})
     assert r.status_code == 422
@@ -236,13 +245,13 @@ def test_autofill_errors(local_client, drama, monkeypatch):
     assert local_client.post(url, json={"page_text": "a", "url": "http://e.com"}).status_code == 422
     assert local_client.post(url, json={"page_text": "a", "api_key": "k"}).status_code == 422
     assert local_client.post(url, json={"page_text": "a", "engine": "nope"}).status_code == 422
-    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k: None)
+    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k, *_: None)
     r = local_client.post(url, json={"page_text": "a"})
     assert r.status_code == 503 and _code(r) == "dependency_unavailable"
 
 
 def test_autofill_llm_failure_redacted(local_client, drama, monkeypatch):
-    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k: "k")
+    monkeypatch.setattr(metadata_service.settings_service, "resolve_key", lambda k, *_: "k")
     monkeypatch.setattr(engine_registry, "get_engine",
                         lambda n, k: (_ for _ in ()).throw(RuntimeError("key sk-ant-SECRET")))
     r = local_client.post(f"/api/metadata/dramas/{drama}/autofill", json={"page_text": "a"})
@@ -281,7 +290,7 @@ def test_extract_metadata_reads_wrapped_or_listed_replies(monkeypatch, reply, ex
 
 def test_autofill_without_an_engine_uses_gemini(local_client, drama, monkeypatch):
     monkeypatch.setattr(metadata_service.settings_service, "resolve_key",
-                        lambda k: "k" if k == "gemini" else None)
+                        lambda k, *_: "k" if k == "gemini" else None)
     built = []
     _fake_extract(monkeypatch, {"title_en": "New"})
     monkeypatch.setattr(engine_registry, "get_engine",

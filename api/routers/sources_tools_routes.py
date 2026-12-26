@@ -1,8 +1,6 @@
 """
-api/routers/sources_tools_routes.py -- the remaining Sources tools
-and the Discover bulk import's
-pasted-text fallback. Thin: see services/sources_tools_service.py
-and services/discover_lookup_service.py.
+api/routers/sources_tools_routes.py -- the remaining Sources tools.
+Thin: see services/sources_tools_service.py.
 
   POST /api/sources/url/preflight       job: "will this site work?" (one fetch)
   POST /api/sources/url/preview-pasted  what a pasted page source is (parse only)
@@ -10,7 +8,6 @@ and services/discover_lookup_service.py.
   POST /api/sources/url/identify-media  job: media resources on an unknown page
   GET  /api/sources/url/identify-media/resource  PC only: one pick's full URL
   GET  /api/sources/url/extractions     recent pasted-URL attempts (diagnostics)
-  POST /api/discover/bulk-extract/pasted  job: catalogue entries from pasted text
 
 The resource lookup is `local_only()`: it hands out a full address (a
 signed CDN link can carry a token), and the video download it feeds is
@@ -18,8 +15,7 @@ PC-only too. The fetch/import routes are `sources.import` like the URL preview a
 import (off by default for household accounts); a pasted URL is checked
 (public address) in the request, and from another device a fetch is static
 HTTP only. The diagnostics list is `admin.settings`, like the attempt log
-and profiles. The pasted listing fetches nothing but runs an AI engine, so
-it is `jobs.start` plus the paid-engine check. Every path has two segments
+and profiles. Every path has two segments
 under /api/sources, none of them named like a source action, so no
 /{name}/<action> route shadows them or is shadowed.
 
@@ -38,16 +34,14 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from api.auth import (is_local_request, local_only, require_engines_allowed,
-                      require_permission)
-from api.schemas import DiscoverJobStarted, SourcesJobStarted, error_responses
-from api.schemas import (DiscoverBulkPastedRequest, SourceExtraction,
+from api.auth import is_local_request, local_only, require_permission
+from api.schemas import SourcesJobStarted, error_responses
+from api.schemas import (SourceExtraction,
                                        SourcesIdentifyMediaRequest, SourcesMediaResource,
                                        SourcesPastedImportRequest,
                                        SourcesPastedPreview, SourcesPastedPreviewRequest,
                                        SourcesPreflightRequest)
 from lib.capped_request import BodyTooLarge, capped
-from services import discover_lookup_service as discover_svc
 from services import sources_tools_service as svc
 from lib.errors import InvalidInputError
 
@@ -57,7 +51,6 @@ _ERRS = error_responses(400, 404, 409, 413, 422, 503)
 # JSON escaping (quotes, newlines, backslashes) and the other fields on top
 # of the pasted text's own cap.
 _HTML_BODY_LIMIT = int(svc.MAX_PASTED_HTML_BYTES * 1.25) + 65_536
-_LISTING_BODY_LIMIT = discover_svc.MAX_PASTED_LISTING_CHARS * 4 + 65_536
 _TOO_LARGE = "The pasted text is too large."
 
 
@@ -138,14 +131,3 @@ def get_identified_resource(run_id: str = Query(min_length=1, max_length=40),
             summary="Recent pasted-URL imports: what worked, how, and why not")
 def get_extractions(limit: int = Query(15, ge=1, le=svc.MAX_EXTRACTIONS)):
     return svc.recent_extractions(limit)
-
-
-@router.post("/discover/bulk-extract/pasted", dependencies=[require_permission("jobs.start")],
-             response_model=DiscoverJobStarted, responses=_ERRS,
-             openapi_extra=_body_schema(DiscoverBulkPastedRequest),
-             summary="Job: extract catalogue entries from pasted listing text")
-async def post_bulk_extract_pasted(request: Request):
-    body = await _capped_json(request, DiscoverBulkPastedRequest, _LISTING_BODY_LIMIT)
-    require_engines_allowed(request, body.engine)
-    return await run_in_threadpool(discover_svc.bulk_extract_pasted, body.text,
-                                   body.source_label, body.engine)

@@ -88,6 +88,7 @@ describe('cancel hint table', () => {
   it('says how fast Cancel works for each kind of job', () => {
     expect(cancelHint('transcribe_3')).toBe('Cancel: stops at once.')
     expect(cancelHint('softsub_video_3')).toBe('Cancel: stops at once.')
+    expect(cancelHint('export_video_3')).toBe('Cancel: stops at once.')
     expect(cancelHint('translate_3')).toContain('stops after the current AI request (usually under a minute, up to 5')
     expect(cancelHint('translate_3')).toContain('still billed')
     expect(cancelHint('bulk_translate_3')).toBe('Cancel: stops after the current batch.')

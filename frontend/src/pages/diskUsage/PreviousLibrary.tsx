@@ -1,9 +1,10 @@
 /*
  * "Previous library" under Library tools > Storage: the copies of the library
- * a restore left beside the library folder (it holds the media of titles
- * added since a database-only backup) and the copy kept before the last Reset
- * library, shown as one entry. Deleting needs the word DELETE typed; the
- * server refuses while a restore or job runs, or when the size changed.
+ * a restore left beside the library folder (titles and files the backup did
+ * not have) and the copy kept before the last Reset library, shown as one
+ * entry. Deleting needs the word DELETE typed; the server refuses while a
+ * restore or job runs, when the size changed, or while a title still needs a
+ * file that is only there.
  */
 import { useCallback, useEffect, useState } from 'react'
 
@@ -52,8 +53,8 @@ export function PreviousLibraryCard({ onChanged }: { onChanged: (message: string
           {formatDecimalBytes(kept.size_bytes)} · {kept.file_count} file{kept.file_count === 1 ? '' : 's'}
         </p>
         <p className="muted du-why">
-          Kept beside the library folder by a restore (with the media of titles added since a database-only backup,
-          and folders that backup did not have) or before the last Reset library. Check the library before deleting it.
+          Kept beside the library folder by a restore (with the titles and files the backup did not have) or before
+          the last Reset library. Check the library before deleting it.
         </p>
         {confirming ? (
           <TypedConfirm

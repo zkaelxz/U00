@@ -684,24 +684,25 @@ def test_start_job_raising_keeps_the_upload(client, isolated_db, monkeypatch):
     assert not any(n.startswith(".") for n in os.listdir(db.drama_dir(did)))
 
 
-def test_stale_staged_uploads_are_recovered_never_deleted(client, isolated_db, monkeypatch):
+def test_stale_staged_uploads_are_recovered_and_cut_off_ones_removed(client, isolated_db, monkeypatch):
     import db
     from services import drama_service, media_upload_service as m
     did = db.create_drama(title_en="D")
     ddir = db.drama_dir(did)
     old_t = time.time() - m.EXTRACT_TIMEOUT_SECONDS - 60
     for name, data in ((".upload_old.mp4", b"crashed"), (".upload_new.mp4", b"live"),
-                       (".upload_x.part", b"partial"), ("notes.mp4", b"mine")):
+                       (".upload_cut.part", b"partial"), (".upload_now.part", b"arriving"), ("notes.mp4", b"mine")):
         with open(os.path.join(ddir, name), "wb") as f:
             f.write(data)
-        if name != ".upload_new.mp4":
+        if name not in (".upload_new.mp4", ".upload_now.part"):
             os.utime(os.path.join(ddir, name), (old_t, old_t))
     monkeypatch.setattr(drama_service, "job_running_for_drama", lambda _d: True)
     assert m.recover_stale_uploads(did) == 0  # a job may still be reading it
+    assert os.path.exists(os.path.join(ddir, ".upload_cut.part"))
     monkeypatch.undo()
     assert m.recover_all_stale_uploads() == 1
     assert list(_kept(did).values()) == [b"crashed"]
-    assert sorted(os.listdir(ddir)) == [".upload_new.mp4", ".upload_x.part", "kept_media", "notes.mp4"]
+    assert sorted(os.listdir(ddir)) == [".upload_new.mp4", ".upload_now.part", "kept_media", "notes.mp4"]
     # also at the drama's next upload
     os.utime(os.path.join(ddir, ".upload_new.mp4"), (old_t, old_t))
     assert _up(client, did, "a.mp3", b"aud").status_code == 200
@@ -988,7 +989,7 @@ def test_video_exports_refuse_plainly_once_the_video_was_replaced_by_audio(clien
     assert _replace_with_audio(client, did).status_code == 200
     ran = []
     monkeypatch.setattr(background_jobs, "run_cancellable", lambda *a, **kw: ran.append(a))
-    for path in ("burned-video", "softsub-video", "dubbed-video"):
+    for path in ("burned-video", "softsub-video", "dubbed-video", "export-video"):
         r = client.post(f"/api/export/dramas/{did}/{path}", json={})
         assert r.status_code == 422, (path, r.text)
         assert r.json()["error"]["message"] == "No source video uploaded for this title."

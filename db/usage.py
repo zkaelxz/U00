@@ -29,6 +29,7 @@ _member_spend_listeners = []
 # request's signed-in user is asked for through _spender_lookup.
 _spender = contextvars.ContextVar("baihe_spender", default=(None, None))
 _spender_lookup = None
+_price_unknown_lookup = None
 
 
 def on_spend(listener):
@@ -43,6 +44,19 @@ def set_spender_lookup(lookup) -> None:
     """Registers the request-time lookup (lib.acting.acting_user_id)."""
     global _spender_lookup
     _spender_lookup = lookup
+
+
+def set_price_unknown_lookup(lookup) -> None:
+    """Registers whether an engine's price is unknown right now (engine_registry.price_unknown)."""
+    global _price_unknown_lookup
+    _price_unknown_lookup = lookup
+
+
+def _price_unknown(engine) -> bool:
+    try:
+        return bool(_price_unknown_lookup and _price_unknown_lookup(engine))
+    except Exception:
+        return False
 
 
 @contextlib.contextmanager
@@ -125,13 +139,16 @@ def log_usage(drama_id: int | None, engine: str, model: str, operation: str,
     """input_tokens is the whole prompt; cache_read_tokens is the part of
     it a provider served from its prompt cache. The row records who the
     spending is for (current_spender), None for the PC owner or unknown.
+    A call whose price is unknown is stored without a cost (NULL): $0 would
+    pass it off as free wherever spend is shown.
 
     Never raises for a busy or full database: the request is already paid for, and an
     error here would fail its result, or make a retrying caller pay for it again."""
     user_id, job_id = db.current_spender(), _spender.get()[1]
+    cost = None if _price_unknown(engine) else estimated_cost_usd
     entry = (db.DB_PATH, {"drama_id": drama_id, "engine": engine, "model": model, "operation": operation,
                  "input_tokens": input_tokens, "output_tokens": output_tokens,
-                 "estimated_cost_usd": estimated_cost_usd, "created_at": clock.utcnow().isoformat(),
+                 "estimated_cost_usd": cost, "created_at": clock.utcnow().isoformat(),
                  "cache_read_tokens": cache_read_tokens or 0, "user_id": user_id})
     with _unsaved_lock:
         _unsaved.append(entry)
@@ -145,10 +162,10 @@ def log_usage(drama_id: int | None, engine: str, model: str, operation: str,
         raise
     for listener in _spend_listeners:
         try:
-            listener(estimated_cost_usd)
+            listener(cost or 0.0)
         except Exception:
             pass
-    if user_id is not None and estimated_cost_usd:
+    if user_id is not None and cost:
         for listener in _member_spend_listeners:
             try:
                 listener(user_id, job_id)
@@ -196,7 +213,7 @@ def get_logged_month_spend(now: datetime.datetime | None = None, since_reset: bo
         row = conn.execute(
             "SELECT COALESCE(SUM(estimated_cost_usd), 0) AS spent FROM usage_log WHERE created_at >= ?",
             (since,)).fetchone()
-    return float(row["spent"]) + sum(r["estimated_cost_usd"] for r in _unsaved_rows(since))
+    return float(row["spent"]) + sum(r["estimated_cost_usd"] or 0 for r in _unsaved_rows(since))
 
 
 def get_imported_month_spend(now: datetime.datetime | None = None) -> float:
@@ -234,11 +251,26 @@ def get_month_spend_by_user(now: datetime.datetime | None = None) -> dict:
     spend = {r["user_id"]: float(r["spent"]) for r in rows}
     for row in _unsaved_rows(since):
         if row["user_id"] is not None:
-            spend[row["user_id"]] = spend.get(row["user_id"], 0.0) + row["estimated_cost_usd"]
+            spend[row["user_id"]] = spend.get(row["user_id"], 0.0) + (row["estimated_cost_usd"] or 0)
     for user_id, usd in db.unbilled_bulk_usd_by_user().items():
         if user_id is not None:
             spend[user_id] = spend.get(user_id, 0.0) + usd
     return spend
+
+
+def get_month_unpriced_calls(now: datetime.datetime | None = None, since_reset: bool = True) -> dict:
+    """{user_id: calls} this month whose price is unknown, which every spend figure
+    leaves out; None is the PC owner. `since_reset` as in get_month_spend."""
+    since = _month_start(now or clock.utcnow(), since_reset)
+    with contextlib.closing(db.get_conn()) as conn:
+        rows = conn.execute(
+            "SELECT user_id, COUNT(*) AS calls FROM usage_log "
+            "WHERE created_at >= ? AND estimated_cost_usd IS NULL GROUP BY user_id", (since,)).fetchall()
+    calls = {r["user_id"]: int(r["calls"]) for r in rows}
+    for row in _unsaved_rows(since):
+        if row["estimated_cost_usd"] is None:
+            calls[row["user_id"]] = calls.get(row["user_id"], 0) + 1
+    return calls
 
 
 def get_logged_user_month_spend(user_id: int, now: datetime.datetime | None = None) -> float:
@@ -247,7 +279,7 @@ def get_logged_user_month_spend(user_id: int, now: datetime.datetime | None = No
         row = conn.execute(
             "SELECT COALESCE(SUM(estimated_cost_usd), 0) AS spent FROM usage_log "
             "WHERE created_at >= ? AND user_id = ?", (since, user_id)).fetchone()
-    return float(row["spent"]) + sum(r["estimated_cost_usd"] for r in _unsaved_rows(since)
+    return float(row["spent"]) + sum(r["estimated_cost_usd"] or 0 for r in _unsaved_rows(since)
                                      if r["user_id"] == user_id)
 
 
@@ -321,7 +353,8 @@ def get_usage_summary(drama_id: int | None = None, visible_to: int | None = None
                        COALESCE(SUM(output_tokens),0) as output_tokens,
                        COALESCE(SUM(cache_read_tokens),0) as cache_read_tokens,
                        COALESCE(SUM(estimated_cost_usd),0) as estimated_cost_usd,
-                       COUNT(*) as call_count
+                       COUNT(*) as call_count,
+                       COUNT(*) - COUNT(estimated_cost_usd) as unpriced_calls
                 FROM usage_log u JOIN dramas d ON d.id = u.drama_id WHERE {clause}
             """, params).fetchone()
         elif drama_id:
@@ -330,7 +363,8 @@ def get_usage_summary(drama_id: int | None = None, visible_to: int | None = None
                        COALESCE(SUM(output_tokens),0) as output_tokens,
                        COALESCE(SUM(cache_read_tokens),0) as cache_read_tokens,
                        COALESCE(SUM(estimated_cost_usd),0) as estimated_cost_usd,
-                       COUNT(*) as call_count
+                       COUNT(*) as call_count,
+                       COUNT(*) - COUNT(estimated_cost_usd) as unpriced_calls
                 FROM usage_log WHERE drama_id = ?
             """, (drama_id,)).fetchone()
         else:
@@ -339,7 +373,8 @@ def get_usage_summary(drama_id: int | None = None, visible_to: int | None = None
                        COALESCE(SUM(output_tokens),0) as output_tokens,
                        COALESCE(SUM(cache_read_tokens),0) as cache_read_tokens,
                        COALESCE(SUM(estimated_cost_usd),0) as estimated_cost_usd,
-                       COUNT(*) as call_count
+                       COUNT(*) as call_count,
+                       COUNT(*) - COUNT(estimated_cost_usd) as unpriced_calls
                 FROM usage_log
             """).fetchone()
     return dict(row)
@@ -359,6 +394,15 @@ def get_spend_for_dramas(drama_ids) -> float:
     return total
 
 
+def get_drama_spend_by_operation(drama_id: int) -> dict:
+    """{operation: estimated USD} for everything logged against one title, ever."""
+    with contextlib.closing(db.get_conn()) as conn:
+        rows = conn.execute(
+            "SELECT COALESCE(operation, ''), COALESCE(SUM(estimated_cost_usd), 0) FROM usage_log "
+            "WHERE drama_id = ? GROUP BY operation", (drama_id,)).fetchall()
+    return {op: float(total or 0.0) for op, total in rows}
+
+
 def get_usage_by_drama(visible_to: int | None = None):
     """Per-drama cost breakdown, joined with drama titles, for the dashboard.
     Includes translation_engine so the dashboard can show "$0.00 (free)"
@@ -376,6 +420,7 @@ def get_usage_by_drama(visible_to: int | None = None):
                    COALESCE(SUM(u.cache_read_tokens),0) as cache_read_tokens,
                    COALESCE(SUM(u.estimated_cost_usd),0) as estimated_cost_usd,
                    COUNT(u.id) as call_count,
+                   COUNT(u.id) - COUNT(u.estimated_cost_usd) as unpriced_calls,
                    COALESCE(SUM(lower(u.model) LIKE '%-cloud' OR lower(u.model) LIKE '%:cloud'), 0)
                        as cloud_call_count
             FROM dramas d LEFT JOIN usage_log u ON u.drama_id = d.id

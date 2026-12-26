@@ -189,7 +189,7 @@ test.describe('Simple', () => {
 
   test('a line kept under All waits for All: Need a look opens on its first card, and All on the kept line', async ({ page }) => {
     seedPlaceLines()
-    await page.goto('/#/drama/3')
+    await page.goto('/#/drama/3/review')
     await expect(queueRadio(page)).toBeChecked()
     await allRadio(page).check({ force: true })
     await expect(row(page, 1)).toBeVisible()
@@ -200,7 +200,7 @@ test.describe('Simple', () => {
     await expect.poll(() => kept(page)).toContain('"lines":{')
     await leave(page)
 
-    await page.goto('/#/drama/3')
+    await page.goto('/#/drama/3/review')
     await expect(queueRadio(page)).toBeChecked()
     await expect(row(page, 24)).toHaveAttribute('aria-current', 'true')
     await expect(page.locator('.review-line .review-idx')).toHaveText(['#24', '#7', '#12'])
@@ -300,7 +300,7 @@ test('picking All with a search still in the box of another view reopens on the 
 test('work in Need a look keeps the place in All, and each view reopens on its own line', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
   seedPlaceLines()
-  await page.goto('/#/drama/3')
+  await page.goto('/#/drama/3/review')
   await allRadio(page).check({ force: true })
   await expect(row(page, 1)).toBeVisible()
   await page.getByRole('button', { name: 'Next page' }).first().click()
@@ -317,7 +317,7 @@ test('work in Need a look keeps the place in All, and each view reopens on its o
     .toMatchObject({ queue: { lineNumber: 7, page: 1 }, lines: { lineNumber: 55, page: 2 } })
   await leave(page)
 
-  await page.goto('/#/drama/3')
+  await page.goto('/#/drama/3/review')
   await expect(queueRadio(page)).toBeChecked()
   await expect(row(page, 7)).toHaveAttribute('aria-current', 'true')
   await allRadio(page).check({ force: true })
@@ -480,7 +480,7 @@ test.describe('a restore still on its way gives way to the person', () => {
   test('the main button still opens the first card, not the card kept in the queue', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('baihe.pref.title.view', '"simple"'))
     seedPlaceLines()
-    await page.goto('/#/drama/3')
+    await page.goto('/#/drama/3/review')
     await row(page, 7).locator('.review-idx').click()
     await expect.poll(() => kept(page)).toContain('"queue":{')
     await allRadio(page).check({ force: true })

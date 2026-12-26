@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { shot } from './shots'
 
 // Every page sits in one column, up to 1440px, so wider monitors add gutters instead of stretching some pages and not others.
-const PAGES = ['#/', '#/jobs', '#/sources', '#/discover', '#/settings', '#/translate', '#/library-tools', '#/diagnostics', '#/manga']
+const PAGES = ['#/', '#/jobs', '#/sources', '#/settings', '#/translate', '#/library-tools', '#/diagnostics', '#/manga']
 const WIDTHS = [1280, 1600, 1920]
 const COLUMN_MAX = 1440
 const RAIL_MAX = 240 // 15rem expanded rail at 16px root

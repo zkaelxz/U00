@@ -6,7 +6,8 @@ import { coverThumbUrl } from '../../api/metadata'
 import { listAllSeries } from '../../api/series'
 import { ButtonLink } from '../../components/Button'
 import { Card } from '../../components/Card'
-import { ErrorBanner } from '../../components/ErrorBanner'
+import { RetryBanner } from '../../components/RetryBanner'
+import { EmptyState } from '../../components/EmptyState'
 import { PageShell } from '../../components/PageShell'
 import { useLoad } from '../../hooks/useLoad'
 import { plural } from '../../labels'
@@ -18,7 +19,8 @@ import './seriesPage.css'
 // streamer: one streamer's series ("" for the series with none); undefined: the top level.
 export default function SeriesListPage({ streamer }: { streamer?: string }) {
   const [query, setQuery] = useState('')
-  const all = useLoad(listAllSeries, 0)
+  const [reloads, setReloads] = useState(0)
+  const all = useLoad(listAllSeries, reloads)
   const items = useMemo(() => all.data?.items ?? [], [all.data])
   const byStreamer = streamer === undefined && items.some((s) => s.streamer)
   const inFolder = useMemo(() => (streamer === undefined ? items : seriesOfStreamer(items, streamer)), [items, streamer])
@@ -39,11 +41,12 @@ export default function SeriesListPage({ streamer }: { streamer?: string }) {
       ]} />}
       meta={all.data && (byStreamer ? plural(total, 'streamer') : total === 1 ? '1 series' : `${total} series`)}
     >
-      <ErrorBanner error={all.error} />
+      <RetryBanner error={all.error} onRetry={() => setReloads((n) => n + 1)} />
       {streamer === undefined && all.data && total === 0 && (
         <Card>
-          <p className="muted">No series yet. Add a title to a new series from its details.</p>
-          <div className="actions"><ButtonLink href={routeHref({ name: 'library' })}>Go to Library</ButtonLink></div>
+          <EmptyState variant="first-run" action={<ButtonLink href={routeHref({ name: 'library' })}>Go to Library</ButtonLink>}>
+            No series yet: add a title to a new series from its details.
+          </EmptyState>
         </Card>
       )}
       {total > 6 && (
@@ -68,7 +71,7 @@ export default function SeriesListPage({ streamer }: { streamer?: string }) {
               </li>
             ))}
           </ul>
-          {folders.length === 0 && <p className="muted">No streamers match "{query}".</p>}
+          {folders.length === 0 && <EmptyState variant="filtered" onClear={() => setQuery('')}>No streamers match "{query}".</EmptyState>}
           <p className="muted">A streamer is a name you give a series in its Settings tab.</p>
         </Card>
       )}
@@ -89,11 +92,13 @@ export default function SeriesListPage({ streamer }: { streamer?: string }) {
               </li>
             ))}
           </ul>
-          {shown.length === 0 && <p className="muted">No series match "{query}".</p>}
+          {shown.length === 0 && <EmptyState variant="filtered" onClear={() => setQuery('')}>No series match "{query}".</EmptyState>}
         </Card>
       )}
       {streamer !== undefined && all.data && total === 0 && (
-        <p className="muted">No series are filed under this streamer now.</p>
+        <EmptyState variant="first-run" action={<ButtonLink href={routeHref({ name: 'series-list' })}>All series</ButtonLink>}>
+          No series are filed under this streamer now.
+        </EmptyState>
       )}
     </PageShell>
   )

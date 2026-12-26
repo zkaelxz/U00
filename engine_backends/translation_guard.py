@@ -192,7 +192,7 @@ class RejectedReason(str):
 def flag_unusable_replies(lines, rejected) -> None:
     """Flags lines left untranslated because every reply for them was
     unusable. rejected: {line id: reason} from an engine that checks each
-    value (OllamaEngine.last_rejected); anything else flags nothing."""
+    value (its last_rejected); anything else flags nothing."""
     if not isinstance(rejected, dict):
         return
     for ln in lines:

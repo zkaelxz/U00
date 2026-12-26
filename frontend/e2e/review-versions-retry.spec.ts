@@ -77,6 +77,8 @@ test('Use this version: two steps, then the English is replaced and the list rel
   const list = page.getByTestId('versions-list')
   await list.getByRole('button', { name: 'Use this version Earlier pass', exact: true }).click()
   await expect(list.getByRole('button', { name: 'Confirm: replace the English with Earlier pass' })).toBeVisible()
+  // The label is wider than the side pane, so it has to wrap for Cancel to stay on screen.
+  await expect(list.getByRole('button', { name: 'Cancel' })).toBeInViewport()
   expect(calls).toBe(0)
   await expect(list).toContainText('Press again to use Earlier pass')
   await shot(page, 'records-use-version-armed-desktop', true)

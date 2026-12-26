@@ -5,7 +5,7 @@ import { aiUnavailableText, engineGate, ollamaAnswer } from './engineReady'
 import { startOptions } from './startFrom'
 
 const eng = (name: string, over: Partial<TranslateEngine> = {}): TranslateEngine => ({
-  name, label: name, free: false, models: null, key_configured: true, model_labels: {}, cloud_models: [], package_installed: true, ...over,
+  name, label: name, free: false, models: null, key_configured: true, model_labels: {}, cloud_models: [], package_installed: true, price_unknown: false, ...over,
 })
 
 describe('engineGate', () => {
@@ -37,6 +37,13 @@ describe('engineGate', () => {
     const list = [eng('ollama', { key_configured: false })]
     expect(engineGate(list, 'ollama', null)).toBeNull()
     expect(engineGate(list, 'ollama', true)).toBeNull()
+  })
+
+  it("sends an OpenAI-compatible server that isn't set up to its own card, not to a key", () => {
+    const g = engineGate([eng('openai_compatible', { key_configured: false })], 'openai_compatible', null)
+    expect(g).toMatchObject({ id: 'engine_server', action: 'settings', card: 'openai-compatible' })
+    expect(g?.reason).not.toMatch(/key/i)
+    expect(engineGate([eng('openai_compatible')], 'openai_compatible', null)).toBeNull()
   })
 
   it('is null for an engine that can run', () => {

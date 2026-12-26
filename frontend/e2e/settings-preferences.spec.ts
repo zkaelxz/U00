@@ -15,6 +15,7 @@ const PREFS = {
   scene_aware_batches: true,
   scanlate_chapter_brief: true,
   scanlate_page_image: true,
+  scanlate_cast_pictures: true,
   scanlate_sfx_gloss: true,
   quick_read_cover_pages: "",
   scanlate_match_text_color: false,
@@ -29,6 +30,7 @@ const PREFS = {
   novel_parallel_chapters: 3,
   claude_reasoning: 'default',
   openai_reasoning: 'default',
+  openai_compatible_model: '',
   translate_alignment_check: true,
   episode_summary_engine: 'claude',
   monthly_cap_usd: null as number | null,
@@ -64,9 +66,10 @@ function overview() {
     notify_on_completion: false,
     use_gpu: false,
     gemini_free_tier: false,
-    bulk_auto_resume: false,
+    openai_compatible_free: null as boolean | null,
+    openai_compatible_at_home: false,
     preferences: { ...PREFS },
-    endpoints: { ollama_url: null as string | null },
+    endpoints: { ollama_url: null as string | null, openai_compatible_url: null as string | null },
     upload_max_mb_from_env: false,
     effective_upload_max_mb: 20480,
     monthly_cap_env_usd: 0,
@@ -145,6 +148,39 @@ test('defaults for new titles save only what changed', async ({ page }) => {
     { path: '/api/settings', body: { default_style_note: 'Keep it short.' } },
   ])
   await expect(s.locator('.card-meta')).toHaveText('English (UK) · style note')
+  expect(unmocked).toEqual([])
+})
+
+test('a tab left open never saves over text another tab saved', async ({ page }) => {
+  const { state, posts, unmocked } = await mockSettings(page)
+  await page.goto('/#/settings')
+  await openSettingsGroups(page, 'Engines and keys')
+  const s = await open(page, 'Translation style')
+  const note = s.getByLabel('Style note', { exact: true })
+  const chapters = s.getByLabel('Chapters or scenes translated at once', { exact: true })
+
+  // A field that could not be saved keeps its text while the page takes in what the other tab saved.
+  await chapters.fill('lots')
+  await page.keyboard.press('Tab')
+  await expect(s.getByRole('alert')).toContainText('whole number')
+  state.preferences.default_style_note = 'Keep it short.'
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(note).toHaveValue('Keep it short.')
+  await expect(chapters).toHaveValue('lots')
+
+  await chapters.fill('2')
+  await page.keyboard.press('Tab')
+  await expect(s.getByRole('status')).toHaveText('✓ Saved')
+  expect(posts).toEqual([{ path: '/api/settings', body: { novel_parallel_chapters: 2 } }])
+
+  // Text typed and taken back is not a change either.
+  await note.fill('x')
+  await note.fill('Keep it short.')
+  await page.keyboard.press('Tab')
+  state.preferences.default_style_note = 'Keep it formal.'
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(note).toHaveValue('Keep it formal.')
+  expect(posts).toHaveLength(1)
   expect(unmocked).toEqual([])
 })
 

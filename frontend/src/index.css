@@ -363,6 +363,9 @@ body {
    between pages. The routes with no shell (title workspace, readers) sit in .app-bounded. */
 .app-bounded { max-width: var(--content-max); margin-inline: auto; }
 
+/* The page runs edge to edge (viewport-fit=cover in index.html). On a phone held sideways this keeps everything in it clear of the notch and the round corners; what is fixed to the screen adds the same room itself. */
+.app-shell { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+
 /* ---- header + top nav ---- */
 /* --app-header-h is the header's measured height (nav/useHeaderHeight); --bar-h is what other sticky pieces offset
    from, and a page with its own sticky strip (Workspace) redefines it as header + strip. */
@@ -404,6 +407,14 @@ h4 { margin-block: 1.67em; font-size: 0.83em; }
 .skip-link { position: absolute; min-height: 44px; display: inline-flex; align-items: center; left: var(--space-2); top: -4rem; z-index: 100; padding: var(--space-2) var(--space-3); background: var(--surface); color: var(--text); border: 2px solid var(--accent); border-radius: var(--radius-md); }
 .skip-link:focus { top: var(--space-2); }
 #main-content:focus { outline: none; }
+
+/* A focused control must not be scrolled to a place under the sticky header or the phone bar. Per control, not scroll-padding
+   on html, because --bar-h and --page-inset-bottom are set further down. The bars' own controls are left out: their room
+   above would scroll the page to the top to make it. */
+:where(a[href], button, input, select, textarea, summary, [tabindex]):where(:not(:is(.app-header, .app-rail, .phone-bar, .ws-strip, .ws-next-bar, .review-toolbar, .review-editbar, .review-selbar, .selection-bar, .review-float, dialog) *)) {
+  scroll-margin-top: calc(var(--bar-h, 0px) + var(--space-2));
+  scroll-margin-bottom: calc(var(--page-inset-bottom, 0px) + var(--space-2));
+}
 
 a { color: var(--accent-text); text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); transition: text-decoration-color var(--dur-2) var(--ease); }
 /* A faint underline keeps inline links findable without the heavy default; hover and focus restore it. */
@@ -514,6 +525,8 @@ a.button-link:hover { border-color: var(--accent); background: color-mix(in srgb
 .filters { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-2); }
 .filters input { flex: 1 1 200px; width: auto; }
 .filters select { width: auto; flex: 1 1 140px; }
+.filters label { display: flex; flex-direction: column; flex: 1 1 140px; margin: 0; font-size: var(--text-sm); color: var(--muted); }
+.filters label select { width: 100%; flex: none; }
 
 .delete-confirm { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
 
@@ -560,24 +573,26 @@ dd { margin: 0; }
 .error-banner { border-color: var(--bad); color: var(--bad); }
 /* A long message must not squeeze Dismiss into a one-letter column. */
 .error-banner > button.link { flex-shrink: 0; white-space: nowrap; align-self: flex-start; }
-/* WarnBar (components/WarnBar.tsx): one thin line. With a mouse a long message is cut short and its full text is the
-   tooltip; a touch screen can't hover, so there it wraps instead. */
+/* WarnBar (components/WarnBar.tsx): the whole message, wrapped, with its link and × beside it. */
 .warn-bar { display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); background: var(--warn-bar-bg); color: var(--text); font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: var(--leading-tight); }
 .warn-bar-bad { background: var(--bad-soft); box-shadow: inset 3px 0 0 var(--bad); }
-.warn-bar-shell { margin: var(--space-3) 0; }
 .warn-bar-text { flex: 1 1 auto; min-width: 0; }
 .warn-bar-action { flex: none; white-space: nowrap; }
 .warn-bar-close { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--text-lg); cursor: pointer; }
 .warn-bar-close:hover:not(:disabled) { background: none; color: var(--text); }
-@media (hover: hover) and (min-width: 641px) {
-  .warn-bar-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-}
 @media (hover: none) {
   .warn-bar-action > :is(a, button), .warn-bar-close { min-height: 44px; display: inline-flex; align-items: center; }
 }
 @media (max-width: 640px) {
   .warn-bar-action > :is(a, button), .warn-bar-close { min-height: 44px; display: inline-flex; align-items: center; }
 }
+/* NoticeHost (components/NoticeHost.tsx): the shell's notices above the page, lined up with the page's edges. */
+.notice-host { display: flex; flex-wrap: wrap; align-items: start; justify-content: end; gap: 0 var(--space-2); margin: var(--space-3) 0; }
+.notice-list { flex: 1 1 20rem; display: grid; gap: var(--space-2); min-width: 0; }
+.notice-host .warn-bar-action > a, .notice-host .warn-bar-close, .notice-host .notice-more { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.notice-host .warn-bar-close { margin-inline-end: calc(-1 * var(--space-2)); }
+/* As wide for "+2 more" as for "Show less", so the bars beside it keep their width; the margin is a bar's own padding, which puts it level with the first one. */
+.notice-host .notice-more { min-width: 6rem; margin-block: var(--space-1); }
 
 .stage-source { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 
@@ -697,6 +712,7 @@ div.section-flat div.section-flat > .section-flat-head .section-title { font-siz
   a.button-link { min-height: 44px; padding-block: 10px; }
   summary { min-height: 44px; padding-block: 10px; }
   .confirm-button button.link { min-height: 44px; }
+  .disabled-reason :is(a, button.link) { display: inline-flex; align-items: center; min-height: 44px; }
   label:has(> input[type='checkbox']), label:has(> input[type='radio']),
   .toggle-list .field-item { min-height: 44px; display: inline-flex; align-items: center; gap: var(--space-2); }
   .toggle-list .field-item { display: flex; }
@@ -753,46 +769,41 @@ html[data-style='soft'] .header-end.has-room details.you-menu > summary { border
 input[type='file']::file-selector-button { font: inherit; padding: 6px 14px; margin-right: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-weight: 600; cursor: pointer; transition: border-color var(--dur-2) var(--ease); }
 input[type='file']::file-selector-button:hover { border-color: var(--accent); }
 input[type='file'] { color: var(--muted); max-width: 100%; }
-.selection-bar { position: sticky; z-index: 4; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); padding: var(--space-2) var(--space-3); display: grid; gap: var(--space-2); min-width: 0; }
-/* Fixed to the bottom, not in the flow: opening select mode, or the hint line changing height, must not push the list around, and a top bar would cover the page header. The page keeps room below its last row (scroll-padding and content padding) so no row is stuck under the bar. */
-.selection-bar.wide { position: fixed; bottom: calc(var(--page-inset-bottom, 0px) + var(--space-3)); left: var(--page-inset-left, var(--space-4)); right: var(--page-inset-right, var(--space-4)); max-width: 80rem; margin-inline: auto; box-shadow: var(--shadow-pop); }
-/* Related controls sit in clusters (edit, run, danger) with room between them; Delete stays at the far end, away from the safe actions. The bar wraps by cluster, so a narrow window never strands one button. */
-.selection-bar.wide { padding: var(--space-3) var(--space-4); gap: var(--space-2); }
-.selection-bar.wide .bar-row { align-items: flex-start; gap: var(--space-3) var(--space-5, var(--space-4)); }
-.selection-bar.wide .bar-actions { flex: 1 1 0; min-width: 0; align-items: flex-start; gap: var(--space-3) var(--space-5, var(--space-4)); }
-.selection-bar.wide .bar-count { display: flex; align-items: center; gap: var(--space-3); min-height: 36px; white-space: nowrap; }
-.bar-cluster { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
-.selection-bar.wide .bar-danger { margin-left: auto; }
-.selection-bar.wide button, .selection-bar.wide select { min-height: 36px; }
-.selection-bar.wide .bar-group select { width: 9rem; min-width: 0; max-width: none; }
-.selection-bar.wide button { padding-inline: 0.75rem; white-space: nowrap; }
-.selection-bar.wide .bar-group { gap: var(--space-2); }
-.selection-bar.wide .bar-group label { white-space: nowrap; }
-.selection-bar.wide .bar-hints { display: grid; gap: var(--space-1); font-size: var(--text-sm, 0.85em); }
-html:has(.selection-bar.wide) { scroll-padding-bottom: 9rem; }
-.app-shell:has(.selection-bar.wide) .app-content { padding-bottom: 9rem; }
-/* The clusters wrap into more rows on a narrow window, so the bar is taller. */
-@media (max-width: 1100px) {
-  html:has(.selection-bar.wide) { scroll-padding-bottom: 18rem; }
-  .app-shell:has(.selection-bar.wide) .app-content { padding-bottom: 18rem; }
-}
+.selection-bar { position: sticky; z-index: 4; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); padding: var(--space-2) var(--space-3); min-width: 0; }
 .selection-bar p { margin: 0; }
-.bar-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.bar-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; flex: 1 1 auto; }
-.bar-group { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
-.bar-group select { width: auto; }
+/* The messages under the row; an empty live region takes no room. */
+.selection-bar > :not(.bar-row, :empty) { margin-top: var(--space-2); }
+/* Fixed to the bottom, not in the flow: opening select mode, or the bar changing height, must not push the list around, and a top bar would cover the page header. The page keeps room below its last row for the bar's height (SelectionBar publishes --selbar-h), so no row is stuck under it. */
+.selection-bar.wide { position: fixed; bottom: calc(var(--page-inset-bottom, 0px) + max(var(--space-3), env(safe-area-inset-bottom, 0px))); left: calc(var(--page-inset-left, var(--space-4)) + env(safe-area-inset-left, 0px)); right: calc(var(--page-inset-right, var(--space-4)) + env(safe-area-inset-right, 0px)); max-width: 80rem; margin-inline: auto; padding: 6px var(--space-3); box-shadow: var(--shadow-pop); }
+html:has(.selection-bar.wide) { scroll-padding-bottom: calc(var(--selbar-h, 0px) + var(--space-6)); }
+.app-shell:has(.selection-bar.wide) .app-content { padding-bottom: calc(var(--selbar-h, 0px) + var(--space-5)); }
 .selection-bar.phone { grid-column: 1 / -1; bottom: env(safe-area-inset-bottom, 0); box-shadow: var(--shadow-pop); }
-.selection-bar.phone .bar-row { flex-wrap: nowrap; justify-content: space-between; }
-/* The menu body is placed against the bar (sticky is already a positioned box), so it never overflows the screen. */
-.selection-bar.phone .bar-menu { position: static; }
-.bar-menu > summary { list-style: none; cursor: pointer; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field-bg); }
-.bar-menu > summary::-webkit-details-marker { display: none; }
-.bar-menu > summary::after { content: ' \25B4'; }
-.bar-menu-body { position: absolute; bottom: calc(100% + var(--space-2)); left: 0; right: 0; width: auto; transform: none; max-height: 70vh; overflow-y: auto; padding: var(--space-3); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 -2px 12px color-mix(in srgb, var(--text) 18%, transparent); }
-.bar-menu-body .bar-actions, .bar-menu-body .bar-group, .bar-menu-body .bar-cluster { flex-direction: column; align-items: stretch; }
-.bar-menu-body .bar-cluster + .bar-cluster { padding-top: var(--space-3); border-top: 1px solid var(--border); }
-.bar-menu-body .bar-group select { width: 100%; }
-.bar-menu-body button:not(.link), .bar-menu-body select { min-height: 48px; }
+.bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.bar-row > :is(.btn, .bar-count), .bar-group .btn { white-space: nowrap; }
+/* Narrow: the count, then the buttons at the far end. */
+.bar-count { margin-right: auto; }
+/* Wide: two labelled groups, then Delete at the far end, away from the safe actions. Run goes to the next row whole, with Delete, when it does not fit beside Change. */
+.bar-row.is-wide { align-items: flex-start; gap: var(--space-1) var(--space-3); }
+.bar-row.is-wide .bar-count { margin-right: 0; }
+.bar-row.is-wide select { width: 9rem; min-width: 0; }
+.bar-row.is-wide input { width: 10rem; }
+/* Lower than controls elsewhere, so two rows of them with their reasons still leave the list its room. */
+.bar-row.is-wide { --control-h: 32px; }
+.bar-row.is-wide :is(.btn, select, input) { padding-block: 2px; }
+.bar-row.is-wide :is(.bar-count, .bar-label, .bar-toggle) { display: inline-flex; align-items: center; min-height: var(--control-h); }
+@media (pointer: coarse) { .bar-row.is-wide { --control-h: 44px; } }
+.bar-group { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); }
+.bar-label { color: var(--muted); font-size: var(--text-sm); }
+.bar-end, .bar-end > .bar-group, .bar-cell:has(.disabled-reason) { flex: 1 1 auto; }
+.bar-end > .btn-danger { margin-left: auto; }
+/* The reason fills its cell but never widens it: the buttons decide what fits on a row. */
+.bar-cell .disabled-reason { contain: inline-size; font-size: var(--text-sm); line-height: 1.3; }
+.bar-toggle { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; cursor: pointer; }
+.bar-sheet, .bar-sheet section { display: grid; gap: var(--space-2); }
+.bar-sheet { gap: var(--space-4); }
+.bar-sheet h3 { margin: 0; font-size: var(--text-sm); color: var(--muted); }
+.bar-sheet p { margin: 0; }
+.bar-sheet :is(.btn, select, input, .bar-toggle) { width: 100%; min-height: 44px; }
 /* `!important` on the list padding reset: `.panel ul` (index.css) out-ranks a single class, and removing it brings the indent back. */
 .deletable-list { list-style: none; padding: 0 !important; }
 .deletable-list > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
@@ -811,6 +822,13 @@ html:has(.selection-bar.wide) { scroll-padding-bottom: 9rem; }
 .rename-form .field-item { flex: 1 1 12rem; min-width: 0; }
 .rename-form .error { flex-basis: 100%; margin: 0; }
 .confirm-button { display: inline-flex; align-items: center; gap: var(--space-2); }
+/* The second step names the item, so its label can be long. A red or blue one wraps as its container does, like the
+   plain first step: .btn's one line on desktop would push Cancel out of a narrow card or side pane. Secondary keeps
+   that line: its one label is short, and a row menu would shrink around a wrapped one. */
+.confirm-button > :is(.btn-danger, .btn-primary):not(.btn-sm) { white-space: inherit; }
+/* Cancel keeps its one line beside a long name, where a phone's .btn may wrap. Not flex: none: in a setup check's row both
+   buttons are 100% wide, and a Cancel that can't shrink would leave the confirm button a few letters' width. */
+.confirm-button > button + button { white-space: nowrap; }
 .voice-play { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
 .voice-play-error { white-space: normal; font-size: var(--text-sm); }
 .admin-block { display: grid; gap: var(--space-2); }
@@ -1158,25 +1176,25 @@ html:not([data-style='soft']) .setting-list > .field-item:not(:first-child), htm
 .toolbar-row { display: flex; align-items: center; gap: var(--space-3); flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
 /* The search box starts wide enough for its whole placeholder, so the row wraps before the text is cut. */
 .toolbar-row > .toolbar-search { flex: 1 1 21rem; max-width: 28rem; }
-.filters-menu { position: relative; }
-.filters-menu > summary { list-style: none; cursor: pointer; }
-.filters-menu > summary::-webkit-details-marker { display: none; }
-.filters-menu > summary::after { content: '▾'; margin-left: var(--space-1); }
-.filters-menu-panel { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 20; display: grid; gap: var(--space-3); width: max-content; max-width: min(34rem, 90vw); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-pop); }
+.toolbar-menu { position: relative; }
+.toolbar-menu > summary { list-style: none; cursor: pointer; }
+.toolbar-menu > summary::-webkit-details-marker { display: none; }
+.toolbar-menu > summary::after { content: '▾'; margin-left: var(--space-1); }
+.toolbar-menu-panel { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 20; display: grid; gap: var(--space-3); width: max-content; max-width: min(34rem, 90vw); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-pop); }
 /* Closed, the panel still has a box in Chrome's details layout and would widen the page. */
-.filters-menu:not([open]) .filters-menu-panel { display: none; }
-.filters-menu.align-end .filters-menu-panel { left: auto; right: 0; }
-.filters-menu-panel .filters select { width: 15rem; }
-.quick-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.toolbar-menu:not([open]) .toolbar-menu-panel { display: none; }
+.toolbar-menu.align-end .toolbar-menu-panel { left: auto; right: 0; }
+.toolbar-menu-panel .filters select { width: 15rem; }
 /* Selects in a toolbar row keep a natural width: the global 100% would make each one a full-width row. */
 .toolbar-row select { width: auto; flex: 0 1 15rem; min-width: 10rem; }
-/* The sort icon's select is an invisible layer over the 44px icon, so it takes the icon's size. */
-.toolbar-row .sort-icon select { min-width: 0; }
 .toolbar-end { display: flex; align-items: center; gap: var(--space-1); margin-left: auto; }
 /* More filters: a closed summary sits in the row; open, it becomes its own full-width row below. */
 .list-count { margin: 0; }
+.list-counts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
 .empty-note { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .empty-note p { margin: 0; }
+.empty-state { display: grid; justify-items: start; gap: var(--space-2); }
+.empty-state p { margin: 0; }
 
 /* Drama grid: cover-style cards; the title link covers the card. */
 .drama-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--space-4); }
@@ -1329,7 +1347,7 @@ dialog.sheet details.section { border: 0; padding-inline: 0; margin: 0; }
   .section-body > * + :is(.setting-list, details.section, .actions) { margin-top: var(--space-2); }
   :is(.card-body, .section-body) > :is(.btn, button, .actions, .settings-actions) + * { margin-top: var(--space-2); }
   .field-row { gap: var(--space-4); margin-bottom: var(--space-4); }
-  .actions, .row-actions, .bar-actions, .settings-actions, .check-row { gap: var(--space-3); }
+  .actions, .row-actions, .settings-actions, .check-row { gap: var(--space-3); }
   .panel > h2:first-child:where(:not(.subhead)), .card > h2:first-child:where(:not(.subhead)), .section-body > h2:first-child:where(:not(.subhead)) { margin: 0 0 var(--space-3); }
   .source-panel > h2:first-child:where(:not(.subhead)) { margin: 0 0 calc(-1 * var(--space-1)); }
   /* Panels without a table don't clip: the 4px focus glow of a button at the panel edge stays whole. */
@@ -1353,7 +1371,7 @@ dialog.sheet details.section { border: 0; padding-inline: 0; margin: 0; }
 
 /* Phone Library: the filters live in a Sheet, one control per row. */
 .filter-sheet { display: grid; gap: var(--space-3); }
-.filter-sheet .filters select { width: 100%; flex-basis: 100%; }
+.filter-sheet .filters label { flex-basis: 100%; }
 @media (max-width: 640px) {
   /* The sheet scrolls, so Create and Cancel stay in reach however long the form is. */
   .create-form .sheet-actions { position: sticky; bottom: 0; z-index: 1; padding-block: var(--space-2); background: var(--bg); border-top: 1px solid var(--border); }

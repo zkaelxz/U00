@@ -36,17 +36,47 @@ jobs:
       # The tier files are audited separately because requirements.txt is only
       # their union; each run resolves the full dependency tree, not just the
       # listed names, so transitive advisories are caught too.
-      - name: Audit requirements
+      # The lock is what the installer really ships: its hash-pinned wheels can differ from
+      # what the tier files resolve to today. It holds win_amd64 hashes only; --disable-pip
+      # audits it without installing on Linux.
+      - name: Audit requirements and the installer's wheel set
         run: |
-          pip-audit -r requirements-core.txt
-          pip-audit -r requirements-media.txt
-          pip-audit -r requirements-optional.txt
-
-      # What the installer really ships: the hash-pinned wheels (pip and every
-      # transitive dependency) can differ from what the tier files resolve to today.
-      - name: Audit the installer's wheel set
-        # The lock holds win_amd64 hashes only; --disable-pip audits it without installing on Linux.
-        run: pip-audit --disable-pip -r installer/wheels.lock.txt
+          # Pillow has no fixed release for this advisory, which is only about its ImageMath
+          # module. It is skipped only while there is no fix and the app never uses ImageMath.
+          if git grep -n ImageMath -- '*.py' ':!tests'; then
+            echo "The app now uses Pillow's ImageMath: the skipped advisory no longer holds" >&2
+            exit 1
+          fi
+          audit() {
+            out="$RUNNER_TEMP/$1.json"; shift
+            # pip-audit exits 1 for any advisory; the script below decides which ones count.
+            pip-audit "$@" -f json -o "$out" || test -s "$out"
+          }
+          audit core -r requirements-core.txt
+          audit media -r requirements-media.txt
+          audit optional -r requirements-optional.txt
+          audit wheels --disable-pip -r installer/wheels.lock.txt
+          python3 - "$RUNNER_TEMP"/{core,media,optional,wheels}.json <<'PY'
+          import json, sys
+          skipped = ("pillow", "CVE-2026-137940")
+          bad, used = [], False
+          for path in sys.argv[1:]:
+              packages = json.load(open(path))["dependencies"]
+              # An empty list means pip-audit did not really run.
+              if not packages:
+                  sys.exit(f"pip-audit checked no packages in {path}")
+              for p in packages:
+                  for v in p.get("vulns", []):
+                      name, fixes = p["name"].lower(), v["fix_versions"]
+                      if (name, v["id"]) == skipped and not fixes:
+                          used = True
+                          continue
+                      bad.append(f"{name} {p['version']}: {v['id']}, fixed in {', '.join(fixes) or 'no release yet'}")
+          if not used:
+              print(f"::warning::{skipped[1]} is no longer skipped anywhere: remove the skip from dependency-audit-code.yml")
+          print("advisories, not skipped:", *sorted(set(bad)) or ["none"], sep="\n  ")
+          sys.exit(1 if bad else 0)
+          PY
 
   npm:
     runs-on: ubuntu-latest

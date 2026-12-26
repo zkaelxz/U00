@@ -709,6 +709,7 @@ def _start_registered(session_id, out_dir, url, source_language, whisper_size, s
                                  "private": private, "viewers": set(),
                                  "term_hints": term_hints, "glossary_target": glossary_target,
                                  "owner_user_id": acting.acting_user_id(),
+                                 "spend_guards": (spend_guard, *((chat["spend_guard"],) if chat else ())),
                                  "chat": live_chat.ChatBoard() if chat else None}
     try:
         started = job_launch.start_job(
@@ -893,7 +894,15 @@ def _save_fix_to_glossary(principal, target, source, english) -> None:
     kind, item_id = target
     ownership_service.require_editable(principal, kind, item_id)
     if kind == "drama":
-        glossary_service.upsert_glossary_term(item_id, {"term_original": source, "term_translation": english})
+        fix = {"term_original": source, "term_translation": english}
+        try:
+            glossary_service.upsert_glossary_term(item_id, fix)
+        except ConflictError as exc:
+            term_id = (exc.details or {}).get("term_id")
+            if term_id is None:
+                raise
+            # A fix is meant to correct the term the glossary has; its notes and other fields stay.
+            glossary_service.upsert_glossary_term(item_id, {**fix, "id": term_id})
         return
     # A series' own term keeps its notes and other fields; only the translation changes.
     match = next((r for r in db.list_glossary_terms(item_id) if r["term_original"] == source), None)
@@ -962,6 +971,13 @@ def _time_left(status, session_id) -> Optional[int]:
     return None if left is None else int(left)
 
 
+def _spent_usd(entry) -> Optional[float]:
+    """The session's translation cost so far, cues and chat together; None on a free or unpriced engine.
+    Read from the guards, not the session budget: under a monthly cap a session has no budget."""
+    spent = [s for g in entry.get("spend_guards") or () if (s := g.spent_usd()) is not None]
+    return round(sum(spent), 4) if spent else None
+
+
 def get_session(session_id, after=0, principal=None) -> dict:
     """{status, message, progress, cues[after:], next_index, the lag figures}.
     Never a traceback, a filesystem path or a key. A cue is added untranslated and
@@ -1016,6 +1032,7 @@ def get_session(session_id, after=0, principal=None) -> dict:
             "time_left_seconds": (left := _time_left(status, session_id)),
             "can_extend": left is not None and status == "running" and _started(principal, entry),
             "has_glossary": _may_save_fix(principal, entry.get("glossary_target")),
+            "spent_usd": _spent_usd(entry) if _started(principal, entry) else None,
             **{name: cast((entry.get("stats") or {}).get(name, 0)) for name, cast in STAT_FIELDS.items()},
             "cues": out, "next_index": max(after, len(cues))}
 

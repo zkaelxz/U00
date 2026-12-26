@@ -5,7 +5,8 @@
  * next pages preloaded, keys and tap thirds, a page scrubber, the typeset
  * image and the text boxes (a side panel on desktop, a bottom Sheet on
  * phones). Without ?page it resumes at the saved page; progress is saved a
- * second after the page changes. Server text is rendered as text only.
+ * second after the page changes, and with ?page (an old tab, a link) only
+ * once the reader has moved on from it. Server text is rendered as text only.
  * "Translate" opens the Scanlate panel (comic/ScanlatePanel.tsx: upload,
  * translate, redo, export); it is shown at once when there are no pages.
  */
@@ -18,12 +19,13 @@ import { comicApi, comicImageUrl } from '../api/comic'
 import { RetryBanner } from '../components/RetryBanner'
 import { Sheet } from '../components/Sheet'
 import { buttonClass } from '../components/uiClasses'
-import { SourceLink } from './discover/ExternalLink'
+import { SourceLink } from '../components/ExternalLink'
 import { useJob } from '../hooks/useJob'
 import { useDelayedSave } from '../hooks/useDelayedSave'
 import { useHolds } from '../hooks/useHolds'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { accountKnown, sendWhenKnown } from '../hooks/useSession'
+import { claimDrafts } from '../hooks/useStageDraft'
 import { routeHref } from '../router'
 import { jobFailed } from '../types/jobs'
 import type { ComicPageInfo, ComicPagesResponse } from '../types/comic'
@@ -48,6 +50,7 @@ import { ComicGoTo, ComicPager, ComicPhoneSettings, ComicViewControl } from './c
 import { ComicToggles } from './comic/ComicToggles'
 import { PageTextSheet, PhoneBottomBar, PhoneMore, PhoneTopBar } from './comic/PhoneBars'
 import { ComicLines } from './comic/ComicText'
+import { useLeftText } from './comic/useLeftText'
 import { LineEditSheet, type TappedLine } from './comic/LineEditSheet'
 import { ComicMoreMenu } from './comic/ComicMoreMenu'
 import { ComicPageBadge } from './comic/ComicPageBadge'
@@ -80,6 +83,7 @@ import { readerClasses, usePagedReader } from './comic/usePagedReader'
 import { pageFilter, useReaderLook } from './comic/readerLook'
 import { useSpreads } from './comic/useSpreads'
 import { useReadAhead } from './comic/useReadAhead'
+import { useTouched } from './comic/useTouched'
 import './reader/reader.css'
 import './comic/comic.css'
 import { browserStorage } from '../hooks/usePersistedState'
@@ -140,8 +144,9 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   const stageRef = useRef<HTMLDivElement>(null)
   // The page the server already has, so an unchanged page is not re-sent.
   const lastSaved = useRef<number | null>(null)
-  // The reader has been on a page other than the start page.
+  // Someone has gone to a page other than the one it opened on.
   const [moved, setMoved] = useState(false)
+  const touched = useTouched()
   // Text-box requests already sent, by page id.
   const requested = useRef(new Set<number>())
 
@@ -153,6 +158,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     api.getDrama(id).then(
       (d) => {
         if (cancelled) return
+        claimDrafts(d)
         setTitle(d.title_en || d.title_zh || `Title #${d.id}`)
         setSourceUrl(d.source_url ?? null)
       },
@@ -293,10 +299,11 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
         setResumeDismissed(true)
         requestJump(target)
       }
+      if (target !== current && (!fromScroll || initialPage === null || touched.current)) setMoved(true)
       setPicked(target)
       replacePage(id, target)
     },
-    [count, id, visible, current, requestJump],
+    [count, id, visible, current, requestJump, initialPage, touched],
   )
 
   const { warningMenu, flash, goToWarning } = useWarningMenu(id, data, current, go)
@@ -306,7 +313,8 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     [id, prefs.typeset, original.originals, lowData.active],
   )
   const chapterSrcs = useMemo(() => storyPictures(pages, srcFor), [pages, srcFor]), { spreads, spread, label: spreadCounter, pagerLabel } = useSpreads(prefs, visible, pages, current, true)
-  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id, tapZones: look.tapZones, invertTaps: look.invertTaps, phone })
+  const { onTextTap, leftTextSheet } = useLeftText(stageRef, regions, data?.source_language || 'zh')
+  const { paged, rtl, chrome, forbidden, figureRef, figures, onProblem, zoom, act, step, panels } = usePagedReader({ stageRef, pages, prefs, current, count, go, srcFor, spreads, panelsFor: id, tapZones: look.tapZones, invertTaps: look.invertTaps, phone, onTextTap })
 
   usePageJump({
     activeJump,
@@ -330,18 +338,16 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
   const goListed = useCallback((i: number) => go(visible[i - 1] ?? i), [go, visible])
 
   // Save progress a second after the page settles; a refusal (no lines.edit) is ignored.
-  // Without the server's saved page, only a page the reader moved to is saved.
-  if (!moved && current !== null && count && current !== start) setMoved(true)
-  const pageToSave = useMemo(
-    () => (current === null || !count || (!progressKnown && !moved) ? null : { id, page: current }),
-    [id, current, count, progressKnown, moved],
-  )
-  useDelayedSave(pageToSave, PROGRESS_DELAY_MS, (p, leaving) => {
-    const at = Date.now()
+  // Without the server's saved page, or with one named by the address (an old tab would
+  // overwrite a newer place just by loading), only a page the reader moved to is saved.
+  // Only another page makes a new value: a page list that reloads must not date the page on show again.
+  const savable = count > 0 && (moved || (progressKnown && initialPage === null))
+  const pageToSave = useMemo(() => (current === null || !savable ? null : { id, page: current }), [id, current, savable])
+  useDelayedSave(pageToSave, PROGRESS_DELAY_MS, (p, leaving, shownAt) => {
     sendWhenKnown(`comic.progress.${p.id}`, (f) => {
       // Asked when it is sent: a page put off and then turned back from must not be saved.
       if (lastSaved.current === p.page) return
-      comicApi.saveProgress(p.id, p.page, at, leaving ? keepaliveFetch : f).then(
+      comicApi.saveProgress(p.id, p.page, shownAt, leaving ? keepaliveFetch : f).then(
         (r) => {
           lastSaved.current = r.last_page
         },
@@ -367,7 +373,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     if (!textKey) return
     for (const n of textKey.split(',').map(Number)) {
       const p = pages[n - 1]
-      if (!p || !p.has_regions || requested.current.has(p.id)) continue
+      if (!p || !(p.has_regions || p.has_left_text) || requested.current.has(p.id)) continue
       requested.current.add(p.id)
       comicApi.regions(id, p.id).then(
         (res) => setRegions((r) => ({ ...r, [p.id]: res })),
@@ -412,7 +418,8 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
     () => scopeCounts(pages, chapters, currentPage?.chapter_id ?? null),
     [pages, chapters, currentPage],
   )
-  const panel = (
+  // Its remembered choices are read as it mounts, so not before claimDrafts() has seen the title.
+  const panel = title === null && titleError === null ? null : (
     <ScanlatePanel
       dramaId={id}
       pageId={currentPage?.id ?? null}
@@ -486,6 +493,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
               regions={overlayFor(p)}
               described={p.has_regions ? loadedText(p) : NO_REGIONS}
               boxText={!phone}
+              leftText={loadedText(p)}
               flashBoxes={flash?.page === n ? flash.boxes : undefined}
               onLineTap={canEdit ? (idx) => setEditing({ pageId: p.id, number: n, idx }) : undefined}
               menu={{ dramaId: id, title: title ?? '' }}
@@ -651,6 +659,7 @@ export default function ComicPage({ id, page: routePage }: { id: number; page: n
         </Sheet>
       )}
       {editing && <LineEditSheet dramaId={id} line={editing} onClose={() => setEditing(null)} onSaved={setWatchedJob} />}
+      {leftTextSheet}
       {phone && currentPage && current !== null && (
         <PageTextSheet open={linesOpen} onClose={() => setLinesOpen(false)} page={current} state={regionsFor(currentPage)} onRetry={() => retryText(currentPage.id)} textOn={prefs.text} onHideBoxes={() => { setPrefs({ ...prefs, text: false }); setLinesOpen(false) }} />
       )}

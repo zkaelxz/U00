@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
 import {
   addAdminUser, deleteAdminUser, listAdminUsers, revokeUserAdmin, revokeUserSessions, setUserActive, setUserDisplayName, setUserJobLimit, setUserPaidLimit, setUserPermission,
@@ -8,15 +8,15 @@ import { Badge } from '../../components/Badge'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
-import { HelpTip } from '../../components/HelpTip'
 import { Section } from '../../components/Section'
 import { Toggle } from '../../components/Toggle'
 import { WarnBar } from '../../components/WarnBar'
 import type { PcMode } from '../../hooks/usePcOnly'
 import { useSession } from '../../hooks/useSession'
-import { routeHref } from '../../router'
+import { routeHref, useRoute } from '../../router'
 import type { AdminUser } from '../../types/adminUsers'
 import {
+  ADD_PRESETS, addPersonLabel, addPersonRequest, type AddPreset,
   canChangeUsers, canViewUsers, CHANGES_AT_PC, FIND_PEOPLE_AT, MAX_DISPLAY_NAME_CHARS, MAX_EMAIL_CHARS, matchesPerson, paidSpendText, personStatus,
   revokeAdminBlock, jobsTodayText, lastSeenText, rowBlocks, showDeleteUser, showRevokeAdmin, rightAbout, rightName, showRights,
 } from './adminUsers'
@@ -53,8 +53,11 @@ function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; 
   const [pendingRight, setPendingRight] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [adding, setAdding] = useState(false)
+  const [added, setAdded] = useState<AdminUser | null>(null)
   const [find, setFind] = useState('')
   const [openRef, open] = useDetailsOpen()
+  const route = useRoute()
+  const wantedUser = route.name === 'admin' ? route.user : undefined
 
   // Leaves the error alone: the reload after a refused action must not hide why.
   const load = useCallback(() => {
@@ -144,7 +147,10 @@ function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; 
             )}
             {canChange && pc === 'local' && (
               <button type="button" className={buttonClass('secondary', 'sm')} aria-expanded={adding}
-                onClick={() => setAdding((a) => !a)}>+ Add person</button>
+                onClick={() => {
+                  setAdded(null)
+                  setAdding((a) => !a)
+                }}>+ Add person</button>
             )}
           </div>
         )}
@@ -152,10 +158,12 @@ function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; 
           <AddPersonForm busy={busy !== null} onAdded={(u) => {
             setError(null)
             setAdding(false)
-            setNote(`${u.email} was added. Their first Google sign-in links the account.`)
+            setNote('')
+            setAdded(u)
             load()
           }} />
         )}
+        {added && !adding && <AddedCard user={added} onDone={() => setAdded(null)} />}
         {users === null ? (
           !error && <p className="muted">Loading…</p>
         ) : users.length === 0 ? (
@@ -165,7 +173,7 @@ function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; 
         ) : (
           <ul className="admin-people" aria-label="People">
             {shown.map((u) => (
-              <PersonRow key={u.id} user={u} users={users} pc={pc} busy={busy} canChange={canChange}
+              <PersonRow key={u.id} user={u} users={users} pc={pc} busy={busy} canChange={canChange} arrive={u.id === wantedUser}
                 onRun={(what) => void run(u, what)}
                 onName={(name) => saveWith(() => setUserDisplayName(u.id, name))}
                 onPaidLimit={(usd) => saveWith(() => setUserPaidLimit(u.id, usd))}
@@ -181,8 +189,10 @@ function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; 
   )
 }
 
-function PersonRow({ user: u, users, pc, busy, canChange, onRun, onName, onPaidLimit, onJobLimit }: {
+function PersonRow({ user: u, users, pc, busy, canChange, arrive, onRun, onName, onPaidLimit, onJobLimit }: {
   user: AdminUser
+  // A link named this person (Settings > Costs' Change on their limit): open the row and bring it into view.
+  arrive: boolean
   users: AdminUser[]
   pc: PcMode
   busy: Busy
@@ -203,9 +213,21 @@ function PersonRow({ user: u, users, pc, busy, canChange, onRun, onName, onPaidL
     : ''
   const whyId = `admin-user-why-${u.id}`
   const quiet = buttonClass('ghost', 'sm')
+  const rowRef = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const row = rowRef.current
+    if (!arrive || !row) return
+    row.open = true
+    // After the page's own scroll to the People card, which runs on the next frame.
+    const frame = requestAnimationFrame(() => {
+      row.scrollIntoView({ block: 'start' })
+      row.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [arrive])
   return (
     <li>
-      <details className="admin-person">
+      <details ref={rowRef} className="admin-person">
         <summary className="admin-person-row">
           <span className="admin-person-who">
             <strong>{u.display_name || u.email}</strong>
@@ -261,63 +283,114 @@ function PersonRow({ user: u, users, pc, busy, canChange, onRun, onName, onPaidL
   )
 }
 
-/** Allowlists an email with the household rights; `python -m api add-user` from the page. */
+/** Adds a person as a household member or a member with paid engines up to their own limit;
+ * `python -m api add-user` from the page. Never an admin: that stays `python -m api grant-admin`. */
 function AddPersonForm({ busy, onAdded }: { busy: boolean; onAdded: (user: AdminUser) => void }) {
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
+  const [preset, setPreset] = useState<AddPreset>('member')
+  const [paidLimit, setPaidLimit] = useState('')
   const [extension, setExtension] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [touched, setTouched] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const presetLabel = useId()
+  const request = addPersonRequest({ email, name, preset, paidLimit, extension })
+  const problem = 'problem' in request ? request.problem : null
   const submit = async () => {
+    setTouched(true)
+    if (!('value' in request) || adding) return
     setAdding(true)
     setError(null)
     try {
-      const u = await addAdminUser({ email: email.trim(), display_name: name.trim(), extension_send: extension })
-      setEmail('')
-      setName('')
-      setExtension(false)
-      onAdded(u)
+      onAdded(await addAdminUser(request.value))
     } catch (e) {
       setError(e)
     } finally {
       setAdding(false)
     }
   }
+  const label = addPersonLabel(name)
+  const blocked = busy || adding || !email.trim()
   return (
     <form className="admin-add-user" aria-label="Add a person" onSubmit={(e) => {
       e.preventDefault()
-      if (email.trim() && !adding) void submit()
+      if (email.trim()) void submit()
     }}>
-      <div className="field-label-row">
-        <h3 className="subhead">Add a person</h3>
-        <HelpTip label="Add a person" id="admin-add-user-help">
-          They sign in with Google using this email. They start with the household rights (see the library, read and
-          edit subtitles, start and stop jobs, use Review, play audio and video, add their own titles, and import
-          chapters from novel and comic sites); switch on more in Rights once they are added.
-        </HelpTip>
-      </div>
-      {/* Left visible: without it the person's first sign-in fails before it reaches Baihe. */}
-      <p className="muted">
-        While your Google app is in testing, also add the same email to its test users (Google Cloud Console, OAuth
-        consent screen), or Google refuses the sign-in before it reaches Baihe.
-      </p>
+      <h3 className="subhead">Add a person</h3>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
-      <Field label="Email">
-        <input type="email" required autoComplete="off" spellCheck={false} maxLength={MAX_EMAIL_CHARS}
-          value={email} disabled={adding} onChange={(e) => setEmail(e.target.value)} />
-      </Field>
-      <Field label="Name (optional)">
+      <Field label="Name">
         <input type="text" autoComplete="off" maxLength={MAX_DISPLAY_NAME_CHARS}
           value={name} disabled={adding} onChange={(e) => setName(e.target.value)} />
       </Field>
+      <Field label="Google email">
+        <input type="email" required autoComplete="off" spellCheck={false} maxLength={MAX_EMAIL_CHARS}
+          value={email} disabled={adding} onChange={(e) => setEmail(e.target.value)} />
+      </Field>
+      <div className="field-item">
+        <div className="field-label-row"><span id={presetLabel}>What can they do?</span></div>
+        <div className="field-control">
+          <div className="segmented" role="radiogroup" aria-labelledby={presetLabel}>
+            {ADD_PRESETS.map((p) => (
+              <label key={p.value}>
+                <input type="radio" name={`${presetLabel}-preset`} value={p.value} checked={preset === p.value}
+                  disabled={adding} onChange={() => setPreset(p.value)} />
+                <span>{p.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      </div>
+      <dl className="admin-add-presets">
+        {ADD_PRESETS.map((p) => (
+          <div key={p.value}>
+            <dt>{p.label}</dt>
+            <dd>
+              {p.about}
+              {p.value === 'paid' && preset === 'paid' && (
+                <Field label="Paid limit a month (USD)" help="Paid engines stop for them once this month's spending reaches it. You can change it on their row later."
+                  error={touched ? problem : null}>
+                  <input type="text" inputMode="decimal" autoComplete="off" placeholder="5"
+                    value={paidLimit} disabled={adding} onChange={(e) => setPaidLimit(e.target.value)} />
+                </Field>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
       <Field label="Also allow the browser extension and Baihe Grab" help={rightAbout('extension.send') ?? undefined}>
         <Toggle checked={extension} disabled={adding} onChange={setExtension} />
       </Field>
       <div className="actions">
-        <button type="submit" className={buttonClass('primary')} disabled={busy || adding || !email.trim()}>
-          {adding ? 'Adding…' : 'Add person'}
+        <button type="submit" className={buttonClass('primary')} disabled={blocked}>
+          {adding ? 'Adding…' : label}
         </button>
       </div>
     </form>
+  )
+}
+
+/** After Add: how the new person gets in, and the Google test-user reminder. */
+function AddedCard({ user, onDone }: { user: AdminUser; onDone: () => void }) {
+  const who = user.display_name || user.email
+  return (
+    <div className="diag-stack admin-added" role="group" aria-label={`${who} was added`} data-testid="admin-added">
+      <p>
+        <strong>{`${who} can sign in now.`}</strong>{' '}
+        <span className="muted">{`${user.email} was added. Their first Google sign-in links the account.`}</span>
+      </p>
+      <ol className="admin-added-steps">
+        <li>Send them your Baihe web address.</li>
+        <li>{`They sign in with Google as ${user.email}.`}</li>
+      </ol>
+      {/* Without it the person's first sign-in fails before it reaches Baihe. */}
+      <p className="muted">
+        While your Google app is in testing, also add the same email to its test users (Google Cloud Console, OAuth
+        consent screen), or Google refuses the sign-in before it reaches Baihe.
+      </p>
+      <div className="actions">
+        <button type="button" className={buttonClass('ghost')} onClick={onDone}>Done</button>
+      </div>
+    </div>
   )
 }

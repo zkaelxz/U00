@@ -79,11 +79,11 @@ def test_get_settings_overview_shape(tmp_path, isolated_db):
     env_path = _write_env(tmp_path, "BAIHE_CLAUDE_KEY=sk-test\n")
     overview = settings_service.get_settings_overview(env_path)
     assert set(overview) == {"engine_keys", "gpu_limit_enabled", "gpu_max_parallel", "notify_on_completion",
-                             "desktop_popups", "use_gpu", "gemini_free_tier", "bulk_auto_resume", "offer_provider_models", "remote_uploads", "remote_uploads_since", "remote_uploads_auto_off",
-                             "preferences", "endpoints",
+                             "desktop_popups", "use_gpu", "gemini_free_tier", "offer_provider_models", "remote_uploads", "remote_uploads_since", "remote_uploads_auto_off",
+                             "preferences", "endpoints", "openai_compatible_free", "openai_compatible_at_home",
                              "upload_max_mb_from_env", "effective_upload_max_mb",
                              "monthly_cap_env_usd", "effective_monthly_cap_usd", "month_spend_usd",
-                             "month_spend_imported_usd", "month_spend_counted_usd", "month_spend_reset_at", "choices"}
+                             "month_unpriced_calls", "month_spend_imported_usd", "month_spend_counted_usd", "month_spend_reset_at", "choices"}
     assert overview["engine_keys"]["claude"] is True
     assert isinstance(overview["gpu_limit_enabled"], bool)
     assert isinstance(overview["notify_on_completion"], bool)

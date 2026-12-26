@@ -907,6 +907,28 @@ class TestEditBankEntry:
         assert os.listdir(db.VOICE_BANK_DIR) == [row["clip_filename"]]
         assert row["name"] == "V" and row["ref_text"] == "old"
 
+    def test_a_change_is_not_an_error_when_the_old_clip_is_still_playing(self, client, isolated_db, tools,
+                                                                         monkeypatch):
+        eid = self._entry(client)
+        old = db.get_voice_bank_entry(eid)["clip_filename"]
+        remove = os.remove
+
+        def held(path, *a, **kw):
+            if os.path.basename(path) in held.names:
+                raise PermissionError(13, "in use")
+            return remove(path, *a, **kw)
+        held.names = {old}
+        monkeypatch.setattr(os, "remove", held)
+        r = client.post(f"/api/library/voice-bank/{eid}/clip",
+                        files={"file": ("n.mp3", b"ID3new", "audio/mpeg")}, headers=LOCAL_HDR)
+        assert r.status_code == 200, r.text
+        new = db.get_voice_bank_entry(eid)["clip_filename"]
+        assert new != old and os.path.exists(os.path.join(db.VOICE_BANK_DIR, new))
+        held.names = {new}
+        r = client.post(f"/api/library/voice-bank/{eid}/delete", json={"confirm": True}, headers=LOCAL_HDR)
+        assert r.status_code == 200, r.text
+        assert db.get_voice_bank_entry(eid) is None
+
     def test_replace_clip_rejects_bad_input_and_keeps_old_voice(self, client, isolated_db, tools):
         eid = self._entry(client)
         old = db.get_voice_bank_entry(eid)["clip_filename"]

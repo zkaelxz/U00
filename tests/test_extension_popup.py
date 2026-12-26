@@ -390,6 +390,19 @@ def test_quick_translate_hides_the_several_chapters_controls_and_says_why():
     assert out["save"] == {"continueComic": True, "seriesCountRow": True, "continueQuickNote": False}
 
 
+def test_picks_outlive_a_popup_closed_before_anything_was_sent():
+    out = _node("popup_picks", "x")
+    assert out["before"] == {"drama": "", "textDirection": "zh:en", "typesetFont": "default"}
+    assert out["kept"] == {"drama": "5", "textDirection": "ja:en", "typesetFont": "wild_words"}
+    assert out["elsewhere"] == ""
+
+
+def test_picking_auto_forgets_the_sites_title_and_a_title_auto_found_is_not_kept():
+    out = _node("popup_picks", "x")
+    assert out["backToAuto"] == ""
+    assert (out["autoFound"], out["afterAutoRun"]) == ("6", "")
+
+
 def test_the_draw_over_page_switch_is_saved_and_applied_to_the_open_page_at_once():
     out = _node("popup_controls", "x")
     assert out["stored"] == [{"overlay": False}]

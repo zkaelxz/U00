@@ -80,10 +80,10 @@ def test_prune_drops_rows_past_retention(isolated_db):
 
 
 def test_settings_changes_count_the_key_not_the_value(isolated_db):
-    settings_service.set_settings({"default_locale": "en-GB", "bulk_auto_resume": False})
+    settings_service.set_settings({"default_locale": "en-GB", "use_gpu": True})
     ucs.flush()
     rows = [r for r in _rows() if r[1] == "setting"]
-    assert sorted(r[2] for r in rows) == ["bulk_auto_resume", "default_locale"]
+    assert sorted(r[2] for r in rows) == ["default_locale", "use_gpu"]
     assert "en-GB" not in json.dumps(rows)
 
 
@@ -247,11 +247,10 @@ class TestUsageLoggerMeter:
     def test_a_meter_set_at_creation_counts_paid_calls_only(self, isolated_db, monkeypatch):
         from engine_backends import paid_calls
         monkeypatch.setattr(db, "log_usage", lambda *a, **kw: None)
-        monkeypatch.setattr(paid_calls, "FREE_ENGINES", {"free-local"})
         meter = paid_calls.RunMeter()
         with paid_calls.metering(meter):
             paid = paid_calls.usage_logger(None, "claude", self._engine(), "extension_translate")
-            free = paid_calls.usage_logger(None, "free-local", self._engine(), "extension_translate")
+            free = paid_calls.usage_logger(None, "fake", self._engine(), "extension_translate")
         outside = paid_calls.usage_logger(None, "claude", self._engine(), "extension_translate")
         paid(1000, 500)
         paid(1000, 500)

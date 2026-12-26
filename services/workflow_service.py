@@ -105,3 +105,58 @@ def get_drama_progress(drama_id: int) -> dict:
             "has_dub_track": has_dub_track, "has_narration_track": has_narration_track,
             "exported": exported,
             "stages": [{"key": k, "state": state(k)} for k in STAGE_KEYS]}
+
+
+# Usage-log operations by what the title page's Cost row calls them; anything else counts only in the total.
+# A batch run logs the same name with "_bulk" added, and the Reflect stages all start "reflect_".
+_TRANSLATION_OPERATIONS = frozenset({"translate", "translate_offpeak", "retry_blocked_line", "stronger_line",
+                                     "fix_flagged_line"})
+_CHECK_OPERATIONS = frozenset({"flag_review", "consistency_check", "translation_notes", "emotion_detect"})
+
+
+def _cost_part(operation: str) -> str | None:
+    base = operation.removesuffix("_bulk")
+    if base in _TRANSLATION_OPERATIONS or base.startswith("reflect_"):
+        return "translation"
+    if base in _CHECK_OPERATIONS:
+        return "checks"
+    return None
+
+
+def get_title_overview(drama_id: int) -> dict:
+    """The facts the title page's Overview shows beside its steps: what the
+    title has cost (from the usage log), what made its lines, how long its
+    lines run, its owner's display name and whether the household sees it.
+    NotFoundError for an unknown drama. No path, file name or email."""
+    import datetime
+
+    import db
+    import raw_transcript
+    from services import ownership_service
+    ownership_service.require_drama(drama_id)
+    spend = db.get_drama_spend_by_operation(drama_id)
+    translation = sum(v for op, v in spend.items() if _cost_part(op) == "translation")
+    checks = sum(v for op, v in spend.items() if _cost_part(op) == "checks")
+    try:
+        raw = raw_transcript.load_latest(os.path.join(db.DRAMAS_DIR, str(drama_id))) or {}
+    except (OSError, ValueError):
+        # An unreadable transcript only leaves the speech engine out.
+        raw = {}
+    translated = db.latest_line_provenance(drama_id) or {}
+    translated_at = (datetime.datetime.fromtimestamp(translated["created_at"], datetime.timezone.utc).isoformat()
+                     if translated.get("created_at") else None)
+    made_at = max((t for t in (raw.get("created_at"), translated_at) if t), default=None)
+    _count, last_end, _words = db.line_reading_stats(drama_id)
+    owner = db.get_item_ownership("drama", drama_id) or {}
+    user = db.auth_get_user(owner["owner_user_id"]) if owner.get("owner_user_id") is not None else None
+    return {
+        "drama_id": drama_id,
+        "cost": {"total_usd": sum(spend.values()), "translation_usd": translation, "checks_usd": checks},
+        "made": {"made_at": made_at,
+                 "speech_engine": raw.get("backend") or None, "speech_model": raw.get("model") or None,
+                 "translation_engine": translated.get("engine") or None,
+                 "translation_model": translated.get("model") or None},
+        "length_seconds": float(last_end or 0.0),
+        "owner_name": ((user or {}).get("display_name") or None),
+        "private": bool(owner.get("is_private") or owner.get("series_is_private")),
+    }

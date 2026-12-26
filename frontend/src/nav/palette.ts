@@ -36,11 +36,10 @@ const PAGE_KEYWORDS: Record<string, string> = {
   diagnostics: 'health logs disk usage',
   jobs: 'queue progress running',
   translate: 'translate text',
-  'make-subtitles': 'find & add search discover transcribe srt whisper audio video file link new title quick translate',
+  'make-subtitles': 'find & add search transcribe srt whisper audio video file link new title quick translate',
   sources: 'online browse tracked series tracking following recently read history find search sites sources comics novels websites manage sites pace sign in',
   updates: 'new chapters live channels scheduled streams whats new check now followed',
   history: 'reading read opened resume recent',
-  discover: 'find titles online discover sources download novel chapters comics sites',
   live: 'stream youtube captions',
   benchmark: 'compare models arena golden',
 }
@@ -220,9 +219,9 @@ export function isPaletteShortcut(e: KeyLike): boolean {
 export const PALETTE_LABEL = 'Search pages, settings, titles and help'
 export const PALETTE_OPEN_EVENT = 'baihe:open-palette'
 
-// Library, Add and its tabs, Browse, History, Jobs, Settings and Help have a search box of their own, which "/" goes to.
+// Library, Add, Browse, History, Jobs, Settings and Help have a search box of their own, which "/" goes to.
 const OWN_SEARCH_ROUTES: ReadonlySet<Route['name']> = new Set([
-  'library', 'make-subtitles', 'discover', 'sources', 'history', 'jobs', 'settings', 'help',
+  'library', 'make-subtitles', 'sources', 'history', 'jobs', 'settings', 'help',
 ])
 
 export function pageHasOwnSearch(route: Route): boolean {

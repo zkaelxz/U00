@@ -99,29 +99,55 @@ export function listWebReads(storage: Pick<Storage, 'length' | 'key' | 'getItem'
   }).sort((a, b) => b.at - a.at)
 }
 
-export function loadLastRead(storage: Pick<StorageLike, 'getItem'> | null, source: string, series: string): LastRead | null {
-  const raw = readPref<unknown>(storage, lastKey(source, series), null) as Partial<LastRead> | null
-  return raw && typeof raw.chapter === 'string' && raw.chapter && Number.isInteger(raw.page) && (raw.page as number) >= 1
+const asPlace = (raw: unknown): LastRead | null =>
+  isRecord(raw) && typeof raw.chapter === 'string' && raw.chapter && Number.isInteger(raw.page) && (raw.page as number) >= 1
     ? { chapter: raw.chapter, page: raw.page as number }
     : null
+
+export function loadLastRead(storage: Pick<StorageLike, 'getItem'> | null, source: string, series: string): LastRead | null {
+  return asPlace(readPref<unknown>(storage, lastKey(source, series), null))
 }
 
 type SeriesKey = { source: string; series_id: string }
 
+const moveKey = (id: number) => `sources.moveUndo.${id}`
+
 /**
  * After a series moved to another source: this browser's place follows to the matching chapter, at the same page.
  * The old place is kept under the move's id, so undoing the move can put it back. A chapter the new source
- * doesn't have leaves the new series without a place rather than at a wrong one.
+ * doesn't have leaves the new series without a place rather than at a wrong one. `info` names the new series.
  */
 export function moveLastRead(
   storage: StorageLike | null, from: SeriesKey, to: SeriesKey,
-  done: { migration_id: number; pairs: { old_chapter_id: string; new_chapter_id: string }[] },
+  done: { migration_id: number; pairs: { old_chapter_id: string; new_chapter_id: string }[] }, info: ReadInfo,
 ): void {
   const at = loadLastRead(storage, from.source, from.series_id)
   if (!at) return
-  writePref(storage, `sources.moveUndo.${done.migration_id}`, { source: from.source, series_id: from.series_id, at })
-  const chapter = done.pairs.find((p) => p.old_chapter_id === at.chapter)?.new_chapter_id
   // A move is not a read, so the place keeps its old time in Read online.
-  if (chapter) saveLastRead(storage, to.source, to.series_id, { chapter, page: at.page }, readAt(storage, from.source, from.series_id))
+  const time = readAt(storage, from.source, from.series_id)
+  writePref(storage, moveKey(done.migration_id), { source: from.source, series_id: from.series_id, at, time })
+  const moved = new Map(done.pairs.map((p) => [p.old_chapter_id, p.new_chapter_id]))
+  const chapter = moved.get(at.chapter)
+  // Someone may have read on at the new source before moving the series there.
+  if (chapter && readAt(storage, to.source, to.series_id) <= time) {
+    saveReadInfo(storage, to.source, to.series_id, info)
+    // Without a list of the new source's own, the old names are the only ones there are to show.
+    if (loadReadList(storage, to.source, to.series_id).length === 0) {
+      saveReadList(storage, to.source, to.series_id, loadReadList(storage, from.source, from.series_id)
+        .flatMap((c) => { const id = moved.get(c.id); return id ? [{ id, title: c.title }] : [] }))
+    }
+    saveLastRead(storage, to.source, to.series_id, { chapter, page: at.page }, time)
+  }
   writePref(storage, lastKey(from.source, from.series_id), null)
+}
+
+/** Undoes moveLastRead. A place reached on either source since the move stays as it is. */
+export function undoMoveLastRead(storage: StorageLike | null, to: SeriesKey, id: number): void {
+  const kept = readPref<unknown>(storage, moveKey(id), null)
+  if (!isRecord(kept) || typeof kept.source !== 'string' || typeof kept.series_id !== 'string') return
+  const at = asPlace(kept.at)
+  const time = typeof kept.time === 'number' ? kept.time : readAt(storage, to.source, to.series_id)
+  if (at && !loadLastRead(storage, kept.source, kept.series_id)) saveLastRead(storage, kept.source, kept.series_id, at, time)
+  if (readAt(storage, to.source, to.series_id) === time) writePref(storage, lastKey(to.source, to.series_id), null)
+  writePref(storage, moveKey(id), null)
 }

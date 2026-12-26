@@ -11,7 +11,13 @@ def decode_page(image_path: str):
     from PIL import Image
     try:
         with Image.open(image_path) as opened:
-            if "A" in opened.getbands() or "transparency" in opened.info:
+            if opened.mode.startswith("I;16"):
+                # Pillow's own conversion clips every 16-bit grey above 255 to white.
+                grey = np.asarray(opened)
+                clear = grey == opened.info.get("transparency", -1)
+                grey = np.where(clear, 255, grey >> 8).astype(np.uint8)
+                rgb = np.repeat(grey[:, :, None], 3, axis=2)
+            elif "A" in opened.getbands() or "transparency" in opened.info:
                 # Plain RGB conversion keeps whatever colour sits under a
                 # transparent pixel, usually black.
                 rgba = opened.convert("RGBA")

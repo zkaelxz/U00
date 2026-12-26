@@ -7,7 +7,7 @@ import db
 from story import qa
 from engine_backends import local
 from lib.errors import UnsupportedOperationError
-from services import line_ai_service, translate_run_service, translate_service
+from services import translate_run_service, translate_service
 
 CLOUD = "gemma4:31b-cloud"
 
@@ -48,12 +48,30 @@ def test_a_pasted_text_translation_on_a_cloud_tag_stops_at_the_cap(cap_spent):
         translate_service.translate_metered(Engine(), "ollama", "你好", "zh", "en")
 
 
+def test_a_line_tool_and_help_stop_at_the_members_own_limit(isolated_db, monkeypatch):
+    from services import auth_service, help_service, line_ai_service, reader_service
+    monkeypatch.setattr(translate_run_service, "month_cap_usd", lambda: 0.0)
+    monkeypatch.setattr(auth_service.paid_limits, "paid_limit_reached", lambda user_id: user_id == 7)
+    monkeypatch.setattr(reader_service, "llm_engine", lambda name, model: local.OllamaEngine(model=CLOUD))
+    monkeypatch.setattr(help_service, "pick_parts",
+                        lambda *a, **k: [{"id": "a/b", "title": "T", "within": "", "text": "Press Translate."}])
+    monkeypatch.setattr(qa, "dispatch_chat", lambda *a, **k: "Press Translate.")
+    question = "How do I translate a title?"
+    with db.spending_for(7):
+        with pytest.raises(UnsupportedOperationError):
+            help_service.ask(question)
+        with pytest.raises(UnsupportedOperationError):
+            line_ai_service.engine_for({}, "ollama", CLOUD, False, check_cap=True)
+    with db.spending_for(8):
+        assert "Press Translate" in help_service.ask(question)["answer"]
+
+
 def test_the_estimate_for_a_cloud_tag_says_the_cap_applies(isolated_db, monkeypatch):
     monkeypatch.setattr(translate_run_service, "month_cap_usd", lambda: 1.0)
-    assert line_ai_service.refuse_if_over_monthly_cap("ollama", False, CLOUD) is None
+    assert translate_run_service.refuse_when_cap_spent("ollama", False, CLOUD) is None
     db.log_usage(None, "claude", "claude-sonnet-5-5", "other", 1, 1, 5.0)
     with pytest.raises(UnsupportedOperationError):
-        line_ai_service.refuse_if_over_monthly_cap("ollama", False, CLOUD)
+        translate_run_service.refuse_when_cap_spent("ollama", False, CLOUD)
 
 
 class _Engine:
@@ -80,7 +98,7 @@ def test_every_cap_check_names_the_model():
     import ast
     import pathlib
     needed = {"engine_cap_applies": 3, "refuse_when_cap_spent": 3,
-              "refuse_if_over_monthly_cap": 3, "require_cap_for_unattended": 3,
+              "require_cap_for_unattended": 3,
               "_cap_applies": 2, "effective_cap": 3}
     root = pathlib.Path(__file__).resolve().parent.parent
     bad = []

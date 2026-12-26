@@ -23,7 +23,13 @@ test('Library tools has the save folder card and Use this folder saves it', asyn
   await input.fill('D:\\Manga')
   await card.getByRole('button', { name: 'Use this folder' }).click()
   await expect(card.getByTestId('save-folder')).toHaveText('D:\\Manga')
+  s.unplugged = true
+  await page.reload()
+  await openFold(page, 'Save folder')
+  await expect(card.getByTestId('save-folder')).toHaveText('D:\\Manga')
+  await expect(card).toContainText('Nothing is saved until it is back')
   await card.getByRole('button', { name: 'Use the default' }).click()
+  await expect(card).not.toContainText('Nothing is saved')
   await expect(card.getByTestId('save-folder')).toHaveText('C:\\Baihe\\data\\saved_comics')
   expect(s.folderPosts).toEqual([{ folder: 'relative' }, { folder: 'D:\\Manga' }, { folder: '' }])
 

@@ -17,7 +17,6 @@ export const SHELL_PAGES: { hash: string; width: 'narrow' | 'standard' | 'wide' 
   { hash: '#/manga', width: 'standard' },
   { hash: '#/jobs', width: 'wide' },
   { hash: '#/sources', width: 'wide' },
-  { hash: '#/discover', width: 'wide' },
   { hash: '#/', width: 'wide' },
 ]
 

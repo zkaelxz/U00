@@ -1,17 +1,18 @@
 /*
  * Updates (#/updates): everything new in one list, newest first, under day headings. New chapters of tracked series
  * and the viewer's followed Live channels that are live or scheduled. A chapter row opens its series (the title and
- * Read), and Dismiss hides it with an Undo; Check now looks for new chapters. Away from the PC there is no Check now
- * and no followed-series settings.
+ * Read), and Dismiss hides it with an Undo; Check now looks for new chapters. Away from the PC there is no Check now.
+ * The tracked series themselves are on Following.tsx.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { listFollows } from '../api/liveFollows'
-import { CHECK_JOB_ID, dismissNotification, listNotifications, listSources, listTracked, restoreNotification, startCheckNow, untrackSeries } from '../api/sources'
+import { CHECK_JOB_ID, dismissNotification, listNotifications, listSources, listTracked, restoreNotification, startCheckNow } from '../api/sources'
 import { featureOn } from '../api/features'
 import { Badge } from '../components/Badge'
 import { ButtonLink } from '../components/Button'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { EmptyState } from '../components/EmptyState'
 import { PageShell } from '../components/PageShell'
 import { RetryBanner } from '../components/RetryBanner'
 import { Section } from '../components/Section'
@@ -22,20 +23,21 @@ import { latestOnly } from '../hooks/latestOnly'
 import { useHolds } from '../hooks/useHolds'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { canImportSources, useSession } from '../hooks/useSession'
+import { PAGE_NAMES } from '../nav/navItems'
 import { routeHref } from '../router'
 import type { LiveFollow } from '../types/live'
 import type { CheckResult, SourceNotification, SourceSummary, TrackedSeries } from '../types/sources'
 import { AutoImportLine } from './sources/AutoImportLine'
 import { SearchCover } from './sources/SearchCover'
-import { FollowedSeries } from './sources/FollowedSeries'
 import { ago, isoTime, kindOf, sourceProgressPercent } from './sources/sourcesFormat'
 import { checkSummary } from './sources/sourcesSettings'
 import { useSourcesJob } from './sources/useSourcesJob'
 import { sourcesHref } from './sources/manageTabs'
 import { browserStorage } from '../hooks/usePersistedState'
-import { canReadInApp, saveReadInfo, sourceReadHref } from './sources/sourceReadLogic'
+import { canReadInApp, loadLastRead, loadReadList, saveReadInfo, sourceReadHref } from './sources/sourceReadLogic'
+import { placeLabel } from './following/followingModel'
 import { OnlineSegment } from './libraryNav/OnlineSegment'
-import { UPDATE_FILTERS, buildUpdates, filterUpdates, groupByDay, type UpdateFilter, type UpdateItem } from './updates/updatesModel'
+import { UPDATE_FILTERS, buildUpdates, filterUpdates, groupByDay, withNewText, type UpdateFilter, type UpdateItem } from './updates/updatesModel'
 import './updates/updates.css'
 
 type Loaded = { notifications: SourceNotification[]; tracked: TrackedSeries[]; sources: SourceSummary[]; follows: LiveFollow[] }
@@ -45,19 +47,31 @@ function startsText(at: number | null): string {
   return ` · starts ${new Date(at * 1000).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`
 }
 
+/** Where this browser stopped reading the series, as "Chapter 12 · page 4", or null. */
+function placeOf(series: { source: string; series_id: string }): string | null {
+  const last = loadLastRead(browserStorage(), series.source, series.series_id)
+  return last && placeLabel(last, loadReadList(browserStorage(), series.source, series.series_id))
+}
+
 function Row({ item, busy, onDismiss }: { item: UpdateItem; busy: boolean; onDismiss: (item: UpdateItem) => void }) {
   const href = item.kind === 'chapter' ? routeHref({ name: 'sources', open: item.series }) : routeHref({ name: 'live' })
   // A site the app reads in place opens the chapter itself; others open the series.
   const readHref = item.kind === 'chapter' && canReadInApp(item.series.source)
     ? sourceReadHref(item.series.source, item.series.series_id, item.firstChapterId)
     : href
+  const place = item.kind === 'chapter' ? placeOf(item.series) : null
   return (
     <li className="updates-row" data-testid={`update-${item.key}`}>
       {item.kind === 'chapter' && <SearchCover entry={{ source: item.series.source, series_id: item.series.series_id, cover_url: '' }} />}
       <span className="updates-main">
-        <a className="updates-title" href={href}>{item.title}</a>
+        <span className="updates-head">
+          <a className="updates-title" href={href}>{item.title}</a>
+          {item.kind === 'chapter' && (
+            <Badge tone="accent">+{item.count} new</Badge>
+          )}
+        </span>
         <span className="muted updates-sub">
-          {item.kind === 'chapter' ? item.sourceName : `${item.detail}${item.state === 'upcoming' ? startsText(item.startsAt) : ''}`}
+          {item.kind === 'chapter' ? `${item.sourceName}${place ? ` · ${place}` : ''}` : `${item.detail}${item.state === 'upcoming' ? startsText(item.startsAt) : ''}`}
           {' · '}
           <time dateTime={isoTime(item.at)}>{ago(item.at)}</time>
         </span>
@@ -90,8 +104,6 @@ export default function UpdatesPage() {
   const [dismissBusy, setDismissBusy] = useState(false)
   const [dismissError, setDismissError] = useState<unknown>(null)
   const [undo, setUndo] = useState<{ title: string; ids: number[] } | null>(null)
-  const [untrackBusy, setUntrackBusy] = useState<string | null>(null)
-  const [untrackError, setUntrackError] = useState<unknown>(null)
   const check = useSourcesJob<CheckResult>(canAct ? CHECK_JOB_ID : null)
 
   const loads = useRef(latestOnly())
@@ -166,20 +178,6 @@ export default function UpdatesPage() {
     }
   }
 
-  async function untrack(t: TrackedSeries) {
-    const key = `${t.source}:${t.series_id}`
-    setUntrackError(null)
-    setUntrackBusy(key)
-    try {
-      const tracked = await untrackSeries(t.source, t.series_id)
-      setData((d) => d && { ...d, tracked })
-    } catch (e) {
-      setUntrackError(e)
-    } finally {
-      setUntrackBusy(null)
-    }
-  }
-
   const running = check.status === 'running'
   const result = check.status === 'done' ? check.result : null
   const failures = result ? Object.entries(result.errors) : []
@@ -190,7 +188,9 @@ export default function UpdatesPage() {
       width="wide"
       title="Updates"
       label="Updates"
-      meta={sourcesOn ? `${tracked.length} tracked series` : 'New chapters and channels that are live or scheduled, newest first.'}
+      meta={sourcesOn
+        ? <p className="page-meta"><a className="touch-link" href={routeHref({ name: 'following' })}>{data && !error ? `${tracked.length} tracked series` : PAGE_NAMES.tracked}</a>{data && !error && withNewText(all)}</p>
+        : 'New chapters and channels that are live or scheduled, newest first.'}
       back={sourcesOn ? <OnlineSegment current="updates" /> : undefined}
       actions={canAct && tracked.length > 0 ? (
         <button type="button" className={buttonClass('primary')} disabled={running} onClick={() => check.start(() => startCheckNow())}>
@@ -227,21 +227,15 @@ export default function UpdatesPage() {
           </>
         )}
       </p>
-      {data && !error && items.length === 0 && (
-        <>
-          <p className="muted" data-testid="updates-empty">
-            {all.length > 0
-              ? 'Nothing of that kind in the list.'
-              : 'Nothing new since the last check. Chapters of tracked series and your followed channels show up here once a check finds them. Channels are checked when you press Check now on the Live page, or every hour if you turned that on.'}
-          </p>
-          {all.length === 0 && (
-            <div className="actions">
-              {sourcesOn && <ButtonLink variant="secondary" href={sourcesHref()}>Browse for a series</ButtonLink>}
-              {canFollow && <ButtonLink variant="secondary" href={routeHref({ name: 'live' })}>Follow a channel</ButtonLink>}
-            </div>
-          )}
-        </>
-      )}
+      {data && !error && items.length === 0 && (all.length > 0 ? (
+        <EmptyState variant="filtered" testId="updates-empty" onClear={() => setFilter('all')}>Nothing of that kind in the list.</EmptyState>
+      ) : (
+        <EmptyState variant="first-run" testId="updates-empty" action={sourcesOn
+          ? <ButtonLink href={sourcesHref()}>Browse for a series</ButtonLink>
+          : canFollow && <ButtonLink href={routeHref({ name: 'live' })}>Follow a channel</ButtonLink>}>
+          Nothing new yet: chapters of tracked series show up here after a check, and followed channels after Check now on the Live page (or every hour, if you turned that on).
+        </EmptyState>
+      ))}
       {items.length > 0 && (
         <Paged items={items} testId="updates-more">
           {(visible) => groupByDay(visible).map((g) => (
@@ -256,21 +250,6 @@ export default function UpdatesPage() {
       {sourcesOn && canAct && (
         <Section title="Update settings" storageKey="updates.settings" summary="Check interval, Download new chapters">
           <AutoImportLine />
-        </Section>
-      )}
-      {sourcesOn && tracked.length > 0 && (
-        <Section title="Checking for new chapters" storageKey="updates.followed" count={tracked.length}>
-          <FollowedSeries
-            tracked={tracked}
-            sources={data?.sources ?? null}
-            display={display}
-            canAct={canAct}
-            onUntrack={(t) => void untrack(t)}
-            onTracked={(next) => setData((d) => d && { ...d, tracked: next })}
-            untrackBusy={untrackBusy}
-            untrackError={untrackError}
-            clearUntrackError={() => setUntrackError(null)}
-          />
         </Section>
       )}
     </PageShell>

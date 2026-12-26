@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures'
 
 import { openNewTitle } from './addBoxMocks'
-import { openLibraryFilters } from './mockHelpers'
+import { openLibraryFilters, setLibraryView } from './mockHelpers'
 import {
   gate, holdShelfOf, keepBaiheUnreachable, mockShelf, placeholderAndShelf, rememberShelfCount, settle,
 } from './continueShelfMocks'
@@ -29,7 +29,9 @@ test('stats line, Continue shelf and global line search', async ({ page }) => {
   await expect(open).toHaveText('Open')
   await expect(open).toHaveClass(/btn/)
 
+  await expect(page.locator('.toolbar-menu > summary')).toHaveText(['Filters', 'View'])
   await page.getByRole('radio', { name: 'Lines' }).check()
+  await expect(page.locator('.toolbar-menu')).toHaveCount(0)
   await page.getByLabel('Search all lines').fill('zzz-no-such-line')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page.getByTestId('search-count')).toHaveText('0 matches')
@@ -68,6 +70,24 @@ test('create form puts focus on the invalid field and hides credits that do not 
   await sheet.getByLabel('Media type').selectOption('novel')
   await expect(sheet.getByLabel('Voice actors', { exact: true })).toHaveCount(0)
   await expect(sheet.getByLabel('Studio')).toHaveCount(0)
+})
+
+test('New title: Escape closes an open help tip first, however it was opened, then the sheet', async ({ page }) => {
+  await page.goto('/')
+  await openNewTitle(page)
+  const sheet = page.getByRole('dialog', { name: 'New title' })
+  const help = sheet.getByRole('button', { name: /^Help:/ }).first()
+  for (const open of [() => help.click(), () => help.hover()]) {
+    await page.mouse.move(0, 0)
+    await sheet.getByLabel('English title').focus()
+    await open()
+    await expect(help).toHaveAttribute('aria-expanded', 'true')
+    await page.keyboard.press('Escape')
+    await expect(help).toHaveAttribute('aria-expanded', 'false')
+    await expect(sheet).toBeVisible()
+  }
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
 })
 
 test('New title keeps what was typed when the sheet closes; Cancel discards it', async ({ page }) => {
@@ -477,7 +497,7 @@ test('cards say Watch for video and Listen for audio, opening the Watch page; Re
   await expect(titles.getByRole('link', { name: 'Listen Grandmaster of Demonic Cultivation', exact: true })).toHaveAttribute('href', '#/watch/1')
   // Blessing has a saved reading place, so its card says Continue; the list view names it by kind.
   await expect(titles.getByRole('link', { name: "Continue Heaven Official's Blessing", exact: true })).toHaveAttribute('href', '#/read/2')
-  await titles.getByRole('radio', { name: 'List' }).check()
+  await setLibraryView(page, { layout: 'List' })
   await expect(titles.getByRole('link', { name: 'Watch Signal', exact: true })).toHaveAttribute('href', '#/watch/3')
   await expect(titles.getByRole('link', { name: "Read Heaven Official's Blessing", exact: true })).toHaveAttribute('href', '#/read/2')
   await titles.getByRole('button', { name: 'Details: Signal' }).click()

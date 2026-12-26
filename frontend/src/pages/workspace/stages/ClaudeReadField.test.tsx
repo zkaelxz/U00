@@ -29,7 +29,7 @@ describe('the Claude read switch', () => {
   it('is named in the options summary without counting as a developer option', () => {
     const base = {
       beam_size: '5', min_silence_ms: '2000', min_pause_sec: '0.5', vad_threshold: '0.5', hallucination_silence_sec: '0',
-      hardsub_interval_sec: '1', alignment_method: 'whisper_diff', asr_backend_choice: 'whisper', separation_backend: 'auto',
+      hardsub_interval_sec: '0.5', alignment_method: 'whisper_diff', asr_backend_choice: 'whisper', separation_backend: 'auto',
       sensitivity_preset: 'normal', hardsub_ocr_backend: 'claude', source_language: 'zh', prompt: '',
     }
     const summary = advancedSummary(base as Parameters<typeof advancedSummary>[0], false)

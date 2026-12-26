@@ -6,7 +6,7 @@ import {
   getGlossaryTerms,
   getInstructions,
   getSpellingSuggestions,
-  saveGlossaryTerm,
+  saveOrFindGlossaryTerm,
 } from '../../../api/translateStage'
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { Field } from '../../../components/Field'
@@ -15,7 +15,8 @@ import { Tabs } from '../../../components/Tabs'
 import { tabButtonId, tabPanelId } from '../../../components/tabIds'
 import { Toggle } from '../../../components/Toggle'
 import { buttonClass } from '../../../components/uiClasses'
-import type { GlossaryCatalogues, GlossaryTerm } from '../../../types/translateStage'
+import { useAction } from '../../../hooks/useAction'
+import type { GlossaryCatalogues, GlossaryTerm, GlossaryTermUpsert } from '../../../types/translateStage'
 import { splitLines, type RunForm } from '../translateForm'
 import { pruneSelection, selectedInOrder, toggleAll, toggleId } from './glossarySelection'
 import { useStage, useStageFocus } from '../StageContext'
@@ -38,7 +39,7 @@ import { SuggestTerms } from './SuggestTerms'
 import { useSuggestSources } from './useSuggestSources'
 import { startCardSuggestLabel, type GlossarySource } from './glossaryExtract'
 import { scanBanner, scanSummary, sourceToShow } from './glossaryScan'
-import { WordReplacementsTab } from './GlossaryReplacements'
+import { WordReplacementsFold } from './GlossaryReplacements'
 import { GLOSSARY_TABS, emptyTabText, instructionsSummary, type GlossaryTab } from './glossaryTabs'
 import { loadGlossaryUi, saveGlossaryUi } from './glossaryUi'
 import { noneAsNull } from './glossaryTermForm'
@@ -73,14 +74,29 @@ const toForm = (t: GlossaryTerm): TermForm => ({
   banned: t.banned_translations.join('\n'),
 })
 
-function TermEditor({ initial, catalogues, onSave, onCancel }: {
+const toBody = (f: TermForm): GlossaryTermUpsert => ({
+  ...(f.id ? { id: f.id } : {}),
+  term_original: f.term_original.trim(),
+  term_translation: f.term_translation.trim(),
+  notes: f.notes,
+  category: noneAsNull(f.category),
+  policy: noneAsNull(f.policy),
+  enforce_exact: f.enforce_exact,
+  aliases: splitLines(f.aliases),
+  banned_translations: splitLines(f.banned),
+})
+
+function TermEditor({ initial, catalogues, onSave, onEditExisting, onCancel }: {
   initial: TermForm
   catalogues: GlossaryCatalogues | null
-  onSave: (f: TermForm) => void
+  onSave: (f: TermForm) => Promise<GlossaryTerm | null>
+  onEditExisting?: (t: GlossaryTerm, translation: string) => void
   onCancel: () => void
 }) {
   const [f, setF] = useState(initial)
   const [problem, setProblem] = useState<string | null>(null)
+  const [existing, setExisting] = useState<GlossaryTerm | null>(null)
+  const save = useAction(async () => setExisting(await onSave(f)))
   const formRef = useRef<HTMLFieldSetElement>(null)
   // The form renders below the whole term table, so on a long glossary clicking Edit changed
   // nothing the user could see; bring it into view and focus it.
@@ -91,7 +107,8 @@ function TermEditor({ initial, catalogues, onSave, onCancel }: {
       return setProblem('Both the original and the translation are required.')
     }
     setProblem(null)
-    onSave(f)
+    setExisting(null)
+    void save.run()
   }
   return (
     <fieldset className="term-form" ref={formRef}>
@@ -127,8 +144,17 @@ function TermEditor({ initial, catalogues, onSave, onCancel }: {
         </Field>
       </div>
       {problem && <p className="error" role="alert">{problem}</p>}
+      <ErrorBanner error={save.error} onDismiss={save.clearError} />
+      {existing && (
+        <div className="actions">
+          <span role="alert">“{existing.term_original}” is already in the glossary as “{existing.term_translation}”.</span>
+          <button type="button" className={buttonClass('secondary')} onClick={() => onEditExisting?.(existing, f.term_translation)}>
+            Edit the existing term
+          </button>
+        </div>
+      )}
       <div className="actions">
-        <button type="button" className={buttonClass('primary')} onClick={submit}>Save term</button>
+        <button type="button" className={buttonClass('primary')} disabled={save.busy} onClick={submit}>Save term</button>
         <button type="button" className={buttonClass('secondary')} onClick={onCancel}>Cancel</button>
       </div>
     </fieldset>
@@ -143,7 +169,7 @@ function TermRow({ t, checked, editing, catalogues, onToggle, onEdit, onSave, on
   catalogues: GlossaryCatalogues | null
   onToggle: () => void
   onEdit: () => void
-  onSave: (f: TermForm) => void
+  onSave: (f: TermForm) => Promise<GlossaryTerm | null>
   onCancel: () => void
   onSimilar: () => void
   onSuggest: () => void
@@ -152,12 +178,14 @@ function TermRow({ t, checked, editing, catalogues, onToggle, onEdit, onSave, on
     <>
               <tr role="row" className="card-main">
                 <td role="cell" className="card-check">
-                  <input
-                    type="checkbox"
-                    aria-label={`Select ${t.term_original}`}
-                    checked={checked}
-                    onChange={onToggle}
-                  />
+                  <label className="glossary-check">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${t.term_original}`}
+                      checked={checked}
+                      onChange={onToggle}
+                    />
+                  </label>
                 </td>
                 <td role="cell" data-label="Original" className="card-title">{t.term_original}</td>
                 <td role="cell" data-label="Translation" className="card-wide">{t.term_translation}</td>
@@ -214,7 +242,6 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
   const [instructions, setInstructions] = useState<{ project: string; series: string; seriesId: number | null } | null>(null)
   const [editing, setEditing] = useState<TermForm | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const [saveError, setSaveError] = useState<unknown>(null)
   const [reloads, setReloads] = useState(0)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [query, setQuery] = useState('')
@@ -304,22 +331,14 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
     }
   }, [dramaId, seriesId])
 
-  const save = (f: TermForm) =>
-    saveGlossaryTerm(dramaId, {
-      ...(f.id ? { id: f.id } : {}),
-      term_original: f.term_original.trim(),
-      term_translation: f.term_translation.trim(),
-      notes: f.notes,
-      category: noneAsNull(f.category),
-      policy: noneAsNull(f.policy),
-      enforce_exact: f.enforce_exact,
-      aliases: splitLines(f.aliases),
-      banned_translations: splitLines(f.banned),
-    }).then(() => {
-      setSaveError(null)
+  const save = async (f: TermForm) => {
+    const existing = await saveOrFindGlossaryTerm(dramaId, toBody(f))
+    if (!existing) {
       setEditing(null)
       setReloads((n) => n + 1)
-    }, setSaveError)
+    }
+    return existing
+  }
 
   const shown = terms ? sortTerms(filterTerms(terms, query), sort) : []
   const ids = shown.map((t) => t.id)
@@ -353,11 +372,14 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
   // series the Series section above is the first thing to do.
   const showStart = !!terms && terms.length === 0 && seriesId != null
   const hasTerms = !!terms && terms.length > 0
-  const emptyCtx = { hasSeries: seriesId != null, termCount: terms ? terms.length : null }
+  const emptyCtx = { hasSeries: seriesId != null }
   const tabs = GLOSSARY_TABS.map((t) =>
     t.id === 'find' && held ? { ...t, attention: held.kind === 'ready' ? held.count : 1 } : t,
   )
   const termsSummary = seriesId == null && !terms?.length ? 'not in a series' : terms ? (terms.length ? `${terms.length} term${terms.length === 1 ? '' : 's'}` : 'no terms yet') : undefined
+  const instructionsLine = instructions
+    ? `Title: ${instructionsSummary(instructions.project)}${seriesId != null && instructions.seriesId === seriesId ? ` · Series: ${instructionsSummary(instructions.series)}` : ''}`
+    : undefined
   const sectionSummary = [termsSummary, held ? scanSummary(held) : null].filter(Boolean).join(', ') || undefined
   const panel = (id: GlossaryTab, children: ReactNode) => (
     <div
@@ -367,7 +389,7 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
       className="stack glossary-panel"
       hidden={tab !== id}
     >
-      {emptyTabText(id, emptyCtx) !== null && id !== 'terms' ? <p className="muted" role="status">{emptyTabText(id, emptyCtx)}</p> : children}
+      {emptyTabText(id, emptyCtx) !== null ? <p className="muted" role="status">{emptyTabText(id, emptyCtx)}</p> : children}
     </div>
   )
   const openNames = (open: () => void) => {
@@ -392,7 +414,6 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
       <SeriesAssign />
       <GlossaryTitleTerms onCopied={() => setReloads((n) => n + 1)} />
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
-      {emptyTabText('terms', emptyCtx) && <p className="muted" role="status">{emptyTabText('terms', emptyCtx)}</p>}
       {showStart && !editing && (
         <div className="glossary-start" role="group" aria-label="Start your glossary" data-testid="glossary-start">
           <h2 className="subhead">Start your glossary</h2>
@@ -430,6 +451,12 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
           initial={editing}
           catalogues={catalogues}
           onSave={save}
+          onEditExisting={(t, translation) => {
+            // Its form opens under its row, which the search may hide and the list may not have yet.
+            setQuery('')
+            setReloads((n) => n + 1)
+            setEditing({ ...toForm(t), term_translation: translation })
+          }}
           onCancel={() => setEditing(null)}
         />
       ) : !editing && !showStart && (
@@ -451,15 +478,18 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
           <thead>
             <tr role="row">
               <th role="columnheader">
-                <input
-                  type="checkbox"
-                  aria-label="Select all terms"
-                  checked={allOn}
-                  onChange={() => {
-                    setConfirming(false)
-                    setSelected((cur) => toggleAll(cur, ids))
-                  }}
-                />
+                <label className="glossary-check">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all terms"
+                    checked={allOn}
+                    onChange={() => {
+                      setConfirming(false)
+                      setSelected((cur) => toggleAll(cur, ids))
+                    }}
+                  />
+                  <span className="glossary-check-text" aria-hidden="true">Select all</span>
+                </label>
               </th>
               <th role="columnheader">Original</th><th role="columnheader">Translation</th><th role="columnheader">Aliases</th><th role="columnheader">Banned</th><th role="columnheader">Exact</th><th role="columnheader"><span className="visually-hidden">Edit</span></th></tr>
           </thead>
@@ -510,7 +540,33 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
           <ErrorBanner error={deleteFailure} onDismiss={() => setDeleteFailure(null)} />
         </div>
       )}
-      <ErrorBanner error={saveError} onDismiss={() => setSaveError(null)} />
+      <Section storageKey="glossary.instructions" title="Instructions" summary={instructionsLine}>
+        {instructions ? (
+          <div className="stack">
+            <p className="muted" data-testid="instructions-state">{instructionsLine}</p>
+            <InstructionsEditor
+              key="project"
+              scope="project"
+              initial={instructions.project}
+              saved={instructions.project}
+              defaultOpen
+              onSaved={(text) => setInstructions((cur) => cur && { ...cur, project: text })}
+            />
+            {seriesId == null ? (
+              <p className="muted">Series instructions need a series: add this title to one above.</p>
+            ) : instructions.seriesId === seriesId && (
+              <InstructionsEditor
+                key={`series-${seriesId}`}
+                scope="series"
+                initial={instructions.series}
+                saved={instructions.series}
+                onSaved={(text) => setInstructions((cur) => cur && { ...cur, series: text })}
+              />
+            )}
+          </div>
+        ) : <p className="muted" role="status">Loading instructions…</p>}
+      </Section>
+      <WordReplacementsFold />
         </>
       ))}
       {panel('find', (
@@ -528,6 +584,9 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
         <p className="muted" role="status">Checking for a glossary scan…</p>
       )}
       <GlossaryImport openSignal={importSignal} hasTerms={hasTerms} onImported={() => setReloads((n) => n + 1)} />
+      <LanguagePacks glossarySources={(terms ?? []).map((t) => t.term_original)} hasSeries={seriesId != null}
+        onAdded={() => setReloads((n) => n + 1)} />
+      <VtuberNames />
         </>
       ))}
       {panel('names', (
@@ -571,41 +630,6 @@ function GlossaryBody({ focusReady, retranslate, defaultOpen }: { focusReady?: b
       )}
         </>
       ))}
-      {panel('packs', (
-        <>
-      <LanguagePacks glossarySources={(terms ?? []).map((t) => t.term_original)} hasSeries={seriesId != null}
-        onAdded={() => setReloads((n) => n + 1)} />
-      <VtuberNames />
-        </>
-      ))}
-      {panel('instructions', instructions ? (
-        <>
-          <p className="muted" data-testid="instructions-state">
-            Title: {instructionsSummary(instructions.project)}
-            {seriesId != null && instructions.seriesId === seriesId ? ` · Series: ${instructionsSummary(instructions.series)}` : ''}
-          </p>
-          <InstructionsEditor
-            key="project"
-            scope="project"
-            initial={instructions.project}
-            saved={instructions.project}
-            defaultOpen
-            onSaved={(text) => setInstructions((cur) => cur && { ...cur, project: text })}
-          />
-          {seriesId == null ? (
-            <p className="muted">Series instructions need a series: add this title to one in the Terms tab.</p>
-          ) : instructions.seriesId === seriesId && (
-            <InstructionsEditor
-              key={`series-${seriesId}`}
-              scope="series"
-              initial={instructions.series}
-              saved={instructions.series}
-              onSaved={(text) => setInstructions((cur) => cur && { ...cur, series: text })}
-            />
-          )}
-        </>
-      ) : <p className="muted" role="status">Loading instructions…</p>)}
-      {panel('replacements', <WordReplacementsTab />)}
       {panel('retranslate', <RetranslateTab retranslate={retranslate} />)}
       </div>
     </Section>

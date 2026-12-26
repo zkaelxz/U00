@@ -56,6 +56,13 @@ final class GrabStore {
         }
     }
 
+    /** Puts back a chapter whose grab found no connection, so starting the queue again begins with it. */
+    static void putBack(android.content.SharedPreferences prefs, GrabQueue.Item item) {
+        synchronized (LOCK) {
+            prefs.edit().putString(KEY_QUEUE, GrabQueue.queueJson(GrabQueue.withFirst(GrabQueue.parseQueue(prefs.getString(KEY_QUEUE, "")), item))).apply();
+        }
+    }
+
     static void record(android.content.SharedPreferences prefs, GrabQueue.Done done) {
         synchronized (LOCK) {
             prefs.edit().putString(KEY_HISTORY, GrabQueue.historyJson(GrabQueue.withDone(GrabQueue.parseHistory(prefs.getString(KEY_HISTORY, "")), done))).apply();

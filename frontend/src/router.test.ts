@@ -70,6 +70,9 @@ describe('parseRoute', () => {
     expect(parseRoute('#/jobs?job=%3Cscript%3E')).toEqual({ name: 'jobs' })
     expect(parseRoute('#/jobs?view=quick')).toEqual({ name: 'jobs', view: 'quick' })
     expect(routeHref({ name: 'jobs', view: 'quick' })).toBe('#/jobs?view=quick')
+    expect(parseRoute('#/jobs?view=attention')).toEqual({ name: 'jobs', view: 'attention' })
+    expect(routeHref({ name: 'jobs', view: 'attention' })).toBe('#/jobs?view=attention')
+    expect(parseRoute('#/jobs?view=other')).toEqual({ name: 'jobs' })
     expect(routeHref({ name: 'jobs', job: 'lines_glossary_12' })).toBe('#/jobs?job=lines_glossary_12')
     expect(parseRoute('#/diagnostics')).toEqual({ name: 'diagnostics' })
     expect(parseRoute('#/diagnostics?card=ports')).toEqual({ name: 'diagnostics', card: 'ports' })
@@ -101,6 +104,11 @@ describe('parseRoute', () => {
     expect(parseRoute('#/updates')).toEqual({ name: 'updates' })
     // The old Sharing address opens its pane of People and access.
     expect(parseRoute('#/sharing')).toEqual({ name: 'admin', card: 'sharing' })
+    // Settings > Costs' Change on a person's limit opens their People row.
+    expect(parseRoute('#/admin?card=people&user=3')).toEqual({ name: 'admin', card: 'people', user: 3 })
+    expect(routeHref({ name: 'admin', card: 'people', user: 3 })).toBe('#/admin?card=people&user=3')
+    expect(parseRoute('#/admin?card=people&user=x')).toEqual({ name: 'admin', card: 'people' })
+    expect(parseRoute('#/admin?card=sharing&user=3')).toEqual({ name: 'admin', card: 'sharing' })
     expect(parseRoute('#/history')).toEqual({ name: 'history' })
     expect(parseRoute('#/history/x')).toEqual({ name: 'library' })
     expect(parseRoute('#/updates/x')).toEqual({ name: 'library' })
@@ -109,7 +117,8 @@ describe('parseRoute', () => {
     expect(parseRoute('#/sources/manage?tab=network')).toEqual({ name: 'sources-manage', tab: 'network' })
     expect(parseRoute('#/sources/manage?tab=nope')).toEqual({ name: 'sources-manage' })
     expect(parseRoute('#/sources/manage/x')).toEqual({ name: 'library' })
-    expect(parseRoute('#/discover')).toEqual({ name: 'discover' })
+    // Discover was removed: an old link lands on Add.
+    expect(parseRoute('#/discover')).toEqual({ name: 'make-subtitles' })
     expect(parseRoute('#/discover/x')).toEqual({ name: 'library' })
     expect(parseRoute('#/live')).toEqual({ name: 'live' })
     expect(parseRoute('#/live?follow=4')).toEqual({ name: 'live', follow: 4 })
@@ -179,6 +188,7 @@ describe('parseRoute', () => {
     expect(parseRoute('#/series/3')).toEqual({ name: 'series', id: 3 })
     expect(parseRoute('#/series/3?tab=glossary')).toEqual({ name: 'series', id: 3, tab: 'glossary' })
     expect(parseRoute('#/series/3?tab=bogus')).toEqual({ name: 'series', id: 3 })
+    expect(parseRoute('#/series/3?tab=defaults')).toEqual({ name: 'series', id: 3, tab: 'settings' })
     expect(parseRoute('#/series')).toEqual({ name: 'series-list' })
     expect(routeHref({ name: 'series-list' })).toBe('#/series')
     expect(parseRoute('#/series?streamer=Chime%20%E5%BE%B7%E5%A1%94')).toEqual({ name: 'series-list', streamer: 'Chime 德塔' })
@@ -223,7 +233,7 @@ describe('parseRoute', () => {
   })
 
   it('round-trips through routeHref', () => {
-    for (const r of [{ name: 'library' }, { name: 'jobs' }, { name: 'settings' }, { name: 'diagnostics' }, { name: 'benchmark' }, { name: 'sources' }, { name: 'sources', tab: 'manage' }, { name: 'sources-manage' }, { name: 'sources-manage', tab: 'activity' }, { name: 'discover' }, { name: 'drama', id: 4, stage: 'export' }, { name: 'drama', id: 4, stage: null }] as const) {
+    for (const r of [{ name: 'library' }, { name: 'jobs' }, { name: 'settings' }, { name: 'diagnostics' }, { name: 'benchmark' }, { name: 'sources' }, { name: 'sources', tab: 'manage' }, { name: 'sources-manage' }, { name: 'sources-manage', tab: 'activity' }, { name: 'drama', id: 4, stage: 'export' }, { name: 'drama', id: 4, stage: null }] as const) {
       expect(parseRoute(routeHref(r))).toEqual(r)
     }
   })
@@ -263,5 +273,22 @@ describe('watch party links', () => {
     expect(routeHref({ name: 'watch', id: 7, party: 'abc_DEF-123' })).toBe('#/watch/7?party=abc_DEF-123')
     expect(parseRoute('#/watch/7?party=short')).toEqual({ name: 'watch', id: 7 })
     expect(parseRoute('#/watch/7?party=has%20space%20in%20it')).toEqual({ name: 'watch', id: 7 })
+  })
+})
+
+describe('move to another site', () => {
+  it('round-trips a tracked series and a saved folder, whatever their names hold', () => {
+    const tracked = { name: 'move-series', kind: 'tracked', source: 'site.a', series_id: 'a/b?c=1&d' } as const
+    const saved = { name: 'move-series', kind: 'saved', source: 'Old Site #2', series_id: '猫と 100% & co' } as const
+    for (const r of [tracked, saved]) expect(parseRoute(routeHref(r))).toEqual(r)
+    expect(routeHref({ ...tracked, series_id: '12' })).toBe('#/move-series?source=site.a&series=12')
+  })
+
+  it('falls back to the library when it names no series', () => {
+    const long = 'x'.repeat(301)
+    for (const q of ['', '?source=a', '?series=1', '?source=has%20space&series=1', `?source=a&series=${long}`, `?kind=saved&source=a&series=${long}`]) {
+      expect(parseRoute(`#/move-series${q}`), q).toEqual({ name: 'library' })
+    }
+    expect(parseRoute('#/move-series/x?source=a&series=1')).toEqual({ name: 'library' })
   })
 })

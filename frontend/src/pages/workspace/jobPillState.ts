@@ -34,10 +34,10 @@ export function pillText(active: JobRecord[]): string | null {
   return pct === null ? jobVerb(job.kind) : `${jobVerb(job.kind)} ${pct}%`
 }
 
-export type PillFlash = 'done' | 'failed' | 'cancelled' | 'lost'
+export type PillFlash = 'done' | 'partial' | 'failed' | 'cancelled' | 'lost'
 
 // Worst first: one of these is shown when several jobs end together.
-const FLASH_ORDER: PillFlash[] = ['failed', 'cancelled', 'lost', 'done']
+const FLASH_ORDER: PillFlash[] = ['failed', 'cancelled', 'lost', 'partial', 'done']
 
 // A job that left the list while active (cleared, dropped by a restart, pushed
 // out of the list window) never said how it ended, so it must not read as done.
@@ -45,7 +45,8 @@ function outcomeOf(rec: JobRecord | undefined): PillFlash {
   if (!rec || !isFinished(rec.status)) return 'lost'
   const shown = shownStatus(rec)
   if (shown === 'cancelled') return 'cancelled'
-  return jobFailed(rec) ? 'failed' : 'done'
+  if (jobFailed(rec)) return 'failed'
+  return rec.outcome === 'partial' ? 'partial' : 'done'
 }
 
 /** What the pill flashes once jobs that were active on the last read are no longer active. */

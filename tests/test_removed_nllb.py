@@ -7,10 +7,9 @@ from bulk import bulk_poll
 import db
 from engine_backends import engine_registry, fallback, local
 from core import Line
-from services import (benchmark_lab_service, engine_routing_service,
+from services import (benchmark_lab_service, drama_service, engine_routing_service, settings_service,
                       translate_preset_service, translate_run_service as svc, translate_service)
 from lib.errors import InvalidInputError
-from tests.saved_settings import patch_setting
 
 
 @pytest.fixture(autouse=True)
@@ -64,6 +63,31 @@ class TestServices:
         assert "nllb" not in engine_registry.FREE_ENGINES
 
 
+class TestSavedAsTheDefaultEngine:
+    """Read as the stock default instead, it would move every new title to Claude, which costs money."""
+
+    @pytest.fixture(autouse=True)
+    def _saved(self, isolated_db):
+        db.set_app_setting("pref.default_engine", "nllb")
+
+    def test_a_title_that_uses_the_default_is_refused_by_name(self):
+        new = drama_service.create_drama(source_language="zh", title_zh="D")["id"]
+        db.save_lines(new, [Line(idx=0, start=0, end=1, zh="你好", en="")])
+        for did in (new, _drama(translation_engine=None)):
+            with pytest.raises(InvalidInputError, match=MESSAGE):
+                svc.start_translate_run(did)
+
+    def test_settings_shows_it_and_takes_another(self):
+        entry = next(c for c in engine_routing_service.get_routing()["capabilities"]
+                     if c["id"] == "translation.cheap")
+        assert (entry["engine"], entry["is_default"], entry["engine_supported"]) == ("nllb", False, False)
+        assert "nllb" not in entry["choices"]
+        with pytest.raises(InvalidInputError):
+            settings_service.set_settings({"default_engine": "nllb"})
+        engine_routing_service.set_capability_engine("translation.cheap", "deepseek")
+        assert settings_service.get("default_engine") == "deepseek"
+
+
 class TestBulkResume:
     """Bulk batches only exist for Claude, Gemini and DeepSeek, so a job naming
     nllb can only come from a hand-edited library; it must still not crash."""
@@ -83,11 +107,10 @@ class TestBulkResume:
 
     def test_startup_resume_does_not_crash_on_it(self, isolated_db, monkeypatch):
         did, jid = self._job("submitted")
-        patch_setting(monkeypatch, "bulk_auto_resume", True)
         monkeypatch.setattr(bulk_poll, "start_poller",
                             lambda *a, **k: pytest.fail("a removed engine must not poll"))
         out = svc.resume_interrupted_at_startup()
-        assert out["enabled"] is True and out["resumed"] == 0
+        assert out["resumed"] == 0
 
     def test_cancelling_it_does_not_crash(self, isolated_db):
         did, jid = self._job("submitted")

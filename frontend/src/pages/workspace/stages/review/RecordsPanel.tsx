@@ -103,30 +103,11 @@ export function RecordsPanel({ dramaId, reloads, onChanged, onReshaped, jobRunni
   const historyRef = useRef<HTMLHeadingElement>(null)
   const scrolledFor = useRef(0)
   const loaded = records !== null || error !== null
-  const hasHistory = !!records && records.history.length > 0
   useEffect(() => {
     if (!historySignal || historySignal === scrolledFor.current || !loaded) return
     scrolledFor.current = historySignal
-    const heading = historyRef.current
-    if (!hasHistory || !heading) return
-    if (typeof ResizeObserver === 'undefined') {
-      heading.scrollIntoView?.({ block: 'start' })
-      return
-    }
-    // Records stays mounted but hidden behind another tool group, and the parent shows it again only after
-    // this runs: scroll when the heading gets a size, and give up soon so a later visit does not jump.
-    const observer = new ResizeObserver(() => {
-      if (heading.getClientRects().length === 0) return
-      observer.disconnect()
-      heading.scrollIntoView?.({ block: 'start' })
-    })
-    observer.observe(heading)
-    const giveUp = window.setTimeout(() => observer.disconnect(), 2000)
-    return () => {
-      observer.disconnect()
-      window.clearTimeout(giveUp)
-    }
-  }, [historySignal, loaded, hasHistory])
+    historyRef.current?.scrollIntoView?.({ block: 'start' })
+  }, [historySignal, loaded])
 
   const act = (p: Promise<unknown>) =>
     p.then(() => {

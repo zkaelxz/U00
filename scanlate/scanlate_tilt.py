@@ -110,7 +110,7 @@ def _draw_in_text_frame(pil_img, box: dict, mask, angle: float, size: int, draw_
     room = np.asarray(Image.fromarray(level_mask.astype(np.uint8) * 255).rotate(
         -angle, resample=Image.Resampling.NEAREST)) > 127
     return _place_turned(pil_img, round(box["x"] + w / 2 - ww / 2), round(box["y"] + h / 2 - hh / 2),
-                         (ww, hh), {"x": 0, "y": 0, "w": ww, "h": hh}, level_mask, room, angle, size,
+                         (ww, hh), dict(box, x=0, y=0, w=ww, h=hh), level_mask, room, angle, size,
                          draw_text, (ww / 2, hh / 2))
 
 

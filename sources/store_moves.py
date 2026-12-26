@@ -94,7 +94,7 @@ def _record(conn, kind: str, old: tuple, new: tuple, title: str, by_user_id, sna
     conn.execute("DELETE FROM series_migrations WHERE moved_by_user_id IS ? AND id NOT IN "
                  "(SELECT id FROM series_migrations WHERE moved_by_user_id IS ? ORDER BY id DESC LIMIT ?)",
                  (by_user_id, by_user_id, MAX_MOVES))
-    conn.execute("UPDATE series_migrations SET snapshot=? WHERE moved_at < ?",
+    conn.execute("UPDATE series_migrations SET snapshot=? WHERE moved_at < ? AND undone_at IS NULL",
                  (_NO_UNDO, now - UNDO_SECONDS))
     return move_id
 
@@ -223,7 +223,11 @@ def undo_move(move_id: int, lease_seconds: float) -> str | None:
             return refused
         snapshot = json.loads(conn.execute("SELECT snapshot FROM series_migrations WHERE id=?",
                                            (move_id,)).fetchone()[0])
+        left = {}
         if move["kind"] == "tracked":
+            # The old site gives these chapters its own ids, so only their titles can tell a later
+            # check that the title already has them.
+            left = {"drama_id": snapshot["drama_id"], "imported": _imported_since(conn, move, snapshot)}
             _restore_tracked(conn, move, snapshot)
         if snapshot["new_folder"]:
             conn.execute("DELETE FROM series_save_folders WHERE source=? AND series_id=? AND user_id=? "
@@ -231,8 +235,38 @@ def undo_move(move_id: int, lease_seconds: float) -> str | None:
                          (move["new_source"], move["new_series_id"], move["moved_by_user_id"] or 0,
                           *snapshot["new_folder"]))
         conn.execute("UPDATE series_migrations SET undone_at=?, snapshot=? WHERE id=?",
-                     (time.time(), _NO_UNDO, move_id))
+                     (time.time(), json.dumps(left), move_id))
         return None
+
+
+def _imported_since(conn, move, snapshot: dict) -> list:
+    """Titles of the chapters the linked title got from the new site after the move."""
+    own = set(snapshot["new_imported"])
+    return [r["title"] for r in conn.execute(
+        "SELECT chapter_id, k.title FROM known_chapters k JOIN imported_chapters i "
+        "USING(source, series_id, chapter_id) WHERE k.source=? AND k.series_id=? AND i.drama_id=?",
+        (move["new_source"], move["new_series_id"], snapshot["drama_id"]))
+        if r["title"] and r["chapter_id"] not in own]
+
+
+def imported_elsewhere(source: str, series_id: str, drama_id: int) -> list:
+    """Titles of the chapters a title got from another site: the one this series was moved from, or
+    one it was moved to before that move was undone."""
+    with connect() as conn:
+        moved = conn.execute(
+            "SELECT snapshot, old_source, old_series_id FROM series_migrations WHERE kind='tracked' "
+            "AND undone_at IS NULL AND new_source=? AND new_series_id=? AND json_extract(snapshot, '$.drama_id')=?",
+            (source, series_id, drama_id)).fetchall()
+        titles = []
+        for m in moved:
+            imported, _ = chapters_waiting(conn, m["old_source"], m["old_series_id"], drama_id)
+            titles += [title for chapter_id, title, _ in json.loads(m["snapshot"])["known"] if chapter_id in imported]
+        undone = conn.execute(
+            "SELECT snapshot FROM series_migrations WHERE kind='tracked' AND undone_at IS NOT NULL "
+            "AND old_source=? AND old_series_id=? AND json_extract(snapshot, '$.drama_id')=?",
+            (source, series_id, drama_id)).fetchall()
+    titles += [t for r in undone for t in json.loads(r["snapshot"]).get("imported", [])]
+    return list(dict.fromkeys(filter(None, titles)))
 
 
 def _restore_tracked(conn, move, snapshot: dict) -> None:

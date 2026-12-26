@@ -29,6 +29,13 @@ ALLOWED = {
     ("tests/test_scanlate.py",
      "could not import 'huggingface_hub': No module named 'huggingface_hub'"),
     ("tests/test_scanlate.py", "could not import 'torch': No module named 'torch'"),
+    ("tests/test_scanlate_koharu.py",
+     "could not import 'huggingface_hub': No module named 'huggingface_hub'"),
+    ("tests/test_scanlate_koharu.py", "could not import 'torch': No module named 'torch'"),
+    ("tests/test_glossary_phonetic.py", "pykakasi not installed"),
+    ("tests/test_glossary_variants_service.py", "pykakasi not installed"),
+    ("tests/test_sources_series_match.py",
+     "could not import 'pykakasi': No module named 'pykakasi'"),
 }
 
 

@@ -1,3 +1,4 @@
+import { choiceValueLabel } from '../workspace/stages/transcribeConfigForm'
 import type {
   SeriesConsistencyReport, SeriesCopyTermsPreview, SeriesDefaultsField, SeriesDefaultsPreview, SeriesDeletePreview, SeriesListItem, SettingValue,
 } from '../../api/series'
@@ -28,16 +29,22 @@ export function consistencySummaryText(s: SeriesConsistencyReport['summary']): s
 }
 
 // The Series page tabs. A deep link names one ("#/series/3?tab=glossary").
-export type SeriesTab = 'titles' | 'defaults' | 'glossary' | 'settings'
+export type SeriesTab = 'titles' | 'glossary' | 'settings'
 
 export const SERIES_TABS: { id: SeriesTab; label: string }[] = [
   { id: 'titles', label: 'Titles' },
-  { id: 'defaults', label: 'Defaults' },
   { id: 'glossary', label: 'Glossary tools' },
   { id: 'settings', label: 'Settings' },
 ]
 
 export const isSeriesTab = (v: unknown): v is SeriesTab => SERIES_TABS.some((t) => t.id === v)
+
+/** The tab a deep link opens: the Defaults tab's cards now head Settings, so an old "?tab=defaults" opens Settings. */
+export const seriesTabFrom = (v: unknown): SeriesTab | null => (v === 'defaults' ? 'settings' : isSeriesTab(v) ? v : null)
+
+/** The closed "Default title settings" fold's line. */
+export const defaultsSummary = (setCount: number): string =>
+  setCount ? `${plural(setCount, 'default')} set` : "None set: a new title starts with the app's own defaults"
 
 // Same limit as a new series' name (services/series_service.py MAX_NAME_LEN).
 export const MAX_SERIES_NAME = 300
@@ -59,6 +66,7 @@ export function renameProblem(name: string, current: string, others: Pick<Series
 export function deleteLines(p: SeriesDeletePreview): { deleted: string[]; kept: string | null } {
   const deleted = [
     p.glossary_term_count > 0 && plural(p.glossary_term_count, 'glossary term'),
+    p.word_replacement_count > 0 && plural(p.word_replacement_count, 'word replacement'),
     p.character_count > 0 && plural(p.character_count, 'series character'),
     p.has_instructions && 'the series instructions',
     p.translation_memory_count > 0 && plural(p.translation_memory_count, 'translation memory entry', 'translation memory entries'),
@@ -96,7 +104,7 @@ export function copyPreviewText(p: SeriesCopyTermsPreview): string {
 export const copyResultText = (r: { added: number; skipped: number; replacements_added: number }) =>
   `Added ${plural(r.added, 'term')}${r.replacements_added ? ` and ${plural(r.replacements_added, 'word replacement')}` : ''}${r.skipped ? `; skipped ${r.skipped} already there` : ''}.`
 
-// ---- Defaults tab -----------------------------------------------------------
+// ---- Series defaults --------------------------------------------------------
 
 /** The form holds strings: '' = not set, 'true'/'false' for on/off, the number as typed. */
 export type DefaultsForm = Record<string, string>
@@ -128,7 +136,8 @@ export function settingsFromForm(fields: SeriesDefaultsField[], form: DefaultsFo
   return { settings }
 }
 
-export const shownValue = (v: SettingValue | null) => (v === null ? 'app default' : v === true ? 'on' : v === false ? 'off' : String(v))
+export const shownValue = (v: SettingValue | null, key = '') =>
+  v === null ? 'app default' : v === true ? 'on' : v === false ? 'off' : typeof v === 'string' ? choiceValueLabel(key, v) : String(v)
 
 export function defaultsPreviewText(p: SeriesDefaultsPreview): string {
   if (p.title_count === 0) return 'This series has no titles yet.'

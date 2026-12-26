@@ -1,27 +1,38 @@
 // The "better wording" box under a line marked wrong: the suggestion teaches the learned style without opening the editor.
+// What is typed lives in the page, which holds the card on this line while the box is open.
 import { useState } from 'react'
 
 import { ApiError } from '../../api/client'
-import { sendLineFeedback } from '../../api/review'
+import { listAllLines, sendLineFeedback } from '../../api/review'
 import { buttonClass } from '../../components/uiClasses'
 import type { ReviewLine } from '../../types/review'
 
-export function LineFeedback({ id, line, onSaved }: { id: number; line: ReviewLine; onSaved: (line: ReviewLine) => void }) {
-  const [open, setOpen] = useState(false)
-  const [text, setText] = useState('')
+export function LineFeedback({ id, line, text, onText, onSaved, onChanged }: {
+  id: number
+  line: ReviewLine
+  /** null while the box is closed. */
+  text: string | null
+  onText: (text: string | null) => void
+  onSaved: (line: ReviewLine) => void
+  /** The title's lines as they are now, read again when this one had changed. */
+  onChanged: (lines: ReviewLine[]) => void
+}) {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
 
   const send = async () => {
-    if (!text.trim() || busy) return
+    if (!text?.trim() || busy) return
     setBusy(true)
+    setStatus('')
     try {
       onSaved(await sendLineFeedback(id, line.id, text, line.en))
-      setStatus('Thanks. Your wording is kept for the learned style.')
-      setOpen(false)
-      setText('')
+      onText(null)
     } catch (e) {
-      setStatus(e instanceof ApiError && e.status === 409 ? 'This line changed. Check it, then try again.' : 'Could not send it. Try again in a moment.')
+      if (e instanceof ApiError && e.status === 409) {
+        setStatus('This line changed. Check it, then try again.')
+        // The next Send goes with the English on the page, so without this it would be refused every time.
+        void listAllLines(id).then(onChanged, () => undefined)
+      } else setStatus('Could not send it. Try again in a moment.')
     } finally {
       setBusy(false)
     }
@@ -29,17 +40,17 @@ export function LineFeedback({ id, line, onSaved }: { id: number; line: ReviewLi
 
   return (
     <div className="watch-feedback">
-      {open ? (
+      {text !== null ? (
         <>
           <label className="watch-feedback-label">
             Better wording (optional)
-            <textarea value={text} rows={2} maxLength={2000} onChange={(e) => setText(e.target.value)} />
+            <textarea value={text} rows={2} maxLength={2000} onChange={(e) => onText(e.target.value)} />
           </label>
           <button type="button" className={buttonClass()} disabled={busy || !text.trim()} onClick={() => void send()}>Send</button>
-          <button type="button" className={buttonClass('ghost')} disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+          <button type="button" className={buttonClass('ghost')} disabled={busy} onClick={() => onText(null)}>Cancel</button>
         </>
       ) : (
-        <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => setOpen(true)}>Suggest better wording</button>
+        <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => onText('')}>Suggest better wording</button>
       )}
       <span aria-live="polite">{status}</span>
     </div>

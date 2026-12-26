@@ -20,6 +20,7 @@ const engine = (name: string, key_configured = true): TranslateEngine => ({
   model_labels: {},
   cloud_models: [],
   package_installed: true,
+  price_unknown: false,
 })
 const ALL = ['deepseek', 'claude', 'ollama'].map((n) => engine(n))
 

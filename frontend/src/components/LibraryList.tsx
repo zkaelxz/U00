@@ -5,7 +5,6 @@ import { getFilterOptions, searchLines } from '../api/library'
 import type { DramaSummary } from '../api/types'
 import { nameLang } from '../hanScript'
 import { usePersistedState } from '../hooks/usePersistedState'
-import { Toggle } from './Toggle'
 import { useDetailsMenu } from '../hooks/useDetailsMenu'
 import { usePcOnly } from '../hooks/usePcOnly'
 import { menuUser, useSession } from '../hooks/useSession'
@@ -13,10 +12,10 @@ import { readPlace, writePlace } from './libraryPlace'
 import { languageLabel, mediaTypeLabel, statusLabel, tagLabel, visibleTags } from '../labels'
 import { lineNumber } from '../lineNumber'
 import { routeHref } from '../router'
-import { MAX_SELECTION, allSelected, selectAllVisible, selectIds, toggleLibraryId, visibleTitles } from '../pages/libraryAdmin/libraryAdmin'
+import { MAX_SELECTION, allSelected, selectAllVisible, selectIds, selectRange, toggleLibraryId, visibleTitles } from '../pages/libraryAdmin/libraryAdmin'
 import { MEDIA_TYPES, SOURCE_LANGUAGES } from '../pages/libraryForm'
 import {
-  GROUP_BYS, TITLE_SORTS, groupTitles, isGroupBy, limitGroups, isTitleSort, type GroupBy, type TitleSort,
+  GROUP_BYS, TITLE_SORTS, groupTitles, isGroupBy, limitGroups, isTitleSort, viewSummary, type GroupBy, type TitleSort,
 } from '../pages/titleOrder'
 import type { LibraryFilterOptions, LibrarySearchHit } from '../types/library'
 import { Badge } from './Badge'
@@ -25,16 +24,17 @@ import { CoverGrid } from './CoverGrid'
 import { DramaCards } from './DramaCards'
 import { ErrorBanner } from './ErrorBanner'
 import { isForbidden, LINES_READ_FORBIDDEN } from './errorMessages'
-import { iconProps } from './iconProps'
+import { Field } from './Field'
 import './libraryParity.css'
 import {
   NO_MORE_FILTERS, activeCount, listQuery, moreFilterCount, parseMoreFilters, toggleTag, withCurrent,
   type MoreFilters,
 } from './libraryFilters'
-import { countDramas, dramaName, hideLibraryBar, lineHitCount, lineHitHref, listDelay, readAction, ShowCoversContext, workspaceHref } from './libraryView'
+import { countDramas, dramaName, hideLibraryBar, keepTextUnmarked, lineHitCount, lineHitHref, listDelay, readAction, ShowCoversContext, withShift, workspaceHref } from './libraryView'
 import { SharingControl } from './SharingControl'
 import { Sheet } from './Sheet'
 import { Paged, ShowMore } from './ShowMore'
+import { Toggle } from './Toggle'
 import { SHOW_MORE_STEP, useShowMore } from '../hooks/useShowMore'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { buttonClass } from './uiClasses'
@@ -81,11 +81,11 @@ interface Props {
   newTitleIds?: ReadonlySet<number>
 }
 
-// Two to three native radios drawn as one segmented control.
-function Segmented<T extends string>({ label, name, value, options, onChange }: {
-  label: string; name: string; value: T; options: [T, string][]; onChange: (v: T) => void
+// Native radios drawn as one segmented control. `titled` also shows its label above it, for a panel that holds several.
+function Segmented<T extends string>({ label, titled = false, name, value, options, onChange }: {
+  label: string; titled?: boolean; name: string; value: T; options: [T, string][]; onChange: (v: T) => void
 }) {
-  return (
+  const control = (
     <fieldset className="segmented">
       <legend className="visually-hidden">{label}</legend>
       {options.map(([v, text]) => (
@@ -95,6 +95,13 @@ function Segmented<T extends string>({ label, name, value, options, onChange }: 
         </label>
       ))}
     </fieldset>
+  )
+  if (!titled) return control
+  return (
+    <div className="field-item">
+      <div className="field-label-row" aria-hidden="true">{label}</div>
+      {control}
+    </div>
   )
 }
 
@@ -124,7 +131,7 @@ export function LibraryList({
   // Series names come from a second request: until it lands, list ungrouped rather than
   // filing every title under "No series".
   const groupBy: GroupBy = wantedGroup === 'series' && series === null ? 'none' : wantedGroup
-  // The select shows what is actually applied once the series list is known to have failed.
+  // View shows what is actually applied once the series list is known to have failed.
   const shownGroup: GroupBy = wantedGroup === 'series' && series === null && seriesError ? 'none' : wantedGroup
   const collapsed = new Set(Array.isArray(collapsedKeys) ? collapsedKeys : [])
   const toggleGroup = (key: string) => {
@@ -139,12 +146,12 @@ export function LibraryList({
   // A slow earlier search must not replace the hits of the one typed after it.
   const lineSearchSeq = useRef(0)
   const phone = useMediaQuery('(max-width: 640px)')
-  const [filtersOpen, setFiltersOpen] = useState(false)
+  // A phone's Filters and View open as sheets.
+  const [sheet, setSheet] = useState<'filters' | 'view' | null>(null)
   const onItemsRef = useLatest(onItems)
   const onLoadErrorRef = useLatest(onLoadError)
   const onVisibleRef = useLatest(onVisible)
   const selecting = !!checked && !!onCheckedChange
-  const toggle = (id: number) => checked && onCheckedChange?.(toggleLibraryId(checked, id))
   // The table needs width: a phone saved on List shows cards.
   const table = view === 'list' && !phone
   const covers = view === 'covers'
@@ -194,6 +201,16 @@ export function LibraryList({
   const totals = new Map(allGroups.map((g) => [g.key, g.items.length]))
   // Select all, the bulk-action count and delete only ever see what is on screen: a collapsed group's titles are not.
   const visible = visibleTitles(groups, collapsed)
+  // Where a Shift-click's range starts: the title last picked. Dropped with select mode, so the next round starts fresh.
+  const anchor = useRef<number | null>(null)
+  useEffect(() => {
+    if (!selectMode) anchor.current = null
+  }, [selectMode])
+  const toggle = (id: number, range = false) => {
+    if (!checked || !onCheckedChange) return
+    onCheckedChange(range ? selectRange(checked, visible, anchor.current, id) : toggleLibraryId(checked, id))
+    anchor.current = id
+  }
   const allChecked = !!checked && allSelected(checked, visible)
   const toggleAll = () => onCheckedChange?.(allChecked ? new Set() : selectAllVisible(visible).ids)
   const visibleKey = visible.map((d) => d.id).join(',')
@@ -277,7 +294,7 @@ export function LibraryList({
                         <th><span className="visually-hidden">Actions</span></th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody onMouseDown={checking ? keepTextUnmarked : undefined}>
                       {list.map((d) => {
                         const title = dramaName(d)
                         const read = readAction(d)
@@ -285,11 +302,11 @@ export function LibraryList({
                           <tr
                             key={d.id}
                             className={rowClass(d.id === selectedId, checking, checking && !!checked?.has(d.id))}
-                            onClick={checking ? (e) => { if (!(e.target as HTMLElement).closest('a, button, input, select, summary')) toggle(d.id) } : undefined}
+                            onClick={checking ? (e) => { if (!(e.target as HTMLElement).closest('a, button, input, select, summary')) toggle(d.id, e.shiftKey) } : undefined}
                           >
                             <td className="title-col">
                               {checking && (
-                                <input type="checkbox" className="visually-hidden" aria-label={`Select ${title}`} checked={!!checked?.has(d.id)} onChange={() => toggle(d.id)} />
+                                <input type="checkbox" className="visually-hidden" aria-label={`Select ${title}`} checked={!!checked?.has(d.id)} onChange={(e) => toggle(d.id, withShift(e))} />
                               )}
                               <a className="table-title" href={workspaceHref(d.id)} lang={nameLang(title, d)}>{title}</a>
                               {d.title_en && d.title_zh && <div className="muted" lang={nameLang(d.title_zh, d)}>{d.title_zh}</div>}
@@ -320,26 +337,30 @@ export function LibraryList({
   const filterFields = (active: boolean) => (
     <FilterFields status={status} onStatus={setStatus} value={more} onChange={setMore} reloadKey={reloadKey} active={active} />
   )
-  const filtersMenu = <FiltersMenu count={activeFilters}>{(open) => filterFields(open)}</FiltersMenu>
   const scopeControl = (
     <Segmented<Scope>
       label="Search in" name="library-scope" value={scope} onChange={setScope}
       options={[['titles', 'Titles'], ['lines', 'Lines']]}
     />
   )
-  const sortIcon = <SortIcon sort={sort} onSort={setSort} />
-  const quickChips = scope === 'titles' && !emptyLibrary && (
-    <QuickChips filter={quickFilter} onFilter={setQuickFilter} withNew={!!newTitleIds && newTitleIds.size > 0} group={shownGroup} onGroup={setGroupBy} />
+  const searchBox = <SearchBox lines={scope === 'lines'} value={search} onChange={setSearch} />
+  const viewFields = (
+    <>
+      <Segmented<View>
+        label="Layout" titled name="library-view" value={phone && view === 'list' ? 'grid' : view} onChange={setView}
+        options={phone ? [['grid', 'Cards'], ['covers', 'Covers']] : [['grid', 'Cards'], ['covers', 'Covers'], ['list', 'List']]}
+      />
+      {/* The List layout has no pictures, so the switch shows only for Cards and Covers. */}
+      {!table && <CoversSwitch on={showCovers} onChange={setShowCovers} />}
+      <Field label="Sort by">
+        <select value={sort} onChange={(e) => setSort(e.target.value)}>
+          {TITLE_SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </Field>
+      <Segmented<GroupBy> label="Group by" titled name="library-group" value={shownGroup} onChange={setGroupBy} options={GROUP_BYS} />
+    </>
   )
-  const searchBox = <SearchBox lines={scope === 'lines'} phone={phone} value={search} onChange={setSearch} />
-  const viewControl = (
-    <Segmented<View>
-      label="View" name="library-view" value={phone && view === 'list' ? 'grid' : view} onChange={setView}
-      options={phone ? [['grid', 'Cards'], ['covers', 'Covers']] : [['grid', 'Cards'], ['covers', 'Covers'], ['list', 'List']]}
-    />
-  )
-  // The List view has no pictures, so the switch shows only for Cards and Covers.
-  const coversControl = (phone || view !== 'list') && <CoversSwitch on={showCovers} onChange={setShowCovers} />
+  const summary = viewSummary(sort, shownGroup)
 
   return (
     <ShowCoversContext.Provider value={showCovers}>
@@ -352,43 +373,42 @@ export function LibraryList({
             {scopeControl}
             {scope === 'titles' && (
               <>
-                {filtersMenu}
-                {sortIcon}
+                <ToolbarMenu label="Filters" count={activeFilters}>{filterFields}</ToolbarMenu>
+                <ToolbarMenu label="View">{() => viewFields}</ToolbarMenu>
               </>
             )}
-            <div className="toolbar-end">
-              {scope === 'titles' && viewControl}
-              {scope === 'titles' && coversControl}
-              {selectControls}
-            </div>
+            <div className="toolbar-end">{selectControls}</div>
           </div>
         )}
         {phone && (
           <div className="toolbar-row">
-            <button type="button" className={buttonClass('secondary')} onClick={() => setFiltersOpen(true)}>
+            <button type="button" className={buttonClass('secondary')} onClick={() => setSheet('filters')}>
               Filters{activeFilters > 0 && ` (${activeFilters})`}
             </button>
-            {scope === 'titles' && sortIcon}
-            {scope === 'titles' && viewControl}
-            {scope === 'titles' && coversControl}
+            {scope === 'titles' && (
+              <button type="button" className={buttonClass('secondary')} onClick={() => setSheet('view')}>View</button>
+            )}
             <div className="toolbar-end">{selectControls}</div>
           </div>
         )}
       </form>
-      {quickChips && <div className="quick-row">{quickChips}</div>}
+      {scope === 'titles' && !emptyLibrary && (
+        <QuickChips filter={quickFilter} onFilter={setQuickFilter} withNew={!!newTitleIds && newTitleIds.size > 0} />
+      )}
       {scope === 'titles' && !emptyLibrary && filtersOn > 0 && (
         <p className="muted filters-on" data-testid="filters-on">
           {filtersOn === 1 ? '1 filter on' : `${filtersOn} filters on`} ·{' '}
           <button type="button" className={buttonClass('ghost', 'sm')} aria-label="Clear the filters that are on" onClick={clearFilters}>Clear</button>
         </p>
       )}
-      <Sheet open={phone && filtersOpen} title="Filters" onClose={() => setFiltersOpen(false)}>
+      <Sheet open={phone && sheet === 'filters'} title="Filters" onClose={() => setSheet(null)}>
         <div className="filter-sheet">
           {scopeControl}
-          {scope === 'titles' && (
-            filterFields(filtersOpen)
-          )}
+          {scope === 'titles' && filterFields(sheet === 'filters')}
         </div>
+      </Sheet>
+      <Sheet open={phone && sheet === 'view'} title="View" onClose={() => setSheet(null)}>
+        <div className="filter-sheet">{viewFields}</div>
       </Sheet>
 
       {scope === 'lines' ? (
@@ -404,7 +424,10 @@ export function LibraryList({
           {!error && items === null && <SkeletonGrid />}
           {!error && items && (
             <>
-              <p className="muted list-count" data-testid="drama-count">{countDramas((shown ?? items).length)}</p>
+              <div className="list-counts">
+                <p className="muted list-count" data-testid="drama-count">{countDramas((shown ?? items).length)}</p>
+                {summary && (shown ?? items).length > 0 && <p className="muted list-count" data-testid="view-summary">{summary}</p>}
+              </div>
               {selecting && items.length > MAX_SELECTION && (
                 <p className="muted">At most {MAX_SELECTION} at a time.</p>
               )}
@@ -537,29 +560,14 @@ function SkeletonGrid() {
   )
 }
 
-// The quick filters, then the grouping choices, in one chip row.
-function QuickChips({ filter, onFilter, withNew, group, onGroup }: {
-  filter: string
-  withNew: boolean
-  onFilter: (next: string) => void
-  group: string
-  onGroup: (next: string) => void
-}) {
+function QuickChips({ filter, onFilter, withNew }: { filter: string; withNew: boolean; onFilter: (next: string) => void }) {
   return (
-    <div className="quick-chips" role="group" aria-label="Filter and group">
+    <div className="quick-chips" role="group" aria-label="Quick filters">
       {[...QUICK_FILTERS, ...(withNew || filter === NEW_CHAPTERS ? [NEW_CHAPTERS] : [])].map((q) => (
         <button key={q} type="button" className="quick-chip" aria-pressed={filter === q} onClick={() => onFilter(q)}>
           {q === NEW_CHAPTERS ? q : q ? tagLabel(q) : 'All titles'}
         </button>
       ))}
-      <span className="quick-sep" aria-hidden="true" />
-      <span role="group" aria-label="Group by" className="quick-group">
-        {GROUP_BYS.map(([id, label]) => (
-          <button key={id} type="button" className="quick-chip" aria-pressed={group === id} onClick={() => onGroup(id)}>
-            {id === 'none' ? 'No grouping' : `By ${label.toLowerCase()}`}
-          </button>
-        ))}
-      </span>
     </div>
   )
 }
@@ -573,25 +581,12 @@ function CoversSwitch({ on, onChange }: { on: boolean; onChange: (next: boolean)
   )
 }
 
-// The select sits invisibly over the icon, so a tap opens the platform's own picker.
-function SortIcon({ sort, onSort }: { sort: TitleSort; onSort: (next: string) => void }) {
-  return (
-    <label className="sort-icon" title="Sort order">
-      {/* Sort order, not upload/download or sync. */}
-      <svg {...iconProps(20)}>
-        <path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4" />
-      </svg>
-      <select aria-label="Sort by" value={sort} onChange={(e) => onSort(e.target.value)}>
-        {TITLE_SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-      </select>
-    </label>
-  )
-}
-
-function SearchBox({ lines, phone, value, onChange }: { lines: boolean; phone: boolean; value: string; onChange: (next: string) => void }) {
+function SearchBox({ lines, value, onChange }: { lines: boolean; value: string; onChange: (next: string) => void }) {
+  // Past the phone layout too: with Larger text, the docked menu leaves the box narrower than the full hint until about 700px.
+  const narrow = useMediaQuery('(max-width: 720px)')
   const label = lines ? 'Search all lines' : 'Search titles, people, tags and series'
-  // A phone-width box cuts the longer text, so it shows a shorter one; the accessible name stays full.
-  const placeholder = lines ? (phone ? 'Search every line' : 'Search every line, then press Enter') : phone ? 'Search titles, people, tags' : label
+  // A narrow box cuts the longer text, so it shows a shorter one; the accessible name stays full.
+  const placeholder = lines ? 'Search every line' : narrow ? 'Search titles, people, tags' : label
   return (
     <div className="toolbar-search">
       <input
@@ -611,21 +606,21 @@ function rowClass(open: boolean, pickable: boolean, picked: boolean): string | u
   return [open && 'selected', pickable && 'pickable', picked && 'picked'].filter(Boolean).join(' ') || undefined
 }
 
-// Language, status, author and type in one menu, so the toolbar stays one row on a computer.
-function FiltersMenu({ count, children }: { count: number; children: (open: boolean) => ReactNode }) {
+// Filters and View drop a panel each, so the toolbar stays one row on a computer.
+function ToolbarMenu({ label, count = 0, children }: { label: string; count?: number; children: (open: boolean) => ReactNode }) {
   const ref = useDetailsMenu()
   const [open, setOpen] = useState(false)
   const [alignEnd, setAlignEnd] = useState(false)
   const onToggle = (e: SyntheticEvent<HTMLDetailsElement>) => {
     const d = e.currentTarget
     setOpen(d.open)
-    // On a narrow window the toolbar wraps and puts Filters near the right edge, where a left-anchored panel runs off screen.
+    // On a narrow window the toolbar wraps and puts the button near the right edge, where a left-anchored panel runs off screen.
     if (d.open) setAlignEnd(d.getBoundingClientRect().left + (d.lastElementChild?.scrollWidth ?? 0) > window.innerWidth - 16)
   }
   return (
-    <details ref={ref} className={alignEnd ? 'filters-menu align-end' : 'filters-menu'} onToggle={onToggle}>
-      <summary className={buttonClass('secondary')}>Filters{count > 0 && ` (${count})`}</summary>
-      <div className="filters-menu-panel" role="group" aria-label="Filters">{children(open)}</div>
+    <details ref={ref} className={alignEnd ? 'toolbar-menu align-end' : 'toolbar-menu'} onToggle={onToggle}>
+      <summary className={buttonClass('secondary')}>{label}{count > 0 && ` (${count})`}</summary>
+      <div className="toolbar-menu-panel" role="group" aria-label={label}>{children(open)}</div>
     </details>
   )
 }
@@ -664,44 +659,65 @@ function FilterFields({ status, onStatus, value, onChange, reloadKey, active }: 
   return (
     <>
       <div className="filters">
-        <select aria-label="Language" value={value.source_language} onChange={set('source_language')}>
-          <option value="">Any language</option>
-          {SOURCE_LANGUAGES.map((l) => (
-            <option key={l} value={l}>{languageLabel(l)}</option>
-          ))}
-        </select>
-        <select aria-label="Status" value={status} onChange={(e) => onStatus(e.target.value)}>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>{s ? statusLabel(s) : 'Any status'}</option>
-          ))}
-        </select>
-        <select aria-label="Studio" value={value.studio} onChange={set('studio')}>
-          <option value="">Any studio</option>
-          {withCurrent(options?.studios ?? [], value.studio).map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
-        <select aria-label="Reading state" value={value.reading_state} onChange={set('reading_state')}>
-          {READING_STATES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-        </select>
-        <select aria-label="Author" value={value.author} onChange={set('author')}>
-          <option value="">Any author</option>
-          {withCurrent(options?.authors ?? [], value.author).map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
-        <select aria-label="Voice actor" value={value.voice_actor} onChange={set('voice_actor')}>
-          <option value="">Any voice actor</option>
-          {withCurrent(options?.voice_actors ?? [], value.voice_actor).map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
-        <select aria-label="Type" value={value.media_type} onChange={set('media_type')}>
-          <option value="">Any type</option>
-          {withCurrent(MEDIA_TYPES, value.media_type).map((t) => (
-            <option key={t} value={t}>{mediaTypeLabel(t)}</option>
-          ))}
-        </select>
+        <label>
+          Language
+          <select aria-label="Language" value={value.source_language} onChange={set('source_language')}>
+            <option value="">Any language</option>
+            {SOURCE_LANGUAGES.map((l) => (
+              <option key={l} value={l}>{languageLabel(l)}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Status
+          <select aria-label="Status" value={status} onChange={(e) => onStatus(e.target.value)}>
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>{s ? statusLabel(s) : 'Any status'}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Studio
+          <select aria-label="Studio" value={value.studio} onChange={set('studio')}>
+            <option value="">Any studio</option>
+            {withCurrent(options?.studios ?? [], value.studio).map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Reading state
+          <select aria-label="Reading state" value={value.reading_state} onChange={set('reading_state')}>
+            {READING_STATES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          </select>
+        </label>
+        <label>
+          Author
+          <select aria-label="Author" value={value.author} onChange={set('author')}>
+            <option value="">Any author</option>
+            {withCurrent(options?.authors ?? [], value.author).map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Voice actor
+          <select aria-label="Voice actor" value={value.voice_actor} onChange={set('voice_actor')}>
+            <option value="">Any voice actor</option>
+            {withCurrent(options?.voice_actors ?? [], value.voice_actor).map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Type
+          <select aria-label="Type" value={value.media_type} onChange={set('media_type')}>
+            <option value="">Any type</option>
+            {withCurrent(MEDIA_TYPES, value.media_type).map((t) => (
+              <option key={t} value={t}>{mediaTypeLabel(t)}</option>
+            ))}
+          </select>
+        </label>
       </div>
       {options && visibleTags(options.custom_tags).length > 0 && (
         <fieldset className="tag-filter">

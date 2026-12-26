@@ -26,3 +26,11 @@ def carry_line_provenance(drama_id, changes: dict) -> None:
         with conn:
             conn.executemany("UPDATE line_provenance SET output_hash = ? WHERE drama_id = ? "
                              "AND line_id = ? AND output_hash = ?", rows)
+
+
+def latest_line_provenance(drama_id) -> dict | None:
+    """The engine, model and time (epoch seconds) of the title's most recently recorded translated line."""
+    with contextlib.closing(db.get_conn()) as conn:
+        row = conn.execute("SELECT engine, model, created_at FROM line_provenance WHERE drama_id = ? "
+                           "ORDER BY created_at DESC LIMIT 1", (drama_id,)).fetchone()
+    return None if row is None else {"engine": row[0], "model": row[1], "created_at": row[2]}

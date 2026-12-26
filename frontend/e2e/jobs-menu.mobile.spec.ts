@@ -7,7 +7,7 @@ import { mockJobs } from './jobsMenuMocks'
 test('phone: Jobs button is 44px and the panel fits', async ({ page }) => {
   await mockJobs(page)
   await page.goto('/#/library')
-  const button = page.getByRole('button', { name: 'Jobs (2 jobs running)' })
+  const button = page.getByRole('button', { name: 'Jobs, 2 active' })
   await expect(button).toBeVisible()
   const box = await button.boundingBox()
   expect(box!.width).toBeGreaterThanOrEqual(44)
@@ -25,5 +25,9 @@ test('phone: Jobs button is 44px and the panel fits', async ({ page }) => {
   expect(scroll).toBeLessThanOrEqual(client)
   const cancel = await panel.getByRole('button', { name: /^Cancel/ }).first().boundingBox()
   expect(cancel!.height).toBeGreaterThanOrEqual(44)
+  const attention = panel.getByRole('link', { name: '1 job needs attention' })
+  expect((await attention.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await attention.tap()
+  await expect(page.getByRole('region', { name: 'Needs attention' })).toBeFocused()
   if (process.env.JOBS_SCREENS_DIR) await page.screenshot({ path: `${process.env.JOBS_SCREENS_DIR}/jobs-phone.png` })
 })

@@ -9,8 +9,8 @@ import { usePersistedState } from '../../hooks/usePersistedState'
 import { BenchSection } from './BenchSection'
 import { pickScore, pickTotalsLine } from './blindPickText'
 import {
-  STAGE_LABELS, arenaGroups, compareProblem, formatCost, formatLatency, formatScore, formatWhen, judgeRunLine, runConfigLabel,
-  plainError, runExtraLabel, runStatusLabel, runStatusTone, stageLabel, toggleCompare,
+  STAGE_LABELS, arenaGroups, compareProblem, formatCost, formatLatency, formatScore, formatWhen, judgeCost, judgeRunLine,
+  plainError, runConfigLabel, runExtraLabel, runStatusLabel, runStatusTone, stageLabel, toggleCompare,
 } from './benchmarkForm'
 import { bestValueRunIds, runQualityRanks, sortRuns, type SortKey } from './runRanking'
 import { SortBar } from './SortBar'
@@ -204,7 +204,7 @@ function RunTable({ runs, ranking, selected, onToggle, onOpen, del }: ListProps)
               <td className="num">{formatLatency(r.avg_latency_seconds)}</td>
               <td className="num">
                 {formatCost(r.total_cost_usd)}
-                {r.judge && <div className="muted">+ {formatCost(r.judge.cost_usd)} judge</div>}
+                {r.judge && <div className="muted">+ {judgeCost(r.judge)}</div>}
                 {ranking.bestValue.has(r.id) && <div><BestValue /></div>}
               </td>
               <td className="num">{formatWhen(r.created_at)}</td>
@@ -244,7 +244,7 @@ function RunCards({ runs, ranking, selected, onToggle, onOpen, del }: ListProps)
           <p className="num">
             Score <strong><ScoreCell r={r} /></strong> · {r.passed_count}/{r.scored_count} passed{r.error_count ? ` · ${r.error_count} errors` : ''} · {formatLatency(r.avg_latency_seconds)} ·{' '}
             {formatCost(r.total_cost_usd)}
-            {r.judge ? ` (+ ${formatCost(r.judge.cost_usd)} judge)` : ''}
+            {r.judge ? ` (+ ${judgeCost(r.judge)})` : ''}
           </p>
           {r.note && <p className="muted">{r.note}</p>}
           <div className="bench-run-card-foot">
