@@ -1415,10 +1415,16 @@ class TestEnglishIsLetteredInAFewSizes:
         sizes, free = scanlate_render.settle_sizes(steps, [23], [11], [{"x": 0, "y": 0, "w": 90, "h": 90}])
         assert (sizes, free) == ([11], 1)
 
-    def test_touching_bubbles_share_the_smaller_size(self):
+    def test_a_touching_neighbour_pulls_a_text_down_one_step_only(self):
         steps = scanlate_render.size_steps(760)
         pair = [{"x": 0, "y": 0, "w": 100, "h": 100}, {"x": 110, "y": 0, "w": 100, "h": 100}]
-        assert scanlate_render.settle_sizes(steps, [32, 18], [32, 18], pair)[0] == [18, 18]
+        assert scanlate_render.settle_sizes(steps, [32, 18], [32, 18], pair)[0] == [23, 18]
+
+    def test_a_cramped_balloon_does_not_drag_roomy_neighbours_to_a_free_size(self):
+        steps = scanlate_render.size_steps(760)
+        row = [{"x": 110 * i, "y": 0, "w": 100, "h": 100} for i in range(3)]
+        sizes, free = scanlate_render.settle_sizes(steps, [23, 23, 23], [23, 23, 10], row)
+        assert sizes == [23, 23, 10] and free == 1
 
 
 class TestRenderReportsTheDrawnSize:

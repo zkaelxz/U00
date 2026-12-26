@@ -84,8 +84,8 @@ def _near(a: dict, b: dict) -> bool:
 
 def settle_sizes(steps: tuple, wanted: list, fitted: list, boxes: list) -> tuple:
     """(sizes, free): each text at its step if it fitted there, else at the next step down, and
-    below the last step at the size that fitted (counted in `free`). Bubbles that touch share
-    the smaller of their sizes, so a pair does not read as two voices."""
+    below the last step at the size that fitted (counted in `free`). A text that touches a smaller
+    one comes down a step towards it, so a pair does not read as two voices."""
     ladder = sorted(steps, reverse=True)
     sizes, free = [], 0
     for want, fit in zip(wanted, fitted):
@@ -98,11 +98,23 @@ def settle_sizes(steps: tuple, wanted: list, fitted: list, boxes: list) -> tuple
         else:
             sizes.append(fit)
             free += 1
+    return _shared_with_neighbours(ladder, sizes, boxes), free
+
+
+def _shared_with_neighbours(ladder: list, sizes: list, boxes: list) -> list:
+    """A text beside a smaller one comes down one step towards it, never below the last step and
+    judged on the sizes before any sharing: otherwise one cramped balloon (a short sound word)
+    drags a whole run of roomy balloons down to its size."""
+    shared = list(sizes)
     for i, a in enumerate(boxes):
         for j in range(i + 1, len(boxes)):
-            if sizes[i] != sizes[j] and _near(a, boxes[j]):
-                sizes[i] = sizes[j] = min(sizes[i], sizes[j])
-    return sizes, free
+            if sizes[i] == sizes[j] or not _near(a, boxes[j]):
+                continue
+            big, small = (i, j) if sizes[i] > sizes[j] else (j, i)
+            lower = [s for s in ladder if s < sizes[big]]
+            if lower and lower[0] >= ladder[-1]:
+                shared[big] = min(shared[big], max(lower[0], sizes[small]))
+    return shared
 
 
 def _stepped_sizes(steps: tuple, stepped: list, regions: list, starts: list, fitted: list, notes) -> list:
