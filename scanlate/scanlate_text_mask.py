@@ -8,6 +8,7 @@ import numpy as np
 
 import model_pins
 import vram
+from scanlate import scanlate_glow_erase, scanlate_halo
 
 TEXT_MASK_REPO = "mayocream/koharu-text-sam-ts-l"
 TEXT_MASK_FILE = "model.safetensors"
@@ -435,6 +436,8 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
 
     from scanlate.scanlate_lama import _run_ml_inpaint, lama_ml_weights_cached
 
+    # A drawn mark of another colour that the model caught with the lettering (a tongue under a sign) stays.
+    page_mask = page_mask & ~scanlate_glow_erase.drawn_marks(page, page_mask, box)
     local = region_erase_mask(page_mask, box)
     h, w = page.shape[:2]
     x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
@@ -450,12 +453,18 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     # must not pass for this box's own, or the caller skips the erase that would remove it.
     if not own.any() or int(local.sum()) < _MIN_MASK_PX:
         return False
+    # The dots of an ellipsis that a tight box leaves just outside it go with the text.
+    dots = scanlate_glow_erase.trailing_dots(page, box, page_mask) if inside is None else []
     ax0, ay0 = max(0, x0 - _CONTEXT_PX), max(0, y0 - _CONTEXT_PX)
     ax1, ay1 = min(w, x0 + local.shape[1] + _CONTEXT_PX), min(h, y0 + local.shape[0] + _CONTEXT_PX)
+    if dots:
+        ax1 = min(w, max(ax1, max(d[2] for d in dots) + _CONTEXT_PX))
     roi = page[ay0:ay1, ax0:ax1]
     in_box = np.s_[y0 - ay0:y0 - ay0 + local.shape[0], x0 - ax0:x0 - ax0 + local.shape[1]]
     found, blocked = np.zeros(roi.shape[:2], bool), np.zeros(roi.shape[:2], bool)
     found[in_box] = local
+    for dx0, dy0, dx1, dy1 in dots:
+        found[max(0, dy0 - ay0):dy1 - ay0, max(0, dx0 - ax0):dx1 - ax0] = True
     if inside is not None and np.shape(inside) == local.shape:
         blocked[in_box] = ~np.asarray(inside, bool)
     # Without a balloon's outline to mistake for a stroke, a big title's strokes can be as long as they are.
@@ -463,6 +472,10 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     cut = _cut_strokes(roi, found, blocked, in_box, longest)
     spared, art = _spare_art(page, page_mask, found, ax0, ay0)
     erase = spared | cut
+    # After the spare: the glow's own colour reaches far from the letters, which the spare takes for art.
+    glow = scanlate_halo.sample_glow(page, box) if inside is None else None
+    if glow is not None:
+        erase |= scanlate_glow_erase.glow_beyond(roi, found, glow)
     if art is not None:
         roi, erase = _fill_two_tones(roi, erase, art)
     roi_mask = erase.astype(np.uint8) * 255
