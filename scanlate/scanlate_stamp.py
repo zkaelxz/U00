@@ -48,6 +48,13 @@ MIN_STAMP_AMPLITUDE = 8
 MIN_ANCHORS = 3
 MIN_HITS_PER_ANCHOR = 2
 
+# A fill over drawn detail (a face, hair, screentone) invents strokes the artist never drew; the
+# owner prefers a visible stamp to a smeared drawing. Local grey spread (7x7) above BUSY_SPREAD
+# marks a pixel of the erase mask as detailed; a page with more than BUSY_MASK_SHARE of its mask
+# on detail keeps its stamp.
+BUSY_SPREAD = 14
+BUSY_MASK_SHARE = 0.12
+
 TextMask = Callable[[np.ndarray], "np.ndarray | None"]
 Inpaint = Callable[[np.ndarray, np.ndarray], "np.ndarray | None"]
 
@@ -326,6 +333,8 @@ def remove_stamp(page: np.ndarray, learned: StampTemplate, index: int, inpaint: 
     mask = _erase_mask(t, dark) & ~keep
     if not mask.any():
         return None
+    if _mask_on_detail(roi, mask):
+        return None
     blanked = roi.copy()
     background = (np.median(roi.reshape(-1, 3), axis=0).astype(np.uint8) if dark
                   else cv2.medianBlur(roi, 21))
@@ -337,6 +346,14 @@ def remove_stamp(page: np.ndarray, learned: StampTemplate, index: int, inpaint: 
     frame = result[y:y + size[1], x:x + size[0]]
     frame[mask] = filled[mask]
     return result if _art_safe(page, result, mask, (x, y, *size)) else None
+
+
+def _mask_on_detail(roi: np.ndarray, mask: np.ndarray) -> bool:
+    """Whether too much of the erase mask lies on drawn detail rather than flat ground or a gradient."""
+    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    mean = cv2.blur(gray, (7, 7))
+    spread = np.sqrt(np.maximum(cv2.blur(gray * gray, (7, 7)) - mean * mean, 0))
+    return float((spread[mask] > BUSY_SPREAD).mean()) > BUSY_MASK_SHARE
 
 
 def _art_safe(page: np.ndarray, result: np.ndarray, mask: np.ndarray, frame) -> bool:

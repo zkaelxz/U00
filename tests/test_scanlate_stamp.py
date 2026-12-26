@@ -400,3 +400,19 @@ def test_clean_images_decodes_one_page_at_a_time_and_cleans_a_long_chapter(monke
     monkeypatch.setattr(st, "MAX_LEARN_PAGES", 20)
     out = st.clean_images(images)
     assert len(out) == len(images) and sum(d != o[0] for (d, _), o in zip(out, images)) > 50
+
+
+def test_stamp_over_drawn_detail_is_left_visible_rather_than_filled(chapter, monkeypatch):
+    pages, _ = chapter
+    learned = st.learn(pages)
+    assert learned is not None
+    index = next(i for i in range(len(pages)) if i % 4 and SPOTS[i % 3] == 0)
+    x, y = st._anchors(W, H)[0]
+    drawn = pages[index].copy()
+    # Hair-like strokes across the whole frame, so the stamp's mask lies on detail.
+    for k in range(0, 210, 4):
+        cv2.line(drawn, (x, y + k), (x + 190, y + k + 6), (20, 20, 20), 1)
+    assert st.remove_stamp(pages[index], learned, index, _fill) is not None
+    assert st.remove_stamp(drawn, learned, index, _fill) is None
+    monkeypatch.setattr(st, "BUSY_MASK_SHARE", 1.1)
+    assert st.remove_stamp(drawn, learned, index, _fill) is not None
