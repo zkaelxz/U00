@@ -1395,19 +1395,30 @@ def test_render_paints_out_a_skipped_site_stamp(tmp_path):
     assert (done[0:15] == img[0:15]).all()            # the art away from it is untouched
 
 
-class TestSiblingBalloonsShareAFitRatio:
-    def test_a_roomy_balloon_follows_a_cramped_one_of_similar_lettering(self):
-        caps = scanlate_render.sibling_size_caps([(32, 32), (26, 22)])
-        assert caps == [27, 26]
+class TestEnglishIsLetteredInAFewSizes:
+    def test_the_steps_follow_the_page_width(self):
+        assert scanlate_render.size_steps(760) == (32, 23, 18, 14)
+        assert scanlate_render.size_steps(1520)[1] == 46
 
-    def test_lettering_much_larger_or_smaller_is_left_alone(self):
-        assert scanlate_render.sibling_size_caps([(40, 40), (26, 22), (18, 18)]) == [40, 26, 18]
+    def test_a_start_takes_the_step_nearest_the_pages_median(self):
+        steps = scanlate_render.size_steps(760)
+        assert scanlate_render.start_steps(steps, [12, 24, 26, 45]) == [18, 23, 23, 32]
 
-    def test_a_very_cramped_neighbour_costs_a_balloon_at_most_a_quarter(self):
-        assert scanlate_render.sibling_size_caps([(30, 30), (30, 8)]) == [22, 30]
+    def test_a_text_that_does_not_fit_drops_a_whole_step_never_in_between(self):
+        steps = scanlate_render.size_steps(760)
+        far = [{"x": 0, "y": 0, "w": 100, "h": 100}, {"x": 600, "y": 600, "w": 100, "h": 100}]
+        sizes, free = scanlate_render.settle_sizes(steps, [32, 23], [27, 23], far)
+        assert (sizes, free) == ([23, 23], 0)
 
-    def test_a_lone_balloon_keeps_its_start(self):
-        assert scanlate_render.sibling_size_caps([(24, 24)]) == [24]
+    def test_below_the_last_step_the_fitted_size_is_kept_and_counted(self):
+        steps = scanlate_render.size_steps(760)
+        sizes, free = scanlate_render.settle_sizes(steps, [23], [11], [{"x": 0, "y": 0, "w": 90, "h": 90}])
+        assert (sizes, free) == ([11], 1)
+
+    def test_touching_bubbles_share_the_smaller_size(self):
+        steps = scanlate_render.size_steps(760)
+        pair = [{"x": 0, "y": 0, "w": 100, "h": 100}, {"x": 110, "y": 0, "w": 100, "h": 100}]
+        assert scanlate_render.settle_sizes(steps, [32, 18], [32, 18], pair)[0] == [18, 18]
 
 
 class TestRenderReportsTheDrawnSize:

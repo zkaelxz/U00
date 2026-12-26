@@ -54,25 +54,68 @@ LAMA_MISSING_NOTE = ("The LaMa-manga cleanup model is not installed, so the orig
                      "then redo the page.")
 
 
-def sibling_size_caps(entries: list) -> list:
-    """Start sizes for a second render so balloons that were lettered alike are
-    typeset alike. `entries` is [(start, fitted)] per balloon: the size it began
-    at (from its source lettering) and the size that fitted. One balloon too
-    narrow for its word shrinks well below its start while a roomier neighbour
-    with similar source lettering keeps its full size, and the pair then reads as
-    two different sizes of voice ("Mommy!" beside "Dad!"). Balloons whose starts
-    are within scanlate_tuning.TYPESET_SIBLING_RATIO of each other share the
-    smallest fitted/start ratio, so each keeps its source proportion, and none
-    drops below TYPESET_SIBLING_MAX_SHRINK of the size it fitted."""
+def size_steps(width: int) -> tuple:
+    """(big, normal, small, last): the sizes English is lettered at on a page this wide. A text
+    takes the step its source lettering is nearest to and falls to the next step down only when
+    it does not fit, so neighbouring bubbles read in one of a few sizes, not in every size."""
     t = scanlate_tuning
-    caps = []
-    for start, fitted in entries:
-        ratios = [f / s for s, f in entries
-                  if s and max(s, start) / min(s, start) <= t.TYPESET_SIBLING_RATIO]
-        r = max(min(ratios), t.TYPESET_SIBLING_MIN_RATIO) if ratios else 1.0
-        cap = max(int(start * r), int(fitted * t.TYPESET_SIBLING_MAX_SHRINK))
-        caps.append(min(start, max(cap, t.TYPESET_COMFORT_PX)) if fitted > cap else start)
-    return caps
+    normal = max(t.TYPESET_COMFORT_PX, round(t.TYPESET_STEP_PER_PAGE_WIDTH * width))
+    small = round(normal * t.TYPESET_STEP_SMALL)
+    return (round(normal * t.TYPESET_STEP_BIG), normal, small,
+            max(t.TYPESET_MIN_READABLE_PX, round(small * t.TYPESET_STEP_LAST)))
+
+
+def start_steps(steps: tuple, starts: list) -> list:
+    """The step each start size (from the source lettering) takes, judged against the page's median start."""
+    big, normal, small, _ = steps
+    t = scanlate_tuning
+    ordered = sorted(starts)
+    reference = ordered[len(ordered) // 2] if len(ordered) >= 3 else normal
+    return [small if s < t.TYPESET_STEP_SMALL_BELOW * reference
+            else big if s > t.TYPESET_STEP_BIG_ABOVE * reference else normal for s in starts]
+
+
+def _near(a: dict, b: dict) -> bool:
+    dx = max(0, max(a["x"], b["x"]) - min(a["x"] + a["w"], b["x"] + b["w"]))
+    dy = max(0, max(a["y"], b["y"]) - min(a["y"] + a["h"], b["y"] + b["h"]))
+    short = min(min(a["w"], a["h"]), min(b["w"], b["h"]))
+    return math.hypot(dx, dy) <= scanlate_tuning.TYPESET_STEP_JOINED_GAP * short
+
+
+def settle_sizes(steps: tuple, wanted: list, fitted: list, boxes: list) -> tuple:
+    """(sizes, free): each text at its step if it fitted there, else at the next step down, and
+    below the last step at the size that fitted (counted in `free`). Bubbles that touch share
+    the smaller of their sizes, so a pair does not read as two voices."""
+    ladder = sorted(steps, reverse=True)
+    sizes, free = [], 0
+    for want, fit in zip(wanted, fitted):
+        if fit >= want:
+            sizes.append(want)
+            continue
+        below = [s for s in ladder if s <= fit and s <= want]
+        if below:
+            sizes.append(below[0])
+        else:
+            sizes.append(fit)
+            free += 1
+    for i, a in enumerate(boxes):
+        for j in range(i + 1, len(boxes)):
+            if sizes[i] != sizes[j] and _near(a, boxes[j]):
+                sizes[i] = sizes[j] = min(sizes[i], sizes[j])
+    return sizes, free
+
+
+def _stepped_sizes(steps: tuple, stepped: list, regions: list, starts: list, fitted: list, notes) -> list:
+    """The size each region is lettered at: the fitted size for the ones outside the steps (sound effects)."""
+    sizes = list(fitted)
+    settled, free = settle_sizes(steps, [starts[i] for i in stepped], [fitted[i] for i in stepped],
+                                 [regions[i] for i in stepped])
+    for i, size in zip(stepped, settled):
+        sizes[i] = size
+    if notes is not None and free:
+        notes.append(("info", f"{free} text(s) are smaller than the smallest size step because they did not fit."))
+    _note_tiny_text(notes, regions, sizes)
+    return sizes
 
 
 def _tilts_and_lines(page, regions: list):
@@ -661,6 +704,9 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                            squeeze=box_style.squeeze and (b.get("kind") or "bubble") == "bubble", **extra)
 
     starts = [_sfx_start(b) if b.get("kind") == "sfx" else b.get("font_size", 18) for b in to_render]
+    steps, stepped = size_steps(pil_img.size[0]), [i for i, b in enumerate(to_render) if b.get("kind") != "sfx"]
+    for i, step in zip(stepped, start_steps(steps, [starts[i] for i in stepped])):
+        starts[i] = step
     scratch = pil_img.copy()
     fitted = []
     for b, m, start, ink in zip(to_render, masks, starts, inks):
@@ -668,12 +714,11 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         # Only the size is kept from this pass, and balancing never changes it.
         draw(scratch, b, m, start, ink, rep, balance=False)
         fitted.append(rep.get("size", start))
-    _note_tiny_text(notes, to_render, fitted)
+    sizes = _stepped_sizes(steps, stepped, to_render, starts, fitted, notes)
     if style.bubble_fill:
         for b, m in zip(to_render, masks):
             if m is not None:
                 _fill_balloon(pil_img, b, m, style.bubble_fill / 100)
-    sizes = sibling_size_caps(list(zip(starts, fitted)))
     for b, m, size, ink, angle, fade, line, glow in zip(to_render, masks, sizes, inks,
                                                   angles or [0.0] * len(to_render),
                                                   fades or [None] * len(to_render),
