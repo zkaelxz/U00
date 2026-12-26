@@ -157,6 +157,34 @@ test('a 401 mid-visit shows a sign-in overlay above the still-mounted app', asyn
   expect(s.unmocked).toEqual([])
 })
 
+test('what a 401 stopped under the overlay comes back when the same person signs in, without a reload', async ({ page }) => {
+  const s = await mockAuth(page, ME.signedIn)
+  let quickReads = 0
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/api/jobs/quick-reads') quickReads += 1
+  })
+  await page.goto('/#/library')
+  const bell = page.locator('.notify-bell')
+  await expect(bell).toHaveCount(1)
+  await expect.poll(() => quickReads).toBeGreaterThan(0)
+  const stopped = ['/api/notifications', '/api/jobs/quick-reads', '/api/jobs']
+  for (const path of stopped) s.unauthorizedPaths.add(path)
+  s.me = ME.signedOut
+  const refused = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/notifications' && r.status() === 401)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await refused
+  const overlay = page.getByRole('dialog', { name: "You've been signed out" })
+  await expect(overlay).toBeVisible()
+  await expect(bell).toHaveCount(0)
+  for (const path of stopped) s.unauthorizedPaths.delete(path)
+  s.me = ME.signedIn
+  const before = quickReads
+  await overlay.getByRole('button', { name: "I've signed in" }).click()
+  await expect(overlay).toHaveCount(0)
+  await expect(bell).toHaveCount(1)
+  await expect.poll(() => quickReads).toBeGreaterThan(before)
+})
+
 // What the stage forms, the Text page and the Reader tools keep in the browser, beside the text still on screen.
 const keepDrafts = (page: Page) => page.evaluate(() => {
   localStorage.setItem('baihe.draft.1.transcribe', JSON.stringify({ v: 1, values: { extraNames: 'Alex' } }))

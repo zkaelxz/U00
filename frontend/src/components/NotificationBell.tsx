@@ -11,7 +11,7 @@
  * tab is visible. A failed read keeps the last list and is said only while
  * there is none yet (opening the panel then reads again); a
  * refusal (401/403) or a server without the route (404) hides the bell and
- * stops reading. The unread count is the items newer than a "last
+ * stops reading until the person signs in again. The unread count is the items newer than a "last
  * seen" mark in localStorage; opening the panel marks them all seen (they
  * stay marked "New" until it closes).
  *
@@ -30,6 +30,7 @@ import { routeHref } from '../router'
 import { useAction } from '../hooks/useAction'
 import { useEventStream } from '../hooks/useEventStream'
 import { usePopoverDismiss } from '../hooks/usePopoverDismiss'
+import { useSignInCount } from '../hooks/useSession'
 import type { NotificationItem, NotificationList } from '../types/notifications'
 import { Badge } from './Badge'
 import { ButtonLink } from './Button'
@@ -150,7 +151,10 @@ export function NotificationBell() {
   const [asks, setAsks] = useState(0)
   const [seen, setSeen] = useState(readSeen)
   const seenRef = useRef(seen)
-  const [hidden, setHidden] = useState(false)
+  const signIns = useSignInCount()
+  // The sign-in count a read was refused under; a new sign-in asks again.
+  const [hiddenAt, setHiddenAt] = useState<number | null>(null)
+  const hidden = hiddenAt === signIns
   const [open, setOpen] = useState(false)
   const openRef = useRef(false)
   // Opens leftwards from the bell unless that would run off the screen (the
@@ -189,10 +193,10 @@ export function NotificationBell() {
     [markSeen],
   )
 
-  // Set once a read is refused: no more reads or pushed lists.
-  const hiddenRef = useRef(false)
+  // The same for the handlers: while it matches, no more reads or pushed lists.
+  const hiddenRef = useRef<number | null>(null)
   const stream = useEventStream((type, data) => {
-    if (type !== 'notifications' || hiddenRef.current) return
+    if (type !== 'notifications' || hiddenRef.current === signIns) return
     const r = data as Partial<NotificationList> | null
     if (Array.isArray(r?.items)) showList(r.items)
   })
@@ -201,7 +205,7 @@ export function NotificationBell() {
   useEffect(() => {
     let live = true
     const load = () => {
-      if (hiddenRef.current) return
+      if (hiddenRef.current === signIns) return
       listNotifications().then(
         (r) => {
           if (!live) return
@@ -210,8 +214,8 @@ export function NotificationBell() {
         (e: unknown) => {
           if (!live) return
           if (e instanceof ApiError && HIDE_ON.includes(e.status)) {
-            hiddenRef.current = true
-            setHidden(true)
+            hiddenRef.current = signIns
+            setHiddenAt(signIns)
           } else setFailed(true)
         },
       )
@@ -233,7 +237,7 @@ export function NotificationBell() {
       window.clearInterval(timer)
       window.removeEventListener('focus', onFocus)
     }
-  }, [showList, polling, stream.syncs, asks])
+  }, [showList, polling, stream.syncs, asks, signIns])
 
   // Close on a click elsewhere or Escape, like the account menu.
   const closePanel = useCallback(() => setPanel(false), [setPanel])
