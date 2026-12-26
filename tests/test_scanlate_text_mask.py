@@ -817,6 +817,29 @@ def test_the_model_sees_the_picture_round_lettering_on_art_but_not_round_a_ballo
     assert in_balloon == one_letter == (80 + 2 * 12, 140 + 2 * 12)
 
 
+def test_lettering_too_large_for_the_model_with_the_picture_round_it_is_drawn_without(monkeypatch):
+    from scanlate import scanlate_lama
+    seen = []
+    monkeypatch.setattr(scanlate_lama, "lama_ml_weights_cached", lambda: True)
+    monkeypatch.setattr(scanlate_lama, "_ML_MAX_PIXELS", 190 * 240)
+    monkeypatch.setattr(scanlate_lama, "_run_ml_inpaint", lambda roi, mask, **_k: seen.append(roi.shape[:2]) or roi)
+    _, letters = _page_with_lettering()
+    shaded = np.repeat(np.linspace(0, 255, 300).astype(np.uint8)[None, :, None], 200, 0).repeat(3, 2)
+    assert tm.erase_region(shaded, _FLOATING, letters, np.ones((80, 140), bool))
+    assert seen == [(80 + 2 * 12, 140 + 2 * 12)]
+
+
+def test_a_captions_ground_is_judged_from_its_surroundings_not_from_the_whole_page():
+    page, letters = _page_with_lettering()
+    mask = tm._grown(letters, 3).astype(np.uint8) * 255
+    right = int(np.flatnonzero(mask.any(axis=0))[-1])
+    page[50:140, right + 1:right + 4] = 0                    # a frame beside it, far shorter than the page
+    tall = np.vstack([page, np.full((900, 300, 3), 90, np.uint8)])
+    rest = tm.fill_flat_ground_round(tall, np.vstack([mask, np.zeros((900, 300), np.uint8)]))
+    assert (tall[:200, :right - 8][letters[:, :right - 8]] >= 250).all()
+    assert rest[:200, right - 2:right + 1].any() and not rest[:, :right - 8].any()
+
+
 def test_a_stray_dot_of_the_mask_beside_a_small_drawing_is_left_to_the_model(scribbling_model):
     page, letters = np.full((200, 300, 3), 255, np.uint8), np.zeros((200, 300), bool)
     cv2.circle(page, (100, 90), 9, (0, 0, 0), 2)            # an eye

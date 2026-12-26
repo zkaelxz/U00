@@ -628,15 +628,28 @@ def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | N
     return rest
 
 
+def fill_flat_ground_round(page: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """fill_flat_ground() for a `mask` of the whole `page`, looking only at the area round it: a tall page has too
+    many pixels to go through for each caption, and a frame beside one is no line right across the page."""
+    rows, cols = np.flatnonzero(mask.any(axis=1)), np.flatnonzero(mask.any(axis=0))
+    area = np.s_[max(0, int(rows[0]) - _CONTEXT_PX):int(rows[-1]) + 1 + _CONTEXT_PX,
+                 max(0, int(cols[0]) - _CONTEXT_PX):int(cols[-1]) + 1 + _CONTEXT_PX]
+    rest = mask.copy()
+    rest[area] = fill_flat_ground(page[area], mask[area])
+    return rest
+
+
 def _model_fill(page: np.ndarray, roi: np.ndarray, mask: np.ndarray, x0: int, y0: int) -> np.ndarray:
     """`roi`, the area of `page` at x0, y0, with its `mask` (0/255) drawn by the model, which sees the picture
-    round it."""
-    from scanlate.scanlate_lama import _run_ml_inpaint
+    round it, unless that makes the area too large for it."""
+    from scanlate.scanlate_lama import _ML_MAX_PIXELS, _run_ml_inpaint
 
     rows, cols = np.flatnonzero(mask.any(axis=1)), np.flatnonzero(mask.any(axis=0))
     pad = _ART_CONTEXT_PX
     wy0, wx0 = max(0, y0 + int(rows[0]) - pad), max(0, x0 + int(cols[0]) - pad)
     wide = np.s_[wy0:y0 + int(rows[-1]) + 1 + pad, wx0:x0 + int(cols[-1]) + 1 + pad]
+    if page[wide].shape[0] * page[wide].shape[1] > _ML_MAX_PIXELS:
+        return _run_ml_inpaint(roi, mask, allow_download=False)
     here = np.s_[y0:y0 + roi.shape[0], x0:x0 + roi.shape[1]]
     seen, erase = page.copy(), np.zeros(page.shape[:2], np.uint8)
     seen[here], erase[here] = roi, mask
