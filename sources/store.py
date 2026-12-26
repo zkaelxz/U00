@@ -62,6 +62,7 @@ DEFAULT_SETTINGS = {
     "auto_queue_new_chapters": False,
     "demo_source_enabled": False,
     "disabled_sources": [],
+    "reopened_sources": [],
     "source_pace": {},              # source -> careful|normal|fast; absent means the profile's default
     "adult_sources": [],            # sources the person opted in to adult-flagged works for
     "extraction_diagnostics": False,  # Always show Review Extraction + diagnostics

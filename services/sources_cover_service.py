@@ -113,7 +113,7 @@ def _download(owner: str, source: str, series_id: str, cover_url: str, page_url:
 def _enabled(source: str) -> None:
     require_source(source)
     if not registry.is_enabled(source):
-        raise UnsupportedOperationError("That source is switched off.")
+        raise UnsupportedOperationError(registry.off_message(source))
     require_not_extension_only(source)
 
 

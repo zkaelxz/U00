@@ -116,6 +116,8 @@ class MiaoqumhSource(PlainImageDownload, SourceAdapter):
     homepage = "https://www.miaoqumh.org"
     content_types = [ContentType.MANHUA.value]
     languages = ["zh"]
+    # No address of this site resolved in the 2026-12-26 check and no public notice says where it went.
+    closed = True
     url_patterns = [r"(?:^|//|\.)miaoqumh\.org/\d+/\d+\.html", r"(?:^|//|\.)miaoqumh\.org/[^/?#]+/?$"]
     base_urls = [BASE_URL]
     path_patterns = [r"/\d+/\d+\.html$", r"/[^/?#]+/?$"]
