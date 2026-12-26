@@ -80,6 +80,8 @@ export async function setLibraryView(page: Page, pick: {
 
 /** Opens every closed fold on the page by clicking it, so a test can read rows inside Models' groups. */
 export async function openAllFolds(page: Page) {
+  // The engines render once the overview loads; folds clicked before that would be missed.
+  await page.locator('.model-groups .model-engines > li').first().waitFor()
   await page.evaluate(() => {
     document.querySelectorAll<HTMLElement>('details.section:not([open]) > summary').forEach((s) => s.click())
   })

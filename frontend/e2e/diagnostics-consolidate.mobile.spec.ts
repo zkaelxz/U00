@@ -47,6 +47,7 @@ test('model downloads name their model and wrap without sideways scroll on a pho
   await page.route('**/api/jobs/**', (r) => r.fulfill({ status: 404, json: { detail: 'No such job.' } }))
   await page.goto('/#/diagnostics')
   await openDiagTab(page, 'On disk')
+  await openAllFolds(page)
   await expect(page.getByRole('button', { name: 'Download Breeze-ASR-25, Chinese (about 3 GB)' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Download Whisper large-v3 (about 3 GB)' })).toBeVisible()
   await expectNoSidewaysScroll(page)
