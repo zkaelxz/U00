@@ -126,7 +126,7 @@ html:not([data-style='soft']) .settings-page .status-list:not(.engine-list, .rou
 .settings-card[data-change]::after {
   content: 'New'; position: absolute; top: var(--space-2); right: var(--space-2); pointer-events: none;
   padding: 0 var(--space-2); border-radius: 999px; font-size: var(--text-sm); line-height: 1.5;
-  background: var(--accent, #2563eb); color: #fff;
+  background: var(--accent); color: var(--on-accent);
 }
 .settings-card[data-change='moved']::after { content: 'Moved'; }
 .settings-group-head { margin: var(--space-4) 0 var(--space-1); }

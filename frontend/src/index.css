@@ -156,6 +156,8 @@
     --tile-h4: #964875;
     --tile-h5: #65652a;
     --shadow-pop: 0 4px 14px color-mix(in srgb, #000 40%, transparent);
+    --check-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%2308111f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --check-dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' stroke='%2308111f' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
   }
 }
 
@@ -190,6 +192,8 @@
   --tile-h4: #964875;
   --tile-h5: #65652a;
   --shadow-pop: 0 4px 14px color-mix(in srgb, #000 40%, transparent);
+  --check-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%2308111f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --check-dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' stroke='%2308111f' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
   color-scheme: dark;
 }
 
@@ -869,6 +873,9 @@ html:has(.selection-bar.wide) { scroll-padding-bottom: calc(var(--selbar-h, 0px)
   --toggle-on: color-mix(in srgb, var(--accent) 80%, var(--text));
   --toggle-off: color-mix(in srgb, var(--muted) 70%, var(--surface-2));
   --toggle-knob: #ffffff;
+  /* The tick and dash are images, which cannot read a colour token, so the dark blocks above redraw them in dark ink. */
+  --check-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --check-dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 button.toggle {
   position: relative;
@@ -883,7 +890,8 @@ button.toggle {
   transition: background var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
 }
 button.toggle:hover:not(:disabled) { background: color-mix(in srgb, var(--toggle-off) 85%, var(--text)); border-color: color-mix(in srgb, var(--toggle-off) 85%, var(--text)); }
-button.toggle[aria-checked='true'] { background: var(--toggle-on); border-color: var(--toggle-on); }
+/* The ON track is light in dark themes, so the knob and check take the ink that reads on the accent. */
+button.toggle[aria-checked='true'] { --toggle-knob: var(--on-accent); background: var(--toggle-on); border-color: var(--toggle-on); }
 button.toggle[aria-checked='true']:hover:not(:disabled) { background: color-mix(in srgb, var(--toggle-on) 85%, var(--text)); border-color: color-mix(in srgb, var(--toggle-on) 85%, var(--text)); }
 input[type='radio'] { accent-color: var(--toggle-on); }
 /* Native checkboxes ignore the theme, so draw one; :checked and :indeterminate keep the state readable without colour alone. */
@@ -902,8 +910,8 @@ input[type='checkbox'] {
 }
 input[type='checkbox']:hover:not(:disabled) { border-color: var(--toggle-on); }
 input[type='checkbox']:checked, input[type='checkbox']:indeterminate { background-color: var(--toggle-on); border-color: var(--toggle-on); }
-input[type='checkbox']:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-size: 100% 100%; }
-input[type='checkbox']:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); background-size: 100% 100%; }
+input[type='checkbox']:checked { background-image: var(--check-tick); background-size: 100% 100%; }
+input[type='checkbox']:indeterminate { background-image: var(--check-dash); background-size: 100% 100%; }
 input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
 /* The check shows the state without relying on colour alone. */
 button.toggle[aria-checked='true']::before {

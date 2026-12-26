@@ -515,3 +515,48 @@ describe('soft style: button edge', () => {
     expect(softCss).toMatch(/\.theme-menu-btn \{ border-color: var\(--btn-edge\);/)
   })
 })
+
+// The ON track is the accent pulled toward the text colour, so it is light in dark themes: what is drawn on it has to follow.
+describe('switch and checkbox marks on the ON track (3:1)', () => {
+  const mix = css.match(/--toggle-on: color-mix\(in srgb, var\((--[\w-]+)\) (\d+)%, var\((--[\w-]+)\)\)/)
+  const onRule = css.match(/\nbutton\.toggle\[aria-checked='true'\] \{([^}]*)\}/)?.[1] ?? ''
+  // The kit's own :root block holds the knob and mark tokens. It comes after the palettes and every theme block outranks it.
+  const kit = block(css.slice(css.indexOf('==== Design kit')), ':root')
+  const markImage = (state: string) => css.match(new RegExp(`\\ninput\\[type='checkbox'\\]:${state} \\{ background-image: (var\\(--[\\w-]+\\)|url\\("[^"]*"\\))`))?.[1]
+  for (const [name, look] of Object.entries(LOOKS)) {
+    const theme: Record<string, string> = { ...kit, ...look }
+    const track = () => {
+      expect(mix).toBeTruthy()
+      return over(resolve(theme, mix![1]), +mix![2], resolve(theme, mix![3]))
+    }
+    it(`${name}: the switch knob and check`, () => {
+      const on = { ...theme, ...Object.fromEntries([...onRule.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])) }
+      expect(contrast(resolve(on, '--toggle-knob'), track())).toBeGreaterThanOrEqual(3)
+    })
+    for (const state of ['checked', 'indeterminate']) {
+      it(`${name}: the ${state} checkbox mark`, () => {
+        const image = markImage(state)
+        expect(image, state).toBeTruthy()
+        const drawn = image!.startsWith('var(') ? resolve(theme, image!.slice(4, -1)) : image!
+        const stroke = drawn.match(/stroke='([^']+)'/)?.[1].replace('%23', '#').replace('white', '#ffffff')
+        expect(stroke, state).toBeTruthy()
+        expect(contrast(stroke!, track())).toBeGreaterThanOrEqual(3)
+      })
+    }
+  }
+})
+
+describe('Settings New and Moved tag (4.5:1)', () => {
+  const settingsCss = readFileSync(new URL('./pages/settings/settings.css', import.meta.url), 'utf8')
+  const rule = settingsCss.match(/\.settings-card\[data-change\]::after \{([^}]*)\}/)?.[1] ?? ''
+  for (const [name, theme] of Object.entries(LOOKS)) {
+    it(`${name}: tag text on its fill`, () => {
+      const colour = (prop: string) => {
+        const value = rule.match(new RegExp(`(?:^|[\\s;])${prop}: ([^;]+);`))?.[1] ?? ''
+        const token = value.match(/^var\((--[\w-]+)/)?.[1]
+        return token ? resolve(theme, token) : value.replace(/^#fff$/, '#ffffff')
+      }
+      expect(contrast(colour('color'), colour('background'))).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+})
