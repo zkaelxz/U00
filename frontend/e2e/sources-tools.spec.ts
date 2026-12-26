@@ -101,5 +101,8 @@ test('manage sources, Activity: imports from links', async ({ page }) => {
   await expect(list.getByText('novel · AI calls: 0 · confidence high')).toBeVisible()
   await list.getByText('Details').click()
   await expect(list.getByText('Authentication: NOT_REQUIRED')).toBeVisible()
+  await list.getByRole('button', { name: /^Delete https:\/\/novels.example\/book\/5/ }).click()
+  await list.getByRole('button', { name: /^Confirm/ }).click()
+  await expect(list.getByText('https://novels.example/book/5')).toHaveCount(0)
   expect(s.unmocked).toEqual([])
 })

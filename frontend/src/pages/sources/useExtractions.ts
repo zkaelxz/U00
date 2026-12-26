@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { getPcMode, loadPcMode } from '../../api/pcOnly'
-import { listExtractions } from '../../api/sourcesTools'
+import { deleteExtraction, listExtractions } from '../../api/sourcesTools'
 import type { SourceExtraction } from '../../types/sourcesTools'
 
 export type Extractions = {
@@ -10,6 +10,7 @@ export type Extractions = {
   busy: boolean
   load: () => void
   clearError: () => void
+  remove: (id: number) => void
 }
 
 export function useExtractions(reloadKey = 0): Extractions {
@@ -25,6 +26,15 @@ export function useExtractions(reloadKey = 0): Extractions {
       .finally(() => setBusy(false))
   }, [])
 
+  const remove = useCallback((id: number) => {
+    setBusy(true)
+    setError(null)
+    deleteExtraction(id)
+      .then(() => listExtractions(15).then(setRows))
+      .catch(setError)
+      .finally(() => setBusy(false))
+  }, [])
+
   // Like the rest of Manage sources: wait for /api/meta, so a remote
   // viewer never sends this admin request.
   useEffect(() => {
@@ -37,5 +47,5 @@ export function useExtractions(reloadKey = 0): Extractions {
     }
   }, [load, reloadKey])
 
-  return { rows, error, busy, load, clearError: () => setError(null) }
+  return { rows, error, busy, load, clearError: () => setError(null), remove }
 }

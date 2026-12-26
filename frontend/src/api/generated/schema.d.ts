@@ -18828,6 +18828,8 @@ export interface components {
             extraction_tier: string | null;
             /** Headline */
             headline: string;
+            /** Id */
+            id?: number | null;
             /** Lines */
             lines: string[];
             /** Llm Calls */
