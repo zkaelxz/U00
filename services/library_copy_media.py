@@ -307,12 +307,12 @@ def _unchanged(path: str, twin: str, entry) -> bool:
         return False
 
 
-def only_in(copy_dir: str, library_dir: str, skip, entries) -> tuple:
+def only_in(copy_dir: str, library_dir: str, skip, entries, library_is_live: bool = True) -> tuple:
     """(titles, files) that `copy_dir` holds and the library at `library_dir`, just restored from a backup, lacks.
     titles is None when the copy's database can't be read. A file counts when it is missing or differs. `skip` names
     the entries at the top of the folder that say nothing (databases, what the app fetches again), and `entries` maps
-    the backup's file names to their zip entries."""
-    live, copy = _Library(library_dir, live=True), _Library(copy_dir)
+    the backup's file names to their zip entries. `library_is_live` False: `library_dir` is a copy too (_Library)."""
+    live, copy = _Library(library_dir, live=library_is_live), _Library(copy_dir)
     titles = None if copy.titles is None else sum(
         1 for title, made in copy.titles.items() if not made or (live.titles or {}).get(title) != made)
     files = 0

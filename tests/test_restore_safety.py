@@ -696,6 +696,28 @@ class TestTheSwapGap:
         assert not os.path.exists(lock)
         assert db.get_drama(did)
 
+    def test_a_restore_that_dies_here_is_put_back_at_the_next_start(self, isolated_db, monkeypatch):
+        did = _new("Backed up")
+        data = _backup_bytes()
+
+        class Died(BaseException):
+            """Not caught by the restore's own error handling, as a crash wouldn't be."""
+
+        def die():
+            db.close_this_threads_connections()
+            applog.release_log_file()
+            raise Died
+        self._in_the_gap(monkeypatch, die)
+        with pytest.raises(Died):
+            _restore(data)
+        monkeypatch.undo()
+        [aside] = _kept()
+        assert not os.path.exists(db.LIBRARY_DIR)
+        assert library_folder.settle_library_folder(db.LIBRARY_DIR) == os.path.basename(aside)
+        assert not os.path.exists(aside) and os.path.isfile(db.DB_PATH)
+        assert not os.path.exists(db.LIBRARY_DIR + ".restore-lock")
+        assert db.get_drama(did)
+
     def test_a_copy_kept_by_a_finished_restore_is_not_taken_for_the_library(self, isolated_db):
         """The library moved away weeks after a restore that kept the previous one: the start is refused
         rather than going on in that older copy."""

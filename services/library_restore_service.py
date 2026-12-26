@@ -617,6 +617,8 @@ def _swap_in(staging_dir: str, library_dir: str, holder):
         old_dir = _aside_path(library_dir)
         # Before the rename: a crash between the two is told from a copy kept on purpose by this.
         db.note_set_aside(holder, old_dir)
+        # The lock file may have just been created: without this, a power loss could keep the rename but not it.
+        _fsync_dir(os.path.dirname(os.path.abspath(library_dir)))
         _rename_dir(library_dir, old_dir)
     try:
         _rename_into_place(staging_dir, library_dir)

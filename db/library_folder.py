@@ -181,16 +181,19 @@ def recover_interrupted_restore(library_dir: str):
         if not db.library_is_missing(library_dir) or _set_aside(library_dir) != aside:
             return None
         if _noted_set_aside(holder) != aside[0]:
+            # Also reached after a restore by an older build, which noted nothing, died between its renames.
             raise UnfinishedRestoreError(
-                f"The library folder '{base}' is missing. '{aside[0]}' beside it is the previous library "
-                f"an earlier restore kept, not the current one. If you moved or renamed '{base}', put it "
-                f"back; to go on with that older copy instead, rename it to '{base}'. Then start Baihe "
-                "again. Nothing was changed.")
+                f"The library folder '{base}' is missing. '{aside[0]}' beside it is most likely the previous "
+                f"library an earlier restore kept. If you moved or renamed '{base}', put it back. If you "
+                f"didn't, '{aside[0]}' is your library: rename it to '{base}'. Then start Baihe again. "
+                "Nothing was changed.")
         if os.path.lexists(library_dir):
             shutil.rmtree(library_dir)   # only logs and empty folders (library_is_missing)
         os.rename(os.path.join(os.path.dirname(os.path.abspath(library_dir)), aside[0]),
                   library_dir)
-        db.note_set_aside(holder, None)
+        # The library is back either way; a name left behind is cleared at the next start.
+        with contextlib.suppress(OSError):
+            db.note_set_aside(holder, None)
     finally:
         db.release_restore_lock(holder)
     return aside[0]
@@ -271,8 +274,10 @@ def library_startup_notes(library_dir: str) -> list:
     if holder is None:
         return notes   # a restore is running: its folder set aside is expected
     try:
-        if not db.library_is_missing(library_dir):
-            db.note_set_aside(holder, None)   # put back by hand: the name no longer means anything
+        # Put back by hand: the name no longer means anything. Not worth stopping the start over.
+        if not db.library_is_missing(library_dir) and os.fstat(holder[0]).st_size:
+            with contextlib.suppress(OSError):
+                db.note_set_aside(holder, None)
     finally:
         db.release_restore_lock(holder)
     left = _set_aside(library_dir)

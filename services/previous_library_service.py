@@ -257,7 +257,7 @@ def _reset_copy_adds_nothing(older: str, newer: str) -> bool:
     Each reset moves the media into its copy, so an older copy is often the
     only place a library's files are."""
     try:
-        titles, files = library_copy_media.only_in(older, newer, _RESET_COPY_DATABASES, {})
+        titles, files = library_copy_media.only_in(older, newer, _RESET_COPY_DATABASES, {}, library_is_live=False)
     except Exception:
         return False
     return titles == 0 and files == 0
