@@ -9,7 +9,8 @@
  *
  * Both read the saved result (the server checks on its own schedule) on mount
  * and every POLL_MS; a refusal (401/403) or a server without the route (404)
- * hides them and stops reading until the person signs in again. Other errors keep the last result.
+ * hides them and stops reading until the person signs in again. Other errors
+ * keep the last result.
  */
 import { useEffect, useState } from 'react'
 

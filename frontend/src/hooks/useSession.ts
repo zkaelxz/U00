@@ -562,9 +562,13 @@ export function useSession(): SessionState {
   return s
 }
 
+export function signInCount(): number {
+  return signIns
+}
+
 /** Moves when the same person signs back in under the overlay: reads that a 401 stopped depend on it to start again. */
 export function useSignInCount(): number {
-  return useSyncExternalStore(subscribeSession, () => signIns, () => signIns)
+  return useSyncExternalStore(subscribeSession, signInCount, signInCount)
 }
 
 /** accountKnown() for a render. */

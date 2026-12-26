@@ -163,6 +163,7 @@ test('what a 401 stopped under the overlay comes back when the same person signs
   page.on('request', (r) => {
     if (new URL(r.url()).pathname === '/api/jobs/quick-reads') quickReads += 1
   })
+  await page.clock.install()
   await page.goto('/#/library')
   const bell = page.locator('.notify-bell')
   await expect(bell).toHaveCount(1)
@@ -170,8 +171,11 @@ test('what a 401 stopped under the overlay comes back when the same person signs
   const stopped = ['/api/notifications', '/api/jobs/quick-reads', '/api/jobs']
   for (const path of stopped) s.unauthorizedPaths.add(path)
   s.me = ME.signedOut
-  const refused = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/notifications' && r.status() === 401)
+  const refusal = (path: string) => page.waitForResponse((r) => new URL(r.url()).pathname === path && r.status() === 401)
+  const refused = Promise.all([refusal('/api/notifications'), refusal('/api/jobs/quick-reads')])
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  // Quick reads are not read on focus: only their timer can bring them a 401.
+  await page.clock.runFor(8_000)
   await refused
   const overlay = page.getByRole('dialog', { name: "You've been signed out" })
   await expect(overlay).toBeVisible()
@@ -183,6 +187,12 @@ test('what a 401 stopped under the overlay comes back when the same person signs
   await expect(overlay).toHaveCount(0)
   await expect(bell).toHaveCount(1)
   await expect.poll(() => quickReads).toBeGreaterThan(before)
+  // One read at sign-in is not enough: the timer the refusal stopped has to run again.
+  const resumed = quickReads + 1
+  await expect.poll(async () => {
+    await page.clock.runFor(8_000)
+    return quickReads
+  }).toBeGreaterThan(resumed)
 })
 
 // What the stage forms, the Text page and the Reader tools keep in the browser, beside the text still on screen.

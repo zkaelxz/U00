@@ -17,7 +17,7 @@ export function useQuickReadRuns() {
     try {
       setRuns((await listQuickReads()).items)
     } catch (e) {
-      // Keeps the last list on a passing error; a refusal means this viewer never sees the section.
+      // Keeps the last list on a passing error; a refusal hides the section until the person signs in again.
       if (hasStatus(e, 401, 403, 404)) setHiddenAt(signIns)
     }
   }, [signIns])

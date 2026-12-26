@@ -54,8 +54,8 @@ export function useLiveChat(sessionId: string | null, running: boolean): ChatVie
         setShown({ id: sessionId, view: { state: page.state, message: page.message, messages: kept, baseline, seenAt: new Map(seen) } })
         if (FINAL.has(page.state)) again = false
       } catch (err) {
-        // A restart (404) or a refusal ends it; a single blip is retried. So is a 401: the panel stays mounted under
-        // the sign-in overlay, and the chat goes on after it.
+        // A restart (404) or a 403 ends it. A blip or a 401 is retried: the panel stays mounted under the sign-in
+        // overlay, and the chat goes on after it.
         if (hasStatus(err, 403, 404)) again = false
       }
       if (alive && (again || (wasRunning && !runningRef.current))) timer = setTimeout(tick, POLL_MS)

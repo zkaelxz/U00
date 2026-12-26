@@ -11,9 +11,9 @@
  * tab is visible. A failed read keeps the last list and is said only while
  * there is none yet (opening the panel then reads again); a
  * refusal (401/403) or a server without the route (404) hides the bell and
- * stops reading until the person signs in again. The unread count is the items newer than a "last
- * seen" mark in localStorage; opening the panel marks them all seen (they
- * stay marked "New" until it closes).
+ * stops reading until the person signs in again. The unread count is the
+ * items newer than a "last seen" mark in localStorage; opening the panel
+ * marks them all seen (they stay marked "New" until it closes).
  *
  * Under them, the notices above the page that the person closed and that still
  * apply (NoticesProvider). They were seen, so they never count as unread.
