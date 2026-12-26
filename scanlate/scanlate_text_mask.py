@@ -196,6 +196,7 @@ _ART_CONTRAST = 45  # a drawn mark differs from the ground round it by at least 
 _ART_REACH_PX = 16  # a mark that gets this far from all lettering is art; a letter's halo stays closer
 _ART_WINDOW_PX = 32  # page round the box that is looked at, so a mark can show how far it goes
 _BOX_SLACK_PX = 12  # a letter runs out of a tight box by less than this
+_EDGE_PAPER_SHARE = 0.5  # of the ring round a letter; art or a neighbour's letter has less of the balloon's paper
 _FRINGE_PX = 2  # a letter's own soft edge, which goes with the letter
 _GROUND_PX = 31  # wider than a stroke or outline, narrower than most drawn shapes
 _PLAIN_CONTRAST = 4  # a pixel this close to the ground holds nothing of a letter
@@ -326,6 +327,35 @@ def whole_letters(page_mask: np.ndarray, box: dict, grow: int | None = None) -> 
     alone = np.zeros(page_mask.shape, bool)
     _box_of(alone, box)[:] = kept
     return region_erase_mask(alone, box)
+
+
+def _letters_in_the_edge(page_mask: np.ndarray, box: dict, inside: np.ndarray) -> np.ndarray:
+    """The letters of `box`, a little grown, that have a balloon's paper round most of them. `inside` is the paper
+    itself, so it leaves out a letter that touches the outline or the art behind the text. What the box cuts can
+    belong to the balloon beside it, or be a frame; not where the page itself ends, or round floating text."""
+    import cv2
+
+    own = _box_of(page_mask, box)
+    kept = np.zeros(inside.shape, bool)
+    if own.shape != inside.shape:
+        return kept
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(own.astype(np.uint8), connectivity=8)
+    ground = ~_grown(own, _STROKE_GROW_PX)
+    page_h, page_w = page_mask.shape[:2]
+    floating = box.get("kind_rule") == "light"
+    for i in range(1, count):
+        x, y, w, h, size = (int(v) for v in stats[i])
+        if not floating and (x == 0 < box["x"] or y == 0 < box["y"] or x + w == own.shape[1] < page_w - box["x"]
+                             or y + h == own.shape[0] < page_h - box["y"]):
+            continue
+        area = np.s_[max(0, y - _HALO_PX):y + h + _HALO_PX, max(0, x - _HALO_PX):x + w + _HALO_PX]
+        letter = labels[area] == i
+        if size < _MIN_MASK_PX or inside[area][letter].all():
+            continue
+        ring = _grown(letter, _HALO_PX) & ground[area]
+        if ring.any() and inside[area][ring].mean() >= _EDGE_PAPER_SHARE:
+            kept[area] |= _grown(letter, _STROKE_GROW_PX)
+    return kept
 
 
 def _box_of(page_mask: np.ndarray, box: dict) -> np.ndarray:
@@ -555,6 +585,7 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     balloon = None
     if inside is not None and np.shape(inside) == local.shape:
         balloon = np.asarray(inside, bool)
+        inside = balloon | _letters_in_the_edge(page_mask, box, balloon)
         if box.get("kind_rule") == "light":
             # Floating text mostly, whose "inside" leaves out letters that touch art. Not the whole growth:
             # some of these are balloons, and it reaches over the outline.

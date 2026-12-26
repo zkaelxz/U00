@@ -739,3 +739,47 @@ def test_a_stray_dot_of_the_mask_beside_a_small_drawing_is_left_to_the_model(scr
     page[letters] = 0
     assert tm.erase_region(page, _FLOATING, letters, np.ones((80, 140), bool))
     assert scribbling_model
+
+
+def _balloon_with_a_letter_at_its_edge(letter):
+    """(page, mask, inside, box): a balloon on black with two letters, the second at `letter` (rows, columns).
+    `inside` is the white paper, as the balloon finder gives it."""
+    page = np.zeros((220, 240, 3), np.uint8)
+    cv2.ellipse(page, (120, 110), (60, 80), 0, 0, 360, (255, 255, 255), -1)
+    mask = np.zeros(page.shape[:2], bool)
+    mask[70:90, 112:126] = mask[letter] = True
+    page[mask] = 0
+    box = {"x": 30, "y": 20, "w": 180, "h": 180, "kind": "bubble", "kind_rule": "detector"}
+    inside = page[20:200, 30:210, 0] == 255
+    inside[50:70, 82:96] = True  # a letter with paper all round it is part of the balloon
+    return page, mask, inside, box
+
+
+def test_a_letter_that_touches_the_edge_of_its_balloon_is_erased(monkeypatch):
+    monkeypatch.setattr("scanlate.scanlate_lama.lama_ml_weights_cached", lambda: False)
+    letter = np.s_[100:120, 58:80]
+    page, mask, inside, box = _balloon_with_a_letter_at_its_edge(letter)
+    assert tm.erase_region(page, box, mask, inside)
+    assert (page[100:120, 68:80] > 200).mean() > 0.9
+    assert (page[100:120, 30:54] == 0).all()
+
+
+def test_a_letter_mostly_on_the_art_round_a_balloon_is_not_erased_with_it():
+    page, mask, inside, box = _balloon_with_a_letter_at_its_edge(np.s_[100:120, 52:63])
+    page[100:120, 52:63] = 90
+    before = page.copy()
+    assert tm.erase_region(page, box, mask, inside)
+    assert (page[100:120, 52:60] == before[100:120, 52:60]).all()
+
+
+@pytest.mark.parametrize("box_down_to, erased", [(200, False), (220, True)])
+def test_a_letter_cut_by_the_box_is_erased_only_where_the_page_ends(box_down_to, erased):
+    page = np.full((220, 240, 3), 255, np.uint8)
+    mask = np.zeros(page.shape[:2], bool)
+    mask[70:90, 112:126] = mask[box_down_to - 12:box_down_to + 8, 112:126] = True
+    page[mask] = 0
+    box = {"x": 50, "y": 20, "w": 140, "h": box_down_to - 20, "kind": "bubble", "kind_rule": "detector"}
+    inside = np.ones((box["h"], box["w"]), bool)
+    inside[-12:, 62:76] = False
+    assert tm.erase_region(page, box, mask, inside)
+    assert (page[box_down_to - 12:box_down_to, 112:126] >= 250).all() == erased
