@@ -12,10 +12,7 @@ import { formatDecimalBytes } from '../libraryAdmin/libraryAdmin'
 import { ModelDownload } from './ModelDownload'
 import { groupModels, sortModels, type ModelSort } from './modelGroups'
 import { usePersistedState } from '../../hooks/usePersistedState'
-import { MODEL_DOWNLOAD_IDS, MODEL_FOLDER_LABELS, engineRow, noDownloadButtonNote, hasModelCache, modelCacheSummary, reconcileModels } from './diagnosticsAdmin'
-
-// Above this many downloads an engine's list starts folded.
-const LONG_LIST = 3
+import { MODEL_DOWNLOAD_IDS, MODEL_FOLDER_LABELS, noDownloadButtonNote, hasModelCache, modelCacheSummary, reconcileModels } from './diagnosticsAdmin'
 
 /**
  * "Models": each model engine with its status and the Hugging Face downloads
@@ -123,35 +120,38 @@ export function ModelsList({ engines, cache, pc, onChanged, onGoTo, openSignal }
                 .filter((d) => (MODEL_DOWNLOAD_IDS[engine.name] ?? []).includes(d.id))
               // The per-model list below says which models are missing, so the engine line stays quiet.
               const showNotDownloaded = notDownloaded && engineDownloads.length === 0
+              const cachedBytes = cached.reduce((n, e) => n + e.size_bytes, 0)
+              const state = engine.installed ? (engine.version ?? 'installed') : 'not installed'
+              const summary = [state, cached.length > 0 ? formatDecimalBytes(cachedBytes) : null, showNotDownloaded ? 'not downloaded' : null]
+                .filter(Boolean).join(' · ')
               return (
               <li key={engine.name}>
-                <span>{engineRow(engine)}{showNotDownloaded && <span className="muted"> · not downloaded</span>}</span>
-                {showNotDownloaded && pc !== 'remote' && <span className="muted" data-testid="no-download-button"> · {noDownloadButtonNote()}</span>}
-                {!engine.installed && (
-                  <span className="muted" data-testid="engine-not-installed">
-                    {engine.help && <> · {engine.help}</>}
-                    {engine.package && <> · <CardLink card="packages" onGoTo={onGoTo}>Install it in Packages and installs</CardLink></>}
-                  </span>
-                )}
-                {engineDownloads.length > 0 && (
-                  <ul className="model-downloads" aria-label={`${engine.name} models`}>
-                    {engineDownloads.map((d) => (
-                      <li key={d.id}>
-                        <span className="model-download-name">{d.label}</span>
-                        {d.downloaded
-                          ? <span className="muted"> · downloaded</span>
-                          : <><span className="muted"> · not downloaded</span><ModelDownload model={d} onFinished={downloadFinished} /></>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {cached.length > 0 && (
-                  // A long list starts folded; a short one stays open so a single download is visible at once.
-                  <Section title="Downloads" count={cached.length} summary={formatDecimalBytes(cached.reduce((n, e) => n + e.size_bytes, 0))}
-                    storageKey={`diagnostics.modelgroup.engine.${engine.name}`} defaultOpen={cached.length <= LONG_LIST} keepFold>
+                {/* Every engine folds like the groups below it, so nothing hangs loose above them. */}
+                <Section title={engine.name} count={cached.length + engineDownloads.filter((d) => !d.downloaded).length || undefined}
+                  summary={summary} storageKey={`diagnostics.modelgroup.engine.${engine.name}`} keepFold>
+                  {showNotDownloaded && pc !== 'remote' && <p className="muted" data-testid="no-download-button">{noDownloadButtonNote()}</p>}
+                  {!engine.installed && (
+                    <p className="muted" data-testid="engine-not-installed">
+                      {engine.help}
+                      {engine.package && <>{engine.help && ' · '}<CardLink card="packages" onGoTo={onGoTo}>Install it in Packages and installs</CardLink></>}
+                    </p>
+                  )}
+                  {engineDownloads.length > 0 && (
+                    <ul className="model-downloads" aria-label={`${engine.name} models`}>
+                      {engineDownloads.map((d) => (
+                        <li key={d.id}>
+                          <span className="model-download-name">{d.label}</span>
+                          {d.downloaded
+                            ? <span className="muted"> · downloaded</span>
+                            : <><span className="muted"> · not downloaded</span><ModelDownload model={d} onFinished={downloadFinished} /></>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {cached.length > 0 && (
                     <ul className="diag-rows diag-cache scroll-box" aria-label={`${engine.name} downloads`}>{sortModels(cached, sort).map(hfRow)}</ul>
-                  </Section>
-                )}
+                  )}
+                </Section>
               </li>
               )
             })}

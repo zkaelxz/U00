@@ -140,10 +140,6 @@ export function setupSummary(rows: SetupRow[]): string {
   return `${bad.length} ${bad.length === 1 ? 'problem' : 'problems'}: ${bad.map((r) => r.label).join(', ')}`
 }
 
-/** One "‹name›: ‹version›" row per model engine. */
-export const engineRow = (m: ModelEngineVersion) =>
-  `${m.name}: ${m.installed ? (m.version ?? 'installed') : 'not installed'}`
-
 type HeaderBadge = { key: string; text: string; tone: BadgeTone }
 
 /**
