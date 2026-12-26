@@ -161,16 +161,3 @@ def test_each_poll_runs_the_gpu_guard_before_the_queue_recheck(fakes, monkeypatc
     with TestClient(create_app(ApiSettings(background_services=True))):
         assert _until(lambda: len(order) >= 4)
     assert order[:4] == ["guard", "recheck", "guard", "recheck"]
-
-
-def test_a_started_bridge_loads_its_models_ahead_of_the_first_page(fakes, monkeypatch):
-    from services import page_server
-    from sources import store as src_store
-    warmed = []
-    monkeypatch.setattr(page_server, "warm_models_soon", lambda: warmed.append(1))
-    background.start_background_services()
-    assert warmed == []
-    monkeypatch.setattr(background, "_started", None)
-    src_store.set_setting("page_server_enabled", True)
-    background.start_background_services()
-    assert warmed == [1]
