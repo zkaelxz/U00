@@ -6,7 +6,7 @@ import pytest
 pytest.importorskip("PIL")
 from PIL import Image
 
-from scanlate import scanlate_sfx
+from scanlate import scanlate_render, scanlate_sfx
 from services import scanlate_run_service as run_svc
 from tests.saved_settings import patch_setting
 
@@ -102,3 +102,36 @@ def test_a_gloss_beside_a_large_art_region_is_set_larger_than_beside_a_small_one
         return page.convert("L").point(lambda v: 255 if v != 90 else 0).getbbox()[3] - \
             page.convert("L").point(lambda v: 255 if v != 90 else 0).getbbox()[1]
     assert drawn_height(300) > drawn_height(80)
+
+
+def _gloss_spot(page, region, others):
+    """(left, top, right, bottom) of what the gloss of `region` changed on `page`."""
+    drawn = Image.fromarray(page.copy())
+    scanlate_render._draw_glosses(drawn, page, [region, *others], [], None)
+    rows, cols = np.nonzero((np.asarray(drawn) != page).any(axis=2))
+    return cols.min(), rows.min(), cols.max(), rows.max()
+
+
+def test_a_gloss_keeps_off_the_balloon_beside_the_effect():
+    page = np.full((300, 400, 3), 200, np.uint8)
+    balloon = {"x": 190, "y": 80, "w": 150, "h": 160, "kind": "bubble", "translated_text": "Hello"}
+    left, top, right, bottom = _gloss_spot(page, _sfx(), [balloon])
+    assert right < 190 or left > 340 or bottom < 80 or top > 240
+
+
+def test_a_gloss_goes_over_a_black_drawing_only_when_there_is_no_other_spot():
+    page = np.full((300, 400, 3), 200, np.uint8)
+    page[60:200, 184:] = 0                                          # right of the effect
+    left, _, right, _ = _gloss_spot(page, _sfx(), [])
+    assert right < 184
+    assert _gloss_spot(np.zeros((300, 400, 3), np.uint8), _sfx(), [])[0] > 180
+
+
+def test_a_gloss_does_not_go_to_the_far_side_of_a_balloon_elsewhere_on_the_page():
+    page = np.full((2000, 400, 3), 200, np.uint8)
+    round_it = [{"x": 0, "y": 40, "w": 400, "h": 56, "kind": "bubble", "translated_text": "a"},
+                {"x": 0, "y": 96, "w": 98, "h": 140, "kind": "bubble", "translated_text": "b"},
+                {"x": 182, "y": 96, "w": 218, "h": 140, "kind": "bubble", "translated_text": "c"},
+                {"x": 90, "y": 164, "w": 100, "h": 72, "kind": "bubble", "translated_text": "d"}]
+    elsewhere = {"x": 0, "y": 1500, "w": 100, "h": 100, "kind": "bubble", "translated_text": "e"}
+    assert _gloss_spot(page, _sfx(), [elsewhere, *round_it])[1] < 400

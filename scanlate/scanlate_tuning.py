@@ -240,6 +240,9 @@ DARK_BALLOON_GLOW_PX = 6
 DARK_BALLOON_RETRY_INSET = 0.12
 # Text in a near-black balloon keeps this far from its outline.
 DARK_BALLOON_TEXT_MARGIN_PX = 14
+# A part of a near-black balloon narrower than this share of its width or height is its tail or a
+# bump, no room for text.
+DARK_BALLOON_TAIL_SHARE = 0.4
 # A light balloon on a black panel: one light area fills at least this share of the box's middle half
 # (real ones read 0.72 and 0.93), is at least this much paper rather than ink (0.90 and 0.96), and holds
 # at least this many separate ink marks (15 and 15). The marks keep out a dark balloon with one heavy
@@ -383,6 +386,8 @@ HALO_GLOW_SAT_GAP = 50
 HALO_GLOW_TINT = 0.55
 # Corner against centre brightness that marks a box as a balloon on other ground, not floating text.
 HALO_BALLOON_CONTRAST = 80
+# The middle of such a balloon is plain fill; more grey variation there than this is a picture.
+HALO_FILL_MAX_TEXTURE = 25.0
 # A sign's English is wrapped to where its original lettering stood when that spans under this share
 # of the box, padded by LETTERING_BOX_PAD each side; marks over the share are the rim or art.
 LETTERING_BOX_MAX_SHARE = 0.85
@@ -401,6 +406,26 @@ TYPESET_LINE_GAP_PX = 4
 # readable size is reached, and a search from a tall box's start size is slow.
 TYPESET_PROBE_START_PX = 24
 TYPESET_OUTLINE_MARGIN_PX = 2
+# A drawing in a balloon is at least this big and solid; smaller or thinner marks are what an erase left.
+BALLOON_DRAWING_CONTRAST = 60
+BALLOON_DRAWING_MIN_PX = 14
+BALLOON_DRAWING_MIN_FILL = 0.25
+BALLOON_DRAWING_GAP_PX = 3
+# Of the balloon's room must be left, or what stands out is its tone or hatching and not a drawing.
+BALLOON_DRAWING_MIN_ROOM = 0.7
+# Floating lettering whose English fits its box only under this size may use the blank paper round the box.
+FLOATING_ROOM_BELOW_PX = 16
+# How far, on each side, as a share of the box's longer side.
+FLOATING_ROOM_MAX_SHARE = 0.5
+FLOATING_ROOM_STEP_PX = 4
+# A box this many times taller than wide held a column of letters.
+FLOATING_ROOM_COLUMN = 1.5
+# The room must let the letters grow this much before English is set over the art its original stood on.
+FLOATING_OVER_ART_MIN_GAIN = 1.15
+# Of the box that such English takes, once the balloons beside it are cut off.
+FLOATING_BOX_MIN_SHARE = 0.7
+# Blank paper is this even, noise of a saved picture included.
+FLOATING_ROOM_PAPER_SPREAD = 20
 # In a balloon with a notch, lobe or tail, each line keeps this share of its lettering's height
 # clear of the outline on both sides; with the outline margin alone, one long line ran from edge to
 # edge of a round lobe. Ovals get none: there it only shrank text that already fitted.
@@ -416,6 +441,7 @@ TILT_MIN_DEG = 10.0
 TILT_MAX_DEG = 45.0
 TILT_MIN_GAIN = 1.25
 TILT_MIN_INK_PX = 40
+TILT_MIN_CHARS = 3
 TILT_GLYPH_MAX_OF_BOX = 0.4
 TILT_LINE_MIN_ELONGATION = 8.0
 TILT_MAX_OUTSIDE_SHARE = 0.005

@@ -172,7 +172,7 @@ def _ink_rows(cut_bottom):
     from scanlate.scanlate_text_layout import render_text_in_box
     h, w = 200, 360
     mask = np.zeros((h, w), bool)
-    cv2.ellipse(mask.view(np.uint8), (w // 2, h + 60), (170, 260), 0, 0, 360, 1, -1)
+    cv2.ellipse(mask.view(np.uint8), (w // 2, h - 20), (170, 220), 0, 0, 360, 1, -1)
     image = Image.new("RGB", (w, h), "white")
     render_text_in_box(image, {"x": 0, "y": 0, "w": w, "h": h}, "Placeholder text for layout", font_size=28,
                        mask=mask, cut_bottom=cut_bottom)
@@ -195,3 +195,48 @@ def test_a_short_last_column_of_one_vertical_balloon_is_joined_to_the_full_ones(
     boxes = [{"x": 110, "y": 60, "w": 40, "h": 180, "label": "text_bubble"},
              {"x": 60, "y": 60, "w": 40, "h": 60, "label": "text_bubble"}]
     assert len(scanlate_box_merge.merge_fragment_boxes(boxes, img)) == 1
+
+
+def _text_middle(shapes, text, size=28, **extra):
+    """Middle row of the ink of `text`, set in a 300 px high balloon made of `shapes` (cv2 calls on a mask)."""
+    from PIL import Image
+
+    from scanlate.scanlate_text_layout import render_text_in_box
+    mask = np.zeros((300, 200), np.uint8)
+    for draw in shapes:
+        draw(mask)
+    image = Image.new("RGB", (200, 300), "white")
+    render_text_in_box(image, {"x": 0, "y": 0, "w": 200, "h": 300, "kind": "bubble", **extra}, text, font_size=size,
+                       mask=mask > 0)
+    rows = np.flatnonzero((np.asarray(image.convert("L")) < 128).any(axis=1))
+    return (rows[0] + rows[-1]) / 2
+
+
+def _round(mask):
+    cv2.ellipse(mask, (100, 100), (95, 95), 0, 0, 360, 1, -1)
+
+
+def _tail(mask):
+    cv2.fillPoly(mask, [np.array([(85, 180), (115, 180), (100, 298)])], 1)
+
+
+@pytest.mark.parametrize("text", ["Yes", "Thanks for everything", "Placeholder words for a longer line of speech"])
+def test_text_is_set_in_the_middle_of_a_balloon_and_not_of_its_tail_too(text):
+    assert abs(_text_middle([_round, _tail], text) - 100) <= 10
+
+
+def test_floating_lettering_keeps_to_the_middle_of_its_box():
+    assert abs(_text_middle([_round, _tail], "Yes", kind_rule="light") - 150) <= 10
+
+
+def test_text_in_a_drop_shaped_balloon_is_as_large_as_its_wide_part_allows():
+    from PIL import Image, ImageDraw, ImageFont
+
+    from scanlate import scanlate_text_layout, scanlate_tuning
+    mask = np.zeros((300, 200), np.uint8)
+    cv2.ellipse(mask, (100, 235), (95, 62), 0, 0, 360, 1, -1)
+    cv2.rectangle(mask, (85, 0), (115, 235), 1, -1)
+    draw = ImageDraw.Draw(Image.new("L", (1, 1)))
+    font, lines = scanlate_text_layout._layout_in_mask(
+        draw, "Placeholder speech", mask > 0, 28, lambda size: ImageFont.load_default(size))
+    assert font.size >= scanlate_tuning.TYPESET_COMFORT_PX and all(top > 172 for *_, top in lines)
