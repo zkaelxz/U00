@@ -65,7 +65,7 @@ import { TranscriptionExperimentsCard } from './settings/TranscriptionExperiment
 import { WebSearchSection } from './settings/WebSearchSection'
 import type { SettingsOverview, SettingsSchemaRow, SettingsToggleKey } from '../types/settings'
 import { cardsToShow, FEATURE_CARDS, filterElsewhere, filterSettings, PC_ONLY_CARDS, SETTINGS_INDEX, SETTINGS_TABS, tabFoldKeys, tabOfCard, withParents, type SettingsTab } from './settings/settingsIndex'
-import { CardChangesProvider, FoldControls, FoldSignalsProvider, SettingsCard, SettingsSearch, VisibleCardsProvider, type FoldSignals } from './settings/SettingsSearch'
+import { CardChangesProvider, FoldControls, FoldSignalsProvider, SearchOpenProvider, SettingsCard, SettingsSearch, VisibleCardsProvider, type FoldSignals } from './settings/SettingsSearch'
 import { CardAttentionProvider, useCardAttention, useSettingsAttention } from './settings/settingsAttention'
 import { useSettingsChanges } from './settings/settingsChanges'
 import { Tabs } from '../components/Tabs'
@@ -135,8 +135,7 @@ export default function SettingsPage() {
       return next
     })
   const [query, setQuery] = useState('')
-  // Bumped to open the Advanced card's Sections: on a search hit, and for the uploads deep link.
-  const [advancedSignal, setAdvancedSignal] = useState(0)
+  // Bumped to open the Advanced card's Uploads section for its deep link.
   const [uploadsSignal, setUploadsSignal] = useState(0)
   const [jumpTo, setJumpTo] = useState<{ id: string; n: number } | null>(null)
   const route = useRoute()
@@ -299,21 +298,11 @@ export default function SettingsPage() {
     ? (visibleTabs.find((t) => match.counts[t.id] > 0)?.id ?? stored)
     : stored
   const searchHitsAdvanced = searching && match.cardIds.has('advanced')
-  const [seenSearch, setSeenSearch] = useState<{ advanced: boolean; query: string } | null>(null)
-  if (seenSearch === null || seenSearch.advanced !== searchHitsAdvanced || seenSearch.query !== query) {
-    setSeenSearch({ advanced: searchHitsAdvanced, query })
-    if (searchHitsAdvanced) setAdvancedSignal((n) => n + 1)
-  }
-  // A hit opens its card, even one the person closed before.
-  const [seenMatch, setSeenMatch] = useState<{ match: typeof match; searching: boolean } | null>(null)
-  if (seenMatch === null || seenMatch.match !== match || seenMatch.searching !== searching) {
-    setSeenMatch({ match, searching })
-    if (searching) openCards(withParents(match.cardIds))
-  }
   const foldAll = (what: 'expand' | 'collapse') =>
     setBulk((cur) => ({ ...cur, [active]: { ...cur[active], [what]: cur[active][what] + 1 } }))
   const signals = useMemo(() => ({ opens, bulk }), [opens, bulk])
   const searchShows = useMemo(() => cardsToShow(match.cardIds), [match])
+  const searchOpens = useMemo(() => withParents(match.cardIds), [match])
 
   const panel = (id: SettingsTab, children: ReactNode) => (
     <div key={id} id={tabPanelId('settings', id)} role="tabpanel" aria-labelledby={tabButtonId('settings', id)} className="settings-panel" hidden={active !== id}>
@@ -378,6 +367,7 @@ export default function SettingsPage() {
       <CardChangesProvider value={cardChanges}>
       <CardAttentionProvider value={attention.report}>
       <FoldSignalsProvider value={signals}>
+      <SearchOpenProvider value={searching ? searchOpens : null}>
       <VisibleCardsProvider value={searching ? searchShows : null}>
         {settings && prefProps && panel('translation', (
           <>
@@ -482,7 +472,7 @@ export default function SettingsPage() {
           <>
             {shown('advanced') && (
               <SettingsCard id="advanced">
-                <AdvancedCard {...prefProps} openSignal={advancedSignal} uploadsSignal={uploadsSignal} />
+                <AdvancedCard {...prefProps} forceOpen={searchHitsAdvanced} uploadsSignal={uploadsSignal} />
               </SettingsCard>
             )}
             {shown('web-search') && <SettingsCard id="web-search"><WebSearchSection /></SettingsCard>}
@@ -491,6 +481,7 @@ export default function SettingsPage() {
           </>
         ))}
       </VisibleCardsProvider>
+      </SearchOpenProvider>
       </FoldSignalsProvider>
       </CardAttentionProvider>
       </CardChangesProvider>
