@@ -71,6 +71,26 @@ const TranslatePage = lazy(() => import('./pages/Translate'))
 const WorkspaceShell = lazy(() => import('./pages/workspace/WorkspaceShell'))
 
 
+// The server went back to Guest under a window that had unlocked Owner: ask for the PIN over the page instead of
+// leaving an empty Library under an Owner label. Choosing Guest or Owner reloads, as the first-open picker does.
+function ProfileOverlay() {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    if (d && !d.open) {
+      if (typeof d.showModal === 'function') d.showModal()
+      else d.setAttribute('open', '')
+    }
+  }, [])
+  return (
+    <dialog ref={ref} className="signin-overlay" aria-label="Who's using Baihe?" onCancel={(e) => e.preventDefault()}>
+      <Suspense fallback={null}>
+        <PcProfilePicker onDone={() => window.location.reload()} />
+      </Suspense>
+    </dialog>
+  )
+}
+
 // A 401 after the app was on screen. Signing in here in a new tab keeps this
 // tab's unsaved drafts; a same-tab redirect to Google would unload them.
 function SignInOverlay({ configured }: { configured: boolean }) {
@@ -179,7 +199,14 @@ export default function App() {
       window.removeEventListener('focus', onShow)
     }
   }, [profile.status?.pin_set])
-  const picking = view === 'app' && needsProfilePick(profile.status, pickedHere, pickedOwner())
+  // An in-memory sighting covers a tab that picked Owner before the tab remembered which profile it picked.
+  const [sawOwner, setSawOwner] = useState(false)
+  useEffect(() => {
+    if (profile.status?.guest === false) setSawOwner(true)
+  }, [profile.status?.guest])
+  const picking = view === 'app' && !!profile.status?.pin_set && !pickedHere
+  // The page stays mounted under the picker, so a screen with unsaved edits keeps its own leave warning.
+  const ownerLost = view === 'app' && !picking && needsProfilePick(profile.status, pickedHere, pickedOwner() || sawOwner)
   // The key changes when the page behind these screens appears, so the title is set once <main> exists.
   useDocumentTitle(mainRef, `${view}:${route.name}:${picking ? 'gate' : 'page'}`)
   useCountPageOpen(route, view === 'app' && !picking)
@@ -294,6 +321,7 @@ export default function App() {
     <JobsProvider>
     <NoticesProvider>
       {signedOut && <SignInOverlay configured={signInConfigured} />}
+      {ownerLost && <ProfileOverlay />}
       <a className="skip-link" href="#main-content" onClick={skipToContent}>Skip to content</a>
       {route.name === 'drama' && route.stage === 'review' && <a className="skip-link" href="#main-content" onClick={skipToLines}>Skip to lines</a>}
       <div className={shellClass}>
