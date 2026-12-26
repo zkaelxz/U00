@@ -928,6 +928,54 @@ class TestKatakanaEffects:
         assert scanlate_regions.flag_katakana_effects([region]) == 0
 
 
+class TestKanaOnThePage:
+    """On a 1000 x 1000 px page, where a box over 173 px square is larger than a translated effect may be."""
+
+    @staticmethod
+    def _flagged(*texts, side=250, **kw):
+        regions = [{"kind": "bubble", "kind_rule": "light", "detector_labels": ("text_free",), "source_text": text,
+                    "skip": False, "x": 300 * i, "y": 0, "w": side, "h": side, **kw} for i, text in enumerate(texts)]
+        scanlate_regions.flag_kana_on_the_page(regions, 1000 * 1000)
+        return [(r["kind"], r["skip"]) for r in regions]
+
+    def test_a_large_word_in_kana_outside_the_balloons_is_a_sound_effect(self):
+        assert self._flagged("バビュン") == [("sfx", False)]
+
+    @pytest.mark.parametrize("kind_rule", ["blends", "fallback"])
+    def test_a_small_word_in_kana_on_the_art_is_a_sound_effect(self, kind_rule):
+        assert self._flagged("ガタッ", side=60, kind_rule=kind_rule, kind="sign") == [("sfx", False)]
+
+    @pytest.mark.parametrize("text,changed", [
+        ("ばっさり", {"side": 60}),                           # a small word beside a figure can be speech
+        ("本当に?", {}),                                      # so can anything with kanji
+        ("こんにちは", {"kind_rule": "detector"}),
+        ("バビュン", {"detector_labels": ()}),                # a finder that doesn't tell balloons from the rest
+        ("バビュン", {"detector_labels": ("text_bubble",)}),  # a balloon it isn't sure of
+        ("やめてええ", {}),                                    # a cry
+        ("バビュン", {"include_sfx": True}),
+    ])
+    def test_what_can_be_speech_stays_as_it_is(self, text, changed):
+        assert self._flagged(text, **changed) == [("bubble", False)]
+
+    @pytest.mark.parametrize("held,left_as_drawn", [("りま", True), ("ごめんなさいもうしない", False)])
+    def test_a_single_kana_stays_as_drawn_with_the_word_round_it_but_not_with_a_whole_line(self, held, left_as_drawn):
+        assert self._flagged("あ", side=60) == [("sign", True)]
+        loose = {"kind": "bubble", "kind_rule": "light", "detector_labels": ("text_free",), "skip": False}
+        word = {**loose, "source_text": held, "x": 0, "y": 0, "w": 200, "h": 100}
+        single = {**loose, "source_text": "ま", "x": 80, "y": 20, "w": 30, "h": 30}
+        scanlate_regions.flag_kana_on_the_page([word, single], 1000 * 1000)
+        assert single["skip"] and word["skip"] is left_as_drawn
+
+    def test_the_same_kana_all_over_the_page_is_a_shout(self):
+        assert self._flagged("わ", "わ", "わ", side=60) == [("bubble", False)] * 3
+
+    def test_a_mark_in_the_corner_of_the_page_is_no_sound_effect(self):
+        mark = {"kind": "sign", "kind_rule": "blends", "detector_labels": ("text_free",), "source_text": "コミ",
+                "skip": False, "x": 968, "y": 978, "w": 30, "h": 20}
+        scanlate._post_classify_flags([mark], "ja", [], np.zeros((1000, 1000), np.uint8))
+        assert mark["skip"] and mark["kind"] == "sign"
+
+
 def test_a_block_cut_from_a_frame_that_reads_as_nothing_is_not_a_region(tmp_path, monkeypatch):
     cv2 = pytest.importorskip("cv2")
     page = _glyph_page([(60, 60), (420, 480)])

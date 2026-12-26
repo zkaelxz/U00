@@ -289,6 +289,24 @@ def test_a_word_the_model_missed_in_a_sign_is_still_erased(kind):
     assert (page == whole).all()
 
 
+@pytest.mark.parametrize("text,found,erased_whole", [("パチパチ", True, False), ("爆発", True, True), ("パチパチ", False, True)])
+def test_the_art_between_the_letters_of_a_kana_sound_effect_is_kept(monkeypatch, text, found, erased_whole):
+    whole = []
+    monkeypatch.setattr(scanlate_render, "inpaint_region", lambda _path, box, **_k: whole.append(box))
+    page, letters = np.full((200, 300, 3), 230, np.uint8), np.zeros((200, 300), bool)
+    for x in range(40, 270, 24):
+        letters[30:170, x:x + 10] = True
+    page[95:105] = 120                               # a lock of hair that runs behind them
+    page[letters] = 0
+    mask = letters.copy()
+    if not found:
+        mask[:, 60:] = False                         # one letter is all the model saw
+    scanlate_render.erase_lettering("p.png", {**_LOOSE, "kind": "sfx", "source_text": text}, page, None, text_mask=mask)
+    assert bool(whole) == erased_whole
+    if not whole:
+        assert (page[98:102, 56:58] == 120).all() and page[40:80][letters[40:80]].min() > 180
+
+
 def test_a_speck_of_mask_does_not_stand_in_for_a_signs_lettering():
     page, found, missed = _two_words()
     page[100:180, 180:260] = 0
