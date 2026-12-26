@@ -35,6 +35,17 @@ PAGE_PAIR_WIDTH_TOLERANCE = 3
 DARK_SEAM_MAX_GREY = 80
 DARK_SEAM_DRAWING_WITHIN_PX = 80
 SEAM_SPECK_DEVIATION = 12
+# A row is a gutter when it is nearly one flat grey; the strip slicer uses the same test.
+GUTTER_ROW_STD = 6
+CALM_ROW_STD = 20
+# A vertical step this big between the rows either side of a row is an edge running along it.
+ALONG_EDGE_STEP = 40
+# A pair of tall pages that does not fit in one picture is cut again this far either side of its
+# old seam at most, and neither part may end up shorter than the minimum.
+RECUT_REACH_PX = 500
+RECUT_MIN_PART_PX = 400
+# Only a real gutter counts: a thinner flat band can be the space between two lines inside a balloon.
+RECUT_GUTTER_MIN_PX = 24
 
 
 def _size(content: bytes):
@@ -129,6 +140,73 @@ def dark_seam_runs_on(upper: bytes, lower: bytes) -> bool:
         and (specks(below) > QUIET_EDGE_SPECK_PX).any())
 
 
+def row_stats(content: bytes):
+    """(empty, ink, calm) per row: empty when nearly one flat grey, ink the share of pixels off the row's grey plus the share on an edge running along it, calm when only loosely flat."""
+    import numpy as np
+    from PIL import Image
+    with Image.open(io.BytesIO(content)) as image:
+        gray = np.asarray(image.convert("L"), dtype=np.float32)
+    off = np.abs(gray - np.median(gray, axis=1, keepdims=True)) > SEAM_SPECK_DEVIATION
+    spread = gray.std(axis=1)
+    # A forced cut that runs along a balloon's arc or a panel line shows as a seam, so such rows cost as much as ink.
+    along = np.zeros(len(gray), dtype=np.float32)
+    if len(gray) > 2:
+        along[1:-1] = (np.abs(gray[2:] - gray[:-2]) > ALONG_EDGE_STEP).mean(axis=1)
+    return spread < GUTTER_ROW_STD, off.mean(axis=1) + along, spread < CALM_ROW_STD
+
+
+def _quiet_cut(rows, lo: int, hi: int, ideal: int, minimum: int):
+    """The middle of the run of at least `minimum` True rows inside [lo, hi) nearest `ideal`, or None."""
+    import numpy as np
+    padded = np.concatenate(([False], np.asarray(rows, dtype=bool)[lo:hi], [False]))
+    edges = np.flatnonzero(padded[1:] != padded[:-1])
+    found = [lo + (a + b) // 2 for a, b in zip(edges[::2].tolist(), edges[1::2].tolist()) if b - a >= minimum]
+    return min(found, key=lambda y: abs(y - ideal)) if found else None
+
+
+def recut_pair(upper: bytes, lower: bytes):
+    """(upper, lower) as two new PNGs cut at a quiet row near the seam they met at, or None when no
+    row near it is quiet (nothing crosses it). Each part stays about as tall as the page it replaces,
+    so the reader, which shrinks a tall picture, sees the lettering as large as it does now."""
+    from PIL import Image
+    sizes = [_size(upper), _size(lower)]
+    if None in sizes or abs(sizes[0][0] - sizes[1][0]) > PAGE_PAIR_WIDTH_TOLERANCE:
+        return None
+    try:
+        joined = _join([(upper, sizes[0]), (lower, sizes[1])])
+        empty = row_stats(joined)[0]
+    except Exception:
+        return None
+    total, seam = len(empty), sizes[0][1]
+    lo, hi = max(RECUT_MIN_PART_PX, seam - RECUT_REACH_PX), min(total - RECUT_MIN_PART_PX, seam + RECUT_REACH_PX)
+    cut = None
+    cut = _quiet_cut(empty, lo, hi, seam, RECUT_GUTTER_MIN_PX)
+    if cut is None:
+        return None
+    parts = []
+    with Image.open(io.BytesIO(joined)) as image:
+        for box in ((0, 0, image.size[0], cut), (0, cut, image.size[0], total)):
+            out = io.BytesIO()
+            image.crop(box).save(out, "PNG", compress_level=1)
+            parts.append(out.getvalue())
+    return parts[0], parts[1]
+
+
+def _seam_runs_on(upper: bytes, lower: bytes, dark_seams: bool) -> bool:
+    return drawing_runs_on(upper, lower) or (dark_seams and dark_seam_runs_on(upper, lower))
+
+
+def _moved_seam(upper: dict, lower: dict):
+    """A pair too tall to read as one picture, with a drawing running across its seam: the seam
+    moves to a gutter near it, so no lettering is cut. With no gutter near, the two edges are
+    named as cut, and what touches them is left as drawn rather than half erased."""
+    parts = recut_pair(upper["content"], lower["content"])
+    if parts is None:
+        return (dict(upper, cut_edges=tuple(upper.get("cut_edges", ())) + ("bottom",)),
+                dict(lower, cut_edges=tuple(lower.get("cut_edges", ())) + ("top",)))
+    return dict(upper, content=parts[0]), dict(lower, content=parts[1])
+
+
 def _join(parts: list) -> bytes:
     """One PNG: lossless, so joining never costs the reader any detail."""
     from PIL import Image
@@ -201,16 +279,16 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
     lone_page: list = [None]
 
     def join_page_pair(image, size) -> bool:
-        """Puts `image` in `out` joined to the page-shaped picture just before it, when a drawing
-        runs across the seam, and returns True; a pair is never joined to a third picture."""
+        """Puts `image` in `out` joined to the page picture just before it when a drawing runs across their seam, and returns True; never joined to a third."""
         before, lone_page[0] = lone_page[0], None
-        if before is None or size is None or not out or out[-1] is not before[0]:
+        if (before is None or size is None or not out or out[-1] is not before[0]
+                or abs(size[0] - before[1][0]) > PAGE_PAIR_WIDTH_TOLERANCE
+                or not _seam_runs_on(before[0]["content"], image["content"], dark_seams)):
             return False
-        if abs(size[0] - before[1][0]) > PAGE_PAIR_WIDTH_TOLERANCE or size[0] * (size[1] + before[1][1]) > PAGE_PAIR_MAX_PIXELS:
-            return False
-        if not (drawing_runs_on(before[0]["content"], image["content"])
-                or (dark_seams and dark_seam_runs_on(before[0]["content"], image["content"]))):
-            return False
+        if size[0] * (size[1] + before[1][1]) > PAGE_PAIR_MAX_PIXELS:
+            out[-1:] = (pair := _moved_seam(before[0], image))
+            lone_page[0] = (pair[1], _size(pair[1]["content"]))
+            return True
         # flush() leaves both as they were when the pair can't be joined or is too large to send;
         # the second may then still pair with the next.
         run[:] = [before, (image, size)]
