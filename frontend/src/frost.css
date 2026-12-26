@@ -138,11 +138,12 @@ details.section { background: none; border-color: transparent; border-top-color:
 .btn.btn-ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--accent-text); }
 .btn.btn-danger { background: var(--btn); }
 
-/* A <button> with no class and a link styled as a button are ordinary buttons too: same edge, fill and shadow as .btn, or they sit
-   on a card with no visible boundary beside it. :where() keeps the button selector as weak as index.css's base `button`, so any
-   component rule still wins. The excluded containers hold rows, segments and tab bars that draw their own look and leave the
-   shadow (and in Soft the shape) unset; a new container like that must be added here and in soft.css. */
-button:where(:not([class], :is(.sheet-menu, .phone-bar, .rail-brand, .translate-add-panel, .live-tabs, .snapshot-dramas, .watch-chapters, .read-along, .reader-chapter-list, .browse-segment, .library-segment, .sheet-reader) *)),
+/* A <button> with no class (or one whose class only sizes or places it) and a link styled as a button are ordinary buttons too:
+   same edge, fill and shadow as .btn, or they sit on a card with no visible boundary beside it. A new layout-only class belongs in
+   the first list, so it does not split a group of buttons into two looks. :where() keeps the button selector as weak as
+   index.css's base `button`, so any component rule still wins. The excluded containers hold rows, segments and tab bars that draw
+   their own look and leave the shadow (and in Soft the shape) unset; a new one belongs in the second list. soft.css repeats both. */
+button:where(:not([class]), .comic-zoom-level, .comic-divider-back, .comic-panel-close, .reader-aa, .reader-chapter-btn, .browse-back, .review-search-toggle, .review-editbar-step, .review-editbar-next):where(:not(:is(.sheet-menu, .phone-bar, .rail-brand, .translate-add-panel, .live-tabs, .snapshot-dramas, .watch-chapters, .read-along, .reader-chapter-list, .browse-segment, .library-segment, .sheet-reader) *)),
 a.button-link {
   border-color: var(--btn-edge);
   background: var(--btn);

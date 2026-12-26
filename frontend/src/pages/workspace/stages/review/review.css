@@ -340,6 +340,8 @@ button.review-en:focus-visible { background: none; outline: 1px dashed var(--bor
 }
 @media (hover: none) {
   .stage-review button:hover:not(:disabled):not(.btn):not(.toggle) { background: var(--surface); border-color: var(--border); }
+  /* Plain buttons rest on the --btn pair (frost.css), so a tapped one must return to that. */
+  .stage-review button:where(:not([class]), .review-search-toggle, .review-editbar-step, .review-editbar-next):hover:not(:disabled):not(.btn):not(.toggle) { background: var(--btn); border-color: var(--btn-edge); }
   .stage-review button.review-en:hover, .stage-review button.review-more:hover, .stage-review button.check-queue-link:hover { background: none; border-color: transparent; }
 }
 .review-en-edit { display: grid; gap: var(--space-1); min-width: 0; }
