@@ -222,15 +222,22 @@ def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_font
 def _caption_styles(page, captions: list) -> list:
     """Each caption's sampled style, with its hand-set colour over the sampled fill; without
     one, the fill is set after the erase from the cleaned ground."""
-    styles = [scanlate_art_text.caption_style(page, b) for b in captions]
+    styles = [_with_source_glow(scanlate_art_text.caption_style(page, b), scanlate_halo.sample_glow(page, b))
+              for b in captions]
     return [dict(s, fill=chosen_color(b)) if chosen_color(b) else s for b, s in zip(captions, styles)]
+
+
+def _with_source_glow(style: dict, glow) -> dict:
+    """White lettering with a coloured glow round it (a sound word on a light sky) keeps both: the glow is
+    what made it readable there, and black English with no glow is not the same word."""
+    return dict(style, fill=(255, 255, 255), glow=glow, kept=True) if glow else style
 
 
 def _readable_caption_style(pil_img, caption: dict, style: dict, room: dict) -> dict:
     """`style` with a white or black fill picked from the cleaned ground, unless the caption has
     a hand-set colour. The sampled colour of title lettering is often the art's own (pink kana on
     a red curtain), and English drawn in it read as a faint ghost."""
-    if chosen_color(caption):
+    if chosen_color(caption) or style.get("kept"):
         return style
     return dict(style, fill=scanlate_halo.colours(pil_img, room)[0], glow=None)
 
