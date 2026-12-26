@@ -6,7 +6,7 @@ import { coverThumbUrl } from '../../api/metadata'
 import { listAllSeries } from '../../api/series'
 import { ButtonLink } from '../../components/Button'
 import { Card } from '../../components/Card'
-import { ErrorBanner } from '../../components/ErrorBanner'
+import { RetryBanner } from '../../components/RetryBanner'
 import { EmptyState } from '../../components/EmptyState'
 import { PageShell } from '../../components/PageShell'
 import { useLoad } from '../../hooks/useLoad'
@@ -19,7 +19,8 @@ import './seriesPage.css'
 // streamer: one streamer's series ("" for the series with none); undefined: the top level.
 export default function SeriesListPage({ streamer }: { streamer?: string }) {
   const [query, setQuery] = useState('')
-  const all = useLoad(listAllSeries, 0)
+  const [reloads, setReloads] = useState(0)
+  const all = useLoad(listAllSeries, reloads)
   const items = useMemo(() => all.data?.items ?? [], [all.data])
   const byStreamer = streamer === undefined && items.some((s) => s.streamer)
   const inFolder = useMemo(() => (streamer === undefined ? items : seriesOfStreamer(items, streamer)), [items, streamer])
@@ -40,7 +41,7 @@ export default function SeriesListPage({ streamer }: { streamer?: string }) {
       ]} />}
       meta={all.data && (byStreamer ? plural(total, 'streamer') : total === 1 ? '1 series' : `${total} series`)}
     >
-      <ErrorBanner error={all.error} />
+      <RetryBanner error={all.error} onRetry={() => setReloads((n) => n + 1)} />
       {streamer === undefined && all.data && total === 0 && (
         <Card>
           <EmptyState variant="first-run" action={<ButtonLink href={routeHref({ name: 'library' })}>Go to Library</ButtonLink>}>

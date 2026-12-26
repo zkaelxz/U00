@@ -120,6 +120,10 @@ def _save_version_logged(drama_id: int, lines, label: str, engine_choice: str, e
 
 def _store_episode_summary(drama_id: int, summary_engine, summary_engine_choice, stage_cb=None,
                            character_names=None) -> None:
+    drama = db.get_drama(drama_id) or {}
+    stored = drama.get("episode_summary")
+    if (stored or "").strip() and stored != drama.get("episode_summary_by_run"):
+        return  # the person's text: it stays, so a new one would be paid for and dropped
     engine_name = summary_engine_choice or getattr(summary_engine, "name", "")
     model = getattr(summary_engine, "model", "")
     fresh = db.load_line_objects(drama_id)
@@ -137,7 +141,7 @@ def _store_episode_summary(drama_id: int, summary_engine, summary_engine_choice,
     _log_finish_step(drama_id, "episode summary", started, len(fresh), f"{engine_name}/{model}",
                      "ok" if summary else "no summary")
     if summary:
-        db.update_drama(drama_id, episode_summary=summary)
+        db.save_run_summary(drama_id, summary, replacing=stored)
 
 
 def _flag_for_review(drama_id: int, lines, landed: set, embed_texts, judge=None, stage_cb=None) -> None:
@@ -250,7 +254,8 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
     summary_engine, if given, generates this episode's running
     summary ONCE, here -- only once the drama actually reaches "translated"
     and only for a non-cancelled run -- and stores it on the drama row for
-    the next episode of the same series to read forward. None (the
+    the next episode of the same series to read forward. A summary the person
+    typed or changed is kept instead, with no call made. None (the
     default) skips this entirely, e.g. when no engine could be built for
     it; a missing/unreachable summary engine must never fail the
     translation run itself. summary_monthly_cap_usd: Settings' monthly

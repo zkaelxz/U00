@@ -75,8 +75,7 @@ export function NowCard({ line, ear = null, dramaId, sourceLanguage, canEdit, fi
           </p>
           {line.zh && (dramaId !== undefined
             ? (
-              // Keyed by line so the next line starts closed rather than showing the last breakdown.
-              <OriginalLine key={line.id} dramaId={dramaId} lineId={line.id} text={line.zh} language={line.lang || sourceLanguage} mediaRef={mediaRef}>
+              <OriginalLine dramaId={dramaId} lineId={line.id} text={line.zh} language={line.lang || sourceLanguage} mediaRef={mediaRef}>
                 {!fix && <StudyLine dramaId={dramaId} lineId={line.id} language={line.lang || sourceLanguage} />}
               </OriginalLine>
             )

@@ -36,7 +36,7 @@ import media_inspect
 import metadata_lookup
 from engine_backends import engine_registry
 from engine_backends import paid_calls
-from services import drama_service, engine_failure_service, settings_service
+from services import drama_service, engine_failure_service, settings_service, translate_service
 from lib import http, url_guard
 from lib.errors import (
     DependencyUnavailableError,
@@ -91,6 +91,12 @@ _PROBE_FAILED = {
     "timeout": "Media analysis is unavailable: ffprobe took too long reading this file.",
     "unreadable": "Media analysis is unavailable: ffprobe cannot read this file.",
 }
+
+
+def list_platforms() -> dict:
+    """The curated directory of official platforms (sources/known_sites.py); nothing is fetched."""
+    from sources import known_sites
+    return {"platforms": [dict(s) for s in known_sites.KNOWN_SITES]}
 
 
 def analyze_media(drama_id: int) -> dict:
@@ -198,7 +204,7 @@ def _fetch_page_text(url: str) -> str:
 def _api_key(engine_name: str) -> Optional[str]:
     if engine_name == "ollama":
         return "local"
-    return settings_service.resolve_key(engine_name)
+    return translate_service.resolve_api_key(engine_name)
 
 
 def autofill_suggestion(drama_id: int, url: Optional[str] = None,

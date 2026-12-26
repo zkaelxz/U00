@@ -724,6 +724,60 @@ def test_series_in_a_backup_older_than_followers_go_to_their_linker_after_the_ma
     assert src_store.followers() == {("site", "s1"): {live_mei}}
 
 
+def _principal(uid):
+    return {"user_id": uid, "is_admin": False, "is_local_owner": False, "admin_override": False}
+
+
+def _failing_save(series_id, uid):
+    """A series saved as CBZ files for `uid`, one chapter of which the site keeps failing to give."""
+    src_store.track_series("site", series_id, "Series", linked_by_user_id=uid)
+    src_store.set_tracked_save("site", series_id, True, by_user_id=uid)
+    with src_store.connect() as conn:
+        src_store.put_save_pending(conn, "site", series_id, ["c1"])
+    for _ in range(src_store.KEEPS_FAILING_AFTER):
+        src_store.settle_saves("site", series_id, uid, [], [("c1", "The site is down.", "SERVER_ERROR")])
+
+
+def _shown_failing(principal):
+    from services.sources_registry_service import list_tracked
+    return {r["series_id"]: [(c["chapter_id"], c["attempts"]) for c in r["failing_saves"]]
+            for r in list_tracked(principal)}
+
+
+def test_restored_failing_chapters_are_shown_to_the_email_match_and_no_one_else(isolated_db):
+    from sources import health
+    gone = auth_service.add_user("gone@example.com")["id"]
+    mei = auth_service.add_user("mei@example.com")["id"]
+    _failing_save("gone's", gone)
+    _failing_save("mei's", mei)
+    health.record_stage("site", health.CHAPTERS, "SERVER_ERROR", now=1000.0)
+    data = _backup_bytes()
+    _fresh_pc()
+    live_mei = auth_service.add_user("mei@example.com")["id"]
+    stranger = auth_service.add_user("stranger@example.com")["id"]
+    assert (live_mei, stranger) == (gone, mei)                  # the ids collide
+    _restore(data)
+    assert _shown_failing(_principal(live_mei)) == {"mei's": [("c1", 3)]}
+    assert _shown_failing(_principal(stranger)) == {}
+    # The PC owner sees every series; the one that is now theirs stopped saving.
+    assert _shown_failing(None) == {"gone's": [], "mei's": []}
+    assert health.stages("site")["chapters"]["last_failure"] == 1000.0
+
+
+def test_a_backup_without_sources_db_keeps_this_pcs_failing_saves_but_not_its_titles_chapters(isolated_db):
+    import io
+    import zipfile
+    mei = auth_service.add_user("mei@example.com")["id"]
+    drama_id = db.create_drama(title_zh="mei's", owner_user_id=mei)
+    with zipfile.ZipFile(io.BytesIO(_backup_bytes())) as src:
+        data = _zip({n: src.read(n) for n in src.namelist() if n != "sources.db"})
+    _failing_save("s1", mei)
+    src_store.record_import_retry("site", "s1", drama_id, [("c1", "", "failed", "down")], failures={"c1": "TIMEOUT"})
+    _restore(data)
+    assert src_store.import_retry_rows("site", "s1", drama_id) == []
+    assert _shown_failing(_principal(mei)) == {"s1": [("c1", 3)]}
+
+
 def _series_powers():
     return {r["series_id"]: (r["auto_import"], r["save_cbz"]) for r in src_store.list_tracked_series()}
 

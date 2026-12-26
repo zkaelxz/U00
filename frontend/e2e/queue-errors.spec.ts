@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures'
 import { mockJobsApi } from './jobsMenuMocks'
 import { runClock } from './mockHelpers'
-import { mockQueueApi, queueItem } from './queueMocks'
+import { TRANSCRIBE_FIELDS, mockQueueApi, queueItem } from './queueMocks'
 
 // The Queue card on the Jobs page when /api/queue fails: a failed read is
 // shown, not a missing card, and clears once the queue answers again; a
@@ -68,4 +68,32 @@ test('a refused add shows the server\'s reason and adds nothing', async ({ page 
   await expect(card.getByRole('alert')).toContainText('The queue is full (200 steps).')
   await expect(card.getByTestId('queue-empty')).toBeVisible()
   expect(mock.calls).toEqual([])
+})
+
+test("a refused add keeps the step's changed settings, so the next press sends them", async ({ page }) => {
+  await mockJobsApi(page, [], true)
+  const mock = await mockQueueApi(page)
+  mock.fields.transcribe = TRANSCRIBE_FIELDS
+  let refuse = true
+  await page.route('**/api/queue/items', (route) => refuse && route.request().method() === 'POST'
+    ? route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'The queue is full (200 steps).' } } })
+    : route.fallback())
+  await page.goto('/#/jobs')
+  await page.getByRole('button', { name: '+ Add to queue' }).click()
+  const card = page.getByRole('region', { name: 'Queue' })
+  await card.getByLabel('Title').selectOption({ label: 'Signal' })
+  const panel = card.locator('details.section details.section').filter({ hasText: 'Saved settings for this step' })
+  await panel.locator('summary').click()
+  const edit = panel.getByTestId('queue-edit-settings')
+  await edit.getByRole('spinbutton', { name: 'Beam size' }).fill('8')
+  await card.getByRole('button', { name: 'Add to queue' }).click()
+  await expect(card.getByRole('alert')).toContainText('The queue is full (200 steps).')
+  await expect(edit.getByRole('spinbutton', { name: 'Beam size' })).toHaveValue('8')
+
+  refuse = false
+  await card.getByRole('button', { name: 'Add to queue' }).click()
+  await expect(items(page)).toHaveCount(1)
+  expect(mock.addBodies).toEqual([{ drama_id: 3, step: 'transcribe', settings: { beam_size: 8 } }])
+  // Added now, so the form is back at the title's saved settings.
+  await expect(edit.getByRole('spinbutton', { name: 'Beam size' })).toHaveValue('5')
 })

@@ -26,8 +26,8 @@ def create_page(drama_id: int, idx: int, filename: str, width: int, height: int)
     return new_id
 
 
-_PAGE_UPDATE_FIELDS = ("idx", "filename", "rendered_filename", "width", "height",
-                       "context_summary", "run_notes")
+_PAGE_UPDATE_FIELDS = ("idx", "filename", "rendered_filename", "rendered_rev", "width", "height",
+                       "context_summary", "run_notes", "erase_marks")
 
 
 def update_page(page_id: int, **fields):
@@ -69,9 +69,9 @@ def get_page(page_id: int, drama_id: int | None = None):
 BUBBLE_EDIT_FIELDS = ("x", "y", "w", "h", "source_text", "translated_text", "font_size",
                       "skip", "font_category", "kind", "kind_confidence", "confidence",
                       "language", "orientation", "panel_id", "include_sfx", "text_color", "locked",
-                      "align", "outline", "line_spacing")
+                      "align", "outline", "line_spacing", "tilt", "effects")
 _BUBBLE_TEXT_FIELDS = ("source_text", "translated_text", "font_category", "kind",
-                       "language", "orientation", "text_color", "align", "outline")
+                       "language", "orientation", "text_color", "align", "outline", "effects")
 _BUBBLE_BOOL_FIELDS = ("skip", "include_sfx", "locked")
 
 
@@ -82,14 +82,14 @@ def _bubble_row_values(b: dict) -> tuple:
             b.get("kind") or "bubble", b.get("kind_confidence"), b.get("confidence"),
             b.get("language"), b.get("orientation"), b.get("panel_id"),
             int(bool(b.get("include_sfx"))), b.get("text_color"), int(bool(b.get("locked"))),
-            b.get("align"), b.get("outline"), b.get("line_spacing"))
+            b.get("align"), b.get("outline"), b.get("line_spacing"), b.get("tilt"), b.get("effects"))
 
 
 _BUBBLE_INSERT_SQL = (
     "INSERT INTO bubbles (page_id, idx, x, y, w, h, source_text, translated_text, "
     "font_size, skip, font_category, kind, kind_confidence, confidence, language, "
-    "orientation, panel_id, include_sfx, text_color, locked, align, outline, line_spacing) "
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    "orientation, panel_id, include_sfx, text_color, locked, align, outline, line_spacing, tilt, effects) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
 
 
 def _bump_page_rev(conn, page_id: int):
@@ -111,6 +111,31 @@ def update_bubble_fields(bubble_id: int, fields: dict, expected: dict | None = N
     row changed (and bumps its page's rev), False if it no longer matches
     or no longer exists -- nothing is written then. Unknown columns raise
     ValueError (they are interpolated into the SQL)."""
+    return db.update_bubbles_together([{"bubble_id": bubble_id, "fields": fields, "expected": expected,
+                                        "page_id": page_id}])
+
+
+def update_bubbles_together(changes: list) -> bool:
+    """update_bubble_fields for several bubbles, each a dict of its arguments, in ONE
+    transaction: every one is written, or none when any no longer matches."""
+    conn = db.get_conn()
+    try:
+        # IMMEDIATE, not a deferred BEGIN: see the WAL note in get_conn.
+        conn.execute("BEGIN IMMEDIATE")
+        if not all(_compare_and_set_bubble(conn, **change) for change in changes):
+            conn.rollback()
+            return False
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _compare_and_set_bubble(conn, bubble_id: int, fields: dict, expected: dict | None = None,
+                            page_id: int | None = None) -> bool:
     expected = expected or {}
     bad = [k for k in list(fields) + list(expected) if k not in db.BUBBLE_EDIT_FIELDS]
     if bad or not fields:
@@ -131,22 +156,10 @@ def update_bubble_fields(bubble_id: int, fields: dict, expected: dict | None = N
         else:
             where.append(f"{k} = ?")
             params.append(_bubble_value(k, v))
-    conn = db.get_conn()
-    try:
-        # IMMEDIATE, not a deferred BEGIN: see the WAL note in get_conn.
-        conn.execute("BEGIN IMMEDIATE")
-        cur = conn.execute(f"UPDATE bubbles SET {sets} WHERE {' AND '.join(where)}", params)
-        changed = cur.rowcount > 0
-        if changed:
-            pid = conn.execute("SELECT page_id FROM bubbles WHERE id = ?", (bubble_id,)).fetchone()[0]
-            _bump_page_rev(conn, pid)
-        conn.commit()
-        return changed
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+    if conn.execute(f"UPDATE bubbles SET {sets} WHERE {' AND '.join(where)}", params).rowcount == 0:
+        return False
+    _bump_page_rev(conn, conn.execute("SELECT page_id FROM bubbles WHERE id = ?", (bubble_id,)).fetchone()[0])
+    return True
 
 
 def replace_bubbles_if_unchanged(page_id: int, expected_ids, bubbles, expected_rev: int | None = None):
@@ -563,6 +576,15 @@ def undo_region_edit(page_id: int, expected_rev: int) -> tuple:
     return _page_write(page_id, expected_rev, step)
 
 
+def set_page_checked(page_id: int, drama_id: int, checked: bool) -> bool:
+    """Sets the proofreader's checked mark on a page of this drama; False when there is no such page."""
+    with contextlib.closing(db.get_conn()) as conn:
+        cur = conn.execute("UPDATE pages SET checked = ? WHERE id = ? AND drama_id = ?",
+                           (1 if checked else 0, page_id, drama_id))
+        conn.commit()
+        return cur.rowcount > 0
+
+
 def load_erase_marks(page: dict) -> list:
     """The strokes brushed over this page in the editor (Remove brush), oldest first; a malformed
     stored value counts as none, so a bad row never stops a render."""
@@ -605,7 +627,7 @@ def save_bubbles(page_id: int, bubbles):
     """bubbles: list of dicts with x,y,w,h,source_text,translated_text,font_size,skip,
     font_category (one of scanlate.FONT_CATEGORIES -- "regular" if unset), plus the
     region fields kind ("bubble" if unset), kind_confidence, confidence,
-    language, orientation, panel_id, include_sfx, text_color, locked, align, outline, line_spacing. List order is reading order (idx).
+    language, orientation, panel_id, include_sfx, text_color, locked, align, outline, line_spacing, tilt, effects. List order is reading order (idx).
     Replaces all bubbles for this page -- so a caller rebuilding the list must carry
     every one of these fields through, or they're wiped."""
     conn = db.get_conn()
@@ -615,15 +637,15 @@ def save_bubbles(page_id: int, bubbles):
         conn.executemany(
             "INSERT INTO bubbles (page_id, idx, x, y, w, h, source_text, translated_text, "
             "font_size, skip, font_category, kind, kind_confidence, confidence, language, "
-            "orientation, panel_id, include_sfx, text_color, locked, align, outline, line_spacing) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "orientation, panel_id, include_sfx, text_color, locked, align, outline, line_spacing, tilt, effects) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [(page_id, i, b["x"], b["y"], b["w"], b["h"], b.get("source_text", ""),
               b.get("translated_text", ""), b.get("font_size", 18), int(b.get("skip", False)),
               b.get("font_category") or "regular", b.get("kind") or "bubble",
               b.get("kind_confidence"), b.get("confidence"), b.get("language"),
               b.get("orientation"), b.get("panel_id"), int(bool(b.get("include_sfx"))),
               b.get("text_color"), int(bool(b.get("locked"))),
-              b.get("align"), b.get("outline"), b.get("line_spacing"))
+              b.get("align"), b.get("outline"), b.get("line_spacing"), b.get("tilt"), b.get("effects"))
              for i, b in enumerate(bubbles)]
         )
         conn.commit()
@@ -653,16 +675,38 @@ def list_bubbles_for_drama(drama_id: int):
     return [dict(r) for r in rows]
 
 
+def _page_order(conn, drama_id: int) -> list:
+    return [r[0] for r in conn.execute("SELECT id FROM pages WHERE drama_id = ? ORDER BY idx",
+                                       (drama_id,)).fetchall()]
+
+
+def _keep_reading_places(conn, drama_id: int, before: list) -> None:
+    """Resume pages are ordinals, so pages that leave a drama (`before`: its page ids until then)
+    shift them. Each reader stays on their page; one whose page left goes to the next page that
+    stays, or to the last. A drama left empty keeps its places, for when its pages come back."""
+    after = _page_order(conn, drama_id)
+    if not after:
+        return
+    ordinal = {pid: n for n, pid in enumerate(after, start=1)}
+
+    def new_page(old_ordinal: int):
+        stays = (ordinal[pid] for pid in before[max(old_ordinal, 1) - 1:] if pid in ordinal)
+        return next(stays, len(after)), len(after)
+    db.remap_last_pages(drama_id, new_page, conn=conn)
+
+
 def move_pages(source_id: int, target_id: int, moves) -> bool:
     """Re-points pages from one drama to another in ONE transaction: each of
     `moves` is {page_id, filename (as the caller saw it), idx, new_filename,
     rendered_filename}. Bubbles follow on their own (they hang off the page
-    id). False, and nothing written, if any page is no longer on the source
-    drama under the filename the caller copied."""
+    id), and the source's readers keep their place. False, and nothing
+    written, if any page is no longer on the source drama under the filename
+    the caller copied."""
     conn = db.get_conn()
     try:
         # IMMEDIATE, not a deferred BEGIN: see the WAL note in get_conn.
         conn.execute("BEGIN IMMEDIATE")
+        before = _page_order(conn, source_id)
         for m in moves:
             cur = conn.execute(
                 "UPDATE pages SET drama_id = ?, idx = ?, filename = ?, rendered_filename = ? "
@@ -672,6 +716,7 @@ def move_pages(source_id: int, target_id: int, moves) -> bool:
             if cur.rowcount != 1:
                 conn.rollback()
                 return False
+        _keep_reading_places(conn, source_id, before)
         conn.commit()
         return True
     except Exception:
@@ -684,12 +729,15 @@ def move_pages(source_id: int, target_id: int, moves) -> bool:
 def page_filenames_by_drama() -> dict:
     """{drama_id: [page filename, ...] in reading order} for every drama with pages, in one query,
     for the Library list's unread chapter count."""
+    # One row per drama, not per page: sqlite3 releases the GIL on every row it fetches, so
+    # concurrent requests reading every page row take turns row by row. No GROUP BY here: some
+    # SQLite versions sort again for it, on the drama alone, after the subquery's ORDER BY.
     with contextlib.closing(db.get_conn()) as conn:
-        rows = conn.execute("SELECT drama_id, filename FROM pages ORDER BY drama_id, idx").fetchall()
-    out: dict = {}
-    for r in rows:
-        out.setdefault(r["drama_id"], []).append(r["filename"])
-    return out
+        rows = conn.execute(
+            "SELECT p.drama_id, (SELECT json_group_array(filename) FROM "
+            "(SELECT filename FROM pages WHERE drama_id = p.drama_id ORDER BY idx)) AS filenames "
+            "FROM (SELECT DISTINCT drama_id FROM pages) p").fetchall()
+    return {r["drama_id"]: json.loads(r["filenames"]) for r in rows}
 
 
 def page_progress_by_drama() -> dict:

@@ -10,7 +10,7 @@ import applog
 import background_jobs
 from engine_backends import engine_registry
 from engine_backends import paid_calls, pricing
-from engine_backends.local import scrub_error_text
+from engine_backends.local import is_ollama_cloud_model, scrub_error_text
 from engine_backends.run_limits import FailureStreak
 from services import translate_run_service
 from lib.errors import UnsupportedOperationError
@@ -47,9 +47,12 @@ class SessionBudget:
 
 def session_budget(engine, engine_name: str, limit_usd: float):
     """A SessionBudget when the engine is billed and no monthly cap is set, else
-    None: a monthly cap already bounds every session, and a free engine costs nothing."""
+    None: a monthly cap already bounds every session, a free engine costs nothing, and an
+    engine whose price is not known would never use the limit up."""
     if translate_run_service.month_cap_usd() or not translate_run_service.engine_cap_applies(
             engine_name, bool(getattr(engine, "free_tier", False)), getattr(engine, "model", None)):
+        return None
+    if engine_registry.price_unknown(engine_name):
         return None
     return SessionBudget(limit_usd)
 
@@ -63,7 +66,17 @@ class LiveSpendGuard:
         self._budget = budget
         self._streak = FailureStreak()
         self._halted = False
-        self._metered = engine_name not in engine_registry.FREE_ENGINES
+        self._metered = not engine_registry.is_free_engine(engine_name)
+        # Counted with or without a session budget: under a monthly cap there is none, and the
+        # Live screen's "so far" line still needs the figure. An engine whose price is unknown, and
+        # a model Ollama runs on this PC, would only ever count $0.
+        model = getattr(engine, "model", None)
+        self._counted = (translate_run_service.engine_cap_applies(
+            engine_name, bool(getattr(engine, "free_tier", False)), model)
+            and not engine_registry.price_unknown(engine_name)
+            and not (engine_name == "ollama" and not is_ollama_cloud_model(model)))
+        self._spent = 0.0
+        self._spent_lock = threading.Lock()
 
     @property
     def halted(self) -> bool:
@@ -74,6 +87,14 @@ class LiveSpendGuard:
         if self._budget is None:
             return None
         return self._budget.spent_usd(), self._budget.limit_usd
+
+    def spent_usd(self):
+        """What this guard's own requests have cost so far, or None when the engine is free or
+        its price is unknown. The cue and chat guards each count their own requests."""
+        if not self._counted:
+            return None
+        with self._spent_lock:
+            return self._spent
 
     def _halt(self, reason: str, label: str) -> None:
         if not self._halted:
@@ -109,8 +130,13 @@ class LiveSpendGuard:
         neither as a success nor as a failure."""
         if self._metered:
             self._log()
-        if self._budget is not None:
-            self._budget.add(self._cost())
+        if self._budget is not None or self._counted:
+            cost = self._cost()
+            if self._budget is not None:
+                self._budget.add(cost)
+            if self._counted:
+                with self._spent_lock:
+                    self._spent += cost
         if error is None and not usable:
             return
         if error is None:

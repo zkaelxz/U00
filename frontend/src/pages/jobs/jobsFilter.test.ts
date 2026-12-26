@@ -169,7 +169,7 @@ describe('links and display helpers', () => {
   })
   it('links a title-less job to the page the server names, and nowhere without one', () => {
     const cases: Array<[JobPage, string, Route]> = [
-      ['sources', 'Sources', { name: 'sources' }], ['discover', 'Discover', { name: 'discover' }],
+      ['sources', 'Sources', { name: 'sources' }],
       ['live', 'Live', { name: 'live' }], ['settings', 'Settings', { name: 'settings' }],
       ['diagnostics', 'Diagnostics', { name: 'diagnostics', card: 'packages' }],
     ]

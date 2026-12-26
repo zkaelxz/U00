@@ -3,39 +3,42 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+const frostCss = readFileSync(new URL('./frost.css', import.meta.url), 'utf8')
+const softCss = readFileSync(new URL('./soft.css', import.meta.url), 'utf8')
 const reviewCss = readFileSync(new URL('./pages/workspace/stages/review/review.css', import.meta.url), 'utf8')
 
-/** Declarations of the first rule whose selector is exactly `selector` (outside any @media). */
-function block(selector: string): Record<string, string> {
-  const start = css.indexOf(`\n${selector} {`)
+/** Declarations of the first rule in `sheet` whose selector is exactly `selector`, indentation included (a rule in an @media is indented). */
+function block(sheet: string, selector: string): Record<string, string> {
+  const start = sheet.indexOf(`\n${selector} {`)
   expect(start, selector).toBeGreaterThanOrEqual(0)
-  const open = css.indexOf('{', start)
-  const body = css.slice(open + 1, css.indexOf('\n}', open))
-  const out: Record<string, string> = {}
-  for (const m of body.matchAll(/(--[\w-]+):\s*([^;]+);/g)) out[m[1]] = m[2].trim()
-  return out
+  const open = sheet.indexOf('{', start)
+  const body = sheet.slice(open + 1, sheet.indexOf('}', open))
+  return Object.fromEntries([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
 }
 
-const LIGHT = block(':root')
-const DARK = block(':root:is([data-theme="dark"], [data-theme="oled"])')
+const DARK_OR_OLED = ':root:is([data-theme="dark"], [data-theme="oled"])'
+const LIGHT = block(css, ':root')
+const DARK = block(css, DARK_OR_OLED)
 const THEMES: Record<string, Record<string, string>> = {
   light: LIGHT,
   dark: { ...LIGHT, ...DARK },
-  oled: { ...LIGHT, ...DARK, ...block(':root[data-theme="oled"]') },
-  sepia: { ...LIGHT, ...block(':root[data-theme="sepia"]') },
+  oled: { ...LIGHT, ...DARK, ...block(css, ':root[data-theme="oled"]') },
+  sepia: { ...LIGHT, ...block(css, ':root[data-theme="sepia"]') },
 }
 
-const softCss = readFileSync(new URL('./soft.css', import.meta.url), 'utf8')
-// The Soft style has its own light palette: the fifth look. Only its light block is read, as the other themes' tokens come from index.css.
-const SOFT_LIGHT = Object.fromEntries(
-  [...softCss.slice(softCss.indexOf("html[data-style='soft'] {"), softCss.indexOf('}', softCss.indexOf("html[data-style='soft'] {"))).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
-)
-
-const softBlock = (selector: string) => {
-  const open = softCss.indexOf('{', softCss.indexOf(`\n${selector} {`))
-  expect(open, selector).toBeGreaterThan(0)
-  return Object.fromEntries([...softCss.slice(open + 1, softCss.indexOf('}', open)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+// The Soft style's four palettes, weakest rule first. Its base block names one attribute, so every :root[data-theme] block
+// of index.css and frost.css outranks it, and only Soft's own theme blocks outrank those.
+const SOFT_DARK = block(softCss, "html[data-style='soft']:is([data-theme='dark'], [data-theme='oled'])")
+const softLook = (themeRules: string[], ...softRules: Record<string, string>[]): Record<string, string> =>
+  Object.assign({}, LIGHT, block(frostCss, ':root'), block(softCss, "html[data-style='soft']"),
+    ...themeRules.flatMap((rule) => [block(css, rule), block(frostCss, rule)]), ...softRules)
+const SOFT: Record<string, Record<string, string>> = {
+  'soft light': softLook([]),
+  'soft dark': softLook([DARK_OR_OLED], SOFT_DARK),
+  'soft oled': softLook([DARK_OR_OLED, ':root[data-theme="oled"]'], SOFT_DARK, block(softCss, "html[data-style='soft'][data-theme='oled']")),
+  'soft sepia': softLook([':root[data-theme="sepia"]'], block(softCss, "html[data-style='soft'][data-theme='sepia']")),
 }
+const LOOKS = { ...THEMES, ...SOFT }
 
 function resolve(theme: Record<string, string>, name: string): string {
   let v = theme[name]
@@ -103,7 +106,7 @@ const PAIRS: [string, string][] = [
 ]
 
 describe('theme colour contrast (WCAG AA, 4.5:1)', () => {
-  for (const [name, theme] of Object.entries(THEMES)) {
+  for (const [name, theme] of Object.entries(LOOKS)) {
     for (const [fg, bg] of PAIRS) {
       it(`${name}: ${fg} on ${bg}`, () => {
         expect(contrast(resolve(theme, fg), resolve(theme, bg))).toBeGreaterThanOrEqual(4.5)
@@ -116,17 +119,21 @@ describe('theme colour contrast (WCAG AA, 4.5:1)', () => {
     const body = media.slice(media.indexOf('{', media.indexOf(':root:not(')) + 1, media.indexOf('\n  }'))
     for (const m of body.matchAll(/(--[\w-]+):\s*([^;]+);/g)) expect(DARK[m[1]], m[1]).toBe(m[2].trim())
   })
+
+  it('the Soft style’s system-dark media block is the same as its data-theme=dark block', () => {
+    expect(block(softCss, "  html[data-style='soft']:not([data-theme='light'], [data-theme='sepia'])")).toEqual(SOFT_DARK)
+  })
 })
 
 // Field edges and the focus ring are UI components, not text: WCAG 1.4.11 and 2.4.7 ask 3:1.
 describe('field edge and focus ring (3:1)', () => {
-  for (const [name, theme] of Object.entries(THEMES)) {
+  for (const [name, theme] of Object.entries(LOOKS)) {
     for (const base of ['--bg', '--surface', '--field-bg']) {
       it(`${name}: --field-edge on ${base}`, () => {
         expect(contrast(resolve(theme, '--field-edge'), resolve(theme, base))).toBeGreaterThanOrEqual(3)
       })
     }
-    for (const base of ['--bg', '--surface', '--surface-2']) {
+    for (const base of ['--bg', '--surface', '--surface-2', '--field-bg']) {
       it(`${name}: the focus ring (--accent) on ${base}`, () => {
         expect(contrast(resolve(theme, '--accent'), resolve(theme, base))).toBeGreaterThanOrEqual(3)
       })
@@ -145,7 +152,7 @@ describe('field edge and focus ring (3:1)', () => {
 describe('accent text on the selected fill (--tint-accent)', () => {
   const pct = css.match(/--tint-accent: color-mix\(in srgb, var\(--accent\) (\d+)%, var\(--bg\)\)/)
   it('is the accent mixed into the page colour', () => expect(pct).toBeTruthy())
-  for (const [name, theme] of Object.entries({ ...THEMES, soft: { ...LIGHT, ...SOFT_LIGHT } })) {
+  for (const [name, theme] of Object.entries(LOOKS)) {
     it(`${name}: --accent-text on --tint-accent`, () => {
       const fill = over(resolve(theme, '--accent'), +pct![1], resolve(theme, '--bg'))
       expect(contrast(resolve(theme, '--accent-text'), fill)).toBeGreaterThanOrEqual(4.5)
@@ -158,7 +165,7 @@ const notePct = css.match(/--warn-note-bg: color-mix\(in srgb, var\(--warn\) (\d
 const warnNote = (theme: Record<string, string>) => over(resolve(theme, '--warn'), +notePct![1], resolve(theme, '--surface'))
 describe('warn text on the note fill (--warn-note-bg)', () => {
   it('is the warn colour mixed into the surface', () => expect(notePct).toBeTruthy())
-  for (const [name, theme] of Object.entries(THEMES)) {
+  for (const [name, theme] of Object.entries(LOOKS)) {
     it(`${name}: --warn on --warn-note-bg`, () => {
       expect(contrast(resolve(theme, '--warn'), warnNote(theme))).toBeGreaterThanOrEqual(4.5)
     })
@@ -198,7 +205,7 @@ describe('status text on its own soft tint', () => {
 
 // The warning bar is an opaque yellow, not the translucent --warn-soft (which went grey-tan over the blue page).
 describe('warning bar (--warn-bar-bg)', () => {
-  for (const [name, theme] of Object.entries({ ...THEMES, soft: { ...LIGHT, ...SOFT_LIGHT } })) {
+  for (const [name, theme] of Object.entries(LOOKS)) {
     it(`${name}: --text on the bar`, () => {
       expect(contrast(resolve(theme, '--text'), resolve(theme, '--warn-bar-bg'))).toBeGreaterThanOrEqual(4.5)
     })
@@ -216,20 +223,13 @@ describe('warning bar (--warn-bar-bg)', () => {
 // Glass panels are translucent, so the colour under the text is the glass blended over the wash blob over the page.
 // A blob is drawn at 60% (frost.css body rule); the worse of the two blobs is the one that counts.
 describe('text on frost glass over the wash', () => {
-  const frost = readFileSync(new URL('./frost.css', import.meta.url), 'utf8')
-  const frostBlock = (selector: string) => {
-    const open = frost.indexOf('{', frost.indexOf(`\n${selector} {`))
-    expect(open, selector).toBeGreaterThan(0)
-    const body = frost.slice(open + 1, frost.indexOf('\n}', open))
-    return Object.fromEntries([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
-  }
-  const light = frostBlock(':root')
-  const dark = frostBlock(':root:is([data-theme="dark"], [data-theme="oled"])')
+  const light = block(frostCss, ':root')
+  const dark = block(frostCss, DARK_OR_OLED)
   const FROST: Record<string, Record<string, string>> = {
     light,
     dark,
-    oled: { ...dark, ...frostBlock(':root[data-theme="oled"]') },
-    sepia: { ...light, ...frostBlock(':root[data-theme="sepia"]') },
+    oled: { ...dark, ...block(frostCss, ':root[data-theme="oled"]') },
+    sepia: { ...light, ...block(frostCss, ':root[data-theme="sepia"]') },
   }
 
   function blend(top: string, base: string): string {
@@ -434,7 +434,7 @@ describe('frost wash and cards', () => {
   it('draws a card as a top hairline inside the same 1px border box, without blur', () => {
     // .card shares the rule with the panels that sit on the page, so one block draws them all.
     const [selectors, card] = frost.match(/\n(\.card,[^{]*)\{([^}]*)\}/)?.slice(1) ?? ['', '']
-    for (const sel of ['.panel', '.tools-stack', '.discover-panel']) expect(selectors).toContain(sel)
+    for (const sel of ['.panel', '.tools-stack']) expect(selectors).toContain(sel)
     expect(card).toContain('border: 1px solid transparent')
     expect(card).toContain('border-top-color: var(--border)')
     expect(card).toContain('background: none')
@@ -502,27 +502,16 @@ describe('disabled buttons (3:1)', () => {
   })
 })
 
-// Soft draws cards and buttons in near-identical colours, so a button's edge is all that marks it (WCAG 1.4.11, 3:1), and the
-// Review flag note sits on its own opaque tint over the card colour rather than over the active line's highlight.
-describe('soft style: button edge and the flag note', () => {
-  const SOFT: Record<string, Record<string, string>> = {
-    light: { ...LIGHT, ...SOFT_LIGHT },
-    sepia: { ...THEMES.sepia, ...SOFT_LIGHT, ...softBlock("html[data-style='soft'][data-theme='sepia']") },
-    dark: { ...THEMES.dark, ...SOFT_LIGHT, ...softBlock("html[data-style='soft']:is([data-theme='dark'], [data-theme='oled'])") },
-  }
-  for (const name of ['light', 'sepia']) {
+// Soft draws cards and buttons in near-identical colours, so a button's edge is all that marks it (WCAG 1.4.11, 3:1).
+describe('soft style: button edge', () => {
+  for (const [name, theme] of Object.entries(SOFT)) {
     for (const base of ['--bg', '--surface', '--btn']) {
       it(`${name}: --btn-edge on ${base}`, () => {
-        expect(contrast(resolve(SOFT[name], '--btn-edge'), resolve(SOFT[name], base))).toBeGreaterThanOrEqual(3)
+        expect(contrast(resolve(theme, '--btn-edge'), resolve(theme, base))).toBeGreaterThanOrEqual(3)
       })
     }
   }
   it('buttons draw the edge token', () => {
     expect(softCss).toMatch(/\.theme-menu-btn \{ border-color: var\(--btn-edge\);/)
   })
-  for (const [name, theme] of Object.entries(SOFT)) {
-    it(`${name}: --warn on the flag note`, () => {
-      expect(contrast(resolve(theme, '--warn'), warnNote(theme))).toBeGreaterThanOrEqual(4.5)
-    })
-  }
 })

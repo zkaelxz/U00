@@ -7,7 +7,7 @@ import type { OpenSeries, SourceNotification, TrackedSeries } from '../../types/
 export type SourceKind = 'comics' | 'novels' | 'media'
 
 export type UpdateItem =
-  | { kind: 'chapter'; key: string; at: number; title: string; sourceName: string; series: OpenSeries; ids: number[]; sourceKind: SourceKind; firstChapterId: string }
+  | { kind: 'chapter'; key: string; at: number; title: string; count: number; sourceName: string; series: OpenSeries; ids: number[]; sourceKind: SourceKind; firstChapterId: string }
   | { kind: 'live'; key: string; at: number; title: string; state: 'live' | 'upcoming'; detail: string; startsAt: number | null }
 
 /** Same wording as the Live page's followed-channels row, minus the bits that need a clock. */
@@ -49,7 +49,8 @@ export function buildUpdates(
       kind: 'chapter',
       key: `chapter:${key}`,
       at: n.created_at,
-      title: count > 1 ? `${title} · ${count} new chapters` : `${title} · new chapter`,
+      title,
+      count,
       sourceName: display(n.source),
       series: { source: n.source, series_id: n.series_id, title },
       ids,
@@ -71,6 +72,12 @@ export function buildUpdates(
     })
   }
   return items.sort((a, b) => b.at - a.at || a.key.localeCompare(b.key))
+}
+
+/** " · 2 with new chapters", said after the tracked count; empty when nothing is new. */
+export function withNewText(items: UpdateItem[]): string {
+  const n = items.filter((i) => i.kind === 'chapter').length
+  return n > 0 ? ` · ${n} with new chapters` : ''
 }
 
 export type UpdateFilter = 'all' | 'comics' | 'novels' | 'channels'

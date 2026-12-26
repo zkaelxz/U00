@@ -158,6 +158,8 @@ export function planDelay(info: PlayerInfo | null, delay: number, waitedS: numbe
 
 export const NO_DELAY_NOTE = "This stream can't be delayed, so the picture runs ahead of the lines."
 export const UNREACHABLE_NOTE = "The player isn't keeping a rewind buffer for this stream, so the picture can't be delayed and runs ahead of the lines."
+/** Shown under YouTube's embed: the page can't see inside the frame, so this is true whether or not it asks for a sign-in. */
+export const EMBED_SIGN_IN_NOTE = 'If the video asks you to sign in, stop and start again with Delayed player on. It gets past that check only when cookies are saved in Settings and Live is started on the PC.'
 export const WAITING_NOTE = 'Waiting for the player…'
 export const NOT_STARTED_NOTE = 'Press play in the video; the delay is applied as soon as it starts.'
 export const MUTED_NOTE = 'Started muted because the browser blocks sound until you interact with the video.'

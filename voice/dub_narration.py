@@ -95,6 +95,12 @@ def _partial_path(unit) -> str:
     return unit["clip_path"][:-len(".wav")] + ".partial.wav"
 
 
+def _has_clip(unit) -> bool:
+    """A power cut can leave a saved clip empty or full of zeros. It counts as missing, so it is
+    spoken again: reused, it would fail this and every later run of the title."""
+    return _wav_format(unit["clip_path"]) is not None
+
+
 def _generate_units(units, record, language: str, clips_dir: str) -> None:
     """Calls record(unit, error) for every unit: a stored error, a clip kept from an
     earlier run, or a new clip. Units are spoken one batch per engine, so each model
@@ -103,7 +109,7 @@ def _generate_units(units, record, language: str, clips_dir: str) -> None:
     for unit in units:
         if unit["error"]:
             record(unit, unit["error"])
-        elif os.path.exists(unit["clip_path"]):
+        elif _has_clip(unit):
             record(unit, None)
         elif unit["clone"].get("engine") in VENV_ENGINES:
             in_venv.setdefault(unit["clone"]["engine"], []).append(unit)
@@ -238,7 +244,7 @@ class _RunLog:
 
     @_never_raises
     def started(self, units) -> None:
-        to_speak = [u for u in units if not u["error"] and not os.path.exists(u["clip_path"])]
+        to_speak = [u for u in units if not u["error"] and not _has_clip(u)]
         self.log.info("Narration started: %d clips, %d reused from an earlier run, %d to speak; %s",
                       len(units), len(units) - len(to_speak), len(to_speak), self._resources())
 
@@ -623,10 +629,12 @@ def build_narration_track(lines, drama_dir: str, character_clone_map: dict, prog
     _refuse_mostly_failed(units, drama_dir, checkpoints.joined_any)
     errors, waiting = _join_track(steps, lines, drama_dir, pace, narrate_original, final=True,
                                   run_log=run_log)
-    # A regenerated title must not keep serving, or backing up, its old WAV copy.
+    # A regenerated title must not keep serving, or backing up, its old WAV copy. One that is still
+    # playing waits for the next run: failing here would lose the new track's line times.
     legacy = os.path.join(drama_dir, NARRATION_TRACK_NAMES[1])
     if os.path.isfile(legacy):
-        os.remove(legacy)
+        with contextlib.suppress(OSError):
+            remove_file(legacy)
     return os.path.join(drama_dir, NARRATION_WAITING_NAME if waiting else NARRATION_TRACK_NAMES[0]), errors
 
 

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
 import type { ScanlatePageDetail, ScanlateRegion } from '../../types/scanlate'
 import {
+  applyDrafts,
   applyEdit,
   brushBox,
   changedFields,
@@ -21,13 +22,14 @@ import {
   type EditorState,
   pictureStatus,
 } from './editorState'
+import { draftFor, forgetSent, typeInto, unappliedIn, type Typed } from './useBoxDrafts'
 
 const region = (over: Partial<ScanlateRegion> = {}): ScanlateRegion => ({
   id: 5, idx: 0, x: 10, y: 20, w: 100, h: 50, source_text: '原文', translated_text: 'Hello',
-  font_size: 18, font_category: 'regular', kind: 'bubble', text_color: null, include_sfx: false, language: null, orientation: null, skip: false, locked: false, align: null, outline: null, line_spacing: null, ...over,
+  font_size: 18, font_category: 'regular', kind: 'bubble', text_color: null, include_sfx: false, language: null, orientation: null, skip: false, locked: false, align: null, outline: null, line_spacing: null, tilt: null, effects: null, ...over,
 })
 const detail = (over: Partial<ScanlatePageDetail> = {}): ScanlatePageDetail => ({
-  id: 1, drama_id: 7, ordinal: 1, width: 800, height: 1200, rev: 3, undo_depth: 0, has_rendered: false,
+  id: 1, drama_id: 7, ordinal: 1, width: 800, height: 1200, rev: 3, undo_depth: 0, has_rendered: false, render_started: null,
   regions: [region()], run_notes: [], ...over,
 })
 const conflict = (reason: string) => new ApiError(409, { code: 'conflict', message: 'Changed.', details: { reason, rev: 9 } }, 'PATCH')
@@ -313,6 +315,28 @@ describe('draft', () => {
     expect(draftValid({ ...draftOf(r), spacing: '3' })).toBe(false)
     expect(draftValid({ ...draftOf(r), spacing: '1.1' })).toBe(true)
   })
+  it('sends a tilt, 0 included, and puts the automatic one back with null', () => {
+    const r = region({ tilt: 12 })
+    expect(changedFields(r, draftFields({ ...draftOf(r), tilt: '0' }))).toEqual({ tilt: 0 })
+    expect(changedFields(r, draftFields({ ...draftOf(r), tilt: '' }))).toEqual({ tilt: null })
+    expect(draftValid({ ...draftOf(r), tilt: '60' })).toBe(false)
+    expect(draftValid({ ...draftOf(r), tilt: '-30' })).toBe(true)
+  })
+  it('sends effects only when they differ, and null puts plain lettering back', () => {
+    const r = region()
+    expect(changedFields(r, draftFields(draftOf(r)))).toEqual({})
+    const set = { ...draftOf(r), shadow: true, gradient: '#ff0000', stretchX: '1.5' }
+    expect(changedFields(r, draftFields(set))).toEqual({ effects: { shadow: true, gradient: '#ff0000', stretch_x: 1.5, stretch_y: null } })
+    const had = region({ effects: { shadow: true, gradient: null, stretch_x: null, stretch_y: null } })
+    expect(changedFields(had, draftFields(draftOf(had)))).toEqual({})
+    expect(changedFields(had, draftFields({ ...draftOf(had), shadow: false }))).toEqual({ effects: null })
+  })
+  it('treats a stretch of 1 as none and refuses one out of range', () => {
+    const r = region()
+    expect(changedFields(r, draftFields({ ...draftOf(r), stretchX: '1' }))).toEqual({})
+    expect(draftValid({ ...draftOf(r), stretchY: '3' })).toBe(false)
+    expect(draftValid({ ...draftOf(r), stretchY: '0.8' })).toBe(true)
+  })
   it('sends a kind change alone, with the kind the editor saw', async () => {
     const api = fakeApi()
     const r = region()
@@ -366,5 +390,52 @@ describe('eraseStrokes', () => {
     expect(api.page).toHaveBeenCalled()
     expect(next.page?.rev).toBe(9)
     expect(next.error).toBeInstanceOf(ApiError)
+  })
+})
+
+describe('text typed in a box', () => {
+  const none: Typed = new Map()
+  const box = region()
+  const typed = typeInto(none, box, { text: 'Typed' })
+
+  it('stays when the page moves on, while the fields not touched follow the page', () => {
+    const moved = region({ x: 60, source_text: '新原文', font_size: 30 })
+    expect(draftFor(typed, moved)).toEqual({ ...draftOf(moved), text: 'Typed' })
+    expect(unappliedIn(typed, [region({ id: 4 }), moved])).toEqual([{ id: 5, number: 2, draft: draftFor(typed, moved) }])
+  })
+  it('put back by hand counts as untouched, so an Undo or a redo shows in the box', () => {
+    const back = typeInto(typed, box, { text: 'Hello' })
+    expect(draftFor(back, region({ translated_text: 'Who?' })).text).toBe('Who?')
+  })
+  it('is forgotten once sent, except what was typed while it was on its way', () => {
+    const sent = { id: 5, draft: draftFor(typed, box) }
+    const saved = region({ translated_text: 'Typed' })
+    expect(unappliedIn(forgetSent(typed, sent), [saved])).toEqual([])
+    const typedOn = typeInto(typed, box, { text: 'Typed on' })
+    expect(unappliedIn(forgetSent(typedOn, sent), [saved]).map((b) => b.draft.text)).toEqual(['Typed on'])
+  })
+  it('is not what an untouched box holds, even one stored with a size the form refuses', () => {
+    expect(unappliedIn(none, [region({ font_size: 900 })])).toEqual([])
+  })
+})
+
+describe('applyDrafts', () => {
+  const regions = [region(), region({ id: 6, idx: 1 }), region({ id: 7, idx: 2 })]
+  const before: EditorState = { page: detail({ regions }), error: new Error('older') }
+  const edits = regions.map((r) => ({ id: r.id, draft: { ...draftOf(r), text: `Typed ${r.id}` } }))
+
+  it('saves each box with the rev the last answer carried', async () => {
+    const editRegion = vi.fn<EditorApi['editRegion']>(async (_id, edit) => detail({ regions, rev: edit.expected_rev + 1 }))
+    const next = await applyDrafts(before, fakeApi({ editRegion }), edits)
+    expect(editRegion.mock.calls.map(([id, edit]) => [id, edit.expected_rev])).toEqual([[5, 3], [6, 4], [7, 5]])
+    expect([next.page?.rev, next.error, next.saved]).toEqual([6, null, edits])
+  })
+  it('stops at the first refusal and says which boxes were saved', async () => {
+    const refusal = conflict('stale')
+    const editRegion = vi.fn<EditorApi['editRegion']>(async () => detail({ regions, rev: 4 }))
+    editRegion.mockResolvedValueOnce(detail({ regions, rev: 4 })).mockRejectedValueOnce(refusal)
+    const next = await applyDrafts(before, fakeApi({ editRegion }), edits)
+    expect(editRegion).toHaveBeenCalledTimes(2)
+    expect([next.page?.rev, next.error, next.saved]).toEqual([9, refusal, [edits[0]]])
   })
 })

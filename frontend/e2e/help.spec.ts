@@ -30,8 +30,13 @@ test('Help lists the guide, searches it, and a stage section asks for a title fi
   await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Contents' }).getByRole('link', { name: 'Start here' })).toBeVisible()
 
+  const results = page.getByRole('region', { name: 'Search results' })
+  // The Export step never says "file", so it is listed for the words it does have.
+  await page.getByRole('searchbox', { name: 'Search the guide' }).fill('export srt file')
+  await expect(results.getByRole('link', { name: 'Export', exact: true })).toBeVisible()
+  await expect(results.getByText('First 30 matches', { exact: true })).toBeVisible()
   await page.getByRole('searchbox', { name: 'Search the guide' }).fill('where is the review queue')
-  await page.getByRole('region', { name: 'Search results' }).getByRole('link', { name: 'Review queue', exact: true }).click()
+  await results.getByRole('link', { name: 'Review queue', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Review queue' })).toBeVisible()
   await expect(page.getByText('Open a title first')).toBeVisible()
   await expect(page.getByRole('link', { name: /^Open Review/ })).toHaveCount(0)
@@ -111,4 +116,16 @@ test('Ask shows the answer as plain text with buttons for the parts it cites, an
   await results.getByRole('button', { name: 'Ask AI' }).click()
   await expect(results.getByText(/AI help is not available right now/)).toBeVisible()
   await expect(results.getByRole('link', { name: 'The job queue', exact: true }).first()).toBeVisible()
+})
+
+test.describe('on a touch screen', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('the contents links are 44px targets', async ({ page }) => {
+    await page.goto('/#/help')
+    await expect(page.locator('.help-list a').first()).toBeVisible()
+    for (const a of (await page.locator('.help-list a').all()).slice(0, 6)) {
+      expect((await a.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+  })
 })

@@ -19,7 +19,7 @@ import { getRawChapterText, getRawChapters, moveRawChapter, renameRawChapter } f
 import { ButtonLink } from '../../../components/Button'
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { Section } from '../../../components/Section'
-import { SourceLink } from '../../discover/ExternalLink'
+import { SourceLink } from '../../../components/ExternalLink'
 import { copyText } from '../../../components/clipboard'
 import { buttonClass } from '../../../components/uiClasses'
 import { routeHref } from '../../../router'
@@ -118,6 +118,9 @@ export function NovelChaptersPanel() {
 
   const open = (number: number) => {
     const id = ++requestId.current
+    // A name or move waiting for the chapter that was open must not land on the next one.
+    setRenaming(null)
+    setMovingTo(null)
     setNotice(null)
     setLoading(true)
     getRawChapterText(dramaId, number, 0, FIRST_SLICE).then(

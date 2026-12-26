@@ -47,9 +47,13 @@ type Props = {
   addSignal?: number
   /** Whether this viewer is shown the queue at all, so the page offers + Add to queue only then. */
   onShown?: (shown: boolean) => void
+  /** The page's own read failed and its banner says so: no second one here. */
+  pageFailed?: boolean
+  /** Counts the page's Retry presses; each one reads again. */
+  retries?: number
 }
 
-export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
+export function JobQueue({ titles, addSignal = 0, onShown, pageFailed = false, retries = 0 }: Props) {
   const [queue, setQueue] = useState<QueueState | null>(null)
   const [hidden, setHidden] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -81,7 +85,7 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
     )
   }, [])
 
-  useEffect(load, [load])
+  useEffect(load, [load, retries])
   const shownToViewer = !hidden && queue !== null
   useEffect(() => { onShown?.(shownToViewer) }, [onShown, shownToViewer])
   const active = queue?.state === 'running' || !!queue?.items.some((i) => i.status === 'running')
@@ -114,7 +118,8 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
         if (!live) return
         const engine = c.engines.find((e) => e.name === c.translation_engine)
         const label = humanize('engine', c.translation_engine)
-        setCostNote(translateCostNote(label, !(engine?.free ?? false), c.monthly_cap_usd ?? 0))
+        // The engine list's `free` is false for Gemini even on its free tier, which this map knows about.
+        setCostNote(translateCostNote(label, c.cap_applies_by_engine[c.translation_engine] !== false, c.monthly_cap_usd ?? 0, engine?.price_unknown))
       },
       () => undefined,
     )
@@ -131,20 +136,23 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
     else document.querySelector<HTMLButtonElement>(`[data-queue-focus^="${key.split(':')[0]}:"]:not(:disabled)`)?.focus()
   }, [queue])
 
-  async function act(action: () => Promise<QueueState>) {
+  /** True when the server took the change; what was typed for a refused one stays. */
+  async function act(action: () => Promise<QueueState>): Promise<boolean> {
     setBusy(true)
     try {
       setQueue(await action())
       setError(null)
+      return true
     } catch (e) {
       setError(e)
+      return false
     } finally {
       setBusy(false)
     }
   }
 
   if (hidden) return null
-  if (queue === null) return loadError ? <ErrorBanner error={loadError} /> : null
+  if (queue === null) return loadError && !pageFailed ? <ErrorBanner error={loadError} /> : null
   const items = queue.items
   const full = items.length >= queue.max_items
   const sched = scheduleText(queue.schedule)
@@ -163,7 +171,7 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
     const request = step === 'all'
       ? () => addQueueAllSteps(id, tonight)
       : () => addQueueItem(id, step, changedEdits(fields, edits), tonight)
-    void act(request).then(() => setEdits({}))
+    void act(request).then((ok) => { if (ok) setEdits({}) })
   }
   const move = (item: QueueItem, dir: 'up' | 'down') => {
     refocus.current = `${item.id}:${dir}`
@@ -172,7 +180,7 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
 
   return (
     <section className="queue-section" aria-label="Queue">
-      <ErrorBanner error={loadError} />
+      {!pageFailed && <ErrorBanner error={loadError} />}
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       <Section title="Queue" summary={queueSummary(queue)} defaultOpen={items.length > 0} openSignal={addSignal + runStarts.count}>
       {runStateText(queue) && <p className="muted" data-testid="queue-state">{runStateText(queue)}</p>}
@@ -319,7 +327,7 @@ export function JobQueue({ titles, addSignal = 0, onShown }: Props) {
                   type="button"
                   className={buttonClass('secondary')}
                   disabled={busy || !HHMM.test(night.start) || !HHMM.test(night.end) || night.start === night.end}
-                  onClick={() => void act(() => setQueueNight({ ...night, self_check: queue.night.self_check })).then(() => setNight(null))}
+                  onClick={() => void act(() => setQueueNight({ ...night, self_check: queue.night.self_check })).then((ok) => { if (ok) setNight(null) })}
                 >
                   Save night hours
                 </button>
@@ -519,7 +527,7 @@ export function QueueRow({ item, first, last, busy, monthlyCap, onMove, onRemove
         </p>
       )}
       {item.step === 'translate' && item.engine && item.status === 'waiting' && (
-        <p className="muted"><SettingsMentions text={translateCostNote(humanize('engine', item.engine), item.paid, monthlyCap)} /></p>
+        <p className="muted"><SettingsMentions text={translateCostNote(humanize('engine', item.engine), item.paid, monthlyCap, item.engine === 'openai_compatible')} /></p>
       )}
       {item.step === 'export' && item.status === 'done' && (
         <p><a href={`/api/artifacts/dramas/${item.drama_id}/subtitle`} download>Download subtitles</a></p>

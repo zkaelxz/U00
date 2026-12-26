@@ -191,7 +191,7 @@ def get_library_dashboard(principal=None) -> dict:
     usage = db.get_usage_summary(visible_to=visible_to)
     return {**stats, "usage": {k: usage[k] for k in (
         "input_tokens", "output_tokens", "cache_read_tokens",
-        "estimated_cost_usd", "call_count")}}
+        "estimated_cost_usd", "call_count", "unpriced_calls")}}
 
 
 def list_recently_active(limit: int = 8, principal=None) -> list:
@@ -206,7 +206,7 @@ def list_cost_by_drama(principal=None) -> list:
     return [{k: d.get(k) for k in (
         "id", "title_en", "title_zh", "translation_engine", "input_tokens",
         "output_tokens", "cache_read_tokens", "estimated_cost_usd", "call_count",
-        "cloud_call_count")}
+        "unpriced_calls", "cloud_call_count")}
         for d in db.get_usage_by_drama(visible_to=ownership_service.visible_to_filter(principal))
         if d["call_count"] > 0]
 

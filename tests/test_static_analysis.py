@@ -410,8 +410,8 @@ class TestSessionVerbTimeouts:
         assert _find_requests_calls_missing_timeout(str(p), session_verbs=True) == [3, 4]
         assert _find_requests_calls_missing_timeout(str(p)) == []
 
-    def test_safe_fetch_module_is_scanned(self):
-        path = os.path.join(PROJECT_ROOT, "services", "safe_fetch.py")
+    def test_a_service_module_is_scanned(self):
+        path = os.path.join(PROJECT_ROOT, "services", "metadata_service.py")
         assert path in _py_files_under("services")
         assert _find_requests_calls_missing_timeout(path, session_verbs=True) == []
 
@@ -826,7 +826,6 @@ OVERLONG_FUNCTION_LINES: dict[str, int] = {
     "novel/reader.py::build_reader_html": 223,
     "whisper_transcribe.py::transcribe_for_timing": 175,
     "db/lines.py::save_lines": 104,
-    "services/library_restore_service.py::restore_library_backup": 107,
     "upgrade_check.py::_check_in_work": 160,
     "sources/http.py::SourceClient.request": 151,
     "translate/translation_finish.py::finish_translation_run": 148,

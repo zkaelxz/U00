@@ -550,6 +550,20 @@ def _raise_if_cancelled(job_id):
         raise background_jobs.JobCancelled(job_id)
 
 
+def bulk_title_model(drama: dict, engine_choice: str):
+    """The model a batch translates this title with: its last run's, while still offered, else
+    the engine's default. Which hosted models may be a default depends on the account asking, so
+    a batch started for someone calls this in their request; a job's own thread has no account."""
+    from services import translate_run_service
+    # The engine is the title's own, so the model its last run chose is this engine's.
+    model = profile_service.title_run_defaults(drama, engine_choice, engine_choice).get("model")
+    try:
+        translate_run_service._require_offered_model(engine_choice, model)
+    except InvalidInputError:
+        model = None    # no longer offered: the engine's default
+    return engine_registry.model_to_save(engine_choice, model or engine_registry.effective_default_model(engine_choice))
+
+
 def run_bulk_series_translate_job(job_id, drama_ids, api_keys: dict, default_locale: str = "en-US",
                                   ollama_base_url: str | None = None, gemini_free_tier: bool = False,
                                   models: dict | None = None, monthly_cap: float = 0,
@@ -576,10 +590,9 @@ def run_bulk_series_translate_job(job_id, drama_ids, api_keys: dict, default_loc
     api_keys: {engine_name: api_key} gathered from Settings by the caller
     BEFORE starting this as a background job -- this function runs in a
     thread and must never touch UI state (background_jobs.py's hard
-    rule). models: {engine_name: model_id}, same reasoning -- the
-    Settings-configured default model for each engine, gathered by the
-    caller before this starts, rather than falling back to each engine's
-    own bare default. monthly_cap: Settings' monthly
+    rule). models: {(drama_id, engine_name): model_id} from bulk_title_model,
+    worked out by the caller before this starts, for the account that asked;
+    a title with no entry is worked out here. monthly_cap: Settings' monthly
     spending cap in USD, or 0/None for no cap -- re-checked against
     db.get_month_spend() before each drama, same as Workspace's
     per-run cap resolution. It is also
@@ -684,15 +697,11 @@ def _plan_bulk_title(results, did, drama, api_keys, models, expected_engines,
     if not api_key:
         api_key = "local"
 
-    # The engine is the title's own, so the model its last run chose is this engine's.
     last = profile_service.title_run_defaults(drama, engine_choice, engine_choice)
-    model = models.get(engine_choice)
-    if model is None and "model" in last:
-        try:
-            translate_run_service._require_offered_model(engine_choice, last["model"])
-            model = last["model"]
-        except InvalidInputError:
-            pass    # no longer offered: the engine's default
+    model = models.get((did, engine_choice))
+    # Hosted defaults may have been switched off since the batch started.
+    if not model or engine_registry.hosted_default_blocked(engine_choice, model):
+        model = bulk_title_model(drama, engine_choice)
 
     # Same cap logic as Workspace's Translate button -- only the engines that bill per token and report
     # usage are subject to it, and it's re-resolved against the
@@ -701,9 +710,9 @@ def _plan_bulk_title(results, did, drama, api_keys, models, expected_engines,
     # that spend too.
     cap_applies = translate_run_service.engine_cap_applies(engine_choice, gemini_free_tier, model)
     cost_cap = None
-    if cap_applies and not monthly_cap:
+    if cap_applies and (not monthly_cap or engine_registry.price_unknown(engine_choice)):
         # Unattended spend needs a ceiling; the start refuses without one,
-        # so this is a cap removed since.
+        # so this is a cap removed, or a server changed, since.
         results["skipped_cap"].append(did)
         return None
     if cap_applies and monthly_cap:

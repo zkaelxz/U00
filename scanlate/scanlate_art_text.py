@@ -569,19 +569,23 @@ def _model_paint(page, mask) -> None:
     roi[roi_mask > 0] = painted[roi_mask > 0]
 
 
-def paint_out_captions(page, boxes: list, backend: str = "auto"):
+def paint_out_captions(page, boxes: list, backend: str = "auto", text_mask=None):
     """Erases each caption's lettering from `page` (a BGR array, changed in
     place) with the LaMa-manga model. Returns False when OpenCV painted any
     caption (its result is ghostier): the model isn't downloaded or can't load,
     or a caption off dark art was too large for it. The tone fill on dark art
-    doesn't count. Nothing is raised: the caller shows the result with a note."""
+    doesn't count. Nothing is raised: the caller shows the result with a note. `text_mask`: the page's
+    Hi-SAM lettering mask, which tells a drawing beside the caption from its letters."""
     import cv2
     from scanlate.scanlate_inpaint import _resolve_inpaint_backend
+    from scanlate.scanlate_text_mask import caption_letters, fill_flat_ground, without_art
     model_usable = _resolve_inpaint_backend(backend) == "ml"
     all_by_model = model_usable
     panels = [f for f in (_light_frame_round(page, box) for box in boxes) if f is not None]
     for box in boxes:
         mask = caption_mask(page, box, for_erase=True)
+        if text_mask is not None:
+            mask = caption_letters(text_mask, mask, box, decoration_blocks(page, box))
         if not mask.any():
             continue
         if _ground_is_dark(page, box):
@@ -599,6 +603,13 @@ def paint_out_captions(page, boxes: list, backend: str = "auto"):
                     model_usable = all_by_model = False
             if _paint_out_over_dark_art(page, box):
                 continue
+        if text_mask is not None:
+            mask = without_art(page, text_mask, mask, box)
+            if not mask.any():
+                continue
+        mask = fill_flat_ground(page, mask)
+        if not mask.any():
+            continue
         # The model repaints from the pixels the mask leaves clear; a crop cut tight round big
         # lettering has few, and it filled the area with a flat pale patch. The margin of
         # untouched art gives it the picture to continue, and only the masked pixels are taken
@@ -829,7 +840,8 @@ def between_rules(page, box: dict) -> dict:
     edges.append((y1 - y0, y1 - y0))
     gaps = [(edges[i][1], edges[i + 1][0]) for i in range(len(edges) - 1)]
     top, bottom = max(gaps, key=lambda g: g[1] - g[0])
-    if bottom - top < 0.3 * (y1 - y0):
+    # A box only a few pixels tall has no room left once the gap to the rule is kept.
+    if bottom - top < max(0.3 * (y1 - y0), _DECOR_GAP_PX + 1):
         return box
     return {**box, "y": y0 + top + _DECOR_GAP_PX // 2, "h": bottom - top - _DECOR_GAP_PX}
 
@@ -853,18 +865,19 @@ def clear_of_decoration(page, box: dict) -> dict:
 _CAPTION_EDGE_MARGIN = 2
 
 
-def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_path: str | None = None):
+def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_path: str | None = None,
+                 report: dict | None = None):
     """Sets `text` over a painted-out caption the way the original was lettered:
     same colour and glow, a size matched to the original glyphs (shrunk only to
     fit the box), centred or left-aligned like the original lines, bold only when the
     original strokes were. Without a glow (lettering on a light background) a
-    dark outline keeps it readable."""
+    dark outline keeps it readable. `report` as in render_text_in_box."""
     from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
-    from scanlate.scanlate_fonts import _find_font
+    from scanlate.scanlate_text_layout import face_and_text, report_line
     style = style or {"fill": (255, 255, 255), "glow": None}
     align = style.get("align", "center")
     # Bold is the default for a style that carries no measured weight.
-    path = _find_font(font_path, category=style.get("weight", "bold"))
+    text, path = face_and_text(text, font_path, style.get("weight", "bold"))
     draw = ImageDraw.Draw(pil_img)
     words = text.split()
     line_h0 = style.get("line_h") or box["h"]
@@ -889,6 +902,8 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
         if (all(draw.textlength(l, font=font) <= max_w for l in lines)
                 and line_h * len(lines) <= max(box["h"] * _CAPTION_MAX_HEIGHT_SHARE, line_h)):
             break
+    if report is not None:
+        report["size"] = size
     cx = box["x"] + box["w"] / 2
     top = box["y"] + (box["h"] - line_h * len(lines)) // 2
     layer = Image.new("L", pil_img.size, 0)
@@ -902,6 +917,7 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
         if (x < 0 or x + width > pil_img.width) and width + 2 * margin <= pil_img.width:
             x = min(max(x, margin), pil_img.width - width - margin)
         placed.append((x, top + i * line_h, line))
+        report_line(report, layer_draw, font, line, x, top + i * line_h)
         layer_draw.text((x, top + i * line_h), line, font=font, fill=255)
     if style.get("glow"):
         halo = layer.filter(ImageFilter.GaussianBlur(max(2, size // 8)))

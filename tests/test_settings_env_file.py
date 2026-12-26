@@ -11,6 +11,7 @@ app was already running never took effect until a full restart. The service
 re-reads .env on every call.
 """
 import os
+import subprocess
 import sys
 
 import pytest
@@ -18,6 +19,8 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import env_reader
+from lib import file_lock
+from lib.errors import ConflictError
 from services import settings_service
 
 
@@ -141,6 +144,59 @@ class TestSaveKeyToEnv:
         env_path = str(tmp_path / ".env")
         settings_service.set_engine_key("groq", "gq-abc123", env_path)
         assert settings_service.resolve_key("groq", env_path) == "gq-abc123"
+
+
+class TestSavesThatMeetOrAreCutOff:
+    def test_two_processes_saving_at_once_lose_nothing(self, tmp_path):
+        env, go = tmp_path / ".env", tmp_path / "go"
+        code = ("import os, sys, time\nfrom services import settings_service as s\n"
+                "print('ready', flush=True)\n"
+                "while not os.path.exists(sys.argv[3]): time.sleep(0.002)\n"
+                "for i in range(25): s.write_env_var(f'NAME_{sys.argv[2]}_{i}', 'x', sys.argv[1])")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        savers = [subprocess.Popen([sys.executable, "-c", code, str(env), who, str(go)], cwd=root,
+                                   stdout=subprocess.PIPE, text=True) for who in ("A", "B")]
+        try:
+            assert [p.stdout.readline().strip() for p in savers] == ["ready", "ready"]
+            go.touch()
+            assert [p.wait(timeout=60) for p in savers] == [0, 0]
+        finally:
+            for p in savers:
+                p.kill()
+                p.stdout.close()
+        assert len(set(env.read_text().splitlines())) == 50
+
+    def test_a_save_that_cannot_get_its_turn_says_so_and_changes_nothing(self, tmp_path, monkeypatch):
+        env = _write_env(tmp_path / ".env", "A=1\n")
+        monkeypatch.setattr(env_reader, "SAVE_LOCK_SECONDS", 0.1)
+        (tmp_path / "launcher").mkdir()
+        with file_lock.hold(str(tmp_path / "launcher" / "env.lock")):
+            with pytest.raises(ConflictError) as refused:
+                settings_service.set_engine_key("groq", "gsk_not_in_the_message", env)
+        assert "gsk_" not in refused.value.message
+        assert (tmp_path / ".env").read_text() == "A=1\n"
+
+    def test_a_folder_without_room_for_the_lock_still_saves(self, tmp_path):
+        env = _write_env(tmp_path / ".env", "A=1\n")
+        (tmp_path / "launcher").write_text("a file where the folder belongs")
+        settings_service.write_env_var("B", "2", env)
+        assert (tmp_path / ".env").read_text() == "A=1\nB=2\n"
+
+    def test_a_data_folder_that_is_gone_is_not_made_again(self, tmp_path):
+        with pytest.raises(OSError):
+            settings_service.write_env_var("B", "2", str(tmp_path / "unplugged" / ".env"))
+        assert list(tmp_path.iterdir()) == []
+
+    def test_only_copies_left_by_a_save_that_was_cut_off_are_removed(self, tmp_path):
+        env = _write_env(tmp_path / ".env", "A=1\n")
+        left = tmp_path / ".env.ab12cd_9.tmp"
+        left.write_text("BAIHE_CLAUDE_KEY=k\n")
+        theirs = [tmp_path / name for name in (".env.backup.tmp", ".env.tmp", ".env.ab12cd_.tmp", "x.env.ab12cd_9.tmp")]
+        for path in theirs:
+            path.touch()
+        env_reader.remove_cut_off_saves(env)
+        assert not left.exists() and all(p.exists() for p in theirs)
+        assert (tmp_path / ".env").read_text() == "A=1\n"
 
 
 class TestRepeatedCallsPickUpLateEdits:

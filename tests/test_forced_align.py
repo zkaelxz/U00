@@ -491,8 +491,10 @@ class TestLoadQwen3Aligner:
         sys.modules["torch"] = fake_torch
 
         import qwen3_native
-        self._native_saved = (qwen3_native.NativeQwen3Aligner.__dict__["from_pretrained"],
-                              qwen3_native.installed_transformers_version)
+        # A test that installs twice must still restore the real loader, not the first fake.
+        if not hasattr(self, "_native_saved"):
+            self._native_saved = (qwen3_native.NativeQwen3Aligner.__dict__["from_pretrained"],
+                                  qwen3_native.installed_transformers_version)
         qwen3_native.NativeQwen3Aligner.from_pretrained = staticmethod(
             lambda model_id, device, dtype: from_pretrained(model_id, dtype, device))
         qwen3_native.installed_transformers_version = lambda: "5.19.0"
@@ -645,3 +647,36 @@ class TestAlignChunkPunctuation:
                                  str(tmp_path))
         assert (min(result[0]), max(result[0])) == (0.0, 1.0)
         assert (min(result[1]), max(result[1])) == (1.0, 2.0)
+
+
+class TestQuietLinesStayWhereTheAlignerPutThem:
+    """A speech detector misses short quiet lines, so silence under a unit is not proof that
+    the aligner put it in noise. On a real 40 s clip a rule that moved units to the next
+    detected speech pushed four correctly timed quiet lines 2 to 3 s late."""
+
+    # The detector found speech only at 14.3-15.8, 20.4-20.7, 21.8-22.6, 24.1-24.6, 27.8-30.6 and 35.9-36.4 s.
+    # Aligner start of each line before any repair: line 0 is the early one.
+    STARTS = [9.2, 17.68, 19.28, 26.24, 27.6]
+
+    def _run(self, monkeypatch, tmp_path, starts):
+        import forced_align as fa
+        monkeypatch.setattr(
+            fa, "_extract_audio_slice",
+            lambda audio_path, start, end, out_path: open(out_path, "wb").close())
+        lines = [Line(idx=i, start=0.0, end=40.0, zh=chr(0x4e00 + i)) for i in range(len(starts))]
+
+        class FakeModel:
+            def align(self, audio, text, language):
+                return [[FakeUnit(c, s, s + 0.2) for c, s in zip(text, starts)]]
+
+        return fa._align_chunk(FakeModel(), "/a.wav", lines, "Chinese", str(tmp_path))
+
+    def test_quiet_lines_the_detector_misses_keep_their_times(self, monkeypatch, tmp_path):
+        times = self._run(monkeypatch, tmp_path, self.STARTS)
+        assert [times[i][0] for i in (1, 2, 3, 4)] == self.STARTS[1:]
+
+    @pytest.mark.xfail(strict=True, reason="a rule for the early first line that quiet lines survive "
+                                           "is not found yet; this pins the target (speech from 14.3 s)")
+    def test_a_line_started_in_noise_before_the_first_speech_starts_with_it(self, monkeypatch, tmp_path):
+        times = self._run(monkeypatch, tmp_path, self.STARTS)
+        assert times[0][0] >= 14.0

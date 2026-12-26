@@ -1,6 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 
 import type { PlayerMediaKind } from '../../../../api/media'
+import { useKeyScope } from '../../../../hooks/useKeyScope'
 import { useShortcut } from '../../../../hooks/useShortcut'
 import type { ReviewLine, SpeakerGuess } from '../../../../types/review'
 import type { EditState, RowActions } from './LineRow'
@@ -10,6 +11,10 @@ import type { PanelMode } from './reviewLogic'
 import type { LineSelection } from './useLineSelection'
 
 const ALL_LINES_ONLY = 'Merge and add work in the All lines view (no filter or search).'
+// The line list and the player (with its waveform): where a single key may change or play something.
+const KEY_SCOPE = '.review-lines, .review-player, .review-player-panel, .review-float, .review-wave'
+// Keys that only move about or open a view; they work from the page too.
+const PAGE_KEYS = ['j', 'k', 'n', 'u', 'g', ']', '[', '?', '/', 'h']
 
 interface ReviewShortcutsDeps {
   ctl: ReturnType<typeof createLinesController>
@@ -40,13 +45,15 @@ interface ReviewShortcutsDeps {
   onGap: (delta: 1 | -1) => void
   // Simple's check queue: R on an unchecked card moves on to the next one, like its "Looks right, next".
   queue?: boolean
+  // Opens Find and replace, or goes back to it; null where the view has no control for it.
+  openReplace: (() => void) | null
 }
 
 // The Review editor's keyboard map (J/K, arrows, E, M, A, timing nudges, ...).
 export function useReviewShortcuts(deps: ReviewShortcutsDeps) {
   const {
     ctl, actions, selection, player, listRef, searchRef, mediaKind, isPhone, sheetOpen, keysOpen,
-    page, pages, searching, limited, active, edit, ai, setAi, setKeysOpen, setStatus, activeGuesses, noSpeakerCount, unreviewedCount, onGap, queue = false,
+    page, pages, searching, limited, active, edit, ai, setAi, setKeysOpen, setStatus, activeGuesses, noSpeakerCount, unreviewedCount, onGap, queue = false, openReplace,
   } = deps
   const toggleFocusedRow = (target: HTMLElement) => {
     const id = target.matches?.('.review-line') ? Number(target.getAttribute('data-line-id')) : NaN
@@ -56,8 +63,10 @@ export function useReviewShortcuts(deps: ReviewShortcutsDeps) {
     if (!queue) selection.toggle(id)
     return true
   }
+  const { inScope } = useKeyScope(KEY_SCOPE)
   useShortcut((combo, { inText, event }) => {
-    if (sheetOpen || keysOpen) return false
+    // Escape in any open dialog closes that dialog and must not also reach the ticked lines behind it.
+    if (sheetOpen || keysOpen || (combo === 'escape' && document.querySelector('dialog[open]'))) return false
     if (combo === 'alt+ ') {
       if (!mediaKind) return false
       player.current?.togglePlay()
@@ -68,10 +77,8 @@ export function useReviewShortcuts(deps: ReviewShortcutsDeps) {
     const inList = target === document.body || !!listRef.current?.contains(target)
     const onRow = target === document.body || target.matches?.('.review-line')
     const isControl = !!target.closest?.('input, select')
-    // Single-key shortcuts only while focus is in the list (or nowhere).
-    if ((combo.length === 1 && combo !== '?' && combo !== '/') || combo === 'shift+delete') {
-      if (!inList) return false
-    }
+    const singleKey = combo.length === 1 || ['enter', 'shift+ ', 'shift+delete'].includes(combo)
+    if (singleKey && !PAGE_KEYS.includes(combo) && !inScope(target)) return false
     switch (combo) {
       case 'arrowdown':
       case 'arrowup':
@@ -108,6 +115,10 @@ export function useReviewShortcuts(deps: ReviewShortcutsDeps) {
       case '/':
         if (isPhone && !searchRef.current) return false
         searchRef.current?.focus()
+        return true
+      case 'h':
+        if (!openReplace) return false
+        openReplace()
         return true
       case '?':
         setKeysOpen(true)

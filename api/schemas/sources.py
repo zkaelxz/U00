@@ -1,11 +1,11 @@
-"""api/schemas/sources.py -- Sources, Discover and tracked-series shapes.
+"""api/schemas/sources.py -- Sources, known platforms and tracked-series shapes.
 """
 
-from typing import Annotated, Any, Dict, List, Literal, Optional, Union
+from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 
-from api.schemas.common import ConfirmRequest, JobStarted
+from api.schemas.common import ConfirmRequest, SourceFailedChapter
 
 __all__ = [
     "ComicOptionsUpdate",
@@ -23,16 +23,10 @@ __all__ = [
     "PhoneSetupSite",
     "PhoneSite",
     "PhoneSiteRequest",
-    "KnownTitle",
-    "KnownTitleList",
-    "KnownTitleCreate",
-    "KnownTitleDelete",
-    "KnownTitleDeleted",
-    "KnownTitleSeedResult",
-    "DiscoverPlatforms",
-    "DiscoverSearchLinks",
+    "KnownPlatforms",
     "SourceSupports",
     "SourceSummary",
+    "SourceStageHealth",
     "SourceHealth",
     "SourceTierResult",
     "SourceDetail",
@@ -49,6 +43,9 @@ __all__ = [
     "SourceMoveDone",
     "SourceSavedMoveRequest",
     "SourceMigration",
+    "SourceMigrateSearchRequest",
+    "SourceChapterMatchRequest",
+    "SourceChapterMatch",
     "SourceNotification",
     "SourceToggle",
     "SourcePaceRequest",
@@ -58,21 +55,7 @@ __all__ = [
     "SourceCacheClearRequest",
     "SourceProfileRollbackRequest",
     "SourceTrackRequest",
-    "DiscoverTranslateQueryRequest",
-    "DiscoverTranslateQueryResult",
     "ExtensionSite",
-    "DiscoverBaihehubSearchRequest",
-    "DiscoverBaihehubHit",
-    "DiscoverBaihehubResult",
-    "DiscoverImportSuggestionRequest",
-    "DiscoverImportSuggestion",
-    "DiscoverBulkExtractRequest",
-    "DiscoverNavigationHelpRequest",
-    "DiscoverJobStarted",
-    "DiscoverJobResult",
-    "DiscoverBulkEntry",
-    "DiscoverBulkCommitRequest",
-    "DiscoverBulkCommitResult",
     "SourcesSearchRequest",
     "SourcesSeriesRequest",
     "SourcesBrowseRequest",
@@ -100,63 +83,9 @@ __all__ = [
 ]
 
 
-# --- Discover catalog -------------------------------------------------------
-class KnownTitle(BaseModel):
-    id: int
-    title_original: Optional[str] = None
-    title_en: Optional[str] = None
-    author: Optional[str] = None
-    tags: Optional[str] = None
-    summary_en: Optional[str] = None
-    summary_original: Optional[str] = None
-    source_name: Optional[str] = None
-    source_url: Optional[str] = None
-    language: Optional[str] = None
-    media_type: Optional[str] = None
-    created_at: Optional[str] = None
-
-
-class KnownTitleList(BaseModel):
-    titles: List[KnownTitle]
-    total: int
-
-
-class KnownTitleCreate(BaseModel):
-    """Whitelisted manual-add fields; unknown fields are 422."""
-    model_config = ConfigDict(extra="forbid")
-    title_original: str = Field(max_length=300)
-    title_en: str = Field("", max_length=300)
-    author: str = Field("", max_length=300)
-    tags: str = Field("", max_length=500)
-    summary_en: str = Field("", max_length=5000)
-    summary_original: str = Field("", max_length=5000)
-    source_name: str = Field("", max_length=100)
-    source_url: str = Field("", max_length=2000)
-    language: str = Field(max_length=10)
-    media_type: str = Field(max_length=40)
-
-
-class KnownTitleDelete(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    confirm: bool = False
-
-
-class KnownTitleDeleted(BaseModel):
-    deleted: bool
-    id: int
-
-
-class KnownTitleSeedResult(BaseModel):
-    added: int
-    total: int
-
-
-class DiscoverPlatforms(BaseModel):
+# --- Known platforms (GET /api/metadata/platforms) ---------------------------
+class KnownPlatforms(BaseModel):
     platforms: List[Dict[str, Any]]
-
-
-class DiscoverSearchLinks(BaseModel):
-    links: List[Dict[str, Any]]
 
 
 # ---------------------------------------------------------------------------
@@ -198,7 +127,21 @@ class SourceSummary(BaseModel):
     fast_allowed: bool = Field(description="False until the adapter records evidence for fast.")
     slowed_down: bool = Field(description="True while this session's automatic slowdown is active.")
     extension_only: bool = Field(default=False, description="The person marked this source as working only through the browser extension.")
+    failing_stages: List[Literal["search", "series", "chapters", "pages"]] = Field(
+        default_factory=list, description="The stages whose light is red in SourceHealth.stages, in fetch order.")
     filter_schema: Dict[str, List[str]] = Field(default_factory=dict, description="Available filter keys and their selectable values for popular/latest, empty when the source supports no filters.")
+
+
+class SourceStageHealth(BaseModel):
+    """How one stage of a fetch last went, from real use. `last_error_category` is the last failure's,
+    also after a success since."""
+    stage: Literal["search", "series", "chapters", "pages"]
+    light: Optional[Literal["green", "yellow", "red"]] = Field(
+        default=None, description="green when the last try worked, yellow after a failure, red once it "
+                                  "keeps failing; null while the stage has not been used.")
+    last_success: Optional[float] = None
+    last_failure: Optional[float] = None
+    last_error_category: Optional[str] = Field(default=None, description="As in SourceHealth.")
 
 
 class SourceHealth(BaseModel):
@@ -210,10 +153,10 @@ class SourceHealth(BaseModel):
     last_error_category: Optional[str] = Field(
         default=None, description="blocked, site_down, page_missing, layout_changed, slow, "
                                   "needs_sign_in or other; null when there is no error.")
-    last_error: Optional[str] = None
     last_latency: Optional[float] = None
     unavailable_until: Optional[float] = None
     retry_after: Optional[float] = None
+    stages: List[SourceStageHealth] = Field(description="The stages this source has, in the order a fetch takes them.")
 
 
 class SourceTierResult(BaseModel):
@@ -337,7 +280,10 @@ class TrackedSeries(BaseModel):
     extension_only: bool = Field(default=False, description="Scheduled checks skip this series: its source works only through the browser extension.")
     # New chapters are also saved as CBZ files (comic sources).
     save_cbz: bool = False
+    failing_saves: List[SourceFailedChapter] = Field(default_factory=list, description="Chapters those saves keep failing to get, so they are tried less and less often. Shown to the account that saves the series.")
     auto_import: Optional[bool] = Field(default=None, description="Import new chapters into the linked title; null follows the global Auto-import switch.")
+    site_trouble: Optional[Literal["removed", "silent", "unreadable"]] = Field(default=None, description="Why the series may need another source. removed: its source is gone; silent: the site doesn't answer; unreadable: the site answers, but the last check could not read this series.")
+    silent_since: Optional[float] = Field(default=None, description="When a silent site last answered; null when it never has.")
 
 
 class SourceNotification(BaseModel):
@@ -418,108 +364,6 @@ class SourceTrackRequest(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Discover network helpers -- /api/discover/...
-# ---------------------------------------------------------------------------
-class DiscoverTranslateQueryRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    q: str = Field(max_length=500)
-    engine: Optional[str] = Field(None, max_length=40,
-                                  description="None = Claude, the Discover default (checked as paid).")
-
-
-class DiscoverTranslateQueryResult(BaseModel):
-    query: str
-    translated: str
-    engine: str
-
-
-class DiscoverBaihehubSearchRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    q: str = Field(max_length=500)
-
-
-class DiscoverBaihehubHit(BaseModel):
-    title: str
-    url: str
-    snippet: str
-
-
-class DiscoverBaihehubResult(BaseModel):
-    results: List[DiscoverBaihehubHit]
-    fallback_url: str
-
-
-class DiscoverImportSuggestionRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    url: str = Field(max_length=2000)
-    engine: Optional[str] = Field(None, max_length=40)
-
-
-class DiscoverImportSuggestion(BaseModel):
-    """A suggestion only; nothing is written. Apply it with POST /api/discover/titles."""
-    suggestion: Dict[str, str]
-    found: bool
-    needs_manual: bool
-    message: str
-
-
-class DiscoverBulkExtractRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    urls: List[str] = Field(min_length=1, max_length=10)
-    source_label: str = Field("", max_length=100)
-    engine: Optional[str] = Field(None, max_length=40)
-
-
-class DiscoverNavigationHelpRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    url: str = Field(max_length=2000)
-    goal: str = Field(max_length=500)
-    target_language: str = Field("English", max_length=20)
-    engine: Optional[str] = Field(None, max_length=40)
-
-
-class DiscoverJobStarted(JobStarted):
-    pass
-
-
-class DiscoverJobResult(BaseModel):
-    """`result` is the job's own result once set: bulk extract
-    {entries, pages, source_label}; navigation help {labels, steps,
-    needs_manual, message}. Nothing run yet in this process: status "idle",
-    job_id "", progress 0, no result."""
-    job_id: str
-    status: Optional[str] = None
-    progress: float
-    message: str
-    result: Optional[Dict[str, Any]] = None
-
-
-class DiscoverBulkEntry(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    title: str = Field(max_length=300)
-    author: str = Field("", max_length=300)
-    tags: str = Field("", max_length=500)
-    source_url: str = Field("", max_length=2000)
-    has_audio_drama: StrictBool = False
-    language: str = Field("zh", max_length=10)
-    # From the bulk-extract result: the server stores its own full URL for
-    # it and ignores source_url (which the result shows without a query).
-    entry_id: Optional[str] = Field(None, max_length=40)
-
-
-class DiscoverBulkCommitRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    entries: List[DiscoverBulkEntry] = Field(min_length=1, max_length=500)
-    source_label: str = Field("", max_length=100)
-
-
-class DiscoverBulkCommitResult(BaseModel):
-    added: int
-    skipped: int
-    ids: List[int]
-
-
-# ---------------------------------------------------------------------------
 # Sources search / series -- /api/sources/...
 # ---------------------------------------------------------------------------
 class SourcesSearchRequest(BaseModel):
@@ -551,10 +395,13 @@ class SourcesJobStarted(BaseModel):
 
 class SourcesJobResult(BaseModel):
     """`result` (only once done): search {kind, query, cancelled, results,
-    errors, per_source_counts} or series {kind, source, series_id, info,
-    chapters}. URLs are scheme+host+path only; text is scrubbed. Series
-    jobs also carry `source` and `series_id` while queued/running, so a
-    page can tell which series the per-source run is for. A job that has not
+    errors, per_source_counts}, series {kind, source, series_id, info,
+    chapters} or migrate {kind, query, cancelled, asked, candidates, errors}
+    with candidates {source, series_id, title, url, cover_url, phone_cover,
+    tier (strong, possible, weak), verified, needs_open, error, already_tracked,
+    reasons, flags}, best first. URLs are scheme+host+path only; text is scrubbed. Series
+    and migrate jobs also carry the `source` and `series_id` they were started for, also
+    while queued/running, so a page can tell whether the run is its own. A job that has not
     run in this process answers status "idle" (job_id "", progress 0)."""
     job_id: str
     status: Optional[str] = None
@@ -688,9 +535,38 @@ class SourceMigration(BaseModel):
     kind: Literal["tracked", "saved"]
     title: str
     old_source: str = Field(description="A source name; for a saved series, the name of its source folder.")
+    old_series_id: str = Field(description="A series id; for a saved series, the name of its folder.")
     new_source: str
+    new_series_id: str
     moved_at: float
     can_undo: bool
+
+
+class SourceMigrateSearchRequest(BaseModel):
+    """Find a tracked or saved series on the other sources. Names and ids only, never URLs."""
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["tracked", "saved"]
+    source: str = Field(min_length=1, max_length=255, description="A source name; for a saved series, its `source` (GET /api/saved-comics/series).")
+    series_id: str = Field(min_length=1, max_length=255, description="A series id; for a saved series, its `series`.")
+    query: Optional[str] = Field(None, max_length=200, description="Another name to look for. Left out: the names stored for the series.")
+    sources: Optional[List[str]] = Field(None, min_length=1, max_length=100, description="Ask only these sources. Left out: every enabled one but the series' own.")
+
+
+_ChapterTitles = Annotated[List[Annotated[str, Field(max_length=300)]], Field(max_length=5000)]
+
+
+class SourceChapterMatchRequest(BaseModel):
+    """Two lists of chapter titles, each in listing order."""
+    model_config = ConfigDict(extra="forbid")
+    old: _ChapterTitles
+    new: _ChapterTitles
+
+
+class SourceChapterMatch(BaseModel):
+    """Positions in the two lists sent."""
+    pairs: List[Tuple[int, int]] = Field(description="(old, new) positions of the same chapter.")
+    old_only: List[int]
+    new_only: List[int]
 
 
 class SourceTrackedAutoImportRequest(BaseModel):
@@ -824,7 +700,7 @@ class PhoneSyncRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
     key: StrictStr = Field(min_length=1, max_length=2000)
     kind: Literal["tracked", "reads"]
-    payload: StrictStr = Field(max_length=100000)
+    payload: StrictStr = Field(max_length=256 * 1024)
     updated_ms: StrictInt = Field(ge=0, le=2**53)
     deleted: StrictBool = False
 
@@ -832,10 +708,14 @@ class PhoneSyncRow(BaseModel):
 class PhoneSyncRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     since: StrictInt = Field(0, ge=0)
+    # The phone's clock (ms) as it sends this. Every time in `rows`, here and in the answer, is by that clock.
+    now: Optional[StrictInt] = Field(None, ge=0, le=2**53)
     rows: List[PhoneSyncRow] = Field(default_factory=list, max_length=500)
 
 
 class PhoneSyncStored(PhoneSyncRow):
+    # The marks of several phones together can be longer than what one may send.
+    payload: str
     seq: int
 
 

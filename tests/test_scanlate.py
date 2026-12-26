@@ -1251,6 +1251,21 @@ class TestEnglishTextSkipped:
         assert regions[0]["skip"] is False
 
 
+def test_a_guessed_balloon_with_only_marks_in_it_is_left_as_drawn():
+    regions = [{"source_text": text, "kind_rule": rule, "skip": False}
+               for text, rule in (("...", "light"), ("\u266a", "light"), ("...", "detector"), ("\u3042...", "light"),
+                                  ("", "light"))]
+    assert scanlate.flag_marks_only_guesses(regions) == 2
+    assert [r["skip"] for r in regions] == [True, True, False, False, False]
+
+
+def test_a_new_pages_marks_only_guess_is_skipped():
+    region = {"x": 10, "y": 10, "w": 60, "h": 60, "source_text": "...", "kind": "bubble", "kind_rule": "light",
+              "kind_confidence": 0.75, "confidence": 0.9, "skip": False, "reading_order": 0}
+    scanlate._post_classify_flags([region], "ja", [])
+    assert region["skip"]
+
+
 class TestBareNumbersSkipped:
     def test_a_region_that_is_only_a_number_is_skipped(self):
         regions = [{"source_text": "610", "skip": False}, {"source_text": "１００！", "skip": False},

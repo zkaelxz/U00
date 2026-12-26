@@ -133,33 +133,62 @@ def wrap_text(text: str, max_chars: int | None, language=None, chinese_script: s
 # ---------------------------------------------------------- overlap clamp
 
 OVERLAP_FLAG = "timing_overlap"
-# Players drop a cue whose end is not after its start, text and all, so a
-# line that starts with (or just after) the one before it is moved this far
-# along rather than leaving the earlier one no time on screen. A tenth of a
-# second is still a distinct LRC stamp (centiseconds).
+# Players drop a cue whose end is not after its start, text and all, so no cue
+# is ever clamped to less than this. A tenth of a second is still a distinct
+# LRC stamp (centiseconds).
 MIN_CLAMPED_CUE_S = 0.1
+
+
+def _share_one_start(group, next_start):
+    """Times cues that start together one after the other. Two people talking at
+    once can't both be on screen in these formats, and trimming the first to the
+    second's start would flash it by unread, so they split the time they cover."""
+    until = max(ln.end for ln in group)
+    if next_start is not None:
+        until = min(until, next_start)
+    at = group[0].start
+    for left, ln in zip(range(len(group), 0, -1), group):
+        share = max(MIN_CLAMPED_CUE_S, (until - at) / left)
+        # A short cue hands what it doesn't need to the ones after it.
+        length = share if left == 1 else min(share, max(MIN_CLAMPED_CUE_S, ln.end - ln.start))
+        ln.start, ln.end = at, at + length
+        at = ln.end
 
 
 def clamp_overlaps(lines):
     """Returns (copies, clamped_idxs): copies of `lines` where any line
     ending after the next one starts is trimmed back to that start, so no
-    format ever gets an invalid, overlapping cue. Where that would leave the
-    earlier line under MIN_CLAMPED_CUE_S, the next line's start moves
-    instead. The originals are left alone; the caller flags clamped_idxs for
-    review. Overlaps can appear after a manual timing edit or merge, even
-    though alignment itself never produces them."""
+    format ever gets an invalid, overlapping cue. Lines that start within
+    MIN_CLAMPED_CUE_S of each other share their time instead. The originals
+    are left alone; the caller flags clamped_idxs for review. Overlaps can
+    appear after a manual timing edit or merge, even though alignment itself
+    never produces them."""
     out = [copy.copy(ln) for ln in lines]
     clamped = []
     # Pairs follow time order, not list order: after a manual retime a later
     # list entry can start earlier, and clamping against it would zero a good cue.
     by_time = sorted(out, key=lambda ln: ln.start)
-    for cur, nxt in zip(by_time, by_time[1:]):
-        if cur.end > nxt.start:
-            if nxt.start < cur.start + MIN_CLAMPED_CUE_S:
-                nxt.start = cur.start + MIN_CLAMPED_CUE_S
+    i = 0
+    while i < len(by_time):
+        first, j = by_time[i], i + 1
+        while (j < len(by_time) and by_time[j].start < first.start + MIN_CLAMPED_CUE_S
+               and by_time[j - 1].end > by_time[j].start):
+            j += 1
+        group, nxt = by_time[i:j], by_time[j] if j < len(by_time) else None
+        cut_short = nxt is not None and group[-1].end > nxt.start
+        if len(group) > 1:
+            _share_one_start(group, nxt.start if nxt else None)
+            clamped.extend(ln.idx for ln in group[:-1])
+        last = group[-1]
+        if nxt is not None and last.end > nxt.start:
+            if nxt.start < last.start + MIN_CLAMPED_CUE_S:
+                # The group needed more room than there was before this cue.
+                nxt.start = last.start + MIN_CLAMPED_CUE_S
                 nxt.end = max(nxt.end, nxt.start + MIN_CLAMPED_CUE_S)
-            cur.end = nxt.start
-            clamped.append(cur.idx)
+            last.end = nxt.start
+        if cut_short:
+            clamped.append(last.idx)
+        i = j
     return out, clamped
 
 

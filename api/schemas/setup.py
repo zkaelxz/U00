@@ -67,5 +67,6 @@ class SetupReadiness(BaseModel):
     key_gemini: bool
     key_openai: bool
     key_groq: bool
+    openai_compatible_set_up: bool
     ollama_reachable: bool
     ollama_model_pulled: bool

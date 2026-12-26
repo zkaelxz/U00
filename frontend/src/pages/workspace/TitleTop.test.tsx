@@ -18,20 +18,20 @@ function browser(phone: boolean) {
 
 const drama = { id: 3, title_en: 'Signal', media_type: 'audio_drama', source_language: 'zh', source_url: null } as unknown as DramaDetail
 const base = { audioReady: true, exported: false, riskCount: 3, flowOn: false, onFlowProgress: () => {} }
-// One progress per current step; Export is never current on its own (Check is done only once the title is exported).
-const AT: Record<Exclude<StepKey, 'export'>, TitleProgressInput> = {
+// One progress per current step, Words both without media (Add media) and with it (the one-button run).
+const AT = {
   add: { ...base, audioReady: false, lineCount: 0, translatedCount: 0 },
   transcribe: { ...base, lineCount: 0, translatedCount: 0 },
   translate: { ...base, lineCount: 24, translatedCount: 23 },
   check: { ...base, lineCount: 24, translatedCount: 24 },
-}
+} satisfies Record<string, TitleProgressInput>
 
 const withJobs = (el: ReactElement) =>
   renderToStaticMarkup(<JobsContext.Provider value={{ jobs: [], error: null, polling: false, reload: () => {} }}>{el}</JobsContext.Provider>)
-const render = (progress: TitleProgressInput, page: { home?: boolean; openStep?: StepKey | null; badge?: boolean; drama?: DramaDetail; onCheck?: () => void; onSearch?: () => void; position?: { at: number; total: number } | null; queueView?: QueueView | null } = {}) =>
+const render = (progress: TitleProgressInput, page: { openStep?: StepKey | null; badge?: boolean; drama?: DramaDetail; onCheck?: () => void; onSearch?: () => void; position?: { at: number; total: number } | null; queueView?: QueueView | null } = {}) =>
   withJobs(
     <TitleTop id={3} drama={page.drama ?? drama} title="Signal" back={{ href: '#/library', label: 'Back to Library', text: 'Library' }}
-      badge={page.badge} home={page.home} openStep={page.openStep ?? null} onCheck={page.onCheck} onSearch={page.onSearch} position={page.position} queueView={page.queueView} onQueueView={() => {}} onJobFinished={() => {}} onView={() => {}} progress={progress} />,
+      badge={page.badge} openStep={page.openStep ?? null} onCheck={page.onCheck} onSearch={page.onSearch} position={page.position} queueView={page.queueView} onQueueView={() => {}} onJobFinished={() => {}} onView={() => {}} progress={progress} />,
   )
 
 // Where the phone draws the main button: in the panel the steps button opens, or on the page under the header.
@@ -44,24 +44,16 @@ function phoneMain(html: string): 'panel' | 'page' {
 }
 
 describe('the phone\'s main button', () => {
-  it('on the title page, sits in the steps panel on the Check step and under the header on every other step', () => {
-    browser(true)
-    expect(phoneMain(render(AT.add, { home: true }))).toBe('page')
-    expect(phoneMain(render(AT.transcribe, { home: true }))).toBe('page')
-    expect(phoneMain(render(AT.translate, { home: true }))).toBe('page')
-    expect(phoneMain(render(AT.check, { home: true }))).toBe('panel')
-  })
-
   it('on Review, sits in the steps panel whatever the current step', () => {
     browser(true)
-    for (const progress of Object.values(AT)) expect(phoneMain(render(progress, { openStep: 'check' }))).toBe('panel')
+    for (const progress of Object.values(AT)) expect(phoneMain(render(progress, { openStep: 'checked' }))).toBe('panel')
   })
 
   it('on the other stage pages, sits under the header, even on the Check step', () => {
     browser(true)
-    expect(phoneMain(render(AT.check, { openStep: 'translate' }))).toBe('page')
-    expect(phoneMain(render(AT.check, { openStep: 'export' }))).toBe('page')
-    expect(phoneMain(render(AT.translate, { openStep: 'export' }))).toBe('page')
+    expect(phoneMain(render(AT.check, { openStep: 'english' }))).toBe('page')
+    expect(phoneMain(render(AT.check, { openStep: 'jellyfin' }))).toBe('page')
+    expect(phoneMain(render(AT.translate, { openStep: 'jellyfin' }))).toBe('page')
   })
 })
 
@@ -69,19 +61,19 @@ describe('the main button on the current step\'s own page', () => {
   it('is left out, on a phone and a desktop, since that page shows the step\'s own button', () => {
     for (const phone of [true, false]) {
       browser(phone)
-      expect(render(AT.translate, { openStep: 'translate' })).not.toContain('title-main-row')
-      expect(render(AT.add, { openStep: 'add' })).not.toContain('title-main-row')
-      expect(render({ ...AT.transcribe, lineCount: null }, { openStep: 'transcribe' })).not.toContain('title-main-row')
-      expect(render(AT.translate, { openStep: 'export' })).toContain('>Translate 1 line</a>')
+      expect(render(AT.translate, { openStep: 'english' })).not.toContain('title-main-row')
+      expect(render(AT.add, { openStep: 'words' })).not.toContain('title-main-row')
+      expect(render({ ...AT.transcribe, lineCount: null }, { openStep: 'words' })).not.toContain('title-main-row')
+      expect(render(AT.translate, { openStep: 'jellyfin' })).toContain('>Translate 1 line</a>')
     }
   })
 
   it('stays for Check, which opens the queue in place, and for the one-button run, ready or under way', () => {
     browser(false)
-    expect(render(AT.check, { openStep: 'check', onCheck: () => {} })).toMatch(/<button type="button" class="[^"]*">Check the 3 lines<\/button>/)
-    expect(render({ ...AT.transcribe, flowOn: true }, { openStep: 'transcribe' })).toContain('>Transcribe and build glossary</button>')
+    expect(render(AT.check, { openStep: 'checked', onCheck: () => {} })).toMatch(/<button type="button" class="[^"]*">Check the 3 lines<\/button>/)
+    expect(render({ ...AT.transcribe, flowOn: true }, { openStep: 'words' })).toContain('>Transcribe and build glossary</button>')
     // Audio attached: the button is the run itself, and a stopped run's Continue and See details are on it.
-    expect(render(AT.transcribe, { openStep: 'transcribe' })).toContain('>Transcribe and build glossary</button>')
+    expect(render(AT.transcribe, { openStep: 'words' })).toContain('>Transcribe and build glossary</button>')
   })
 })
 
@@ -102,28 +94,34 @@ describe('the kind badge', () => {
 
   it('is a chip inside the name\'s block, after the name and before the buttons, on a desktop, and not on a phone', () => {
     browser(false)
-    const html = render(AT.check, { home: true, badge: true })
+    const html = render(AT.check, { badge: true })
     expect(html).toContain('<h1 data-testid="drama-title" title="Signal">Signal</h1><span class="title-top-kind" data-testid="title-kind">Audio drama · Chinese to English</span></div>')
     expect(html.indexOf('data-testid="title-kind"')).toBeLessThan(html.indexOf('class="title-top-actions"'))
-    expect(render(AT.check, { home: true, badge: true, drama: { ...drama, source_language: 'vi' } })).toContain('data-testid="title-kind">Audio drama</span>')
-    expect(render(AT.check, { openStep: 'translate' })).not.toContain('title-kind')
+    expect(render(AT.check, { badge: true, drama: { ...drama, source_language: 'vi' } })).toContain('data-testid="title-kind">Audio drama</span>')
+    expect(render(AT.check, { openStep: 'english' })).not.toContain('title-kind')
     browser(true)
-    expect(render(AT.check, { home: true, badge: true })).not.toContain('title-kind')
+    expect(render(AT.check, { badge: true })).not.toContain('title-kind')
   })
 })
 
 describe('the main button where the lines are', () => {
   it('opens the queue in place instead of linking to Review when the page gives it onCheck', () => {
     browser(false)
-    const html = render(AT.check, { home: true, onCheck: () => {} })
+    const html = render(AT.check, { onCheck: () => {} })
     expect(html).toMatch(/<button type="button" class="[^"]*">Check the 3 lines<\/button>/)
-    expect(render(AT.check, { home: true })).toMatch(/<a [^>]*href="#\/drama\/3\/review"[^>]*>Check the 3 lines<\/a>/)
+    expect(render(AT.check)).toMatch(/<a [^>]*href="#\/drama\/3\/review"[^>]*>Check the 3 lines<\/a>/)
+  })
+
+  it('is Export once nothing needs a look, and none once every step is done', () => {
+    browser(false)
+    expect(render({ ...AT.check, riskCount: 0 })).toMatch(/<a [^>]*href="#\/drama\/3\/export"[^>]*>Export<\/a>/)
+    expect(render({ ...AT.check, riskCount: 0, exported: true })).not.toContain('title-main-row')
   })
 
   it('keeps the one-button flow once it has started, after the lines arrive', () => {
     browser(false)
-    expect(render({ ...AT.translate, flowOn: true }, { home: true })).toMatch(/<button type="button" class="[^"]*">Transcribe and build glossary<\/button>/)
-    expect(render(AT.translate, { home: true })).toContain('>Translate 1 line</a>')
+    expect(render({ ...AT.translate, flowOn: true })).toMatch(/<button type="button" class="[^"]*">Transcribe and build glossary<\/button>/)
+    expect(render(AT.translate)).toContain('>Translate 1 line</a>')
   })
 })
 
@@ -135,7 +133,7 @@ describe('the header\'s buttons on a desktop', () => {
 
   it('are the Simple | Full switch and More, with the title\'s other controls in More\'s row', () => {
     browser(false)
-    const html = render(AT.check, { home: true, onSearch: () => {} })
+    const html = render(AT.check, { onSearch: () => {} })
     expect(names(actions(html))).toEqual(['More'])
     expect(actions(html).indexOf('Title view')).toBeLessThan(actions(html).indexOf('>More<'))
     expect(names(moreRow(html))).toEqual(['Add media', 'Redo transcription', 'Glossary', 'Search', 'Open folder', 'Add a source link'])
@@ -143,18 +141,18 @@ describe('the header\'s buttons on a desktop', () => {
 
   it('offer Search only for a title with lines, and only where something can answer it', () => {
     browser(false)
-    expect(names(moreRow(render(AT.transcribe, { home: true, onSearch: () => {} })))).not.toContain('Search')
-    expect(names(moreRow(render(AT.check, { home: true })))).not.toContain('Search')
+    expect(names(moreRow(render(AT.transcribe, { onSearch: () => {} })))).not.toContain('Search')
+    expect(names(moreRow(render(AT.check)))).not.toContain('Search')
   })
 
   it('have the switch in the header row and not in More\'s row', () => {
     browser(false)
-    expect(moreRow(render(AT.check, { home: true, onSearch: () => {} }))).not.toContain('Title view')
+    expect(moreRow(render(AT.check, { onSearch: () => {} }))).not.toContain('Title view')
   })
 
   it('leave a slot in More\'s row where an audio title\'s Player button is drawn', () => {
     browser(false)
-    expect(render(AT.check, { home: true })).toContain('class="title-top-player"')
+    expect(render(AT.check)).toContain('class="title-top-player"')
   })
 })
 
@@ -169,24 +167,24 @@ describe('the phone\'s header', () => {
 
   it('has More at the right of the name, and the steps button under it holding the step and the open card\'s place', () => {
     browser(true)
-    const html = render(AT.check, { home: true, onSearch: () => {}, position: place })
+    const html = render(AT.check, { onSearch: () => {}, position: place })
     const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
     expect(header.indexOf('data-testid="drama-title"')).toBeLessThan(header.indexOf('>More</button>'))
     expect(header.indexOf('>More</button>')).toBeLessThan(header.indexOf('steps-fold-toggle'))
-    expect(header).toContain('<span>Step 4 of 5 · Review</span> <span class="steps-fold-position" data-testid="queue-position">1 of 3 to look at</span>')
+    expect(header).toContain('<span>Step 3 of 4 · Checked</span> <span class="steps-fold-position" data-testid="queue-position">1 of 3 to look at</span>')
     expect(header).toContain('aria-hidden="true"><div class="title-top-progress-fill" style="width:33.33333333333333%"></div>')
   })
 
   it('has neither the place nor the bar when no card is open', () => {
     browser(true)
-    const html = render(AT.check, { home: true, onSearch: () => {} })
+    const html = render(AT.check, { onSearch: () => {} })
     expect(html).not.toContain('queue-position')
     expect(html).not.toContain('title-top-progress')
   })
 
   it('puts Add media, Redo transcription, Glossary, Search, Open folder, the source link and the Player slot in More, and the steps and the switch in the steps panel', () => {
     browser(true)
-    const { more, steps } = panels(render(AT.check, { home: true, onSearch: () => {} }))
+    const { more, steps } = panels(render(AT.check, { onSearch: () => {} }))
     expect(names(more)).toEqual(['Add media', 'Redo transcription', 'Glossary', 'Search', 'Open folder', 'Add a source link'])
     expect(more).toContain('class="title-top-player"')
     expect(more).not.toContain('Title view')
@@ -196,28 +194,28 @@ describe('the phone\'s header', () => {
   })
   it('has a row in the steps panel that goes to All from the queue and back to the check from All, and none on a desktop', () => {
     browser(true)
-    expect(names(panels(render(AT.check, { openStep: 'check', queueView: { on: true, all: 120 } })).steps)).toContain('All lines (120)')
-    expect(names(panels(render(AT.check, { openStep: 'check', queueView: { on: false, all: 120 } })).steps)).toContain('Back to the check')
-    const without = render(AT.check, { openStep: 'check' })
+    expect(names(panels(render(AT.check, { openStep: 'checked', queueView: { on: true, all: 120 } })).steps)).toContain('All lines (120)')
+    expect(names(panels(render(AT.check, { openStep: 'checked', queueView: { on: false, all: 120 } })).steps)).toContain('Back to the check')
+    const without = render(AT.check, { openStep: 'checked' })
     expect(without).not.toContain('steps-fold-view')
     browser(false)
-    expect(render(AT.check, { openStep: 'check', queueView: { on: true, all: 120 } })).not.toContain('All lines')
+    expect(render(AT.check, { openStep: 'checked', queueView: { on: true, all: 120 } })).not.toContain('All lines')
   })
 
   it('leaves the Check button out of the steps panel beside Back to the check, and keeps it beside All lines', () => {
     browser(true)
     const check = 'Check the 3 lines'
-    expect(names(panels(render(AT.check, { openStep: 'check', onCheck: () => {}, queueView: { on: false, all: 120 } })).steps)).not.toContain(check)
-    expect(names(panels(render(AT.check, { openStep: 'check', onCheck: () => {}, queueView: { on: true, all: 120 } })).steps)).toContain(check)
-    expect(names(panels(render(AT.check, { openStep: 'check', onCheck: () => {} })).steps)).toContain(check)
+    expect(names(panels(render(AT.check, { openStep: 'checked', onCheck: () => {}, queueView: { on: false, all: 120 } })).steps)).not.toContain(check)
+    expect(names(panels(render(AT.check, { openStep: 'checked', onCheck: () => {}, queueView: { on: true, all: 120 } })).steps)).toContain(check)
+    expect(names(panels(render(AT.check, { openStep: 'checked', onCheck: () => {} })).steps)).toContain(check)
     // Another step's button is not a way to the queue, so it stays.
-    expect(names(panels(render(AT.translate, { openStep: 'check', onCheck: () => {}, queueView: { on: false, all: 120 } })).steps)).toContain('Translate 1 line')
+    expect(names(panels(render(AT.translate, { openStep: 'checked', onCheck: () => {}, queueView: { on: false, all: 120 } })).steps)).toContain('Translate 1 line')
   })
 
   it('keeps one way to the queue in the steps panel when the title\'s count and the lines\' count disagree', () => {
     browser(true)
     const queueWays = (html: string) => names(panels(html).steps).filter((n) => n === 'Back to the check' || /^Check the/.test(n))
-    const page = { openStep: 'check' as const, onCheck: () => {} }
+    const page = { openStep: 'checked' as const, onCheck: () => {} }
     // The lines still list some, the title counts none: Back to the check, and Export under the header.
     const noneByTitle = render({ ...AT.check, riskCount: 0 }, { ...page, queueView: { on: false, all: 120 } })
     expect(queueWays(noneByTitle)).toEqual(['Back to the check'])

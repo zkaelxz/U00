@@ -1,12 +1,16 @@
 // Pure logic and copy for the Sources page.
 // No React here, so everything is unit-tested in sourcesFormat.test.ts.
 import { failedWithLogHint, safeDetail } from '../../components/errorMessages'
-import { humanizeValue } from '../../components/labels'
+import { humanizeValue, type BadgeTone } from '../../components/labels'
+import { capFirst, pluralLocale } from '../../labels'
+import { checkUrl } from './urlImportFormat'
 import type {
   SourceDetail,
   SourceErrorView,
+  SourceFailedChapter,
   SourceHealth,
   SourcePace,
+  SourceStageHealth,
   SourceSummary,
   SourceTier,
   SourceTierResult,
@@ -24,6 +28,23 @@ export const openerKey = (source: string, seriesId: string) => `${source}:${seri
 export function looksLikeUrl(text: string): boolean {
   const t = text.trim().toLowerCase()
   return t.includes('://') || t.startsWith('www.')
+}
+
+export interface SearchAction {
+  link: boolean
+  label: 'Search' | 'Open link'
+  /** Why the button can't be pressed for this text, or null. */
+  reason: string | null
+}
+
+/** What Browse's one box does with its text: a title is searched, a link is opened (with the right to import). */
+export function searchAction(query: string, canLink: boolean): SearchAction {
+  if (!query.trim()) return { link: false, label: 'Search', reason: `Still needed: a title${canLink ? ' or a link' : ''}.` }
+  if (!looksLikeUrl(query)) return { link: false, label: 'Search', reason: null }
+  if (!canLink) {
+    return { link: false, label: 'Search', reason: 'Importing from a link needs the Sources import right. Ask the admin to turn it on for you.' }
+  }
+  return { link: true, label: 'Open link', reason: checkUrl(query) }
 }
 
 /** Enabled sources that can search, in list order; browser-only ones wait while the browser is missing. */
@@ -109,21 +130,16 @@ export function searchSourcesParam(searchable: string[], selected: string[]): st
   return selected.length === searchable.length ? undefined : selected
 }
 
-export function searchInSummary(selected: number, total: number): string {
+export function searchInSummary(selected: number, total: number, library = false): string {
+  // The Library is searched alongside the sites, so with no site ticked nothing is searched at all.
+  const withLibrary = library && selected > 0
   const noun = `searchable source${total === 1 ? '' : 's'}`
-  if (selected === total) return `All ${total} ${noun}`
-  return `${selected} of ${total} ${noun}`
+  const sites = selected === total ? `${withLibrary ? 'all' : 'All'} ${total} ${noun}` : `${selected} of ${total} ${noun}`
+  return withLibrary ? `Your Library and ${sites}` : sites
 }
 
-/** Why Search is disabled, or null when it can run. */
-export function searchDisabledReason(
-  query: string,
-  searchable: number,
-  selected: number,
-  remote: boolean,
-): string | null {
-  if (!query.trim()) return 'Still needed: a title.'
-  if (looksLikeUrl(query)) return 'Enter a title, not a link.'
+/** Why a title can't be searched, or null when it can. */
+export function searchDisabledReason(searchable: number, selected: number, remote: boolean): string | null {
   if (searchable === 0) {
     return `Still needed: a source that can search. Turn one on in Sites${remote ? ' on the main PC' : ''}.`
   }
@@ -131,10 +147,36 @@ export function searchDisabledReason(
   return null
 }
 
-export function resultsHeader(results: number, problems: number): string {
-  const r = `${results} result${results === 1 ? '' : 's'}`
+export function resultsHeader(query: string, problems: number): string {
+  const r = `Results for "${query}"`
   if (!problems) return r
   return `${r} · ${problems} source${problems === 1 ? '' : 's'} had problems`
+}
+
+/** A site result's second line: "Alpha Comics · Chinese". */
+export function siteResultMeta(display: string, source: SourceSummary | undefined): string {
+  const langs = (source?.languages ?? []).map((l) => LANGUAGE_LABELS[l] ?? l.toUpperCase())
+  return langs.length ? `${display} · ${langs.join(' / ')}` : display
+}
+
+/**
+ * One phrase on how the site is doing now, from the health the app already keeps for it: the site's own light,
+ * then the parts its details list as Failing (the same record, so the two never disagree).
+ */
+export function siteStatus(source: SourceSummary | undefined): { text: string; tone: 'ok' | 'warn' | 'bad' | 'info' } | null {
+  if (!source) return null
+  if (source.health === 'red') return { text: 'paused after failures', tone: 'bad' }
+  if (source.failing_stages.length) return { text: `${source.failing_stages.map((s) => STAGE_LABELS[s].toLowerCase()).join(', ')} failing`, tone: 'bad' }
+  if (source.extension_only) return { text: 'works through the extension', tone: 'info' }
+  if (source.health === 'yellow' || source.slowed_down) return { text: 'slow right now', tone: 'warn' }
+  return { text: 'works well', tone: 'ok' }
+}
+
+/** A Library match's second line: its type and how far the household has read. */
+export function libraryMatchMeta(mediaType: string, readPercent: number | undefined): string {
+  const pct = Math.round(readPercent ?? 0)
+  const read = pct >= 100 ? 'finished' : pct > 0 ? `${pct}% read` : 'not started'
+  return mediaType ? `${mediaType} · ${read}` : read
 }
 
 export function sourceProgressPercent(progress: number | null | undefined): string {
@@ -294,6 +336,24 @@ const ERROR_CATEGORY_LABELS: Record<string, string> = {
   other: 'failed',
 }
 
+/** Plain words for what went wrong with one part of a site or one chapter; null for nothing, or a kind that
+ * says nothing ("other"). */
+export function failureKind(category: string | null | undefined): string | null {
+  if (category === 'site_down') return 'site error' // The rest of the site can be up.
+  return category && category !== 'other' ? ERROR_CATEGORY_LABELS[category] ?? null : null
+}
+
+/** Why a chapter keeps failing and how often it was tried: "site error · tried 3 times, last 2 h ago". */
+export function failingNote(c: SourceFailedChapter, nowMs = Date.now()): string {
+  // An import's text starts with the error's code, and a request's own line has the address in it.
+  const text = c.error.replace(/^[A-Z][A-Z_]+: /, '').replace(/\.$/, '')
+  const told = text.includes('://') ? null : safeDetail(text)
+  // A paid chapter and a sign-in are one kind to the server.
+  const kind = c.error_category === 'needs_sign_in' ? 'needs a sign-in or a purchase' : failureKind(c.error_category)
+  const last = c.last_attempt ? `, last ${ago(c.last_attempt, nowMs)}` : ''
+  return `${kind ?? told ?? 'failed'} · tried ${pluralLocale(c.attempts, 'time')}${last}`
+}
+
 /** Plain-language reason for the last failure; the raw error type when the server sent no category. */
 export function errorCategoryLabel(h: SourceHealth): string | null {
   if (h.last_error_category) return ERROR_CATEGORY_LABELS[h.last_error_category] ?? 'failed'
@@ -315,6 +375,38 @@ export function healthLine(h: SourceHealth, nowMs = Date.now()): string {
   if (!parts.length) return 'No requests yet.'
   const line = parts.join(' · ')
   return line.charAt(0).toUpperCase() + line.slice(1)
+}
+
+const STAGE_LABELS: Record<SourceStageHealth['stage'], string> = {
+  search: 'Search',
+  series: 'Series page',
+  chapters: 'Chapter list',
+  pages: 'Chapter pages',
+}
+
+export const stageLabel = (s: SourceStageHealth): string => STAGE_LABELS[s.stage] ?? humanizeValue(s.stage)
+
+export function stageState(light: SourceStageHealth['light']): { text: string; tone: BadgeTone } {
+  if (light === 'green') return { text: 'Working', tone: 'ok' }
+  if (light === 'yellow') return { text: 'Last try failed', tone: 'warn' }
+  if (light === 'red') return { text: 'Failing', tone: 'bad' }
+  return { text: 'Not used yet', tone: 'neutral' }
+}
+
+/** "Last worked 2 h ago · last failed 3 d ago (site error)"; empty for a stage nobody has used. */
+export function stageLine(s: SourceStageHealth, nowMs = Date.now()): string {
+  const parts: string[] = []
+  if (s.last_success) parts.push(`last worked ${ago(s.last_success, nowMs)}`)
+  if (s.last_failure) {
+    const why = failureKind(s.last_error_category)
+    parts.push(`last failed ${ago(s.last_failure, nowMs)}${why ? ` (${why})` : ''}`)
+  }
+  return capFirst(parts.join(' · '))
+}
+
+/** Whether "Check now" may ask the site: it is on, answers plain requests, and is not paused. */
+export function canCheckStages(d: SourceDetail): boolean {
+  return d.enabled && !d.needs_browser && !d.extension_only && !pausedFor(d.health_detail.retry_after)
 }
 
 export function pausedFor(retryAfter: number | null | undefined): string | null {

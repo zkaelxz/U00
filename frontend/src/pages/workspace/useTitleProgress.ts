@@ -22,7 +22,7 @@ export function useTitleProgress(id: number, comic: boolean) {
   const [tick, setTick] = useState(0)
   // Once started the flow keeps its button even after lines exist, or the progress text would vanish mid-run.
   const [flowOn, setFlowOn] = useState(false)
-  // A refresh that fails keeps the counts already on screen: dropping them would swap the title panel for the lines and
+  // A refresh that fails keeps the counts already on screen: dropping them would swap the Lines tab's lines for its empty note and
   // take the steps' words and the main button away until the next good answer. Only a first read that fails "can't say".
   const answered = useRef(false)
 

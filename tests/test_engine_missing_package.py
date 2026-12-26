@@ -17,7 +17,7 @@ from api.api_config import ApiSettings
 from api.server import create_app
 from core import Line
 from lib.errors import MissingKeyError, MissingPackageError
-from services import (discover_lookup_service, line_ai_service, reader_service,
+from services import (line_ai_service, reader_service,
                       resegmentation_service, review_jobs_service, settings_service,
                       translate_run_service, translate_service)
 
@@ -84,12 +84,6 @@ def test_restructure(drama):
 def test_line_ai(drama):
     with pytest.raises(MissingPackageError) as exc:
         line_ai_service.engine_for(db.get_drama(drama[0]), "claude", None, False, False)
-    _assert_package_error(exc.value)
-
-
-def test_discover_lookup():
-    with pytest.raises(MissingPackageError) as exc:
-        discover_lookup_service._build_engine("claude")
     _assert_package_error(exc.value)
 
 

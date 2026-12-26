@@ -3,7 +3,8 @@
  * shown in a sandboxed iframe (scripts only, no same-origin), never
  * injected into the React DOM. Without ?page it resumes at the saved page.
  * Folded Sections below: Watch / listen, Words, Vocabulary, Glossary,
- * Story tools and My notes; Sections with no data are not rendered.
+ * Story tools and My notes; Sections with no data are not rendered (an empty My notes is an
+ * "Add a note for this title" link at the foot).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
@@ -18,7 +19,7 @@ import { Field } from '../components/Field'
 import { Section } from '../components/Section'
 import { Sheet } from '../components/Sheet'
 import { buttonClass } from '../components/uiClasses'
-import { SourceLink } from './discover/ExternalLink'
+import { SourceLink } from '../components/ExternalLink'
 import { useDelayedSave } from '../hooks/useDelayedSave'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { usePersistedState } from '../hooks/usePersistedState'
@@ -43,7 +44,6 @@ import { ChapterJump } from './reader/ReaderChapters'
 import { SaveBookCard } from './reader/SaveBookCard'
 import { ReaderTermPanels } from './reader/ReaderTermTools'
 import { lineEditPatch } from './reader/readerLineEdit'
-import { LINES_CHANGED_MESSAGE } from './workspace/stages/review/reviewLogic'
 import { stageLabel } from './workspace/stages'
 import { titleKind } from './workspace/titleKind'
 import { sendWhenKnown, useSession } from '../hooks/useSession'
@@ -70,6 +70,7 @@ import './reader/reader.css'
 import { browserStorage } from '../hooks/usePersistedState'
 
 const PROGRESS_DELAY_MS = 1000
+const DRAFT_KEPT_MESSAGE = 'Not saved: this line changed since you opened it. Your text is kept. Press the line’s pencil again to save it over the new text.'
 
 // The Reader then asks the server which page holds the line, since pages follow a novel's chapters.
 function goToLine(id: number, line: number) {
@@ -147,20 +148,40 @@ function GoTo({ count, onGo, withLabel = false }: { count: number; onGo: (n: num
   )
 }
 
-function NotesSection({ dramaId }: { dramaId: number }) {
-  const [saved, setSaved] = useState<string | null>(null)
-  const [text, setText] = useState('')
-  const [status, setStatus] = useState<string | null>(null)
-  const [loadError, setLoadError] = useState<unknown>(null)
+/** The title's saved note. An empty note shows as a one-line link at the foot of the sections instead of a fold
+ * that opens onto nothing; the link brings the fold back, open, and so does a saved note. */
+function useReaderNotes(dramaId: number, ready: boolean) {
+  // Each value remembers the title it belongs to, so another title starts blank without a reset in an effect.
+  const [state, setState] = useState<{ id: number; saved: string | null; error: unknown; adding: number }>(
+    { id: dramaId, saved: null, error: null, adding: 0 })
+  const mine = state.id === dramaId ? state : { id: dramaId, saved: null, error: null, adding: 0 }
+  // Loaded once per title, and only once the sections show: a comic with no lines leaves for the comic viewer first.
+  const loadedFor = useRef<number | null>(null)
   useEffect(() => {
+    if (!ready || loadedFor.current === dramaId) return
+    loadedFor.current = dramaId
     readerApi.notes(dramaId).then(
-      (n) => {
-        setSaved(n.notes)
-        setText(n.notes)
-      },
-      setLoadError,
+      (n) => setState((s) => ({ id: dramaId, saved: n.notes, error: null, adding: s.id === dramaId ? s.adding : 0 })),
+      (error: unknown) => setState({ id: dramaId, saved: null, error, adding: 0 }),
     )
-  }, [dramaId])
+  }, [dramaId, ready])
+  const { saved, error: loadError, adding } = mine
+  const setSaved = (notes: string) => setState((s) => ({ ...s, id: dramaId, saved: notes }))
+  const add = () => setState((s) => ({ ...(s.id === dramaId ? s : mine), adding: (s.id === dramaId ? s.adding : 0) + 1 }))
+  // A load that failed still shows the fold, with the error in it.
+  const showFold = adding > 0 || !!saved || (saved === null && !!loadError)
+  return { saved, setSaved, loadError, adding, showFold, offerLink: saved === '' && adding === 0, add }
+}
+
+function NotesSection({ dramaId, notes }: { dramaId: number; notes: ReturnType<typeof useReaderNotes> }) {
+  const { saved, setSaved, loadError } = notes
+  const [text, setText] = useState(saved ?? '')
+  const [status, setStatus] = useState<string | null>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+  // Pressing "Add a note for this title" lands in the box it opened.
+  useEffect(() => {
+    if (notes.adding > 0) box.current?.focus()
+  }, [notes.adding])
   const save = useAction(async () => {
     const n = await readerApi.saveNotes(dramaId, text)
     setSaved(n.notes)
@@ -168,7 +189,7 @@ function NotesSection({ dramaId }: { dramaId: number }) {
   })
   const dirty = saved !== null && text !== saved
   return (
-    <Section title="My notes" storageKey="reader.notes" summary={saved ? 'Has notes' : 'Empty'}>
+    <Section title="My notes" storageKey="reader.notes" openSignal={notes.adding} summary={saved ? 'Has notes' : 'Empty'}>
       <ErrorBanner error={loadError} />
       <Field label="Notes" help="Your own notes for this title. Other accounts don’t see them. Saved when you press Save.">
         <textarea
@@ -176,6 +197,7 @@ function NotesSection({ dramaId }: { dramaId: number }) {
           maxLength={100_000}
           value={text}
           disabled={saved === null}
+          ref={box}
           onChange={(e) => {
             setText(e.target.value)
             setStatus(null)
@@ -225,6 +247,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
   const [sourceLanguage, setSourceLanguage] = useState('und')
   const [mediaType, setMediaType] = useState<string | null>(null)
   const [sourceStage, setSourceStage] = useState<string | null>(null) // null until the title loads: the name depends on its kind
+  const [narrated, setNarrated] = useState(false)
   const [overview, setOverview] = useState<ReaderOverview | null>(null)
   const [data, setData] = useState<ReaderPageData | null>(null)
   // The iframe's document URL, set with the counts it belongs to, so a failed
@@ -243,6 +266,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
   const [pageTick, setPageTick] = useState(0)
   const [loadTick, setLoadTick] = useState(0)
   const [initialPage] = useState(routePage)
+  const [turned, setTurned] = useState(false)
   const [vocabTick, setVocabTick] = useState(0)
   const [toolsOpen, setToolsOpen] = useState(false)
 
@@ -264,6 +288,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
         if (d.source_language) setSourceLanguage(d.source_language)
         setMediaType(d.media_type)
         setSourceStage(stageLabel('source', titleKind(d.media_type, d.content_mode)))
+        setNarrated(d.content_mode === 'novel_narration')
       },
       (e) => {
         if (cancelled) return
@@ -331,8 +356,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
         await patchLine(id, lineId, patch)
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
-          setEditNote(LINES_CHANGED_MESSAGE)
-          setEditing((cur) => (cur?.lineId === lineId ? null : cur))
+          setEditNote(DRAFT_KEPT_MESSAGE)
           setPageTick((n) => n + 1)
           return
         }
@@ -355,8 +379,14 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
       if (m?.baiheReader !== 'edit' || typeof m.lineId !== 'number' || page === null) return
       const lineId = m.lineId
       const seen = typeof m.en === 'string' ? m.en : ''
-      // An open draft is never replaced by another line's pencil, and nothing opens while a save is out.
-      setEditing((cur) => (cur && (cur.en !== cur.seen || save.busy) ? cur : { lineId, seen, en: seen, page }))
+      // An open draft is never replaced by another line's pencil, and nothing opens while a save is out. Its own
+      // pencil takes the text the page shows now, so a draft refused because the line changed can be saved over it.
+      setEditing((cur) => {
+        if (!cur || cur.page !== page) return { lineId, seen, en: seen, page }
+        if (save.busy) return cur
+        if (cur.en === cur.seen) return { lineId, seen, en: seen, page }
+        return cur.lineId === lineId ? { ...cur, seen } : cur
+      })
       setEditNote(null)
     }
     window.addEventListener('message', onMessage)
@@ -401,17 +431,18 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
   }, [id, params, overviewReady, empty, pageTick])
 
   // Save progress a second after a page shows; it also tells us the page's
-  // exact last line for the spoiler boundary.
+  // exact last line for the spoiler boundary. A page named by the address waits
+  // for a turn: an old tab would overwrite a newer place just by loading.
   const shownPage = data?.page ?? null
   const chapterSize = prefs.chapterSize
+  const reading = initialPage === null || turned
   const progressToSave = useMemo(
-    () => (shownPage === null ? null : { id, page: shownPage, size: chapterSize }),
-    [id, shownPage, chapterSize],
+    () => (shownPage === null || !reading ? null : { id, page: shownPage, size: chapterSize }),
+    [id, shownPage, chapterSize, reading],
   )
-  useDelayedSave(progressToSave, PROGRESS_DELAY_MS, (p, leaving) => {
-    const at = Date.now()
+  useDelayedSave(progressToSave, PROGRESS_DELAY_MS, (p, leaving, shownAt) => {
     // Leaving the page: the reply has nowhere to go, but the save must still reach the server.
-    sendWhenKnown(`reader.progress.${p.id}`, (f) => void readerApi.saveProgress(p.id, p.page, p.size, at, leaving ? keepaliveFetch : f).then(
+    sendWhenKnown(`reader.progress.${p.id}`, (f) => void readerApi.saveProgress(p.id, p.page, p.size, shownAt, leaving ? keepaliveFetch : f).then(
       (r) => {
         if (leaving) return
         setLastIdx({ page: p.page, size: p.size, idx: r.last_line_idx })
@@ -456,12 +487,14 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
     else setPageTick((n) => n + 1)
   }
   const onGo = (n: number) => {
+    setTurned(true)
     setResumed(null)
     setPageFailure(null)
     setEditing(null)
     goToPage(id, clampPage(n, count))
   }
   const sectionsReady = page !== null && !!overview && !!data
+  const notes = useReaderNotes(id, sectionsReady)
   const onFrameLoad = useFrameShow(frameRef, prefs.show, live.onFrameLoad)
   const workspaceHref = routeHref({ name: 'drama', id, stage: 'source' })
   const metrics = overview && !empty ? metricsLine(overview) : null
@@ -490,8 +523,13 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
       {vocab && vocab.count > 0 && <VocabSection dramaId={id} vocab={vocab} onChanged={() => setVocabTick((n) => n + 1)} />}
       {terms.length > 0 && <GlossarySection dramaId={id} terms={terms} />}
       <StorySection dramaId={id} page={page} chapterSize={prefs.chapterSize} boundary={boundary} spoilerFree={prefs.spoilerFree} {...picker} />
-      <NotesSection dramaId={id} />
+      {notes.showFold && <NotesSection key={id} dramaId={id} notes={notes} />}
       <SaveBookCard id={id} canRead={holds(session, 'lines.read')} />
+      {notes.offerLink && (
+        <p className="muted">
+          <button type="button" className="link" onClick={notes.add}>Add a note for this title</button>
+        </p>
+      )}
     </div>
   )
 
@@ -530,7 +568,7 @@ export default function ReaderPage({ id, page: routePage, line: routeLine = null
         </section>
       ) : (
         <>
-          <ListenWatch dramaId={id} media={media} setMedia={setMedia} sourceLanguage={sourceLanguage} />
+          <ListenWatch dramaId={id} narrated={narrated} media={media} setMedia={setMedia} sourceLanguage={sourceLanguage} />
           {!phone && page !== null && (
             <div className="reader-bar">
               <Pager page={page} count={count} loading={pageLoading} onGo={onGo} goTo chapters={<ChapterJump dramaId={id} page={page} starts={starts} onGo={onGo} />} />

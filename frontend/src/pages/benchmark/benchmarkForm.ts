@@ -8,6 +8,7 @@ import { ApiError } from '../../api/client'
 import type { BenchmarkConfig, BenchmarkLeftOut, BenchmarkTranscribeOptions, BenchmarkEngineOption, BenchmarkEstimate, BenchmarkJudgeScore, BenchmarkJudgeSummary, BenchmarkOptions, BenchmarkRequestConfig, BenchmarkRun, BenchmarkRunRequest, BenchmarkSet, BenchmarkStage, BenchmarkTier, ScriptCounts, BenchmarkCaseTiming, BenchmarkTimingSummary } from '../../types/benchmark'
 import { describeError, safeDetail } from '../../components/errorMessages'
 import { humanize, humanizeValue, type BadgeTone } from '../../components/labels'
+import { PRICE_NOT_KNOWN } from '../../helpText'
 import { engineGate, type EngineGate } from '../workspace/stages/engineReady'
 import { isActiveStatus, type JobRecord } from '../../types/jobs'
 import { cleanTranslate, translateChangesLabel } from './translateOptions'
@@ -485,11 +486,16 @@ export function formatJudgeScore(j: BenchmarkJudgeScore | null | undefined): str
   return `${formatScore(j.overall)} (accuracy ${pct(j.accuracy)} · tone ${pct(j.tone)} · natural ${pct(j.naturalness)})`
 }
 
+/** "$0.02 judge", or "judge, price not known" when no price is known for the judge's engine. */
+export const judgeCost = (j: BenchmarkJudgeSummary): string =>
+  j.cost_usd === null ? `judge, ${PRICE_NOT_KNOWN}` : `${formatCost(j.cost_usd)} judge`
+
 /** A run's judge line: average, how many cases it scored, and what the judge cost. */
 export function judgeRunLine(j: BenchmarkJudgeSummary | null | undefined): string {
   if (!j) return ''
   const avg = j.average?.overall
-  const parts = [avg != null ? `Judge ${formatScore(avg)}` : 'Judge —', `${j.scored} scored`, `judge cost ${formatCost(j.cost_usd)}`]
+  const cost = `judge cost ${j.cost_usd === null ? 'not known' : formatCost(j.cost_usd)}`
+  const parts = [avg != null ? `Judge ${formatScore(avg)}` : 'Judge —', `${j.scored} scored`, cost]
   if (j.status && j.status !== 'done') parts.push(runStatusLabel(j.status).toLowerCase())
   return parts.join(' · ')
 }

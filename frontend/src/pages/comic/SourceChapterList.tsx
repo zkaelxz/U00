@@ -18,7 +18,7 @@ import type { ComicSourceChapter, ComicSourceChapters } from '../../types/comic'
 import { jobFailed, jobOutcomeText } from '../../types/jobs'
 import type { SeriesResult } from '../../types/sources'
 import { useSourcesJob } from '../sources/useSourcesJob'
-import { SourceLink } from '../discover/ExternalLink'
+import { SourceLink } from '../../components/ExternalLink'
 
 type Props = { dramaId: number; onImported: () => void }
 

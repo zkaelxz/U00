@@ -10,21 +10,19 @@ import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/te
 // runs can share a machine.
 const API_PORT = Number(process.env.E2E_API_PORT ?? 8611)
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4174)
-// A second build with the Discover Catalogue tab on, for the specs tagged @catalogue.
-const CATALOGUE_PORT = Number(process.env.E2E_CATALOGUE_PORT ?? 4175)
 const python = process.env.PYTHON ?? 'python'
 // The API server and every spec's seeding script load e2e/python-site/sitecustomize.py, which gives sqlite a longer wait
 // for another process's write lock. Workers load this file too, so the folder is added once.
 const pythonSite = fileURLToPath(new URL('./e2e/python-site', import.meta.url))
 const pythonPath = (process.env.PYTHONPATH ?? '').split(path.delimiter).filter(Boolean)
 if (!pythonPath.includes(pythonSite)) process.env.PYTHONPATH = [pythonSite, ...pythonPath].join(path.delimiter)
-// CI builds both bundles in a step of their own, so a slow build on a busy runner can't run out a server's start-up timeout.
+// CI builds the bundle in a step of its own, so a slow build on a busy runner can't run out a server's start-up timeout.
 const prebuilt = !!process.env.E2E_PREBUILT
 // Each worker gets its own API, library and web servers on ports this far apart (e2e/support/test.ts).
 const WORKERS = Math.max(1, Number(process.env.E2E_WORKERS ?? 1))
 const PORT_STEP = 10
 // Workers past the first reuse the build the first one makes, so more than one needs it built beforehand.
-if (WORKERS > 1 && !prebuilt) throw new Error('E2E_WORKERS above 1 needs E2E_PREBUILT=1 and a built dist and dist-catalogue')
+if (WORKERS > 1 && !prebuilt) throw new Error('E2E_WORKERS above 1 needs E2E_PREBUILT=1 and a built dist')
 
 // A browser with no saved choice starts with the labelled rail on a wide screen. The specs were written for the floating pill, so
 // they start from a saved "float" choice; first-launch.spec.ts clears it to see what a newcomer sees.
@@ -80,22 +78,18 @@ export default defineConfig({
     // Recording costs every test about a sixth of its time, so CI records only the retry of a failed one.
     trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
     screenshot: 'only-on-failure',
-    // Lets a machine with a preinstalled Chromium (e.g. PLAYWRIGHT_CHROMIUM_PATH=
-    // /opt/pw-browsers/chromium) skip `playwright install`.
-    launchOptions: process.env.PLAYWRIGHT_CHROMIUM_PATH
-      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH }
-      : {},
+    launchOptions: {
+      // Specs type real-looking links and pages embed players; on a shared CI machine the browser must reach only this
+      // machine, as the Python side must (e2e/python-site). Every other name fails to resolve; page.route mocks still answer.
+      args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'],
+      // Lets a machine with a preinstalled Chromium (e.g. PLAYWRIGHT_CHROMIUM_PATH=
+      // /opt/pw-browsers/chromium) skip `playwright install`.
+      ...(process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {}),
+    },
   },
   projects: projectGroup(process.env.E2E_PROJECT_GROUP, [
     // Every other spec runs at the default desktop viewport.
-    { name: 'desktop', testIgnore: /mobile\.spec\.ts/, grepInvert: /@catalogue/, use: { storageState: floatingNav(WEB_PORT) } },
-    // Only the @catalogue tests, against the build that has the Catalogue tab on.
-    {
-      name: 'catalogue',
-      testMatch: /discover(-pasted)?\.spec\.ts/,
-      grep: /@catalogue/,
-      use: { baseURL: `http://127.0.0.1:${CATALOGUE_PORT}`, storageState: floatingNav(CATALOGUE_PORT) },
-    },
+    { name: 'desktop', testIgnore: /mobile\.spec\.ts/, use: { storageState: floatingNav(WEB_PORT) } },
     // Phone checks (touch targets, no sideways scroll) run only here.
     {
       name: 'phone',
@@ -111,11 +105,10 @@ export default defineConfig({
       },
     },
   ]),
-  // --bypass-lock: Vite 8.4 refuses a second preview for the same project, and each worker and the catalogue build run their own.
+  // --bypass-lock: Vite 8.4 refuses a second preview for the same project, and each worker runs its own.
   webServer: Array.from({ length: WORKERS }, (_, w): NonNullable<PlaywrightTestConfig['webServer']> => {
     const api = API_PORT + w * PORT_STEP
     const web = WEB_PORT + w * PORT_STEP
-    const catalogue = CATALOGUE_PORT + w * PORT_STEP
     return [
       {
         command: `${python} e2e/serve_seeded_api.py ${api} ${w}`,
@@ -127,13 +120,6 @@ export default defineConfig({
         command: `${prebuilt || w ? '' : 'npm run build && '}npx vite preview --bypass-lock --port ${web}`,
         url: `http://127.0.0.1:${web}`,
         env: { BAIHE_API_URL: `http://127.0.0.1:${api}` },
-        reuseExistingServer: false,
-        timeout: 120_000,
-      },
-      {
-        command: `${prebuilt || w ? '' : 'npx vite build --outDir dist-catalogue --emptyOutDir && '}npx vite preview --bypass-lock --outDir dist-catalogue --port ${catalogue}`,
-        url: `http://127.0.0.1:${catalogue}`,
-        env: { BAIHE_API_URL: `http://127.0.0.1:${api}`, BAIHE_E2E_CATALOGUE: '1' },
         reuseExistingServer: false,
         timeout: 120_000,
       },

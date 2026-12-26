@@ -22,6 +22,7 @@ import { PageShell } from '../../components/PageShell'
 import { RetryBanner } from '../../components/RetryBanner'
 import { buttonClass } from '../../components/uiClasses'
 import { useDetailsMenu } from '../../hooks/useDetailsMenu'
+import { useKeyScope } from '../../hooks/useKeyScope'
 import { scrollBehavior, useMediaQuery } from '../../hooks/useMediaQuery'
 import { readPref } from '../../hooks/usePersistedState'
 import { accountKnown, accountStorage, accountWritesBlocked, copiesInDoubt, sessionExpired, useAccountKnown, useSession } from '../../hooks/useSession'
@@ -50,9 +51,11 @@ import '../workspace/stages/review/review.css'
 import { titleKind } from '../workspace/titleKind'
 import { NowCard } from './NowCard'
 import { WatchParty } from './WatchParty'
-import { Bookmarks } from './Bookmarks'
+import { BookmarkButton, Bookmarks } from './Bookmarks'
+import { useBookmarks } from './useBookmarks'
 import { TopicChapterList } from './TopicChapterList'
 import { NotesCard } from './NotesCard'
+import { useSuggestion } from './useSuggestion'
 import { useWatchNotes } from './noteOverlay'
 import { useEarMarks } from './useEarMarks'
 import { useLockScreen } from './useLockScreen'
@@ -64,6 +67,10 @@ import {
 } from './watchLogic'
 import { forgetPlace, keptPlace, noteServerPlace, openedAt, savePlace } from './watchPlace'
 import './watch.css'
+
+// A letter that marks, edits or loops needs focus in the player, the line card or the list; stepping keys do not.
+const KEY_SCOPE = '.watch-player, .watch-now, .watch-list'
+const SCOPED_KEYS = new Set<string | null>(['loop', 'good', 'wrong', 'mixed', 'fix'])
 
 const titleOf = (d: DramaDetail) => d.title_en || d.title_zh || `Title #${d.id}`
 
@@ -154,12 +161,10 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
   const player = useRef<PlayerHandle | null>(null)
   const list = useRef<HTMLOListElement | null>(null)
   const { playerBoxRef, mediaRef, currentId, showCurrent, lineAt, resumedAt, clearResumed, skipTo } = useWatchClock(id, playable, ordered, player, drama)
+  const bookmarks = useBookmarks(id, mediaRef)
   const { resume: backToSound, scrollHandlers } = useFollow(list, currentId)
   // Every move of the playhead by the person also ends "Back where you stopped", which would name a place left behind.
-  const resume = useCallback(() => {
-    backToSound()
-    clearResumed()
-  }, [backToSound, clearResumed])
+  const resume = useCallback(() => { backToSound(); clearResumed() }, [backToSound, clearResumed])
 
   const currentIndex = currentId === null ? -1 : lineIndex.get(currentId) ?? -1
   const current = currentIndex >= 0 ? ordered[currentIndex] : null
@@ -220,7 +225,10 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
   }
   const fixIndex = fix ? lineIndex.get(fix.lineId) : undefined
   const fixLine = fixIndex === undefined ? null : ordered[fixIndex]
+  const { suggestLine, boxFor } = useSuggestion(canEdit ? ordered : [], setLines, say)
+  const shownLine = fixLine ?? suggestLine ?? current
 
+  const { inScope, enter: enterKeyScope } = useKeyScope(KEY_SCOPE)
   // Keys anywhere on the page. The picture's frame answers Space and the arrows itself while it has focus (that press
   // arrives already handled); elsewhere, and on an audio title, which has no frame, they are passed to the player here.
   useShortcut((combo, { inText, event }) => {
@@ -231,6 +239,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
       return true
     }
     if (inText) return false
+    if (SCOPED_KEYS.has(key) && !inScope(event.target)) return false
     if (key === 'loop') {
       player.current?.toggleLoop()
       return true
@@ -253,6 +262,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
     if (key === 'prev' || key === 'next') {
       const to = stepIndex(ordered, currentIndex >= 0 ? currentIndex : null, key === 'next' ? 1 : -1)
       if (to === null) return false
+      enterKeyScope()
       goTo(ordered[to])
       return true
     }
@@ -394,25 +404,25 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
             )}
             {original && ordered.length > 0 && (
               <NowCard
-                line={fixLine ?? current}
-                ear={ears.get((fixLine ?? current)?.id ?? -1)}
+                line={shownLine}
+                ear={ears.get(shownLine?.id ?? -1)}
                 dramaId={id}
                 sourceLanguage={sourceLanguage}
                 canEdit={canEdit}
                 fix={fix}
                 busy={busy}
                 status={markStatus || status}
-                onMark={canEdit ? (verdict) => void mark(fixLine ?? current, verdict) : undefined}
-                check={checkOf(fixLine ?? current, checks)}
+                onMark={canEdit ? (verdict) => void mark(shownLine, verdict) : undefined}
+                check={checkOf(shownLine, checks)}
                 onJump={jumpToMarked}
                 markBusy={markBusy}
-                feedback={canEdit && (fixLine ?? current)?.mark === 'wrong' && !fix ? <LineFeedback key={(fixLine ?? current)?.id} id={id} line={(fixLine ?? current) as ReviewLine} onSaved={(saved) => setLines((ls) => ls?.map((l) => (l.id === saved.id ? saved : l)) ?? ls)} /> : undefined}
-                onOpen={startFix}
+                feedback={canEdit && shownLine?.mark === 'wrong' && !fix ? <LineFeedback key={shownLine.id} id={id} line={shownLine} {...boxFor(shownLine)} /> : undefined}
+                onOpen={() => startFix(suggestLine)}
                 onDraft={setDraft}
                 onSave={() => void save()}
                 onCancel={cancel}
                 onAgain={() => {
-                  const line = fixLine ?? current
+                  const line = shownLine
                   if (!line) return
                   resume()
                   player.current?.playLine(line)
@@ -423,6 +433,8 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
                 mediaRef={mediaRef}
               />
             )}
+            {/* Below the line card, so on a phone the line being spoken stays on the first screen. */}
+            {original && <BookmarkButton bookmarks={bookmarks} canEdit={canEdit} />}
             {original && <SleepTimerCard key={id} boxRef={playerBoxRef} />}
           </div>
           <div className="watch-side">
@@ -465,7 +477,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
           </div>
         </div>
         {/* Under both columns: a card that appears or changes above the lines would move them (and the page) under the person. */}
-        {original && <Bookmarks dramaId={id} mediaRef={mediaRef} canEdit={canEdit} onPlay={playFrom} />}
+        {original && <Bookmarks bookmarks={bookmarks} canEdit={canEdit} onPlay={playFrom} />}
         {original && <WatchParty dramaId={id} mediaRef={mediaRef} joinCode={party} />}
         </>
       )}
@@ -809,11 +821,11 @@ function useLineFix({ id, ordered, lineIndex, canEdit, ready, setLines, player, 
     else offer()
   }, [id, boxOpen, ready, canEdit, known, lineIndex, ordered])
 
-  const startFix = () => {
+  const startFix = (held: ReviewLine | null = null) => {
     if (!canEdit || fix || !ready) return
     const el = mediaRef.current
     if (el && !el.paused) player.current?.togglePlay()
-    const line = lineToFix(ordered, el ? el.currentTime : null, current)
+    const line = held ?? lineToFix(ordered, el ? el.currentTime : null, current)
     if (!line) return
     setStatus('')
     setFix(openFix(line))

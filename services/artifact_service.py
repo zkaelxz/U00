@@ -23,7 +23,7 @@ import db
 from services import ownership_service
 from lib.errors import InvalidInputError, NotFoundError, ServiceError
 
-ARTIFACT_KINDS = ("subtitle", "epub", "audio", "video", "softsub_video", "dubbed_video",
+ARTIFACT_KINDS = ("subtitle", "epub", "audio", "video", "softsub_video", "dubbed_video", "export_video",
                   "archive", "scanlate_zip", "scanlate_pdf", "scanlate_cbz")
 
 _BAD_NAME = "Invalid artifact filename."

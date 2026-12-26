@@ -19,8 +19,9 @@ import env_reader
 from jobs import job_settings
 import memory_headroom
 import stored_settings
-from lib import desktop_session, settings_schema
-from lib.errors import InvalidInputError
+from engine_backends import compatible_server
+from lib import desktop_session, file_lock, settings_schema, url_guard
+from lib.errors import ConflictError, InvalidInputError
 
 # Per settings key, the env var name(s) to read, in priority order -- the
 # first entry is also the canonical name set_engine_key()/set_endpoint_url()
@@ -34,9 +35,13 @@ ENV_NAMES = {
     # (different products, often different projects).
     "gemini": ("BAIHE_GEMINI_KEY", "GEMINI_API_KEY"),
     "openai": ("BAIHE_OPENAI_KEY", "OPENAI_API_KEY"),
+    # No OPENAI_API_KEY here: that key is for OpenAI, and this one goes to whatever server
+    # the owner names.
+    "openai_compatible": ("BAIHE_OPENAI_COMPATIBLE_KEY",),
     "groq": ("BAIHE_GROQ_KEY", "GROQ_API_KEY"),
     "hf_token": ("BAIHE_HF_TOKEN", "HF_TOKEN", "HUGGINGFACE_TOKEN"),
     "ollama_url": ("BAIHE_OLLAMA_URL",),
+    "openai_compatible_url": ("BAIHE_OPENAI_COMPATIBLE_URL",),
     "monthly_cap_usd": ("BAIHE_MONTHLY_CAP_USD",),
 }
 
@@ -52,6 +57,8 @@ def resolve_key(settings_key: str, env_path: str | None = None) -> Optional[str]
     the return value over an API response -- callers that report status
     over HTTP must use key_status()/get_settings_overview() instead.
     """
+    if settings_key == compatible_server.NAME:
+        return compatible_server.saved_key(env_path)
     return env_reader.resolve_env_names(ENV_NAMES.get(settings_key, ()), env_path)
 
 
@@ -64,10 +71,14 @@ def ollama_url() -> str:
 
 def ollama_endpoint_is_loopback() -> bool:
     """Whether the configured Ollama URL points at this PC."""
+    return _is_loopback(ollama_url())
+
+
+def _is_loopback(url: str) -> bool:
     import ipaddress
     from urllib.parse import urlsplit
     try:
-        host = urlsplit(ollama_url()).hostname or ""
+        host = urlsplit(url).hostname or ""
     except ValueError:
         return False
     if host.lower() == "localhost":
@@ -162,6 +173,7 @@ def get_settings_overview(env_path: str | None = None) -> dict:
     so neither can carry a secret."""
     from services import media_upload_service  # imports this module at load
     switch_on = remote_uploads_on()
+    server = compatible_server.saved_server(env_path)
     return {
         "engine_keys": key_status(env_path),
         "gpu_limit_enabled": job_settings.get_gpu_limit_enabled(),
@@ -170,13 +182,14 @@ def get_settings_overview(env_path: str | None = None) -> dict:
         "desktop_popups": desktop_session.has_desktop(),
         "use_gpu": get("use_gpu"),
         "gemini_free_tier": get("gemini_free_tier"),
-        "bulk_auto_resume": get("bulk_auto_resume"),
         "offer_provider_models": get("offer_provider_models"),
         "remote_uploads": switch_on,
         "remote_uploads_since": _remote_uploads_since() if switch_on else None,
         "remote_uploads_auto_off": _auto_off_shown(switch_on),
         "preferences": get_preferences(),
         "endpoints": endpoint_values(env_path),
+        "openai_compatible_free": compatible_server.runs_free(env_path) if server else None,
+        "openai_compatible_at_home": bool(server and server.at_home),
         "upload_max_mb_from_env": media_upload_service.upload_limit_from_env(),
         "effective_upload_max_mb": media_upload_service.max_upload_bytes() // (1024 * 1024),
         "monthly_cap_env_usd": _parse_cap(resolve_key("monthly_cap_usd", env_path)),
@@ -189,7 +202,7 @@ def get_settings_overview(env_path: str | None = None) -> dict:
 # Writable, non-secret switches whose value lives in app_settings under the
 # schema's store_key. Keys are never here (D2); preferences are the schema's
 # pref.* rows, endpoint URLs go through set_endpoint_url.
-_DB_TOGGLES = ("use_gpu", "gemini_free_tier", "bulk_auto_resume", "offer_provider_models")
+_DB_TOGGLES = ("use_gpu", "gemini_free_tier", "offer_provider_models")
 
 # With the opt-in auto-off, a stolen admin cookie's window to fill the disk with uploads
 # ends this long after the switch (or the auto-off) was turned on.
@@ -308,6 +321,8 @@ def _refusal(key: str, reason: str) -> InvalidInputError:
         return InvalidInputError(f"'{key}' is too long.")
     if reason == "control characters":
         return InvalidInputError(f"'{key}' contains characters that are not allowed.")
+    if reason == "not the expected form":
+        return InvalidInputError(f"That can't be used here. {setting.help}")
     if setting.min is None or setting.max is None:
         raise TypeError(f"'{key}' has no range to describe.")
     kind = "whole number" if setting.type == "int" else "number"
@@ -360,6 +375,8 @@ def set_settings(updates: dict, env_path: str | None = None) -> dict:
         else:
             import db
             db.set_app_setting(settings_schema.BY_KEY[key].store_key, value)
+    if "openai_compatible_model" in cleaned:
+        _forget_engine_test(compatible_server.NAME)
     from services import usage_counts_service
     for key in cleaned:
         usage_counts_service.record_setting(key)
@@ -511,6 +528,16 @@ def _choices_for(key: str):
     return _SCHEMA_CHOICES[setting.choices]() if setting.choices else None
 
 
+def _readable_choices(key: str):
+    choices = _choices_for(key)
+    if choices is None or settings_schema.BY_KEY[key].choices != "engines":
+        return choices
+    # A saved engine Baihe no longer has reads as itself, so a run with it is refused by name.
+    # The schema default would move the work to Claude, which costs money, without a word.
+    from engine_backends import engine_registry
+    return (*choices, *engine_registry.REMOVED_ENGINES)
+
+
 def read_once():
     """A block in which each stored setting is read from the database once:
     for read-only views that consult the same settings many times."""
@@ -522,7 +549,7 @@ def get(key: str):
     """The one reader of a declared setting (lib/settings_schema.py), as a typed
     value. A missing, unreadable or invalid stored value reads as the schema
     default. Keys held in .env are secrets and go through resolve_key instead."""
-    return stored_settings.read(key, lambda: _choices_for(key))
+    return stored_settings.read(key, lambda: _readable_choices(key))
 
 
 def is_saved(key: str) -> bool:
@@ -586,6 +613,7 @@ def month_spend_status() -> dict:
     (since an active reset), and when that reset was made."""
     import db
     return {"month_spend_usd": db.get_month_spend(since_reset=False),
+            "month_unpriced_calls": sum(db.get_month_unpriced_calls(since_reset=False).values()),
             "month_spend_imported_usd": db.get_imported_month_spend(),
             "month_spend_counted_usd": db.get_month_spend(),
             "month_spend_reset_at": db.get_month_spend_reset_at()}
@@ -657,7 +685,7 @@ def resolve_detect_backend(detect_backend: str, source_language: str | None = No
 # route shape. Not secrets, but a URL with userinfo or a query could carry
 # one, so those are refused and never echoed back.
 
-ENDPOINT_NAMES = ("ollama_url",)
+ENDPOINT_NAMES = ("ollama_url", "openai_compatible_url")
 _MAX_URL_LENGTH = 300
 
 
@@ -700,6 +728,9 @@ def endpoint_values(env_path: str | None = None) -> dict:
         if raw and name == "ollama_url":
             # What the app really uses, not a hand-edited "localhost:11434".
             raw = settings_schema.normalize_ollama_url(raw)
+        elif raw and name == "openai_compatible_url":
+            server = compatible_server.saved_server(env_path)
+            raw = server.address if server else None
         try:
             out[name] = validate_endpoint_url(raw) if raw else None
         except InvalidInputError:
@@ -712,16 +743,64 @@ def _validate_endpoint_name(name: str):
         raise InvalidInputError("Unknown endpoint.")
 
 
+def _compatible_address(value: str) -> str:
+    """`value`, already validated, as an OpenAI-compatible server's base address: the end of a
+    whole request address someone pasted is dropped. Refuses an address no server can have,
+    and Baihe's own."""
+    from urllib.parse import urlsplit
+    for request_path in ("/chat/completions", "/models"):
+        value = value.removesuffix(request_path).rstrip("/")
+    try:
+        url_guard.is_home_server(value)
+    except url_guard.UnsafeURLError as exc:
+        raise InvalidInputError(str(exc)) from None
+    parts = urlsplit(value)
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    if _is_loopback(value) and port in baihe_own_ports():
+        raise InvalidInputError("That address is this app's own port, not an AI server.")
+    return value
+
+
+def _move_compatible_server(address: Optional[str], env_path: str) -> bool:
+    """Saves the server's address, or clears it with None. The key was typed for the server it
+    was saved with, so it goes when that one does, in the same rewrite of .env: nothing in
+    between can send it to the new one. Returns whether there was a key that is no longer used."""
+    with _ENV_LOCK:
+        before, had_key = resolve_key("openai_compatible_url", env_path), resolve_key(compatible_server.NAME, env_path)
+        moved = not address or bool(
+            before and url_guard.referer_origin(before) != url_guard.referer_origin(address))
+        key_names = ENV_NAMES[compatible_server.NAME] if moved else ()
+        set_env_vars({ENV_NAMES["openai_compatible_url"][0]: address, **dict.fromkeys(key_names)}, env_path)
+        return bool(had_key) and not resolve_key(compatible_server.NAME, env_path)
+
+
+def _write_compatible_key(value: str, env_path: str) -> None:
+    """A key is used only with an address from the same place (.env or the PC's environment), so
+    the address it was typed for is saved beside it."""
+    with _ENV_LOCK:
+        server = compatible_server.saved_server(env_path)
+        address = {ENV_NAMES["openai_compatible_url"][0]: server.address} if server else {}
+        set_env_vars({**address, ENV_NAMES[compatible_server.NAME][0]: value}, env_path)
+
+
 def set_endpoint_url(name: str, value: str, env_path: str | None = None) -> dict:
     _validate_endpoint_name(name)
     if name == "ollama_url" and isinstance(value, str) and value.strip():
         value = settings_schema.normalize_ollama_url(value)
     value = validate_endpoint_url(value)
     env_path = env_path or env_reader.default_env_path()
-    write_env_var(ENV_NAMES[name][0], value, env_path)
+    key_removed = False
+    if name == "openai_compatible_url":
+        key_removed = _move_compatible_server(_compatible_address(value), env_path)
+    else:
+        write_env_var(ENV_NAMES[name][0], value, env_path)
     _forget_engine_test(name)
+    return _endpoint_result(name, env_path, key_removed)
+
+
+def _endpoint_result(name: str, env_path: str, key_removed: bool) -> dict:
     return {"name": name, "url": endpoint_values(env_path)[name],
-            "configured": bool(resolve_key(name, env_path))}
+            "configured": bool(resolve_key(name, env_path)), "key_removed": key_removed}
 
 
 def clear_endpoint_url(name: str, env_path: str | None = None) -> dict:
@@ -729,15 +808,18 @@ def clear_endpoint_url(name: str, env_path: str | None = None) -> dict:
     stays in effect; the result reports what now applies."""
     _validate_endpoint_name(name)
     env_path = env_path or env_reader.default_env_path()
-    remove_env_vars(ENV_NAMES[name], env_path)
+    key_removed = False
+    if name == "openai_compatible_url":
+        key_removed = _move_compatible_server(None, env_path)
+    else:
+        remove_env_vars(ENV_NAMES[name], env_path)
     _forget_engine_test(name)
-    return {"name": name, "url": endpoint_values(env_path)[name],
-            "configured": bool(resolve_key(name, env_path))}
+    return _endpoint_result(name, env_path, key_removed)
 
 
 # Write-only secret keys. URL settings and the numeric cap are
 # not secrets and stay out; only real keys/tokens can be set here.
-KEY_WRITE_ENGINES = ("claude", "deepseek", "gemini", "openai", "groq", "hf_token")
+KEY_WRITE_ENGINES = ("claude", "deepseek", "gemini", "openai", "openai_compatible", "groq", "hf_token")
 _MAX_KEY_LENGTH = 512
 
 
@@ -763,12 +845,18 @@ def _validate_key_value(value) -> str:
     return value
 
 
-_ENV_LOCK = threading.Lock()
+# This process's own threads; env_reader.save_lock keeps other processes out.
+# Reentrant: a caller holds it to write what depends on what it just read.
+_ENV_LOCK = threading.RLock()
 
 
 def _rewrite_env(env_path: str, transform):
-    with _ENV_LOCK:
-        _rewrite_env_locked(env_path, transform)
+    try:
+        with _ENV_LOCK, env_reader.save_lock(env_path):
+            _rewrite_env_locked(env_path, transform)
+    except file_lock.LockTimeout:
+        raise ConflictError("Another Baihe Studio program is saving keys or settings right now, so nothing was "
+                            "changed. Try again in a moment.") from None
 
 
 def _rewrite_env_locked(env_path: str, transform):
@@ -823,7 +911,10 @@ def set_engine_key(engine: str, value: str, env_path: str | None = None) -> dict
     _validate_engine(engine)
     value = _validate_key_value(value)
     env_path = env_path or env_reader.default_env_path()
-    write_env_var(ENV_NAMES[engine][0], value, env_path)
+    if engine == compatible_server.NAME:
+        _write_compatible_key(value, env_path)
+    else:
+        write_env_var(ENV_NAMES[engine][0], value, env_path)
     _forget_engine_test(engine)
     return {"engine": engine, "configured": bool(resolve_key(engine, env_path))}
 

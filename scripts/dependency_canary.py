@@ -60,10 +60,10 @@ MAX_RERUN_IDS = 50
 # distribution name (bs4, multipart) or the package is used through the app
 # (fastapi/starlette routes, the HTTP stack behind sources/).
 PACKAGE_TESTS = {
-    "beautifulsoup4": ("test_sources_*.py", "test_epub_io.py", "test_safe_fetch.py"),
+    "beautifulsoup4": ("test_sources_*.py", "test_epub_io.py"),
     "python-multipart": ("test_api_media_upload*.py", "test_api_bug_reports.py"),
-    "requests": ("test_sources_*.py", "test_safe_fetch.py"),
-    "urllib3": ("test_sources_http_limits.py", "test_safe_fetch.py", "test_b25_redirect_ssrf.py"),
+    "requests": ("test_sources_*.py",),
+    "urllib3": ("test_sources_http_limits.py", "test_b25_redirect_ssrf.py"),
     "fastapi": ("test_api_*.py",),
     "starlette": ("test_api_*.py", "test_auth_login.py"),
     "uvicorn": ("test_api_household_listener.py", "test_shutdown.py"),

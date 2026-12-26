@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { ApiError } from '../../api/client'
-import type { SourcesSettings, SourceSummary } from '../../types/sources'
-import { browserHeldSources, excludedAfterBulkPick, ago, describeSourceError, paceHelp, errorCategoryLabel, healthLine, healthTooltip, healthText, healthTone, looksLikeUrl, FAST_NOTE, paceOptionLabel, PACE_LABELS, pageSummary, pausedFor, sourceProgressPercent, resultsHeader, searchDisabledReason, searchInSummary, searchSourcesParam, until, groupSourcesByKindAndLanguage, searchableSources, selectedSources, sortSourcesByKindAndLanguage, accessMethodLabel, isoDay, sourceStatusLabel, tierLines } from './sourcesFormat'
+import type { SourceDetail, SourcesSettings, SourceStageHealth, SourceSummary } from '../../types/sources'
+import { browserHeldSources, canCheckStages, failingNote, failureKind, stageLabel, stageLine, stageState, excludedAfterBulkPick, ago, libraryMatchMeta, siteResultMeta, siteStatus, describeSourceError, paceHelp, errorCategoryLabel, healthLine, healthTooltip, healthText, healthTone, looksLikeUrl, FAST_NOTE, paceOptionLabel, PACE_LABELS, pageSummary, pausedFor, sourceProgressPercent, resultsHeader, searchAction, searchDisabledReason, searchInSummary, searchSourcesParam, until, groupSourcesByKindAndLanguage, searchableSources, selectedSources, sortSourcesByKindAndLanguage, accessMethodLabel, isoDay, sourceStatusLabel, tierLines } from './sourcesFormat'
 import { groupChapters, limitGroups, seriesSafeHref, seriesView, type SeriesJobLike, seriesLinks, seriesMeta } from './sourcesSeries'
 import { cacheLabel, draftFrom, fieldProblem, CHECK_FIELD, pacingErrors, pacingSummary, profileLine, settingsChanges, settingsSummary } from './sourcesSettings'
 
@@ -17,6 +17,7 @@ const src = (name: string, over: Partial<SourceSummary> = {}): SourceSummary => 
     get_chapter_text: false, get_audio_url: false, login: false,
   },
   extension_only: false,
+  failing_stages: [],
   needs_browser: false,
   import_supported: false,
   auth_supported: false,
@@ -49,17 +50,37 @@ describe('search form', () => {
     expect(looksLikeUrl('Heaven Official')).toBe(false)
   })
 
-  it('explains a disabled Search in order', () => {
-    expect(searchDisabledReason('  ', 2, 2, false)).toBe('Still needed: a title.')
-    expect(searchDisabledReason('https://x', 2, 2, false)).toBe('Enter a title, not a link.')
-    expect(searchDisabledReason('abc', 0, 0, false)).toBe(
+  it('searches a title and opens a link from the one box', () => {
+    expect(searchAction('Heaven', true)).toEqual({ link: false, label: 'Search', reason: null })
+    expect(searchAction(' https://alpha.example/a/c2 ', true)).toEqual({ link: true, label: 'Open link', reason: null })
+    // Looks like a link, but can't be opened as it stands.
+    expect(searchAction('www.alpha.example/a', true)).toEqual({
+      link: true, label: 'Open link', reason: 'Enter a link that starts with http:// or https://.',
+    })
+  })
+
+  it('without the import right a link says why, and a title still searches', () => {
+    expect(searchAction('https://alpha.example/a/c2', false)).toEqual({
+      link: false, label: 'Search',
+      reason: 'Importing from a link needs the Sources import right. Ask the admin to turn it on for you.',
+    })
+    expect(searchAction('Heaven', false).reason).toBeNull()
+  })
+
+  it('asks only for what the viewer may use when the box is empty', () => {
+    expect(searchAction('  ', true).reason).toBe('Still needed: a title or a link.')
+    expect(searchAction('', false).reason).toBe('Still needed: a title.')
+  })
+
+  it('explains why a title cannot be searched, in order', () => {
+    expect(searchDisabledReason(0, 0, false)).toBe(
       'Still needed: a source that can search. Turn one on in Sites.',
     )
-    expect(searchDisabledReason('abc', 0, 0, true)).toBe(
+    expect(searchDisabledReason(0, 0, true)).toBe(
       'Still needed: a source that can search. Turn one on in Sites on the main PC.',
     )
-    expect(searchDisabledReason('abc', 2, 0, false)).toBe('Still needed: at least one source.')
-    expect(searchDisabledReason('abc', 2, 1, false)).toBeNull()
+    expect(searchDisabledReason(2, 0, false)).toBe('Still needed: at least one source.')
+    expect(searchDisabledReason(2, 1, false)).toBeNull()
   })
 
   it('lists enabled sources that can search, and remembers unticked ones only', () => {
@@ -86,10 +107,39 @@ describe('search form', () => {
     expect(searchInSummary(4, 4)).toBe('All 4 searchable sources')
     expect(searchInSummary(2, 4)).toBe('2 of 4 searchable sources')
     expect(searchInSummary(1, 1)).toBe('All 1 searchable source')
-    expect(resultsHeader(12, 2)).toBe('12 results · 2 sources had problems')
-    expect(resultsHeader(1, 0)).toBe('1 result')
+    // The box also looks in the Library, and the summary says so.
+    expect(searchInSummary(12, 12, true)).toBe('Your Library and all 12 searchable sources')
+    expect(searchInSummary(2, 4, true)).toBe('Your Library and 2 of 4 searchable sources')
+    // With no site ticked nothing is searched, so the Library isn't claimed either.
+    expect(searchInSummary(0, 4, true)).toBe('0 of 4 searchable sources')
+    expect(resultsHeader('Heaven', 2)).toBe('Results for "Heaven" · 2 sources had problems')
+    expect(resultsHeader('lotus', 0)).toBe('Results for "lotus"')
     expect(sourceProgressPercent(0.1)).toBe(' 10%')
     expect(sourceProgressPercent(null)).toBe('')
+  })
+
+  it('gives each site result its site, language and one status phrase', () => {
+    expect(siteResultMeta('Site A', src('a', { languages: ['en'] }))).toBe('Site A · English')
+    expect(siteResultMeta('Site C', src('c', { languages: ['zh', 'ko'] }))).toBe('Site C · Chinese / Korean')
+    expect(siteResultMeta('Gone', undefined)).toBe('Gone')
+    expect(siteStatus(src('a'))).toEqual({ text: 'works well', tone: 'ok' })
+    expect(siteStatus(src('a', { health: 'yellow' }))).toEqual({ text: 'slow right now', tone: 'warn' })
+    expect(siteStatus(src('a', { slowed_down: true }))).toEqual({ text: 'slow right now', tone: 'warn' })
+    expect(siteStatus(src('a', { extension_only: true }))).toEqual({ text: 'works through the extension', tone: 'info' })
+    // Paused wins: even an extension-only site is not being asked right now.
+    expect(siteStatus(src('a', { health: 'red', extension_only: true }))).toEqual({ text: 'paused after failures', tone: 'bad' })
+    // A part the site's details list as Failing shows here too, ahead of the gentler phrases.
+    expect(siteStatus(src('a', { failing_stages: ['pages'] }))).toEqual({ text: 'chapter pages failing', tone: 'bad' })
+    expect(siteStatus(src('a', { failing_stages: ['search', 'chapters'], extension_only: true })))
+      .toEqual({ text: 'search, chapter list failing', tone: 'bad' })
+    expect(siteStatus(undefined)).toBeNull()
+  })
+
+  it('says how far a Library match is read', () => {
+    expect(libraryMatchMeta('Manhua', 0)).toBe('Manhua · not started')
+    expect(libraryMatchMeta('Manhua', 20.4)).toBe('Manhua · 20% read')
+    expect(libraryMatchMeta('Novel', 100)).toBe('Novel · finished')
+    expect(libraryMatchMeta('', undefined)).toBe('not started')
   })
 })
 
@@ -184,16 +234,17 @@ describe('header, health and detail', () => {
     const now = 10_000 * 1000
     expect(healthLine({
       light: 'yellow', consecutive_failures: 1, last_success: 10_000 - 7200, last_failure: 10_000 - 120,
-      last_error_type: 'timeout', last_error: null, last_error_category: null, last_latency: 1.24, unavailable_until: null, retry_after: null,
+      last_error_type: 'timeout', last_error_category: null, last_latency: 1.24, unavailable_until: null, retry_after: null,
+      stages: [],
     }, now)).toBe('Last success 2 h ago · last failure 2 min ago (timeout) · 1.2 s')
     expect(healthLine({
       light: 'green', consecutive_failures: 0, last_success: null, last_failure: null, last_error_type: null,
-      last_error: null, last_error_category: null, last_latency: null, unavailable_until: null, retry_after: null,
+      last_error_category: null, last_latency: null, unavailable_until: null, retry_after: null, stages: [],
     })).toBe('No requests yet.')
     const failed = {
       light: 'yellow', consecutive_failures: 1, last_success: null, last_failure: 10_000 - 60,
-      last_error_type: 'LAYOUT_CHANGED', last_error_category: 'layout_changed', last_error: null,
-      last_latency: null, unavailable_until: null, retry_after: null,
+      last_error_type: 'LAYOUT_CHANGED', last_error_category: 'layout_changed',
+      last_latency: null, unavailable_until: null, retry_after: null, stages: [],
     }
     expect(healthLine(failed, now)).toBe('Last failure 1 min ago (layout changed)')
     expect(healthTooltip(failed)).toBe('Error type: LAYOUT_CHANGED')
@@ -209,6 +260,59 @@ describe('header, health and detail', () => {
     expect(ago(null)).toBe('never')
     expect(ago(100, 100_000 + 30_000)).toBe('just now')
     expect(ago(0.001, 3 * 86400 * 1000)).toBe('2 d ago')
+  })
+})
+
+describe('what works on a site, part by part', () => {
+  const NOW = 1_000_000
+  const stage = (over: Partial<SourceStageHealth> = {}): SourceStageHealth => ({
+    stage: 'pages', light: null, last_success: null, last_failure: null, last_error_category: null, ...over,
+  })
+  const line = (over: Partial<SourceStageHealth>) => stageLine(stage(over), NOW * 1000)
+
+  it('names each part and how it is doing', () => {
+    expect((['search', 'series', 'chapters', 'pages'] as const).map((s) => stageLabel(stage({ stage: s })))).toEqual([
+      'Search', 'Series page', 'Chapter list', 'Chapter pages',
+    ])
+    expect((['green', 'yellow', 'red', null] as const).map((light) => stageState(light))).toEqual([
+      { text: 'Working', tone: 'ok' }, { text: 'Last try failed', tone: 'warn' },
+      { text: 'Failing', tone: 'bad' }, { text: 'Not used yet', tone: 'neutral' },
+    ])
+  })
+
+  it('says when it last worked, when it last failed and why', () => {
+    expect(line({})).toBe('')
+    expect(line({ last_success: NOW - 7200 })).toBe('Last worked 2 h ago')
+    expect(line({ last_success: NOW - 7200, last_failure: NOW - 300, last_error_category: 'site_down' })).toBe(
+      'Last worked 2 h ago · last failed 5 min ago (site error)',
+    )
+    // A kind with nothing plain to say about it leaves the reason out.
+    expect(line({ last_failure: NOW - 300, last_error_category: 'other' })).toBe('Last failed 5 min ago')
+    expect([failureKind('layout_changed'), failureKind('new_thing'), failureKind(null)]).toEqual(['layout changed', null, null])
+    // One part failing doesn't put the site down.
+    expect(failureKind('site_down')).toBe('site error')
+  })
+
+  it('says why a chapter keeps failing in plain words, never an address, a path or a code', () => {
+    const chapter = { chapter_id: 'c1', title: 'One', error: '', attempts: 4, last_attempt: NOW - 7200, error_category: null }
+    const note = (error: string, error_category: string | null) => failingNote({ ...chapter, error, error_category }, NOW * 1000)
+    const after = ' · tried 4 times, last 2 h ago'
+    expect(note('SERVER_ERROR: STATIC_HTTP at https://site.example/c/2', 'site_down')).toBe(`site error${after}`)
+    expect(note('PURCHASE_REQUIRED: Locked.', 'needs_sign_in')).toBe(`needs a sign-in or a purchase${after}`)
+    expect(note('UNKNOWN: This chapter has too many pages to save.', 'other')).toBe(`This chapter has too many pages to save${after}`)
+    expect(note('UNKNOWN: failed at https://site.example/c/2', 'other')).toBe(`failed${after}`)
+    expect(note('open /home/alex/lib/x failed', null)).toBe(`failed${after}`)
+    expect(failingNote({ ...chapter, attempts: 1, last_attempt: null }, NOW * 1000)).toBe('failed · tried 1 time')
+  })
+
+  it('offers Check now only where a plain request may be sent', () => {
+    const detail = (over: Partial<SourceDetail> = {}, retry_after: number | null = null) =>
+      ({ ...src('a'), health_detail: { retry_after }, ...over }) as SourceDetail
+    expect(canCheckStages(detail())).toBe(true)
+    expect(canCheckStages(detail({ enabled: false }))).toBe(false)
+    expect(canCheckStages(detail({ needs_browser: true }))).toBe(false)
+    expect(canCheckStages(detail({ extension_only: true }))).toBe(false)
+    expect(canCheckStages(detail({}, 240))).toBe(false)
   })
 })
 

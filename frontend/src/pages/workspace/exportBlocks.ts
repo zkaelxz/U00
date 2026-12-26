@@ -3,9 +3,10 @@
 import { stageLabel } from './stages'
 import type { TitleKind } from './titleKind'
 
-export type ExportBlockId = 'softsub_video' | 'burned_video' | 'dubbed_video' | 'audiobook' | 'epub' | 'subtitles'
+export type ExportBlockId = 'export_video' | 'softsub_video' | 'burned_video' | 'dubbed_video' | 'audiobook' | 'epub' | 'subtitles'
 
 export const EXPORT_BLOCK_TITLES: Record<ExportBlockId, string> = {
+  export_video: 'Export video',
   softsub_video: 'Video with a subtitle track',
   burned_video: 'Burned-in video',
   dubbed_video: 'Video with the dub audio',
@@ -15,18 +16,18 @@ export const EXPORT_BLOCK_TITLES: Record<ExportBlockId, string> = {
 }
 
 const ORDER: Record<TitleKind, ExportBlockId[]> = {
-  // The subtitle file sits second, right under the subtitle-track video it is the alternative to.
-  video: ['softsub_video', 'subtitles', 'burned_video', 'dubbed_video', 'audiobook', 'epub'],
-  audio: ['audiobook', 'dubbed_video', 'softsub_video', 'burned_video', 'subtitles', 'epub'],
-  novel: ['epub', 'audiobook', 'subtitles', 'softsub_video', 'burned_video', 'dubbed_video'],
+  // The subtitle file sits second, right under the video export it is the alternative to.
+  video: ['export_video', 'subtitles', 'softsub_video', 'burned_video', 'dubbed_video', 'audiobook', 'epub'],
+  audio: ['audiobook', 'export_video', 'dubbed_video', 'softsub_video', 'burned_video', 'subtitles', 'epub'],
+  novel: ['epub', 'audiobook', 'subtitles', 'export_video', 'softsub_video', 'burned_video', 'dubbed_video'],
   comic: [],
-  // Today's layout: the subtitle file, then the media jobs in their old order, then EPUB.
-  subtitle: ['subtitles', 'audiobook', 'burned_video', 'softsub_video', 'dubbed_video', 'epub'],
+  // The subtitle file, then the media jobs, then EPUB.
+  subtitle: ['subtitles', 'audiobook', 'export_video', 'burned_video', 'softsub_video', 'dubbed_video', 'epub'],
 }
 
 // The exports that fit each kind. The others stay hidden rather than showing a "not available" note.
 const FITS: Record<TitleKind, ExportBlockId[]> = {
-  video: ['softsub_video', 'burned_video', 'dubbed_video', 'subtitles'],
+  video: ['export_video', 'softsub_video', 'burned_video', 'dubbed_video', 'subtitles'],
   audio: ['audiobook', 'subtitles'],
   novel: ['epub', 'audiobook', 'subtitles'],
   // A comic exports its pages from Scanlate, so the Export stage has no block for it.
@@ -41,6 +42,7 @@ export type ExportFacts = Partial<Pick<ExportInputs, 'hasSourceVideo' | 'hasDub'
 // which only a novel has, so it is never an extra.
 function hasMediaFor(id: ExportBlockId, f: ExportFacts): boolean {
   switch (id) {
+    case 'export_video':
     case 'softsub_video':
     case 'burned_video':
       return f.hasSourceVideo === true
@@ -53,8 +55,8 @@ function hasMediaFor(id: ExportBlockId, f: ExportFacts): boolean {
   }
 }
 
-// The Simple view offers the two exports most titles need; the rest (burned-in, dub, audiobook, EPUB) are in Full.
-export const SIMPLE_EXPORT_BLOCKS: ExportBlockId[] = ['softsub_video', 'subtitles']
+// The Simple view offers the two exports most titles need; the rest (the one-purpose videos, audiobook, EPUB) are in Full.
+export const SIMPLE_EXPORT_BLOCKS: ExportBlockId[] = ['export_video', 'subtitles']
 
 /** Without `facts`, only what fits the kind; a novel's EPUB also needs novel-narration mode. */
 export function exportBlockOrder(kind: TitleKind, facts: ExportFacts = {}): ExportBlockId[] {
@@ -104,6 +106,7 @@ export function exportBlockReason(id: ExportBlockId, i: ExportInputs): string | 
   const noVideo = i.hasSourceVideo === false
   const noFfmpeg = i.ffmpegFound === false
   switch (id) {
+    case 'export_video':
     case 'softsub_video':
     case 'burned_video':
       return noVideo ? noSourceVideo(i.kind) : noFfmpeg ? NO_FFMPEG : null

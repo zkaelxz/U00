@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AuthMe } from '../../api/auth'
 import type { AdminUser } from '../../types/adminUsers'
 import {
-  activeAdminCount, ADMIN_PC_ONLY, adminTargetBlock, auditActionLabel, auditActor,
+  activeAdminCount, ADD_PRESETS, addPersonLabel, addPersonRequest, ADMIN_PC_ONLY, adminTargetBlock, auditActionLabel, auditActor,
   auditTime, canChangeUsers, MAX_PAID_LIMIT_USD, paidSpendText, parsePaidLimit, canViewUsers, deactivateBlock, holds, revokeAdminBlock, revokeBlock, rowBlocks,
   rightAbout, rightName, sessionsText, showDeleteUser, showRevokeAdmin, showRights, userName,
   jobsTodayText, lastSeenText, parseJobLimit, matchesPerson, personShortName, personStatus, readDisplayName, readJobLimit, readPaidLimit,
@@ -182,6 +182,11 @@ describe('paid-engine limit', () => {
       .toBe('Paid engines this month: $1.50 of their $5.00 limit')
     expect(paidSpendText(user({ month_paid_spend_usd: 5, monthly_paid_cap_usd: 5 })))
       .toBe('Paid engines this month: $5.00 of their $5.00 limit (limit reached, so paid engines are off for them)')
+    expect(paidSpendText(user({ month_unpriced_calls: 5 }))).toBe('Paid engines this month: 5 calls with no known price')
+    expect(paidSpendText(user({ month_paid_spend_usd: 1.5, month_unpriced_calls: 1 })))
+      .toBe('Paid engines this month: $1.50, plus 1 call with no known price')
+    expect(paidSpendText(user({ month_unpriced_calls: 5, monthly_paid_cap_usd: 5 })))
+      .toBe('Paid engines this month: $0.00 of their $5.00 limit, plus 5 calls with no known price')
   })
 
   it('accepts only a positive dollar amount up to the maximum', () => {
@@ -249,5 +254,31 @@ describe('People rows', () => {
     expect(matchesPerson(sam, 'sam@')).toBe(true)
     expect(matchesPerson(sam, 'jordan')).toBe(false)
     expect(matchesPerson(sam, '  ')).toBe(true)
+  })
+})
+
+describe('add a person', () => {
+  const form = { email: ' kim@example.com ', name: ' Kim ', preset: 'member' as const, paidLimit: '', extension: true }
+
+  it('offers the two presets, Household member first', () => {
+    expect(ADD_PRESETS.map((p) => p.label)).toEqual(['Household member', 'Member + paid AI'])
+  })
+
+  it('a household member gets the extension switch and no limit', () => {
+    expect(addPersonRequest(form)).toEqual({ value: { email: 'kim@example.com', display_name: 'Kim', preset: 'member', extension_send: true } })
+  })
+
+  it('a paid member needs their own limit, sent as dollars', () => {
+    expect(addPersonRequest({ ...form, preset: 'paid', paidLimit: '$12.50' })).toEqual({
+      value: { email: 'kim@example.com', display_name: 'Kim', preset: 'paid', extension_send: true, monthly_paid_cap_usd: 12.5 },
+    })
+    for (const bad of ['', '0', 'five', String(MAX_PAID_LIMIT_USD + 1)]) {
+      expect(addPersonRequest({ ...form, preset: 'paid', paidLimit: bad })).toHaveProperty('problem')
+    }
+  })
+
+  it('the button names the person once a name is typed', () => {
+    expect(addPersonLabel('  Kim   Example ')).toBe('Add Kim Example')
+    expect(addPersonLabel(' ')).toBe('Add person')
   })
 })

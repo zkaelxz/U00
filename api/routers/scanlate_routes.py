@@ -7,6 +7,7 @@ list and the original/typeset images.
 
 - GET  /dramas/{id}/config                  library.read
 - GET  /dramas/{id}/pages/{pid}             lines.read   (regions carry text)
+- GET  /dramas/{id}/pages/{pid}/layout-preview  lines.read   (where the English would sit)
 - PATCH /dramas/{id}/pages/{pid}/regions/{rid}  lines.edit + lines.read (one text box, compare-and-set
                                               on the page rev; 409 when stale)
 - POST /dramas/{id}/pages/{pid}/regions     lines.edit + lines.read (a new text box, same check)
@@ -39,11 +40,13 @@ from api.auth import engine_for_caller, is_at_pc, require_engines_allowed, requi
 from api.schemas.scanlate import (ScanlateRegionRedoRequest, ScanlateConfig, ScanlateExportRequest, ScanlateJobStarted,
                                   ScanlatePageDetail, ScanlateRenderRequest, ScanlateRunNotes,
                                   ScanlateRunRequest, ScanlateUploadResult)
-from api.schemas import (ComicEraseRequest, ComicRegionCreateRequest, ComicRegionEditRequest,
+from api.schemas import (ComicEraseRequest, ComicPageChecked, ComicPageCheckedRequest, ComicReplaceApplied, ComicReplaceApplyRequest, ComicLayoutPreview,
+                         ComicReplacePreview, ComicReplaceRequest, ComicReplaceUndone, ComicReplaceUndoRequest,
+                         ComicRegionCreateRequest, ComicRegionEditRequest,
                          ComicRegionUndoRequest, error_responses)
 from lib.capped_request import read_capped_form
 from comic import page_import_limits
-from services import (scanlate_hand_erase_service, scanlate_region_redo_service, model_readiness_service, scanlate_pages_service,
+from services import (scanlate_find_replace_service, scanlate_hand_erase_service, scanlate_region_redo_service, model_readiness_service, scanlate_pages_service,
                       scanlate_render_service, scanlate_run_service)
 from lib.errors import InvalidInputError
 
@@ -66,6 +69,13 @@ def get_config(drama_id: int = Path(ge=1, le=2**31 - 1)):
             summary="One page: its regions by stable id, rev and last run notes (no paths)")
 def get_page(drama_id: int = Path(ge=1, le=2**31 - 1), page_id: int = Path(ge=1, le=2**31 - 1)):
     return scanlate_pages_service.get_page_detail(drama_id, page_id)
+
+
+@router.get("/dramas/{drama_id}/pages/{page_id}/layout-preview", dependencies=[require_permission("lines.read")],
+            response_model=ComicLayoutPreview, responses=error_responses(400, 404, 422, 429),
+            summary="Where typesetting would set each text box's lines, without drawing the page (no paths)")
+def get_layout_preview(drama_id: int = Path(ge=1, le=2**31 - 1), page_id: int = Path(ge=1, le=2**31 - 1)):
+    return scanlate_render_service.preview_layout(drama_id, page_id)
 
 
 _EDIT_ERRS = error_responses(404, 409, 422)
@@ -154,6 +164,42 @@ def post_erase(body: ComicEraseRequest, drama_id: int = Path(ge=1, le=2**31 - 1)
 def post_undo(body: ComicRegionUndoRequest, drama_id: int = Path(ge=1, le=2**31 - 1),
               page_id: int = Path(ge=1, le=2**31 - 1)):
     return scanlate_pages_service.undo_region_edit(drama_id, page_id, body.expected_rev)
+
+
+@router.post("/dramas/{drama_id}/replace-text/preview",
+             dependencies=[require_permission("lines.edit", "lines.read")],
+             response_model=ComicReplacePreview, responses=_ERRS,
+             summary="Count and sample what a find and replace of the English would change; writes nothing")
+def post_replace_preview(body: ComicReplaceRequest, drama_id: int = Path(ge=1, le=2**31 - 1)):
+    return scanlate_find_replace_service.preview(
+        drama_id, body.find, body.replace, body.case_sensitive, body.whole_word)
+
+
+@router.post("/dramas/{drama_id}/replace-text",
+             dependencies=[require_permission("jobs.start", "lines.edit", "lines.read")],
+             response_model=ComicReplaceApplied, responses=_ERRS,
+             summary="Replace the English in every matching text box of the title, then redraw those pages; "
+                     "409 when the matches differ from expected_matches")
+def post_replace_apply(body: ComicReplaceApplyRequest, drama_id: int = Path(ge=1, le=2**31 - 1)):
+    return scanlate_find_replace_service.apply(
+        drama_id, body.find, body.replace, body.case_sensitive, body.whole_word, body.expected_matches)
+
+
+@router.post("/dramas/{drama_id}/replace-text/undo",
+             dependencies=[require_permission("jobs.start", "lines.edit", "lines.read")],
+             response_model=ComicReplaceUndone, responses=_ERRS,
+             summary="Put back the English a find and replace changed, except boxes edited since")
+def post_replace_undo(body: ComicReplaceUndoRequest, drama_id: int = Path(ge=1, le=2**31 - 1)):
+    return scanlate_find_replace_service.undo(drama_id, [c.model_dump() for c in body.changes])
+
+
+@router.post("/dramas/{drama_id}/pages/{page_id}/checked",
+             dependencies=[require_permission("lines.edit", "lines.read")],
+             response_model=ComicPageChecked, responses=_ERRS,
+             summary="Mark the page checked (proofread) or not; not an edit, so no rev is needed")
+def post_checked(body: ComicPageCheckedRequest, drama_id: int = Path(ge=1, le=2**31 - 1),
+                 page_id: int = Path(ge=1, le=2**31 - 1)):
+    return scanlate_pages_service.set_checked(drama_id, page_id, body.checked)
 
 
 @router.get("/dramas/{drama_id}/run-notes",dependencies=[require_permission("library.read")],

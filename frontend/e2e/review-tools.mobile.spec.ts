@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 import { expect, test } from './fixtures'
-import { openTab } from './reviewFolds'
-import { openReviewFilters } from './reviewToolbar'
+import { hitHeight, installHitArea } from './hitArea'
+import { openTab, unfoldTools } from './reviewFolds'
+import { openReviewFilters, openReviewMore } from './reviewToolbar'
 import { clearDrama3Lines, clearReviewResults, seedReviewResults } from './reviewResultsSeed'
 import { seedVideo } from './playerMocks'
 import { e2eLibraryDir } from './e2eLibrary'
@@ -22,7 +23,6 @@ test('phone: every group fits the width, light and dark', async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme })
     await page.goto('about:blank')
     await page.goto('/#/drama/3/review')
-    await expect(page.getByRole('tablist', { name: 'Review tools' })).toBeVisible()
     for (const tab of ['Look for problems', 'Change many lines', 'Records', 'Finish']) {
       await openTab(page, tab)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${tab} ${scheme}`).toBe(true)
@@ -37,6 +37,8 @@ test('phone: the four group names show whole at 390 and 320 wide, wrapping rathe
     await page.goto('about:blank')
     await page.goto('/#/drama/3/review')
     const tablist = page.getByRole('tablist', { name: 'Review tools' })
+    await expect(page.locator('.review-toolbox-fold')).toBeVisible()
+    await unfoldTools(page)
     await expect(tablist.getByRole('tab')).toHaveText([/^Look for problems/, /^Change many lines/, /^Records/, /^Finish/])
     const fit = await tablist.evaluate((list) => ({
       row: list.scrollWidth <= list.clientWidth,
@@ -93,4 +95,80 @@ test('phone: a tap on the (i) above the filters explains each count, and a secon
   await expect(help).toBeVisible()
   await button.tap()
   await expect(help).toBeHidden()
+})
+
+test('phone: Find and replace… leads More\'s tools; it opens with the cursor in Find, and closing goes back to More', async ({ page }) => {
+  seedReviewResults()
+  await page.goto('/#/drama/3/review')
+  const sheet = await openReviewMore(page)
+  const tools = sheet.getByRole('region', { name: 'Tools' })
+  await expect(tools.getByRole('button').first()).toHaveText('Find and replace…')
+  await tools.getByRole('button', { name: 'Find and replace…' }).tap()
+  await expect(sheet).toBeHidden()
+  const panel = page.getByRole('region', { name: 'Find and replace' })
+  await expect(panel.getByLabel('Find', { exact: true })).toBeFocused()
+  await expect(panel.getByLabel('Find', { exact: true })).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await panel.getByRole('button', { name: 'Close' }).tap()
+  await expect(panel).toHaveCount(0)
+  await expect(page.locator('.review-toolbar').getByRole('button', { name: 'More', exact: true })).toBeFocused()
+})
+
+test('phone: the tools wait behind one button that names Coverage\'s notes; More goes to them, and Back to lines returns to the open line', async ({ page }) => {
+  await installHitArea(page)
+  seedReviewResults()
+  execFileSync(process.env.PYTHON ?? 'python', ['-c', `import db
+db.configure_library_dir(${JSON.stringify(libraryDir)})
+from core import Line
+db.save_lines(3, [Line(idx=i, start=i*2.0, end=i*2.0+1.5, zh=f'第{i}句', en=f'Line number {i} translated text') for i in range(60)])`], { cwd: repoRoot })
+  await page.goto('/#/drama/3/review')
+  const fold = page.getByRole('button', { name: /^Checks and tools/ })
+  const tabs = page.getByRole('tablist', { name: 'Review tools' })
+  const back = page.getByRole('button', { name: 'Back to lines' })
+  await expect(fold).toHaveText(/^Checks and tools · \d+ coverage notes? ▾$/)
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(tabs).toBeHidden()
+  await expect(back).toHaveCount(0)
+  expect(await hitHeight(fold)).toBeGreaterThanOrEqual(44)
+  const line = page.locator('.review-line').filter({ has: page.locator('.review-idx', { hasText: /^#20$/ }) })
+  await line.getByTestId('line-en').tap()
+  await expect(line).toHaveAttribute('aria-current', 'true')
+
+  const sheet = await openReviewMore(page)
+  const entry = sheet.locator('.review-more-sheet').getByRole('button').first()
+  await expect(entry).toHaveText('Checks and tools')
+  expect(await hitHeight(entry)).toBeGreaterThanOrEqual(44)
+  await entry.tap()
+  await expect(sheet).toBeHidden()
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  await expect(fold).toHaveText('Checks and tools ▴')
+  await expect(fold).toBeFocused()
+  await expect(tabs).toBeInViewport({ ratio: 1 })
+  // Not under the sticky header or the line bar: a tap in its middle reaches it.
+  expect(await fold.evaluate((b) => {
+    const r = b.getBoundingClientRect()
+    return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+  })).toBe(true)
+
+  // A choice made in the tools survives folding them.
+  await openTab(page, 'Change many lines')
+  await fold.tap()
+  await expect(tabs).toBeHidden()
+  await fold.tap()
+  await expect(tabs.getByRole('tab', { name: 'Change many lines' })).toHaveAttribute('aria-selected', 'true')
+
+  expect(await hitHeight(back)).toBeGreaterThanOrEqual(44)
+  await back.tap()
+  await expect(line).toBeFocused()
+  await expect(line).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  // With no line to go to, it goes to the top, where the search that found none is.
+  await page.locator('.review-search-toggle').tap()
+  await page.getByPlaceholder('Search lines').fill('no such line')
+  await expect(page.locator('.review-line')).toHaveCount(0)
+  await page.evaluate(() => window.scrollTo(0, 150))
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(150)
+  await back.tap()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
 })

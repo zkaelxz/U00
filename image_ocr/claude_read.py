@@ -268,8 +268,9 @@ def build_cues(per_sample: list, timestamps: list, interval: float) -> list:
     furniture = [t["norm"] for t in tracks if seconds(t) >= FURNITURE_SECONDS]
     kept = [t for t in tracks if not any(same(t["norm"], other) for other in furniture)]
     kept.sort(key=lambda t: (t["first"], t["place"]))
-    return [{"start": timestamps[t["first"]], "end": timestamps[t["last"]] + interval,
-             "text": t["votes"].most_common(1)[0][0]} for t in kept]
+    spans = [hardsub_ocr.cue_span(timestamps[t["first"]], timestamps[t["last"]], interval) for t in kept]
+    return [{"start": start, "end": end, "text": t["votes"].most_common(1)[0][0]}
+            for t, (start, end) in zip(kept, spans)]
 
 
 def read(frames: list, language: str, interval: float, engine, gate, cancel_check=None,

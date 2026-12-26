@@ -27,6 +27,8 @@ export interface EditorRegion {
   align: string | null
   outline: string | null
   line_spacing: number | null
+  tilt: number | null
+  effects: unknown
 }
 
 export interface EditorStub {
@@ -41,21 +43,24 @@ export interface EditorStub {
   patches: { path: string; body: { expected_rev: number; expected?: unknown; changes: Record<string, unknown> } }[]
   undos: { expected_rev: number }[]
   redos: { expected_rev: number; mode: string }[]
-  erases: { expected_rev: number; strokes: { r: number; p: number[][] }[] }[]
+  erases: { expected_rev: number; strokes: { r: number; p: number[][]; m?: string }[] }[]
   renders: unknown[]
   pageGets: number
+  // Layout previews answered so far; `layoutFails` refuses the next one.
+  layouts: number
+  layoutFails: boolean
 }
 
 const region = (id: number, idx: number, x: number, y: number, text: string, source: string): EditorRegion => ({
   id, idx, x, y, w: 300, h: 100, source_text: source, translated_text: text, font_size: 18, font_category: 'regular',
   kind: 'bubble', skip: false, include_sfx: false, text_color: null, locked: false,
-  align: null, outline: null, line_spacing: null,
+  align: null, outline: null, line_spacing: null, tilt: null, effects: null,
 })
 
 export async function mockEditor(page: Page): Promise<EditorStub> {
   const comic = await mockComic(page, { id: 7, pageCount: 4, width: 800, height: 1200, rendered: [0] })
   const stub: EditorStub = {
-    comic, rev: 1, history: [], conflictNext: false, posts: [], patches: [], undos: [], redos: [], erases: [], renders: [], pageGets: 0,
+    comic, rev: 1, history: [], conflictNext: false, posts: [], patches: [], undos: [], redos: [], erases: [], renders: [], pageGets: 0, layouts: 0, layoutFails: false,
     regions: [
       region(11, 0, 100, 100, 'I told you not to open that door.', '我告诉过你别开那扇门。'),
       region(12, 1, 400, 600, 'Then who is standing behind you?', '那你身后站着的是谁？'),
@@ -72,6 +77,20 @@ export async function mockEditor(page: Page): Promise<EditorStub> {
   await page.route(new RegExp(`/api/scanlate/dramas/7/pages/${pid}$`), (route) => {
     stub.pageGets += 1
     return json(route, detail())
+  })
+  await page.route(new RegExp(`/api/scanlate/dramas/7/pages/${pid}/layout-preview$`), (route) => {
+    if (stub.layoutFails) {
+      stub.layoutFails = false
+      return json(route, { error: { code: 'internal', message: 'Something went wrong.' } }, 500)
+    }
+    stub.layouts += 1
+    return json(route, {
+      page_id: pid, width: 800, height: 1200,
+      regions: stub.regions.filter((r) => r.translated_text).map((r, i) => ({
+        id: r.id, size: i ? 9 : 20, tiny: i > 0, angle: i ? -12 : 0,
+        lines: [{ text: r.translated_text, x: r.x + 20, y: r.y + 30, w: r.w - 40, h: 24 }],
+      })),
+    })
   })
   await page.route(new RegExp(`/api/scanlate/dramas/7/pages/${pid}/regions$`), (route) => {
     // The reader's text-box list (a GET) is answered by mockComic.

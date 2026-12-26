@@ -10,6 +10,7 @@ from lib import clock
 
 __all__ = [
     "API_VERSION",
+    "LetteringEffects",
     "ErrorInfo",
     "ErrorResponse",
     "error_responses",
@@ -26,6 +27,7 @@ __all__ = [
     "NotificationStatus",
     "NotificationTarget",
     "SourcesUrlImportRequest",
+    "SourceFailedChapter",
     "DiagnosticsInstallResult",
     "DiagnosticsTorchVerify",
     "AssStyleOverrides",
@@ -88,6 +90,8 @@ class TranslateEngine(BaseModel):
     name: str
     label: str
     free: bool
+    # It costs money its server counts and Baihe can't.
+    price_unknown: bool = False
     models: Optional[List[str]] = None
     # Label for an offered model that has no built-in entry (id -> text).
     model_labels: Dict[str, str] = Field(default_factory=dict)
@@ -234,6 +238,16 @@ class SourcesUrlImportRequest(BaseModel):
     drama_id: int = Field(ge=1)
 
 
+class SourceFailedChapter(BaseModel):
+    """A chapter an import or a save could not get."""
+    chapter_id: str
+    title: str
+    error: str
+    attempts: int = Field(description="How many times in a row the site failed to give this chapter.")
+    last_attempt: Optional[float] = Field(description="When it last did; null when it never has.")
+    error_category: Optional[str] = Field(description="As in SourceHealth; null when the last failure was not the site's.")
+
+
 class DiagnosticsInstallResult(BaseModel):
     package: str
     ok: bool
@@ -360,6 +374,7 @@ class BenchmarkJudgeEstimate(BaseModel):
     engine: str
     model: Optional[str] = None
     estimated_cost_usd: float
+    price_unknown: bool = False
     cap_applies: bool
     same_as_tested: List[str] = Field(default_factory=list)
     warning: Optional[str] = None
@@ -369,6 +384,7 @@ class BenchmarkConfigEstimate(BaseModel):
     engine: str
     model: Optional[str] = None
     estimated_cost_usd: float
+    price_unknown: bool = False
     cap_applies: bool
 
 
@@ -377,6 +393,8 @@ class BenchmarkEstimate(BaseModel):
     case_count: int
     configs: List[BenchmarkConfigEstimate]
     estimated_cost_usd: float
+    # An engine's price is not known, so its part is missing from the figure above.
+    price_unknown: bool = False
     monthly_cap_usd: float
     month_spend_usd: float
     remaining_usd: Optional[float] = None
@@ -393,3 +411,13 @@ class PlaceTime(BaseModel):
 
     def server_at_ms(self) -> Optional[int]:
         return clock.device_time_ms(self.at_ms, self.sent_at_ms)
+
+
+class LetteringEffects(BaseModel):
+    """Hand-set looks of one text box's lettering; a missing field is plain lettering.
+    stretch_x and stretch_y scale the letters across the box (1 = as drawn)."""
+    model_config = ConfigDict(extra="forbid")
+    shadow: bool = False
+    gradient: Optional[str] = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    stretch_x: Optional[float] = Field(None, ge=0.5, le=2.5)
+    stretch_y: Optional[float] = Field(None, ge=0.5, le=2.5)

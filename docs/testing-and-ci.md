@@ -8,7 +8,7 @@ Role files (`.claude/agents/*.md`) link here instead of restating it.
 1. **While iterating:** run the test file or selection for what you touched (`python run_tests.py <path>` or `-k`; `run_tests.py` forwards arguments to pytest).
 2. **When a change crosses a shared module** (database layer, `background_jobs`, `engine_backends`, API schemas, `services/`): also run the relevant subsystem tests.
 3. **Before pushing:** the area's tests plus the guard set ("Guard set and lean output" below; `python tools/check_change.py` prints both for your diff); for the frontend also `npx tsc -b` (`tsc --noEmit` checks nothing here: the root tsconfig only has project references), `npm run lint` (it also type-checks `e2e/`) and `npx vitest run` from `frontend/`, and the one Playwright spec for a changed UI flow. CI then runs the jobs the change needs (see "Which jobs a change runs"; the full suite is `python run_tests.py -q -n auto`) on the PR; don't repeat the full suite locally. Run it locally only when CI is not the gate (below) or a reviewer asks for it: `python -m pytest -q -n auto -p no:cacheprovider -o addopts=""`, and for the frontend `npm run lint`, `npm test`, `npm run build` and `npm run e2e` from `frontend/`.
-   `npm run e2e` runs three Playwright projects: `desktop` (every spec except files matching `mobile.spec.ts` and the tests tagged `@catalogue`), `catalogue` (only the `@catalogue` tests in `e2e/discover.spec.ts`, against a second build with the Discover Catalogue tab switched on: that flag is compiled into the bundle, so the default build cannot show the tab; `E2E_CATALOGUE_PORT` moves its server off 4175) and `phone` (390x844, touch, every `e2e/*mobile.spec.ts` match, such as `mobile.spec.ts`, `settings.mobile.spec.ts` and `review-results-mobile.spec.ts`: no sideways scroll and 44px nav links, stage tabs and primary buttons on Library, each workspace stage, Settings and Diagnostics). `--project=phone` runs just the phone checks. In CI the e2e job also writes `test-results/results.json` and `tools/check_e2e_skips.py` fails the shard on any skipped test not listed in `e2e/skip-allowlist.json` (Playwright counts a skip as a pass, so a dropped OpenCV install would otherwise go unnoticed); add an entry only for a skip that is meant to stay. With a preinstalled Chromium set `PLAYWRIGHT_CHROMIUM_PATH` (e.g. `/opt/pw-browsers/chromium`); `E2E_API_PORT`/`E2E_WEB_PORT` move the servers off the default 8611/4174. `E2E_WORKERS=N` (needs `E2E_PREBUILT=1`) runs N workers, each with its own API, library (`frontend/test-results/e2e-library-<n>`) and web servers on ports 10 apart; `e2e/support/test.ts` (the `@playwright/test` path alias in `e2e/tsconfig.json`) points each worker's pages at its own servers, and a spec that seeds the library by script takes the folder from `e2eLibraryDir` in `e2e/e2eLibrary.ts`. The CI e2e jobs run 3 workers and retry a failed test once (a pass on the retry is listed as flaky in the job log; two failures fail the shard). With `E2E_PREBUILT=1` the web servers only run `vite preview` on an existing `dist` and `dist-catalogue` (CI builds both in a step of its own, so a slow build can't run out a server's start-up timeout). `E2E_WORKERS=N` (default 1; CI uses 3) runs N workers, each with its own API, library and web servers on ports 10 apart; above 1 it needs `E2E_PREBUILT=1` and a built `dist` and `dist-catalogue`.
+   `npm run e2e` runs two Playwright projects: `desktop` (every spec except files matching `mobile.spec.ts`) and `phone` (390x844, touch, every `e2e/*mobile.spec.ts` match, such as `mobile.spec.ts`, `settings.mobile.spec.ts` and `review-results-mobile.spec.ts`: no sideways scroll and 44px nav links, stage tabs and primary buttons on Library, each workspace stage, Settings and Diagnostics). `--project=phone` runs just the phone checks. In CI the e2e job also writes `test-results/results.json` and `tools/check_e2e_skips.py` fails the shard on any skipped test not listed in `e2e/skip-allowlist.json` (Playwright counts a skip as a pass, so a dropped OpenCV install would otherwise go unnoticed); add an entry only for a skip that is meant to stay. With a preinstalled Chromium set `PLAYWRIGHT_CHROMIUM_PATH` (e.g. `/opt/pw-browsers/chromium`); `E2E_API_PORT`/`E2E_WEB_PORT` move the servers off the default 8611/4174. `E2E_WORKERS=N` (needs `E2E_PREBUILT=1`) runs N workers, each with its own API, library (`frontend/test-results/e2e-library-<n>`) and web servers on ports 10 apart; `e2e/support/test.ts` (the `@playwright/test` path alias in `e2e/tsconfig.json`) points each worker's pages at its own servers, and a spec that seeds the library by script takes the folder from `e2eLibraryDir` in `e2e/e2eLibrary.ts`. The CI e2e jobs run 3 workers and retry a failed test once (a pass on the retry is listed as flaky in the job log; two failures fail the shard). With `E2E_PREBUILT=1` the web servers only run `vite preview` on an existing `dist` (CI builds it in a step of its own, so a slow build can't run out a server's start-up timeout). `E2E_WORKERS=N` (default 1; CI uses 3) runs N workers, each with its own API, library and web servers on ports 10 apart; above 1 it needs `E2E_PREBUILT=1` and a built `dist`.
    `npm run docs:shots` (`playwright.docs.config.ts`, `e2e/docs/shots.docs.ts`; not part of CI) takes the user guide's pictures from the seeded library into `docs/images/` and refuses a page that shows an IP address or a drive or home path; run `python tools/compress_png.py` afterwards so each file stays under 150 KB.
    `python tools/scanlate_regress.py SAMPLES_DIR [--out DIR] [--detector-judge]` typesets stored comic pages with and without their text and checks each balloon (fill outside the outline, off-centre or tiny text, source lettering left behind); `--detector-judge` also counts lettering the reader's own detector still finds after the erase. The samples are private art: keep them out of the repository. `--save-baseline FILE` keeps each balloon's problems (no text); `--baseline FILE` lists every balloon with a new problem, or more lettering left for the detector, and exits 1 if there is one. Keep that baseline beside the samples, never in the repository.
    `python tools/scanlate_bench.py` runs the same pipeline (detection, reading order, OCR, cleanup, typesetting) on seeded synthetic pages with known answers: plain pages, plus one kind per past comic bug class (`KINDS`: dark and grey balloons, haloed lettering, faint coloured lettering, tilted text, bursts breaking the panel border, narration boxes). It draws them with its own font subset (`tools/scanlate_bench_font/`, OFL), so the numbers are the same on every machine. `--baseline FILE` compares every page, balloon and measure with a saved run and exits 1 when one got worse than its margin; `--set NAME=VALUE` tries a tuning value against it before the change is made. CI's `optional-tests` job compares a small CPU run (`--pages 2 --kind-pages 1 --skip-ocr --detect cv`) with the committed `tools/scanlate_bench_baseline.json`. A PR that changes detection, cleanup or typesetting (`scanlate/`, the comic and Scanlate services) quotes that compare's summary line, plus the `scanlate_regress` compare on the owner's samples when the PR came from a real page. A change that moves the numbers on purpose saves the baseline again in the same PR (same flags, `--save-baseline tools/scanlate_bench_baseline.json`), and the PR says which numbers moved and why. A new page kind is appended to `KINDS` so existing pages keep their numbers.
@@ -216,8 +216,8 @@ counts as passed for branch protection. `guards` runs on every PR.
 The table has two columns; a third output, `run_windows_scripts` (the `windows-scripts` job), is true for every row that says
 "everything" (a non-PR event, the `full-ci` label, a change under `.github/` or to the dependency files, an empty file list, a
 classifier error), and otherwise only when a changed file is under `installer/`, is a `*.bat` or `*.ps1` file, is `check_setup.py`,
-is `tools/windows_script_checks.py` or is the restore code (`services/library_restore_service.py`, `services/library_restore_sql.py`,
-`db/library_folder.py`, `db/upgrade_snapshot.py`).
+is `tools/windows_script_checks.py` or is the backup and restore code (`services/library_backup_service.py`, `services/library_restore_service.py`, `services/library_restore_sql.py`,
+`services/library_copy_media.py`, `db/library_folder.py`, `db/upgrade_snapshot.py`).
 
 | Rule | `run_e2e` (7 `e2e` jobs) | `run_full_pytest` (`test-shard`) |
 |---|---|---|
@@ -225,7 +225,7 @@ is `tools/windows_script_checks.py` or is the restore code (`services/library_re
 | PR labelled `full-ci` | true | true |
 | PR without auto-merge on (applied after every other row) | false, with `e2e_deferred` true when another row said true | unchanged |
 | PR touches `.github/`, `tools/ci_changes.py`, `tests/conftest.py`, `run_tests.py`, `requirements*.txt` (top level), `constraints.txt`, `pytest.ini`, `frontend/package.json`, `frontend/package-lock.json`, `frontend/playwright.config.ts` or `frontend/vite.config.ts` | true | true |
-| No changed file under `frontend/`, `api/`, `services/` or `db/` (adapters, root modules, installer, scripts, tools, tests, docs..., and the restore code the Windows script checks run) | false | true |
+| No changed file under `frontend/`, `api/`, `services/` or `db/` (adapters, root modules, installer, scripts, tools, tests, docs..., and the backup and restore code the Windows script checks run) | false | true |
 | Every changed file is under `frontend/` or `docs/` | true if any is under `frontend/` | false: `test-shard` runs only the tests that mention `frontend` (found by `ci_changes.py --frontend-tests`) or read `docs/` (`--docs-tests`) plus `TestHostedCloningRemoved` |
 | Anything else | true | true |
 | The file list is empty or the classifier errors | true | true |
@@ -287,10 +287,11 @@ workflow step each:
   server is ever started; the run is killed with `taskkill /T` after a timeout). Then the app's own `init_db` creates the library
   and a drama with a line is saved. Upgrade: the files are copied over the install, `start.bat --ci` runs again (it keeps the venv
   and installs nothing) and again with `BAIHE_FORCE_DEPS=1` (it reinstalls over the venv); after each the drama and line are read back.
-  Last, a restore round trip in the installed copy: a full backup zip of that library, a title added afterwards, then the app's own
+  Last, a restore round trip in the installed copy: a full backup zip of that library, then the app's own
   restore (`library_backup_restore_service.restore_backup`), which on Windows takes the `msvcrt` restore lock, fsyncs the staged databases
-  opened `r+b` and renames the folders. The added title is gone, the drama, line and a media file are back, and no
-  `.pre_restore_*`, staging folder or `.restore-lock` file is left.
+  opened `r+b` and renames the folders. The drama, line and a media file are back, and no
+  `.pre_restore_*`, staging folder or `.restore-lock` file is left. Then again with a title added since: the title is gone and the
+  library that has it is kept. `icacls` shows the restored folder inherits its permissions, as the service account needs.
 - `uninstall`: in a throwaway user profile, so the runner's own shortcuts and caches are never touched. Answering `n` to the first
   prompt removes nothing. Otherwise the venv, `model_cache\` and both shortcuts go, and the library prompt follows the typed-DELETE
   rule: `DELETE` removes `library\`; `y`, `yes`, `delete` and Enter keep it. Each with and without `BAIHE_DATA_DIR` set (its library
@@ -303,7 +304,7 @@ workflow step each:
   copy is removed as a link and what it points to survives. Restore copies with no library folder are never deleted, and a `!` in the
   folder path works.
 
-The job's last step runs `tests/test_windows_real.py`: Setup's real named mutexes, a real job object ended by name, and the real process-identity and file-lock calls, which the rest of the suite fakes.
+The job's last step runs `tests/test_windows_real.py`: Setup's real named mutexes, a real job object ended by name, the reset and removal of the service's private folders on a real disk (their exact rights, links, files in use), a library backup through a junction, a directory symlink, a locked file and a file dated before 1970, and the real process-identity and file-lock calls, which the rest of the suite fakes. It also restores a library whose title folder is a junction.
 
 Needs the network only for the pip install that `windows-bootstrap.yml` already does. Not covered, still for a person on a real PC:
 a real GPU or driver, winget actually installing Git, Python, ffmpeg or Node.js (the `y` path of `setup.bat`), the desktop window and
@@ -326,7 +327,10 @@ and check the edit came back; start a second transcription and cancel it; then s
 with `BAIHE_API_AUTH=on` and check a signed-out request gets 401, the member can read jobs, is refused two `admin.library` routes
 (403) and is refused a write without the CSRF token. It asserts that transcription produced lines, not what they say: tiny Whisper on
 a synthetic voice is not a quality check. The only download is `Systran/faster-whisper-tiny` (about 75 MB), cached in CI by the hash
-of `model_pins.py`; it needs `faster-whisper` and ffmpeg. About 25 s on a warm machine; the CI step is limited to 5 minutes. A red
+of `model_pins.py` and fetched before the server starts; it needs `faster-whisper` and ffmpeg. The server and every Python
+process it starts load `tests/network_guard_site` (on `PYTHONPATH`, test launchers only), which refuses every lookup and connection
+that is not loopback, as pytest's `_no_real_network` and the browser tests' `frontend/e2e/python-site` hook do; any refusal in the
+server logs fails the run. About 25 s on a warm machine; the CI step is limited to 5 minutes. A red
 smoke blocks a release
 tag (owner decision 2026-10-13). `--keep` leaves the data folder and server logs for a look. On failure
 it prints the last 40 lines of the server log.
@@ -389,7 +393,7 @@ A folder path runs every test under it. Add `tests/test_api_permissions.py` when
 
 | Area | pytest (`python -m pytest -q ...`) | vitest (`npx vitest run ...`) | Playwright (`npx playwright test ...`) |
 |---|---|---|---|
-| Library / titles | `tests/test_library_service.py tests/test_drama_service.py tests/test_api_dramas.py tests/test_title_library.py` | `src/api/library.test.ts src/pages/libraryForm.test.ts src/pages/libraryParity` | `e2e/library.spec.ts` |
+| Library / titles | `tests/test_library_service.py tests/test_drama_service.py tests/test_api_dramas.py` | `src/api/library.test.ts src/pages/libraryForm.test.ts src/pages/libraryParity` | `e2e/library.spec.ts` |
 | Transcription (ASR) | `tests/test_transcribe_service.py tests/test_transcribe_backends.py tests/test_transcribe_hardsub.py tests/test_asr_backend.py tests/test_diarize.py tests/test_segment.py tests/test_compare_transcription.py` | `src/api/asrOptions.test.ts` | `e2e/transcribe-card.spec.ts` |
 | Translation + engines | `tests/test_translate_engines.py tests/test_engine_providers.py tests/test_engine_llm_tasks.py tests/test_engine_costs.py tests/test_translate_run_service.py tests/test_bulk_translate.py tests/test_bulk_tasks.py tests/test_bulk_paid_results.py tests/test_engine_routing.py` | `src/api/translate.test.ts src/pages/translateFile.test.ts src/pages/workspace/translateForm.test.ts` | `e2e/translate.spec.ts` |
 | Review / lines | `tests/test_lines_service.py tests/test_review_lines_service.py tests/test_api_lines.py` | `src/api/review.test.ts src/pages/workspace/stages/review` | `e2e/review-stage.spec.ts` |
@@ -443,7 +447,8 @@ A folder path runs every test under it. Add `tests/test_api_permissions.py` when
   `paddleocr`, ...) should `pytest.importorskip` it, not hard-import it,
   so a core-only install still gets a clean run.
   Shards leave these libraries out, so a file that needs one at import is listed in the `optional-tests`
-  command in `.github/workflows/tests.yml` (a guard test checks), and a single test that needs it skips on its own.
+  command in `.github/workflows/tests.yml` (a guard test checks), and a single test that needs it skips on its own:
+  list that file there too, or the test runs in no CI job (the guard test sees only a skip at import).
 - **Diarization (pyannote) needs a real, gated-access-accepted Hugging
   Face token to run outside the mocked test suite.**
   `pyannote/speaker-diarization-community-1` is a gated model — an

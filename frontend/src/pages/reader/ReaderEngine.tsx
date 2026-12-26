@@ -1,3 +1,5 @@
+import { Fragment } from 'react'
+
 import { engineOffReason, engineShortName } from '../../api/translate'
 import { Field } from '../../components/Field'
 import { routeHref } from '../../router'
@@ -55,16 +57,19 @@ export function EnginePicker({ engines, off = [], engine, chosen, onChange }: {
 export function OffEngineHelp({ off }: { off: TranslateEngine[] }) {
   if (off.length === 0) return null
   const needsPackage = off.some((e) => e.package_installed === false)
-  const needsKey = off.some((e) => e.package_installed !== false && e.name !== 'ollama')
+  const needsKey = off.some((e) => e.package_installed !== false && e.name !== 'ollama' && e.name !== 'openai_compatible')
+  const needsServer = off.some((e) => e.name === 'openai_compatible')
   const needsOllama = off.some((e) => e.package_installed !== false && e.name === 'ollama')
+  const fixes = [
+    needsPackage && <a key="package" href={routeHref({ name: 'diagnostics', card: 'packages' })}>Install in Diagnostics</a>,
+    needsKey && <a key="key" href={routeHref({ name: 'settings' })}>Add a key in Settings</a>,
+    needsServer && <a key="server" href={routeHref({ name: 'settings', card: 'openai-compatible' })}>Set up a server in Settings</a>,
+    needsOllama && 'Start Ollama on this PC.',
+  ].filter(Boolean)
   return (
     <p className="muted" data-testid="engines-off">
       {off.map((e) => `${engineShortName(e)} (${engineOffReason(e)})`).join(', ')} can't be used yet.{' '}
-      {needsPackage && <a href={routeHref({ name: 'diagnostics', card: 'packages' })}>Install in Diagnostics</a>}
-      {needsPackage && (needsKey || needsOllama) && ' · '}
-      {needsKey && <a href={routeHref({ name: 'settings' })}>Add a key in Settings</a>}
-      {needsKey && needsOllama && ' · '}
-      {needsOllama && 'Start Ollama on this PC.'}
+      {fixes.map((fix, i) => <Fragment key={i}>{i > 0 && ' · '}{fix}</Fragment>)}
     </p>
   )
 }

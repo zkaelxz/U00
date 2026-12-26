@@ -23,7 +23,7 @@ export const romanizeCredits = (id: number, engine?: string, f: Fetch = fetch) =
 
 // Known official platforms for the auto-fill box (read-only list).
 export const listPlatforms = (f: Fetch = fetch) =>
-  getJson<{ platforms: KnownPlatform[] }>('/api/discover/platforms', f).then((r) => r.platforms)
+  getJson<{ platforms: KnownPlatform[] }>('/api/metadata/platforms', f).then((r) => r.platforms)
 
 // Cover art: upload is media.upload (checked and re-encoded server side).
 export function uploadCover(id: number, file: File, f?: Fetch) {

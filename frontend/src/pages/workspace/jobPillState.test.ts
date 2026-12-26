@@ -68,6 +68,7 @@ describe('finishedFlash', () => {
   })
   it('reports done, failed and cancelled outcomes', () => {
     expect(finishedFlash(prev, [job({ job_id: 'a', status: 'done', outcome: 'ok' })], 3)).toBe('done')
+    expect(finishedFlash(prev, [job({ job_id: 'a', status: 'done', outcome: 'partial' })], 3)).toBe('partial')
     expect(finishedFlash(prev, [job({ job_id: 'a', status: 'error' })], 3)).toBe('failed')
     expect(finishedFlash(prev, [job({ job_id: 'a', status: 'done', outcome: 'failed' })], 3)).toBe('failed')
     expect(finishedFlash(prev, [job({ job_id: 'a', status: 'cancelled' })], 3)).toBe('cancelled')

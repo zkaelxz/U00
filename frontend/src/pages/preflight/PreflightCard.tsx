@@ -20,6 +20,7 @@ import { useInstallPlan } from '../diagnostics/useInstallPlan'
 import { formatApproxMb, missingTranscription, taskConfirmLabel } from '../diagnostics/installPresets'
 import { SettingsKeyForm } from '../SettingsKeyForm'
 import { engineLabel } from '../../labels'
+import { routeHref } from '../../router'
 import {
   DENIED_NOTE, alternativeEngine, preflightReady, preflightRows,
   type PreflightInputs, type PreflightNeed, type PreflightRow, type Read,
@@ -196,9 +197,13 @@ export function PreflightCard({ needs, engine, whisperInstalled, onReady, onUseE
     const other = onUseEngine ? alternativeEngine(loaded.engines.data, engine) : null
     return (
       <div className="preflight-actions">
-        <button type="button" className={buttonClass('secondary')} aria-expanded={keyOpen} onClick={() => setKeyOpen((o) => !o)}>
-          Add key
-        </button>
+        {engine === 'openai_compatible'
+          ? <ButtonLink href={routeHref({ name: 'settings', card: 'openai-compatible' })}>Set up in Settings</ButtonLink>
+          : (
+            <button type="button" className={buttonClass('secondary')} aria-expanded={keyOpen} onClick={() => setKeyOpen((o) => !o)}>
+              Add key
+            </button>
+          )}
         {other && (
           <button type="button" className={buttonClass('ghost')} onClick={() => onUseEngine?.(other)}>
             Use another translator ({engineLabel(other)})

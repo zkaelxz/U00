@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { mockSources, searchResult } from './sourcesMocks'
+import { browseBox, mockSources, searchResult } from './sourcesMocks'
 import { WEB_RESULTS, emptySearch, mockWebSearch } from './webSearchMocks'
 import { openSettingsGroups } from './settingsNav'
 
@@ -9,7 +9,7 @@ import { openSettingsGroups } from './settingsNav'
 
 async function searchNothing(page: import('@playwright/test').Page, s: { search: string }) {
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Nowhere Title')
+  await browseBox(page).fill('Nowhere Title')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   s.search = 'done'
   await expect(page.getByText('No results for "Nowhere Title".')).toBeVisible()
@@ -24,7 +24,7 @@ test('off: an empty search points to Settings and sends nothing to the web', asy
   expect(web.searches).toEqual([])
 })
 
-test('on: web results are labelled, and "Use this link" only fills the paste-a-link box', async ({ page }) => {
+test('on: web results are labelled, and "Use this link" only fills the box', async ({ page }) => {
   const s = await mockSources(page, { searchBody: emptySearch() })
   const web = await mockWebSearch(page, true)
   await searchNothing(page, s)
@@ -42,11 +42,9 @@ test('on: web results are labelled, and "Use this link" only fills the paste-a-l
   await expect(link).toHaveAttribute('target', '_blank')
 
   await list.getByRole('listitem').nth(1).getByRole('button', { name: 'Use this link' }).click()
-  await expect(page.getByRole('radio', { name: 'Paste a link' })).toBeChecked()
-  const box = page.getByRole('textbox', { name: 'Paste a link' })
-  await expect(box).toHaveValue('https://novels.example/book/42')
-  await expect(box).toBeFocused()
-  // Nothing was fetched yet: the preview starts only when the user presses Preview.
+  await expect(browseBox(page)).toHaveValue('https://novels.example/book/42')
+  await expect(browseBox(page)).toBeFocused()
+  // Nothing was fetched yet: the preview starts only when the user presses Open link.
   expect(s.calls.filter((c) => c.method === 'POST' && c.path.includes('/url/'))).toEqual([])
 })
 
@@ -54,10 +52,10 @@ test('adapter results: no web-search row', async ({ page }) => {
   const s = await mockSources(page, { searchBody: { ...searchResult(2), errors: {} } })
   await mockWebSearch(page, true)
   await page.goto('/#/sources')
-  await page.getByRole('searchbox', { name: 'Title' }).fill('Heaven')
+  await browseBox(page).fill('Heaven')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   s.search = 'done'
-  await expect(page.getByText('2 results', { exact: true })).toBeVisible()
+  await expect(page.getByText('Results for "Heaven"', { exact: true })).toBeVisible()
   await expect(page.getByTestId('web-search')).toHaveCount(0)
   await expect(page.getByTestId('web-search-off')).toHaveCount(0)
 })
@@ -77,7 +75,7 @@ test('settings: off by default, saves the address with confirm, Test, then turn 
   })
   await page.route('**/api/web-search/test', (route) => route.fulfill({ json: { ok: true, result_count: 7 } }))
   await page.goto('/#/settings')
-  await openSettingsGroups(page, 'Alerts and connections')
+  await openSettingsGroups(page, 'Advanced')
   const card = page.getByRole('region', { name: 'Web search' })
   await expect(card).toContainText('Off')
   const sw = card.getByRole('switch', { name: 'Use web search' })
@@ -105,7 +103,7 @@ test('settings: a refused address change explains the key-write gate', async ({ 
       : route.fulfill({ json: { enabled: false, base_url: null } }),
   )
   await page.goto('/#/settings')
-  await openSettingsGroups(page, 'Alerts and connections')
+  await openSettingsGroups(page, 'Advanced')
   const card = page.getByRole('region', { name: 'Web search' })
   await card.getByRole('textbox', { name: 'SearXNG address' }).fill('http://localhost:8888')
   await page.keyboard.press('Enter')
@@ -119,7 +117,7 @@ test('settings: flipping the switch keeps an address typed but not saved', async
     return route.fulfill({ json: cfg })
   })
   await page.goto('/#/settings')
-  await openSettingsGroups(page, 'Alerts and connections')
+  await openSettingsGroups(page, 'Advanced')
   const card = page.getByRole('region', { name: 'Web search' })
   const box = card.getByRole('textbox', { name: 'SearXNG address' })
   await box.fill('http://192.168.1.20:8888')

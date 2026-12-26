@@ -261,7 +261,9 @@ this process. A failing `gpu_lock` read fails closed: the job queues.
 
 What a waiting job shows: always the plain `GPU_WAIT_MESSAGE` ("Waiting for the GPU
 (another job is running)"), with its place in line from the second entry on
-(`_queue_message`), or the external-load text for the first. It never names the job
+(`_queue_message`), or the external-load text for the first. That text names Jellyfin when
+the connector, pointed at a server on this PC, reports a hardware video transcode (`jellyfin_service.transcoding_video`, read on a
+background thread and cached in `jobs/gpu_wait_message.py`, never under `_lock`). It never names the job
 holding the GPU: the message is visible to anyone who can see the waiting job and is
 mirrored to `job_records`.
 
@@ -352,7 +354,8 @@ load on the GPU, the job falls back to CPU, finishes `done`, and says so in its 
   it notes the command (pid, start time, command digest) in the folder, so if the server dies
   without stopping it the next start stops it, only while it is still that same process, and
   removes the folder (`storage.stop_orphaned_job_children`). A job that starts a process another
-  way (the link download's yt-dlp child) passes `background_jobs.note_child` as its `on_start`;
+  way (the link download's yt-dlp child, and Export video's ffmpeg, which `lib.proc.stream_tree`
+  reads for its progress) passes `background_jobs.note_child` as its `on_start`;
   a job whose ffmpeg writes outside a work folder (video upload's audio extraction) still holds
   one, only to carry the note (and runs without it if the temp folder can't be made). On Windows
   the server's Job Object (`process_guard.py`) already ends these children with the server;
@@ -514,7 +517,7 @@ Thread unless marked process.
 | `comparetx_<id>`, `fixflag_<id>` | `compare_transcription_service`, `fixflag_transcribe` (the hear step in `compare_hear_worker`, via `gpu_process_job.run_in_child`) | thread with a process stage | yes |
 | `flag_<id>`, `consistency_`, `emotion_`, `notes_` and their `bulk_*` | `review_jobs_service` and others | thread | no |
 | `sensevoice_<id>` | `review_extras_service` | thread | yes |
-| `narration_<id>`, `audiobook_<id>`, `burned_video_<id>`, `softsub_video_<id>`, `dubbed_video_<id>` | `narration_service`, `media_export_service` | thread | no |
+| `narration_<id>`, `audiobook_<id>`, `burned_video_<id>`, `softsub_video_<id>`, `dubbed_video_<id>`, `export_video_<id>` | `narration_service`, `media_export_service` | thread | no |
 | `voiceref_<id>` | `voice_clone_service` | thread | no |
 | `ocrchapter_<id>`, `scanlate_<id>` | `novel_attach_service`, `scanlate_pages_service` | thread | yes |
 | `novel_glossary_<id>`, `lines_glossary_<id>` | `glossary_service` | thread | with Ollama |
@@ -522,7 +525,7 @@ Thread unless marked process.
 | `urlmedia_<id>` | `url_media_service` (the download itself runs in the `ytdlp_child` process) | thread | no |
 | Sources: `sources_search`, `sources_save`, `sourceimport_<id>`, `sources_series_*`, `sources_signin_*` | `sources_*_service` | thread | no |
 | Library: `library_backup`, `library_db_backup`, `library_user_backup`, `library_auto_backup`, `library_export_zip`, `bulk_series_translate` | `library_admin_service`, `library_backup_service`, `library_user_backup_service`, `auto_backup_service` | thread | no |
-| `deno_install`, `upgrade_check`, `discover_*` | diagnostics and discover services | thread | no |
+| `deno_install`, `upgrade_check` | diagnostics services | thread | no |
 | Live capture | `live_service` | thread | with local Whisper |
 | Benchmark runs | `benchmark_lab_service` | thread | for local-model stages |
 

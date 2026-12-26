@@ -1,5 +1,6 @@
 /* Jobs page (pages/Jobs.tsx). Width comes from PageShell. */
 .jobs-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.jobs-attention { border-radius: var(--radius); scroll-margin-top: calc(var(--bar-h, 0px) + var(--space-3)); }
 .jobs-status-lines { display: grid; gap: var(--space-1); }
 .jobs-status-lines p { margin: 0; }
 .jobs-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   MAX_CHANNEL_INPUT,
   addFollow,
+  announceLiveStarted,
   autoStartBlocker,
   checkAllFollows,
   checkChannelInput,
@@ -19,6 +20,7 @@ import {
   optionsSummary,
   removeFollow,
   startFromFollow,
+  takeAnnouncedLive,
 } from './liveFollows'
 import { ApiError } from './client'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -144,5 +146,16 @@ describe('a channel word list', () => {
     expect(parseTerms('云朵').error).toMatch(/Line 1/)
     expect(parseTerms('a = b\n= c').error).toMatch(/Line 2/)
     expect(parseTerms(`${'x'.repeat(31)} = y`).error).toMatch(/30/)
+  })
+})
+
+describe('takeAnnouncedLive', () => {
+  it('hands a Live page that mounts later the session last announced, once', () => {
+    takeAnnouncedLive()
+    expect(takeAnnouncedLive()).toBeNull()
+    announceLiveStarted('live_a')
+    announceLiveStarted('live_b')
+    expect(takeAnnouncedLive()).toBe('live_b')
+    expect(takeAnnouncedLive()).toBeNull()
   })
 })

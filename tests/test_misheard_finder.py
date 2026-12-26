@@ -150,12 +150,14 @@ class TestApply:
         lines = {ln.id: ln for ln in db.load_line_objects(did)}
         assert lines[ids[0]].zh == "達洛赫來了" and lines[ids[0]].flag == "source_changed"
         assert lines[ids[1]].zh == "達羅赫說話"
-        assert db.list_line_history(did)[0]["label"] == "before mis-heard word fix"
+        [copy] = db.list_line_history(did)
+        assert (copy["label"], copy["small_change"]) == ("before mis-heard word fix", 1)
 
     def test_use_everywhere_changes_every_line_holding_it(self, isolated_db):
         did, ids = _title_with_slips(isolated_db)
         assert misheard_service.apply(did, "達羅赫", "達洛赫")["applied"] == 2
         assert [ln.zh for ln in db.load_line_objects(did)] == ["達洛赫來了", "達洛赫說話", "沒有"]
+        assert db.list_line_history(did)[0]["small_change"] == 0
 
     def test_a_line_edited_since_is_refused(self, isolated_db):
         did, ids = _title_with_slips(isolated_db)

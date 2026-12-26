@@ -5,6 +5,7 @@ the engine are doubles, so no OpenCV or model is needed."""
 import io
 import json
 import os
+import time
 
 import pytest
 
@@ -13,10 +14,13 @@ from PIL import Image
 
 import background_jobs
 import db
+from jobs import job_launch, job_results
 from scanlate import scanlate
 from scanlate import scanlate_detect
 from scanlate import scanlate_box_merge
+from services import notification_service
 from services import scanlate_run_service as run_svc
+from tests.job_helpers import wait_for_job
 from lib.errors import ConflictError, InvalidInputError
 from tests.saved_settings import patch_setting
 
@@ -113,6 +117,23 @@ def _cut_caption_pages(monkeypatch):
     return did, p1, p2
 
 
+@pytest.mark.parametrize("half", ["世界", "破裂"])
+def test_a_caption_with_a_locked_half_is_not_joined(harness, monkeypatch, half):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    p1, p2 = _page(did, 0), _page(did, 1)
+    read = {p1: [_region("你好"), _region("世界", kind="caption", y=PAGE_H - 20, h=20)],
+            p2: [_region("破裂", kind="caption", y=0, h=20), _region("你好", y=40)]}
+    _detect_by_page(monkeypatch, read)
+    locked_on = p1 if half == "世界" else p2
+    db.save_bubbles(locked_on, [{**b, "translated_text": "Typed by hand", "locked": True}
+                                if b["source_text"] == half else b for b in read[locked_on]])
+    engine = _MT()
+    run_svc._run_job("j", did, "all", [p1, p2], "mt", engine, "auto", art_captions=True)
+    assert _texts(p1)["你好"] == _texts(p2)["你好"] == "Hello"
+    assert _texts(locked_on)[half] == "Typed by hand"
+    assert "世界破裂" not in engine.calls
+
+
 def test_a_timed_out_join_still_leaves_the_page_typeset(harness, monkeypatch):
     from engine_backends.shared import LLMTaskTimeout
     did, p1, p2 = _cut_caption_pages(monkeypatch)
@@ -129,18 +150,23 @@ def test_a_timed_out_join_still_leaves_the_page_typeset(harness, monkeypatch):
     assert db.get_page(p2)["rendered_filename"] == f"pages/typeset_id{p2}.png"
 
 
-def test_a_caption_edited_during_the_join_is_not_left_half_joined(harness, monkeypatch):
+@pytest.mark.parametrize("half", ["世界", "破裂"])
+@pytest.mark.parametrize("change", [{"translated_text": "Hand-made"}, {"locked": True}])
+def test_a_caption_edited_or_locked_during_the_join_is_not_left_half_joined(harness, monkeypatch, half, change):
     did, p1, p2 = _cut_caption_pages(monkeypatch)
     real = scanlate.translate_page_bubbles
 
     def edit_meanwhile(bubbles, *a, **k):
         if bubbles[0]["source_text"] == "世界破裂":
-            lower = db.load_bubbles(p2)[0]
-            db.update_bubble_fields(lower["id"], {"translated_text": "Hand-made"})
+            edited = db.load_bubbles(p1 if half == "世界" else p2)[0]
+            db.update_bubble_fields(edited["id"], change)
         return real(bubbles, *a, **k)
     monkeypatch.setattr(scanlate, "translate_page_bubbles", edit_meanwhile)
     run_svc._run_job("j", did, "all", [p1, p2], "mt", _MT(), "auto", art_captions=True)
-    assert _texts(p1) == {"世界": "World"} and _texts(p2) == {"破裂": "Hand-made"}
+    as_translated = {"世界": "World", "破裂": "shatters"}
+    typed = {half: change["translated_text"]} if "translated_text" in change else {}
+    assert {**_texts(p1), **_texts(p2)} == {**as_translated, **typed}
+    assert [pid for pid, _ in harness] == [p1, p2]        # nothing was written, so neither is typeset again
 
 
 def test_captions_away_from_the_page_break_are_not_joined(harness, monkeypatch):
@@ -556,13 +582,109 @@ def test_a_redo_keeps_a_locked_box_and_drops_the_box_read_over_it(harness, monke
     assert engine.calls == ["世界"]
 
 
-def test_a_redo_that_reads_nothing_keeps_the_page_even_with_a_locked_box(harness, monkeypatch):
+def test_a_redo_that_reads_fewer_boxes_keeps_a_locked_one_in_its_place(harness, monkeypatch):
+    did, p1, _, _ = _two_pages(monkeypatch)
+    first, second = _region("你好", y=30, h=15), _region("世界", y=60, h=15)
+    db.save_bubbles(p1, [_region("ミ", y=0, h=10), _region("ミ", x=50, y=0, h=10),
+                         {**first, "translated_text": "Hi there", "locked": True}, second])
+    _detect_by_page(monkeypatch, {p1: [first, second]})
+    run_svc._run_job("j", did, "all", [p1], "mt", _MT(), "auto")
+    assert [b["source_text"] for b in db.load_bubbles(p1)] == ["你好", "世界"]
+
+
+@pytest.mark.parametrize("art_captions", [True, False])
+def test_a_redo_keeps_a_balloon_drawn_inside_a_locked_caption(harness, monkeypatch, art_captions):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    p1 = _page(did, 0)
+    balloon, other = _region("你好", x=40, w=30, h=20), _region("破裂", y=60, h=15)
+    caption = _region("世界", kind="caption", x=0, y=0, w=80, h=40)
+    db.save_bubbles(p1, [{**balloon, "translated_text": "Old"}, {**other, "translated_text": "Old too"},
+                         {**caption, "translated_text": "Typed by hand", "locked": True}])
+    _detect_by_page(monkeypatch, {p1: [balloon, other, caption] if art_captions else [balloon, other]})
+    run_svc._run_job("j", did, "page", [p1], "mt", _MT(), "auto", art_captions=art_captions)
+    assert _texts(p1) == {"你好": "Hello", "破裂": "shatters", "世界": "Typed by hand"}
+
+
+def test_a_locked_caption_does_not_stop_a_redo_of_the_rest_of_the_page(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    p1 = _page(did, 0)
+    db.save_bubbles(p1, [_region("你好", translated_text="Old"),
+                         _region("世界", kind="caption", y=50, h=20, translated_text="Typed by hand", locked=True)])
+    _detect_by_page(monkeypatch, {p1: [_region("你好"), _region("世界", kind="caption", y=50, h=20)]})
+    run_svc._run_job("j", did, "page", [p1], "mt", _MT(), "auto", art_captions=True)
+    assert _texts(p1) == {"你好": "Hello", "世界": "Typed by hand"}
+
+
+def test_a_half_answered_redo_is_kept_when_only_a_locked_box_had_english(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    p1 = _page(did, 0)
+    boxes = [_region("你好"), _region("破裂", y=60, h=15)]
+    db.save_bubbles(p1, [_region("世界", y=42, h=15, translated_text="Typed by hand", locked=True), *boxes])
+    _detect_by_page(monkeypatch, {p1: boxes})
+
+    def half(bubbles, *a, **k):
+        next(b for b in bubbles if b["source_text"] == "你好")["translated_text"] = "Hello"
+        return False, None
+    monkeypatch.setattr(run_svc, "_translate", half)
+    run_svc._run_job("j", did, "page", [p1], "mt", _MT(), "auto")
+    assert _texts(p1) == {"世界": "Typed by hand", "你好": "Hello", "破裂": ""}
+
+
+def test_a_redo_that_would_lose_a_caption_keeps_the_page_and_pays_for_nothing(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    p1 = _page(did, 0)
+    db.save_bubbles(p1, [_region("你好", translated_text="Old"),
+                         _region("世界", kind="caption", y=50, h=20, translated_text="The world")])
+    _detect_by_page(monkeypatch, {p1: [_region("你好")]})
+    engine = _MT()
+    run_svc._run_job("j", did, "page", [p1], "mt", engine, "auto")
+    assert _texts(p1) == {"你好": "Old", "世界": "The world"}
+    assert engine.calls == []
+
+
+def test_a_locked_caption_does_not_stand_in_for_one_the_redo_missed(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    p1 = _page(did, 0)
+    locked = _region("世界", kind="caption", y=55, h=20)
+    db.save_bubbles(p1, [_region("你好", translated_text="Old"),
+                         _region("破裂", kind="caption", y=42, h=10, translated_text="Old caption"),
+                         {**locked, "translated_text": "Typed by hand", "locked": True}])
+    _detect_by_page(monkeypatch, {p1: [_region("你好"), locked]})
+    engine = _MT()
+    run_svc._run_job("j", did, "page", [p1], "mt", engine, "auto", art_captions=True)
+    assert _texts(p1) == {"你好": "Old", "破裂": "Old caption", "世界": "Typed by hand"}
+    assert engine.calls == []
+
+
+def test_the_english_in_a_locked_box_is_not_a_redo_that_worked(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    p1 = _page(did, 0)
+    db.save_bubbles(p1, [_region("你好", translated_text="Old"),
+                         _region("世界", y=50, h=20, translated_text="Typed by hand", locked=True)])
+    _detect_by_page(monkeypatch, {p1: [_region("你好"), _region("世界", y=50, h=20)]})
+    monkeypatch.setattr(run_svc, "_translate", lambda bubbles, *a, **k: (True, None))
+    run_svc._run_job("j", did, "page", [p1], "mt", _MT(), "auto")
+    assert _texts(p1) == {"你好": "Old", "世界": "Typed by hand"}
+
+
+def test_a_part_failed_read_is_kept_when_only_a_locked_box_had_text(harness, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    p1 = _page(did, 0)
+    db.save_bubbles(p1, [_region("世界", y=55, h=20, translated_text="Typed by hand", locked=True)])
+    monkeypatch.setattr(scanlate, "detect_and_ocr_page", lambda *a, **k: (
+        [_region("你好"), _region("", y=42, h=10)], [("error", "OCR failed on 1 of 2 regions.")]))
+    run_svc._run_job("j", did, "page", [p1], "mt", _MT(), "auto")
+    assert _texts(p1) == {"你好": "Hello", "": "", "世界": "Typed by hand"}
+
+
+@pytest.mark.parametrize("english", ["Also kept", ""])
+def test_a_redo_that_reads_nothing_keeps_the_page_even_with_a_locked_box(harness, monkeypatch, english):
     did, p1, _, _ = _two_pages(monkeypatch)
     db.save_bubbles(p1, [_region("你好", translated_text="Kept by lock", locked=True),
-                         _region("世界", y=50, h=20, translated_text="Also kept")])
+                         _region("世界", y=50, h=20, translated_text=english)])
     _detect_by_page(monkeypatch, {p1: []})
     run_svc._run_job("j", did, "all", [p1], "mt", _MT(), "auto")
-    assert [b["translated_text"] for b in db.load_bubbles(p1)] == ["Kept by lock", "Also kept"]
+    assert _texts(p1) == {"你好": "Kept by lock", "世界": english}
 
 
 def test_the_run_does_not_flag_a_locked_box(harness, monkeypatch):
@@ -974,3 +1096,61 @@ def test_a_runs_looping_answer_is_left_as_drawn_with_a_note(harness, monkeypatch
     assert _texts(pid) == {"对不起": ""}
     notes = " ".join(n["message"] for n in run_svc.pages_svc.parse_notes(db.get_page(pid).get("run_notes")))
     assert "one phrase repeated over and over" in notes
+
+
+@pytest.fixture
+def results(monkeypatch):
+    stored = {}
+    monkeypatch.setattr(background_jobs, "set_result", stored.__setitem__)
+    return stored
+
+
+def test_a_translate_run_that_left_pages_out_finishes_with_problems(harness, results, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    pages = [_page(did, i) for i in range(3)]
+
+    def detect(path, lang, page_id=None, **kw):
+        if page_id == pages[1]:
+            raise RuntimeError("unreadable page")
+        return [_region("破裂" if page_id == pages[2] else "你好")], []
+    monkeypatch.setattr(scanlate, "detect_and_ocr_page", detect)
+
+    class Refuses(_MT):
+        def translate_batch(self, lines, context):
+            if "破裂" in lines:
+                raise RuntimeError("refused")
+            return super().translate_batch(lines, context)
+
+    run_svc._run_job("j", did, "all", pages, "mt", Refuses(), "auto")
+    assert job_results.derive_outcome("done", None, job_results.project_result(results["j"])) == (
+        "partial", "2 pages left out (pages 2, 3). See the page notes.")
+
+
+def test_an_export_that_left_a_page_out_finishes_with_problems(harness, results, monkeypatch):
+    did = db.create_drama(title_en="Comic", source_language="zh")
+    pages = [_page(did, i) for i in range(2)]
+
+    def typeset(drama_id, page, cancel_check):
+        if page["id"] == pages[1]:
+            raise RuntimeError("cannot draw")
+        return None, 0
+    monkeypatch.setattr(run_svc.render_svc, "_typeset_for_export", typeset)
+    run_svc.render_svc._export_job("j", did, ["zip"])
+    assert job_results.derive_outcome("done", None, job_results.project_result(results["j"])) == (
+        "partial", "1 page left out (page 2). See the page notes.")
+
+
+def test_the_bell_says_how_many_pages_a_comic_job_left_out(isolated_db):
+    def job():
+        background_jobs.set_result("scanlate_1", {"left_out_count": 1, "left_out_pages": [2]})
+
+    assert job_launch.start_job("scanlate_1", job, description="Scanlate export (title 1)", line_fields=())
+    wait_for_job("scanlate_1")
+
+    def bell():
+        return [n["text"] for n in notification_service.list_recent() if n["job_id"] == "scanlate_1"]
+    until = time.monotonic() + 5
+    while not bell() and time.monotonic() < until:
+        time.sleep(0.01)                        # the bell is told just after the job reads done
+    assert bell()[-1].startswith("Finished with errors: Scanlate export")
+    assert bell()[-1].endswith("1 page left out (page 2). See the page notes.")

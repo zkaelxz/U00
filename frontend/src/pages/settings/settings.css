@@ -17,7 +17,7 @@
 .settings-search input { width: 100%; box-sizing: border-box; }
 .settings-panel { display: grid; gap: var(--page-gap); min-width: 0; }
 .settings-panel[hidden], .settings-card[hidden], .settings-card:empty { display: none; }
-.settings-card { display: grid; gap: var(--page-gap); min-width: 0; scroll-margin-top: var(--space-4); }
+.settings-card { display: grid; gap: var(--page-gap); min-width: 0; scroll-margin-top: calc(var(--bar-h, 0px) + var(--space-4)); }
 /* A closed card is one 44px summary row: the card's own padding plus the fold's padding left it about 60px taller than its row. */
 .settings-card:focus { outline: none; }
 .settings-card-arrived { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--radius-md, 8px); }
@@ -176,3 +176,14 @@ html:not([data-style='soft']) .settings-page .settings-card details.section[open
   .settings-panel, .settings-card { gap: var(--space-2); }
   .settings-card > .card-fold { padding-block: 0; }
 }
+
+/* Spending: the month bar under the month line, with word marks at the Spending warning and the cap. */
+.spend-meter { position: relative; max-width: 28rem; padding-bottom: 1.25rem; margin-top: var(--space-1); }
+.spend-meter-track { display: block; height: 6px; border-radius: var(--radius-pill); background: var(--border); overflow: hidden; }
+.spend-meter-track > span { display: block; height: 100%; background: var(--accent); }
+.spend-meter-warn .spend-meter-track > span { background: var(--warn); }
+.spend-meter-bad .spend-meter-track > span { background: var(--bad); }
+.spend-meter-mark { position: absolute; top: 8px; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
+.spend-meter-end { right: 0; }
+.spend-people p { margin: 0; }
+.spend-limit { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); }

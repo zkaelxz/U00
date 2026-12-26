@@ -11,8 +11,8 @@ import { OpenInWindowButton } from '../../nav/OpenInWindowButton'
 import { isPopOutWindow } from '../../nav/popOut'
 import { routeHref } from '../../router'
 import { isComicType } from '../comic/comicLogic'
-import { safeHref } from '../discover/discoverFormat'
-import { SourceLink } from '../discover/ExternalLink'
+import { safeHref } from '../../safeHref'
+import { SourceLink } from '../../components/ExternalLink'
 import { AddSourceLink } from './AddSourceLink'
 
 const ROW = buttonClass('secondary', 'md', 'ws-menu-row')
@@ -76,7 +76,7 @@ export function TitleActionRows({ id, drama }: { id: number; drama: DramaDetail 
 const keepsMenuOpen = (target: Element) => !!target.closest('.ws-folder, .open-folder-notice')
 
 /** The header's More menu, anchored to its right edge; Esc or a click elsewhere closes it and Esc returns to More. */
-export function TitleMoreMenu({ children }: { children: ReactNode }) {
+export function TitleMoreMenu({ children, label = 'More', name }: { children: ReactNode; label?: ReactNode; name?: string }) {
   const ref = useDetailsMenu()
   const summary = useRef<HTMLElement>(null)
   const onClick = (e: MouseEvent) => {
@@ -92,7 +92,7 @@ export function TitleMoreMenu({ children }: { children: ReactNode }) {
   }
   return (
     <details className="ws-more-menu" ref={ref}>
-      <summary ref={summary} className={buttonClass('secondary', 'sm', 'ws-more-summary')}>More</summary>
+      <summary ref={summary} className={buttonClass('secondary', 'sm', 'ws-more-summary')} aria-label={name}>{label}</summary>
       <div className="ws-more-panel" onClick={onClick}>
         {children}
       </div>

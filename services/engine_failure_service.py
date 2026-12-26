@@ -1,7 +1,7 @@
 """
 services/engine_failure_service.py -- a fixed sentence and a reason for an
 AI engine call that failed, for the features that ask an engine one
-question (metadata autofill, romanize credits, Discover lookups) and used
+question (metadata autofill, romanize credits) and used
 to answer every failure with one generic "unavailable".
 
 The sentence names what the user can act on: a used-up daily quota, a
@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 ENGINE_FAILED = "The engine call failed. Try again, or pick another engine."
 
 _LABELS = {"claude": "Claude", "gemini": "Gemini", "deepseek": "DeepSeek",
-           "openai": "OpenAI", "ollama": "Ollama"}
+           "openai": "OpenAI", "openai_compatible": "OpenAI-compatible server", "ollama": "Ollama"}
 
 
 def _status(exc) -> int:

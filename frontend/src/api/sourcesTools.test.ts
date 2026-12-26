@@ -7,7 +7,6 @@ import {
   getIdentifiedResource,
   listExtractions,
   previewPasted,
-  startBulkPasted,
   startIdentifyMedia,
   startPastedImport,
   startPreflight,
@@ -62,15 +61,10 @@ describe('sources tools api', () => {
     expect(r.resource_url).toBe('https://c.example/a.mp4?s=1')
   })
 
-  it('lists extractions and posts the pasted listing', async () => {
+  it('lists extractions', async () => {
     const { mock, f } = reply(200, [])
     await listExtractions(10, f)
-    await startBulkPasted('一 二', 'jj', undefined, f)
-    await startBulkPasted('一 二', 'jj', 'claude', f)
     expect(mock.mock.calls[0][0]).toBe('/api/sources/url/extractions?limit=10')
-    expect(mock.mock.calls[1][0]).toBe('/api/discover/bulk-extract/pasted')
-    expect(bodyOf(mock, 1)).toEqual({ text: '一 二', source_label: 'jj' })
-    expect(bodyOf(mock, 2)).toEqual({ text: '一 二', source_label: 'jj', engine: 'claude' })
   })
 
   it('counts UTF-8 bytes', () => {

@@ -417,9 +417,12 @@ export function ScanlatePanel({ dramaId, pageId, typeset, pageNumber, pageIds, s
       <Section storageKey="comic.scanlate.advanced" title="Engine and options" summary={config ? toolsSummary(config) : ''}>
         <div className="stack">
           <p className="muted">
-            Translation uses this title's series glossary and characters (names, nicknames, pronouns).{' '}
+            Translation uses this title's series glossary and cast (names, nicknames, pronouns, pictures).{' '}
             <a href={routeHref({ name: 'drama', id: dramaId, stage: 'translate', tab: 'glossary' })} data-testid="scanlate-glossary-link">
               Glossary and characters
+            </a>{' · '}
+            <a href={routeHref({ name: 'drama', id: dramaId, stage: 'translate', tab: 'characters' })} data-testid="scanlate-cast-link">
+              Cast
             </a>
           </p>
           {picked.auto && <ChosenForYouNote text="The engine and text detector are chosen for you." chosen={picked} testId="scanlate-engine-chosen" />}

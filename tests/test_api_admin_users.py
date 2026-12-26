@@ -912,9 +912,13 @@ def test_people_list_shows_each_accounts_spend_and_the_members_limit(isolated_db
         db.log_usage(None, "claude", "m", "translate", 1, 1, 1.5)
     with db.spending_for(a["id"]):
         db.log_usage(None, "claude", "m", "translate", 1, 1, 0.5)
-    rows = {u["id"]: u for u in c.get("/api/admin/users", headers=_h(s)).json()["users"]}
+    # The owner at the PC spends for no account; the Spending card's By person names it "At the PC".
+    db.log_usage(None, "claude", "m", "translate", 1, 1, 2.25)
+    body = c.get("/api/admin/users", headers=_h(s)).json()
+    rows = {u["id"]: u for u in body["users"]}
     assert (rows[m["id"]]["month_paid_spend_usd"], rows[m["id"]]["monthly_paid_cap_usd"]) == (1.5, 5.0)
     assert (rows[a["id"]]["month_paid_spend_usd"], rows[a["id"]]["monthly_paid_cap_usd"]) == (0.5, None)
+    assert body["at_pc_month_paid_spend_usd"] == pytest.approx(2.25)
 
 
 def test_remote_admin_sets_and_clears_a_members_limit_with_audit(isolated_db):
@@ -1118,6 +1122,31 @@ def test_adding_a_person_never_makes_an_admin(isolated_db):
                                           json={"email": "kid@example.com"})
     assert not db.auth_get_user(r.json()["id"])["is_admin"]
     assert not any(p.startswith("admin.") for p in r.json()["permissions"])
+
+
+def test_adding_a_paid_member_gives_paid_engines_with_their_own_limit(isolated_db):
+    a, s = _admin()
+    r = loopback_client(_app()).post("/api/admin/users", headers=_h(s),
+                                     json={"email": "kim@example.com", "preset": "paid", "monthly_paid_cap_usd": 5})
+    assert r.status_code == 200
+    body = r.json()
+    assert not body["is_admin"] and body["monthly_paid_cap_usd"] == 5.0
+    assert sorted(body["permissions"]) == sorted(auth_service.HOUSEHOLD_DEFAULT_PERMISSIONS + ("engines.paid",))
+    assert [e["detail_redacted"] for e in _audit("permission.grant")] == [f"user {body['id']}: engines.paid"]
+    assert [e["detail_redacted"] for e in _audit("user.paid_limit")] == [f"user {body['id']}: $5.00"]
+
+
+def test_adding_a_person_checks_the_preset_and_its_limit_before_writing(isolated_db):
+    c = loopback_client(_app("off"))
+    for bad in ({"email": "kim@example.com", "preset": "paid"},
+                {"email": "kim@example.com", "preset": "paid", "monthly_paid_cap_usd": 0},
+                {"email": "kim@example.com", "preset": "paid", "monthly_paid_cap_usd": 100001},
+                {"email": "kim@example.com", "preset": "paid", "monthly_paid_cap_usd": "5"},
+                {"email": "kim@example.com", "monthly_paid_cap_usd": 5},
+                {"email": "kim@example.com", "preset": "owner"}):
+        assert c.post("/api/admin/users", headers=LOCAL_POST, json=bad).status_code in (400, 422), bad
+    assert auth_service.list_users() == []
+    assert _audit("user.add") == []
 
 
 # --- delete a person ------------------------------------------------------------

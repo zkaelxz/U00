@@ -1,5 +1,5 @@
 /*
- * Activity log and daily GPU time, under the Jobs list. Both read the durable
+ * Past runs and daily GPU time, under the Jobs list. Both read the durable
  * activity_log, so they stay after finished jobs are deleted from the list.
  */
 import { useEffect, useState } from 'react'
@@ -39,26 +39,27 @@ export function GpuChart({ data }: { data: GpuDaily }) {
   )
 }
 
-export function ActivityLog() {
+export function ActivityLog({ pageFailed = false, retries = 0 }: { pageFailed?: boolean; retries?: number }) {
   const [items, setItems] = useState<ActivityItem[] | null>(null)
   const [next, setNext] = useState<number | null>(null)
   const [gpu, setGpu] = useState<GpuDaily | null>(null)
   const [error, setError] = useState<unknown>(null)
 
   useEffect(() => {
-    getActivity().then((r) => { setItems(r.items); setNext(r.next_before_id) }, setError)
+    getActivity().then((r) => { setItems(r.items); setNext(r.next_before_id); setError(null) }, setError)
     getGpuDaily().then(setGpu, () => undefined)
-  }, [])
+  }, [retries])
   const more = () => getActivity(next).then((r) => { setItems((cur) => [...(cur ?? []), ...r.items]); setNext(r.next_before_id) }, setError)
 
   return (
     <div className="activity-log" data-testid="activity-log">
-    <Section title="Activity log and GPU time" keepFold>
-      {error != null && <ErrorBanner error={error} />}
+    <Section title="Past runs and GPU time" keepFold>
+      {error != null && !pageFailed && <ErrorBanner error={error} />}
       {gpu && gpu.total_gpu_seconds > 0 && <GpuChart data={gpu} />}
-      {items !== null && items.length === 0 && <p className="muted">Nothing has finished yet. Finished jobs show up here and stay after you clear the list above.</p>}
+      {items === null && error == null && <p className="muted">Loading past runs…</p>}
+      {items !== null && items.length === 0 && <p className="muted">No past runs yet. Runs stay here after you delete jobs above.</p>}
       {items !== null && items.length > 0 && (
-        <ul className="activity-list scroll-box" tabIndex={0} aria-label="Finished jobs">
+        <ul className="activity-list scroll-box" tabIndex={0} aria-label="Past runs">
           {items.map((a) => (
             <li key={a.id}>
               <span className="activity-when muted">{new Date(a.ended_at * 1000).toLocaleString()}</span>

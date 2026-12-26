@@ -158,12 +158,14 @@ test('manga: one page at a time, right to left, keys, taps and the scrubber', as
   await page.keyboard.press('Home')
   await expect(label(page)).toHaveText('Page 1 of 5')
 
-  // Zoom from the bar; a page turn resets it.
+  // Zoom from the bar; a page turn keeps it.
   await page.getByRole('button', { name: 'Zoom in' }).click()
   await expect(page.getByRole('button', { name: 'Reset zoom' })).toHaveText('125%')
   await expect(page.getByTestId('comic-zoom-layer')).toHaveAttribute('style', /scale\(1\.25\)/)
   await page.keyboard.press('ArrowLeft')
-  await expect(page.getByRole('button', { name: 'Reset zoom' })).toHaveText('100%')
+  await expect(label(page)).toHaveText('Page 2 of 5')
+  await expect(page.getByRole('button', { name: 'Reset zoom' })).toHaveText('125%')
+  await expect(page.getByTestId('comic-zoom-layer')).toHaveAttribute('style', /scale\(1\.25\)/)
 
   // The view choice is remembered for this drama.
   await page.getByRole('button', { name: 'View settings' }).click()
@@ -209,6 +211,13 @@ test('reader settings: tap zones, background and the page number are kept on thi
   await expect(label(page)).toBeHidden()
   await page.mouse.click(box.x + box.width * 0.1, box.y + box.height / 2)
   await expect(label(page)).toHaveText('Page 4 of 5')
+  // The keyboard gets hidden bars back too.
+  for (const key of ['Escape', 'Tab']) {
+    await page.mouse.click(box.x + box.width * 0.1, box.y + box.height / 2)
+    await expect(label(page)).toBeHidden()
+    await page.keyboard.press(key)
+    await expect(label(page)).toBeVisible()
+  }
   await page.reload()
   await expect(page.locator('.comic')).toHaveClass(/comic-bg-black/)
   await expect(stage(page)).toHaveCSS('filter', /grayscale\(1\)/)
@@ -421,6 +430,56 @@ test('a failed saved-page read never overwrites it; moving still saves', async (
   await expect.poll(() => v.progressPosts.at(-1), { timeout: 5000 }).toBe(6)
   expect(v.progressPosts).not.toContain(1)
   expect(v.unmocked).toEqual([])
+})
+
+test('an old tab whose address names a page saves nothing until a page is turned', async ({ page }) => {
+  // The save is debounced by a timer; a fake clock lets the test run it out without waiting.
+  await page.clock.install()
+  await singlePage(page, 17)
+  const s = await mockComic(page, { id: 17, mediaType: 'manga', pageCount: 6, lastPage: 5 })
+  await page.goto('/#/comic/17?page=2')
+  await expect(label(page)).toHaveText('Page 2 of 6')
+  await expect(page.getByTestId('comic-page').locator('img')).toHaveJSProperty('complete', true)
+  // Proving a non-event: the place saved since (page 5) must stay the newest.
+  await page.clock.runFor(2500)
+  expect(s.progressPosts).toEqual([])
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(label(page)).toHaveText('Page 3 of 6')
+  await expect.poll(() => s.progressPosts, { timeout: 5000 }).toEqual([3])
+  expect(s.unmocked).toEqual([])
+})
+
+test('a page turned just before the device sleeps is saved with the time it was shown', async ({ page }) => {
+  await page.clock.install()
+  await singlePage(page, 19)
+  const s = await mockComic(page, { id: 19, mediaType: 'manga', pageCount: 6, lastPage: 2 })
+  await page.goto('/#/comic/19')
+  await expect(label(page)).toHaveText('Page 2 of 6')
+  await page.clock.pauseAt(new Date(Date.now() + 60_000))
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(label(page)).toHaveText('Page 3 of 6')
+  const shown = await page.evaluate(() => Date.now())
+  // As a closed lid: eight hours pass and the waiting save runs on waking.
+  await page.clock.fastForward('08:00:00')
+  await expect.poll(() => s.progressPosts, { timeout: 5000 }).toEqual([3])
+  const body = s.calls.find((c) => c.method === 'POST' && c.path.endsWith('/progress'))!.body as { at_ms: number; sent_at_ms: number }
+  expect(body.at_ms).toBe(shown)
+  expect(body.sent_at_ms - body.at_ms).toBeGreaterThanOrEqual(8 * 3600_000)
+})
+
+test('a page the layout alone moved to is not a reading place, one scrolled to is', async ({ page }) => {
+  await page.clock.install()
+  // Short pages: with page 3 put at the top, page 4 is the one across the middle of the window.
+  const s = await mockComic(page, { id: 18, mediaType: 'manhua', pageCount: 12, width: 800, height: 120, lastPage: 11 })
+  await page.goto('/#/comic/18?page=3')
+  await expect(label(page)).toHaveText('Page 4 of 12')
+  await page.clock.runFor(2500)
+  expect(s.progressPosts).toEqual([])
+  await page.mouse.move(600, 400)
+  await page.mouse.wheel(0, 400)
+  await expect(label(page)).toHaveText(/Page [6-8] of 12/)
+  await expect.poll(async () => `Page ${s.progressPosts.at(-1)} of 12` === (await label(page).textContent()), { timeout: 5000 }).toBe(true)
+  expect(s.unmocked).toEqual([])
 })
 
 test('a 403 image says media playback permission is needed', async ({ page }) => {

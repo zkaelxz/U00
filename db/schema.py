@@ -7,6 +7,8 @@ import time
 import db
 
 
+# known_titles is the removed Discover catalogue. Nothing reads or writes it any more; it stays
+# so an existing library and its backups keep the same tables.
 def _create_library_tables(conn):
     conn.executescript("""
         CREATE TABLE IF NOT EXISTS dramas (
@@ -248,6 +250,25 @@ def _create_series_tables(conn):
     """)
 
 
+def _create_series_character_picture_table(conn):
+    # One reference picture per series character, cut from a comic page, so the page translator
+    # can recognise who is drawn. Not a column on series_characters: every list of people reads
+    # whole rows, and the comic page cache hashes them, so a new column would bill each saved
+    # page again. Holds no link to the title it came from: it outlives that page.
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS series_character_pictures (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            series_id INTEGER NOT NULL,
+            series_character_id INTEGER NOT NULL UNIQUE,
+            image BLOB NOT NULL,      -- JPEG
+            version TEXT NOT NULL,    -- start of the image's SHA-256
+            updated_at TEXT,
+            FOREIGN KEY (series_id) REFERENCES series(id) ON DELETE CASCADE,
+            FOREIGN KEY (series_character_id) REFERENCES series_characters(id) ON DELETE CASCADE
+        );
+    """)
+
+
 def _create_title_glossary_table(conn):
     conn.executescript("""
         -- The private series holding a title's own glossary terms (made on its first
@@ -354,7 +375,7 @@ def _create_line_annotation_tables(conn):
             operation TEXT,           -- 'translate', 'consistency_check', 'qa', etc.
             input_tokens INTEGER,
             output_tokens INTEGER,
-            estimated_cost_usd REAL,
+            estimated_cost_usd REAL,  -- NULL: the price is unknown
             created_at TEXT,
             FOREIGN KEY (drama_id) REFERENCES dramas(id) ON DELETE SET NULL
         );
@@ -847,6 +868,7 @@ def _create_core_indexes(conn) -> str | None:
         CREATE INDEX IF NOT EXISTS idx_word_replacements_series ON word_replacements(series_id);
         CREATE INDEX IF NOT EXISTS idx_tm_series ON translation_memory(series_id);
         CREATE INDEX IF NOT EXISTS idx_series_characters_series ON series_characters(series_id);
+        CREATE INDEX IF NOT EXISTS idx_series_character_pictures_series ON series_character_pictures(series_id);
         CREATE INDEX IF NOT EXISTS idx_vocab_drama ON vocab_lookups(drama_id);
         CREATE INDEX IF NOT EXISTS idx_usage_drama ON usage_log(drama_id);
         CREATE INDEX IF NOT EXISTS idx_history_drama ON line_history(drama_id);

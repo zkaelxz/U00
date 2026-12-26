@@ -8,6 +8,7 @@ import type { ExtensionOnlyMark as Mark, SourceAttempt, SourceDetail as Detail, 
 import { humanizeValue as humanize } from '../../components/labels'
 import { ExtensionOnlyMark } from './ExtensionOnlyMark'
 import { SourceAccess } from './SourceAccess'
+import { StageHealth } from './StageHealth'
 import { accessMethodLabel, ago, healthLine, healthTooltip, isoTime, pausedFor, sourceStatusLabel, tierLines } from './sourcesFormat'
 
 type Props = {
@@ -40,6 +41,10 @@ export function SourceDetail({ name, onHealth, onSignin, onExtensionOnly, readOn
 
   const refresh = useCallback(() => setReload((n) => n + 1), [])
   const signinChanged = useCallback((has: boolean) => onSignin?.(name, has), [name, onSignin])
+  const healthChanged = useCallback((h: SourceHealth) => {
+    setDetail((d) => (d ? { ...d, health_detail: h } : d))
+    onHealth?.(name, h)
+  }, [name, onHealth])
 
   function markChanged(mark: Mark) {
     setDetail((d) => (d ? { ...d, ...mark } : d))
@@ -50,9 +55,7 @@ export function SourceDetail({ name, onHealth, onSignin, onExtensionOnly, readOn
     setError(null)
     setResetting(true)
     try {
-      const h = await resetSourceHealth(name)
-      setDetail((d) => (d ? { ...d, health_detail: h } : d))
-      onHealth?.(name, h)
+      healthChanged(await resetSourceHealth(name))
     } catch (e) {
       setError(e)
     } finally {
@@ -106,6 +109,7 @@ export function SourceDetail({ name, onHealth, onSignin, onExtensionOnly, readOn
           </button>
         </p>
       )}
+      <StageHealth detail={detail} readOnly={readOnly} onHealth={healthChanged} />
       {detail.auth_supported && <p>Sign-in: {detail.has_saved_signin ? 'saved' : 'none'}</p>}
       {!readOnly && <SourceAccess detail={detail} onChanged={refresh} onSignin={signinChanged} />}
       {!readOnly && <ExtensionOnlyMark detail={detail} onChanged={markChanged} />}

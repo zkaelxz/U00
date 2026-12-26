@@ -347,7 +347,8 @@ def snap_to_speech(drama_id: int, line_ids=None) -> dict:
         live = [it for it in items if it[0] not in stale_now]
         history_id, missed = None, []
         if live:
-            history_id = db.save_line_history_snapshot(drama_id, lines, SNAP_HISTORY_LABEL)
+            history_id = db.save_line_history_snapshot(drama_id, lines, SNAP_HISTORY_LABEL,
+                                                       small_change=len(live) == 1)
             missed = db.update_lines_fields_if_many(drama_id, live)
         stale = sorted(stale_now) + list(missed)
         # A stale suggestion would only fail again, so it goes too.

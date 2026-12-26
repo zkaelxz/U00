@@ -1,18 +1,18 @@
 import { expect, test } from '@playwright/test'
 
-import { expectDiscoverGone, expectLockedItemsCannotBeSwitchedOff, hideDiscoverFromSettings } from './customizeMenu'
+import { expectAddGone, expectLockedItemsCannotBeSwitchedOff, hideAddFromSettings } from './customizeMenu'
 import { navLink, openSettingsGroups } from './settingsNav'
 
 // Settings > Menu items on the wide screen (left rail), against the seeded API (auth off).
 
-test('hiding Find removes it from the rail, the address still loads and the choice survives a reload', async ({ page }) => {
-  await hideDiscoverFromSettings(page)
-  await expectDiscoverGone(page)
+test('hiding Add removes it from the rail, the address still loads and the choice survives a reload', async ({ page }) => {
+  await hideAddFromSettings(page)
+  await expectAddGone(page)
 
-  await page.goto('/#/discover')
-  await expect(page.getByRole('heading', { name: 'Find on official platforms' })).toBeVisible()
+  await page.goto('/#/make-subtitles')
+  await expect(page.getByRole('heading', { level: 1, name: 'Add', exact: true })).toBeVisible()
   await page.reload()
-  await expectDiscoverGone(page)
+  await expectAddGone(page)
 
   // Switching it back on restores the link.
   await page.goto('/#/settings')

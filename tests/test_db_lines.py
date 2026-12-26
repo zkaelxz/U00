@@ -1,6 +1,10 @@
 """Tests for a title's lines in library.db: saving and loading, marks, history, line references and confidence."""
 
 import contextlib
+import json
+import random
+import sqlite3
+import struct
 import sys
 import os
 
@@ -393,6 +397,123 @@ class TestLoadLineTexts:
         assert isolated_db.load_lines(did, ids=[]) == []
 
 
+class TestWholeTitleReads:
+    """load_lines, load_line_texts and load_line_index read a title in one step, or
+    row by row when a stored value can't make that trip. The row-by-row read says
+    what each must return: the same values, bit for bit, and the same types."""
+
+    READERS = {
+        "lines": lambda did: db.load_lines(did),
+        "lines with words": lambda did: db.load_lines(did, with_words=True),
+        "texts": lambda did: [t._asdict() for t in db.load_line_texts(did)],
+        "index": lambda did: db.load_line_index(did),
+    }
+
+    def _title(self, rows):
+        """A title holding `rows` ({column: value}) as given: save_lines would tidy the odd ones."""
+        did = db.create_drama(title_en="Test")
+        with contextlib.closing(db.get_conn()) as conn:
+            for row in rows:
+                conn.execute(f"INSERT INTO lines (drama_id, {', '.join(row)}) "
+                             f"VALUES (?, {', '.join('?' for _ in row)})", (did, *row.values()))
+            conn.commit()
+        return did
+
+    def _read_all(self, monkeypatch, did):
+        """({reader: its rows}, the readers that read row by row), each reader
+        having returned exactly what its row-by-row read returns."""
+        one_step = db.lines._read_in_one_step
+        answers, fell_back = {}, set()
+        for name, read in self.READERS.items():
+            def watched(*args):
+                rows = one_step(*args)
+                if rows is None:
+                    fell_back.add(name)
+                return rows
+
+            def exact(rows):
+                return [[(column, type(v), struct.pack("<d", v) if type(v) is float else v)
+                         for column, v in row.items()] for row in rows]
+
+            with monkeypatch.context() as m:
+                m.setattr(db.lines, "_read_in_one_step", watched)
+                answers[name] = read(did)
+                m.setattr(db.lines, "_read_in_one_step", lambda *args: None)
+                assert exact(answers[name]) == exact(read(did)), name
+        return answers, fell_back
+
+    def test_every_double_a_line_can_hold_is_identical(self, isolated_db, monkeypatch):
+        rng = random.Random(7)
+        doubles = [0.0, 0.1, 1 / 3, 12.34, 123456.789, -1.5, -0.3, 1e-5, 0.000488, 2.0 ** -11,
+                   2.0 ** -12 * (1 + 2.0 ** -52), 2.0 ** -72 * (1 + 2.0 ** -52), 2.0 ** 53 + 2,
+                   2.0 ** 62, 2.0 ** 63, -2.0 ** 63,
+                   struct.unpack("<f", struct.pack("<f", 4321.987))[0], 7, None]
+        for _ in range(300):
+            doubles += [rng.uniform(0, 30000), round(rng.uniform(0, 30000), 3), rng.random(),
+                        rng.choice((1, -1)) * rng.uniform(1, 2) * 2.0 ** rng.randint(-72, 62)]
+        did = self._title([{"idx": i, "start": x, "end": doubles[-i], "confidence": x}
+                           for i, x in enumerate(doubles)])
+        answers, fell_back = self._read_all(monkeypatch, did)
+        assert not fell_back
+        assert [r["start"] for r in answers["index"]] == doubles
+
+    def test_text_whole_numbers_and_nulls_are_identical(self, isolated_db, monkeypatch):
+        texts = ["", "你好，世界。", "\U0001f600 e\u0301 \u200d\u2028\ufeff", "null", "1.50", "[1, 2]",
+                 "".join(map(chr, range(32))) + "\x7f\"\\/'", "a\x00b", "\x00", "长" * 300_000,
+                 json.dumps([[0.12, 0.5, "你"], [0.5, 1.25, "好"]], ensure_ascii=False)]
+        columns = ("zh", "en", "speaker", "dub_filename", "flag", "flag_note", "lang", "ass_event",
+                   "word_timings")
+        rows = [dict.fromkeys(("idx", "start", "end", "speaker_manual", "sfx", "reviewed",
+                               "confidence", "mark", *columns))]
+        rows += [{"idx": i, **dict.fromkeys(columns, text)} for i, text in enumerate(texts)]
+        rows += [{"idx": 2 ** 63 - 1, "speaker_manual": -2 ** 63, "sfx": 1, "reviewed": "yes"}]
+        rows += [{"idx": 20, "mark": mark} for mark in ("wrong", "mixed", "from a newer version", "")]
+        answers, fell_back = self._read_all(monkeypatch, self._title(rows))
+        assert not fell_back
+        assert [r["mark"] for r in answers["texts"]][-5:-1] == ["wrong", "mixed", None, None]
+
+    @pytest.mark.parametrize("column, value", [
+        ("start", 1e-30), ("end", 5e-324), ("confidence", 1e19), ("start", -1e19),
+        ("start", float("inf")), ("end", float("-inf")),
+        ("start", "about ten"), ("confidence", b"\x01"),
+        ("idx", 1.5), ("idx", 1e19), ("idx", float("inf")), ("reviewed", 0.5),
+        ("zh", b"plain"), ("en", b""), ("speaker", b"\x00"), ("word_timings", b"\x00"),
+    ])
+    def test_a_value_that_cannot_make_the_trip_is_read_row_by_row(
+            self, isolated_db, monkeypatch, column, value):
+        # b"\x00" is also SQLite's binary form of the JSON null.
+        did = self._title([{"idx": 0, "start": 0.5}, {column: value}, {"idx": 2, "zh": "好"}])
+        answers, fell_back = self._read_all(monkeypatch, did)
+        assert fell_back == {name for name, rows in answers.items() if column in rows[0]}
+        assert all(value in [r[column] for r in answers[name]] for name in fell_back)
+
+    def test_a_statement_sqlite_refuses_is_read_row_by_row(self, isolated_db, monkeypatch):
+        did = self._title([{"idx": i, "zh": "字" * 100} for i in range(20)])
+        connect = db.get_conn
+
+        def small_results():
+            conn = connect()
+            conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 2000)
+            return conn
+
+        monkeypatch.setattr(db, "get_conn", small_results)
+        answers, fell_back = self._read_all(monkeypatch, did)
+        assert fell_back == {"lines", "lines with words", "texts"}
+        assert [r["zh"] for r in answers["texts"]] == ["字" * 100] * 20
+
+    def test_lines_come_in_idx_then_id_order(self, isolated_db, monkeypatch):
+        did = self._title([{"idx": idx, "start": 1.0, "zh": name} for idx, name in
+                           ((3, "g"), (None, "a"), (1, "d"), (1, "e"), (None, "b"), (0, "c"), (1, "f"))])
+        answers, fell_back = self._read_all(monkeypatch, did)
+        assert not fell_back
+        assert "".join(r["zh"] for r in answers["texts"]) == "abcdefg"
+
+    def test_a_title_with_no_lines(self, isolated_db, monkeypatch):
+        answers, fell_back = self._read_all(monkeypatch, self._title([]))
+        assert not fell_back
+        assert set(map(str, answers.values())) == {"[]"}
+
+
 class TestTranslateHistory:
     """Step 26b: history for the standalone translate tool -- a
     library-level table (no drama_id), same shape as presets. Exit
@@ -489,7 +610,7 @@ class TestLineHistoryCompression:
         ids = []
         for i in range(n):
             lines = [Line(idx=0, start=0.0, end=1.0, zh=f"第{i}版", en=f"take {i}")]
-            ids.append(db.save_line_history_snapshot(did, lines, f"s{i}"))
+            ids.append(db.save_line_history_snapshot(did, lines, "before translation"))
         return ids
 
     def _stored(self, did):
@@ -524,6 +645,34 @@ class TestLineHistoryCompression:
         self._snapshots(did, 4)
         assert self._stored(did)[hid][0] == "blob"
         assert db.get_line_history_snapshot(hid) == [{"zh": "旧"}]
+
+    def test_one_line_fixes_never_push_out_a_copy_of_a_bigger_change(self, isolated_db):
+        did = db.create_drama(title_zh="D")
+        line = [Line(idx=0, start=0.0, end=1.0, zh="句", en="line")]
+        big = [db.save_line_history_snapshot(did, line, "before translation") for _ in range(21)]
+        small = [db.save_line_history_snapshot(did, line, "before split", small_change=True)
+                 for _ in range(25)]
+        # The newest 20 of each kind.
+        assert [h["id"] for h in db.list_line_history(did)] == sorted(big[1:] + small[5:], reverse=True)
+
+    def test_the_newest_copy_of_each_kind_of_bulk_change_stays(self, isolated_db):
+        did = db.create_drama(title_zh="D")
+        first, newest = [db.save_line_history_snapshot(did, [], "before re-transcribe") for _ in range(2)]
+        gaps = [db.save_line_history_snapshot(did, [], label)
+                for _ in range(15) for label in ("before adding gap lines", "before compare-transcription apply")]
+        assert [h["id"] for h in db.list_line_history(did)] == sorted([newest, *gaps[-20:]], reverse=True)
+
+    def test_a_copy_from_before_the_kinds_were_recorded_counts_as_a_bigger_change(self, isolated_db):
+        did = db.create_drama(title_zh="D")
+        old = self._snapshots(did, 3)
+        with contextlib.closing(db.get_conn()) as conn:
+            conn.execute("UPDATE line_history SET small_change = NULL")
+            conn.commit()
+        for _ in range(20):
+            db.save_line_history_snapshot(did, [], "before split", small_change=True)
+        assert set(old) <= {h["id"] for h in db.list_line_history(did)}
+        self._snapshots(did, 20)
+        assert not set(old) & {h["id"] for h in db.list_line_history(did)}
 
     def test_a_clock_set_back_never_prunes_the_snapshot_just_written(self, isolated_db):
         did = db.create_drama(title_zh="D")

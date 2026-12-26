@@ -80,7 +80,7 @@ test('a form shows the server sentence for a 422 and never the generic text', as
       : route.fallback(),
   )
   await page.goto('/#/read/2?page=1')
-  await page.locator('summary', { hasText: 'My notes' }).click()
+  await page.getByRole('button', { name: 'Add a note for this title' }).click()
   await page.getByRole('textbox', { name: 'Notes' }).fill('x')
   await page.getByRole('button', { name: 'Save' }).click()
   const alert = page.getByRole('alert').filter({ hasText: '2000 characters max' })
@@ -98,7 +98,7 @@ test('a form shows the 429 wait text and a 500 as plain text', async ({ page }) 
       : route.fallback(),
   )
   await page.goto('/#/read/2?page=1')
-  await page.locator('summary', { hasText: 'My notes' }).click()
+  await page.getByRole('button', { name: 'Add a note for this title' }).click()
   await page.getByRole('textbox', { name: 'Notes' }).fill('x')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('alert').filter({ hasText: /AI is busy|Wait a few seconds/ })).toBeVisible()

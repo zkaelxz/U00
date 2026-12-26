@@ -46,6 +46,7 @@ MAX_TERM_CHARS = 500
 MAX_NOTE_CHARS = 2000
 MAX_MATCHES = 1000
 MAX_LANG_LINES = 10000
+FIND_REPLACE_HISTORY_LABEL = "before find and replace"
 _EXPECTABLE = ("start", "end", "zh", "en", "speaker", "sfx", "lang")
 
 
@@ -199,7 +200,8 @@ def set_lines_lang(drama_id: int, lang, *, line_ids=None, speaker=None) -> dict:
     """Sets the spoken language of the named lines, or of every line of one
     speaker (exactly one of the two), writing only `lang`. None or "" sets
     the title's language. An id that isn't this drama's line (merged away,
-    never existed) is skipped, not an error, as find-and-replace does.
+    never existed) is skipped, not an error, as find-and-replace does. More
+    than one line changing is copied to the line history first.
     Returns {updated, line_ids, skipped_ids}."""
     lang = core_module.normalize_line_lang(lang)
     if (line_ids is None) == (speaker is None):
@@ -227,6 +229,8 @@ def set_lines_lang(drama_id: int, lang, *, line_ids=None, speaker=None) -> dict:
         targets = [ln for ln in lines if (ln.speaker or "") == speaker]
         skipped = []
     changed = [ln for ln in targets if ln.lang != lang]
+    if len(changed) > 1:
+        db.save_line_history_snapshot(drama_id, lines, "before setting line languages")
     for ln in changed:
         ln.lang = lang
     if changed:
@@ -374,15 +378,27 @@ def dismiss_flag(drama_id: int, line_id: int) -> dict:
     return _reload_dict(drama_id, line_id)
 
 
-def apply_find_replace(drama_id: int, matches) -> dict:
+def _copy_before_replace(drama_id: int, lines, small_change: bool, history_id) -> int | None:
+    """The history copy of the lines as they were before this find-and-replace. A replace over
+    more lines than one request takes comes in parts: a later part names the copy the first
+    one took, and is covered by it while it is still the newest."""
+    newest = next(iter(db.list_line_history(drama_id)), None)
+    if newest and newest["id"] == history_id and newest["label"] == FIND_REPLACE_HISTORY_LABEL:
+        return newest["id"]
+    return db.save_line_history_snapshot(drama_id, lines, FIND_REPLACE_HISTORY_LABEL, small_change=small_change)
+
+
+def apply_find_replace(drama_id: int, matches, history_id: int | None = None) -> dict:
     """Applies a previewed find-and-replace. Each match is
     {id, old_text, new_text}; a line whose current translation no longer
     equals old_text (edited since Preview) -- or that no longer exists --
     is skipped as stale instead of being overwritten. A line that already
-    holds new_text counts as applied and is not written again. Writes `en`
-    (and clears a `source_changed` flag the new English answers), then
-    corrects translation memory. Returns
-    {applied, stale, applied_ids, stale_ids}."""
+    holds new_text counts as applied and is not written again. Copies the
+    lines to the line history, writes `en` (and clears a `source_changed`
+    flag the new English answers), then corrects translation memory.
+    history_id: the one an earlier part of the same replace returned.
+    Returns {applied, stale, applied_ids, stale_ids, history_id}; history_id
+    is None when nothing had to be written."""
     if not isinstance(matches, (list, tuple)):
         raise InvalidInputError("matches must be a list.")
     if len(matches) > MAX_MATCHES:
@@ -398,7 +414,8 @@ def apply_find_replace(drama_id: int, matches) -> dict:
         wanted[m["id"]] = (m["old_text"], m["new_text"])
 
     drama = ownership_service.require_drama(drama_id)
-    by_id = {ln.id: ln for ln in db.load_line_objects(drama_id)}
+    lines = db.load_line_objects(drama_id)
+    by_id = {ln.id: ln for ln in lines}
     writes, stale_ids, pairs, already_ids = [], [], {}, []
     for lid, (old_text, new_text) in wanted.items():
         ln = by_id.get(lid)
@@ -416,6 +433,7 @@ def apply_find_replace(drama_id: int, matches) -> dict:
             expected["flag"] = source_change.SOURCE_CHANGED_FLAG
         writes.append((lid, values, expected))
         pairs[lid] = (old_text, new_text)
+    copy_id = _copy_before_replace(drama_id, lines, len(wanted) == 1, history_id) if writes else None
     # Compare-and-set, so an edit saved after the read above (another tab, a
     # translate run) is kept and reported stale instead of overwritten.
     missed = set(db.update_lines_fields_if_many(drama_id, writes))
@@ -424,12 +442,11 @@ def apply_find_replace(drama_id: int, matches) -> dict:
     if applied_ids:
         translate_service.sync_translation_status(drama_id)
         if drama.get("series_id"):
-            for old_text, new_text in (pairs[lid] for lid in applied_ids):
-                db.update_translation_memory_after_replace(drama["series_id"], old_text, new_text)
+            db.replace_in_translation_memory(drama["series_id"], [pairs[lid] for lid in applied_ids], copy_id)
     done = {*already_ids, *applied_ids}
     applied_ids = [lid for lid in wanted if lid in done]
     return {"applied": len(applied_ids), "stale": len(stale_ids),
-            "applied_ids": applied_ids, "stale_ids": stale_ids}
+            "applied_ids": applied_ids, "stale_ids": stale_ids, "history_id": copy_id}
 
 
 def accept_tm_suggestion(drama_id: int, line_id: int, entry_id: int, expected_en: str) -> dict:
@@ -470,7 +487,7 @@ def add_note(drama_id: int, line_id: int, term: str, note_type: str, note: str) 
         raise InvalidInputError(f"note_type must be one of {sorted(translation_notes.NOTE_TYPES)}.")
     _, ln = load(drama_id, line_id)
     db.save_translation_notes(drama_id, [{"line_id": ln.id, "line_idx": ln.idx, "term": term,
-                                          "note_type": note_type, "note": note}])
+                                          "note_type": note_type, "note": note}], typed=True)
     for n in db.list_translation_notes(drama_id):
         if n["line_id"] == ln.id and n["term"] == term:
             return {k: n[k] for k in ("id", "line_id", "line_idx", "term", "note_type", "note")}
