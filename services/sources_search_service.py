@@ -326,6 +326,11 @@ def _search_job(job_id: str, query: str, names):
     })
 
 
+def _http_status(exc):
+    attempt = exc.attempt if isinstance(exc, SourceError) else None
+    return attempt.http_status if attempt else None
+
+
 def start_search(query, sources=None) -> dict:
     """Starts the fixed-id `sources_search` job. 409 if one is running; a
     finished one is replaced. `sources` (names) limits the search to
@@ -363,9 +368,8 @@ def _browse_job(job_id: str, name: str, kind: str, page: int, filters: dict | No
     except Exception as e:
         err = error_view(e, name)
         # The error view hides the cause from the person; the log keeps its kind (never the address).
-        applog.get_logger().warning(
-            "Browse %s %s failed: %s, %s%s", name, kind, type(e).__name__, getattr(getattr(e, "reason", None), "value", "no reason"),
-            f", HTTP {e.attempt.http_status}" if getattr(getattr(e, "attempt", None), "http_status", None) else "")
+        applog.get_logger().warning("Browse %s %s failed: %s, reason %s, HTTP %s", name, kind, type(e).__name__,
+                                    err["details"] and err["details"].get("reason"), _http_status(e))
         background_jobs.set_result(job_id, {"kind": "browse", "source": name, "list": kind, "page": page, "error": err})
         raise JobFailed(err["message"]) from None
     owner = sources_cover_service.owner_key((background_jobs.get_status(job_id) or {}).get("owner_user_id"))
