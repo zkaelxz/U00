@@ -23,6 +23,7 @@ another process, `get_job_result` answers 404.
 
 import threading
 
+import applog
 import background_jobs
 from jobs import job_launch
 from services import ownership_service, sources_cover_service, sources_list_cache, title_alias_service
@@ -158,6 +159,8 @@ def error_view(exc, source: str | None = None) -> dict:
 _CLASS_BY_STATUS: dict[object, type[ServiceError]] = {
     400: UnsupportedOperationError, 404: NotFoundError, 409: ConflictError,
     422: InvalidInputError, 429: RateLimitedError, 503: DependencyUnavailableError}
+_EMPTY_FIRST_PAGE = ("Nothing could be read from this list: the site may have blocked the request, moved "
+                     "or changed its layout. Try again later.")
 _RATE_LIMITED = "The site is limiting requests right now. Try again in a few minutes."
 # By health category (sources.health): a plain reason for each failure kind.
 _FIXED_TEXT = {
@@ -352,9 +355,17 @@ def _browse_job(job_id: str, name: str, kind: str, page: int, filters: dict | No
         rows = sources_list_cache.get(key)
         if rows is None:
             rows = row_fn(page, filters=filters) if filters and adapter.filter_schema() else row_fn(page)
+            if not rows and page == 1 and not filters:
+                # A first page with nothing on it is a block page, a moved address or a changed layout,
+                # not "the end of the list"; it also must not be kept in the list cache.
+                raise SourceError(_EMPTY_FIRST_PAGE, FailureReason.LAYOUT_CHANGED)
             sources_list_cache.put(key, rows, _LIST_KEEP_SECONDS)
     except Exception as e:
         err = error_view(e, name)
+        # The error view hides the cause from the person; the log keeps its kind (never the address).
+        applog.get_logger().warning(
+            "Browse %s %s failed: %s, %s%s", name, kind, type(e).__name__, getattr(getattr(e, "reason", None), "value", "no reason"),
+            f", HTTP {e.attempt.http_status}" if getattr(getattr(e, "attempt", None), "http_status", None) else "")
         background_jobs.set_result(job_id, {"kind": "browse", "source": name, "list": kind, "page": page, "error": err})
         raise JobFailed(err["message"]) from None
     owner = sources_cover_service.owner_key((background_jobs.get_status(job_id) or {}).get("owner_user_id"))
