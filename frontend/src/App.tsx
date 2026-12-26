@@ -35,7 +35,8 @@ import { SideNav } from './nav/SideNav'
 import { useHeaderHeight } from './nav/useHeaderHeight'
 import { usePcOnly } from './hooks/usePcOnly'
 import { usePcProfile } from './hooks/usePcProfile'
-import { profilePicked } from './api/pcProfile'
+import { needsProfilePick, pickedOwner, profilePicked } from './api/pcProfile'
+import { refreshPcProfile } from './api/pcOnly'
 import { routeHref, useRoute } from './router'
 
 // Each page is its own chunk, so the first load downloads only the shell and the Library.
@@ -167,7 +168,18 @@ export default function App() {
     if (sourcesOff) window.location.replace(routeHref({ name: 'library' }))
   }, [sourcesOff])
 
-  const picking = view === 'app' && !!profile.status?.pin_set && !pickedHere
+  // Coming back to the window re-reads the profile: the server may have gone back to Guest while it sat in the background.
+  useEffect(() => {
+    if (!profile.status?.pin_set) return
+    const onShow = () => { if (document.visibilityState === 'visible') void refreshPcProfile() }
+    document.addEventListener('visibilitychange', onShow)
+    window.addEventListener('focus', onShow)
+    return () => {
+      document.removeEventListener('visibilitychange', onShow)
+      window.removeEventListener('focus', onShow)
+    }
+  }, [profile.status?.pin_set])
+  const picking = view === 'app' && needsProfilePick(profile.status, pickedHere, pickedOwner())
   // The key changes when the page behind these screens appears, so the title is set once <main> exists.
   useDocumentTitle(mainRef, `${view}:${route.name}:${picking ? 'gate' : 'page'}`)
   useCountPageOpen(route, view === 'app' && !picking)
