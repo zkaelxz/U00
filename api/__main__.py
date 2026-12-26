@@ -315,6 +315,7 @@ def _serve_library():
     # However the server stopped (Ctrl+C included): cancel what's still
     # running before the process, and with it the job's children, ends.
     shutdown_service.clean_shutdown()
+    shutdown_service.leave_without_teardown(0)
 
 
 def _warn_single_port_sign_in(settings):
@@ -368,8 +369,7 @@ def _serve_with_household(settings):
     shutdown_service.register_stopper(lambda: _stop_all(servers))
     failed = _run_servers(servers)
     shutdown_service.clean_shutdown()
-    if failed:
-        raise SystemExit(1)
+    shutdown_service.leave_without_teardown(1 if failed else 0)
 
 
 def _quiet_server(config):

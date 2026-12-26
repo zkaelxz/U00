@@ -150,17 +150,32 @@ def stop_new_work() -> None:
 def stop_services() -> None:
     """After the jobs: the browser-extension endpoint, then the rows of jobs
     that did not stop in time, closed as interrupted while this process can
-    still write them (atexit is skipped when Windows ends the process)."""
+    still write them (atexit is skipped when Windows ends the process).
+    Cached models are not freed here: freeing a CTranslate2 CUDA model on the
+    way out crashed with an access violation (gc.collect inside the release),
+    and Windows returns the memory when the process ends. The server process
+    ends through leave_without_teardown, so no model destructor runs at all."""
     from services import page_server
     from jobs import job_store
-    import whisper_models
     _quietly(page_server.stop_server)
     _quietly(job_store.flush_at_exit)
-    # Last, so the job rows are already safe. A Whisper model still cached would
-    # otherwise be destroyed during interpreter teardown, after its CUDA libraries
-    # may have unloaded. Whisper only: the OCR release takes a lock a running job
-    # can hold and waits on helper processes, which could stall the stop.
-    _quietly(whisper_models.release_whisper_models)
+
+
+def leave_without_teardown(code: int) -> None:
+    """Ends the server process right after a clean stop, skipping interpreter
+    teardown, which would run the CUDA model destructors that crash on Windows
+    (the stop's own release did, see stop_services). What teardown does first
+    still runs: the atexit handlers (daily job stats, usage counts, lncrawl
+    clean-up, the empty crash file's removal, logging's flush), then the
+    console is flushed. The job rows are already flushed by stop_services and
+    sqlite commits each write. Exit code 0 is a clean stop for the launcher
+    and the Windows service; 1 keeps meaning a failed start."""
+    import atexit
+    import sys
+    _quietly(atexit._run_exitfuncs)
+    for stream in (sys.stdout, sys.stderr):
+        _quietly(stream.flush)
+    os._exit(code)
 
 
 def _begin():

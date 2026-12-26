@@ -55,8 +55,8 @@ def count_in_silence(lines: list, spans) -> int | None:
     for ln in lines:
         length = max(ln["end"] - ln["start"], 1e-6)
         speech = sum(max(0.0, min(ln["end"], e) - max(ln["start"], s)) for s, e in spans)
-        count += speech / length < SPEECH_UNDER_LINE_FRACTION
-    return count
+        count += bool(speech / length < SPEECH_UNDER_LINE_FRACTION)
+    return int(count)
 
 
 def case_timing(lines: list, ref_start: float, ref_end: float, spans=None) -> dict:
@@ -72,14 +72,14 @@ def case_timing(lines: list, ref_start: float, ref_end: float, spans=None) -> di
            "start_offset_s": None, "end_offset_s": None, "silence": count_in_silence(lines, spans)}
     if covering:
         best = max(covering, key=lambda ln: overlap(ln, ref))
-        out["start_error_s"] = round(abs(best["start"] - ref_start), 3)
-        out["end_error_s"] = round(abs(best["end"] - ref_end), 3)
+        out["start_error_s"] = round(float(abs(best["start"] - ref_start)), 3)
+        out["end_error_s"] = round(float(abs(best["end"] - ref_end)), 3)
         # Signed (the line's edge minus the reference's): positive is late. The errors above
         # can't say whether a setting runs early or late, which is what a fix has to know.
-        out["start_offset_s"] = round(best["start"] - ref_start, 3)
-        out["end_offset_s"] = round(best["end"] - ref_end, 3)
-        out["merged"] = (len(covering) == 1 and best["start"] <= ref_start - MERGED_EDGE_S
-                         and best["end"] >= ref_end + MERGED_EDGE_S)
+        out["start_offset_s"] = round(float(best["start"] - ref_start), 3)
+        out["end_offset_s"] = round(float(best["end"] - ref_end), 3)
+        out["merged"] = bool(len(covering) == 1 and best["start"] <= ref_start - MERGED_EDGE_S
+                             and best["end"] >= ref_end + MERGED_EDGE_S)
     return out
 
 
