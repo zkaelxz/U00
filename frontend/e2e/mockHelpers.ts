@@ -83,6 +83,6 @@ export async function openAllFolds(page: Page, o: { engines?: boolean } = {}) {
   // The engines render once the overview loads; folds clicked before that would be missed.
   await page.locator(o.engines === false ? '.model-groups details.section' : '.model-groups .model-engines > li').first().waitFor({ state: 'attached' })
   await page.evaluate(() => {
-    document.querySelectorAll<HTMLElement>('details.section:not([open]) > summary').forEach((s) => s.click())
+    document.querySelectorAll<HTMLElement>('.model-groups details.section:not([open]) > summary').forEach((s) => s.click())
   })
 }
