@@ -109,7 +109,7 @@ function Workspace({ id, stage }: { id: number; stage: string | null }) {
   // toolbar and side card offset from so they sit below both, not under them.
   // A callback ref, not an effect: the Simple pages return a different tree, so the strip can mount long after this component did.
   const measureStrip = useCallback((strip: HTMLDivElement | null) => {
-    const section = strip?.parentElement
+    const section = strip?.closest<HTMLElement>('.workspace')
     if (!strip || !section) return
     const apply = () => section.style.setProperty('--bar-h', `calc(env(safe-area-inset-top, 0px) + var(--app-header-h, 0px) + ${strip.offsetHeight}px)`)
     apply()
