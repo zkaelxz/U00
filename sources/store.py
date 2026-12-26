@@ -928,7 +928,7 @@ def log_attempt(source: str, url: str, data: dict):
 
 
 def recent_attempts(source: str | None = None, limit: int = 50) -> list:
-    q = "SELECT source, url, data, created_at FROM access_attempts"
+    q = "SELECT id, source, url, data, created_at FROM access_attempts"
     args = ()
     if source:
         q += " WHERE source=?"
@@ -937,7 +937,15 @@ def recent_attempts(source: str | None = None, limit: int = 50) -> list:
     with connect() as conn:
         rows = conn.execute(q, args + (limit,)).fetchall()
     return [{"source": r["source"], "url": r["url"], "created_at": r["created_at"],
-             **json.loads(r["data"])} for r in rows]
+             **json.loads(r["data"]), "attempt_id": r["id"]} for r in rows]
+
+
+def delete_attempt(attempt_id: int, source: str) -> bool:
+    """Removes one log row. The source is part of the match so a caller can
+    only reach its own kind of row; nothing else refers to these rows."""
+    with connect() as conn:
+        cur = conn.execute("DELETE FROM access_attempts WHERE id=? AND source=?", (attempt_id, source))
+    return cur.rowcount > 0
 
 
 # Defined in sources/store_tracking.py, store_moves.py and store_domains.py; re-exported so

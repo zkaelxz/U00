@@ -813,6 +813,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/sources/tracked/save-cbz` | sources.import |
 | `GET /api/sources/url/ai-engines` | sources.import |
 | `GET /api/sources/url/extractions` | admin.settings |
+| `DELETE /api/sources/url/extractions/{attempt_id}` | admin.settings |
 | `POST /api/sources/url/identify-media` | sources.import |
 | `GET /api/sources/url/identify-media/resource` | local_only() |
 | `POST /api/sources/url/import` | sources.import |

@@ -355,6 +355,23 @@ def test_recent_extractions_list(client, env):
         assert client.get(f"/api/sources/url/extractions?limit={bad}").status_code == 422
 
 
+def test_delete_extraction_removes_only_that_entry(client, env):
+    env.html = MEDIA_HTML
+    client.post("/api/sources/url/identify-media", json={"url": MEDIA_URL})
+    wait_for_job("sources_url_identify", missing_ok=True)
+    store.log_attempt("some-adapter", "https://example.com/x", {"kind": "other"})
+    rows = client.get("/api/sources/url/extractions").json()
+    rid = rows[0]["id"]
+    assert isinstance(rid, int)
+    assert client.delete(f"/api/sources/url/extractions/{rid}").status_code == 204
+    assert all(r["id"] != rid for r in client.get("/api/sources/url/extractions").json())
+    assert client.delete(f"/api/sources/url/extractions/{rid}").status_code == 404
+    # A row of another kind or source is not reachable through this route.
+    other = [a for a in store.recent_attempts("some-adapter")][0]["attempt_id"]
+    assert client.delete(f"/api/sources/url/extractions/{other}").status_code == 404
+    assert store.recent_attempts("some-adapter")
+
+
 def test_remote_permissions(env):
     """Auth on: a household account without the opt-ins gets 403 for the
     fetch routes and the admin diagnostics list; the pasted listing needs
@@ -371,6 +388,7 @@ def test_remote_permissions(env):
         r = c.post(path, json={"url": PAGE, "html": NOVEL_HTML, "drama_id": 1}, headers=headers)
         assert r.status_code == 403, path
     assert c.get("/api/sources/url/extractions", headers=headers).status_code == 403
+    assert c.delete("/api/sources/url/extractions/1", headers=headers).status_code == 403
     r = c.get("/api/sources/url/identify-media/resource", params={"run_id": "x", "index": 0},
               headers=headers)
     assert r.status_code == 403
