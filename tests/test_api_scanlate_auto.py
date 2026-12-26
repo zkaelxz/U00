@@ -1924,7 +1924,7 @@ def test_the_preview_is_where_the_real_page_is_lettered(tmp_path, monkeypatch):
 
     scanlate_render.process_page(str(src), regions, str(plain))
     drawn, real = [], scanlate_render._letter_page
-    monkeypatch.setattr(scanlate_render, "_letter_page", lambda *a: real(*a, placed=drawn))
+    monkeypatch.setattr(scanlate_render, "_letter_page", lambda *a, **k: real(*a, placed=drawn, **k))
     scanlate_render.process_page(str(src), regions, str(reported))
     assert plain.read_bytes() == reported.read_bytes()
     assert preview["regions"] == drawn
@@ -1996,3 +1996,25 @@ def _lettered_drama():
          "font_size": 14, "skip": False, "font_category": "regular"}
         for x, w, h, text in ((10, 90, 50, "Hello"), (120, 40, 30, "Far too many words for a box this small"))])
     return did, pid
+
+
+def test_a_render_note_names_the_box_by_the_page_views_number_and_says_nothing_of_opencv(isolated_db, monkeypatch):
+    """Saved boxes keep no reading order: the tiny-text warning read "Region ?", and every render note but the
+    missing-weights one was prefixed "Text cleanup fell back to OpenCV:" whatever it said."""
+    from services import scanlate_render_service as render_svc
+    did = _drama()
+    pid = _page(did)
+    db.save_bubbles(pid, [_region(5, translated_text="hi"), _region(60, translated_text="there")])
+
+    def fake_process_page(src, bubbles, out, notes=None, **kwargs):
+        scanlate_render._note_tiny_text(notes, bubbles[1:], [6])
+        notes.append(("info", "erase_stats", "Erased 2 boxes."))
+        notes.append(("warning", "inpaint_fallback", "The model is not available."))
+        return out, []
+    monkeypatch.setattr(scanlate_render, "process_page", fake_process_page)
+    notes = []
+    render_svc.render_page(did, pid, notes=notes)
+    messages = [m for _level, m in notes]
+    assert messages[0].startswith("Region 2 text fits only at 6px")
+    assert messages[1] == "Erased 2 boxes."
+    assert messages[2] == "Text cleanup fell back to OpenCV: The model is not available."

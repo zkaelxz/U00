@@ -83,7 +83,7 @@ class TestDecode:
         assert seen == {
             "language": "zh", "vad_filter": True, "beam_size": 5,
             "vad_parameters": {"min_silence_duration_ms": 300, "threshold": 0.5, "max_speech_duration_s": 20},
-            "word_timestamps": True, "condition_on_previous_text": False}
+            "word_timestamps": True, "condition_on_previous_text": False, "temperature": 0.0}
 
     @pytest.mark.parametrize("preset", ["normal", "sensitive"])
     def test_repeat_guard_toggle_decides_the_penalties_in_either_preset(self, monkeypatch, preset):

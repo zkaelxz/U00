@@ -29,12 +29,17 @@ def _run(**kw):
     whisper_transcribe.transcribe_for_timing("a.wav", model_size="large-v3", **kw)
 
 
-def test_default_passes_no_temperature(model):
+def test_default_decodes_at_temperature_0_only(model):
     _run()
+    assert model.calls[0]["temperature"] == 0.0
+
+
+def test_sampled_leaves_faster_whispers_own_ladder(model):
+    _run(decode_randomness="sampled")
     assert "temperature" not in model.calls[0]
 
 
-def test_temperature_0_is_passed_to_the_decode(model):
+def test_a_lab_case_saved_with_temperature_0_still_runs_the_default(model):
     _run(decode_randomness="temperature_0")
     assert model.calls[0]["temperature"] == 0.0
 

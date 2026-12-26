@@ -19,6 +19,7 @@ from lib.atomic_write import replace_file
 
 from scanlate import scanlate_art_text
 from scanlate import scanlate_censor
+from scanlate import scanlate_checks
 from scanlate import scanlate_halo
 from scanlate import scanlate_hand_erase
 from scanlate import scanlate_mopup
@@ -267,13 +268,13 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
 
 def _letter_page(pil_img, image_path: str, found: _Lettering, font_path, custom_fonts, rect_layout: bool,
                  look: TypesetStyle, notes: list | None = None, placed: list | None = None,
-                 plan_only: bool = False) -> None:
+                 plan_only: bool = False, lettered: list | None = None) -> None:
     _render_captions(pil_img, found.captions, found.caption_styles, found.caption_rooms, font_path, placed)
     _note_missing_cjk_font(notes, found.balloons)
     _letter_balloons(pil_img, image_path, _in_rooms(found.balloons, found.rooms), found.gray,
                      font_path, custom_fonts, found.inks, rect_layout, look, found.angles, found.fades, found.lines,
                      notes=notes, glows=found.glows, censored=found.censored, placed=placed, plan_only=plan_only,
-                     text_mask=found.text_mask, line_boxes=found.balloons)
+                     text_mask=found.text_mask, line_boxes=found.balloons, lettered=lettered)
 
 
 def layout_preview(image_path: str, bubbles: list, custom_fonts: dict | None = None, match_color: bool = False,
@@ -356,9 +357,11 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         _apply_brush_strokes(page, erase_marks, untouched, notes)
         found.censored.put_back(page)
         pil_img = Image.fromarray(np.ascontiguousarray(page[:, :, ::-1]))
-        _letter_page(pil_img, image_path, found, font_path, custom_fonts, rect_layout, look, notes)
+        lettered: list = []
+        _letter_page(pil_img, image_path, found, font_path, custom_fonts, rect_layout, look, notes, lettered=lettered)
         _draw_glosses(pil_img, page, bubbles, found.art_signs if gloss_art else [], font_path, tuple(found.censored.boxes))
         found.censored.put_back_image(pil_img)
+        _note_lettering_problems(notes, lettered, bubbles, page, pil_img)
         pil_img.save(result_path, "PNG", compress_level=png_compress_level)
         replace_file(result_path, out_path)
     finally:
@@ -392,10 +395,56 @@ def _placing(placed: list | None, b: dict) -> dict | None:
     return placed[-1]
 
 
+def region_name(b: dict) -> str:
+    """The name the page view gives a box: "Region N", N counted from 1 in reading order."""
+    order = b.get("reading_order")
+    return f"Region {order + 1}" if isinstance(order, int) and not isinstance(order, bool) else "A region"
+
+
+def _note_lettering_problems(notes: list | None, lettered: list, bubbles: list, erased, pil_img) -> None:
+    """Notes each balloon whose English runs out of the balloon or into another balloon's English, by the
+    number the page view draws on its box. `erased`: the page (BGR) after the erase, before any lettering.
+    Turned lettering is left out: its lines are reported level, so their rectangles are not where it is."""
+    if notes is None or not lettered:
+        return
+    import cv2
+
+    level: list[dict] = [dict(item, lines=item["report"].get("lines") or []) for item in lettered
+             if abs(float(item["report"].get("angle") or 0.0)) < 0.5]
+    spilled, collided = scanlate_checks.lettering_problems(
+        cv2.cvtColor(np.ascontiguousarray(erased), cv2.COLOR_BGR2GRAY), np.asarray(pil_img.convert("L")), level)
+    numbers = {b.get("id"): i + 1 for i, b in enumerate(bubbles) if b.get("id") is not None}
+
+    def number(i: int):
+        b: dict = level[i]["region"]
+        order = b.get("reading_order")
+        return numbers.get(b.get("id"), order + 1 if isinstance(order, int) and not isinstance(order, bool) else None)
+
+    # One note each, however many boxes: a crowded page would otherwise fill the page's notes with pairs and
+    # push out the other warnings (only the newest MAX_NOTES are kept).
+    def regions(ns: set) -> str:
+        known = sorted(n for n in ns if n)
+        if not known:
+            return "Some regions"
+        if len(known) == 1:
+            return f"Region {known[0]}"
+        return f"Regions {', '.join(map(str, known[:-1]))} and {known[-1]}"
+
+    if spilled:
+        ns = {number(i) for i in spilled}
+        verb = "runs" if len(spilled) == 1 else "run"
+        notes.append(("warning", f"{regions(ns) if any(ns) else 'A region'}: the English {verb} outside "
+                                 f"{'its balloon. Check it' if len(spilled) == 1 else 'their balloons. Check them'} in the editor."))
+    if collided:
+        ns = {number(k) for pair in collided for k in pair}
+        named = regions(ns) if len({n for n in ns if n}) >= 2 else "Two regions"
+        notes.append(("warning", f"{named}: their English runs into each other. Check them in the editor."))
+
+
 def _note_tiny_text(notes: list | None, regions: list, sizes: list) -> None:
     for b, size in zip(regions, sizes):
         if notes is not None and size <= scanlate_tuning.TYPESET_MIN_READABLE_PX:
-            notes.append(("warning", f"Region {b.get('reading_order', '?')} text fits only "
+            notes.append(("warning", f"{region_name(b)} text fits only "
                                      f"at {size}px — may be illegible. Review manually."))
 
 
@@ -578,12 +627,13 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                      glows: "list[tuple | None] | None" = None,
                      censored: "scanlate_censor.Protected | None" = None,
                      placed: list | None = None, plan_only: bool = False, text_mask=None,
-                     line_boxes: list | None = None) -> None:
+                     line_boxes: list | None = None, lettered: list | None = None) -> None:
     """Draws each balloon's text: a scratch pass finds the size each one fits at,
     then the real pass draws with sibling balloons held to a shared ratio. A balloon
     whose original lettering was tilted (`angles`, degrees) is set at that angle. `placed` receives
     per region where the real pass set its lines: {id, size, angle, lines}. `plan_only`: only those are
-    wanted, so the glows, which move no line, are left out."""
+    wanted, so the glows, which move no line, are left out. `lettered` receives per balloon the box, the shape
+    its text was fitted to and the drawn lines, for _note_lettering_problems."""
     masks = [_layout_mask(image_path, b, gray, text_mask) if (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
              else None for b in to_render]
 
@@ -630,6 +680,9 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                                                   lines or [None] * len(to_render),
                                                   glows or [None] * len(to_render)):
         report = _placing(placed, b)
+        if lettered is not None:
+            report = {} if report is None else report
+            lettered.append({"region": b, "box": b, "room": m, "report": report})
         region = (max(0, b["x"]), max(0, b["y"]), b["x"] + b["w"], b["y"] + b["h"])
         before = pil_img.crop(region) if fade else None
         tilted = _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, report, notes,
@@ -699,7 +752,7 @@ def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, repo
         effect_letter(pil_img, _lettering_box(gray, b) if m is None else b, size, m)
         tilted = True
     if effects and fx_report.get("limited") and notes is not None:
-        notes.append(("info", f"Region {b.get('reading_order', '?')}: the letters were made smaller to fit the "
+        notes.append(("info", f"{region_name(b)}: the letters were made smaller to fit the "
                               "stretch in the box; widen or heighten the box to keep their size."))
     return tilted
 

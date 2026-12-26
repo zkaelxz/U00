@@ -970,6 +970,9 @@ Whisper often mishears proper nouns in Chinese without it showing. In order of v
    - **Whisper fast mode** is off by default. It decodes several chunks at once (about 2-4x faster on a GPU,
      more GPU memory) but can give fewer, longer lines and more errors (our test: 44 lines against 150); try
      Compare transcription first.
+   - Whisper never samples at random (except with Mixed languages on), so transcribing the same audio again
+     with the same settings gives the same lines. To get different text, change a setting (model, beam, speech
+     detection, name hints).
 4. **Wider beam search** (8-10): costs time only.
 5. **Breeze-ASR-25** (Chinese titles only, about 3 GB, downloaded on first use; a Chinese title with no saved
    model starts on large-v3, and a title that saved Breeze keeps it, with vocal separation on by default; the

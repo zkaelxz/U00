@@ -81,7 +81,7 @@ class TestResolveLabOptions:
 
     def test_decode_randomness_defaults_to_default_and_takes_known_choices(self):
         assert opts.resolve_lab_options(None)["decode_randomness"] == "default"
-        assert opts.resolve_lab_options({"decode_randomness": "temperature_0"})["decode_randomness"] == "temperature_0"
+        assert opts.resolve_lab_options({"decode_randomness": "sampled"})["decode_randomness"] == "sampled"
         with pytest.raises(InvalidInputError):
             opts.resolve_lab_options({"decode_randomness": "random"})
 
@@ -105,10 +105,10 @@ class TestWhisperArmRunsAtRealSettings:
     def test_decode_randomness_reaches_whisper_only_when_changed(self, isolated_db, whisper_calls):
         _case()
         _run([{"engine": "whisper", "model": "large-v3"},
-              {"engine": "whisper", "model": "large-v3", "options": {"decode_randomness": "temperature_0"}}])
-        default_call, fixed_call = whisper_calls
+              {"engine": "whisper", "model": "large-v3", "options": {"decode_randomness": "sampled"}}])
+        default_call, sampled_call = whisper_calls
         assert "decode_randomness" not in default_call
-        assert fixed_call["decode_randomness"] == "temperature_0"
+        assert sampled_call["decode_randomness"] == "sampled"
 
     def test_changed_options_reach_whisper(self, isolated_db, whisper_calls):
         _case()
