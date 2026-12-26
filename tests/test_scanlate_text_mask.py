@@ -748,6 +748,57 @@ def test_beside_a_panels_frame_the_model_draws_only_the_rim_of_floating_letterin
     assert (page[:, :right - 4][letters[:, :right - 4]] >= 250).all()
 
 
+def test_the_soft_ends_of_floating_letters_cut_by_their_box_go_with_them(scribbling_model):
+    page, letters = _page_with_lettering()
+    left = int(np.flatnonzero(letters.any(axis=0))[0])
+    tight = {**_FLOATING, "x": left + 2, "w": 100}
+    rows = np.flatnonzero(letters[:, left:left + 8].any(axis=1))
+    for y in (int(rows[0]), int(rows[-1]) - 2):
+        page[y:y + 2, left:left + 2] = 215        # on two sides of a letter, as a line behind it would show
+    assert tm.erase_region(page, tight, letters, np.ones((80, 100), bool))
+    assert (page[:, :left + 60] >= 250).all() and not scribbling_model
+
+
+def test_small_marks_beside_floating_letters_on_blank_paper_are_missed_bits_of_them(scribbling_model):
+    page, letters = _page_with_lettering()
+    patch = np.zeros(letters.shape, bool)
+    patch[50:130, 80:220] = tm.region_erase_mask(letters, BOX)
+    rows, cols = np.flatnonzero(patch.any(axis=1)), np.flatnonzero(patch.any(axis=0))
+    for x in (cols[0] + 20, cols[-1] - 20):
+        page[rows[0] - 6:rows[0], x:x + 6] = 0
+    assert tm.erase_region(page, _FLOATING, letters)
+    assert (page[letters] >= 250).all() and not scribbling_model
+
+
+def test_floating_lettering_close_to_a_drawing_that_does_not_touch_it_is_filled_flat(scribbling_model):
+    page, letters = _page_with_lettering()
+    patch = np.zeros(letters.shape, bool)
+    patch[50:130, 80:220] = tm.region_erase_mask(letters, BOX)
+    rows, cols = np.flatnonzero(patch.any(axis=1)), np.flatnonzero(patch.any(axis=0))
+    drawing = np.ones(letters.shape, bool)
+    drawing[:rows[-1] + 5, cols[0] - 4:cols[-1] + 5] = False
+    page[drawing] = 90
+    assert tm.erase_region(page, _FLOATING, letters, np.ones((80, 140), bool))
+    assert (page[letters] >= 250).all() and (page[drawing] == 90).all() and not scribbling_model
+
+
+def test_the_model_draws_a_panels_frame_on_where_a_sound_effect_covered_it(scribbling_model):
+    page, letters = _page_with_lettering()
+    right = int(np.flatnonzero(letters.any(axis=0))[-1])
+    page[:, right - 1:right + 2] = 0
+    assert tm.erase_region(page, {**BOX, "kind": "sfx"}, letters)
+    assert (page[:, right - 1:right + 2] < 128).all()
+    assert (page[:, :right - 8][letters[:, :right - 8]] >= 250).all()
+
+
+def test_speed_lines_across_floating_lettering_are_no_frame_and_are_left_to_the_model(scribbling_model):
+    page, letters = _page_with_lettering()
+    for y in range(20, 190, 14):
+        page[y:y + 2] = np.where(letters[y:y + 2, :, None], page[y:y + 2], 60)
+    assert tm.erase_region(page, _FLOATING, letters, np.ones((80, 140), bool))
+    assert (page[letters] == 7).mean() > 0.9
+
+
 def test_the_model_sees_the_picture_round_lettering_on_art_but_not_round_a_balloon_or_one_small_letter(monkeypatch):
     from scanlate import scanlate_lama
     seen = []

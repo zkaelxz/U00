@@ -430,12 +430,17 @@ _FLAT_SHARE = 0.95  # of the ring; faint print next to the lettering can take th
 _FLAT_ART_CONTRAST = 20  # a drawn mark, even a pale one, differs from the flat colour by at least this
 _FLAT_ART_PX = 3
 _FLAT_CLEAR_SHARE = 0.6  # of the ring; with more of it drawn on, the lettering lies on a picture
+_FREE_CLEAR_SHARE = 0.4  # both where no mark meets the lettering: it stands on paper, close to a drawing
+_FREE_FLAT_SHARE = 0.9
+_LETTER_END_PX = 3  # a letter cut by its box sticks out of the patch by no more
+_LETTER_ENDS_SHARE = 0.03  # of the patch; more of them are a pattern or a drawing it lies on
 _SHADE_STEP = 3  # between the two halves of the ring
 _MARKED_SHARE = 0.25  # of a balloon's paper; its outline and loose bits of letters take less
 _LOOSE_MARKS_MAX = 4  # beside lettering: as many can be missed bits of letters, more are dots or hatching
 _PX_PER_MARK = 300  # beside long lettering there can be more of them, but a screen has a dot every 150 px or less
 _PX_PER_SPECK = 150  # the same for the pale specks of a saved picture, which come closer together
 _FRAME_SHARE = 0.7  # of the height or width; a letter can hide a part of it
+_FRAME_MAX_LINES = 3  # in one direction: the frames of two panels, and one that has a double line
 _LOOSE_MARKS_SHARE = 0.1  # of the lettering's own patch
 _SPECK_PX = 4  # a mark no larger is noise from a saved picture, not a dot of a pattern
 _LETTER_INK_SHARE = 0.5  # of the lettering's own contrast, which any bit of it reaches somewhere
@@ -473,6 +478,22 @@ def _balloon_marks(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray) -> tu
     return marks & near_edge, loose[labels]
 
 
+def _letter_ends(off: np.ndarray, patch: np.ndarray, ring: np.ndarray) -> np.ndarray:
+    """The ends of letters that stick out of `patch`, whose box cut them, with their soft edge: marks of `ring`,
+    by their contrast `off`, that touch it and soon end. The line of a drawing goes on."""
+    import cv2
+
+    marks = ring & (off > _FLAT_ART_CONTRAST)
+    count, labels = cv2.connectedComponents(marks.astype(np.uint8), connectivity=8)
+    ends = np.isin(np.arange(count), labels[_grown(patch, 1) & marks])
+    ends[np.unique(labels[marks & ~_grown(patch, _LETTER_END_PX)])] = False
+    ends[0] = False
+    found = ends[labels]
+    if found.sum() > _LETTER_ENDS_SHARE * patch.sum():
+        return np.zeros(patch.shape, bool)
+    return _grown(found, 1) & ring
+
+
 def _patterned(off: np.ndarray, around: np.ndarray) -> bool:
     """Whether the marks of `around`, by their contrast `off`, are the dots or lines of a screen and not a few
     missed bits of letters and specks of noise. Between them the ground is as flat as blank paper."""
@@ -486,12 +507,15 @@ def _patterned(off: np.ndarray, around: np.ndarray) -> bool:
                 or count - 1 > max(_LOOSE_MARKS_MAX, area / _PX_PER_SPECK))
 
 
-def _frame_lines(art: np.ndarray) -> np.ndarray:
-    """The straight lines of `art` that run from one side of its area to the other, with the parts that letters
-    hide: a panel's frame."""
-    lines = np.zeros(art.shape, bool)
-    lines[:, art.mean(axis=0) >= _FRAME_SHARE] = True
-    lines[art.mean(axis=1) >= _FRAME_SHARE] = True
+def _frame_lines(marks: np.ndarray) -> np.ndarray:
+    """The straight lines of `marks` that run from one side of its area to the other, with the parts that letters
+    hide: a panel's frame. A dash ends short of the sides, and many lines side by side are drawn ones."""
+    lines = np.zeros(marks.shape, bool)
+    for across, part in ((marks, lines), (marks.T, lines.T)):
+        ends = across[:, :_FRINGE_PX].any(axis=1) & across[:, -_FRINGE_PX:].any(axis=1)
+        rows = ends & (across.mean(axis=1) >= _FRAME_SHARE)
+        if np.count_nonzero(np.diff(rows.astype(np.int8), prepend=0) == 1) <= _FRAME_MAX_LINES:
+            part[rows] = True
     return _grown(lines, _FRINGE_PX)
 
 
@@ -546,10 +570,15 @@ def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | N
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     rest, r = mask.copy(), _FLAT_RING_PX
     ground, kept = mask == 0, np.zeros(mask.shape, bool)
-    if art is not None:
-        kept = _frame_lines(art) if floating else art
+    # Paper found round floating text goes up to its drawings, so what meets the lettering there is one of them.
+    on_paper = floating and blocked is not None
+    if art is not None and not on_paper:
+        kept = art
     if floating:
         blocked = None
+    if blocked is None and ground.any():
+        off = np.abs(page.astype(np.int16) - np.median(page[ground], axis=0)).max(axis=2)
+        kept = kept | _frame_lines(off > _ART_CONTRAST)
     if blocked is not None:
         marks = _balloon_marks(page, mask, blocked)
         if marks is None:
@@ -572,18 +601,26 @@ def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | N
             continue
         colour = np.median(page[area][ring], axis=0)
         off = np.abs(page[area].astype(np.int16) - colour).max(axis=2)
-        around = _grown(patch, r) & beside[area]
+        # Beside a drawing's lines, a faint end or a small mark is as likely one of them.
+        apart = floating and (art is None or not (art[area] & _grown(patch, r)).any())
+        if apart:
+            patch = patch | _letter_ends(off, patch, ring)
+            ring &= ~patch
+        around = _grown(patch, r) & beside[area] & ~patch
         if _patterned(off, around):
             continue
-        if floating:
+        if on_paper or apart:
             ring &= ~_missed_letters(page, labels, i, area, ring, colour)
         # Only the model can continue a mark that runs into the patch. A pale one that meets it in a
         # single place does not run through it: it is print that begins beside the lettering.
         meets = _grown(patch, _FRINGE_PX) & ring & (off > _FLAT_ART_CONTRAST)
         places = cv2.connectedComponents(_grown(meets, r).astype(np.uint8))[0] - 1
         clear = ring & ~_grown(ring & (off > _FLAT_ART_CONTRAST), _FRINGE_PX)
-        if clear.sum() >= _FLAT_CLEAR_SHARE * ring.sum() and (off[clear] <= _FLAT_SPREAD).mean() >= _FLAT_SHARE \
-                and places <= (0 if floating else 1) and (meets & (off > _STROKE_CONTRAST)).sum() <= _FLAT_ART_PX \
+        clear_share, flat_share = _FLAT_CLEAR_SHARE, _FLAT_SHARE
+        if not meets.any() and (floating or not (patch & rim[area]).any()):
+            clear_share, flat_share = _FREE_CLEAR_SHARE if floating else clear_share, _FREE_FLAT_SHARE
+        if clear.sum() >= clear_share * ring.sum() and (off[clear] <= _FLAT_SPREAD).mean() >= flat_share \
+                and places <= (0 if on_paper else 1) and (meets & (off > _STROKE_CONTRAST)).sum() <= _FLAT_ART_PX \
                 and not _shaded(page[area], clear):
             patch &= ~rim[area]
             page[area][patch] = colour
@@ -643,7 +680,9 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
         blocked[in_box] = ~np.asarray(inside, bool)
     # Without a balloon's outline to mistake for a stroke, a big title's strokes can be as long as they are.
     longest = _STROKE_MAX_PX if blocked.any() else max(_STROKE_MAX_PX, _BIG_STROKE_SHARE * min(local.shape))
-    cut = _cut_strokes(roi, found, blocked, in_box, longest)
+    floating = box.get("kind_rule") == "light"
+    # The "inside" of floating text ends at any mark, so it is no outline that a stroke may not touch.
+    cut = _cut_strokes(roi, found, np.zeros_like(blocked) if floating else blocked, in_box, longest)
     spared, art = _spare_art(page, page_mask, found, ax0, ay0)
     erase = spared | cut
     if art is not None:
@@ -654,14 +693,14 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     if balloon is not None:
         beyond = np.ones(roi.shape[:2], bool)
         beyond[in_box] = ~balloon
-    roi_mask = fill_flat_ground(roi, roi_mask, beyond, art, balloon is not None and box.get("kind_rule") == "light")
+    roi_mask = fill_flat_ground(roi, roi_mask, beyond, art, floating)
     erased_px = np.count_nonzero(roi_mask)
     painted = roi if not erased_px else None
     if painted is None and lama_ml_weights_cached():
         try:
             # In a balloon the model would take the art outside it for what its paper goes on with, and it draws
             # a bit of that art into the place of one small letter.
-            near = (balloon is not None and box.get("kind_rule") != "light") or erased_px < _WIDE_VIEW_MIN_PX
+            near = (balloon is not None and not floating) or erased_px < _WIDE_VIEW_MIN_PX
             painted = (_run_ml_inpaint(roi, roi_mask, allow_download=False) if near
                        else _model_fill(page, roi, roi_mask, ax0, ay0))
         except Exception:
