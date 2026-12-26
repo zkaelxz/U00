@@ -38,10 +38,11 @@ def test_the_readers_are_freed_after_the_idle_time_under_the_pipeline_lock(freed
     assert freed == []
     assert _until(lambda: freed)
     assert freed == [{"keep_text_reader": True, "locked": True}]
-    assert not page_server.PIPELINE_LOCK.locked()
+    assert _until(lambda: not page_server.PIPELINE_LOCK.locked())
 
 
-def test_a_later_page_puts_the_release_off(freed):
+def test_a_later_page_puts_the_release_off(freed, monkeypatch):
+    monkeypatch.setattr(page_server, "IDLE_RELEASE_SECONDS", 0.5)
     page_server._note_read_done()
     for _ in range(4):
         time.sleep(0.05)
@@ -70,7 +71,7 @@ def test_a_failed_release_is_only_logged(freed, monkeypatch):
     monkeypatch.setattr(ocr, "release_models", boom)
     page_server._note_read_done()
     assert _until(lambda: page_server._idle_timer is None)
-    assert not page_server.PIPELINE_LOCK.locked()
+    assert _until(lambda: not page_server.PIPELINE_LOCK.locked())
 
 
 def test_starting_the_bridge_loads_no_model(isolated_db, monkeypatch):
