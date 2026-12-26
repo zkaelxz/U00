@@ -159,6 +159,7 @@ def region_erase_mask(page_mask: np.ndarray, box: dict) -> np.ndarray:
 
 
 _CONTEXT_PX = 12  # untouched art round the lettering that the fill continues from
+_ART_CONTEXT_PX = 90  # the same for the model on art, which it can't go on with when it sees less
 _MIN_MASK_PX = 20  # fewer pixels are specks, not lettering
 _LOOSE_BOX_SHARE = 0.5  # a box the grown lettering covers less of than this holds something else too
 _LOOSE_BOX_SPAN = 0.8  # of the box's width and height, from the first letter to the last
@@ -186,7 +187,8 @@ def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box,
     small = (np.maximum(w, h) <= longest) & (x > 0) & (y > 0) & (x + w < ink.shape[1]) & (y + h < ink.shape[0])
     small[0] = False
     small[np.unique(labels[blocked])] = False
-    covered = np.bincount(labels[mask].astype(np.intp), minlength=count) >= _STROKE_MIN_COVERED * stats[:, cv2.CC_STAT_AREA]
+    covered = np.bincount(labels[mask].astype(np.intp), minlength=count) \
+        >= _STROKE_MIN_COVERED * stats[:, cv2.CC_STAT_AREA]
     whole = (small & covered)[labels]
     grown = cv2.dilate(whole.astype(np.uint8), np.ones((2 * _STROKE_GROW_PX + 1,) * 2, np.uint8)) > 0
     return whole | (grown & ~ink & ~blocked)
@@ -431,6 +433,8 @@ _SHADE_STEP = 3  # between the two halves of the ring
 _MARKED_SHARE = 0.25  # of a balloon's paper; its outline and loose bits of letters take less
 _LOOSE_MARKS_MAX = 4  # beside lettering: as many can be missed bits of letters, more are dots or hatching
 _PX_PER_MARK = 300  # beside long lettering there can be more of them, but a screen has a dot every 150 px or less
+_PX_PER_SPECK = 150  # the same for the pale specks of a saved picture, which come closer together
+_FRAME_SHARE = 0.7  # of the height or width; a letter can hide a part of it
 _LOOSE_MARKS_SHARE = 0.1  # of the lettering's own patch
 _SPECK_PX = 4  # a mark no larger is noise from a saved picture, not a dot of a pattern
 _LETTER_INK_SHARE = 0.5  # of the lettering's own contrast, which any bit of it reaches somewhere
@@ -468,12 +472,26 @@ def _balloon_marks(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray) -> tu
     return marks & near_edge, loose[labels]
 
 
-def _patterned(marks: np.ndarray, around: np.ndarray) -> bool:
-    """Whether `marks`, a part of `around`, are the dots or lines of a screen and not a few missed bits of
-    letters and specks of noise. Between them the ground is as flat as blank paper."""
+def _patterned(off: np.ndarray, around: np.ndarray) -> bool:
+    """Whether the marks of `around`, by their contrast `off`, are the dots or lines of a screen and not a few
+    missed bits of letters and specks of noise. Between them the ground is as flat as blank paper."""
     import cv2
 
-    return cv2.connectedComponents(marks.astype(np.uint8))[0] - 1 > max(_LOOSE_MARKS_MAX, around.sum() / _PX_PER_MARK)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats((around & (off > _FLAT_ART_CONTRAST)).astype(np.uint8),
+                                                               connectivity=4)
+    clear = (stats[:, cv2.CC_STAT_AREA] > _SPECK_PX) | np.isin(np.arange(count), labels[off > _ART_CONTRAST])
+    area = around.sum()
+    return bool(clear[1:].sum() > max(_LOOSE_MARKS_MAX, area / _PX_PER_MARK)
+                or count - 1 > max(_LOOSE_MARKS_MAX, area / _PX_PER_SPECK))
+
+
+def _frame_lines(art: np.ndarray) -> np.ndarray:
+    """The straight lines of `art` that run from one side of its area to the other, with the parts that letters
+    hide: a panel's frame."""
+    lines = np.zeros(art.shape, bool)
+    lines[:, art.mean(axis=0) >= _FRAME_SHARE] = True
+    lines[art.mean(axis=1) >= _FRAME_SHARE] = True
+    return _grown(lines, _FRINGE_PX)
 
 
 def _missed_letters(page: np.ndarray, labels: np.ndarray, i: int, area: tuple, ring: np.ndarray, colour) -> np.ndarray:
@@ -521,12 +539,14 @@ def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | N
     returns the rest of `mask` for the model: that goes on from any print touching the patch, or draws a
     faint scribble or a grey blot in the middle of a wide one. `blocked`: what lies outside a balloon.
     `art`: marks that were kept out of `mask`; only the rim beside them is left to the model. `floating`:
-    the lettering stands on the page, so a mark it touches is a drawing or a frame, never its own outline."""
+    the lettering stands on the page, so a mark it touches is a drawing or a panel's frame, never its own outline."""
     import cv2
 
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     rest, r = mask.copy(), _FLAT_RING_PX
-    ground, kept = mask == 0, np.zeros(mask.shape, bool) if art is None or floating else art
+    ground, kept = mask == 0, np.zeros(mask.shape, bool)
+    if art is not None:
+        kept = _frame_lines(art) if floating else art
     if floating:
         blocked = None
     if blocked is not None:
@@ -552,7 +572,7 @@ def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | N
         colour = np.median(page[area][ring], axis=0)
         off = np.abs(page[area].astype(np.int16) - colour).max(axis=2)
         around = _grown(patch, r) & beside[area]
-        if _patterned(around & (off > _FLAT_ART_CONTRAST), around):
+        if _patterned(off, around):
             continue
         if floating:
             ring &= ~_missed_letters(page, labels, i, area, ring, colour)
@@ -570,13 +590,28 @@ def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | N
     return rest
 
 
+def _model_fill(page: np.ndarray, roi: np.ndarray, mask: np.ndarray, x0: int, y0: int, pad: int) -> np.ndarray:
+    """`roi`, the area of `page` at x0, y0, with its `mask` (0/255) drawn by the model, which sees `pad` px of the
+    page round it."""
+    from scanlate.scanlate_lama import _run_ml_inpaint
+
+    rows, cols = np.flatnonzero(mask.any(axis=1)), np.flatnonzero(mask.any(axis=0))
+    wy0, wx0 = max(0, y0 + int(rows[0]) - pad), max(0, x0 + int(cols[0]) - pad)
+    wide = np.s_[wy0:y0 + int(rows[-1]) + 1 + pad, wx0:x0 + int(cols[-1]) + 1 + pad]
+    here = np.s_[y0:y0 + roi.shape[0], x0:x0 + roi.shape[1]]
+    seen, erase = page.copy(), np.zeros(page.shape[:2], np.uint8)
+    seen[here], erase[here] = roi, mask
+    seen[wide] = _run_ml_inpaint(seen[wide], erase[wide], allow_download=False)
+    return seen[here]
+
+
 def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None) -> bool:
     """Paints out the masked lettering of `box` in `page` (BGR, in place). `inside`, when it
     has the box's shape, limits the erase to the balloon so its outline and the art survive.
     False when the box has no lettering mask, so the caller keeps the current erase."""
     import cv2
 
-    from scanlate.scanlate_lama import _run_ml_inpaint, lama_ml_weights_cached
+    from scanlate.scanlate_lama import lama_ml_weights_cached
 
     local = region_erase_mask(page_mask, box)
     h, w = page.shape[:2]
@@ -619,9 +654,11 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
         beyond[in_box] = ~balloon
     roi_mask = fill_flat_ground(roi, roi_mask, beyond, art, balloon is not None and box.get("kind_rule") == "light")
     painted = None if roi_mask.any() else roi
+    # In a balloon the model would take the art outside it for what its paper goes on with.
+    pad = _CONTEXT_PX if balloon is not None and box.get("kind_rule") != "light" else _ART_CONTEXT_PX
     if painted is None and lama_ml_weights_cached():
         try:
-            painted = _run_ml_inpaint(roi, roi_mask, allow_download=False)
+            painted = _model_fill(page, roi, roi_mask, ax0, ay0, pad)
         except Exception:
             painted = None  # Telea below: one failed fill must not lose the page
     if painted is None:

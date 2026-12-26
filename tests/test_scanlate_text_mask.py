@@ -732,6 +732,35 @@ def test_floating_lettering_on_a_drawn_ground_is_left_to_the_model(scribbling_mo
     assert scribbling_model
 
 
+def test_specks_of_a_saved_picture_beside_floating_lettering_do_not_bring_the_model_in(scribbling_model):
+    page, letters = _page_with_lettering()
+    page[109, 85:160:9] = 225
+    assert tm.erase_region(page, _FLOATING, letters, np.ones((80, 140), bool))
+    assert page[letters].min() >= 250 and not scribbling_model
+
+
+def test_beside_a_panels_frame_the_model_draws_only_the_rim_of_floating_lettering(scribbling_model):
+    page, letters = _page_with_lettering()
+    right = int(np.flatnonzero(letters.any(axis=0))[-1])
+    page[:, right + 5:right + 8] = 0
+    assert tm.erase_region(page, _FLOATING, letters, np.ones((80, 140), bool))
+    assert (page[:, right + 5:right + 8] == 0).all()
+    assert (page[:, :right - 4][letters[:, :right - 4]] >= 250).all()
+
+
+def test_the_model_sees_the_picture_round_lettering_on_art_but_only_the_edge_of_a_balloon(monkeypatch):
+    from scanlate import scanlate_lama
+    seen = []
+    monkeypatch.setattr(scanlate_lama, "lama_ml_weights_cached", lambda: True)
+    monkeypatch.setattr(scanlate_lama, "_run_ml_inpaint", lambda roi, mask, **_k: seen.append(roi.shape[:2]) or roi)
+    _, letters = _page_with_lettering()
+    for kind_rule in ("light", "detector"):
+        page = np.random.default_rng(0).integers(0, 255, (200, 300, 3), np.uint8)
+        assert tm.erase_region(page, {**BOX, "kind_rule": kind_rule}, letters, np.ones((80, 140), bool))
+    on_art, in_balloon = seen
+    assert on_art[0] == 200 and on_art[1] > 250 and in_balloon[0] < 120 and in_balloon[1] < 180
+
+
 def test_a_stray_dot_of_the_mask_beside_a_small_drawing_is_left_to_the_model(scribbling_model):
     page, letters = np.full((200, 300, 3), 255, np.uint8), np.zeros((200, 300), bool)
     cv2.circle(page, (100, 90), 9, (0, 0, 0), 2)            # an eye
