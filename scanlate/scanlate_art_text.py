@@ -443,19 +443,23 @@ _BAR_LETTERS_SHARE = 0.2        # of the loose lettering mask, for the light let
 _BAR_PAPER_SHARE = 0.5          # of the rest of the box, which can hold the ends of the bar
 
 
-def on_dark_bar(page, box: dict, text_mask) -> bool:
-    """Whether the lettering of `box` is light on a dark bar on light paper, such as a newspaper's headline. Read
-    by brightness alone, the bar is the ink there, and it was erased with the letters."""
+def headline_on_bar(page, box: dict, text_mask) -> dict | None:
+    """`box` as a sign close round its letters, when they are light on a dark bar on light paper, such as a
+    newspaper's headline; else None. Read by brightness alone, the bar is the ink there, and it was erased
+    with the letters; the paper in a wider box brings the print round the bar into the erase."""
     import cv2
     area = np.s_[max(0, box["y"]):box["y"] + box["h"], max(0, box["x"]):box["x"] + box["w"]]
     letters, gray = text_mask[area].astype(np.uint8), cv2.cvtColor(page[area], cv2.COLOR_BGR2GRAY)
     if not letters.any():
-        return False
+        return None
     distance = cv2.distanceTransform(1 - letters, cv2.DIST_L2, 5)
     near, rest = (distance > 3) & (distance <= _BAR_NEAR_PX), distance > _BAR_NEAR_PX
-    return bool(near.any() and rest.any() and (gray[near] < _BAR_DARK_GRAY).mean() >= _BAR_DARK_SHARE
-                and (gray[letters > 0] > _BAR_LIGHT_GRAY).mean() >= _BAR_LETTERS_SHARE
-                and (gray[rest] > _BAR_LIGHT_GRAY).mean() >= _BAR_PAPER_SHARE)
+    if not (near.any() and rest.any() and (gray[near] < _BAR_DARK_GRAY).mean() >= _BAR_DARK_SHARE
+            and (gray[letters > 0] > _BAR_LIGHT_GRAY).mean() >= _BAR_LETTERS_SHARE
+            and (gray[rest] > _BAR_LIGHT_GRAY).mean() >= _BAR_PAPER_SHARE):
+        return None
+    x, y, w, h = cv2.boundingRect(letters)
+    return {**box, "kind": "sign", "x": max(0, box["x"]) + x, "y": max(0, box["y"]) + y, "w": w, "h": h}
 
 
 # Lettering strokes are thinner than this; a bright area wider than it is art (a face, a moon).

@@ -62,11 +62,13 @@ BAR = {"x": 40, "y": 60, "w": 280, "h": 85, "kind": "caption"}
     (15, 250, 15, False)])    # light letters on dark art
 def test_only_light_letters_on_a_dark_bar_on_paper_are_a_headline(bar, letters, paper, expected):
     page, mask = _headline(bar, letters, paper)
-    assert scanlate_art_text.on_dark_bar(page, BAR, mask) is expected
+    assert (scanlate_art_text.headline_on_bar(page, BAR, mask) is not None) is expected
 
 
 def test_a_headline_keeps_its_bar():
     page, mask = _headline(15, 250)
     region = {**BAR, "translated_text": "MISSING", "source_text": "HOHOHO", "font_size": 20}
     read = scanlate_render._read_lettering("page.png", page, [region], False, None, mask)
-    assert not read.captions and [b["kind"] for b in read.balloons] == ["sign"]
+    assert not read.captions
+    (sign,) = read.balloons
+    assert sign["kind"] == "sign" and sign["y"] >= 80 and sign["y"] + sign["h"] <= 121  # no paper above or below
