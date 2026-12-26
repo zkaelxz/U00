@@ -154,6 +154,10 @@ export function EditorPanel({ number, draft, kindChanged, busy, canRedo, setDraf
         <input type="checkbox" checked={draft.locked} onChange={(e) => setDraft({ locked: e.target.checked })} />
         <span>Lock: Redo keeps this box as it is</span>
       </label>
+      <label className="ce-field ce-lock">
+        <input type="checkbox" checked={draft.skip} onChange={(e) => setDraft({ skip: e.target.checked })} />
+        <span>Leave as drawn: no English on this box</span>
+      </label>
       <div className="ce-row ce-apply">
         <button type="button" className={buttonClass()} disabled={busy} onClick={() => onDelete()}>
           Delete box

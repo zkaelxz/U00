@@ -1962,3 +1962,120 @@ def test_the_remove_brush_works_over_a_censored_area(tmp_path, cv2):
     out = _typeset(tmp_path, page, [], cv2, erase_marks=[{"r": 10, "p": [[500, 130], [530, 130]]}])
     assert (out[125:136, 500:531] != page[125:136, 500:531]).any()
     assert (out[160:185, 455:565] == page[160:185, 455:565]).all()
+
+
+class TestMarginBlurbsLeftAsDrawn:
+    """Print in a magazine's outer margin is left as drawn; the same box beside the story is not."""
+
+    def _page(self, paper=250, gap=True):
+        page = np.full((1200, 800), paper, np.uint8)
+        page[60:1140, 100 if gap else 60:720] = 120  # the panels
+        return page
+
+    def _skipped(self, page, x=30, y=300, w=40, h=300, **kw):
+        from scanlate.scanlate_regions import flag_margin_blurbs
+        region = {"x": x, "y": y, "w": w, "h": h, "kind": "bubble", "kind_rule": "light", "skip": False,
+                  "source_text": "\u6b21\u306e\u6226\u3044\u3078", **kw}
+        count = flag_margin_blurbs([region], page)
+        assert count == int(region["skip"])
+        return region["skip"]
+
+    def test_a_tall_strip_outside_the_panels_is_left_on_either_side(self):
+        assert self._skipped(self._page())
+        assert self._skipped(self._page()[:, ::-1], x=730)
+
+    def test_a_dark_date_block_in_the_strip_is_left_too(self):
+        page = self._page()
+        page[300:600, 30:70] = 20
+        assert self._skipped(page, kind="sfx", kind_rule="dark_busy", include_sfx=True)
+
+    def test_story_text_over_a_panel_at_the_page_edge_is_kept(self):
+        assert not self._skipped(self._page(gap=False))
+
+    def test_a_gap_that_ends_at_the_next_panel_is_not_a_margin(self):
+        page = self._page()
+        page[700:1140, 0:100] = 120
+        assert not self._skipped(page)
+
+    def test_a_line_on_a_black_margin_is_kept(self):
+        page = self._page()
+        page[:, :100] = 0
+        assert not self._skipped(page)
+
+    def test_a_page_with_no_paper_white_is_left_alone(self):
+        assert not self._skipped(np.full((1200, 800), 90, np.uint8))
+
+    def test_narration_in_a_white_panel_is_kept(self):
+        page = np.full((1200, 800), 250, np.uint8)
+        for top in (30, 430, 830):
+            page[top:top + 340, [20, 21, 778, 779]] = page[[top, top + 339], 20:780] = 0
+            page[top + 20:top + 320, 250:600] = 120
+        assert not self._skipped(page, y=60, h=240)
+
+    def test_a_column_of_a_monologue_on_a_blank_page_is_kept(self):
+        page = np.full((1200, 800), 250, np.uint8)
+        page[300:800, 640:676] = page[300:800, 690:726] = 60
+        assert not self._skipped(page, x=740, w=36, h=500)
+
+    def test_art_that_breaks_into_the_gap_beside_the_text_keeps_it(self):
+        page = self._page()
+        page[400:440, 60:100] = 120
+        assert not self._skipped(page)
+
+    def test_a_scrolling_strip_is_left_alone(self):
+        assert not self._skipped(np.vstack([self._page()] * 2))
+
+    @pytest.mark.parametrize("box", [{"x": 60}, {"h": 45}, {"kind_rule": "detector"}, {"kind_rule": "outlined_interior"}])
+    def test_text_further_in_a_squarish_box_and_a_found_balloon_are_kept(self, box):
+        assert not self._skipped(self._page(), **box)
+
+
+class TestCreditsAndTitlesLeftAsDrawn:
+    """What is printed round the story is left as drawn; what is told in it never is."""
+
+    def _skipped(self, *texts, rule: str | None = "light", w=200, h=60, width=800, **kw):
+        from scanlate.scanlate_regions import flag_credits_and_titles
+        regions = [{"x": 10, "y": 10, "w": w, "h": h, "kind": "bubble", "kind_rule": rule, "skip": False,
+                    "source_text": text, **kw} for text in texts]
+        count = flag_credits_and_titles(regions, width)
+        assert count == sum(r["skip"] for r in regions)
+        return [r["skip"] for r in regions]
+
+    @pytest.mark.parametrize("text", [
+        "主笔：甲\n编剧：乙\n线稿：丙", "【辅助人员】\n勾线助理:甲\n责编：乙", "原作：甲\n漫画：乙", "글/그림: 갑\n채색: 을", "美术：甲\n作画者：乙",
+        "本作品禁止任何形式转载，一经发现，将追究其法律责任。", "無断転載を禁じます", "무단 전재 및 재배포 금지",
+        "第20号は5月8日(月)発売!", "来週月曜日\n12日発売", "次号、センターカラー!", "大好評発売中", "待望のコミカライズ!", "漫画の持ち込み、大歓迎!!"])
+    def test_credits_copyright_and_magazine_ads(self, text):
+        assert self._skipped(text) == [True]
+
+    def test_credits_read_as_one_box_a_line_count_together(self):
+        assert self._skipped("主笔：甲", "编剧：乙", "他来了") == [True, True, False]
+
+    @pytest.mark.parametrize("text", [
+        "作者：谢谢大家的支持", "未经许可不得入内", "3号室", "第1号室", "今日発売だって!", "連載が決まった!", "댓글: 재밌다",
+        "他是主笔", "週刊誌に撮られた", "持ち込み禁止",
+        "週刊少年の漫画読んだ？", "新刊もう発売中だよ", "新刊は3日発売だよ", "新連載が決まったんです！", "次号が待ちきれない", "俺は第1号の弟子だ",
+        "第3号车厢出事了", "第13号台風が来る", "コミカライズおめでとう！", "作者：你稿子呢\n编辑：明天一定要交", "助理：好的\n助理：马上来"])
+    def test_story_text_with_the_same_words_is_kept(self, text):
+        assert self._skipped(text) == [False]
+
+    def test_lettering_as_wide_as_a_title_is_left_and_narration_is_not(self):
+        for kind, rule in (("sign", "too_large"), ("sign", "blends"), ("caption", None)):
+            assert self._skipped("夏日祭", w=180, h=500, kind=kind, rule=rule) == [True]
+            assert self._skipped("오늘은날씨가좋네", w=491, h=130, kind=kind, rule=rule) == [False]
+
+    @pytest.mark.parametrize("rule", ["light", "flat_dark", "burst", "fallback"])
+    def test_a_big_shout_in_what_may_be_a_balloon_is_kept(self, rule):
+        assert self._skipped("滚！", w=220, h=220, rule=rule) == [False]
+
+    @pytest.mark.parametrize("rule", ["detector", "outlined_interior", "outlined_dark"])
+    def test_a_balloon_is_never_skipped(self, rule):
+        assert self._skipped("啊", w=400, h=400, rule=rule) == [False]
+        assert self._skipped("主笔：甲\n编剧：乙", "禁止转载", rule=rule) == [False, False]
+
+    def test_a_page_of_unknown_width_and_a_box_without_text_are_left_alone(self):
+        assert self._skipped("啊", w=400, h=400, width=0, kind="sign") == [False]
+        assert self._skipped("", w=400, h=400, kind="sign") == [False]
+
+    def test_a_sound_effect_already_left_to_the_art_is_not_touched(self):
+        assert self._skipped("ドン", w=600, h=600, kind="sfx") == [False]

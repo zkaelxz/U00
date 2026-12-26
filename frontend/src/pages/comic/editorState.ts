@@ -31,7 +31,7 @@ export interface EditorState {
   error: unknown
 }
 
-const FIELDS = ['translated_text', 'source_text', 'x', 'y', 'w', 'h', 'font_size', 'font_category', 'kind', 'text_color', 'locked', 'align', 'outline', 'line_spacing', 'tilt', 'effects'] as const
+const FIELDS = ['translated_text', 'source_text', 'x', 'y', 'w', 'h', 'font_size', 'font_category', 'kind', 'text_color', 'locked', 'skip', 'align', 'outline', 'line_spacing', 'tilt', 'effects'] as const
 
 type Effects = ScanlateRegion['effects'] | undefined
 
@@ -181,6 +181,7 @@ export interface Draft {
   size: string
   color: string | null
   locked: boolean
+  skip: boolean
   align: string | null
   outline: string | null
   spacing: string
@@ -192,7 +193,7 @@ export interface Draft {
 }
 
 export function draftOf(r: ScanlateRegion): Draft {
-  return { text: r.translated_text, source: r.source_text, fontCategory: r.font_category, kind: r.kind, size: String(r.font_size), color: r.text_color, locked: r.locked, align: r.align, outline: r.outline, spacing: r.line_spacing === null ? '' : String(r.line_spacing), tilt: r.tilt === null ? '' : String(r.tilt), shadow: !!r.effects?.shadow, gradient: r.effects?.gradient ?? null, stretchX: r.effects?.stretch_x ? String(r.effects.stretch_x) : '', stretchY: r.effects?.stretch_y ? String(r.effects.stretch_y) : '' }
+  return { text: r.translated_text, source: r.source_text, fontCategory: r.font_category, kind: r.kind, size: String(r.font_size), color: r.text_color, locked: r.locked, skip: r.skip, align: r.align, outline: r.outline, spacing: r.line_spacing === null ? '' : String(r.line_spacing), tilt: r.tilt === null ? '' : String(r.tilt), shadow: !!r.effects?.shadow, gradient: r.effects?.gradient ?? null, stretchX: r.effects?.stretch_x ? String(r.effects.stretch_x) : '', stretchY: r.effects?.stretch_y ? String(r.effects.stretch_y) : '' }
 }
 
 /** The size as a whole number the server accepts, or null. */
@@ -283,7 +284,7 @@ export async function applyDrafts(state: EditorState, api: EditorApi, boxes: Box
 
 /** What Apply sends for a valid draft (changedFields drops what did not change). */
 export function draftFields(d: Draft): ScanlateRegionFields {
-  return { translated_text: d.text, source_text: d.source, font_category: d.fontCategory, kind: d.kind, font_size: parseSize(d.size) ?? undefined, text_color: d.color, locked: d.locked, align: d.align, outline: d.outline, line_spacing: parseSpacing(d.spacing) ?? null, tilt: parseTilt(d.tilt) ?? null, effects: draftEffects(d) }
+  return { translated_text: d.text, source_text: d.source, font_category: d.fontCategory, kind: d.kind, font_size: parseSize(d.size) ?? undefined, text_color: d.color, locked: d.locked, skip: d.skip, align: d.align, outline: d.outline, line_spacing: parseSpacing(d.spacing) ?? null, tilt: parseTilt(d.tilt) ?? null, effects: draftEffects(d) }
 }
 
 export type PictureStatus = { kind: 'current' | 'undrawn' | 'failed' } | { kind: 'drawing'; message: string }

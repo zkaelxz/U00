@@ -1118,6 +1118,34 @@ class TestArtCaptionsAlone:
         assert [b["kind"] for b in bubbles] == ["caption"]
         assert not any("No bubbles found" in m for _, m in notes)
 
+    def test_a_title_drawn_on_the_art_is_left_as_drawn_and_said_so(self, tmp_path, monkeypatch):
+        from scanlate import scanlate_art_text
+        from PIL import Image
+        path = tmp_path / "p.png"
+        Image.new("RGB", (200, 200), (20, 20, 20)).save(path)
+        monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [])
+        monkeypatch.setattr(scanlate_art_text, "find_art_captions", lambda *a, **k: [
+            {"x": 5, "y": 5, "w": 60, "h": 180, "source_text": "夏日祭"},
+            {"x": 80, "y": 5, "w": 100, "h": 20, "source_text": "天色渐渐暗了"}])
+        bubbles, notes = scanlate.detect_and_ocr_page(str(path), "zh", art_captions=True)
+        assert [b["skip"] for b in bubbles] == [True, False]
+        assert ("info", "1 title, credit or ad left as drawn.") in notes
+
+    @pytest.mark.parametrize("language, left", [("ja", True), ("ko", False)])
+    def test_margin_print_is_left_as_drawn_on_japanese_pages_only(self, tmp_path, monkeypatch, language, left):
+        from scanlate import scanlate_art_text
+        from PIL import Image
+        path = tmp_path / "p.png"
+        page = Image.new("RGB", (400, 600), (255, 255, 255))
+        page.paste((120, 120, 120), (40, 20, 380, 580))
+        page.save(path)
+        monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [])
+        monkeypatch.setattr(scanlate_art_text, "find_art_captions", lambda *a, **k: [
+            {"x": 12, "y": 100, "w": 20, "h": 200, "source_text": "\u6b21\u306e\u6226\u3044\u3078"}])
+        bubbles, notes = scanlate.detect_and_ocr_page(str(path), language, art_captions=True)
+        assert [b["skip"] for b in bubbles] == [left]
+        assert (("info", "1 title, credit or ad left as drawn.") in notes) is left
+
     def test_the_stamp_search_choice_reaches_the_caption_reader(self, tmp_path, monkeypatch):
         from scanlate import scanlate_art_text
         from PIL import Image

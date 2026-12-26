@@ -462,7 +462,7 @@ class TestDetectAndOcrWithCaptions:
     def test_on_it_returns_caption_regions_that_need_translating(self, page_file, monkeypatch):
         monkeypatch.setattr(art, "find_art_captions", lambda *a, **k: [
             {"x": 10, "y": 20, "w": 200, "h": 50, "source_text": "世界破裂"},
-            {"x": 10, "y": 100, "w": 40, "h": 150, "source_text": "魔王"}])
+            {"x": 10, "y": 100, "w": 30, "h": 150, "source_text": "魔王"}])
         bubbles, notes = scanlate.detect_and_ocr_page(page_file, "zh", art_captions=True)
         assert [b["kind"] for b in bubbles] == ["caption", "caption"]
         assert [b["source_text"] for b in bubbles] == ["世界破裂", "魔王"]
