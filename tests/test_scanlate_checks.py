@@ -313,3 +313,21 @@ def test_the_render_notes_name_boxes_by_the_page_views_number():
         ("warning", "Regions 1 and 3: their English runs into each other. Check them in the editor.")]
     scanlate_render._note_lettering_problems(None, lettered, bubbles, np.dstack([before] * 3),
                                              Image.fromarray(after).convert("RGB"))
+
+
+def test_a_crowded_page_gets_one_note_per_problem_not_one_per_pair(monkeypatch):
+    """Pages keep only the newest notes, so a note per colliding pair pushed out the page's other warnings."""
+    from PIL import Image
+
+    from scanlate import scanlate_render
+
+    bubbles = [{"id": i} for i in range(6)]
+    lettered = [{"region": {"id": i}, "report": {"lines": [], "angle": 0.0}} for i in range(6)]
+    pairs = [(i, j) for i in range(5) for j in range(i + 1, 5)]               # 10 pairs among boxes 1-5
+    monkeypatch.setattr(scanlate_render.scanlate_checks, "lettering_problems", lambda *a: ([0, 5], pairs))
+    notes = []
+    page = np.zeros((10, 10, 3), np.uint8)
+    scanlate_render._note_lettering_problems(notes, lettered, bubbles, page, Image.fromarray(page))
+    assert notes == [
+        ("warning", "Regions 1 and 6: the English run outside their balloons. Check them in the editor."),
+        ("warning", "Regions 1, 2, 3, 4 and 5: their English runs into each other. Check them in the editor.")]

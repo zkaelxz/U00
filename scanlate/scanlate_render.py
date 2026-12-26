@@ -420,13 +420,24 @@ def _note_lettering_problems(notes: list | None, lettered: list, bubbles: list, 
         order = b.get("reading_order")
         return numbers.get(b.get("id"), order + 1 if isinstance(order, int) and not isinstance(order, bool) else None)
 
-    for i in spilled:
-        n = number(i)
-        notes.append(("warning", f"{f'Region {n}' if n else 'A region'}: the English runs outside its balloon. "
-                                 "Check it in the editor."))
-    for i, j in collided:
-        pair = sorted(n for n in (number(i), number(j)) if n)
-        named = f"Regions {pair[0]} and {pair[1]}" if len(pair) == 2 else "Two regions"
+    # One note each, however many boxes: a crowded page would otherwise fill the page's notes with pairs and
+    # push out the other warnings (only the newest MAX_NOTES are kept).
+    def regions(ns: set) -> str:
+        known = sorted(n for n in ns if n)
+        if not known:
+            return "Some regions"
+        if len(known) == 1:
+            return f"Region {known[0]}"
+        return f"Regions {', '.join(map(str, known[:-1]))} and {known[-1]}"
+
+    if spilled:
+        ns = {number(i) for i in spilled}
+        verb = "runs" if len(spilled) == 1 else "run"
+        notes.append(("warning", f"{regions(ns) if any(ns) else 'A region'}: the English {verb} outside "
+                                 f"{'its balloon. Check it' if len(spilled) == 1 else 'their balloons. Check them'} in the editor."))
+    if collided:
+        ns = {number(k) for pair in collided for k in pair}
+        named = regions(ns) if len({n for n in ns if n}) >= 2 else "Two regions"
         notes.append(("warning", f"{named}: their English runs into each other. Check them in the editor."))
 
 

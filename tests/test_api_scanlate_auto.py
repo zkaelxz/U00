@@ -1924,7 +1924,7 @@ def test_the_preview_is_where_the_real_page_is_lettered(tmp_path, monkeypatch):
 
     scanlate_render.process_page(str(src), regions, str(plain))
     drawn, real = [], scanlate_render._letter_page
-    monkeypatch.setattr(scanlate_render, "_letter_page", lambda *a: real(*a, placed=drawn))
+    monkeypatch.setattr(scanlate_render, "_letter_page", lambda *a, **k: real(*a, placed=drawn, **k))
     scanlate_render.process_page(str(src), regions, str(reported))
     assert plain.read_bytes() == reported.read_bytes()
     assert preview["regions"] == drawn
