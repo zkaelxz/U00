@@ -34,6 +34,9 @@ REGION_KINDS = tuple(TEXT_REGION_KINDS) + ("caption",)
 
 _CJK_LANGUAGES = ("ja", "zh", "ko")
 
+# The kind rules that found a balloon (the model itself, or an outline round the text) instead of guessing one.
+_FOUND_BALLOON_RULES = ("detector", "outlined_interior", "outlined_dark")
+
 
 def region_excluded_from_auto(region: dict) -> bool:
     """True for a region the automated inpaint-and-replace pass (and the
@@ -180,6 +183,70 @@ def flag_furniture_rows(regions: list) -> int:
             continue
         for region in row:
             region.update(kind="sign", kind_rule="furniture_row", skip=True)
+            changed += 1
+    return changed
+
+
+# A role, then the person. "Author" and "editor" are left out, since a chat in the story can be with one.
+_CREDIT_LINE = re.compile(
+    r"^\s*\S{0,4}?(主[笔筆]|编剧|編劇|[线線]稿|上色|色助|助理|[责責][编編]|[监監][制製]|[统統][筹籌]|制作|製作|出品|美[术術]|原著|原作"
+    r"|[脚腳]本|分[镜鏡]|作画|構成|漫[画畫]|企画|그림|원작|각색|채색|콘티|작화|스토리)者?\s*[:：]\s*\S", re.M)
+_CREDIT_ROLES_MIN = 2
+_COPYRIGHT = re.compile(r"(?:禁止|不得|[严嚴]禁|[请請]勿|未[经經]).{0,12}[转轉][载載]|無断(?:転載|複製)|転載.{0,4}禁|무단(?:전재|복제|배포|도용)")
+# What a magazine prints round a chapter. Whole phrases: people in a story talk about issues, serials and sale dates.
+_MAGAZINE_AD = re.compile(r"[月火水木金土日]曜日\d+日発売|\d日[(（].[)）]発売|大好評発売中|(?:待望|人気).{0,8}コミカライズ"
+                          r"|(?:巻頭|センター)カラー|増刊[『「]|週刊少年.{0,8}\d+号|持ち込み.{0,6}歓迎")
+
+
+def flag_credits_and_titles(regions: list, page_width: int) -> int:
+    """Leaves as drawn, neither erased nor lettered, what is printed round the story rather than told in
+    it: credits, copyright notices, magazine ads, and titles or big effects by the size of their lettering.
+    Text in a balloon the model or an outline found is never skipped, and size alone skips nothing that
+    may be a balloon at all: leaving a title in English costs less than losing a line. Returns the count."""
+    loose = [r for r in regions if not r.get("skip") and not region_excluded_from_auto(r)
+             and r.get("kind_rule") not in _FOUND_BALLOON_RULES]
+    roles = [set(_CREDIT_LINE.findall(r.get("source_text") or "")) for r in loose]
+    has_credits = len(set().union(*roles)) >= _CREDIT_ROLES_MIN
+    changed = 0
+    for region, named in zip(loose, roles):
+        text = "".join((region.get("source_text") or "").split())
+        if not text:
+            continue
+        glyph = (region["w"] * region["h"] / len(text)) ** 0.5
+        if ((has_credits and named) or _COPYRIGHT.search(text) or _MAGAZINE_AD.search(text)
+                or (region.get("kind") in ("sign", "caption")
+                    and 0 < scanlate_tuning.TITLE_MIN_GLYPH_SHARE * page_width <= glyph)):
+            region["skip"] = True
+            changed += 1
+    return changed
+
+
+def flag_margin_blurbs(regions: list, gray: np.ndarray) -> int:
+    """Leaves as drawn the blurbs, series names and sale dates a Japanese magazine prints down the outer
+    margin: tall boxes with a strip of clean paper and then the panels' straight edge beside them, both
+    running most of the page. Clean paper alone is not enough: narration in a white panel or on a blank
+    page has that too. The text is not looked at, since a teaser reads like narration. Returns the count."""
+    height, width = gray.shape[:2]
+    paper = np.percentile(gray, 95)
+    if paper < scanlate_tuning.MARGIN_PAPER_MIN_GRAY or height > scanlate_tuning.MAGAZINE_PAGE_MAX_ASPECT * width:
+        return 0
+    edge, reach = scanlate_tuning.MARGIN_BLURB_WIDTH_SHARE * width, int(scanlate_tuning.MARGIN_REACH_SHARE * width)
+    changed = 0
+    for region in regions:
+        left, right = region["x"], region["x"] + region["w"]
+        if (region.get("skip") or region_excluded_from_auto(region)
+                or region.get("kind_rule") in _FOUND_BALLOON_RULES
+                or region["h"] < scanlate_tuning.MARGIN_BLURB_MIN_ASPECT * region["w"]
+                or not (right <= edge or left >= width - edge)):
+            continue
+        # From the box towards the panels. The box may take in a pixel or two of the gap itself.
+        inward = (gray[:, max(0, right - 2):right + reach] if right <= edge
+                  else gray[:, max(0, left - reach):left + 2][:, ::-1])
+        clean = inward > paper - scanlate_tuning.MARGIN_GAP_TOLERANCE
+        gap = (clean[max(0, region["y"]):region["y"] + region["h"]].all(axis=0)
+               & (clean.mean(axis=0) >= scanlate_tuning.MARGIN_GAP_MIN_HEIGHT_SHARE))
+        if gap.any() and 1 - clean[:, gap.argmax():].mean(axis=0).min() >= scanlate_tuning.PANEL_EDGE_MIN_HEIGHT_SHARE:
+            region["skip"] = True
             changed += 1
     return changed
 

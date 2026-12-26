@@ -308,6 +308,10 @@ describe('draft', () => {
     const r = region()
     expect(changedFields(r, draftFields({ ...draftOf(r), locked: true }))).toEqual({ locked: true })
   })
+  it('sends only the switch when a box left as drawn is turned back on', () => {
+    const r = region({ skip: true })
+    expect(changedFields(r, draftFields({ ...draftOf(r), skip: false }))).toEqual({ skip: false })
+  })
   it('sends the look fields and puts the automatic ones back with null', () => {
     const r = region({ align: 'left', line_spacing: 1.2 })
     const d = { ...draftOf(r), align: null, outline: 'on', spacing: '' }
