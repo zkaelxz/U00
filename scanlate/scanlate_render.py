@@ -23,6 +23,7 @@ from scanlate import scanlate_checks
 from scanlate import scanlate_halo
 from scanlate import scanlate_hand_erase
 from scanlate import scanlate_mopup
+from scanlate import scanlate_room
 from scanlate import scanlate_sfx
 from scanlate import scanlate_text_mask
 from scanlate import scanlate_effects
@@ -359,7 +360,9 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         pil_img = Image.fromarray(np.ascontiguousarray(page[:, :, ::-1]))
         lettered: list = []
         _letter_page(pil_img, image_path, found, font_path, custom_fonts, rect_layout, look, notes, lettered=lettered)
-        _draw_glosses(pil_img, page, bubbles, found.art_signs if gloss_art else [], font_path, tuple(found.censored.boxes))
+        # Lettering set beyond its box is no spot for a gloss either.
+        taken = (*(item["box"] for item in lettered), *found.censored.boxes)
+        _draw_glosses(pil_img, page, bubbles, found.art_signs if gloss_art else [], font_path, taken)
         found.censored.put_back_image(pil_img)
         _note_lettering_problems(notes, lettered, bubbles, page, pil_img)
         pil_img.save(result_path, "PNG", compress_level=png_compress_level)
@@ -662,12 +665,34 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
 
     starts = [_sfx_start(b) if b.get("kind") == "sfx" else b.get("font_size", 18) for b in to_render]
     scratch = pil_img.copy()
+    page = np.asarray(pil_img.convert("L"))
+    if not plan_only:       # the original's letters are still on a planned page, and would pass for drawings
+        masks = [m if m is None else scanlate_room.clear_of_drawings(page, b, m) for b, m in zip(to_render, masks)]
     fitted = []
-    for b, m, start, ink in zip(to_render, masks, starts, inks):
+    for i, (b, m, start, ink) in enumerate(zip(to_render, masks, starts, inks)):
         rep = {}
         # Only the size is kept from this pass, and balancing never changes it.
         draw(scratch, b, m, start, ink, rep, balance=False)
-        fitted.append(rep.get("size", start))
+        size = rep.get("size", start)
+        wanted = min(start, style.scaled(scanlate_tuning.FLOATING_ROOM_BELOW_PX))
+        if size < wanted and m is not None and b.get("kind_rule") == "light" \
+                and not (angles and angles[i]) and not (lines and lines[i]):
+            others = [*(o for o in to_render if o is not b), *(censored.boxes if censored is not None else ())]
+            rooms = scanlate_room.on_blank_paper(page, b, m, others)
+            if size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX) and not scanlate_room.shares_ground(b, others):
+                rooms.append((b, None))  # the whole box, over any art in it, as the original's letters were
+            best = (size, -len(rep.get("lines", ())))
+            for box, room in rooms:
+                tried: dict = {}
+                draw(scratch, box, room, start, ink, tried, balance=False)
+                # Text too long for the box even at the smallest size runs out of it by fewer lines.
+                got = (tried.get("size", start), -len(tried.get("lines", ())))
+                if got > best and (room is not None or got[0] >= scanlate_tuning.FLOATING_OVER_ART_MIN_GAIN * best[0]):
+                    to_render[i], masks[i], best = box, room, got
+                if best[0] >= wanted:
+                    break
+            size = best[0]
+        fitted.append(size)
     _note_tiny_text(notes, to_render, fitted)
     if style.bubble_fill:
         for b, m in zip(to_render, masks):
@@ -846,12 +871,13 @@ def _split_art_signs(page, regions: list, text_mask=None):
     return [b for b in regions if not any(b is a for a in art)], art
 
 
-def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path, censored: tuple = ()) -> None:
-    """Sets beside each left-as-is sound effect its translation, and the same for each art
-    sign, inside its panel and clear of every other region, whose lettering is still there."""
+def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path, taken: tuple = ()) -> None:
+    """Sets beside each left-as-is sound effect its translation, clear of every other region, whose lettering is
+    still there, and the same for each art sign, inside its panel."""
     for b in bubbles:
         if scanlate_sfx.is_glossed(b):
-            scanlate_sfx.draw_gloss(pil_img, b, font_path=font_path, avoid=censored, page_bgr=page)
+            scanlate_sfx.draw_gloss(pil_img, b, font_path=font_path, page_bgr=page,
+                                    avoid=(*(other for other in bubbles if other is not b), *taken))
     if not art_signs:
         return
     from scanlate.scanlate_panels import detect_panels
@@ -863,7 +889,7 @@ def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path, cens
     for a in art_signs:
         index = _panel_for_box(a, panels)
         scanlate_sfx.draw_gloss(pil_img, a, font_path=font_path,
-                                avoid=(*(b for b in bubbles if b is not a), *censored),
+                                avoid=(*(b for b in bubbles if b is not a), *taken),
                                 bounds=panels[index] if index is not None else None,
                                 page_bgr=page)
 

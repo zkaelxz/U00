@@ -17,6 +17,9 @@ def estimate_text_angle(page_bgr, box: dict) -> float:
     give their slant, while level text of any number of lines scores best at 0 and vertical
     columns are left to their own layout."""
     import cv2
+    # The strokes of one or two characters line up at some slant of their own ("え", "?").
+    if 0 < len("".join((box.get("source_text") or "").split())) < scanlate_tuning.TILT_MIN_CHARS:
+        return 0.0
     h, w = page_bgr.shape[:2]
     x, y = max(0, box["x"]), max(0, box["y"])
     roi = page_bgr[y:min(h, y + box["h"]), x:min(w, x + box["w"])]

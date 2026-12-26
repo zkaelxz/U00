@@ -1,0 +1,123 @@
+import numpy as np
+import pytest
+from PIL import Image
+
+pytest.importorskip("cv2")
+
+from scanlate import scanlate_render, scanlate_room  # noqa: E402
+
+BOX = {"x": 100, "y": 60, "w": 40, "h": 100, "kind": "bubble", "kind_rule": "light"}
+
+
+def _paper(size=(220, 300)):
+    return np.full(size, 255, np.uint8)
+
+
+def _whole(box):
+    return np.ones((box["h"], box["w"]), bool)
+
+
+def _drawn_box(page, box, text, mask, monkeypatch, size=30):
+    """The report of one lettered box: its lines' areas and size, on `page`."""
+    monkeypatch.setattr(scanlate_render, "_layout_mask", lambda *_a: mask)
+    placed: list = []
+    region = {**box, "id": 1, "translated_text": text, "font_size": size}
+    scanlate_render._letter_balloons(Image.fromarray(page).convert("RGB"), "p.png", [region], page, None, None, [None],
+                                     placed=placed)
+    return placed[0]
+
+
+def test_a_drawing_in_a_balloon_is_no_room_for_its_text():
+    page, box = _paper(), dict(BOX, w=150, h=120)
+    page[140:170, 120:150] = 0
+    page[70:74, 110:114] = 0                      # a speck that an erase left
+    room = scanlate_room.clear_of_drawings(page, box, _whole(box))
+    assert not room[80:110, 20:50].any() and room[:70].all() and room[:, 60:].all()
+
+
+def test_hatching_all_over_a_balloon_is_no_drawing():
+    page, box = _paper(), dict(BOX, w=150, h=120)
+    page[70:170, 110:240] = 0
+    assert scanlate_room.clear_of_drawings(page, box, _whole(box)).all()
+
+
+def test_floating_text_may_use_blank_paper_up_to_a_drawing_and_to_its_neighbours_box():
+    page = _paper()
+    page[:, 80:83] = 0
+    neighbour = {"x": 160, "y": 90, "w": 60, "h": 60}
+    wide, room = scanlate_room.on_blank_paper(page, BOX, _whole(BOX), [neighbour])[0]
+    assert 83 < wide["x"] < 100 and 140 < wide["x"] + wide["w"] < 160
+    assert wide["y"] < 60 and wide["y"] + wide["h"] > 160
+    assert room.shape == (wide["h"], wide["w"]) and room.all()
+
+
+def test_a_column_beside_a_drawing_can_still_grow_in_the_half_that_is_free():
+    page = _paper()
+    page[130:220, 60:100] = page[130:220, 140:180] = 0
+    rooms = scanlate_room.on_blank_paper(page, BOX, _whole(BOX), [])
+    assert max(box["w"] for box, _ in rooms) >= 100
+    for box, _ in rooms:
+        assert (page[box["y"]:box["y"] + box["h"], box["x"]:box["x"] + box["w"]] == 255).all()
+
+
+@pytest.mark.parametrize("box", [dict(BOX, x=-5), dict(BOX, y=200)])
+def test_a_box_that_leaves_the_page_does_not_grow(box):
+    assert scanlate_room.on_blank_paper(_paper(), box, _whole(box), []) == []
+
+
+def test_small_floating_text_is_set_larger_on_the_paper_round_it_but_not_that_of_a_balloon(monkeypatch):
+    floating = _drawn_box(_paper(), BOX, "Something extraordinary", _whole(BOX), monkeypatch)
+    balloon = _drawn_box(_paper(), dict(BOX, kind_rule="detector"), "Something extraordinary", _whole(BOX), monkeypatch)
+    assert floating["size"] > balloon["size"]
+
+
+def test_tiny_floating_text_on_art_goes_across_its_whole_box(monkeypatch):
+    page = np.random.default_rng(0).integers(0, 255, (220, 300)).astype(np.uint8)
+    box = dict(BOX, w=110)
+    dented = _whole(box)
+    dented[:, 47:63] = False                      # a line of the art, as the balloon finder sees it
+    words = "You can just be a ghost member"
+    on_art = _drawn_box(page, box, words, dented, monkeypatch)
+    kept = _drawn_box(page, dict(box, kind_rule="detector"), words, dented, monkeypatch)
+    assert on_art["size"] > kept["size"]
+
+
+def test_floating_text_whose_middle_a_balloon_takes_goes_into_the_free_part(monkeypatch):
+    page, box = _paper((300, 300)), dict(BOX, y=20, w=100, h=200)
+    mask = _whole(box)
+    mask[:115] = mask[:, 65:] = False
+    drawn = _drawn_box(page, box, "CUT OFF", mask, monkeypatch, 50)
+    assert drawn["size"] >= 13
+    assert all(ln["x"] + ln["w"] <= 100 + 65 and ln["y"] >= 20 + 110 for ln in drawn["lines"])
+
+
+def test_floating_text_does_not_spread_over_a_box_that_shares_its_ground(monkeypatch):
+    page = np.random.default_rng(0).integers(0, 255, (220, 300)).astype(np.uint8)
+    box, words = dict(BOX, w=110), "You can just be a ghost member"
+    dented = _whole(box)
+    dented[:, 47:63] = False
+    seen: list = []
+    draw = scanlate_render.render_text_in_box
+    monkeypatch.setattr(scanlate_render, "_layout_mask", lambda *_a: dented)
+    monkeypatch.setattr(scanlate_render, "render_text_in_box",
+                        lambda *a, **k: seen.append((a[2], k["mask"] is None)) or draw(*a, **k))
+    for x in (240, 190):                          # a neighbour well away, then one over the box's right side
+        seen.clear()
+        regions = [{**box, "id": 1, "translated_text": words, "font_size": 30},
+                   {"x": x, "y": 60, "w": 40, "h": 20, "id": 2, "kind": "sign", "translated_text": "Bar", "font_size": 12}]
+        scanlate_render._letter_balloons(Image.fromarray(page).convert("RGB"), "p.png", regions, page, None, None,
+                                         [None, None])
+        assert ((words, True) in seen) == (x == 240)
+
+
+def test_a_planned_page_keeps_the_room_that_the_original_letters_stand_in(monkeypatch):
+    page, box = _paper((300, 300)), dict(BOX, w=150, h=120, kind_rule="detector")
+    page[90:130, 150:190] = 0                     # a letter that the finished page no longer has
+    monkeypatch.setattr(scanlate_render, "_layout_mask", lambda *_a: _whole(box))
+    region = {**box, "id": 1, "translated_text": "Placeholder words here", "font_size": 24}
+    placed: dict = {}
+    for plan_only, ground in ((True, page), (False, _paper((300, 300)))):
+        placed[plan_only] = []
+        scanlate_render._letter_balloons(Image.fromarray(ground).convert("RGB"), "p.png", [region], ground, None, None,
+                                         [None], placed=placed[plan_only], plan_only=plan_only)
+    assert placed[True] == placed[False]

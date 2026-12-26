@@ -27,6 +27,14 @@ def test_a_balloon_the_finder_missed_is_not_floating_text():
     assert not scanlate_halo.over_art(disc_on_paper, dict(BOX, x=20, y=10, w=160, h=80))
 
 
+def test_a_dark_drawing_on_a_white_page_is_art_and_not_a_missed_balloon():
+    arr = np.full((100, 200, 3), 255, np.uint8)
+    arr[:, ::9] = 90                           # speed lines
+    arr[10:90, 40:160] = 10
+    arr[10:90, 40:160:7] = 250                 # hair: light lines through the black
+    assert scanlate_halo.over_art(Image.fromarray(arr), dict(BOX, x=20, y=10, w=160, h=80))
+
+
 def test_lettering_is_light_on_dark_art_and_dark_on_light_art():
     light_text, light_edge = scanlate_halo.colours(_page(40), BOX)
     dark_text, dark_edge = scanlate_halo.colours(_page(220), BOX)

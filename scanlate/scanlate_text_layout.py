@@ -122,7 +122,31 @@ def _inner_symmetric(mask):
     return inner if inner.any() else None
 
 
-def _layout_in_mask(draw, text: str, mask, font_size: int, load_font, style=_PLAIN, balance=True):
+_BODY_MIN_GAIN = 1.2
+
+
+def _layout_in_mask(draw, text: str, mask, font_size: int, load_font, style=_PLAIN, balance=True, traced=True):
+    """_layout_round() the middle of the box or, when that only fits under the comfortable size, round the middle
+    of the balloon's body if larger letters fit there: the middle of a drop-shaped balloon's box is narrow.
+    `traced`: see _layout_balloon_text. Where it is off, a text with no room round the middle of its box goes into
+    the largest free part: a neighbour's balloon can take the middle."""
+    laid_out = _layout_round(draw, text, mask, font_size, load_font, style, balance)
+    comfort = style.scaled(scanlate_tuning.TYPESET_COMFORT_PX)
+    if laid_out is not None and (not traced or laid_out[0].size >= comfort):
+        return laid_out
+    if not traced:
+        in_part = _layout_in_rectangle(draw, text, mask, font_size, load_font, style, balance)
+        return in_part if in_part and in_part[0].size >= comfort else None
+    body = _body_rows(mask)
+    in_body = body and _layout_round(draw, text, mask, font_size, load_font, style, balance,
+                                     (body[0] + body[1] + 1) / 2)
+    # Without a layout the text is set across the box, which small letters in the body are no better than.
+    worth_it = comfort if laid_out is None else _BODY_MIN_GAIN * laid_out[0].size
+    return in_body if in_body and in_body[0].size >= worth_it else laid_out
+
+
+def _layout_round(draw, text: str, mask, font_size: int, load_font, style=_PLAIN, balance=True,
+                  middle: float | None = None):
     """Shape-aware counterpart to render_text_in_box()'s rectangle layout
     tries the largest font first, and for each size the
     fewest lines first, centring the block vertically and giving each line
@@ -153,7 +177,7 @@ def _layout_in_mask(draw, text: str, mask, font_size: int, load_font, style=_PLA
     bands: dict = {}      # every pass tries the same sizes, and so the same rows of the mask
     for hyphenate, floor, split_twice_ok, pad_em in passes:
         for size in range(font_size, style.floor(floor, font_size) - 1, -1):
-            laid_out = _layout_at_size(draw, words, mask, mh, load_font(size), hyphenate, pad_em, style, bands)
+            laid_out = _layout_at_size(draw, words, mask, mh, load_font(size), hyphenate, pad_em, style, bands, middle)
             if laid_out is not None and (split_twice_ok
                                          or not _split_twice([ln[0] for ln in laid_out[1]])):
                 laid_out = _prefer_whole_words(draw, words, mask, mh, load_font, laid_out, hyphenate, pad_em, style)
@@ -308,7 +332,10 @@ def _narrowest(fits, hi: int, lo: int = 1):
     return best
 
 
-def _layout_at_size(draw, words, mask, mh, font, hyphenate, pad_em=0.0, style=_PLAIN, bands: dict | None = None):
+def _layout_at_size(draw, words, mask, mh, font, hyphenate, pad_em=0.0, style=_PLAIN, bands: dict | None = None,
+                    middle: float | None = None):
+    """(font, lines) with the block centred on row `middle` (None: the box's middle), or None when it does not
+    fit."""
     bands = {} if bands is None else bands
     natural = draw.textbbox((0, 0), "Ag", font=font)[3] + scanlate_tuning.TYPESET_LINE_GAP_PX
     line_height = style.spaced(natural)
@@ -328,6 +355,8 @@ def _layout_at_size(draw, words, mask, mh, font, hyphenate, pad_em=0.0, style=_P
         return None
     for n_lines in range(1, max(mh // line_height, 0) + 1):
         top0 = (mh - line_height * n_lines) // 2
+        if middle is not None:
+            top0 = min(max(round(middle - line_height * n_lines / 2), 0), mh - line_height * n_lines)
         spans = []
         for i in range(n_lines):
             rows = (top0 + i * line_height, top0 + (i + 1) * line_height)
@@ -437,11 +466,12 @@ def _first_fit_words(text: str, avail: int, hyphenate: bool, width_of) -> list:
 
 
 def _layout_balloon_text(draw, text: str, mask, font_size: int, load_font, rect_layout: bool,
-                         style=_PLAIN, dark=None, balance=True):
+                         style=_PLAIN, dark=None, balance=True, traced=True):
     """The balloon's layout: the roomiest rectangle when asked and it fits, else the outline.
     `dark`: boolean array the size of `mask`, True where the page is dark ink, so that centring
     may spread the text over hatching but not over art, a frame or the outline. `balance`:
-    balance the chosen layout's lines (_balanced); the size and line count are the same either way."""
+    balance the chosen layout's lines (_balanced); the size and line count are the same either way.
+    `traced`: `mask` is a balloon's shape, not the paper found round floating lettering, whose middle says nothing."""
     words = text.split()
 
     # Balancing is the costly part and changes neither size nor line count, so the candidates
@@ -449,7 +479,7 @@ def _layout_balloon_text(draw, text: str, mask, font_size: int, load_font, rect_
     def lay_out(m):
         laid_out = (_layout_in_rectangle(draw, text, m, font_size, load_font, style, balance=False)
                     if rect_layout else None)
-        return laid_out or _layout_in_mask(draw, text, m, font_size, load_font, style, balance=False)
+        return laid_out or _layout_in_mask(draw, text, m, font_size, load_font, style, balance=False, traced=traced)
 
     free = lay_out(mask)
     joined = _symmetrised(mask)
@@ -460,12 +490,67 @@ def _layout_balloon_text(draw, text: str, mask, font_size: int, load_font, rect_
         if centred is not None and (free is None or (
                 centred[0].size >= free[0].size and len(centred[1]) == len(free[1])
                 and not _recentred_too_far(free, centred, mask.shape[1]))):
-            if balance or dark is not None:
-                # The page is checked under the lines as they are drawn.
-                centred = _balanced(draw, words, centred)
+            # The page is checked under the lines as they are drawn.
+            centred = _centred_in_body(draw, words, centred, symmetric, balance or dark is not None, traced)
             if not _on_dark_ink(draw, centred, mask, dark):
                 return centred
-    return _balanced(draw, words, free) if balance and free is not None else free
+    return None if free is None else _centred_in_body(draw, words, free, mask, balance, traced)
+
+
+# Rows at least this share as wide as the balloon's widest are its body; a tail or a tapering end is not.
+_BODY_WIDTH_SHARE = 0.6
+# A block this near the middle of the body, as a share of the body's height and in px, reads as centred.
+_CENTRED_WITHIN = 0.04
+_CENTRED_WITHIN_PX = 3
+
+
+def _body_rows(mask):
+    """(first, last) row of the balloon's body, or None for an empty mask."""
+    widths = np.count_nonzero(mask, axis=1)
+    rows = np.flatnonzero(widths >= max(1, _BODY_WIDTH_SHARE * widths.max(initial=0)))
+    return (int(rows[0]), int(rows[-1])) if len(rows) else None
+
+
+def _to_body_middle(draw, laid_out, body) -> int:
+    """How far down (negative: up) the block's letters are from the middle of `body` (first and last row)."""
+    font, placed = laid_out
+    top = placed[0][3] + draw.textbbox((0, 0), placed[0][0], font=font)[1]
+    bottom = placed[-1][3] + draw.textbbox((0, 0), placed[-1][0], font=font)[3]
+    return round((body[0] + body[1] + 1) / 2 - (top + bottom) / 2)
+
+
+def _moved_to_middle(draw, laid_out, mask, body):
+    """`laid_out` moved up or down as a block towards the middle of `body`, as far as every line still fits.
+    A line may take half of the margin that `mask` keeps to the outline."""
+    font, placed = laid_out
+    wanted = _to_body_middle(draw, laid_out, body)
+    if abs(wanted) <= max(_CENTRED_WITHIN_PX, _CENTRED_WITHIN * (body[1] - body[0])):
+        return laid_out
+    slack = scanlate_tuning.TYPESET_OUTLINE_MARGIN_PX
+    height = (placed[1][3] - placed[0][3] if len(placed) > 1
+              else draw.textbbox((0, 0), "Ag", font=font)[3] + scanlate_tuning.TYPESET_LINE_GAP_PX)
+    inks = [_ink_width(draw, line, font) for line, *_ in placed]
+    for shift in range(wanted, 0, -1 if wanted > 0 else 1):
+        spans = [_mask_band_span(mask, top + shift, top + shift + height) for *_, top in placed]
+        moved = []
+        for span, ink, (line, *_, top) in zip(spans, inks, placed):
+            if span is None or span[1] - span[0] + slack < ink:
+                break
+            over = max(0, ink - (span[1] - span[0]))
+            moved.append((line, span[0] - over // 2, span[1] + over - over // 2, top + shift))
+        else:
+            return font, moved
+    return laid_out
+
+
+def _centred_in_body(draw, words, laid_out, mask, balance: bool, traced: bool):
+    """`laid_out`, balanced when `balance`, with its letters in the middle of the balloon's body. The fit leaves
+    a block high when its words needed fewer lines than it was planned with, and centres it on the box, which
+    a tail makes longer than the balloon."""
+    if balance:
+        laid_out = _balanced(draw, words, laid_out)
+    body = _body_rows(mask) if traced else None
+    return laid_out if body is None else _moved_to_middle(draw, laid_out, mask, body)
 
 
 # Light hatching is mostly paper, so a sliver of dark pixels is what it takes to tell it from
@@ -556,7 +641,8 @@ def _squeeze_drawn(image, box, draw, text, mask, laid_out, font_size, load_font,
     if not scanlate_tuning.TYPESET_SQUEEZE_FACTORS or (
             laid_out is not None and laid_out[0].size >= scanlate_tuning.TYPESET_COMFORT_PX):
         return False
-    squeezed = _squeezed(draw, text, mask, font_size, load_font, rect_layout, style, balance, cut_bottom)
+    squeezed = _squeezed(draw, text, mask, font_size, load_font, rect_layout, style, balance, cut_bottom,
+                         box.get("kind_rule") != "light")
     if squeezed is None:
         return False
     factor, stretched_laid, stretched_mask = squeezed
@@ -637,8 +723,9 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
     font_size = style.scaled(font_size)
     load_font = _font_loader(resolved_font_path, {} if fonts is None else fonts)
     if mask is not None:
+        traced = box.get("kind_rule") != "light"
         laid_out = _layout_balloon_text(draw, text, mask, font_size, load_font, rect_layout, style, dark,
-                                        balance)
+                                        balance, traced)
         if squeeze and _squeeze_drawn(image, box, draw, text, mask, laid_out, font_size, load_font, rect_layout,
                                       style, balance, cut_bottom, align, fill, report):
             return image
@@ -697,7 +784,7 @@ def render_text_in_box(image, box: dict, text: str, font_size: int = 18,
     return image
 
 
-def _squeezed(draw, text, mask, font_size, load_font, rect_layout, style, balance, cut_bottom):
+def _squeezed(draw, text, mask, font_size, load_font, rect_layout, style, balance, cut_bottom, traced=True):
     """(factor, layout, stretched mask) for the first width factor at which the text reaches the comfortable size
     in `mask` stretched by 1/factor, or None. Drawn back at `factor` width, every line stays inside `mask`."""
     t = scanlate_tuning
@@ -705,7 +792,8 @@ def _squeezed(draw, text, mask, font_size, load_font, rect_layout, style, balanc
     for factor in t.TYPESET_SQUEEZE_FACTORS:
         wide = max(w + 1, int(round(w / factor)))
         stretched = mask[:, np.minimum((np.arange(wide) * w) // wide, w - 1)]
-        laid_out = _layout_balloon_text(draw, text, stretched, font_size, load_font, rect_layout, style, None, balance)
+        laid_out = _layout_balloon_text(draw, text, stretched, font_size, load_font, rect_layout, style, None, balance,
+                                        traced)
         if laid_out is None or laid_out[0].size < t.TYPESET_COMFORT_PX:
             continue
         if _ink_share(draw, laid_out, stretched, style) > t.TYPESET_SQUEEZE_MAX_FILL:

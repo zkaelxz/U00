@@ -1,0 +1,76 @@
+"""The room a text may fill, once the page is erased: off the drawings in its balloon, and out over blank paper."""
+import numpy as np
+
+from scanlate import scanlate_tuning as t
+
+
+def clear_of_drawings(gray, b: dict, mask):
+    """`mask`, a balloon's room, without the small drawings in it (a face beside the speech). `gray` is the page
+    after the erase, so what still stands out from the paper is no lettering."""
+    import cv2
+
+    y0, x0 = max(0, b["y"]), max(0, b["x"])
+    area = gray[y0:b["y"] + b["h"], x0:b["x"] + b["w"]]
+    if area.shape != mask.shape or not mask.any():
+        return mask
+    ink = mask & (np.abs(area.astype(int) - int(np.median(area[mask]))) > t.BALLOON_DRAWING_CONTRAST)
+    stats = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)[2][1:]
+    clear, gap = mask.copy(), t.BALLOON_DRAWING_GAP_PX
+    for x, y, w, h, size in stats:
+        if min(w, h) >= t.BALLOON_DRAWING_MIN_PX and size >= t.BALLOON_DRAWING_MIN_FILL * w * h:
+            clear[max(0, y - gap):y + h + gap, max(0, x - gap):x + w + gap] = False
+    return clear if clear.sum() >= t.BALLOON_DRAWING_MIN_ROOM * mask.sum() else mask
+
+
+def on_blank_paper(gray, b: dict, mask, others: list) -> list:
+    """The (box, mask) pairs that floating lettering `b` may use, grown over the blank paper round it: the finder
+    draws that box tight round the original's letters, which English seldom fits. `gray` is the page after the
+    erase. Each stops short of any drawing or outline, and of the boxes in `others`. A column of letters also
+    gets a pair for its middle, top and bottom half, which can grow where a drawing lies beside the rest."""
+    import cv2
+
+    left, top, right, bottom = b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"]
+    here = np.s_[top:bottom, left:right]
+    if left < 0 or top < 0 or gray[here].shape != mask.shape or not mask.any():
+        return []
+    blank = np.abs(gray.astype(int) - int(np.median(gray[here][mask]))) <= t.FLOATING_ROOM_PAPER_SPREAD
+    for o in others:
+        blank[max(0, o["y"]):max(0, o["y"] + o["h"]), max(0, o["x"]):max(0, o["x"] + o["w"])] = False
+    # The margin that `mask` keeps to the edge of the box would part the new room from the old.
+    size = 2 * t.TYPESET_OUTLINE_MARGIN_PX + 1
+    clear = cv2.erode(blank.astype(np.uint8), np.ones((size, size), np.uint8)) > 0
+    clear[here] |= mask
+    half = b["h"] // 2
+    bands = [(top, bottom)]
+    if b["h"] >= t.FLOATING_ROOM_COLUMN * b["w"]:
+        bands += [(top + half // 2, top + half // 2 + half), (top, top + half), (bottom - half, bottom)]
+    found = []
+    for y0, y1 in bands:
+        x0, y0, x1, y1 = _grown_over(blank, left, y0, right, y1, int(t.FLOATING_ROOM_MAX_SHARE * max(b["w"], b["h"])))
+        if x1 - x0 > b["w"] or y1 - y0 > b["h"]:
+            found.append(({**b, "x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0}, clear[y0:y1, x0:x1]))
+    return found
+
+
+def shares_ground(b: dict, others: list) -> bool:
+    """Whether the box `b` overlaps one of `others`."""
+    return any(min(b["x"] + b["w"], o["x"] + o["w"]) > max(b["x"], o["x"])
+               and min(b["y"] + b["h"], o["y"] + o["h"]) > max(b["y"], o["y"]) for o in others)
+
+
+def _grown_over(blank, left: int, top: int, right: int, bottom: int, most: int) -> tuple:
+    """The area grown over `blank` by up to `most` px on each side, short of anything that is not."""
+    step, ahead = t.FLOATING_ROOM_STEP_PX, t.FLOATING_ROOM_STEP_PX + t.TYPESET_OUTLINE_MARGIN_PX
+    x0, y0, x1, y1 = left, top, right, bottom
+    grown = True
+    while grown:
+        grown = False
+        if left - x0 + step <= most and x0 >= ahead and blank[y0:y1, x0 - ahead:x0].all():
+            x0, grown = x0 - step, True
+        if x1 - right + step <= most and x1 + ahead <= blank.shape[1] and blank[y0:y1, x1:x1 + ahead].all():
+            x1, grown = x1 + step, True
+        if top - y0 + step <= most and y0 >= ahead and blank[y0 - ahead:y0, x0:x1].all():
+            y0, grown = y0 - step, True
+        if y1 - bottom + step <= most and y1 + ahead <= blank.shape[0] and blank[y1:y1 + ahead, x0:x1].all():
+            y1, grown = y1 + step, True
+    return x0, y0, x1, y1
