@@ -1,4 +1,4 @@
-"""Owns the erase beyond the strokes the model marks for text on art: the coloured glow that hugs light lettering, and the trailing dots a tight box leaves outside."""
+"""Owns the fixes to what the erase takes for text on art beyond the model's own mask: the glow that hugs light lettering, the trailing dots a tight box leaves outside, and drawn marks of another colour the mask caught."""
 import cv2
 import numpy as np
 
@@ -68,3 +68,38 @@ def trailing_dots(page_bgr: np.ndarray, box: dict, letters: np.ndarray) -> list:
         if len(found) == DOT_MAX_COUNT:
             break
     return found
+
+
+# A mark in the lettering mask that runs on outside the box and is of another colour than the lettering
+# (a tongue under a sign) is drawing, not a letter: it keeps this much of its size outside the box, and
+# differs from the lettering's colour by more than this (distance in RGB).
+OTHER_MARK_OUTSIDE_SHARE = 0.25
+OTHER_MARK_COLOUR_GAP = 90
+
+
+def drawn_marks(page_bgr: np.ndarray, letters: np.ndarray, box: dict) -> np.ndarray:
+    """A bool mask, the shape of `letters`, of the marks in `letters` that touch `box` and are drawing
+    rather than lettering: they run on outside the box and are of another colour than the lettering inside
+    it. Letters that touch a balloon's edge are the lettering's own colour, so they stay."""
+    height, width = letters.shape[:2]
+    x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
+    x1, y1 = min(width, int(box["x"] + box["w"])), min(height, int(box["y"] + box["h"]))
+    marks = np.zeros_like(letters, bool)
+    inside = np.zeros_like(letters, bool)
+    inside[y0:y1, x0:x1] = True
+    if not (letters & inside).any():
+        return marks
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(letters.astype(np.uint8), connectivity=8)
+    touching = np.unique(labels[inside & letters])
+    reference = np.median(page_bgr[letters & inside].astype(np.float32), axis=0)
+    for i in touching:
+        if i == 0:
+            continue
+        piece = labels == i
+        outside = int((piece & ~inside).sum())
+        if outside < OTHER_MARK_OUTSIDE_SHARE * int(piece.sum()):
+            continue
+        colour = np.median(page_bgr[piece].astype(np.float32), axis=0)
+        if float(np.linalg.norm(colour - reference)) > OTHER_MARK_COLOUR_GAP:
+            marks |= piece
+    return marks

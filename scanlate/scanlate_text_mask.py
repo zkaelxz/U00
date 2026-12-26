@@ -436,6 +436,8 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
 
     from scanlate.scanlate_lama import _run_ml_inpaint, lama_ml_weights_cached
 
+    # A drawn mark of another colour that the model caught with the lettering (a tongue under a sign) stays.
+    page_mask = page_mask & ~scanlate_glow_erase.drawn_marks(page, page_mask, box)
     local = region_erase_mask(page_mask, box)
     h, w = page.shape[:2]
     x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))

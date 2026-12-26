@@ -94,3 +94,28 @@ def test_dots_of_another_grey_than_the_lettering_are_left():
     page, letters, box = _caption_with_dots()
     page[100:108, 160:200] = (30, 30, 30)
     assert scanlate_glow_erase.trailing_dots(page, box, letters) == []
+
+
+def test_a_drawn_mark_of_another_colour_that_runs_on_outside_the_box_is_not_erased():
+    page = np.full((200, 300, 3), (230, 230, 230), np.uint8)
+    letters = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(letters, "AB", (100, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.5, 255, 5)
+    page[letters > 0] = (20, 20, 20)
+    box = {"x": 80, "y": 90, "w": 120, "h": 50, "kind": "caption"}
+    tongue = np.zeros(page.shape[:2], bool)
+    tongue[60:100, 205 - 40:205 - 20] = True    # pink, from above the box down into its top edge
+    page[tongue] = (150, 110, 240)
+    mask = (letters > 0) | tongue
+    assert scanlate_glow_erase.drawn_marks(page, mask, box)[tongue].all()
+    tm.erase_region(page, box, mask)
+    assert (page[92:100, 165:185] == (150, 110, 240)).all()
+    assert page[102:130, 100:160].min() > 150    # the letters went
+
+
+def test_letters_that_touch_the_box_edge_in_their_own_colour_are_lettering():
+    page = np.full((200, 300, 3), (230, 230, 230), np.uint8)
+    letters = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(letters, "AB", (100, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.5, 255, 5)
+    page[letters > 0] = (20, 20, 20)
+    box = {"x": 112, "y": 90, "w": 40, "h": 50, "kind": "caption"}   # cuts through the letters
+    assert not scanlate_glow_erase.drawn_marks(page, letters > 0, box).any()
