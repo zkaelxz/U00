@@ -198,9 +198,77 @@ def test_a_page_left_alone_by_a_failed_join_can_still_pair_with_the_next(monkeyp
     assert [c["key"] for c in out] == ["p0", "p1"] and out[1]["merged_keys"] == ["p2"]
 
 
-def test_a_pair_of_pages_over_the_readers_size_stays_apart():
-    pages = [_page("p0", height=1900), _page("p1", height=1900)]
-    assert quick_read_stitch.stitch(pages, 12 * 1024 * 1024) == pages
+def _strip_cut_in_two(key_a, key_b, gutter_at=None, height=1900, width=800):
+    """Two tall pages of one striped strip, the drawing running across their seam, with a blank
+    band (a gutter) at `gutter_at` rows of the joined strip when given."""
+    strip = Image.new("RGB", (width, 2 * height), (250, 250, 250))
+    for x in range(0, width, 40):
+        strip.paste((0, 0, 0), (x, 0, x + 10, 2 * height))
+    if gutter_at is not None:
+        strip.paste((250, 250, 250), (0, gutter_at, width, gutter_at + 40))
+    pages = []
+    for key, box in ((key_a, (0, 0, width, height)), (key_b, (0, height, width, 2 * height))):
+        out = io.BytesIO()
+        strip.crop(box).save(out, "PNG")
+        pages.append({"key": key, "url": f"u/{key}", "content_type": "image/png", "content": out.getvalue()})
+    return pages
+
+
+def test_a_pair_over_the_readers_size_is_marked_for_a_cut_at_a_gutter_near_its_seam():
+    pages = _strip_cut_in_two("p0", "p1", gutter_at=1700)
+    out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
+    assert [c["key"] for c in out] == ["p0", "p1"] and not any("merged_keys" in c for c in out)
+    assert [c["content"] for c in out] == [p["content"] for p in pages]
+    assert [(c["pair_role"], c["pair_cut"]) for c in out] == [("upper", 1720), ("lower", 1720)]
+    assert not any("cut_edges" in c for c in out)
+
+
+def test_a_pair_over_the_readers_size_with_no_gutter_names_the_cut_edges():
+    pages = _strip_cut_in_two("p0", "p1")
+    out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
+    assert [_size(c) for c in out] == [_size(p) for p in pages]
+    assert out[0]["cut_edges"] == ("bottom",) and out[1]["cut_edges"] == ("top",)
+
+
+def test_a_gutter_too_far_from_the_seam_is_not_used():
+    pages = _strip_cut_in_two("p0", "p1", gutter_at=900)
+    out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
+    assert [_size(c) for c in out] == [_size(p) for p in pages] and out[0]["cut_edges"] == ("bottom",)
+
+
+def test_a_page_whose_seam_had_no_gutter_still_pairs_with_the_next_one():
+    height, width = 1900, 800
+    strip = Image.new("RGB", (width, 3 * height), (250, 250, 250))
+    for x in range(0, width, 40):
+        strip.paste((0, 0, 0), (x, 0, x + 10, 3 * height))
+    strip.paste((250, 250, 250), (0, 2 * height - 200, width, 2 * height - 160))   # a gutter only at the second seam
+    pages = []
+    for i in range(3):
+        out = io.BytesIO()
+        strip.crop((0, i * height, width, (i + 1) * height)).save(out, "PNG")
+        pages.append({"key": f"p{i}", "url": f"u/p{i}", "content_type": "image/png", "content": out.getvalue()})
+    out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
+    assert [c["cut_edges"] for c in out[:2]] == [("bottom",), ("top",)] and "cut_edges" not in out[2]
+    assert [c.get("pair_role") for c in out] == [None, "upper", "lower"]
+
+
+def test_a_page_marked_cut_at_its_top_keeps_the_mark_when_joined_to_the_page_below():
+    third = _page("p2", height=300)
+    pages = _strip_cut_in_two("p0", "p1") + [third]
+    out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
+    assert [c["key"] for c in out] == ["p0", "p1"] and out[1]["merged_keys"] == ["p2"]
+    assert out[0]["cut_edges"] == ("bottom",) and out[1]["cut_edges"] == ("top",)
+
+
+def test_tall_pages_of_different_widths_are_left_alone():
+    narrow = _strip_cut_in_two("p0", "p1", width=700)[0]
+    wide = _strip_cut_in_two("p2", "p3")[1]
+    assert quick_read_stitch.stitch([narrow, wide], 12 * 1024 * 1024) == [narrow, wide]
+
+
+def test_a_tall_page_whose_neighbour_never_arrives_is_left_as_it_was():
+    page = _strip_cut_in_two("p0", "p1", gutter_at=1700)[0]
+    assert quick_read_stitch.stitch([page], 12 * 1024 * 1024) == [page]
 
 
 def test_landscape_frames_are_never_joined():
