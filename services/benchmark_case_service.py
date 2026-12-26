@@ -219,7 +219,7 @@ def _whisper_kwargs(options: dict, timing: dict | None, tuning, progress_cb) -> 
     # A Difficult audio run uses the Sensitive preset, as a title's run does.
     run_row = presets.difficult_audio_view(row)
     return {
-        # Left out while default, so a default arm calls Whisper exactly as it always did.
+        # Left out while default, so a default arm calls Whisper exactly as a title does.
         **({} if options["decode_randomness"] == whisper_transcribe.DECODE_DEFAULT
            else {"decode_randomness": options["decode_randomness"]}),
         "initial_prompt": options["initial_prompt"], "beam_size": options["beam_size"],
