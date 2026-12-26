@@ -184,6 +184,14 @@ def test_a_part_that_came_back_as_the_original_leaves_the_pair_read_alone():
     assert len(sent) == 4 and not kept
 
 
+def test_a_top_edge_cut_by_the_page_before_stays_marked_on_the_upper_part():
+    _, pages = _pair()
+    pages[0]["cut_edges"] = ("top",)
+    marks = []
+    _read(pages, lambda image, turn: marks.append(image.get("cut_edges")) or ("page", _answer(image)))
+    assert marks == [("top",), None]
+
+
 def test_unit_ends_pairs_only_a_marked_upper_and_lower_of_one_cut():
     _, pages = _pair()
     plain = {"key": "p2", "content": b""}
