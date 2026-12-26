@@ -15,7 +15,7 @@ def glow_beyond(roi_bgr: np.ndarray, found: np.ndarray, glow_rgb: tuple) -> np.n
     of the sampled glow's hue within GLOW_REACH_PX of it, only those joined to it, so a drawing of the
     same colour that does not touch the lettering's glow is left alone."""
     hsv = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2HSV)
-    glow_hue = int(cv2.cvtColor(np.uint8([[glow_rgb[::-1]]]), cv2.COLOR_BGR2HSV)[0, 0, 0])
+    glow_hue = int(cv2.cvtColor(np.array([[glow_rgb[::-1]]], np.uint8), cv2.COLOR_BGR2HSV)[0, 0, 0])
     hue_gap = np.abs(hsv[:, :, 0].astype(np.int16) - glow_hue)
     hue_gap = np.minimum(hue_gap, 180 - hue_gap)
     tinted = (hsv[:, :, 1] >= scanlate_tuning.HALO_GLOW_MIN_SAT) & (hue_gap <= GLOW_HUE_TOLERANCE)
