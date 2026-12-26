@@ -8,6 +8,7 @@ import numpy as np
 
 import model_pins
 import vram
+from scanlate import scanlate_glow_erase, scanlate_halo
 
 TEXT_MASK_REPO = "mayocream/koharu-text-sam-ts-l"
 TEXT_MASK_FILE = "model.safetensors"
@@ -463,6 +464,10 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     cut = _cut_strokes(roi, found, blocked, in_box, longest)
     spared, art = _spare_art(page, page_mask, found, ax0, ay0)
     erase = spared | cut
+    # After the spare: the glow's own colour reaches far from the letters, which the spare takes for art.
+    glow = scanlate_halo.sample_glow(page, box) if inside is None else None
+    if glow is not None:
+        erase |= scanlate_glow_erase.glow_beyond(roi, found, glow)
     if art is not None:
         roi, erase = _fill_two_tones(roi, erase, art)
     roi_mask = erase.astype(np.uint8) * 255
