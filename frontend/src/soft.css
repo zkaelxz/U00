@@ -66,8 +66,9 @@ html[data-style='soft'] .review-toolbox { background: var(--surface); border: 0;
 html[data-style='soft'] .review-lines { background: transparent; box-shadow: none; }
 html[data-style='soft'] .review-line { background: var(--surface); border-radius: 18px; border: 0; margin-bottom: var(--space-2); box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 10%, transparent); }
 /* The card rule above outranks review.css's one-class row states, so they are restated here. The fills are opaque, so the
-   page doesn't show through a card. Check-queue rows draw their own left edge. */
+   page doesn't show through a card. Check-queue rows draw their own left edge on wider screens only. */
 html[data-style='soft'] .review-line[data-flagged='true']:not(.is-queue) { border-left: 3px solid var(--warn); }
+@media (max-width: 640px) { html[data-style='soft'] .review-line.is-queue[data-flagged='true']:not(.is-active) { border-left: 3px solid var(--warn); } }
 html[data-style='soft'] .review-line[data-unsure='soft'] { background: color-mix(in srgb, var(--warn) 8%, var(--surface)); }
 html[data-style='soft'] .review-line[data-unsure='mid'] { background: color-mix(in srgb, var(--warn) 12%, var(--surface)); }
 html[data-style='soft'] .review-line[data-unsure='low'] { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); }
