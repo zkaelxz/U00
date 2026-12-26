@@ -95,6 +95,18 @@ def test_a_missing_audio_file_keeps_the_video_out(c):
     assert c.get(BASE).json()["videos"] == []
 
 
+def test_a_missing_video_file_leaves_only_that_title_out(c):
+    gone = _title("Gone")
+    _title("Kept")
+    os.remove(os.path.join(db.drama_dir(gone), "source.mp4"))
+    listed = c.get(BASE)
+    assert listed.status_code == 200, listed.text
+    assert [v["title"] for v in listed.json()["videos"]] == ["Kept"]
+    choice = {"id": listed.json()["videos"][0]["id"], "expected_size_bytes": 500}
+    done = c.post(BASE + "/to-trash", json={"videos": [choice], "confirm": True})
+    assert done.status_code == 200 and done.json()["moved_count"] == 1, done.text
+
+
 def test_restore_from_trash_puts_the_video_back_on_its_title(c):
     did = _title()
     video = c.get(BASE).json()["videos"][0]

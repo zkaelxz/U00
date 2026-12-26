@@ -473,8 +473,8 @@ Raw and translated text side by side, for proofing and language learning.
   voice-only copy a "Separate vocals first" run leaves beside the audio; after that, hearing one line again
   uses the full audio until the next full transcription. Replacing or removing a title's audio removes that
   copy by itself), unused voice clips, **Old source videos** (the source videos of titles that already have
-  English lines, older than 30, 90 or 180 days: only titles with no Keep original pin and no job running are
-  listed, you press confirm for one or all, they go to the Trash where they can be restored, and the subtitles
+  English lines, older than 30, 90 or 180 days: only titles with no Keep original pin, no job running and the
+  video file still on disk are listed, you press confirm for one or all, they go to the Trash where they can be restored, and the subtitles
   and extracted audio stay; the title then shows no source video, so restoring one from Trash puts the video
   back on its title (if the title has no other video by then). Uploading the same video into another title is
   no longer refused as a duplicate once its video is cleaned), the Trash and temp files), whose last fold "Folders and files" shows what
