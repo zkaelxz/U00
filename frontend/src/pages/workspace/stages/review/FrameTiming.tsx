@@ -46,7 +46,8 @@ export function FrameTimingButton({ dramaId, active, bounds, cuts, onCommit, err
       </button>
       {failure && <span className="error" role="alert">{failure}</span>}
       <Sheet open={open} title="Frame timing" onClose={() => setOpen(false)}>
-        {open && fps && <FrameTimingBody dramaId={dramaId} active={active} bounds={bounds} cuts={cuts} fps={fps} onCommit={onCommit} error={error} />}
+        {/* The body holds its line's times and saves go to the current line, so a reload that moves the active line must remount it. */}
+        {open && fps && <FrameTimingBody key={active.id} dramaId={dramaId} active={active} bounds={bounds} cuts={cuts} fps={fps} onCommit={onCommit} error={error} />}
       </Sheet>
     </>
   )
