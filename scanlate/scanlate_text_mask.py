@@ -160,6 +160,7 @@ def region_erase_mask(page_mask: np.ndarray, box: dict) -> np.ndarray:
 
 _CONTEXT_PX = 12  # untouched art round the lettering that the fill continues from
 _ART_CONTEXT_PX = 90  # the same for the model on art, which it can't go on with when it sees less
+_WIDE_VIEW_MIN_PX = 1300  # letters that hide less than this leave enough of the picture beside them
 _MIN_MASK_PX = 20  # fewer pixels are specks, not lettering
 _LOOSE_BOX_SHARE = 0.5  # a box the grown lettering covers less of than this holds something else too
 _LOOSE_BOX_SPAN = 0.8  # of the box's width and height, from the first letter to the last
@@ -590,12 +591,13 @@ def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | N
     return rest
 
 
-def _model_fill(page: np.ndarray, roi: np.ndarray, mask: np.ndarray, x0: int, y0: int, pad: int) -> np.ndarray:
-    """`roi`, the area of `page` at x0, y0, with its `mask` (0/255) drawn by the model, which sees `pad` px of the
-    page round it."""
+def _model_fill(page: np.ndarray, roi: np.ndarray, mask: np.ndarray, x0: int, y0: int) -> np.ndarray:
+    """`roi`, the area of `page` at x0, y0, with its `mask` (0/255) drawn by the model, which sees the picture
+    round it."""
     from scanlate.scanlate_lama import _run_ml_inpaint
 
     rows, cols = np.flatnonzero(mask.any(axis=1)), np.flatnonzero(mask.any(axis=0))
+    pad = _ART_CONTEXT_PX
     wy0, wx0 = max(0, y0 + int(rows[0]) - pad), max(0, x0 + int(cols[0]) - pad)
     wide = np.s_[wy0:y0 + int(rows[-1]) + 1 + pad, wx0:x0 + int(cols[-1]) + 1 + pad]
     here = np.s_[y0:y0 + roi.shape[0], x0:x0 + roi.shape[1]]
@@ -611,7 +613,7 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     False when the box has no lettering mask, so the caller keeps the current erase."""
     import cv2
 
-    from scanlate.scanlate_lama import lama_ml_weights_cached
+    from scanlate.scanlate_lama import _run_ml_inpaint, lama_ml_weights_cached
 
     local = region_erase_mask(page_mask, box)
     h, w = page.shape[:2]
@@ -653,12 +655,15 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
         beyond = np.ones(roi.shape[:2], bool)
         beyond[in_box] = ~balloon
     roi_mask = fill_flat_ground(roi, roi_mask, beyond, art, balloon is not None and box.get("kind_rule") == "light")
-    painted = None if roi_mask.any() else roi
-    # In a balloon the model would take the art outside it for what its paper goes on with.
-    pad = _CONTEXT_PX if balloon is not None and box.get("kind_rule") != "light" else _ART_CONTEXT_PX
+    erased_px = np.count_nonzero(roi_mask)
+    painted = roi if not erased_px else None
     if painted is None and lama_ml_weights_cached():
         try:
-            painted = _model_fill(page, roi, roi_mask, ax0, ay0, pad)
+            # In a balloon the model would take the art outside it for what its paper goes on with, and it draws
+            # a bit of that art into the place of one small letter.
+            near = (balloon is not None and box.get("kind_rule") != "light") or erased_px < _WIDE_VIEW_MIN_PX
+            painted = (_run_ml_inpaint(roi, roi_mask, allow_download=False) if near
+                       else _model_fill(page, roi, roi_mask, ax0, ay0))
         except Exception:
             painted = None  # Telea below: one failed fill must not lose the page
     if painted is None:

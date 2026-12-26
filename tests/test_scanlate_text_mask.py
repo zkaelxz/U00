@@ -748,17 +748,22 @@ def test_beside_a_panels_frame_the_model_draws_only_the_rim_of_floating_letterin
     assert (page[:, :right - 4][letters[:, :right - 4]] >= 250).all()
 
 
-def test_the_model_sees_the_picture_round_lettering_on_art_but_only_the_edge_of_a_balloon(monkeypatch):
+def test_the_model_sees_the_picture_round_lettering_on_art_but_not_round_a_balloon_or_one_small_letter(monkeypatch):
     from scanlate import scanlate_lama
     seen = []
     monkeypatch.setattr(scanlate_lama, "lama_ml_weights_cached", lambda: True)
     monkeypatch.setattr(scanlate_lama, "_run_ml_inpaint", lambda roi, mask, **_k: seen.append(roi.shape[:2]) or roi)
     _, letters = _page_with_lettering()
+    shaded = np.repeat(np.linspace(0, 255, 300).astype(np.uint8)[None, :, None], 200, 0).repeat(3, 2)
     for kind_rule in ("light", "detector"):
-        page = np.random.default_rng(0).integers(0, 255, (200, 300, 3), np.uint8)
+        page = shaded.copy()
         assert tm.erase_region(page, {**BOX, "kind_rule": kind_rule}, letters, np.ones((80, 140), bool))
-    on_art, in_balloon = seen
-    assert on_art[0] == 200 and on_art[1] > 250 and in_balloon[0] < 120 and in_balloon[1] < 180
+    small = np.zeros_like(letters)
+    small[60:80, 100:120] = True
+    assert tm.erase_region(shaded.copy(), _FLOATING, small, np.ones((80, 140), bool))
+    on_art, in_balloon, one_letter = seen
+    assert on_art[0] > 190 and on_art[1] > 240
+    assert in_balloon == one_letter == (80 + 2 * 12, 140 + 2 * 12)
 
 
 def test_a_stray_dot_of_the_mask_beside_a_small_drawing_is_left_to_the_model(scribbling_model):
