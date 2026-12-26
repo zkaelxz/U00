@@ -254,8 +254,8 @@ def _text_fill(pil_img, box: dict, sampled=None):
         readable = tuple(sampled) if ground is None else _readable_on(sampled, ground)
         if readable is not None:
             return readable
-    if roi.size and box.get("kind_rule") == "detector":
-        # Its box holds the page round it too, as light as the balloon is dark.
+    if roi.size and box.get("kind_rule") in ("detector", "headline"):
+        # Its box holds the page round it too, as light as the balloon or the headline's bar is dark.
         h, w = roi.shape
         dark = float(np.median(roi[h // 4:h - h // 4, w // 4:w - w // 4])) < scanlate_tuning.BALLOON_WHITE_TEXT_BELOW
         return (255, 255, 255) if dark else (0, 0, 0)

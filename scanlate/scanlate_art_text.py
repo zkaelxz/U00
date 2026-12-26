@@ -459,7 +459,7 @@ def headline_on_bar(page, box: dict, text_mask) -> dict | None:
             and (gray[rest] > _BAR_LIGHT_GRAY).mean() >= _BAR_PAPER_SHARE):
         return None
     x, y, w, h = cv2.boundingRect(letters)
-    return {**box, "kind": "sign", "x": max(0, box["x"]) + x, "y": max(0, box["y"]) + y, "w": w, "h": h}
+    return {**box, "kind": "sign", "kind_rule": "headline", "x": max(0, box["x"]) + x, "y": max(0, box["y"]) + y, "w": w, "h": h}
 
 
 # Lettering strokes are thinner than this; a bright area wider than it is art (a face, a moon).

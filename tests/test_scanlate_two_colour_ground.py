@@ -1,8 +1,10 @@
 """Lettering across the edge between two flat colours, and light lettering on a dark bar."""
 import numpy as np
 import pytest
+from PIL import Image
 
-from scanlate import scanlate_art_text, scanlate_render, scanlate_text_mask
+from scanlate import scanlate_art_text, scanlate_ink, scanlate_render, scanlate_text_mask
+from scanlate.scanlate_flat_tone import fill_two_colours
 
 cv2 = pytest.importorskip("cv2")
 
@@ -39,7 +41,6 @@ def test_a_ground_that_fades_is_not_taken_for_two_colours():
     roi[:] = np.linspace(120, 250, 200).astype(np.uint8)[None, :, None]
     erase = np.zeros((100, 200), bool)
     erase[30:70, 30:170] = True
-    from scanlate.scanlate_flat_tone import fill_two_colours
     filled, left = fill_two_colours(roi, erase, erase)
     assert filled is roi and left is erase
 
@@ -72,3 +73,13 @@ def test_a_headline_keeps_its_bar():
     assert not read.captions
     (sign,) = read.balloons
     assert sign["kind"] == "sign" and sign["y"] >= 80 and sign["y"] + sign["h"] <= 121  # no paper above or below
+
+
+def test_a_headline_on_a_slanted_bar_is_lettered_white():
+    page, mask = _headline(15, 250)
+    turn = cv2.getRotationMatrix2D((200, 100), 14, 1.0)
+    page = cv2.warpAffine(page, turn, (400, 200), borderValue=(250, 250, 250))
+    mask = cv2.warpAffine(mask.astype(np.uint8), turn, (400, 200)) > 0
+    sign = scanlate_art_text.headline_on_bar(page, {**BAR, "y": 30, "h": 140}, mask)
+    assert sign is not None
+    assert scanlate_ink._text_fill(Image.fromarray(page), sign) == (255, 255, 255)
