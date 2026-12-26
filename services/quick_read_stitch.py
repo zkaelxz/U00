@@ -217,6 +217,16 @@ def _join(parts: list) -> bytes:
     return out.getvalue()
 
 
+def _carried_edges(group: list, cut_edges: tuple) -> tuple:
+    """`cut_edges` plus the edge marks the group's first and last pictures already carry: a page cut
+    through lettering at its top stays cut there when joined to the page below it."""
+    if not group:
+        return cut_edges
+    marks = [("top", group[0][0]), ("bottom", group[-1][0])]
+    return cut_edges + tuple(edge for edge, image in marks
+                             if edge in image.get("cut_edges", ()) and edge not in cut_edges)
+
+
 def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIGHT, dark_seams: bool = False) -> list:
     """`decoded` with each run of consecutive same-width slices replaced by one chunk. A chunk keeps
     the first slice's key and url and lists the other slices' keys in `merged_keys`, so the phone
@@ -248,7 +258,7 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
     def flush(count=None, cut_below=False):
         group = run[:count]
         del run[:count]
-        cut_edges = (("top",) if cut_above[0] else ()) + (("bottom",) if cut_below else ())
+        cut_edges = _carried_edges(group, (("top",) if cut_above[0] else ()) + (("bottom",) if cut_below else ()))
         cut_above[0] = cut_below
         if len(group) < 2:
             unjoined(group, cut_edges)
@@ -277,7 +287,8 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
                 or not _seam_runs_on(before[0]["content"], image["content"], dark_seams)):
             return False
         if size[0] * (size[1] + before[1][1]) > PAGE_PAIR_MAX_PIXELS:
-            out[-1:] = _moved_seam(before[0], image)
+            out[-1:] = pair = _moved_seam(before[0], image)
+            lone_page[0] = None if "pair_role" in pair[1] else (pair[1], size)   # no gutter: may still pair with the next
             return True
         # flush() leaves both as they were when the pair can't be joined or is too large to send;
         # the second may then still pair with the next.
