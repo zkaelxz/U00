@@ -342,6 +342,29 @@ class TestMediaInAKeptCopy:
         assert _restore(data)["media_kept"] is True
         assert _read(_media(did)) == b"RIFF"
 
+    def test_a_second_reset_keeps_the_first_reset_copy_holding_the_media(self, isolated_db):
+        """Each reset moves the media into its copy: removing the older copy would lose it."""
+        did = _new("Has audio")
+        _audio(did)
+        for _ in range(2):
+            dest = previous_library_service.snapshot_before_reset()
+            previous_library_service.move_media_before_reset(dest)
+            db.reset_library()
+            previous_library_service.after_reset(dest, ok=True)
+        first, second = _kept(".pre_reset_")
+        assert _read(os.path.join(first, "dramas", str(did), "source.wav")) == b"RIFF"
+        assert library_copy_media.count_titles(os.path.join(first, "library.db")) == 1
+        assert library_copy_media.count_titles(os.path.join(second, "library.db")) == 0
+
+    def test_a_reset_copy_with_nothing_the_newer_one_lacks_goes(self, isolated_db):
+        for _ in range(2):
+            dest = previous_library_service.snapshot_before_reset()
+            previous_library_service.move_media_before_reset(dest)
+            db.reset_library()
+            previous_library_service.after_reset(dest, ok=True)
+            time.sleep(0.002)   # a new name (milliseconds)
+        assert _kept(".pre_reset_") == [dest]
+
     def test_media_left_aside_by_a_restore_cut_short_comes_back_with_the_next_one(self, isolated_db):
         """Power lost right after the swap: the restored database is live, all media still in the folder set aside."""
         did = _new("Has audio")
@@ -656,6 +679,42 @@ class TestTheSwapGap:
                 act()
         monkeypatch.setattr(os, "rename", rename)
         return done
+
+    def test_the_lock_names_the_folder_set_aside_until_the_swap_is_done(self, isolated_db, monkeypatch):
+        """What tells a restore that died here from a copy a finished one kept (db.recover_interrupted_restore)."""
+        did = _new("Backed up")
+        data = _backup_bytes()
+        lock, seen = db.LIBRARY_DIR + ".restore-lock", []
+
+        def read():
+            with open(lock, encoding="utf-8") as f:
+                seen.append(f.read())
+            seen.append(sorted(n for n in os.listdir(os.path.dirname(lock)) if ".pre_restore_" in n))
+        self._in_the_gap(monkeypatch, read)
+        _restore(data)
+        assert seen[0] and seen[1] == [seen[0]]
+        assert not os.path.exists(lock)
+        assert db.get_drama(did)
+
+    def test_a_copy_kept_by_a_finished_restore_is_not_taken_for_the_library(self, isolated_db):
+        """The library moved away weeks after a restore that kept the previous one: the start is refused
+        rather than going on in that older copy."""
+        from lib.errors import UnfinishedRestoreError
+        data = _backup_bytes()
+        _new("Not in the backup")
+        _restore(data)
+        [aside] = _kept()
+        db.close_this_threads_connections()
+        applog.release_log_file()
+        moved = db.LIBRARY_DIR + "-moved"
+        os.rename(db.LIBRARY_DIR, moved)
+        try:
+            with pytest.raises(UnfinishedRestoreError) as refused:
+                library_folder.settle_library_folder(db.LIBRARY_DIR)
+            assert os.path.basename(aside) in refused.value.message
+            assert not os.path.exists(db.LIBRARY_DIR) and os.path.isdir(aside)
+        finally:
+            os.rename(moved, db.LIBRARY_DIR)
 
     def test_reading_the_sources_database_does_not_recreate_the_library(self, isolated_db, monkeypatch):
         did = _new("Backed up")

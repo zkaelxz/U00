@@ -607,7 +607,9 @@ Raw and translated text side by side, for proofing and language learning.
   library has for that title is kept in its `kept_media` folder. Storage >
   Previous library shows the size of the previous libraries a restore kept and deletes them, but not while a
   title in your library still needs a file that is only there. Reset library keeps a copy of the last library
-  there too.
+  there too, and an earlier reset's copy stays while it has titles or files the newer one doesn't. If the
+  `library` folder is gone and only a previous library a finished restore kept sits beside it, Baihe doesn't
+  start on that older copy: it asks you to put your library back, or to rename that copy to `library`.
 - **Keep original files** (a title's Media > Add media tab): when on, the storage scan presets never remove
   that title's source audio and video, uploaded files, raw novel text, raw transcripts or page scans; the
   export zip puts them in the title's `originals/` folder; and deleting an item from Trash that came from the

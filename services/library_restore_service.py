@@ -606,14 +606,17 @@ def _put_back(old_dir, library_dir: str, failed_dir: str | None = None) -> None:
         raise ServiceError(RESTORE_NOT_PUT_BACK) from e
 
 
-def _swap_in(staging_dir: str, library_dir: str):
+def _swap_in(staging_dir: str, library_dir: str, holder):
     """Renames the live library aside and the staged one into its place, and
     puts the live one back if that fails or the staged database doesn't check
     out there. The path it was set aside to (None: there was no library).
-    The caller holds the restore lock."""
+    The caller holds the restore lock (`holder`), and clears what this notes
+    in it once a library is in place."""
     old_dir = None
     if os.path.exists(library_dir):
         old_dir = _aside_path(library_dir)
+        # Before the rename: a crash between the two is told from a copy kept on purpose by this.
+        db.note_set_aside(holder, old_dir)
         _rename_dir(library_dir, old_dir)
     try:
         _rename_into_place(staging_dir, library_dir)
@@ -730,7 +733,7 @@ def restore_library_backup(source, library_dir: str, before_swap=None) -> dict:
         if holder is None:
             raise ConflictError("Baihe is starting in another window; try again in a moment.")
         try:
-            old_dir = _swap_in(staging_dir, library_dir)
+            old_dir = _swap_in(staging_dir, library_dir, holder)
             library_restore_sql.flush_tree(library_dir)
             answer = _nothing_brought(old_dir)
             try:
@@ -741,6 +744,10 @@ def restore_library_backup(source, library_dir: str, before_swap=None) -> dict:
                 logging.getLogger(__name__).exception("Restore: the previous library's files were not all brought over")
             return {**outcome, **answer}
         finally:
+            # Kept when no library is in place: the copy it names is the one to put back.
+            with contextlib.suppress(OSError):
+                if not db.library_is_missing(library_dir):
+                    db.note_set_aside(holder, None)
             db.release_restore_lock(holder)
     finally:
         # Gone already once it was swapped in; back under this name when it failed there.

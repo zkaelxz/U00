@@ -479,8 +479,11 @@ def test_reset_keeps_the_last_library_beside_it(isolated_db):
 
     isolated_db.create_drama(title_en="Second")
     admin_svc.reset_library(confirm=True, confirm_text="RESET")
-    [copy] = _kept_copies()
-    conn = sqlite3.connect(os.path.join(os.path.dirname(db.LIBRARY_DIR), copy, "library.db"))
+    # The first copy has a title and media the second lacks, so it stays.
+    older, newer = _kept_copies()
+    assert os.path.join(os.path.dirname(db.LIBRARY_DIR), older) == copy
+    assert os.path.isfile(os.path.join(copy, "dramas", str(first), "audio.mp3"))
+    conn = sqlite3.connect(os.path.join(os.path.dirname(db.LIBRARY_DIR), newer, "library.db"))
     assert conn.execute("SELECT title_en FROM dramas").fetchall() == [("Second",)]
     conn.close()
 

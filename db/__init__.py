@@ -754,7 +754,8 @@ from db.line_provenance import (  # noqa: E402,F401
 
 from db.library_folder import (  # noqa: E402,F401
     PRE_RESTORE_MARKER, fsync_dir, hold_restore_lock, is_kept_copy_name, library_is_away, library_is_missing,
-    library_startup_notes, recover_interrupted_restore, release_restore_lock, settle_library_folder)
+    library_startup_notes, note_set_aside, recover_interrupted_restore, release_restore_lock,
+    settle_library_folder)
 
 from db.upgrade_snapshot import (  # noqa: E402,F401
     confirm_upgrade, prune as prune_upgrade_snapshots, take as take_upgrade_snapshot)

@@ -426,10 +426,13 @@ class TestInterruptedRestoreRecovery:
     place; a crash between the two renames must not start on an empty one."""
 
     @staticmethod
-    def _aside(parent, name, marker=b"x"):
+    def _aside(parent, name, marker=b"x", noted=True):
+        """A library set aside; `noted`: by a restore that died between its renames (the lock names it)."""
         path = parent / name
         path.mkdir()
         (path / "library.db").write_bytes(marker)
+        if noted:
+            (parent / "library.restore-lock").write_text(name)
         return path
 
     def test_the_one_library_set_aside_is_put_back(self, tmp_path):
@@ -440,7 +443,7 @@ class TestInterruptedRestoreRecovery:
                       if not p.name.endswith(".restore-lock")) == ["library"]
 
     def test_a_look_alike_folder_is_not_taken_for_the_library(self, tmp_path):
-        self._aside(tmp_path, "library.pre_restore_copy")
+        self._aside(tmp_path, "library.pre_restore_copy", noted=False)
         assert db.recover_interrupted_restore(str(tmp_path / "library")) is None
         assert db.library_startup_notes(str(tmp_path / "library")) == []
         assert not (tmp_path / "library").exists()
@@ -448,7 +451,7 @@ class TestInterruptedRestoreRecovery:
 
     def test_a_look_alike_folder_does_not_count_toward_several(self, tmp_path):
         self._aside(tmp_path, "library.pre_restore_100", b"old")
-        self._aside(tmp_path, "library.pre_restore_100 (2)")
+        self._aside(tmp_path, "library.pre_restore_100 (2)", noted=False)
         assert db.recover_interrupted_restore(str(tmp_path / "library")) == "library.pre_restore_100"
         assert (tmp_path / "library" / "library.db").read_bytes() == b"old"
 
@@ -472,6 +475,8 @@ class TestInterruptedRestoreRecovery:
     def test_the_first_database_use_recovers_it(self, isolated_db, monkeypatch):
         did = isolated_db.create_drama(title_en="Kept")
         os.rename(isolated_db.LIBRARY_DIR, isolated_db.LIBRARY_DIR + ".pre_restore_100")
+        with open(isolated_db.LIBRARY_DIR + ".restore-lock", "w") as f:
+            f.write(os.path.basename(isolated_db.LIBRARY_DIR) + ".pre_restore_100")
         monkeypatch.setattr(isolated_db, "_db_ready", False)
         assert isolated_db.get_drama(did)["title_en"] == "Kept"
 
@@ -520,6 +525,26 @@ class TestInterruptedRestoreRecovery:
         assert "media" in note and "previous library" in note and "check" in note
         assert str(tmp_path) not in note
 
+    def test_a_copy_kept_after_a_finished_restore_is_not_put_back(self, tmp_path):
+        """The library was moved away long after a restore that kept the previous one: that
+        older copy is not the library, so the start is refused and nothing is renamed."""
+        from lib.errors import UnfinishedRestoreError
+        self._aside(tmp_path, "library.pre_restore_100", b"old", noted=False)
+        with pytest.raises(UnfinishedRestoreError) as err:
+            db.settle_library_folder(str(tmp_path / "library"))
+        assert "library.pre_restore_100" in err.value.message and "moved or renamed" in err.value.message
+        assert str(tmp_path) not in err.value.message
+        assert not (tmp_path / "library").exists()
+        assert (tmp_path / "library.pre_restore_100" / "library.db").read_bytes() == b"old"
+
+    def test_a_lock_naming_another_copy_puts_nothing_back(self, tmp_path):
+        from lib.errors import UnfinishedRestoreError
+        self._aside(tmp_path, "library.pre_restore_100", b"old", noted=False)
+        (tmp_path / "library.restore-lock").write_text("library.pre_restore_99")
+        with pytest.raises(UnfinishedRestoreError):
+            db.recover_interrupted_restore(str(tmp_path / "library"))
+        assert (tmp_path / "library.pre_restore_100").is_dir()
+
     def test_a_restore_in_progress_is_left_alone(self, tmp_path):
         self._aside(tmp_path, "library.pre_restore_100", b"old")
         holder = db.hold_restore_lock(str(tmp_path / "library"))
@@ -544,8 +569,8 @@ class TestInterruptedRestoreRecovery:
         """A restore that died keeps its lock file but no OS lock: the next
         recovery and restore take it and remove it at their clean finish."""
         lock = tmp_path / "library.restore-lock"
-        lock.write_bytes(b"")
         self._aside(tmp_path, "library.pre_restore_100", b"old")
+        assert lock.exists()
         assert db.recover_interrupted_restore(str(tmp_path / "library")) == "library.pre_restore_100"
         assert not lock.exists()
         lock.write_bytes(b"")

@@ -29,6 +29,8 @@ LABEL = "Previous library kept after a restore or reset"
 DELETE_WORD = "DELETE"
 PRE_RESET_MARKER = ".pre_reset_"
 STAGING_PREFIX = ".restore_staging_"
+# What a reset copy holds beside its media that says nothing on its own (only_in reads the titles from it).
+_RESET_COPY_DATABASES = ("library.db", "library.db-wal", "library.db-shm", "library.db-journal")
 # The restore's random suffix; before 0.3.4 it was tempfile.mkdtemp's, which adds "_".
 _STAGING_RE = re.compile(re.escape(STAGING_PREFIX) + r"[a-z0-9_]+", re.ASCII)
 # A restore writes into its staging folder throughout; one quiet this long died.
@@ -250,9 +252,22 @@ def discard_snapshot(dest: str) -> None:
     shutil.rmtree(dest, ignore_errors=True)
 
 
+def _reset_copy_adds_nothing(older: str, newer: str) -> bool:
+    """Whether every title and file of the reset copy `older` is in `newer`.
+    Each reset moves the media into its copy, so an older copy is often the
+    only place a library's files are."""
+    try:
+        titles, files = library_copy_media.only_in(older, newer, _RESET_COPY_DATABASES, {})
+    except Exception:
+        return False
+    return titles == 0 and files == 0
+
+
 def after_reset(dest: str, ok: bool) -> None:
-    """ok: the reset went through, so older copies go (only the last is
-    kept). Otherwise, while the live database still holds every title the
+    """ok: the reset went through, so older reset copies go, but only those
+    with no title or file the new copy lacks (_reset_copy_adds_nothing): a
+    second Reset must not delete the only copy of the first one's library.
+    Otherwise, while the live database still holds every title the
     copy does (the reset failed before deleting it), the media goes back and
     this copy is dropped; if it was already deleted or emptied, the copy is
     the only whole one and stays as it is."""
@@ -273,5 +288,6 @@ def after_reset(dest: str, ok: bool) -> None:
             shutil.rmtree(dest, ignore_errors=True)
         return
     for name, path in _folders():
-        if db.is_kept_copy_name(base, name, PRE_RESET_MARKER) and path != dest:
+        if db.is_kept_copy_name(base, name, PRE_RESET_MARKER) and path != dest \
+                and _reset_copy_adds_nothing(path, dest):
             shutil.rmtree(path, ignore_errors=True)

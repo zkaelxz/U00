@@ -81,10 +81,13 @@ def hold_restore_lock(library_dir: str):
 def release_restore_lock(holder) -> None:
     """Lets go and removes the lock file when no other process has it, so
     one stays only while a restore or recovery may be running (or after a
-    crash, where the next holder removes it)."""
+    crash, where the next holder removes it), or while it names a library
+    still set aside."""
     if not holder:
         return
     path = holder[1] if len(holder) > 1 else None
+    if path and holder[0] is not None and os.fstat(holder[0]).st_size:
+        path = None   # names a library set aside and not put back (note_set_aside): the next start needs it
     if path and os.name == "posix" and holder[0] is not None and _still_named(holder[0], path):
         # Removed while still locked: a process that opened it meanwhile
         # sees the name gone (_still_named) and doesn't count its lock.
@@ -95,6 +98,31 @@ def release_restore_lock(holder) -> None:
         # Windows refuses while another process has it open, which keeps it.
         with contextlib.suppress(OSError):
             os.remove(path)
+
+
+def note_set_aside(holder, aside) -> None:
+    """Writes into the held restore lock the folder name the library is
+    about to be renamed to (None: clears it). The OS lets go of the lock when
+    a restore dies but the file and this name stay, so only a copy named
+    there is one a restore was swapping out; one kept after a finished
+    restore is not. Raises OSError."""
+    fd = holder[0]
+    data = os.path.basename(aside).encode("utf-8") if aside else b""
+    os.lseek(fd, 0, os.SEEK_SET)
+    os.write(fd, data)
+    os.ftruncate(fd, len(data))
+    os.fsync(fd)
+    # Windows unlocks from the file position (db._release_lock seeks too).
+    os.lseek(fd, 0, os.SEEK_SET)
+
+
+def _noted_set_aside(holder) -> str:
+    fd = holder[0]
+    os.lseek(fd, 0, os.SEEK_SET)
+    try:
+        return os.read(fd, 4096).decode("utf-8", "replace")
+    finally:
+        os.lseek(fd, 0, os.SEEK_SET)
 
 
 def _set_aside(library_dir: str) -> list:
@@ -129,8 +157,10 @@ def library_is_away(library_dir: str) -> bool:
 def recover_interrupted_restore(library_dir: str):
     """A crash between a restore's renames leaves no library and the
     previous one aside: renames that one back (returns its name) rather
-    than starting on a new, empty library. Several aside: refuses, since
-    which one is current can't be told from here."""
+    than starting on a new, empty library. Several aside, or one the lock
+    doesn't name (note_set_aside: a copy kept after a finished restore, with
+    the library moved away since): refuses, since which one is current
+    can't be told from here."""
     if not db.library_is_missing(library_dir):
         return None
     aside = _set_aside(library_dir)
@@ -150,10 +180,17 @@ def recover_interrupted_restore(library_dir: str):
         # may have finished, and what is there now is the restored library.
         if not db.library_is_missing(library_dir) or _set_aside(library_dir) != aside:
             return None
+        if _noted_set_aside(holder) != aside[0]:
+            raise UnfinishedRestoreError(
+                f"The library folder '{base}' is missing. '{aside[0]}' beside it is the previous library "
+                f"an earlier restore kept, not the current one. If you moved or renamed '{base}', put it "
+                f"back; to go on with that older copy instead, rename it to '{base}'. Then start Baihe "
+                "again. Nothing was changed.")
         if os.path.lexists(library_dir):
             shutil.rmtree(library_dir)   # only logs and empty folders (library_is_missing)
         os.rename(os.path.join(os.path.dirname(os.path.abspath(library_dir)), aside[0]),
                   library_dir)
+        db.note_set_aside(holder, None)
     finally:
         db.release_restore_lock(holder)
     return aside[0]
@@ -233,7 +270,11 @@ def library_startup_notes(library_dir: str) -> list:
     holder = db.hold_restore_lock(library_dir)
     if holder is None:
         return notes   # a restore is running: its folder set aside is expected
-    db.release_restore_lock(holder)
+    try:
+        if not db.library_is_missing(library_dir):
+            db.note_set_aside(holder, None)   # put back by hand: the name no longer means anything
+    finally:
+        db.release_restore_lock(holder)
     left = _set_aside(library_dir)
     if left:
         notes.append(f"{', '.join(repr(n) for n in left)} beside the library folder holds the "

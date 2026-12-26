@@ -447,7 +447,8 @@ What they skip or keep:
   the app rebuilds (`folders_left_behind`), something that couldn't be moved, or
   a damaged `sources.db`. Disk usage lists it, an unfinished
   `.restore_staging_*` folder and the copy kept before a Reset library
-  (`<library>.pre_reset_<time>`, the last one only) as one entry, "Previous
+  (`<library>.pre_reset_<time>`: the last one, and an older one while it has a
+  title or file the newer lacks) as one entry, "Previous
   library kept after a restore or reset", deleted after typing `DELETE`
   (`services/previous_library_service.py`). The delete is refused while the live
   `library.db` is missing, fails `quick_check`, or holds no titles while a
@@ -474,7 +475,12 @@ What they skip or keep:
   (`installer/postinstall.py --first-install`).
 - **`<library>.restore-lock`** (beside the library folder) is an OS lock a
   restore holds across its renames and the start-up recovery takes before
-  putting a set-aside library back. The holder removes the file when it lets
+  putting a set-aside library back. Right before renaming the library aside
+  the restore writes that folder's name into it (`db.note_set_aside`) and
+  clears it once a library is in place (a lock file naming one is not removed
+  at release); the recovery puts back only the copy named there. A lone `.pre_restore_*` copy the lock doesn't name (kept after a
+  finished restore, with the library moved away since) is refused at start
+  (`UnfinishedRestoreError`), never renamed into place. The holder removes the file when it lets
   go and no other process has it, so it stays only while a restore or recovery
   may be running, or after a crash (the next holder removes it; Setup accepts
   one left there). A process
@@ -485,7 +491,9 @@ What they skip or keep:
   copy can't be made. If the reset itself then fails while the live database
   still holds every title, the media is moved back and that copy dropped; if
   the database was already deleted or emptied, the copy (database and media)
-  stays whole. Older copies are removed only after a reset succeeded.
+  stays whole. Older copies are removed only after a reset succeeded, and only
+  those with no title or file the new copy lacks (`library_copy_media.only_in`):
+  the media was moved into them, so one may be the only place it is.
 - **Backup snapshots are vacuumed** after sessions, device tokens and the
   VTuber-name prompt text are removed: the backup API copies the live file's
   free pages, which can still hold deleted rows where SQLite was built without
