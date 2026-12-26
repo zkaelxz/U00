@@ -96,7 +96,8 @@ novel also starts on Gemma 4 through Ollama instead of the Settings engine, with
 prompt in place of the long novel rules and the built-in note (a note you wrote yourself is still sent). It
 keeps its own engine when that differs from the Settings engine, and stays on the Settings engine when Ollama
 is not answering or a hosted Ollama default is switched off; any other engine you pick for a run uses the long
-prompt as before.
+prompt as before. A novel that already has English from before keeps the engine and prompt it started with, so
+its voice does not change partway; only a novel with nothing translated yet starts this way.
 
 **Settings chosen for members.** On a member account, Translate (Simple or Full) shows "The engine and
 settings are chosen for you." instead of the engine, model, cost estimate and More options. Their run sends

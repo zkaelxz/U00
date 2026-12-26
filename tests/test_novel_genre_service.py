@@ -3,7 +3,7 @@ import json
 import pytest
 
 import db
-from core import Line
+from core import Line, line_from_row
 from engine_backends import local as engine_local
 from services import novel_genre_service as genre, profile_service, translate_run_service
 
@@ -95,6 +95,36 @@ def test_without_ollama_or_a_hosted_default_a_historical_novel_keeps_the_setting
     from services import settings_service
     settings_service.set_settings({"ollama_cloud_default": False})
     assert translate_run_service.run_engine_name(historical["id"]) == everyday
+
+
+def _translate_first_line(drama, engine_name, guidelines=""):
+    """One line translated and recorded the way a Translate run records it."""
+    from translate import line_provenance
+    lines = [line_from_row(row) for row in db.load_lines(drama["id"])]
+    saved = line_provenance.translate_run_tracker(
+        drama["id"], lines, object(), engine_name, None, style_guidelines=guidelines)
+    lines[0].en = "His Highness said:"
+    db.save_lines(drama["id"], lines, fields=("en",))
+    saved(lines)
+
+
+def test_a_part_translated_historical_novel_keeps_its_engine_and_prompt(isolated_db, monkeypatch):
+    _ollama_answers(monkeypatch)
+    started = _novel(HISTORICAL)
+    everyday = translate_run_service.run_engine_name(_novel(MODERN)["id"])
+    _translate_first_line(started, everyday)
+    assert translate_run_service.run_engine_name(started["id"]) == everyday
+    # Gemma picked by hand for a run still runs, on the prompt the book already has.
+    assert not _prompt(started, "ollama", GEMMA).startswith("You are a literary translator")
+
+
+def test_a_novel_that_started_on_the_translator_prompt_goes_on_with_it(isolated_db, monkeypatch):
+    from engine_backends import novel_recipe
+    _ollama_answers(monkeypatch)
+    fresh = _novel(HISTORICAL)
+    _translate_first_line(fresh, "ollama", novel_recipe.build_guidelines([]))
+    assert translate_run_service.run_engine_name(fresh["id"]) == "ollama"
+    assert _prompt(fresh, "ollama", GEMMA).startswith("You are a literary translator")
 
 
 def _prompt(drama, engine_name, model, style_note=genre.HISTORICAL_STYLE_NOTE):

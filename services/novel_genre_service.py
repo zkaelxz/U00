@@ -1,7 +1,7 @@
 """Built-in defaults for historical Chinese novels: telling a historical title from a modern one, and the style note and engine a run gets when nobody chose one."""
 import db
 from engine_backends import engine_registry, local
-from engine_backends.novel_recipe import HISTORICAL_STYLE_NOTE
+from engine_backends.novel_recipe import HISTORICAL_STYLE_NOTE, PROMPT_VERSION
 from services import settings_service
 
 # Words that are common in one setting and rare in the other, in simplified and
@@ -48,11 +48,21 @@ def default_style_note(drama: dict, settings_note: str) -> str:
     return HISTORICAL_STYLE_NOTE if title_setting(drama) == "historical" else ""
 
 
+def keeps_earlier_voice(drama: dict) -> bool:
+    """A title with English already, none of it from the translator prompt. Changing the
+    engine or the prompt partway would change the book's voice mid-read, so such a title
+    stays as it is; one that started on the translator prompt goes on with it."""
+    drama_id = drama.get("id")
+    return (bool(drama_id) and db.drama_has_translated_lines(drama_id)
+            and not db.has_line_provenance_prompt(drama_id, PROMPT_VERSION))
+
+
 def default_engine(drama: dict) -> str | None:
     """Ollama for a historical Chinese novel whose default model there is Gemma 4, else
     None. The owner preferred Gemma 4 with the translator prompt to the everyday engine on
     this genre, so it comes before the Settings default; a title's own engine still wins
-    (the callers check that first). None too when a hosted default is not allowed for this
+    (the callers check that first). None for a part-translated book that did not start on
+    that prompt (keeps_earlier_voice), when a hosted default is not allowed for this
     caller, or when Ollama is not answering: a PC without it keeps translating on the
     Settings engine instead of failing every historical title."""
     if drama.get("content_mode") != "novel_narration" or (drama.get("source_language") or "zh") != "zh":
@@ -60,6 +70,6 @@ def default_engine(drama: dict) -> str | None:
     model = engine_registry.effective_default_model("ollama")
     if not engine_registry.is_gemma4("ollama", model) or engine_registry.hosted_default_blocked("ollama", model):
         return None
-    if title_setting(drama) != "historical":
+    if title_setting(drama) != "historical" or keeps_earlier_voice(drama):
         return None
     return "ollama" if local.check_ollama_reachable(settings_service.ollama_url()) else None

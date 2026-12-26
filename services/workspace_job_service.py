@@ -133,9 +133,11 @@ def plain_stream_prompt(drama, engine_name, model=None) -> bool:
 
 def translator_novel_prompt(drama, engine_name, model=None) -> bool:
     """Whether a run uses the translator prompt: a historical Chinese novel on Gemma 4,
-    the only genre and model it was marked on."""
+    the only genre and model it was marked on, unless the book is part-translated with
+    another prompt."""
     return (bool(engine_name) and bool(drama) and engine_registry.is_gemma4(engine_name, model)
-            and novel_genre_service.title_setting(drama) == "historical")
+            and novel_genre_service.title_setting(drama) == "historical"
+            and not novel_genre_service.keeps_earlier_voice(drama))
 
 
 def _memory_examples(series_id, lines) -> list:

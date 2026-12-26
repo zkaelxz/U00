@@ -32,6 +32,10 @@ HISTORICAL_STYLE_NOTE = (
 # for the short instruction layout, with no second flag to keep in step.
 NOVEL_RECIPE_MARKER = "The lists below are fixed for this book: use each English form exactly as given."
 
+# Recorded with each line this recipe produced, so a book can be told to have started
+# on it (a book with English from another prompt keeps that one to its end).
+PROMPT_VERSION = "novel-translator-1"
+
 # The long novel prompt (about 30 rules, some pulling against each other) left Gemma 4's
 # English close to the Chinese sentence by sentence. In the owner's blind marks on whole
 # passages this wording was preferred 8 to 2 over the long prompt's best run, with no
