@@ -72,7 +72,7 @@ class FakeYDL:
                 "duration": s.get("duration", 60), "is_live": s.get("is_live", False)}
         if s.get("_type"):
             info["_type"] = s["_type"]
-        for key in ("live_status", "formats", "channel", "upload_date"):
+        for key in ("live_status", "formats", "channel", "upload_date", "availability", "extractor_key"):
             if s.get(key):
                 info[key] = s[key]
         if s.get("before"):
@@ -1976,3 +1976,136 @@ def test_new_media_without_captions_drops_the_old_ones(client, env):
     FakeYDL.script = {}
     assert _run(client, did, confirm_replace_audio=True)["status"] == "done"
     assert not _has_captions(did)
+
+
+YOUTUBE = "https://www.youtube.com/watch?v=abc123XYZ_-"
+SAVED = {"cookies_browser": None, "cookies_file": "cookies.txt"}
+
+
+def _bot_check_without_login(monkeypatch, availability="public", extractor="Youtube"):
+    """Refuses as a bot check unless the saved login is passed; yields what each try was given."""
+    tries = []
+    real = FakeYDL.extract_info
+
+    def refuse(self, url, download=True):
+        tries.append({"login": bool(self.opts.get("cookiefile")), "url": url})
+        if not self.opts.get("cookiefile"):
+            raise RuntimeError("ERROR: [youtube] abc123: Sign in to confirm you're not a bot.")
+        tries[-1]["url"] = url
+        FakeYDL.script.update(extractor_key=extractor, **({"availability": availability} if availability else {}))
+        return real(self, url, download)
+    monkeypatch.setattr(FakeYDL, "extract_info", refuse)
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    return tries
+
+
+def _away_download(did, url=YOUTUBE, signed_in=True, **kw):
+    svc.start_url_download(did, url, True, use_saved_cookies=False, login_after_bot_check=signed_in, **kw)
+    return wait_for_job(f"urlmedia_{did}", missing_ok=True)
+
+
+def test_an_away_download_tries_the_saved_login_for_a_public_video_after_a_bot_check(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    did = _drama()
+    st = _away_download(did)
+    assert st["status"] == "done", st
+    assert [t["login"] for t in tries] == [False, True]
+    assert FakeYDL.last_opts["cookiefile"] == "cookies.txt"
+
+
+@pytest.mark.parametrize("availability", ["private", "subscriber_only", "premium_only", "needs_auth", None, "new_value"])
+def test_an_away_download_with_the_login_refuses_anything_not_known_to_be_public(client, env, monkeypatch, availability):
+    _bot_check_without_login(monkeypatch, availability)
+    did = _drama()
+    st = _away_download(did)
+    assert st["status"] == "error" and st["error"].endswith(svc._REFUSALS["not_public"])
+    _no_tmp(did)
+
+
+def test_the_login_run_refuses_an_extractor_other_than_youtube(client, env, monkeypatch):
+    _bot_check_without_login(monkeypatch, "public", extractor="Vimeo")
+    did = _drama()
+    st = _away_download(did)
+    assert st["status"] == "error" and st["error"].endswith(svc._REFUSALS["not_public"])
+
+
+def test_the_login_run_asks_for_the_canonical_address_and_only_the_youtube_extractor(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    did = _drama()
+    _away_download(did, url="https://m.youtube.com/watch?v=abcdefghijk&list=PLx&t=5#frag")
+    assert tries[0]["url"].startswith("https://m.youtube.com/watch")
+    assert tries[1]["url"] == "https://www.youtube.com/watch?v=abcdefghijk"
+    assert FakeYDL.last_opts["allowed_extractors"] == ["youtube"]
+
+
+@pytest.mark.parametrize("url,video_id", [
+    ("https://youtu.be/abcdefghijk?si=x", "abcdefghijk"), ("https://www.youtube.com/watch?v=abcdefghijk", "abcdefghijk"),
+    ("https://www.youtube.com/shorts/abcdefghijk", "abcdefghijk"), ("https://www.youtube.com/live/abcdefghijk", "abcdefghijk"),
+    ("https://www.youtube.com/embed/abcdefghijk", "abcdefghijk"),
+    ("https://consent.youtube.com/m?continue=https%3A%2F%2Fother.example%2Fv", None),
+    ("https://www.youtube.com/watch?v=short", None), ("https://www.youtube.com/playlist?list=PLabcdefghijk", None),
+    ("https://youtube.com.evil.example/watch?v=abcdefghijk", None), ("https://evilyoutube.com/watch?v=abcdefghijk", None),
+    ("https://www.youtube.com/@channel", None), ("https://www.youtube.com/watch", None)])
+def test_only_a_plain_youtube_video_link_gives_a_video_id(url, video_id):
+    assert svc._youtube_video_id(url) == video_id
+
+
+def test_a_consent_address_is_not_retried_with_the_login(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    did = _drama()
+    st = _away_download(did, url="https://consent.youtube.com/m?continue=https%3A%2F%2Fother.example%2Fv")
+    assert st["status"] == "error" and {t["login"] for t in tries} == {False}
+
+
+def test_the_login_is_not_lent_to_an_ffmpeg_fetch(client, env, monkeypatch):
+    spec = {"hls_ffmpeg": True}
+    assert not svc._login_retry_wanted(
+        YOUTUBE, spec, {"error": "Sign in to confirm you're not a bot"}, {}, {"out_of_space": False, "too_slow": False},
+        "urlmedia_1", {"login_after_bot_check": True}, {})
+
+
+def test_a_refusal_after_the_login_run_keeps_no_yt_dlp_text_in_the_details(client, env, monkeypatch):
+    _bot_check_without_login(monkeypatch, "private")
+    did = _drama()
+    st = _away_download(did)
+    assert "error_detail" not in (st.get("result") or {})
+
+
+def test_an_unlisted_video_is_still_downloaded_with_the_login(client, env, monkeypatch):
+    _bot_check_without_login(monkeypatch, "unlisted")
+    did = _drama()
+    assert _away_download(did)["status"] == "done"
+
+
+@pytest.mark.parametrize("why,kwargs", [
+    ("not an account", {"signed_in": False}),
+    ("not YouTube", {"url": "https://video.example/watch?v=abc123"}),
+    ("a part", {"part_start": "0:00:01"})])
+def test_the_saved_login_is_not_lent_when_it_does_not_qualify(client, env, monkeypatch, why, kwargs):
+    tries = _bot_check_without_login(monkeypatch)
+    did = _drama()
+    st = _away_download(did, **kwargs)
+    assert st["status"] == "error" and [t["login"] for t in tries] == [False] * len(tries), why
+
+
+def test_an_away_download_never_retries_with_the_login_when_nothing_is_saved(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings",
+                        lambda: {"cookies_browser": None, "cookies_file": None})
+    did = _drama()
+    st = _away_download(did)
+    assert st["status"] == "error" and {t["login"] for t in tries} == {False}
+
+
+def test_a_download_at_the_pc_uses_the_login_from_the_start_and_does_not_limit_it_to_public(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch, "private")
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=True, login_after_bot_check=True)
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "done" and [t["login"] for t in tries] == [True]
+
+
+def test_only_a_real_account_counts_as_signed_in():
+    assert svc.is_signed_in_account({"user_id": 7}) is True
+    assert svc.is_signed_in_account({"user_id": None, "is_local_owner": True}) is False
+    assert svc.is_signed_in_account(None) is False
