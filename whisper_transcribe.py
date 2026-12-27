@@ -375,6 +375,12 @@ def _add_prompt(kwargs: dict, initial_prompt: str, language: str | None, chinese
     return {_alnum_key(hint), _alnum_key(prompt)} if hint else set()
 
 
+# Whisper's prompt holds about 40 names, and a glossary sorted by spelling puts Latin abbreviations
+# and everyday words ahead of the names a recording is full of; people and places are what it
+# otherwise mishears.
+_NAME_CATEGORIES = frozenset({"person_name", "place", "clan_sect"})
+
+
 def build_initial_prompt(terms, max_terms: int = 40) -> str:
     """
     Builds a hint string of proper nouns for Whisper's `initial_prompt`.
@@ -392,7 +398,8 @@ def build_initial_prompt(terms, max_terms: int = 40) -> str:
     whichever spelling Whisper actually latches onto still helps.
     """
     names = []
-    for t in (terms or []):
+    ordered = sorted(terms or [], key=lambda t: not (isinstance(t, dict) and t.get("category") in _NAME_CATEGORIES))
+    for t in ordered:
         if isinstance(t, dict):
             term = t.get("term_original")
             if term and str(term).strip():

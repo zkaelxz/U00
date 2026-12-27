@@ -259,6 +259,14 @@ class TestInitialPromptBuilding:
     accuracy win for Chinese, where a misheard name is usually still a
     valid word and so passes silently into the translation."""
 
+    def test_names_and_places_come_before_other_terms_when_the_prompt_is_capped(self):
+        from whisper_transcribe import build_initial_prompt
+        terms = [{"term_original": f"词{n}", "category": "concept"} for n in range(5)]
+        terms += [{"term_original": "沈清疑", "category": "person_name"},
+                  {"term_original": "云隐宗", "category": "clan_sect"}]
+        prompt = build_initial_prompt(terms, max_terms=3)
+        assert prompt == "沈清疑、云隐宗、词0。"
+
     def test_builds_from_glossary_rows(self):
         from whisper_transcribe import build_initial_prompt
         p = build_initial_prompt([{"term_original": "沈清疑"}, {"term_original": "云隐宗"}])
