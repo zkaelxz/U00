@@ -923,7 +923,7 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
         room = max(box["h"] * _CAPTION_MAX_HEIGHT_SHARE, line_h)
         if all(draw.textlength(l, font=font) <= max_w for l in lines) and line_h * len(lines) <= room:
             break
-    if box["h"] > 1.4 * box["w"]:
+    if words and box["h"] > 1.4 * box["w"]:
         # As narrow as the column's height allows: one long line across it ran over the panel's edge.
         for width in range(int(max(draw.textlength(w, font=font) for w in words)) + 1, int(max_w), 4):
             narrow = _wrapped(words, draw, font, width)

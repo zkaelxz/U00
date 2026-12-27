@@ -442,6 +442,12 @@ class TestDrawCaption:
         cols = np.argwhere(np.array(img).max(axis=2) > 200)[:, 1]
         assert cols.min() < box["x"] and cols.max() > box["x"] + box["w"]
 
+    def test_a_translation_with_nothing_to_draw_does_not_stop_the_page(self):
+        img = Image.new("RGB", (400, 300), (0, 0, 0))
+        art.draw_caption(img, {"x": 170, "y": 60, "w": 60, "h": 140}, "\U0001f600",
+                         {"fill": (255, 255, 255), "glow": None})
+        assert img.size == (400, 300)
+
     def test_a_few_words_go_down_the_column_and_not_across_the_art_beside_it(self):
         img = Image.new("RGB", (400, 300), (0, 0, 0))
         art.draw_caption(img, {"x": 170, "y": 60, "w": 60, "h": 140}, "But if he",
