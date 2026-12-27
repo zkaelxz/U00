@@ -27,6 +27,23 @@ def test_region_mask_is_cut_to_the_box_and_grown():
     assert local.sum() < 200
 
 
+def test_a_tall_strip_is_looked_at_in_parts_that_give_one_mask(monkeypatch):
+    seen = []
+
+    def view(bgr):
+        seen.append(bgr.shape[:2])
+        return bgr[:, :, 0] < 128
+
+    monkeypatch.setattr(tm, "_view_mask", view)
+    strip = np.full((4400, 760, 3), 255, np.uint8)
+    strip[::37, 100:140] = 0
+    assert (tm.text_mask(strip) == (strip[:, :, 0] < 128)).all()
+    assert seen == [(2300, 760), (2300, 760)]
+    seen.clear()
+    tm.text_mask(strip[:2200])
+    assert seen == [(2200, 760)]
+
+
 def test_erase_region_removes_masked_lettering_and_leaves_the_rest():
     page, mask = _page_with_lettering()
     page[0:20, 0:20] = (0, 0, 0)  # unmasked dark art outside the box

@@ -100,8 +100,28 @@ def release() -> None:
     _model, _model_device = None, None
 
 
+# The model sees a picture shrunk to _SIDE px, so in a strip taller than this many times its width small letters
+# are lost, and stay standing beside the English. Such a strip is looked at in parts.
+_TALLEST_VIEW = 3.2
+_VIEW_OVERLAP_PX = 200  # a balloon at a cut is seen whole enough from both sides
+
+
 def text_mask(bgr: np.ndarray) -> np.ndarray:
     """Boolean page-sized mask of lettering pixels (not dilated)."""
+    height, tallest = bgr.shape[0], int(bgr.shape[1] * _TALLEST_VIEW)
+    if height <= tallest or tallest <= 2 * _VIEW_OVERLAP_PX:
+        return _view_mask(bgr)
+    count = -(-(height - _VIEW_OVERLAP_PX) // (tallest - _VIEW_OVERLAP_PX))
+    cuts = [round(i * height / count) for i in range(count + 1)]
+    parts, reach = [], _VIEW_OVERLAP_PX // 2
+    for top, bottom in zip(cuts, cuts[1:]):
+        first = max(0, top - reach)
+        parts.append(_view_mask(bgr[first:bottom + reach])[top - first:bottom - first])
+    return np.concatenate(parts)
+
+
+def _view_mask(bgr: np.ndarray) -> np.ndarray:
+    """text_mask for a picture the model looks at whole."""
     import cv2
     import torch
 
