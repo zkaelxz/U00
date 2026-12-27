@@ -124,6 +124,8 @@ export interface DescribeOptions {
 export const MISSING_PACKAGE_TITLE = "A package this needs isn't installed. Install it in Diagnostics."
 const MISSING_PACKAGE_MEMBER = `A package this needs isn't installed. ${ASK_PC_OWNER_INSTALL}`
 
+const SITE_REASONS = ['address_unresolved', 'HTTP_ERROR', 'SERVER_ERROR', 'TIMEOUT', 'ALL_DOMAINS_UNREACHABLE', 'LAYOUT_CHANGED']
+
 const SERVER_TEXT_CODES = ['not_found', 'conflict', 'unsupported_operation', 'dependency_unavailable', 'application_error']
 
 const SENSITIVE =
@@ -178,8 +180,11 @@ export function describeError(
       : null
   // A missing key or token is not a missing package: each has its own heading and fix.
   // A link whose address would not resolve is a typo or a connection problem, never a missing package.
+  // A site that could not be reached or read (sources.health reasons) is not a missing package either.
   const addressText =
-    code === 'dependency_unavailable' && reason === 'address_unresolved' ? safeDetail(e?.message ?? '') : null
+    code === 'dependency_unavailable' && typeof reason === 'string' && SITE_REASONS.includes(reason)
+      ? safeDetail(e?.message ?? '')
+      : null
   const missingToken = code === 'dependency_unavailable' && reason === 'no_token'
   const missingKey = code === 'dependency_unavailable' && (reason === 'no_key' || missingToken)
   const missingPackage = code === 'dependency_unavailable' && reason === 'missing_package'

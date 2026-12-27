@@ -258,6 +258,18 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
     }
   }
 
+  // Beside a task's "older than the app needs" warning too: on the service install it is the only update route.
+  const updateTheseButton = (
+    <ConfirmButton
+      name={UPDATE_NAME} label="Update these" verb="update" tone="primary"
+      confirmLabel={updateOutdatedLabel(outdated.length)}
+      disabled={!!blocked}
+      describedBy={running ? runningId : blocked ? reasonId : undefined}
+      busy={busy?.name === UPDATE_NAME}
+      onConfirm={() => void withPlan(UPDATE_NAME, outdated, (accepted) => runUpdateOutdated(accepted), () => planUpgradeOutdated(), queueOutdatedUpdate)}
+    />
+  )
+
   // "Install for this task": one package at a time (the server runs one pip
   // at a time); a failure doesn't stop the rest.
   const [taskRunning, setTaskRunning] = useState<string | null>(null)
@@ -345,7 +357,8 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
     queued={queued}
     installOne={(n) => (queued.has(n) ? null : action('install', n))}
     cudaNotNeeded={cudaNotNeeded}
-    action={local && (t.to_install.length > 0 || t.gpu_torch_first) && (
+    action={local && (<>
+      {(t.to_install.length > 0 || t.gpu_torch_first) && (
       <ConfirmButton
         name={t.label}
         label="Install for this task…"
@@ -358,7 +371,9 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
         busy={!!busy && taskRunning === t.id}
         onConfirm={() => void installTask(t)}
       />
-    )} />
+      )}
+      {t.packages.some((n) => outdated.includes(n)) && updateTheseButton}
+    </>)} />
   )
 
   const action = (kind: Kind, name: string, target?: string) =>
@@ -447,19 +462,7 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
                   onConfirm={() => void installTask(allTasks)}
                 />
               )}
-              {local && outdated.length > 0 && (
-                <ConfirmButton
-                  name={UPDATE_NAME}
-                  label="Update these"
-                  verb="update"
-                  tone="primary"
-                  confirmLabel={updateOutdatedLabel(outdated.length)}
-                  disabled={!!blocked}
-                  describedBy={running ? runningId : blocked ? reasonId : undefined}
-                  busy={busy?.name === UPDATE_NAME}
-                  onConfirm={() => void withPlan(UPDATE_NAME, outdated, (accepted) => runUpdateOutdated(accepted), () => planUpgradeOutdated(), queueOutdatedUpdate)}
-                />
-              )}
+              {local && outdated.length > 0 && updateTheseButton}
             </div>
             <div className="task-groups">
             {groupsNeedingInstallFirst(presets.tasks.filter((t) => t !== noTranscription)).map((g) => (

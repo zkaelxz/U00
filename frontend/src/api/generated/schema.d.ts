@@ -18726,8 +18726,17 @@ export interface components {
              */
             watermark_auto: boolean;
         };
+        /** SourceDomainAuto */
+        SourceDomainAuto: {
+            /** At */
+            at: number;
+            /** Host */
+            host: string;
+        };
         /** SourceDomainList */
         SourceDomainList: {
+            /** @description An address the app added by itself that the owner has not kept or undone. */
+            auto_applied: components["schemas"]["SourceDomainAuto"] | null;
             /**
              * Customized
              * @description True when the owner's saved list is in use.
@@ -18828,6 +18837,8 @@ export interface components {
             extraction_tier: string | null;
             /** Headline */
             headline: string;
+            /** Id */
+            id: number | null;
             /** Lines */
             lines: string[];
             /** Llm Calls */

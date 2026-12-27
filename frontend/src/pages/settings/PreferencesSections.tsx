@@ -58,9 +58,9 @@ type Props = {
   onSettings: OnSettings
   schema: SettingsSchemaRow[] | null
 }
-// Bumping a signal opens the Advanced card's Sections: `openSignal` all of them (a search hit),
-// `uploadsSignal` only Uploads (the Source stage's link). Section reacts to any change of its number.
-type AdvancedProps = Props & { openSignal?: number; uploadsSignal?: number }
+// `forceOpen` holds all the Sections open while a search hits the card; bumping `uploadsSignal` opens only Uploads
+// (the Source stage's link). Section reacts to any change of its number.
+type AdvancedProps = Props & { forceOpen?: boolean; uploadsSignal?: number }
 
 const TRANSLATION_STYLE_GROUPS = [
   { title: 'Style', keys: ['default_locale', 'default_style_note'] },
@@ -268,7 +268,7 @@ export function KeepFreeMemory({ schema, settings, onSettings }: Props) {
 const ADVANCED_TITLE = 'Offline, paths and limits'
 
 export function AdvancedCard(props: AdvancedProps) {
-  const { schema, settings, onSettings, openSignal = 0, uploadsSignal = 0 } = props
+  const { schema, settings, onSettings, forceOpen = false, uploadsSignal = 0 } = props
   const p = settings.preferences
   const pc = usePcOnly()
   const named = new Set([...ADVANCED_FOLDS.flatMap((f) => f.keys), ...KEEP_FREE_KEYS])
@@ -296,7 +296,8 @@ export function AdvancedCard(props: AdvancedProps) {
           keys={fold.keys}
           title={fold.title}
           summary={summaries[fold.title]}
-          openSignal={fold.title === 'Uploads' ? openSignal + uploadsSignal : openSignal}
+          openSignal={fold.title === 'Uploads' ? uploadsSignal : undefined}
+          forceOpen={forceOpen}
           {...(fold.title === 'Downloads' ? { before: DOWNLOADS_NOTE } : {})}
           {...(fold.title === 'OCR' ? ocrAvailability(settings, onSettings) : {})}
           {...(fold.title === 'Uploads' ? uploadsEnv(settings) : {})}
@@ -304,7 +305,7 @@ export function AdvancedCard(props: AdvancedProps) {
         />
       ))}
       {other.length > 0 && (
-        <SchemaCard {...common} keys={other} title="Narration" summary={otherSummary} openSignal={openSignal} />
+        <SchemaCard {...common} keys={other} title="Narration" summary={otherSummary} forceOpen={forceOpen} />
       )}
     </Card>
   )

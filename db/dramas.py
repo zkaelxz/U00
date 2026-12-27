@@ -78,6 +78,9 @@ def update_drama_if(drama_id: int, fields: dict, was: dict, only_if: str = "", p
     fields = dict(fields)
     if fields.get("series_id") is not None:
         fields["is_private"] = 0    # as in create_drama
+    if "translation_engine" in fields:
+        # Only creation stamps an engine nobody chose; callers write it later only to set one.
+        fields.setdefault("translation_engine_chosen", 1)
     fields["updated_at"] = clock.utcnow().isoformat()
     with contextlib.closing(db.get_conn()) as conn:
         _check_columns(conn, fields, _UPDATE_REFUSED)

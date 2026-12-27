@@ -1,13 +1,13 @@
 /*
  * useSpendNotice: for the app shell, for whoever may read the admin settings, once the month's estimated paid-API
  * spend (the figure the monthly cap counts) reaches 80% of the spending warning amount (Settings) and again at it. Members never see it:
- * GET /api/settings answers them 403, which stops the reads. A failed read drops the last figure so a stale warning never lingers. Dismissing moves that level to the bell for this page load only.
+ * GET /api/settings answers them 403, which stops the reads until the next sign-in. A failed read drops the last figure so a stale warning never lingers. Dismissing moves that level to the bell for this page load only.
  */
 import { useEffect, useState } from 'react'
 
 import { ApiError } from '../api/client'
 import { getSettings } from '../api/settings'
-import { canReadSettings, useSession } from '../hooks/useSession'
+import { canReadSettings, useSession, useSignInCount } from '../hooks/useSession'
 import { routeHref } from '../router'
 import { NOTICE_RANK, type Notice } from './noticeModel'
 import { spendBannerText, spendLevel, type SpendLevel } from './spendBannerLevel'
@@ -17,6 +17,7 @@ const HIDE_ON = [401, 403, 404]
 
 export function useSpendNotice(): Notice | null {
   const wanted = canReadSettings(useSession())
+  const signIns = useSignInCount()
   const [spend, setSpend] = useState<{ used: number; cap: number } | null>(null)
   const [dismissed, setDismissed] = useState<SpendLevel | null>(null)
   useEffect(() => {
@@ -39,7 +40,7 @@ export function useSpendNotice(): Notice | null {
       live = false
       if (timer) clearInterval(timer)
     }
-  }, [wanted])
+  }, [wanted, signIns])
   const level = wanted && spend ? spendLevel(spend.used, spend.cap) : null
   if (!spend || !level) return null
   return {

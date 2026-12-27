@@ -78,7 +78,8 @@ def test_all_off_still_serves_the_rest_of_the_app(isolated_db):
     # Pasted-text import stays: other areas call it.
     assert {p for p in paths if p.startswith("/api/sources")} == {
         "/api/sources/url/preview-pasted", "/api/sources/url/import-pasted",
-        "/api/sources/url/extractions", "/api/sources/url/identify-media",
+        "/api/sources/url/extractions", "/api/sources/url/extractions/{attempt_id}",
+        "/api/sources/url/identify-media",
         "/api/sources/url/identify-media/resource", "/api/sources/url/preflight"}
     # Device tokens stay revocable and deletable with the extension off.
     assert {p for p in paths if p.startswith("/api/extension")} == {

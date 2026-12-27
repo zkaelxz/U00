@@ -8,6 +8,7 @@ Thin: see services/sources_tools_service.py.
   POST /api/sources/url/identify-media  job: media resources on an unknown page
   GET  /api/sources/url/identify-media/resource  PC only: one pick's full URL
   GET  /api/sources/url/extractions     recent pasted-URL attempts (diagnostics)
+  DELETE /api/sources/url/extractions/{id}  remove one entry from that list
 
 The resource lookup is `local_only()`: it hands out a full address (a
 signed CDN link can carry a token), and the video download it feeds is
@@ -28,7 +29,7 @@ body past the cap is cut off with 413 too; then the model's own limits
 import json
 from typing import List
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -131,3 +132,10 @@ def get_identified_resource(run_id: str = Query(min_length=1, max_length=40),
             summary="Recent pasted-URL imports: what worked, how, and why not")
 def get_extractions(limit: int = Query(15, ge=1, le=svc.MAX_EXTRACTIONS)):
     return svc.recent_extractions(limit)
+
+
+@router.delete("/sources/url/extractions/{attempt_id}", dependencies=[require_permission("admin.settings")],
+               status_code=204, responses=_ERRS,
+               summary="Remove one entry from the imported-links list (never a title or its files)")
+def delete_extraction(attempt_id: int = Path(ge=1)):
+    svc.delete_extraction(attempt_id)

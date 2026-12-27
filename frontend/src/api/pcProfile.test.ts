@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { setPcProfilePin, unlockPcProfile, validPin } from './pcProfile'
+import { needsProfilePick, setPcProfilePin, unlockPcProfile, validPin } from './pcProfile'
+import { getPcProfileStatus, refreshPcProfile } from './pcOnly'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -30,5 +31,19 @@ describe('pc profile api', () => {
     await setPcProfilePin('111111')
     const [, init] = f.mock.calls[0] as unknown as [string, RequestInit]
     expect(JSON.parse(String(init.body))).toEqual({ new_pin: '111111', current_pin: null, hide_existing: false })
+  })
+
+  it('asks again when Owner was picked here but the server is back on Guest', () => {
+    expect(needsProfilePick({ pin_set: true, guest: true }, true, true)).toBe(true)
+    expect(needsProfilePick({ pin_set: true, guest: false }, true, true)).toBe(false)
+    expect(needsProfilePick({ pin_set: true, guest: true }, true, false)).toBe(false)
+    expect(needsProfilePick({ pin_set: true, guest: false }, false, false)).toBe(true)
+    expect(needsProfilePick({ pin_set: false, guest: false }, false, false)).toBe(false)
+    expect(needsProfilePick(null, true, true)).toBe(false)
+  })
+
+  it('re-reads the profile from /api/meta', async () => {
+    await refreshPcProfile(async () => ({ pc_profile: { pin_set: true, guest: true } }) as never)
+    expect(getPcProfileStatus()).toEqual({ pin_set: true, guest: true })
   })
 })

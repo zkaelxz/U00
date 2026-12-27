@@ -65,6 +65,7 @@ function FoldedCard({ fold, title, meta, actions, children }: { fold: CardFold; 
       openSignal={fold.openSignal}
       expandSignal={fold.expandSignal}
       closeSignal={fold.closeSignal}
+      forceOpen={fold.forceOpen}
     >
       {(meta != null || actions != null) && (
         <div className="card-head">

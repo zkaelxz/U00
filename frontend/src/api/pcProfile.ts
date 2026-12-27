@@ -24,18 +24,35 @@ export const setPcProfilePin = (newPin: string, currentPin?: string, hideExistin
     pcOnlyFetch(),
   )
 
-/** Whether this tab already chose a profile; a new tab asks again. */
-export function profilePicked(): boolean {
+function pickedValue(): string | null {
   try {
-    return browserSession()?.getItem(PICKED_KEY) === '1'
+    return browserSession()?.getItem(PICKED_KEY) ?? null
   } catch {
-    return false
+    return null
   }
 }
 
-export function rememberProfilePicked(picked: boolean): void {
+/** Whether this tab already chose a profile; a new tab asks again. */
+export function profilePicked(): boolean {
+  const v = pickedValue()
+  return v === '1' || v === 'owner'
+}
+
+/** The server holds Owner in memory only, so a tab that unlocked Owner must notice when the server is back on Guest. */
+export function pickedOwner(): boolean {
+  return pickedValue() === 'owner'
+}
+
+/** True when the picker must show: nothing picked yet, or Owner was picked here but the server is on Guest again.
+ * Guest lists only shared titles, so carrying on would show an empty Library with no error. */
+export function needsProfilePick(status: PcProfileStatus | null, picked: boolean, owner: boolean): boolean {
+  if (!status?.pin_set) return false
+  return !picked || (owner && status.guest)
+}
+
+export function rememberProfilePicked(picked: boolean, owner = false): void {
   try {
-    if (picked) browserSession()?.setItem(PICKED_KEY, '1')
+    if (picked) browserSession()?.setItem(PICKED_KEY, owner ? 'owner' : '1')
     else browserSession()?.removeItem(PICKED_KEY)
   } catch {
     // Storage blocked: the picker just shows again on reload.

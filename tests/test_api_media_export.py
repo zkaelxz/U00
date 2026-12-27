@@ -200,7 +200,7 @@ def test_burned_video_runs_and_writes_artifact(local_client, drama, isolated_db,
     assert artifact_service.get_artifact(drama, "video")["name"] == f"burned_video_{drama}.mp4"
     cmd, kwargs = fake_ffmpeg.calls[0]
     assert cmd[0] == "ffmpeg" and isinstance(cmd, list) and "shell" not in kwargs
-    assert cmd[cmd.index("-vf") + 1] == "fps=25.0,subtitles=subs.ass"
+    assert cmd[cmd.index("-vf") + 1] == "fps=25.0,subtitles=subs.ass,crop=trunc(iw/2)*2:trunc(ih/2)*2"
     assert kwargs["cwd"]
     assert local_client.get(f"/api/artifacts/dramas/{drama}/video").status_code == 200
 
@@ -230,7 +230,7 @@ def test_burned_video_has_enough_pictures_for_every_line(
     assert wait_for_job(f"burned_video_{drama}", timeout=6.0)["status"] == "done"
     cmd, _ = fake_ffmpeg.calls[0]
     # Before the lines are drawn: one picture a second would leave out every line that falls between two.
-    assert _values(cmd, "-vf") == [f"fps={rate},subtitles=subs.ass"]
+    assert _values(cmd, "-vf") == [f"fps={rate},subtitles=subs.ass,crop=trunc(iw/2)*2:trunc(ih/2)*2"]
 
 
 def test_burned_video_refuses_a_sound_file_with_cover_art(local_client, drama, isolated_db, fake_ffmpeg):

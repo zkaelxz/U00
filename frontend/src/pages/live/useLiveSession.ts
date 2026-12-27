@@ -6,7 +6,7 @@
  * down). Stop captions the audio already captured and then ends; a second
  * Stop ends at once.
  */
-import { cancelsAnyJob, useSession } from '../../hooks/useSession'
+import { cancelsAnyJob, useSession, useSignInCount } from '../../hooks/useSession'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { hasStatus } from '../../api/client'
@@ -166,6 +166,7 @@ export function useLiveSession(setError: (text: string | null) => void) {
     if (s.next_index > cur.next || hasPending(cur.cues)) void poll(cur.id)
   })
   const polling = stream.mode === 'poll'
+  const signIns = useSignInCount()
 
   // One read at once and after every (re)connect; the timer only while the
   // stream is down.
@@ -182,7 +183,7 @@ export function useLiveSession(setError: (text: string | null) => void) {
       alive = false
       clearTimeout(timer)
     }
-  }, [sessionId, poll, polling, stream.syncs])
+  }, [sessionId, poll, polling, stream.syncs, signIns])
 
   /** A session this page just started with `url`. */
   const began = (id: string, url: string, joinedRunning = false) => {

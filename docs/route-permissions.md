@@ -764,7 +764,9 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/source-domains/proposals/confirm` | local_only() |
 | `POST /api/source-domains/proposals/dismiss` | local_only() |
 | `POST /api/source-domains/{name}` | local_only() |
+| `POST /api/source-domains/{name}/keep-auto` | local_only() |
 | `POST /api/source-domains/{name}/reset` | local_only() |
+| `POST /api/source-domains/{name}/undo-auto` | local_only() |
 | `GET /api/source-suspect/dramas/{drama_id}` | lines.read |
 | `POST /api/source-suspect/dramas/{drama_id}/check` | lines.edit |
 | `GET /api/source/dramas/{drama_id}/config` | library.read |
@@ -813,6 +815,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/sources/tracked/save-cbz` | sources.import |
 | `GET /api/sources/url/ai-engines` | sources.import |
 | `GET /api/sources/url/extractions` | admin.settings |
+| `DELETE /api/sources/url/extractions/{attempt_id}` | admin.settings |
 | `POST /api/sources/url/identify-media` | sources.import |
 | `GET /api/sources/url/identify-media/resource` | local_only() |
 | `POST /api/sources/url/import` | sources.import |

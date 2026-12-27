@@ -20,7 +20,8 @@ _NOT_COPIED = ("id", "created_at", "updated_at", "notion_page_id", "source_url",
                "source_url_full", "episode_number", "last_translate_errors",
                "owner_user_id", "is_private", "series_id", "media_hash")
 # Per-title tables copied row for row. Line ids are new, so tables that point
-# at a line id (notes, emotions, reading history) are left out.
+# at a line id (notes, emotions, reading history) are left out, except
+# line_provenance, which _copy_provenance copies through the line id map.
 _CHILD_TABLES = ("lines", "characters", "pages")
 # Written only once the files and rows are in: a series title with media and
 # no lines is what series auto-run queues paid runs on. The series itself is
@@ -90,6 +91,16 @@ def _line_map(conn, source_id: int, new_id: int) -> dict:
     return dict(zip(old, new))
 
 
+def _copy_provenance(conn, source_id: int, new_id: int, line_map: dict) -> None:
+    """The copy's English is the original's, so it keeps what made it: without it a novel
+    started on the translator prompt would switch engine and prompt on its next run."""
+    cols = [c for c in _columns(conn, "line_provenance") if c not in ("drama_id", "line_id")]
+    names = ", ".join(cols)
+    conn.executemany(f"INSERT INTO line_provenance (drama_id, line_id, {names}) "
+                     f"SELECT ?, ?, {names} FROM line_provenance WHERE drama_id = ? AND line_id = ?",
+                     [(new_id, new, source_id, old) for old, new in line_map.items()])
+
+
 def _link_own_glossary(source_id: int, new_id: int, owner_user_id) -> None:
     """The copy translates with the terms the original keeps of its own, unless they are another
     person's: the link would show them everything added there later."""
@@ -144,6 +155,7 @@ def duplicate_title(source_id: int, principal=None) -> dict:
         with contextlib.closing(db.get_conn()) as conn:
             _copy_rows(conn, source_id, new_id)
             line_map = _line_map(conn, source_id, new_id)
+            _copy_provenance(conn, source_id, new_id, line_map)
             conn.commit()
         renumber_line_files(os.path.join(db.DRAMAS_DIR, str(new_id)), line_map)
         _link_own_glossary(source_id, new_id, owned["owner_user_id"])
