@@ -54,10 +54,25 @@ class TestFilterHallucinatedSegments:
         segments = [self._seg(i, i + 1, "有。") for i in range(10)]
         assert filter_hallucinated_segments(segments) == [segments[0]]
 
+    def test_a_short_cry_said_several_times_in_a_row_keeps_every_copy(self):
+        # Copies of a 2-3 character cry come back as separate, contiguous, confident segments.
+        pain = [self._seg(100 + i * 1.5, 101.5 + i * 1.5, "好痛") for i in range(8)]
+        rejoinder = [self._seg(200 + i * 0.7, 200.7 + i * 0.7, "你幹嘛") for i in range(4)]
+        out = filter_hallucinated_segments(pain + rejoinder)
+        assert [(s["start"], s["text"]) for s in out] == [(s["start"], s["text"]) for s in pain + rejoinder]
+
+    def test_a_short_cry_still_collapses_once_it_runs_on_like_a_loop(self):
+        loop = [self._seg(100 + i, 100.8 + i, "好痛") for i in range(12)]
+        assert filter_hallucinated_segments(loop) == [loop[0]]
+
+    def test_a_longer_phrase_collapses_at_four_copies(self):
+        loop = [self._seg(100 + i, 100.8 + i, "你到底在干嘛") for i in range(4)]
+        assert filter_hallucinated_segments(loop) == [loop[0]]
+
     def test_the_same_reply_minutes_apart_is_kept_and_sent_to_review(self):
         # Real replies, or a loop over music where each burst came out alone: kept, and checked.
         from whisper_hallucination import REPEAT_GAP_NOTE
-        segments = [self._seg(i * 120, i * 120 + 0.8, "はい。") for i in range(4)]
+        segments = [self._seg(i * 120, i * 120 + 0.8, "ありがとう。") for i in range(4)]
         out = filter_hallucinated_segments(segments)
         assert [(s["start"], s["text"]) for s in out] == [(s["start"], s["text"]) for s in segments]
         assert [s.get("flag_note") for s in out] == [None] + [REPEAT_GAP_NOTE] * 3
@@ -75,8 +90,8 @@ class TestFilterHallucinatedSegments:
             def info(self, message):
                 messages.append(message)
         monkeypatch.setattr(applog, "get_logger", lambda *a, **k: _Log())
-        loop = [self._seg(i, i + 1, "请订阅") for i in range(5)]
-        later = self._seg(300, 301, "请订阅")
+        loop = [self._seg(i, i + 1, "请订阅我的频道") for i in range(5)]
+        later = self._seg(300, 301, "请订阅我的频道")
         from whisper_hallucination import REPEAT_GAP_NOTE
         out = filter_hallucinated_segments(loop + [later])
         assert [s["start"] for s in out] == [0, 300]
@@ -85,7 +100,7 @@ class TestFilterHallucinatedSegments:
 
     def test_repeats_that_differ_only_in_punctuation_collapse(self):
         segments = [self._seg(i, i + 1, text) for i, text in
-                    enumerate(["好的。", "好的", "好的！", "好的,"])] + [self._seg(4, 5, "再见")]
+                    enumerate(["没问题的。", "没问题的", "没问题的！", "没问题的,"])] + [self._seg(4, 5, "再见")]
         assert filter_hallucinated_segments(segments) == [segments[0], segments[4]]
 
     def test_a_phrase_looped_inside_one_segment_is_cut_to_one_copy(self):
@@ -187,18 +202,18 @@ class TestDropRecord:
 
     def test_each_removed_segment_is_recorded_with_its_reason(self):
         from whisper_hallucination import recording_drops
-        loop = [{"start": 10.0 + i, "end": 10.8 + i, "text": "谢谢"} for i in range(5)]
+        loop = [{"start": 10.0 + i, "end": 10.8 + i, "text": "谢谢你们的收看"} for i in range(5)]
         outro = [{"start": 60.0, "end": 62.0, "text": "Thanks for watching!"}]
         with recording_drops() as dropped:
             kept = filter_hallucinated_segments([{"start": 0.0, "end": 2.0, "text": "你好"}, *loop, *outro])
-        assert [s["text"] for s in kept] == ["你好", "谢谢"]
+        assert [s["text"] for s in kept] == ["你好", "谢谢你们的收看"]
         assert [(d["start"], d["reason"]) for d in dropped] == [
             (11.0, "repeat"), (12.0, "repeat"), (13.0, "repeat"), (14.0, "repeat"), (60.0, "stock_phrase")]
         assert dropped[-1]["text"] == "Thanks for watching!"
 
     def test_a_filter_outside_a_run_records_nothing(self):
         from whisper_hallucination import recording_drops
-        loop = [{"start": float(i), "end": i + 0.8, "text": "谢谢"} for i in range(5)]
+        loop = [{"start": float(i), "end": i + 0.8, "text": "谢谢你们的收看"} for i in range(5)]
         filter_hallucinated_segments(loop)
         with recording_drops() as dropped:
             pass
@@ -466,10 +481,10 @@ class TestDifficultAudioSkipRule:
 
         class Model:
             def transcribe(self, audio_path, **kwargs):
-                return iter([Seg(i * 2, "谢谢") for i in range(6)]), types.SimpleNamespace(duration=12)
+                return iter([Seg(i * 2, "谢谢你们的收看") for i in range(6)]), types.SimpleNamespace(duration=12)
 
         # A run of six identical lines collapses to its first.
-        assert [x["text"] for x in self._run(Model, difficult_audio=True)] == ["谢谢"]
+        assert [x["text"] for x in self._run(Model, difficult_audio=True)] == ["谢谢你们的收看"]
 
 
 class TestRehearSparse:

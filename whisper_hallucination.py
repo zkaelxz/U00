@@ -84,6 +84,10 @@ REPEAT_MAX_GAP_SEC = 10.0
 # where each burst came out alone, so they go to review rather than being dropped.
 REPEAT_GAP_NOTE = "check: the same line came back several times with long gaps; check it is real speech"
 REPEAT_MIN_RUN_SINGLE_CHAR = LOOP_MIN_REPEATS_SINGLE_CHAR
+# A cry or a rejoinder of up to this many characters ("好痛", "你干嘛") said several times in a
+# row comes back as one segment per copy, each fully confident, exactly like a loop on silence;
+# only the count tells them apart, so these need as many copies as a single character does.
+REPEAT_SHORT_PHRASE_CHARS = 3
 _LOOP_RES = (
     re.compile(r"(.)\1{%d,}" % (LOOP_MIN_REPEATS_SINGLE_CHAR - 1), re.S),
     re.compile(r"(.{2,%d}?)\1{%d,}" % (LOOP_MAX_PHRASE_CHARS, LOOP_MIN_REPEATS_PHRASE - 1), re.S),
@@ -525,7 +529,8 @@ def filter_hallucinated_segments(segments, min_repeat_count: int = DEFAULT_REPEA
             end += 1
         # A count under 2 would collapse every ordinary line; it means "off".
         needed = min_repeat_count
-        if needed >= DEFAULT_REPEAT_COUNT and len(_CJK_CHAR_RE.findall(segments[i]["text"])) == len(norm) == 1:
+        if (needed >= DEFAULT_REPEAT_COUNT and 1 <= len(norm) <= REPEAT_SHORT_PHRASE_CHARS
+                and len(_CJK_CHAR_RE.findall(segments[i]["text"])) == len(norm)):
             needed = max(needed, REPEAT_MIN_RUN_SINGLE_CHAR)
         loops = min_repeat_count >= 2
         run_length = end - i
