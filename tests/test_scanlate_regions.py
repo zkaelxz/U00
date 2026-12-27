@@ -1980,6 +1980,32 @@ class TestMarginBlurbsLeftAsDrawn:
     def test_text_further_in_a_squarish_box_and_a_found_balloon_are_kept(self, box):
         assert not self._skipped(self._page(), **box)
 
+    @pytest.mark.parametrize("h,left_as_drawn", [(900, True), (400, False)])
+    def test_the_strip_joined_with_lettering_in_the_panels_is_left(self, h, left_as_drawn):
+        assert self._skipped(self._page(), y=100, w=140, h=h) is left_as_drawn
+
+    HEADER = {"x": 110, "y": 8, "w": 200, "h": 44}
+
+    @pytest.mark.parametrize("box", [
+        {"kind": "sfx", "kind_rule": "dark_busy", "include_sfx": True},  # a drawn name reads as an effect
+        {"h": 60},                                                       # a loose box over the panels' edge
+        {"w": 500, "kind_rule": "outlined_interior"},
+    ])
+    def test_the_magazines_name_above_the_panels_is_left(self, box):
+        page = self._page()
+        page[0:200, 480:600] = 250  # a balloon that rises over the panels' top edge
+        assert self._skipped(page, **{**self.HEADER, **box})
+
+    @pytest.mark.parametrize("box", [
+        {"y": 90}, {"w": 60}, {"kind_rule": "detector"}, {"kind_rule": "outlined_interior"}])
+    def test_text_in_the_panels_a_short_word_and_a_balloon_at_the_top_are_kept(self, box):
+        assert not self._skipped(self._page(), **{**self.HEADER, **box})
+
+    def test_a_line_at_the_top_of_a_page_without_a_panel_edge_under_it_is_kept(self):
+        page = np.full((1200, 800), 250, np.uint8)
+        page[300:1140, 100:720] = 120
+        assert not self._skipped(page, **self.HEADER)
+
 
 class TestCreditsAndTitlesLeftAsDrawn:
     """What is printed round the story is left as drawn; what is told in it never is."""

@@ -189,6 +189,13 @@ MARGIN_BLURB_MIN_ASPECT = 1.5
 MARGIN_REACH_SHARE = 0.04
 MARGIN_GAP_MIN_HEIGHT_SHARE = 0.9
 PANEL_EDGE_MIN_HEIGHT_SHARE = 0.7
+# A box this much of the page's height tall that starts in the margin is margin print, whatever it was joined with.
+MARGIN_JOINED_MIN_HEIGHT_SHARE = 0.5
+# The magazine's name lies within this share of the page's height from the top and is this much wider than tall.
+HEADER_HEIGHT_SHARE = 0.08
+HEADER_MIN_ASPECT = 2
+# The panels' top edge below it: balloons and figures that rise over it cut it to 0.6 on the test pages.
+PANEL_EDGE_MIN_WIDTH_SHARE = 0.55
 MARGIN_GAP_TOLERANCE = 60
 # Below this the brightest part of the page is art, so a dark page has no paper to compare with.
 MARGIN_PAPER_MIN_GRAY = 200
