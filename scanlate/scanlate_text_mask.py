@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import threading
+from collections.abc import Iterator
 
 import numpy as np
 
@@ -167,6 +168,7 @@ _LOOSE_BOX_SPAN = 0.8  # of the box's width and height, from the first letter to
 _ALONE_PAD_PX = 6  # past a sign's box, which can cut the rim of its letters
 _ALONE_RING_PX = 4  # of that, what has to be one flat colour
 _RIM_SHARE = 0.35  # of the box's short side: a rim, or a furigana the model missed, reaches no further
+_RIM_MAX_PX = 20  # a drawing can stand between large letters
 _PLATE_SHARE = 0.8  # of its own extent; what fills more is a plate or a ribbon that the lettering is on
 _NOISE_SHARE = 0.005
 _SOLID_RADIUS_SHARE = 0.2  # of the box's short side; even a single bold character's strokes are thinner
@@ -406,7 +408,7 @@ def clear_on_flat_ground(page: np.ndarray, page_mask: np.ndarray, box: dict) -> 
         return False
     colour = np.median(page[area][edge], axis=0)
     off = np.abs(page[area].astype(np.int16) - colour).max(axis=2)
-    reach = max(_FRINGE_PX, round(_RIM_SHARE * min(int(box["w"]), int(box["h"]))))
+    reach = min(_RIM_MAX_PX, max(_FRINGE_PX, round(_RIM_SHARE * min(int(box["w"]), int(box["h"])))))
     marks = off > _FLAT_ART_CONTRAST
     if marks[edge].mean() > _NOISE_SHARE or (marks & ~_grown(letters, reach)).any():
         return False
@@ -587,19 +589,18 @@ def _shaded(area: np.ndarray, ground: np.ndarray) -> bool:
     return False
 
 
-def _stretches(labels: np.ndarray, i: int, whole: tuple) -> list:
+def _stretches(labels: np.ndarray, i: int, whole: tuple) -> Iterator[tuple]:
     """`labels` == `i`, with the box `whole`, cut across its longer side into pieces of about a letter: for
     each its own labels and its box. None when it is no longer than two."""
     x, y, w, h = whole
     count = max(w, h) // _STRETCH_PX
-    cuts, out = [round(k * max(w, h) / count) for k in range(count + 1)] if count > 1 else [], []
+    cuts = [round(k * max(w, h) / count) for k in range(count + 1)] if count > 1 else []
     for a, b in zip(cuts, cuts[1:]):
         at = (x, y + a, w, b - a) if h >= w else (x + a, y, b - a, h)
         part = np.s_[at[1]:at[1] + at[3], at[0]:at[0] + at[2]]
         piece = np.zeros_like(labels)
         piece[part] = np.where(labels[part] == i, i, 0)
-        out.append((piece, at))
-    return out
+        yield piece, at
 
 
 def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | None = None,

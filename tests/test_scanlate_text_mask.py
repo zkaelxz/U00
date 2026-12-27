@@ -306,6 +306,16 @@ def test_a_box_that_holds_more_than_lettering_is_not_painted_over(drawn):
     assert not tm.clear_on_flat_ground(page, letters, box) and (page == before).all()
 
 
+def test_a_face_between_two_large_letters_stays():
+    page, letters = np.full((400, 420, 3), 250, np.uint8), np.zeros((400, 420), bool)
+    letters[60:340, 60:110] = letters[60:340, 310:360] = True
+    page[letters] = 0
+    cv2.circle(page, (210, 200), 60, (30, 30, 30), 3)
+    before = page.copy()
+    assert not tm.clear_on_flat_ground(page, letters, {"x": 50, "y": 50, "w": 320, "h": 300, "kind": "sfx"})
+    assert (page == before).all()
+
+
 def _two_words():
     page, found, missed = np.full((200, 300, 3), 230, np.uint8), np.zeros((200, 300), bool), np.zeros((200, 300), bool)
     for x in range(50, 250, 40):
