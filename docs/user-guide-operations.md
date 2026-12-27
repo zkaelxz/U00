@@ -41,7 +41,9 @@ audio apart by itself, so only this choice turns it on. Drama and Video or strea
 lists the newest three runs and Show more lists the rest. Only a title made that way can be removed there.
 One nobody removed moves to Trash after 48 hours, when the app next starts, even if you have worked on it:
 Library tools > Storage lists it by name, Restore brings the whole title back (it is then an ordinary title),
-and it uses disk space until you delete it there.
+and it uses disk space until you delete it there. A title that can never go to Trash (for example, its folder is
+on another drive from the data folder or holds a link) is deleted instead; one whose Bulk batch
+is still pending waits until the batch is done.
 
 ## The job queue
 
@@ -463,7 +465,7 @@ an address that redirects, an address that answers but isn't Jellyfin, a Jellyfi
 folder the app can't write to or a full drive. "Next to a Jellyfin video" lists the videos in your library
 folder first, skips disc folders (a DVD or Blu-ray folder has no single file to put a subtitle beside), and
 counts a subtitle tagged "zh-CN" as Chinese. ASS, burned-in and ASS soft-sub exports refuse a title with no
-text in the chosen field, as SRT does. A backslash in a line is shown once in ASS and burned-in video. Burned-in video is always 8-bit H.264 (VP9 for .webm) at a high quality, so a 10-bit source plays on phones, TVs and in Chrome; files are larger than before. A video with under 20 frames a second, such as one still picture, is written at 25 so that short lines aren't missed, and one above 60 at 60. A long
+text in the chosen field, as SRT does. A backslash in a line is shown once in ASS and burned-in video. Burned-in video is always 8-bit H.264 (VP9 for .webm) at a high quality, so a 10-bit source plays on phones, TVs and in Chrome; files are larger than before. A video with under 20 frames a second, such as one still picture, is written at 25 so that short lines aren't missed, and one above 60 at 60. A video with an odd width or height loses one row or column of pixels at the edge, because burned-in video is written with an even width and height. A long
 Chinese, Japanese or Korean line is broken onto several rows in ASS and burned-in video (at most 15 characters
 a row at the Clean size on a landscape video, fewer at bigger sizes, with a thicker outline or on a portrait
 phone video), because players break rows only at spaces and it ran off both sides of the picture; the rows are made about equal, not a full row and a short stub; a narrower

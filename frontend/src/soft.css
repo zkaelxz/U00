@@ -10,7 +10,7 @@ html[data-style='soft'] {
   --glass: #ffffff; --glass-edge: transparent; --glass-shadow: 0 10px 30px rgba(40, 30, 60, 0.10);
   /* The field edge (3:1 on the page and on a card): a white button on a white card otherwise had no boundary.
      Every theme block below repeats it, because frost.css's own theme blocks outrank this one. */
-  --btn: #ffffff; --btn-edge: var(--field-edge); --btn-shadow: 0 3px 10px rgba(40, 30, 60, 0.12); --active: #ffffff;
+  --btn: #ffffff; --btn-edge: var(--field-edge); --btn-shadow: 0 3px 10px rgba(40, 30, 60, 0.12);
   --soft-lift: 0 8px 24px rgba(40, 30, 60, 0.09);
 }
 @media (prefers-color-scheme: dark) {
@@ -30,7 +30,7 @@ html[data-style='soft'][data-theme='oled'] { --bg: #000000; --surface: #0d0a1f; 
 html[data-style='soft'][data-theme='sepia'] {
   --bg: #f1e4c8; --surface: #fbf3df; --surface-2: #f6eed8; --border: #cdbf9d; --text: #3b3220; --muted: #5f5238;
   --accent: #8a4a1f; --accent-text: #7a4019; --highlight: #e8d9b3; --field-bg: #fbf3df; --field-edge: #8c7d5c;
-  --glass: #fbf3df; --btn: #fbf3df; --btn-edge: var(--field-edge); --active: #fbf3df; --soft-lift: 0 10px 30px rgba(90, 65, 20, 0.16);
+  --glass: #fbf3df; --btn: #fbf3df; --btn-edge: var(--field-edge); --soft-lift: 0 10px 30px rgba(90, 65, 20, 0.16);
 }
 
 html[data-style='soft'] body { background: var(--bg); }
@@ -54,6 +54,13 @@ html[data-style='soft'] .drama-card,
 html[data-style='soft'] .tools-stack,
 html[data-style='soft'] .sheet,
 html[data-style='soft'] details.section:not(.card details.section, details.section details.section, .tools-stack details.section, .panel details.section, dialog.sheet details.section, .diag-card details.section, .admin-card-slot details.section, div.section-flat details.section) { background: var(--surface); border: 0; border-radius: var(--radius-panel); box-shadow: var(--soft-lift); }
+/* A bottom sheet's sticky rows paint the sheet's own fill, which is not the page colour here. */
+html[data-style='soft'] dialog.sheet { --sheet-bg: var(--surface); }
+/* The boxed rule above resets the border and rounds all four corners, so the phone bottom sheet's shape and its home-bar
+   border (components/sheet.css) are restated. */
+@media (max-width: 640px) {
+  html[data-style='soft'] dialog.sheet { border-radius: var(--radius-panel) var(--radius-panel) 0 0; border-bottom: env(safe-area-inset-bottom, 0px) solid transparent; }
+}
 html[data-style='soft'] .continue-item { padding: var(--space-2) var(--space-3); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--soft-lift); }
 html[data-style='soft'] .drama-grid .drama-tile { margin-left: var(--space-3); }
 html[data-style='soft'] .continue-tile:not([class*='tile-h']) { background: var(--surface); border: 0; border-radius: var(--radius-panel); box-shadow: var(--soft-lift); }

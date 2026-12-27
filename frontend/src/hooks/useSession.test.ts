@@ -6,7 +6,7 @@ import { RUN_KEY_PREFIX, writeStored } from './useStoredRun'
 import {
   accountKnown, accountWritesBlocked, noticeOtherTab, ownerChanged, saveWhenAllowed,
   canReadSettings, canSignOut, cancelsAnyJob, gateView, getSession, isMember, isRemoteAdmin, pickedForYou, loadSession, markSignedOut, ME_RETRY_MS, menuUser, recheckSession,
-  resetSessionForTests, sessionExpired, signOut, subscribeSession,
+  resetSessionForTests, sessionExpired, signInCount, signOut, subscribeSession,
   type SessionState,
 } from './useSession'
 
@@ -231,6 +231,18 @@ describe('expired mid-visit (sign-in overlay)', () => {
     expect(sessionExpired(getSession())).toBe(true)
     await recheckSession(() => Promise.resolve(meOf()))
     expect(getSession()).toEqual(ready())
+  })
+  it('the sign-in count moves only when the overlay lifts', async () => {
+    resetSessionForTests(ready())
+    const before = signInCount()
+    await recheckSession(() => Promise.resolve(meOf()))
+    markSignedOut(true)
+    await recheckSession(() => Promise.resolve(signedOutMe))
+    expect(signInCount()).toBe(before)
+    await recheckSession(() => Promise.resolve(meOf()))
+    expect(signInCount()).toBe(before + 1)
+    await recheckSession(() => Promise.resolve(meOf()))
+    expect(signInCount()).toBe(before + 1)
   })
 })
 

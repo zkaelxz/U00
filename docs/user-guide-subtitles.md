@@ -94,7 +94,9 @@ the original's point of view kept); clear it or write your own to change it. Mem
 novels, and any title with a note of its own or a Settings default note, are unchanged. A historical Chinese
 novel also starts on Gemma 4 through Ollama instead of the Settings engine, with a short "literary translator"
 prompt in place of the long novel rules and the built-in note (a note you wrote yourself is still sent). It
-keeps its own engine when that differs from the Settings engine, and stays on the Settings engine when Ollama
+keeps an engine you gave the title (a profile, a workflow tier, a series default or a Bulk run), even the
+Settings engine itself (a title made before this version keeps only an engine that differs from the Settings
+engine, as the app cannot tell which one you picked), and stays on the Settings engine when Ollama
 is not answering or a hosted Ollama default is switched off; any other engine you pick for a run uses the long
 prompt as before. A novel that already has English from before keeps the engine and prompt it started with, so
 its voice does not change partway; only a novel with nothing translated yet starts this way.
@@ -422,7 +424,7 @@ it, one button such as **Step 2 of 4 · English** that opens the steps (one per 
 tools switch, with the main button across the page under the header (inside that panel on the Review step
 while something may need a look, so the first card comes first; once nothing does, **Export** stays under the
 header); a title's episodes are in Review's Episodes tab described above, and in the title page's Overview.
-On a phone the title page's tabs are one **Section** picker, and its **⋯** sheet also holds the Guided / All tools switch. The choice is remembered in this browser, Guided is the default until someone picks All tools, and a
+On a phone the title page's tabs are one **Section** picker (a ✓ marks the current section), and its **⋯** sheet also holds the Guided / All tools switch. The choice is remembered in this browser, Guided is the default until someone picks All tools, and a
 link that names a stage always opens that stage. Guided also trims the stages: in Review, a line shows its
 start time only (no end time, characters-per-second number or dub file name; the number still appears on a
 line flagged for reading speed), and under All (in All tools too) the active line's buttons are Play, Edit
@@ -702,7 +704,8 @@ bar: a background job (up to 200 lines, shown under Jobs) hears each ticked line
 only its words. A line you edit or retime while it runs is left as you made it, and Jobs says how many; a line
 it can't place, or one over a minute long, keeps its old words. It needs torch, torchaudio and uroman (Diagnostics). On a title with a video, **Frame timing** opens the picture at the line's first
 and last frame side by side: ◀ frame and frame ▶ (or ← and →, Shift for ten frames) step the edge you are on,
-and `,` and `.` jump it to the previous or next shot change. On a wide screen, a title with a video keeps the
+and `,` and `.` jump it to the previous or next shot change. While it, or any other dialog, is open, Review's
+keyboard shortcuts (Alt+Space included) are off. On a wide screen, a title with a video keeps the
 video and the waveform pinned in a card beside the line list, so you can adjust a line's edges on the
 waveform, read the lines and watch the video without scrolling. On a screen at least 1100 px wide, Review fits
 the window and the page itself does not scroll: the lines scroll on their own, together with their toolbar and
