@@ -1071,7 +1071,8 @@ Other transcribe options (Workspace > Transcribe > Run > Advanced options, folde
 Models and backends, Guards (Developer Mode) and Switches, which lists every on/off option and names the ones
 that are on when folded; Use Groq appears there only once a Groq key is set in Settings. Switches opens on a title whose options were never saved, and Speakers opens once
 they are; each fold remembers how you left it. "Extra names to expect" sits with the replacement prompt in the
-"More: replace the automatic prompt" fold, whose header says what is set. Ranges read like "0.1-2.0 s, default
+"More: replace the automatic prompt" fold, whose header says what is set. A finished Whisper run says in its
+Jobs summary whether it had a name hint or no glossary names to go on; names added later only help a re-transcribe. Ranges read like "0.1-2.0 s, default
 0.35 s"):
 - **Min silence** (ms; default 1000, range 100-3000; lower values split at shorter pauses and can cut
   mid-sentence; Whisper also never keeps one speech stretch longer than 20 s; a title that saved 300 moved to

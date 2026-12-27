@@ -213,14 +213,15 @@ def _is_recorded(run: dict, drama: dict) -> bool:
         return False
 
 
-def start_download(drama: dict, url, at_pc: bool, principal=None) -> str:
+def start_download(drama: dict, url, at_pc: bool, principal=None, lend_login: bool = False) -> str:
     """Starts the chain's download item as the video download of the title (the video is kept for watching).
-    Only a run added at the PC uses the PC owner's saved yt-dlp login. The adder's principal
+    A run added at the PC uses the PC owner's saved yt-dlp login; one added away from it tries that login only for a public YouTube video, after a bot check. The adder's principal
     puts a member's own size limits on the download, as on the link box."""
     if not isinstance(url, str) or not url:
         raise InvalidInputError("This item has no link.")
     return url_media_service.start_url_download(drama["id"], url, False, max_height=VIDEO_HEIGHT,
-                                                use_saved_cookies=at_pc is True, principal=principal)["job_id"]
+                                                use_saved_cookies=at_pc is True, principal=principal,
+                                                login_after_bot_check=lend_login and url_media_service.is_signed_in_account(principal))["job_id"]
 
 
 def _export_settings(options: dict) -> dict:
@@ -236,7 +237,7 @@ def _check_choice(language, kind) -> None:
 
 
 def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bool,
-          language=None, kind=None) -> dict:
+          language=None, kind=None, lend_login: bool = True) -> dict:
     """Creates the title and queues Download, Transcribe, Translate and Export for it, then starts the
     queue. A refused request creates nothing. `language` and `kind` are the Add box's choices: they
     replace the profile's source language and set the title's type; every other setting still comes from
@@ -279,7 +280,7 @@ def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bo
         packs = options.get("quick_language_packs") or []
         if packs:
             language_pack_service.set_title_packs(drama_id, {"packs": {p: None for p in packs}}, principal)
-        steps = [("download", {"url": url}), ("transcribe", {}), ("translate", {}),
+        steps = [("download", {"url": url, "lend_login": lend_login is True}), ("transcribe", {}), ("translate", {}),
                  ("export", _export_settings(options))]
         for step, settings in steps[1:]:   # the download item is checked by check_link and at its start
             queue_service._check_addable(principal, drama_id, step, holds_paid, at_pc,

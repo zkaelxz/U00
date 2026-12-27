@@ -189,7 +189,27 @@ def test_the_download_keeps_a_video_no_taller_than_1080p(monkeypatch):
     monkeypatch.setattr(url_media_service, "start_url_download",
                         lambda drama_id, url, audio_only, *a, **kw: seen.append((a, kw)) or {"job_id": "j"})
     assert qv.start_download({"id": 7}, URL, True) == "j"
-    assert seen == [((), {"max_height": 1080, "use_saved_cookies": True, "principal": None})]
+    assert seen == [((), {"max_height": 1080, "use_saved_cookies": True, "principal": None,
+                             "login_after_bot_check": False})]
+
+
+@pytest.mark.parametrize("lend,signed_in,expected", [(True, True, True), (True, False, False),
+                                                      (False, True, False)])
+def test_the_saved_login_is_lent_only_to_a_signed_in_account_the_item_allows(monkeypatch, lend, signed_in, expected):
+    seen = []
+    monkeypatch.setattr(url_media_service, "start_url_download",
+                        lambda drama_id, url, audio_only, *a, **kw: seen.append(kw) or {"job_id": "j"})
+    principal = {"user_id": 5} if signed_in else None
+    qv.start_download({"id": 7}, URL, False, principal, lend_login=lend)
+    assert seen[0]["login_after_bot_check"] is expected and seen[0]["use_saved_cookies"] is False
+
+
+def test_a_run_remembers_whether_its_download_may_lend_the_login(jobs, started_downloads):
+    pid = _profile()
+    qv.start(None, URL, pid, False, holds_paid=True, at_pc=True)
+    qv.start(None, URL, pid, False, holds_paid=True, at_pc=True, lend_login=False)
+    downloads = [i for i in q._load()["items"] if i["step"] == "download"]
+    assert [i["settings"].get("lend_login") for i in downloads] == [True, False]
 
 
 def test_the_adders_principal_reaches_the_download_so_a_members_limits_apply(monkeypatch):

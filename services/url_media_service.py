@@ -3,7 +3,8 @@ services/url_media_service.py -- download a drama's audio/video from a URL
 with yt-dlp (the Workspace Source stage's "From a URL"; Sources S-5
 video). The title's route needs media.import_url and jobs.start and works from any
 device, as does One-click translate (quick_video_service); both leave out the
-saved cookies when asked from away (docs/remote-access-permissions-core.md).
+saved cookies when asked from away, except the one retry with the saved login that a
+signed-in account's YouTube link gets after a bot-check refusal (docs/remote-access-permissions-core.md).
 
 Checks in the request, before any job or fetch: the pasted URL is public
 (sources_url_service.check_public_url: http(s), no userinfo, <=2000 chars,
@@ -30,7 +31,7 @@ part, and an HLS playlist the native downloader refuses (ytdlp_child.HLS_NATIVE_
 which yt-dlp hands to ffmpeg: refused when cookie login is on), no
 cookie option in those caps (the saved Settings yt-dlp cookies, a browser
 or a cookies.txt path, are passed separately, and only for a download asked
-for at the PC: One-click translate from away gets none), and
+for at the PC; from away only the bot-check retry above), and
 never yt-dlp's `generic` extractor (security review LOW-1: it
 follows any embedded media URL and redirect without our address guard).
 A plain direct media link (the URL path ends in an audio/video extension
@@ -74,7 +75,7 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import applog
 import background_jobs
@@ -124,6 +125,8 @@ _REFUSALS = {
     "playlist": "That link is a playlist or channel, not one video. Paste the link of a single video.",
     "live": "That video is still live. Download it after the stream has ended.",
     "upcoming": "That video hasn't started yet (an upcoming stream or premiere). Try again after it has aired.",
+    "not_public": ("That video can't be downloaded from here: it isn't a public one, or couldn't be "
+                   "confirmed as public. Start it from the PC itself."),
 }
 _NO_ROOM = "There is not enough free disk space for this download."
 _TOO_LARGE = "The download is larger than the upload limit, so it was stopped."
@@ -441,6 +444,68 @@ def _failure_reason(exc: BaseException) -> str:
     return ""
 
 
+def is_signed_in_account(principal) -> bool:
+    """A real account (a member or an admin), not the PC owner's own session or anyone without one."""
+    return bool(principal) and principal.get("user_id") is not None
+
+
+_BOT_CHECK_RE = re.compile(r"confirm you.re not a bot", re.I)
+_VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
+_YOUTUBE_PAGES = ("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com")
+
+
+def _youtube_video_id(url: str) -> str | None:
+    """The video id of a plain YouTube watch, short, shorts, live or embed link, else None. Only an id
+    is kept, so the run that lends the saved login never follows an address the member wrote."""
+    try:
+        parts = urlsplit(url)
+        host, path = (parts.hostname or "").lower(), parts.path
+        if host == "youtu.be":
+            found = path.lstrip("/").split("/")[0]
+        elif host in _YOUTUBE_PAGES and path == "/watch":
+            found = (parse_qs(parts.query).get("v") or [""])[0]
+        elif host in _YOUTUBE_PAGES and path.split("/")[1:2] in (["shorts"], ["live"], ["embed"]):
+            found = path.split("/")[2] if path.count("/") >= 2 else ""
+        else:
+            return None
+    except ValueError:
+        return None
+    return found if _VIDEO_ID_RE.fullmatch(found) else None
+
+
+def _login_retry_wanted(url: str, spec: dict, result: dict, end: dict, state: dict, job_id: str,
+                        options: dict, cookies: dict) -> bool:
+    """True when a download started away from the PC was refused as a bot check and may try again
+    with the PC owner's saved login. Only a plain YouTube video, only after the refusal, and never
+    for a part or an ffmpeg fetch: ffmpeg would show the cookies on its command line."""
+    if not options.get("login_after_bot_check") or cookies or spec.get("hls_ffmpeg") \
+            or options.get("part_start") is not None or options.get("part_end") is not None \
+            or _youtube_video_id(url) is None:
+        return False
+    if "path" in result or "rejected" in result or background_jobs.is_cancel_requested(job_id):
+        return False
+    if state["out_of_space"] or state["too_slow"] or end.get("timed_out") or end.get("cancelled"):
+        return False
+    return bool(_BOT_CHECK_RE.search(str(result.get("error") or "")))
+
+
+def _login_run(job_id: str, url: str, tmp: str, spec: dict, options: dict, cookies: dict,
+               last: tuple, wall, watch):
+    """The run with the PC owner's saved login for a download refused as a bot check, as
+    (login, (result, end, state)), or None when it does not apply. It asks for the canonical
+    address of the video and only public videos (the child refuses the rest)."""
+    result, end, state = last
+    saved = settings_service.get_cookie_settings()
+    if not (saved.get("cookies_browser") or saved.get("cookies_file")) or not _login_retry_wanted(
+            url, spec, result, end, state, job_id, options, cookies):
+        return None
+    applog.get_logger().info("URL download %s: refused as a bot check; retrying with the saved login "
+                             "for a public video.", job_id)
+    lent = {**spec, **saved, "public_only": True,
+            "url": f"https://www.youtube.com/watch?v={_youtube_video_id(url)}"}
+    return saved, _run_child(job_id, tmp, lent, wall, watch)
+
+
 def _failure_text(reason: str, cookies: dict, options: dict) -> str:
     """The error line for a failed download. A sign-in refusal names what the saved login did,
     because the generic "may be private or need an update" advice sends people the wrong way."""
@@ -694,6 +759,7 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
     if options.get("captions"):
         spec["captions"] = list(options["captions"])
     watch = _SpaceWatch(tmp, floor=_free_floor, cap=options.get("member_cap"))
+    lent = None
     with egress_proxy.GuardedProxy() as proxy:
         spec["proxy"] = proxy.url
         result, end, state = _run_child(job_id, tmp, spec, wall, watch)
@@ -718,6 +784,9 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
             if _cancel_aware_sleep(job_id, RETRY_BACKOFF_SECONDS):
                 background_jobs.update_progress(job_id, 0.02, "Retrying the download...")
                 result, end, state = _run_child(job_id, tmp, spec, wall, watch)
+        lent = _login_run(job_id, url, tmp, spec, options, cookies, (result, end, state), wall, watch)
+        if lent:
+            cookies, (result, end, state) = lent
     if background_jobs.is_cancel_requested(job_id):
         raise background_jobs.JobCancelled(job_id)
     if state["too_large"]:
@@ -745,7 +814,11 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
             str(result.get("error") or "")))) or (_HLS_FFMPEG_FAILED if spec.get("hls_ffmpeg") else "")
         if reason in (_DNS_BLOCKED, _DNS_BLOCKED_OTHER):
             raise RuntimeError(reason)
-        snippet = _error_snippet(result.get("error"))
+        if lent and reason and reason != _SIGN_IN:
+            # A private or members-only answer would tell the member what the owner's account can open.
+            raise RuntimeError(_REFUSALS["not_public"])
+        # Not kept after a run that lent the login: a cookie file yt-dlp cannot parse can be quoted in its error.
+        snippet = "" if lent else _error_snippet(result.get("error"))
         if snippet:
             # Shown only in the Jobs page's Details panel, never in the error line.
             background_jobs.set_result(job_id, {"kind": "url_media", "error_detail": snippet})
@@ -1009,7 +1082,8 @@ def _title_link(drama_id) -> str:
 
 def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, allow_long=False,
                        part_start=None, part_end=None, exact_cuts=False, max_height=None,
-                       keep_lines=False, use_saved_cookies=True, use_site_captions=False, principal=None) -> dict:
+                       keep_lines=False, use_saved_cookies=True, use_site_captions=False, principal=None,
+                       login_after_bot_check=False) -> dict:
     """Starts `urlmedia_<drama_id>`; poll GET /api/jobs/{job_id}. The job
     waits in line when MAX_PARALLEL_DOWNLOADS are running or the last start
     was under START_SPACING_SECONDS ago. 422 bad or private URL, wrong
@@ -1024,7 +1098,8 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
     downloads the title's video again (module docstring): it replaces the
     media without confirm_replace_audio, and an empty url means the title's
     own link. use_saved_cookies False leaves out the Settings yt-dlp cookies
-    (a link given from away from the PC). The site's own captions come with every
+    (a link given from away from the PC); login_after_bot_check lets a signed-in account's
+    YouTube link retry with them, for a public video, once refused as a bot check. The site's own captions come with every
     video-site download of a whole video and are kept as hints for recognition and
     translation; use_site_captions also makes them the lines of a title that has none,
     which skips recognition. principal is the request's: a member's own upload size limit
@@ -1073,6 +1148,7 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
                "max_height": None if audio_only else max_height, "keep_lines": keep_lines,
                "starter_id": (principal or {}).get("user_id"),
                "use_saved_cookies": use_saved_cookies is True, "use_site_captions": use_site_captions,
+               "login_after_bot_check": login_after_bot_check is True and use_saved_cookies is not True,
                # A part's cues would start at the part's zero, and a direct file has no site.
                "captions": () if ranged or direct_media_ext(url) is not None else ytdlp_child.caption_languages(
                    (db.get_drama(drama_id) or {}).get("source_language"))}
