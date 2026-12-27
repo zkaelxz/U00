@@ -69,6 +69,17 @@ def burn_video_fps(fps: float | None) -> float:
     return 60 if not fps or fps > 60 else 25 if fps < 20 else fps
 
 
+def burn_video_filter(fps: float | None, subtitles: str, *, from_start: bool = False) -> str:
+    """The -vf chain every burned-in render uses. `subtitles` is the subtitles filter's file argument, already
+    safe to put in a filter string. from_start is for a cut that begins part-way into the source."""
+    # start_time holds the first picture from the start of the cut: a still-picture video can have none there for
+    # seconds, and the lines before it would be missing.
+    start = ":start_time=0" if from_start else ""
+    # The crop only acts on an odd width or height, which the 4:2:0 H.264 encoder refuses; padding it instead
+    # leaves a black line.
+    return f"fps={burn_video_fps(fps)}{start},subtitles={subtitles},crop=trunc(iw/2)*2:trunc(ih/2)*2"
+
+
 PREVIEW_CLIP_TIMEOUT_SECONDS = 120.0
 # ffmpeg stops writing the preview clip at this size (-fs), so a
 # pathological source can't fill the disk within the timeout.
@@ -95,9 +106,7 @@ def render_preview_clip(video_path: str, ass_text: str, out_path: str, start: fl
         cmd = ["ffmpeg", "-y", *local_input(),
                "-ss", str(max(start, 0.0)), "-i", video_path,
                "-t", str(max(end - start, 0.1)),
-               # start_time holds the first picture from the start of the cut: a still-picture video can have none
-               # there for seconds, and the lines before it would be missing.
-               "-vf", f"fps={burn_video_fps(fps)}:start_time=0,subtitles='{_escape_filter_path(ass_path)}'",
+               "-vf", burn_video_filter(fps, f"'{_escape_filter_path(ass_path)}'", from_start=True),
                "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
                "-c:a", "aac",
                "-fs", str(PREVIEW_CLIP_MAX_BYTES), out_path]
@@ -231,8 +240,7 @@ def export_video_cmd(video_path: str, out_path: str, *, video_codec: str | None,
                       f"-metadata:s:a:{i}", "handler_name=Dub" if mp4 else "title=Dub"]
 
     if burn:
-        # The crop only acts on an odd width or height, which H.264 refuses; padding it instead leaves a black line.
-        picture = ["-vf", f"fps={burn_video_fps(fps)},subtitles={subtitles[0][0]},crop=trunc(iw/2)*2:trunc(ih/2)*2",
+        picture = ["-vf", burn_video_filter(fps, subtitles[0][0]),
                    *burn_video_codec_args(ext)]
         text = []
     else:
