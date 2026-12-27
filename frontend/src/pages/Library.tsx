@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { usePcProfile } from '../hooks/usePcProfile'
+import { ProfileSwitch } from '../nav/HeaderEnd'
 import { PAGE_NAMES } from '../nav/navItems'
 import { createDrama, getContinueReading, getPresets, getRecent, getStats } from '../api/library'
 import { listLines } from '../api/review'
@@ -405,11 +406,12 @@ export default function LibraryPage() {
   const [startedDismissed, setStartedDismissed] = usePersistedState(GET_STARTED_PREF, false)
   const phone = useMediaQuery('(max-width: 640px)')
   const narrow = useMediaQuery('(max-width: 1023px)')
+  const guestProfile = !!usePcProfile().status?.guest
   const newTitleIds = useNewTitleIds(featureOn('sources', useFeatures()))
   const stats = useLoad(getStats, reloadKey)
-  const guestProfile = !!usePcProfile().status?.guest
-  const getStarted = showGetStarted(stats.data?.total_dramas, startedDismissed)
-  const showFirstSteps = canCreate && startedDismissed && stats.data?.total_dramas === 0
+  // Guest hides private titles, so its empty list says nothing about the library: no first-run steps, just who it is.
+  const getStarted = !guestProfile && showGetStarted(stats.data?.total_dramas, startedDismissed)
+  const showFirstSteps = !guestProfile && canCreate && startedDismissed && stats.data?.total_dramas === 0
   const showAdd = (canCreate || canLinkRun) && !phone && !getStarted
   const recent = useLoad(getRecent, reloadKey)
   const continuing = useLoad(getContinueReading, reloadKey)
@@ -551,14 +553,18 @@ export default function LibraryPage() {
         </p>
       )}
       {guestProfile && (
-        <p className="banner" role="status" data-testid="guest-note">
-          This is the Guest profile: private titles are hidden. Use You, then Switch profile, to open the Owner profile.
-        </p>
+        <div className="banner" role="status" data-testid="guest-note">
+          <p>
+            You're on the Guest profile, so private titles are hidden
+            {stats.data?.total_dramas === 0 ? ' and this list is empty' : ''}. Switch profile and enter the PIN to see everything.
+          </p>
+          <ProfileSwitch guest label="Switch profile" />
+        </div>
       )}
       <MonthRecap />
       {getStarted && <GetStarted canCreate={canCreate} onHide={() => setStartedDismissed(true)} />}
 
-      {!canCreate && stats.data?.total_dramas === 0 && !showGetStarted(0, startedDismissed) && (
+      {!guestProfile && !canCreate && stats.data?.total_dramas === 0 && !showGetStarted(0, startedDismissed) && (
         <p className="muted" data-testid="member-empty-note">
           No titles yet. Add some from <a href="#/sources">{PAGE_NAMES.online}</a>.
         </p>
@@ -581,7 +587,7 @@ export default function LibraryPage() {
         onSelectModeChange={setSelectMode}
         onItems={onItems}
         // While the first-steps card shows, it is the page's one call to action.
-        onCreate={canCreate && !getStarted ? addFromEmpty : undefined}
+        onCreate={canCreate && !getStarted && !guestProfile ? addFromEmpty : undefined}
         series={allSeries.data?.items ?? null}
         seriesError={!!allSeries.error}
         onRetrySeries={() => setSeriesRetries((n) => n + 1)}
