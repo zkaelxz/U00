@@ -43,8 +43,9 @@ from scanlate import scanlate_text_gate, scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
                               lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, is_corner_mark,
-                              flag_credits_and_titles, flag_furniture_rows, flag_kana_on_the_page, flag_grey_stamps,
-                              flag_margin_blurbs, include_small_sfx, drop_read_again_fragments,
+                              flag_credits_and_titles, flag_furniture_rows, flag_kana_captions, flag_kana_on_the_page,
+                              flag_scattered_kana, flag_grey_stamps, flag_margin_blurbs, include_small_sfx,
+                              drop_read_again_fragments,
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
 from scanlate.scanlate_fonts import BALLOON_FONTS, sample_text_style
 from scanlate.scanlate_translate import marks_only_english, translate_page_bubbles
@@ -357,6 +358,7 @@ def _post_classify_flags(bubbles: list, source_language: str, notes: list, gray=
     if gray is not None:
         flag_kana_on_the_page([b for b in bubbles if not is_corner_mark(b, gray.shape[1], gray.shape[0])],
                               gray.shape[0] * gray.shape[1])
+        flag_scattered_kana(bubbles, gray)
         include_small_sfx(bubbles, gray.shape[0] * gray.shape[1])
         flag_corner_marks(bubbles, gray.shape[1], gray.shape[0])
     flag_site_marks(bubbles)
@@ -840,6 +842,7 @@ def _art_caption_regions(image_path: str, source_language: str, bubbles: list, p
     if page is not None:
         # A mark no detector box covers reaches the page as an art caption, past the flags above.
         flag_corner_marks(regions, page.shape[1], page.shape[0])
+        flag_kana_captions(regions, page.shape[0] * page.shape[1])
     return regions
 
 
