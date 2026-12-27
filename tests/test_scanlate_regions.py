@@ -969,6 +969,57 @@ class TestKanaOnThePage:
     def test_the_same_kana_all_over_the_page_is_a_shout(self):
         assert self._flagged("わ", "わ", "わ", side=60) == [("bubble", False)] * 3
 
+    @pytest.mark.parametrize("side,label,kind", [
+        (170, "text_free", "sfx"),
+        (100, "text_free", "bubble"),    # small enough to be erased cleanly
+        (170, "text_bubble", "bubble"),  # a laugh in a pale balloon
+    ])
+    def test_one_kana_over_and_over_in_large_letters_is_left_as_drawn(self, side, label, kind):
+        assert self._flagged("ははは", side=side, detector_label=label, detector_labels=(label, "text_bubble")) == [
+            (kind, False)]
+
+    @pytest.mark.parametrize("side,left_as_drawn", [(150, True), (100, False)])
+    def test_a_short_sound_word_in_large_letters_is_not_erased(self, side, left_as_drawn):
+        word = {"kind": "sfx", "source_text": "ザッ", "x": 0, "y": 0, "w": side, "h": side}
+        scanlate_regions.include_small_sfx([word], 1000 * 1000)
+        assert word.get("include_sfx", False) is not left_as_drawn
+
+    def test_a_kana_word_among_letters_strewn_over_the_picture_is_left_as_drawn(self):
+        loose = {"kind": "bubble", "kind_rule": "light", "detector_labels": ("text_free",), "skip": False}
+        word = {**loose, "source_text": "ひくの6", "x": 200, "y": 200, "w": 90, "h": 90}
+        speech = {**loose, "source_text": "ねぇ", "x": 700, "y": 700, "w": 70, "h": 70}
+        letters = [{**loose, "source_text": text, "x": x, "y": y, "w": 30, "h": 30}
+                   for text, x, y in (("か", 150, 150), ("す", 320, 210), ("け", 180, 330))]
+        regions = [word, speech, *letters]
+        scanlate_regions.flag_kana_on_the_page(regions, 1000 * 1000)
+        assert scanlate_regions.flag_scattered_kana(regions, np.full((1000, 1000), 255, np.uint8)) == 1
+        assert word["skip"] and not speech["skip"]
+
+    @pytest.mark.parametrize("gap", [True, False])
+    def test_a_kana_box_over_the_gap_between_two_panels_is_left_as_drawn(self, gap):
+        gray = np.full((1000, 1000), 255, np.uint8)
+        gray[:600, 500:502] = 0
+        if gap:
+            gray[:600, 508:510] = 0
+        loose = {"kind": "bubble", "kind_rule": "light", "detector_labels": ("text_free", "text_bubble"), "skip": False}
+        across = {**loose, "source_text": "りきぁくや", "x": 400, "y": 100, "w": 200, "h": 150}
+        beside = {**loose, "source_text": "そるゆん", "x": 400, "y": 240, "w": 90, "h": 100}
+        line = {**loose, "source_text": "本当に", "x": 400, "y": 500, "w": 200, "h": 80}
+        scanlate_regions.flag_scattered_kana([across, beside, line], gray)
+        assert [r["skip"] for r in (across, beside, line)] == [gap, gap, False]
+
+    @pytest.mark.parametrize("text,w,kind", [
+        ("ウウウウン", 400, "sfx"),
+        ("1チ7チ7パチ7パチ", 420, "sfx"),   # its strokes read as digits
+        ("デテレーン", 190, "caption"),    # small enough to be translated
+        ("立入禁止", 400, "caption"),
+        ("やめてええ", 400, "caption"),
+    ])
+    def test_large_katakana_read_off_the_art_is_a_sound_effect(self, text, w, kind):
+        caption = {"kind": "caption", "source_text": text, "x": 0, "y": 0, "w": w, "h": 100}
+        scanlate_regions.flag_kana_captions([caption], 1000 * 1000)
+        assert caption["kind"] == kind
+
     def test_a_mark_in_the_corner_of_the_page_is_no_sound_effect(self):
         mark = {"kind": "sign", "kind_rule": "blends", "detector_labels": ("text_free",), "source_text": "コミ",
                 "skip": False, "x": 968, "y": 978, "w": 30, "h": 20}
