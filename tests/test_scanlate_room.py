@@ -60,6 +60,19 @@ def test_a_column_beside_a_drawing_can_still_grow_in_the_half_that_is_free():
         assert (page[box["y"]:box["y"] + box["h"], box["x"]:box["x"] + box["w"]] == 255).all()
 
 
+def test_a_long_column_can_grow_beside_its_top_when_a_drawing_starts_above_the_middle():
+    page, box = np.full((420, 300), 255, np.uint8), dict(BOX, h=270)
+    page[165:420, :90] = page[165:420, 150:] = 0
+    page[90:94, 150:153] = 90                     # a speck that the erase left
+    assert max(room["w"] for room, _ in scanlate_room.on_blank_paper(page, box, _whole(box), [])) >= 150
+
+
+def test_the_dots_of_a_screen_are_no_blank_paper():
+    page = _paper()
+    page[::10, 145::10] = 90
+    assert all(box["x"] + box["w"] <= 145 for box, _ in scanlate_room.on_blank_paper(page, BOX, _whole(BOX), []))
+
+
 @pytest.mark.parametrize("box", [dict(BOX, x=-5), dict(BOX, y=200)])
 def test_a_box_that_leaves_the_page_does_not_grow(box):
     assert scanlate_room.on_blank_paper(_paper(), box, _whole(box), []) == []

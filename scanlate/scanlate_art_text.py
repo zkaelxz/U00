@@ -723,12 +723,29 @@ def _even_panel(page, frame, tint) -> None:
     page[y0:y1, x0:x1] = (inside * (1 - _PANEL_EVENNESS) + tint * _PANEL_EVENNESS).round().astype(np.uint8)
 
 
+# A column with furigana, or a tilted one, is up to 1.6 letters wide; two plain columns are at least 1.7.
+_FURIGANA_ALLOWANCE = 0.3
+
+
+def _column_width(box: dict) -> int:
+    """The size of one letter of vertical lettering, from how many letters stand on top of each other. The box
+    itself is wider than one column when it takes in furigana, and English of that size ran off the panel."""
+    lines = [len(line.strip()) for line in str(box.get("source_text") or "").splitlines() if line.strip()]
+    if not lines:
+        return box["w"]
+    if len(lines) == 1:  # a reader that gives columns as one line
+        square = (box["w"] * box["h"] / lines[0]) ** 0.5
+        columns = max(1, int(box["w"] / square + _FURIGANA_ALLOWANCE))
+        lines = [-(-lines[0] // columns)]
+    return min(box["w"], round(box["h"] / max(lines)))
+
+
 def _line_layout(ink, box: dict) -> tuple:
     """(line height, "left" or "center") of the original lettering, read from its
     ink pixels: the height of one line of glyphs (a column's width for vertical
     text), and whether every line starts at the same left edge."""
     if box["h"] > 1.4 * box["w"]:
-        return box["w"], "center"
+        return _column_width(box), "center"
     profile = ink.sum(axis=1).astype(float)
     inked = profile > 0.12 * profile.max()
     edges = np.flatnonzero(np.diff(np.concatenate([[0], inked.view(np.int8), [0]])))
@@ -892,6 +909,18 @@ def clear_of_decoration(page, box: dict) -> dict:
 _CAPTION_EDGE_MARGIN = 2
 
 
+def _wrapped(words: list, draw, font, max_w: float) -> list:
+    lines, cur = [], ""
+    for word in words:
+        trial = f"{cur} {word}".strip()
+        if cur and draw.textlength(trial, font=font) > max_w:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    return [*lines, cur]
+
+
 def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_path: str | None = None,
                  report: dict | None = None):
     """Sets `text` over a painted-out caption the way the original was lettered:
@@ -916,19 +945,18 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
     start = max(12, int(min(line_h0 * 0.85, box["h"])))
     for size in range(start, 11, -2):
         font = ImageFont.truetype(path, size) if path else ImageFont.load_default()
-        lines, cur = [], ""
-        for word in words:
-            trial = f"{cur} {word}".strip()
-            if cur and draw.textlength(trial, font=font) > max_w:
-                lines.append(cur)
-                cur = word
-            else:
-                cur = trial
-        lines.append(cur)
+        lines = _wrapped(words, draw, font, max_w)
         line_h = int(size * 1.2)
-        if (all(draw.textlength(l, font=font) <= max_w for l in lines)
-                and line_h * len(lines) <= max(box["h"] * _CAPTION_MAX_HEIGHT_SHARE, line_h)):
+        room = max(box["h"] * _CAPTION_MAX_HEIGHT_SHARE, line_h)
+        if all(draw.textlength(l, font=font) <= max_w for l in lines) and line_h * len(lines) <= room:
             break
+    if box["h"] > 1.4 * box["w"]:
+        # As narrow as the column's height allows: one long line across it ran over the panel's edge.
+        for width in range(int(max(draw.textlength(w, font=font) for w in words)) + 1, int(max_w), 4):
+            narrow = _wrapped(words, draw, font, width)
+            if line_h * len(narrow) <= room:
+                lines = narrow
+                break
     if report is not None:
         report["size"] = size
     cx = box["x"] + box["w"] / 2
