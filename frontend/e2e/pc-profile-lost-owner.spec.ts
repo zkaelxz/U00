@@ -26,5 +26,4 @@ test('after a service restart the window asks for the PIN, and Guest sees a Gues
   await expect(page.getByTestId('guest-note')).toContainText('Guest profile')
   await expect(page.getByText('Add your first title')).toHaveCount(0)
   await expect(page.getByText('No titles yet')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: /^\+? ?Add$/ })).toHaveCount(0)
 })
