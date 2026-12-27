@@ -349,8 +349,8 @@ def flag_margin_blurbs(regions: list, gray: np.ndarray) -> int:
     """Leaves as drawn what a Japanese magazine prints round its panels: blurbs, series names and sale dates
     down the outer margin and its own name along the top. Each is a long box with a strip of clean paper and
     then the panels' straight edge beside it. Clean paper alone is not enough: narration in a white panel or
-    on a blank page has that too. The text is not looked at, since a teaser reads like narration and a drawn
-    name reads as a sound effect. Returns the count."""
+    on a blank page has that too. A teaser down the margin reads like narration, so only the text along the
+    top is looked at. Returns the count."""
     height, width = gray.shape[:2]
     paper = np.percentile(gray, 95)
     if paper < scanlate_tuning.MARGIN_PAPER_MIN_GRAY or height > scanlate_tuning.MAGAZINE_PAGE_MAX_ASPECT * width:
@@ -365,10 +365,18 @@ def flag_margin_blurbs(regions: list, gray: np.ndarray) -> int:
         if region.get("skip") or region_excluded_from_auto(region) or found:
             continue
         if (_is_margin_print(clean, x, y, w, h) or _is_margin_print(clean[:, ::-1], width - x - w, y, w, h)
-                or _is_header_print(clean, x, y, w, h)):
+                or not _reads_as_prose(region) and _is_header_print(clean, x, y, w, h)):
             region["skip"] = True
             changed += 1
     return changed
+
+
+def _reads_as_prose(region: dict) -> bool:
+    """Whether the text has the hiragana of a sentence, as narration above the panels does; a name or a title
+    line is mostly kanji, katakana and digits."""
+    letters = re.findall(r"\w", region.get("source_text") or "")
+    hiragana = sum("\u3041" <= letter <= "\u309f" for letter in letters)
+    return hiragana > scanlate_tuning.HEADER_MAX_HIRAGANA_SHARE * len(letters)
 
 
 def _is_margin_print(clean: np.ndarray, x: int, y: int, w: int, h: int) -> bool:

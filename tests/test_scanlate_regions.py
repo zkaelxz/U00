@@ -2084,7 +2084,7 @@ class TestMarginBlurbsLeftAsDrawn:
     def test_the_strip_joined_with_lettering_in_the_panels_is_left(self, h, left_as_drawn):
         assert self._skipped(self._page(), y=100, w=140, h=h) is left_as_drawn
 
-    HEADER = {"x": 110, "y": 8, "w": 200, "h": 44}
+    HEADER = {"x": 110, "y": 8, "w": 200, "h": 44, "source_text": "\u9031\u520a\u30b3\u30df\u30c3\u30af50"}
 
     @pytest.mark.parametrize("box", [
         {"kind": "sfx", "kind_rule": "dark_busy", "include_sfx": True},  # a drawn name reads as an effect
@@ -2097,7 +2097,8 @@ class TestMarginBlurbsLeftAsDrawn:
         assert self._skipped(page, **{**self.HEADER, **box})
 
     @pytest.mark.parametrize("box", [
-        {"y": 90}, {"w": 60}, {"kind_rule": "detector"}, {"kind_rule": "outlined_interior"}])
+        {"y": 90}, {"w": 60}, {"kind_rule": "detector"}, {"kind_rule": "outlined_interior"},
+        {"source_text": "\u305d\u308c\u304b\u3089\u4e09\u5e74\u5f8c\u2026"}])
     def test_text_in_the_panels_a_short_word_and_a_balloon_at_the_top_are_kept(self, box):
         assert not self._skipped(self._page(), **{**self.HEADER, **box})
 

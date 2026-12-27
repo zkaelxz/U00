@@ -235,6 +235,7 @@ MARGIN_JOINED_MIN_HEIGHT_SHARE = 0.5
 # The magazine's name lies within this share of the page's height from the top and is this much wider than tall.
 HEADER_HEIGHT_SHARE = 0.08
 HEADER_MIN_ASPECT = 2
+HEADER_MAX_HIRAGANA_SHARE = 0.35
 # The panels' top edge below it: balloons and figures that rise over it cut it to 0.6 on the test pages.
 PANEL_EDGE_MIN_WIDTH_SHARE = 0.55
 MARGIN_GAP_TOLERANCE = 60
