@@ -398,7 +398,8 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         # (or falls back) exactly where and how it did before.
         page = None
     gray = page_gray(image_path, page) if page is not None else None
-    boxes = merge_fragment_boxes(_detected_boxes(image_path, detect_backend, hf_token, page, notes), gray)
+    boxes = _detected_boxes(image_path, detect_backend, hf_token, page, notes)
+    boxes = merge_fragment_boxes(boxes + _layout_addon_boxes(page, boxes, source_language, detect_backend), gray)
     boxes, split_parts = _split_frames(boxes, gray)
     boxes = _without_censored(page, boxes, notes)
 
@@ -476,6 +477,16 @@ def _detected_boxes(image_path: str, detect_backend: str, hf_token, page, notes:
     except BubbleModelUnavailable as exc:
         notes.append(("warning", str(exc)))
         return detect_bubbles_cv(image_path, image=page)
+
+
+def _layout_addon_boxes(page, boxes: list, source_language: str, detect_backend: str) -> list:
+    """The layout add-on's extra lettering boxes on a Korean or Chinese page read with the automatic or ML detector choice (also when that falls back to OpenCV),
+    where the owner's side-by-side test preferred it; Japanese pages read worse with it (it lettered
+    background text), and a run that picked a detector by hand is left as picked."""
+    if source_language not in ("ko", "zh") or detect_backend not in ("auto", "ml"):
+        return []
+    from scanlate import scanlate_layout_addon
+    return scanlate_layout_addon.extra_boxes(page, boxes)
 
 
 BALLOON_KINDS = SHAPE_FITTED_KINDS + ("narration",)

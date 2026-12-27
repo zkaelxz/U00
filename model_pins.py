@@ -82,6 +82,10 @@ REVISIONS = {
     # Koharu high-res layout detector (scanlate_koharu), Apache-2.0; its NOTICE says it was trained on
     # Manga109 images, which carry their own terms. The revision of the owner's A/B gate (2026-12-01).
     "mayocream/koharu-layout-highres": "68077eb09401a46e548190ff2786bd405113ea8b",
+    # Koharu layout 3 release candidate (scanlate_layout_addon): the revision of the owner's side-by-side
+    # test (2026-12-26). Its backbone is under Meta's DINOv3 License, which the owner accepted; the
+    # detector code is Apache-2.0 and its koharu_layout.py is imported, so only this commit is loaded.
+    "mayocream/koharu-layout-3-rc": "7967b2ae8d6a79de0b21ca0181f163f274b33b1b",
 }
 
 
