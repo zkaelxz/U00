@@ -65,10 +65,11 @@ def _build(folder: str):
     spec.loader.exec_module(module)
     # The weights ship in bf16. A card before compute 8.0 (the V100) has no bf16 convolutions and in
     # fp16 the model finds nothing (overflow), so it runs in fp32 there.
-    if torch.cuda.get_device_capability()[0] < 8:
-        module.HALF = torch.float32
+    fp32 = torch.cuda.get_device_capability()[0] < 8
+    if fp32:
+        vars(module)["HALF"] = torch.float32
     model = module.KoharuLayout.from_pretrained(os.path.join(folder, _WEIGHTS), device="cuda")
-    if module.HALF == torch.float32:
+    if fp32:
         for t in list(model.parameters()) + list(model.buffers()):
             if t.dtype == torch.bfloat16:
                 t.data = t.data.to(torch.float32)
