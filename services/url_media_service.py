@@ -814,6 +814,9 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
             str(result.get("error") or "")))) or (_HLS_FFMPEG_FAILED if spec.get("hls_ffmpeg") else "")
         if reason in (_DNS_BLOCKED, _DNS_BLOCKED_OTHER):
             raise RuntimeError(reason)
+        if lent and reason and reason != _SIGN_IN:
+            # A private or members-only answer would tell the member what the owner's account can open.
+            raise RuntimeError(_REFUSALS["not_public"])
         # Not kept after a run that lent the login: a cookie file yt-dlp cannot parse can be quoted in its error.
         snippet = "" if lent else _error_snippet(result.get("error"))
         if snippet:

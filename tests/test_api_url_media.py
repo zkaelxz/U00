@@ -2071,6 +2071,18 @@ def test_a_refusal_after_the_login_run_keeps_no_yt_dlp_text_in_the_details(clien
     assert "error_detail" not in (st.get("result") or {})
 
 
+def test_a_private_video_error_from_the_login_run_reads_the_same_as_a_refusal(client, env, monkeypatch):
+    def refuse(self, url, download=True):
+        if not self.opts.get("cookiefile"):
+            raise RuntimeError("ERROR: [youtube] abc123: Sign in to confirm you're not a bot.")
+        raise RuntimeError("ERROR: [youtube] abc123: Private video. Sign in if you've been granted access")
+    monkeypatch.setattr(FakeYDL, "extract_info", refuse)
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    did = _drama()
+    st = _away_download(did)
+    assert st["status"] == "error" and st["error"].endswith(svc._REFUSALS["not_public"])
+
+
 def test_an_unlisted_video_is_still_downloaded_with_the_login(client, env, monkeypatch):
     _bot_check_without_login(monkeypatch, "unlisted")
     did = _drama()
