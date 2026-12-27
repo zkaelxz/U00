@@ -171,15 +171,15 @@ def seam_cut(upper: bytes, lower: bytes):
     cutting lettering: a gutter near the seam they met at. None when no gutter lies near, or a
     picture cannot be read. Never raises: pictures come from sites."""
     import numpy as np
-    sizes = [_size(upper), _size(lower)]
-    if None in sizes or abs(sizes[0][0] - sizes[1][0]) > PAGE_PAIR_WIDTH_TOLERANCE:
+    upper_size, lower_size = _size(upper), _size(lower)
+    if upper_size is None or lower_size is None or abs(upper_size[0] - lower_size[0]) > PAGE_PAIR_WIDTH_TOLERANCE:
         return None
     try:
         # Row by row for each picture, so the pair is never held as one tall picture.
         empty = np.concatenate([row_stats(upper)[0], row_stats(lower)[0]])
     except Exception:
         return None
-    total, seam = len(empty), sizes[0][1]
+    total, seam = len(empty), upper_size[1]
     lo, hi = max(RECUT_MIN_PART_PX, seam - RECUT_REACH_PX), min(total - RECUT_MIN_PART_PX, seam + RECUT_REACH_PX)
     return _quiet_cut(empty, lo, hi, seam, RECUT_GUTTER_MIN_PX)
 
