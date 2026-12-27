@@ -7,6 +7,7 @@ import threading
 
 import numpy as np
 
+import memory_headroom
 import model_pins
 import vram
 from lib import device_use
@@ -20,7 +21,8 @@ ADDON_FILES = {_WEIGHTS: 887734530, _CODE: 44519}
 ADDON_CODE = {_CODE: "06c8b3bebcbf5de9c42804057828e73c41d24ba556eb85f80c552502340d697a"}
 # Measured on a V100 in fp32: 4.7 GB peak on every test page.
 ADDON_VRAM_MB = 5000
-# A box mostly inside one the live detector already has is the same lettering; adding it would split it.
+# A box mostly covered by the live detector's boxes, or mostly holding one of them, is the same
+# lettering: it is read once already, and adding it would read, translate and letter it twice.
 _ALREADY_FOUND_SHARE = 0.5
 
 _lock = threading.Lock()
@@ -89,9 +91,14 @@ def _log(stage: str, exc: Exception) -> None:
 def _detections(bgr: np.ndarray) -> list:
     """The add-on's lettering boxes on the page as ((x1, y1, x2, y2), score), or [] when it can't run."""
     global _model, _load_failed
-    import torch
-    from PIL import Image
-    if not _use_cuda(torch):
+    try:
+        import torch
+        from PIL import Image
+        if not _use_cuda(torch):
+            return []
+    except Exception as exc:
+        # A broken torch install must not fail a page the live detector already read.
+        _log("start", exc)
         return []
     with vram.comic_gpu_use(), _lock:
         if _model is None:
@@ -104,7 +111,8 @@ def _detections(bgr: np.ndarray) -> list:
                 if folder is None:
                     return []
                 _model = _build(folder)
-            except vram.InsufficientVramError:
+            except (vram.InsufficientVramError, memory_headroom.HeadroomError):
+                # A momentary shortage, not a broken model: tried again on the next page.
                 return []
             except Exception as exc:
                 _load_failed = True
@@ -132,6 +140,11 @@ def _share_inside(box: dict, other: dict) -> float:
     return ix * iy / float(max(box["w"] * box["h"], 1))
 
 
+def _already_found(box: dict, found: list) -> bool:
+    covered = sum(_share_inside(box, f) for f in found)
+    return covered >= _ALREADY_FOUND_SHARE or any(_share_inside(f, box) >= _ALREADY_FOUND_SHARE for f in found)
+
+
 def extra_boxes(bgr, found: list) -> list:
     """The add-on's boxes for lettering the live detector's `found` boxes don't already cover, as
     "text_free" boxes so the rest of the pipeline (merge, classifier, text gate, OCR, site-mark
@@ -147,6 +160,6 @@ def extra_boxes(bgr, found: list) -> list:
         if x2 - x1 < 2 or y2 - y1 < 2:
             continue
         box = {"x": x1, "y": y1, "w": x2 - x1, "h": y2 - y1}
-        if all(_share_inside(box, f) < _ALREADY_FOUND_SHARE for f in found):
+        if not _already_found(box, found):
             out.append(dict(box, confidence=score, label="text_free"))
     return out

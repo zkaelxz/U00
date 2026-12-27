@@ -480,7 +480,7 @@ def _detected_boxes(image_path: str, detect_backend: str, hf_token, page, notes:
 
 
 def _layout_addon_boxes(page, boxes: list, source_language: str, detect_backend: str) -> list:
-    """The layout add-on's extra lettering boxes on a Korean or Chinese page read by the live detector,
+    """The layout add-on's extra lettering boxes on a Korean or Chinese page read with the automatic or ML detector choice (also when that falls back to OpenCV),
     where the owner's side-by-side test preferred it; Japanese pages read worse with it (it lettered
     background text), and a run that picked a detector by hand is left as picked."""
     if source_language not in ("ko", "zh") or detect_backend not in ("auto", "ml"):

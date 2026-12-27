@@ -28,6 +28,14 @@ def test_only_lettering_the_live_detector_missed_is_added(monkeypatch):
     assert all(b["confidence"] == 0.8 for b in extra)
 
 
+def test_a_block_holding_a_found_balloon_or_spanning_several_is_not_added_again(monkeypatch):
+    _found(monkeypatch,
+           (80, 100, 180, 300),   # a block around a one-column balloon the live detector has
+           (300, 100, 500, 200))  # one box over two balloons the live detector has side by side
+    found = [_live(120, 100, 40, 200), _live(300, 100, 95, 100), _live(405, 100, 95, 100)]
+    assert addon.extra_boxes(np.zeros((600, 600, 3), np.uint8), found) == []
+
+
 def test_boxes_are_clipped_to_the_page_and_slivers_dropped(monkeypatch):
     _found(monkeypatch, (-20, 50, 30, 90), (99.4, 10, 130, 40))
     extra = addon.extra_boxes(np.zeros((100, 100, 3), np.uint8), [])
@@ -41,12 +49,37 @@ def test_without_the_download_the_page_is_read_as_before(monkeypatch):
     assert addon.extra_boxes(None, []) == []
 
 
-def test_without_the_gpu_nothing_is_added(monkeypatch):
+@pytest.mark.parametrize("gpu, use_gpu", [(False, True), (True, False)])
+def test_without_the_gpu_nothing_is_added(monkeypatch, gpu, use_gpu):
     torch = pytest.importorskip("torch")
+    import stored_settings
     monkeypatch.setattr(addon, "ready", lambda: True)
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(addon, "_folder", lambda: "/models/addon")
+    monkeypatch.setattr(vram, "check_fits", lambda *a, **k: None)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: gpu)
+    monkeypatch.setattr(stored_settings, "read", lambda key, *a, **k: use_gpu if key == "use_gpu" else None)
     monkeypatch.setattr(addon, "_build", lambda folder: pytest.fail("the model must not load"))
     assert addon.extra_boxes(np.zeros((10, 10, 3), np.uint8), []) == []
+
+
+def test_a_keep_free_refusal_is_tried_again_on_the_next_page(monkeypatch):
+    pytest.importorskip("torch")
+    import memory_headroom
+    monkeypatch.setattr(addon, "ready", lambda: True)
+    monkeypatch.setattr(addon, "_use_cuda", lambda t: True)
+    monkeypatch.setattr(addon, "_folder", lambda: "/models/addon")
+    monkeypatch.setattr(addon, "_model", None)
+    monkeypatch.setattr(addon, "_load_failed", False)
+    monkeypatch.setattr(addon, "_log", lambda *a: pytest.fail("a shortage is not a failure"))
+    tries = []
+
+    def refuse(*a, **k):
+        tries.append(1)
+        raise memory_headroom.HeadroomError("Keep free VRAM")
+    monkeypatch.setattr(vram, "check_fits", refuse)
+    page = np.zeros((10, 10, 3), np.uint8)
+    assert addon.extra_boxes(page, []) == [] and addon.extra_boxes(page, []) == []
+    assert len(tries) == 2 and not addon._load_failed
 
 
 def test_a_failed_load_is_logged_once_and_retried_after_the_idle_release(monkeypatch):
