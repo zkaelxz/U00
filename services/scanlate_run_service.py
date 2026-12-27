@@ -782,6 +782,7 @@ def _condense_signs(drama_id: int, page_id: int, bubbles: list, engine, engine_n
     except Exception as exc:
         log.warning("Shortening sign texts failed: %s", redact_secrets(str(exc)))
         return
+    before = [b.get("translated_text") for b in bubbles]
     try:
         gray = scanlate_page_decode.page_gray(path, page)
         rect_layout = bool(settings_service.get("scanlate_rect_layout"))
@@ -794,6 +795,8 @@ def _condense_signs(drama_id: int, page_id: int, bubbles: list, engine, engine_n
         raise
     except Exception as exc:
         log.warning("Shortening balloon texts failed: %s", redact_secrets(str(exc)))
+        # The second of the two requests can fail after the first one's answers are in place.
+        balloons = _translated_since(bubbles, before)
     for count, name in ((len(changed), "sign"), (len(balloons), "balloon")):
         if count:
             notes.append(("info", f"{count} {name} text{'s were' if count > 1 else ' was'} shortened "

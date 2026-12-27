@@ -194,6 +194,33 @@ def test_the_run_shortens_a_cramped_balloon_and_says_so(monkeypatch):
     assert "balloon" in notes[0][1] and "shortened" in notes[0][1]
 
 
+def test_a_balloon_trimmed_before_the_second_request_failed_is_still_named(monkeypatch):
+    from scanlate import scanlate_page_decode
+    from services import scanlate_run_service as run
+    monkeypatch.setattr(run.db, "get_page", lambda *a, **k: {})
+    monkeypatch.setattr(run.render_svc, "original_path", lambda *a, **k: "page.png")
+    monkeypatch.setattr(run.render_svc, "_custom_fonts", lambda drama_id: {})
+    monkeypatch.setattr(scanlate_page_decode, "decode_page", lambda path: object())
+    monkeypatch.setattr(scanlate_page_decode, "page_gray", lambda path, page: object())
+    monkeypatch.setattr(scanlate_render, "balloon_fitted_size",
+                        lambda *a, **k: scanlate_tuning.TYPESET_SMALLEST_PX - 1)
+    line = "I really never wanted to see you walk away from all of this again."
+    trimmed = "I never wanted to see you walk away from this again."
+    answers = [{"0": trimmed}]
+
+    def ask(*a, **k):
+        if not answers:
+            raise RuntimeError("busy")
+        return answers.pop()
+
+    monkeypatch.setattr(scanlate_condense, "ask_for_shorter", ask)
+    bubbles = [{"kind": "bubble", "translated_text": line}]
+    notes = []
+    run._condense_signs(1, 2, bubbles, object(), "claude", {"source_language": "ko"}, notes)
+    assert bubbles[0]["translated_text"] == trimmed
+    assert [text for _level, text in notes if "1 balloon text was shortened" in text]
+
+
 def test_a_balloon_that_would_need_more_than_a_trim_is_left_at_its_small_size():
     bubbles = [{"kind": "bubble", "translated_text": "So, what's the deal with the Manticores at the pass?"}]
     asked = []
