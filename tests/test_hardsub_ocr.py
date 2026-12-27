@@ -209,6 +209,51 @@ class TestOcrFrameRegionUpscales:
         assert seen_shapes[0][0] == 90
 
 
+# Different enough that none counts as a misread of another.
+CAPTIONS = ["今天晚上我们去吃火锅好不好", "我昨天才刚刚把作业交出去", "你到底有没有认真听我讲话",
+            "那边的天气看起来真的很糟糕", "明年夏天一起去海边玩吧"]
+
+
+class TestDropHeldLines:
+    PROMPT = "握紧他们的手腕然后低声说话告诉他们想做什么"
+
+    def _frames(self, captions, prompt_reads=None):
+        """One sample per half second; each caption stays up for four samples."""
+        frames, t = [], 0.0
+        for n, caption in enumerate(captions):
+            for _ in range(4):
+                prompt = (prompt_reads or [self.PROMPT])[n % len(prompt_reads or [0])]
+                frames.append((t, f"{prompt}\n{caption}"))
+                t += 0.5
+        return frames
+
+    def test_a_prompt_card_under_changing_captions_is_left_out(self):
+        captions = CAPTIONS
+        out = hardsub_ocr.drop_held_lines(self._frames(captions), 0.5)
+        assert all(self.PROMPT not in text for _ts, text in out)
+        assert [text for _ts, text in out[::4]] == captions
+
+    def test_the_card_is_left_out_whichever_way_each_frame_misreads_it(self):
+        reads = [self.PROMPT, "握紧他们的手脑然后低声说活告诉他们想做什么",
+                 "握紧他们的手腕然后低声说话告诉他们想做什么么"]
+        captions = CAPTIONS
+        out = hardsub_ocr.drop_held_lines(self._frames(captions, reads), 0.5)
+        assert [text for _ts, text in out[::4]] == captions
+
+    def test_a_caption_held_for_a_long_time_stays(self):
+        frames = [(n * 0.5, "这句话在屏幕上停留了很久很久\nThis line stays up for a long time") for n in range(30)]
+        assert hardsub_ocr.drop_held_lines(frames, 0.5) == frames
+
+    def test_a_held_text_with_only_two_other_texts_beside_it_stays(self):
+        out = hardsub_ocr.drop_held_lines(self._frames(CAPTIONS[:2] * 2), 0.5)
+        assert all(self.PROMPT in text for _ts, text in out)
+
+    def test_text_held_for_a_short_time_stays(self):
+        captions = CAPTIONS[:3]
+        out = hardsub_ocr.drop_held_lines(self._frames(captions), 0.5)
+        assert all(self.PROMPT in text for _ts, text in out)
+
+
 class TestDedupeIntoCues:
     def test_collapses_repeated_frames_into_one_cue(self):
         timed = [(0.0, "hello"), (1.0, "hello"), (2.0, "hello"), (3.0, "world")]
