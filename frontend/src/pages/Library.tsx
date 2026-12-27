@@ -412,7 +412,8 @@ export default function LibraryPage() {
   // Guest hides private titles, so its empty list says nothing about the library: no first-run steps, just who it is.
   const getStarted = !guestProfile && showGetStarted(stats.data?.total_dramas, startedDismissed)
   const showFirstSteps = !guestProfile && canCreate && startedDismissed && stats.data?.total_dramas === 0
-  const showAdd = (canCreate || canLinkRun) && !phone && !getStarted
+  // Guest keeps the header's Add hidden exactly while the first-run card would have hidden it.
+  const showAdd = (canCreate || canLinkRun) && !phone && !showGetStarted(stats.data?.total_dramas, startedDismissed)
   const recent = useLoad(getRecent, reloadKey)
   const continuing = useLoad(getContinueReading, reloadKey)
   const continuingIds = useMemo(() => new Set((continuing.data?.items ?? []).map((x) => x.drama_id)), [continuing.data])
@@ -555,8 +556,7 @@ export default function LibraryPage() {
       {guestProfile && (
         <div className="banner" role="status" data-testid="guest-note">
           <p>
-            You're on the Guest profile, so private titles are hidden
-            {stats.data?.total_dramas === 0 ? ' and this list is empty' : ''}. Switch profile and enter the PIN to see everything.
+            You're on the Guest profile{stats.data?.total_dramas === 0 ? ', and this list is empty' : ''}. Switch profile and enter the PIN to see the Owner's library.
           </p>
           <ProfileSwitch guest label="Switch profile" />
         </div>
