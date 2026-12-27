@@ -587,9 +587,10 @@ def _shaded(area: np.ndarray, ground: np.ndarray) -> bool:
     return False
 
 
-def _stretches(labels: np.ndarray, i: int, x: int, y: int, w: int, h: int) -> list:
-    """`labels` == `i`, which is `w` x `h` at x, y, cut across its longer side into pieces of about a letter: for
+def _stretches(labels: np.ndarray, i: int, whole: tuple) -> list:
+    """`labels` == `i`, with the box `whole`, cut across its longer side into pieces of about a letter: for
     each its own labels and its box. None when it is no longer than two."""
+    x, y, w, h = whole
     count = max(w, h) // _STRETCH_PX
     cuts, out = [round(k * max(w, h) / count) for k in range(count + 1)] if count > 1 else [], []
     for a, b in zip(cuts, cuts[1:]):
@@ -636,9 +637,10 @@ def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | N
         beside &= ~blocked
         rim |= blocked  # a letter over the outline: the model draws the outline on
 
-    def flat(labels: np.ndarray, i: int, x: int, y: int, w: int, h: int, most: int) -> tuple | None:
+    def flat(labels: np.ndarray, i: int, at: tuple, most: int) -> tuple | None:
         """(area, the pixels to fill there, their colour) where the patch lies on one flat colour and at
-        `most` as many marks meet it, or () on the pattern of a screen."""
+        `most` as many marks meet it, or () on a shaded ground or a screen."""
+        x, y, w, h = at
         area = np.s_[max(0, y - r):y + h + r, max(0, x - r):x + w + r]
         patch = labels[area] == i
         ring = _grown(patch, r) & ground[area]
@@ -664,19 +666,20 @@ def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | N
         clear_share, flat_share = _FLAT_CLEAR_SHARE, _FLAT_SHARE
         if not meets.any() and (floating or not (patch & rim[area]).any()):
             clear_share, flat_share = _FREE_CLEAR_SHARE if floating else clear_share, _FREE_FLAT_SHARE
-        if clear.sum() >= clear_share * ring.sum() and (off[clear] <= _FLAT_SPREAD).mean() >= flat_share \
-                and places <= most and (meets & (off > _STROKE_CONTRAST)).sum() <= _FLAT_ART_PX \
-                and not _shaded(page[area], clear):
+        if clear.any() and ((off[clear] <= _FLAT_SPREAD).mean() < flat_share or _shaded(page[area], clear)):
+            return ()
+        if clear.any() and clear.sum() >= clear_share * ring.sum() and places <= most \
+                and (meets & (off > _STROKE_CONTRAST)).sum() <= _FLAT_ART_PX:
             return area, patch & ~rim[area], colour
         return None
 
     for i in range(1, count):
-        x, y, w, h = (int(v) for v in stats[i, :4])
-        fills = [flat(labels, i, x, y, w, h, 0 if on_paper else 1)]
+        whole = tuple(int(v) for v in stats[i, :4])
+        fills = [flat(labels, i, whole, 0 if on_paper else 1)]
         if fills == [None] and (floating or blocked is None):
             # A long line of letters that meets a drawing at one end stands on blank paper for the rest of it.
             # Between two such places the drawing can run on under the letters.
-            fills = [flat(piece, i, *at, 0) for piece, at in _stretches(labels, i, x, y, w, h)]
+            fills = [flat(piece, i, at, 0) for piece, at in _stretches(labels, i, whole)]
             met = [n for n, fill in enumerate(fills) if not fill]
             fills = [fill for n, fill in enumerate(fills) if not met or not met[0] <= n <= met[-1]]
         for area, patch, colour in filter(None, fills):
