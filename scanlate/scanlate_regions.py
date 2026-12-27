@@ -15,7 +15,7 @@ import numpy as np
 
 from scanlate import scanlate_tuning
 from scanlate.scanlate_balloons import (
-    TEXT_REGION_KINDS, _holds_balloon_interior, classify_text_regions, is_flat_dark_balloon,
+    SENTENCE_SIGN_CONFIDENCE, TEXT_REGION_KINDS, _holds_balloon_interior, classify_text_regions, is_flat_dark_balloon,
 )
 from scanlate.scanlate_detect import inset_box_for_ocr
 from scanlate.scanlate_page_decode import page_gray
@@ -463,7 +463,7 @@ def reclassify_wordy_sfx(regions: list) -> int:
         if (chars > scanlate_tuning.SFX_MAX_CHARS or lines > scanlate_tuning.SFX_MAX_LINES
                 or _reads_as_japanese_sentence(text) or _reads_as_korean_sentence(text)
                 or _reads_as_chinese_sentence(text)):
-            region["kind"], region["kind_rule"] = "sign", "wordy_sfx"
+            region.update(kind="sign", kind_rule="wordy_sfx", kind_confidence=SENTENCE_SIGN_CONFIDENCE)
             changed += 1
     return changed
 

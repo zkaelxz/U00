@@ -82,6 +82,9 @@ def _classified(gray, b: dict) -> dict:
 
 # kind_confidence of a balloon by the shape that showed it.
 LIGHT_KIND_CONFIDENCE = 0.75
+# Of a sentence first taken for a sound effect; no other rule gives a sign this one, so it names the rule.
+# Under ART_SIGN_MAX_CONFIDENCE, so lettering too tangled in the drawing to be erased is still left as drawn.
+SENTENCE_SIGN_CONFIDENCE = 0.45
 _SHAPE_CONFIDENCE = {"outlined_interior": 0.6, "flat_dark": 0.6, "outlined_dark": 0.55, "burst": 0.5}
 
 
@@ -271,12 +274,14 @@ def one_tone(body) -> bool:
 
 
 def with_kind_rule(b: dict) -> dict:
-    """`b` with the rule that set its kind. The library keeps only the kind and its confidence, which names the two
+    """`b` with the rule that set its kind. The library keeps only the kind and its confidence, which names the
     rules that the erase and the lettering ask for."""
-    if b.get("kind_rule") or (b.get("kind") or "bubble") not in ("bubble", "narration"):
+    kind, confidence = b.get("kind") or "bubble", b.get("kind_confidence") or 0.0
+    if b.get("kind_rule") or kind not in ("bubble", "narration", "sign"):
         return b
-    rule = {scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE: "detector",
-            LIGHT_KIND_CONFIDENCE: "light"}.get(b.get("kind_confidence") or 0.0)
+    rules = ({SENTENCE_SIGN_CONFIDENCE: "wordy_sfx"} if kind == "sign" else
+             {scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE: "detector", LIGHT_KIND_CONFIDENCE: "light"})
+    rule = rules.get(confidence)
     return dict(b, kind_rule=rule) if rule else b
 
 

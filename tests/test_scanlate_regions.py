@@ -14,6 +14,7 @@ import pytest
 
 import db
 from scanlate import scanlate
+from scanlate import scanlate_balloons
 from scanlate import scanlate_watermark
 from scanlate import scanlate_censor
 from scanlate import scanlate_regions
@@ -690,6 +691,12 @@ class TestWordySfxBecomesSign:
         region = {"kind": "sfx", "source_text": "いいのか？任せても"}
         assert scanlate_regions.reclassify_wordy_sfx([region]) == 1
         assert region["kind"] == "sign"
+
+    def test_a_sentence_is_still_known_as_one_once_saved(self):
+        region = {"kind": "sfx", "kind_confidence": 0.5, "source_text": "いいのか？任せても"}
+        scanlate_regions.reclassify_wordy_sfx([region])
+        saved = {key: region[key] for key in ("kind", "kind_confidence", "source_text")}
+        assert scanlate_balloons.with_kind_rule(saved)["kind_rule"] == "wordy_sfx"
 
     @pytest.mark.parametrize("text", ["하지만언니가\n이렇게우니까", "아주 슬픈 일인가 봐", "왜냐하면", "어쩐지", "울고있지?"])
     def test_glowing_korean_narration_taken_for_an_effect_is_a_sign(self, text):
