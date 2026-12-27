@@ -274,6 +274,11 @@ def outdated_upgrade_specs() -> tuple:
 # Flavours of cv2, which every one of them fills; a new major is a deliberate install.
 _MAJOR_JUMP_HELD = frozenset({"opencv-python", "opencv-python-headless", "opencv-contrib-python"})
 
+# Packages whose own dependency is published only as a source package. The service's update helper
+# installs wheels only (installer/service_update.py), so one of these in the batch would fail the whole
+# run, ten packages put back for one.
+_SDIST_ONLY_DEPENDENCY = frozenset({"kiwipiepy"})
+
 
 def _major(version) -> int | None:
     match = re.match(r"\d+", str(version or ""))
@@ -283,9 +288,14 @@ def _major(version) -> int | None:
 def _batch_holds(dist: str, installed_version, target: str, mins: dict) -> bool:
     """Whether the "update the outdated" batch must leave this package for a
     deliberate install: a pinned GPU onnxruntime, a CPU onnxruntime beside the
-    GPU build (they share one folder), or a new OpenCV major past both the
-    installed one and the app's own minimum."""
+    GPU build (they share one folder), a new OpenCV major past both the
+    installed one and the app's own minimum, or a package the service helper
+    can't install without building from source."""
     canonical = diagnostics.canonical_dist(dist)
+    if canonical in _SDIST_ONLY_DEPENDENCY:
+        from services import pending_install_service
+        if pending_install_service.service_can_restart():
+            return True
     if canonical == "onnxruntime-gpu":
         return True
     if canonical == "onnxruntime" and diagnostics.get_installed_version("onnxruntime-gpu"):

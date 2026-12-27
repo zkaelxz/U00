@@ -782,6 +782,16 @@ def test_outdated_upgrade_holds_back_gpu_onnxruntime_and_cpu_beside_it(env, monk
     assert packages_svc.outdated_upgrade_specs() == (["budoux"], ["budoux==2.0"])
 
 
+def test_outdated_upgrade_leaves_kiwipiepy_out_only_where_the_helper_installs_wheels_only(env, monkeypatch):
+    # kiwipiepy's model package has no wheel, so on the service one such package would fail the whole batch.
+    from services import pending_install_service
+    _outdated(monkeypatch, ["budoux", "kiwipiepy"])
+    monkeypatch.setattr(pending_install_service, "service_can_restart", lambda: True)
+    assert packages_svc.outdated_upgrade_specs() == (["budoux"], ["budoux==2.0"])
+    monkeypatch.setattr(pending_install_service, "service_can_restart", lambda: False)
+    assert packages_svc.outdated_upgrade_specs()[0] == ["budoux", "kiwipiepy"]
+
+
 def test_outdated_upgrade_holds_back_an_opencv_major_the_app_does_not_need(env, monkeypatch):
     _outdated(monkeypatch, ["budoux", "opencv-python"],
               releases={"opencv-python": ["5.1.0.95", "6.0.0.1"]})
