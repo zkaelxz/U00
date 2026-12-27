@@ -40,6 +40,10 @@ html[data-style='soft'] .palette-btn,
 html[data-style='soft'] .jobs-menu-btn,
 html[data-style='soft'] .notify-bell-btn,
 html[data-style='soft'] .theme-menu-btn { border-color: var(--btn-edge); border-radius: var(--radius-pill); font-weight: 700; }
+/* The same shape for plain buttons and button links (frost.css explains both lists). The whole html selector sits
+   in :where() so a component's own radius and weight still win. */
+:where(html[data-style='soft']) button:where(:not([class]), .comic-zoom-level, .comic-divider-back, .comic-panel-close, .reader-aa, .reader-chapter-btn, .browse-back, .review-search-toggle, .review-editbar-step, .review-editbar-next):where(:not(:is(.sheet-menu, .phone-bar, .rail-brand, .translate-add-panel, .live-tabs, .snapshot-dramas, .watch-chapters, .read-along, .reader-chapter-list, .browse-segment, .library-segment, .sheet-reader) *)),
+:where(html[data-style='soft']) a.button-link { border-radius: var(--radius-pill); font-weight: 700; }
 html[data-style='soft'] .btn.btn-primary:not(:disabled),
 html[data-style='soft'] .btn.btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 80%, #000)); border-color: transparent; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 40%, transparent); }
 html[data-style='soft'] .btn.btn-ghost { background: transparent; border-color: transparent; box-shadow: none; }
