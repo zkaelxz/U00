@@ -98,7 +98,8 @@ def post_upload_and_transcribe(
              summary="Job: download a drama's audio/video from a URL with yt-dlp, on the PC",
              description="The URL must be a public http(s) address (checked before anything "
                          "starts). The download always runs on the PC; a request from away "
-                         "leaves out the PC owner's saved yt-dlp cookies. Replacing existing audio needs confirm_replace_audio=true "
+                         "leaves out the PC owner's saved yt-dlp cookies, except one retry with them for a signed-in "
+                         "account's YouTube link refused as a bot check (public videos only). Replacing existing audio needs confirm_replace_audio=true "
                          "(422 with details.reason \"confirm_replace_audio\" otherwise). Poll "
                          "GET /api/jobs/{job_id}; cancel with POST /api/jobs/{job_id}/cancel. Up to 3 "
                          "downloads run at once, started at least 20 s apart; more wait in line "
@@ -119,6 +120,7 @@ def post_download_url(request: Request, body: MediaUrlDownloadRequest, drama_id:
         drama_id, body.url, body.audio_only, body.confirm_replace_audio, body.allow_long,
         body.part_start, body.part_end, body.exact_cuts, body.max_height, body.keep_lines,
         use_site_captions=body.use_site_captions, use_saved_cookies=is_at_pc(request),
+        login_after_bot_check=url_media_service.is_signed_in_account(request.state.principal),
         principal=request.state.principal)
 
 
