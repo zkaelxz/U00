@@ -94,7 +94,9 @@ def test_plain_paper_without_a_frame_gives_no_inside():
 
 @pytest.mark.parametrize("confidence, kind, rule", [
     (scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE, "bubble", "detector"),
-    (scanlate_balloons.LIGHT_KIND_CONFIDENCE, "bubble", "light"), (0.6, "bubble", None), (0.8, "sign", None)])
+    (scanlate_balloons.LIGHT_KIND_CONFIDENCE, "bubble", "light"), (0.6, "bubble", None), (0.8, "sign", None),
+    (scanlate_balloons.SENTENCE_SIGN_CONFIDENCE, "sign", "wordy_sfx"),
+    (scanlate_balloons.SENTENCE_SIGN_CONFIDENCE, "bubble", None), (0.5, "sign", None)])
 def test_a_page_of_the_library_gets_back_the_rule_that_set_a_kind(confidence, kind, rule):
     assert scanlate_balloons.with_kind_rule({"kind": kind, "kind_confidence": confidence}).get("kind_rule") == rule
 
