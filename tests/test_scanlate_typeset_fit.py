@@ -304,6 +304,14 @@ def test_squeezing_is_on_by_default_and_stays_inside_the_balloon():
     assert not (ink & ~mask).any()
 
 
+def test_a_text_that_fits_its_balloon_at_no_size_is_set_smaller_instead_of_running_out_of_it():
+    mask = _narrow_oval(40, 62)
+    img, rep = _lettered(mask, squeeze=True)
+    assert rep["size"] <= scanlate_tuning.TYPESET_SMALLEST_PX and rep["squeeze"] < 1
+    ink = np.asarray(img.convert("L")) < 128
+    assert ink.any() and not (ink & ~mask).any()
+
+
 def test_turning_squeeze_off_restores_the_plain_fit(monkeypatch):
     mask = _narrow_oval()
     _img, rep = _lettered(mask, squeeze=False)

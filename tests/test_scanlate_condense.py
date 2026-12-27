@@ -213,6 +213,19 @@ def test_a_balloon_whose_text_fits_at_no_size_is_trimmed_as_far_as_allowed():
     assert changed == bubbles and bubbles[0]["translated_text"] == "What's the deal with the Manticores?"
 
 
+def test_a_balloon_text_that_still_runs_out_is_trimmed_once_more_and_never_under_the_least_share():
+    line = "So, what's the deal with the Manticores at the pass?"
+    first, second = "So what's the deal with the Manticores up there?", "What's the deal with the Manticores?"
+    for last, kept in ((second, second), ("Manticores?", first)):
+        bubbles, asked, answers = [{"kind": "bubble", "translated_text": line}], [], [first, last]
+        changed = scanlate_condense.condense_long_texts(
+            bubbles, lambda b: scanlate_tuning.TYPESET_SMALLEST_PX - 1,
+            lambda wanted: asked.append(wanted) or {"0": answers[len(asked) - 1]}, "bubble")
+        assert [a["0"][0] for a in asked] == [line, first]
+        assert 0.6 * len(line) < asked[1]["0"][1] < asked[0]["0"][1]
+        assert changed == bubbles and bubbles[0]["translated_text"] == kept
+
+
 def test_floating_text_without_an_outline_is_shortened_only_when_it_runs_out_of_its_box():
     page = np.full((400, 400), 128, np.uint8)
     line = "Which side am I supposed to take here?"

@@ -549,14 +549,32 @@ def _lowered_in_cut_balloon(laid_out, mask):
     return laid_out
 
 
+def _pressed_in(draw, text, mask, font_size, load_font, rect_layout, style, balance, cut_bottom):
+    """(factor, layout, stretched mask) as from _squeezed, for a text that fits its balloon at no size: narrower
+    letters first, then letters under the smallest size. None when even those run out of it."""
+    t = scanlate_tuning
+    h, w = mask.shape
+    for size in t.TYPESET_LAST_RESORT_PX:
+        for factor in t.TYPESET_LAST_RESORT_FACTORS:
+            wide = max(w, round(w / factor))
+            stretched = mask[:, np.minimum((np.arange(wide) * w) // wide, w - 1)]
+            laid_out = _layout_balloon_text(draw, text, stretched, min(style.scaled(size), font_size), load_font,
+                                            rect_layout, style, None, balance)
+            if laid_out is not None:
+                return factor, (_lowered_in_cut_balloon(laid_out, stretched) if cut_bottom else laid_out), stretched
+    return None
+
+
 def _squeeze_drawn(image, box, draw, text, mask, laid_out, font_size, load_font, rect_layout, style, balance,
                    cut_bottom, align, fill, report) -> bool:
     """Draws the text narrower-lettered when the normal layout is under the comfortable size and a squeeze
-    reaches it; False leaves the normal layout to be drawn."""
+    reaches it, or when there is no layout that stays in the balloon; False leaves the normal layout to be drawn."""
     if not scanlate_tuning.TYPESET_SQUEEZE_FACTORS or (
             laid_out is not None and laid_out[0].size >= scanlate_tuning.TYPESET_COMFORT_PX):
         return False
     squeezed = _squeezed(draw, text, mask, font_size, load_font, rect_layout, style, balance, cut_bottom)
+    if squeezed is None and laid_out is None:
+        squeezed = _pressed_in(draw, text, mask, font_size, load_font, rect_layout, style, balance, cut_bottom)
     if squeezed is None:
         return False
     factor, stretched_laid, stretched_mask = squeezed
