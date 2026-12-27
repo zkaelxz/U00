@@ -86,8 +86,11 @@ REPEAT_GAP_NOTE = "check: the same line came back several times with long gaps; 
 REPEAT_MIN_RUN_SINGLE_CHAR = LOOP_MIN_REPEATS_SINGLE_CHAR
 # A cry or a rejoinder of up to this many characters ("好痛", "你干嘛") said several times in a
 # row comes back as one segment per copy, each fully confident, exactly like a loop on silence;
-# only the count tells them apart, so these need as many copies as a single character does.
+# only the count and the copies' length tell them apart, so these need as many copies as a single
+# character does, unless a copy lasts longer than a person says so few words (a loop on silence
+# stretches its copies across the quiet).
 REPEAT_SHORT_PHRASE_CHARS = 3
+REPEAT_SHORT_PHRASE_MAX_SEC = 2.0
 _LOOP_RES = (
     re.compile(r"(.)\1{%d,}" % (LOOP_MIN_REPEATS_SINGLE_CHAR - 1), re.S),
     re.compile(r"(.{2,%d}?)\1{%d,}" % (LOOP_MAX_PHRASE_CHARS, LOOP_MIN_REPEATS_PHRASE - 1), re.S),
@@ -529,8 +532,9 @@ def filter_hallucinated_segments(segments, min_repeat_count: int = DEFAULT_REPEA
             end += 1
         # A count under 2 would collapse every ordinary line; it means "off".
         needed = min_repeat_count
-        if (needed >= DEFAULT_REPEAT_COUNT and 1 <= len(norm) <= REPEAT_SHORT_PHRASE_CHARS
-                and len(_CJK_CHAR_RE.findall(segments[i]["text"])) == len(norm)):
+        short_phrase = (needed >= DEFAULT_REPEAT_COUNT and 1 <= len(norm) <= REPEAT_SHORT_PHRASE_CHARS
+                        and len(_CJK_CHAR_RE.findall(segments[i]["text"])) == len(norm))
+        if short_phrase:
             needed = max(needed, REPEAT_MIN_RUN_SINGLE_CHAR)
         loops = min_repeat_count >= 2
         run_length = end - i
@@ -539,7 +543,11 @@ def filter_hallucinated_segments(segments, min_repeat_count: int = DEFAULT_REPEA
             j = i + 1
             while j < end and _close_in_time(segments[j - 1], segments[j]):
                 j += 1
-            if loops and (j - i) >= needed:
+            limit = needed
+            if short_phrase and any(
+                    seg["end"] - seg["start"] > REPEAT_SHORT_PHRASE_MAX_SEC for seg in segments[i:j]):
+                limit = min_repeat_count
+            if loops and (j - i) >= limit:
                 kept.append(segments[i])
                 for seg in segments[i + 1:j]:
                     _record_drop(seg, DROP_REPEAT)

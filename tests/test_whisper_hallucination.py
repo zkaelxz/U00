@@ -65,6 +65,15 @@ class TestFilterHallucinatedSegments:
         loop = [self._seg(100 + i, 100.8 + i, "好痛") for i in range(12)]
         assert filter_hallucinated_segments(loop) == [loop[0]]
 
+    def test_a_short_cry_whose_copies_stretch_across_the_quiet_collapses(self):
+        # Copies of 0.4 to 4 s, as a loop over breathing leaves them, are not a person saying it again.
+        lengths = [1.4, 0.7, 2.3, 1.7, 0.4, 3.0, 4.3]
+        loop, t = [], 100.0
+        for length in lengths:
+            loop.append(self._seg(t, t + length, "好痛"))
+            t += length
+        assert filter_hallucinated_segments(loop) == [loop[0]]
+
     def test_a_longer_phrase_collapses_at_four_copies(self):
         loop = [self._seg(100 + i, 100.8 + i, "你到底在干嘛") for i in range(4)]
         assert filter_hallucinated_segments(loop) == [loop[0]]
