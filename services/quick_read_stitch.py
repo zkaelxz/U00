@@ -26,8 +26,10 @@ QUIET_EDGE_SPECK_PX = 2
 # neighbouring rows inside each picture.
 SEAM_MATCH_GREY = 35
 SEAM_MATCH_RATIO = 2.0
-# Only two pages at a time, so the pair stays under the reader's 3 MP per-region cap.
-PAGE_PAIR_MAX_PIXELS = 3_000_000
+# Only two pages at a time. The model's 3 MP cap is per inpainted region (a balloon), not per picture;
+# 3.6 MP lets two 760x2200 pages join as one picture, which is read like the 2.5 MP chunks already are.
+# Pairs past it fall back to the cut-at-a-gutter reading in quick_read_pairs.
+PAGE_PAIR_MAX_PIXELS = 3_600_000
 PAGE_PAIR_WIDTH_TOLERANCE = 3
 # Two pictures that meet in the same dark flat colour (a caption's glow on black, at the very edge or a
 # few rows in) with drawing this close on both sides are one picture: the edge test calls a plain or
