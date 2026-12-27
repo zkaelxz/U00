@@ -391,12 +391,17 @@ FLOATING_ROOM_MAX_SHARE = 0.5
 FLOATING_ROOM_STEP_PX = 4
 # A box this many times taller than wide held a column of letters.
 FLOATING_ROOM_COLUMN = 1.5
+FLOATING_ROOM_LONG_COLUMN = 3
 # The room must let the letters grow this much before English is set over the art its original stood on.
 FLOATING_OVER_ART_MIN_GAIN = 1.15
 # Of the box that such English takes, once the balloons beside it are cut off.
 FLOATING_BOX_MIN_SHARE = 0.7
 # Blank paper is this even, noise of a saved picture included.
 FLOATING_ROOM_PAPER_SPREAD = 20
+# A mark no larger, with no more than this share of such marks in the square round it, is a leftover speck.
+FLOATING_ROOM_SPECK_PX = 24
+FLOATING_ROOM_SPECK_VIEW_PX = 61
+FLOATING_ROOM_SPECK_SHARE = 0.004
 # In a balloon with a notch, lobe or tail, each line keeps this share of its lettering's height
 # clear of the outline on both sides; with the outline margin alone, one long line ran from edge to
 # edge of a round lobe. Ovals get none: there it only shrank text that already fitted.

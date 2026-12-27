@@ -26,7 +26,8 @@ def on_blank_paper(gray, b: dict, mask, others: list) -> list:
     """The (box, mask) pairs that floating lettering `b` may use, grown over the blank paper round it: the finder
     draws that box tight round the original's letters, which English seldom fits. `gray` is the page after the
     erase. Each stops short of any drawing or outline, and of the boxes in `others`. A column of letters also
-    gets a pair for its middle, top and bottom half, which can grow where a drawing lies beside the rest."""
+    gets a pair for its middle, top and bottom half, and a long one for its top and bottom third, which can
+    grow where a drawing lies beside the rest."""
     import cv2
 
     left, top, right, bottom = b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"]
@@ -34,22 +35,37 @@ def on_blank_paper(gray, b: dict, mask, others: list) -> list:
     if left < 0 or top < 0 or gray[here].shape != mask.shape or not mask.any():
         return []
     blank = np.abs(gray.astype(int) - int(np.median(gray[here][mask]))) <= t.FLOATING_ROOM_PAPER_SPREAD
+    blank |= _stray_specks(~blank)
     for o in others:
         blank[max(0, o["y"]):max(0, o["y"] + o["h"]), max(0, o["x"]):max(0, o["x"] + o["w"])] = False
     # The margin that `mask` keeps to the edge of the box would part the new room from the old.
     size = 2 * t.TYPESET_OUTLINE_MARGIN_PX + 1
     clear = cv2.erode(blank.astype(np.uint8), np.ones((size, size), np.uint8)) > 0
     clear[here] |= mask
-    half = b["h"] // 2
+    half, third = b["h"] // 2, b["h"] // 3
     bands = [(top, bottom)]
     if b["h"] >= t.FLOATING_ROOM_COLUMN * b["w"]:
         bands += [(top + half // 2, top + half // 2 + half), (top, top + half), (bottom - half, bottom)]
+    if b["h"] >= t.FLOATING_ROOM_LONG_COLUMN * b["w"]:
+        bands += [(top, top + third), (bottom - third, bottom)]
     found = []
     for y0, y1 in bands:
         x0, y0, x1, y1 = _grown_over(blank, left, y0, right, y1, int(t.FLOATING_ROOM_MAX_SHARE * max(b["w"], b["h"])))
         if x1 - x0 > b["w"] or y1 - y0 > b["h"]:
             found.append(({**b, "x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0}, clear[y0:y1, x0:x1]))
     return found
+
+
+def _stray_specks(marks):
+    """The few single specks of `marks` that the erase leaves on blank paper; the dots of a screen are many."""
+    import cv2
+
+    labels, stats = cv2.connectedComponentsWithStats(marks.astype(np.uint8), connectivity=8)[1:3]
+    small = stats[:, cv2.CC_STAT_AREA] <= t.FLOATING_ROOM_SPECK_PX
+    small[0] = False
+    specks = small[labels]
+    near = cv2.blur(specks.astype(np.float32), (t.FLOATING_ROOM_SPECK_VIEW_PX,) * 2)
+    return specks & (near <= t.FLOATING_ROOM_SPECK_SHARE)
 
 
 def beside(b: dict, others: list) -> dict | None:
