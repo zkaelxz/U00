@@ -939,12 +939,51 @@ def test_failure_reason_is_empty_for_anything_unrecognised_and_never_echoes_it()
 
 def test_a_recognised_failure_shows_the_sentence_before_the_generic_text(client, env, monkeypatch):
     def boom(self, url, download=True):
-        raise RuntimeError("ERROR: [youtube] abc: Sign in to confirm you're not a bot.")
+        raise RuntimeError("ERROR: [youtube] abc: The video is not available in your country.")
     monkeypatch.setattr(FakeYDL, "extract_info", boom)
     did = _drama()
     st = _run(client, did)
     assert st["status"] == "error" and st["error"].endswith(svc._FAILED)
-    assert "sign in" in st["error"].lower() and "abc" not in st["error"]
+    assert "region" in st["error"].lower() and "abc" not in st["error"]
+    _no_tmp(did)
+
+
+def _refused_sign_in(monkeypatch):
+    def boom(self, url, download=True):
+        raise RuntimeError("ERROR: [youtube] abc: Sign in to confirm you're not a bot.")
+    monkeypatch.setattr(FakeYDL, "extract_info", boom)
+
+
+@pytest.mark.parametrize("saved,away,advice", [
+    ({"cookies_browser": None, "cookies_file": "cookies.txt"}, False, "_SIGN_IN_USED_COOKIES"),
+    ({"cookies_browser": None, "cookies_file": "cookies.txt"}, True, "_SIGN_IN_AWAY"),
+    ({"cookies_browser": None, "cookies_file": None}, False, "_SIGN_IN_NO_COOKIES"),
+    ({"cookies_browser": None, "cookies_file": None}, True, "_SIGN_IN_NO_COOKIES")])
+def test_a_sign_in_refusal_says_what_the_saved_login_did(client, env, monkeypatch, saved, away, advice):
+    import logging
+
+    import applog
+    lines = []
+
+    class Grab(logging.Handler):
+        def emit(self, record):
+            lines.append(record.getMessage())
+    grab = Grab(level=logging.INFO)
+    applog.get_logger().addHandler(grab)
+    monkeypatch.setattr(applog.get_logger(), "level", logging.INFO)
+    _refused_sign_in(monkeypatch)
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: saved)
+    did = _drama()
+    try:
+        svc.start_url_download(did, URL, True, use_saved_cookies=not away)
+        st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    finally:
+        applog.get_logger().removeHandler(grab)
+    assert st["status"] == "error" and st["error"].endswith(f"{svc._SIGN_IN} {getattr(svc, advice)}")
+    assert "abc" not in st["error"] and svc._FAILED not in st["error"]
+    expected = ("used" if advice == "_SIGN_IN_USED_COOKIES" else
+                "not used (started away from the PC)" if away else "not used (none saved)")
+    assert any(f"saved cookies {expected}." in line for line in lines)
     _no_tmp(did)
 
 

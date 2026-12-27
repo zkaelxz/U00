@@ -395,6 +395,13 @@ _DNS_RE = re.compile(r"failed to resolve|getaddrinfo|name or service not known|"
                      r"temporary failure in name resolution|nodename nor servname|"
                      r"no address associated with hostname", re.I)
 _PRIVATE = "The video is private or unavailable."
+_SIGN_IN = "The site asked to sign in, or is treating this PC as a bot."
+_SIGN_IN_USED_COOKIES = ("Your saved login was used and refused, so it may have expired. Save a fresh "
+                         "cookies file in Settings (Advanced, Program locations).")
+_SIGN_IN_AWAY = ("This download started away from the PC, so your saved login wasn't used. Start it "
+                 "from the PC's own window.")
+_SIGN_IN_NO_COOKIES = ("No login is saved. A cookies file from a signed-in browser, saved in "
+                       "Settings (Advanced, Program locations), can get past this.")
 # First match wins, so the specific causes come before "sign in": YouTube's
 # private, age-gated and members-only messages also ask to sign in.
 _FAILURE_REASONS = (
@@ -406,7 +413,7 @@ _FAILURE_REASONS = (
      "The video isn't available in this region."),
     (r"private video", _PRIVATE),
     (r"sign in|confirm you.re not a bot|login required|log in",
-     "The site asked to sign in, or is treating this PC as a bot."),
+     _SIGN_IN),
     (r"requested format is not available|no video formats|no formats|javascript runtime|"
      r"challenge solving|n.?sig",
      "No downloadable format was found: yt-dlp may need an update (Diagnostics > Packages > Check for package updates) or a JavaScript runtime."),
@@ -432,6 +439,29 @@ def _failure_reason(exc: BaseException) -> str:
         if rx.search(haystack):
             return text
     return ""
+
+
+def _failure_text(reason: str, cookies: dict, options: dict) -> str:
+    """The error line for a failed download. A sign-in refusal names what the saved login did,
+    because the generic "may be private or need an update" advice sends people the wrong way."""
+    if reason != _SIGN_IN:
+        return f"{reason} {_FAILED}" if reason else _FAILED
+    if cookies.get("cookies_browser") or cookies.get("cookies_file"):
+        return f"{reason} {_SIGN_IN_USED_COOKIES}"
+    if not options.get("use_saved_cookies", True) and any(settings_service.get_cookie_settings().values()):
+        return f"{reason} {_SIGN_IN_AWAY}"
+    return f"{reason} {_SIGN_IN_NO_COOKIES}"
+
+
+def _log_cookie_use(job_id: str, cookies: dict, options: dict) -> None:
+    """One log line saying whether the saved login went to yt-dlp, for a refusal that asks for a sign-in."""
+    if cookies.get("cookies_browser") or cookies.get("cookies_file"):
+        state = "used"
+    elif not options.get("use_saved_cookies", True):
+        state = "not used (started away from the PC)"
+    else:
+        state = "not used (none saved)"
+    applog.get_logger().info("URL download %s: saved cookies %s.", job_id, state)
 
 
 ERROR_SNIPPET_MAX = 200
@@ -651,6 +681,7 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
     cookies = settings_service.get_cookie_settings() if options.get("use_saved_cookies", True) else {}
     if ranged and (cookies.get("cookies_browser") or cookies.get("cookies_file")):
         raise RuntimeError(_PART_NO_COOKIES)
+    _log_cookie_use(job_id, cookies, options)
     section = ranged and options.get("part_end") is not None
     wall = _WallClock(extended=bool(options.get("exact_cuts") and section),
                       may_extend=bool(options.get("allow_long")))
@@ -718,7 +749,7 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
         if snippet:
             # Shown only in the Jobs page's Details panel, never in the error line.
             background_jobs.set_result(job_id, {"kind": "url_media", "error_detail": snippet})
-        raise RuntimeError(f"{reason} {_FAILED}" if reason else _FAILED)
+        raise RuntimeError(_failure_text(reason, cookies, options))
     real = os.path.realpath(path)
     if not real.startswith(os.path.realpath(tmp) + os.sep) or not os.path.isfile(real):
         raise RuntimeError(_FAILED)
