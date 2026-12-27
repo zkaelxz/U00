@@ -1242,7 +1242,7 @@ read most frames agreed on. A line starts and ends halfway between the sampled f
 (or last) seen and the one next to it, so its times are within half the "Hardsub interval" of the caption's. A read missing one line of a caption (the translation under the original) still
 counts as that caption, and a caption of 8 or more characters read in a single sample is kept. With RapidOCR it also finds text that does not belong to the captions (a
 stream's chat panel, corner labels, a clock, a card that stays put), leaves it out of the read and takes the caption
-rows from the remaining text, all found again for each video. Limits: the other
+rows from the remaining text, all found again for each video. A prompt card that holds one text for 8 seconds or more while three or more different captions come and go beside it is left out of those lines too, even when it is read a little differently each time. Limits: the other
 engines read one caption band only, a static logo can outscore a faint caption, and it is slower than audio transcription (raise the
 "Hardsub interval" to speed it up). For Chinese, Korean and Japanese titles the Hardsub OCR picker starts on
 Auto: RapidOCR, then PaddleOCR, then Tesseract only if neither is installed (Tesseract is a separate program
