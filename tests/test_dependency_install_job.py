@@ -788,8 +788,12 @@ def test_outdated_upgrade_leaves_kiwipiepy_out_only_where_the_helper_installs_wh
     _outdated(monkeypatch, ["budoux", "kiwipiepy"])
     monkeypatch.setattr(pending_install_service, "service_can_restart", lambda: True)
     assert packages_svc.outdated_upgrade_specs() == (["budoux"], ["budoux==2.0"])
+    mins = {"kiwipiepy": "0.25.1"}
+    monkeypatch.setattr(packages_svc.dependency_updates, "installed_dist_version", lambda n: (n, "0.24.1"))
+    assert packages_svc._package_info("kiwipiepy", True, {"kiwipiepy"}, mins)["below_min"] is False
     monkeypatch.setattr(pending_install_service, "service_can_restart", lambda: False)
     assert packages_svc.outdated_upgrade_specs()[0] == ["budoux", "kiwipiepy"]
+    assert packages_svc._package_info("kiwipiepy", True, {"kiwipiepy"}, mins)["below_min"] is True
 
 
 def test_outdated_upgrade_holds_back_an_opencv_major_the_app_does_not_need(env, monkeypatch):

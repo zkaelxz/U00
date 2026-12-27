@@ -280,6 +280,13 @@ _MAJOR_JUMP_HELD = frozenset({"opencv-python", "opencv-python-headless", "opencv
 _SDIST_ONLY_DEPENDENCY = frozenset({"kiwipiepy"})
 
 
+def _cannot_install_here(canonical: str) -> bool:
+    if canonical not in _SDIST_ONLY_DEPENDENCY:
+        return False
+    from services import pending_install_service
+    return pending_install_service.service_can_restart()
+
+
 def _major(version) -> int | None:
     match = re.match(r"\d+", str(version or ""))
     return int(match.group()) if match else None
@@ -292,10 +299,8 @@ def _batch_holds(dist: str, installed_version, target: str, mins: dict) -> bool:
     installed one and the app's own minimum, or a package the service helper
     can't install without building from source."""
     canonical = diagnostics.canonical_dist(dist)
-    if canonical in _SDIST_ONLY_DEPENDENCY:
-        from services import pending_install_service
-        if pending_install_service.service_can_restart():
-            return True
+    if _cannot_install_here(canonical):
+        return True
     if canonical == "onnxruntime-gpu":
         return True
     if canonical == "onnxruntime" and diagnostics.get_installed_version("onnxruntime-gpu"):
@@ -449,7 +454,8 @@ def _package_info(name: str, installed: bool, offered: set, mins: dict | None = 
     # minimum doesn't apply to it and its missing "onnxruntime" record is not damage.
     gpu_ort = (name == "onnxruntime" and diagnostics.get_installed_version("onnxruntime-gpu") is not None
                and diagnostics.get_installed_version("onnxruntime") is None)
-    if gpu_ort:
+    # A minimum nothing here can reach would only be a warning the owner can't clear.
+    if gpu_ort or _cannot_install_here(diagnostics.canonical_dist(dist)):
         min_version = None
     dep = diagnostics.OPTIONAL_DEPENDENCIES.get(name)
     reason = diagnostics.NOT_OFFERED_FOR_INSTALL.get(diagnostics.canonical_dist(dist))
