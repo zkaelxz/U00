@@ -1050,6 +1050,9 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
             scanlate_text_mask.erase_region(page, b, text_mask, inside):
         scanlate_mopup.clean(page, b, before, inside)
         return
+    if text_mask is not None and b.get("kind") in ("sign", "sfx") and \
+            scanlate_text_mask.clear_on_flat_ground(page, text_mask, b):
+        return
     # A sign's or sound effect's box is painted whole below, which fits lettering that fills it. In a
     # loose box (a cover title with a figure beside it) that would paint out the art too.
     if text_mask is not None and b.get("kind") in ("sign", "sfx") and \

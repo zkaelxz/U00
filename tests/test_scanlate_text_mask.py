@@ -265,11 +265,45 @@ def test_a_loose_sign_box_loses_its_lettering_and_keeps_the_figure_beside_it(kin
 def test_a_sign_box_filled_by_its_lettering_is_still_painted_whole(monkeypatch):
     page, mask = _loose_sign_page()
     mask[40:160:20, 50:95] = True
+    page[:, :45] = 200          # on two tones, so no one colour can go over all of it
     whole = []
     monkeypatch.setattr(scanlate_render, "inpaint_region", lambda _path, box, **_k: whole.append(box))
     sign = {"x": 45, "y": 35, "w": 55, "h": 130, "kind": "sign"}
     scanlate_render.erase_lettering("p.png", sign, page, None, text_mask=mask)
     assert len(whole) == 1
+
+
+def _on_black(rim=0):
+    page, letters = np.full((200, 300, 3), 12, np.uint8), np.zeros((200, 300, 3), np.uint8)
+    for box in ((90, 80, 130, 88), (106, 80, 114, 130), (150, 80, 158, 130), (150, 100, 190, 108)):
+        cv2.rectangle(page, (box[0] - rim, box[1] - rim), (box[2] + rim, box[3] + rim), (250,) * 3, -1)
+        cv2.rectangle(letters, box[:2], box[2:], (255,) * 3, -1)
+    if rim:
+        page[letters > 0] = 12
+    return page, letters[..., 0] > 0
+
+
+@pytest.mark.parametrize("kind", ["sign", "sfx"])
+@pytest.mark.parametrize("rim", [0, 6])
+def test_lettering_alone_on_a_black_panel_leaves_plain_black(kind, rim):
+    page, letters = _on_black(rim)
+    box = {"x": 84, "y": 74, "w": 114, "h": 64, "kind": kind}
+    scanlate_render.erase_lettering("p.png", box, page, None, text_mask=letters)
+    assert (page == 12).all()
+
+
+@pytest.mark.parametrize("drawn", ["a figure in the box", "a plate under the letters", "art round the box"])
+def test_a_box_that_holds_more_than_lettering_is_not_painted_over(drawn):
+    page, letters = _on_black()
+    box = {"x": 84, "y": 74, "w": 114, "h": 64, "kind": "sign"}
+    if drawn == "a figure in the box":
+        page[112:134, 166:194] = 120
+    elif drawn == "a plate under the letters":
+        page[76:136, 86:196] = np.where(letters[76:136, 86:196, None], 12, 250)
+    else:
+        page[66:72, 60:220] = 90
+    before = page.copy()
+    assert not tm.clear_on_flat_ground(page, letters, box) and (page == before).all()
 
 
 def _two_words():
@@ -556,8 +590,8 @@ def test_only_lettering_on_one_flat_colour_is_filled_without_the_model(scribblin
 
 
 @pytest.mark.parametrize("marks", [
-    [(np.s_[:42, 150:156], 20)],                                                    # a drawing's tip
-    [(np.s_[:42, x:x + 4], 190) for x in (90, 180)],                                # pale lines through the lettering
+    [(np.s_[:42, x:x + 6], 20) for x in (44, 250)],                                 # the tips of two drawings
+    [(np.s_[:42, x:x + 4], 190) for x in (50, 90, 180, 248)],                       # pale lines through the lettering
     [(np.s_[60:62], 215)],                                                          # a paler line right across it
 ])
 def test_a_flat_ground_with_a_drawing_running_into_the_lettering_is_left_to_the_model(marks):
@@ -567,6 +601,18 @@ def test_a_flat_ground_with_a_drawing_running_into_the_lettering_is_left_to_the_
     mask = np.zeros((120, 300), np.uint8)
     mask[40:80, 40:260] = 255
     assert (tm.fill_flat_ground(page, mask) == mask).all()
+
+
+def test_only_the_letters_beside_a_drawing_are_left_to_the_model():
+    page = np.full((120, 300, 3), 240, np.uint8)
+    page[:4, 150:242] = page[:42, 236:242] = 20         # a drawing's tip at the last letters
+    page[36:42, 60:64] = page[36:42, 90:94] = 60        # furigana cut by the box, which the mask missed
+    mask = np.zeros((120, 300), np.uint8)
+    mask[40:80, 40:260] = 255
+    page[mask > 0] = 0
+    rest = tm.fill_flat_ground(page, mask, floating=True)
+    assert not rest[:, :200].any() and (page[40:80, 40:200] == 240).all()
+    assert (rest[40:80, 230:260] == 255).all()
 
 
 def test_faint_print_that_begins_beside_the_lettering_does_not_stop_the_flat_fill():

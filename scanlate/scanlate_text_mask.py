@@ -164,6 +164,11 @@ _WIDE_VIEW_MIN_PX = 1300  # letters that hide less than this leave enough of the
 _MIN_MASK_PX = 20  # fewer pixels are specks, not lettering
 _LOOSE_BOX_SHARE = 0.5  # a box the grown lettering covers less of than this holds something else too
 _LOOSE_BOX_SPAN = 0.8  # of the box's width and height, from the first letter to the last
+_ALONE_PAD_PX = 6  # past a sign's box, which can cut the rim of its letters
+_ALONE_RING_PX = 4  # of that, what has to be one flat colour
+_RIM_SHARE = 0.35  # of the box's short side: a rim, or a furigana the model missed, reaches no further
+_PLATE_SHARE = 0.8  # of its own extent; what fills more is a plate or a ribbon that the lettering is on
+_NOISE_SHARE = 0.005
 _SOLID_RADIUS_SHARE = 0.2  # of the box's short side; even a single bold character's strokes are thinner
 
 
@@ -389,6 +394,29 @@ def lettering_beside_a_drawing(page: np.ndarray, page_mask: np.ndarray, box: dic
     return radius >= _SOLID_RADIUS_SHARE * min(own.shape)
 
 
+def clear_on_flat_ground(page: np.ndarray, page_mask: np.ndarray, box: dict) -> bool:
+    """Paints the whole of a sign's or sound effect's `box` in the one flat colour all round it (in place).
+    False, with nothing painted, when the ground is not flat or the box holds more than lettering and its rim."""
+    pad, h, w = _ALONE_PAD_PX, *page.shape[:2]
+    y0, x0 = max(0, int(box["y"]) - pad), max(0, int(box["x"]) - pad)
+    area = np.s_[y0:min(h, int(box["y"]) + int(box["h"]) + pad), x0:min(w, int(box["x"]) + int(box["w"]) + pad)]
+    letters, edge = page_mask[area], np.ones(page_mask[area].shape, bool)
+    edge[_ALONE_RING_PX:-_ALONE_RING_PX, _ALONE_RING_PX:-_ALONE_RING_PX] = False
+    if int(letters.sum()) < _MIN_MASK_PX:
+        return False
+    colour = np.median(page[area][edge], axis=0)
+    off = np.abs(page[area].astype(np.int16) - colour).max(axis=2)
+    reach = max(_FRINGE_PX, round(_RIM_SHARE * min(int(box["w"]), int(box["h"]))))
+    marks = off > _FLAT_ART_CONTRAST
+    if marks[edge].mean() > _NOISE_SHARE or (marks & ~_grown(letters, reach)).any():
+        return False
+    rows, columns = np.flatnonzero(marks.any(axis=1)), np.flatnonzero(marks.any(axis=0))
+    if not rows.size or marks.sum() > _PLATE_SHARE * np.ptp(rows) * np.ptp(columns):
+        return False
+    page[area] = colour
+    return True
+
+
 _GLYPH_FILL = 0.6  # share of a solid coloured block the model reads as lettering when the block is a glyph
 
 
@@ -432,6 +460,7 @@ _FLAT_ART_PX = 3
 _FLAT_CLEAR_SHARE = 0.6  # of the ring; with more of it drawn on, the lettering lies on a picture
 _FREE_CLEAR_SHARE = 0.4  # both where no mark meets the lettering: it stands on paper, close to a drawing
 _FREE_FLAT_SHARE = 0.9
+_STRETCH_PX = 30  # of floating lettering, looked at on its own where the whole of it stands on no flat ground
 _LETTER_END_PX = 3  # a letter cut by its box sticks out of the patch by no more
 _LETTER_ENDS_SHARE = 0.03  # of the patch; more of them are a pattern or a drawing it lies on
 _SHADE_STEP = 3  # between the two halves of the ring
@@ -558,6 +587,20 @@ def _shaded(area: np.ndarray, ground: np.ndarray) -> bool:
     return False
 
 
+def _stretches(labels: np.ndarray, i: int, x: int, y: int, w: int, h: int) -> list:
+    """`labels` == `i`, which is `w` x `h` at x, y, cut across its longer side into pieces of about a letter: for
+    each its own labels and its box. None when it is no longer than two."""
+    count = max(w, h) // _STRETCH_PX
+    cuts, out = [round(k * max(w, h) / count) for k in range(count + 1)] if count > 1 else [], []
+    for a, b in zip(cuts, cuts[1:]):
+        at = (x, y + a, w, b - a) if h >= w else (x + a, y, b - a, h)
+        part = np.s_[at[1]:at[1] + at[3], at[0]:at[0] + at[2]]
+        piece = np.zeros_like(labels)
+        piece[part] = np.where(labels[part] == i, i, 0)
+        out.append((piece, at))
+    return out
+
+
 def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | None = None,
                      art: np.ndarray | None = None, floating: bool = False) -> np.ndarray:
     """Fills each patch of `mask` (0/255) that lies on one flat colour with that colour (in place), and
@@ -592,13 +635,15 @@ def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | N
     if blocked is not None:
         beside &= ~blocked
         rim |= blocked  # a letter over the outline: the model draws the outline on
-    for i in range(1, count):
-        x, y, w, h = (int(v) for v in stats[i, :4])
+
+    def flat(labels: np.ndarray, i: int, x: int, y: int, w: int, h: int, most: int) -> tuple | None:
+        """(area, the pixels to fill there, their colour) where the patch lies on one flat colour and at
+        `most` as many marks meet it, or () on the pattern of a screen."""
         area = np.s_[max(0, y - r):y + h + r, max(0, x - r):x + w + r]
         patch = labels[area] == i
         ring = _grown(patch, r) & ground[area]
         if not ring.any():
-            continue
+            return None
         colour = np.median(page[area][ring], axis=0)
         off = np.abs(page[area].astype(np.int16) - colour).max(axis=2)
         # Beside a drawing's lines, a faint end or a small mark is as likely one of them.
@@ -608,7 +653,7 @@ def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | N
             ring &= ~patch
         around = _grown(patch, r) & beside[area] & ~patch
         if _patterned(off, around):
-            continue
+            return ()
         if on_paper or apart:
             ring &= ~_missed_letters(page, labels, i, area, ring, colour)
         # Only the model can continue a mark that runs into the patch. A pale one that meets it in a
@@ -620,9 +665,21 @@ def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | N
         if not meets.any() and (floating or not (patch & rim[area]).any()):
             clear_share, flat_share = _FREE_CLEAR_SHARE if floating else clear_share, _FREE_FLAT_SHARE
         if clear.sum() >= clear_share * ring.sum() and (off[clear] <= _FLAT_SPREAD).mean() >= flat_share \
-                and places <= (0 if on_paper else 1) and (meets & (off > _STROKE_CONTRAST)).sum() <= _FLAT_ART_PX \
+                and places <= most and (meets & (off > _STROKE_CONTRAST)).sum() <= _FLAT_ART_PX \
                 and not _shaded(page[area], clear):
-            patch &= ~rim[area]
+            return area, patch & ~rim[area], colour
+        return None
+
+    for i in range(1, count):
+        x, y, w, h = (int(v) for v in stats[i, :4])
+        fills = [flat(labels, i, x, y, w, h, 0 if on_paper else 1)]
+        if fills == [None] and (floating or blocked is None):
+            # A long line of letters that meets a drawing at one end stands on blank paper for the rest of it.
+            # Between two such places the drawing can run on under the letters.
+            fills = [flat(piece, i, *at, 0) for piece, at in _stretches(labels, i, x, y, w, h)]
+            met = [n for n, fill in enumerate(fills) if not fill]
+            fills = [fill for n, fill in enumerate(fills) if not met or not met[0] <= n <= met[-1]]
+        for area, patch, colour in filter(None, fills):
             page[area][patch] = colour
             rest[area][patch] = 0
     return rest
