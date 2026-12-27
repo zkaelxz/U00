@@ -153,6 +153,9 @@ def sign_fitted_size(page, box: dict, text: str, custom_fonts: dict | None = Non
     if line is None:
         return None
     corridor, angle, glyph = line
+    # A sentence read as a sign is set in capitals and the balloon face, which are wider than what is stored.
+    box = _in_balloon_capitals([{**box, "translated_text": text}])[0]
+    text = box["translated_text"]
     level = Image.fromarray(corridor.astype(np.uint8) * 255).rotate(angle, resample=Image.Resampling.NEAREST, expand=True)
     width, height = level.size
     font = _find_font(None, category=box.get("font_category") or "regular", custom_fonts=custom_fonts)
