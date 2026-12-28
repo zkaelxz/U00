@@ -487,7 +487,9 @@ FLOATING_ROOM_STEP_PX = 4
 # A box this many times taller than wide held a column of letters.
 FLOATING_ROOM_COLUMN = 1.5
 FLOATING_ROOM_LONG_COLUMN = 3
-# How sure the page reader is of a sign that blends into the art round it: the library keeps this, not the rule.
+# How sure the page reader is of an outline it guesses from the picture, and of a sign that blends into the art
+# round it: the library keeps these, not the rules.
+GUESSED_OUTLINE_CONFIDENCE = 0.6
 ON_ART_SIGN_CONFIDENCE = 0.5
 # Of its own width that a long column drawn on the picture gains on each side when its text is tiny.
 FLOATING_COLUMN_WIDER = 0.6

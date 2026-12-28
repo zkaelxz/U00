@@ -51,7 +51,8 @@ def on_blank_paper(gray, b: dict, mask, others: list) -> list:
     found = []
     for y0, y1 in bands:
         x0, y0, x1, y1 = _grown_over(blank, left, y0, right, y1, int(t.FLOATING_ROOM_MAX_SHARE * max(b["w"], b["h"])))
-        if x1 - x0 > b["w"] or y1 - y0 > b["h"]:
+        # A part of a guessed outline helps even when it can't grow: the rest of it is drawn on.
+        if x1 - x0 > b["w"] or y1 - y0 > b["h"] or y1 - y0 < b["h"] and is_guessed_outline(b):
             found.append(({**b, "x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0}, clear[y0:y1, x0:x1]))
     return found
 
@@ -68,9 +69,15 @@ def _stray_specks(marks):
     return specks & (near <= t.FLOATING_ROOM_SPECK_SHARE)
 
 
+def is_guessed_outline(b: dict) -> bool:
+    """Whether the balloon `b` was only guessed from the picture. That is as often the art round floating text,
+    which got the scraps of room between the lines of a drawing."""
+    return b.get("kind_confidence") == t.GUESSED_OUTLINE_CONFIDENCE
+
+
 def is_column_over_art(b: dict) -> bool:
     """Whether `b` is one long column of letters drawn on the picture, which English fits only at its smallest."""
-    return b.get("kind") == "sign" and b.get("kind_confidence") == t.ON_ART_SIGN_CONFIDENCE \
+    return b.get("kind") == "sign" and b.get("kind_confidence") == t.ON_ART_SIGN_CONFIDENCE and not b.get("locked") \
         and b["h"] >= t.FLOATING_ROOM_LONG_COLUMN * b["w"]
 
 

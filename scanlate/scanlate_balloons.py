@@ -85,7 +85,8 @@ LIGHT_KIND_CONFIDENCE = 0.75
 # Of a sentence first taken for a sound effect; no other rule gives a sign this one, so it names the rule.
 # Under ART_SIGN_MAX_CONFIDENCE, so lettering too tangled in the drawing to be erased is still left as drawn.
 SENTENCE_SIGN_CONFIDENCE = 0.45
-_SHAPE_CONFIDENCE = {"outlined_interior": 0.6, "flat_dark": 0.6, "outlined_dark": 0.55, "burst": 0.5}
+_SHAPE_CONFIDENCE = {"outlined_interior": scanlate_tuning.GUESSED_OUTLINE_CONFIDENCE, "flat_dark": 0.6,
+                     "outlined_dark": 0.55, "burst": 0.5}
 
 
 def decide_kind(b: dict, gray, roi, box: tuple, light_share: float) -> tuple:
