@@ -237,7 +237,7 @@ def flag_margin_blurbs(regions: list, gray: np.ndarray) -> int:
         x, y, w, h = (region[k] for k in "xywh")
         # The frame line under a header as wide as the panels closes an outline round it, as round a balloon.
         found = region.get("kind_rule") in _FOUND_BALLOON_RULES and (
-            region["kind_rule"] == "detector" or w < width / 2)
+            region["kind_rule"] == "detector" or w < width / 2) and not _is_doubtful_column(region)
         if region.get("skip") or region_excluded_from_auto(region) or found:
             continue
         if (_is_margin_print(clean, x, y, w, h) or _is_margin_print(clean[:, ::-1], width - x - w, y, w, h)
@@ -253,6 +253,13 @@ def _reads_as_prose(region: dict) -> bool:
     letters = re.findall(r"\w", region.get("source_text") or "")
     hiragana = sum("\u3041" <= letter <= "\u309f" for letter in letters)
     return hiragana > scanlate_tuning.HEADER_MAX_HIRAGANA_SHARE * len(letters)
+
+
+def _is_doubtful_column(region: dict) -> bool:
+    """Whether the detector was in doubt about a balloon far thinner than they are drawn: now and then it takes a
+    long line down the margin for one."""
+    sure = region.get("confidence") is None or region["confidence"] >= scanlate_tuning.SURE_BALLOON_CONFIDENCE
+    return not sure and region["h"] >= scanlate_tuning.THIN_COLUMN_MIN_ASPECT * region["w"]
 
 
 def _is_margin_print(clean: np.ndarray, x: int, y: int, w: int, h: int) -> bool:

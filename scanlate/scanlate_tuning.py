@@ -185,6 +185,8 @@ TITLE_MIN_GLYPH_SHARE = 0.18
 # taller than wide. Within MARGIN_REACH_SHARE of it come a gap of clean paper and then the panels' edge,
 # each at least this share of the page's height: over 0.99 and 0.87 beside every blurb on the test pages.
 MARGIN_BLURB_WIDTH_SHARE = 0.10
+SURE_BALLOON_CONFIDENCE = 0.7
+THIN_COLUMN_MIN_ASPECT = 5
 MARGIN_BLURB_MIN_ASPECT = 1.5
 MARGIN_REACH_SHARE = 0.04
 MARGIN_GAP_MIN_HEIGHT_SHARE = 0.9
