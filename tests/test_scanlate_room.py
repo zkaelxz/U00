@@ -149,3 +149,18 @@ def test_a_planned_page_keeps_the_room_that_the_original_letters_stand_in(monkey
         scanlate_render._letter_balloons(Image.fromarray(ground).convert("RGB"), "p.png", [region], ground, None, None,
                                          [None], placed=placed[plan_only], plan_only=plan_only)
     assert placed[True] == placed[False]
+
+
+def test_a_long_column_on_the_picture_gets_room_beside_it_for_a_readable_size(monkeypatch):
+    page = np.random.default_rng(0).integers(0, 255, (400, 300)).astype(np.uint8)
+    column = {"x": 130, "y": 40, "w": 40, "h": 280, "kind": "sign", "kind_confidence": 0.5}
+    words = 'But this... is the wrong kind of "death"!'
+    on_art = _drawn_box(page, column, words, None, monkeypatch, 50)
+    plate = _drawn_box(page, dict(column, kind_confidence=0.9), words, None, monkeypatch, 50)
+    assert on_art["size"] >= 1.5 * plate["size"]
+    assert all(130 - 24 <= ln["x"] and ln["x"] + ln["w"] <= 170 + 24 for ln in on_art["lines"])
+
+
+def test_a_widened_column_stays_on_the_page():
+    box = scanlate_room.widened({"x": 5, "y": 0, "w": 50, "h": 300}, 70)
+    assert (box["x"], box["w"]) == (0, 70)

@@ -121,7 +121,7 @@ def decide_kind(b: dict, gray, roi, box: tuple, light_share: float) -> tuple:
     pad = 6
     outer = gray[max(0, y - pad):min(h, y + bh + pad), max(0, x - pad):min(w, x + bw + pad)]
     if abs(mean_val - (float(outer.mean()) if outer.size else mean_val)) < 12:
-        return "sign", 0.5, "blends"
+        return "sign", scanlate_tuning.ON_ART_SIGN_CONFIDENCE, "blends"
     if unsure:
         return "sign", 0.35, "unsure_no_balloon"
     return "bubble", 0.35, "fallback"

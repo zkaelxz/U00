@@ -685,7 +685,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         rep = {}        # only the size is kept from this pass, and balancing never changes it
         draw(scratch, b, m, start, ink, rep, balance=False)
         size = rep.get("size", start)
-        if m is not None and b.get("kind_rule") == "light" and not (angles and angles[i]) and not (lines and lines[i]):
+        roomy = b.get("kind_rule") == "light" if m is not None else scanlate_room.is_column_over_art(b)
+        if roomy and not (angles and angles[i]) and not (lines and lines[i]):
             others = [*(o for o in to_render if o is not b), *(censored.boxes if censored is not None else ())]
             to_render[i], masks[i], size = _roomier(page, (b, m, size), others, start, rep.get("lines", ()), style,
                                                     partial(draw, scratch, ink=ink))
@@ -741,8 +742,9 @@ def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetSt
     wanted = min(start, style.scaled(scanlate_tuning.FLOATING_ROOM_BELOW_PX))
     if size >= wanted:
         return fit
-    rooms = scanlate_room.on_blank_paper(page, b, mask, others)
-    if size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX) and (whole := scanlate_room.beside(b, others)):
+    rooms = [] if mask is None else scanlate_room.on_blank_paper(page, b, mask, others)
+    if size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX) and \
+            (whole := scanlate_room.beside(b if mask is not None else scanlate_room.widened(b, page.shape[1]), others)):
         rooms.append((whole, None))  # over any art in the box, as the original's letters were
     best = (size, -len(lines))
     for box, room in rooms:

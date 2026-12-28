@@ -68,6 +68,19 @@ def _stray_specks(marks):
     return specks & (near <= t.FLOATING_ROOM_SPECK_SHARE)
 
 
+def is_column_over_art(b: dict) -> bool:
+    """Whether `b` is one long column of letters drawn on the picture, which English fits only at its smallest."""
+    return b.get("kind") == "sign" and b.get("kind_confidence") == t.ON_ART_SIGN_CONFIDENCE \
+        and b["h"] >= t.FLOATING_ROOM_LONG_COLUMN * b["w"]
+
+
+def widened(b: dict, page_width: int) -> dict:
+    """The box `b` with more of the picture on both sides, as far as the page goes."""
+    more = int(t.FLOATING_COLUMN_WIDER * b["w"])
+    x0, x1 = max(0, b["x"] - more), min(page_width, b["x"] + b["w"] + more)
+    return {**b, "x": x0, "w": x1 - x0}
+
+
 def beside(b: dict, others: list) -> dict | None:
     """The box `b` cut back on the side where it loses least, once for each of `others` it overlaps. None when
     less than FLOATING_BOX_MIN_SHARE of its width or height is left."""
