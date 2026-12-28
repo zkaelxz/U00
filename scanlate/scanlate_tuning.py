@@ -485,6 +485,10 @@ FLOATING_ROOM_STEP_PX = 4
 # A box this many times taller than wide held a column of letters.
 FLOATING_ROOM_COLUMN = 1.5
 FLOATING_ROOM_LONG_COLUMN = 3
+# How sure the page reader is of a sign that blends into the art round it: the library keeps this, not the rule.
+ON_ART_SIGN_CONFIDENCE = 0.5
+# Of its own width that a long column drawn on the picture gains on each side when its text is tiny.
+FLOATING_COLUMN_WIDER = 0.6
 # The room must let the letters grow this much before English is set over the art its original stood on.
 FLOATING_OVER_ART_MIN_GAIN = 1.15
 # Of the box that such English takes, once the balloons beside it are cut off.
