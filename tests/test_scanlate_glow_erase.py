@@ -156,3 +156,28 @@ def test_a_sign_without_a_glow_keeps_the_whole_box_erase(monkeypatch):
     monkeypatch.setattr(scanlate_render, "inpaint_region", lambda *args, **kwargs: calls.append("whole box"))
     scanlate_render.erase_lettering("", dict(BOX, kind="sign"), page, None, text_mask=letters)
     assert calls == ["whole box"]
+
+
+def test_the_glow_is_read_round_the_mask_even_when_the_balloon_beyond_it_is_pale():
+    # A balloon that fades to white has plenty of bright pixels that are no lettering.
+    page, letters, _glow = _page_with_glowing_caption(5)
+    page[:, :] = np.where(letters[..., None] | (page == PURPLE).all(axis=2)[..., None], page, (245, 245, 245))
+    found = scanlate_glow_erase.glow_round_letters(page, letters)
+    assert found is not None and abs(found[0] - PURPLE[2]) <= 2 and abs(found[2] - PURPLE[0]) <= 2
+
+
+def test_no_glow_is_read_round_lettering_on_a_dark_balloon():
+    page = np.full((220, 360, 3), (6, 4, 14), np.uint8)   # near black: its saturation is noise
+    letters = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(letters, "AB", (110, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 7)
+    page[cv2.dilate(letters, np.ones((9,) * 2, np.uint8)) > 0] = (14, 8, 30)
+    page[letters > 0] = (255, 255, 255)
+    assert scanlate_glow_erase.glow_round_letters(page, letters > 0) is None
+
+
+def test_lettering_on_coloured_ground_has_no_glow():
+    page = np.full((220, 360, 3), PURPLE, np.uint8)   # the ground is as saturated as the ring
+    letters = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(letters, "AB", (110, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 7)
+    page[letters > 0] = (255, 255, 255)
+    assert scanlate_glow_erase.glow_round_letters(page, letters > 0) is None
