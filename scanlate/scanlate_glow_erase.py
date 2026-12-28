@@ -32,34 +32,13 @@ def glow_beyond(roi_bgr: np.ndarray, found: np.ndarray, glow_rgb: tuple) -> np.n
     return candidates & touching[labels]
 
 
-def glow_round_letters(roi_bgr: np.ndarray, found: np.ndarray):
-    """RGB of the coloured glow hugging the lettering mask `found`, or None: the ring just outside the
-    mask must be mostly saturated and clearly more so than the ground beyond it, as `sample_glow` asks of
-    light strokes. Read from the mask, not the brightness, so a balloon that fades to light does not drown
-    the ring in its own pale ground."""
-    t = scanlate_tuning
-    if int(found.sum()) < t.HALO_GLOW_MIN_INK_PX:
-        return None
-    hsv = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2HSV)
-    mask = found.astype(np.uint8)
-    reach = t.HALO_GLOW_REACH_PX
-    ring = (cv2.dilate(mask, np.ones((2 * reach + 1,) * 2, np.uint8)) > 0) & ~found
-    ground = cv2.dilate(mask, np.ones((6 * reach + 1,) * 2, np.uint8)) == 0
-    sat = hsv[:, :, 1]
-    # Near-black pixels read as saturated from noise alone: a dark balloon's own tone is no glow.
-    coloured = ring & (sat >= t.HALO_GLOW_MIN_SAT) & (hsv[:, :, 2] >= GLOW_MIN_VALUE)
-    if int(coloured.sum()) < t.HALO_GLOW_MIN_RING_PX or int(coloured.sum()) < 0.3 * int(ring.sum()):
-        return None
-    if int(ground.sum()) >= t.HALO_GLOW_MIN_RING_PX and float(np.median(sat[ground])) > float(np.median(sat[coloured])) - t.HALO_GLOW_SAT_GAP:
-        return None
-    b, g, r = (float(np.median(roi_bgr[:, :, c][coloured])) for c in range(3))
-    return (int(r), int(g), int(b))
-
-
 # A haze is what the grown lettering mask leaves of a glow: a ring round it that is this much more saturated
-# than the ground beyond, of one hue. Its rim is followed until it is this close to the ground.
+# than the ground beyond, of one hue and fading. Its rim is followed until it is this close to the ground.
 _HAZE_SAT_GAP = 20
 _HAZE_RIM_SAT_GAP = 8
+# How far out its three bands lie in px, and the most the outer two keep of the first one's extra saturation.
+_HAZE_BANDS = ((0, scanlate_tuning.HALO_GLOW_REACH_PX), (scanlate_tuning.HALO_GLOW_REACH_PX, 8), (8, GLOW_REACH_PX))
+_HAZE_FADED = (0.75, 0.5)
 _HAZE_HUE_SPREAD = 10   # median distance in OpenCV hue (0..179) from the ring's own hue
 
 
@@ -75,8 +54,13 @@ def haze_beyond(roi_bgr: np.ndarray, found: np.ndarray) -> np.ndarray:
     if min(int(ring.sum()), int(ground.sum())) < least:
         return none
     sat, floor = hsv[:, :, 1], float(np.median(hsv[:, :, 1][ground]))
+    # A glow fades with every step away; coloured art, a coloured balloon or a plate stays as it is.
+    over = [float(np.median(sat[band])) - floor if (band := (away > a) & (away <= b)).any() else 0.0
+            for a, b in _HAZE_BANDS]
+    if over[1] > _HAZE_FADED[0] * over[0] or over[2] > _HAZE_FADED[1] * over[0]:
+        return none
     # Hue and saturation of near-black are noise.
-    if float(np.median(sat[ring])) < floor + _HAZE_SAT_GAP or float(np.median(hsv[:, :, 2][ring])) < GLOW_MIN_VALUE:
+    if over[0] < _HAZE_SAT_GAP or float(np.median(hsv[:, :, 2][ring])) < GLOW_MIN_VALUE:
         return none
     vivid = ring & (sat >= floor + _HAZE_SAT_GAP)
     b, g, r = (float(np.median(roi_bgr[:, :, c][vivid])) for c in range(3))
