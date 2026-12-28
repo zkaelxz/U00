@@ -2042,6 +2042,10 @@ class TestMarginBlurbsLeftAsDrawn:
         assert self._skipped(self._page())
         assert self._skipped(self._page()[:, ::-1], x=730)
 
+    @pytest.mark.parametrize("h, confidence, left", [(300, 0.6, True), (300, 0.9, False), (160, 0.6, False)])
+    def test_a_thin_column_the_detector_doubts_is_a_balloon_is_left(self, h, confidence, left):
+        assert self._skipped(self._page(), h=h, kind_rule="detector", confidence=confidence) == left
+
     def test_a_dark_date_block_in_the_strip_is_left_too(self):
         page = self._page()
         page[300:600, 30:70] = 20
