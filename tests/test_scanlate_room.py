@@ -4,7 +4,7 @@ from PIL import Image
 
 pytest.importorskip("cv2")
 
-from scanlate import scanlate_render, scanlate_room  # noqa: E402
+from scanlate import scanlate_balloons, scanlate_render, scanlate_room  # noqa: E402
 
 BOX = {"x": 100, "y": 60, "w": 40, "h": 100, "kind": "bubble", "kind_rule": "light"}
 
@@ -191,6 +191,24 @@ def test_text_in_an_outline_guessed_from_the_picture_goes_into_the_free_half(mon
     named = _drawn_box(page, dict(box, kind_rule="detector"), "This pressure!!", room, monkeypatch, 50)
     assert guessed["size"] >= 13 and guessed["size"] >= named["size"]
     assert all(ln["y"] + ln["h"] <= 134 for ln in guessed["lines"])
+
+
+def test_text_in_a_guessed_outline_does_not_go_over_text_left_as_drawn(monkeypatch):
+    page = np.random.default_rng(0).integers(0, 255, (220, 300)).astype(np.uint8)
+    box = {"x": 100, "y": 60, "w": 110, "h": 100, "kind": "bubble", "kind_confidence": 0.6, "id": 1, "font_size": 30,
+           "translated_text": "You can just be a ghost member"}
+    room, placed = _whole(box), []
+    room[:, 47:63] = False
+    monkeypatch.setattr(scanlate_render, "_layout_mask", lambda *a: room)
+    scanlate_render._letter_balloons(Image.fromarray(page).convert("RGB"), "p.png", [box], page, None, None, [None],
+                                     placed=placed, standing=[{"x": 170, "y": 60, "w": 40, "h": 100}])
+    assert max(ln["x"] + ln["w"] for ln in placed[0]["lines"]) <= 170
+
+
+def test_only_an_outline_found_by_its_strokes_passes_for_a_guess():
+    guesses = [shape for shape, sure in scanlate_balloons._SHAPE_CONFIDENCE.items()
+               if scanlate_room.is_guessed_outline({"kind_confidence": sure})]
+    assert guesses == ["outlined_interior"]
 
 
 def test_a_widened_column_stays_on_the_page():

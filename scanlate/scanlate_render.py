@@ -914,10 +914,11 @@ def _may_grow(b: dict, mask) -> bool:
 
 
 def _standing_beside(b: dict, mask, regions: list, censored, standing: list | None) -> list:
-    """The boxes that the text of `b` keeps off when it grows. One without a `mask` goes over the picture, where
-    only their boxes show the other texts on it (`standing`)."""
+    """The boxes that the text of `b` keeps off when it grows. One that may go over the picture, without a `mask`
+    or in a guessed outline, sees the texts left on it (`standing`) by their boxes alone."""
+    over_art = mask is None or scanlate_room.is_guessed_outline(b)
     return [*(o for o in regions if o is not b), *(censored.boxes if censored is not None else ()),
-            *(standing or () if mask is None else ())]
+            *(standing or () if over_art else ())]
 
 
 def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetStyle, draw) -> tuple:
