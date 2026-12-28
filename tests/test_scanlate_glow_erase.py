@@ -193,3 +193,35 @@ def test_lettering_on_coloured_ground_has_no_glow():
     cv2.putText(letters, "AB", (110, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 7)
     page[letters > 0] = (255, 255, 255)
     assert scanlate_glow_erase.glow_round_letters(page, letters > 0) is None
+
+
+def _haze_round_letters(ground):
+    """Lettering with its grown mask, and the pale rest of its glow fading into `ground` (a grey BGR page)."""
+    page, found = ground.copy(), np.zeros(ground.shape[:2], bool)
+    found[60:100, 100:240] = True
+    away = cv2.distanceTransform((~found).astype(np.uint8), cv2.DIST_L2, 5)
+    share = np.clip(0.45 - away / 28, 0, 1)[..., None]
+    page = (page * (1 - share) + np.array(PURPLE) * share).astype(np.uint8)
+    return page, found, (share[..., 0] > 0.15) & ~found
+
+
+def test_the_haze_left_by_the_grown_mask_goes_in_a_balloon_that_fades_from_dark_to_light():
+    fade = np.linspace(90, 200, 160).astype(np.uint8)[:, None, None]
+    page, found, haze = _haze_round_letters(np.broadcast_to(fade, (160, 340, 3)))
+    assert scanlate_glow_erase.glow_round_letters(page, found) is None
+    extra = scanlate_glow_erase.haze_beyond(page, found)
+    assert extra[haze].mean() > 0.9
+    assert not (extra & found).any()
+
+
+def test_art_of_several_colours_round_the_lettering_is_no_haze():
+    page, found, _haze = _haze_round_letters(np.full((160, 340, 3), 150, np.uint8))
+    page[~found] = 150
+    page[50:60, 90:250], page[100:110, 90:250] = (60, 150, 200), (200, 150, 60)
+    assert not scanlate_glow_erase.haze_beyond(page, found).any()
+
+
+def test_even_ground_of_one_colour_is_no_haze():
+    page, found, _haze = _haze_round_letters(np.full((160, 340, 3), 150, np.uint8))
+    page[~found] = PURPLE
+    assert not scanlate_glow_erase.haze_beyond(page, found).any()
