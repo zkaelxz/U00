@@ -170,29 +170,13 @@ def test_a_sign_without_a_glow_keeps_the_whole_box_erase(monkeypatch):
     assert calls == ["whole box"]
 
 
-def test_the_glow_is_read_round_the_mask_even_when_the_balloon_beyond_it_is_pale():
-    # A balloon that fades to white has plenty of bright pixels that are no lettering.
-    page, letters, _glow = _page_with_glowing_caption(5)
-    page[:, :] = np.where(letters[..., None] | (page == PURPLE).all(axis=2)[..., None], page, (245, 245, 245))
-    found = scanlate_glow_erase.glow_round_letters(page, letters)
-    assert found is not None and abs(found[0] - PURPLE[2]) <= 2 and abs(found[2] - PURPLE[0]) <= 2
-
-
 def test_no_glow_is_read_round_lettering_on_a_dark_balloon():
     page = np.full((220, 360, 3), (6, 4, 14), np.uint8)   # near black: its saturation is noise
     letters = np.zeros(page.shape[:2], np.uint8)
     cv2.putText(letters, "AB", (110, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 7)
     page[cv2.dilate(letters, np.ones((9,) * 2, np.uint8)) > 0] = (14, 8, 30)
     page[letters > 0] = (255, 255, 255)
-    assert scanlate_glow_erase.glow_round_letters(page, letters > 0) is None
-
-
-def test_lettering_on_coloured_ground_has_no_glow():
-    page = np.full((220, 360, 3), PURPLE, np.uint8)   # the ground is as saturated as the ring
-    letters = np.zeros(page.shape[:2], np.uint8)
-    cv2.putText(letters, "AB", (110, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 7)
-    page[letters > 0] = (255, 255, 255)
-    assert scanlate_glow_erase.glow_round_letters(page, letters > 0) is None
+    assert not scanlate_glow_erase.haze_beyond(page, letters > 0).any()
 
 
 def _haze_round_letters(ground):
@@ -208,7 +192,6 @@ def _haze_round_letters(ground):
 def test_the_haze_left_by_the_grown_mask_goes_in_a_balloon_that_fades_from_dark_to_light():
     fade = np.linspace(90, 200, 160).astype(np.uint8)[:, None, None]
     page, found, haze = _haze_round_letters(np.broadcast_to(fade, (160, 340, 3)))
-    assert scanlate_glow_erase.glow_round_letters(page, found) is None
     extra = scanlate_glow_erase.haze_beyond(page, found)
     assert extra[haze].mean() > 0.9
     assert not (extra & found).any()
@@ -225,3 +208,27 @@ def test_even_ground_of_one_colour_is_no_haze():
     page, found, _haze = _haze_round_letters(np.full((160, 340, 3), 150, np.uint8))
     page[~found] = PURPLE
     assert not scanlate_glow_erase.haze_beyond(page, found).any()
+
+
+@pytest.mark.parametrize("reach", [8, 12, 40])
+def test_a_coloured_thing_that_the_lettering_is_printed_on_is_no_haze(reach):
+    page, found, _haze = _haze_round_letters(np.full((220, 340, 3), 255, np.uint8))
+    page[:] = 255
+    page[60 - reach:100 + reach, 100 - reach:240 + reach] = (200, 140, 90)
+    assert not scanlate_glow_erase.haze_beyond(page, found).any()
+
+
+def test_the_marks_in_a_coloured_balloon_stay():
+    page = np.full((300, 460, 3), 255, np.uint8)
+    inside = cv2.ellipse(np.zeros((300, 460), np.uint8), (230, 150), (127, 77), 0, 0, 360, 1, -1) > 0
+    page[inside] = (215, 200, 250)
+    letters = cv2.putText(np.zeros((300, 460), np.uint8), "ABCD", (170, 162), cv2.FONT_HERSHEY_SIMPLEX, 1.2, 1, 5) > 0
+    marks = np.zeros((300, 460), np.uint8)
+    for x in range(172, 290, 24):
+        cv2.circle(marks, (x, 118), 5, 1, -1)
+    marks = marks > 0
+    page[marks], page[letters] = (120, 80, 220), 0
+    before = page.copy()
+    box = {"x": 98, "y": 68, "w": 265, "h": 165, "kind": "bubble", "kind_rule": "detector"}
+    assert tm.erase_region(page, box, letters, inside[68:233, 98:363])
+    assert (page[marks] == before[marks]).all()
