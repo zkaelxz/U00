@@ -80,8 +80,9 @@ def _classified(gray, b: dict) -> dict:
     return out
 
 
-# kind_confidence of a balloon by the shape that showed it.
-_SHAPE_CONFIDENCE = {"outlined_interior": scanlate_tuning.GUESSED_OUTLINE_CONFIDENCE, "flat_dark": 0.6,
+# kind_confidence of a balloon by the shape that showed it. No other shape may share the guessed outline's:
+# saved boxes keep only this number, and the lettering tells a guess by it.
+_SHAPE_CONFIDENCE = {"outlined_interior": scanlate_tuning.GUESSED_OUTLINE_CONFIDENCE, "flat_dark": 0.58,
                      "outlined_dark": 0.55, "burst": 0.5}
 
 
