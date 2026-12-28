@@ -964,3 +964,67 @@ def test_a_letter_cut_by_the_box_is_erased_only_where_the_page_ends(box_down_to,
     inside[-12:, 62:76] = False
     assert tm.erase_region(page, box, mask, inside)
     assert (page[box_down_to - 12:box_down_to, 112:126] >= 250).all() == erased
+
+
+def _letter_cut_by_a_panel(tail):
+    """(page, mask, inside, box): a letter on a panel's bottom edge; the model missed its thin `tail` (rows, columns)."""
+    page = np.full((220, 240, 3), 255, np.uint8)
+    page[160:163] = 0
+    mask = np.zeros(page.shape[:2], bool)
+    mask[120:160, 100:108] = mask[120:126, 80:140] = True
+    page[mask] = 0
+    page[tail] = 0
+    box = {"x": 60, "y": 60, "w": 120, "h": 103, "kind": "bubble", "kind_rule": "detector"}
+    inside = np.ones((box["h"], box["w"]), bool)
+    inside[100:] = False
+    inside[80:84, 40:43] = False  # the balloon finder leaves out a bit of the letter
+    return page, mask, inside, box
+
+
+def test_a_letter_that_a_panels_edge_cuts_off_is_erased_with_what_the_model_missed_of_it():
+    page, mask, inside, box = _letter_cut_by_a_panel(np.s_[126:160, 137:139])
+    assert tm.erase_region(page, box, mask, inside)
+    assert page[118:150, 78:142].min() >= 250  # below it plain OpenCV blurs the panel's edge
+    assert (page[160:163, 120:] == 0).all()  # where the tail ends on it
+
+
+def test_a_drawing_that_a_letter_stands_on_is_not_taken_for_a_part_of_it():
+    page, mask, inside, box = _letter_cut_by_a_panel(np.s_[140:160, 137:178])
+    before = page.copy()
+    assert tm.erase_region(page, box, mask, inside)
+    assert (page[142:160, 160:176] == before[142:160, 160:176]).all()
+
+
+def test_text_whose_letters_all_lie_outside_the_traced_balloon_is_floating_text_at_its_letters():
+    mask = np.zeros((300, 300), bool)
+    mask[220:230, 100:160] = True
+    box = {"x": 60, "y": 60, "w": 160, "h": 200, "kind": "bubble", "kind_rule": "detector"}
+    drawing = np.zeros((200, 160), bool)
+    drawing[10:120, 10:150] = True
+    moved = tm.at_its_letters(mask, box, drawing)
+    assert moved["kind_rule"] == "light"
+    assert (moved["x"], moved["y"], moved["w"], moved["h"]) == (94, 214, 72, 22)
+    drawing[160:172, 40:60] = True  # some of the letters are on it: a balloon with art in it
+    assert tm.at_its_letters(mask, box, drawing) is box
+    assert tm.at_its_letters(mask, box, None) is box
+    assert tm.at_its_letters(np.zeros_like(mask), box, np.zeros_like(drawing)) is box
+
+
+def test_a_drawing_above_a_sign_is_not_erased_or_lettered_as_its_balloon(monkeypatch, tmp_path):
+    page = np.full((400, 400, 3), 150, np.uint8)
+    cv2.ellipse(page, (200, 150), (110, 80), 0, 0, 360, (255, 255, 255), -1)
+    cv2.ellipse(page, (200, 150), (110, 80), 0, 0, 360, (0, 0, 0), 3)
+    cv2.circle(page, (200, 150), 6, (0, 0, 0), -1)
+    before = page.copy()
+    mask = np.zeros(page.shape[:2], bool)
+    for x in range(110, 290, 20):
+        mask[262:276, x:x + 12] = True
+    page[mask] = 0
+    cv2.imwrite(str(tmp_path / "p.png"), page)
+    monkeypatch.setattr(scanlate_render, "_hisam_page_mask", lambda *_a: mask)
+    region = {"x": 80, "y": 60, "w": 240, "h": 235, "id": 1, "kind": "bubble", "kind_confidence": 0.8, "font_size": 14,
+              "kind_rule": "detector", "source_text": "a", "translated_text": "MINE"}
+    scanlate_render.process_page(str(tmp_path / "p.png"), [region], str(tmp_path / "o.png"), notes=[])
+    out = cv2.imread(str(tmp_path / "o.png"))
+    assert (out[60:235] == before[60:235]).all()
+    assert (out[250:290, 90:310] != before[250:290, 90:310]).any()
