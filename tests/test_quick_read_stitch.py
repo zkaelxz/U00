@@ -162,7 +162,24 @@ def test_two_pages_a_drawing_runs_across_are_joined():
 def test_a_joined_pair_of_pages_is_never_joined_to_a_third():
     pages = [_page("p0"), _page("p1"), _page("p2")]
     out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
-    assert [c["key"] for c in out] == ["p0", "p2"] and out[1] is pages[2]
+    assert [c["key"] for c in out] == ["p0", "p2"] and out[0]["merged_keys"] == ["p1"]
+    # The seam between the pair and the third page has drawing across it, so both sides name it as cut.
+    assert out[1]["content"] == pages[2]["content"] and out[1]["cut_edges"] == ("top",)
+    assert out[0]["cut_edges"] == ("bottom",)
+
+
+def test_two_pairs_of_pages_with_drawing_across_every_seam_mark_the_seam_between_the_pairs():
+    pages = [_page(f"p{i}") for i in range(4)]
+    out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
+    assert [c["key"] for c in out] == ["p0", "p2"] and [c["merged_keys"] for c in out] == [["p1"], ["p3"]]
+    assert out[0]["cut_edges"] == ("bottom",) and out[1]["cut_edges"] == ("top",)
+
+
+def test_a_seam_between_pairs_with_no_drawing_across_it_is_not_marked():
+    pages = [_page("p0"), _page("p1"), _page("p2", stripes_from=20), _page("p3", stripes_from=20)]
+    out = quick_read_stitch.stitch(pages, 12 * 1024 * 1024)
+    assert [c["key"] for c in out] == ["p0", "p2"]
+    assert not any("cut_edges" in c for c in out)
 
 
 def test_pages_with_plain_paper_across_the_seam_stay_apart():
