@@ -236,6 +236,7 @@ class _Lettering(NamedTuple):
     angles: list
     lines: list
     text_mask: Any
+    standing: list  # the regions beside the balloons: captions, and what stays as drawn
 
 
 def _placed_text(bubbles: list) -> tuple:
@@ -261,11 +262,13 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
     # The ink is read before the erase removes it.
     inks, fades = _sampled_inks(page, balloons, match_color)
     angles, lines = _tilts_and_lines(page, balloons)
+    lettered = [[b[k] for k in "xywh"] for b in balloons]
     return _Lettering(
         gray, censored, captions, _caption_styles(page, captions),
         [censored.clear_box(scanlate_art_text.clear_of_decoration(page, b)) for b in captions],
         balloons, _letter_rooms(page, balloons), art_signs, inks, fades,
-        [scanlate_halo.sample_glow(page, b) for b in balloons], angles, lines, text_mask)
+        [scanlate_halo.sample_glow(page, b) for b in balloons], angles, lines, text_mask,
+        [b for b in bubbles if [b[k] for k in "xywh"] not in lettered])
 
 
 def _letter_page(pil_img, image_path: str, found: _Lettering, font_path, custom_fonts, rect_layout: bool,
@@ -276,7 +279,8 @@ def _letter_page(pil_img, image_path: str, found: _Lettering, font_path, custom_
     _letter_balloons(pil_img, image_path, _in_rooms(found.balloons, found.rooms), found.gray,
                      font_path, custom_fonts, found.inks, rect_layout, look, found.angles, found.fades, found.lines,
                      notes=notes, glows=found.glows, censored=found.censored, placed=placed, plan_only=plan_only,
-                     text_mask=found.text_mask, line_boxes=found.balloons, lettered=lettered)
+                     text_mask=found.text_mask, line_boxes=found.balloons, lettered=lettered,
+                     standing=found.standing)
 
 
 def layout_preview(image_path: str, bubbles: list, custom_fonts: dict | None = None, match_color: bool = False,
@@ -642,7 +646,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                      glows: "list[tuple | None] | None" = None,
                      censored: "scanlate_censor.Protected | None" = None,
                      placed: list | None = None, plan_only: bool = False, text_mask=None,
-                     line_boxes: list | None = None, lettered: list | None = None) -> None:
+                     line_boxes: list | None = None, lettered: list | None = None,
+                     standing: list | None = None) -> None:
     """Draws each balloon's text: a scratch pass finds the size each one fits at,
     then the real pass draws with sibling balloons held to a shared ratio. A balloon
     whose original lettering was tilted (`angles`, degrees) is set at that angle. `placed` receives
@@ -685,9 +690,11 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         rep = {}        # only the size is kept from this pass, and balancing never changes it
         draw(scratch, b, m, start, ink, rep, balance=False)
         size = rep.get("size", start)
-        roomy = b.get("kind_rule") == "light" if m is not None else scanlate_room.is_column_over_art(b)
+        roomy = (b.get("kind_rule") == "light" or scanlate_room.is_guessed_outline(b)) if m is not None \
+            else scanlate_room.is_column_over_art(b)
         if roomy and not (angles and angles[i]) and not (lines and lines[i]):
-            others = [*(o for o in to_render if o is not b), *(censored.boxes if censored is not None else ())]
+            others = [*(o for o in to_render if o is not b), *(censored.boxes if censored is not None else ()),
+                      *(standing or () if m is None else ())]
             to_render[i], masks[i], size = _roomier(page, (b, m, size), others, start, rep.get("lines", ()), style,
                                                     partial(draw, scratch, ink=ink))
         fitted.append(size)

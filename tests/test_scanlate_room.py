@@ -161,6 +161,38 @@ def test_a_long_column_on_the_picture_gets_room_beside_it_for_a_readable_size(mo
     assert all(130 - 24 <= ln["x"] and ln["x"] + ln["w"] <= 170 + 24 for ln in on_art["lines"])
 
 
+def test_a_column_on_the_picture_does_not_go_over_the_text_beside_it(monkeypatch):
+    page = np.random.default_rng(0).integers(0, 255, (400, 300)).astype(np.uint8)
+    column = {"x": 130, "y": 40, "w": 40, "h": 280, "kind": "sign", "kind_confidence": 0.5, "id": 1, "font_size": 50,
+              "translated_text": 'But this... is the wrong kind of "death"!'}
+    placed: list = []
+    scanlate_render._letter_balloons(Image.fromarray(page).convert("RGB"), "p.png", [column], page, None, None, [None],
+                                     placed=placed, standing=[{"x": 174, "y": 60, "w": 30, "h": 200}])
+    assert placed[0]["size"] > 8
+    assert all(ln["x"] + ln["w"] <= 174 for ln in placed[0]["lines"])
+
+
+def test_the_page_reader_names_the_text_that_stands_beside_the_balloons(tmp_path):
+    Image.new("RGB", (300, 200), (255, 255, 255)).save(tmp_path / "p.png")
+    balloon = {"x": 20, "y": 20, "w": 60, "h": 40, "kind": "bubble", "translated_text": "OK"}
+    beside = [{**balloon, "x": 100, "kind": "caption"}, {**balloon, "x": 180, "skip": True},
+              {**balloon, "x": 240, "translated_text": ""}]
+    page = np.full((200, 300, 3), 255, np.uint8)
+    found = scanlate_render._read_lettering(str(tmp_path / "p.png"), page, [balloon, *beside], False, None)
+    assert found.standing == beside
+
+
+def test_text_in_an_outline_guessed_from_the_picture_goes_into_the_free_half(monkeypatch):
+    page, box = _paper((300, 300)), dict(BOX, y=20, w=60, h=220)
+    page[130:, ::4] = page[130::4] = 0
+    page[20:130, 150:] = 90
+    room = _whole(box)
+    guessed = _drawn_box(page, dict(box, kind_rule=None, kind_confidence=0.6), "This pressure!!", room, monkeypatch, 50)
+    named = _drawn_box(page, dict(box, kind_rule="detector"), "This pressure!!", room, monkeypatch, 50)
+    assert guessed["size"] >= 13 and guessed["size"] >= named["size"]
+    assert all(ln["y"] + ln["h"] <= 134 for ln in guessed["lines"])
+
+
 def test_a_widened_column_stays_on_the_page():
     box = scanlate_room.widened({"x": 5, "y": 0, "w": 50, "h": 300}, 70)
     assert (box["x"], box["w"]) == (0, 70)

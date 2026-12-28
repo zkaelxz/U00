@@ -81,7 +81,8 @@ def _classified(gray, b: dict) -> dict:
 
 
 # kind_confidence of a balloon by the shape that showed it.
-_SHAPE_CONFIDENCE = {"outlined_interior": 0.6, "flat_dark": 0.6, "outlined_dark": 0.55, "burst": 0.5}
+_SHAPE_CONFIDENCE = {"outlined_interior": scanlate_tuning.GUESSED_OUTLINE_CONFIDENCE, "flat_dark": 0.6,
+                     "outlined_dark": 0.55, "burst": 0.5}
 
 
 def decide_kind(b: dict, gray, roi, box: tuple, light_share: float) -> tuple:
