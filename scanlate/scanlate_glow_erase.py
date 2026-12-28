@@ -8,6 +8,11 @@ from scanlate import scanlate_tuning
 GLOW_REACH_PX = 14
 # A glow pixel's hue differs from the sampled glow's by less than this (OpenCV hue, 0..179).
 GLOW_HUE_TOLERANCE = 14
+# The haze of a glow fades out: its outer pixels are less saturated than the ring it was sampled from, and
+# the hue match and the join to the lettering keep this lower floor from taking art.
+GLOW_FADE_MIN_SAT = 55
+# A glow pixel is at least this bright (HSV value, 0..255).
+GLOW_MIN_VALUE = 40
 
 
 def glow_beyond(roi_bgr: np.ndarray, found: np.ndarray, glow_rgb: tuple) -> np.ndarray:
@@ -18,13 +23,37 @@ def glow_beyond(roi_bgr: np.ndarray, found: np.ndarray, glow_rgb: tuple) -> np.n
     glow_hue = int(cv2.cvtColor(np.array([[glow_rgb[::-1]]], np.uint8), cv2.COLOR_BGR2HSV)[0, 0, 0])
     hue_gap = np.abs(hsv[:, :, 0].astype(np.int16) - glow_hue)
     hue_gap = np.minimum(hue_gap, 180 - hue_gap)
-    tinted = (hsv[:, :, 1] >= scanlate_tuning.HALO_GLOW_MIN_SAT) & (hue_gap <= GLOW_HUE_TOLERANCE)
+    tinted = (hsv[:, :, 1] >= GLOW_FADE_MIN_SAT) & (hue_gap <= GLOW_HUE_TOLERANCE)
     reach = cv2.dilate(found.astype(np.uint8), np.ones((2 * GLOW_REACH_PX + 1,) * 2, np.uint8)) > 0
     candidates = tinted & reach & ~found
     count, labels = cv2.connectedComponents((candidates | found).astype(np.uint8), connectivity=8)
     touching = np.zeros(count, bool)
     touching[np.unique(labels[found])] = True
     return candidates & touching[labels]
+
+
+def glow_round_letters(roi_bgr: np.ndarray, found: np.ndarray):
+    """RGB of the coloured glow hugging the lettering mask `found`, or None: the ring just outside the
+    mask must be mostly saturated and clearly more so than the ground beyond it, as `sample_glow` asks of
+    light strokes. Read from the mask, not the brightness, so a balloon that fades to light does not drown
+    the ring in its own pale ground."""
+    t = scanlate_tuning
+    if int(found.sum()) < t.HALO_GLOW_MIN_INK_PX:
+        return None
+    hsv = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2HSV)
+    mask = found.astype(np.uint8)
+    reach = t.HALO_GLOW_REACH_PX
+    ring = (cv2.dilate(mask, np.ones((2 * reach + 1,) * 2, np.uint8)) > 0) & ~found
+    ground = cv2.dilate(mask, np.ones((6 * reach + 1,) * 2, np.uint8)) == 0
+    sat = hsv[:, :, 1]
+    # Near-black pixels read as saturated from noise alone: a dark balloon's own tone is no glow.
+    coloured = ring & (sat >= t.HALO_GLOW_MIN_SAT) & (hsv[:, :, 2] >= GLOW_MIN_VALUE)
+    if int(coloured.sum()) < t.HALO_GLOW_MIN_RING_PX or int(coloured.sum()) < 0.3 * int(ring.sum()):
+        return None
+    if int(ground.sum()) >= t.HALO_GLOW_MIN_RING_PX and float(np.median(sat[ground])) > float(np.median(sat[coloured])) - t.HALO_GLOW_SAT_GAP:
+        return None
+    b, g, r = (float(np.median(roi_bgr[:, :, c][coloured])) for c in range(3))
+    return (int(r), int(g), int(b))
 
 
 # A trailing dot (the end of "...") is a small, squarish mark of the lettering's own colour in line with the

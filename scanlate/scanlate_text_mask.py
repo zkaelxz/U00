@@ -850,7 +850,7 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     spared, art = _spare_art(page, page_mask, found, ax0, ay0)
     erase = spared | cut
     # After the spare: the glow's own colour reaches far from the letters, which the spare takes for art.
-    glow = scanlate_halo.sample_glow(page, box)
+    glow = scanlate_halo.sample_glow(page, box) or scanlate_glow_erase.glow_round_letters(roi, found)
     if glow is not None:
         extra = scanlate_glow_erase.glow_beyond(roi, found, glow)
         if inside is not None and np.shape(inside) == local.shape:
