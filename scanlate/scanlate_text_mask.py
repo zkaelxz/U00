@@ -194,6 +194,7 @@ _RIM_SHARE = 0.35  # of the box's short side: a rim, or a furigana the model mis
 _RIM_MAX_PX = 20  # a drawing can stand between large letters
 _PLATE_SHARE = 0.8  # of its own extent; what fills more is a plate or a ribbon that the lettering is on
 _NOISE_SHARE = 0.005
+_STRAY_LETTERS_SHARE = 0.05  # of a region's letters; more of them on a traced balloon, and it is theirs
 _SOLID_RADIUS_SHARE = 0.2  # of the box's short side; even a single bold character's strokes are thinner
 
 
@@ -202,6 +203,10 @@ _STROKE_MAX_PX = 40  # longer marks in a balloon are art or its outline
 _BIG_STROKE_SHARE = 0.5  # of the short side of a box without a balloon
 _STROKE_MIN_COVERED = 0.5  # less of it under the mask is a passing outline or a neighbour's letter
 _STROKE_GROW_PX = 2  # covers a stroke's soft edge
+_CUT_FOOT_SHARE = 0.1  # of a letter that a panel's edge cuts off lies on that edge; a drawn line runs along it
+_CUT_LETTER_MAX_PX = 60
+_CUT_MIN_COVERED = 0.85  # with less, a mark that ends on the outline can be a drawing
+_ISLAND_PX = 40  # a hole this small in a balloon's inside is a bit of a letter, not its outline
 
 
 def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box, longest: float) -> np.ndarray:
@@ -221,8 +226,28 @@ def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box,
     covered = np.bincount(labels[mask].astype(np.intp), minlength=count) \
         >= _STROKE_MIN_COVERED * stats[:, cv2.CC_STAT_AREA]
     whole = (small & covered)[labels]
+    if blocked.any():
+        whole |= _cut_letters(ink, mask, blocked)
     grown = cv2.dilate(whole.astype(np.uint8), np.ones((2 * _STROKE_GROW_PX + 1,) * 2, np.uint8)) > 0
     return whole | (grown & ~ink & ~blocked)
+
+
+def _cut_letters(ink: np.ndarray, mask: np.ndarray, blocked: np.ndarray) -> np.ndarray:
+    """The marks of `ink`, no larger than a letter, that `mask` covers nearly whole and that only end on what is
+    `blocked`: the letters of a balloon that a panel's edge cuts off."""
+    import cv2
+
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(blocked.astype(np.uint8), connectivity=8)
+    outside = blocked & (stats[:, cv2.CC_STAT_AREA] > _ISLAND_PX)[labels]
+    inner = ink & ~outside
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(inner.astype(np.uint8), connectivity=8)
+    size = stats[:, cv2.CC_STAT_AREA]
+    short = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT]) <= _CUT_LETTER_MAX_PX
+    foot = np.bincount(labels[inner & _grown(outside, 1)].astype(np.intp), minlength=count)
+    covered = np.bincount(labels[mask & inner].astype(np.intp), minlength=count) >= _CUT_MIN_COVERED * size
+    cut = short & covered & (foot <= _CUT_FOOT_SHARE * size)
+    cut[0] = False
+    return cut[labels]
 
 
 _ART_CONTRAST = 45  # a drawn mark differs from the ground round it by at least this
@@ -394,6 +419,21 @@ def _letters_in_the_edge(page_mask: np.ndarray, box: dict, inside: np.ndarray) -
 def _box_of(page_mask: np.ndarray, box: dict) -> np.ndarray:
     y, x = max(0, int(box["y"])), max(0, int(box["x"]))
     return page_mask[y:int(box["y"]) + int(box["h"]), x:int(box["x"]) + int(box["w"])]
+
+
+def at_its_letters(page_mask: np.ndarray, box: dict, inside) -> dict:
+    """`box`, or the box of its letters alone, as floating text, when hardly any of them lie on `inside`, the
+    balloon traced in it: a white dog's head above the sign it holds was erased and lettered as its balloon."""
+    own = _box_of(page_mask, box)
+    if inside is None or np.shape(inside) != own.shape or int(own.sum()) < _MIN_MASK_PX \
+            or (own & np.asarray(inside, bool)).sum() > _STRAY_LETTERS_SHARE * own.sum():
+        return box
+    rows, columns = np.flatnonzero(own.any(axis=1)), np.flatnonzero(own.any(axis=0))
+    top, left = max(0, int(rows[0]) - _ALONE_PAD_PX), max(0, int(columns[0]) - _ALONE_PAD_PX)
+    bottom = min(own.shape[0], int(rows[-1]) + 1 + _ALONE_PAD_PX)
+    right = min(own.shape[1], int(columns[-1]) + 1 + _ALONE_PAD_PX)
+    return {**box, "kind_rule": "light", "x": max(0, box["x"]) + left, "y": max(0, box["y"]) + top,
+            "w": right - left, "h": bottom - top}
 
 
 def holds_lettering(page_mask: np.ndarray, box: dict) -> bool:

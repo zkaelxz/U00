@@ -342,6 +342,10 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
     # any bubble is erased.
     gray = (page_gray(image_path, page) if any(
         (b.get("kind") or "bubble") in (*SHAPE_FITTED_KINDS, "sign") for b in to_render) else None)
+    if text_mask is not None:
+        to_render = [b if (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS else
+                     scanlate_text_mask.at_its_letters(text_mask, b, bubble_erase_mask(image_path, b, image=gray))
+                     for b in to_render]
     # Lettering on the artwork is painted out and re-lettered in its own
     # style (scanlate_art_text); bubbles keep the balloon path below.
     captions = [b for b in to_render if b.get("kind") == "caption"]
