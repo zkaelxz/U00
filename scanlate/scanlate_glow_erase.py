@@ -8,6 +8,9 @@ from scanlate import scanlate_tuning
 GLOW_REACH_PX = 14
 # A glow pixel's hue differs from the sampled glow's by less than this (OpenCV hue, 0..179).
 GLOW_HUE_TOLERANCE = 14
+# The haze of a glow fades out: its outer pixels are less saturated than the ring it was sampled from, and
+# the hue match and the join to the lettering keep this lower floor from taking art.
+GLOW_FADE_MIN_SAT = 55
 # A glow pixel is at least this bright (HSV value, 0..255).
 GLOW_MIN_VALUE = 40
 
@@ -20,7 +23,7 @@ def glow_beyond(roi_bgr: np.ndarray, found: np.ndarray, glow_rgb: tuple) -> np.n
     glow_hue = int(cv2.cvtColor(np.array([[glow_rgb[::-1]]], np.uint8), cv2.COLOR_BGR2HSV)[0, 0, 0])
     hue_gap = np.abs(hsv[:, :, 0].astype(np.int16) - glow_hue)
     hue_gap = np.minimum(hue_gap, 180 - hue_gap)
-    tinted = (hsv[:, :, 1] >= scanlate_tuning.HALO_GLOW_MIN_SAT) & (hue_gap <= GLOW_HUE_TOLERANCE)
+    tinted = (hsv[:, :, 1] >= GLOW_FADE_MIN_SAT) & (hue_gap <= GLOW_HUE_TOLERANCE)
     reach = cv2.dilate(found.astype(np.uint8), np.ones((2 * GLOW_REACH_PX + 1,) * 2, np.uint8)) > 0
     candidates = tinted & reach & ~found
     count, labels = cv2.connectedComponents((candidates | found).astype(np.uint8), connectivity=8)

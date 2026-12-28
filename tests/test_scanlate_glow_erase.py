@@ -64,6 +64,18 @@ def test_glow_beyond_follows_only_the_glows_hue():
     assert extra[25, 25] and not extra[30, 45]
 
 
+def test_the_faded_haze_at_the_edge_of_a_glow_goes_with_it():
+    roi = np.full((60, 60, 3), GREY, np.uint8)
+    roi[20:40, 20:40] = PURPLE
+    hue = int(cv2.cvtColor(np.array([[PURPLE]], np.uint8), cv2.COLOR_BGR2HSV)[0, 0, 0])
+    haze = cv2.cvtColor(np.array([[[hue, 65, 150]]], np.uint8), cv2.COLOR_HSV2BGR)[0, 0]
+    roi[20:40, 40:46] = haze
+    found = np.zeros((60, 60), bool)
+    found[28:32, 28:32] = True
+    extra = scanlate_glow_erase.glow_beyond(roi, found, (110, 40, 150))
+    assert extra[30, 43]
+
+
 def _caption_with_dots(dot_height: int = 8):
     page = np.full((160, 420, 3), GREY, np.uint8)
     letters = np.zeros(page.shape[:2], np.uint8)
