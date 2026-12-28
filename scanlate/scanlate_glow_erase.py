@@ -56,6 +56,42 @@ def glow_round_letters(roi_bgr: np.ndarray, found: np.ndarray):
     return (int(r), int(g), int(b))
 
 
+# A haze is what the grown lettering mask leaves of a glow: a ring round it that is this much more saturated
+# than the ground beyond, of one hue. Its rim is followed until it is this close to the ground.
+_HAZE_SAT_GAP = 20
+_HAZE_RIM_SAT_GAP = 8
+_HAZE_HUE_SPREAD = 10   # median distance in OpenCV hue (0..179) from the ring's own hue
+
+
+def haze_beyond(roi_bgr: np.ndarray, found: np.ndarray) -> np.ndarray:
+    """The pixels to erase beyond `found` (the grown lettering mask) of a glow whose strong part that mask
+    already took. Too pale for `sample_glow`, what is left still tints whatever the hole is filled from."""
+    none = np.zeros(found.shape, bool)
+    hsv = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2HSV)
+    away = cv2.distanceTransform((~found).astype(np.uint8), cv2.DIST_L2, 5)
+    ring = (away > 0) & (away <= scanlate_tuning.HALO_GLOW_REACH_PX)
+    ground = away > GLOW_REACH_PX
+    least = scanlate_tuning.HALO_GLOW_MIN_RING_PX
+    if min(int(ring.sum()), int(ground.sum())) < least:
+        return none
+    sat, floor = hsv[:, :, 1], float(np.median(hsv[:, :, 1][ground]))
+    # Hue and saturation of near-black are noise.
+    if float(np.median(sat[ring])) < floor + _HAZE_SAT_GAP or float(np.median(hsv[:, :, 2][ring])) < GLOW_MIN_VALUE:
+        return none
+    vivid = ring & (sat >= floor + _HAZE_SAT_GAP)
+    b, g, r = (float(np.median(roi_bgr[:, :, c][vivid])) for c in range(3))
+    hue = int(cv2.cvtColor(np.array([[(b, g, r)]], np.uint8), cv2.COLOR_BGR2HSV)[0, 0, 0])
+    gap = np.abs(hsv[:, :, 0].astype(np.int16) - hue)
+    gap = np.minimum(gap, 180 - gap)
+    if float(np.median(gap[ring])) > _HAZE_HUE_SPREAD / 2 or float((gap[ring] <= _HAZE_HUE_SPREAD).mean()) < 0.75:
+        return none
+    haze = (sat >= floor + _HAZE_RIM_SAT_GAP) & (gap <= GLOW_HUE_TOLERANCE) & (away <= GLOW_REACH_PX) & ~found
+    count, labels = cv2.connectedComponents((haze | found).astype(np.uint8), connectivity=8)
+    touching = np.zeros(count, bool)
+    touching[np.unique(labels[found])] = True
+    return haze & touching[labels]
+
+
 # A trailing dot (the end of "...") is a small, squarish mark of the lettering's own colour in line with the
 # text, within this many px of the box or of the dot before it; a mark taller than this share of the box is art.
 DOT_GAP_PX = 16
