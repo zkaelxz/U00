@@ -1013,19 +1013,34 @@ def test_a_drawing_that_a_letter_stands_on_is_not_taken_for_a_part_of_it():
     assert (page[142:160, 160:176] == before[142:160, 160:176]).all()
 
 
+def test_a_sound_effect_that_runs_over_a_balloons_outline_is_not_erased_with_its_text():
+    blocked = np.zeros((220, 240), bool)
+    blocked[:, 150:] = True  # beyond the balloon's outline, well inside the box
+    letter = np.zeros(blocked.shape, bool)
+    letter[100:106, 110:190] = True
+    assert not tm._cut_letters(letter, letter, blocked, np.s_[20:200, 30:210]).any()
+    assert tm._cut_letters(letter, letter, blocked, np.s_[20:200, 30:153])[100:106, 110:150].all()
+
+
 def test_text_whose_letters_all_lie_outside_the_traced_balloon_is_floating_text_at_its_letters():
     mask = np.zeros((300, 300), bool)
-    mask[220:230, 100:160] = True
+    mask[220:230, 100:190] = True
     box = {"x": 60, "y": 60, "w": 160, "h": 200, "kind": "bubble", "kind_rule": "detector"}
     drawing = np.zeros((200, 160), bool)
     drawing[10:120, 10:150] = True
     moved = tm.at_its_letters(mask, box, drawing)
     assert moved["kind_rule"] == "light"
-    assert (moved["x"], moved["y"], moved["w"], moved["h"]) == (94, 214, 72, 22)
+    assert (moved["x"], moved["y"], moved["w"], moved["h"]) == (94, 214, 102, 22)
     drawing[160:172, 40:60] = True  # some of the letters are on it: a balloon with art in it
     assert tm.at_its_letters(mask, box, drawing) is box
     assert tm.at_its_letters(mask, box, None) is box
-    assert tm.at_its_letters(np.zeros_like(mask), box, np.zeros_like(drawing)) is box
+    for by_hand in ({"locked": True}, {"kind_confidence": None}):
+        placed = {**box, **by_hand}
+        assert tm.at_its_letters(mask, placed, np.zeros_like(drawing)) is placed
+    # Missed by the mask, its own text can stand on the balloon with a neighbour's letter in the corner.
+    stray = np.zeros_like(mask)
+    stray[62:90, 62:110] = True
+    assert tm.at_its_letters(stray, box, np.zeros_like(drawing)) is box
 
 
 def test_a_drawing_above_a_sign_is_not_erased_or_lettered_as_its_balloon(monkeypatch, tmp_path):

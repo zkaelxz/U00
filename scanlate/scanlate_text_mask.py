@@ -195,6 +195,8 @@ _RIM_MAX_PX = 20  # a drawing can stand between large letters
 _PLATE_SHARE = 0.8  # of its own extent; what fills more is a plate or a ribbon that the lettering is on
 _NOISE_SHARE = 0.005
 _STRAY_LETTERS_SHARE = 0.05  # of a region's letters; more of them on a traced balloon, and it is theirs
+_WHOLE_TEXT_SHARE = 0.02  # of its box, and as much of the box's height or width, is a text and not a stray mark
+_WHOLE_TEXT_SPAN = 0.5
 _SOLID_RADIUS_SHARE = 0.2  # of the box's short side; even a single bold character's strokes are thinner
 
 
@@ -205,6 +207,7 @@ _STROKE_MIN_COVERED = 0.5  # less of it under the mask is a passing outline or a
 _STROKE_GROW_PX = 2  # covers a stroke's soft edge
 _CUT_FOOT_SHARE = 0.1  # of a letter that a panel's edge cuts off lies on that edge; a drawn line runs along it
 _CUT_LETTER_MAX_PX = 60
+_CUT_EDGE_PX = 6
 _CUT_MIN_COVERED = 0.85  # with less, a mark that ends on the outline can be a drawing
 _ISLAND_PX = 40  # a hole this small in a balloon's inside is a bit of a letter, not its outline
 
@@ -227,14 +230,15 @@ def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box,
         >= _STROKE_MIN_COVERED * stats[:, cv2.CC_STAT_AREA]
     whole = (small & covered)[labels]
     if blocked.any():
-        whole |= _cut_letters(ink, mask, blocked)
+        whole |= _cut_letters(ink, mask, blocked, in_box)
     grown = cv2.dilate(whole.astype(np.uint8), np.ones((2 * _STROKE_GROW_PX + 1,) * 2, np.uint8)) > 0
     return whole | (grown & ~ink & ~blocked)
 
 
-def _cut_letters(ink: np.ndarray, mask: np.ndarray, blocked: np.ndarray) -> np.ndarray:
+def _cut_letters(ink: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box) -> np.ndarray:
     """The marks of `ink`, no larger than a letter, that `mask` covers nearly whole and that only end on what is
-    `blocked`: the letters of a balloon that a panel's edge cuts off."""
+    `blocked` at the edge of the box: the letters of a balloon that a panel's edge cuts off. One that ends on the
+    outline further in is a sound effect or a drawing that runs over the balloon."""
     import cv2
 
     count, labels, stats, _ = cv2.connectedComponentsWithStats(blocked.astype(np.uint8), connectivity=8)
@@ -243,9 +247,13 @@ def _cut_letters(ink: np.ndarray, mask: np.ndarray, blocked: np.ndarray) -> np.n
     count, labels, stats, _ = cv2.connectedComponentsWithStats(inner.astype(np.uint8), connectivity=8)
     size = stats[:, cv2.CC_STAT_AREA]
     short = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT]) <= _CUT_LETTER_MAX_PX
-    foot = np.bincount(labels[inner & _grown(outside, 1)].astype(np.intp), minlength=count)
+    middle = np.zeros(ink.shape, bool)
+    middle[in_box][_CUT_EDGE_PX:-_CUT_EDGE_PX, _CUT_EDGE_PX:-_CUT_EDGE_PX] = True
+    ends = inner & _grown(outside, 1)
+    foot = np.bincount(labels[ends].astype(np.intp), minlength=count)
+    within = np.bincount(labels[ends & middle].astype(np.intp), minlength=count) == 0
     covered = np.bincount(labels[mask & inner].astype(np.intp), minlength=count) >= _CUT_MIN_COVERED * size
-    cut = short & covered & (foot <= _CUT_FOOT_SHARE * size)
+    cut = short & covered & within & (foot <= _CUT_FOOT_SHARE * size)
     cut[0] = False
     return cut[labels]
 
@@ -425,10 +433,14 @@ def at_its_letters(page_mask: np.ndarray, box: dict, inside) -> dict:
     """`box`, or the box of its letters alone, as floating text, when hardly any of them lie on `inside`, the
     balloon traced in it: a white dog's head above the sign it holds was erased and lettered as its balloon."""
     own = _box_of(page_mask, box)
-    if inside is None or np.shape(inside) != own.shape or int(own.sum()) < _MIN_MASK_PX \
+    by_hand = box.get("locked") or ("kind_confidence" in box and box["kind_confidence"] is None)
+    if inside is None or by_hand or np.shape(inside) != own.shape or own.mean() < _WHOLE_TEXT_SHARE \
             or (own & np.asarray(inside, bool)).sum() > _STRAY_LETTERS_SHARE * own.sum():
         return box
     rows, columns = np.flatnonzero(own.any(axis=1)), np.flatnonzero(own.any(axis=0))
+    # A few letters in a corner are a neighbour's, beside a text of its own that the mask missed.
+    if max(np.ptp(rows) / own.shape[0], np.ptp(columns) / own.shape[1]) < _WHOLE_TEXT_SPAN:
+        return box
     top, left = max(0, int(rows[0]) - _ALONE_PAD_PX), max(0, int(columns[0]) - _ALONE_PAD_PX)
     bottom = min(own.shape[0], int(rows[-1]) + 1 + _ALONE_PAD_PX)
     right = min(own.shape[1], int(columns[-1]) + 1 + _ALONE_PAD_PX)
