@@ -645,9 +645,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                      notes: list | None = None,
                      glows: "list[tuple | None] | None" = None,
                      censored: "scanlate_censor.Protected | None" = None,
-                     placed: list | None = None, plan_only: bool = False, text_mask=None,
-                     line_boxes: list | None = None, lettered: list | None = None,
-                     standing: list | None = None) -> None:
+                     placed: list | None = None, plan_only: bool = False, text_mask=None, standing: list | None = None,
+                     line_boxes: list | None = None, lettered: list | None = None) -> None:
     """Draws each balloon's text: a scratch pass finds the size each one fits at,
     then the real pass draws with sibling balloons held to a shared ratio. A balloon
     whose original lettering was tilted (`angles`, degrees) is set at that angle. `placed` receives
@@ -690,11 +689,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         rep = {}        # only the size is kept from this pass, and balancing never changes it
         draw(scratch, b, m, start, ink, rep, balance=False)
         size = rep.get("size", start)
-        roomy = (b.get("kind_rule") == "light" or scanlate_room.is_guessed_outline(b)) if m is not None \
-            else scanlate_room.is_column_over_art(b)
-        if roomy and not (angles and angles[i]) and not (lines and lines[i]):
-            others = [*(o for o in to_render if o is not b), *(censored.boxes if censored is not None else ()),
-                      *(standing or () if m is None else ())]
+        if _may_grow(b, m) and not (angles and angles[i]) and not (lines and lines[i]):
+            others = _standing_beside(b, m, to_render, censored, standing)
             to_render[i], masks[i], size = _roomier(page, (b, m, size), others, start, rep.get("lines", ()), style,
                                                     partial(draw, scratch, ink=ink))
         fitted.append(size)
@@ -740,6 +736,21 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             faded = pil_img.crop(region)
             _fade_lettering(before, faded, *fade)
             pil_img.paste(faded, region[:2])
+
+
+def _may_grow(b: dict, mask) -> bool:
+    """Whether text that comes out small may use more of the page than its box: floating text and a long column
+    drawn on the picture, not a balloon's."""
+    if mask is None:
+        return scanlate_room.is_column_over_art(b)
+    return b.get("kind_rule") == "light" or scanlate_room.is_guessed_outline(b)
+
+
+def _standing_beside(b: dict, mask, regions: list, censored, standing: list | None) -> list:
+    """The boxes that the text of `b` keeps off when it grows. One without a `mask` goes over the picture, where
+    only their boxes show the other texts on it (`standing`)."""
+    return [*(o for o in regions if o is not b), *(censored.boxes if censored is not None else ()),
+            *(standing or () if mask is None else ())]
 
 
 def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetStyle, draw) -> tuple:
