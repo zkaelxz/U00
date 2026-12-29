@@ -80,6 +80,13 @@ def _parts(box: dict, gray) -> list:
     xs = (np.arange(max(1, int(paper.shape[1] * scale))) / scale).astype(int)
     small = [tuple(int(v * scale) for v in (a - x0, b - y0, c - x0, d - y0)) for a, b, c, d in texts]
     pieces = _cut(paper[np.ix_(ys, xs)], small)
+    between_notches = pieces is None
+    if between_notches:
+        # A box drawn tight round slanted lettering has its corners past the outline, and paper filled in
+        # there runs on into the art.
+        middles = [tuple(int(v) for v in _trimmed(t, scanlate_tuning.JOINED_BALLOON_TIGHT_TRIM)) for t in texts]
+        inner = _paper(gray, (x0, y0, x1, y1), middles)
+        pieces = _cut_between_notches(inner[np.ix_(ys, xs)], small)
     if pieces is None:
         return [box]
     parts = []
@@ -92,7 +99,10 @@ def _parts(box: dict, gray) -> list:
         others = [t for i, t in enumerate(texts) if i not in members]
         extent = (x0 + int(cols.min() / scale), y0 + int(rows.min() / scale),
                   min(x1, x0 + int((cols.max() + 1) / scale) + 1), min(y1, y0 + int((rows.max() + 1) / scale) + 1))
-        a, b, c, d = _clear_of(_around([extent, *own]), _around(own), others)
+        a, b, c, d = _clear_of(_around([extent, *own]), _around(own), others, corner_to_corner=between_notches)
+        held = max(_share_in(t, (a, b, c, d)) for t in others)
+        if between_notches and held >= scanlate_tuning.JOINED_BALLOON_SAME_TEXT:
+            return [box]  # The other balloon's text would be read twice.
         part = dict(box, x=a, y=b, w=c - a, h=d - b, text_boxes=[_as_box(t) for t in own])
         parts.extend(_parts(part, gray))
     return parts
@@ -143,17 +153,11 @@ def _cut(paper, texts: list):
 
     _count, labels = cv2.connectedComponents(paper.astype(np.uint8), connectivity=4)
     height, width = paper.shape
-    # A thin text at the far edge shrinks to a sliver past it in the small copy.
-    texts = [(a, b, max(c, a + 1), max(d, b + 1)) for a, b, c, d in
-             ((min(a, width - 1), min(b, height - 1), c, d) for a, b, c, d in texts)]
+    texts = _on_the_copy(texts, height, width)
     sheet_of = [int(np.bincount(labels[b:d, a:c].ravel()).argmax()) for a, b, c, d in texts]
     if len(set(sheet_of)) > 1:
         return _by_outline(labels, sheet_of, texts)
-    # Its holes count as paper: tone dots or a small drawing in a balloon are no waist.
-    sheet = (labels == sheet_of[0]).astype(np.uint8)
-    outlines, _ = cv2.findContours(sheet, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    cv2.drawContours(sheet, outlines, -1, 1, thickness=-1)
-    sheet = sheet > 0
+    sheet, _outline = _filled(labels == sheet_of[0])
     ys, xs = np.nonzero(sheet)
     best = None
     for degrees in range(0, 180, 10):
@@ -184,6 +188,86 @@ def _cut(paper, texts: list):
     return [(sheet & side, before), (sheet & ~side, after)]
 
 
+def _on_the_copy(texts: list, height: int, width: int) -> list:
+    """`texts` at least a pixel wide and high: a thin one at the far edge shrinks to a sliver past it in
+    the small copy."""
+    return [(a, b, max(c, a + 1), max(d, b + 1)) for a, b, c, d in
+            ((min(a, width - 1), min(b, height - 1), c, d) for a, b, c, d in texts)]
+
+
+def _filled(sheet) -> tuple:
+    """(`sheet` with its holes counted as paper, its outline): tone dots or a small drawing in a balloon
+    are no waist."""
+    import cv2
+
+    whole = sheet.astype(np.uint8)
+    outlines, _ = cv2.findContours(whole, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    cv2.drawContours(whole, outlines, -1, 1, thickness=-1)
+    return whole > 0, max(outlines, key=cv2.contourArea)
+
+
+def _cut_between_notches(paper, texts: list):
+    """_cut()'s answer for two balloons that lie so far into each other that no straight strip between
+    their lines is clearly narrower: the cut runs from the notch on one side to the notch on the other.
+    None when there is no such pair of notches with the texts on either side."""
+    import cv2
+
+    _count, labels = cv2.connectedComponents(paper.astype(np.uint8), connectivity=4)
+    texts = _on_the_copy(texts, *paper.shape)
+    sheets = {int(np.bincount(labels[b:d, a:c].ravel()).argmax()) for a, b, c, d in texts}
+    if len(sheets) != 1 or sheets == {0}:
+        return None
+    sheet, outline = _filled(labels == sheets.pop())
+    # The foot of a tail and the points of a shout are notches of one balloon.
+    thin = 2 * int(scanlate_tuning.JOINED_BALLOON_THIN * np.sqrt(cv2.contourArea(outline)) / 2) + 1
+    body = cv2.morphologyEx(np.pad(sheet, thin).astype(np.uint8), cv2.MORPH_OPEN,
+                            cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (thin, thin)))[thin:-thin, thin:-thin]
+    if not body.any():
+        return None
+    _body, outline = _filled(body)
+    notches = _notches(outline)
+    size = np.sqrt(cv2.contourArea(outline))
+    rows, cols = np.mgrid[:sheet.shape[0], :sheet.shape[1]]
+    best = None
+    for i, (_depth, start) in enumerate(notches):
+        for j in range(i + 1, len(notches)):
+            depth, end = notches[j]
+            others = max((d for k, (d, _p) in enumerate(notches) if k not in (i, j)), default=0)
+            if (depth < scanlate_tuning.JOINED_BALLOON_NOTCH * size
+                    or others > scanlate_tuning.JOINED_BALLOON_OTHER_NOTCH * depth):
+                continue
+            across = np.subtract(end, start, dtype=float)
+            length = float(np.hypot(*across))
+            side = (rows - start[1]) * across[0] - (cols - start[0]) * across[1] > 0
+            shares = [float(side[b:d, a:c].mean()) for a, b, c, d in texts]
+            over = [s >= scanlate_tuning.JOINED_BALLOON_NOTCH_SIDE for s in shares]
+            under = [s <= 1 - scanlate_tuning.JOINED_BALLOON_NOTCH_SIDE for s in shares]
+            if not (any(over) and any(under) and sum(over) + sum(under) == len(texts)):
+                continue
+            # Each lobe's reach along the cut: a notch pair on one balloon is as far apart as it is wide.
+            along = (cols * across[0] + rows * across[1]) / max(1.0, length)
+            reach = min(float(np.ptp(along[lobe])) if lobe.any() else 0.0 for lobe in (sheet & side, sheet & ~side))
+            share = length / max(1.0, reach)
+            if share <= scanlate_tuning.JOINED_BALLOON_NOTCH_WAIST and (best is None or share < best[0]):
+                best = (share, side, over)
+    if best is None:
+        return None
+    _share, side, inside = best
+    return [(sheet & side, [i for i, own in enumerate(inside) if own]),
+            (sheet & ~side, [i for i, own in enumerate(inside) if not own])]
+
+
+def _notches(outline) -> list:
+    """[(depth, (x, y)), ...] of the dents in `outline`, deepest first."""
+    import cv2
+
+    corners = np.sort(cv2.convexHull(outline, returnPoints=False), axis=0)
+    found = cv2.convexityDefects(outline, corners) if len(corners) > 3 else None
+    dents = [] if found is None else found.reshape(-1, 4)
+    return sorted(((depth / 256, tuple(int(v) for v in outline.reshape(-1, 2)[deepest]))
+                   for _start, _end, deepest, depth in dents), reverse=True)
+
+
 def _is_a_neck(sheet, xs, ys, on_the_cut) -> bool:
     """False when the notch at the cut is one of many alike round the outline: the bumps of a thought
     cloud and the points of a shout make one balloon just as narrow between two of its lines."""
@@ -198,14 +282,7 @@ def _is_a_neck(sheet, xs, ys, on_the_cut) -> bool:
     ends = [(float(cut_x[k]), float(cut_y[k])) for k in (along.argmin(), along.argmax())]
     depth = max(cv2.pointPolygonTest(hull, end, True) for end in ends)
     near = scanlate_tuning.JOINED_BALLOON_SAME_NOTCH * np.sqrt(cv2.contourArea(outline))
-    corners = np.sort(cv2.convexHull(outline, returnPoints=False), axis=0)
-    notches = cv2.convexityDefects(outline, corners) if len(corners) > 3 else None
-    others = []
-    for _start, _end, deepest, notch_depth in ([] if notches is None else notches.reshape(-1, 4)):
-        x, y = outline.reshape(-1, 2)[deepest]
-        if min(np.hypot(x - ex, y - ey) for ex, ey in ends) >= near:
-            others.append(notch_depth / 256)
-    others.sort(reverse=True)
+    others = [notch for notch, (x, y) in _notches(outline) if min(np.hypot(x - ex, y - ey) for ex, ey in ends) >= near]
     # A tail and a head drawn over the balloon make a few deep notches too, never as many as this.
     many = scanlate_tuning.JOINED_BALLOON_OTHER_NOTCHES
     return len(others) < many or depth >= scanlate_tuning.JOINED_BALLOON_NECK * others[many - 1]
@@ -231,18 +308,23 @@ def _by_outline(labels, sheet_of: list, texts: list):
     return [(labels == sheet, members) for sheet, members in pieces.items()] + [(None, [i]) for i in loose]
 
 
+def _trimmed(rect: tuple, share: float) -> tuple:
+    a, b, c, d = rect
+    return a + share * (c - a), b + share * (d - b), c - share * (c - a), d - share * (d - b)
+
+
 def _span(text: tuple, dx: float, dy: float, start: float) -> tuple:
     """Where `text` begins and ends along a direction. Its corners are mostly empty, and counting
     them whole left no room for a slanted cut between two balloons set corner to corner."""
-    a, b, c, d = text
-    trim_x, trim_y = scanlate_tuning.JOINED_BALLOON_TEXT_TRIM * (c - a), scanlate_tuning.JOINED_BALLOON_TEXT_TRIM * (d - b)
-    ends = [x * dx + y * dy - start for x in (a + trim_x, c - trim_x) for y in (b + trim_y, d - trim_y)]
+    a, b, c, d = _trimmed(text, scanlate_tuning.JOINED_BALLOON_TEXT_TRIM)
+    ends = [x * dx + y * dy - start for x in (a, c) for y in (b, d)]
     return min(ends), max(ends)
 
 
-def _clear_of(part: tuple, own: tuple, others: list) -> tuple:
+def _clear_of(part: tuple, own: tuple, others: list, corner_to_corner: bool = False) -> tuple:
     """`part` cut back so it holds none of the other balloon's text, which would be read with its own.
-    The side that loses least is moved, and never into its own text."""
+    The side that loses least is moved, and never into its own text. With `corner_to_corner`, texts whose
+    boxes overlap at a corner, where no one side is clear of the other, are both cut back to their own."""
     a, b, c, d = part
     for oa, ob, oc, od in others:
         if min(c, oc) <= max(a, oa) or min(d, od) <= max(b, ob):
@@ -258,4 +340,7 @@ def _clear_of(part: tuple, own: tuple, others: list) -> tuple:
             moves.append(((d - ob) / (d - b), (a, b, c, ob)))
         if moves:
             a, b, c, d = min(moves)[1]
+        elif corner_to_corner:
+            a, c = (max(a, own[0]) if oa + oc < 2 * own[0] else a), (min(c, own[2]) if oa + oc > 2 * own[2] else c)
+            b, d = (max(b, own[1]) if ob + od < 2 * own[1] else b), (min(d, own[3]) if ob + od > 2 * own[3] else d)
     return a, b, c, d

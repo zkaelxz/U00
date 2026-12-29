@@ -103,6 +103,16 @@ JOINED_BALLOON_NECK = 2.0
 JOINED_BALLOON_OTHER_NOTCHES = 4
 JOINED_BALLOON_SAME_NOTCH = 0.2
 JOINED_BALLOON_WORK_SIDE = 320
+# Two balloons far into each other are cut from notch to notch instead: both at least NOTCH of the balloon's
+# size deep, any other at most OTHER_NOTCH as deep, their distance at most NOTCH_WAIST of the smaller lobe's
+# reach, and at least NOTCH_SIDE of each text on its own side. Tails and points narrower than THIN of the size
+# are left out.
+JOINED_BALLOON_NOTCH = 0.1
+JOINED_BALLOON_THIN = 0.2
+JOINED_BALLOON_OTHER_NOTCH = 0.65
+JOINED_BALLOON_NOTCH_WAIST = 0.75
+JOINED_BALLOON_NOTCH_SIDE = 0.8
+JOINED_BALLOON_TIGHT_TRIM = 0.2
 # Two text boxes sharing this much of the smaller are the same lines.
 JOINED_BALLOON_SAME_TEXT = 0.3
 JOINED_BALLOON_TEXT_TRIM = 0.12
