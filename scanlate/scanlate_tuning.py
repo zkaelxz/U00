@@ -82,6 +82,16 @@ FRAGMENT_GAP = 0.3
 RULE_CONTRAST = 15
 RULE_SPAN = 0.8
 RULE_MAX_GAP_PX = 3
+# A small balloon that the model gave only its lettering's box, beside a caption
+# (scanlate_box_merge._beside_captions): the caption is at least OWN_BALLOON_LENGTH_RATIO times as long, since the
+# letters of a title have a white rim each, which looks the same, and are alike in size, and
+# the balloon's paper ends within OWN_BALLOON_REACH of the lettering's width round it. It covers OWN_BALLOON_MIN_SHARE
+# of the lettering's box or more, and OWN_BALLOON_ROUNDNESS of its hull; a gap in a drawing is ragged. The one on the
+# test pages covers 0.83 and 0.95; the boxes that belong together there reach 0.33 and 0.48.
+OWN_BALLOON_LENGTH_RATIO = 2.0
+OWN_BALLOON_REACH = 0.6
+OWN_BALLOON_MIN_SHARE = 0.6
+OWN_BALLOON_ROUNDNESS = 0.9
 
 # --- Two balloons in one box (scanlate_joined_balloons.split_joined_balloons) ---
 # One balloon is nowhere narrower between two of its lines than round them. A box is cut where its

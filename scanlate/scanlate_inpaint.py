@@ -1075,6 +1075,9 @@ def _bright_strokes(gray_roi, roi=None):
     return strokes | ((saturated & reach).astype(np.uint8) * 255)
 
 
+_STEEPEST_LINE = 60.0  # degrees
+
+
 def sign_text_line(page_bgr, box: dict) -> tuple[np.ndarray, float, int] | None:
     """(corridor, angle, size) of the single line of lettering on a pale band over busy art, or
     on a dark band beside paper (a headline), or None. `corridor` is a bool array the size of `box`, True along the line's own strip, `angle`
@@ -1086,7 +1089,9 @@ def sign_text_line(page_bgr, box: dict) -> tuple[np.ndarray, float, int] | None:
     h, w = page_bgr.shape[:2]
     x, y = max(0, box["x"]), max(0, box["y"])
     gray = cv2.cvtColor(page_bgr[y:min(h, y + box["h"]), x:min(w, x + box["w"])], cv2.COLOR_BGR2GRAY)
-    return _pale_band_line(gray) or (_dark_band_line(gray) if gray.size else None)
+    found = _pale_band_line(gray) or (_dark_band_line(gray) if gray.size else None)
+    # A column of letters is a line too, but no band that English can run along.
+    return None if found is None or abs(found[1]) > _STEEPEST_LINE else found
 
 
 def _pale_band_line(gray) -> tuple[np.ndarray, float, int] | None:

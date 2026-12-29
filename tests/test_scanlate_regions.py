@@ -2038,6 +2038,14 @@ class TestMarginBlurbsLeftAsDrawn:
         assert count == int(region["skip"])
         return region["skip"]
 
+    def test_a_word_of_a_header_read_once_more_is_left_with_it(self):
+        from scanlate.scanlate_regions import flag_margin_blurbs
+        header = {"x": 100, "y": 0, "w": 400, "h": 50, "kind": "caption", "source_text": "A 1", "skip": True}
+        word = {"x": 95, "y": 5, "w": 40, "h": 40, "kind": "caption", "source_text": "A", "skip": False}
+        story = {**word, "y": 300}
+        assert flag_margin_blurbs([word, header, story], self._page()) == 1
+        assert word["skip"] and not story["skip"]
+
     def test_a_tall_strip_outside_the_panels_is_left_on_either_side(self):
         assert self._skipped(self._page())
         assert self._skipped(self._page()[:, ::-1], x=730)

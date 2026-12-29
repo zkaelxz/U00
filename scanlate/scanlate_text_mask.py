@@ -197,6 +197,7 @@ _NOISE_SHARE = 0.005
 _STRAY_LETTERS_SHARE = 0.05  # of a region's letters; more of them on a traced balloon, and it is theirs
 _WHOLE_TEXT_SHARE = 0.02  # of its box, and as much of the box's height or width, is a text and not a stray mark
 _WHOLE_TEXT_SPAN = 0.5
+_SPECKS_SHARE = 0.2  # of the dark pixels of a letter or a word; the model has most of a letter it knows
 _SOLID_RADIUS_SHARE = 0.2  # of the box's short side; even a single bold character's strokes are thinner
 
 
@@ -230,7 +231,10 @@ def _cut_strokes(roi: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box,
         >= _STROKE_MIN_COVERED * stats[:, cv2.CC_STAT_AREA]
     whole = (small & covered)[labels]
     if blocked.any():
-        whole |= _cut_letters(ink, mask, blocked, in_box)
+        # What a tight box ends on is cut off there too: the panel's edge lies just past it.
+        past = np.ones(ink.shape, bool)
+        past[in_box] = False
+        whole |= _cut_letters(ink, mask, blocked, in_box) | _cut_letters(ink, mask, blocked | past, in_box)
     grown = cv2.dilate(whole.astype(np.uint8), np.ones((2 * _STROKE_GROW_PX + 1,) * 2, np.uint8)) > 0
     return whole | (grown & ~ink & ~blocked)
 
@@ -424,18 +428,141 @@ def _letters_in_the_edge(page_mask: np.ndarray, box: dict, inside: np.ndarray) -
     return kept
 
 
+_LINE_MIN_ON_BALLOON = 0.5  # of the letters' pixels; with less the balloon is not theirs
+_LINE_MIN_OFF_SHARE = 0.1  # of them, on a line off the balloon; a few are a drawing's marks beside it
+_LINE_GAP_SHARE = 0.6  # of a letter's size, between two that follow each other in a line
+_LINE_OVERLAP = 0.7  # of the narrower letter, across the line
+_LINE_CROSSING_SHARE = 0.1  # of a letter on the balloon and off it, where a line runs over the balloon's edge
+_LINE_MIN_SIZE = 0.6  # of the text's usual letter; a smaller mark is part of a drawing
+_LINE_INK_SPREAD = 60  # one text's letters differ in colour by less than this; a sound effect has its own
+
+
+def _in_line(one, other, size: float) -> bool:
+    """Whether two letters, as (x, y, w, h), follow each other in a column or a row of a text of that letter `size`."""
+    for along, across in ((1, 0), (0, 1)):
+        gap = max(one[along], other[along]) - min(one[along] + one[along + 2], other[along] + other[along + 2])
+        shared = min(one[across] + one[across + 2], other[across] + other[across + 2]) - max(one[across], other[across])
+        if gap <= _LINE_GAP_SHARE * size and shared >= _LINE_OVERLAP * min(one[across + 2], other[across + 2]):
+            return True
+    return False
+
+
+def _runs_over_the_edge(page: np.ndarray, page_mask: np.ndarray, box: dict, inside: np.ndarray) -> bool:
+    """Whether a line of `box`'s letters goes on off the traced balloon `inside`: no balloon of theirs then, but a
+    light part of the art that some of them lie on. Erased and lettered as one, half a sentence stayed standing."""
+    import cv2
+
+    # With some of the page round it, so a letter that the box cuts shows how much of it lies outside.
+    x0, y0 = (max(0, int(box[k]) - _CONTEXT_PX) for k in "xy")
+    around = page_mask[y0:int(box["y"]) + int(box["h"]) + _CONTEXT_PX, x0:int(box["x"]) + int(box["w"]) + _CONTEXT_PX]
+    own = _box_of(page_mask, box)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(around.astype(np.uint8), connectivity=8)
+    here, area = _box_of(labels, {**box, "x": max(0, box["x"]) - x0, "y": max(0, box["y"]) - y0}), _box_of(page, box)
+    here = here[:own.shape[0], :own.shape[1]]
+    within = np.bincount(here.ravel(), minlength=count)
+    on = np.bincount(here[inside].ravel(), minlength=count) / np.maximum(1, within)
+    letters = [i for i in range(1, count) if within[i] >= max(_MIN_MASK_PX, _CUT_MIN_COVERED * stats[i][4])]
+    held = [i for i in letters if on[i] >= _CUT_MIN_COVERED]
+    if not held or (own & inside).sum() < _LINE_MIN_ON_BALLOON * own.sum():
+        return False
+    # The darker part of a letter, which the model's outline does not always meet.
+    ink = np.percentile(area[np.isin(here, held)], 10, axis=0)
+    size = float(np.percentile([max(stats[i][2:4]) for i in held], 75))
+    rest = [i for i in letters if i not in held and max(stats[i][2:4]) >= _LINE_MIN_SIZE * size
+            and np.abs(np.percentile(area[here == i], 10, axis=0) - ink).max() < _LINE_INK_SPREAD]
+    edge = _letters_in_the_edge(page_mask, box, inside)
+    line = [i for i in rest if (edge[here == i].mean() >= _CUT_MIN_COVERED or on[i] >= _LINE_CROSSING_SHARE)
+            and any(_in_line(stats[i][:4], stats[j][:4], size) for j in held)]
+    while more := [i for i in (*rest, *held) if i not in line
+                   and any(_in_line(stats[i][:4], stats[j][:4], size) for j in line)]:
+        line += more
+    off = [i for i in line if i not in held]
+    return within[off].sum() >= _LINE_MIN_OFF_SHARE * own.sum() \
+        and any(edge[here == i].mean() < _CUT_MIN_COVERED for i in off)
+
+
+_FIGURE_CUTS_IN = 0.87  # of the hull of a balloon's inside; a burst's spikes leave more of it
+_OPEN_SIDE_SHARE = 0.8  # of a side of the box, which a balloon's round outline leaves sooner
+
+
+def _open_beside_a_figure(inside: np.ndarray) -> bool:
+    """Whether the `inside` traced in a box is the light ground beside a figure, not a balloon: it runs on past a
+    whole side of the box, and hair or a sleeve cuts deep into it. English set across it lay on the hair."""
+    import cv2
+
+    if max(side.mean() for side in (inside[0], inside[-1], inside[:, 0], inside[:, -1])) < _OPEN_SIDE_SHARE:
+        return False
+    pieces, _ = cv2.findContours(inside.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    piece = max(pieces, key=cv2.contourArea)
+    return cv2.contourArea(piece) < _FIGURE_CUTS_IN * cv2.contourArea(cv2.convexHull(piece))
+
+
+def _holes_in_letters(letters: np.ndarray, inside: np.ndarray) -> np.ndarray:
+    """The holes in a balloon's `inside` that its `letters` cover: bits of the letters, whatever cuts these off.
+    What runs off the box lies past the balloon, and can be a neighbour's letter."""
+    import cv2
+
+    count, labels, stats, _ = cv2.connectedComponentsWithStats((~inside).astype(np.uint8), connectivity=8)
+    covered = np.bincount(labels[letters].astype(np.intp), minlength=count)
+    held = covered >= _CUT_MIN_COVERED * stats[:, cv2.CC_STAT_AREA]
+    held[np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]).astype(np.intp)] = False
+    held[0] = False
+    return held[labels]
+
+
+_END_MARKS = "…・.!?！？‥"
+_END_MARK_PIECES = {"…": 3, "‥": 2, "!": 2, "?": 2, "！": 2, "？": 2}
+_END_MARK_MIN_PX = 4  # smaller ones are specks of a saved picture
+_END_MARK_SIZE = 1.2  # of a letter's width, for the longer side of a dot or a "!"
+
+
+def _unread_end(page: np.ndarray, page_mask: np.ndarray, box: dict) -> np.ndarray:
+    """The "...!!" that closes a column of loose text and that the mask does not have, as a mask of `box`: marks
+    under the last letter, in line with the column and as dark. The model takes them for the picture's."""
+    import cv2
+
+    own, area = _box_of(page_mask, box), _box_of(page, box)
+    end, none = np.zeros(own.shape, bool), np.zeros(own.shape, bool)
+    text = (box.get("source_text") or "").strip()
+    closing = text[len(text.rstrip(_END_MARKS)):]
+    if not closing or box["h"] < 2 * box["w"] or not own.any():
+        return none
+    # The column's own letters: furigana beside them is narrower, and ends elsewhere.
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(own.astype(np.uint8), connectivity=8)
+    widest = max(stats[i][2] for i in range(1, count))
+    column = [stats[i] for i in range(1, count) if stats[i][2] >= widest / 2]
+    left, right = min(s[0] for s in column), max(s[0] + s[2] for s in column)
+    last = max(s[1] + s[3] for s in column)
+    gray = cv2.cvtColor(area, cv2.COLOR_BGR2GRAY)
+    ink = float(np.percentile(gray[own], 10))
+    count, labels, stats, centres = cv2.connectedComponentsWithStats(
+        (gray < ink + _LINE_INK_SPREAD).astype(np.uint8), connectivity=8)
+    left_to_find = sum(_END_MARK_PIECES.get(c, 1) for c in closing)
+    for i in range(1, count):
+        x, y, w, h, area_px = stats[i]
+        if y >= last - 1 and left <= centres[i][0] <= right and max(w, h) <= _END_MARK_SIZE * widest \
+                and x > 0 and x + w < own.shape[1]:
+            end |= labels == i
+            left_to_find -= area_px >= _END_MARK_MIN_PX
+    # More of them than the text closes with is a drawing.
+    return none if left_to_find < 0 else end
+
+
 def _box_of(page_mask: np.ndarray, box: dict) -> np.ndarray:
     y, x = max(0, int(box["y"])), max(0, int(box["x"]))
     return page_mask[y:int(box["y"]) + int(box["h"]), x:int(box["x"]) + int(box["w"])]
 
 
-def at_its_letters(page_mask: np.ndarray, box: dict, inside) -> dict:
+def at_its_letters(page: np.ndarray, page_mask: np.ndarray, box: dict, inside) -> dict:
     """`box`, or the box of its letters alone, as floating text, when hardly any of them lie on `inside`, the
-    balloon traced in it: a white dog's head above the sign it holds was erased and lettered as its balloon."""
+    balloon traced in it, or their line runs on past its edge: a white dog's head above the sign it holds was erased
+    and lettered as its balloon, and so was the light sky behind the middle of a cry."""
     own = _box_of(page_mask, box)
     by_hand = box.get("locked") or ("kind_confidence" in box and box["kind_confidence"] is None)
     if inside is None or by_hand or np.shape(inside) != own.shape or own.mean() < _WHOLE_TEXT_SHARE \
-            or (own & np.asarray(inside, bool)).sum() > _STRAY_LETTERS_SHARE * own.sum():
+            or ((own & np.asarray(inside, bool)).sum() > _STRAY_LETTERS_SHARE * own.sum()
+                and not _runs_over_the_edge(page, page_mask, box, np.asarray(inside, bool))
+                and (box.get("kind_rule") == "light" or not _open_beside_a_figure(np.asarray(inside, bool)))):
         return box
     rows, columns = np.flatnonzero(own.any(axis=1)), np.flatnonzero(own.any(axis=0))
     # A few letters in a corner are a neighbour's, beside a text of its own that the mask missed.
@@ -444,7 +571,7 @@ def at_its_letters(page_mask: np.ndarray, box: dict, inside) -> dict:
     top, left = max(0, int(rows[0]) - _ALONE_PAD_PX), max(0, int(columns[0]) - _ALONE_PAD_PX)
     bottom = min(own.shape[0], int(rows[-1]) + 1 + _ALONE_PAD_PX)
     right = min(own.shape[1], int(columns[-1]) + 1 + _ALONE_PAD_PX)
-    return {**box, "kind_rule": "light", "x": max(0, box["x"]) + left, "y": max(0, box["y"]) + top,
+    return {**box, "kind_rule": "light", "no_balloon": True, "x": max(0, box["x"]) + left, "y": max(0, box["y"]) + top,
             "w": right - left, "h": bottom - top}
 
 
@@ -457,6 +584,15 @@ def _span(own: np.ndarray) -> tuple:
     """The share of the box's height and of its width that its lettering `own` reaches across."""
     rows, columns = np.flatnonzero(own.any(axis=1)), np.flatnonzero(own.any(axis=0))
     return np.ptp(rows) / own.shape[0], np.ptp(columns) / own.shape[1]
+
+
+def only_specks(page: np.ndarray, page_mask: np.ndarray, box: dict) -> bool:
+    """Whether `page_mask` has something of the dark marks in `box`, but next to nothing."""
+    import cv2
+
+    own, gray = _box_of(page_mask, box), cv2.cvtColor(_box_of(page, box), cv2.COLOR_BGR2GRAY).astype(np.int16)
+    ink = gray < np.median(gray) - _STROKE_CONTRAST
+    return bool(own.any()) and (own & ink).sum() < _SPECKS_SHARE * ink.sum()
 
 
 def found_an_effect(page_mask: np.ndarray, box: dict, letters: int) -> bool:
@@ -829,11 +965,14 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     balloon = None
     if inside is not None and np.shape(inside) == local.shape:
         balloon = np.asarray(inside, bool)
-        inside = balloon | _letters_in_the_edge(page_mask, box, balloon)
+        inside = balloon | _letters_in_the_edge(page_mask, box, balloon) | _holes_in_letters(local, balloon)
         if box.get("kind_rule") == "light":
             # Floating text mostly, whose "inside" leaves out letters that touch art. Not the whole growth:
             # some of these are balloons, and it reaches over the outline.
             inside = np.asarray(inside, bool) | whole_letters(page_mask, box, _STROKE_GROW_PX)
+            if (end := _unread_end(page, page_mask, box)).any():
+                end = cv2.dilate(end.astype(np.uint8), np.ones((2 * _STROKE_GROW_PX + 1,) * 2, np.uint8)) > 0
+                local, inside = local | end, inside | end
         local = local & np.asarray(inside, bool)
         own = own & np.asarray(inside, bool)
     # The model misses very small lettering ("..."). The grown edge of a neighbour's lettering
@@ -899,6 +1038,37 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
         painted = cv2.inpaint(roi, roi_mask, 5, cv2.INPAINT_TELEA)
     page[ay0:ay1, ax0:ax1] = painted
     return True
+
+
+_MISSED_SHARE = 0.5  # of the pixels found; the lines of a hand beside a caption made up 0.35 of them
+_LETTER_FILL = 0.2  # of the box round a letter that is ink; a line of the drawing has less
+
+
+def _missed_a_column(page: np.ndarray, page_mask: np.ndarray, box: dict) -> bool:
+    """Whether marks in `box` as large and as dark as the letters in `page_mask` are not in it, and are many: a
+    second column that the model passed over. What touches the edge of the box can be the frame of a board."""
+    import cv2
+
+    own, area = _box_of(page_mask, box), _box_of(page, box)
+    count, _, stats, _ = cv2.connectedComponentsWithStats(own.astype(np.uint8), connectivity=8)
+    size = float(np.percentile(stats[1:count, 2:4].max(axis=1), 75))
+    ink = np.abs(area.astype(np.int16) - np.percentile(area[own], 10, axis=0)).max(axis=2) < _LINE_INK_SPREAD
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    covered = np.bincount(labels[own], minlength=count)
+    missed = sum(int(px) for i, (x, y, w, h, px) in enumerate(stats)
+                 if i and _LINE_MIN_SIZE * size <= max(w, h) <= min(2 * size, 2 * min(w, h))
+                 and covered[i] < _SPECKS_SHARE * px and px >= _LETTER_FILL * w * h
+                 and x > 0 and y > 0 and x + w < own.shape[1] and y + h < own.shape[0])
+    return missed >= _MISSED_SHARE * int(own.sum())
+
+
+def erase_plain_letters(page: np.ndarray, box: dict, page_mask: np.ndarray) -> bool:
+    """erase_region() for a caption without a glow whose letters the model found from end to end: the wide patch
+    that a glow needs took the board or the sheet of paper that the letters stand on. False when it is not one."""
+    own = _box_of(page_mask, box)
+    return int(own.sum()) >= _MIN_MASK_PX and max(_span(own)) >= _WHOLE_TEXT_SPAN \
+        and scanlate_halo.sample_glow(page, box) is None and not _missed_a_column(page, page_mask, box) \
+        and erase_region(page, {**box, "kind_rule": "light"}, page_mask)
 
 
 def stats_line(used: bool, regions: int, mask_seconds: float, total_seconds: float) -> str:
