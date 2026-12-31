@@ -26,8 +26,10 @@ QUIET_EDGE_SPECK_PX = 2
 # neighbouring rows inside each picture.
 SEAM_MATCH_GREY = 35
 SEAM_MATCH_RATIO = 2.0
-# Only two pages at a time, so the pair stays under the reader's 3 MP per-region cap.
-PAGE_PAIR_MAX_PIXELS = 3_000_000
+# Only two pages at a time. The model's 3 MP cap is per inpainted region (a balloon), not per picture;
+# 3.6 MP lets two 760x2200 pages join as one picture, which is read like the 2.5 MP chunks already are.
+# Pairs past it fall back to the cut-at-a-gutter reading in quick_read_pairs.
+PAGE_PAIR_MAX_PIXELS = 3_600_000
 PAGE_PAIR_WIDTH_TOLERANCE = 3
 # Two pictures that meet in the same dark flat colour (a caption's glow on black, at the very edge or a
 # few rows in) with drawing this close on both sides are one picture: the edge test calls a plain or
@@ -227,6 +229,27 @@ def _carried_edges(group: list, cut_edges: tuple) -> tuple:
                              if edge in image.get("cut_edges", ()) and edge not in cut_edges)
 
 
+def _with_cut_edges(group: list, cut_edges: tuple) -> list:
+    """The slices of `group` as they are, the first and last carrying the chunk's cut edges."""
+    slices = [image for image, _s in group]
+    if "top" in cut_edges:
+        slices[0] = dict(slices[0], cut_edges=tuple(slices[0].get("cut_edges", ())) + ("top",))
+    if "bottom" in cut_edges:
+        slices[-1] = dict(slices[-1], cut_edges=tuple(slices[-1].get("cut_edges", ())) + ("bottom",))
+    return slices
+
+
+def _cut_from_previous_page(previous, image: dict, out: list, dark_seams: bool) -> dict:
+    """`image`, with the edge it shares with the page before it (`previous`, that page's bytes) named as
+    cut when drawing runs across that seam but the two were not joined, because the page before is
+    already in a pair: what touches the cut is left as drawn rather than half erased. The page before
+    is marked in `out`."""
+    if previous is None or not out or not _seam_runs_on(previous, image["content"], dark_seams):
+        return image
+    out[-1] = dict(out[-1], cut_edges=tuple(out[-1].get("cut_edges", ())) + ("bottom",))
+    return dict(image, cut_edges=tuple(image.get("cut_edges", ())) + ("top",))
+
+
 def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIGHT, dark_seams: bool = False) -> list:
     """`decoded` with each run of consecutive same-width slices replaced by one chunk. A chunk keeps
     the first slice's key and url and lists the other slices' keys in `merged_keys`, so the phone
@@ -246,30 +269,21 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
             plain[id(image), top] = _plain_rows(image["content"], top)
         return plain[id(image), top]
 
-    def unjoined(group, cut_edges):
-        """The slices of `group` as they are, the first and last carrying the chunk's cut edges."""
-        slices = [image for image, _s in group]
-        if "top" in cut_edges:
-            slices[0] = dict(slices[0], cut_edges=tuple(slices[0].get("cut_edges", ())) + ("top",))
-        if "bottom" in cut_edges:
-            slices[-1] = dict(slices[-1], cut_edges=tuple(slices[-1].get("cut_edges", ())) + ("bottom",))
-        out.extend(slices)
-
     def flush(count=None, cut_below=False):
         group = run[:count]
         del run[:count]
         cut_edges = _carried_edges(group, (("top",) if cut_above[0] else ()) + (("bottom",) if cut_below else ()))
         cut_above[0] = cut_below
         if len(group) < 2:
-            unjoined(group, cut_edges)
+            out.extend(_with_cut_edges(group, cut_edges))
             return
         try:
             content = _join([(image["content"], size) for image, size in group])
         except Exception:
-            unjoined(group, cut_edges)
+            out.extend(_with_cut_edges(group, cut_edges))
             return
         if len(content) > max_bytes:
-            unjoined(group, cut_edges)
+            out.extend(_with_cut_edges(group, cut_edges))
             return
         first = group[0][0]
         out.append({"key": first["key"], "url": first["url"], "content_type": "image/png",
@@ -308,14 +322,21 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
                 return
         flush(cut_below=True)
 
+    previous_page: list = [None]
+
     for image in decoded:
         size = _size(image["content"]) if image.get("content") is not None else None
         if size is None or size[1] > MAX_SLICE_HEIGHT or not MIN_SLICE_ASPECT <= size[1] / size[0] <= MAX_SLICE_ASPECT:
             flush()
+            was_paired = lone_page[0] is None
             if not join_page_pair(image, size):
+                if was_paired and size is not None:
+                    image = _cut_from_previous_page(previous_page[0], image, out, dark_seams)
                 out.append(image)
                 lone_page[0] = (image, size) if size is not None else None
+            previous_page[0] = image["content"] if size is not None else None
             continue
+        previous_page[0] = None
         if run and size[0] != run[0][1][0]:
             flush()
         while run:
