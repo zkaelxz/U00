@@ -125,7 +125,7 @@ def read(folder: str) -> dict | None:
         record = _read(_path(folder))
     except OSError:
         return None
-    if not _held(record) or not record.get("name"):
+    if record is None or not _held(record) or not record.get("name"):
         return None
     return {key: record.get(key) for key in ("name", "need_mb", "since", "description")}
 
@@ -139,7 +139,7 @@ def try_take(folder: str, name: str, need_mb: float, *, floor_mb: float = 0.0,
     try:
         with _guard(folder):
             record = _read(path)
-            if _held(record):
+            if record is not None and _held(record):
                 return f"waiting for '{record.get('name') or 'another job'}' to finish"
             if free_mb is not None and free_mb - need_mb < floor_mb:
                 return (f"waiting for RAM: {free_mb / 1024:.1f} GB free, need {need_mb / 1024:.1f} GB "
