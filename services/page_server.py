@@ -511,9 +511,15 @@ def _translate_read_page(bubbles, config, drama, drama_id, source_url, notes, me
         return 0.0
     # A cover the person confirmed is left raw whatever it holds; a guessed one only when it has no balloon.
     if cover_confirmed or (cover and _is_cover_page(bubbles)):
+        # A story caption on a splash first page is told, not a logo; a title beside it stays as drawn.
+        from scanlate import scanlate_regions
+        told = [] if cover_confirmed else [b for b in bubbles if not b.get("skip")
+                                           and scanlate_regions.reads_as_story_sentence(b.get("source_text"))]
         for b in bubbles:
-            b["skip"] = True   # counted as left alone on purpose, so the page is cached as complete
-        return 0.0
+            if not any(b is t for t in told):
+                b["skip"] = True   # counted as left alone on purpose, so the page is cached as complete
+        if not told:
+            return 0.0
     if engine is None:
         notes.append(_no_engine_note(config, "read"))
         return 0.0

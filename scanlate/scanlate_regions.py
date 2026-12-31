@@ -38,6 +38,18 @@ _CJK_LANGUAGES = ("ja", "zh", "ko")
 _FOUND_BALLOON_RULES = ("detector", "outlined_interior", "outlined_dark")
 
 
+# Clause punctuation inside a sentence; a title or slogan ending in "!" has none.
+_CLAUSE_MARK = re.compile(r"[，。、,；;]")
+COVER_SENTENCE_MIN_CHARS = 10
+
+
+def reads_as_story_sentence(text: str) -> bool:
+    """Whether a region of a cover reads as a told sentence rather than a title or logo: at least
+    COVER_SENTENCE_MIN_CHARS letters and a clause mark inside it."""
+    text = text or ""
+    return sum(c.isalnum() for c in text) >= COVER_SENTENCE_MIN_CHARS and bool(_CLAUSE_MARK.search(text))
+
+
 def region_excluded_from_auto(region: dict) -> bool:
     """True for a region the automated inpaint-and-replace pass (and the
     translate call) leaves alone: an SFX region, unless the person set its

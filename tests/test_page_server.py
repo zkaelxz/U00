@@ -507,6 +507,46 @@ class TestTranslatingAPage:
         assert seconds == 0.0 and fake_pipeline["translate"] == []
         assert bubbles[0]["skip"] is True and page_server._lines_without_english(bubbles) == []
 
+    @staticmethod
+    def _cover(*texts):
+        return [{"kind": "sign", "source_text": t, "translated_text": "", "skip": False} for t in texts]
+
+    def _read_cover(self, bubbles):
+        page_server._translate_read_page(bubbles, page_server.get_translation_config(), None, None,
+                                         "", [], False, cover=True)
+        return [b["skip"] for b in bubbles]
+
+    @pytest.mark.parametrize("texts", [
+        ["标题"],
+        ["标题", "副标题"],
+        ["最快最稳最好看的漫画！"],
+        ["出品：某某工作室"],
+    ])
+    def test_a_cover_of_titles_and_slogans_stays_raw(self, token, fake_pipeline, texts):
+        page_server.set_translation_config(engine="claude", api_key="test-key")
+        bubbles = self._cover(*texts)
+        assert self._read_cover(bubbles) == [True] * len(texts)
+        assert fake_pipeline["translate"] == []
+
+    def test_a_story_caption_on_a_cover_is_translated_and_a_title_beside_it_stays_as_drawn(
+            self, token, fake_pipeline, monkeypatch):
+        monkeypatch.setattr(page_server, "_build_engine", lambda config: object())
+        page_server.set_translation_config(engine="claude", api_key="test-key")
+        bubbles = self._cover("标题", "当你在夜空中寻觅许久后，突然发现——")
+        assert self._read_cover(bubbles) == [True, False]
+        assert bubbles[1]["translated_text"] == "the translation"
+        assert len(fake_pipeline["translate"]) == 1
+        assert page_server._lines_without_english(bubbles) == []
+
+    def test_a_caption_the_engine_returns_nothing_for_still_counts_as_untranslated(self, token, fake_pipeline, monkeypatch):
+        from scanlate import scanlate_translate
+        monkeypatch.setattr(scanlate_translate, "translate_page_bubbles", lambda bubbles, *a, **k: bubbles)
+        monkeypatch.setattr(page_server, "_build_engine", lambda config: object())
+        page_server.set_translation_config(engine="claude", api_key="test-key")
+        bubbles = self._cover("标题", "当你在夜空中寻觅许久后，突然发现——")
+        self._read_cover(bubbles)
+        assert page_server._lines_without_english(bubbles) == [bubbles[1]]
+
     def test_a_cover_the_person_confirmed_is_left_raw_even_with_a_balloon(self, token, fake_pipeline):
         page_server.set_translation_config(engine="claude", api_key="test-key")
         bubbles = [{"kind": "bubble", "source_text": "你好", "translated_text": "", "skip": False}]

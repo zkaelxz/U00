@@ -2176,3 +2176,14 @@ class TestCreditsAndTitlesLeftAsDrawn:
 
     def test_a_sound_effect_already_left_to_the_art_is_not_touched(self):
         assert self._skipped("ドン", w=600, h=600, kind="sfx") == [False]
+
+
+class TestCoverSentence:
+    @pytest.mark.parametrize("text,told", [
+        ("标题", False), ("标题\n副标题", False), ("最快最稳最好看的漫画！", False),
+        ("当你在夜空中寻觅许久后，\n突然发现——", True), ("自己曾经仰慕的那颗明星", False),
+        ("Once upon a time, a fan", True), ("", False),
+    ])
+    def test_only_a_clause_of_ten_or_more_letters_reads_as_told(self, text, told):
+        from scanlate.scanlate_regions import reads_as_story_sentence
+        assert reads_as_story_sentence(text) is told
