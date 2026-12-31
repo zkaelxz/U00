@@ -199,9 +199,11 @@ jobs:
       # Fails on a type error missing from .basedpyright/baseline.json. A fixed error
       # drops out of the baseline on the run, so the diff fails until the smaller
       # baseline is committed: it can only shrink without a visible --writebaseline.
+      # numpy 2.6.0's array stubs add errors in scanlate_balloons.py and scanlate_censor.py; the pin stays out of
+      # requirements-typecheck.txt because the optional-tests job treats every library named there as optional.
       - name: Type check (basedpyright)
         run: |
-          pip install basedpyright==1.40.2 -r requirements-typecheck.txt -c constraints.txt
+          pip install basedpyright==1.40.2 numpy==2.5.5 -r requirements-typecheck.txt -c constraints.txt
           basedpyright
           git diff --exit-code -- .basedpyright/baseline.json
 
