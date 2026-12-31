@@ -115,14 +115,138 @@ def flag_katakana_effects(regions: list) -> int:
     return changed
 
 
+_KANA_ONLY = re.compile(r"^[ぁ-ゟァ-ヿ]+$")
+_KATAKANA = re.compile(r"[ァ-ヺ]")
+_ONE_KANA_AGAIN = re.compile(r"^([ぁ-ゟァ-ヿ])\1{2,}$")
+_NOT_LETTERS = re.compile(r"[\s・･…⋯.。、,！？!?~〜～ー—\-゙゚♡♥☆★♪]")
+_ON_ART_RULES = ("blends", "fallback")
+# A box the detector did not name a balloon: speech, or lettering that is part of the picture.
+_ON_THE_PAGE_RULES = ("light", "too_large", *_ON_ART_RULES)
+
+
+def _letters_of(region: dict) -> str:
+    return _NOT_LETTERS.sub("", region.get("source_text") or "")
+
+
+def kana_effect_letters(region: dict) -> int:
+    """How many letters a sound effect written in kana has, 0 for any other region. It is drawn straight on the
+    picture, where one with kanji can be a label."""
+    letters = _letters_of(region)
+    return len(letters) if region.get("kind") == "sfx" and _KANA_ONLY.match(letters) else 0
+
+
+def flag_kana_on_the_page(regions: list, page_area: int) -> int:
+    """Sorts out kana that no balloon holds, which the pixels alone make speech when the ground is light:
+    a single kana is a letter written in the picture or a stroke of the art misread, and stays as drawn
+    (unless a crowd shouts it: the same one several times); more of it is a sound effect when it is on the art,
+    or in katakana and larger than the size limit for translated effects. Large hiragana can be a cry, which is
+    speech, but one letter over and over in that size is a laugh or a roar drawn over the panel. Returns the count."""
+    t = scanlate_tuning
+    # Only what the finder called loose text: it isn't sure of a pale balloon, and the plain outline finder
+    # gives no labels, so with either a balloon looks like any other light box here.
+    kana = [r for r in regions if r.get("kind_rule") in (*_ON_THE_PAGE_RULES, "dark_busy")
+            and set(r.get("detector_labels") or ()) == {"text_free"}
+            and not r.get("skip") and not r.get("include_sfx") and _KANA_ONLY.match(_letters_of(r))]
+    alone = [r for r in kana if len(r["source_text"].strip()) == 1]
+    said = [r["source_text"].strip() for r in alone]
+    alone = [r for r in alone if said.count(r["source_text"].strip()) < t.LONE_KANA_CROWD]
+    laughs = [r for r in regions if r.get("kind_rule") in _ON_THE_PAGE_RULES and r["kind"] != "sfx"
+              and r.get("detector_label") == "text_free" and not r.get("skip") and not r.get("include_sfx")
+              and _ONE_KANA_AGAIN.match(_letters_of(r)) and is_display_lettering(r, page_area)]
+    for region in laughs:
+        region.update(kind="sfx", kind_rule="kana_effect")
+    changed = len(laughs)
+    for region in kana:
+        letters, large = _letters_of(region), region["w"] * region["h"] > t.SFX_AUTO_MAX_PAGE_SHARE * page_area
+        held = sum(_holds(region, one) for one in alone if one is not region)
+        if any(region is one for one in alone) or held > 1 or (held and len(letters) <= t.LONE_KANA_WORD):
+            region.update(kind="sign", kind_rule="lone_kana", skip=True)
+        elif region["kind"] != "sfx" and len(letters) <= t.SFX_MAX_CHARS and (
+                (not large and region["kind_rule"] in _ON_ART_RULES)
+                or (_KATAKANA.search(letters) and is_display_lettering(region, page_area))):
+            region.update(kind="sfx", kind_rule="kana_effect")
+        else:
+            continue
+        changed += 1
+    return changed
+
+
+def flag_scattered_kana(regions: list, gray: np.ndarray) -> int:
+    """Leaves as drawn the kana strewn over a picture (an alphabet chart, a spirit board), which the finder
+    boxes a few at a time and the reader strings into nonsense words. Lone letters all round a box give it away,
+    and so does a box that runs over the gap between two panels, which no line of speech does; a kana box that
+    touches such a one is part of the same picture. Runs after flag_kana_on_the_page. Returns the count."""
+    loose = [r for r in regions if r.get("kind_rule") in _ON_THE_PAGE_RULES and not r.get("skip")
+             and not r.get("include_sfx") and _KANA_ONLY.match(re.sub(r"\d", "", _letters_of(r)))]
+    alone = [r for r in regions if r.get("kind_rule") == "lone_kana"
+             or (r.get("skip") and len(_letters_of(r)) == 1 and _KANA_ONLY.match(_letters_of(r)))]
+    across = [r for r in loose if _crosses_a_gutter(gray, r)]
+    drawn = []
+    for region in loose:
+        x, y, w, h = region["x"], region["y"], region["w"], region["h"]
+        reach = min(w, h)
+        round_it = {"x": x - reach, "y": y - reach, "w": w + 2 * reach, "h": h + 2 * reach}
+        if (sum(_holds(round_it, one) for one in alone) >= scanlate_tuning.SCATTERED_KANA_MIN
+                or any(_overlap((x, y, x + w, y + h), (r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"]))
+                       for r in across)):
+            drawn.append(region)
+    for region in drawn:
+        region.update(kind="sign", kind_rule="lone_kana", skip=True)
+    return len(drawn)
+
+
+def _crosses_a_gutter(gray, region: dict) -> bool:
+    """Whether one panel's frame, white paper and the next panel's frame run side by side through the whole box."""
+    t = scanlate_tuning
+    box = gray[max(0, region["y"]):region["y"] + region["h"], max(0, region["x"]):region["x"] + region["w"]]
+    # Wider is a caption's own frame round its text.
+    widest = t.GUTTER_MAX_WIDTH_SHARE * gray.shape[1]
+    for side in (box, box.T):
+        frames = np.flatnonzero((side < t.GUTTER_FRAME_MAX_GRAY).mean(axis=0) >= t.GUTTER_MIN_SHARE)
+        paper = (side > t.GUTTER_PAPER_MIN_GRAY).mean(axis=0) >= t.GUTTER_MIN_SHARE
+        # More than one is a ruled ground or the strokes of the lettering, not a gap between panels.
+        if sum(1 < b - a <= widest and paper[a + 1:b].mean() >= 0.5 for a, b in zip(frames, frames[1:])) == 1:
+            return True
+    return False
+
+
+def flag_kana_captions(captions: list, page_area: int) -> int:
+    """Makes sound effects of the large katakana that the reader of lettering on the art took for captions: the
+    finder had no box for them, so none of the rules above saw them, and erasing them took the people behind.
+    Digits among the katakana are its strokes misread. Returns the count."""
+    changed = 0
+    for region in captions:
+        letters = re.sub(r"\d", "", _letters_of(region))
+        if (region.get("kind") == "caption" and _KANA_ONLY.match(letters) and _KATAKANA.search(letters)
+                and is_display_lettering(region, page_area)):
+            region.update(kind="sfx", kind_rule="kana_effect")
+            changed += 1
+    return changed
+
+
+def is_display_lettering(region: dict, page_area: int) -> bool:
+    """Whether a sound effect is too large to erase: as a whole, or by the size of its letters, since a short
+    one drawn across a person takes as much of them with it as a long one."""
+    t, area = scanlate_tuning, region["w"] * region["h"]
+    letters = _letters_of(region)
+    return area > t.SFX_AUTO_MAX_PAGE_SHARE * page_area or bool(
+        _KANA_ONLY.match(letters) and area > t.SFX_MAX_LETTER_PAGE_SHARE * page_area * len(letters))
+
+
+def _holds(region: dict, other: dict) -> bool:
+    """Whether the middle of `other` lies in `region`."""
+    x, y = other["x"] + other["w"] / 2, other["y"] + other["h"] / 2
+    return region["x"] <= x <= region["x"] + region["w"] and region["y"] <= y <= region["y"] + region["h"]
+
+
 def include_small_sfx(regions: list, page_area: int) -> int:
     """Lets each sound effect take part in the erase, translation and redraw, unless it is display-size
-    lettering (a cover title), whose erase left a blotchy patch on real pages. Runs after the reclassifying
-    passes above, which read include_sfx as the person's own choice. Returns the count."""
+    lettering (a cover title, a crash across the panel), whose erase left a blotchy patch on real pages. Runs
+    after the reclassifying passes above, which read include_sfx as the person's own choice. Returns the count."""
     changed = 0
     for region in regions:
         if region.get("kind") == "sfx" and not region.get("include_sfx") \
-                and region["w"] * region["h"] <= scanlate_tuning.SFX_AUTO_MAX_PAGE_SHARE * page_area:
+                and not is_display_lettering(region, page_area):
             region["include_sfx"] = True
             changed += 1
     return changed
@@ -184,24 +308,25 @@ def flag_furniture_rows(regions: list) -> int:
     return changed
 
 
-def flag_corner_marks(regions: list, page_width: int, page_height: int) -> int:
-    """Leaves as drawn a tiny box in a page corner: the mark a site or reader app puts there. The
-    ML detectors box it as lettering; a box that small and that far out is not dialogue or an
-    effect. Returns the count."""
+def is_corner_mark(region: dict, page_width: int, page_height: int) -> bool:
+    """Whether a box is tiny and in a page corner: the mark a site or reader app puts there. The
+    ML detectors box it as lettering; a box that small and that far out is not dialogue or an effect."""
     limit = scanlate_tuning.CORNER_MARK_MAX_SIDE_SHARE * min(page_width, page_height)
     edge = scanlate_tuning.CORNER_MARK_EDGE_PX
-    changed = 0
-    for region in regions:
-        if region.get("skip") or region.get("include_sfx") or region.get("kind_rule") == "detector":
-            continue
-        if region["w"] > limit or region["h"] > limit:
-            continue
-        near_x = region["x"] <= edge or region["x"] + region["w"] >= page_width - edge
-        near_y = region["y"] <= edge or region["y"] + region["h"] >= page_height - edge
-        if near_x and near_y:
-            region.update(kind="sign", kind_rule="corner_mark", skip=True)
-            changed += 1
-    return changed
+    if region.get("kind_rule") == "detector" or region["w"] > limit or region["h"] > limit:
+        return False
+    near_x = region["x"] <= edge or region["x"] + region["w"] >= page_width - edge
+    near_y = region["y"] <= edge or region["y"] + region["h"] >= page_height - edge
+    return near_x and near_y
+
+
+def flag_corner_marks(regions: list, page_width: int, page_height: int) -> int:
+    """Leaves the corner marks (is_corner_mark) as drawn. Returns the count."""
+    marks = [r for r in regions if not r.get("skip") and not r.get("include_sfx")
+             and is_corner_mark(r, page_width, page_height)]
+    for region in marks:
+        region.update(kind="sign", kind_rule="corner_mark", skip=True)
+    return len(marks)
 
 
 def flag_grey_stamps(regions: list) -> int:

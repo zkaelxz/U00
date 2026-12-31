@@ -129,6 +129,20 @@ BALLOON_COLUMN_VIEW_PADS = (0.3, 0.6, 1.0)
 # A sound effect larger than this share of the page is display lettering (a cover title) whose
 # erase left a blotchy patch on real pages, so it stays untouched rather than risk a smear.
 SFX_AUTO_MAX_PAGE_SHARE = 0.03
+# The same for one letter of a sound effect in kana: a word of two such letters is under the limit above, but
+# erasing it blurred the people it was drawn across.
+SFX_MAX_LETTER_PAGE_SHARE = 0.008
+# As many boxes with the same single kana are a crowd's shout spread over the picture, not stray letters.
+LONE_KANA_CROWD = 3
+# A word this short round one of those is a second reading of the same letters; a longer line is speech.
+LONE_KANA_WORD = 3
+# As many lone letters round a box are strewn over the picture; one or two can be strokes of the art misread.
+SCATTERED_KANA_MIN = 3
+# The gap between two panels: frame lines this dark and paper this light, each along so much of a box.
+GUTTER_FRAME_MAX_GRAY = 110
+GUTTER_PAPER_MIN_GRAY = 200
+GUTTER_MIN_SHARE = 0.95
+GUTTER_MAX_WIDTH_SHARE = 0.05
 SFX_START_MAX_PX = 120
 # Margin kept clear of a sound effect's box edge, as a share of its width and height, so the
 # lettering does not touch the ribbon or label's rim.

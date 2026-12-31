@@ -50,6 +50,7 @@ def _dir() -> str:
 # "13" (DRAW_VERSION only): the texts of two balloons drawn into each other keep apart.
 # "13" (DRAW_VERSION only): plain paper under erased lettering gets its own colour, no smudges, and a small drawing in a balloon stays whole.
 # "13" (DRAW_VERSION only): English sits in the middle of its balloon, off the drawings in it, and tiny text outside balloons is larger.
+# "13" (DRAW_VERSION only): the art between the letters of a kana sound effect is kept.
 READ_VERSION = "6"
 DRAW_VERSION = "13"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
