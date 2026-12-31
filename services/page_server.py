@@ -821,7 +821,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                     tesseract_cmd=config.get("tesseract_cmd") or None,
                     page_id=(page or {}).get("id"), right_to_left=_title_reads_right_to_left(lang, drama))
                 read_seconds = time.monotonic() - read_started
-                page_capture_checks.leave_cut_lines(bubbles, cut_edges, data, detect_notes)
+                page_capture_checks.leave_cut_lines(bubbles, cut_edges, data)
                 # Saved before release so a re-capture or Redo finds the read.
                 if page is not None:
                     read_notes = page_capture_checks.save_read_bubbles(

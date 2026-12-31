@@ -313,20 +313,20 @@ def test_a_chunk_cut_through_drawing_tells_the_reader_its_cut_edges(isolated_db,
     assert sorted(seen) == [("bottom",), ("top",)]   # pages are read two at a time
 
 
-def test_lettering_on_a_cut_edge_is_left_as_drawn_and_named():
+def test_lettering_on_a_cut_edge_is_read_and_an_empty_box_there_is_left_alone():
     from comic import page_capture_checks
     picture = _slice("c", height=2000)["content"]
-    bubbles = [{"x": 10, "y": 0, "w": 100, "h": 50}, {"x": 10, "y": 900, "w": 100, "h": 50},
-               {"x": 10, "y": 1940, "w": 100, "h": 58}]
-    notes = []
-    page_capture_checks.leave_cut_lines(bubbles, ("bottom",), picture, notes)
-    assert [bool(b.get("skip")) for b in bubbles] == [False, False, True]
-    assert len(notes) == 1
-    page_capture_checks.leave_cut_lines(bubbles, ("top",), picture, notes)
-    assert [bool(b.get("skip")) for b in bubbles] == [True, False, True]
-    untouched = [{"x": 10, "y": 0, "w": 100, "h": 50}]
-    page_capture_checks.leave_cut_lines(untouched, (), picture, notes)
-    assert not untouched[0].get("skip") and len(notes) == 2
+    bubbles = [{"x": 10, "y": 0, "w": 100, "h": 50, "source_text": ""},
+               {"x": 10, "y": 900, "w": 100, "h": 50, "source_text": ""},
+               {"x": 10, "y": 1940, "w": 100, "h": 58, "source_text": ""},
+               {"x": 10, "y": 1900, "w": 100, "h": 98, "source_text": "한국어"}]
+    page_capture_checks.leave_cut_lines(bubbles, ("bottom",), picture)
+    assert [bool(b.get("skip")) for b in bubbles] == [False, False, True, False]
+    page_capture_checks.leave_cut_lines(bubbles, ("top",), picture)
+    assert [bool(b.get("skip")) for b in bubbles] == [True, False, True, False]
+    untouched = [{"x": 10, "y": 0, "w": 100, "h": 50, "source_text": ""}]
+    page_capture_checks.leave_cut_lines(untouched, (), picture)
+    assert not untouched[0].get("skip")
 
 
 def test_a_balloons_thin_outlines_across_a_slice_edge_make_it_no_quiet_edge():
