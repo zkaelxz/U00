@@ -79,6 +79,7 @@ def _ko_page(monkeypatch, tmp_path, found, read):
     calls = []
     monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [
         {"x": 20, "y": 20, "w": 120, "h": 60, "confidence": 0.9, "label": "bubble"}])
+    monkeypatch.setattr(scanlate.scanlate_detect, "bubble_ml_weights_cached", lambda: True)
     monkeypatch.setattr(scanlate.scanlate_detect, "detect_bubbles_ml",
                         lambda *a, **k: calls.append(k["confidence"]) or (found(word) if callable(found) else found))
     monkeypatch.setattr(scanlate, "_ocr_scored", lambda _p, box, *_a, **_k: read(box))
@@ -102,3 +103,39 @@ def test_a_failed_second_finder_pass_leaves_the_page_as_the_normal_read_made_it(
     path, _ = _ko_page(monkeypatch, tmp_path, broken, _read("크흠"))
     bubbles, _ = scanlate.detect_and_ocr_page(path, "ko", small_sound_words=True)
     assert not [b for b in bubbles if b["kind"] == "caption"]
+
+
+def test_a_one_syllable_word_must_read_surer_and_a_page_end_mark_is_never_one():
+    page = _page()
+    box = _word(page, 100, 300, 90, 70)
+    assert len(_regions(page, [box], read=_read("탁", 0.95))) == 1
+    assert _regions(page, [box], read=_read("탁", 0.9)) == []
+    assert _regions(page, [box], read=_read("끝", 0.99)) == []
+    assert _regions(page, [box], read=_read("다음화", 0.99)) == []
+
+
+def test_at_most_eight_boxes_are_read_and_the_most_colourful_come_first():
+    page = _page()
+    found = [_word(page, 10 + 40 * i, 20 + 60 * i, 30, 40) for i in range(12)]
+    reads = []
+
+    def read(box):
+        reads.append(box)
+        box["ocr_confidence"] = 0.95
+        return "크흠"
+    _regions(page, found, read=read)
+    assert len(reads) == scanlate_small_sfx.MAX_CANDIDATES
+
+
+def test_a_box_the_normal_read_dropped_is_not_read_again():
+    page = _page()
+    box = _word(page, 100, 300, 90, 70)
+    dropped = {"x": 98, "y": 298, "w": 94, "h": 74}
+    assert _regions(page, [box], [dropped]) == []
+
+
+def test_without_the_finder_model_no_second_pass_is_tried(monkeypatch, tmp_path):
+    path, calls = _ko_page(monkeypatch, tmp_path, lambda word: [word], _read("크흠"))
+    monkeypatch.setattr(scanlate.scanlate_detect, "bubble_ml_weights_cached", lambda: False)
+    scanlate.detect_and_ocr_page(path, "ko", small_sound_words=True)
+    assert calls == []

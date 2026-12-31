@@ -14,6 +14,11 @@ MIN_SIDE_PX = 20
 # a short Korean word with this confidence.
 MIN_READ_CONFIDENCE = 0.85
 MAX_SYLLABLES = 4
+# One syllable also matches page-end marks and short credits, so it must read surer; 탁, 툭 and 쿵 do.
+ONE_SYLLABLE_CONFIDENCE = 0.93
+PAGE_END_WORDS = frozenset({"끝", "완결", "다음화"})
+# Dense coloured art at the low score boxes many shapes; each candidate costs a read.
+MAX_CANDIDATES = 8
 INK_DISTANCE = 60
 MIN_INK_PIXELS = 20
 OVERLAP_MARGIN_PX = 4
@@ -21,7 +26,8 @@ OVERLAP_MARGIN_PX = 4
 
 def _is_short_hangul(text: str) -> bool:
     letters = [c for c in text if not c.isspace()]
-    return 1 <= len(letters) <= MAX_SYLLABLES and all("\uac00" <= c <= "\ud7a3" for c in letters)
+    return (1 <= len(letters) <= MAX_SYLLABLES and all("\uac00" <= c <= "\ud7a3" for c in letters)
+            and "".join(letters) not in PAGE_END_WORDS)
 
 
 def _ink_saturation(page_bgr, box: dict) -> float:
@@ -50,7 +56,7 @@ def _contains(outer: dict, inner: dict) -> bool:
 def candidate_boxes(page_bgr, found: list, regions: list) -> list:
     """The low-score boxes that may be a small sound word: loose lettering outside, and not touching,
     any region the page already has, wide enough to be a word and not a big one, drawn in one colour.
-    A word the finder boxed twice at two scores is kept once."""
+    A word the finder boxed twice at two scores is kept once; at most MAX_CANDIDATES, the most colourful."""
     page_width = page_bgr.shape[1]
     kept = []
     for box in found:
@@ -61,11 +67,12 @@ def candidate_boxes(page_bgr, found: list, regions: list) -> list:
                 or _ink_saturation(page_bgr, box) < MIN_INK_SATURATION):
             continue
         kept.append(box)
-    return kept
+    return sorted(kept, key=lambda b: -_ink_saturation(page_bgr, b))[:MAX_CANDIDATES]
 
 
 def small_sound_word_regions(page_bgr, found: list, regions: list, read) -> list:
     """Caption regions for the sound words among `found` (the finder's boxes at LOW_CONFIDENCE).
+    `regions` also holds the boxes the normal read dropped, so one it judged not to be text is not read again.
     `read(box)` returns the box's text and sets box["ocr_confidence"]; a box whose read is not one to
     four Korean syllables with MIN_READ_CONFIDENCE gets nothing erased or drawn."""
     words = []
@@ -74,6 +81,8 @@ def small_sound_word_regions(page_bgr, found: list, regions: list, read) -> list
         text = read(read_box)
         confidence = read_box.get("ocr_confidence")
         if not _is_short_hangul(text) or confidence is None or confidence < MIN_READ_CONFIDENCE:
+            continue
+        if len("".join(text.split())) == 1 and confidence < ONE_SYLLABLE_CONFIDENCE:
             continue
         words.append({**read_box, "source_text": "".join(text.split()), "ocr_confidence": confidence})
     return words

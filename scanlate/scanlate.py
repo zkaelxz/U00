@@ -461,7 +461,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
     if art_captions and _within_caption_limit(_balloons_with_lines(bubbles), art_captions_max_regions):
         bubbles = with_captions(bubbles, captions if captions is not None else _art_caption_regions(
             image_path, source_language, bubbles, page, notes, ocr_backend, art_caption_stamps))
-    bubbles = (_with_small_sound_words(image_path, page, bubbles, ocr_backend, tesseract_cmd)
+    bubbles = (_with_small_sound_words(image_path, page, bubbles, boxes, ocr_backend, tesseract_cmd)
                if small_sound_words and source_language == "ko" and detect_backend != "koharu" else bubbles)
     # After the captions on the art joined: titles are mostly read there.
     _leave_credits_and_titles(bubbles, source_language, gray, notes)
@@ -818,11 +818,13 @@ def _note_left_out(notes: list, left_out: int) -> None:
                       else f"Left out {left_out} areas that do not look like text."))
 
 
-def _with_small_sound_words(image_path: str, page, bubbles: list, ocr_backend: str | None,
+def _with_small_sound_words(image_path: str, page, bubbles: list, boxes: list, ocr_backend: str | None,
                             tesseract_cmd: str | None) -> list:
     """Caption regions for the small and medium sound words the finder scores under its bar. A second,
     low-score finder run; any failure of it leaves the page as the normal read made it."""
-    if page is None:
+    # Without the model the normal read fell back to the heuristic finder; retrying a failed load on every page
+    # would only repeat it.
+    if page is None or not scanlate_detect.bubble_ml_weights_cached():
         return bubbles
     try:
         found = scanlate_detect.detect_bubbles_ml(
@@ -832,7 +834,7 @@ def _with_small_sound_words(image_path: str, page, bubbles: list, ocr_backend: s
     except Exception:
         return bubbles
     words = scanlate_small_sfx.small_sound_word_regions(
-        page, found, bubbles,
+        page, found, bubbles + boxes,
         lambda box: _ocr_scored(image_path, box, "ko", backend=ocr_backend,
                                 tesseract_cmd=tesseract_cmd, image=page))
     if not words:
