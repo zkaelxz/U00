@@ -490,7 +490,7 @@ def _note_inpaint_fallback(notes, message: str) -> None:
 
 
 def _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path, placed: list | None = None,
-                     others: list = ()):
+                     others: list | tuple = ()):
     gray, used = None, []
     for b, style, room in zip(captions, caption_styles, caption_rooms):
         style, report = _readable_caption_style(pil_img, b, style, room), _placing(placed, b)
