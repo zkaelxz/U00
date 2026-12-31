@@ -83,6 +83,33 @@ RULE_CONTRAST = 15
 RULE_SPAN = 0.8
 RULE_MAX_GAP_PX = 3
 
+# --- Two balloons in one box (scanlate_joined_balloons.split_joined_balloons) ---
+# One balloon is nowhere narrower between two of its lines than round them. A box is cut where its
+# paper narrows to this share or less.
+JOINED_BALLOON_MAX_WAIST = 0.89
+# ... and the notch there is NECK times as deep as the balloon's OTHER_NOTCHES-th deepest notch elsewhere;
+# one within SAME_NOTCH of the balloon's size (the root of its area) from the cut is the cut's own.
+JOINED_BALLOON_NECK = 2.0
+JOINED_BALLOON_OTHER_NOTCHES = 4
+JOINED_BALLOON_SAME_NOTCH = 0.2
+JOINED_BALLOON_WORK_SIDE = 320
+# Two text boxes sharing this much of the smaller are the same lines.
+JOINED_BALLOON_SAME_TEXT = 0.3
+JOINED_BALLOON_TEXT_TRIM = 0.12
+# A text with at least INSIDE of its area in the balloon's box is the balloon's; one with less, down to
+# ACROSS, is lettering drawn over the balloon's edge.
+JOINED_BALLOON_TEXT_INSIDE = 0.75
+JOINED_BALLOON_TEXT_ACROSS = 0.3
+# The balloon's ground: a text's median below DARK_GROUND is a dark balloon; paper is within TONE of the
+# ground, or at least LIGHT.
+JOINED_BALLOON_DARK_GROUND = 110
+JOINED_BALLOON_TONE = 40
+JOINED_BALLOON_LIGHT = 215
+# A balloon's paper covers at least MIN_RING of the band round its text, RING of the text's short side
+# wide; a text with less lies on the art beside the balloon.
+JOINED_BALLOON_RING = 0.25
+JOINED_BALLOON_MIN_RING = 0.6
+
 # Two boxes touching or this close (as a share of the narrower one's width, or
 # height when stacked) are the columns of one balloon when this share of each
 # lies inside the one balloon found around them.
@@ -102,6 +129,20 @@ BALLOON_COLUMN_VIEW_PADS = (0.3, 0.6, 1.0)
 # A sound effect larger than this share of the page is display lettering (a cover title) whose
 # erase left a blotchy patch on real pages, so it stays untouched rather than risk a smear.
 SFX_AUTO_MAX_PAGE_SHARE = 0.03
+# The same for one letter of a sound effect in kana: a word of two such letters is under the limit above, but
+# erasing it blurred the people it was drawn across.
+SFX_MAX_LETTER_PAGE_SHARE = 0.008
+# As many boxes with the same single kana are a crowd's shout spread over the picture, not stray letters.
+LONE_KANA_CROWD = 3
+# A word this short round one of those is a second reading of the same letters; a longer line is speech.
+LONE_KANA_WORD = 3
+# As many lone letters round a box are strewn over the picture; one or two can be strokes of the art misread.
+SCATTERED_KANA_MIN = 3
+# The gap between two panels: frame lines this dark and paper this light, each along so much of a box.
+GUTTER_FRAME_MAX_GRAY = 110
+GUTTER_PAPER_MIN_GRAY = 200
+GUTTER_MIN_SHARE = 0.95
+GUTTER_MAX_WIDTH_SHARE = 0.05
 SFX_START_MAX_PX = 120
 # Margin kept clear of a sound effect's box edge, as a share of its width and height, so the
 # lettering does not touch the ribbon or label's rim.
@@ -178,6 +219,32 @@ STAMP_MIN_INK_FLOOR = 90
 # within CORNER_MARK_EDGE_PX of each of the two edges.
 CORNER_MARK_MAX_SIDE_SHARE = 0.08
 CORNER_MARK_EDGE_PX = 4
+# A sign or art caption whose characters are this share of the page's width or more is a title or a big
+# effect. Narration set loose on the art reached 11% on the test pages.
+TITLE_MIN_GLYPH_SHARE = 0.18
+# A magazine's margin print lies within this share of the page's width from the side and is this much
+# taller than wide. Within MARGIN_REACH_SHARE of it come a gap of clean paper and then the panels' edge,
+# each at least this share of the page's height: over 0.99 and 0.87 beside every blurb on the test pages.
+MARGIN_BLURB_WIDTH_SHARE = 0.10
+SURE_BALLOON_CONFIDENCE = 0.7
+THIN_COLUMN_MIN_ASPECT = 5
+MARGIN_BLURB_MIN_ASPECT = 1.5
+MARGIN_REACH_SHARE = 0.04
+MARGIN_GAP_MIN_HEIGHT_SHARE = 0.9
+PANEL_EDGE_MIN_HEIGHT_SHARE = 0.7
+# A box this much of the page's height tall that starts in the margin is margin print, whatever it was joined with.
+MARGIN_JOINED_MIN_HEIGHT_SHARE = 0.5
+# The magazine's name lies within this share of the page's height from the top and is this much wider than tall.
+HEADER_HEIGHT_SHARE = 0.08
+HEADER_MIN_ASPECT = 2
+HEADER_MAX_HIRAGANA_SHARE = 0.35
+# The panels' top edge below it: balloons and figures that rise over it cut it to 0.6 on the test pages.
+PANEL_EDGE_MIN_WIDTH_SHARE = 0.55
+MARGIN_GAP_TOLERANCE = 60
+# Below this the brightest part of the page is art, so a dark page has no paper to compare with.
+MARGIN_PAPER_MIN_GRAY = 200
+# Taller than this is a scrolling strip, which has story text in its white margins.
+MAGAZINE_PAGE_MAX_ASPECT = 2
 # A dark balloon with white lettering: the box is mostly dark pixels of one flat tone with a
 # minority of light lettering. Tuned on a flat dark-brown balloon. A busy ground stays a sign; white
 # lettering on a flat dark-grey wall is indistinguishable from this by pixels and is read as a balloon.
@@ -213,6 +280,9 @@ DARK_BALLOON_GLOW_PX = 6
 DARK_BALLOON_RETRY_INSET = 0.12
 # Text in a near-black balloon keeps this far from its outline.
 DARK_BALLOON_TEXT_MARGIN_PX = 14
+# A part of a near-black balloon narrower than this share of its width or height is its tail or a
+# bump, no room for text.
+DARK_BALLOON_TAIL_SHARE = 0.4
 # A light balloon on a black panel: one light area fills at least this share of the box's middle half
 # (real ones read 0.72 and 0.93), is at least this much paper rather than ink (0.90 and 0.96), and holds
 # at least this many separate ink marks (15 and 15). The marks keep out a dark balloon with one heavy
@@ -301,6 +371,8 @@ TYPESET_START_MAX_PX = 50
 # A balloon box with at least this share of its area inside another is a piece of that balloon, not a
 # neighbour tucked against it (scanlate_render._clear_of_neighbouring_balloons).
 TYPESET_NEIGHBOUR_INSIDE = 0.5
+# Room kept between the texts of two such balloons, as a share of the smaller one's shorter side.
+TYPESET_NEIGHBOUR_GAP = 0.08
 # A box set in its rectangle is cut clear of a neighbour only if that costs at most this share of its
 # width or height, and by the vertical cut unless the horizontal one is smaller by more than the margin.
 TYPESET_NEIGHBOUR_MAX_CUT = 0.4
@@ -358,6 +430,8 @@ HALO_GLOW_SAT_GAP = 50
 HALO_GLOW_TINT = 0.55
 # Corner against centre brightness that marks a box as a balloon on other ground, not floating text.
 HALO_BALLOON_CONTRAST = 80
+# The middle of such a balloon is plain fill; more grey variation there than this is a picture.
+HALO_FILL_MAX_TEXTURE = 25.0
 # A sign's English is wrapped to where its original lettering stood when that spans under this share
 # of the box, padded by LETTERING_BOX_PAD each side; marks over the share are the rim or art.
 LETTERING_BOX_MAX_SHARE = 0.85
@@ -365,17 +439,53 @@ LETTERING_BOX_PAD = 0.2
 LETTERING_BOX_PAD_Y = 0.06
 LETTERING_BOX_MAX_MARK_SHARE = 0.25
 # Space between lines, and between the text and a balloon's outline.
-# Balloons whose starting sizes are within this ratio count as lettered alike, and
-# the cramped ones among them set a shared fit ratio; no balloon loses more than
-# 1 - MAX_SHRINK of the size it fitted, nor takes a ratio below MIN_RATIO.
-TYPESET_SIBLING_RATIO = 1.35
-TYPESET_SIBLING_MIN_RATIO = 0.7
-TYPESET_SIBLING_MAX_SHRINK = 0.75
+# English is lettered in a few sizes: NORMAL is this share of the page width, SMALL and BIG are
+# multiples of it, and LAST (of SMALL, never under MIN_READABLE) is the floor a text that does not fit
+# even at SMALL falls to. A text whose source lettering is under SMALL_BELOW of the page's median takes
+# SMALL, over BIG_ABOVE takes BIG. Boxes within JOINED_GAP of their short side share one size.
+TYPESET_STEP_PER_PAGE_WIDTH = 0.030
+TYPESET_STEP_SMALL = 0.8
+TYPESET_STEP_BIG = 1.4
+TYPESET_STEP_LAST = 0.8
+TYPESET_STEP_SMALL_BELOW = 0.75
+TYPESET_STEP_BIG_ABOVE = 1.4
+TYPESET_STEP_JOINED_GAP = 0.25
 TYPESET_LINE_GAP_PX = 4
 # Where the search for the size a balloon's text fits at starts: it only has to tell whether the
 # readable size is reached, and a search from a tall box's start size is slow.
 TYPESET_PROBE_START_PX = 24
 TYPESET_OUTLINE_MARGIN_PX = 2
+# A drawing in a balloon is at least this big and solid; smaller or thinner marks are what an erase left.
+BALLOON_DRAWING_CONTRAST = 60
+BALLOON_DRAWING_MIN_PX = 14
+BALLOON_DRAWING_MIN_FILL = 0.25
+BALLOON_DRAWING_GAP_PX = 3
+# Of the balloon's room must be left, or what stands out is its tone or hatching and not a drawing.
+BALLOON_DRAWING_MIN_ROOM = 0.7
+# Floating lettering whose English fits its box only under this size may use the blank paper round the box.
+FLOATING_ROOM_BELOW_PX = 16
+# How far, on each side, as a share of the box's longer side.
+FLOATING_ROOM_MAX_SHARE = 0.5
+FLOATING_ROOM_STEP_PX = 4
+# A box this many times taller than wide held a column of letters.
+FLOATING_ROOM_COLUMN = 1.5
+FLOATING_ROOM_LONG_COLUMN = 3
+# How sure the page reader is of an outline it guesses from the picture, and of a sign that blends into the art
+# round it: the library keeps these, not the rules.
+GUESSED_OUTLINE_CONFIDENCE = 0.6
+ON_ART_SIGN_CONFIDENCE = 0.5
+# Of its own width that a long column drawn on the picture gains on each side when its text is tiny.
+FLOATING_COLUMN_WIDER = 0.6
+# The room must let the letters grow this much before English is set over the art its original stood on.
+FLOATING_OVER_ART_MIN_GAIN = 1.15
+# Of the box that such English takes, once the balloons beside it are cut off.
+FLOATING_BOX_MIN_SHARE = 0.7
+# Blank paper is this even, noise of a saved picture included.
+FLOATING_ROOM_PAPER_SPREAD = 20
+# A mark no larger, with no more than this share of such marks in the square round it, is a leftover speck.
+FLOATING_ROOM_SPECK_PX = 24
+FLOATING_ROOM_SPECK_VIEW_PX = 61
+FLOATING_ROOM_SPECK_SHARE = 0.004
 # In a balloon with a notch, lobe or tail, each line keeps this share of its lettering's height
 # clear of the outline on both sides; with the outline margin alone, one long line ran from edge to
 # edge of a round lobe. Ovals get none: there it only shrank text that already fitted.
@@ -391,6 +501,7 @@ TILT_MIN_DEG = 10.0
 TILT_MAX_DEG = 45.0
 TILT_MIN_GAIN = 1.25
 TILT_MIN_INK_PX = 40
+TILT_MIN_CHARS = 3
 TILT_GLYPH_MAX_OF_BOX = 0.4
 TILT_LINE_MIN_ELONGATION = 8.0
 TILT_MAX_OUTSIDE_SHARE = 0.005
@@ -531,6 +642,9 @@ MOPUP_MIN_AREA_PX = 400
 # dot, stroke or character of lettering the erase missed.
 MOPUP_SPECK_PX = 24
 MOPUP_SPECK_SHARE = 0.35
+# A small face drawn in a balloon lost the part of its hair that was in reach: a missed letter or heart lies in
+# reach with at least this share of itself.
+MOPUP_BESIDE_SHARE = 0.5
 
 # Censor bars and mosaic (scanlate_censor). A bar is one dark tone with straight edges, at least MIN_SIDE px
 # thick so that no pen line is one, either stretched or a block of a middling share of the page, with no

@@ -25,7 +25,9 @@ def apply_workflow_tier(drama_id: int, tier: str) -> dict:
     t = engine_registry.effective_tier(tier)
     if t is None:
         raise InvalidInputError("Unknown workflow tier.")
-    if drama.get("translation_engine") != t["translation_engine"]:
+    # Written even when equal: the stamp made at creation must become a choice.
+    if (drama.get("translation_engine") != t["translation_engine"]
+            or drama.get("translation_engine_chosen") != 1):
         db.update_drama(drama_id, translation_engine=t["translation_engine"])
     return {"drama_id": drama_id, "tier": tier, "label": t["label"],
             "translation_engine": t["translation_engine"], "engine_model": t["engine_model"],

@@ -1,0 +1,234 @@
+"""The erase also takes the coloured glow that hugs a caption's light lettering."""
+import numpy as np
+import pytest
+
+cv2 = pytest.importorskip("cv2")
+
+from scanlate import scanlate_glow_erase, scanlate_text_mask as tm
+
+GREY = (110, 110, 110)
+PURPLE = (150, 40, 110)   # BGR
+
+
+def _page_with_glowing_caption(glow_px: int):
+    page = np.full((220, 360, 3), GREY, np.uint8)
+    letters = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(letters, "AB", (110, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 7)
+    glow = cv2.dilate(letters, np.ones((2 * glow_px + 1,) * 2, np.uint8)) > 0
+    page[glow] = PURPLE
+    page[letters > 0] = (255, 255, 255)
+    return page, letters > 0, glow
+
+
+BOX = {"x": 96, "y": 62, "w": 160, "h": 78, "kind": "caption"}
+
+
+def test_a_glow_wider_than_the_grown_mask_is_erased_with_the_lettering():
+    page, letters, glow = _page_with_glowing_caption(16)
+    assert tm.erase_region(page, BOX, letters)
+    # 9 to 16 px from the letters is glow the plain growth (6 px) does not reach.
+    near = cv2.dilate(letters.astype(np.uint8), np.ones((19,) * 2, np.uint8)) > 0
+    ring = glow & ~near
+    ring[:BOX["y"] - 12], ring[BOX["y"] + BOX["h"] + 12:] = False, False
+    ring[:, :BOX["x"] - 12], ring[:, BOX["x"] + BOX["w"] + 12:] = False, False
+    assert ring.sum() > 500
+    purple_left = (np.abs(page[ring].astype(int) - np.array(PURPLE)).sum(axis=1) < 30).mean()
+    assert purple_left < 0.1
+
+
+def test_a_patch_of_the_same_colour_that_does_not_touch_the_glow_stays():
+    page, letters, _ = _page_with_glowing_caption(16)
+    page[190:215, 5:60] = PURPLE
+    tm.erase_region(page, BOX, letters)
+    assert (page[190:215, 5:60] == PURPLE).all()
+
+
+def test_lettering_without_a_glow_gets_no_extra_erase():
+    page = np.full((220, 360, 3), GREY, np.uint8)
+    letters = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(letters, "AB", (110, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 7)
+    page[letters > 0] = (255, 255, 255)
+    page[60:70, 100:250] = PURPLE   # a coloured band in the art, not a glow round the letters
+    before = page[60:70, 100:250].copy()
+    tm.erase_region(page, BOX, letters > 0)
+    assert (page[60:70, 100:250] == before).all()
+
+
+def test_glow_beyond_follows_only_the_glows_hue():
+    roi = np.full((60, 60, 3), GREY, np.uint8)
+    roi[20:40, 20:40] = PURPLE
+    roi[20:40, 40:50] = (40, 150, 40)   # a green mark touching it is not the glow
+    found = np.zeros((60, 60), bool)
+    found[28:32, 28:32] = True
+    extra = scanlate_glow_erase.glow_beyond(roi, found, (110, 40, 150))
+    assert extra[25, 25] and not extra[30, 45]
+
+
+def test_the_faded_haze_at_the_edge_of_a_glow_goes_with_it():
+    roi = np.full((60, 60, 3), GREY, np.uint8)
+    roi[20:40, 20:40] = PURPLE
+    hue = int(cv2.cvtColor(np.array([[PURPLE]], np.uint8), cv2.COLOR_BGR2HSV)[0, 0, 0])
+    haze = cv2.cvtColor(np.array([[[hue, 65, 150]]], np.uint8), cv2.COLOR_HSV2BGR)[0, 0]
+    roi[20:40, 40:46] = haze
+    found = np.zeros((60, 60), bool)
+    found[28:32, 28:32] = True
+    extra = scanlate_glow_erase.glow_beyond(roi, found, (110, 40, 150))
+    assert extra[30, 43]
+
+
+def _caption_with_dots(dot_height: int = 8):
+    page = np.full((160, 420, 3), GREY, np.uint8)
+    letters = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(letters, "AB", (40, 100), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 7)
+    page[letters > 0] = (255, 255, 255)
+    box = {"x": 30, "y": 50, "w": 120, "h": 70, "kind": "caption"}
+    for left in (160, 172, 184):   # an ellipsis just past the right edge of the box
+        page[100:100 + dot_height, left:left + 8] = (255, 255, 255)
+    return page, letters > 0, box
+
+
+def test_the_dots_of_an_ellipsis_a_tight_box_leaves_out_are_erased_with_the_text():
+    page, letters, box = _caption_with_dots()
+    assert scanlate_glow_erase.trailing_dots(page, box, letters)
+    assert tm.erase_region(page, box, letters)
+    assert page[98:112, 158:196].max() < 200
+
+
+def test_a_big_light_shape_past_the_box_is_art_and_stays():
+    page, letters, box = _caption_with_dots()
+    page[60:120, 160:200] = (255, 255, 255)   # a drawn shape of the lettering's colour, far taller than a dot
+    assert scanlate_glow_erase.trailing_dots(page, box, letters) == []
+    tm.erase_region(page, box, letters)
+    assert (page[60:120, 160:200] == 255).all()
+
+
+def test_dots_of_another_grey_than_the_lettering_are_left():
+    page, letters, box = _caption_with_dots()
+    page[100:108, 160:200] = (30, 30, 30)
+    assert scanlate_glow_erase.trailing_dots(page, box, letters) == []
+
+
+def test_a_drawn_mark_of_another_colour_that_runs_on_outside_the_box_is_not_erased():
+    page = np.full((200, 300, 3), (230, 230, 230), np.uint8)
+    letters = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(letters, "AB", (100, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.5, 255, 5)
+    page[letters > 0] = (20, 20, 20)
+    box = {"x": 80, "y": 90, "w": 120, "h": 50, "kind": "caption"}
+    tongue = np.zeros(page.shape[:2], bool)
+    tongue[60:100, 205 - 40:205 - 20] = True    # pink, from above the box down into its top edge
+    page[tongue] = (150, 110, 240)
+    mask = (letters > 0) | tongue
+    assert scanlate_glow_erase.drawn_marks(page, mask, box)[tongue].all()
+    tm.erase_region(page, box, mask)
+    assert (page[92:100, 165:185] == (150, 110, 240)).all()
+    assert page[102:130, 100:160].min() > 150    # the letters went
+
+
+def test_letters_that_touch_the_box_edge_in_their_own_colour_are_lettering():
+    page = np.full((200, 300, 3), (230, 230, 230), np.uint8)
+    letters = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(letters, "AB", (100, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.5, 255, 5)
+    page[letters > 0] = (20, 20, 20)
+    box = {"x": 112, "y": 90, "w": 40, "h": 50, "kind": "caption"}   # cuts through the letters
+    assert not scanlate_glow_erase.drawn_marks(page, letters > 0, box).any()
+
+
+def test_a_glow_inside_a_balloon_is_erased_but_not_past_its_outline():
+    page, letters, glow = _page_with_glowing_caption(16)
+    inside = np.zeros(page.shape[:2], bool)
+    inside[BOX["y"]:BOX["y"] + BOX["h"], BOX["x"]:BOX["x"] + BOX["w"]] = True
+    outside_glow = glow & ~inside
+    before = page.copy()
+    local = inside[BOX["y"]:BOX["y"] + BOX["h"], BOX["x"]:BOX["x"] + BOX["w"]]
+    assert tm.erase_region(page, dict(BOX, kind="bubble"), letters, local)
+    assert (page[outside_glow] == before[outside_glow]).all()
+    near = cv2.dilate(letters.astype(np.uint8), np.ones((19,) * 2, np.uint8)) > 0
+    ring = glow & ~near & inside
+    assert (np.abs(page[ring].astype(int) - np.array(PURPLE)).sum(axis=1) < 30).mean() < 0.2
+
+
+def test_a_sign_with_a_glow_is_erased_by_the_lettering_mask(monkeypatch):
+    from scanlate import scanlate_render
+    page, letters, _ = _page_with_glowing_caption(16)
+    calls = []
+    monkeypatch.setattr(tm, "erase_region", lambda *args, **kwargs: calls.append(args[1]) or True)
+    monkeypatch.setattr(tm, "lettering_beside_a_drawing", lambda *args: False)
+    scanlate_render.erase_lettering("", dict(BOX, kind="sign"), page, None, text_mask=letters)
+    assert calls == [dict(BOX, kind="sign")]
+
+
+def test_a_sign_without_a_glow_keeps_the_whole_box_erase(monkeypatch):
+    from scanlate import scanlate_render
+    page = np.full((220, 360, 3), GREY, np.uint8)
+    letters = np.zeros(page.shape[:2], bool)
+    letters[100:110, 120:200] = True
+    calls = []
+    monkeypatch.setattr(tm, "erase_region", lambda *args, **kwargs: calls.append(1) or True)
+    monkeypatch.setattr(tm, "lettering_beside_a_drawing", lambda *args: False)
+    monkeypatch.setattr(scanlate_render, "inpaint_region", lambda *args, **kwargs: calls.append("whole box"))
+    scanlate_render.erase_lettering("", dict(BOX, kind="sign"), page, None, text_mask=letters)
+    assert calls == ["whole box"]
+
+
+def test_no_glow_is_read_round_lettering_on_a_dark_balloon():
+    page = np.full((220, 360, 3), (6, 4, 14), np.uint8)   # near black: its saturation is noise
+    letters = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(letters, "AB", (110, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 7)
+    page[cv2.dilate(letters, np.ones((9,) * 2, np.uint8)) > 0] = (14, 8, 30)
+    page[letters > 0] = (255, 255, 255)
+    assert not scanlate_glow_erase.haze_beyond(page, letters > 0).any()
+
+
+def _haze_round_letters(ground):
+    """Lettering with its grown mask, and the pale rest of its glow fading into `ground` (a grey BGR page)."""
+    page, found = ground.copy(), np.zeros(ground.shape[:2], bool)
+    found[60:100, 100:240] = True
+    away = cv2.distanceTransform((~found).astype(np.uint8), cv2.DIST_L2, 5)
+    share = np.clip(0.45 - away / 28, 0, 1)[..., None]
+    page = (page * (1 - share) + np.array(PURPLE) * share).astype(np.uint8)
+    return page, found, (share[..., 0] > 0.15) & ~found
+
+
+def test_the_haze_left_by_the_grown_mask_goes_in_a_balloon_that_fades_from_dark_to_light():
+    fade = np.linspace(90, 200, 160).astype(np.uint8)[:, None, None]
+    page, found, haze = _haze_round_letters(np.broadcast_to(fade, (160, 340, 3)))
+    extra = scanlate_glow_erase.haze_beyond(page, found)
+    assert extra[haze].mean() > 0.9
+    assert not (extra & found).any()
+
+
+def test_art_of_several_colours_round_the_lettering_is_no_haze():
+    page, found, _haze = _haze_round_letters(np.full((160, 340, 3), 150, np.uint8))
+    page[~found] = 150
+    page[50:60, 90:250], page[100:110, 90:250] = (60, 150, 200), (200, 150, 60)
+    assert not scanlate_glow_erase.haze_beyond(page, found).any()
+
+
+def test_even_ground_of_one_colour_is_no_haze():
+    page, found, _haze = _haze_round_letters(np.full((160, 340, 3), 150, np.uint8))
+    page[~found] = PURPLE
+    assert not scanlate_glow_erase.haze_beyond(page, found).any()
+
+
+@pytest.mark.parametrize("reach", [8, 12, 40])
+def test_a_coloured_thing_that_the_lettering_is_printed_on_is_no_haze(reach):
+    page, found, _haze = _haze_round_letters(np.full((220, 340, 3), 255, np.uint8))
+    page[:] = 255
+    page[60 - reach:100 + reach, 100 - reach:240 + reach] = (200, 140, 90)
+    assert not scanlate_glow_erase.haze_beyond(page, found).any()
+
+
+def test_the_marks_in_a_coloured_balloon_stay():
+    page = np.full((300, 460, 3), 255, np.uint8)
+    inside = cv2.ellipse(np.zeros((300, 460), np.uint8), (230, 150), (127, 77), 0, 0, 360, 1, -1) > 0
+    page[inside] = (215, 200, 250)
+    letters = cv2.putText(np.zeros((300, 460), np.uint8), "ABCD", (170, 162), cv2.FONT_HERSHEY_SIMPLEX, 1.2, 1, 5) > 0
+    marks = np.zeros((300, 460), np.uint8)
+    for x in range(172, 290, 24):
+        cv2.circle(marks, (x, 118), 5, 1, -1)
+    marks = marks > 0
+    page[marks], page[letters] = (120, 80, 220), 0
+    before = page.copy()
+    box = {"x": 98, "y": 68, "w": 265, "h": 165, "kind": "bubble", "kind_rule": "detector"}
+    assert tm.erase_region(page, box, letters, inside[68:233, 98:363])
+    assert (page[marks] == before[marks]).all()

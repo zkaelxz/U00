@@ -803,9 +803,22 @@ def _apply_transcription(job_id, drama_id, outcome, *, source_language, whisper_
                              and not forced_align_error else "whisper_diff"),
         "forced_align_error": forced_align_error,
         "coverage_warning": outcome["coverage_warning"],
+        "prompt_note": _prompt_note(outcome),
         "diarize_started": diarize_started,
         "diarize_skipped_reason": diarize_skipped_reason,
     }
+
+
+def _prompt_note(outcome: dict) -> Optional[str]:
+    """What Whisper was primed with, for the run's summary: names added to the glossary after a
+    run never reach it, so a person can't otherwise tell whether the glossary helped the listening."""
+    if outcome.get("raw_backend") != "whisper":
+        return None
+    prompt = ((outcome.get("run_config") or {}).get("initial_prompt") or "").strip()
+    if not prompt:
+        return ("Whisper heard this with no glossary names or novel text to go on. Names added "
+                "later only help a re-transcribe.")
+    return "Whisper heard this with a name hint from the glossary, novel or site captions."
 
 
 def _record_groq_usage(drama_id, groq_usage) -> None:

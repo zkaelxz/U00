@@ -34,6 +34,9 @@ REGION_KINDS = tuple(TEXT_REGION_KINDS) + ("caption",)
 
 _CJK_LANGUAGES = ("ja", "zh", "ko")
 
+# The kind rules that found a balloon (the model itself, or an outline round the text) instead of guessing one.
+_FOUND_BALLOON_RULES = ("detector", "outlined_interior", "outlined_dark")
+
 
 def region_excluded_from_auto(region: dict) -> bool:
     """True for a region the automated inpaint-and-replace pass (and the
@@ -115,14 +118,138 @@ def flag_katakana_effects(regions: list) -> int:
     return changed
 
 
+_KANA_ONLY = re.compile(r"^[ぁ-ゟァ-ヿ]+$")
+_KATAKANA = re.compile(r"[ァ-ヺ]")
+_ONE_KANA_AGAIN = re.compile(r"^([ぁ-ゟァ-ヿ])\1{2,}$")
+_NOT_LETTERS = re.compile(r"[\s・･…⋯.。、,！？!?~〜～ー—\-゙゚♡♥☆★♪]")
+_ON_ART_RULES = ("blends", "fallback")
+# A box the detector did not name a balloon: speech, or lettering that is part of the picture.
+_ON_THE_PAGE_RULES = ("light", "too_large", *_ON_ART_RULES)
+
+
+def _letters_of(region: dict) -> str:
+    return _NOT_LETTERS.sub("", region.get("source_text") or "")
+
+
+def kana_effect_letters(region: dict) -> int:
+    """How many letters a sound effect written in kana has, 0 for any other region. It is drawn straight on the
+    picture, where one with kanji can be a label."""
+    letters = _letters_of(region)
+    return len(letters) if region.get("kind") == "sfx" and _KANA_ONLY.match(letters) else 0
+
+
+def flag_kana_on_the_page(regions: list, page_area: int) -> int:
+    """Sorts out kana that no balloon holds, which the pixels alone make speech when the ground is light:
+    a single kana is a letter written in the picture or a stroke of the art misread, and stays as drawn
+    (unless a crowd shouts it: the same one several times); more of it is a sound effect when it is on the art,
+    or in katakana and larger than the size limit for translated effects. Large hiragana can be a cry, which is
+    speech, but one letter over and over in that size is a laugh or a roar drawn over the panel. Returns the count."""
+    t = scanlate_tuning
+    # Only what the finder called loose text: it isn't sure of a pale balloon, and the plain outline finder
+    # gives no labels, so with either a balloon looks like any other light box here.
+    kana = [r for r in regions if r.get("kind_rule") in (*_ON_THE_PAGE_RULES, "dark_busy")
+            and set(r.get("detector_labels") or ()) == {"text_free"}
+            and not r.get("skip") and not r.get("include_sfx") and _KANA_ONLY.match(_letters_of(r))]
+    alone = [r for r in kana if len(r["source_text"].strip()) == 1]
+    said = [r["source_text"].strip() for r in alone]
+    alone = [r for r in alone if said.count(r["source_text"].strip()) < t.LONE_KANA_CROWD]
+    laughs = [r for r in regions if r.get("kind_rule") in _ON_THE_PAGE_RULES and r["kind"] != "sfx"
+              and r.get("detector_label") == "text_free" and not r.get("skip") and not r.get("include_sfx")
+              and _ONE_KANA_AGAIN.match(_letters_of(r)) and is_display_lettering(r, page_area)]
+    for region in laughs:
+        region.update(kind="sfx", kind_rule="kana_effect")
+    changed = len(laughs)
+    for region in kana:
+        letters, large = _letters_of(region), region["w"] * region["h"] > t.SFX_AUTO_MAX_PAGE_SHARE * page_area
+        held = sum(_holds(region, one) for one in alone if one is not region)
+        if any(region is one for one in alone) or held > 1 or (held and len(letters) <= t.LONE_KANA_WORD):
+            region.update(kind="sign", kind_rule="lone_kana", skip=True)
+        elif region["kind"] != "sfx" and len(letters) <= t.SFX_MAX_CHARS and (
+                (not large and region["kind_rule"] in _ON_ART_RULES)
+                or (_KATAKANA.search(letters) and is_display_lettering(region, page_area))):
+            region.update(kind="sfx", kind_rule="kana_effect")
+        else:
+            continue
+        changed += 1
+    return changed
+
+
+def flag_scattered_kana(regions: list, gray: np.ndarray) -> int:
+    """Leaves as drawn the kana strewn over a picture (an alphabet chart, a spirit board), which the finder
+    boxes a few at a time and the reader strings into nonsense words. Lone letters all round a box give it away,
+    and so does a box that runs over the gap between two panels, which no line of speech does; a kana box that
+    touches such a one is part of the same picture. Runs after flag_kana_on_the_page. Returns the count."""
+    loose = [r for r in regions if r.get("kind_rule") in _ON_THE_PAGE_RULES and not r.get("skip")
+             and not r.get("include_sfx") and _KANA_ONLY.match(re.sub(r"\d", "", _letters_of(r)))]
+    alone = [r for r in regions if r.get("kind_rule") == "lone_kana"
+             or (r.get("skip") and len(_letters_of(r)) == 1 and _KANA_ONLY.match(_letters_of(r)))]
+    across = [r for r in loose if _crosses_a_gutter(gray, r)]
+    drawn = []
+    for region in loose:
+        x, y, w, h = region["x"], region["y"], region["w"], region["h"]
+        reach = min(w, h)
+        round_it = {"x": x - reach, "y": y - reach, "w": w + 2 * reach, "h": h + 2 * reach}
+        if (sum(_holds(round_it, one) for one in alone) >= scanlate_tuning.SCATTERED_KANA_MIN
+                or any(_overlap((x, y, x + w, y + h), (r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"]))
+                       for r in across)):
+            drawn.append(region)
+    for region in drawn:
+        region.update(kind="sign", kind_rule="lone_kana", skip=True)
+    return len(drawn)
+
+
+def _crosses_a_gutter(gray, region: dict) -> bool:
+    """Whether one panel's frame, white paper and the next panel's frame run side by side through the whole box."""
+    t = scanlate_tuning
+    box = gray[max(0, region["y"]):region["y"] + region["h"], max(0, region["x"]):region["x"] + region["w"]]
+    # Wider is a caption's own frame round its text.
+    widest = t.GUTTER_MAX_WIDTH_SHARE * gray.shape[1]
+    for side in (box, box.T):
+        frames = np.flatnonzero((side < t.GUTTER_FRAME_MAX_GRAY).mean(axis=0) >= t.GUTTER_MIN_SHARE)
+        paper = (side > t.GUTTER_PAPER_MIN_GRAY).mean(axis=0) >= t.GUTTER_MIN_SHARE
+        # More than one is a ruled ground or the strokes of the lettering, not a gap between panels.
+        if sum(1 < b - a <= widest and paper[a + 1:b].mean() >= 0.5 for a, b in zip(frames, frames[1:])) == 1:
+            return True
+    return False
+
+
+def flag_kana_captions(captions: list, page_area: int) -> int:
+    """Makes sound effects of the large katakana that the reader of lettering on the art took for captions: the
+    finder had no box for them, so none of the rules above saw them, and erasing them took the people behind.
+    Digits among the katakana are its strokes misread. Returns the count."""
+    changed = 0
+    for region in captions:
+        letters = re.sub(r"\d", "", _letters_of(region))
+        if (region.get("kind") == "caption" and _KANA_ONLY.match(letters) and _KATAKANA.search(letters)
+                and is_display_lettering(region, page_area)):
+            region.update(kind="sfx", kind_rule="kana_effect")
+            changed += 1
+    return changed
+
+
+def is_display_lettering(region: dict, page_area: int) -> bool:
+    """Whether a sound effect is too large to erase: as a whole, or by the size of its letters, since a short
+    one drawn across a person takes as much of them with it as a long one."""
+    t, area = scanlate_tuning, region["w"] * region["h"]
+    letters = _letters_of(region)
+    return area > t.SFX_AUTO_MAX_PAGE_SHARE * page_area or bool(
+        _KANA_ONLY.match(letters) and area > t.SFX_MAX_LETTER_PAGE_SHARE * page_area * len(letters))
+
+
+def _holds(region: dict, other: dict) -> bool:
+    """Whether the middle of `other` lies in `region`."""
+    x, y = other["x"] + other["w"] / 2, other["y"] + other["h"] / 2
+    return region["x"] <= x <= region["x"] + region["w"] and region["y"] <= y <= region["y"] + region["h"]
+
+
 def include_small_sfx(regions: list, page_area: int) -> int:
     """Lets each sound effect take part in the erase, translation and redraw, unless it is display-size
-    lettering (a cover title), whose erase left a blotchy patch on real pages. Runs after the reclassifying
-    passes above, which read include_sfx as the person's own choice. Returns the count."""
+    lettering (a cover title, a crash across the panel), whose erase left a blotchy patch on real pages. Runs
+    after the reclassifying passes above, which read include_sfx as the person's own choice. Returns the count."""
     changed = 0
     for region in regions:
         if region.get("kind") == "sfx" and not region.get("include_sfx") \
-                and region["w"] * region["h"] <= scanlate_tuning.SFX_AUTO_MAX_PAGE_SHARE * page_area:
+                and not is_display_lettering(region, page_area):
             region["include_sfx"] = True
             changed += 1
     return changed
@@ -184,24 +311,130 @@ def flag_furniture_rows(regions: list) -> int:
     return changed
 
 
-def flag_corner_marks(regions: list, page_width: int, page_height: int) -> int:
-    """Leaves as drawn a tiny box in a page corner: the mark a site or reader app puts there. The
-    ML detectors box it as lettering; a box that small and that far out is not dialogue or an
-    effect. Returns the count."""
-    limit = scanlate_tuning.CORNER_MARK_MAX_SIDE_SHARE * min(page_width, page_height)
-    edge = scanlate_tuning.CORNER_MARK_EDGE_PX
+# A role, then the person. "Author" and "editor" are left out, since a chat in the story can be with one.
+_CREDIT_LINE = re.compile(
+    r"^\s*\S{0,4}?(主[笔筆]|编剧|編劇|[线線]稿|上色|色助|助理|[责責][编編]|[监監][制製]|[统統][筹籌]|制作|製作|出品|美[术術]|原著|原作"
+    r"|[脚腳]本|分[镜鏡]|作画|構成|漫[画畫]|企画|그림|원작|각색|채색|콘티|작화|스토리)者?\s*[:：]\s*\S", re.M)
+_CREDIT_ROLES_MIN = 2
+_COPYRIGHT = re.compile(r"(?:禁止|不得|[严嚴]禁|[请請]勿|未[经經]).{0,12}[转轉][载載]|無断(?:転載|複製)|転載.{0,4}禁|무단(?:전재|복제|배포|도용)")
+# What a magazine prints round a chapter. Whole phrases: people in a story talk about issues, serials and sale dates.
+_MAGAZINE_AD = re.compile(r"[月火水木金土日]曜日\d+日発売|\d日[(（].[)）]発売|大好評発売中|(?:待望|人気).{0,8}コミカライズ"
+                          r"|(?:巻頭|センター)カラー|増刊[『「]|週刊少年.{0,8}\d+号|持ち込み.{0,6}歓迎")
+
+
+def flag_credits_and_titles(regions: list, page_width: int) -> int:
+    """Leaves as drawn, neither erased nor lettered, what is printed round the story rather than told in
+    it: credits, copyright notices, magazine ads, and titles or big effects by the size of their lettering.
+    Text in a balloon the model or an outline found is never skipped, and size alone skips nothing that
+    may be a balloon at all: leaving a title in English costs less than losing a line. Returns the count."""
+    loose = [r for r in regions if not r.get("skip") and not region_excluded_from_auto(r)
+             and r.get("kind_rule") not in _FOUND_BALLOON_RULES]
+    roles = [set(_CREDIT_LINE.findall(r.get("source_text") or "")) for r in loose]
+    has_credits = len(set().union(*roles)) >= _CREDIT_ROLES_MIN
     changed = 0
-    for region in regions:
-        if region.get("skip") or region.get("include_sfx") or region.get("kind_rule") == "detector":
+    for region, named in zip(loose, roles):
+        text = "".join((region.get("source_text") or "").split())
+        if not text:
             continue
-        if region["w"] > limit or region["h"] > limit:
-            continue
-        near_x = region["x"] <= edge or region["x"] + region["w"] >= page_width - edge
-        near_y = region["y"] <= edge or region["y"] + region["h"] >= page_height - edge
-        if near_x and near_y:
-            region.update(kind="sign", kind_rule="corner_mark", skip=True)
+        glyph = (region["w"] * region["h"] / len(text)) ** 0.5
+        if ((has_credits and named) or _COPYRIGHT.search(text) or _MAGAZINE_AD.search(text)
+                or (region.get("kind") in ("sign", "caption")
+                    and 0 < scanlate_tuning.TITLE_MIN_GLYPH_SHARE * page_width <= glyph)):
+            region["skip"] = True
             changed += 1
     return changed
+
+
+def flag_margin_blurbs(regions: list, gray: np.ndarray) -> int:
+    """Leaves as drawn what a Japanese magazine prints round its panels: blurbs, series names and sale dates
+    down the outer margin and its own name along the top. Each is a long box with a strip of clean paper and
+    then the panels' straight edge beside it. Clean paper alone is not enough: narration in a white panel or
+    on a blank page has that too. A teaser down the margin reads like narration, so only the text along the
+    top is looked at. Returns the count."""
+    height, width = gray.shape[:2]
+    paper = np.percentile(gray, 95)
+    if paper < scanlate_tuning.MARGIN_PAPER_MIN_GRAY or height > scanlate_tuning.MAGAZINE_PAGE_MAX_ASPECT * width:
+        return 0
+    clean = gray > paper - scanlate_tuning.MARGIN_GAP_TOLERANCE
+    changed = 0
+    for region in regions:
+        x, y, w, h = (region[k] for k in "xywh")
+        # The frame line under a header as wide as the panels closes an outline round it, as round a balloon.
+        found = region.get("kind_rule") in _FOUND_BALLOON_RULES and (
+            region["kind_rule"] == "detector" or w < width / 2) and not _is_doubtful_column(region)
+        if region.get("skip") or region_excluded_from_auto(region) or found:
+            continue
+        if (_is_margin_print(clean, x, y, w, h) or _is_margin_print(clean[:, ::-1], width - x - w, y, w, h)
+                or not _reads_as_prose(region) and _is_header_print(clean, x, y, w, h)):
+            region["skip"] = True
+            changed += 1
+    return changed
+
+
+def _reads_as_prose(region: dict) -> bool:
+    """Whether the text has the hiragana of a sentence, as narration above the panels does; a name or a title
+    line is mostly kanji, katakana and digits."""
+    letters = re.findall(r"\w", region.get("source_text") or "")
+    hiragana = sum("\u3041" <= letter <= "\u309f" for letter in letters)
+    return hiragana > scanlate_tuning.HEADER_MAX_HIRAGANA_SHARE * len(letters)
+
+
+def _is_doubtful_column(region: dict) -> bool:
+    """Whether the detector was in doubt about a balloon far thinner than they are drawn: now and then it takes a
+    long line down the margin for one."""
+    sure = region.get("confidence") is None or region["confidence"] >= scanlate_tuning.SURE_BALLOON_CONFIDENCE
+    return not sure and region["h"] >= scanlate_tuning.THIN_COLUMN_MIN_ASPECT * region["w"]
+
+
+def _is_margin_print(clean: np.ndarray, x: int, y: int, w: int, h: int) -> bool:
+    """Whether the box is printed down the left margin of `clean` (which pixels are paper). A box most of the
+    page tall may reach into the panels: the finder joined the print with the lettering nearest to it."""
+    t, (height, width) = scanlate_tuning, clean.shape
+    edge, reach = int(t.MARGIN_BLURB_WIDTH_SHARE * width), int(t.MARGIN_REACH_SHARE * width)
+    if h < t.MARGIN_BLURB_MIN_ASPECT * w:
+        return False
+    if x + w <= edge:
+        # From the box towards the panels. The box may take in a pixel or two of the gap itself.
+        inward = clean[:, max(0, x + w - 2):x + w + reach]
+    elif x < edge and h >= t.MARGIN_JOINED_MIN_HEIGHT_SHARE * height:
+        inward = clean[:, x:edge + reach]
+    else:
+        return False
+    gap = inward[max(0, y):y + h].all(axis=0) & (inward.mean(axis=0) >= t.MARGIN_GAP_MIN_HEIGHT_SHARE)
+    return bool(gap.any()) and 1 - inward[:, gap.argmax():].mean(axis=0).min() >= t.PANEL_EDGE_MIN_HEIGHT_SHARE
+
+
+def _is_header_print(clean: np.ndarray, x: int, y: int, w: int, h: int) -> bool:
+    """Whether the box is printed along the top margin of `clean`. A balloon may rise over the panels' top edge
+    beside it, so the paper is looked at under the box alone."""
+    t, (height, width) = scanlate_tuning, clean.shape
+    if y + h > t.HEADER_HEIGHT_SHARE * height or w < t.HEADER_MIN_ASPECT * h:
+        return False
+    # From the box's middle: a loose box reaches over the gap and the edge itself.
+    below = clean[max(0, y + h // 2):y + h + int(t.MARGIN_REACH_SHARE * width)]
+    gap = below[:, max(0, x):x + w].all(axis=1)
+    return bool(gap.any()) and 1 - below[gap.argmax():].mean(axis=1).min() >= t.PANEL_EDGE_MIN_WIDTH_SHARE
+
+
+def is_corner_mark(region: dict, page_width: int, page_height: int) -> bool:
+    """Whether a box is tiny and in a page corner: the mark a site or reader app puts there. The
+    ML detectors box it as lettering; a box that small and that far out is not dialogue or an effect."""
+    limit = scanlate_tuning.CORNER_MARK_MAX_SIDE_SHARE * min(page_width, page_height)
+    edge = scanlate_tuning.CORNER_MARK_EDGE_PX
+    if region.get("kind_rule") == "detector" or region["w"] > limit or region["h"] > limit:
+        return False
+    near_x = region["x"] <= edge or region["x"] + region["w"] >= page_width - edge
+    near_y = region["y"] <= edge or region["y"] + region["h"] >= page_height - edge
+    return near_x and near_y
+
+
+def flag_corner_marks(regions: list, page_width: int, page_height: int) -> int:
+    """Leaves the corner marks (is_corner_mark) as drawn. Returns the count."""
+    marks = [r for r in regions if not r.get("skip") and not r.get("include_sfx")
+             and is_corner_mark(r, page_width, page_height)]
+    for region in marks:
+        region.update(kind="sign", kind_rule="corner_mark", skip=True)
+    return len(marks)
 
 
 def flag_grey_stamps(regions: list) -> int:

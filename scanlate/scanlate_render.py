@@ -10,6 +10,7 @@ colours in scanlate_ink.
 import math
 import os
 import time
+from functools import partial
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -23,6 +24,7 @@ from scanlate import scanlate_checks
 from scanlate import scanlate_halo
 from scanlate import scanlate_hand_erase
 from scanlate import scanlate_mopup
+from scanlate import scanlate_room
 from scanlate import scanlate_sfx
 from scanlate import scanlate_text_mask
 from scanlate import scanlate_effects
@@ -37,7 +39,7 @@ from scanlate.scanlate_inpaint import (
     _lettering_mask,
 )
 from scanlate.scanlate_lama import lama_ml_weights_cached
-from scanlate.scanlate_regions import SHAPE_FITTED_KINDS, region_excluded_from_auto
+from scanlate.scanlate_regions import SHAPE_FITTED_KINDS, kana_effect_letters, region_excluded_from_auto
 from scanlate.scanlate_text_layout import (
     _dark_under, _ink_share, _layout_balloon_text, _layout_in_mask, _symmetrised, as_large_as_speech,
     render_text_in_box,
@@ -54,25 +56,81 @@ LAMA_MISSING_NOTE = ("The LaMa-manga cleanup model is not installed, so the orig
                      "then redo the page.")
 
 
-def sibling_size_caps(entries: list) -> list:
-    """Start sizes for a second render so balloons that were lettered alike are
-    typeset alike. `entries` is [(start, fitted)] per balloon: the size it began
-    at (from its source lettering) and the size that fitted. One balloon too
-    narrow for its word shrinks well below its start while a roomier neighbour
-    with similar source lettering keeps its full size, and the pair then reads as
-    two different sizes of voice ("Mommy!" beside "Dad!"). Balloons whose starts
-    are within scanlate_tuning.TYPESET_SIBLING_RATIO of each other share the
-    smallest fitted/start ratio, so each keeps its source proportion, and none
-    drops below TYPESET_SIBLING_MAX_SHRINK of the size it fitted."""
+def size_steps(width: int) -> tuple:
+    """(big, normal, small, last): the sizes English is lettered at on a page this wide. A text
+    takes the step its source lettering is nearest to and falls to the next step down only when
+    it does not fit, so neighbouring bubbles read in one of a few sizes, not in every size."""
     t = scanlate_tuning
-    caps = []
-    for start, fitted in entries:
-        ratios = [f / s for s, f in entries
-                  if s and max(s, start) / min(s, start) <= t.TYPESET_SIBLING_RATIO]
-        r = max(min(ratios), t.TYPESET_SIBLING_MIN_RATIO) if ratios else 1.0
-        cap = max(int(start * r), int(fitted * t.TYPESET_SIBLING_MAX_SHRINK))
-        caps.append(min(start, max(cap, t.TYPESET_COMFORT_PX)) if fitted > cap else start)
-    return caps
+    normal = max(t.TYPESET_COMFORT_PX, round(t.TYPESET_STEP_PER_PAGE_WIDTH * width))
+    small = round(normal * t.TYPESET_STEP_SMALL)
+    return (round(normal * t.TYPESET_STEP_BIG), normal, small,
+            max(t.TYPESET_MIN_READABLE_PX, round(small * t.TYPESET_STEP_LAST)))
+
+
+def start_steps(steps: tuple, starts: list) -> list:
+    """The step each start size (from the source lettering) takes, judged against the page's median start."""
+    big, normal, small, _ = steps
+    t = scanlate_tuning
+    ordered = sorted(starts)
+    reference = ordered[len(ordered) // 2] if len(ordered) >= 3 else normal
+    return [small if s < t.TYPESET_STEP_SMALL_BELOW * reference
+            else big if s > t.TYPESET_STEP_BIG_ABOVE * reference else normal for s in starts]
+
+
+def _near(a: dict, b: dict) -> bool:
+    dx = max(0, max(a["x"], b["x"]) - min(a["x"] + a["w"], b["x"] + b["w"]))
+    dy = max(0, max(a["y"], b["y"]) - min(a["y"] + a["h"], b["y"] + b["h"]))
+    short = min(min(a["w"], a["h"]), min(b["w"], b["h"]))
+    return math.hypot(dx, dy) <= scanlate_tuning.TYPESET_STEP_JOINED_GAP * short
+
+
+def settle_sizes(steps: tuple, wanted: list, fitted: list, boxes: list) -> tuple:
+    """(sizes, free): each text at its step if it fitted there, else at the next step down, and
+    below the last step at the size that fitted (counted in `free`). A text that touches a smaller
+    one comes down a step towards it, so a pair does not read as two voices."""
+    ladder = sorted(steps, reverse=True)
+    sizes, free = [], 0
+    for want, fit in zip(wanted, fitted):
+        if fit >= want:
+            sizes.append(want)
+            continue
+        below = [s for s in ladder if s <= fit and s <= want]
+        if below:
+            sizes.append(below[0])
+        else:
+            sizes.append(fit)
+            free += 1
+    return _shared_with_neighbours(ladder, sizes, boxes), free
+
+
+def _shared_with_neighbours(ladder: list, sizes: list, boxes: list) -> list:
+    """A text beside a smaller one comes down one step towards it, never below the last step and
+    judged on the sizes before any sharing: otherwise one cramped balloon (a short sound word)
+    drags a whole run of roomy balloons down to its size."""
+    shared = list(sizes)
+    for i, a in enumerate(boxes):
+        for j in range(i + 1, len(boxes)):
+            if sizes[i] == sizes[j] or not _near(a, boxes[j]):
+                continue
+            big, small = (i, j) if sizes[i] > sizes[j] else (j, i)
+            lower = [s for s in ladder if s < sizes[big]]
+            if lower and lower[0] >= ladder[-1]:
+                shared[big] = min(shared[big], max(lower[0], sizes[small]))
+    return shared
+
+
+def _stepped_sizes(steps: tuple, stepped: list, regions: list, starts: list, fitted: list, notes) -> list:
+    """The size each region is lettered at: the fitted size for the ones outside the steps (sound effects and
+    sizes typed by hand)."""
+    sizes = list(fitted)
+    settled, free = settle_sizes(steps, [starts[i] for i in stepped], [fitted[i] for i in stepped],
+                                 [regions[i] for i in stepped])
+    for i, size in zip(stepped, settled):
+        sizes[i] = size
+    if notes is not None and free:
+        notes.append(("info", f"{free} text(s) are smaller than the smallest size step because they did not fit."))
+    _note_tiny_text(notes, regions, sizes)
+    return sizes
 
 
 def _tilts_and_lines(page, regions: list):
@@ -98,6 +156,9 @@ def sign_fitted_size(page, box: dict, text: str, custom_fonts: dict | None = Non
     if line is None:
         return None
     corridor, angle, glyph = line
+    # A sentence read as a sign is set in capitals and the balloon face, which are wider than what is stored.
+    box = _in_balloon_capitals([{**box, "translated_text": text}])[0]
+    text = box["translated_text"]
     level = Image.fromarray(corridor.astype(np.uint8) * 255).rotate(angle, resample=Image.Resampling.NEAREST, expand=True)
     width, height = level.size
     font = _find_font(None, category=box.get("font_category") or "regular", custom_fonts=custom_fonts)
@@ -128,8 +189,16 @@ def balloon_text(b: dict) -> str:
 
 def _in_balloon_capitals(regions: list) -> list:
     """Copies, so the stored text keeps the case the person sees in Review."""
-    return [{**b, "translated_text": balloon_text(b)} if (b.get("kind") or "bubble") in _CAPS_KINDS else b
+    # A sentence read as a sign (wordy_sfx) is speech or narration the detector took for lettering on the art.
+    return [{**b, "translated_text": balloon_text(b), **_speech_face(b)}
+            if (b.get("kind") or "bubble") in _CAPS_KINDS or b.get("kind_rule") == "wordy_sfx" else b
             for b in regions]
+
+
+def _speech_face(b: dict) -> dict:
+    """The letter style of a sentence read as a sign: the handwriting face the detector guessed would
+    put one page's speech in a second font beside the balloons."""
+    return {"font_category": "bold"} if b.get("kind_rule") == "wordy_sfx" and b.get("font_category") == "handwritten" else {}
 
 
 def _runs_out_of_box(box: dict, text: str, custom_fonts: dict | None, rect_layout: bool) -> bool:
@@ -183,15 +252,22 @@ def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_font
 def _caption_styles(page, captions: list) -> list:
     """Each caption's sampled style, with its hand-set colour over the sampled fill; without
     one, the fill is set after the erase from the cleaned ground."""
-    styles = [scanlate_art_text.caption_style(page, b) for b in captions]
+    styles = [_with_source_glow(scanlate_art_text.caption_style(page, b), scanlate_halo.sample_glow(page, b))
+              for b in captions]
     return [dict(s, fill=chosen_color(b)) if chosen_color(b) else s for b, s in zip(captions, styles)]
+
+
+def _with_source_glow(style: dict, glow) -> dict:
+    """White lettering with a coloured glow round it (a sound word on a light sky) keeps both: the glow is
+    what made it readable there, and black English with no glow is not the same word."""
+    return dict(style, fill=(255, 255, 255), glow=glow, kept=True) if glow else style
 
 
 def _readable_caption_style(pil_img, caption: dict, style: dict, room: dict) -> dict:
     """`style` with a white or black fill picked from the cleaned ground, unless the caption has
     a hand-set colour. The sampled colour of title lettering is often the art's own (pink kana on
     a red curtain), and English drawn in it read as a faint ghost."""
-    if chosen_color(caption):
+    if chosen_color(caption) or style.get("kept"):
         return style
     return dict(style, fill=scanlate_halo.colours(pil_img, room)[0], glow=None)
 
@@ -246,6 +322,7 @@ class _Lettering(NamedTuple):
     angles: list
     lines: list
     text_mask: Any
+    standing: list  # the regions beside the balloons: captions, and what stays as drawn
 
 
 def _placed_text(bubbles: list) -> tuple:
@@ -263,6 +340,10 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
     # any bubble is erased.
     gray = (page_gray(image_path, page) if any(
         (b.get("kind") or "bubble") in (*SHAPE_FITTED_KINDS, "sign") for b in to_render) else None)
+    if text_mask is not None:
+        to_render = [b if (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS else
+                     scanlate_text_mask.at_its_letters(text_mask, b, bubble_erase_mask(image_path, b, image=gray))
+                     for b in to_render]
     # Lettering on the artwork is painted out and re-lettered in its own
     # style (scanlate_art_text); bubbles keep the balloon path below.
     captions = [b for b in to_render if b.get("kind") == "caption"]
@@ -271,11 +352,13 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
     # The ink is read before the erase removes it.
     inks, fades = _sampled_inks(page, balloons, match_color)
     angles, lines = _tilts_and_lines(page, balloons)
+    lettered = [[b[k] for k in "xywh"] for b in balloons]
     return _Lettering(
         gray, censored, captions, _caption_styles(page, captions),
         [censored.clear_box(scanlate_art_text.clear_of_decoration(page, b)) for b in captions],
         balloons, _letter_rooms(page, balloons), art_signs, inks, fades,
-        [scanlate_halo.sample_glow(page, b) for b in balloons], angles, lines, text_mask)
+        [scanlate_halo.sample_glow(page, b) for b in balloons], angles, lines, text_mask,
+        [b for b in bubbles if [b[k] for k in "xywh"] not in lettered])
 
 
 def _letter_page(pil_img, image_path: str, found: _Lettering, font_path, custom_fonts, rect_layout: bool,
@@ -286,7 +369,8 @@ def _letter_page(pil_img, image_path: str, found: _Lettering, font_path, custom_
     _letter_balloons(pil_img, image_path, _in_rooms(found.balloons, found.rooms), found.gray,
                      font_path, custom_fonts, found.inks, rect_layout, look, found.angles, found.fades, found.lines,
                      notes=notes, glows=found.glows, censored=found.censored, placed=placed, plan_only=plan_only,
-                     text_mask=found.text_mask, line_boxes=found.balloons, lettered=lettered)
+                     text_mask=found.text_mask, line_boxes=found.balloons, lettered=lettered,
+                     standing=found.standing)
 
 
 def layout_preview(image_path: str, bubbles: list, custom_fonts: dict | None = None, match_color: bool = False,
@@ -371,7 +455,9 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         pil_img = Image.fromarray(np.ascontiguousarray(page[:, :, ::-1]))
         lettered: list = []
         _letter_page(pil_img, image_path, found, font_path, custom_fonts, rect_layout, look, notes, lettered=lettered)
-        _draw_glosses(pil_img, page, bubbles, found.art_signs if gloss_art else [], font_path, tuple(found.censored.boxes))
+        # Lettering set beyond its box is no spot for a gloss either.
+        taken = (*(item["box"] for item in lettered), *found.censored.boxes)
+        _draw_glosses(pil_img, page, bubbles, found.art_signs if gloss_art else [], font_path, taken)
         found.censored.put_back_image(pil_img)
         _note_lettering_problems(notes, lettered, bubbles, page, pil_img)
         pil_img.save(result_path, "PNG", compress_level=png_compress_level)
@@ -454,10 +540,15 @@ def _note_lettering_problems(notes: list | None, lettered: list, bubbles: list, 
 
 
 def _note_tiny_text(notes: list | None, regions: list, sizes: list) -> None:
-    for b, size in zip(regions, sizes):
-        if notes is not None and size <= scanlate_tuning.TYPESET_MIN_READABLE_PX:
-            notes.append(("warning", f"{region_name(b)} text fits only "
-                                     f"at {size}px — may be illegible. Review manually."))
+    """One note for all of them: a page keeps a limited number of notes, and one per box pushed out the rest."""
+    tiny = [(region_name(b), size) for b, size in zip(regions, sizes)
+            if size <= scanlate_tuning.TYPESET_MIN_READABLE_PX]
+    if notes is None or not tiny:
+        return
+    smallest, largest = min(size for _, size in tiny), max(size for _, size in tiny)
+    at = f"{smallest}px" if smallest == largest else f"{smallest} to {largest}px"
+    notes.append(("warning", f"{', '.join(dict.fromkeys(name for name, _ in tiny))} text fits only "
+                             f"at {at} — may be illegible. Review manually."))
 
 
 def _off_the_tilted_layer(report: dict, b: dict, layer_box: dict, angle: float) -> None:
@@ -569,10 +660,14 @@ def _layout_mask(image_path: str, b: dict, gray, text_mask=None):
 def _dark_balloon_layout_mask(gray, b: dict):
     """The room a near-black balloon gives its text, in the box's frame, or None: the rectangle
     around the balloon's inside, kept off the outline. The shape tracer only knows paper-coloured
-    balloons, so without this the text is set across the whole box and runs into the rim. A
-    rectangle, not the traced shape, because a tail or bump in the shape squeezed the text small
-    and low."""
-    found = dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
+    balloons, so without this the text is set across the whole box and runs into the rim. The
+    rectangle loses the corners that lie outside the balloon, traced without its tail and bumps,
+    which squeezed the text small and low."""
+    import cv2
+
+    # The strict check, which also tells a balloon from dark art, misses one whose box takes in the light rim.
+    found = _traced_dark_balloon(gray, b) if b.get("kind_rule") == "detector" else \
+        dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
     if found is None:
         return None
     inside, x0, y0 = found
@@ -584,32 +679,49 @@ def _dark_balloon_layout_mask(gray, b: dict):
     right, bottom = min(b["w"], right), min(b["h"], bottom)
     if right <= left or bottom <= top:
         return None
+    size = max(3, int(scanlate_tuning.DARK_BALLOON_TAIL_SHARE * min(np.ptp(rows), np.ptp(cols))))
+    # Padded: a balloon cut off by the page's edge goes on there.
+    body = cv2.morphologyEx(cv2.copyMakeBorder(inside, size, size, size, size, cv2.BORDER_REPLICATE), cv2.MORPH_OPEN,
+                            cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size)))
+    edge = 2 * scanlate_tuning.TYPESET_OUTLINE_MARGIN_PX + 1
+    body = cv2.erode(body, np.ones((edge, edge), np.uint8))
+    y, x = b["y"] + top - y0 + size, b["x"] + left - x0 + size
     mask = np.zeros((b["h"], b["w"]), bool)
-    mask[top:bottom, left:right] = True
-    return mask
+    mask[top:bottom, left:right] = body[y:y + bottom - top, x:x + right - left] > 0
+    return mask if mask.any() else None
 
 
 def _clear_of_neighbouring_balloons(regions: list, masks: list) -> tuple:
-    """(regions, masks) with the area a bigger balloon's box shares with a smaller balloon's box taken
-    out of the bigger one's room, when the smaller box is mostly outside it: two balloons tucked
-    together have boxes that overlap, and the bigger one's last line ran into the smaller one's room.
-    A balloon with a traced shape loses that area from its mask; one set in its box has the box cut
-    on the side that loses the smaller share of its width or height. A box mostly inside another is
-    a piece of that balloon and is left alone."""
+    """(regions, masks) with each balloon's room kept off its neighbour's, where two boxes overlap or
+    touch and neither lies mostly inside the other (that one is a piece of the balloon, left alone).
+    Two balloons drawn into each other have no outline between them, and one's lines ran into the
+    other's: they are parted along the line where they meet. Otherwise the bigger one
+    gives way: its mask loses the shared area, or its box is cut on the side that loses the smaller
+    share of its width or height."""
     out_regions, out_masks = list(regions), list(masks)
     for i, big in enumerate(regions):
         for j, small in enumerate(regions):
-            if i == j or small["w"] * small["h"] >= big["w"] * big["h"]:
+            if (small["w"] * small["h"], j) >= (big["w"] * big["h"], i):
                 continue
             x0, y0 = max(big["x"], small["x"]), max(big["y"], small["y"])
             x1, y1 = min(big["x"] + big["w"], small["x"] + small["w"]), min(big["y"] + big["h"], small["y"] + small["h"])
-            if x1 <= x0 or y1 <= y0:
+            shared = max(0, x1 - x0) * max(0, y1 - y0)
+            if shared >= scanlate_tuning.TYPESET_NEIGHBOUR_INSIDE * small["w"] * small["h"]:
                 continue
-            if (x1 - x0) * (y1 - y0) >= scanlate_tuning.TYPESET_NEIGHBOUR_INSIDE * small["w"] * small["h"]:
+            gap = 0
+            if masks[i] is not None and masks[j] is not None and _rooms_meet(big, masks[i], small, masks[j]):
+                gap = round(scanlate_tuning.TYPESET_NEIGHBOUR_GAP * min(small["w"], small["h"]))
+                # Boxes that share a corner, or only touch: neither lies within the other's width or height.
+                if not shared or (x1 - x0 < min(big["w"], small["w"]) and y1 - y0 < min(big["h"], small["h"])):
+                    out_masks[i] = out_masks[i] & _this_side(big, small, (x0, y0, x1, y1), gap)
+                    out_masks[j] = out_masks[j] & _this_side(small, big, (x0, y0, x1, y1), 0)
+                    continue
+            if not shared:
                 continue
             if masks[i] is not None:
                 out_masks[i] = out_masks[i].copy()
-                out_masks[i][y0 - big["y"]:y1 - big["y"], x0 - big["x"]:x1 - big["x"]] = False
+                out_masks[i][max(0, y0 - gap - big["y"]):y1 + gap - big["y"],
+                             max(0, x0 - gap - big["x"]):x1 + gap - big["x"]] = False
                 continue
             cur = out_regions[i]
             cx0, cy0, cx1, cy1 = cur["x"], cur["y"], cur["x"] + cur["w"], cur["y"] + cur["h"]
@@ -629,6 +741,40 @@ def _clear_of_neighbouring_balloons(regions: list, masks: list) -> tuple:
     return out_regions, out_masks
 
 
+def _rooms_meet(a: dict, room_a, b: dict, room_b) -> bool:
+    """True when two balloons' rooms run into each other: no outline lies between them."""
+    import cv2
+    x0, y0 = max(a["x"], b["x"]) - 1, max(a["y"], b["y"]) - 1
+    x1, y1 = min(a["x"] + a["w"], b["x"] + b["w"]) + 1, min(a["y"] + a["h"], b["y"] + b["h"]) + 1
+    if x1 <= x0 or y1 <= y0:
+        return False
+    shared = []
+    for box, room in ((a, room_a), (b, room_b)):
+        window = np.zeros((y1 - y0, x1 - x0), np.uint8)
+        ox, oy = max(box["x"], x0), max(box["y"], y0)
+        part = room[oy - box["y"]:y1 - box["y"], ox - box["x"]:x1 - box["x"]]
+        window[oy - y0:oy - y0 + part.shape[0], ox - x0:ox - x0 + part.shape[1]] = part
+        shared.append(window)
+    # Boxes cut apart at the waist only touch, so a pixel beside the other's room counts too.
+    ours, theirs = shared
+    return bool((cv2.dilate(ours, np.ones((3, 3), np.uint8)) & theirs).any())
+
+
+def _this_side(box: dict, other: dict, shared: tuple, gap: int):
+    """Mask of `box` True on its own side of the line between it and `other`, `gap` off it. Two
+    round balloons cross at two corners of the area their boxes share (`shared`), so the line runs
+    from one to the other; boxes that only touch are parted along the side they touch on."""
+    x0, y0, x1, y1 = shared
+    toward_x = np.sign(other["x"] + other["w"] / 2 - box["x"] - box["w"] / 2) or 1
+    toward_y = np.sign(other["y"] + other["h"] / 2 - box["y"] - box["h"] / 2) or 1
+    normal = np.array([toward_x * max(0, y1 - y0), toward_y * max(0, x1 - x0)], float)
+    if not normal.any():
+        normal = np.array([toward_x, toward_y], float)
+    normal /= np.hypot(*normal)
+    rows, cols = np.ogrid[:box["h"], :box["w"]]
+    return ((cols + box["x"] - (x0 + x1) / 2) * normal[0] + (rows + box["y"] - (y0 + y1) / 2) * normal[1]) <= -gap
+
+
 def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                      font_path: str | None, custom_fonts: dict | None, inks: list,
                      rect_layout: bool = False, style: TypesetStyle = _PLAIN,
@@ -638,7 +784,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                      notes: list | None = None,
                      glows: "list[tuple | None] | None" = None,
                      censored: "scanlate_censor.Protected | None" = None,
-                     placed: list | None = None, plan_only: bool = False, text_mask=None,
+                     placed: list | None = None, plan_only: bool = False, text_mask=None, standing: list | None = None,
                      line_boxes: list | None = None, lettered: list | None = None) -> None:
     """Draws each balloon's text: a scratch pass finds the size each one fits at,
     then the real pass draws with sibling balloons held to a shared ratio. A balloon
@@ -672,20 +818,26 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                            fonts=fonts, cut_bottom=_cut_at_bottom(b, shape_mask, gray),
                            squeeze=box_style.squeeze and (b.get("kind") or "bubble") == "bubble", **extra)
 
-    starts = [_sfx_start(b) if b.get("kind") == "sfx" else b.get("font_size", 18) for b in to_render]
+    starts, steps, stepped = _starts_on_steps(to_render, pil_img.size[0])
     scratch = pil_img.copy()
+    page = np.asarray(pil_img.convert("L"))
+    if not plan_only:       # the original's letters are still on a planned page, and would pass for drawings
+        masks = [m if m is None else scanlate_room.clear_of_drawings(page, b, m) for b, m in zip(to_render, masks)]
     fitted = []
-    for b, m, start, ink in zip(to_render, masks, starts, inks):
-        rep = {}
-        # Only the size is kept from this pass, and balancing never changes it.
+    for i, (b, m, start, ink) in enumerate(zip(to_render, masks, starts, inks)):
+        rep = {}        # only the size is kept from this pass, and balancing never changes it
         draw(scratch, b, m, start, ink, rep, balance=False)
-        fitted.append(rep.get("size", start))
-    _note_tiny_text(notes, to_render, fitted)
+        size = rep.get("size", start)
+        if _may_grow(b, m) and not (angles and angles[i]) and not (lines and lines[i]):
+            others = _standing_beside(b, m, to_render, censored, standing)
+            to_render[i], masks[i], size = _roomier(page, (b, m, size), others, start, rep.get("lines", ()), style,
+                                                    partial(draw, scratch, ink=ink))
+        fitted.append(size)
+    sizes = _stepped_sizes(steps, stepped, to_render, starts, fitted, notes)
     if style.bubble_fill:
         for b, m in zip(to_render, masks):
             if m is not None:
                 _fill_balloon(pil_img, b, m, style.bubble_fill / 100)
-    sizes = sibling_size_caps(list(zip(starts, fitted)))
     for b, m, size, ink, angle, fade, line, glow in zip(to_render, masks, sizes, inks,
                                                   angles or [0.0] * len(to_render),
                                                   fades or [None] * len(to_render),
@@ -707,7 +859,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             def draw_here(*args, **kwargs):
                 draw(*args, report=report, **kwargs)
             # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.
-            if style.halo and m is None and scanlate_halo.over_art(
+            if style.halo and _floats(b, m) and scanlate_halo.over_art(
                     pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
                 if plan_only:
                     draw_here(pil_img, b, m, size, ink, outlined=True)
@@ -724,6 +876,68 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             pil_img.paste(faded, region[:2])
 
 
+def _starts_on_steps(boxes: list, page_width: int) -> tuple:
+    """(the size each box's text starts at, the page's size steps, which boxes keep to them). A sound effect
+    keeps its own size, drawn as large as the original, and so does a text whose size was typed by hand."""
+    starts = [_sfx_start(b) if b.get("kind") == "sfx" else b.get("font_size", 18) for b in boxes]
+    steps, stepped = size_steps(page_width), [i for i, b in enumerate(boxes)
+                                                 if b.get("kind") != "sfx" and not b.get("size_by_hand")]
+    for i, step in zip(stepped, start_steps(steps, [starts[i] for i in stepped])):
+        starts[i] = step
+    return starts, steps, stepped
+
+
+def _may_grow(b: dict, mask) -> bool:
+    """Whether text that comes out small may use more of the page than its box: floating text and a long column
+    drawn on the picture, not a balloon's."""
+    if mask is None:
+        return scanlate_room.is_column_over_art(b)
+    return b.get("kind_rule") == "light" or scanlate_room.is_guessed_outline(b)
+
+
+def _standing_beside(b: dict, mask, regions: list, censored, standing: list | None) -> list:
+    """The boxes that the text of `b` keeps off when it grows. One that may go over the picture, without a `mask`
+    or in a guessed outline, sees the texts left on it (`standing`) by their boxes alone."""
+    over_art = mask is None or scanlate_room.is_guessed_outline(b)
+    return [*(o for o in regions if o is not b), *(censored.boxes if censored is not None else ()),
+            *(standing or () if over_art else ())]
+
+
+def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetStyle, draw) -> tuple:
+    """`fit`, the (box, mask, size) at which floating text fits in those `lines`, or the same for the blank paper
+    round it or, when it is tiny, for its whole box, where that sets it larger. `draw`: the scratch pass."""
+    b, mask, size = fit
+    wanted = min(start, style.scaled(scanlate_tuning.FLOATING_ROOM_BELOW_PX))
+    if size >= wanted:
+        return fit
+    rooms = [] if mask is None else scanlate_room.on_blank_paper(page, b, mask, others)
+    if size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX) and \
+            (whole := scanlate_room.beside(b if mask is not None else scanlate_room.widened(b, page.shape[1]), others)):
+        rooms.append((whole, None))  # over any art in the box, as the original's letters were
+    best = (size, -len(lines))
+    for box, room in rooms:
+        if best[0] >= wanted:
+            break
+        tried: dict = {}
+        draw(box, room, start, report=tried, balance=False)
+        # Text too long for the box even at the smallest size runs out of it by fewer lines.
+        got = (tried.get("size", start), -len(tried.get("lines", ())))
+        over_art_pays = (got[0] >= scanlate_tuning.FLOATING_OVER_ART_MIN_GAIN * best[0]
+                         and _splits(tried.get("lines", ())) <= _splits(lines))
+        if got > best and (room is not None or over_art_pays):
+            fit, best = (box, room, got[0]), got
+    return fit
+
+
+def _floats(b: dict, mask) -> bool:
+    """True when no balloon was traced round `b`. A sign or a sound effect beside a censored patch has a mask too."""
+    return mask is None or (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS
+
+
+def _splits(lines) -> int:
+    return sum(line["text"].endswith("-") for line in lines)
+
+
 def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, report, notes,
                                style, font_path, custom_fonts, rect_layout) -> bool:
     """Letters a box that is tilted or has hand-set effects; True when it did, so the halo and plain
@@ -733,12 +947,12 @@ def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, repo
         return False
     tilted = False
     fill = _text_fill(pil_img, b, ink)
-    # The outline the halo path would give lettering over art stays with the effects and with a
-    # hand-set tilt (which would otherwise drop it), unless the box turns its outline off: the
-    # shadow goes under it and the gradient fills inside it. A tilt read from the original
-    # keeps its plain look as before.
+    # The outline the halo path would give lettering over art stays (plain black letters are lost on
+    # dark art), unless the box turns its outline off: the shadow goes under it and the gradient
+    # fills inside it. A sign set along its own band (`line`) has plain ground.
     box_style = style.for_box(b)
-    if (effects or b.get("tilt") is not None) and b.get("outline") != "off" and not box_style.stroke and style.halo and m is None \
+    outlined = (effects or not line or b.get("tilt") is not None) and b.get("outline") != "off" and not box_style.stroke
+    if outlined and style.halo and _floats(b, m) \
             and scanlate_halo.over_art(pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
         box_style = box_style.outlined()
     turned = bool(angle or line)
@@ -787,6 +1001,10 @@ def _lettering_box(gray, b: dict) -> dict:
         pad_x, pad_y = int(b["w"] * scanlate_tuning.SFX_BOX_INSET), int(b["h"] * scanlate_tuning.SFX_BOX_INSET)
         return dict(b, x=b["x"] + pad_x, y=b["y"] + pad_y, w=b["w"] - 2 * pad_x, h=b["h"] - 2 * pad_y)
     if gray is None or (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
+        return b
+    # A sentence read as a sign has no rim to keep off, and English in capitals is wider than the
+    # Korean or Chinese it replaces, so narrowing the box to the source ink left it a few pixels tall.
+    if b.get("kind_rule") == "wordy_sfx":
         return b
     import cv2
     x0, y0 = max(0, b["x"]), max(0, b["y"])
@@ -858,12 +1076,13 @@ def _split_art_signs(page, regions: list, text_mask=None):
     return [b for b in regions if not any(b is a for a in art)], art
 
 
-def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path, censored: tuple = ()) -> None:
-    """Sets beside each left-as-is sound effect its translation, and the same for each art
-    sign, inside its panel and clear of every other region, whose lettering is still there."""
+def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path, taken: tuple = ()) -> None:
+    """Sets beside each left-as-is sound effect its translation, clear of every other region, whose lettering is
+    still there, and the same for each art sign, inside its panel."""
     for b in bubbles:
         if scanlate_sfx.is_glossed(b):
-            scanlate_sfx.draw_gloss(pil_img, b, font_path=font_path, avoid=censored, page_bgr=page)
+            scanlate_sfx.draw_gloss(pil_img, b, font_path=font_path, page_bgr=page,
+                                    avoid=(*(other for other in bubbles if other is not b), *taken))
     if not art_signs:
         return
     from scanlate.scanlate_panels import detect_panels
@@ -875,7 +1094,7 @@ def _draw_glosses(pil_img, page, bubbles: list, art_signs: list, font_path, cens
     for a in art_signs:
         index = _panel_for_box(a, panels)
         scanlate_sfx.draw_gloss(pil_img, a, font_path=font_path,
-                                avoid=(*(b for b in bubbles if b is not a), *censored),
+                                avoid=(*(b for b in bubbles if b is not a), *taken),
                                 bounds=panels[index] if index is not None else None,
                                 page_bgr=page)
 
@@ -966,7 +1185,8 @@ def _traced_dark_balloon(gray, b: dict):
     whole balloon takes in the light rim, and thick light lettering cuts the inside into pieces, so the strict
     check fails on both although the ground is plainly black. The retry paints the light marks wholly inside the
     box (the lettering; the rim and outline touch its edge) to the box's own tone on a copy, and traces that.
-    Classification and layout keep the strict check, since it also tells a balloon from dark art."""
+    Classification keeps the strict check, and so does the layout of a box that the detector did not name a balloon,
+    since it also tells a balloon from dark art."""
     import cv2
 
     x, y, w, h = max(0, b["x"]), max(0, b["y"]), b["w"], b["h"]
@@ -1062,10 +1282,20 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
             scanlate_text_mask.erase_region(page, b, text_mask, inside):
         scanlate_mopup.clean(page, b, before, inside)
         return
-    # A sign's or sound effect's box is painted whole below, which fits lettering that fills it. In a
-    # loose box (a cover title with a figure beside it) that would paint out the art too.
     if text_mask is not None and b.get("kind") in ("sign", "sfx") and \
-            scanlate_text_mask.lettering_beside_a_drawing(page, text_mask, b) and \
+            scanlate_text_mask.clear_on_flat_ground(page, text_mask, b):
+        return
+    # A sign's or sound effect's box is painted whole below, which fits lettering that fills it. In a
+    # loose box (a cover title with a figure beside it) that would paint out the art too, and kana drawn on the
+    # picture (a sound effect over someone's hair) has art between its letters.
+    if text_mask is not None and b.get("kind") in ("sign", "sfx") and \
+            (scanlate_text_mask.lettering_beside_a_drawing(page, text_mask, b)
+             or (kana := kana_effect_letters(b)) and scanlate_text_mask.found_an_effect(text_mask, b, kana)) and \
+            scanlate_text_mask.erase_region(page, b, text_mask):
+        return
+    # A sign whose lettering has a coloured glow goes through the mask erase too: the whole-box fill below
+    # leaves the glow's ghost behind the English.
+    if text_mask is not None and b.get("kind") == "sign" and scanlate_halo.sample_glow(page, b) is not None and \
             scanlate_text_mask.erase_region(page, b, text_mask):
         return
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS

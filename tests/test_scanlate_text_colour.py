@@ -423,12 +423,15 @@ def test_centring_is_refused_when_it_puts_text_over_dark_pixels():
     def centres(dark):
         laid = scanlate_text_layout._layout_balloon_text(
             draw, text, mask, 28, lambda sz: ImageFont.load_default(sz), False, dark=dark)
+        inside.append(all(mask[top + 4:top + 28, left:right].all() for _, left, right, top in laid[1]))
         return [(left + right) / 2 for _, left, right, _ in laid[1]]
 
+    inside: list = []
     assert all(abs(c - 155) < 4 for c in centres(np.zeros(mask.shape, bool)))  # hatching: light
     dark = np.zeros(mask.shape, bool)
     dark[:, 150:] = True  # art where the centred lines would reach
-    assert all(c < 140 for c in centres(dark))
+    assert min(centres(dark)) < 140
+    assert inside == [False, True]          # set in the balloon's own free part, not across the art
 
 
 def test_centring_falls_back_to_the_symmetric_core_when_the_full_mirror_reaches_art():

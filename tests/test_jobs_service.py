@@ -168,6 +168,19 @@ class TestJobResults:
         result = job_results.project_result({"line_count": 5, "gpu_fallback": "x", "device_notice": notice})
         assert job_results.derive_outcome("done", None, result) == ("partial", notice)
 
+    def test_a_run_with_no_name_hint_says_so_and_stays_ok(self):
+        note = "Whisper heard this with no glossary names or novel text to go on."
+        result = job_results.project_result({"line_count": 5, "prompt_note": note})
+        assert job_results.derive_outcome("done", None, result) == ("ok", note)
+
+    def test_prompt_note_names_only_what_whisper_was_given(self):
+        from services import transcribe_service
+        note = transcribe_service._prompt_note
+        assert "no glossary names" in note({"raw_backend": "whisper", "run_config": {"initial_prompt": " "}})
+        given = note({"raw_backend": "whisper", "run_config": {"initial_prompt": "沈清疑。"}})
+        assert "name hint" in given and "沈清疑" not in given
+        assert note({"raw_backend": "qwen3_asr", "run_config": {"initial_prompt": ""}}) is None
+
     def test_transcribe_stage_seconds_keep_only_the_recorded_known_stages(self):
         result = job_results.project_result({"line_count": 5, "stage_seconds": {
             "separate": 12.345, "transcribe": 80, "align": True, "load": -1, "C:/secret": 3, "decode_vad": "x"}})

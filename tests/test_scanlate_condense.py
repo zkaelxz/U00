@@ -85,6 +85,17 @@ def test_a_long_text_on_a_one_line_band_is_set_smaller_than_a_short_one():
     assert long < short
 
 
+def test_a_sentence_on_a_band_is_measured_in_the_capitals_it_is_drawn_in(monkeypatch):
+    band = (np.ones((50, 500), bool), 0.0, 30)
+    monkeypatch.setattr(scanlate_render, "sign_text_line", lambda page, box: band)
+    line = "Why is she crying like that all of a sudden, did something happen while we were gone?"
+    box = {"x": 0, "y": 0, "w": 500, "h": 50, "kind": "sign", "language": "ko"}
+    sentence = {**box, "kind_rule": "wordy_sfx"}
+    capitals = scanlate_render.sign_fitted_size(None, box, line.upper())
+    assert scanlate_render.sign_fitted_size(None, sentence, line) == capitals
+    assert capitals < scanlate_render.sign_fitted_size(None, box, line)
+
+
 def test_a_sign_without_a_band_has_no_fitted_size():
     pytest.importorskip("cv2")
     page = np.full((100, 200, 3), 255, np.uint8)
@@ -254,6 +265,7 @@ def test_a_balloon_text_that_still_runs_out_is_trimmed_once_more_and_never_under
 
 
 def test_floating_text_without_an_outline_is_shortened_only_when_it_runs_out_of_its_box():
+    pytest.importorskip("cv2")
     page = np.full((400, 400), 128, np.uint8)
     line = "Which side am I supposed to take here?"
     sizes = [scanlate_render.balloon_fitted_size("unused", page, {

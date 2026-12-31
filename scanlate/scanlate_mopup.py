@@ -51,14 +51,17 @@ def clean(page, box: dict, before, inside=None) -> int:
     # A patch reaching the box edge goes on beyond it (the page outside a balloon, a picture): not a ghost.
     border = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
     # A mark the erase left as it was is a drawing (a balloon's outline, a line behind the lettering) unless
-    # it is small for the area and clear of its edge, which is lettering the erase missed.
+    # it is small for the area, clear of its edge and mostly beside the erase, which is lettering the erase missed.
     longest = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT])
     edge = np.unique(labels[cv2.erode(area.astype(np.uint8), np.ones((3, 3), np.uint8), borderValue=1) == 0])
     drawn = longest > max(t.MOPUP_SPECK_PX, t.MOPUP_SPECK_SHARE * min(area.shape))
     drawn[edge] = True
+    drawn |= np.bincount(labels[near].astype(np.intp), minlength=count) < t.MOPUP_BESIDE_SHARE * stats[:, cv2.CC_STAT_AREA]
     changed = np.bincount(labels[worked].astype(np.intp), minlength=count)
-    drawn &= changed < 0.5 * stats[:, cv2.CC_STAT_AREA]
-    left = off_ground & near & ~np.isin(labels, border[border > 0]) & ~drawn[labels]
+    untouched = changed < 0.5 * stats[:, cv2.CC_STAT_AREA]
+    drawn &= untouched
+    # A missed letter goes whole, also the end of it that is out of reach.
+    left = off_ground & (near | untouched[labels]) & ~np.isin(labels, border[border > 0]) & ~drawn[labels]
     if not left.any():
         return 0
     grown = cv2.dilate(left.astype(np.uint8), np.ones((2 * t.MOPUP_GROW_PX + 1,) * 2, np.uint8)) > 0

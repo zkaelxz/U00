@@ -28,6 +28,10 @@ def _wrap(draw, text: str, font, max_width: int) -> list:
     return lines + [current] if current else lines
 
 
+_DARK = 90  # a pixel of a black drawing
+_DARK_SHARE_MAX = 0.3  # of the gloss's spot; hatching and speed lines take less
+
+
 def _overlap(a: tuple, b: dict) -> int:
     """Area where rectangle `a` (left, top, width, height) overlaps box `b`."""
     ox = min(a[0] + a[2], b["x"] + b["w"]) - max(a[0], b["x"])
@@ -50,12 +54,13 @@ def _candidates(region: dict, width: int, height: int):
 
 
 def _origin(region: dict, width: int, height: int, page_w: int, page_h: int,
-            avoid: tuple = (), bounds: dict | None = None):
+            avoid: tuple = (), bounds: dict | None = None, gray=None):
     """Top-left of the gloss: the first spot beside the effect inside `bounds` (default the
     page) that covers none of the boxes in `avoid`, else the spot covering the least of them;
-    with nothing to avoid, the right side pushed back inside the page when no side fits."""
+    with nothing to avoid, the right side pushed back inside the page when no side fits.
+    `gray`: the page, so that a spot over a black drawing is taken only when all are."""
     area = bounds or {"x": 0, "y": 0, "w": page_w, "h": page_h}
-    best = None
+    best = on_drawing = None
     spots = list(_candidates(region, width, height))
     # When avoid boxes are present, also try placing just past each one's far edges aligned
     # with the region's centre. The fixed offsets from _candidates can miss a zero-cost slot
@@ -66,7 +71,11 @@ def _origin(region: dict, width: int, height: int, page_w: int, page_h: int,
         cy = max(region["y"] + (region["h"] - height) // 2, area["y"] + _GAP_PX)
         # Candidates just past each avoid box's far edge, also constrained past the region itself so
         # the gloss is never placed over the art it annotates when bounds == region.
+        reach = {"x": region["x"] - 2 * width, "y": region["y"] - 2 * height,
+                 "w": region["w"] + 4 * width, "h": region["h"] + 4 * height}
         for other in avoid:
+            if not _overlap((other["x"], other["y"], other["w"], other["h"]), reach):
+                continue        # past a box elsewhere on the page the gloss would say nothing of this effect
             spots += [
                 (cx, max(region["y"] + region["h"] + _GAP_PX, other["y"] + other["h"] + _GAP_PX)),
                 (cx, min(region["y"] - height - _GAP_PX, other["y"] - height - _GAP_PX)),
@@ -80,9 +89,15 @@ def _origin(region: dict, width: int, height: int, page_w: int, page_h: int,
         outside = width * height - _overlap((left, top, width, height), area)
         cost = outside + sum(_overlap((left, top, width, height), other) for other in avoid)
         if cost == 0:
-            return left, top
-        if best is None or cost < best[0]:
+            dark = 0.0 if gray is None else (gray[int(top):int(top + height), int(left):int(left + width)] < _DARK).mean()
+            if dark <= _DARK_SHARE_MAX:
+                return left, top
+            if on_drawing is None or dark < on_drawing[0]:
+                on_drawing = (dark, left, top)
+        elif best is None or cost < best[0]:
             best = (cost, left, top)
+    if on_drawing is not None:
+        return on_drawing[1], on_drawing[2]
     if best is not None and (avoid or bounds):
         return best[1], best[2]
     x, y, w = region["x"], region["y"], region["w"]
@@ -121,6 +136,7 @@ def draw_gloss(pil_img, region: dict, font_path: str | None = None, avoid: tuple
     draw = ImageDraw.Draw(pil_img)
     page_w, page_h = pil_img.size
     fill, stroke_fill = _gloss_colours(region, page_bgr)
+    gray = None if page_bgr is None else page_bgr.min(axis=2)
     best = None
     for try_size in range(size, max(_MIN_PX - 1, size - 7), -2):
         font = ImageFont.truetype(path, try_size) if path else ImageFont.load_default()
@@ -129,7 +145,7 @@ def draw_gloss(pil_img, region: dict, font_path: str | None = None, avoid: tuple
                       else (_MAX_WIDTH_SHARE,)):
             lines = _wrap(draw, text, font, int(page_w * share))
             width = int(max(draw.textlength(line, font=font) for line in lines))
-            left, top = _origin(region, width, line_h * len(lines), page_w, page_h, avoid, bounds)
+            left, top = _origin(region, width, line_h * len(lines), page_w, page_h, avoid, bounds, gray)
             rect = (left, top, width, line_h * len(lines))
             area = bounds or {"x": 0, "y": 0, "w": page_w, "h": page_h}
             cost = width * line_h * len(lines) - _overlap(rect, area) + sum(_overlap(rect, o) for o in avoid)

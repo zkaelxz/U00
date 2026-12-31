@@ -22,8 +22,10 @@ def over_art(page, box: dict) -> bool:
     h, w = gray.shape
     ch, cw = max(2, int(h * 0.12)), max(2, int(w * 0.12))
     corners = [gray[:ch, :cw], gray[:ch, -cw:], gray[-ch:, :cw], gray[-ch:, -cw:]]
-    centre = float(np.median(gray[int(h * 0.3):int(h * 0.7), int(w * 0.3):int(w * 0.7)]))
-    apart = sum(abs(float(np.median(c)) - centre) >= scanlate_tuning.HALO_BALLOON_CONTRAST for c in corners)
+    middle = gray[int(h * 0.3):int(h * 0.7), int(w * 0.3):int(w * 0.7)]
+    if float(middle.std()) >= scanlate_tuning.HALO_FILL_MAX_TEXTURE:
+        return True
+    apart = sum(abs(float(np.median(c) - np.median(middle))) >= scanlate_tuning.HALO_BALLOON_CONTRAST for c in corners)
     return apart < 2
 
 

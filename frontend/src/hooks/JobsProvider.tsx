@@ -7,6 +7,7 @@ import { noteStageClocks, upsertJob } from '../pages/diagnosticsFormat'
 import type { JobRecord } from '../types/jobs'
 import { createJobsSync, JobsContext } from './useJobs'
 import { useEventStream } from './useEventStream'
+import { useSignInCount } from './useSession'
 
 export function JobsProvider({ children }: { children: ReactNode }) {
   const [jobs, setJobs] = useState<JobRecord[] | null>(null)
@@ -25,6 +26,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     })
   })
   const polling = stream.mode === 'poll'
+  const signIns = useSignInCount()
 
   const reload = useCallback(() => {
     const token = sync.begin()
@@ -56,7 +58,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       window.clearInterval(timer)
       window.removeEventListener('focus', reload)
     }
-  }, [reload, polling, stream.syncs])
+  }, [reload, polling, stream.syncs, signIns])
 
   const value = useMemo(() => ({ jobs, error, polling, reload }), [jobs, error, polling, reload])
   return <JobsContext.Provider value={value}>{children}</JobsContext.Provider>

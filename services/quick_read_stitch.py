@@ -26,8 +26,10 @@ QUIET_EDGE_SPECK_PX = 2
 # neighbouring rows inside each picture.
 SEAM_MATCH_GREY = 35
 SEAM_MATCH_RATIO = 2.0
-# Only two pages at a time, so the pair stays under the reader's 3 MP per-region cap.
-PAGE_PAIR_MAX_PIXELS = 3_000_000
+# Only two pages at a time. The model's 3 MP cap is per inpainted region (a balloon), not per picture;
+# 3.6 MP lets two 760x2200 pages join as one picture, which is read like the 2.5 MP chunks already are.
+# Pairs past it fall back to the cut-at-a-gutter reading in quick_read_pairs.
+PAGE_PAIR_MAX_PIXELS = 3_600_000
 PAGE_PAIR_WIDTH_TOLERANCE = 3
 # Two pictures that meet in the same dark flat colour (a caption's glow on black, at the very edge or a
 # few rows in) with drawing this close on both sides are one picture: the edge test calls a plain or
@@ -35,6 +37,17 @@ PAGE_PAIR_WIDTH_TOLERANCE = 3
 DARK_SEAM_MAX_GREY = 80
 DARK_SEAM_DRAWING_WITHIN_PX = 80
 SEAM_SPECK_DEVIATION = 12
+# A row is a gutter when it is nearly one flat grey; the strip slicer uses the same test.
+GUTTER_ROW_STD = 6
+CALM_ROW_STD = 20
+# A vertical step this big between the rows either side of a row is an edge running along it.
+ALONG_EDGE_STEP = 40
+# A pair of tall pages that does not fit in one picture is cut again this far either side of its
+# old seam at most, and neither part may end up shorter than the minimum.
+RECUT_REACH_PX = 500
+RECUT_MIN_PART_PX = 400
+# Only a real gutter counts: a thinner flat band can be the space between two lines inside a balloon.
+RECUT_GUTTER_MIN_PX = 24
 
 
 def _size(content: bytes):
@@ -129,6 +142,64 @@ def dark_seam_runs_on(upper: bytes, lower: bytes) -> bool:
         and (specks(below) > QUIET_EDGE_SPECK_PX).any())
 
 
+def row_stats(content: bytes):
+    """(empty, ink, calm) per row: empty when nearly one flat grey, ink the share of pixels off the row's grey plus the share on an edge running along it, calm when only loosely flat."""
+    import numpy as np
+    from PIL import Image
+    with Image.open(io.BytesIO(content)) as image:
+        gray = np.asarray(image.convert("L"), dtype=np.float32)
+    off = np.abs(gray - np.median(gray, axis=1, keepdims=True)) > SEAM_SPECK_DEVIATION
+    spread = gray.std(axis=1)
+    # A forced cut that runs along a balloon's arc or a panel line shows as a seam, so such rows cost as much as ink.
+    along = np.zeros(len(gray), dtype=np.float32)
+    if len(gray) > 2:
+        along[1:-1] = (np.abs(gray[2:] - gray[:-2]) > ALONG_EDGE_STEP).mean(axis=1)
+    return spread < GUTTER_ROW_STD, off.mean(axis=1) + along, spread < CALM_ROW_STD
+
+
+def _quiet_cut(rows, lo: int, hi: int, ideal: int, minimum: int):
+    """The middle of the run of at least `minimum` True rows inside [lo, hi) nearest `ideal`, or None."""
+    import numpy as np
+    padded = np.concatenate(([False], np.asarray(rows, dtype=bool)[lo:hi], [False]))
+    edges = np.flatnonzero(padded[1:] != padded[:-1])
+    found = [lo + (a + b) // 2 for a, b in zip(edges[::2].tolist(), edges[1::2].tolist()) if b - a >= minimum]
+    return min(found, key=lambda y: abs(y - ideal)) if found else None
+
+
+def seam_cut(upper: bytes, lower: bytes):
+    """The row of the two pictures stacked (upper on top) at which they can be cut again without
+    cutting lettering: a gutter near the seam they met at. None when no gutter lies near, or a
+    picture cannot be read. Never raises: pictures come from sites."""
+    import numpy as np
+    upper_size, lower_size = _size(upper), _size(lower)
+    if upper_size is None or lower_size is None or abs(upper_size[0] - lower_size[0]) > PAGE_PAIR_WIDTH_TOLERANCE:
+        return None
+    try:
+        # Row by row for each picture, so the pair is never held as one tall picture.
+        empty = np.concatenate([row_stats(upper)[0], row_stats(lower)[0]])
+    except Exception:
+        return None
+    total, seam = len(empty), upper_size[1]
+    lo, hi = max(RECUT_MIN_PART_PX, seam - RECUT_REACH_PX), min(total - RECUT_MIN_PART_PX, seam + RECUT_REACH_PX)
+    return _quiet_cut(empty, lo, hi, seam, RECUT_GUTTER_MIN_PX)
+
+
+def _seam_runs_on(upper: bytes, lower: bytes, dark_seams: bool) -> bool:
+    return drawing_runs_on(upper, lower) or (dark_seams and dark_seam_runs_on(upper, lower))
+
+
+def _moved_seam(upper: dict, lower: dict):
+    """A pair too tall to read as one picture, with a drawing running across its seam. With a gutter
+    near the seam, the two are marked as one pair to be read as two parts cut there (the bridge puts
+    the redraws back at the seam, so each page keeps its own size). With none, the two edges are
+    named as cut, and what touches them is left as drawn rather than half erased."""
+    cut = seam_cut(upper["content"], lower["content"])
+    if cut is None:
+        return (dict(upper, cut_edges=tuple(upper.get("cut_edges", ())) + ("bottom",)),
+                dict(lower, cut_edges=tuple(lower.get("cut_edges", ())) + ("top",)))
+    return dict(upper, pair_cut=cut, pair_role="upper"), dict(lower, pair_cut=cut, pair_role="lower")
+
+
 def _join(parts: list) -> bytes:
     """One PNG: lossless, so joining never costs the reader any detail."""
     from PIL import Image
@@ -146,6 +217,37 @@ def _join(parts: list) -> bytes:
     # the fast level: level 6 cost 0.15-0.27 s a chunk for a 0-8% smaller file.
     canvas.save(out, "PNG", compress_level=1)
     return out.getvalue()
+
+
+def _carried_edges(group: list, cut_edges: tuple) -> tuple:
+    """`cut_edges` plus the edge marks the group's first and last pictures already carry: a page cut
+    through lettering at its top stays cut there when joined to the page below it."""
+    if not group:
+        return cut_edges
+    marks = [("top", group[0][0]), ("bottom", group[-1][0])]
+    return cut_edges + tuple(edge for edge, image in marks
+                             if edge in image.get("cut_edges", ()) and edge not in cut_edges)
+
+
+def _with_cut_edges(group: list, cut_edges: tuple) -> list:
+    """The slices of `group` as they are, the first and last carrying the chunk's cut edges."""
+    slices = [image for image, _s in group]
+    if "top" in cut_edges:
+        slices[0] = dict(slices[0], cut_edges=tuple(slices[0].get("cut_edges", ())) + ("top",))
+    if "bottom" in cut_edges:
+        slices[-1] = dict(slices[-1], cut_edges=tuple(slices[-1].get("cut_edges", ())) + ("bottom",))
+    return slices
+
+
+def _cut_from_previous_page(previous, image: dict, out: list, dark_seams: bool) -> dict:
+    """`image`, with the edge it shares with the page before it (`previous`, that page's bytes) named as
+    cut when drawing runs across that seam but the two were not joined, because the page before is
+    already in a pair: what touches the cut is left as drawn rather than half erased. The page before
+    is marked in `out`."""
+    if previous is None or not out or not _seam_runs_on(previous, image["content"], dark_seams):
+        return image
+    out[-1] = dict(out[-1], cut_edges=tuple(out[-1].get("cut_edges", ())) + ("bottom",))
+    return dict(image, cut_edges=tuple(image.get("cut_edges", ())) + ("top",))
 
 
 def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIGHT, dark_seams: bool = False) -> list:
@@ -167,30 +269,21 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
             plain[id(image), top] = _plain_rows(image["content"], top)
         return plain[id(image), top]
 
-    def unjoined(group, cut_edges):
-        """The slices of `group` as they are, the first and last carrying the chunk's cut edges."""
-        slices = [image for image, _s in group]
-        if "top" in cut_edges:
-            slices[0] = dict(slices[0], cut_edges=tuple(slices[0].get("cut_edges", ())) + ("top",))
-        if "bottom" in cut_edges:
-            slices[-1] = dict(slices[-1], cut_edges=tuple(slices[-1].get("cut_edges", ())) + ("bottom",))
-        out.extend(slices)
-
     def flush(count=None, cut_below=False):
         group = run[:count]
         del run[:count]
-        cut_edges = (("top",) if cut_above[0] else ()) + (("bottom",) if cut_below else ())
+        cut_edges = _carried_edges(group, (("top",) if cut_above[0] else ()) + (("bottom",) if cut_below else ()))
         cut_above[0] = cut_below
         if len(group) < 2:
-            unjoined(group, cut_edges)
+            out.extend(_with_cut_edges(group, cut_edges))
             return
         try:
             content = _join([(image["content"], size) for image, size in group])
         except Exception:
-            unjoined(group, cut_edges)
+            out.extend(_with_cut_edges(group, cut_edges))
             return
         if len(content) > max_bytes:
-            unjoined(group, cut_edges)
+            out.extend(_with_cut_edges(group, cut_edges))
             return
         first = group[0][0]
         out.append({"key": first["key"], "url": first["url"], "content_type": "image/png",
@@ -201,16 +294,16 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
     lone_page: list = [None]
 
     def join_page_pair(image, size) -> bool:
-        """Puts `image` in `out` joined to the page-shaped picture just before it, when a drawing
-        runs across the seam, and returns True; a pair is never joined to a third picture."""
+        """Puts `image` in `out` joined to the page picture just before it when a drawing runs across their seam, and returns True; never joined to a third."""
         before, lone_page[0] = lone_page[0], None
-        if before is None or size is None or not out or out[-1] is not before[0]:
+        if (before is None or size is None or not out or out[-1] is not before[0]
+                or abs(size[0] - before[1][0]) > PAGE_PAIR_WIDTH_TOLERANCE
+                or not _seam_runs_on(before[0]["content"], image["content"], dark_seams)):
             return False
-        if abs(size[0] - before[1][0]) > PAGE_PAIR_WIDTH_TOLERANCE or size[0] * (size[1] + before[1][1]) > PAGE_PAIR_MAX_PIXELS:
-            return False
-        if not (drawing_runs_on(before[0]["content"], image["content"])
-                or (dark_seams and dark_seam_runs_on(before[0]["content"], image["content"]))):
-            return False
+        if size[0] * (size[1] + before[1][1]) > PAGE_PAIR_MAX_PIXELS:
+            out[-1:] = pair = _moved_seam(before[0], image)
+            lone_page[0] = None if "pair_role" in pair[1] else (pair[1], size)   # no gutter: may still pair with the next
+            return True
         # flush() leaves both as they were when the pair can't be joined or is too large to send;
         # the second may then still pair with the next.
         run[:] = [before, (image, size)]
@@ -229,14 +322,21 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
                 return
         flush(cut_below=True)
 
+    previous_page: list = [None]
+
     for image in decoded:
         size = _size(image["content"]) if image.get("content") is not None else None
         if size is None or size[1] > MAX_SLICE_HEIGHT or not MIN_SLICE_ASPECT <= size[1] / size[0] <= MAX_SLICE_ASPECT:
             flush()
+            was_paired = lone_page[0] is None
             if not join_page_pair(image, size):
+                if was_paired and size is not None:
+                    image = _cut_from_previous_page(previous_page[0], image, out, dark_seams)
                 out.append(image)
                 lone_page[0] = (image, size) if size is not None else None
+            previous_page[0] = image["content"] if size is not None else None
             continue
+        previous_page[0] = None
         if run and size[0] != run[0][1][0]:
             flush()
         while run:
