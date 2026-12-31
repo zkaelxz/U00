@@ -448,6 +448,7 @@ def without_same_read_twice(bubbles: list) -> list:
             if i == j or j in drop or big["w"] * big["h"] <= small["w"] * small["h"]:
                 continue
             if key(big) == text and _contained_share(small, big) >= _SAME_READ_CONTAINED:
-                drop.add(i)
+                # A region left as drawn must not cost the other its translation.
+                drop.add(j if big.get("skip") and not small.get("skip") else i)
                 break
     return [b for i, b in enumerate(bubbles) if i not in drop]

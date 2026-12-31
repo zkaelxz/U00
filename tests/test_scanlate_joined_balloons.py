@@ -363,3 +363,10 @@ def test_nested_boxes_with_different_text_are_both_kept():
     inner = {"x": 100, "y": 100, "w": 100, "h": 100, "source_text": "네?"}
     short = {"x": 120, "y": 120, "w": 50, "h": 50, "source_text": "안녕"}
     assert without_same_read_twice([outer, inner, short]) == [outer, inner, short]
+
+
+def test_the_region_that_is_translated_survives_when_only_the_larger_is_left_as_drawn():
+    from scanlate.scanlate_box_merge import without_same_read_twice
+    big = {"x": 0, "y": 0, "w": 400, "h": 300, "source_text": "쿵쿵쿵쿵", "skip": True}
+    small = {"x": 50, "y": 50, "w": 100, "h": 100, "source_text": "쿵쿵쿵쿵", "skip": False}
+    assert without_same_read_twice([big, small]) == [small]
