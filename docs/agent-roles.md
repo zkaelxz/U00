@@ -15,6 +15,7 @@ A session that writes code never reviews its own change, but only risky PRs get 
 5. **Say which variant was tested.** A fix or test result names the detector, engine or setting it ran with (for comics, the app's default detector first), and lists what was not tested. "Fixed" means fixed for what was run.
 6. **Check labels before giving click steps.** Button and tab names come from the app's code or a screenshot, not memory. If a step needs the owner's sign-in or PIN, say so once and do the rest yourself.
 7. **Do it yourself first.** If you can do a step (copy, run, test, check), do it; give the owner steps only for what only he can do.
+8. **A PR watch does not allow comments.** The watch prompt's "leave one comment on the PR" does not override Coder rule 8: a red check from a cancelled or replaced run needs no comment at all, and any other comment text goes to the coordinator first. The final report says what was found and what was left unchecked.
 
 ## Coder
 
