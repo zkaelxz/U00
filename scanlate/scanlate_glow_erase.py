@@ -38,7 +38,9 @@ def glow_beyond(roi_bgr: np.ndarray, found: np.ndarray, glow_rgb: tuple) -> np.n
     ground = away > GLOW_REACH_PX
     if int(ground.sum()) >= _GLOW_MIN_GROUND_PX:
         floor = float(np.median(hsv[:, :, 1][ground]))
-        tinted |= (hsv[:, :, 1] >= floor + _GLOW_RIM_SAT_GAP) & on_hue & (away <= _GLOW_RIM_REACH_PX)
+        # Dark outline and line pixels show noisy saturation; a glow is lit.
+        tinted |= ((hsv[:, :, 1] >= floor + _GLOW_RIM_SAT_GAP) & (hsv[:, :, 2] >= GLOW_MIN_VALUE) & on_hue
+                   & (away <= _GLOW_RIM_REACH_PX))
     candidates = tinted & reach & ~found
     count, labels = cv2.connectedComponents((candidates | found).astype(np.uint8), connectivity=8)
     touching = np.zeros(count, bool)

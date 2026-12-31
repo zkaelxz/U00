@@ -491,12 +491,13 @@ def _note_inpaint_fallback(notes, message: str) -> None:
 
 def _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path, placed: list | None = None,
                      others: list = ()):
-    gray = None
+    gray, used = None, []
     for b, style, room in zip(captions, caption_styles, caption_rooms):
         style, report = _readable_caption_style(pil_img, b, style, room), _placing(placed, b)
         if gray is None:
             gray = np.asarray(pil_img.convert("L"))
-        room = _roomier_caption(pil_img, gray, room, b["translated_text"], style, font_path, others)
+        room = _roomier_caption(pil_img, gray, room, b["translated_text"], style, font_path, [*others, *used])
+        used.append(room)
         scanlate_art_text.draw_caption(pil_img, room, b["translated_text"], style, font_path=font_path, report=report)
 
 
