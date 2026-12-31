@@ -455,7 +455,10 @@ def _free_idle_models(state: dict, now: float) -> None:
     state["unloaded_at"] = now
     try:
         import whisper_models
-        whisper_models.release_gpu_models()
+        # Not the Whisper models: freeing a CTranslate2 CUDA model from the
+        # poller's thread crashed the whole app (access violation), and the
+        # same family of crash made shutdown stop freeing them.
+        whisper_models.release_gpu_models(ctranslate2=False)
     except Exception as exc:
         _warn("GPU guard: freeing the app's models failed", exc)
 

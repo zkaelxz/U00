@@ -18,6 +18,8 @@ COOL = 60.0
 # Short of the 1 GB floor but above half of it, so only the set minutes stop a job.
 SHORT = 800.0
 _REAL_IS_BUSY = diagnostics_torch.external_gpu_is_busy
+import whisper_models as _wm
+_REAL_RELEASE = _wm.release_gpu_models
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +31,8 @@ def _library(isolated_db, monkeypatch):
     import whisper_models
     calls = {"app": 0}
     monkeypatch.setattr(whisper_models, "release_gpu_models",
-                        lambda: calls.__setitem__("app", calls["app"] + 1))
+                        lambda **kw: calls.__setitem__("app", calls["app"] + 1)
+                        if not kw.get("ctranslate2", True) else calls.__setitem__("crash", 1))
     yield calls
     for jid in list(bg.list_all_jobs()):
         bg.request_cancel(jid)
@@ -222,6 +225,17 @@ class TestIdleModels:
         assert _library["app"] == 1   # at most once a minute
         gpu_guard.tick(now=t + gpu_guard.UNLOAD_EVERY_SECONDS + 1, reading=(500.0, COOL))
         assert _library["app"] == 2
+
+    def test_guard_leaves_cached_whisper_models_alone(self, monkeypatch):
+        # Freeing a CTranslate2 model from the poller's thread crashed the app.
+        import whisper_models
+        monkeypatch.setattr(whisper_models, "release_gpu_models", _REAL_RELEASE)
+        sentinel = object()
+        monkeypatch.setitem(whisper_models._whisper_model_cache, "k_gpu", sentinel)
+        gpu_guard.tick(reading=(500.0, COOL))
+        assert whisper_models._whisper_model_cache.get("k_gpu") is sentinel
+        whisper_models.release_gpu_models()
+        assert "k_gpu" not in whisper_models._whisper_model_cache
 
     def test_nothing_is_unloaded_while_a_job_runs(self, _library):
         release = threading.Event()
