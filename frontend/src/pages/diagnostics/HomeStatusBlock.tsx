@@ -10,7 +10,7 @@ import { heavyJobText, parseServices, servicesToText } from './homeStatusFormat'
 
 const REFRESH_MS = 30_000
 
-/** The heavy-job line and the services listed for this PC, up or down. Saving the list is PC only. */
+/** The heavy-job line and the services listed for this PC, up or down. Readable from a phone; editing the list is PC only. */
 export function HomeStatusBlock() {
   const [data, setData] = useState<HomeStatus | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -19,14 +19,13 @@ export function HomeStatusBlock() {
   const pc = usePcOnly()
 
   useEffect(() => {
-    if (pc === 'remote') return undefined
     let live = true
     const load = () => getHomeStatus().then((r) => { if (live) { setData(r); setError(null) } },
       (e) => { if (live) setError(e) })
     load()
     const timer = window.setInterval(load, REFRESH_MS)
     return () => { live = false; window.clearInterval(timer) }
-  }, [pc])
+  }, [])
 
   const save = () => {
     const parsed = parseServices(draft ?? '')
@@ -35,7 +34,6 @@ export function HomeStatusBlock() {
     setHomeServices(parsed.services).then((r) => { setData(r); setDraft(null); setError(null) }, setError)
   }
 
-  if (pc === 'remote') return null
   return (
     <div data-testid="home-status">
       <h4>Heavy jobs and services</h4>
@@ -51,7 +49,7 @@ export function HomeStatusBlock() {
             ))}
           </ul>
           {data && data.services.length === 0 && draft === null && <p className="muted">No services listed yet.</p>}
-          {draft === null ? (
+          {pc === 'remote' ? null : draft === null ? (
             <button type="button" className={buttonClass('secondary', 'sm')}
               onClick={() => setDraft(servicesToText(data?.services ?? []))}>Edit services</button>
           ) : (
