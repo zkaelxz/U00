@@ -8,6 +8,7 @@ names and booleans leave here: no paths, hosts or addresses.
 import re
 import socket
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import db
 from lib import heavy_line
@@ -57,11 +58,21 @@ def _port_open(port: int) -> bool:
         return False
 
 
-def snapshot() -> dict:
+def _heavy_job():
     job = heavy_line.read(heavy_line.default_folder())
-    return {
-        "heavy_job": None if job is None else {
-            "name": str(job["name"]), "need_gb": round(float(job.get("need_mb") or 0) / 1024, 1),
-            "running_seconds": max(0, round(time.time() - float(job["since"]))) if job.get("since") else None},
-        "services": [{**s, "up": _port_open(s["port"])} for s in get_services()],
-    }
+    if job is None:
+        return None
+    try:
+        since = float(job["since"]) if job.get("since") else None
+        return {"name": str(job["name"]), "need_gb": round(float(job.get("need_mb") or 0) / 1024, 1),
+                "running_seconds": None if since is None else max(0, round(time.time() - since))}
+    except (TypeError, ValueError):
+        return None  # a damaged line file must not take the services list down with it
+
+
+def snapshot() -> dict:
+    services = get_services()
+    # Together, so a port that silently drops connections costs one wait, not one per service.
+    with ThreadPoolExecutor(max_workers=MAX_SERVICES) as pool:
+        up = list(pool.map(lambda s: _port_open(s["port"]), services))
+    return {"heavy_job": _heavy_job(), "services": [{**s, "up": u} for s, u in zip(services, up)]}

@@ -36,20 +36,20 @@ export function HomeStatusBlock() {
     <div data-testid="home-status">
       <h4>Heavy jobs and services</h4>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
-      {data && (
+      {(data || draft !== null || error != null) && (
         <>
-          <p data-testid="heavy-job"><strong>Heavy-job line</strong>: {heavyJobText(data)}</p>
+          {data && <p data-testid="heavy-job"><strong>Heavy-job line</strong>: {heavyJobText(data)}</p>}
           <ul className="diag-rows diag-stack" data-testid="home-services">
-            {data.services.map((s) => (
+            {(data?.services ?? []).map((s) => (
               <li key={`${s.name}:${s.port}`}>
                 <strong>{s.name}</strong> <Badge tone={s.up ? 'ok' : 'bad'}>{s.up ? 'Up' : 'Down'}</Badge>
               </li>
             ))}
           </ul>
-          {data.services.length === 0 && draft === null && <p className="muted">No services listed yet.</p>}
+          {data && data.services.length === 0 && draft === null && <p className="muted">No services listed yet.</p>}
           {draft === null ? (
             <button type="button" className={buttonClass('secondary', 'sm')}
-              onClick={() => setDraft(servicesToText(data.services))}>Edit services</button>
+              onClick={() => setDraft(servicesToText(data?.services ?? []))}>Edit services</button>
           ) : (
             <>
               <p className="muted">One per line as Name: port. Up means something answers on that port on this PC.</p>

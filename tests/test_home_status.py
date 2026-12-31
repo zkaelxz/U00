@@ -57,3 +57,13 @@ def test_routes(isolated_db, folder):
     assert r.status_code == 200 and r.json()["services"] == [{"name": "Media", "port": 1, "up": False}]
     assert client.get("/api/diagnostics/home-status").json()["heavy_job"] is None
     assert client.put("/api/diagnostics/home-services", json={"services": [{"name": "x", "port": 0}]}).status_code == 422
+
+
+def test_damaged_line_file_keeps_the_services_list(isolated_db, folder):
+    import json
+    import os
+    (os.path.join(folder, heavy_line.LINE_FILE) and open(os.path.join(folder, heavy_line.LINE_FILE), "w")).write(
+        json.dumps({"name": "x", "need_mb": "lots", "since": 1, "processes": [{"pid": os.getpid(), "token": None}]}))
+    svc.set_services([{"name": "Media", "port": 1}])
+    out = svc.snapshot()
+    assert out["heavy_job"] is None and out["services"] == [{"name": "Media", "port": 1, "up": False}]
