@@ -655,6 +655,14 @@ TEXT_GATE_MAX_INK = 0.75
 # A balloon region with this share of its box inside a bigger one, and a text that is part of the bigger one's, is the
 # same lettering read twice (scanlate_regions.drop_read_again_fragments).
 READ_AGAIN_OVERLAP = 0.5
+# A text of at least this many characters that starts or ends a longer one's, in a box with this share inside
+# the longer one's, is one balloon boxed twice. Short replies that repeat a word ("No" beside "No, I won't")
+# are shorter than this and stay apart.
+READ_AGAIN_PARTIAL_MIN_CHARS = 4
+READ_AGAIN_PARTIAL_OVERLAP = 0.3
+# A sign or caption box that has the balloon's text as its head or tail stands for the balloon only when this
+# share of the balloon's box lies inside it.
+READ_AGAIN_COVERED_SHARE = 0.9
 
 
 # The coloured rim of a dark balloon (scanlate_halo.rim_colour): a band this wide just outside its inside,

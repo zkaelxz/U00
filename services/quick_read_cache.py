@@ -57,6 +57,7 @@ def _dir() -> str:
 # "7" (READ_VERSION only): text on the edge of a joined picture is read and lettered, and a caption boxed twice is lettered once.
 # "15" (DRAW_VERSION only): the glow of lettering on a pale speckled ground is sampled from the text mask and erased.
 # "8" (READ_VERSION only): small and medium Korean sound words the finder scores under its bar are read and lettered.
+# "7" (READ_VERSION only): a balloon the detector boxed twice, the second box over part of it, is read once.
 DRAW_VERSION = "15"
 READ_VERSION = "6"
 DRAW_VERSION = "15"

@@ -1444,6 +1444,62 @@ class TestReadAgainFragments:
         regions = [self._r(0, 1330, 560, 280, "A B\nC D"), self._r(400, 1400, 281, 164, "CD")]
         assert drop_read_again_fragments(regions) == 1
 
+    def test_a_balloon_boxed_twice_with_the_second_box_over_only_part_of_it_keeps_the_whole_line(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        whole = self._r(438, 0, 326, 211, "既然碰巧粉丝\n也在桐城，\n不如……")
+        half = self._r(384, 109, 380, 199, "也在桐城，\n不如……")
+        assert half["w"] * half["h"] > whole["w"] * whole["h"]
+        regions = [whole, half]
+        assert drop_read_again_fragments(regions) == 1
+        assert regions == [whole]
+
+    def test_two_balloons_that_overlap_a_little_stay_whatever_they_repeat(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        long_line = self._r(100, 100, 400, 200, "不，我不会的")
+        for text, x in (("不会", 420), ("我不会的", 420), ("我不会的", 440)):
+            reply = self._r(x, 250, 300, 200, text)
+            regions = [long_line, reply]
+            assert drop_read_again_fragments(regions) == 0, (text, x)
+            assert len(regions) == 2
+
+    def test_a_refrain_a_middle_piece_and_a_box_just_under_the_limit_stay(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        line = "我不知道你在说什么吧"
+        for whole_text, part_text, y in (("哈哈哈哈哈哈", "哈哈哈哈", 100),   # a refrain, not a half read
+                                         (line, "知道你在", 100),               # a middle piece, not a head or tail
+                                         (line, "我不知道你", 250)):            # a quarter of its box inside
+            regions = [self._r(100, 100, 400, 200, whole_text), self._r(100, y, 400, 200, part_text)]
+            assert drop_read_again_fragments(regions) == 0, part_text
+
+    def test_a_head_of_the_line_in_a_box_over_a_third_inside_is_the_same_balloon_boxed_twice(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        regions = [self._r(100, 100, 400, 200, "我不知道你在说什么吧"), self._r(100, 220, 400, 200, "我不知道你")]
+        assert drop_read_again_fragments(regions) == 1
+
+    def test_a_balloon_that_is_the_head_of_a_sign_box_covering_it_is_the_same_caption_boxed_twice(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        sign = self._r(302, 0, 371, 405, "南默无情，\n观者", kind="sign")
+        balloon = self._r(313, 6, 359, 144, "南默无情，")
+        regions = [sign, balloon]
+        assert drop_read_again_fragments(regions) == 1
+        assert regions == [sign]
+
+    def test_a_title_a_sound_word_or_a_sign_that_does_not_cover_the_balloon_leaves_both(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        balloon = self._r(313, 6, 359, 144, "南默无情，")
+        for other in (self._r(700, 6, 300, 400, "南默无情，\n观者", kind="sign"),     # beside it
+                      self._r(313, 90, 359, 300, "南默无情，\n观者", kind="sign"),    # covers a third of it
+                      self._r(302, 0, 371, 405, "南默无情，\n观者", kind="sfx"),      # a sound word
+                      self._r(302, 0, 371, 405, "南默无情，\n观者", kind="title")):
+            regions = [dict(other), dict(balloon)]
+            assert drop_read_again_fragments(regions) == 0, other["kind"]
+
+    def test_a_short_reply_repeating_a_word_is_never_a_half_read_balloon(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        for share_x in (200, 300, 380):
+            regions = [self._r(100, 100, 400, 200, "No, I won't"), self._r(share_x, 100, 400, 200, "No")]
+            assert drop_read_again_fragments(regions) == 0
+
 
 class TestOutlinelessGuesses:
     """Unsure ML boxes, decided in classify_text_regions (rule unsure_no_balloon)."""
