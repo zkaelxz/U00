@@ -488,9 +488,6 @@ TYPESET_STEP_SMALL_BELOW = 0.75
 TYPESET_STEP_BIG_ABOVE = 1.4
 TYPESET_STEP_JOINED_GAP = 0.25
 TYPESET_LINE_GAP_PX = 4
-# Where the search for the size a balloon's text fits at starts: it only has to tell whether the
-# readable size is reached, and a search from a tall box's start size is slow.
-TYPESET_PROBE_START_PX = 24
 TYPESET_OUTLINE_MARGIN_PX = 2
 # A drawing in a balloon is at least this big and solid; smaller or thinner marks are what an erase left.
 BALLOON_DRAWING_CONTRAST = 60
@@ -499,6 +496,9 @@ BALLOON_DRAWING_MIN_FILL = 0.25
 BALLOON_DRAWING_GAP_PX = 3
 # Of the balloon's room must be left, or what stands out is its tone or hatching and not a drawing.
 BALLOON_DRAWING_MIN_ROOM = 0.7
+# English counts as running out of its room past this many pixels: a slanted letter or a rounded line end sticks
+# out by less and harms nothing.
+TYPESET_OVERFLOW_PX = 4
 # Floating lettering whose English fits its box only under this size may use the blank paper round the box.
 FLOATING_ROOM_BELOW_PX = 16
 # How far, on each side, as a share of the box's longer side.

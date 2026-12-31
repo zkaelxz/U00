@@ -44,7 +44,7 @@ from scanlate.scanlate_regions import (
     _FOUND_BALLOON_RULES, SHAPE_FITTED_KINDS, kana_effect_letters, region_excluded_from_auto,
 )
 from scanlate.scanlate_text_layout import (
-    _dark_under, _ink_share, _layout_balloon_text, _layout_in_mask, _symmetrised, as_large_as_speech,
+    _dark_under, _layout_balloon_text, _layout_in_mask, _symmetrised,
     render_text_in_box,
 )
 from scanlate.scanlate_watermark import erase_stamp, is_site_mark_region
@@ -173,8 +173,8 @@ def sign_fitted_size(page, box: dict, text: str, custom_fonts: dict | None = Non
     return laid_out[0].size if laid_out else scanlate_tuning.TYPESET_SMALLEST_PX - 1
 
 
-# A balloon's box this small per character cannot hold the text at the readable size, so only such
-# balloons are measured: finding a balloon's shape costs more than the check is worth for the rest.
+# A page is measured only when a balloon's box is this small per character: roomier ones hold their text, and
+# lettering the page in memory costs more than the check is worth for them.
 _CRAMPED_PX_PER_CHAR = 260
 
 
@@ -203,52 +203,40 @@ def _speech_face(b: dict) -> dict:
     return {"font_category": "bold"} if b.get("kind_rule") == "wordy_sfx" and b.get("font_category") == "handwritten" else {}
 
 
-def _runs_out_of_box(box: dict, text: str, custom_fonts: dict | None, rect_layout: bool) -> bool:
-    """Whether text without an outline to fit sticks out of its box even at the smallest size."""
-    drawn: dict[str, Any] = {}
-    render_text_in_box(Image.new("L", (1, 1)), box, text, font_size=scanlate_tuning.TYPESET_SMALLEST_PX, fill=0,
-                       font_category=box.get("font_category") or "regular", custom_fonts=custom_fonts,
-                       rect_layout=rect_layout, report=drawn, balance=False)
-    lines = drawn.get("lines") or []
-    return any(n["x"] < box["x"] or n["x"] + n["w"] > box["x"] + box["w"]
-               or n["y"] < box["y"] or n["y"] + n["h"] > box["y"] + box["h"] for n in lines)
+def balloons_that_overflow(image_path: str, bubbles: list, custom_fonts: dict | None = None,
+                           rect_layout: bool = False) -> set:
+    """The places in `bubbles` of the speech whose English would run out of its balloon, or fit it only under the
+    smallest size, set in full. It is lettered in memory the way process_page does it, so a line that narrower
+    letters or the blank paper round it make room for is not named."""
+    if not any((b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
+               and b["w"] * b["h"] < _CRAMPED_PX_PER_CHAR * len(b.get("translated_text") or "") for b in bubbles):
+        return set()
+    page = decode_page(image_path)
+    found = _read_lettering(image_path, page, [{**b, "id": i} for i, b in enumerate(bubbles)], False, None)
+    # The erase is the slow part, so a flat box stands in for it: paper with the original's letters still on it is
+    # no blank paper to letter on. What it can't show is a drawing inside a balloon, which the English keeps off.
+    page = page.copy()
+    for b in found.balloons:
+        if (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
+            box = page[b["y"]:b["y"] + b["h"], b["x"]:b["x"] + b["w"]]
+            if box.size:
+                box[:] = np.median(box.reshape(-1, 3), axis=0)
+    lettered: list = []
+    _letter_page(Image.fromarray(np.ascontiguousarray(page[:, :, ::-1])), image_path, found, None, custom_fonts,
+                 rect_layout, _PLAIN, plan_only=True, lettered=lettered)
+    return {item["region"]["id"] for item in lettered
+            if (item["region"].get("kind") or "bubble") in SHAPE_FITTED_KINDS
+            and _overflows(item["box"], item["report"])}
 
 
-def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_fonts: dict | None = None,
-                        rect_layout: bool = False) -> int | None:
-    """The font size `text` would be set at inside the balloon's own outline, or None when the
-    balloon is roomy enough not to need measuring, or has no outline and holds the text. It lays the text out
-    the way _letter_balloons does, so a line too long for its balloon is seen before it is
-    typeset; one that fits at none is one below the smallest size."""
-    if (box["w"] * box["h"] >= _CRAMPED_PX_PER_CHAR * len(text)
-            or (box.get("kind") or "bubble") not in SHAPE_FITTED_KINDS):
-        return None
-    mask = _layout_mask(image_path, with_kind_rule(box), gray)
-    if mask is None:
-        runs_out = _runs_out_of_box(box, text, custom_fonts, rect_layout)
-        return scanlate_tuning.TYPESET_SMALLEST_PX - 1 if runs_out else None
-    category = box.get("font_category") or "regular"
-    font = _find_font(None, category=category, custom_fonts=custom_fonts)
-    style = as_large_as_speech(_PLAIN, box, text, font, None, category, custom_fonts)
-    # Only whether the readable size is reached matters, so a tall box's large start size is not searched from.
-    start = max(scanlate_tuning.TYPESET_COMFORT_PX,
-                min(box.get("font_size", 18), scanlate_tuning.TYPESET_PROBE_START_PX))
-    draw = ImageDraw.Draw(Image.new("L", (1, 1)))
-    laid_out = _layout_balloon_text(
-        draw, text.translate(_CJK_PUNCTUATION), mask, style.scaled(start),
-        lambda size: ImageFont.truetype(font, size) if font else ImageFont.load_default(size),
-        rect_layout, style, _dark_under(gray, box, mask.shape))
-    if not laid_out:
-        return scanlate_tuning.TYPESET_SMALLEST_PX - 1
-    comfort = scanlate_tuning.TYPESET_COMFORT_PX
-    share = _ink_share(draw, laid_out, mask, style)
-    fitted = style.unscaled(laid_out[0].size)
-    if fitted <= comfort and share > scanlate_tuning.TYPESET_MAX_FILL:
-        # Still crowded at the smallest comfortable size: report the size whose square-law room matches the
-        # cap, so the shortening asks for exactly the share of the text that sits well.
-        return max(scanlate_tuning.TYPESET_SMALLEST_PX - 1,
-                   int(comfort * (scanlate_tuning.TYPESET_MAX_FILL / share) ** 0.5))
-    return fitted
+def _overflows(box: dict, report: dict) -> bool:
+    if report.get("size", scanlate_tuning.TYPESET_SMALLEST_PX) < scanlate_tuning.TYPESET_SMALLEST_PX:
+        return True
+    over = scanlate_tuning.TYPESET_OVERFLOW_PX
+    # Turned lettering is reported level, so its lines are not where they are drawn.
+    return abs(float(report.get("angle") or 0.0)) < 0.5 and any(
+        max(box["x"] - n["x"], n["x"] + n["w"] - box["x"] - box["w"],
+            box["y"] - n["y"], n["y"] + n["h"] - box["y"] - box["h"]) > over for n in report.get("lines") or [])
 
 
 def _caption_styles(page, captions: list) -> list:

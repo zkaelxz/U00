@@ -20,7 +20,7 @@ def test_only_a_sign_set_below_the_readable_size_is_shortened():
         asked.update(wanted)
         return {k: "Trains stopped" for k in wanted}
 
-    changed = scanlate_condense.condense_long_texts(bubbles, lambda b: sizes.get(id(b)), ask)
+    changed = scanlate_condense.condense_long_signs(bubbles, lambda b: sizes.get(id(b)), ask)
     assert changed == [bubbles[0]]
     assert list(asked) == ["0"]
     assert bubbles[0]["translated_text"] == "Trains stopped"
@@ -32,7 +32,7 @@ def test_only_a_sign_set_below_the_readable_size_is_shortened():
 def test_the_budget_follows_the_size_the_text_was_set_at():
     bubbles = _signs()[:1]
     asked = {}
-    scanlate_condense.condense_long_texts(bubbles, lambda b: 9, lambda wanted: asked.update(wanted) or {})
+    scanlate_condense.condense_long_signs(bubbles, lambda b: 9, lambda wanted: asked.update(wanted) or {})
     text, limit = asked["0"]
     assert limit == int(len(text) * (9 / 13) ** 2)
 
@@ -40,7 +40,7 @@ def test_the_budget_follows_the_size_the_text_was_set_at():
 def test_a_short_sound_word_on_a_small_band_is_not_sent_for_shortening():
     bubbles = [{"kind": "sign", "translated_text": "Grrr..."}]
     asked = []
-    scanlate_condense.condense_long_texts(bubbles, lambda b: 9, lambda wanted: asked.append(wanted) or {})
+    scanlate_condense.condense_long_signs(bubbles, lambda b: 9, lambda wanted: asked.append(wanted) or {})
     assert asked == []
 
 
@@ -48,14 +48,14 @@ def test_an_answer_that_is_longer_empty_or_for_another_key_is_ignored():
     for answer in ({"0": "x" * 200}, {"0": "  "}, {"5": "Short"}, {"0": 7}, None):
         bubbles = _signs()[:1]
         original = bubbles[0]["translated_text"]
-        scanlate_condense.condense_long_texts(bubbles, lambda b: 9, lambda wanted: answer)
+        scanlate_condense.condense_long_signs(bubbles, lambda b: 9, lambda wanted: answer)
         assert bubbles[0]["translated_text"] == original
 
 
 def test_a_sign_with_no_band_to_fit_is_left_alone():
     bubbles = _signs()[:1]
     asked = []
-    scanlate_condense.condense_long_texts(bubbles, lambda b: None, lambda wanted: asked.append(wanted) or {})
+    scanlate_condense.condense_long_signs(bubbles, lambda b: None, lambda wanted: asked.append(wanted) or {})
     assert asked == []
 
 
@@ -149,14 +149,16 @@ def test_only_the_english_a_translation_call_wrote_is_up_for_shortening():
     assert run._translated_since([typed_by_hand, translated], before) == [translated]
 
 
-def test_only_a_balloon_is_shortened_when_asked_for_balloons():
-    bubbles = _signs()
-    sizes = {id(bubbles[0]): 9, id(bubbles[2]): 12}
-    asked = {}
-    changed = scanlate_condense.condense_long_texts(
-        bubbles, lambda b: sizes.get(id(b)), lambda wanted: asked.update(wanted) or {"2": "A long line of dialogue, not on a sign."}, "bubble")
+def test_only_speech_that_overflows_is_trimmed():
+    bubbles = [*_signs(), {"kind": "bubble", "translated_text": "Another long line, but this one fits its balloon."},
+               {"kind": "bubble", "translated_text": "A long line that is not lettered at all.", "skip": True}]
+    asked, overflowing = {}, [{0, 2, 5}, set()]
+    changed = scanlate_condense.trim_overflowing_speech(
+        bubbles, lambda: overflowing.pop(0),
+        lambda wanted: asked.update(wanted) or {"2": "A long line of dialogue, not on a sign."})
     assert changed == [bubbles[2]] and list(asked) == ["2"]
-    assert bubbles[0]["translated_text"].startswith("Traffic")
+    text, limit = asked["2"]
+    assert 0.6 * len(text) < limit < 0.75 * len(text)
 
 
 def test_a_balloon_prompt_names_balloons_and_the_speaker(monkeypatch):
@@ -167,27 +169,6 @@ def test_a_balloon_prompt_names_balloons_and_the_speaker(monkeypatch):
     assert "speech balloons" in seen["prompt"] and "the speaker" in seen["prompt"]
 
 
-def _small_balloon(cv2):
-    page = np.full((400, 400), 255, np.uint8)
-    cv2.ellipse(page, (200, 200), (45, 35), 0, 0, 360, 0, 2)
-    return page, {"x": 150, "y": 160, "w": 100, "h": 80, "kind": "bubble", "font_size": 20}
-
-
-def test_a_small_balloon_with_a_long_line_is_measured_below_the_readable_size():
-    cv2 = pytest.importorskip("cv2")
-    page, box = _small_balloon(cv2)
-    long_line = "Wouldn't you be able to show your talent more in a sports club than here?"
-    size = scanlate_render.balloon_fitted_size("unused", page, box, long_line)
-    assert size is not None and size < scanlate_tuning.TYPESET_COMFORT_PX
-    assert scanlate_render.balloon_fitted_size("unused", page, box, "Huh?") is None
-
-
-def test_a_sign_is_not_measured_as_a_balloon():
-    cv2 = pytest.importorskip("cv2")
-    page, box = _small_balloon(cv2)
-    assert scanlate_render.balloon_fitted_size("unused", page, dict(box, kind="sign"), "x" * 40) is None
-
-
 def test_the_run_shortens_a_cramped_balloon_and_says_so(monkeypatch):
     from scanlate import scanlate_page_decode
     from services import scanlate_run_service as run
@@ -195,8 +176,7 @@ def test_the_run_shortens_a_cramped_balloon_and_says_so(monkeypatch):
     monkeypatch.setattr(run.render_svc, "original_path", lambda *a, **k: "page.png")
     monkeypatch.setattr(run.render_svc, "_custom_fonts", lambda drama_id: {})
     monkeypatch.setattr(scanlate_page_decode, "decode_page", lambda path: object())
-    monkeypatch.setattr(scanlate_page_decode, "page_gray", lambda path, page: object())
-    monkeypatch.setattr(scanlate_render, "balloon_fitted_size", lambda *a, **k: 12)
+    monkeypatch.setattr(scanlate_render, "balloons_that_overflow", lambda *a, **k: {0})
     monkeypatch.setattr(scanlate_condense, "ask_for_shorter", lambda *a, **k: {"0": "Traffic's jammed. All AB trains have stopped."})
     bubbles = [{"kind": "bubble", "translated_text": "Traffic is jammed. All AB line trains have stopped."}]
     notes = []
@@ -212,9 +192,7 @@ def test_a_balloon_trimmed_before_the_second_request_failed_is_still_named(monke
     monkeypatch.setattr(run.render_svc, "original_path", lambda *a, **k: "page.png")
     monkeypatch.setattr(run.render_svc, "_custom_fonts", lambda drama_id: {})
     monkeypatch.setattr(scanlate_page_decode, "decode_page", lambda path: object())
-    monkeypatch.setattr(scanlate_page_decode, "page_gray", lambda path, page: object())
-    monkeypatch.setattr(scanlate_render, "balloon_fitted_size",
-                        lambda *a, **k: scanlate_tuning.TYPESET_SMALLEST_PX - 1)
+    monkeypatch.setattr(scanlate_render, "balloons_that_overflow", lambda *a, **k: {0})
     line = "I really never wanted to see you walk away from all of this again."
     trimmed = "I never wanted to see you walk away from this again."
     answers = [{"0": trimmed}]
@@ -232,66 +210,97 @@ def test_a_balloon_trimmed_before_the_second_request_failed_is_still_named(monke
     assert [text for _level, text in notes if "1 balloon text was shortened" in text]
 
 
-def test_a_balloon_that_would_need_more_than_a_trim_is_left_at_its_small_size():
-    bubbles = [{"kind": "bubble", "translated_text": "So, what's the deal with the Manticores at the pass?"}]
-    asked = []
-    scanlate_condense.condense_long_texts(bubbles, lambda b: 9, lambda wanted: asked.append(wanted) or {}, "bubble")
-    assert asked == []
-    scanlate_condense.condense_long_texts(bubbles, lambda b: 12, lambda wanted: asked.append(wanted) or {}, "bubble")
-    assert len(asked) == 1 and asked[0]["0"][1] >= 0.6 * len(bubbles[0]["translated_text"])
-
-
-def test_a_balloon_whose_text_fits_at_no_size_is_trimmed_as_far_as_allowed():
-    line = "So, what's the deal with the Manticores at the pass?"
-    bubbles, asked = [{"kind": "bubble", "translated_text": line}], []
-    changed = scanlate_condense.condense_long_texts(
-        bubbles, lambda b: scanlate_tuning.TYPESET_SMALLEST_PX - 1,
-        lambda wanted: asked.append(wanted) or {"0": "What's the deal with the Manticores?"}, "bubble")
-    assert 0.6 * len(line) < asked[0]["0"][1] < 0.75 * len(line)
-    assert changed == bubbles and bubbles[0]["translated_text"] == "What's the deal with the Manticores?"
-
-
 def test_a_balloon_text_that_still_runs_out_is_trimmed_once_more_and_never_under_the_least_share():
-    line = "So, what's the deal with the Manticores at the pass?"
-    first, second = "So what's the deal with the Manticores up there?", "What's the deal with the Manticores?"
-    for last, kept in ((second, second), ("Manticores?", first)):
-        bubbles, asked, answers = [{"kind": "bubble", "translated_text": line}], [], [first, last]
-        changed = scanlate_condense.condense_long_texts(
-            bubbles, lambda b: scanlate_tuning.TYPESET_SMALLEST_PX - 1,
-            lambda wanted: asked.append(wanted) or {"0": answers[len(asked) - 1]}, "bubble")
+    line = "I really never wanted to see you walk away from all of this again."
+    first = "I never wanted to see you walk away from all this again."
+    second = "I never wanted to see you leave this again."
+    for answer, kept in ((second, second), ("Never leave again.", first)):
+        bubbles, asked, answers = [{"kind": "bubble", "translated_text": line}], [], [first, answer]
+        changed = scanlate_condense.trim_overflowing_speech(
+            bubbles, lambda: {0}, lambda wanted: asked.append(wanted) or {"0": answers.pop(0)})
         assert [a["0"][0] for a in asked] == [line, first]
         assert 0.6 * len(line) < asked[1]["0"][1] < asked[0]["0"][1]
         assert changed == bubbles and bubbles[0]["translated_text"] == kept
 
 
-def test_floating_text_without_an_outline_is_shortened_only_when_it_runs_out_of_its_box():
-    page = np.full((400, 400), 128, np.uint8)
-    line = "Which side am I supposed to take here?"
-    sizes = [scanlate_render.balloon_fitted_size("unused", page, {
-        "x": 150, "y": 160, "w": w, "h": h, "kind": "bubble", "kind_rule": "light", "font_size": 14}, line)
-        for w, h in ((26, 60), (216, 44), (96, 100))]
-    assert sizes == [scanlate_tuning.TYPESET_SMALLEST_PX - 1, None, None]
+def test_a_balloon_that_holds_the_first_trim_is_not_asked_for_again():
+    bubbles = [{"kind": "bubble",
+                "translated_text": "I really never wanted to see you walk away from all of this again."}]
+    asked, overflowing = [], [{0}, set()]
+    scanlate_condense.trim_overflowing_speech(
+        bubbles, lambda: overflowing.pop(0),
+        lambda wanted: asked.append(wanted) or {"0": "I never wanted to see you walk away from all this again."})
+    assert len(asked) == 1
 
 
 def test_a_balloon_answer_that_cuts_more_than_a_trim_keeps_the_full_text():
     line = "So, what's the deal with the Manticores at the pass?"
     bubbles = [{"kind": "bubble", "translated_text": line}]
-    changed = scanlate_condense.condense_long_texts(
-        bubbles, lambda b: 12, lambda wanted: {"0": "Manticores at the pass?"}, "bubble")
+    changed = scanlate_condense.trim_overflowing_speech(
+        bubbles, lambda: {0}, lambda wanted: {"0": "Manticores at the pass?"})
     assert changed == [] and bubbles[0]["translated_text"] == line
 
 
-def test_a_balloon_still_crowded_at_the_comfortable_size_is_measured_below_it(monkeypatch):
+def _overflowing(tmp_path, page, regions):
     cv2 = pytest.importorskip("cv2")
-    from PIL import ImageFont
-    page, box = _small_balloon(cv2)
-    line = "Wouldn't you be able to show your talent more in a sports club than here?"
-    comfort = scanlate_tuning.TYPESET_COMFORT_PX
-    laid = (ImageFont.load_default(comfort), [("a", 0, 10, 0)])
-    monkeypatch.setattr(scanlate_render, "_layout_balloon_text", lambda *a, **k: laid)
-    monkeypatch.setattr(scanlate_render, "_ink_share", lambda *a, **k: 0.9)
-    crowded = scanlate_render.balloon_fitted_size("unused", page, box, line)
-    # The budget the shortening asks for is the share that sits well: len * (size / comfort) ** 2.
-    assert crowded == int(comfort * (scanlate_tuning.TYPESET_MAX_FILL / 0.9) ** 0.5) < comfort
-    monkeypatch.setattr(scanlate_render, "_ink_share", lambda *a, **k: 0.3)
-    assert scanlate_render.balloon_fitted_size("unused", page, box, line) == comfort
+    path = str(tmp_path / "page.png")
+    cv2.imwrite(path, page)
+    return scanlate_render.balloons_that_overflow(path, regions)
+
+
+def test_a_balloon_keeps_the_full_line_when_it_fits_only_small(tmp_path):
+    cv2 = pytest.importorskip("cv2")
+    page = np.full((400, 400), 255, np.uint8)
+    cv2.ellipse(page, (200, 200), (45, 35), 0, 0, 360, 0, 2)
+    box = {"x": 150, "y": 160, "w": 100, "h": 80, "kind": "bubble", "kind_rule": "outline", "font_size": 20}
+    small = {**box, "translated_text": "Wouldn't you rather wait for the ferry there?"}
+    endless = {**small, "translated_text": small["translated_text"] * 6}
+    assert _overflowing(tmp_path, page, [small]) == set()
+    assert _overflowing(tmp_path, page, [endless]) == {0}
+
+
+def test_floating_text_overflows_only_where_no_blank_paper_makes_room(tmp_path):
+    """The finder's box hugs the original's column of letters, and the letters stand on the page when it is measured."""
+    line = "Which door did you want me to open now?"
+    page = np.full((400, 400), 255, np.uint8)
+    page[150:250:12, 192:206] = 0
+    region = {"x": 190, "y": 148, "w": 18, "h": 104, "kind": "bubble", "kind_rule": "light", "font_size": 14,
+              "translated_text": line}
+    assert _overflowing(tmp_path, page, [region]) == set()
+    page[:, :186], page[:, 212:] = 60, 60
+    assert _overflowing(tmp_path, page, [region]) == {0}
+
+
+def test_the_place_in_the_list_is_named_and_no_sign_or_skipped_text_is(tmp_path):
+    endless = "Wouldn't you rather wait for the ferry over there than stand here in rain? " * 4
+    box = {"x": 150, "y": 160, "w": 60, "h": 40, "font_size": 20, "translated_text": endless, "id": 77}
+    regions = [{**box, "kind": "bubble", "skip": True}, {**box, "x": 20, "kind": "sign"}, {**box, "kind": "bubble"}]
+    assert _overflowing(tmp_path, np.full((400, 400), 128, np.uint8), regions) == {2}
+
+
+def test_a_page_of_roomy_balloons_is_not_opened():
+    roomy = {"x": 0, "y": 0, "w": 300, "h": 200, "kind": "bubble", "translated_text": "Huh?"}
+    assert scanlate_render.balloons_that_overflow("no such file.png", [roomy]) == set()
+
+
+@pytest.mark.parametrize("line, size, angle, named", [
+    ((20, 20, 60, 10), 14, 0.0, False),
+    ((17, 20, 60, 10), 14, 0.0, False),     # a slanted letter's edge
+    ((10, 20, 60, 10), 14, 0.0, True),
+    ((20, 20, 60, 10), scanlate_tuning.TYPESET_SMALLEST_PX - 1, 0.0, True),
+    ((10, 20, 60, 10), 14, 12.0, False),    # reported level, so its lines say nothing about where it is drawn
+])
+def test_what_counts_as_running_out_of_the_room(line, size, angle, named):
+    lines = [dict(zip("xywh", line))]
+    assert scanlate_render._overflows({"x": 20, "y": 15, "w": 60, "h": 40},
+                                      {"size": size, "angle": angle, "lines": lines}) is named
+
+
+def test_the_originals_letters_take_no_room_from_the_english_that_is_measured(monkeypatch, tmp_path):
+    page = np.full((400, 400), 255, np.uint8)
+    page[150:250:12, 192:206] = 0
+    seen = []
+    monkeypatch.setattr(scanlate_render, "_letter_page", lambda picture, *a, **k: seen.append(np.asarray(picture)))
+    _overflowing(tmp_path, page, [{"x": 190, "y": 148, "w": 18, "h": 104, "kind": "bubble", "font_size": 14,
+                                   "translated_text": "Which door did you want me to open now?"}])
+    assert (seen[0] == 255).all()

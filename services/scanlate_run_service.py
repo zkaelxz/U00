@@ -755,8 +755,8 @@ def _translated_since(bubbles: list, english_before: list) -> list:
 
 def _condense_signs(drama_id: int, page_id: int, bubbles: list, engine, engine_name: str,
                     drama: dict, notes: list) -> None:
-    """Shortens the English of a sign or speech balloon that would be set below the readable
-    size in the space it has. A page whose picture can't be read, or an answer that can't be
+    """Shortens the English of a sign that would be set below the readable size, and of a speech
+    balloon that cannot hold it. A page whose picture can't be read, or an answer that can't be
     used, leaves the full translation as it was; only the stop signals the run lets through are
     raised."""
     from scanlate import scanlate_condense
@@ -774,7 +774,7 @@ def _condense_signs(drama_id: int, page_id: int, bubbles: list, engine, engine_n
         path = render_svc.original_path(drama_id, db.get_page(page_id, drama_id=drama_id) or {})
         page = scanlate_page_decode.decode_page(path)
         custom_fonts = render_svc._custom_fonts(drama_id)
-        changed = scanlate_condense.condense_long_texts(
+        changed = scanlate_condense.condense_long_signs(
             bubbles, lambda b: scanlate_render.sign_fitted_size(page, b, b["translated_text"], custom_fonts),
             lambda wanted: scanlate_condense.ask_for_shorter(engine, source, wanted, usage))
     except stops:
@@ -784,13 +784,10 @@ def _condense_signs(drama_id: int, page_id: int, bubbles: list, engine, engine_n
         return
     before = [b.get("translated_text") for b in bubbles]
     try:
-        gray = scanlate_page_decode.page_gray(path, page)
         rect_layout = bool(settings_service.get("scanlate_rect_layout"))
-        balloons = scanlate_condense.condense_long_texts(
-            bubbles, lambda b: scanlate_render.balloon_fitted_size(
-                path, gray, b, scanlate_render.balloon_text(b), custom_fonts, rect_layout),
-            lambda wanted: scanlate_condense.ask_for_shorter(engine, source, wanted, usage, "bubble"),
-            "bubble")
+        balloons = scanlate_condense.trim_overflowing_speech(
+            bubbles, lambda: scanlate_render.balloons_that_overflow(path, bubbles, custom_fonts, rect_layout),
+            lambda wanted: scanlate_condense.ask_for_shorter(engine, source, wanted, usage, "bubble"))
     except stops:
         raise
     except Exception as exc:
