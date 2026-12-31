@@ -109,6 +109,11 @@ export function jobOutcomeText(job: JobLike<'outcome' | 'outcome_message'>): str
   return bare(message) === bare(label) ? message : `${label}: ${message}`
 }
 
+/** A failed job's outcome line ("Failed: <reason>") already ends with its reason: the reason line is then left out. */
+export function detailBeyondOutcome(outcome: string | null, reason: string | null): string | null {
+  return reason && outcome?.endsWith(reason) ? null : reason
+}
+
 /** The one sentence the Jobs page's "Needs attention" card says about a job. */
 export function attentionText(
   job: JobLike<'status' | 'outcome' | 'outcome_message' | 'message' | 'error' | 'stale' | 'stalled' | 'can_force_stop'>,

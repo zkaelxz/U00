@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test'
-import { guardWrites } from './mockHelpers'
+import { guardWrites, openAllFolds } from './mockHelpers'
 
 // Diagnostics parity (inventory Q01, Q14). Every
 // POST is mocked; a catch-all fails the test on any other non-GET /api call.
@@ -75,6 +75,8 @@ test('model cache delete is two-step, PC-only and refreshes the list', async ({ 
     return r.fulfill({ json: { deleted: true, name: REV } })
   })
   await page.goto('/#/diagnostics?card=models')
+  await expect(page.getByText('Other model files')).toBeVisible()
+  await openAllFolds(page, { engines: false })
   await page.getByRole('button', { name: 'Delete org/model' }).click()
   expect(sent).toHaveLength(0)
   await page.getByRole('button', { name: 'Confirm delete org/model' }).click()

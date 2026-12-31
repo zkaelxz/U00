@@ -25,6 +25,18 @@ survive a restart and apply to every caller of the adapter.
     store.MAX_PENDING_PROPOSALS per source; a dismissed host never comes
     back). Only the owner's confirmation (services/source_domains_service.py,
     PC only) adds it to the list. No extra request is made to find it.
+  * An adapter that also declares `host_pattern` (a regex the whole host name must match, such as
+    its own name plus any digits and a known ending) gets one more step for a GET: when the
+    redirect is https, comes from a listed domain, the host fits the pattern, the source needs no
+    sign-in and the page passes `verify_site`, the host is put first on the list at once instead of
+    waiting. The list it replaced and the time are kept (`store.set_auto_applied`) so the owner sees
+    a notice and can undo it; a host the owner dismissed before is never applied. Everything else
+    stays a proposal.
+  * A listed domain that answers 200 with an address-guide page instead of the site (the old
+    address of a site that moved without redirecting) is a failed domain, however fast it
+    answered. The adapter's `moved_to(text)` names the hosts such a page points to; each fitting
+    host is checked on its home page (https, same host after redirects, `verify_site`) and then
+    handled like a redirect target: applied at once when the guards above hold, else proposed.
   * A POST (xbanxia's search) that ended on another host counts as failed
     too. Its form may already have been re-sent by a 307/308 redirect: the
     transport follows those as any HTTP client does.
@@ -165,6 +177,64 @@ class SiteDomains:
         except store.SourcesDatabaseBusy:
             store.log_dropped("a last-good domain record")
 
+    def _fits_site(self, host_port: str) -> bool:
+        """The host name (no port) is one this site could move to, by the adapter's own pattern."""
+        pattern = getattr(self.adapter, "host_pattern", None)
+        host, _, port = host_port.partition(":")
+        return bool(pattern) and not port and re.fullmatch(pattern, host) is not None
+
+    def _auto_apply(self, final_url: str, resp) -> bool:
+        """Puts a redirect target first on the list without the owner's tap, only when every guard
+        holds. A site with a sign-in is left to the owner: its cookies must not follow a redirect
+        nobody confirmed."""
+        hp = hostport(final_url)
+        if self.fixed or not hp or _scheme(final_url) != "https" or getattr(self.adapter, "login_url", ""):
+            return False
+        if not self._fits_site(hp):
+            return False
+        try:
+            if not self.adapter.verify_site(resp.text):
+                return False
+            if store.domain_dismissed(self.source, hp):
+                return False
+            if store.auto_applied(self.source) is not None:
+                # One change at a time: Undo has to be able to put back the list the owner last saw,
+                # so a second automatic hop waits for the owner to keep or undo the first.
+                return False
+            previous = store.domain_list(self.source)
+            listed = [hostport(o) for o in self.origins()]
+            new = ([hp] + [h for h in listed if h != hp])[:10]
+            store.set_domain_list(self.source, [f"https://{h}" for h in new])
+            store.set_auto_applied(self.source, {"host": hp, "previous": previous, "at": time.time()})
+        except store.SourcesDatabaseBusy:
+            store.log_dropped("an automatic domain change")
+            return False
+        return True
+
+    def _follow_notice(self, hosts) -> bool:
+        """The hosts an address-guide page names, each checked on its own home page. True when one
+        was put on the list at once, so the caller can ask again."""
+        applied = False
+        for raw in list(dict.fromkeys(hosts))[:3]:
+            hp = normalize_host(raw)
+            if not hp or hp in {hostport(o) for o in self.origins()}:
+                continue
+            url = f"https://{hp}/"
+            try:
+                home = self.client.get(url, action="Checking the address a notice named",
+                                       use_cache=False, record_health=False)
+            except ChallengeDetected:
+                raise
+            except (FetchFailed, SourceUnavailable):
+                continue
+            if hostport(home.url or url) != hp or _scheme(home.url or url) != "https":
+                continue
+            if self._auto_apply(url, home):
+                applied = True
+                break
+            self._maybe_propose(url, home)
+        return applied
+
     def _proposals_pending(self) -> bool:
         try:
             return bool(store.domain_proposals(self.source))
@@ -263,7 +333,7 @@ class SiteDomains:
         kw.setdefault("use_cache", False)
         return self.request("POST", path, data=data, **kw)
 
-    def request(self, method: str, path_or_url: str, data=None, **kw):
+    def request(self, method: str, path_or_url: str, data=None, _again: bool = False, **kw):
         """`path_or_url` is a path, or an absolute URL: on a listed host it
         fails over like a path; on any other host it is fetched as given,
         exactly as before this list existed."""
@@ -299,11 +369,21 @@ class SiteDomains:
             final = by_host.get(hostport(final_url))
             if final is None or _scheme(final_url) != _scheme(url) or \
                     (method == "POST" and final != base):
+                if final is None and method == "GET" and self._auto_apply(final_url, resp):
+                    health.record_success(self.source, 0.0)
+                    self._worked(origin(final_url))
+                    return resp
                 if final is None:
                     found = self._maybe_propose(final_url, resp) or found
                     if _scheme(final_url) == "https" and hostport(final_url):
                         redirected.append(hostport(final_url))
                 errors.append(f"{hostport(base)}: redirected away from this domain")
+                continue
+            moved_to = getattr(self.adapter, "moved_to", None)
+            if method == "GET" and moved_to is not None and not self.fixed and moved_to(resp.text):
+                errors.append(f"{hostport(base)}: shows an address notice instead of the site")
+                if not _again and self.client.requests_left is None and self._follow_notice(moved_to(resp.text)):
+                    return self.request(method, path_or_url, data=data, _again=True, **kw)
                 continue
             health.record_success(self.source, 0.0)
             self._worked(final)

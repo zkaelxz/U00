@@ -42,19 +42,28 @@ LINE_JSON = {"translation_versions": "lines_json", "line_history": "snapshot_jso
 
 
 LINE_REF_TABLES = ("translation_notes", "line_emotions", "reading_history", "bug_reports",
-                   "edit_samples", "source_edits")
+                   "edit_samples", "source_edits", "line_provenance")
 
 
 PROFILE_TABLES = ("progress", "personal_notes", "reading_history")
 
 
+def _drama_tables(c) -> set:
+    """Live tables keyed by a drama: a foreign key to dramas(id) or, for a table
+    without one (line_provenance), a drama_id column. title_glossary_series is
+    a link the restore rebuilds (_relink_own_glossary), not a child row."""
+    with_fk = {t for t in _tables(c) for fk in c.execute(f'PRAGMA foreign_key_list("{t}")')
+               if fk["table"] == "dramas"}
+    with_column = {t for t in _tables(c) for col in c.execute(f'PRAGMA table_info("{t}")')
+                   if col["name"] == "drama_id"}
+    return (with_fk | with_column) - {"title_glossary_series"}
+
+
 def _fk_child_tables():
-    """Live tables with a foreign key to dramas(id), minus the ones the
-    service deliberately skips -- read from the schema, not from the module under test."""
+    """Live tables keyed by a drama, minus the ones the service deliberately
+    skips -- read from the schema, not from the module under test."""
     with contextlib.closing(_conn()) as c:
-        return sorted({t for t in _tables(c)
-                       for fk in c.execute(f'PRAGMA foreign_key_list("{t}")')
-                       if fk["table"] == "dramas"} - SKIPPED)
+        return sorted(_drama_tables(c) - SKIPPED)
 
 
 def _canon(did):
@@ -128,15 +137,14 @@ def _canon(did):
     return out
 
 
-def test_child_tables_cover_every_fk_to_dramas(isolated_db):
-    """Guard: every live table with a foreign key to dramas(id) is either
-    restored (_CHILD_TABLES) or deliberately skipped (_SKIPPED_TABLES)."""
+def test_child_tables_cover_every_table_keyed_by_a_drama(isolated_db):
+    """Guard: every live table keyed by a drama, with or without a foreign
+    key, is either restored (_CHILD_TABLES) or deliberately skipped
+    (_SKIPPED_TABLES)."""
     with contextlib.closing(_conn()) as c:
         c.execute(_LEGACY_BUG_REPORTS)
-        fk_tables = {t for t in _tables(c)
-                     for fk in c.execute(f'PRAGMA foreign_key_list("{t}")')
-                     if fk["table"] == "dramas"}
-    assert fk_tables == set(drs.CHILD_TABLES) | set(drs._SKIPPED_TABLES)
+        drama_tables = _drama_tables(c)
+    assert drama_tables == set(drs.CHILD_TABLES) | set(drs._SKIPPED_TABLES)
     assert not set(drs.CHILD_TABLES) & set(drs._SKIPPED_TABLES)
     assert set(drs._SKIPPED_TABLES) == {"usage_log", "bulk_jobs", "metadata_research_results",
                                             "speaker_merge_undos", "capture_notes"}

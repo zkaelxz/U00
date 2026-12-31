@@ -118,6 +118,7 @@ export function BrowsePanel({ sources, job, onSearchIn, onOpen }: {
         )}
         {canSearch && <button type="button" aria-label={`Search ${source.display_name}`} onClick={() => onSearchIn(source.name)}>Search</button>}
       </div>
+      {!source.supports.search && <p className="muted">Searching inside this site is not available yet; use Popular or Latest, or paste a link.</p>}
       {Object.keys(source.filter_schema ?? {}).length > 0 && (
         <div className="browse-filters" role="group" aria-label="Filters">
           {Object.entries(source.filter_schema ?? {}).map(([key, options]) =>

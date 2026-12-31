@@ -515,3 +515,39 @@ describe('soft style: button edge', () => {
     expect(softCss).toMatch(/\.theme-menu-btn \{ border-color: var\(--btn-edge\);/)
   })
 })
+
+// Soft's boxed rule outranks the phone sheet's own, and its sheet is not the page colour.
+describe('Soft sheets and picker rows', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+  const sheetCss = read('./components/sheet.css')
+  const soft = softCss.replaceAll('\r\n', '\n')
+
+  it('keeps the phone sheet’s home-bar border and square bottom corners', () => {
+    const safeArea = sheetCss.match(/border-bottom: env\(safe-area-inset-bottom[^;]+;/)![0]
+    const rule = soft.match(/@media \(max-width: 640px\) \{\s*html\[data-style='soft'\] dialog\.sheet \{([^}]*)\}/)
+    expect(rule).toBeTruthy()
+    expect(rule![1]).toContain(safeArea)
+    expect(rule![1]).toContain('border-radius: var(--radius-panel) var(--radius-panel) 0 0;')
+  })
+
+  it('paints sticky sheet rows in the sheet’s own fill', () => {
+    expect(soft).toContain("html[data-style='soft'] dialog.sheet { --sheet-bg: var(--surface); }")
+    for (const [sheet, selector] of [[css, '.drama-detail-actions'], [css, '.create-form .sheet-actions'], [reviewCss, '.review-split-actions']]) {
+      expect(sheet, selector).toMatch(new RegExp(`${selector.replaceAll('.', '\\.')} \\{[^}]*position: sticky;[^}]*background: var\\(--sheet-bg, var\\(--bg\\)\\)`))
+    }
+  })
+
+  // --accent-text on --tint-accent is checked for every look above; the grouped picker keeps --text on it.
+  it('fills the selected picker rows with the accent tint', () => {
+    expect(read('./components/tabs.css')).toMatch(/\.ui-tab-picker-option\[aria-selected="true"\] \{ background: var\(--tint-accent\); color: var\(--accent-text\);/)
+    expect(read('./components/groupedPicker.css')).toMatch(/\.picker-option\[aria-current='true'\] \{ background: var\(--tint-accent\);/)
+  })
+
+  const pct = +css.match(/--tint-accent: color-mix\(in srgb, var\(--accent\) (\d+)%/)![1]
+  for (const [name, theme] of Object.entries(LOOKS)) {
+    it(`${name}: --text on --tint-accent`, () => {
+      const fill = over(resolve(theme, '--accent'), pct, resolve(theme, '--bg'))
+      expect(contrast(resolve(theme, '--text'), fill)).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+})

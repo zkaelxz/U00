@@ -86,6 +86,55 @@ def test_a_title_with_its_own_engine_keeps_it(isolated_db, monkeypatch):
     assert translate_run_service.run_engine_name(own["id"]) == "deepseek"
 
 
+def _novel_made_in_app(texts, preset_id=None, series_id=None):
+    from services import drama_service
+    did = drama_service.create_drama(source_language="zh", title_zh="D", media_type="novel",
+                                     preset_id=preset_id, series_id=series_id)["id"]
+    db.save_lines(did, [Line(idx=i, start=i, end=i + 1, zh=z) for i, z in enumerate(texts)])
+    return did
+
+
+def test_an_engine_chosen_for_the_title_wins_even_when_it_is_the_everyday_one(isolated_db, monkeypatch):
+    from engine_backends import engine_registry
+    from services import series_defaults_service, settings_service, translate_preset_service
+    _ollama_answers(monkeypatch)
+    everyday = engine_registry.WORKFLOW_TIERS["draft"]["translation_engine"]
+    assert everyday != "ollama"
+    settings_service.set_settings({"default_engine": everyday})
+    local = {"user_id": None, "is_admin": True, "is_local_owner": True}
+    series = db.create_series("Saga")
+    series_defaults_service.set_defaults(local, series, {"translation_engine": everyday})
+    preset = db.save_preset("Mine", translation_engine=everyday)
+
+    stamped = _novel_made_in_app(HISTORICAL)
+    assert translate_run_service.run_engine_name(stamped) == "ollama"
+    # A run on the stored engine chooses nothing.
+    from translate import translation_finish
+    translation_finish.finish_translation_run(stamped, [], None, everyday, "natural", [], [],
+                                              cancelled=True, enforce_ids=set())
+    assert translate_run_service.run_engine_name(stamped) == "ollama"
+
+    tiered, profiled, applied = (_novel_made_in_app(HISTORICAL) for _ in range(3))
+    translate_preset_service.apply_workflow_tier(tiered, "draft")
+    translate_preset_service.apply_translate_preset(profiled, preset)
+    db.update_drama(applied, series_id=series)
+    series_defaults_service.apply_defaults(local, series, "overwrite")
+    for did in (tiered, profiled, applied,
+                _novel_made_in_app(HISTORICAL, preset_id=preset),
+                _novel_made_in_app(HISTORICAL, series_id=series)):
+        assert translate_run_service.run_engine_name(did) == everyday
+
+
+def test_the_creation_stamp_is_not_a_choice_after_settings_change(isolated_db, monkeypatch):
+    from services import settings_service
+    _ollama_answers(monkeypatch)
+    did = _novel_made_in_app(HISTORICAL)
+    stamp = db.get_drama(did)["translation_engine"]
+    other = next(e for e in ("deepseek", "gemini", "claude") if e != stamp)
+    settings_service.set_settings({"default_engine": other})
+    assert translate_run_service.run_engine_name(did) == "ollama"
+
+
 def test_without_ollama_or_a_hosted_default_a_historical_novel_keeps_the_settings_engine(isolated_db, monkeypatch):
     historical = _novel(HISTORICAL)
     everyday = translate_run_service.run_engine_name(_novel(MODERN)["id"])

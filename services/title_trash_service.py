@@ -40,7 +40,6 @@ def _save_rows(drama_id: int, path: str) -> None:
               ("bubbles", "page_id IN (SELECT id FROM main.pages WHERE drama_id = :id)"),
               ("series", f"id IN {series}"),
               *((t, f"series_id IN {series}") for t in restore.SERIES_CHILDREN),
-              ("line_provenance", "drama_id = :id"),
               ("profiles", "user_id IS NOT NULL"),
               ("app_settings", "key IN (:pack, :vdb, :marker)")]
     values = {"id": drama_id, "pack": pack, "vdb": vdb, "marker": HARDSUB_INTERVAL_MARKER}
@@ -201,10 +200,6 @@ def _insert_rows(src, drama_id: int, line_map: dict) -> None:
         owners = library_restore_sql.owner_map_between(dst, src)
         restore.copy_drama(src, dst, drama_id, drama_id, None, owners=owners, line_map=line_map)
         restore._take_back_edit_log(dst, drama_id, drama_id)
-        for row in restore.table_rows(src, "line_provenance", "drama_id = ?", (drama_id,)):
-            if row["line_id"] in line_map:
-                row["line_id"] = line_map[row["line_id"]]
-                restore._insert(dst, "line_provenance", row, restore.columns(dst, "line_provenance"))
         for key in _title_setting_keys(drama_id):
             for row in restore.table_rows(src, "app_settings", "key = ?", (key,)):
                 dst.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)", (key, row["value"]))

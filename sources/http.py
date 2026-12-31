@@ -393,7 +393,8 @@ class SourceClient:
             if image_pace is None:
                 self._maybe_take_a_break(st, pacing.slow_key(self.source, host))
         declared = {str(k).lower(): v for k, v in self.policy.host_min_interval.items()}
-        hs = _host(host, float(declared.get(host, 0.0)))
+        # "*" is the floor for every host of the source, for a site that changes address.
+        hs = _host(host, float(declared.get(host, declared.get("*", 0.0))))
         key = pacing.slow_key(self.source, host)
         with cancellable_lock.hold(hs["lock"], self._check_cancel):
             self._check_cancel()

@@ -242,7 +242,8 @@ def _record_chapter(drama_id, results: list, source_url: str, run_id, titles=())
     not fail the import."""
     import db
     from comic import comic_chapters
-    from services import extension_title_service
+    from services import extension_title_service, sources_extension_service
+    sources_extension_service.remember_rotating_host(source_url)
     try:
         page_ids = [r["page_id"] for r in results
                     if r.get("stored") and r.get("page_id") and not r.get("already_stored")]
@@ -1352,7 +1353,8 @@ def send_video(payload: dict, principal, holds_paid: bool) -> dict:
     from services import quick_video_service
     url = _link(payload)
     try:
-        started = quick_video_service.start(principal, url, None, False, holds_paid=holds_paid, at_pc=False)
+        started = quick_video_service.start(principal, url, None, False, holds_paid=holds_paid, at_pc=False,
+                                              lend_login=False)
     except ForbiddenError:
         raise
     except ServiceError as e:
