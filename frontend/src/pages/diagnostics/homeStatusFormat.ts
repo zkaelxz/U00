@@ -1,7 +1,7 @@
-import type { HomeStatus } from '../../types/diagnostics'
+import type { HomeServiceEntry, ResourceReadings } from '../../types/diagnostics'
 
 /** "Media: 8096" per line, the form the editor shows and reads back. */
-export const servicesToText = (services: HomeStatus['services']) => services.map((s) => `${s.name}: ${s.port}`).join('\n')
+export const servicesToText = (services: HomeServiceEntry[]) => services.map((s) => `${s.name}: ${s.port}`).join('\n')
 
 /** Null (with the bad line) when a line is not "Name: port". */
 export function parseServices(text: string): { services: { name: string; port: number }[] } | { bad: string } {
@@ -15,7 +15,7 @@ export function parseServices(text: string): { services: { name: string; port: n
   return { services }
 }
 
-export function heavyJobText(status: HomeStatus): string {
+export function heavyJobText(status: Pick<ResourceReadings, 'heavy_job'>): string {
   const job = status.heavy_job
   if (!job) return 'Free: no heavy job is running.'
   const mins = job.running_seconds == null ? '' : `, running ${Math.max(1, Math.round(job.running_seconds / 60))} min`

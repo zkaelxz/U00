@@ -182,8 +182,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/diagnostics/gpu-torch` | admin.diagnostics |
 | `POST /api/diagnostics/gpu-torch/check` | admin.diagnostics |
 | `POST /api/diagnostics/gpu-torch/setup` | local_only() |
+| `GET /api/diagnostics/home-services` | local_only() |
 | `PUT /api/diagnostics/home-services` | local_only() |
-| `GET /api/diagnostics/home-status` | admin.diagnostics.read |
 | `GET /api/diagnostics/install-presets` | admin.diagnostics |
 | `GET /api/diagnostics/log` | admin.diagnostics |
 | `GET /api/diagnostics/log-copy` | local_only() |

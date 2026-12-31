@@ -421,7 +421,6 @@ class TestNoAdminPermissionsOnHousehold:
                  if perm in auth_service.ADMIN_VIEW_PERMISSIONS for m in methods]
         assert sorted(views) == [("GET", "/api/admin/audit"), ("GET", "/api/admin/users"),
                                  ("GET", "/api/admin/users/{user_id}/devices"),
-                                 ("GET", "/api/diagnostics/home-status"),
                                  ("GET", "/api/diagnostics/resources")]
         s = _admin_session()
         db.auth_insert_audit(None, "login.denied", "not_allowlisted email stranger@gmail.com")

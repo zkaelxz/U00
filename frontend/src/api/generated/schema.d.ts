@@ -8328,11 +8328,9 @@ export interface components {
         HomeService: {
             /** Name */
             name: string;
-            /** Port */
-            port: number;
             /**
              * Up
-             * @description True when something accepts a connection on that port on this PC.
+             * @description True when something accepts a connection on its port on this PC. No port: this answer reaches phones.
              */
             up: boolean;
         };
@@ -8343,17 +8341,15 @@ export interface components {
             /** Port */
             port: number;
         };
+        /** HomeServiceList */
+        HomeServiceList: {
+            /** Services */
+            services: components["schemas"]["HomeServiceEntry"][];
+        };
         /** HomeServicesRequest */
         HomeServicesRequest: {
             /** Services */
             services: components["schemas"]["HomeServiceEntry"][];
-        };
-        /** HomeStatus */
-        HomeStatus: {
-            /** @description The job holding the heavy-job line, or None when it is free. */
-            heavy_job: components["schemas"]["HeavyJob"] | null;
-            /** Services */
-            services: components["schemas"]["HomeService"][];
         };
         /** ImportDramasDone */
         ImportDramasDone: {
@@ -14959,6 +14955,8 @@ export interface components {
         };
         /** ResourceReadings */
         ResourceReadings: {
+            /** @description The job holding the heavy-job line, or None when it is free. */
+            heavy_job: components["schemas"]["HeavyJob"] | null;
             /** Metrics */
             metrics: components["schemas"]["ResourceMetric"][];
             /**
@@ -14971,6 +14969,11 @@ export interface components {
              * @description None when the monitor has not sampled yet (it may be off with background services).
              */
             sampled_seconds_ago: number | null;
+            /**
+             * Services
+             * @description The services listed on the status page, up or down.
+             */
+            services: components["schemas"]["HomeService"][];
         };
         /** ResplitCut */
         ResplitCut: {

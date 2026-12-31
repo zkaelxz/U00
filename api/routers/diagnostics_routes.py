@@ -20,7 +20,7 @@ from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 from api.auth import local_only, require_permission
 from api.routers.settings_routes import read_body, require_confirm, require_local_admin
-from api.schemas import (DiagnosticsOverview, HomeServicesRequest, HomeStatus, PortsOverview, QualityCheck, QualityHistory, RemoteHealth, ResourceReadings,
+from api.schemas import (DiagnosticsOverview, HomeServiceList, HomeServicesRequest, PortsOverview, QualityCheck, QualityHistory, RemoteHealth, ResourceReadings,
                          RemoteIpCheckClearRequest, RemoteIpCheckSetRequest,
                          RemoteIpCheckStatus, RemoteIpCheckTestResult, RemoteSetup,
                          RemoteSetupSignInRequest,
@@ -41,22 +41,20 @@ def get_overview():
             response_model=ResourceReadings,
             summary="The resource monitor's last readings (GPU, RAM, CPU, disk) and each alert rule's standing")
 def get_resources():
-    return resource_monitor_service.snapshot()
+    return {**resource_monitor_service.snapshot(), **home_status_service.snapshot()}
 
 
-@router.get("/home-status", dependencies=[require_permission("admin.diagnostics.read")],
-            response_model=HomeStatus,
-            summary="The heavy-job line and each listed service, up or down")
-def get_home_status():
-    return home_status_service.snapshot()
+@router.get("/home-services", dependencies=[local_only()], response_model=HomeServiceList,
+            summary="PC only: the services listed on the status page, with their ports")
+def get_home_services():
+    return {"services": home_status_service.get_services()}
 
 
-@router.put("/home-services", dependencies=[local_only()], response_model=HomeStatus,
+@router.put("/home-services", dependencies=[local_only()], response_model=HomeServiceList,
             summary="PC only: save the list of services shown on the status page",
             responses=error_responses(422))
 def set_home_services(body: HomeServicesRequest):
-    home_status_service.set_services([s.model_dump() for s in body.services])
-    return home_status_service.snapshot()
+    return {"services": home_status_service.set_services([s.model_dump() for s in body.services])}
 
 
 @router.get("/quality", dependencies=[require_permission("admin.diagnostics")], response_model=QualityCheck,

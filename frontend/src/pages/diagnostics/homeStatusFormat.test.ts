@@ -10,11 +10,11 @@ describe('homeStatusFormat', () => {
     expect(parseServices('Media: 70000')).toEqual({ bad: 'Media: 70000' })
   })
   it('round-trips the list', () => {
-    const services = [{ name: 'Media', port: 8096, up: true }]
+    const services = [{ name: 'Media', port: 8096 }]
     expect(parseServices(servicesToText(services))).toEqual({ services: [{ name: 'Media', port: 8096 }] })
   })
   it('says when the line is free or held', () => {
-    expect(heavyJobText({ heavy_job: null, services: [] })).toMatch(/Free/)
-    expect(heavyJobText({ heavy_job: { name: 'run-x', need_gb: 8, running_seconds: 600 }, services: [] })).toBe('run-x (needs 8 GB, running 10 min)')
+    expect(heavyJobText({ heavy_job: null })).toMatch(/Free/)
+    expect(heavyJobText({ heavy_job: { name: 'run-x', need_gb: 8, running_seconds: 600 } })).toBe('run-x (needs 8 GB, running 10 min)')
   })
 })

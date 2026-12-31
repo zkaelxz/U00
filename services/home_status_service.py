@@ -1,5 +1,5 @@
 """services/home_status_service.py -- what runs on this PC right now: the heavy-job line and the
-services the owner listed, up or down. Read-only apart from saving that list.
+services the owner listed, up or down, added to the Resources answer. Read-only apart from saving that list.
 
 A service counts as up when something accepts a connection on its port on this PC. Only numbers,
 names and booleans leave here: no paths, hosts or addresses.
@@ -70,9 +70,21 @@ def _heavy_job():
         return None  # a damaged line file must not take the services list down with it
 
 
+_CACHE_SECONDS = 5
+_cache: tuple = (0.0, None, None)  # (taken at, the saved list it was taken for, the answer)
+
+
 def snapshot() -> dict:
+    """The line and the listed services' up/down, for the Resources answer (a phone reads it: no ports).
+    The Library's GPU line polls that answer often, so a reading is reused for a few seconds."""
+    global _cache
     services = get_services()
+    taken_at, listed, answer = _cache
+    if answer is not None and listed == services and time.monotonic() - taken_at < _CACHE_SECONDS:
+        return answer
     # Together, so a port that silently drops connections costs one wait, not one per service.
     with ThreadPoolExecutor(max_workers=MAX_SERVICES) as pool:
         up = list(pool.map(lambda s: _port_open(s["port"]), services))
-    return {"heavy_job": _heavy_job(), "services": [{**s, "up": u} for s, u in zip(services, up)]}
+    answer = {"heavy_job": _heavy_job(), "services": [{"name": s["name"], "up": u} for s, u in zip(services, up)]}
+    _cache = (time.monotonic(), services, answer)
+    return answer

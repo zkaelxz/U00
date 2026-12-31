@@ -16,7 +16,7 @@ import type {
   DiagnosticsSetupChecks,
   DiagnosticsSupportReport,
   PortsOverview,
-  HomeStatus,
+  HomeServiceEntry,
   QualityCheck,
   QualityHistory,
   ResourceReadings,
@@ -58,9 +58,10 @@ export const saveRemoteSignIn = (body: RemoteSignInDraft, f?: Fetch) =>
 export const getPorts = (f?: Fetch) => getJson<PortsOverview>(`${BASE}/ports`, f)
 
 export const getResources = (f?: Fetch) => getJson<ResourceReadings>(`${BASE}/resources`, f)
-export const getHomeStatus = (f?: Fetch) => getJson<HomeStatus>(`${BASE}/home-status`, f)
-export const setHomeServices = (services: { name: string; port: number }[], f?: Fetch) =>
-  putJson<HomeStatus>(`${BASE}/home-services`, { services }, pcOnlyFetch(f))
+export const getHomeServices = (f?: Fetch) =>
+  getJson<{ services: HomeServiceEntry[] }>(`${BASE}/home-services`, pcOnlyFetch(f))
+export const setHomeServices = (services: HomeServiceEntry[], f?: Fetch) =>
+  putJson<{ services: HomeServiceEntry[] }>(`${BASE}/home-services`, { services }, pcOnlyFetch(f))
 export const getQuality = (f?: Fetch) => getJson<QualityCheck>(`${BASE}/quality`, f)
 export const getQualityHistory = (f?: Fetch) => getJson<QualityHistory>(`${BASE}/quality/history`, f)
 
