@@ -1381,7 +1381,8 @@ def send_video(payload: dict, principal, holds_paid: bool) -> dict:
     from services import quick_video_service
     url = _link(payload)
     try:
-        started = quick_video_service.start(principal, url, None, False, holds_paid=holds_paid, at_pc=False)
+        started = quick_video_service.start(principal, url, None, False, holds_paid=holds_paid, at_pc=False,
+                                              lend_login=False)
     except ForbiddenError:
         raise
     except ServiceError as e:

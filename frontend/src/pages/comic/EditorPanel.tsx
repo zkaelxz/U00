@@ -156,7 +156,7 @@ export function EditorPanel({ number, draft, kindChanged, busy, canRedo, setDraf
       </label>
       <label className="ce-field ce-lock">
         <input type="checkbox" checked={draft.skip} onChange={(e) => setDraft({ skip: e.target.checked })} />
-        <span>Leave as drawn: no English on this box</span>
+        <span>Leave as drawn: no text is put on this box</span>
       </label>
       <div className="ce-row ce-apply">
         <button type="button" className={buttonClass()} disabled={busy} onClick={() => onDelete()}>

@@ -246,7 +246,7 @@ def _cut_letters(ink: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box)
     import cv2
 
     count, labels, stats, _ = cv2.connectedComponentsWithStats(blocked.astype(np.uint8), connectivity=8)
-    outside = blocked & (stats[:, cv2.CC_STAT_AREA] > _ISLAND_PX)[labels]
+    outside = blocked & (stats[:, cv2.CC_STAT_AREA] > _ISLAND_PX)[labels.astype(np.intp)]
     inner = ink & ~outside
     count, labels, stats, _ = cv2.connectedComponentsWithStats(inner.astype(np.uint8), connectivity=8)
     size = stats[:, cv2.CC_STAT_AREA]
@@ -507,7 +507,7 @@ def _holes_in_letters(letters: np.ndarray, inside: np.ndarray) -> np.ndarray:
     held = covered >= _CUT_MIN_COVERED * stats[:, cv2.CC_STAT_AREA]
     held[np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]).astype(np.intp)] = False
     held[0] = False
-    return held[labels]
+    return held[labels.astype(np.intp)]
 
 
 _END_MARKS = "…・.!?！？‥"
@@ -592,7 +592,7 @@ def only_specks(page: np.ndarray, page_mask: np.ndarray, box: dict) -> bool:
 
     own, gray = _box_of(page_mask, box), cv2.cvtColor(_box_of(page, box), cv2.COLOR_BGR2GRAY).astype(np.int16)
     ink = gray < np.median(gray) - _STROKE_CONTRAST
-    return bool(own.any()) and (own & ink).sum() < _SPECKS_SHARE * ink.sum()
+    return bool(own.any() and (own & ink).sum() < _SPECKS_SHARE * ink.sum())
 
 
 def found_an_effect(page_mask: np.ndarray, box: dict, letters: int) -> bool:
@@ -747,9 +747,9 @@ def _letter_ends(off: np.ndarray, patch: np.ndarray, ring: np.ndarray) -> np.nda
     marks = ring & (off > _FLAT_ART_CONTRAST)
     count, labels = cv2.connectedComponents(marks.astype(np.uint8), connectivity=8)
     ends = np.isin(np.arange(count), labels[_grown(patch, 1) & marks])
-    ends[np.unique(labels[marks & ~_grown(patch, _LETTER_END_PX)])] = False
+    ends[np.unique(labels[marks & ~_grown(patch, _LETTER_END_PX)]).astype(np.intp)] = False
     ends[0] = False
-    found = ends[labels]
+    found = ends[labels.astype(np.intp)]
     if found.sum() > _LETTER_ENDS_SHARE * patch.sum():
         return np.zeros(patch.shape, bool)
     return _grown(found, 1) & ring
@@ -1054,7 +1054,7 @@ def _missed_a_column(page: np.ndarray, page_mask: np.ndarray, box: dict) -> bool
     size = float(np.percentile(stats[1:count, 2:4].max(axis=1), 75))
     ink = np.abs(area.astype(np.int16) - np.percentile(area[own], 10, axis=0)).max(axis=2) < _LINE_INK_SPREAD
     count, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
-    covered = np.bincount(labels[own], minlength=count)
+    covered = np.bincount(labels[own].astype(np.intp), minlength=count)
     missed = sum(int(px) for i, (x, y, w, h, px) in enumerate(stats)
                  if i and _LINE_MIN_SIZE * size <= max(w, h) <= min(2 * size, 2 * min(w, h))
                  and covered[i] < _SPECKS_SHARE * px and px >= _LETTER_FILL * w * h

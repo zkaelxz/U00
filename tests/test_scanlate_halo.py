@@ -177,6 +177,7 @@ def test_the_halo_of_a_sampled_blue_glow_is_bluer_than_without():
 
 
 def test_a_sound_effect_on_art_beside_a_censored_patch_keeps_its_outline():
+    pytest.importorskip("cv2")
     from types import SimpleNamespace
 
     def lettered(censored):

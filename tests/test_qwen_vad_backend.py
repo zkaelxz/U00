@@ -78,9 +78,9 @@ def test_long_text_is_split_into_ordered_lines_inside_the_span(fakes):
 
 
 def test_repeated_phrase_loop_collapses_to_one_line_and_empty_text_is_skipped(fakes):
-    fakes(["哈哈", "哈哈", "哈哈", "哈哈", "哈哈", ""])
+    fakes(["哈哈哈哈哈", "哈哈哈哈哈", "哈哈哈哈哈", "哈哈哈哈哈", "哈哈哈哈哈", ""])
     out = run(vad([(i * 4.0, i * 4.0 + 2.0) for i in range(6)]))
-    assert [s["text"] for s in out] == ["哈哈"]
+    assert [s["text"] for s in out] == ["哈哈哈哈哈"]
 
 
 def test_each_sentence_of_a_short_span_is_its_own_line(fakes):

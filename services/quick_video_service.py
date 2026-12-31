@@ -20,9 +20,10 @@ from typing import Optional
 
 import db
 from engine_backends import engine_registry, shared
-from lib.errors import ForbiddenError, InvalidInputError, NotFoundError
+from lib.errors import ForbiddenError, InvalidInputError, NotFoundError, ServiceError
 from services import (drama_service, language_pack_service, paid_job_service, profile_service, title_trash_service,
                       url_media_service)
+from services.translate_run_options import BULK_IN_FLIGHT_STATUSES
 
 _log = logging.getLogger(__name__)
 
@@ -212,14 +213,15 @@ def _is_recorded(run: dict, drama: dict) -> bool:
         return False
 
 
-def start_download(drama: dict, url, at_pc: bool, principal=None) -> str:
+def start_download(drama: dict, url, at_pc: bool, principal=None, lend_login: bool = False) -> str:
     """Starts the chain's download item as the video download of the title (the video is kept for watching).
-    Only a run added at the PC uses the PC owner's saved yt-dlp login. The adder's principal
+    A run added at the PC uses the PC owner's saved yt-dlp login; one added away from it tries that login only for a public YouTube video, after a bot check. The adder's principal
     puts a member's own size limits on the download, as on the link box."""
     if not isinstance(url, str) or not url:
         raise InvalidInputError("This item has no link.")
     return url_media_service.start_url_download(drama["id"], url, False, max_height=VIDEO_HEIGHT,
-                                                use_saved_cookies=at_pc is True, principal=principal)["job_id"]
+                                                use_saved_cookies=at_pc is True, principal=principal,
+                                                login_after_bot_check=lend_login and url_media_service.is_signed_in_account(principal))["job_id"]
 
 
 def _export_settings(options: dict) -> dict:
@@ -235,7 +237,7 @@ def _check_choice(language, kind) -> None:
 
 
 def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bool,
-          language=None, kind=None) -> dict:
+          language=None, kind=None, lend_login: bool = True) -> dict:
     """Creates the title and queues Download, Transcribe, Translate and Export for it, then starts the
     queue. A refused request creates nothing. `language` and `kind` are the Add box's choices: they
     replace the profile's source language and set the title's type; every other setting still comes from
@@ -278,7 +280,7 @@ def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bo
         packs = options.get("quick_language_packs") or []
         if packs:
             language_pack_service.set_title_packs(drama_id, {"packs": {p: None for p in packs}}, principal)
-        steps = [("download", {"url": url}), ("transcribe", {}), ("translate", {}),
+        steps = [("download", {"url": url, "lend_login": lend_login is True}), ("transcribe", {}), ("translate", {}),
                  ("export", _export_settings(options))]
         for step, settings in steps[1:]:   # the download item is checked by check_link and at its start
             queue_service._check_addable(principal, drama_id, step, holds_paid, at_pc,
@@ -337,9 +339,45 @@ def delete_temporary(principal, drama_id: int, confirm=False) -> dict:
     return result
 
 
+def _remove_old(drama_id: int) -> None:
+    """To Trash when the folder can go there, else deleted. Only a refusal that repeats on every try
+    (another drive, a path too long for Trash, a link or protected file inside, too large to check,
+    no folder left) falls back to the delete, as it would otherwise keep the title forever; anything
+    that may pass (a busy title, a file briefly in use, a failed database delete) raises, so the next
+    sweep tries again."""
+    try:
+        title_trash_service.move_to_trash(drama_id)
+    except (InvalidInputError, NotFoundError):
+        pass
+    except ServiceError as exc:
+        if (exc.details or {}).get("reason") not in ("too_large", "cannot_trash"):
+            raise
+    else:
+        return
+    _log.info("Watch-once title %d can't go to Trash, so it is deleted", drama_id)
+    drama_service.delete_drama(drama_id, confirm=True, confirm_text="DELETE")
+
+
+SWEEP_EVERY_SECONDS = 3600.0
+_last_sweep = 0.0
+
+
+def periodic_tick(now: float | None = None) -> None:
+    """From the API's background poller: the PC is never restarted, so the startup sweep alone would
+    leave a watch-once title far past its 48 hours. At most hourly."""
+    global _last_sweep
+    now = time.time() if now is None else now
+    if now - _last_sweep < SWEEP_EVERY_SECONDS:
+        return
+    _last_sweep = now
+    sweep_temporary(now)
+
+
 def sweep_temporary(now: float | None = None) -> int:
-    """Moves watch-once titles older than TEMPORARY_MAX_AGE_SECONDS to Trash; returns how many. A run
-    whose title is gone, or whose id is now another title's, is just forgotten. Never raises."""
+    """Moves watch-once titles older than TEMPORARY_MAX_AGE_SECONDS to Trash, or deletes those that
+    can't go there; returns how many. A title whose Bulk batch is still pending waits: removing it
+    would drop the batch and its share of the monthly cap. A run whose title is gone, or whose id is
+    now another title's, is just forgotten. Never raises."""
     now = time.time() if now is None else now
     removed = 0
     for run in _read_runs():
@@ -347,8 +385,9 @@ def sweep_temporary(now: float | None = None) -> int:
             drama = db.get_drama(run["drama_id"])
             if drama is None or not _is_recorded(run, drama):
                 _forget(run["drama_id"])
-            elif run.get("watch_once") and now - float(run.get("created_at") or now) > TEMPORARY_MAX_AGE_SECONDS:
-                title_trash_service.move_to_trash(run["drama_id"])
+            elif (run.get("watch_once") and now - float(run.get("created_at") or now) > TEMPORARY_MAX_AGE_SECONDS
+                  and not db.list_bulk_jobs(run["drama_id"], statuses=BULK_IN_FLIGHT_STATUSES)):
+                _remove_old(run["drama_id"])
                 _forget(run["drama_id"])
                 removed += 1
         except Exception as exc:

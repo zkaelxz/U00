@@ -241,10 +241,12 @@ Raw and translated text side by side, for proofing and language learning.
 
 - **Baihe unreachable**: the Library says so once, with Retry, and reloads itself within a few seconds of
   Baihe answering again; a page you have not opened yet in that tab shows the same "Could not reach Baihe"
-  text and reloads when Baihe is back, instead of the browser's error page. On a wide window a small green dot
-  on the **You** button at the top right means Baihe answers; it is checked again every 30 seconds and
-  whenever you come back to the window, so the top bar shows the "Can't reach Baihe" badge when Baihe stops
-  and the dot again once it answers (a phone shows only the badge).
+  text and reloads when Baihe is back, instead of the browser's error page. If that page still does not load
+  while Baihe is answering, it reloads once, then stops and shows the error with **Copy error** and
+  **Reload**. On a wide window a small green dot on the **You** button at the top right means Baihe answers;
+  it is checked again every 30 seconds and whenever you come back to the window, so the top bar shows the
+  "Can't reach Baihe" badge when Baihe stops and the dot again once it answers (a phone shows only the
+  badge).
 - **+ Add** at the top right of the Library (for anyone who can add titles; on a phone, **Add** in the
   bottom bar) opens the Add page, which has the link box, **Choose a file**, **Add a title by hand** and **Open
   Text**. In its Add box, paste a link or choose a file, then
@@ -443,9 +445,10 @@ Raw and translated text side by side, for proofing and language learning.
   kept, and a title never captured by the extension shows nothing.
 - **Make test copy**: in a title's details, **Make test copy** makes "<name> (copy)", tagged "Test copy", with
   its own copy of the files, lines, speakers and comic pages, in the same series, so a rerun on the copy never
-  changes the original. It copies the files (check free disk space), leaves out translation notes, emotion
-  tags, reading progress and the source link, and is refused while a job runs on the original. It works from
-  away too for an admin; members don't see the button.
+  changes the original. It keeps the record of which engine and prompt made each line, so a novel's copy
+  carries on with the same engine and prompt. It copies the files (check free disk space), leaves out
+  translation notes, emotion tags, reading progress and the source link, and is refused while a job runs on
+  the original. It works from away too for an admin; members don't see the button.
 - **Library tools** (page; the breadcrumb at the top leads back to the Library; its sections are listed down
   the left with the one you pick on the right, and on a phone they are one row of tabs that scrolls sideways):
   export all translated titles as a zip (Organize tab), per-drama export package (with a manifest of what was
@@ -473,20 +476,21 @@ Raw and translated text side by side, for proofing and language learning.
   voice-only copy a "Separate vocals first" run leaves beside the audio; after that, hearing one line again
   uses the full audio until the next full transcription. Replacing or removing a title's audio removes that
   copy by itself), unused voice clips, **Old source videos** (the source videos of titles that already have
-  English lines, older than 30, 90 or 180 days: only titles with no Keep original pin and no job running are
-  listed, you press confirm for one or all, they go to the Trash where they can be restored, and the subtitles
-  and extracted audio stay; the title then shows no source video, so restoring one from Trash puts the video
-  back on its title (if the title has no other video by then). Uploading the same video into another title is
-  no longer refused as a duplicate once its video is cleaned), the Trash and temp files), whose last fold "Folders and files" shows what
-  is using space in Baihe's data folder (the program's own files sit in one closed "Program files (protected)"
-  row; an old link to the Data folder tab opens Storage). Away from the PC, Backup and Storage are left out, and Voices is read-only. The page
-  opens on the tab you used last. The Folders and files view never follows a link or junction when it counts a
-  folder: the folder's size is what is inside it, and the folders the links lead to are shown apart as "Linked
-  folder, stored elsewhere" with their own size, and as "plus N in linked folders" next to the total. Those
-  are not counted in the folder's size or percentage, and a link, or a folder holding one, can't be moved to
-  Trash from here. In library > dramas each title also shows its size by kind: originals (source video and
-  audio, uploaded and replaced media, page scans, the novel files), raw transcripts, line history (the
-  snapshots in the database) and rebuildable files (what the storage presets may remove).
+  English lines, older than 30, 90 or 180 days: only titles with no Keep original pin, no job running and the video
+  file still on disk are listed, you press confirm for one or all, they go to the Trash where they can be restored,
+  and the subtitles and extracted audio stay; the title then shows no source video, so restoring one from Trash
+  puts the video back on its title (if the title has no other video by then). Uploading the same video into another
+  title is no longer refused as a duplicate once its video is cleaned), the Trash and temp files), whose last fold
+  "Folders and files" shows what is using space in Baihe's data folder (the program's own files sit in one closed
+  "Program files (protected)" row; an old link to the Data folder tab opens Storage). Away from the PC, Backup and
+  Storage are left out, and Voices is read-only. The page opens on the tab you used last. The Folders and files
+  view never follows a link or junction when it counts a folder: the folder's size is what is inside it, and the
+  folders the links lead to are shown apart as "Linked folder, stored elsewhere" with their own size, and as "plus
+  N in linked folders" next to the total. Those are not counted in the folder's size or percentage, and a link, or
+  a folder holding one, can't be moved to Trash from here. In library > dramas each title also shows its size by
+  kind: originals (source video and audio, uploaded and replaced media, page scans, the novel files), raw
+  transcripts, line history (the snapshots in the database) and rebuildable files (what the storage presets may
+  remove).
 - **Typeset all comics again** (Library tools > Organize, at the PC, and only once the library has a comic):
   redraws the pages of every comic that has translations, the same as Redo > Typeset only on each title, for
   example after an update changed how English sits in balloons. It is free (nothing is read or translated

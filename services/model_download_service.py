@@ -310,6 +310,17 @@ def _fetch_koharu(report, cancelled) -> None:
                allow_patterns=list(scanlate_koharu.KOHARU_FILES))
 
 
+def _layout_addon_ready() -> bool:
+    from scanlate import scanlate_layout_addon
+    return scanlate_layout_addon.weights_cached()
+
+
+def _fetch_layout_addon(report, cancelled) -> None:
+    from scanlate import scanlate_layout_addon
+    _fetch_hub([scanlate_layout_addon.ADDON_REPO], report, cancelled,
+               allow_patterns=list(scanlate_layout_addon.ADDON_FILES))
+
+
 def _separation_fv4_ready() -> bool:
     return readiness.separation_ready("mel_roformer_fv4")
 
@@ -422,6 +433,11 @@ CATALOG = {
         "label": "Koharu high-res layout (experimental Scanlate detector, about 190 MB)",
         "ready": _koharu_ready,
         "fetch": _fetch_koharu,
+    },
+    "koharu_layout_addon": {
+        "label": "Koharu layout 3 add-on (extra Korean and Chinese comic lettering, about 0.9 GB)",
+        "ready": _layout_addon_ready,
+        "fetch": _fetch_layout_addon,
     },
     "vocal_separation_fv4": {
         "label": "Mel-Band RoFormer FV4 (vocal separation)",

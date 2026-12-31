@@ -44,7 +44,7 @@ from scanlate.scanlate_regions import (
     _FOUND_BALLOON_RULES, SHAPE_FITTED_KINDS, kana_effect_letters, region_excluded_from_auto,
 )
 from scanlate.scanlate_text_layout import (
-    _dark_under, _layout_balloon_text, _layout_in_mask, _symmetrised,
+    _dark_under, _layout_in_mask, _symmetrised,
     render_text_in_box,
 )
 from scanlate.scanlate_watermark import erase_stamp, is_site_mark_region
@@ -123,7 +123,8 @@ def _shared_with_neighbours(ladder: list, sizes: list, boxes: list) -> list:
 
 
 def _stepped_sizes(steps: tuple, stepped: list, regions: list, starts: list, fitted: list, notes) -> list:
-    """The size each region is lettered at: the fitted size for the ones outside the steps (sound effects)."""
+    """The size each region is lettered at: the fitted size for the ones outside the steps (sound effects and
+    sizes typed by hand)."""
     sizes = list(fitted)
     settled, free = settle_sizes(steps, [starts[i] for i in stepped], [fitted[i] for i in stepped],
                                  [regions[i] for i in stepped])
@@ -906,9 +907,10 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
 
 def _starts_on_steps(boxes: list, page_width: int) -> tuple:
     """(the size each box's text starts at, the page's size steps, which boxes keep to them). A sound effect
-    keeps its own size: it is drawn as large as the original."""
+    keeps its own size, drawn as large as the original, and so does a text whose size was typed by hand."""
     starts = [_sfx_start(b) if b.get("kind") == "sfx" else b.get("font_size", 18) for b in boxes]
-    steps, stepped = size_steps(page_width), [i for i, b in enumerate(boxes) if b.get("kind") != "sfx"]
+    steps, stepped = size_steps(page_width), [i for i, b in enumerate(boxes)
+                                                 if b.get("kind") != "sfx" and not b.get("size_by_hand")]
     for i, step in zip(stepped, start_steps(steps, [starts[i] for i in stepped])):
         starts[i] = step
     return starts, steps, stepped

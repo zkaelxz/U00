@@ -119,7 +119,7 @@ function AccountRows({ user, compact = false }: { user: AuthUser | null; compact
 }
 
 // Locks the PC window back to Guest and asks again, so a title stays hidden after the owner walks away.
-function ProfileSwitch({ guest }: { guest: boolean }) {
+export function ProfileSwitch({ guest, label }: { guest: boolean; label?: string }) {
   const switchProfile = async () => {
     try {
       await lockPcProfile()
@@ -131,7 +131,7 @@ function ProfileSwitch({ guest }: { guest: boolean }) {
   }
   return (
     <button type="button" className={buttonClass()} data-testid="profile-switch" onClick={() => void switchProfile()}>
-      {guest ? 'Guest · Switch profile' : 'Owner · Switch profile'}
+      {label ?? (guest ? 'Guest · Switch profile' : 'Owner · Switch profile')}
     </button>
   )
 }
