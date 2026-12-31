@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 import traceback
+import weakref
 
 import background_jobs
 from jobs import job_runner
@@ -129,11 +130,14 @@ class _Call:
     def join(self, timeout=None):
         self._done.wait(timeout)
 
-    def _run(self):
+    def _run(self, on_done=None):
         self.ident = threading.get_ident()
         try:
             self._target()
         finally:
+            if on_done is not None:
+                # Before the call counts as ended, so no one sees the model it loaded unclaimed.
+                on_done()
             # The target's closure holds the call's error and its traceback,
             # which hold the model's frame: kept, the model would outlive the
             # idle free and be destroyed on whatever thread drops this last.
@@ -147,6 +151,7 @@ class _UnloadRequest:
 
     def __init__(self):
         self.done = threading.Event()
+        self.cancelled = False
 
 
 class _Owner:
@@ -163,7 +168,7 @@ class _Owner:
         self._cond = threading.Condition()
         self._queue = collections.deque()
         self._thread = None
-        self._loaded: dict = {}   # cache key -> id of the model the owner loaded; owner thread only
+        self._loaded: dict = {}   # cache key -> weakref of the model the owner built; owner thread only
 
     def submit(self, call) -> None:
         with self._cond:
@@ -202,9 +207,12 @@ class _Owner:
                 self._queue.append(request)
                 self._cond.notify()
         if direct:
-            self._free_loaded(check_slots=False)
+            self._free_loaded(max_holders=None)
         else:
-            request.done.wait(timeout)
+            if not request.done.wait(timeout):
+                # A request run after its caller moved on could evict a model that
+                # a job has taken since.
+                request.cancelled = True
 
     def _loop(self) -> None:
         me = threading.current_thread()
@@ -219,20 +227,16 @@ class _Owner:
                 item = self._queue.popleft() if self._queue else None
             if isinstance(item, _UnloadRequest):
                 try:
-                    self._free_loaded(check_slots=False)
+                    if not item.cancelled:
+                        self._free_loaded(max_holders=1)
                 finally:
                     item.done.set()
                 continue
             if item is not None:
                 before = set(whisper_models._whisper_model_cache)
-                item._run()
-                if self._thread is me:
-                    for key, model in list(whisper_models._whisper_model_cache.items()):
-                        if key not in before:
-                            self._loaded[key] = id(model)
-                            whisper_models.register_thread_owned(key, self.request_unload)
+                item._run(on_done=lambda: self._claim_new(me, before))
                 continue
-            self._free_loaded(check_slots=True)
+            self._free_loaded(max_holders=0)
             with self._cond:
                 if self._thread is not me:
                     return
@@ -241,27 +245,41 @@ class _Owner:
                     self._thread = None
                     return
 
+    def _claim_new(self, me, before) -> None:
+        """Registers the models this thread itself built during the call just
+        run: one a job thread built meanwhile is that job's."""
+        if self._thread is not me:
+            return
+        cache = whisper_models._whisper_model_cache
+        for key in [k for k in list(cache) if k not in before]:
+            if whisper_models.loaded_by(key) == threading.get_ident():
+                try:
+                    self._loaded[key] = weakref.ref(cache[key])
+                except TypeError:
+                    continue
+                whisper_models.register_thread_owned(key, self.request_unload)
+
     def _forget_all(self) -> None:
         for key in list(self._loaded):
             whisper_models.unregister_thread_owned(key)
         self._loaded = {}
 
-    def _free_loaded(self, check_slots: bool) -> None:
+    def _free_loaded(self, max_holders) -> None:
         """Frees the models this thread loaded that are still cached as it
         loaded them (a model a job replaced or added is that job's); what could
-        not be freed stays listed for the next try. With check_slots (the idle
-        timer) not while a GPU job holds a slot, since a Live session holds one
-        for its whole run and a job may be using the cached model; a caller
-        that asks has judged that itself."""
+        not be freed stays listed for the next try. Not while more than
+        max_holders GPU jobs hold a slot (None: no check): a Live session holds
+        one for its whole run, and a job may be using the cached model. The idle
+        timer allows none; a job asking for room allows its own."""
         if not self._loaded:
             return
         try:
-            if check_slots:
+            if max_holders is not None:
                 from jobs import gpu_slots
-                if gpu_slots.holder_count() > 0:
+                if gpu_slots.holder_count() > max_holders:
                     return
             cache = whisper_models._whisper_model_cache
-            ours = [k for k, ident in self._loaded.items() if k in cache and id(cache[k]) == ident]
+            ours = [k for k, ref in self._loaded.items() if k in cache and cache[k] is ref()]
             if ours:
                 whisper_models.release_whisper_model_keys(ours)
                 _log("info", "Live: freed the idle Whisper model")

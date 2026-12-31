@@ -4,6 +4,7 @@ and the services call into it."""
 
 import os
 import sys
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -199,8 +200,7 @@ def forget_gpu_model(model_size: str, local_model_path: str | None = None):
     again, and the copy's VRAM can be freed before the CPU retry loads."""
     import gc
     key = f"{local_model_path or model_size}_gpu"
-    _whisper_model_cache.pop(key, None)
-    _whisper_device_info.pop(key, None)
+    _drop_key(key)
     gc.collect()
 
 
@@ -228,6 +228,15 @@ def release_whisper_models():
 _thread_owned: dict = {}
 
 
+# cache key -> ident of the thread that built the cached model, set where it is
+# built, so an owner can claim only models it loaded itself.
+_loader_thread: dict = {}
+
+
+def loaded_by(key):
+    return _loader_thread.get(key)
+
+
 def register_thread_owned(key, request) -> None:
     _thread_owned[key] = request
 
@@ -240,11 +249,11 @@ def request_owned_unload(timeout: float = 10.0) -> bool:
     """Asks the thread that owns cached models to free them, waiting up to
     `timeout` seconds in all; True if any left the cache. An owner that is busy
     or stuck is left alone."""
-    before = [k for k in _thread_owned if k in _whisper_model_cache]
+    before = [k for k in list(_thread_owned) if k in _whisper_model_cache]
     if not before:
         return False
     deadline = time.monotonic() + timeout
-    for request in {id(r): r for r in _thread_owned.values()}.values():
+    for request in dict.fromkeys(list(_thread_owned.values())):
         request(max(0.0, deadline - time.monotonic()))
     return any(k not in _whisper_model_cache for k in before)
 
@@ -518,6 +527,16 @@ def get_whisper_device_info(model_size: str, use_gpu: bool = False,
 def forget_whisper_model(model_size: str, use_gpu: bool = False, local_model_path: str | None = None) -> None:
     """Drops one cached Whisper model, so the next load_whisper_model builds it again."""
     key = f"{local_model_path or model_size}_{'gpu' if use_gpu else 'cpu'}"
+    _drop_key(key)
+
+
+def _drop_key(key: str) -> None:
+    """Drops one cached model: on this thread, unless another thread owns it,
+    which is then asked to free it."""
+    request = _thread_owned.get(key)
+    if request is not None:
+        request(10.0)
+        return
     _whisper_model_cache.pop(key, None)
     _whisper_device_info.pop(key, None)
 
@@ -951,6 +970,7 @@ def load_whisper_model(model_size: str, use_gpu: bool = False, local_model_path:
         raise
 
     _whisper_model_cache[cache_key] = model
+    _loader_thread[cache_key] = threading.get_ident()
     model_activity.loaded(model)
     _whisper_device_info[cache_key] = device_info
     return model
