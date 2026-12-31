@@ -1305,7 +1305,9 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
         decoded, repeats = _drop_repeats_in_run(decoded, job["run_id"])
         skipped += [{"key": image["key"], "url": image["url"], "reason": "same picture as an earlier page of this read"}
                     for image in repeats]
-    if payload.get("remove_watermark") is not False and job["source_language"] != "ja":
+    # Not in a Quick read: nothing is kept, the read ignores the stamp, and a removal that lands on
+    # soft art leaves a grey patch that looks worse than the faint stamp (seen on a real chapter).
+    if store and payload.get("remove_watermark") is not False and job["source_language"] != "ja":
         _without_site_stamp(decoded, job["run_id"])
     # Joined last, after the filters judged each slice on its own: a chunk is one picture to read,
     # and a seam bubble is whole in it. The phone opts in; an older one never sends the field.
@@ -1379,7 +1381,8 @@ def send_video(payload: dict, principal, holds_paid: bool) -> dict:
     from services import quick_video_service
     url = _link(payload)
     try:
-        started = quick_video_service.start(principal, url, None, False, holds_paid=holds_paid, at_pc=False)
+        started = quick_video_service.start(principal, url, None, False, holds_paid=holds_paid, at_pc=False,
+                                              lend_login=False)
     except ForbiddenError:
         raise
     except ServiceError as e:

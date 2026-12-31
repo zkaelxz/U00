@@ -167,7 +167,8 @@ def caption_languages(source_language) -> tuple:
 
 
 def ydl_options(tmp_dir: str, progress_hook, match_filter, part=None, exact_cuts=False,
-                audio_only=True, proxy=None, max_height=None, captions=(), hls_ffmpeg=False) -> dict:
+                audio_only=True, proxy=None, max_height=None, captions=(), hls_ffmpeg=False,
+                only_youtube=False) -> dict:
     """The options merged over video_download's own (they win). Never any
     cookie option, and every default extractor except `generic`. `part`
     (start, end-or-None seconds) downloads that section only. `proxy`: every
@@ -176,9 +177,10 @@ def ydl_options(tmp_dir: str, progress_hook, match_filter, part=None, exact_cuts
     reach a private address. `max_height` keeps the tallest picture no
     taller than it. `captions`: caption languages to save beside the media (manual ones win over
     machine ones in yt-dlp); a missing track is only a warning there, so it can't fail the download.
-    `hls_ffmpeg` hands HLS to ffmpeg, for a playlist the native downloader refuses (HLS_NATIVE_REFUSAL)."""
+    `hls_ffmpeg` hands HLS to ffmpeg, for a playlist the native downloader refuses (HLS_NATIVE_REFUSAL).
+    `only_youtube` leaves the YouTube extractor alone allowed (the login run)."""
     opts = {
-        "allowed_extractors": ["default", "-generic"],
+        "allowed_extractors": ["youtube"] if only_youtube else ["default", "-generic"],
         "noplaylist": True,
         "playlistend": 1,
         "match_filter": match_filter,
@@ -407,6 +409,12 @@ def run_worker(spec: dict, emit) -> None:
     max_height = spec.get("max_height")
 
     def match_filter(info, *args, **kwargs):
+        # Set when the PC owner's login is lent to a download started from another device: it may
+        # only fetch what any visitor could, so a video that needs an account is refused.
+        if spec.get("public_only") is True and not (
+                (info or {}).get("extractor_key") == "Youtube" and (info or {}).get("availability") in _PUBLIC):
+            emit({"rejected": {"reason": "not_public"}})
+            return "Refused."
         detail = refusal_detail(info, max_seconds, part)
         if detail:
             if detail["reason"] == "too_long":
@@ -431,7 +439,8 @@ def run_worker(spec: dict, emit) -> None:
                                    exact_cuts=bool(spec.get("exact_cuts")), audio_only=audio_only,
                                    proxy=spec.get("proxy"), max_height=max_height,
                                    captions=_spec_captions(spec),
-                                   hls_ffmpeg=spec.get("hls_ffmpeg") is True),
+                                   hls_ffmpeg=spec.get("hls_ffmpeg") is True,
+                                   only_youtube=spec.get("public_only") is True),
             cookies_browser=spec.get("cookies_browser"), cookies_file=spec.get("cookies_file"),
             thumbnail_path=os.path.join(spec["tmp"], THUMBNAIL_NAME),
             pre_processors=[WebCaptionsOnly()] if _spec_captions(spec) else ())
@@ -466,7 +475,9 @@ _EVENT_KEYS = frozenset({"progress", "path", "title", "error", "missing", "rejec
 _LINK_TEXT_KEYS = ("status", "title", "channel", "upload_date")
 _LINK_KEYS = frozenset(_LINK_TEXT_KEYS + ("release_timestamp", "duration", "has_thumbnail",
                                           "is_playlist"))
-_REFUSAL_REASONS = frozenset({"playlist", "live", "upcoming", "too_long", "part_outside"})
+_REFUSAL_REASONS = frozenset({"playlist", "live", "upcoming", "too_long", "part_outside", "not_public"})
+# yt-dlp's `availability` values for a video any visitor can open; a missing one is not trusted.
+_PUBLIC = frozenset({"public", "unlisted"})
 _REFUSAL_KEYS = frozenset({"reason", "duration", "limit", "estimated_bytes"})
 
 

@@ -26,7 +26,7 @@ import { usePcOnly } from '../hooks/usePcOnly'
 import { cancelsAnyJob, useSession } from '../hooks/useSession'
 import { routeHref, useRoute, type Route } from '../router'
 import {
-  CANCEL_RULE_NOTE, FORCE_STOP_HINT, attentionText, cancelHint, cancelNeedsConfirm, jobOutcomeDetail, jobOutcomeText, offersCancel, offersForceStop, queueLine, queuePlace,
+  CANCEL_RULE_NOTE, FORCE_STOP_HINT, attentionText, cancelHint, cancelNeedsConfirm, detailBeyondOutcome, jobOutcomeDetail, jobOutcomeText, offersCancel, offersForceStop, queueLine, queuePlace,
   shownStatus, type JobQueueSummary, type JobRecord,
 } from '../types/jobs'
 import { formatJobDuration, isActive, isFinished, jobBaseName, jobTimeLeftText, jobDetail, jobStatusLabel, jobTitledName, plainJobText } from './diagnosticsFormat'
@@ -482,8 +482,8 @@ function JobActions({ job, props, expanded = false, hideStage = false, compact =
 
 function Details({ job, now }: { job: JobRecord; now: number }) {
   const developerMode = useDeveloperMode()
-  const detail = jobDetail(job)
   const outcome = isFinished(job.status) ? jobOutcomeText(job) : null
+  const detail = detailBeyondOutcome(outcome, jobDetail(job))
   const fields = Object.entries(job.result ?? {}).filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v))
   return (
     <div className="jobs-details" data-testid={`job-details-${job.job_id}`}>

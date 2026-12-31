@@ -6,4 +6,4 @@
 .picker-group { display: grid; gap: var(--space-1); }
 .sheet-menu button.picker-option { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: auto; padding-block: var(--space-2); color: var(--text); }
 .picker-option-label { min-width: 0; overflow-wrap: break-word; }
-.picker-option[aria-current='true'] { background: var(--active, var(--surface-2)); font-weight: var(--weight-bold); }
+.picker-option[aria-current='true'] { background: var(--tint-accent); font-weight: var(--weight-bold); }

@@ -197,7 +197,7 @@ def _inspect_for_change(path, op: str):
         raise InvalidInputError(item["protected_reason"] or "That item is protected.")
     if budget.hit or not item["complete"]:
         raise ConflictError(f"This is too large to check completely before {op}. Open it and "
-                            "work on the pieces inside instead.")
+                            "work on the pieces inside instead.", details={"reason": "too_large"})
     return parts, real, item
 
 

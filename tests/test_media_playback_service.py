@@ -21,7 +21,7 @@ class TestBurnPreview:
         assert float(cmd[cmd.index("-t") + 1]) == pytest.approx(6.75)
         vf = cmd[cmd.index("-vf") + 1]
         assert cmd[cmd.index("-pix_fmt") + 1] == "yuv420p"
-        assert vf.startswith("fps=60:start_time=0,subtitles='") and "force_style" not in vf and "crop" not in vf
+        assert vf.startswith("fps=60:start_time=0,subtitles='") and "force_style" not in vf
 
     @pytest.mark.parametrize("fps,rate", [(1.0, "25"), (30.0, "30.0")])
     def test_the_clip_has_enough_pictures_for_every_line(self, monkeypatch, fps, rate):

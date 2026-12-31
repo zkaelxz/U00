@@ -293,6 +293,9 @@ def test_a_second_path_event_is_ignored_and_logged_once(child_env, monkeypatch):
     class _Log:
         def warning(self, msg, *args):
             warnings.append(msg % args)
+
+        def info(self, *args):
+            pass
     monkeypatch.setattr(svc.applog, "get_logger", lambda: _Log())
     monkeypatch.setattr(svc.os.path, "realpath", lambda p: p)
     monkeypatch.setattr(svc.os.path, "isfile", lambda p: True)
