@@ -969,8 +969,9 @@ def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetSt
                -len(tried.get("lines", ())))
         over_art_pays = (got[0] >= scanlate_tuning.FLOATING_OVER_ART_MIN_GAIN * best[0]
                          and _splits(tried.get("lines", ())) <= _splits(lines))
-        if got > best and (room is not None or over_art_pays):
-            fit, best = (box, room, got[0]), got
+        if got[0] and got > best and (room is not None or over_art_pays):
+            # Its new room is no balloon's shape, so over art it keeps the glow of floating text.
+            fit, best = ({**box, "no_balloon": True} if untraced else box, room, got[0]), got
     return fit
 
 

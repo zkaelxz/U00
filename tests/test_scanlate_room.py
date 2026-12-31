@@ -247,3 +247,22 @@ def test_a_word_wider_than_its_column_stays_readable_where_only_a_screen_lies_be
     assert drawn["size"] >= 8
     middles = [ln["x"] + ln["w"] / 2 for ln in drawn["lines"]]
     assert all(abs(middle - (130 + 14)) <= 3 for middle in middles)
+
+
+def test_a_text_that_fits_no_room_is_still_lettered(monkeypatch):
+    page = _paper((220, 300))
+    page[:, :110] = page[:, 179:] = 0
+    drawn = _drawn_box(page, {"x": 130, "y": 60, "w": 29, "h": 19, "kind": "thought"},
+                       "I take we No! circumstances a take of No!", None, monkeypatch)
+    assert drawn["size"] >= 6 and drawn["lines"]
+
+
+def test_speech_without_a_balloon_keeps_its_glow_when_it_is_kept_off_a_drawing(monkeypatch):
+    page = np.random.default_rng(0).integers(90, 255, (220, 300)).astype(np.uint8)
+    page[:, :129] = page[:, 161:] = 0
+    glowed = []
+    halo = scanlate_render._draw_with_halo
+    monkeypatch.setattr(scanlate_render, "_draw_with_halo", lambda *a, **k: (glowed.append(a[1]), halo(*a, **k)))
+    _drawn_box(page, {"x": 130, "y": 60, "w": 30, "h": 60, "kind": "bubble", "kind_rule": "detector"},
+               "Which should we take?", None, monkeypatch)
+    assert glowed
