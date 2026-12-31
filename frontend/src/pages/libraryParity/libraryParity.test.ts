@@ -105,7 +105,7 @@ describe('GPU line', () => {
     name, label: name, unit: '', low: false, enabled: true, limit: null, minutes: 5, value, alerting: false, past_seconds: null,
   }) as ResourceReadings['metrics'][number]
   const readings = (metrics: ResourceReadings['metrics'], sampled: number | null = 4): ResourceReadings =>
-    ({ sampled_seconds_ago: sampled, sample_seconds: 30, metrics })
+    ({ sampled_seconds_ago: sampled, sample_seconds: 30, metrics, heavy_job: null, services: [] })
 
   it('shows memory share and temperature', () => {
     expect(gpuLine(readings([metric('gpu_memory', 62.4), metric('gpu_temp', 71.2)]))).toBe('GPU memory 62% · 71 °C')

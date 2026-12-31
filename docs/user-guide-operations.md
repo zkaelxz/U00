@@ -612,7 +612,7 @@ and Reset library are left out away from the main PC.
 - **Setup** -- **Recommended installs** (each optional
   piece with Ready or Missing, why you would want it, its size and how to install it; **Install all** sets up
   GPU PyTorch first, then every other missing package; **Update these**, at the top of Packages > Install by
-  task and beside the "older than the app needs" warning on a task, updates every installed package older than the app needs in one go, and refreshes Playwright's browser
+  task and beside the "older than the app needs" warning on a task, updates every installed package older than the app needs in one go (with the Windows service installed, kiwipiepy is left out because its model package has no wheel), and refreshes Playwright's browser
   if you use one; when a package it would replace is in use, Windows can't swap it, so the preview offers
   "Install when I restart Baihe" (always, with the Windows service installed; Baihe is away a few minutes, and updating one package, PyTorch and the CUDA runtime can't be queued and say so), and the queued install then shows "Restart and install now…" (a copy started
   with start.bat): it lists any running jobs, stops none unless you tick that, and after "Confirm: restart and
@@ -686,7 +686,7 @@ and Reset library are left out away from the main PC.
   backups, logs, Send logs, reports and the Assistant; a restore keeps this PC's own counts, and Reset library clears them.
 - **Resources and ports**, **Log** and **Reset library** -- **Resources** (this PC's latest GPU temperature,
   GPU throttling, GPU memory, RAM, CPU and free disk readings, each alert rule's limit and time, and whether a
-  reading is OK, past its limit or alerting; it refreshes every 30 seconds), **Ports**, **Log** (recent
+  reading is OK, past its limit or alerting; it refreshes every 30 seconds; below them, the heavy-job line (which job holds it and how much RAM it needs, or that it is free) and the services you list as "Name: port" with Edit services (editing is PC only; an admin can read the line and Up or Down from a phone), shown Up when something answers on that port on this PC), **Ports**, **Log** (recent
   redacted lines of the app's own log, 50/100/200, with one stats line per finished job (stage seconds, queue wait,
   error kinds), a daily summary, text-reader read counts and, in a Live session, a stats line every 10 minutes: no
   titles, paths or URLs, and Send logs scrubs the file as before; a filter word searches the last 5,000 lines), with

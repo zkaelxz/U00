@@ -83,7 +83,9 @@ _RESTORE_LIVE_USAGE_TABLES = ("usage_counts",)
 _RESTORE_KEPT_APP_SETTINGS = ("auto_backup.identity", "auto_backup.settings",
                               "auto_backup.state",
                               "pending_install.notice_owed", "pending_install.last_check",
-                              "pending_install.last_downtime_seconds") + (
+                              "pending_install.last_downtime_seconds",
+                              # Which of this PC's own ports the status page probes.
+                              "home_status_services") + (
     # PC-only and security settings: a backup from someone else must not point the
     # Jellyfin API key at its server, choose a program or file the PC runs or reads
     # (a network path leaks the Windows login), move where comics are saved, change

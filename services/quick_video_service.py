@@ -358,6 +358,21 @@ def _remove_old(drama_id: int) -> None:
     drama_service.delete_drama(drama_id, confirm=True, confirm_text="DELETE")
 
 
+SWEEP_EVERY_SECONDS = 3600.0
+_last_sweep = 0.0
+
+
+def periodic_tick(now: float | None = None) -> None:
+    """From the API's background poller: the PC is never restarted, so the startup sweep alone would
+    leave a watch-once title far past its 48 hours. At most hourly."""
+    global _last_sweep
+    now = time.time() if now is None else now
+    if now - _last_sweep < SWEEP_EVERY_SECONDS:
+        return
+    _last_sweep = now
+    sweep_temporary(now)
+
+
 def sweep_temporary(now: float | None = None) -> int:
     """Moves watch-once titles older than TEMPORARY_MAX_AGE_SECONDS to Trash, or deletes those that
     can't go there; returns how many. A title whose Bulk batch is still pending waits: removing it
