@@ -56,6 +56,8 @@ def _dir() -> str:
 # "15" (DRAW_VERSION only): long lines stay inside their balloon or off the frame beside them, and speech on blank paper is set larger.
 # "7" (READ_VERSION only): text on the edge of a joined picture is read and lettered, and a caption boxed twice is lettered once.
 # "15" (DRAW_VERSION only): the glow of lettering on a pale speckled ground is sampled from the text mask and erased.
+# "8" (READ_VERSION only): small and medium Korean sound words the finder scores under its bar are read and lettered.
+DRAW_VERSION = "15"
 READ_VERSION = "6"
 DRAW_VERSION = "15"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
