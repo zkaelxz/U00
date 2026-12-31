@@ -341,6 +341,10 @@ load on the GPU, the job falls back to CPU, finishes `done`, and says so in its 
 (`whisper_models.gpu_fallback_notice`: "<Task> ran on the CPU because the GPU couldn't be used
 (...)"). `job_results.derive_outcome` reports such a job as `partial`, not `ok`.
 
+## The heavy-job line
+
+`lib/heavy_line.py` is a one-at-a-time line for heavy jobs that need free RAM, kept as `heavy-line.json` in a small folder on the PC (`BAIHE_HEAVY_LINE_DIR`), not in library.db: test tools and other checkouts join without opening the live library, and it works while the app is down. A job starts only when no other holds the line and free RAM minus its need stays above its own floor. The line stays taken while the job's command runs, even if the wrapper that started it is killed (a dead process or a reused pid, told apart by its start token, frees it). `python tools/heavy_wait.py --name N --need-gb G -- <command>` waits, runs the command and frees the line. The command must be the job itself, not a launcher that exits early. It is separate from the GPU guard: a job that needs both takes both.
+
 ## Cancel
 
 `background_jobs.request_cancel(job_id)` sets `cancel_requested` and then:

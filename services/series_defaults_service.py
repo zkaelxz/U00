@@ -275,6 +275,12 @@ def _suits_title(key, value, drama) -> bool:
     return True
 
 
+def _engine_unchosen(key, drama) -> bool:
+    """An engine equal to the one stamped at creation still has to be written, so the
+    title records it as chosen (engine_routing_service.title_translation_engine)."""
+    return key == "translation_engine" and drama.get("translation_engine_chosen") != 1
+
+
 def _plan_title(drama, defaults, mode, skip=()) -> tuple:
     """({column: new}, {column: old}, [keys skipped for this title's language]).
     mode: "overwrite"; "fill" (NULL or still at the app default); "null"
@@ -289,7 +295,7 @@ def _plan_title(drama, defaults, mode, skip=()) -> tuple:
             continue
         if mode == "null" and column is not None:
             continue
-        if _as_value(key, column) == value:
+        if _as_value(key, column) == value and not _engine_unchosen(key, drama):
             continue
         if not _suits_title(key, value, drama):
             unsuited.append(key)

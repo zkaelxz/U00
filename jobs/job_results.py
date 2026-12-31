@@ -20,7 +20,7 @@ RESULT_ALLOWED_KEYS = (
     "fixed_count", "total_flagged", "timing_skipped_count", "checked_skipped_count",
     "existing_line_count", "line_count",
     "gpu_fallback", "device_notice", "device", "word_align_error", "forced_align_error",
-    "coverage_warning", "speaker_count_hint", "backend_fallback", "stage_summary", "diarize_skipped_reason",
+    "coverage_warning", "prompt_note", "speaker_count_hint", "backend_fallback", "stage_summary", "diarize_skipped_reason",
     "asr_backend", "alignment_method", "diarize_started", "flagged_count",
     "tagged", "note_count", "partial", "char_count", "image_count",
     "status", "stage", "last_error", "line_id", "candidate_count",
@@ -560,6 +560,8 @@ def _summary_outcome(result: dict) -> tuple:
         parts.append(str(result["source_match_skipped"]))
     if result.get("track_waiting"):
         parts.append(str(result["track_waiting"]))
+    if result.get("prompt_note"):
+        parts.append(str(result["prompt_note"]))
     if result.get("speaker_count_hint"):
         # A suggestion, not a failure, so it doesn't make the outcome partial.
         parts.append(str(result["speaker_count_hint"]))

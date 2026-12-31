@@ -9,13 +9,15 @@
  *
  * Both read the saved result (the server checks on its own schedule) on mount
  * and every POLL_MS; a refusal (401/403) or a server without the route (404)
- * hides them and stops reading. Other errors keep the last result.
+ * hides them and stops reading until the person signs in again. Other errors
+ * keep the last result.
  */
 import { useEffect, useState } from 'react'
 
 import { ApiError } from '../api/client'
 import { getRemoteHealth } from '../api/diagnostics'
 import { usePcOnly } from '../hooks/usePcOnly'
+import { useSignInCount } from '../hooks/useSession'
 import { routeHref } from '../router'
 import type { RemoteHealth } from '../types/diagnostics'
 import { NOTICE_RANK, type Notice } from './noticeModel'
@@ -25,7 +27,9 @@ const HIDE_ON = [401, 403, 404]
 
 export function useRemoteHealth(enabled: boolean): RemoteHealth | null {
   const [health, setHealth] = useState<RemoteHealth | null>(null)
-  const [stopped, setStopped] = useState(false)
+  const signIns = useSignInCount()
+  const [stoppedAt, setStoppedAt] = useState<number | null>(null)
+  const stopped = stoppedAt === signIns
   useEffect(() => {
     if (!enabled || stopped) return
     let live = true
@@ -37,7 +41,7 @@ export function useRemoteHealth(enabled: boolean): RemoteHealth | null {
         (e: unknown) => {
           if (live && e instanceof ApiError && HIDE_ON.includes(e.status)) {
             setHealth(null)
-            setStopped(true)
+            setStoppedAt(signIns)
           }
         },
       )
@@ -47,7 +51,7 @@ export function useRemoteHealth(enabled: boolean): RemoteHealth | null {
       live = false
       clearInterval(t)
     }
-  }, [enabled, stopped])
+  }, [enabled, stopped, signIns])
   return enabled && !stopped ? health : null
 }
 

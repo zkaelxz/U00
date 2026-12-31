@@ -255,6 +255,10 @@ matches stay below; if no engine is available it says so and search still works.
   Jobs page shows them as interrupted.
 - **Why a link was refused**: the message says which rule applied: still live, an upcoming stream or premiere,
   a playlist or channel, or "This video is 7 h 42 m; the limit is 6 h".
+- **A YouTube link from a phone or another device**: it is fetched without the PC's saved cookie login. If
+  YouTube answers with its "confirm you're not a bot" check, a signed-in account's download tries once more with
+  that login, only for a public video and never for a part; a private, members-only or sign-in-only video stops
+  with "isn't public". The login is never shown. A refusal says whether the login was used.
 - **Longer than 6 hours**: **Download anyway** raises the limit to 12 hours for that one download. The message
   shows the disk space it needs, and the free space is checked before it starts. It is not a setting.
 - **Video quality**: when you download a video from a link, pick the largest picture to keep: Best available,

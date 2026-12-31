@@ -72,8 +72,8 @@ REVISIONS = {
     "JustANormalTinkerer/hayai-ocr-v2.7-supernova": "90fc61482c33858ee9ea227cd797f6fdff33345c",
     # manga-ocr-ar (CC BY-NC-SA 4.0, personal use only; its infer.py is imported from this commit). The
     # card calls it an experimental preview whose weights may change, so only this commit is loaded.
-    # PaddleOCR-VL 1.8 manga fine-tune (Apache-2.0; only its v1.1 folder is loaded, as the owner's test read it).
-    "sorryhyun/paddleocr-vl-1.8-manga-ft": "f5dd948d65cc616b2f19ceb039a4b7a0c7bfa049",
+    # PaddleOCR-VL 1.8 manga fine-tune (Apache-2.0; only its v1.2 folder is loaded, which the owner's side-by-side test preferred to v1.1).
+    "sorryhyun/paddleocr-vl-1.8-manga-ft": "0c98ed584afb246dadb7ab69af5df31e5c4f5764",
     "muscgab/manga-ocr-ar-experimental": "20208154a8d34dc6e5fc13ba81bc35f0a2f1a26e",
     "ogkalu/comic-text-and-bubble-detector": "16e8a622f91fabc6b5b65c96d32d1183f8843546",
     # LaMa manga inpainting weights (MIT per the model card; a fine-tune of Big-LaMa, scanlate/NOTICE-lama.txt).
@@ -82,6 +82,10 @@ REVISIONS = {
     # Koharu high-res layout detector (scanlate_koharu), Apache-2.0; its NOTICE says it was trained on
     # Manga109 images, which carry their own terms. The revision of the owner's A/B gate (2026-12-01).
     "mayocream/koharu-layout-highres": "68077eb09401a46e548190ff2786bd405113ea8b",
+    # Koharu layout 3 release candidate (scanlate_layout_addon): the revision of the owner's side-by-side
+    # test (2026-12-26). Its backbone is under Meta's DINOv3 License, which the owner accepted; the
+    # detector code is Apache-2.0 and its koharu_layout.py is imported, so only this commit is loaded.
+    "mayocream/koharu-layout-3-rc": "7967b2ae8d6a79de0b21ca0181f163f274b33b1b",
 }
 
 

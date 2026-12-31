@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { applySubtitle, applyTrack, previewSubtitle, previewTrack } from './subtitleImport'
 
-const ok = (body: unknown) => vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }))
+const ok = (body: unknown) => vi.fn().mockImplementation(async () => new Response(JSON.stringify(body), { status: 200 }))
 const file = new File(['1\n00:00:01,000 --> 00:00:02,000\nhi\n'], 'a.srt')
 const base = { mode: 'source', encoding: '', splitBilingual: false, translationFirst: false } as const
 

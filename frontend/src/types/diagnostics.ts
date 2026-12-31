@@ -104,6 +104,8 @@ export type PortsOverview = Schemas['PortsOverview']
 export type ResourceMetric = Schemas['ResourceMetric']
 
 export type ResourceReadings = Schemas['ResourceReadings']
+export type HomeService = Schemas['HomeService']
+export type HomeServiceEntry = Schemas['HomeServiceEntry']
 
 /** GET /api/diagnostics/quality: the newest release check result, each score against its baseline. */
 export type QualityCheck = Schemas['QualityCheck']
