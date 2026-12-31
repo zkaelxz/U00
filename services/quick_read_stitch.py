@@ -192,7 +192,7 @@ def _moved_seam(upper: dict, lower: dict):
     """A pair too tall to read as one picture, with a drawing running across its seam. With a gutter
     near the seam, the two are marked as one pair to be read as two parts cut there (the bridge puts
     the redraws back at the seam, so each page keeps its own size). With none, the two edges are
-    named as cut, and what touches them is left as drawn rather than half erased."""
+    named as cut, and an empty box on them is left alone, and text is read in each half like on an unjoined page."""
     cut = seam_cut(upper["content"], lower["content"])
     if cut is None:
         return (dict(upper, cut_edges=tuple(upper.get("cut_edges", ())) + ("bottom",)),
@@ -242,7 +242,7 @@ def _with_cut_edges(group: list, cut_edges: tuple) -> list:
 def _cut_from_previous_page(previous, image: dict, out: list, dark_seams: bool) -> dict:
     """`image`, with the edge it shares with the page before it (`previous`, that page's bytes) named as
     cut when drawing runs across that seam but the two were not joined, because the page before is
-    already in a pair: what touches the cut is left as drawn rather than half erased. The page before
+    already in a pair: an empty box on the cut is left alone, text is read in each half. The page before
     is marked in `out`."""
     if previous is None or not out or not _seam_runs_on(previous, image["content"], dark_seams):
         return image
@@ -255,7 +255,7 @@ def stitch(decoded: list, max_bytes: int, target_height: int = TARGET_CHUNK_HEIG
     the first slice's key and url and lists the other slices' keys in `merged_keys`, so the phone
     shows it where the first slice stood. Cuts fall only on slice edges, at the last quiet one when
     the chunk is full; a chunk cut at an edge with drawing across it says so in `cut_edges`
-    ("top", "bottom"), so what the cut halves is left as drawn rather than half erased. A picture
+    ("top", "bottom"), so a box that reads as nothing there is left alone. A picture
     with no bytes, a tall one or one shaped like a whole page, a different width, or a run that
     cannot be joined stays as it was. With `dark_seams`, two page-shaped pictures that meet in the same
     flat black with drawing close on both sides are joined too (webtoon strips; not for manga pages)."""
