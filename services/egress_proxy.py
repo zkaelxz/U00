@@ -194,6 +194,7 @@ def _pump(client, upstream, forward_client: bool):
                 socks.remove(client)
             elif forward_client:
                 upstream.sendall(data)
+            data = None  # an idle tunnel must not keep its last big piece alive
 
 
 def _connect(client, target: str, rest: bytes, sockets: _Sockets):
