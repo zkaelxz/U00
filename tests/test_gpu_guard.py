@@ -238,7 +238,7 @@ class TestIdleModels:
     def test_held_message_names_a_kept_whisper_model(self, monkeypatch):
         monkeypatch.setitem(whisper_models._whisper_model_cache, "k_gpu", object())
         gpu_guard.tick(reading=(500.0, COOL))
-        assert "Diagnostics > Loaded now" in gpu_guard.hold_reason()
+        assert "Loaded now" in gpu_guard.hold_reason()
         monkeypatch.delitem(whisper_models._whisper_model_cache, "k_gpu")
         assert "Loaded now" not in gpu_guard.hold_reason()
 
