@@ -45,10 +45,13 @@ def _offerable(row, min_age_days: int, now: float, ctx):
     folder = os.path.join(db.DRAMAS_DIR, str(row["id"]))
     video, audio = plain_file_in(folder, name), plain_file_in(folder, row.get("audio_filename"))
     # The extracted audio is what stays: it must be a different file that is really there.
-    if not video or not audio or not os.path.isfile(audio) or os.path.samefile(audio, video):
+    if not video or not audio or not os.path.isfile(audio):
         return None
     lib = os.path.dirname(os.path.abspath(db.LIBRARY_DIR))
+    # A named video may no longer be on disk; that leaves this title out, not the whole list.
     try:
+        if os.path.samefile(audio, video):
+            return None
         parts = guard.split_rel(os.path.relpath(os.path.abspath(video), lib))
         guard._resolve(parts)
         st = os.lstat(os.path.join(ctx.root, *parts))

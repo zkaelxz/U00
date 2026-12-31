@@ -100,7 +100,7 @@ def release_comic_gpu_copies() -> None:
         module = sys.modules.get(module_name)
         if module is not None:
             getattr(module, cache_name).clear()
-    for module_name in ("scanlate.scanlate_text_mask", "scanlate.scanlate_koharu"):
+    for module_name in ("scanlate.scanlate_text_mask", "scanlate.scanlate_koharu", "scanlate.scanlate_layout_addon"):
         module = sys.modules.get(module_name)
         if module is not None:
             module.release()

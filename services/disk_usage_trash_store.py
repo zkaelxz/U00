@@ -77,7 +77,8 @@ def _move_to_trash(parts, real: str, item: dict, still_ok=None) -> str:
     payload = os.path.join(trash, _new_trash_id(), TRASH_PAYLOAD)     # ids are fixed length
     if (not _same_volume(again, trash)
             or _too_deep(item["_deepest_path"], again, payload)):
-        raise ServiceError(TRASH_FAILED)
+        # Unlike the other refusals here, this one repeats on every try.
+        raise ServiceError(TRASH_FAILED, details={"reason": "cannot_trash"})
     entry = None
     for _attempt in range(5):
         candidate = os.path.join(trash, _new_trash_id())

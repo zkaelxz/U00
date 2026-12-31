@@ -1,0 +1,157 @@
+"""Owns the fixes to what the erase takes for text on art beyond the model's own mask: the glow that hugs light lettering, the trailing dots a tight box leaves outside, and drawn marks of another colour the mask caught."""
+import numpy as np
+
+from scanlate import scanlate_tuning
+
+# How far past the already grown lettering mask a glow is followed.
+GLOW_REACH_PX = 14
+# A glow pixel's hue differs from the sampled glow's by less than this (OpenCV hue, 0..179).
+GLOW_HUE_TOLERANCE = 14
+# The haze of a glow fades out: its outer pixels are less saturated than the ring it was sampled from, and
+# the hue match and the join to the lettering keep this lower floor from taking art.
+GLOW_FADE_MIN_SAT = 55
+# A glow pixel is at least this bright (HSV value, 0..255).
+GLOW_MIN_VALUE = 40
+
+
+def glow_beyond(roi_bgr: np.ndarray, found: np.ndarray, glow_rgb: tuple) -> np.ndarray:
+    """The pixels of `roi_bgr` to erase beyond `found` (the grown lettering mask): saturated pixels
+    of the sampled glow's hue within GLOW_REACH_PX of it, only those joined to it, so a drawing of the
+    same colour that does not touch the lettering's glow is left alone."""
+    import cv2
+    hsv = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2HSV)
+    glow_hue = int(cv2.cvtColor(np.array([[glow_rgb[::-1]]], np.uint8), cv2.COLOR_BGR2HSV)[0, 0, 0])
+    hue_gap = np.abs(hsv[:, :, 0].astype(np.int16) - glow_hue)
+    hue_gap = np.minimum(hue_gap, 180 - hue_gap)
+    tinted = (hsv[:, :, 1] >= GLOW_FADE_MIN_SAT) & (hue_gap <= GLOW_HUE_TOLERANCE)
+    reach = cv2.dilate(found.astype(np.uint8), np.ones((2 * GLOW_REACH_PX + 1,) * 2, np.uint8)) > 0
+    candidates = tinted & reach & ~found
+    count, labels = cv2.connectedComponents((candidates | found).astype(np.uint8), connectivity=8)
+    touching = np.zeros(count, bool)
+    touching[np.unique(labels[found]).astype(np.intp)] = True
+    return candidates & touching[labels.astype(np.intp)]
+
+
+# A haze is what the grown lettering mask leaves of a glow: a ring round it that is this much more saturated
+# than the ground beyond, of one hue and fading. Its rim is followed until it is this close to the ground.
+_HAZE_SAT_GAP = 20
+_HAZE_RIM_SAT_GAP = 8
+# How far out its three bands lie in px, and the most the outer two keep of the first one's extra saturation.
+_HAZE_BANDS = ((0, scanlate_tuning.HALO_GLOW_REACH_PX), (scanlate_tuning.HALO_GLOW_REACH_PX, 8), (8, GLOW_REACH_PX))
+_HAZE_FADED = (0.75, 0.5)
+_HAZE_HUE_SPREAD = 10   # median distance in OpenCV hue (0..179) from the ring's own hue
+
+
+def haze_beyond(roi_bgr: np.ndarray, found: np.ndarray) -> np.ndarray:
+    """The pixels to erase beyond `found` (the grown lettering mask) of a glow whose strong part that mask
+    already took. Too pale for `sample_glow`, what is left still tints whatever the hole is filled from."""
+    import cv2
+    none = np.zeros(found.shape, bool)
+    hsv = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2HSV)
+    away = cv2.distanceTransform((~found).astype(np.uint8), cv2.DIST_L2, 5)
+    ring = (away > 0) & (away <= scanlate_tuning.HALO_GLOW_REACH_PX)
+    ground = away > GLOW_REACH_PX
+    least = scanlate_tuning.HALO_GLOW_MIN_RING_PX
+    if min(int(ring.sum()), int(ground.sum())) < least:
+        return none
+    sat, floor = hsv[:, :, 1], float(np.median(hsv[:, :, 1][ground]))
+    # A glow fades with every step away; coloured art, a coloured balloon or a plate stays as it is.
+    over = [float(np.median(sat[band])) - floor if (band := (away > a) & (away <= b)).any() else 0.0
+            for a, b in _HAZE_BANDS]
+    if over[1] > _HAZE_FADED[0] * over[0] or over[2] > _HAZE_FADED[1] * over[0]:
+        return none
+    # Hue and saturation of near-black are noise.
+    if over[0] < _HAZE_SAT_GAP or float(np.median(hsv[:, :, 2][ring])) < GLOW_MIN_VALUE:
+        return none
+    vivid = ring & (sat >= floor + _HAZE_SAT_GAP)
+    b, g, r = (float(np.median(roi_bgr[:, :, c][vivid])) for c in range(3))
+    hue = int(cv2.cvtColor(np.array([[(b, g, r)]], np.uint8), cv2.COLOR_BGR2HSV)[0, 0, 0])
+    gap = np.abs(hsv[:, :, 0].astype(np.int16) - hue)
+    gap = np.minimum(gap, 180 - gap)
+    if float(np.median(gap[ring])) > _HAZE_HUE_SPREAD / 2 or float((gap[ring] <= _HAZE_HUE_SPREAD).mean()) < 0.75:
+        return none
+    haze = (sat >= floor + _HAZE_RIM_SAT_GAP) & (gap <= GLOW_HUE_TOLERANCE) & (away <= GLOW_REACH_PX) & ~found
+    count, labels = cv2.connectedComponents((haze | found).astype(np.uint8), connectivity=8)
+    touching = np.zeros(count, bool)
+    touching[np.unique(labels[found]).astype(np.intp)] = True
+    return haze & touching[labels.astype(np.intp)]
+
+
+# A trailing dot (the end of "...") is a small, squarish mark of the lettering's own colour in line with the
+# text, within this many px of the box or of the dot before it; a mark taller than this share of the box is art.
+DOT_GAP_PX = 16
+DOT_MAX_HEIGHT_SHARE = 0.25
+DOT_MAX_COUNT = 3
+DOT_MIN_AREA_PX = 6
+DOT_VALUE_SPREAD = 35   # a dot is about as bright as the strokes (HSV value, 0..255)
+
+
+def trailing_dots(page_bgr: np.ndarray, box: dict, letters: np.ndarray) -> list:
+    """[(x0, y0, x1, y1), ...] in page pixels: the dots of an ellipsis that lie just past the right edge of
+    a tight `box`, in the grey of its lettering (the page pixels of the mask `letters`), so the erase
+    takes them with the text. Nothing for a mark that touches the edge of what is looked at, which is art
+    running on."""
+    import cv2
+    height, width = page_bgr.shape[:2]
+    x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
+    x1, y1 = min(width, int(box["x"] + box["w"])), min(height, int(box["y"] + box["h"]))
+    reach = min(width, x1 + DOT_MAX_COUNT * 2 * DOT_GAP_PX)
+    own = letters[y0:y1, x0:x1]
+    if x1 - x0 < 8 or y1 - y0 < 8 or reach <= x1 or int(own.sum()) < scanlate_tuning.HALO_GLOW_MIN_INK_PX:
+        return []
+    hsv = cv2.cvtColor(page_bgr[y0:y1, x0:reach], cv2.COLOR_BGR2HSV)
+    ink_value = float(np.median(hsv[:, :x1 - x0, 2][own]))
+    ink = (hsv[:, :, 1] < scanlate_tuning.HALO_GLOW_INK_MAX_SAT) & (np.abs(hsv[:, :, 2].astype(np.int16) - ink_value) <= DOT_VALUE_SPREAD)
+    edge = x1 - x0
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    limit = DOT_MAX_HEIGHT_SHARE * (y1 - y0)
+    found = []
+    candidates = sorted((i for i in range(1, count) if stats[i, cv2.CC_STAT_LEFT] >= edge),
+                        key=lambda i: stats[i, cv2.CC_STAT_LEFT])
+    for i in candidates:
+        left, top, w, h, area = (int(v) for v in stats[i])
+        if area < DOT_MIN_AREA_PX or max(w, h) > limit or left - edge > DOT_GAP_PX or top <= 0 or top + h >= y1 - y0:
+            break
+        if left + w >= reach - x0:
+            break
+        found.append((x0 + left - 2, y0 + top - 2, x0 + left + w + 2, y0 + top + h + 2))
+        edge = left + w
+        if len(found) == DOT_MAX_COUNT:
+            break
+    return found
+
+
+# A mark in the lettering mask that runs on outside the box and is of another colour than the lettering
+# (a tongue under a sign) is drawing, not a letter: it keeps this much of its size outside the box, and
+# differs from the lettering's colour by more than this (distance in RGB).
+OTHER_MARK_OUTSIDE_SHARE = 0.25
+OTHER_MARK_COLOUR_GAP = 90
+
+
+def drawn_marks(page_bgr: np.ndarray, letters: np.ndarray, box: dict) -> np.ndarray:
+    """A bool mask, the shape of `letters`, of the marks in `letters` that touch `box` and are drawing
+    rather than lettering: they run on outside the box and are of another colour than the lettering inside
+    it. Letters that touch a balloon's edge are the lettering's own colour, so they stay."""
+    import cv2
+    height, width = letters.shape[:2]
+    x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
+    x1, y1 = min(width, int(box["x"] + box["w"])), min(height, int(box["y"] + box["h"]))
+    marks = np.zeros_like(letters, bool)
+    inside = np.zeros_like(letters, bool)
+    inside[y0:y1, x0:x1] = True
+    if not (letters & inside).any():
+        return marks
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(letters.astype(np.uint8), connectivity=8)
+    touching = np.unique(labels[inside & letters])
+    reference = np.median(page_bgr[letters & inside].astype(np.float32), axis=0)
+    for i in touching:
+        if i == 0:
+            continue
+        piece = labels == i
+        outside = int((piece & ~inside).sum())
+        if outside < OTHER_MARK_OUTSIDE_SHARE * int(piece.sum()):
+            continue
+        colour = np.median(page_bgr[piece].astype(np.float32), axis=0)
+        if float(np.linalg.norm(colour - reference)) > OTHER_MARK_COLOUR_GAP:
+            marks |= piece
+    return marks

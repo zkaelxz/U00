@@ -4,7 +4,7 @@ import { resetPcModeForTests } from './pcOnly'
 import { clearVoice, getVoices, removeVoiceSample, retrainVoice } from './voices'
 
 function reply(body: unknown) {
-  const mock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }))
+  const mock = vi.fn().mockImplementation(async () => new Response(JSON.stringify(body), { status: 200 }))
   return { mock, f: mock as unknown as typeof fetch }
 }
 

@@ -35,13 +35,17 @@ from image_ocr.ocr import auto_ocr_backend, take_read_confidence
 
 from scanlate import scanlate_censor
 from scanlate.scanlate_box_merge import merge_fragment_boxes
+from scanlate.scanlate_joined_balloons import split_joined_balloons
 from scanlate.scanlate_detect import BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv, inset_box_for_ocr
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_panels import split_webtoon_strip
 from scanlate import scanlate_text_gate, scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
-                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, flag_furniture_rows, flag_grey_stamps, include_small_sfx, drop_read_again_fragments,
+                              lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, is_corner_mark,
+                              flag_credits_and_titles, flag_furniture_rows, flag_kana_captions, flag_kana_on_the_page,
+                              flag_scattered_kana, flag_grey_stamps, flag_margin_blurbs, include_small_sfx,
+                              drop_read_again_fragments,
                               region_excluded_from_auto, SHAPE_FITTED_KINDS)
 from scanlate.scanlate_fonts import BALLOON_FONTS, sample_text_style
 from scanlate.scanlate_translate import marks_only_english, translate_page_bubbles
@@ -352,6 +356,9 @@ def _post_classify_flags(bubbles: list, source_language: str, notes: list, gray=
             b["reading_order"] = order
     flag_furniture_rows(bubbles)
     if gray is not None:
+        flag_kana_on_the_page([b for b in bubbles if not is_corner_mark(b, gray.shape[1], gray.shape[0])],
+                              gray.shape[0] * gray.shape[1])
+        flag_scattered_kana(bubbles, gray)
         include_small_sfx(bubbles, gray.shape[0] * gray.shape[1])
         flag_corner_marks(bubbles, gray.shape[1], gray.shape[0])
     flag_site_marks(bubbles)
@@ -398,7 +405,9 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         # (or falls back) exactly where and how it did before.
         page = None
     gray = page_gray(image_path, page) if page is not None else None
-    boxes = merge_fragment_boxes(_detected_boxes(image_path, detect_backend, hf_token, page, notes), gray)
+    boxes = _detected_boxes(image_path, detect_backend, hf_token, page, notes)
+    boxes = merge_fragment_boxes(boxes + _layout_addon_boxes(page, boxes, source_language, detect_backend), gray)
+    boxes = split_joined_balloons(boxes, gray)
     boxes, split_parts = _split_frames(boxes, gray)
     boxes = _without_censored(page, boxes, notes)
 
@@ -454,6 +463,8 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
             captions = _art_caption_regions(image_path, source_language, bubbles, page, notes,
                                             ocr_backend, art_caption_stamps)
         bubbles = with_captions(bubbles, captions)
+    # After the captions on the art joined: titles are mostly read there.
+    _leave_credits_and_titles(bubbles, source_language, gray, notes)
     if ocr_failed:
         # Fixed text: the exception may carry a model path, and the caller
         # needs "OCR broke" kept apart from "the bubble holds no text".
@@ -476,6 +487,16 @@ def _detected_boxes(image_path: str, detect_backend: str, hf_token, page, notes:
     except BubbleModelUnavailable as exc:
         notes.append(("warning", str(exc)))
         return detect_bubbles_cv(image_path, image=page)
+
+
+def _layout_addon_boxes(page, boxes: list, source_language: str, detect_backend: str) -> list:
+    """The layout add-on's extra lettering boxes on a Korean or Chinese page read with the automatic or ML detector choice (also when that falls back to OpenCV),
+    where the owner's side-by-side test preferred it; Japanese pages read worse with it (it lettered
+    background text), and a run that picked a detector by hand is left as picked."""
+    if source_language not in ("ko", "zh") or detect_backend not in ("auto", "ml"):
+        return []
+    from scanlate import scanlate_layout_addon
+    return scanlate_layout_addon.extra_boxes(page, boxes)
 
 
 BALLOON_KINDS = SHAPE_FITTED_KINDS + ("narration",)
@@ -677,6 +698,16 @@ def _note_skipped_sfx(bubbles: list, notes: list) -> None:
                       else f"{skipped} sound-effect regions left as they are."))
 
 
+def _leave_credits_and_titles(bubbles: list, source_language: str, gray, notes: list) -> None:
+    left = flag_credits_and_titles(bubbles, gray.shape[1] if gray is not None else 0)
+    # Japanese only: a webtoon also has a white margin all the way down, with story text in it.
+    if source_language == "ja" and gray is not None:
+        left += flag_margin_blurbs(bubbles, gray)
+    if left:
+        notes.append(("info", "1 title, credit or ad left as drawn." if left == 1
+                      else f"{left} titles, credits or ads left as drawn."))
+
+
 def _warn_ambiguous_sfx(bubbles: list, notes: list) -> None:
     """Warns when an SFX region's text reads like a sentence: the classifier may
     have mistaken dark-background dialogue for a sound effect."""
@@ -822,6 +853,7 @@ def _art_caption_regions(image_path: str, source_language: str, bubbles: list, p
     if page is not None:
         # A mark no detector box covers reaches the page as an art caption, past the flags above.
         flag_corner_marks(regions, page.shape[1], page.shape[0])
+        flag_kana_captions(regions, page.shape[0] * page.shape[1])
     return regions
 
 

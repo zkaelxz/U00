@@ -146,7 +146,7 @@ def test_effects_follow_a_box_tilt():
     assert not np.array_equal(tilted, both)
 
 
-def test_a_hand_set_tilt_keeps_the_automatic_outline_over_art_and_off_turns_it_off():
+def test_a_tilt_keeps_the_automatic_outline_over_art_and_off_turns_it_off():
     from scanlate import scanlate_render
 
     def lettered(**extra):
@@ -160,5 +160,5 @@ def test_a_hand_set_tilt_keeps_the_automatic_outline_over_art_and_off_turns_it_o
     dark = lambda a: (a.sum(axis=2) < 150).sum()
     assert dark(lettered(tilt=-12.0)) > 200
     assert dark(lettered(tilt=-12.0, outline="off")) < dark(lettered(tilt=-12.0)) / 4
-    # A tilt only read from the original is unchanged: no outline
-    assert dark(lettered()) < dark(lettered(tilt=-12.0)) / 4
+    # Also a tilt read from the original: plain letters are lost where the art has their colour.
+    assert dark(lettered()) > 200

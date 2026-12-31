@@ -1118,6 +1118,34 @@ class TestArtCaptionsAlone:
         assert [b["kind"] for b in bubbles] == ["caption"]
         assert not any("No bubbles found" in m for _, m in notes)
 
+    def test_a_title_drawn_on_the_art_is_left_as_drawn_and_said_so(self, tmp_path, monkeypatch):
+        from scanlate import scanlate_art_text
+        from PIL import Image
+        path = tmp_path / "p.png"
+        Image.new("RGB", (200, 200), (20, 20, 20)).save(path)
+        monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [])
+        monkeypatch.setattr(scanlate_art_text, "find_art_captions", lambda *a, **k: [
+            {"x": 5, "y": 5, "w": 60, "h": 180, "source_text": "夏日祭"},
+            {"x": 80, "y": 5, "w": 100, "h": 20, "source_text": "天色渐渐暗了"}])
+        bubbles, notes = scanlate.detect_and_ocr_page(str(path), "zh", art_captions=True)
+        assert [b["skip"] for b in bubbles] == [True, False]
+        assert ("info", "1 title, credit or ad left as drawn.") in notes
+
+    @pytest.mark.parametrize("language, left", [("ja", True), ("ko", False)])
+    def test_margin_print_is_left_as_drawn_on_japanese_pages_only(self, tmp_path, monkeypatch, language, left):
+        from scanlate import scanlate_art_text
+        from PIL import Image
+        path = tmp_path / "p.png"
+        page = Image.new("RGB", (400, 600), (255, 255, 255))
+        page.paste((120, 120, 120), (40, 20, 380, 580))
+        page.save(path)
+        monkeypatch.setattr(scanlate, "detect_bubbles", lambda *a, **k: [])
+        monkeypatch.setattr(scanlate_art_text, "find_art_captions", lambda *a, **k: [
+            {"x": 12, "y": 100, "w": 20, "h": 200, "source_text": "\u6b21\u306e\u6226\u3044\u3078"}])
+        bubbles, notes = scanlate.detect_and_ocr_page(str(path), language, art_captions=True)
+        assert [b["skip"] for b in bubbles] == [left]
+        assert (("info", "1 title, credit or ad left as drawn.") in notes) is left
+
     def test_the_stamp_search_choice_reaches_the_caption_reader(self, tmp_path, monkeypatch):
         from scanlate import scanlate_art_text
         from PIL import Image
@@ -1395,19 +1423,52 @@ def test_render_paints_out_a_skipped_site_stamp(tmp_path):
     assert (done[0:15] == img[0:15]).all()            # the art away from it is untouched
 
 
-class TestSiblingBalloonsShareAFitRatio:
-    def test_a_roomy_balloon_follows_a_cramped_one_of_similar_lettering(self):
-        caps = scanlate_render.sibling_size_caps([(32, 32), (26, 22)])
-        assert caps == [27, 26]
+class TestEnglishIsLetteredInAFewSizes:
+    def test_the_steps_follow_the_page_width(self):
+        assert scanlate_render.size_steps(760) == (32, 23, 18, 14)
+        assert scanlate_render.size_steps(1520)[1] == 46
 
-    def test_lettering_much_larger_or_smaller_is_left_alone(self):
-        assert scanlate_render.sibling_size_caps([(40, 40), (26, 22), (18, 18)]) == [40, 26, 18]
+    def test_a_start_takes_the_step_nearest_the_pages_median(self):
+        steps = scanlate_render.size_steps(760)
+        assert scanlate_render.start_steps(steps, [12, 24, 26, 45]) == [18, 23, 23, 32]
 
-    def test_a_very_cramped_neighbour_costs_a_balloon_at_most_a_quarter(self):
-        assert scanlate_render.sibling_size_caps([(30, 30), (30, 8)]) == [22, 30]
+    def test_a_text_that_does_not_fit_drops_a_whole_step_never_in_between(self):
+        steps = scanlate_render.size_steps(760)
+        far = [{"x": 0, "y": 0, "w": 100, "h": 100}, {"x": 600, "y": 600, "w": 100, "h": 100}]
+        sizes, free = scanlate_render.settle_sizes(steps, [32, 23], [27, 23], far)
+        assert (sizes, free) == ([23, 23], 0)
 
-    def test_a_lone_balloon_keeps_its_start(self):
-        assert scanlate_render.sibling_size_caps([(24, 24)]) == [24]
+    def test_below_the_last_step_the_fitted_size_is_kept_and_counted(self):
+        steps = scanlate_render.size_steps(760)
+        sizes, free = scanlate_render.settle_sizes(steps, [23], [11], [{"x": 0, "y": 0, "w": 90, "h": 90}])
+        assert (sizes, free) == ([11], 1)
+
+    def test_a_touching_neighbour_pulls_a_text_down_one_step_only(self):
+        steps = scanlate_render.size_steps(760)
+        pair = [{"x": 0, "y": 0, "w": 100, "h": 100}, {"x": 110, "y": 0, "w": 100, "h": 100}]
+        assert scanlate_render.settle_sizes(steps, [32, 18], [32, 18], pair)[0] == [23, 18]
+
+    def test_a_cramped_balloon_does_not_drag_roomy_neighbours_to_a_free_size(self):
+        steps = scanlate_render.size_steps(760)
+        row = [{"x": 110 * i, "y": 0, "w": 100, "h": 100} for i in range(3)]
+        sizes, free = scanlate_render.settle_sizes(steps, [23, 23, 23], [23, 23, 10], row)
+        assert sizes == [23, 18, 10] and free == 1
+
+    def test_a_size_typed_in_the_editor_is_kept_and_leaves_its_neighbours_on_their_steps(self, tmp_path):
+        from PIL import Image
+        page = tmp_path / "page.png"
+        Image.new("RGB", (760, 1200), "white").save(page)
+        boxes = [{"id": i, "x": 60, "y": 60 + 370 * i, "w": 640, "h": 300, "kind": "bubble", "translated_text": "Hey",
+                  "font_size": size} for i, size in enumerate((24, 60, 12))]
+
+        def drawn(regions):
+            placed = []
+            img = Image.open(page).convert("RGB")
+            scanlate_render._letter_balloons(img, str(page), regions, np.asarray(img.convert("L")), None, None,
+                                             [None] * 3, placed=placed)
+            return [p["size"] for p in placed]
+        assert drawn(boxes) == [23, 23, 18]
+        assert drawn([boxes[0], {**boxes[1], "size_by_hand": 1}, {**boxes[2], "size_by_hand": 1}]) == [23, 60, 12]
 
 
 class TestRenderReportsTheDrawnSize:

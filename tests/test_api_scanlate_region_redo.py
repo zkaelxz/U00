@@ -82,6 +82,13 @@ def test_translate_mode_keeps_the_stored_source_and_skips_ocr(client, spy):
     assert spy.translated == [{str(r1): "你好"}]
 
 
+def test_a_box_left_as_drawn_is_turned_on_by_translating_it(client, spy):
+    did, pid, (r1, _r2) = _page()
+    assert db.update_bubble_fields(r1, {"skip": True})
+    r = _redo(client, did, pid, r1, _rev(pid), mode="translate")
+    assert next(x for x in r.json()["regions"] if x["id"] == r1)["skip"] is False
+
+
 def test_stale_rev_is_409_and_nothing_runs(client, spy):
     did, pid, (r1, _r2) = _page()
     r = _redo(client, did, pid, r1, _rev(pid) + 5)
