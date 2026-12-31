@@ -25,6 +25,14 @@ def test_second_job_waits_for_first():
     assert heavy_slots.try_take("b", 1000) is None
 
 
+def test_same_name_from_another_process_waits(monkeypatch):
+    heavy_slots.try_take("a", 1000)
+    monkeypatch.setattr(heavy_slots.os, "getpid", lambda: 4242)
+    assert "'a'" in heavy_slots.try_take("a", 1000)
+    heavy_slots.release("a")  # not its row, so the first holder keeps the line
+    assert len(heavy_slots.live_rows()) == 1
+
+
 def test_retaking_own_slot_is_fine():
     assert heavy_slots.try_take("a", 1000) is None
     assert heavy_slots.try_take("a", 1000) is None

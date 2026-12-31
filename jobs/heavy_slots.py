@@ -56,15 +56,18 @@ def try_take(holder: str, need_mb: float, *, floor_mb: float = 0.0, description:
         pre = [r for r in _rows(conn) if _alive(r, now)]
         conn.execute("BEGIN IMMEDIATE")
         live = [r for r in _rows(conn) if r in pre or _alive(r, now)]
-        if any(r["holder"] == holder for r in live):
-            conn.execute("UPDATE heavy_lock SET heartbeat_at = ? WHERE holder = ?", (now, holder))
+        # The name alone is not an identity: a second process using it must wait, not share the row.
+        if any(r["holder"] == holder and r["owner_pid"] == os.getpid() for r in live):
+            conn.execute("UPDATE heavy_lock SET heartbeat_at = ? WHERE holder = ? AND owner_pid = ?", (now, holder, os.getpid()))
             conn.commit()
             return None
-        others = [r for r in live]
-        if others:
+        if live:
             conn.execute("ROLLBACK")
-            return f"waiting for '{others[0]['holder']}' to finish"
-        reading = memory_headroom.read_memory_mb("ram")
+            return f"waiting for '{live[0]['holder']}' to finish"
+        try:
+            reading = memory_headroom.read_memory_mb("ram")
+        except Exception:
+            reading = None
         if reading is not None and reading[1] - need_mb < floor:
             conn.execute("ROLLBACK")
             return (f"waiting for RAM: {reading[1] / 1024:.1f} GB free, need {need_mb / 1024:.1f} GB "
@@ -78,11 +81,12 @@ def try_take(holder: str, need_mb: float, *, floor_mb: float = 0.0, description:
 
 def heartbeat(holder: str) -> None:
     with contextlib.closing(db.get_conn()) as conn:
-        conn.execute("UPDATE heavy_lock SET heartbeat_at = ? WHERE holder = ?", (time.time(), holder))
+        conn.execute("UPDATE heavy_lock SET heartbeat_at = ? WHERE holder = ? AND owner_pid = ?",
+                     (time.time(), holder, os.getpid()))
         conn.commit()
 
 
 def release(holder: str) -> None:
     with contextlib.closing(db.get_conn()) as conn:
-        conn.execute("DELETE FROM heavy_lock WHERE holder = ?", (holder,))
+        conn.execute("DELETE FROM heavy_lock WHERE holder = ? AND owner_pid = ?", (holder, os.getpid()))
         conn.commit()

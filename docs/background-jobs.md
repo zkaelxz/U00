@@ -343,7 +343,7 @@ load on the GPU, the job falls back to CPU, finishes `done`, and says so in its 
 
 ## The heavy-job line
 
-`jobs/heavy_slots.py` keeps a one-at-a-time line for heavy jobs that need free RAM, in the `heavy_lock` table of library.db. A job starts only when no other heavy job holds the line and free RAM minus its need stays above the larger of the Keep free RAM setting and the caller's own floor. A row with a dead owner or a heartbeat older than `HEAVY_LOCK_STALE_SECONDS` is taken over. An unreadable RAM figure never blocks. Outside scripts join with `python tools/heavy_wait.py --name N --need-gb G -- <command>`, which waits, heartbeats while the command runs and frees the line at the end. The line is separate from the GPU guard: a job that needs both takes both.
+`jobs/heavy_slots.py` keeps a one-at-a-time line for heavy jobs that need free RAM, in the `heavy_lock` table of library.db. A job starts only when no other heavy job holds the line and free RAM minus its need stays above the larger of the Keep free RAM setting and the caller's own floor. A row with a dead owner or a heartbeat older than `HEAVY_LOCK_STALE_SECONDS` is taken over. An unreadable RAM figure never blocks. Outside scripts join with `python tools/heavy_wait.py --name N --need-gb G -- <command>`, which waits, heartbeats while the command runs and frees the line at the end; a hard kill of the wrapper (not Ctrl-C) frees the line but leaves the command running. The wrapper uses the library.db of the checkout it runs from, so it must point at the server's library for the line to be shared. The line is separate from the GPU guard: a job that needs both takes both.
 
 ## Cancel
 
