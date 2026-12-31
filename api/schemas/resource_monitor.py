@@ -4,7 +4,7 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-__all__ = ["ResourceMetric", "ResourceReadings", "HeavyJob", "HomeService", "HomeStatus", "HomeServicesRequest"]
+__all__ = ["ResourceMetric", "ResourceReadings", "HeavyJob", "HomeService", "HomeServiceEntry", "HomeStatus", "HomeServicesRequest"]
 
 
 class ResourceMetric(BaseModel):
