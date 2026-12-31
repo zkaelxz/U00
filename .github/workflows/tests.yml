@@ -428,7 +428,7 @@ jobs:
             tests/test_scanlate_stamp.py tests/test_scanlate_regress.py tests/test_transcribe_service.py tests/test_transcribe_script_conversion.py tests/test_vtuber_name_packs.py tests/test_claude_read.py \
             tests/test_api_comic_region_edit.py tests/test_api_scanlate_hand_erase.py tests/test_glossary_phonetic.py \
             tests/test_glossary_variants_service.py tests/test_scanlate_koharu.py tests/test_scanlate_sfx.py \
-            tests/test_sources_series_match.py tests/test_transcribe_hardsub.py --junitxml=optional-tests.xml
+            tests/test_sources_series_match.py tests/test_transcribe_hardsub.py tests/test_scanlate_small_sfx.py --junitxml=optional-tests.xml
 
       # A skip counts as a pass, so a library this job stopped installing would turn its tests
       # into green skips; the checker fails on any skip reason it doesn't expect.

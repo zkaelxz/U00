@@ -55,7 +55,8 @@ def _dir() -> str:
 # "14" (DRAW_VERSION only): boxes drawn tight round the letters are cleaned and lettered like loose ones, and a line that fits is not shortened.
 # "7" (READ_VERSION only): text on the edge of a joined picture is read and lettered, and a caption boxed twice is lettered once.
 # "15" (DRAW_VERSION only): the glow of lettering on a pale speckled ground is sampled from the text mask and erased.
-READ_VERSION = "7"
+# "8" (READ_VERSION only): small and medium Korean sound words the finder scores under its bar are read and lettered.
+READ_VERSION = "8"
 DRAW_VERSION = "15"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
