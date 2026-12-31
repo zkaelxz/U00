@@ -259,24 +259,32 @@ def drop_read_again_fragments(regions: list) -> int:
     """Removes a balloon region whose box lies mostly inside a bigger one's and whose text is a
     piece of the bigger one's: the same lettering read twice, which was erased, translated and
     lettered twice over itself. A different text inside a bigger box is its own balloon and stays.
+    A text of READ_AGAIN_PARTIAL_MIN_CHARS or more that is the head or tail of a longer one is dropped
+    on a smaller overlap, whichever box is bigger: the detector sometimes boxes one balloon twice, the
+    second box shifted over only part of it, so its overlap is under half and its area can be the larger.
     Returns how many it dropped."""
     def squash(region):
         return "".join((region.get("source_text") or "").split())
 
-    def inside(small, big):
+    def overlap_share(small, big):
         w = min(small["x"] + small["w"], big["x"] + big["w"]) - max(small["x"], big["x"])
         h = min(small["y"] + small["h"], big["y"] + big["h"]) - max(small["y"], big["y"])
-        return w > 0 and h > 0 and w * h >= scanlate_tuning.READ_AGAIN_OVERLAP * small["w"] * small["h"]
+        return w * h / (small["w"] * small["h"]) if w > 0 and h > 0 else 0.0
 
+    t = scanlate_tuning
     drop = []
     for i, small in enumerate(regions):
         text = squash(small)
         if len(text) < 2 or (small.get("kind") or "bubble") != "bubble":
             continue
         for j, big in enumerate(regions):
-            if (j != i and (big.get("kind") or "bubble") == "bubble"
-                    and small["w"] * small["h"] < big["w"] * big["h"]
-                    and inside(small, big) and text in squash(big)):
+            if j == i or (big.get("kind") or "bubble") != "bubble" or text not in squash(big):
+                continue
+            share = overlap_share(small, big)
+            mostly_inside = share >= t.READ_AGAIN_OVERLAP and small["w"] * small["h"] < big["w"] * big["h"]
+            half_read = (len(text) >= t.READ_AGAIN_PARTIAL_MIN_CHARS and len(text) < len(squash(big))
+                         and share >= t.READ_AGAIN_PARTIAL_OVERLAP)
+            if mostly_inside or half_read:
                 drop.append(i)
                 break
     for i in reversed(drop):

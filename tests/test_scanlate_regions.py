@@ -1444,6 +1444,30 @@ class TestReadAgainFragments:
         regions = [self._r(0, 1330, 560, 280, "A B\nC D"), self._r(400, 1400, 281, 164, "CD")]
         assert drop_read_again_fragments(regions) == 1
 
+    def test_a_balloon_boxed_twice_with_the_second_box_over_only_part_of_it_keeps_the_whole_line(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        whole = self._r(438, 0, 326, 211, "既然碰巧粉丝\n也在桐城，\n不如……")
+        half = self._r(384, 109, 380, 199, "也在桐城，\n不如……")
+        assert half["w"] * half["h"] > whole["w"] * whole["h"]
+        regions = [whole, half]
+        assert drop_read_again_fragments(regions) == 1
+        assert regions == [whole]
+
+    def test_two_balloons_that_overlap_a_little_stay_whatever_they_repeat(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        long_line = self._r(100, 100, 400, 200, "不，我不会的")
+        for text, x in (("不会", 420), ("我不会的", 420), ("我不会的", 440)):
+            reply = self._r(x, 250, 300, 200, text)
+            regions = [long_line, reply]
+            assert drop_read_again_fragments(regions) == 0, (text, x)
+            assert len(regions) == 2
+
+    def test_a_short_reply_repeating_a_word_is_never_a_half_read_balloon(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        for share_x in (200, 300, 380):
+            regions = [self._r(100, 100, 400, 200, "No, I won't"), self._r(share_x, 100, 400, 200, "No")]
+            assert drop_read_again_fragments(regions) == 0
+
 
 class TestOutlinelessGuesses:
     """Unsure ML boxes, decided in classify_text_regions (rule unsure_no_balloon)."""
