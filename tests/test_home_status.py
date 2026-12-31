@@ -80,3 +80,8 @@ def test_damaged_line_file_keeps_the_services_list(isolated_db, folder):
     svc.set_services([{"name": "Media", "port": 1}])
     out = svc.snapshot()
     assert out["heavy_job"] is None and out["services"] == [{"name": "Media", "up": False}]
+
+
+def test_a_path_as_the_job_label_is_not_sent(isolated_db, folder):
+    heavy_line.try_take(folder, "C:/Users/someone/run", 1024)
+    assert svc.snapshot()["heavy_job"]["name"] == "A heavy job"

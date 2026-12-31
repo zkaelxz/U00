@@ -1,4 +1,4 @@
-"""Schemas for Diagnostics > "Resources" (GET /api/diagnostics/resources): the resource monitor's last readings and each alert rule's standing. Numbers, booleans and fixed labels only."""
+"""Schemas for Diagnostics > "Resources" (GET /api/diagnostics/resources): the resource monitor's last readings and each alert rule's standing. Numbers, booleans and fixed labels, plus the heavy-job line's label and the listed services' names (no ports)."""
 
 from typing import List, Literal, Optional
 

@@ -64,9 +64,13 @@ def _heavy_job():
         return None
     try:
         since = float(job["since"]) if job.get("since") else None
-        return {"name": str(job["name"]), "need_gb": round(float(job.get("need_mb") or 0) / 1024, 1),
+        name = str(job["name"]).strip()
+        # The label is typed on a command line and goes to phones, so it must look like a label, not a path.
+        if not _NAME.match(name) or "/" in name or "\\" in name:
+            name = "A heavy job"
+        return {"name": name, "need_gb": round(float(job.get("need_mb") or 0) / 1024, 1),
                 "running_seconds": None if since is None else max(0, round(time.time() - since))}
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None  # a damaged line file must not take the services list down with it
 
 
