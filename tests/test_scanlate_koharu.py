@@ -56,6 +56,17 @@ def test_a_sound_effect_outside_balloons_is_free_text_and_one_inside_is_letterin
     assert set(next(b for b in boxes if b["label"] == "bubble")["member_labels"]) == {"bubble", "text_bubble"}
 
 
+def test_a_sound_effect_half_over_the_balloons_edge_keeps_its_whole_box():
+    boxes = koharu.to_detector_boxes([
+        _det("bubble", 100, 100, 300, 400),
+        _det("text", 150, 150, 250, 250),
+        _det("onomatopoeia", 278, 300, 318, 370),
+    ], 1000, 1500)
+    balloon = next(b for b in boxes if b["label"] == "bubble")
+    assert {"x": 278, "y": 300, "w": 40, "h": 70} in [*balloon["text_boxes"], *(
+        {k: b[k] for k in "xywh"} for b in boxes if b is not balloon)]
+
+
 def test_boxes_are_cut_to_the_page_and_slivers_dropped():
     boxes = koharu.to_detector_boxes([
         _det("text", -20, -10, 60, 300),

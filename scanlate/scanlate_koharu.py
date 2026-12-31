@@ -24,6 +24,8 @@ _THRESHOLDS = {"text": 0.25, "onomatopoeia": 0.3, "bubble": 0.5, "panel": 0.4}
 KOHARU_VRAM_MB = 3000
 # A text line counts as a balloon's lettering when this share of it lies inside the balloon.
 _IN_BALLOON_SHARE = 0.5
+# A sound effect drawn across a balloon's outline lies half in its box and is not its speech.
+_SFX_IN_BALLOON_SHARE = 0.75
 
 _lock = threading.Lock()
 _model = None
@@ -207,7 +209,7 @@ def _clipped_to(inner: dict, outer: dict) -> dict:
 
 def to_detector_boxes(detections: list, page_w: int, page_h: int) -> list:
     """Koharu's detections in the live detector's box format and labels (detect_bubbles_ml):
-    a balloon is "bubble"; a text line or sound effect mostly inside a balloon is that balloon's
+    a balloon is "bubble"; a text line mostly inside a balloon, or a sound effect well inside it, is that balloon's
     lettering ("text_bubble", cut to the balloon so dedupe_overlapping_boxes folds it in); other
     text lines and sound effects are "text_free", which merge_fragment_boxes joins into blocks and the
     classifier then judges by pixels as for the live detector (Koharu's sound-effect class also covers
@@ -225,10 +227,11 @@ def to_detector_boxes(detections: list, page_w: int, page_h: int) -> list:
         box["confidence"] = det["score"]
         (balloons if det["cls"] == "bubble" else letters).append((det["cls"], box))
     boxes = [dict(b, label="bubble") for _, b in balloons]
-    for _, box in letters:
+    for cls, box in letters:
         best = max(((_share_inside(box, b), b) for _, b in balloons), default=(0.0, None),
                    key=lambda t: t[0])
-        if best[1] is not None and best[0] >= _IN_BALLOON_SHARE:
+        needed = _SFX_IN_BALLOON_SHARE if cls == "onomatopoeia" else _IN_BALLOON_SHARE
+        if best[1] is not None and best[0] >= needed:
             boxes.append(dict(_clipped_to(box, best[1]), label="text_bubble"))
         else:
             boxes.append(dict(box, label="text_free"))
