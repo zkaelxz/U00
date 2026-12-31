@@ -231,3 +231,10 @@ def test_a_glow_on_a_pale_ground_is_sampled_from_the_named_lettering():
 def test_lettering_named_as_nothing_leaves_no_strokes_to_have_a_glow():
     page, letters = _glow_on_pale_ground()
     assert scanlate_halo.sample_glow(page, {"x": 0, "y": 0, "w": 240, "h": 140}, np.zeros_like(letters)) is None
+
+
+def test_a_thin_text_mask_does_not_lose_a_glow_the_brightness_test_finds():
+    page = _glow_crop((230, 120, 30))
+    box = {"x": 0, "y": 0, "w": 200, "h": 100}
+    assert scanlate_halo.sample_glow(page, box, np.zeros(page.shape[:2], bool)) is None
+    assert scanlate_halo.sample_glow_of_lettering(page, box, np.zeros(page.shape[:2], bool)) is not None

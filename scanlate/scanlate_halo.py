@@ -118,6 +118,12 @@ def paint(page, text_mask: Image.Image, edge: tuple, size: int, box: dict, glow:
         page.paste(Image.new("RGB", shadow.size, edge), (x0, y0), ImageChops.multiply(shadow, inside))
 
 
+def sample_glow_of_lettering(page_bgr, box: dict, letters) -> tuple | None:
+    """`sample_glow` limited to the lettering `letters` names, and without that limit when it finds
+    nothing: a text mask that marks the strokes thinly must not lose a glow the brightness test found."""
+    return sample_glow(page_bgr, box, letters) or sample_glow(page_bgr, box)
+
+
 def sample_glow(page_bgr, box: dict, letters=None) -> tuple | None:
     """RGB of the coloured glow round the source's light lettering in `box`, or None. Read from the
     page before the lettering is erased: the pixels just outside the light strokes that are clearly
