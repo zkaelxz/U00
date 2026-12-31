@@ -590,7 +590,6 @@ def init_db():
         _create_misheard_table(conn)
         _create_library_tool_tables(conn)
         _create_job_tables(conn)
-        _create_heavy_lock_table(conn)
         _create_activity_table(conn)
         _create_usage_counts_table(conn)
         _create_metadata_research_tables(conn)
@@ -650,8 +649,7 @@ from db.schema import (  # noqa: E402,F401
     _create_word_replacement_table)
 
 from db.schema_system import (  # noqa: E402,F401
-    _create_activity_table, _create_auth_tables, _create_heavy_lock_table, _create_job_tables,
-    _create_usage_counts_table,
+    _create_activity_table, _create_auth_tables, _create_job_tables, _create_usage_counts_table,
     _init_benchmark_lab_schema)
 
 

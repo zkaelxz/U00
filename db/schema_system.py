@@ -41,22 +41,6 @@ def _create_usage_counts_table(conn):
     """)
 
 
-def _create_heavy_lock_table(conn):
-    conn.executescript("""
-        -- One row per running heavy job (a test run or a bench from outside the
-        -- app, or the app's own): heavy jobs start one at a time and only when
-        -- enough RAM is free. See jobs/heavy_slots.py.
-        CREATE TABLE IF NOT EXISTS heavy_lock (
-            holder TEXT PRIMARY KEY,
-            description TEXT,
-            need_mb REAL NOT NULL,
-            acquired_at REAL NOT NULL,
-            heartbeat_at REAL NOT NULL,
-            owner_pid INTEGER
-        );
-    """)
-
-
 def _create_job_tables(conn):
     conn.executescript("""
 
