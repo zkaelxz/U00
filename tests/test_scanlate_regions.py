@@ -1462,6 +1462,20 @@ class TestReadAgainFragments:
             assert drop_read_again_fragments(regions) == 0, (text, x)
             assert len(regions) == 2
 
+    def test_a_refrain_a_middle_piece_and_a_box_just_under_the_limit_stay(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        line = "我不知道你在说什么吧"
+        for whole_text, part_text, y in (("哈哈哈哈哈哈", "哈哈哈哈", 100),   # a refrain, not a half read
+                                         (line, "知道你在", 100),               # a middle piece, not a head or tail
+                                         (line, "我不知道你", 250)):            # a quarter of its box inside
+            regions = [self._r(100, 100, 400, 200, whole_text), self._r(100, y, 400, 200, part_text)]
+            assert drop_read_again_fragments(regions) == 0, part_text
+
+    def test_a_head_of_the_line_in_a_box_over_a_third_inside_is_the_same_balloon_boxed_twice(self):
+        from scanlate.scanlate_regions import drop_read_again_fragments
+        regions = [self._r(100, 100, 400, 200, "我不知道你在说什么吧"), self._r(100, 220, 400, 200, "我不知道你")]
+        assert drop_read_again_fragments(regions) == 1
+
     def test_a_short_reply_repeating_a_word_is_never_a_half_read_balloon(self):
         from scanlate.scanlate_regions import drop_read_again_fragments
         for share_x in (200, 300, 380):

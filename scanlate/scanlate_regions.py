@@ -260,7 +260,8 @@ def drop_read_again_fragments(regions: list) -> int:
     piece of the bigger one's: the same lettering read twice, which was erased, translated and
     lettered twice over itself. A different text inside a bigger box is its own balloon and stays.
     A text of READ_AGAIN_PARTIAL_MIN_CHARS or more that is the head or tail of a longer one is dropped
-    on a smaller overlap, whichever box is bigger: the detector sometimes boxes one balloon twice, the
+    on a smaller overlap, whichever box is bigger (a refrain of one or two characters, "ha ha ha ha", is
+    not a half read and stays): the detector sometimes boxes one balloon twice, the
     second box shifted over only part of it, so its overlap is under half and its area can be the larger.
     Returns how many it dropped."""
     def squash(region):
@@ -282,7 +283,9 @@ def drop_read_again_fragments(regions: list) -> int:
                 continue
             share = overlap_share(small, big)
             mostly_inside = share >= t.READ_AGAIN_OVERLAP and small["w"] * small["h"] < big["w"] * big["h"]
-            half_read = (len(text) >= t.READ_AGAIN_PARTIAL_MIN_CHARS and len(text) < len(squash(big))
+            whole = squash(big)
+            half_read = (len(text) >= t.READ_AGAIN_PARTIAL_MIN_CHARS and len(text) < len(whole)
+                         and len(set(text)) > 2 and (whole.startswith(text) or whole.endswith(text))
                          and share >= t.READ_AGAIN_PARTIAL_OVERLAP)
             if mostly_inside or half_read:
                 drop.append(i)
