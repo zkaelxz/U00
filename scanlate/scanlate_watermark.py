@@ -12,9 +12,11 @@ from collections.abc import Sequence
 
 import numpy as np
 
+# The ending is not \b: a site's promo runs straight on from its address ("site.com观看"), and a CJK letter is a word
+# character, so \b found no end to the address there.
 _DOMAIN = re.compile(
     r"(https?:/|www\.|\b[a-z0-9][a-z0-9-]{1,}\.(?:com|net|org|co|kr|cc|me|tv|xyz|top|site|"
-    r"info|io|jp|cn|tw|to|app|vip|club|moe)\b|@[a-z0-9_]{3,})", re.I)
+    r"info|io|jp|cn|tw|to|app|vip|club|moe)(?![a-z0-9_])|@[a-z0-9_]{3,})", re.I)
 
 # Scanlators' credit lines come out of OCR as one Latin run with a dot inside ("Feaserasa.cripmon"),
 # which no list of domains covers. Two runs of four letters or more joined by a dot with no space

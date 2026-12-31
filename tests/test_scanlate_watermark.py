@@ -468,3 +468,13 @@ def test_pale_lettering_of_a_balloon_beside_a_stamp_is_kept():
     scanlate_render._erase_site_stamps(page, [dict(_STAMP), _r("a", x=150, y=420, w=60, h=40)])
     assert (page[420:460, 150:210] == before[420:460, 150:210]).all()
     assert page[505:525, 100:240].min() > 230
+
+
+def test_a_promo_run_on_from_its_address_is_still_a_site_mark_and_only_its_line_is_cut():
+    from scanlate.scanlate_watermark import flag_site_marks, looks_like_site_mark
+    assert looks_like_site_mark("site-name.com观看，最快最稳，广告最少")
+    assert not looks_like_site_mark("a.community")
+    region = {"x": 0, "y": 0, "w": 600, "h": 300, "skip": False,
+              "source_text": "site-name.com观看，最快最稳，广告最少\n当你在夜空中寻觅许久后，\n突然发现一"}
+    assert flag_site_marks([region]) == 0
+    assert region["source_text"] == "当你在夜空中寻觅许久后，\n突然发现一"
