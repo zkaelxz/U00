@@ -435,6 +435,33 @@ def _ground_is_dark(page, box: dict) -> bool:
     return background_is_dark(cv2.cvtColor(_surround(page, box)[None], cv2.COLOR_BGR2GRAY))
 
 
+_BAR_NEAR_PX = 8                # the bar's own ground, this close to its letters
+_BAR_DARK_GRAY = 70
+_BAR_LIGHT_GRAY = 150
+_BAR_DARK_SHARE = 0.4           # of that ground; the letters' neighbours cover part of a narrow bar
+_BAR_LETTERS_SHARE = 0.2        # of the loose lettering mask, for the light letters in it
+_BAR_PAPER_SHARE = 0.5          # of the rest of the box, which can hold the ends of the bar
+
+
+def headline_on_bar(page, box: dict, text_mask) -> dict | None:
+    """`box` as a sign close round its letters, when they are light on a dark bar on light paper, such as a
+    newspaper's headline; else None. Read by brightness alone, the bar is the ink there, and it was erased
+    with the letters; the paper in a wider box brings the print round the bar into the erase."""
+    import cv2
+    area = np.s_[max(0, box["y"]):box["y"] + box["h"], max(0, box["x"]):box["x"] + box["w"]]
+    letters, gray = text_mask[area].astype(np.uint8), cv2.cvtColor(page[area], cv2.COLOR_BGR2GRAY)
+    if not letters.any():
+        return None
+    distance = cv2.distanceTransform(1 - letters, cv2.DIST_L2, 5)
+    near, rest = (distance > 3) & (distance <= _BAR_NEAR_PX), distance > _BAR_NEAR_PX
+    if not (near.any() and rest.any() and (gray[near] < _BAR_DARK_GRAY).mean() >= _BAR_DARK_SHARE
+            and (gray[letters > 0] > _BAR_LIGHT_GRAY).mean() >= _BAR_LETTERS_SHARE
+            and (gray[rest] > _BAR_LIGHT_GRAY).mean() >= _BAR_PAPER_SHARE):
+        return None
+    x, y, w, h = cv2.boundingRect(letters)
+    return {**box, "kind": "sign", "kind_rule": "headline", "x": max(0, box["x"]) + x, "y": max(0, box["y"]) + y, "w": w, "h": h}
+
+
 # Lettering strokes are thinner than this; a bright area wider than it is art (a face, a moon).
 _STROKE_KERNEL_PX = 21
 _STROKE_LIFT = 45               # how much brighter than the ground round it a stroke is

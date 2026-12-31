@@ -283,6 +283,23 @@ DARK_BALLOON_TEXT_MARGIN_PX = 14
 # A part of a near-black balloon narrower than this share of its width or height is its tail or a
 # bump, no room for text.
 DARK_BALLOON_TAIL_SHARE = 0.4
+# A see-through grey or brown balloon inside a light outline: no lighter than MAX_TONE, with at least MIN_SHARE of
+# its inside within SPREAD of its tone; its lettering, the glow round that and the art behind it take the rest.
+TINTED_BALLOON_MAX_TONE = 190
+TINTED_BALLOON_SPREAD = 12
+TINTED_BALLOON_MIN_SHARE = 0.6
+# The detector's box takes in a burst's points and the part that a bright picture shows through.
+TINTED_BALLOON_BOX_COVER = 0.6
+# Its lettering differs from its tone by at least MARK_CONTRAST; what is this close to the lettering and more
+# than GLOW_CONTRAST off the tone is the lettering's soft halo.
+TINTED_BALLOON_MARK_CONTRAST = 45
+TINTED_BALLOON_GLOW_PX = 16
+TINTED_BALLOON_GLOW_CONTRAST = 4
+# Light marks at the page's edge are a cut balloon's own lettering while their strokes are no thicker than this
+# share of its smaller side; hair or a face that crosses it there is.
+CUT_LETTERING_MAX_STROKE = 0.1
+# In the middle of a balloon, a tone darker than this is easier to read in white than in black.
+BALLOON_WHITE_TEXT_BELOW = 117
 # A light balloon on a black panel: one light area fills at least this share of the box's middle half
 # (real ones read 0.72 and 0.93), is at least this much paper rather than ink (0.90 and 0.96), and holds
 # at least this many separate ink marks (15 and 15). The marks keep out a dark balloon with one heavy
@@ -500,6 +517,9 @@ TYPESET_SIDE_PAD_EM = 0.25
 TILT_MIN_DEG = 10.0
 TILT_MAX_DEG = 45.0
 TILT_MIN_GAIN = 1.25
+# At TILT_MAX_DEG itself: level and vertical lettering reached 2.26 there on the test pages, a line that
+# does slant that far 2.5 to 6.
+TILT_END_MIN_GAIN = 2.5
 TILT_MIN_INK_PX = 40
 TILT_MIN_CHARS = 3
 TILT_GLYPH_MAX_OF_BOX = 0.4

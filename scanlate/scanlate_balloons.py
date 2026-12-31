@@ -80,6 +80,10 @@ def _classified(gray, b: dict) -> dict:
     return out
 
 
+LIGHT_KIND_CONFIDENCE = 0.75
+# Of a sentence first taken for a sound effect; no other rule gives a sign this one, so it names the rule.
+# Under ART_SIGN_MAX_CONFIDENCE, so lettering too tangled in the drawing to be erased is still left as drawn.
+SENTENCE_SIGN_CONFIDENCE = 0.45
 # kind_confidence of a balloon by the shape that showed it. No other shape may share the guessed outline's:
 # saved boxes keep only this number, and the lettering tells a guess by it.
 _SHAPE_CONFIDENCE = {"outlined_interior": scanlate_tuning.GUESSED_OUTLINE_CONFIDENCE, "flat_dark": 0.58,
@@ -114,7 +118,7 @@ def decide_kind(b: dict, gray, roi, box: tuple, light_share: float) -> tuple:
         if unsure and not shape:
             return "sign", 0.35, "unsure_no_balloon"
         edge_aligned = x < w * 0.05 or (x + bw) > w * 0.95
-        return ("narration" if bw / max(bh, 1) > 3.0 and edge_aligned else "bubble"), 0.75, "light"
+        return ("narration" if bw / max(bh, 1) > 3.0 and edge_aligned else "bubble"), LIGHT_KIND_CONFIDENCE, "light"
     if shape:
         return "bubble", _SHAPE_CONFIDENCE[shape], shape
     mean_val = float(roi.mean())
@@ -173,14 +177,15 @@ def paper_balloon_in(box) -> bool:
     return int((marks >= t.PAPER_BALLOON_MARK_PX).sum()) >= t.PAPER_BALLOON_MIN_MARKS
 
 
-def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
+def dark_balloon_inside(gray, x: int, y: int, w: int, h: int, tinted: bool = False):
     """(mask, x0, y0) of the dark inside of the balloon that holds the box (x, y, w, h) of `gray`,
     the mask in the coordinates of the area starting at (x0, y0); None when the box lies in no such
     balloon. The balloon is dark and closed, with a light outline. The inside is the dark region round the lettering; it must not reach the edge of the
     area looked at, must cover nearly all of the box (a box may stick out a few pixels past a
     balloon's own outline), and must be ringed by light pixels, which is what tells it from a
     dark patch of art. A light outline that runs into the page's paper does not matter: only the
-    inside is traced."""
+    inside is traced. `tinted` also takes a see-through balloon of one grey or brown tone, which only
+    the ML detector's word tells from outlined lettering on a flat wall."""
     import cv2
 
     t = scanlate_tuning
@@ -211,7 +216,9 @@ def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
     if ((cx <= 0 and x0 > 0) or (cy <= 0 and y0 > 0)
             or (cx + cw >= roi.shape[1] and x1 < pw) or (cy + ch >= roi.shape[0] and y1 < ph)):
         return None
-    contours, _ = cv2.findContours((labels == label).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    body = (labels == label).astype(np.uint8)
+    _close_along_page_edge(body, light, t.CUT_LETTERING_MAX_STROKE * min(w, h), (y0 == 0, y1 == ph, x0 == 0, x1 == pw))
+    contours, _ = cv2.findContours(body, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     filled = np.zeros_like(dark)
     cv2.drawContours(filled, contours, -1, 1, thickness=-1)
     hull = cv2.contourArea(cv2.convexHull(max(contours, key=cv2.contourArea)))
@@ -219,20 +226,65 @@ def dark_balloon_inside(gray, x: int, y: int, w: int, h: int):
         return None
     # Off-white paper below CLASSIFY_LIGHT_LEVEL (a halftone balloon with a spiky outline) traces as a
     # "dark" inside; a dark balloon's inside, lettering included, is dark.
-    if float(np.median(roi[filled > 0])) > t.CLASSIFY_DARK_GRAY:
+    if float(np.median(roi[filled > 0])) > (t.TINTED_BALLOON_MAX_TONE if tinted else t.CLASSIFY_DARK_GRAY):
         return None
     filled = cv2.dilate(filled, seal_kernel)
     # The inside's bounding box, not its pixels: an oval balloon's corners are outside it however
     # well the box fits.
     overlap = (max(0, min(cx + cw, bx1) - max(cx, bx0)) * max(0, min(cy + ch, by1) - max(cy, by0)))
-    if overlap < t.CLASSIFY_OUTLINE_BOX_COVER * (bx1 - bx0) * (by1 - by0):
+    paper = (filled > 0) & (roi <= t.CLASSIFY_LIGHT_LEVEL)
+    tinted = tinted and one_tone(roi[paper])
+    cover = t.TINTED_BALLOON_BOX_COVER if tinted else t.CLASSIFY_OUTLINE_BOX_COVER
+    if overlap < cover * (bx1 - bx0) * (by1 - by0):
         return None
     ring = (cv2.dilate(filled, np.ones((5, 5), np.uint8)) > 0) & (filled == 0)
     if not ring.any() or float((roi[ring] > t.CLASSIFY_LIGHT_LEVEL).mean()) < t.CLASSIFY_OUTLINE_RING_LIGHT:
         return None
-    if not _near_black_or_smooth_gradient(roi, (filled > 0) & (roi <= t.CLASSIFY_LIGHT_LEVEL)):
+    if not tinted and not _near_black_or_smooth_gradient(roi, paper):
         return None
     return filled, x0, y0
+
+
+def _close_along_page_edge(body, light, thickest: float, cut: tuple) -> None:
+    """Joins a balloon's inside `body` (0/1, in place) across the lettering that the page's own edge cuts, which
+    would count as outside the balloon: it is open to that edge. `cut`: whether the top, bottom, left and right side
+    are the page's edge. `light`: the light marks; one with strokes over `thickest` px is art, and stays outside."""
+    import cv2
+
+    if not any(cut):
+        return
+    count, labels = cv2.connectedComponents(light, connectivity=8)
+    thickness = np.zeros(count)
+    # Bordered: at the edge a mark is cut, not thicker.
+    bordered = cv2.copyMakeBorder(light, 1, 1, 1, 1, cv2.BORDER_CONSTANT)
+    inner = cv2.distanceTransform(bordered, cv2.DIST_L2, 5)[1:-1, 1:-1]
+    np.maximum.at(thickness, labels.ravel(), 2 * inner.ravel())
+    sides = (np.s_[0, :], np.s_[-1, :], np.s_[:, 0], np.s_[:, -1])
+    for side in (s for s, on_edge in zip(sides, cut) if on_edge):
+        edge, marks = body[side], labels[side]
+        at = np.flatnonzero(edge)
+        for start, end in zip(at[:-1], at[1:]):
+            if thickness[marks[start:end]].max() <= thickest:
+                edge[start:end] = 1
+
+
+def one_tone(body) -> bool:
+    """Whether the pixels `body` of a balloon's inside, dark lettering among them, are mostly one flat tone."""
+    t = scanlate_tuning
+    off = np.abs(body.astype(np.int16) - float(np.median(body)))
+    return float((off <= t.TINTED_BALLOON_SPREAD).mean()) >= t.TINTED_BALLOON_MIN_SHARE
+
+
+def with_kind_rule(b: dict) -> dict:
+    """`b` with the rule that set its kind. The library keeps only the kind and its confidence, which names the
+    rules that the erase and the lettering ask for."""
+    kind, confidence = b.get("kind") or "bubble", b.get("kind_confidence") or 0.0
+    if b.get("kind_rule") or kind not in ("bubble", "narration", "sign"):
+        return b
+    rules = ({SENTENCE_SIGN_CONFIDENCE: "wordy_sfx"} if kind == "sign" else
+             {scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE: "detector", LIGHT_KIND_CONFIDENCE: "light"})
+    rule = rules.get(confidence)
+    return dict(b, kind_rule=rule) if rule else b
 
 
 def _near_black_or_smooth_gradient(roi, inside) -> bool:
