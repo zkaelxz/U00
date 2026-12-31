@@ -190,6 +190,12 @@ def test_the_koharu_pick_replaces_only_the_ml_detector(monkeypatch, run_pick, ex
     assert settings_service.resolve_detect_backend(run_pick) == expected
 
 
+@pytest.mark.parametrize("language, expected", [("ja", "koharu"), (None, "koharu"), ("ko", "auto"), ("zh", "auto")])
+def test_a_hand_picked_koharu_is_kept_for_japanese_pages_only(monkeypatch, language, expected):
+    patch_setting(monkeypatch, "scanlate_detector", "koharu_highres")
+    assert settings_service.resolve_detect_backend("auto", language) == expected
+
+
 @pytest.mark.parametrize("language, usable, expected", [
     ("ja", True, "koharu"), ("ja", False, "auto"), ("ko", True, "auto"), ("zh", True, "auto"), (None, True, "auto")])
 def test_auto_uses_koharu_only_for_japanese_pages_it_can_run_on(monkeypatch, language, usable, expected):
