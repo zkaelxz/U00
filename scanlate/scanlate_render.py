@@ -118,7 +118,8 @@ def _shared_with_neighbours(ladder: list, sizes: list, boxes: list) -> list:
 
 
 def _stepped_sizes(steps: tuple, stepped: list, regions: list, starts: list, fitted: list, notes) -> list:
-    """The size each region is lettered at: the fitted size for the ones outside the steps (sound effects)."""
+    """The size each region is lettered at: the fitted size for the ones outside the steps (sound effects and
+    sizes typed by hand)."""
     sizes = list(fitted)
     settled, free = settle_sizes(steps, [starts[i] for i in stepped], [fitted[i] for i in stepped],
                                  [regions[i] for i in stepped])
@@ -739,7 +740,8 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                            squeeze=box_style.squeeze and (b.get("kind") or "bubble") == "bubble", **extra)
 
     starts = [_sfx_start(b) if b.get("kind") == "sfx" else b.get("font_size", 18) for b in to_render]
-    steps, stepped = size_steps(pil_img.size[0]), [i for i, b in enumerate(to_render) if b.get("kind") != "sfx"]
+    steps = size_steps(pil_img.size[0])
+    stepped = [i for i, b in enumerate(to_render) if b.get("kind") != "sfx" and not b.get("size_by_hand")]
     for i, step in zip(stepped, start_steps(steps, [starts[i] for i in stepped])):
         starts[i] = step
     scratch = pil_img.copy()

@@ -1426,6 +1426,22 @@ class TestEnglishIsLetteredInAFewSizes:
         sizes, free = scanlate_render.settle_sizes(steps, [23, 23, 23], [23, 23, 10], row)
         assert sizes == [23, 18, 10] and free == 1
 
+    def test_a_size_typed_in_the_editor_is_kept_and_leaves_its_neighbours_on_their_steps(self, tmp_path):
+        from PIL import Image
+        page = tmp_path / "page.png"
+        Image.new("RGB", (760, 1200), "white").save(page)
+        boxes = [{"id": i, "x": 60, "y": 60 + 370 * i, "w": 640, "h": 300, "kind": "bubble", "translated_text": "Hey",
+                  "font_size": size} for i, size in enumerate((24, 60, 12))]
+
+        def drawn(regions):
+            placed = []
+            img = Image.open(page).convert("RGB")
+            scanlate_render._letter_balloons(img, str(page), regions, np.asarray(img.convert("L")), None, None,
+                                             [None] * 3, placed=placed)
+            return [p["size"] for p in placed]
+        assert drawn(boxes) == [23, 23, 18]
+        assert drawn([boxes[0], {**boxes[1], "size_by_hand": 1}, {**boxes[2], "size_by_hand": 1}]) == [23, 60, 12]
+
 
 class TestRenderReportsTheDrawnSize:
     def test_the_report_carries_the_fitted_size(self):
