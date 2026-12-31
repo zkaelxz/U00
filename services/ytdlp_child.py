@@ -401,7 +401,13 @@ def run_worker(spec: dict, emit) -> None:
             last_emit[0] = now
             got = d.get("downloaded_bytes") or 0
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
-            emit({"progress": min(got / total, 1.0) if total else 0.0})
+            event = {"progress": min(got / total, 1.0) if total else 0.0}
+            # Shown beside the percentage so a slow site is told apart from a stuck job.
+            for key, field in (("speed", "speed"), ("eta", "eta")):
+                value = d.get(field)
+                if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < 10 ** 12:
+                    event[key] = int(value)
+            emit(event)
 
     max_seconds = min(spec.get("max_seconds") or MAX_DURATION_SECONDS, HARD_MAX_DURATION_SECONDS)
     part = _part(spec)
@@ -470,7 +476,7 @@ def main(argv=None) -> int:
     return 0
 
 
-_EVENT_KEYS = frozenset({"progress", "path", "title", "error", "missing", "rejected", "live",
+_EVENT_KEYS = frozenset({"progress", "speed", "eta", "path", "title", "error", "missing", "rejected", "live",
                          "estimate", "seconds", "link"})
 _LINK_TEXT_KEYS = ("status", "title", "channel", "upload_date")
 _LINK_KEYS = frozenset(_LINK_TEXT_KEYS + ("release_timestamp", "duration", "has_thumbnail",
@@ -519,7 +525,7 @@ def _valid_event(event) -> bool:
         return False
     if "link" in event and not _valid_link(event["link"]):
         return False
-    if any(k in event and not _count(event[k]) for k in ("estimate", "seconds")):
+    if any(k in event and not _count(event[k]) for k in ("estimate", "seconds", "speed", "eta")):
         return False
     if "rejected" in event:
         detail = event["rejected"]

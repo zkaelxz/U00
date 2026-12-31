@@ -443,3 +443,17 @@ def test_probe_strips_the_session_fields_from_the_info_dict(monkeypatch):
     assert "cookies" not in info and "http_headers" not in info
     assert "http_headers" not in info["formats"][0]
     assert "secret" not in json.dumps(out)
+
+
+def test_progress_event_accepts_speed_and_eta_only_as_counts():
+    assert ytdlp_child._valid_event({"progress": 0.2, "speed": 800_000, "eta": 11_000})
+    for bad in ({"progress": 0.2, "speed": -1}, {"progress": 0.2, "eta": "soon"},
+                {"progress": 0.2, "speed": True}):
+        assert not ytdlp_child._valid_event(bad)
+
+
+def test_progress_text_shows_speed_and_time_left():
+    from services import url_media_service as ums
+    assert ums._progress_text({"progress": 0.1}) == "Downloading..."
+    assert ums._progress_text({"speed": 1_048_576, "eta": 90}) == "Downloading... 1.0 MB/s, 1 min left"
+    assert ums._progress_text({"speed": 800_000, "eta": 11_520}) == "Downloading... 0.8 MB/s, 3 h 12 min left"
