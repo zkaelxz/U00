@@ -18,9 +18,11 @@ def test_only_balloon_kinds_are_capitalised_and_stored_text_is_kept():
              {"kind": "narration", "language": "zh", "translated_text": "Later"},
              {"kind": "sign", "language": "ko", "translated_text": "Open Door"},
              {"kind": "sfx", "language": "ko", "translated_text": "Boom"},
-             {"language": "ko", "translated_text": "No kind"}]
+             {"language": "ko", "translated_text": "No kind"},
+             {"kind": "sign", "kind_rule": "wordy_sfx", "language": "ko", "translated_text": "Why is unnie crying?"}]
     shown = scanlate_render._in_balloon_capitals(boxes)
-    assert [b["translated_text"] for b in shown] == ["HELLO THERE", "LATER", "Open Door", "Boom", "NO KIND"]
+    assert [b["translated_text"] for b in shown] == [
+        "HELLO THERE", "LATER", "Open Door", "Boom", "NO KIND", "WHY IS UNNIE CRYING?"]
     assert boxes[0]["translated_text"] == "Hello there"
 
 

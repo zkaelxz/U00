@@ -1998,6 +1998,14 @@ def _lettered_drama():
     return did, pid
 
 
+def test_many_tiny_texts_make_one_note():
+    notes = []
+    regions = [_region(i, reading_order=i) for i in range(4)]
+    scanlate_render._note_tiny_text(notes, regions, [6, 30, 8, 7])
+    assert [m for _level, m in notes] == ["Region 1, Region 3, Region 4 text fits only at 6 to 8px — may be illegible. "
+                                          "Review manually."]
+
+
 def test_a_render_note_names_the_box_by_the_page_views_number_and_says_nothing_of_opencv(isolated_db, monkeypatch):
     """Saved boxes keep no reading order: the tiny-text warning read "Region ?", and every render note but the
     missing-weights one was prefixed "Text cleanup fell back to OpenCV:" whatever it said."""

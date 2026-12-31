@@ -361,12 +361,17 @@ LETTERING_BOX_PAD = 0.2
 LETTERING_BOX_PAD_Y = 0.06
 LETTERING_BOX_MAX_MARK_SHARE = 0.25
 # Space between lines, and between the text and a balloon's outline.
-# Balloons whose starting sizes are within this ratio count as lettered alike, and
-# the cramped ones among them set a shared fit ratio; no balloon loses more than
-# 1 - MAX_SHRINK of the size it fitted, nor takes a ratio below MIN_RATIO.
-TYPESET_SIBLING_RATIO = 1.35
-TYPESET_SIBLING_MIN_RATIO = 0.7
-TYPESET_SIBLING_MAX_SHRINK = 0.75
+# English is lettered in a few sizes: NORMAL is this share of the page width, SMALL and BIG are
+# multiples of it, and LAST (of SMALL, never under MIN_READABLE) is the floor a text that does not fit
+# even at SMALL falls to. A text whose source lettering is under SMALL_BELOW of the page's median takes
+# SMALL, over BIG_ABOVE takes BIG. Boxes within JOINED_GAP of their short side share one size.
+TYPESET_STEP_PER_PAGE_WIDTH = 0.030
+TYPESET_STEP_SMALL = 0.8
+TYPESET_STEP_BIG = 1.4
+TYPESET_STEP_LAST = 0.8
+TYPESET_STEP_SMALL_BELOW = 0.75
+TYPESET_STEP_BIG_ABOVE = 1.4
+TYPESET_STEP_JOINED_GAP = 0.25
 TYPESET_LINE_GAP_PX = 4
 # Where the search for the size a balloon's text fits at starts: it only has to tell whether the
 # readable size is reached, and a search from a tall box's start size is slow.

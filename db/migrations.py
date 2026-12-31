@@ -429,6 +429,9 @@ def _migrate_scanlate_columns(conn):
     if "effects" not in bubble_cols:
         # JSON of the shadow, gradient and stretch set by hand (scanlate_effects.canonical); NULL is plain lettering.
         db._safe_alter(conn, "ALTER TABLE bubbles ADD COLUMN effects TEXT")
+    if "size_by_hand" not in bubble_cols:
+        # 1 = font_size was typed in the comic editor, so the render keeps it off the page's size steps.
+        db._safe_alter(conn, "ALTER TABLE bubbles ADD COLUMN size_by_hand INTEGER DEFAULT 0")
     page_cols = {r[1] for r in conn.execute("PRAGMA table_info(pages)").fetchall()}
     if "rev" not in page_cols:
         # rev is bumped by every id-preserving region write
