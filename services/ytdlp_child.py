@@ -401,13 +401,18 @@ def run_worker(spec: dict, emit) -> None:
             last_emit[0] = now
             got = d.get("downloaded_bytes") or 0
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
-            event = {"progress": min(got / total, 1.0) if total else 0.0}
+            # Bytes, not the rounded percentage: a slow long video sits on one percent for minutes,
+            # and the parent tells a stalled download from a slow one by the bytes moving.
+            event = {"progress": min(got / total, 1.0) if total else 0.0, "bytes": int(got)}
             # Shown beside the percentage so a slow site is told apart from a stuck job.
             for key, field in (("speed", "speed"), ("eta", "eta")):
                 value = d.get(field)
                 if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < 10 ** 12:
                     event[key] = int(value)
             emit(event)
+        elif d.get("status") == "finished":
+            # Merging and audio extraction print no progress; the parent must not read that as a stall.
+            emit({"finished": True})
 
     max_seconds = min(spec.get("max_seconds") or MAX_DURATION_SECONDS, HARD_MAX_DURATION_SECONDS)
     part = _part(spec)
@@ -476,7 +481,7 @@ def main(argv=None) -> int:
     return 0
 
 
-_EVENT_KEYS = frozenset({"progress", "speed", "eta", "path", "title", "error", "missing", "rejected", "live",
+_EVENT_KEYS = frozenset({"progress", "bytes", "finished", "speed", "eta", "path", "title", "error", "missing", "rejected", "live",
                          "estimate", "seconds", "link"})
 _LINK_TEXT_KEYS = ("status", "title", "channel", "upload_date")
 _LINK_KEYS = frozenset(_LINK_TEXT_KEYS + ("release_timestamp", "duration", "has_thumbnail",
@@ -521,11 +526,13 @@ def _valid_event(event) -> bool:
     if "progress" in event and (isinstance(progress, bool)
                                 or not isinstance(progress, (int, float))):
         return False
+    if "finished" in event and event["finished"] is not True:
+        return False
     if "live" in event and not isinstance(event["live"], dict):
         return False
     if "link" in event and not _valid_link(event["link"]):
         return False
-    if any(k in event and not _count(event[k]) for k in ("estimate", "seconds", "speed", "eta")):
+    if any(k in event and not _count(event[k]) for k in ("estimate", "seconds", "speed", "eta", "bytes")):
         return False
     if "rejected" in event:
         detail = event["rejected"]

@@ -1623,34 +1623,59 @@ class FakeClock:
 def test_the_wall_clock_is_long_only_for_real_long_work():
     clock = FakeClock()
     normal = svc._WallClock(extended=False, may_extend=False, clock=clock)
-    assert normal.ceiling == svc.MAX_WALL_SECONDS and normal.allowed == svc.MAX_WALL_SECONDS
+    assert normal.allowed == svc.MAX_WALL_SECONDS
     clock.now = svc.MAX_WALL_SECONDS + 1
     assert normal.expired()
     # "Download anyway" may extend, but only once the child reports a clip past the cap.
     clock = FakeClock()
     maybe = svc._WallClock(extended=False, may_extend=True, clock=clock)
-    assert maybe.ceiling == svc.MAX_WALL_SECONDS_LONG and maybe.allowed == svc.MAX_WALL_SECONDS
+    assert maybe.allowed == svc.MAX_WALL_SECONDS
     clock.now = svc.MAX_WALL_SECONDS + 1
     assert maybe.expired()
     maybe.extend()
     assert not maybe.expired() and maybe.allowed == svc.MAX_WALL_SECONDS_LONG
 
 
-@pytest.mark.parametrize("body, ceiling", [
-    ({"part_start": "0", "exact_cuts": True}, "normal"),            # no end: length unknown
-    ({"part_start": "0:10", "part_end": "0:40"}, "normal"),         # fast copy
-    ({"part_start": "0:10", "part_end": "0:40", "exact_cuts": True}, "long"),
-    ({"allow_long": True}, "long"),                                  # may extend once a long clip is reported
-])
-def test_the_long_wall_clock_is_not_given_to_every_request(client, env, monkeypatch, body, ceiling):
+def test_a_download_still_receiving_bytes_outlives_the_normal_limit_until_it_stalls():
+    clock = FakeClock()
+    wall = svc._WallClock(extended=False, may_extend=False, clock=clock)
+    clock.now = svc.MAX_WALL_SECONDS - 1
+    wall.note_bytes(1000)
+    clock.now = svc.MAX_WALL_SECONDS + 3000
+    wall.note_bytes(2000)                     # same percent, more bytes
+    assert not wall.expired()
+    clock.now += svc.STALL_SECONDS + 1        # nothing since
+    assert wall.expired() and svc._too_slow(wall) == svc._STALLED
+
+
+def test_joining_and_extracting_after_the_download_is_not_a_stall():
+    clock = FakeClock()
+    wall = svc._WallClock(extended=False, may_extend=False, clock=clock)
+    wall.note_bytes(5)
+    clock.now = svc.MAX_WALL_SECONDS + 1
+    wall.note_finished()
+    clock.now += 3 * svc.STALL_SECONDS
+    assert not wall.expired()
+    clock.now = svc.MAX_WALL_SECONDS_LONG + 1   # the hard cap still applies
+    assert wall.expired() and "6 hours" in svc._too_slow(wall)
+
+
+def test_a_download_that_never_reports_bytes_stops_at_the_normal_limit():
+    clock = FakeClock()
+    wall = svc._WallClock(extended=False, may_extend=False, clock=clock)
+    clock.now = svc.MAX_WALL_SECONDS + 1
+    assert wall.expired() and svc._too_slow(wall) == svc._TOO_SLOW
+
+
+def test_the_child_gets_the_hard_cap_for_every_request(client, env, monkeypatch):
     seen = []
     real = ytdlp_child.run_download
     monkeypatch.setattr(ytdlp_child, "run_download",
                         lambda tmp, spec, timeout, cancel, on_start=None: (seen.append(timeout), real(tmp, spec, timeout, cancel))[1])
     did = _drama()
     FakeYDL.script = {"duration": 3600}
-    assert _run(client, did, audio_only=False, **body)["status"] == "done"
-    assert seen == [svc.MAX_WALL_SECONDS_LONG if ceiling == "long" else svc.MAX_WALL_SECONDS]
+    assert _run(client, did, audio_only=False)["status"] == "done"
+    assert seen == [svc.MAX_WALL_SECONDS_LONG]
 
 
 def test_a_clip_past_the_normal_cap_extends_the_wall_clock(client, env, monkeypatch):

@@ -24,8 +24,8 @@ restart like every other in-memory job.
 Job `urlmedia_<drama_id>` downloads into a fresh `.urldl_*` temp folder in
 the drama folder (removed in `finally`) with capped yt-dlp options (see
 `services.ytdlp_child.ydl_options`): one item, no live streams, at most 6 h long
-(12 h with "Download anyway") and 2 h of wall clock (6 h for a clip past the cap or a
-re-encoded section, see _WallClock), no byte cap (a free-disk-space floor, polled on a
+(12 h with "Download anyway") and 2 h of wall clock, after which one that is still receiving
+bytes goes on until it stalls for 10 minutes or reaches 6 h (see _WallClock), no byte cap (a free-disk-space floor, polled on a
 timer, stops it instead, see _SpaceWatch), native downloader only (except a chosen
 part, and an HLS playlist the native downloader refuses (ytdlp_child.HLS_NATIVE_REFUSAL),
 which yt-dlp hands to ffmpeg: refused when cookie login is on), no
@@ -134,7 +134,12 @@ _DISK_NEARLY_FULL = "The drive is almost full, so the download was stopped."
 MIN_FREE_BYTES = 2 * 1024 ** 3
 FOLDER_ALLOWANCE = 3
 SPACE_CHECK_SECONDS = 2.0
-_TOO_SLOW = "The download took longer than 2 hours, so it was stopped."
+_SMALLER = "Audio only, or a lower picture quality, is much smaller and finishes sooner."
+_TOO_SLOW = f"The download took longer than 2 hours, so it was stopped. {_SMALLER}"
+_STALLED = f"The download made no progress for 10 minutes, so it was stopped. {_SMALLER}"
+# Past the normal limit a download that is still receiving bytes keeps going (a slow site, a very
+# long video); it is stopped when the bytes stop for this long, or at MAX_WALL_SECONDS_LONG.
+STALL_SECONDS = 10 * 60
 # A "Download anyway" video, or a re-encoded exact cut (about real time), can't
 # finish inside the normal wall clock.
 MAX_WALL_SECONDS_LONG = 6 * 60 * 60
@@ -619,8 +624,11 @@ def _progress_text(event: dict) -> str:
 
 
 def _too_slow(wall) -> str:
-    return _TOO_SLOW if wall == MAX_WALL_SECONDS else (
-        f"The download took longer than {int(wall // 3600)} hours, so it was stopped.")
+    if wall.stop_reason == "stalled":
+        return _STALLED
+    limit = wall.long if wall.stop_reason == "hard" else wall.allowed
+    return _TOO_SLOW if limit == MAX_WALL_SECONDS else (
+        f"The download took longer than {int(limit // 3600)} hours, so it was stopped. {_SMALLER}")
 
 
 class _WallClock:
@@ -636,7 +644,8 @@ class _WallClock:
         self.clock, self.started = clock, clock()
         self.base, self.long = MAX_WALL_SECONDS, MAX_WALL_SECONDS_LONG
         self.extended = extended
-        self.ceiling = self.long if (extended or may_extend) else self.base
+        self.stop_reason = None
+        self._bytes, self._moved_at, self._receiving = None, None, False
 
     @property
     def allowed(self) -> float:
@@ -645,8 +654,31 @@ class _WallClock:
     def extend(self) -> None:
         self.extended = True
 
+    def note_bytes(self, count: int) -> None:
+        """The child reports bytes received; a changed count is progress (it restarts per file)."""
+        if count != self._bytes:
+            self._bytes, self._moved_at = count, self.clock()
+        self._receiving = True
+
+    def note_finished(self) -> None:
+        self._receiving = False
+
     def expired(self) -> bool:
-        return self.clock() - self.started > self.allowed
+        now = self.clock()
+        elapsed = now - self.started
+        if elapsed <= self.allowed:
+            return False
+        if elapsed > self.long:
+            self.stop_reason = "hard"
+            return True
+        if self._moved_at is not None:
+            # Between files and while ffmpeg joins them no bytes arrive, which is not a stall.
+            if not self._receiving or now - self._moved_at <= STALL_SECONDS:
+                return False
+            self.stop_reason = "stalled"
+            return True
+        self.stop_reason = "limit"
+        return True
 
 
 def _free_floor() -> int:
@@ -716,7 +748,7 @@ def _run_child(job_id: str, tmp: str, spec: dict, wall, watch) -> tuple:
             return True
         return False
     path_ignored_logged = False
-    events = ytdlp_child.run_download(tmp, spec, wall.ceiling, stop_now,
+    events = ytdlp_child.run_download(tmp, spec, wall.long, stop_now,
                                       on_start=lambda pid: background_jobs.note_child(job_id, pid))
     try:
         for item in events:
@@ -733,7 +765,11 @@ def _run_child(job_id: str, tmp: str, spec: dict, wall, watch) -> tuple:
                 if event["estimate"] and free is not None and free < event["estimate"] + _free_floor():
                     state["out_of_space"] = result["no_room"] = True
                     break
+            elif "finished" in event:
+                wall.note_finished()
             elif "progress" in event:
+                if "bytes" in event:
+                    wall.note_bytes(event["bytes"])
                 background_jobs.update_progress(
                     job_id, 0.05 + 0.8 * min(max(float(event["progress"]), 0.0), 1.0),
                     _progress_text(event))
@@ -806,7 +842,7 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
     if state["out_of_space"]:
         raise RuntimeError(_NO_ROOM if result.get("no_room") else _DISK_NEARLY_FULL)
     if state["too_slow"] or end.get("timed_out"):
-        raise RuntimeError(_too_slow(wall.allowed))
+        raise RuntimeError(_too_slow(wall))
     if end.get("cancelled"):
         raise background_jobs.JobCancelled(job_id)
     path = result.get("path")
