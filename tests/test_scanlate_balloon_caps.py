@@ -1,5 +1,6 @@
 """Balloon English is set in capitals for Korean and Chinese sources only."""
 import numpy as np
+import pytest
 from scanlate import scanlate_render
 
 
@@ -46,6 +47,7 @@ class TestNeighbouringBalloonsKeepTheirOwnRoom:
         return page
 
     def test_two_balloons_drawn_into_each_other_are_parted_where_they_meet(self):
+        pytest.importorskip("cv2")
         from scanlate import scanlate_render
         boxes = [self.BIG, self.SMALL]
         regions, masks = scanlate_render._clear_of_neighbouring_balloons(boxes, self._masks(boxes))
@@ -59,6 +61,7 @@ class TestNeighbouringBalloonsKeepTheirOwnRoom:
         assert not big[np.minimum(ys + 304, 599), xs + 305 + 8].any()
 
     def test_boxes_that_only_touch_are_kept_apart_too(self):
+        pytest.importorskip("cv2")
         from scanlate import scanlate_render
         left, right = {"x": 100, "y": 100, "w": 200, "h": 200}, {"x": 300, "y": 120, "w": 100, "h": 150}
         _regions, masks = scanlate_render._clear_of_neighbouring_balloons([left, right], self._masks([left, right]))
@@ -66,6 +69,7 @@ class TestNeighbouringBalloonsKeepTheirOwnRoom:
         assert masks[0][:, :190].all() and not masks[0][:, 193:].any()
 
     def test_a_small_balloon_under_a_wide_one_takes_only_the_room_round_itself(self):
+        pytest.importorskip("cv2")
         from scanlate import scanlate_render
         wide, small = {"x": 0, "y": 0, "w": 600, "h": 100}, {"x": 270, "y": 55, "w": 60, "h": 100}
         _regions, masks = scanlate_render._clear_of_neighbouring_balloons([wide, small], self._masks([wide, small]))
@@ -73,6 +77,7 @@ class TestNeighbouringBalloonsKeepTheirOwnRoom:
         assert not masks[0][55:, 270:330].any() and masks[0][:, :250].all() and masks[0][:, 350:].all()
 
     def test_two_balloons_of_one_size_are_parted_too(self):
+        pytest.importorskip("cv2")
         from scanlate import scanlate_render
         boxes = [{"x": 0, "y": 0, "w": 100, "h": 100}, {"x": 80, "y": 60, "w": 100, "h": 100}]
         _regions, masks = scanlate_render._clear_of_neighbouring_balloons(boxes, self._masks(boxes))
@@ -80,6 +85,7 @@ class TestNeighbouringBalloonsKeepTheirOwnRoom:
         assert not (first & second).any() and first.any() and second.any()
 
     def test_a_balloon_with_its_own_outline_in_front_of_another_keeps_all_its_room(self):
+        pytest.importorskip("cv2")
         from scanlate import scanlate_render
         boxes = [self.BIG, self.SMALL]
         masks = self._masks(boxes)
