@@ -3,3 +3,5 @@
 # A file of their own so Dependabot can bump them; not requirements-ci.txt, because the test shards run without them.
 opencv-contrib-python-headless==5.1.0.95
 pypinyin==0.55.0
+# numpy 2.6.0 changes its array stubs so the type check fails on scanlate_balloons.py and scanlate_censor.py; 2.5.5 passes. Lift when those lines are typed for 2.6.
+numpy==2.5.5
