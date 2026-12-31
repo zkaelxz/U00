@@ -30,10 +30,11 @@ CHUNK_TIMEOUT_FACTOR = 6.0
 # Covers a first-time model download, which has no other time limit.
 WARM_UP_TIMEOUT = 900.0
 POLL_SECONDS = 0.1
-# Whisper's cached model is freed after this long without a Live call. The
-# BAIHE_LIVE_WHISPER_IDLE_SECONDS override exists so a test copy can watch
-# several unloads in minutes.
-IDLE_UNLOAD_SECONDS = 300.0
+# Every free of a Whisper model leaves about 205 MiB of card memory behind in this
+# process (measured on the server; the warm workers retire after 5 jobs for the
+# same reason), so Live's thread frees its model on demand at most this often per
+# app run and then keeps it.
+MAX_FREES_PER_RUN = 5
 # How long an abandoned worker gets to reach its next segment before it is
 # treated as stuck; kept short so Stop returns within a couple of seconds.
 ABANDON_GRACE_SECONDS = 1.0
@@ -98,14 +99,6 @@ _outstanding = None
 _turn = threading.Lock()
 
 
-def _idle_unload_seconds() -> float:
-    try:
-        value = float(os.environ.get("BAIHE_LIVE_WHISPER_IDLE_SECONDS", IDLE_UNLOAD_SECONDS))
-        return min(max(1.0, value), 86400.0)
-    except ValueError:
-        return IDLE_UNLOAD_SECONDS
-
-
 class _Call:
     """What a call needs from the thread it runs on (is_alive, join, ident),
     for a call run by the owner thread instead of a thread of its own."""
@@ -151,9 +144,10 @@ class _UnloadRequest:
     """Asks the owner thread to free the models it loaded, for a caller on
     another thread (a job that ended or is starting, Free, the GPU guard)."""
 
-    def __init__(self):
+    def __init__(self, force: bool = False):
         self.done = threading.Event()
         self.cancelled = False
+        self.force = force
 
 
 class _Owner:
@@ -163,13 +157,14 @@ class _Owner:
     a thread per call left every model with a loader that was already gone.
     The models it loaded are registered with whisper_models, whose release
     functions then ask this thread to free them instead of clearing the cache
-    themselves. After IDLE_UNLOAD_SECONDS with no call the thread frees them
-    too and ends; the next call starts a new thread, which loads afresh."""
+    themselves. It frees them only when asked (a job that needs the room, the
+    guard, Free), never on a timer, and at most MAX_FREES_PER_RUN times."""
 
     def __init__(self):
         self._cond = threading.Condition()
         self._queue = collections.deque()
         self._thread = None
+        self._frees = 0
         self._loaded: dict = {}   # cache key -> weakref of the model the owner built; owner thread only
 
     def submit(self, call) -> None:
@@ -191,13 +186,15 @@ class _Owner:
         with self._cond:
             self._thread = None
             self._queue.clear()
+            self._cond.notify_all()
         self._forget_all()
 
-    def request_unload(self, timeout: float) -> None:
+    def request_unload(self, timeout: float, force: bool = False) -> None:
         """Asks the owner to free what it loaded and waits up to `timeout` for
         it. A busy or stuck owner just runs the request when its call ends; the
         caller carries on without the memory. Called on the owner thread
-        itself (a Live call whose load needs room), it frees at once."""
+        itself (a Live call whose load needs room), it frees at once. force:
+        a model whose CUDA failed must go, whatever the cap and the slots."""
         with self._cond:
             if self._thread is None:
                 return
@@ -205,11 +202,11 @@ class _Owner:
                 direct = True
             else:
                 direct = False
-                request = _UnloadRequest()
+                request = _UnloadRequest(force)
                 self._queue.append(request)
                 self._cond.notify()
         if direct:
-            self._free_loaded(max_holders=None)
+            self._free_loaded(max_holders=None, force=force)
         else:
             if not request.done.wait(timeout):
                 # A request run after its caller moved on could evict a model that
@@ -222,30 +219,20 @@ class _Owner:
             with self._cond:
                 if self._thread is not me:
                     return
-                if not self._queue:
-                    self._cond.wait(_idle_unload_seconds())
-                    if self._thread is not me:
-                        return
-                item = self._queue.popleft() if self._queue else None
+                while not self._queue and self._thread is me:
+                    self._cond.wait()
+                if self._thread is not me:
+                    return
+                item = self._queue.popleft()
             if isinstance(item, _UnloadRequest):
                 try:
                     if not item.cancelled:
-                        self._free_loaded(max_holders=1)
+                        self._free_loaded(max_holders=None if item.force else 1, force=item.force)
                 finally:
                     item.done.set()
                 continue
-            if item is not None:
-                before = set(whisper_models._whisper_model_cache)
-                item._run(on_done=lambda: self._claim_new(me, before))
-                continue
-            self._free_loaded(max_holders=0)
-            with self._cond:
-                if self._thread is not me:
-                    return
-                if not self._queue and not self._loaded:
-                    # A call that arrives after this starts a new thread.
-                    self._thread = None
-                    return
+            before = set(whisper_models._whisper_model_cache)
+            item._run(on_done=lambda: self._claim_new(me, before))
 
     def _claim_new(self, me, before) -> None:
         """Registers the models this thread itself built during the call just
@@ -266,14 +253,14 @@ class _Owner:
             whisper_models.unregister_thread_owned(key)
         self._loaded = {}
 
-    def _free_loaded(self, max_holders) -> None:
+    def _free_loaded(self, max_holders, force: bool = False) -> None:
         """Frees the models this thread loaded that are still cached as it
         loaded them (a model a job replaced or added is that job's); what could
         not be freed stays listed for the next try. Not while more than
         max_holders GPU jobs hold a slot (None: no check): a Live session holds
-        one for its whole run, and a job may be using the cached model. The idle
-        timer allows none; a job asking for room allows its own."""
-        if not self._loaded:
+        one for its whole run, and a job may be using the cached model; a job
+        asking for room allows its own. Not past MAX_FREES_PER_RUN, unless forced."""
+        if not self._loaded or (not force and self._frees >= MAX_FREES_PER_RUN):
             return
         try:
             if max_holders is not None:
@@ -284,6 +271,8 @@ class _Owner:
             ours = [k for k, ref in self._loaded.items() if k in cache and cache[k] is ref()]
             if ours:
                 whisper_models.release_whisper_model_keys(ours)
+                if not force:
+                    self._frees += 1
                 _log("info", "Live: freed the idle Whisper model")
             self._forget_all()
         except Exception as exc:

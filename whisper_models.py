@@ -547,7 +547,7 @@ def _drop_key(key: str) -> None:
     which is then asked to free it."""
     request = _thread_owned.get(key)
     if request is not None:
-        request(10.0)
+        request(10.0, force=True)
         return
     _whisper_model_cache.pop(key, None)
     _whisper_device_info.pop(key, None)

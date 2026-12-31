@@ -1105,128 +1105,23 @@ def _cache_model(key, model=None):
     return model
 
 
-class TestIdleUnload:
-    """The owner thread frees the model it loaded after the idle time, on that same thread."""
+class TestOwnerFreesOnDemand:
+    """Live's owner thread frees the Whisper models it loaded only when asked, on its own thread."""
 
     @pytest.fixture(autouse=True)
     def _fast(self, monkeypatch):
-        monkeypatch.setenv("BAIHE_LIVE_WHISPER_IDLE_SECONDS", "1")
         monkeypatch.setattr("jobs.gpu_slots.holder_count", lambda *a, **k: 0)
         yield
         whisper_models._whisper_model_cache.clear()
         whisper_models._thread_owned.clear()
         whisper_models._loader_thread.clear()
+        live_whisper._owner._frees = 0
 
     def _runner(self):
         return live_whisper.WhisperRunner(lambda: False, lambda t, key=None: None, poll=0.005, grace=0.05)
 
-    def _freed_on(self, monkeypatch):
-        freed = []
-
-        def release(keys):
-            freed.append(threading.get_ident())
-            for key in keys:
-                whisper_models._whisper_model_cache.pop(key, None)
-        monkeypatch.setattr(whisper_models, "release_whisper_model_keys", release)
-        return freed
-
-    def test_a_model_the_owner_loaded_is_freed_on_the_thread_that_loaded_it(self, monkeypatch):
-        freed = self._freed_on(monkeypatch)
-        loader = []
-
-        def load(cb):
-            loader.append(threading.get_ident())
-            _cache_model("k_gpu")
-        self._runner().run(load, 5, "load")
-        assert _wait(lambda: freed)
-        assert freed == loader
-        assert _wait(lambda: live_whisper._owner._thread is None)
-
-    def test_a_new_call_after_the_unload_loads_again_and_is_freed_again(self, monkeypatch):
-        freed = self._freed_on(monkeypatch)
-        for n in range(3):
-            self._runner().run(lambda cb: _cache_model("k_gpu"),
-                               5, f"load {n}")
-            assert _wait(lambda: len(freed) == n + 1)
-            assert _wait(lambda: live_whisper._owner._thread is None)
-
-    def test_a_call_during_the_wait_reuses_the_model(self, monkeypatch):
-        freed = self._freed_on(monkeypatch)
-        self._runner().run(lambda cb: _cache_model("k_gpu"), 5, "a")
-        self._runner().run(lambda cb: None, 5, "b")
-        assert not freed and whisper_models._whisper_model_cache
-        assert _wait(lambda: freed)
-
-    def test_a_model_someone_else_loaded_is_left_alone(self, monkeypatch):
-        freed = self._freed_on(monkeypatch)
-        whisper_models._whisper_model_cache["k_gpu"] = object()
-        self._runner().run(lambda cb: None, 5, "decode only")
-        time.sleep(1.5)
-        assert not freed and whisper_models._whisper_model_cache
-
-    def test_nothing_is_freed_while_a_gpu_job_holds_a_slot(self, monkeypatch):
-        freed = self._freed_on(monkeypatch)
-        monkeypatch.setattr("jobs.gpu_slots.holder_count", lambda *a, **k: 1)
-        self._runner().run(lambda cb: _cache_model("k_gpu"), 5, "a")
-        time.sleep(1.5)
-        assert not freed
-        monkeypatch.setattr("jobs.gpu_slots.holder_count", lambda *a, **k: 0)
-        assert _wait(lambda: freed)
-
-    def test_a_call_that_arrives_during_the_unload_waits_for_it_then_runs(self, monkeypatch):
-        in_release, go = threading.Event(), threading.Event()
-
-        def slow_release(keys):
-            in_release.set()
-            go.wait(5)
-            for key in keys:
-                whisper_models._whisper_model_cache.pop(key, None)
-        monkeypatch.setattr(whisper_models, "release_whisper_model_keys", slow_release)
-        self._runner().run(lambda cb: _cache_model("k_gpu"), 5, "a")
-        assert in_release.wait(5)
-        result = {}
-        t = threading.Thread(target=lambda: result.update(v=self._runner().run(lambda cb: "ok", 5, "b")))
-        t.start()
-        time.sleep(0.2)
-        assert not result
-        go.set()
-        t.join(5)
-        assert result == {"v": "ok"}
-
-    def test_a_model_a_job_put_in_the_cache_is_left_alone(self, monkeypatch):
-        freed = self._freed_on(monkeypatch)
-        theirs = object()
-        self._runner().run(lambda cb: _cache_model("a_gpu"), 5, "a")
-        whisper_models._whisper_model_cache["b_gpu"] = theirs
-        assert _wait(lambda: freed)
-        assert whisper_models._whisper_model_cache == {"b_gpu": theirs}
-
-    def test_a_failed_call_does_not_keep_the_model_alive_past_the_unload(self, monkeypatch):
-        import gc
-        import weakref
-
-        class Model:
-            pass
-        model = Model()
-        ref = weakref.ref(model)
-        holder = [model]
-
-        def load_then_fail(cb):
-            local = holder.pop()
-            _cache_model("k_gpu", local)
-            raise RuntimeError("decode failed")
-        with pytest.raises(RuntimeError):
-            self._runner().run(load_then_fail, 5, "a")
-        del model
-        monkeypatch.setattr(whisper_models, "release_whisper_model_keys",
-                            lambda keys: [whisper_models._whisper_model_cache.pop(k, None) for k in keys])
-        assert _wait(lambda: not whisper_models._whisper_model_cache)
-        gc.collect()
-        assert ref() is None
-
-    def _load_on_owner(self, monkeypatch):
-        """Loads a model on the owner thread and returns (freed_on, loader)."""
-        monkeypatch.setenv("BAIHE_LIVE_WHISPER_IDLE_SECONDS", "3600")
+    def _load_on_owner(self, monkeypatch, key="k_gpu"):
+        """Loads a model on the owner thread; returns (freed_on, loader) thread-id lists."""
         freed, loader = [], []
         real = whisper_models.release_whisper_model_keys
 
@@ -1237,22 +1132,34 @@ class TestIdleUnload:
 
         def load(cb):
             loader.append(threading.get_ident())
-            _cache_model("k_gpu")
+            _cache_model(key)
         self._runner().run(load, 5, "load")
-        assert _wait(lambda: "k_gpu" in whisper_models._thread_owned)
+        assert _wait(lambda: key in whisper_models._thread_owned)
         return freed, loader
 
-    def test_a_job_ending_inside_the_idle_wait_leaves_the_free_to_the_owner(self, monkeypatch):
+    def test_nothing_frees_the_model_on_a_timer(self, monkeypatch):
+        freed, _ = self._load_on_owner(monkeypatch)
+        time.sleep(1.5)
+        assert not freed and "k_gpu" in whisper_models._whisper_model_cache
+
+    def test_a_job_ending_leaves_the_free_to_the_owner(self, monkeypatch):
         freed, loader = self._load_on_owner(monkeypatch)
-        whisper_models.release_gpu_models()   # what a transcription job calls when it ends
+        whisper_models.release_gpu_models()   # what an in-process job calls when it ends
         assert not whisper_models._whisper_model_cache
         assert freed == loader
 
-    def test_free_inside_the_idle_wait_leaves_the_free_to_the_owner(self, monkeypatch):
+    def test_free_leaves_the_free_to_the_owner(self, monkeypatch):
         freed, loader = self._load_on_owner(monkeypatch)
         whisper_models.release_whisper_models()
         assert not whisper_models._whisper_model_cache
         assert freed == loader
+
+    def test_the_guard_asks_the_owner_to_free_the_idle_model(self, monkeypatch):
+        from jobs import gpu_guard
+        freed, loader = self._load_on_owner(monkeypatch)
+        gpu_guard.reset_for_tests()
+        gpu_guard.tick(reading=(500.0, 60.0))
+        assert freed == loader and not whisper_models._whisper_model_cache
 
     def test_a_job_that_cannot_fit_its_model_asks_the_owner_for_the_room(self, monkeypatch):
         import memory_headroom
@@ -1277,6 +1184,28 @@ class TestIdleUnload:
             whisper_models.load_whisper_model("small", use_gpu=True)
         assert not freed and "k_gpu" in whisper_models._whisper_model_cache
 
+    def test_a_job_still_holding_a_slot_beside_another_keeps_the_owners_model(self, monkeypatch):
+        freed, _ = self._load_on_owner(monkeypatch)
+        monkeypatch.setattr("jobs.gpu_slots.holder_count", lambda *a, **k: 2)
+        whisper_models.release_gpu_models()
+        assert not freed and "k_gpu" in whisper_models._whisper_model_cache
+
+    def test_after_the_cap_the_model_stays_loaded(self, monkeypatch):
+        freed, _ = self._load_on_owner(monkeypatch)
+        for n in range(live_whisper.MAX_FREES_PER_RUN):
+            whisper_models.release_gpu_models()
+            assert _wait(lambda: len(freed) == n + 1) and not whisper_models._whisper_model_cache
+            self._runner().run(lambda cb: _cache_model("k_gpu"), 5, f"reload {n}")
+            assert _wait(lambda: "k_gpu" in whisper_models._thread_owned)
+        whisper_models.release_gpu_models()
+        assert len(freed) == live_whisper.MAX_FREES_PER_RUN and "k_gpu" in whisper_models._whisper_model_cache
+
+    def test_a_model_whose_cuda_failed_is_dropped_even_after_the_cap(self, monkeypatch):
+        freed, loader = self._load_on_owner(monkeypatch)
+        live_whisper._owner._frees = live_whisper.MAX_FREES_PER_RUN
+        whisper_models.forget_whisper_model("k", use_gpu=True)
+        assert not whisper_models._whisper_model_cache and freed == loader
+
     def test_a_busy_owner_is_left_alone_and_the_caller_is_not_held_up(self, monkeypatch):
         freed, _ = self._load_on_owner(monkeypatch)
         release = threading.Event()
@@ -1290,12 +1219,17 @@ class TestIdleUnload:
         assert "k_gpu" in whisper_models._whisper_model_cache
         release.set()
 
-    def test_the_guard_asks_the_owner_to_free_the_idle_model(self, monkeypatch):
-        from jobs import gpu_guard
-        freed, loader = self._load_on_owner(monkeypatch)
-        gpu_guard.reset_for_tests()
-        gpu_guard.tick(reading=(500.0, 60.0))
-        assert freed == loader and not whisper_models._whisper_model_cache
+    def test_a_timed_out_request_is_cancelled(self, monkeypatch):
+        freed, _ = self._load_on_owner(monkeypatch)
+        release = threading.Event()
+        runner = live_whisper.WhisperRunner(lambda: False, lambda t, key=None: None,
+                                            clock=TickingClock(), poll=0.005, grace=0.05, gpu=False)
+        with pytest.raises(live_whisper.ChunkTimeout):
+            runner.run(lambda cb: release.wait(20), 3, "stuck")
+        whisper_models.request_owned_unload(timeout=0.2)
+        release.set()
+        time.sleep(0.5)
+        assert not freed and "k_gpu" in whisper_models._whisper_model_cache
 
     def test_a_model_a_job_thread_built_during_a_live_call_is_not_claimed(self, monkeypatch):
         job_thread_done = threading.Event()
@@ -1311,25 +1245,24 @@ class TestIdleUnload:
         whisper_models.release_gpu_models()
         assert "job_gpu" not in whisper_models._whisper_model_cache
 
-    def test_an_owned_model_is_not_dropped_by_the_caller_of_forget(self, monkeypatch):
-        freed, loader = self._load_on_owner(monkeypatch)
-        whisper_models.forget_whisper_model("k", use_gpu=True)
-        assert freed == loader and not whisper_models._whisper_model_cache
+    def test_a_failed_call_does_not_keep_the_model_alive_past_the_free(self, monkeypatch):
+        import gc
+        import weakref
 
-    def test_a_timed_out_request_is_cancelled(self, monkeypatch):
-        freed, _ = self._load_on_owner(monkeypatch)
-        release = threading.Event()
-        runner = live_whisper.WhisperRunner(lambda: False, lambda t, key=None: None,
-                                            clock=TickingClock(), poll=0.005, grace=0.05, gpu=False)
-        with pytest.raises(live_whisper.ChunkTimeout):
-            runner.run(lambda cb: release.wait(20), 3, "stuck")
-        whisper_models.request_owned_unload(timeout=0.2)
-        release.set()
-        time.sleep(0.5)
-        assert not freed and "k_gpu" in whisper_models._whisper_model_cache
+        class Model:
+            pass
+        model = Model()
+        ref = weakref.ref(model)
+        holder = [model]
 
-    def test_a_job_still_holding_a_slot_beside_another_keeps_the_owners_model(self, monkeypatch):
-        freed, _ = self._load_on_owner(monkeypatch)
-        monkeypatch.setattr("jobs.gpu_slots.holder_count", lambda *a, **k: 2)
+        def load_then_fail(cb):
+            local = holder.pop()
+            _cache_model("k_gpu", local)
+            raise RuntimeError("decode failed")
+        with pytest.raises(RuntimeError):
+            self._runner().run(load_then_fail, 5, "a")
+        del model
+        assert _wait(lambda: "k_gpu" in whisper_models._thread_owned)
         whisper_models.release_gpu_models()
-        assert not freed and "k_gpu" in whisper_models._whisper_model_cache
+        gc.collect()
+        assert ref() is None
