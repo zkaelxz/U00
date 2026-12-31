@@ -208,7 +208,7 @@ def _idle_whisper_note(state: dict) -> str:
     if not whisper_models._whisper_model_cache:
         return ""
     return (" A speech model stays loaded after Live or a transcription and holds some of it;"
-            " free it in Diagnostics > Loaded now.")
+            " it is freed when a transcription ends, in Diagnostics > Loaded now, or when Baihe restarts.")
 
 
 def status() -> dict:
