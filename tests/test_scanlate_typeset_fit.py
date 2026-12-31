@@ -312,6 +312,17 @@ def test_a_text_that_fits_its_balloon_at_no_size_is_set_smaller_instead_of_runni
     assert ink.any() and not (ink & ~mask).any()
 
 
+def test_a_text_that_fits_its_balloon_only_off_the_middle_of_the_box_stays_in_the_balloon():
+    mask = np.zeros((150, 70), bool)              # the box reaches far below its balloon
+    mask[10:100, 8:62] = True
+    img, rep = Image.new("RGB", (70, 150), "white"), {}
+    scanlate_text_layout.render_text_in_box(
+        img, {"x": 0, "y": 0, "w": 70, "h": 150}, "They closed the old bridge early, so everyone has to walk home "
+        "along the river today.", mask=mask, squeeze=True, report=rep)
+    dark = np.asarray(img.convert("L")) < 128
+    assert dark.any() and not (dark & ~mask).any()
+
+
 def test_turning_squeeze_off_restores_the_plain_fit(monkeypatch):
     mask = _narrow_oval()
     _img, rep = _lettered(mask, squeeze=False)

@@ -235,11 +235,13 @@ def balloons_that_overflow(image_path: str, bubbles: list, custom_fonts: dict | 
 def _overflows(box: dict, report: dict) -> bool:
     if report.get("size", scanlate_tuning.TYPESET_SMALLEST_PX) < scanlate_tuning.TYPESET_SMALLEST_PX:
         return True
-    over = scanlate_tuning.TYPESET_OVERFLOW_PX
     # Turned lettering is reported level, so its lines are not where they are drawn.
-    return abs(float(report.get("angle") or 0.0)) < 0.5 and any(
-        max(box["x"] - n["x"], n["x"] + n["w"] - box["x"] - box["w"],
-            box["y"] - n["y"], n["y"] + n["h"] - box["y"] - box["h"]) > over for n in report.get("lines") or [])
+    return abs(float(report.get("angle") or 0.0)) < 0.5 and _runs_out(box, report.get("lines") or [])
+
+
+def _runs_out(box: dict, lines) -> bool:
+    return any(max(box["x"] - n["x"], n["x"] + n["w"] - box["x"] - box["w"], box["y"] - n["y"],
+                   n["y"] + n["h"] - box["y"] - box["h"]) > scanlate_tuning.TYPESET_OVERFLOW_PX for n in lines)
 
 
 def _caption_styles(page, captions: list) -> list:
@@ -920,7 +922,7 @@ def _may_grow(b: dict, mask) -> bool:
     """Whether text that comes out small may use more of the page than its box: floating text and a long column
     drawn on the picture, not a balloon's."""
     if mask is None:
-        return scanlate_room.is_column_over_art(b)
+        return (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS or scanlate_room.is_column_over_art(b)
     return b.get("kind_rule") == "light" or scanlate_room.is_guessed_outline(b)
 
 
@@ -937,24 +939,39 @@ def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetSt
     round it or, when it is tiny, for its whole box, where that sets it larger. `draw`: the scratch pass."""
     b, mask, size = fit
     wanted = min(start, style.scaled(scanlate_tuning.FLOATING_ROOM_BELOW_PX))
+    column = mask is None and scanlate_room.is_column_over_art(b)
+    # Speech with no balloon traced round it: across its box, a word wider than a column of letters ran over the
+    # drawing or the frame beside it, and only text with a room is set narrower or smaller to keep inside.
+    untraced = mask is None and not column
+    if untraced and _runs_out(b, lines) and _over_a_drawing(page, b, lines):
+        size = 0
     if size >= wanted:
         return fit
-    rooms = [] if mask is None else scanlate_room.on_blank_paper(page, b, mask, others)
-    if size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX) and \
+    whole_box = np.ones((b["h"], b["w"]), bool)
+    rooms = [] if column else scanlate_room.on_blank_paper(page, b, whole_box if untraced else mask, others)
+    wider = None
+    if not size:
+        more = scanlate_tuning.TYPESET_OVERFLOW_PX
+        x0, x1 = max(0, b["x"] - more), min(page.shape[1], b["x"] + b["w"] + more)
+        wider = {**b, "x": x0, "w": x1 - x0}
+        rooms += [(b, whole_box), (wider, np.ones((b["h"], x1 - x0), bool))]
+    if not untraced and size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX) and \
             (whole := scanlate_room.beside(b if mask is not None else scanlate_room.widened(b, page.shape[1]), others)):
         rooms.append((whole, None))  # over any art in the box, as the original's letters were
     best = (size, -len(lines))
     for box, room in rooms:
-        if best[0] >= wanted:
+        if best[0] >= wanted or (box is wider and best[0]):
             break
         tried: dict = {}
         draw(box, room, start, report=tried, balance=False)
         # Text too long for the box even at the smallest size runs out of it by fewer lines.
-        got = (tried.get("size", start), -len(tried.get("lines", ())))
+        got = (0 if untraced and _runs_out(box, tried.get("lines", ())) else tried.get("size", start),
+               -len(tried.get("lines", ())))
         over_art_pays = (got[0] >= scanlate_tuning.FLOATING_OVER_ART_MIN_GAIN * best[0]
                          and _splits(tried.get("lines", ())) <= _splits(lines))
-        if got > best and (room is not None or over_art_pays):
-            fit, best = (box, room, got[0]), got
+        if got[0] and got > best and (room is not None or over_art_pays):
+            # Its new room is no balloon's shape, so over art it keeps the glow of floating text.
+            fit, best = ({**box, "no_balloon": True} if untraced else box, room, got[0]), got
     return fit
 
 
@@ -968,6 +985,22 @@ def _floats(b: dict, mask, page) -> bool:
     x, y = max(0, b["x"]), max(0, b["y"])
     ground = np.asarray(page.crop((x, y, x + mask.shape[1], y + mask.shape[0])).convert("L"), float)[mask]
     return ground.size > 0 and float(ground.std()) >= scanlate_tuning.HALO_FILL_MAX_TEXTURE
+
+
+def _over_a_drawing(page, b: dict, lines) -> bool:
+    """Whether the ends of `lines` outside the box `b` lie on something darker than its ground: a frame, a line, a
+    dark coat. On more of the same paper or tone they do no harm, and small letters would be harder to read."""
+    x0, x1 = max(0, b["x"]), b["x"] + b["w"]
+    inside = page[max(0, b["y"]):b["y"] + b["h"], x0:x1]
+    if not inside.size:
+        return False
+    darkest = float(np.percentile(inside, 2)) - scanlate_tuning.BALLOON_DRAWING_CONTRAST
+    ends = []
+    for n in lines:
+        rows = page[max(0, int(n["y"])):int(n["y"] + n["h"])]
+        ends += [rows[:, max(0, int(n["x"])):x0].ravel(), rows[:, x1:max(x1, int(n["x"] + n["w"]))].ravel()]
+    under = np.concatenate(ends) if ends else np.empty(0)
+    return under.size > 0 and float((under < darkest).mean()) > scanlate_tuning.FLOATING_END_MAX_INK
 
 
 def _splits(lines) -> int:

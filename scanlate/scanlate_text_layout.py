@@ -140,7 +140,7 @@ def _layout_in_mask(draw, text: str, mask, font_size: int, load_font, style=_PLA
     body = _body_rows(mask)
     in_body = body and _layout_round(draw, text, mask, font_size, load_font, style, balance,
                                      (body[0] + body[1] + 1) / 2)
-    # Without a layout the text is set across the box, which small letters in the body are no better than.
+    # Small letters round the body are left to _layout_balloon_text, which first tries the balloon's centred shapes.
     worth_it = comfort if laid_out is None else _BODY_MIN_GAIN * laid_out[0].size
     return in_body if in_body and in_body[0].size >= worth_it else laid_out
 
@@ -494,6 +494,10 @@ def _layout_balloon_text(draw, text: str, mask, font_size: int, load_font, rect_
             centred = _centred_in_body(draw, words, centred, symmetric, balance or dark is not None, traced)
             if not _on_dark_ink(draw, centred, mask, dark):
                 return centred
+    if free is None and traced and (body := _body_rows(mask)):
+        # A box that reaches past its balloon has its middle near the outline, where nothing fits.
+        free = _layout_round(draw, text, mask, font_size, load_font, style, balance=False,
+                             middle=(body[0] + body[1] + 1) / 2)
     return None if free is None else _centred_in_body(draw, words, free, mask, balance, traced)
 
 
@@ -852,7 +856,7 @@ def _draw_box_lines(draw, box: dict, lines, font, line_height, align, fill, styl
         line_w = bbox[2] - bbox[0]
         side = align if style.align == "auto" else style.align
         if side == "center":
-            lx = box["x"] + max(0, (box["w"] - line_w) // 2)
+            lx = max(min(box["x"], 0), box["x"] + (box["w"] - line_w) // 2)
         elif side == "right":
             lx = box["x"] + max(4, box["w"] - line_w - 4)
         else:
