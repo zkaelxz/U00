@@ -27,7 +27,7 @@ export function HomeStatusBlock({ data, onSaved }: { data: ResourceReadings; onS
 
   return (
     <div data-testid="home-status">
-      <h4>Heavy jobs and services</h4>
+      <h3>Heavy jobs and services</h3>
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       <p data-testid="heavy-job"><strong>Heavy-job line</strong>: {heavyJobText(data)}</p>
       <ul className="diag-rows diag-stack" data-testid="home-services">
