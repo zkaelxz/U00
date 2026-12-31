@@ -266,3 +266,30 @@ def test_speech_without_a_balloon_keeps_its_glow_when_it_is_kept_off_a_drawing(m
     _drawn_box(page, {"x": 130, "y": 60, "w": 30, "h": 60, "kind": "bubble", "kind_rule": "detector"},
                "Which should we take?", None, monkeypatch)
     assert glowed
+
+
+def _caption_room(page, room, text="*hesitates*", others=()):
+    img = Image.fromarray(page).convert("RGB")
+    gray = np.asarray(img.convert("L"))
+    return scanlate_render._roomier_caption(img, gray, room, text, {"fill": (20, 20, 30), "glow": None}, None, list(others))
+
+
+def test_a_caption_that_would_come_out_tiny_gets_the_blank_ground_round_it():
+    page = np.full((300, 400), 230, np.uint8)
+    room = {"x": 150, "y": 100, "w": 108, "h": 87}
+    wider = _caption_room(page, room)
+    assert wider["w"] > 1.5 * room["w"]
+
+
+def test_it_stops_short_of_a_drawing_and_of_another_text():
+    page = np.full((300, 400), 230, np.uint8)
+    page[80:200, 90:110] = 60                        # a face to the left
+    room = {"x": 150, "y": 100, "w": 108, "h": 87}
+    wider = _caption_room(page, room, others=[{"x": 300, "y": 80, "w": 80, "h": 120}])
+    assert wider["x"] >= 110 and wider["x"] + wider["w"] <= 300 and wider["w"] > room["w"]
+
+
+def test_a_caption_that_is_already_readable_keeps_its_room():
+    page = np.full((300, 400), 230, np.uint8)
+    room = {"x": 100, "y": 100, "w": 200, "h": 100}
+    assert _caption_room(page, room, text="Hm") == room

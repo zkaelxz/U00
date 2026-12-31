@@ -724,3 +724,10 @@ CENSOR_PAPER_LEVEL = 245
 CENSOR_MOSAIC_GRID = 0.5
 CENSOR_MOSAIC_RESIDUAL = 6
 CENSOR_MOSAIC_MIN_FILL = 0.5
+
+
+# A caption lettered smaller than this may use the blank ground round its box, if that sets it this much larger.
+CAPTION_READABLE_PX = 16
+CAPTION_ROOM_MIN_GAIN = 1.25
+# What surrounds the room on the copy a trial lettering is drawn on.
+CAPTION_TRIAL_PAD_PX = 8

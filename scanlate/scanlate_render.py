@@ -373,7 +373,8 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
 def _letter_page(pil_img, image_path: str, found: _Lettering, font_path, custom_fonts, rect_layout: bool,
                  look: TypesetStyle, notes: list | None = None, placed: list | None = None,
                  plan_only: bool = False, lettered: list | None = None) -> None:
-    _render_captions(pil_img, found.captions, found.caption_styles, found.caption_rooms, font_path, placed)
+    _render_captions(pil_img, found.captions, found.caption_styles, found.caption_rooms, font_path, placed,
+                     [*found.balloons, *found.standing])
     _note_missing_cjk_font(notes, found.balloons)
     _letter_balloons(pil_img, image_path, _in_rooms(found.balloons, found.rooms), found.gray,
                      font_path, custom_fonts, found.inks, rect_layout, look, found.angles, found.fades, found.lines,
@@ -488,10 +489,50 @@ def _note_inpaint_fallback(notes, message: str) -> None:
         notes.append(("warning", "inpaint_fallback", message))
 
 
-def _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path, placed: list | None = None):
+def _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path, placed: list | None = None,
+                     others: list = ()):
+    gray = None
     for b, style, room in zip(captions, caption_styles, caption_rooms):
         style, report = _readable_caption_style(pil_img, b, style, room), _placing(placed, b)
+        if gray is None:
+            gray = np.asarray(pil_img.convert("L"))
+        room = _roomier_caption(pil_img, gray, room, b["translated_text"], style, font_path, others)
         scanlate_art_text.draw_caption(pil_img, room, b["translated_text"], style, font_path=font_path, report=report)
+
+
+def _caption_size(pil_img, room: dict, text: str, style: dict, font_path) -> int:
+    """The size `text` would be lettered at in `room`, tried on a copy of the room's surroundings only."""
+    pad = scanlate_tuning.CAPTION_TRIAL_PAD_PX
+    x0, y0 = max(0, room["x"] - pad), max(0, room["y"] - pad)
+    scratch = pil_img.crop((x0, y0, room["x"] + room["w"] + pad, room["y"] + room["h"] + pad))
+    report: dict = {}
+    scanlate_art_text.draw_caption(scratch, {**room, "x": room["x"] - x0, "y": room["y"] - y0}, text, style,
+                                   font_path=font_path, report=report)
+    return report.get("size", 0)
+
+
+def _roomier_caption(pil_img, gray, room: dict, text: str, style: dict, font_path, others) -> dict:
+    """`room`, or the blank ground round it when the caption would come out smaller than
+    scanlate_tuning.CAPTION_READABLE_PX there and the wider room sets it clearly larger: a small sound word's
+    box is tight round its letters. The growth stops short of drawings and of other texts' boxes."""
+    wanted = scanlate_tuning.CAPTION_READABLE_PX
+    size = _caption_size(pil_img, room, text, style, font_path)
+    if size >= wanted:
+        return room
+    apart = [o for o in others if not _mostly_inside(o, room)]
+    best = (size, room)
+    for wider, _mask in scanlate_room.on_blank_paper(gray, room, np.ones((room["h"], room["w"]), bool), apart):
+        got = _caption_size(pil_img, wider, text, style, font_path)
+        if got >= scanlate_tuning.CAPTION_ROOM_MIN_GAIN * best[0] and got > best[0]:
+            best = (got, wider)
+    return best[1]
+
+
+def _mostly_inside(box: dict, room: dict) -> bool:
+    """Whether most of `box` lies in `room`: the caption's own box, which must not stop its room from growing."""
+    w = min(box["x"] + box["w"], room["x"] + room["w"]) - max(box["x"], room["x"])
+    h = min(box["y"] + box["h"], room["y"] + room["h"]) - max(box["y"], room["y"])
+    return w > 0 and h > 0 and w * h >= 0.5 * box["w"] * box["h"]
 
 
 def _placing(placed: list | None, b: dict) -> dict | None:
