@@ -55,13 +55,12 @@ def _dir() -> str:
 # "14" (DRAW_VERSION only): boxes drawn tight round the letters are cleaned and lettered like loose ones, and a line that fits is not shortened.
 # "15" (DRAW_VERSION only): long lines stay inside their balloon or off the frame beside them, and speech on blank paper is set larger.
 # "7" (READ_VERSION only): text on the edge of a joined picture is read and lettered, and a caption boxed twice is lettered once.
-# "15" (DRAW_VERSION only): the glow of lettering on a pale speckled ground is sampled from the text mask and erased.
+# "16" (DRAW_VERSION only): the glow of lettering on a pale speckled ground is sampled from the text mask and erased.
 # "8" (READ_VERSION only): small and medium Korean sound words the finder scores under its bar are read and lettered.
-# "7" (READ_VERSION only): a balloon the detector boxed twice, the second box over part of it, is read once.
-# "7" (READ_VERSION only): a story caption on a guessed cover page is translated; titles and logos stay as drawn.
-DRAW_VERSION = "15"
-READ_VERSION = "6"
-DRAW_VERSION = "15"
+# "9" (READ_VERSION only): a balloon the detector boxed twice, the second box over part of it, is read once.
+# "10" (READ_VERSION only): a story caption on a guessed cover page is translated; titles and logos stay as drawn.
+READ_VERSION = "10"
+DRAW_VERSION = "16"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
 PIPELINE_PATHS = ("image_ocr/", "comic/page_turns.py", "scanlate/", "engine_backends/", "translate/translation_guide.py")
