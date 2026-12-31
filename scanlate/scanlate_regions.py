@@ -263,6 +263,8 @@ def drop_read_again_fragments(regions: list) -> int:
     on a smaller overlap, whichever box is bigger (a refrain of one or two characters, "ha ha ha ha", is
     not a half read and stays): the detector sometimes boxes one balloon twice, the
     second box shifted over only part of it, so its overlap is under half and its area can be the larger.
+    The longer text may also be a sign or caption box, but only one that covers the balloon's box
+    (READ_AGAIN_COVERED_SHARE), so the balloon's own Chinese is not left to the sign's smaller box.
     Returns how many it dropped."""
     def squash(region):
         return "".join((region.get("source_text") or "").split())
@@ -279,14 +281,17 @@ def drop_read_again_fragments(regions: list) -> int:
         if len(text) < 2 or (small.get("kind") or "bubble") != "bubble":
             continue
         for j, big in enumerate(regions):
-            if j == i or (big.get("kind") or "bubble") != "bubble" or text not in squash(big):
+            big_kind = big.get("kind") or "bubble"
+            if j == i or big_kind not in ("bubble", "sign", "caption") or text not in squash(big):
                 continue
             share = overlap_share(small, big)
-            mostly_inside = share >= t.READ_AGAIN_OVERLAP and small["w"] * small["h"] < big["w"] * big["h"]
+            mostly_inside = (big_kind == "bubble" and share >= t.READ_AGAIN_OVERLAP
+                             and small["w"] * small["h"] < big["w"] * big["h"])
             whole = squash(big)
             half_read = (len(text) >= t.READ_AGAIN_PARTIAL_MIN_CHARS and len(text) < len(whole)
                          and len(set(text)) > 2 and (whole.startswith(text) or whole.endswith(text))
-                         and share >= t.READ_AGAIN_PARTIAL_OVERLAP)
+                         and share >= (t.READ_AGAIN_PARTIAL_OVERLAP if big_kind == "bubble"
+                                       else t.READ_AGAIN_COVERED_SHARE))
             if mostly_inside or half_read:
                 drop.append(i)
                 break

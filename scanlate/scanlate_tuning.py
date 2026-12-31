@@ -660,6 +660,9 @@ READ_AGAIN_OVERLAP = 0.5
 # are shorter than this and stay apart.
 READ_AGAIN_PARTIAL_MIN_CHARS = 4
 READ_AGAIN_PARTIAL_OVERLAP = 0.3
+# A sign or caption box that has the balloon's text as its head or tail stands for the balloon only when this
+# share of the balloon's box lies inside it.
+READ_AGAIN_COVERED_SHARE = 0.9
 
 
 # The coloured rim of a dark balloon (scanlate_halo.rim_colour): a band this wide just outside its inside,
