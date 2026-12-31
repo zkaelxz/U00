@@ -99,7 +99,8 @@ _turn = threading.Lock()
 
 def _idle_unload_seconds() -> float:
     try:
-        return max(1.0, float(os.environ.get("BAIHE_LIVE_WHISPER_IDLE_SECONDS", IDLE_UNLOAD_SECONDS)))
+        value = float(os.environ.get("BAIHE_LIVE_WHISPER_IDLE_SECONDS", IDLE_UNLOAD_SECONDS))
+        return min(max(1.0, value), 86400.0)
     except ValueError:
         return IDLE_UNLOAD_SECONDS
 
@@ -133,6 +134,10 @@ class _Call:
         try:
             self._target()
         finally:
+            # The target's closure holds the call's error and its traceback,
+            # which hold the model's frame: kept, the model would outlive the
+            # idle free and be destroyed on whatever thread drops this last.
+            self._target = None
             self._done.set()
 
 
@@ -171,7 +176,7 @@ class _Owner:
 
     def _loop(self) -> None:
         me = threading.current_thread()
-        loaded_here = False
+        loaded_here: dict = {}   # cache key -> id of the model this thread loaded
         while True:
             with self._cond:
                 if self._thread is not me:
@@ -182,13 +187,14 @@ class _Owner:
                         return
                 call = self._queue.popleft() if self._queue else None
             if call is not None:
-                had_model = bool(whisper_models._whisper_model_cache)
+                before = set(whisper_models._whisper_model_cache)
                 call._run()
-                if not had_model and whisper_models._whisper_model_cache:
-                    loaded_here = True
+                for key, model in list(whisper_models._whisper_model_cache.items()):
+                    if key not in before:
+                        loaded_here[key] = id(model)
                 continue
             if self._unload(loaded_here):
-                loaded_here = False
+                loaded_here = {}
             with self._cond:
                 if self._thread is not me:
                     return
@@ -198,21 +204,27 @@ class _Owner:
                     return
 
     @staticmethod
-    def _unload(loaded_here: bool) -> bool:
-        """True once this thread has freed the model it loaded (or none is left
-        to free). Not while a GPU job holds a slot (a Live session holds one for
-        its whole run): that job may be using the cached model."""
+    def _unload(loaded_here: dict) -> bool:
+        """True once this thread has freed the models it loaded (or none of
+        them is left to free); False to try again later. Only the ones still
+        cached as this thread loaded them: a model a job replaced or added is
+        that job's. Not while a GPU job holds a slot (a Live session holds one
+        for its whole run): that job may be using the cached model."""
         if not loaded_here:
             return True
         try:
             from jobs import gpu_slots
             if gpu_slots.holder_count() > 0:
                 return False
-            whisper_models.release_whisper_models()
-            _log("info", "Live: freed the idle Whisper model")
+            cache = whisper_models._whisper_model_cache
+            ours = [k for k, ident in loaded_here.items() if k in cache and id(cache[k]) == ident]
+            if ours:
+                whisper_models.release_whisper_model_keys(ours)
+                _log("info", "Live: freed the idle Whisper model")
+            return True
         except Exception as exc:
             _log("warning", f"Live: could not free the idle Whisper model: {_redacted(exc)}")
-        return True
+            return False
 
 
 _owner = _Owner()

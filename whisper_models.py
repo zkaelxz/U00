@@ -222,6 +222,24 @@ def release_whisper_models():
             pass  # a broken CUDA install must not fail the stage that follows
 
 
+def release_whisper_model_keys(keys):
+    """Drops only these cached Whisper models (the caller loaded them, on its
+    own thread) and hands CUDA's cached memory back; other cached models stay."""
+    import gc
+    import sys
+    for key in keys:
+        _whisper_model_cache.pop(key, None)
+        _whisper_device_info.pop(key, None)
+    gc.collect()
+    torch = sys.modules.get("torch")
+    if torch is not None:
+        try:
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass  # a broken CUDA install must not fail the caller
+
+
 def release_gpu_models(*, ctranslate2: bool = True):
     """Call after a GPU stage (transcription, alignment, diarization)
     finishes: drops the cached Whisper / Qwen3-ASR / forced-aligner models (and the comic

@@ -1109,10 +1109,11 @@ class TestIdleUnload:
     def _freed_on(self, monkeypatch):
         freed = []
 
-        def release():
+        def release(keys):
             freed.append(threading.get_ident())
-            whisper_models._whisper_model_cache.clear()
-        monkeypatch.setattr(whisper_models, "release_whisper_models", release)
+            for key in keys:
+                whisper_models._whisper_model_cache.pop(key, None)
+        monkeypatch.setattr(whisper_models, "release_whisper_model_keys", release)
         return freed
 
     def test_a_model_the_owner_loaded_is_freed_on_the_thread_that_loaded_it(self, monkeypatch):
@@ -1161,11 +1162,12 @@ class TestIdleUnload:
     def test_a_call_that_arrives_during_the_unload_waits_for_it_then_runs(self, monkeypatch):
         in_release, go = threading.Event(), threading.Event()
 
-        def slow_release():
+        def slow_release(keys):
             in_release.set()
             go.wait(5)
-            whisper_models._whisper_model_cache.clear()
-        monkeypatch.setattr(whisper_models, "release_whisper_models", slow_release)
+            for key in keys:
+                whisper_models._whisper_model_cache.pop(key, None)
+        monkeypatch.setattr(whisper_models, "release_whisper_model_keys", slow_release)
         self._runner().run(lambda cb: whisper_models._whisper_model_cache.__setitem__("k_gpu", object()), 5, "a")
         assert in_release.wait(5)
         result = {}
@@ -1176,3 +1178,33 @@ class TestIdleUnload:
         go.set()
         t.join(5)
         assert result == {"v": "ok"}
+
+    def test_a_model_a_job_put_in_the_cache_is_left_alone(self, monkeypatch):
+        freed = self._freed_on(monkeypatch)
+        mine, theirs = object(), object()
+        self._runner().run(lambda cb: whisper_models._whisper_model_cache.__setitem__("a_gpu", mine), 5, "a")
+        whisper_models._whisper_model_cache["b_gpu"] = theirs
+        assert _wait(lambda: freed)
+        assert whisper_models._whisper_model_cache == {"b_gpu": theirs}
+
+    def test_a_failed_call_does_not_keep_the_model_alive_past_the_unload(self, monkeypatch):
+        import gc
+        import weakref
+
+        class Model:
+            pass
+        model = Model()
+        ref = weakref.ref(model)
+
+        def load_then_fail(cb):
+            local = model
+            whisper_models._whisper_model_cache["k_gpu"] = local
+            raise RuntimeError("decode failed")
+        with pytest.raises(RuntimeError):
+            self._runner().run(load_then_fail, 5, "a")
+        del model
+        monkeypatch.setattr(whisper_models, "release_whisper_model_keys",
+                            lambda keys: [whisper_models._whisper_model_cache.pop(k, None) for k in keys])
+        assert _wait(lambda: not whisper_models._whisper_model_cache)
+        gc.collect()
+        assert ref() is None
