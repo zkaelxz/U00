@@ -385,5 +385,37 @@ def test_the_prompt_forbids_the_losses_the_owner_marked(monkeypatch):
                         lambda engine, prompt, **k: prompts.append(prompt) or '{"shortened": {}}')
     scanlate_condense.ask_for_shorter(object(), "Japanese", {"0": ("It's scary because I love it!", 20)},
                                       kind="bubble", around={"0": {"source": "好きだから怖いのよ", "before": "", "after": ""}})
-    for rule in ("never drop the thing that is felt", "replace a question word", "return it unchanged"):
+    for rule in ("Only these may be cut", "the question word", "return it unchanged"):
         assert rule in prompts[0]
+
+
+def _answers_then_check(monkeypatch, shortened, checked):
+    replies = iter([shortened, checked])
+    monkeypatch.setattr("engine_backends.llm_tasks.call_llm_json", lambda engine, prompt, **k: next(replies))
+
+
+def test_an_answer_the_check_says_lost_something_is_not_used(monkeypatch):
+    wanted = {"0": ("Especially where many people leave behind strong memories...", 40),
+              "1": ("It's scary because I love it!", 20)}
+    around = {k: {"source": "x", "before": "", "after": ""} for k in wanted}
+    _answers_then_check(monkeypatch,
+                        '{"shortened": {"0": "Especially in places with strong memories...", "1": "I love it, so it\'s scary!"}}',
+                        '{"checked": {"0": "lose", "1": "keep"}}')
+    out = scanlate_condense.ask_for_shorter(object(), "Japanese", wanted, kind="bubble", around=around)
+    assert out == {"1": "I love it, so it's scary!"}
+
+
+def test_an_unreadable_check_keeps_every_line_in_full(monkeypatch):
+    wanted = {"0": ("Despite how I look,", 12)}
+    around = {"0": {"source": "x", "before": "", "after": ""}}
+    for check in (None, "sorry", '{"checked": ["keep"]}', '{"checked": {"0": "maybe"}}'):
+        _answers_then_check(monkeypatch, '{"shortened": {"0": "Despite looks,"}}', check)
+        assert scanlate_condense.ask_for_shorter(object(), "Japanese", wanted, kind="bubble", around=around) == {}
+
+
+def test_without_the_source_there_is_no_second_request(monkeypatch):
+    calls = []
+    monkeypatch.setattr("engine_backends.llm_tasks.call_llm_json",
+                        lambda engine, prompt, **k: calls.append(prompt) or '{"shortened": {"0": "Closed"}}')
+    assert scanlate_condense.ask_for_shorter(object(), "Chinese", {"0": ("Closed today", 8)}) == {"0": "Closed"}
+    assert len(calls) == 1

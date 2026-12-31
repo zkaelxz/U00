@@ -87,12 +87,16 @@ def _shortened(bubbles: list, wanted: dict, ask, least: dict) -> list:
     return changed
 
 
-# Shown only when the model is also given each line's source and neighbours.
-_SEEN_NOTE = (" Check each text against its source_text and keep what it says; make it read on from "
-              "line_before and into line_after. Cut filler and soft phrasing before any noun, verb or "
-              "adjective, and never drop the thing that is felt, wanted or feared, change who does what "
-              "to whom, turn a cause into its effect, or replace a question word. If it cannot be "
-              "shortened without losing meaning, return it unchanged.")
+# Shown only when the model is also given each line's source and neighbours. It lists what may be cut instead
+# of what must stay because a general "keep the meaning" let a model drop "many people" and "scary" (owner's
+# blind marks, 12-31).
+_SEEN_NOTE = (" Check each text against its source_text and keep what it says; make it read on from line_before "
+              "and into line_after. Only these may be cut: filler (really, actually, just, so, well), soft phrasing "
+              "and repeated words. Every other word stays: names, numbers, degree words (too, very, extremely), "
+              "all, only, many, negations, time words (this time, now), each person, place or thing mentioned, "
+              "what is felt, wanted or feared, who does what to whom, cause and effect, and the question word. "
+              "A line may end longer than max_chars rather than lose one of them. If it cannot be shortened "
+              "without losing any, return it unchanged.")
 
 def surroundings(bubbles: list, keys, page: list | None = None) -> dict:
     """{key: {"source", "before", "after"}} for the regions at `keys` (indexes into `bubbles`): the source
@@ -150,4 +154,32 @@ def ask_for_shorter(engine, source_name: str, wanted: dict, usage_cb=None, kind:
     data = extract_first_json_value(re.sub(r"^```json|^```|```$", "", text.strip(), flags=re.MULTILINE).strip(),
                                     expect=dict)
     answer = data.get("shortened") if isinstance(data, dict) else None
-    return {str(k): v for k, v in answer.items()} if isinstance(answer, dict) else {}
+    answers = {str(k): v for k, v in answer.items()} if isinstance(answer, dict) else {}
+    return _only_those_that_keep_everything(engine, wanted, answers, around, usage_cb) if around else answers
+
+
+def _only_those_that_keep_everything(engine, wanted: dict, answers: dict, around: dict, usage_cb=None) -> dict:
+    """`answers` without the ones a second request says dropped or changed something the full line says. A
+    prompt rule alone still let a model cut "many people" and "scary", and a line kept in full is always safe, so
+    an answer the check does not clearly pass is not used."""
+    from engine_backends.llm_tasks import call_llm_json
+    from engine_backends.line_text import extract_first_json_value
+    items = {k: {"japanese": around[k]["source"], "full": wanted[k][0], "short": v}
+             for k, v in answers.items() if k in wanted and k in around and isinstance(v, str) and v.strip()}
+    if not items:
+        return {}
+    prompt = ("Each item has a comic line's Japanese, its full English and a shortened English. Say whether the "
+              "short one keeps everything the full one says: it is \"keep\" only when the short one dropped "
+              "nothing but filler or soft phrasing; it is \"lose\" when it dropped or changed a person, thing, "
+              "number, degree word (too, very, extremely), all/only/many, negation, time word, cause or effect, "
+              "the question word, or what someone feels, wants or fears.\n\nItems (JSON):\n"
+              f"{json.dumps(items, ensure_ascii=False)}\n\n"
+              'Return ONLY a JSON object: {"checked": {"<key>": "keep" or "lose", ...}}.')
+    text = call_llm_json(engine, prompt, max_tokens=min(max(1000, 100 * len(items)), 4096),
+                         fallback=None, usage_cb=usage_cb)
+    data = extract_first_json_value(re.sub(r"^```json|^```|```$", "", (text or "").strip(), flags=re.MULTILINE).strip(),
+                                    expect=dict) if text else None
+    checked = data.get("checked") if isinstance(data, dict) else None
+    if not isinstance(checked, dict):
+        return {}
+    return {k: answers[k] for k in items if checked.get(k) == "keep"}
