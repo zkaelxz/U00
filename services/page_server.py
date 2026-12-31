@@ -481,12 +481,6 @@ def _lines_without_english(bubbles) -> list:
             and (b.get("source_text") or "").strip() and not (b.get("translated_text") or "").strip()]
 
 
-def _cut_lines_left(bubbles) -> int:
-    """Lettering with source text left as drawn at a cut edge: not retried (its other half is in the
-    next picture), but still Korean on the page, so the page must not report itself complete."""
-    return sum(1 for b in bubbles if b.get("cut_left") and (b.get("source_text") or "").strip())
-
-
 def _is_cover_page(bubbles) -> bool:
     """A page of at most two lettered regions and no balloon: a cover or title page, whose logo is
     shown as drawn instead of spending a translation and a redraw on it."""
@@ -827,7 +821,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                     tesseract_cmd=config.get("tesseract_cmd") or None,
                     page_id=(page or {}).get("id"), right_to_left=_title_reads_right_to_left(lang, drama))
                 read_seconds = time.monotonic() - read_started
-                page_capture_checks.leave_cut_lines(bubbles, cut_edges, data, detect_notes)
+                page_capture_checks.leave_cut_lines(bubbles, cut_edges, data)
                 # Saved before release so a re-capture or Redo finds the read.
                 if page is not None:
                     read_notes = page_capture_checks.save_read_bubbles(
@@ -883,7 +877,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
         "drama_id": int(drama_id) if drama_id else None,
         "page_id": (page or {}).get("id"),
         "stored": page is not None, "read_with": _read_with(detect_notes, detect_backend, ocr_backend),
-        "untranslated_lines": len(_lines_without_english(bubbles)) + _cut_lines_left(bubbles),
+        "untranslated_lines": len(_lines_without_english(bubbles)),
         "seconds": {"read": round(read_seconds, 2), "translate": round(translate_seconds, 2),
                     **seconds},
     }

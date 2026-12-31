@@ -313,105 +313,20 @@ def test_a_chunk_cut_through_drawing_tells_the_reader_its_cut_edges(isolated_db,
     assert sorted(seen) == [("bottom",), ("top",)]   # pages are read two at a time
 
 
-def test_lettering_on_a_cut_edge_is_left_as_drawn_and_named():
+def test_lettering_on_a_cut_edge_is_read_and_an_empty_box_there_is_left_alone():
     from comic import page_capture_checks
     picture = _slice("c", height=2000)["content"]
-    bubbles = [{"x": 10, "y": 0, "w": 100, "h": 50}, {"x": 10, "y": 900, "w": 100, "h": 50},
-               {"x": 10, "y": 1940, "w": 100, "h": 58}]
-    notes = []
-    page_capture_checks.leave_cut_lines(bubbles, ("bottom",), picture, notes)
-    assert [bool(b.get("skip")) for b in bubbles] == [False, False, True]
-    assert len(notes) == 1
-    page_capture_checks.leave_cut_lines(bubbles, ("top",), picture, notes)
-    assert [bool(b.get("skip")) for b in bubbles] == [True, False, True]
-    untouched = [{"x": 10, "y": 0, "w": 100, "h": 50}]
-    page_capture_checks.leave_cut_lines(untouched, (), picture, notes)
-    assert not untouched[0].get("skip") and len(notes) == 2
-
-
-def _lettered_picture(height: int, line_rows: list, outline_row=None, ground=255) -> bytes:
-    """A picture with dark lettering lines at `line_rows` (start, end) across its middle, and
-    optionally a full-width outline row."""
-    import io
-
-    from PIL import Image, ImageDraw
-    img = Image.new("L", (400, height), ground)
-    draw = ImageDraw.Draw(img)
-    for start, end in line_rows:
-        for x in range(150, 250, 12):
-            draw.rectangle([x, start, x + 6, end], fill=0)
-    if outline_row is not None:
-        draw.rectangle([60, outline_row, 340, outline_row + 4], fill=0)
-    out = io.BytesIO()
-    img.save(out, "PNG")
-    return out.getvalue()
-
-
-def _bottom_balloon(height: int) -> dict:
-    return {"x": 50, "y": height - 260, "w": 300, "h": 260, "source_text": "한국어"}
-
-
-def test_lettering_clear_of_a_cut_edge_is_read_and_lettering_running_to_it_is_not():
-    from comic import page_capture_checks
-    clear = _lettered_picture(1000, [(760, 790), (800, 830)])
-    runs_on = _lettered_picture(1000, [(760, 790), (800, 830), (900, 930), (960, 990)])
-    for picture, left_alone in ((clear, False), (runs_on, True)):
-        bubbles = [_bottom_balloon(1000)]
-        page_capture_checks.leave_cut_lines(bubbles, ("bottom",), picture, [])
-        assert bool(bubbles[0].get("skip")) is left_alone
-        assert bool(bubbles[0].get("cut_left")) is left_alone
-
-
-def test_a_top_edge_is_judged_from_the_top():
-    from comic import page_capture_checks
-    picture = _lettered_picture(1000, [(180, 210), (220, 250)])
-    near = _lettered_picture(1000, [(6, 36), (46, 76)])
-    for data, left_alone in ((picture, False), (near, True)):
-        bubbles = [{"x": 50, "y": 0, "w": 300, "h": 260, "source_text": "한국어"}]
-        page_capture_checks.leave_cut_lines(bubbles, ("top",), data, [])
-        assert bool(bubbles[0].get("skip")) is left_alone
-
-
-def test_a_thin_last_line_cut_by_the_edge_keeps_the_region_left_alone():
-    import io
-
-    from PIL import Image, ImageDraw
-    from comic import page_capture_checks
-    img = Image.new("L", (400, 1000), 255)
-    draw = ImageDraw.Draw(img)
-    draw.rectangle([195, 980, 199, 999], fill=0)             # a lone "!" running to the edge
-    for x in range(150, 250, 12):
-        draw.rectangle([x, 900, x + 6, 930], fill=0)         # a full line above it
-    out = io.BytesIO()
-    img.save(out, "PNG")
-    bubbles = [_bottom_balloon(1000)]
-    page_capture_checks.leave_cut_lines(bubbles, ("bottom",), out.getvalue(), [])
-    assert bubbles[0].get("skip")
-
-
-def test_a_heavy_bar_at_the_edge_is_not_taken_for_a_closed_balloon():
-    from comic import page_capture_checks
-    picture = _lettered_picture(1000, [(760, 790)], outline_row=996)
-    bubbles = [_bottom_balloon(1000)]
-    page_capture_checks.leave_cut_lines(bubbles, ("bottom",), picture, [])
-    assert bubbles[0].get("skip")
-
-
-def test_a_region_with_no_readable_lettering_or_a_dark_ground_stays_left_alone():
-    from comic import page_capture_checks
-    for picture in (_lettered_picture(1000, []), _lettered_picture(1000, [(760, 790)], ground=40)):
-        bubbles = [_bottom_balloon(1000)]
-        page_capture_checks.leave_cut_lines(bubbles, ("bottom",), picture, [])
-        assert bubbles[0].get("skip")
-
-
-def test_lettering_left_at_a_cut_edge_still_counts_as_untranslated():
-    from services import page_server
-    left = {"skip": True, "cut_left": True, "source_text": "한국어"}
-    sound = {"skip": True, "source_text": "쿵"}
-    empty = {"skip": True, "cut_left": True, "source_text": ""}
-    assert page_server._cut_lines_left([left, sound, empty]) == 1
-    assert page_server._lines_without_english([left]) == []
+    bubbles = [{"x": 10, "y": 0, "w": 100, "h": 50, "source_text": ""},
+               {"x": 10, "y": 900, "w": 100, "h": 50, "source_text": ""},
+               {"x": 10, "y": 1940, "w": 100, "h": 58, "source_text": ""},
+               {"x": 10, "y": 1900, "w": 100, "h": 98, "source_text": "한국어"}]
+    page_capture_checks.leave_cut_lines(bubbles, ("bottom",), picture)
+    assert [bool(b.get("skip")) for b in bubbles] == [False, False, True, False]
+    page_capture_checks.leave_cut_lines(bubbles, ("top",), picture)
+    assert [bool(b.get("skip")) for b in bubbles] == [True, False, True, False]
+    untouched = [{"x": 10, "y": 0, "w": 100, "h": 50, "source_text": ""}]
+    page_capture_checks.leave_cut_lines(untouched, (), picture)
+    assert not untouched[0].get("skip")
 
 
 def test_a_balloons_thin_outlines_across_a_slice_edge_make_it_no_quiet_edge():

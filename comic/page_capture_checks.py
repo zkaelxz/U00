@@ -103,97 +103,22 @@ def short_url(url) -> str:
 
 # A region reaching this close to a cut edge of a joined strip is taken to run across it.
 CUT_EDGE_REACH_PX = 4
-CUT_LINE_NOTE = ("info", "Lettering cut by the edge of this picture was left as drawn; it is read "
-                         "whole only when the strip is joined across that edge.")
 
 
-def leave_cut_lines(bubbles: list, cut_edges, data: bytes, notes: list) -> None:
+def leave_cut_lines(bubbles: list, cut_edges, data: bytes) -> None:
     """Marks the regions touching a cut edge ("top", "bottom") of the picture `data`, a joined strip
-    chunk whose edge cuts through drawing, as left alone: half of a balloon cut between two chunks
-    would be read, erased and lettered apart from its other half. A region whose lettering ends well
-    clear of the edge (see `lettering_ends_clear_of_edge`) only has its balloon cut, so it is read."""
-    size = image_size(data) if cut_edges else (0, 0)
-    height = size[1]
+    chunk whose edge cuts through drawing, as left alone when they read as nothing: an empty box on the
+    edge is a sliver of balloon or art that half an erase would only damage. A region with text is read
+    and lettered, as it is on a page that is not joined: left in its own language the reader could not
+    read it, and English cut at the edge reads better."""
+    height = image_size(data)[1] if cut_edges else 0
     if height <= 0:
         return
-    touching = [(b, "top") for b in bubbles if "top" in cut_edges and b["y"] <= CUT_EDGE_REACH_PX]
-    touching += [(b, "bottom") for b in bubbles
-                 if "bottom" in cut_edges and b["y"] + b["h"] >= height - CUT_EDGE_REACH_PX]
-    gray = _gray_page(data) if touching else None
-    cut = [b for b, edge in touching if not lettering_ends_clear_of_edge(gray, b, edge)]
-    for b in cut:
-        b["skip"] = True
-        b["cut_left"] = True
-    if cut:
-        notes.append(list(CUT_LINE_NOTE))
-
-
-# Lettering that went on past a cut edge would show its next line within one line gap of the last
-# visible one; a margin this many line heights wide with no ink in it means the text ended.
-CLEAR_MARGIN_LINES = 1.2
-CLEAR_MARGIN_MIN_PX = 24
-# Only the middle of the region is read, so the balloon's curved sides never count as lettering.
-CLEAR_STRIP = (0.25, 0.75)
-BALLOON_GROUND_MIN = 170
-INK_BELOW_GROUND = 70
-# A row is lettering when this share of the strip is ink. Low, so a thin last line ("?!", "...")
-# cut by the edge still counts; a balloon outline crossing the edge inks only a little less, which
-# keeps such a region left as drawn.
-LETTER_ROW_SHARE = 0.03
-
-
-def lettering_ends_clear_of_edge(gray, bubble: dict, edge: str) -> bool:
-    """Whether the lettering inside `bubble`, a region reaching the cut `edge` of the picture whose
-    gray pixels are `gray`, ends a clear margin away from it, so nothing of it lies in the next
-    picture. Only dark lettering on a light ground counts; anything else, or no lettering found,
-    answers False so the region is left as drawn."""
-    if gray is None:
-        return False
-    x, y, w, h = (int(bubble.get(k, 0)) for k in ("x", "y", "w", "h"))
-    x0, x1 = max(0, x + int(w * CLEAR_STRIP[0])), x + int(w * CLEAR_STRIP[1])
-    # The margin is measured to the picture's edge, not to the detector's box, which can stop short of it.
-    top, bottom = (0, min(gray.shape[0], y + h)) if edge == "top" else (max(0, y), gray.shape[0])
-    if x1 - x0 < 8 or bottom - top < 8:
-        return False
-    strip = gray[top:bottom, x0:x1]
-    ground = float(_np().median(strip))
-    if ground < BALLOON_GROUND_MIN:
-        return False
-    share = (strip < ground - INK_BELOW_GROUND).mean(axis=1)
-    if edge == "bottom":
-        share = share[::-1]
-    runs = _ink_runs(share >= LETTER_ROW_SHARE)
-    if not runs:
-        return False
-    start, end = runs[0]
-    return start >= max(CLEAR_MARGIN_LINES * (end - start), CLEAR_MARGIN_MIN_PX)
-
-
-def _ink_runs(ink_rows) -> list:
-    """(start, end) spans of consecutive ink rows, bridging gaps of up to 3 rows."""
-    runs = []
-    for i in _np().flatnonzero(ink_rows):
-        if runs and i - runs[-1][1] <= 3:
-            runs[-1][1] = int(i) + 1
-        else:
-            runs.append([int(i), int(i) + 1])
-    return [tuple(r) for r in runs]
-
-
-def _np():
-    import numpy
-    return numpy
-
-
-def _gray_page(data: bytes):
-    try:
-        import io
-
-        from PIL import Image
-        with Image.open(io.BytesIO(data)) as img:
-            return _np().asarray(img.convert("L"))
-    except Exception:
-        return None
+    for b in bubbles:
+        touches = (("top" in cut_edges and b["y"] <= CUT_EDGE_REACH_PX)
+                   or ("bottom" in cut_edges and b["y"] + b["h"] >= height - CUT_EDGE_REACH_PX))
+        if touches and not (b.get("source_text") or "").strip():
+            b["skip"] = True
 
 
 def image_size(data: bytes):
