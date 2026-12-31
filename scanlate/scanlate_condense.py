@@ -87,6 +87,13 @@ def _shortened(bubbles: list, wanted: dict, ask, least: dict) -> list:
     return changed
 
 
+# Shown only when the model is also given each line's source and neighbours.
+_SEEN_NOTE = (" Check each text against its source_text and keep what it says; make it read on from "
+              "line_before and into line_after. Cut filler and soft phrasing before any noun, verb or "
+              "adjective, and never drop the thing that is felt, wanted or feared, change who does what "
+              "to whom, turn a cause into its effect, or replace a question word. If it cannot be "
+              "shortened without losing meaning, return it unchanged.")
+
 def surroundings(bubbles: list, keys, page: list | None = None) -> dict:
     """{key: {"source", "before", "after"}} for the regions at `keys` (indexes into `bubbles`): the source
     text and the nearest lettered English on each side. Without them the model shortens the English alone
@@ -129,11 +136,7 @@ def ask_for_shorter(engine, source_name: str, wanted: dict, usage_cb=None, kind:
         for k, item in items.items():
             item.update({"source_text": around[k]["source"], "line_before": around[k]["before"],
                          "line_after": around[k]["after"]} if k in around else {})
-        seen = (" Check each text against its source_text and keep what it says; make it read on from "
-                "line_before and into line_after. Cut filler and soft phrasing before any noun, verb or "
-                "adjective, and never drop the thing that is felt, wanted or feared, change who does what "
-                "to whom, turn a cause into its effect, or replace a question word. If it cannot be "
-                "shortened without losing meaning, return it unchanged.")
+        seen = _SEEN_NOTE
     payload = json.dumps(items, ensure_ascii=False)
     prompt = (f"These are English texts for {things} in a {source_name} comic. Each is too long for "
               f"{space}, so rewrite each to at most its max_chars characters." + _NOTE.format(tone=tone) + seen
