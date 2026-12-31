@@ -32,7 +32,7 @@ describe('resourcesFormat', () => {
   })
 
   it('summarises and says when nothing has been read yet', () => {
-    const none: ResourceReadings = { sampled_seconds_ago: null, sample_seconds: 30, metrics: [metric({})] }
+    const none: ResourceReadings = { sampled_seconds_ago: null, sample_seconds: 30, metrics: [metric({})], heavy_job: null, services: [] }
     expect(resourcesSummary(none)).toBe('No reading yet')
     expect(sampledText(none)).toContain('while Baihe is running')
     const hot = { ...none, sampled_seconds_ago: 4, metrics: [metric({ alerting: true }), metric({})] }
@@ -45,7 +45,7 @@ describe('resourcesFormat', () => {
 
   it('hides GPU rows once a sample found no GPU, but not before the first sample', () => {
     const rows = [metric({ name: 'gpu_temp', value: null }), metric({ name: 'ram', unit: '%', value: 40 })]
-    const base: ResourceReadings = { sampled_seconds_ago: null, sample_seconds: 30, metrics: rows }
+    const base: ResourceReadings = { sampled_seconds_ago: null, sample_seconds: 30, metrics: rows, heavy_job: null, services: [] }
     expect(visibleMetrics(base)).toHaveLength(2)
     expect(visibleMetrics({ ...base, sampled_seconds_ago: 3 }).map((m) => m.name)).toEqual(['ram'])
     const withGpu = { ...base, sampled_seconds_ago: 3, metrics: [metric({ name: 'gpu_temp', value: 60 }), ...rows.slice(1)] }
