@@ -55,7 +55,7 @@ from services.sources_import_service import parse_chapter_ids
 from services.sources_registry_service import scrub, safe_url
 from services.sources_search_service import (SAVE_JOB_ID, enabled_source, error_view,
                                              JobFailed, clean_series_id, start_job)
-from sources import base, chapter_order, health, ladder, registry, store
+from sources import base, chapter_check, chapter_order, health, ladder, registry, store
 from sources.http_transport import Cancelled
 from sources.models import ChallengeDetected, FailureReason, SourceError, TermsProhibited
 
@@ -423,7 +423,9 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
                          progress=None, owner_user_id=None, remove_watermark: bool | None = None):
     """Saves the chapters of one series whose ids are in `chapter_ids`.
     Returns (rows, cancelled): one outcome row per id (reading order, then
-    ids the list doesn't have as "not_found"). `progress(fraction, message)`
+    ids the list doesn't have as "not_found", or "not_attempted" when the list is short).
+    A row carries the id asked for, also when the list now has another copy of that chapter
+    (chapter_check.owed_in_list). `progress(fraction, message)`
     is told as it goes. Errors before any chapter (a missing save folder, terms, the chapter
     list, a cancel) raise; a chapter's own error is its row. A browser check, the
     terms, a save folder gone missing or a cancel stop the run: the chapters after it are
@@ -443,8 +445,8 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
     for i, ch in enumerate(listed, start=1):
         numbers.setdefault(str(ch.chapter_id), i)
         by_id.setdefault(str(ch.chapter_id), ch)
-    requested = {str(c) for c in chapter_ids}
-    wanted = [ch for ch in by_id.values() if str(ch.chapter_id) in requested]
+    asked = chapter_check.owed_in_list(adapter, name, series_id, chapter_ids, by_id.values())
+    wanted = [ch for ch in by_id.values() if str(ch.chapter_id) in asked]
     saved_chapters = _SavedChapters(by_id.values())
     label = adapter.display_name or name
     folder_names = moved_folder(root, name, series_id, owner_user_id)
@@ -506,8 +508,15 @@ def save_series_chapters(adapter, name: str, series_id: str, chapter_ids, root: 
     if stopped:
         rows += [_row(ch, "not_attempted", error=_NOT_ATTEMPTED) for ch in wanted
                  if str(ch.chapter_id) not in done]
-    rows += [{"chapter_id": c, "title": "", "outcome": "not_found"}
-             for c in chapter_ids if str(c) not in by_id]
+    for r in rows:
+        r["chapter_id"] = asked.get(r["chapter_id"], r["chapter_id"])
+    found = set(asked.values())
+    # A list that had to leave chapters out (chapter_notice) can't tell that one is gone from the
+    # site: settled as "not_found", an owed chapter would never be tried again.
+    short = scrub(getattr(adapter, "chapter_notice", "") or "")
+    rows += [{"chapter_id": c, "title": "", "outcome": "not_attempted", "error": short} if short
+             else {"chapter_id": c, "title": "", "outcome": "not_found"}
+             for c in chapter_ids if str(c) not in found]
     return rows, cancelled
 
 

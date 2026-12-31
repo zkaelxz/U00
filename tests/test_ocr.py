@@ -747,19 +747,19 @@ class TestExtractTextFromImagesUsesResolvedLang:
         finally:
             for name in ("_paddle_vl_18_model", "_paddle_vl_18_processor"):
                 ocr.__dict__.pop(name, None)
-        folder = str(tmp_path / "v1.1")
+        folder = str(tmp_path / ocr.PADDLE_VL_18_SUBFOLDER)
         assert loaded == [("processor", folder, False), ("model", folder, False)]
         assert asked == [(ocr.PADDLE_VL_18_REPO, model_pins.revision(ocr.PADDLE_VL_18_REPO))]
 
-    def test_paddle_vl_18_on_disk_needs_every_v1_1_file_at_its_size(self, monkeypatch, tmp_path):
+    def test_paddle_vl_18_on_disk_needs_every_pinned_file_at_its_size(self, monkeypatch, tmp_path):
         from lib import model_offline
         monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision=None: str(tmp_path))
-        (tmp_path / "v1.1").mkdir()
+        (tmp_path / ocr.PADDLE_VL_18_SUBFOLDER).mkdir()
         for name, size in ocr.PADDLE_VL_18_FILES.items():
             (tmp_path / name).write_bytes(b"x" * (10 if name.endswith(".safetensors") else size))
         assert ocr.paddle_vl_18_on_disk() is False
-        (tmp_path / "v1.1" / "model.safetensors").write_bytes(
-            b"x" * ocr.PADDLE_VL_18_FILES["v1.1/model.safetensors"])
+        (tmp_path / ocr.PADDLE_VL_18_SUBFOLDER / "model.safetensors").write_bytes(
+            b"x" * ocr.PADDLE_VL_18_FILES[ocr.PADDLE_VL_18_SUBFOLDER + "/model.safetensors"])
         assert ocr.paddle_vl_18_on_disk() is True
 
     def test_release_models_clears_paddle_vl_18(self, monkeypatch):

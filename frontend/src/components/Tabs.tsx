@@ -134,6 +134,7 @@ export function TabPicker<T extends string>({ tabs, active, onSelect, label, idP
             >
               <span>{t.label}</span>
               <TabExtras t={t} />
+              {t.id === active && <span className="ui-tab-picker-check" aria-hidden="true">✓</span>}
             </button>
           ))}
         </div>

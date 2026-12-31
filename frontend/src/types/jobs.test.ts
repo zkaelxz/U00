@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { attentionText, cancelHint, cancelNeedsConfirm, cancellingText, jobFailed, jobName, jobOutcomeDetail, jobOutcomeText, jobSucceeded, offersCancel, queueLine, queuePlace, shownStatus } from './jobs'
+import { attentionText, detailBeyondOutcome, cancelHint, cancelNeedsConfirm, cancellingText, jobFailed, jobName, jobOutcomeDetail, jobOutcomeText, jobSucceeded, offersCancel, queueLine, queuePlace, shownStatus } from './jobs'
 
 describe('job outcome helpers', () => {
   it('treats a done job with a failed or cancelled outcome as not a success', () => {
@@ -148,5 +148,14 @@ describe('attentionText', () => {
     expect(attentionText({ ...base, status: 'done', outcome: 'partial', outcome_message: '3 lines failed' })).toBe('Finished with problems: 3 lines failed')
     expect(attentionText({ ...base, status: 'error', error: 'Disk full' })).toBe('Disk full')
     expect(attentionText({ ...base, status: 'error', outcome: 'failed', error: 'Disk full' })).toBe('Failed: Disk full')
+  })
+})
+
+describe('detailBeyondOutcome', () => {
+  it('drops a reason the outcome line already ends with, keeps any other', () => {
+    expect(detailBeyondOutcome('Failed: Disk full.', 'Disk full.')).toBeNull()
+    expect(detailBeyondOutcome('Failed', 'Disk full.')).toBe('Disk full.')
+    expect(detailBeyondOutcome(null, 'Disk full.')).toBe('Disk full.')
+    expect(detailBeyondOutcome('Failed: x', null)).toBeNull()
   })
 })

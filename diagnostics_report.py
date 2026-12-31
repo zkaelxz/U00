@@ -71,6 +71,11 @@ MODEL_ENGINE_REGISTRY = [
      "url": "https://huggingface.co/mayocream/koharu-layout-highres",
      "help": "Optional experimental comic detector (about 190 MB, needs the rfdetr package and a GPU), "
              "picked in Settings for Japanese titles. Without it pages use the usual detector."},
+    {"name": "Koharu layout 3 add-on", "kind": "repo", "repo_ids": ["mayocream/koharu-layout-3-rc"],
+     "url": "https://huggingface.co/mayocream/koharu-layout-3-rc",
+     "help": "Optional comic model (about 0.9 GB, needs a GPU) that finds lettering the usual detector missed on "
+             "Korean and Chinese pages and adds it. Used once downloaded; without it pages read as before. "
+             "Its backbone is under Meta's DINOv3 License."},
     {"name": "audio-separator", "kind": "package", "package": "audio-separator",
      "url": "https://github.com/nomadkaraoke/python-audio-separator",
      "help": "Strips background music out of the audio track before transcription, so dialogue "

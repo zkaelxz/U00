@@ -3,14 +3,14 @@
  * while the last automatic backup failed, none has succeeded for a long while, or the copies share the
  * library's drive (GET /api/backups/settings `problem`). Dismissing moves it to the bell for this page load only, so a lasting problem
  * comes back after a reload; the one-time same-drive note is dismissed on the server, for good.
- * A refusal or a server without the route stops the reads.
+ * A refusal or a server without the route stops the reads until the person signs in again.
  */
 import { useEffect, useState } from 'react'
 
 import { ApiError } from '../api/client'
 import { dismissSameDriveNote, getBackupSettings } from '../api/backups'
 import { usePcOnly } from '../hooks/usePcOnly'
-import { isMember, useSession } from '../hooks/useSession'
+import { isMember, useSession, useSignInCount } from '../hooks/useSession'
 import { routeHref } from '../router'
 import { BACKUP_PROBLEM_TEXT } from '../pages/backupsFormat'
 import type { AutoBackupSettings } from '../types/backups'
@@ -23,6 +23,7 @@ const HIDE_ON = [401, 403, 404]
 export function useBackupNotice(): Notice | null {
   const pc = usePcOnly()
   const wanted = backupBannerWanted(pc, isMember(useSession()))
+  const signIns = useSignInCount()
   const [problem, setProblem] = useState<AutoBackupSettings['problem']>(null)
   const [dismissed, setDismissed] = useState<AutoBackupSettings['problem']>(null)
   useEffect(() => {
@@ -47,7 +48,7 @@ export function useBackupNotice(): Notice | null {
       live = false
       if (timer) clearInterval(timer)
     }
-  }, [wanted])
+  }, [wanted, signIns])
   if (!wanted || !problem) return null
   return {
     id: 'backup',

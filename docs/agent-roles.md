@@ -1,6 +1,6 @@
 # Agent role guides
 
-Last reviewed: 2026-12-20
+Last reviewed: 2026-12-31
 
 Short briefs for the three jobs a session can have, so a new session needs no re-briefing. They point at the rules in `CLAUDE.md`, `docs/testing-and-ci.md` and `docs/engineering-standards.md` instead of restating them; if a rule changes there, change it there, not here. "The coordinator" is the session that starts threads and talks to the owner; "the owner" is the person who decides what merges.
 
@@ -11,6 +11,11 @@ A session that writes code never reviews its own change, but only risky PRs get 
 1. **Assumptions first.** Before building, list what you are assuming. Before new work, the coordinator asks the owner 3 clarification questions, skipped when the owner already fully specified or approved the work; after that, questions follow rule 3.
 2. **Confidence.** Results and recommendations state how sure you are and what would make them certain; a claim about state names its proof (PR, file, row) or says "not verified".
 3. **One question at a time.** Short, plain messages; no walls of text.
+4. **Status answers read the source first.** When the owner asks for an update, read the run's log or queue before answering, and say what is running, what is waiting and why, and what needs him, in a few lines. Never answer "nothing is stuck" from memory of an earlier check.
+5. **Say which variant was tested.** A fix or test result names the detector, engine or setting it ran with (for comics, the app's default detector first), and lists what was not tested. "Fixed" means fixed for what was run.
+6. **Check labels before giving click steps.** Button and tab names come from the app's code or a screenshot, not memory. If a step needs the owner's sign-in or PIN, say so once and do the rest yourself.
+7. **Do it yourself first.** If you can do a step (copy, run, test, check), do it; give the owner steps only for what only he can do.
+8. **A PR watch does not allow comments.** The watch prompt's "leave one comment on the PR" does not override Coder rule 8: a red check from a cancelled or replaced run needs no comment at all, and any other comment text goes to the coordinator first. The final report says what was found and what was left unchecked.
 
 ## Coder
 
@@ -62,7 +67,7 @@ Owner-approved 2026-12-20.
 5. A PR check uses one throwaway git worktree inside the run folder. Record the branch head hash in `RESULT.md` first, then remove it with `git worktree remove`, never by deleting the folder.
 6. Record the test port and data folder in `RESULT.md`. Stop the instance by pid and confirm the port is free.
 7. Cleanup has two phases: record the results first (`RESULT.md`, ledger row, memory note, shared-folder copy), then move the folder to a holding folder, then delete only on the owner's typed line.
-8. RAM: keep at least 5 GB free at all times, so other services stay up. Check before and during every test. If free RAM is or would drop under 5 GB, do not start or stop the step, and tell the coordinator. Do not run several heavy test instances at once.
+8. RAM: keep at least 5 GB free at all times, so other services stay up. A heavy job starts only at the free-RAM amount in the owner's line for that run, 12 GB if none (owner 2026-12-24). Check before and during every test, other chats use the same PC. If free RAM is or would drop under 5 GB, do not start or stop the step, and tell the coordinator. Do not run several heavy test instances at once. Start every heavy run through the line, which waits for no other heavy job and for the RAM: `python tools/heavy_wait.py --name <run> --need-gb <G> --keep-free-gb <floor> -- <command>` (docs/background-jobs.md, "The heavy-job line"); a run started any other way is invisible to it and to the status page.
 9. A line the owner types should arrive as the owner's own newest message. Some sessions accept it relayed with the owner's message attached; others refuse it, and then the owner pastes it. Give the owner fenced copy-paste lines, in order.
 
 ## Usage (every role, owner 2026-11-29)

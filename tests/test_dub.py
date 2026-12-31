@@ -485,10 +485,12 @@ class TestStreamedNarrationTrack:
     def test_time_spent_reading_the_clips_does_not_count_toward_the_limit(self, ffmpeg, tmp_path):
         """The limit is for a hung ffmpeg; a long book's clips take hours to read on their own."""
         import time
-        stream = dub_narration._FlacStream(str(tmp_path / "t.flac"), 1.0, str(tmp_path), timeout=0.2)
+        stream = dub_narration._FlacStream(str(tmp_path / "t.flac"), 1.0, str(tmp_path), timeout=1.0)
         at = 0
         for _ in range(3):
-            time.sleep(0.12)  # reading and levelling the next clip
+            # Together longer than the limit, but each pass leaves a loaded runner room to stall in
+            # the counted part without reaching it.
+            time.sleep(0.4)  # reading and levelling the next clip
             at += len(stream.add(_PcmClip(b"\x01\x00" * 10), at))
         stream.finish(at)
         assert not ffmpeg.proc.killed and (tmp_path / "t.flac").read_bytes() == b"fLaC"

@@ -1880,12 +1880,15 @@ def test_a_page_read_without_the_ml_detector_downloaded_says_so(monkeypatch):
     assert page_server._detect_notes([], False, "auto") == []
 
 
-@pytest.mark.parametrize("pick, backend", [("auto", "auto"), ("live", "auto"), ("koharu_highres", "koharu")])
-def test_quick_read_reads_with_the_detector_picked_in_settings(token, fake_pipeline, monkeypatch, pick, backend):
+@pytest.mark.parametrize("pick, language, backend", [
+    ("auto", "ja", "auto"), ("live", "ja", "auto"), ("koharu_highres", "ja", "koharu"),
+    ("koharu_highres", "ko", "auto"), ("koharu_highres", "", "auto"),
+])
+def test_quick_read_reads_with_the_detector_picked_in_settings(token, fake_pipeline, monkeypatch, pick, language, backend):
     from tests.saved_settings import patch_setting
     patch_setting(monkeypatch, "scanlate_detector", pick)
     handler = _post(token, {"images": [{"data": _b64(_png_bytes()), "content_type": "image/png"}],
-                            "store": False})
+                            "store": False, "source_language": language})
     assert handler.status == 200
     assert fake_pipeline["detect"][0]["kwargs"]["detect_backend"] == backend
 
