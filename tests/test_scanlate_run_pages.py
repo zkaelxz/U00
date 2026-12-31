@@ -1019,7 +1019,7 @@ def test_a_shortened_sign_still_gets_the_series_word_replacement(harness, monkey
     did = _series_drama()
     p1 = _page(did, 0)
     _detect_by_page(monkeypatch, {p1: [_region("你好", kind="sign")]})
-    monkeypatch.setattr(run_svc, "_condense_signs", lambda drama_id, page_id, regions, *a: [
+    monkeypatch.setattr(run_svc, "_condense_signs", lambda drama_id, page_id, regions, *a, **k: [
         b.update(translated_text="Mira, here") for b in regions])
     run_svc._run_job("j", did, "all", [p1], "mt", _MiraMT(), "auto")
     assert _texts(p1) == {"你好": "Myra, here"}

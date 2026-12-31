@@ -87,16 +87,54 @@ def _shortened(bubbles: list, wanted: dict, ask, least: dict) -> list:
     return changed
 
 
-def ask_for_shorter(engine, source_name: str, wanted: dict, usage_cb=None, kind: str = "sign") -> dict:
+def surroundings(bubbles: list, keys, page: list | None = None) -> dict:
+    """{key: {"source", "before", "after"}} for the regions at `keys` (indexes into `bubbles`): the source
+    text and the nearest lettered English on each side. Without them the model shortens the English alone
+    and drops what the Japanese says ("Despite how I look," became "Despite looks,"). `page` is every region
+    of the page when `bubbles` holds only the ones this run translated, so a neighbour kept from an
+    earlier run is still seen."""
+    page = bubbles if page is None else page
+
+    def lettered(i):
+        b = page[i]
+        return "" if b.get("skip") else (b.get("translated_text") or "").strip()
+
+    def nearest(i, step):
+        i += step
+        while 0 <= i < len(page) and not lettered(i):
+            i += step
+        return lettered(i) if 0 <= i < len(page) else ""
+
+    out = {}
+    for k in keys:
+        b = bubbles[int(k)]
+        at = next((i for i, other in enumerate(page) if other is b), None)
+        out[str(k)] = {"source": (b.get("source_text") or "").strip(),
+                       "before": nearest(at, -1) if at is not None else "",
+                       "after": nearest(at, 1) if at is not None else ""}
+    return out
+
+
+def ask_for_shorter(engine, source_name: str, wanted: dict, usage_cb=None, kind: str = "sign",
+                    around: dict | None = None) -> dict:
     """{key: shorter English} from one engine call for the texts in `wanted` ({key: (text,
-    max_chars)}); answers are matched by key, and anything not an exact key is dropped."""
+    max_chars)}); answers are matched by key, and anything not an exact key is dropped. `around`
+    ({key: surroundings()}) lets the model see each line's source text and its neighbours."""
     from engine_backends.llm_tasks import call_llm_json
     from engine_backends.line_text import extract_first_json_value
-    payload = json.dumps({k: {"text": t, "max_chars": n} for k, (t, n) in wanted.items()},
-                         ensure_ascii=False)
     things, tone, space = _KINDS[kind]
+    items = {k: {"text": t, "max_chars": n} for k, (t, n) in wanted.items()}
+    seen = ""
+    if around:
+        for k, item in items.items():
+            item.update({"source_text": around[k]["source"], "line_before": around[k]["before"],
+                         "line_after": around[k]["after"]} if k in around else {})
+        seen = (" Check each text against its source_text and keep what it says; make it read on from "
+                "line_before and into line_after. If it cannot be shortened without losing meaning, "
+                "return it unchanged.")
+    payload = json.dumps(items, ensure_ascii=False)
     prompt = (f"These are English texts for {things} in a {source_name} comic. Each is too long for "
-              f"{space}, so rewrite each to at most its max_chars characters." + _NOTE.format(tone=tone)
+              f"{space}, so rewrite each to at most its max_chars characters." + _NOTE.format(tone=tone) + seen
               + f"\n\n{things.capitalize()} (JSON):\n{payload}\n\n"
               'Return ONLY a JSON object: {"shortened": {"<key>": "<shorter English>", ...}}. '
               "Use each key as given. No preamble, no markdown fences.")

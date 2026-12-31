@@ -754,7 +754,7 @@ def _translated_since(bubbles: list, english_before: list) -> list:
 
 
 def _condense_signs(drama_id: int, page_id: int, bubbles: list, engine, engine_name: str,
-                    drama: dict, notes: list) -> None:
+                    drama: dict, notes: list, page_bubbles: list | None = None) -> None:
     """Shortens the English of a sign that would be set below the readable size, and of a speech
     balloon that cannot hold it. A page whose picture can't be read, or an answer that can't be
     used, leaves the full translation as it was; only the stop signals the run lets through are
@@ -776,7 +776,8 @@ def _condense_signs(drama_id: int, page_id: int, bubbles: list, engine, engine_n
         custom_fonts = render_svc._custom_fonts(drama_id)
         changed = scanlate_condense.condense_long_signs(
             bubbles, lambda b: scanlate_render.sign_fitted_size(page, b, b["translated_text"], custom_fonts),
-            lambda wanted: scanlate_condense.ask_for_shorter(engine, source, wanted, usage))
+            lambda wanted: scanlate_condense.ask_for_shorter(
+                engine, source, wanted, usage, around=scanlate_condense.surroundings(bubbles, wanted, page_bubbles)))
     except stops:
         raise
     except Exception as exc:
@@ -787,7 +788,8 @@ def _condense_signs(drama_id: int, page_id: int, bubbles: list, engine, engine_n
         rect_layout = bool(settings_service.get("scanlate_rect_layout"))
         balloons = scanlate_condense.trim_overflowing_speech(
             bubbles, lambda: scanlate_render.balloons_that_overflow(path, bubbles, custom_fonts, rect_layout),
-            lambda wanted: scanlate_condense.ask_for_shorter(engine, source, wanted, usage, "bubble"))
+            lambda wanted: scanlate_condense.ask_for_shorter(
+                engine, source, wanted, usage, "bubble", scanlate_condense.surroundings(bubbles, wanted, page_bubbles)))
     except stops:
         raise
     except Exception as exc:
@@ -1076,7 +1078,7 @@ def _translate_stage(drama_id: int, drama: dict, page_id: int, mode: str, engine
         # Only the English this call just wrote: a region kept from an earlier run, or typed by
         # hand, is the person's text and is not rewritten.
         _condense_signs(drama_id, page_id, _translated_since(bubbles, english_before), engine,
-                        engine_name, drama, notes)
+                        engine_name, drama, notes, page_bubbles=bubbles)
     # Also for a page only partly answered: the regions that were answered are saved with their
     # English, and after the condense, so a shortened sign gets the swap too.
     _swap_words(drama, _translated_since(bubbles, english_before))
