@@ -222,11 +222,13 @@ def balloons_that_overflow(image_path: str, bubbles: list, custom_fonts: dict | 
             if box.size:
                 box[:] = np.median(box.reshape(-1, 3), axis=0)
     lettered: list = []
-    _letter_page(Image.fromarray(np.ascontiguousarray(page[:, :, ::-1])), image_path, found, None, custom_fonts,
-                 rect_layout, _PLAIN, plan_only=True, lettered=lettered)
-    return {item["region"]["id"] for item in lettered
-            if (item["region"].get("kind") or "bubble") in SHAPE_FITTED_KINDS
-            and _overflows(item["box"], item["report"])}
+    drawn = Image.fromarray(np.ascontiguousarray(page[:, :, ::-1]))
+    _letter_page(drawn, image_path, found, None, custom_fonts, rect_layout, _PLAIN, plan_only=True, lettered=lettered)
+    level, spilled, _ = _lettering_problems(lettered, page, drawn)
+    # Text without a balloon of its own has no outline to cross, and the flat box makes its shape a guess.
+    over = [level[i] for i in spilled if level[i]["region"].get("kind_rule") in _FOUND_BALLOON_RULES]
+    over += [item for item in lettered if _overflows(item["box"], item["report"])]
+    return {item["region"]["id"] for item in over if (item["region"].get("kind") or "bubble") in SHAPE_FITTED_KINDS}
 
 
 def _overflows(box: dict, report: dict) -> bool:
@@ -503,18 +505,24 @@ def region_name(b: dict) -> str:
     return f"Region {order + 1}" if isinstance(order, int) and not isinstance(order, bool) else "A region"
 
 
-def _note_lettering_problems(notes: list | None, lettered: list, bubbles: list, erased, pil_img) -> None:
-    """Notes each balloon whose English runs out of the balloon or into another balloon's English, by the
-    number the page view draws on its box. `erased`: the page (BGR) after the erase, before any lettering.
-    Turned lettering is left out: its lines are reported level, so their rectangles are not where it is."""
-    if notes is None or not lettered:
-        return
+def _lettering_problems(lettered: list, erased, pil_img) -> tuple:
+    """(level, spilled, collided): the balloons that can be checked, and what scanlate_checks.lettering_problems
+    finds among them. `erased`: the page (BGR) after the erase, before any lettering. Turned lettering is left
+    out: its lines are reported level, so their rectangles are not where it is."""
     import cv2
 
     level: list[dict] = [dict(item, lines=item["report"].get("lines") or []) for item in lettered
-             if abs(float(item["report"].get("angle") or 0.0)) < 0.5]
-    spilled, collided = scanlate_checks.lettering_problems(
+                         if abs(float(item["report"].get("angle") or 0.0)) < 0.5]
+    return level, *scanlate_checks.lettering_problems(
         cv2.cvtColor(np.ascontiguousarray(erased), cv2.COLOR_BGR2GRAY), np.asarray(pil_img.convert("L")), level)
+
+
+def _note_lettering_problems(notes: list | None, lettered: list, bubbles: list, erased, pil_img) -> None:
+    """Notes each balloon whose English runs out of the balloon or into another balloon's English, by the
+    number the page view draws on its box. `erased` as in _lettering_problems."""
+    if notes is None or not lettered:
+        return
+    level, spilled, collided = _lettering_problems(lettered, erased, pil_img)
     numbers = {b.get("id"): i + 1 for i, b in enumerate(bubbles) if b.get("id") is not None}
 
     def number(i: int):

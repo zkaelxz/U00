@@ -304,3 +304,24 @@ def test_the_originals_letters_take_no_room_from_the_english_that_is_measured(mo
     _overflowing(tmp_path, page, [{"x": 190, "y": 148, "w": 18, "h": 104, "kind": "bubble", "font_size": 14,
                                    "translated_text": "Which door did you want me to open now?"}])
     assert (seen[0] == 255).all()
+
+
+def test_speech_drawn_over_the_outline_of_its_balloon_overflows_though_it_stays_in_its_box(monkeypatch, tmp_path):
+    """What fits at no size in a balloon's shape is set in its box instead, corners and all."""
+    box = {"x": 100, "y": 150, "w": 200, "h": 60, "kind": "bubble", "kind_rule": "detector",
+           "translated_text": "Which door did you want? " * 4}
+    room = np.zeros((60, 200), bool)
+    room[:, 80:120] = True
+    lines = [{"text": "", "x": 110, "y": y, "w": 180, "h": 12} for y in (160, 180)]
+
+    def letter(picture, path, found, *a, lettered, **k):
+        for n in lines:
+            picture.paste((0, 0, 0), (n["x"], n["y"], n["x"] + n["w"], n["y"] + n["h"]))
+        lettered.extend({"region": b, "box": b, "room": room, "report": {"size": 14, "lines": lines}}
+                        for b in found.balloons)
+    monkeypatch.setattr(scanlate_render, "_letter_page", letter)
+    page = np.full((400, 400), 255, np.uint8)
+    assert _overflowing(tmp_path, page, [box]) == {0}
+    assert _overflowing(tmp_path, page, [{**box, "kind_rule": "light"}]) == set()
+    room[:] = True
+    assert _overflowing(tmp_path, page, [box]) == set()
