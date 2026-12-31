@@ -1901,7 +1901,7 @@ def _lettered_page(path):
     boxes = [("bubble", 60, 80, 240, 160), ("bubble", 525, 80, 70, 240), ("bubble", 170, 370, 260, 160),
              ("caption", 80, 680, 500, 90)]
     return [{"id": 11 + i, "x": x, "y": y, "w": w, "h": h, "kind": kind, "font_size": 26, "font_category": "bold",
-             "source_text": "你好", "translated_text": "Did you hear what they said yesterday?", "kind_confidence": 0.9}
+             "source_text": "你听说了吗", "translated_text": "Did you hear what they said yesterday?", "kind_confidence": 0.9}
             for i, (kind, x, y, w, h) in enumerate(boxes)]
 
 
