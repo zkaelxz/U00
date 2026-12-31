@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { getResources } from '../../api/diagnostics'
 import { Badge } from '../../components/Badge'
@@ -6,6 +6,7 @@ import { ErrorBanner } from '../../components/ErrorBanner'
 import { routeHref } from '../../router'
 import { Section } from '../../components/Section'
 import type { ResourceReadings } from '../../types/diagnostics'
+import { HomeStatusBlock } from './HomeStatusBlock'
 import { readingText, resourcesSummary, resourceStatus, ruleText, sampledText, visibleMetrics } from './resourcesFormat'
 
 const REFRESH_MS = 30_000
@@ -15,12 +16,14 @@ export function ResourcesSection({ openSignal }: { openSignal?: number }) {
   const [data, setData] = useState<ResourceReadings | null>(null)
   const [error, setError] = useState<unknown>(null)
 
+  const load = useCallback(() => getResources().then((r) => { setData(r); setError(null) }, setError), [])
+
   useEffect(() => {
     let live = true
-    const load = () => getResources().then((r) => { if (live) { setData(r); setError(null) } },
+    const tick = () => getResources().then((r) => { if (live) { setData(r); setError(null) } },
       (e) => { if (live) setError(e) })
-    load()
-    const timer = window.setInterval(load, REFRESH_MS)
+    tick()
+    const timer = window.setInterval(tick, REFRESH_MS)
     return () => { live = false; window.clearInterval(timer) }
   }, [])
 
@@ -46,6 +49,7 @@ export function ResourcesSection({ openSignal }: { openSignal?: number }) {
               )
             })}
           </ul>
+          <HomeStatusBlock data={data} onSaved={() => { void load() }} />
         </>
       )}
     </Section>

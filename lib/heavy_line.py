@@ -27,6 +27,20 @@ _GUARD_STALE_SECONDS = 10
 _GUARD_WAIT_SECONDS = 5
 
 
+FOLDER_ENV = "BAIHE_HEAVY_LINE_DIR"
+
+
+def default_folder() -> str:
+    """Where every job and the app meet with no setup: one fixed folder per PC, not under any
+    checkout, so a test run from another copy of the code joins the same line."""
+    override = os.environ.get(FOLDER_ENV, "").strip()
+    if override:
+        return os.path.abspath(override)
+    if os.name == "nt" and os.environ.get("PROGRAMDATA"):
+        return os.path.join(os.environ["PROGRAMDATA"], "Baihe Studio", "heavy-line")
+    return os.path.join(os.path.expanduser("~"), ".baihe", "heavy-line")
+
+
 def _path(folder: str) -> str:
     return os.path.join(folder, LINE_FILE)
 

@@ -7,7 +7,6 @@ wrapper is killed the line stays taken until the command itself ends. The
 command must be the job itself, not a launcher that exits early.
 """
 import argparse
-import os
 import subprocess
 import sys
 import time
@@ -22,7 +21,6 @@ import memory_headroom  # noqa: E402
 from lib import heavy_line  # noqa: E402
 
 POLL_SECONDS = 15
-LINE_DIR_ENV = "BAIHE_HEAVY_LINE_DIR"
 NO_TURN_EXIT = 75
 
 
@@ -70,14 +68,13 @@ def main(argv=None) -> int:
     parser.add_argument("--need-gb", type=float, required=True, help="RAM the command is expected to take")
     parser.add_argument("--keep-free-gb", type=float, default=0.0, help="RAM that must stay free beside it")
     parser.add_argument("--max-wait-minutes", type=float, default=0.0, help="0 = wait as long as it takes")
-    parser.add_argument("--line-dir", default=os.environ.get(LINE_DIR_ENV, ""), help=f"shared folder (default: ${LINE_DIR_ENV})")
+    parser.add_argument("--line-dir", default=heavy_line.default_folder(),
+                        help="shared folder (default: one fixed folder per PC; BAIHE_HEAVY_LINE_DIR overrides)")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     if not command:
         parser.error("give the command after --")
-    if not args.line_dir:
-        parser.error(f"give --line-dir or set {LINE_DIR_ENV}")
     return run(args.line_dir, args.name, args.need_gb, args.keep_free_gb, args.max_wait_minutes, command)
 
 
