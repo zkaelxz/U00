@@ -10,6 +10,7 @@ the thread still holds it, so dropping frees no memory and only makes the next
 call load a second copy.
 """
 import whisper_models
+import collections
 import contextvars
 import os
 import re
@@ -28,6 +29,10 @@ CHUNK_TIMEOUT_FACTOR = 6.0
 # Covers a first-time model download, which has no other time limit.
 WARM_UP_TIMEOUT = 900.0
 POLL_SECONDS = 0.1
+# Whisper's cached model is freed after this long without a Live call. The
+# BAIHE_LIVE_WHISPER_IDLE_SECONDS override exists so a test copy can watch
+# several unloads in minutes.
+IDLE_UNLOAD_SECONDS = 300.0
 # How long an abandoned worker gets to reach its next segment before it is
 # treated as stuck; kept short so Stop returns within a couple of seconds.
 ABANDON_GRACE_SECONDS = 1.0
@@ -90,6 +95,127 @@ _outstanding = None
 # model, and a second concurrent call would hit the "one Whisper thread" guard below. A session waiting for its turn
 # still notices Stop and its chunk time limit.
 _turn = threading.Lock()
+
+
+def _idle_unload_seconds() -> float:
+    try:
+        return max(1.0, float(os.environ.get("BAIHE_LIVE_WHISPER_IDLE_SECONDS", IDLE_UNLOAD_SECONDS)))
+    except ValueError:
+        return IDLE_UNLOAD_SECONDS
+
+
+class _Call:
+    """What a call needs from the thread it runs on (is_alive, join, ident),
+    for a call run by the owner thread instead of a thread of its own."""
+
+    def __init__(self, target):
+        self._target = target
+        self._started = False
+        self._done = threading.Event()
+        self.ident = None
+
+    def start(self):
+        self._started = True
+        try:
+            _owner.submit(self)
+        except BaseException:
+            self._started = False
+            raise
+
+    def is_alive(self) -> bool:
+        return self._started and not self._done.is_set()
+
+    def join(self, timeout=None):
+        self._done.wait(timeout)
+
+    def _run(self):
+        self.ident = threading.get_ident()
+        try:
+            self._target()
+        finally:
+            self._done.set()
+
+
+class _Owner:
+    """The ONE thread that loads, decodes with and frees Live's cached Whisper
+    model. A CTranslate2 CUDA model freed from a thread other than the one that
+    loaded it crashed the whole app (access violation in ctranslate2.dll), and
+    a thread per call left every model with a loader that was already gone.
+    After IDLE_UNLOAD_SECONDS with no call the thread frees the model it loaded
+    and ends; the next call starts a new thread, which loads afresh."""
+
+    def __init__(self):
+        self._cond = threading.Condition()
+        self._queue = collections.deque()
+        self._thread = None
+
+    def submit(self, call: _Call) -> None:
+        with self._cond:
+            self._queue.append(call)
+            if self._thread is None:
+                thread = threading.Thread(target=self._loop, daemon=True, name="live-whisper")
+                try:
+                    thread.start()
+                except BaseException:
+                    self._queue.remove(call)
+                    raise
+                self._thread = thread
+            self._cond.notify()
+
+    def abandon(self) -> None:
+        """Lets the current thread end after its call and starts the next call
+        on a new one. For tests, whose stuck calls would hold up the next test."""
+        with self._cond:
+            self._thread = None
+            self._queue.clear()
+
+    def _loop(self) -> None:
+        me = threading.current_thread()
+        loaded_here = False
+        while True:
+            with self._cond:
+                if self._thread is not me:
+                    return
+                if not self._queue:
+                    self._cond.wait(_idle_unload_seconds())
+                    if self._thread is not me:
+                        return
+                call = self._queue.popleft() if self._queue else None
+            if call is not None:
+                had_model = bool(whisper_models._whisper_model_cache)
+                call._run()
+                if not had_model and whisper_models._whisper_model_cache:
+                    loaded_here = True
+                continue
+            if self._unload(loaded_here):
+                loaded_here = False
+            with self._cond:
+                if self._thread is not me:
+                    return
+                if not self._queue and not loaded_here:
+                    # A call that arrives after this starts a new thread.
+                    self._thread = None
+                    return
+
+    @staticmethod
+    def _unload(loaded_here: bool) -> bool:
+        """True once this thread has freed the model it loaded (or none is left
+        to free). Not while a GPU job holds a slot (a Live session holds one for
+        its whole run): that job may be using the cached model."""
+        if not loaded_here:
+            return True
+        try:
+            from jobs import gpu_slots
+            if gpu_slots.holder_count() > 0:
+                return False
+            whisper_models.release_whisper_models()
+            _log("info", "Live: freed the idle Whisper model")
+        except Exception as exc:
+            _log("warning", f"Live: could not free the idle Whisper model: {_redacted(exc)}")
+        return True
+
+
+_owner = _Owner()
 
 
 def _detached(entry: dict) -> bool:
@@ -282,8 +408,8 @@ class WhisperRunner:
         # The job's context goes along: a session started away from the PC
         # loads Whisper offline (lib/model_offline.py), and a new thread
         # would otherwise start with an empty context.
-        worker = threading.Thread(target=contextvars.copy_context().run, args=(work,),
-                                  daemon=True, name="live-whisper")
+        context = contextvars.copy_context()
+        worker = _Call(lambda: context.run(work))
         entry["worker"] = worker
         # Read before the worker starts: a call that finishes its first step
         # (or a test clock moved by it) must not push the limit further out.
