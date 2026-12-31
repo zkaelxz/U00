@@ -239,7 +239,7 @@ def _cut_letters(ink: np.ndarray, mask: np.ndarray, blocked: np.ndarray, in_box)
     import cv2
 
     count, labels, stats, _ = cv2.connectedComponentsWithStats(blocked.astype(np.uint8), connectivity=8)
-    outside = blocked & (stats[:, cv2.CC_STAT_AREA] > _ISLAND_PX)[labels]
+    outside = blocked & (stats[:, cv2.CC_STAT_AREA] > _ISLAND_PX)[labels.astype(np.intp)]
     inner = ink & ~outside
     count, labels, stats, _ = cv2.connectedComponentsWithStats(inner.astype(np.uint8), connectivity=8)
     size = stats[:, cv2.CC_STAT_AREA]
@@ -589,9 +589,9 @@ def _letter_ends(off: np.ndarray, patch: np.ndarray, ring: np.ndarray) -> np.nda
     marks = ring & (off > _FLAT_ART_CONTRAST)
     count, labels = cv2.connectedComponents(marks.astype(np.uint8), connectivity=8)
     ends = np.isin(np.arange(count), labels[_grown(patch, 1) & marks])
-    ends[np.unique(labels[marks & ~_grown(patch, _LETTER_END_PX)])] = False
+    ends[np.unique(labels[marks & ~_grown(patch, _LETTER_END_PX)]).astype(np.intp)] = False
     ends[0] = False
-    found = ends[labels]
+    found = ends[labels.astype(np.intp)]
     if found.sum() > _LETTER_ENDS_SHARE * patch.sum():
         return np.zeros(patch.shape, bool)
     return _grown(found, 1) & ring
