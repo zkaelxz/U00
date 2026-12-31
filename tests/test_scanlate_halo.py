@@ -206,3 +206,28 @@ def test_loose_text_on_windows_gets_an_outline_though_their_light_patches_pass_f
     assert not scanlate_render._floats(loose, room, _page(240))
     assert not scanlate_render._floats({**loose, "kind_rule": "detector"}, room, Image.fromarray(windows))
     assert scanlate_render._floats(loose, None, _page(240))
+
+
+def _glow_on_pale_ground():
+    pytest.importorskip("cv2")
+    import cv2
+    page = np.full((140, 240, 3), 252, np.float32)
+    letters = np.zeros((140, 240), np.uint8)
+    for row in range(30, 110, 24):
+        letters[row:row + 3, 30:210] = 1
+    reach = np.clip(1 - cv2.distanceTransform(1 - letters, cv2.DIST_L2, 3) / 10, 0, 1)[..., None]
+    page = (page * (1 - reach) + np.array([230, 120, 30], np.float32) * reach).astype(np.uint8)
+    page[letters > 0] = 250
+    return page, letters.astype(bool)
+
+
+def test_a_glow_on_a_pale_ground_is_sampled_from_the_named_lettering():
+    page, letters = _glow_on_pale_ground()
+    box = {"x": 0, "y": 0, "w": 240, "h": 140}
+    r, g, b = scanlate_halo.sample_glow(page, box, letters)
+    assert b > r + 100
+
+
+def test_lettering_named_as_nothing_leaves_no_strokes_to_have_a_glow():
+    page, letters = _glow_on_pale_ground()
+    assert scanlate_halo.sample_glow(page, {"x": 0, "y": 0, "w": 240, "h": 140}, np.zeros_like(letters)) is None
