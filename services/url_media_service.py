@@ -606,6 +606,18 @@ def _refusal_text(detail: dict, part: bool, allow_long: bool) -> str:
     return _REFUSALS.get(reason or "", _REJECTED)
 
 
+def _progress_text(event: dict) -> str:
+    """"Downloading... 0.8 MB/s, 3 h 12 min left": the speed and time left yt-dlp reports, when it does."""
+    text = "Downloading..."
+    speed, eta = event.get("speed"), event.get("eta")
+    if speed:
+        text += f" {speed / 1024 ** 2:.1f} MB/s"
+        if eta:
+            hours, rest = divmod(int(eta), 3600)
+            text += ", " + (f"{hours} h {rest // 60} min" if hours else f"{max(rest // 60, 1)} min") + " left"
+    return text
+
+
 def _too_slow(wall) -> str:
     return _TOO_SLOW if wall == MAX_WALL_SECONDS else (
         f"The download took longer than {int(wall // 3600)} hours, so it was stopped.")
@@ -724,7 +736,7 @@ def _run_child(job_id: str, tmp: str, spec: dict, wall, watch) -> tuple:
             elif "progress" in event:
                 background_jobs.update_progress(
                     job_id, 0.05 + 0.8 * min(max(float(event["progress"]), 0.0), 1.0),
-                    "Downloading...")
+                    _progress_text(event))
             elif "path" in event and "path" in result:
                 if not path_ignored_logged:
                     path_ignored_logged = True
