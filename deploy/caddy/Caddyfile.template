@@ -154,7 +154,7 @@
 			path /api/diagnostics/bug-reports
 		}
 		# An admin may read the resource monitor (the Library's GPU line) and the status page's
-		# heavy-job line and service list (names and Up or Down only) from away.
+		# heavy-job line and service list (job name, RAM need, service names, ports and Up or Down only) from away.
 		not {
 			method GET HEAD
 			path /api/diagnostics/resources /api/diagnostics/home-status
