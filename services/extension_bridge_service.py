@@ -27,7 +27,7 @@ from comic import page_capture_checks
 from services import page_server
 from comic import page_turns
 from services import (auth_service, comic_options_service, ownership_service, quick_read_cache, quick_read_fetch, quick_read_keep,
-                      quick_read_runs, quick_read_stitch)
+                      quick_read_pairs, quick_read_runs, quick_read_stitch)
 from engine_backends import paid_calls
 from engine_backends.shared import redact_secrets
 from lib import device_use
@@ -1151,6 +1151,23 @@ PAGES_AT_ONCE = 2
 QUICK_READ_PAGES_AT_ONCE = 6
 
 
+def _read_pair_of(upper: dict, lower: dict, job: dict, turns: tuple, first_done) -> list:
+    """The two pages of a tall pair as `_translate_one` answers them, read as two parts (see quick_read_pairs)."""
+    # A cover is left alone, and with no redraw asked for a pair has nothing to put back.
+    allowed = job["typeset"] and not any(_called_a_cover(i, job) or i["key"] == "p0" for i in (upper, lower))
+
+    def saved(image):
+        key = _quick_read_key(image, job)
+        return _cached_quick_read(key) or _disk_cached(key)
+
+    def remember(image, result):
+        key = _quick_read_key(image, job)
+        _remember_quick_read(key, result)
+        _remember_on_disk(key, _quick_read_url_key(image, job), result, job["source_url"], job.get("reader"))
+    return quick_read_pairs.read_pair(upper, lower, job, turns, lambda image, turn: _translate_one(image, job, turn),
+                                      saved, remember, first_done, allowed=allowed)
+
+
 def _translate_all(decoded: list, job: dict, on_page=None) -> list:
     """Each image's (outcome, value), in the images' order. `on_page(result)` is called as each
     page finishes, from a worker thread, one call at a time."""
@@ -1160,30 +1177,41 @@ def _translate_all(decoded: list, job: dict, on_page=None) -> list:
     outcomes: list[tuple[str, dict | None]] = [("stopped", None)] * len(decoded)
     report_lock = threading.Lock()
 
-    def work(index):
+    def work(first):
+        count = quick_read_pairs.unit_ends(decoded, first)
+        indices = range(first, first + count)
         try:
-            outcome = _translate_one(decoded[index], job, order.turn(index))
-            outcomes[index] = outcome
-            if outcome[0] == "fatal":
-                halted.set()
-            elif outcome[0] == "page" and on_page is not None:
-                with report_lock, contextlib.suppress(Exception):
-                    # A listener that has gone (the extension closed the connection) must not stop
-                    # the run: the app keeps working on a dropped batch, as it always has.
-                    on_page(outcome[1])
+            if count == 2:
+                found = _read_pair_of(decoded[first], decoded[first + 1], job,
+                                      (order.turn(first), order.turn(first + 1)), lambda: order.finish(first))
+            else:
+                found = [_translate_one(decoded[first], job, order.turn(first))]
+            for index, outcome in zip(indices, found):
+                outcomes[index] = outcome
+                if outcome[0] == "fatal":
+                    halted.set()
+                elif outcome[0] == "page" and on_page is not None:
+                    with report_lock, contextlib.suppress(Exception):
+                        # A listener that has gone (the extension closed the connection) must not stop
+                        # the run: the app keeps working on a dropped batch, as it always has.
+                        on_page(outcome[1])
         finally:
-            order.finish(index)
+            for index in indices:
+                order.finish(index)
             page_turns.set_priority(None)   # a reused request thread must not keep this page's place
-            outcome = outcomes[index]
-            quick_read_runs.page_finished(job["run_id"], cached=bool(outcome[1] and outcome[1].get("cached")),
-                                          seconds=(outcome[1] or {}).get("seconds"))
+            for index in indices:
+                outcome = outcomes[index]
+                quick_read_runs.page_finished(job["run_id"], cached=bool(outcome[1] and outcome[1].get("cached")),
+                                              seconds=(outcome[1] or {}).get("seconds"))
 
     if len(decoded) == 1:
         work(0)
         return outcomes
     waiting = queue.SimpleQueue()
-    for index in range(len(decoded)):
+    index = 0
+    while index < len(decoded):
         waiting.put(index)
+        index += quick_read_pairs.unit_ends(decoded, index)
     errors = []
 
     def worker():
