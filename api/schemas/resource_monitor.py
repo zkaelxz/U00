@@ -4,7 +4,7 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-__all__ = ["ResourceMetric", "ResourceReadings"]
+__all__ = ["ResourceMetric", "ResourceReadings", "HeavyJob", "HomeService", "HomeStatus", "HomeServicesRequest"]
 
 
 class ResourceMetric(BaseModel):
@@ -26,3 +26,29 @@ class ResourceReadings(BaseModel):
         None, description="None when the monitor has not sampled yet (it may be off with background services).")
     sample_seconds: int = Field(description="How often the monitor samples.")
     metrics: List[ResourceMetric]
+
+
+class HeavyJob(BaseModel):
+    name: str
+    need_gb: float = Field(description="The RAM the job said it needs.")
+    running_seconds: Optional[int] = None
+
+
+class HomeService(BaseModel):
+    name: str
+    port: int
+    up: bool = Field(description="True when something accepts a connection on that port on this PC.")
+
+
+class HomeStatus(BaseModel):
+    heavy_job: Optional[HeavyJob] = Field(None, description="The job holding the heavy-job line, or None when it is free.")
+    services: List[HomeService]
+
+
+class HomeServiceEntry(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    port: int = Field(ge=1, le=65535)
+
+
+class HomeServicesRequest(BaseModel):
+    services: List[HomeServiceEntry] = Field(max_length=12)

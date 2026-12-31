@@ -20,13 +20,13 @@ from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 from api.auth import local_only, require_permission
 from api.routers.settings_routes import read_body, require_confirm, require_local_admin
-from api.schemas import (DiagnosticsOverview, PortsOverview, QualityCheck, QualityHistory, RemoteHealth, ResourceReadings,
+from api.schemas import (DiagnosticsOverview, HomeServicesRequest, HomeStatus, PortsOverview, QualityCheck, QualityHistory, RemoteHealth, ResourceReadings,
                          RemoteIpCheckClearRequest, RemoteIpCheckSetRequest,
                          RemoteIpCheckStatus, RemoteIpCheckTestResult, RemoteSetup,
                          RemoteSetupSignInRequest,
                          error_responses)
 from services import (diagnostics_service, quality_check_service, remote_health_service, remote_setup_service,
-                      resource_monitor_service, settings_service)
+                      home_status_service, resource_monitor_service, settings_service)
 
 router = APIRouter(prefix="/api/diagnostics", tags=["diagnostics"])
 
@@ -42,6 +42,21 @@ def get_overview():
             summary="The resource monitor's last readings (GPU, RAM, CPU, disk) and each alert rule's standing")
 def get_resources():
     return resource_monitor_service.snapshot()
+
+
+@router.get("/home-status", dependencies=[require_permission("admin.diagnostics.read")],
+            response_model=HomeStatus,
+            summary="The heavy-job line and each listed service, up or down")
+def get_home_status():
+    return home_status_service.snapshot()
+
+
+@router.put("/home-services", dependencies=[local_only()], response_model=HomeStatus,
+            summary="PC only: save the list of services shown on the status page",
+            responses=error_responses(422))
+def set_home_services(body: HomeServicesRequest):
+    home_status_service.set_services([s.model_dump() for s in body.services])
+    return home_status_service.snapshot()
 
 
 @router.get("/quality", dependencies=[require_permission("admin.diagnostics")], response_model=QualityCheck,

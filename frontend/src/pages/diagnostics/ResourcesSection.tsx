@@ -6,6 +6,7 @@ import { ErrorBanner } from '../../components/ErrorBanner'
 import { routeHref } from '../../router'
 import { Section } from '../../components/Section'
 import type { ResourceReadings } from '../../types/diagnostics'
+import { HomeStatusBlock } from './HomeStatusBlock'
 import { readingText, resourcesSummary, resourceStatus, ruleText, sampledText, visibleMetrics } from './resourcesFormat'
 
 const REFRESH_MS = 30_000
@@ -48,6 +49,7 @@ export function ResourcesSection({ openSignal }: { openSignal?: number }) {
           </ul>
         </>
       )}
+      <HomeStatusBlock />
     </Section>
   )
 }

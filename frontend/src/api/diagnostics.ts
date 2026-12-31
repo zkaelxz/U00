@@ -16,6 +16,7 @@ import type {
   DiagnosticsSetupChecks,
   DiagnosticsSupportReport,
   PortsOverview,
+  HomeStatus,
   QualityCheck,
   QualityHistory,
   ResourceReadings,
@@ -27,7 +28,7 @@ import type {
 } from '../types/diagnostics'
 import type { DiagnosticsJobStarted } from '../types/diagnosticsInstalls'
 import type { PendingInstallPlan } from '../types/pendingInstall'
-import { fetchBody, getJson, postJson, type Fetch } from './client'
+import { fetchBody, getJson, postJson, putJson, type Fetch } from './client'
 import { pcOnlyFetch } from './pcOnly'
 
 const BASE = '/api/diagnostics'
@@ -57,6 +58,9 @@ export const saveRemoteSignIn = (body: RemoteSignInDraft, f?: Fetch) =>
 export const getPorts = (f?: Fetch) => getJson<PortsOverview>(`${BASE}/ports`, f)
 
 export const getResources = (f?: Fetch) => getJson<ResourceReadings>(`${BASE}/resources`, f)
+export const getHomeStatus = (f?: Fetch) => getJson<HomeStatus>(`${BASE}/home-status`, f)
+export const setHomeServices = (services: { name: string; port: number }[], f?: Fetch) =>
+  putJson<HomeStatus>(`${BASE}/home-services`, { services }, pcOnlyFetch(f))
 export const getQuality = (f?: Fetch) => getJson<QualityCheck>(`${BASE}/quality`, f)
 export const getQualityHistory = (f?: Fetch) => getJson<QualityHistory>(`${BASE}/quality/history`, f)
 

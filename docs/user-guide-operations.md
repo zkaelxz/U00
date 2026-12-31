@@ -686,7 +686,7 @@ and Reset library are left out away from the main PC.
   backups, logs, Send logs, reports and the Assistant; a restore keeps this PC's own counts, and Reset library clears them.
 - **Resources and ports**, **Log** and **Reset library** -- **Resources** (this PC's latest GPU temperature,
   GPU throttling, GPU memory, RAM, CPU and free disk readings, each alert rule's limit and time, and whether a
-  reading is OK, past its limit or alerting; it refreshes every 30 seconds), **Ports**, **Log** (recent
+  reading is OK, past its limit or alerting; it refreshes every 30 seconds; below them, the heavy-job line (which job holds it and how much RAM it needs, or that it is free) and the services you list as "Name: port" with Edit services (PC only), shown Up when something answers on that port on this PC), **Ports**, **Log** (recent
   redacted lines of the app's own log, 50/100/200, with one stats line per finished job (stage seconds, queue wait,
   error kinds), a daily summary, text-reader read counts and, in a Live session, a stats line every 10 minutes: no
   titles, paths or URLs, and Send logs scrubs the file as before; a filter word searches the last 5,000 lines), with

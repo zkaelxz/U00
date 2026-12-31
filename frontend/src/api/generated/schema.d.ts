@@ -8284,6 +8284,18 @@ export interface components {
              */
             status: string;
         };
+        /** HeavyJob */
+        HeavyJob: {
+            /** Name */
+            name: string;
+            /**
+             * Need Gb
+             * @description The RAM the job said it needs.
+             */
+            need_gb: number;
+            /** Running Seconds */
+            running_seconds: number | null;
+        };
         /** HelpAnswer */
         HelpAnswer: {
             /** Answer */
@@ -8311,6 +8323,37 @@ export interface components {
             content: string;
             /** Role */
             role: string;
+        };
+        /** HomeService */
+        HomeService: {
+            /** Name */
+            name: string;
+            /** Port */
+            port: number;
+            /**
+             * Up
+             * @description True when something accepts a connection on that port on this PC.
+             */
+            up: boolean;
+        };
+        /** HomeServiceEntry */
+        HomeServiceEntry: {
+            /** Name */
+            name: string;
+            /** Port */
+            port: number;
+        };
+        /** HomeServicesRequest */
+        HomeServicesRequest: {
+            /** Services */
+            services: components["schemas"]["HomeServiceEntry"][];
+        };
+        /** HomeStatus */
+        HomeStatus: {
+            /** @description The job holding the heavy-job line, or None when it is free. */
+            heavy_job: components["schemas"]["HeavyJob"] | null;
+            /** Services */
+            services: components["schemas"]["HomeService"][];
         };
         /** ImportDramasDone */
         ImportDramasDone: {
