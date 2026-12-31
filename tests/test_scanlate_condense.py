@@ -325,3 +325,97 @@ def test_speech_drawn_over_the_outline_of_its_balloon_overflows_though_it_stays_
     assert _overflowing(tmp_path, page, [{**box, "kind_rule": "light"}]) == set()
     room[:] = True
     assert _overflowing(tmp_path, page, [box]) == set()
+
+
+def test_surroundings_are_the_source_and_the_nearest_lettered_english_each_side():
+    bubbles = [{"translated_text": "Before."}, {"skip": True, "translated_text": "Stamp"},
+               {"translated_text": "Despite how I look,", "source_text": "こう見えて"},
+               {"translated_text": ""}, {"translated_text": "After."}]
+    assert scanlate_condense.surroundings(bubbles, ["2"]) == {
+        "2": {"source": "こう見えて", "before": "Before.", "after": "After."}}
+    assert scanlate_condense.surroundings(bubbles, ["0"])["0"]["before"] == ""
+
+
+def test_the_model_sees_the_source_and_neighbours_only_when_they_are_given(monkeypatch):
+    prompts = []
+    monkeypatch.setattr("engine_backends.llm_tasks.call_llm_json",
+                        lambda engine, prompt, **k: prompts.append(prompt) or '{"shortened": {}}')
+    wanted = {"0": ("Despite how I look,", 12)}
+    scanlate_condense.ask_for_shorter(object(), "Japanese", wanted, kind="bubble")
+    scanlate_condense.ask_for_shorter(object(), "Japanese", wanted, kind="bubble", around={
+        "0": {"source": "こう見えて", "before": "Hey.", "after": "I train in Aikido."}})
+    assert "source_text" not in prompts[0] and "line_before" not in prompts[0]
+    assert "こう見えて" in prompts[1] and "I train in Aikido." in prompts[1] and "line_before" in prompts[1]
+
+
+def test_a_neighbour_kept_from_an_earlier_run_is_seen_through_the_whole_page_list():
+    kept = {"translated_text": "Kept from an earlier run."}
+    new = {"translated_text": "Despite how I look,", "source_text": "こう見えて"}
+    out = scanlate_condense.surroundings([new], ["0"], page=[kept, new])
+    assert out["0"]["before"] == "Kept from an earlier run." and out["0"]["after"] == ""
+
+
+def test_the_run_gives_a_balloon_its_source_and_the_neighbour_kept_from_an_earlier_run(monkeypatch):
+    from scanlate import scanlate_page_decode
+    from services import scanlate_run_service as run
+    monkeypatch.setattr(run.db, "get_page", lambda *a, **k: {})
+    monkeypatch.setattr(run.render_svc, "original_path", lambda *a, **k: "page.png")
+    monkeypatch.setattr(run.render_svc, "_custom_fonts", lambda drama_id: {})
+    monkeypatch.setattr(scanlate_page_decode, "decode_page", lambda path: object())
+    monkeypatch.setattr(scanlate_render, "balloons_that_overflow", lambda *a, **k: {0})
+    seen = []
+    monkeypatch.setattr(scanlate_condense, "ask_for_shorter",
+                        lambda engine, source, wanted, usage, kind="sign", around=None: seen.append(around) or {})
+    kept = {"kind": "bubble", "translated_text": "Kept from an earlier run."}
+    new = {"kind": "bubble", "source_text": "好きだから怖いのよ", "translated_text": "It's scary because I love it, you know?"}
+    run._condense_signs(1, 2, [new], object(), "claude", {"source_language": "ja"}, [], page_bubbles=[kept, new])
+    assert seen[0]["0"] == {"source": "好きだから怖いのよ", "before": "Kept from an earlier run.", "after": ""}
+
+
+def test_without_the_page_list_a_copied_region_has_no_neighbours_and_nothing_fails():
+    page = [{"translated_text": "Before."}, {"translated_text": "Line", "source_text": "x"}]
+    copy_of_second = dict(page[1])
+    assert scanlate_condense.surroundings([copy_of_second], ["0"], page=page)["0"] == {
+        "source": "x", "before": "", "after": ""}
+
+
+def test_the_prompt_forbids_the_losses_the_owner_marked(monkeypatch):
+    prompts = []
+    monkeypatch.setattr("engine_backends.llm_tasks.call_llm_json",
+                        lambda engine, prompt, **k: prompts.append(prompt) or '{"shortened": {}}')
+    scanlate_condense.ask_for_shorter(object(), "Japanese", {"0": ("It's scary because I love it!", 20)},
+                                      kind="bubble", around={"0": {"source": "好きだから怖いのよ", "before": "", "after": ""}})
+    for rule in ("Only these may be cut", "the question word", "return it unchanged"):
+        assert rule in prompts[0]
+
+
+def _answers_then_check(monkeypatch, shortened, checked):
+    replies = iter([shortened, checked])
+    monkeypatch.setattr("engine_backends.llm_tasks.call_llm_json", lambda engine, prompt, **k: next(replies))
+
+
+def test_an_answer_the_check_says_lost_something_is_not_used(monkeypatch):
+    wanted = {"0": ("Especially where many people leave behind strong memories...", 40),
+              "1": ("It's scary because I love it!", 20)}
+    around = {k: {"source": "x", "before": "", "after": ""} for k in wanted}
+    _answers_then_check(monkeypatch,
+                        '{"shortened": {"0": "Especially in places with strong memories...", "1": "I love it, so it\'s scary!"}}',
+                        '{"checked": {"0": "lose", "1": "keep"}}')
+    out = scanlate_condense.ask_for_shorter(object(), "Japanese", wanted, kind="bubble", around=around)
+    assert out == {"1": "I love it, so it's scary!"}
+
+
+def test_an_unreadable_check_keeps_every_line_in_full(monkeypatch):
+    wanted = {"0": ("Despite how I look,", 12)}
+    around = {"0": {"source": "x", "before": "", "after": ""}}
+    for check in (None, "sorry", '{"checked": ["keep"]}', '{"checked": {"0": "maybe"}}'):
+        _answers_then_check(monkeypatch, '{"shortened": {"0": "Despite looks,"}}', check)
+        assert scanlate_condense.ask_for_shorter(object(), "Japanese", wanted, kind="bubble", around=around) == {}
+
+
+def test_without_the_source_there_is_no_second_request(monkeypatch):
+    calls = []
+    monkeypatch.setattr("engine_backends.llm_tasks.call_llm_json",
+                        lambda engine, prompt, **k: calls.append(prompt) or '{"shortened": {"0": "Closed"}}')
+    assert scanlate_condense.ask_for_shorter(object(), "Chinese", {"0": ("Closed today", 8)}) == {"0": "Closed"}
+    assert len(calls) == 1
