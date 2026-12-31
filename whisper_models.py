@@ -269,6 +269,18 @@ def _clear_whisper_cache() -> None:
         _whisper_device_info.pop(key, None)
 
 
+def _check_headroom_or_free_owned(target: str, use_gpu: bool, cached: bool) -> None:
+    """The load's memory check. Live's idle model may be what is in the way: it
+    frees it on its own thread and the check runs once more."""
+    import memory_headroom as mh
+    try:
+        mh.before_load("whisper", target, use_gpu, cached)
+    except mh.HeadroomError:
+        if not request_owned_unload():
+            raise
+        mh.before_load("whisper", target, use_gpu, cached)
+
+
 def release_whisper_model_keys(keys):
     """Drops only these cached Whisper models (the caller loaded them, on its
     own thread) and hands CUDA's cached memory back; other cached models stay."""
@@ -882,14 +894,7 @@ def load_whisper_model(model_size: str, use_gpu: bool = False, local_model_path:
     """
     target = local_model_path or model_size
     cache_key = f"{target}_{'gpu' if use_gpu else 'cpu'}"
-    import memory_headroom as mh
-    try:
-        mh.before_load("whisper", target, use_gpu, cache_key in _whisper_model_cache)
-    except mh.HeadroomError:
-        # Live's idle model may be what is in the way; it frees it on its own thread.
-        if not request_owned_unload():
-            raise
-        mh.before_load("whisper", target, use_gpu, cache_key in _whisper_model_cache)
+    _check_headroom_or_free_owned(target, use_gpu, cache_key in _whisper_model_cache)
     if cache_key in _whisper_model_cache:
         return _handed_out(_whisper_model_cache[cache_key])
 
