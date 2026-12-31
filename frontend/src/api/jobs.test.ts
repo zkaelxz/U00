@@ -5,7 +5,7 @@ import { clearFinishedJobs, deleteJob, getJobStages, probeJob } from './jobs'
 import { getPcMode, resetPcModeForTests } from './pcOnly'
 
 function reply(status: number, body: unknown) {
-  const mock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }))
+  const mock = vi.fn().mockImplementation(async () => new Response(JSON.stringify(body), { status }))
   return { mock, f: mock as unknown as typeof fetch }
 }
 

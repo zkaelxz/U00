@@ -356,6 +356,16 @@ class TestMaskAndStyle:
         ink = np.ones((300, 40), bool)
         assert art._line_layout(ink, {"x": 0, "y": 0, "w": 40, "h": 300}) == (40, "center")
 
+    @pytest.mark.parametrize("w, h, text, size", [
+        (60, 140, "\u3042\u3044\u3046\u3048", 35),                          # one column with furigana beside it
+        (80, 160, "\u3042\u3044\u3046\u3048\u3042\u3044\u3046\u3048", 40),  # two columns read as one line
+        (80, 160, "\u3042\u3044\u3046\u3048\n\u3042\u3044", 40),
+        (30, 160, "\u3042\u3044", 30),                                      # never wider than the box
+    ])
+    def test_the_size_of_a_column_comes_from_its_letters(self, w, h, text, size):
+        box = {"x": 0, "y": 0, "w": w, "h": h, "source_text": text}
+        assert art._line_layout(np.ones((h, w), bool), box) == (size, "center")
+
 
 class TestStrokeWeight:
     @staticmethod
@@ -431,6 +441,19 @@ class TestDrawCaption:
                                                   "line_h": 100, "align": "center"})
         cols = np.argwhere(np.array(img).max(axis=2) > 200)[:, 1]
         assert cols.min() < box["x"] and cols.max() > box["x"] + box["w"]
+
+    def test_a_translation_with_nothing_to_draw_does_not_stop_the_page(self):
+        img = Image.new("RGB", (400, 300), (0, 0, 0))
+        art.draw_caption(img, {"x": 170, "y": 60, "w": 60, "h": 140}, "\U0001f600",
+                         {"fill": (255, 255, 255), "glow": None})
+        assert img.size == (400, 300)
+
+    def test_a_few_words_go_down_the_column_and_not_across_the_art_beside_it(self):
+        img = Image.new("RGB", (400, 300), (0, 0, 0))
+        art.draw_caption(img, {"x": 170, "y": 60, "w": 60, "h": 140}, "But if he",
+                         {"fill": (255, 255, 255), "glow": None, "line_h": 35, "align": "center"})
+        cols = np.argwhere(np.array(img).max(axis=2) > 200)[:, 1]
+        assert cols.min() > 155 and cols.max() < 245
 
 
 class TestDetectAndOcrWithCaptions:

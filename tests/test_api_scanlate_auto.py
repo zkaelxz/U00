@@ -1901,7 +1901,7 @@ def _lettered_page(path):
     boxes = [("bubble", 60, 80, 240, 160), ("bubble", 525, 80, 70, 240), ("bubble", 170, 370, 260, 160),
              ("caption", 80, 680, 500, 90)]
     return [{"id": 11 + i, "x": x, "y": y, "w": w, "h": h, "kind": kind, "font_size": 26, "font_category": "bold",
-             "source_text": "你好", "translated_text": "Did you hear what they said yesterday?", "kind_confidence": 0.9}
+             "source_text": "你听说了吗", "translated_text": "Did you hear what they said yesterday?", "kind_confidence": 0.9}
             for i, (kind, x, y, w, h) in enumerate(boxes)]
 
 
@@ -1996,6 +1996,14 @@ def _lettered_drama():
          "font_size": 14, "skip": False, "font_category": "regular"}
         for x, w, h, text in ((10, 90, 50, "Hello"), (120, 40, 30, "Far too many words for a box this small"))])
     return did, pid
+
+
+def test_many_tiny_texts_make_one_note():
+    notes = []
+    regions = [_region(i, reading_order=i) for i in range(4)]
+    scanlate_render._note_tiny_text(notes, regions, [6, 30, 8, 7])
+    assert [m for _level, m in notes] == ["Region 1, Region 3, Region 4 text fits only at 6 to 8px — may be illegible. "
+                                          "Review manually."]
 
 
 def test_a_render_note_names_the_box_by_the_page_views_number_and_says_nothing_of_opencv(isolated_db, monkeypatch):

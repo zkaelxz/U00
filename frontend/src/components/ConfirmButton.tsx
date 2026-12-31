@@ -101,6 +101,8 @@ export function ConfirmButton({ name, onConfirm, label = 'Delete…', confirmLab
       onKeyDown={(e) => {
         if (live && e.key === 'Escape') {
           e.stopPropagation()
+          // A Sheet closes on the browser's own cancel, which is this key's default action.
+          e.preventDefault()
           on('escape')
         }
       }}

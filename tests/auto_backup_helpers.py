@@ -230,6 +230,8 @@ def _seed_drama(c, title, series_id=None, sc=None, profiles=(), tag="A"):
             user_version="u", created_at="x")
     _insert(c, "source_edits", drama_id=did, line_id=lines[0], path="person", before_zh="b",
             after_zh="z", created_at="x")
+    _insert(c, "line_provenance", drama_id=did, line_id=lines[1], engine="ollama", model="m",
+            prompt_version="novel-translator-1", output_hash="h", created_at=1.0)
     _insert(c, "misheard_keeps", drama_id=did, heard="達羅赫", suggested="達洛赫", created_at="x")
     _insert(c, "metadata_field_provenance", drama_id=did, field="author", value=f"Au {tag}",
             source="grounded", status="applied")

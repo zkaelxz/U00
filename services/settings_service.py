@@ -667,11 +667,14 @@ def resolve_detect_backend(detect_backend: str, source_language: str | None = No
     """The detector a comic page is read with: the Koharu pick replaces the ML detector ("auto"
     or "ml"), and a run that chose the OpenCV heuristic keeps it. The Auto pick uses Koharu only
     for Japanese pages and only when it can run (package, model, GPU); anything else is the live
-    detector, with no note, since the person never asked for Koharu."""
+    detector, with no note, since the person never asked for Koharu. A hand pick holds for
+    Japanese pages and pages of unknown language only: on the test pages Koharu missed about two
+    thirds of the Korean text, and a page whose first line it skips is erased in full but
+    translated in part."""
     if detect_backend not in ("auto", "ml"):
         return detect_backend
     pick = str(get("scanlate_detector"))
-    if pick == "koharu_highres":
+    if pick == "koharu_highres" and source_language in (None, "ja"):
         return "koharu"
     if pick == "auto" and source_language == "ja":
         from scanlate import scanlate_koharu

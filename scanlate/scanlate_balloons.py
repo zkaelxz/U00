@@ -80,8 +80,10 @@ def _classified(gray, b: dict) -> dict:
     return out
 
 
-# kind_confidence of a balloon by the shape that showed it.
-_SHAPE_CONFIDENCE = {"outlined_interior": 0.6, "flat_dark": 0.6, "outlined_dark": 0.55, "burst": 0.5}
+# kind_confidence of a balloon by the shape that showed it. No other shape may share the guessed outline's:
+# saved boxes keep only this number, and the lettering tells a guess by it.
+_SHAPE_CONFIDENCE = {"outlined_interior": scanlate_tuning.GUESSED_OUTLINE_CONFIDENCE, "flat_dark": 0.58,
+                     "outlined_dark": 0.55, "burst": 0.5}
 
 
 def decide_kind(b: dict, gray, roi, box: tuple, light_share: float) -> tuple:
@@ -121,7 +123,7 @@ def decide_kind(b: dict, gray, roi, box: tuple, light_share: float) -> tuple:
     pad = 6
     outer = gray[max(0, y - pad):min(h, y + bh + pad), max(0, x - pad):min(w, x + bw + pad)]
     if abs(mean_val - (float(outer.mean()) if outer.size else mean_val)) < 12:
-        return "sign", 0.5, "blends"
+        return "sign", scanlate_tuning.ON_ART_SIGN_CONFIDENCE, "blends"
     if unsure:
         return "sign", 0.35, "unsure_no_balloon"
     return "bubble", 0.35, "fallback"
