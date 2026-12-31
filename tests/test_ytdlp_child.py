@@ -114,7 +114,7 @@ def test_progress_title_and_path_events_come_back(child_env):
     items = list(ytdlp_child.run_download(
         child_env.work, {"url": URL, "audio_only": True}, 60, lambda: False))
     events = [i["event"] for i in items if "event" in i]
-    assert {"progress": 0.5} in events and {"title": "Clip"} in events
+    assert {"progress": 0.5, "bytes": 50} in events and {"title": "Clip"} in events
     path = next(e["path"] for e in events if "path" in e)
     assert os.path.dirname(path) == child_env.work and os.path.basename(path).startswith("downloaded_audio")
     assert items[-1]["returncode"] == 0 and not items[-1]["timed_out"]
@@ -164,10 +164,12 @@ def test_cancel_mid_download_kills_the_child_and_ends_the_job_cancelled(child_en
 def test_the_time_cap_kills_the_child(child_env, isolated_db, monkeypatch):
     child_env.mode("hang")
     monkeypatch.setattr(svc, "MAX_WALL_SECONDS", 3)
+    # This child reports bytes once and then hangs: past the limit that is a stall.
+    monkeypatch.setattr(svc, "STALL_SECONDS", 1)
     job_id = _run_job("urlmedia_slow", child_env.work)
     try:
         st = _finish(job_id)
-        assert st["status"] == "error" and svc._TOO_SLOW in st["error"]
+        assert st["status"] == "error" and svc._STALLED in st["error"]
         assert _wait_for(lambda: len(child_env.pidfile.read_text().split()) == 2)
         assert all(_wait_for(lambda p=p: not _alive(p), 5) for p in _pids(child_env.pidfile))
     finally:
@@ -457,3 +459,8 @@ def test_progress_text_shows_speed_and_time_left():
     assert ums._progress_text({"progress": 0.1}) == "Downloading..."
     assert ums._progress_text({"speed": 1_048_576, "eta": 90}) == "Downloading... 1.0 MB/s, 1 min left"
     assert ums._progress_text({"speed": 800_000, "eta": 11_520}) == "Downloading... 0.8 MB/s, 3 h 12 min left"
+
+
+def test_progress_and_finished_events_are_shape_checked():
+    assert ytdlp_child._valid_event({"progress": 0.2, "bytes": 5}) and ytdlp_child._valid_event({"finished": True})
+    assert not ytdlp_child._valid_event({"finished": 1}) and not ytdlp_child._valid_event({"bytes": -1})
