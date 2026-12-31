@@ -38,16 +38,21 @@ _CJK_LANGUAGES = ("ja", "zh", "ko")
 _FOUND_BALLOON_RULES = ("detector", "outlined_interior", "outlined_dark")
 
 
-# Clause punctuation inside a sentence; a title or slogan ending in "!" has none.
-_CLAUSE_MARK = re.compile(r"[，。、,；;]")
+# Clause punctuation inside a sentence; a title or slogan ending in "!" has none, and 、 also separates the
+# items of a slogan or credit.
+_CLAUSE_MARK = re.compile(r"[，。,；;]")
+_SOURCE_LETTER = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]")
 COVER_SENTENCE_MIN_CHARS = 10
 
 
 def reads_as_story_sentence(text: str) -> bool:
-    """Whether a region of a cover reads as a told sentence rather than a title or logo: at least
-    COVER_SENTENCE_MIN_CHARS letters and a clause mark inside it."""
+    """Whether a region of a cover reads as a told sentence rather than a title, logo, credit or notice:
+    COVER_SENTENCE_MIN_CHARS or more source-script letters and a clause mark inside it, and no colon, credit
+    line or copyright wording."""
     text = text or ""
-    return sum(c.isalnum() for c in text) >= COVER_SENTENCE_MIN_CHARS and bool(_CLAUSE_MARK.search(text))
+    return (len(_SOURCE_LETTER.findall(text)) >= COVER_SENTENCE_MIN_CHARS and bool(_CLAUSE_MARK.search(text))
+            and not re.search(r"[:：©]", text) and not _CREDIT_LINE.search(text) and not _COPYRIGHT.search(text)
+            and not _MAGAZINE_AD.search(text))
 
 
 def region_excluded_from_auto(region: dict) -> bool:

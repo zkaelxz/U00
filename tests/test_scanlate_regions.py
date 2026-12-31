@@ -2182,7 +2182,9 @@ class TestCoverSentence:
     @pytest.mark.parametrize("text,told", [
         ("标题", False), ("标题\n副标题", False), ("最快最稳最好看的漫画！", False),
         ("当你在夜空中寻觅许久后，\n突然发现——", True), ("自己曾经仰慕的那颗明星", False),
-        ("Once upon a time, a fan", True), ("", False),
+        ("", False), ("第1话 重逢，在雨中", False), ("Part 1, Chapter 2", False), ("Story by Kim, Art by Lee", False),
+        ("原作：某某、作画：某某", False), ("最快、最稳、最好看的漫画", False),
+        ("© 2020 某某工作室，保留所有权利。", False), ("Re:Zero, Starting Life", False),
     ])
     def test_only_a_clause_of_ten_or_more_letters_reads_as_told(self, text, told):
         from scanlate.scanlate_regions import reads_as_story_sentence

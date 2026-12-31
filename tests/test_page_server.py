@@ -528,6 +528,14 @@ class TestTranslatingAPage:
         assert self._read_cover(bubbles) == [True] * len(texts)
         assert fake_pipeline["translate"] == []
 
+    def test_a_cover_the_person_confirmed_stays_raw_even_with_a_story_caption(self, token, fake_pipeline, monkeypatch):
+        monkeypatch.setattr(page_server, "_build_engine", lambda config: object())
+        page_server.set_translation_config(engine="claude", api_key="test-key")
+        bubbles = self._cover("当你在夜空中寻觅许久后，突然发现——")
+        page_server._translate_read_page(bubbles, page_server.get_translation_config(), None, None,
+                                         "", [], False, cover_confirmed=True)
+        assert bubbles[0]["skip"] is True and fake_pipeline["translate"] == []
+
     def test_a_story_caption_on_a_cover_is_translated_and_a_title_beside_it_stays_as_drawn(
             self, token, fake_pipeline, monkeypatch):
         monkeypatch.setattr(page_server, "_build_engine", lambda config: object())
