@@ -8,6 +8,7 @@ import pytest
 
 import background_jobs as bg
 import diagnostics_torch
+import whisper_models
 from jobs import gpu_wait_message
 from jobs import gpu_guard, gpu_slots, job_launch, job_runner, job_settings
 from lib.errors import ConflictError
@@ -18,8 +19,7 @@ COOL = 60.0
 # Short of the 1 GB floor but above half of it, so only the set minutes stop a job.
 SHORT = 800.0
 _REAL_IS_BUSY = diagnostics_torch.external_gpu_is_busy
-import whisper_models as _wm
-_REAL_RELEASE = _wm.release_gpu_models
+_REAL_RELEASE = whisper_models.release_gpu_models
 
 
 @pytest.fixture(autouse=True)
@@ -28,11 +28,10 @@ def _library(isolated_db, monkeypatch):
     # No other GPU program: only the guard holds jobs in these tests.
     monkeypatch.setattr(diagnostics_torch, "external_gpu_is_busy", lambda *_a: False)
     monkeypatch.setattr(diagnostics_torch, "external_gpu_load", lambda: None)
-    import whisper_models
     calls = {"app": 0}
     monkeypatch.setattr(whisper_models, "release_gpu_models",
-                        lambda **kw: calls.__setitem__("app", calls["app"] + 1)
-                        if not kw.get("ctranslate2", True) else calls.__setitem__("crash", 1))
+                        lambda **kw: calls.__setitem__("app", calls["app"] + 1) if kw == {"ctranslate2": False}
+                        else calls.__setitem__("wrong_call", 1))
     yield calls
     for jid in list(bg.list_all_jobs()):
         bg.request_cancel(jid)
@@ -228,7 +227,6 @@ class TestIdleModels:
 
     def test_guard_leaves_cached_whisper_models_alone(self, monkeypatch):
         # Freeing a CTranslate2 model from the poller's thread crashed the app.
-        import whisper_models
         monkeypatch.setattr(whisper_models, "release_gpu_models", _REAL_RELEASE)
         sentinel = object()
         monkeypatch.setitem(whisper_models._whisper_model_cache, "k_gpu", sentinel)
