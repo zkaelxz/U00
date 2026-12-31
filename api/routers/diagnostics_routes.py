@@ -44,9 +44,9 @@ def get_resources():
     return resource_monitor_service.snapshot()
 
 
-@router.get("/home-status", dependencies=[require_permission("admin.diagnostics.read")],
+@router.get("/home-status", dependencies=[local_only()],
             response_model=HomeStatus,
-            summary="The heavy-job line and each listed service, up or down")
+            summary="PC only: the heavy-job line and each listed service, up or down")
 def get_home_status():
     return home_status_service.snapshot()
 

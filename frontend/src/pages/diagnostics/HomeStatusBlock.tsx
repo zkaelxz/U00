@@ -4,6 +4,7 @@ import { getHomeStatus, setHomeServices } from '../../api/diagnostics'
 import { Badge } from '../../components/Badge'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
+import { usePcOnly } from '../../hooks/usePcOnly'
 import type { HomeStatus } from '../../types/diagnostics'
 import { heavyJobText, parseServices, servicesToText } from './homeStatusFormat'
 
@@ -15,15 +16,17 @@ export function HomeStatusBlock() {
   const [error, setError] = useState<unknown>(null)
   const [draft, setDraft] = useState<string | null>(null)
   const [bad, setBad] = useState('')
+  const pc = usePcOnly()
 
   useEffect(() => {
+    if (pc === 'remote') return undefined
     let live = true
     const load = () => getHomeStatus().then((r) => { if (live) { setData(r); setError(null) } },
       (e) => { if (live) setError(e) })
     load()
     const timer = window.setInterval(load, REFRESH_MS)
     return () => { live = false; window.clearInterval(timer) }
-  }, [])
+  }, [pc])
 
   const save = () => {
     const parsed = parseServices(draft ?? '')
@@ -32,6 +35,7 @@ export function HomeStatusBlock() {
     setHomeServices(parsed.services).then((r) => { setData(r); setDraft(null); setError(null) }, setError)
   }
 
+  if (pc === 'remote') return null
   return (
     <div data-testid="home-status">
       <h4>Heavy jobs and services</h4>
