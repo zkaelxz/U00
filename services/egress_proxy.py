@@ -163,8 +163,6 @@ def _open_upstream(host: str, port: int, sockets: _Sockets):
         upstream = socket.create_connection((ip, port), timeout=CONNECT_TIMEOUT)
     except OSError:
         raise _Refused("502 Bad Gateway") from None
-    # Room for a whole _PUMP_CHUNK to be waiting, or recv hands back what the default buffer holds.
-    upstream.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, _PUMP_CHUNK)
     sockets.add(upstream)
     return upstream
 
