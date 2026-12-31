@@ -161,12 +161,19 @@ def title_translation_engine(drama: dict) -> str:
     """The engine a run of this title uses when the caller names none: the title's
     own, else the one its genre was tested best on, else Settings' everyday engine.
     Every title is stamped with the everyday engine when it is made, so only an
-    engine that differs from it counts as chosen for this title."""
+    engine the owner chose counts as the title's own: one set on purpose wins even
+    when it equals the everyday engine, and the creation stamp never does."""
     from services import novel_genre_service  # it reads settings, as this module does
     own = drama.get("translation_engine")
-    genre = novel_genre_service.default_engine(drama)
-    if genre and (not own or own == resolve_capability("translation.cheap")):
-        return genre
+    chosen = drama.get("translation_engine_chosen")
+    if chosen is None:
+        # Made before the choice was recorded: only an engine that differs from the
+        # everyday one can be told apart from the stamp.
+        chosen = own != resolve_capability("translation.cheap")
+    if not (own and chosen):
+        genre = novel_genre_service.default_engine(drama)
+        if genre:
+            return genre
     return own or resolve_capability("translation.cheap")
 
 

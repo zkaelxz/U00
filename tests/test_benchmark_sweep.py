@@ -363,7 +363,9 @@ class TestDecision:
         translate_preset_service.apply_translate_preset(did, decided["decision"]["profile"]["id"])
         after = db.get_drama(did)
         changed = {k for k in after if after[k] != before[k]} - {"translate_start_json", "updated_at"}
-        assert changed <= set(by_key)
+        # Applying a profile records its engine as the owner's choice, a flag the card doesn't list.
+        assert after["translation_engine_chosen"] == 1
+        assert changed - {"translation_engine_chosen"} <= set(by_key)
 
     def test_a_decision_is_made_once(self, isolated_db, recogniser):
         _cases()

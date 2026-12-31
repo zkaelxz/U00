@@ -62,6 +62,7 @@ DEFAULT_SETTINGS = {
     "auto_queue_new_chapters": False,
     "demo_source_enabled": False,
     "disabled_sources": [],
+    "reopened_sources": [],
     "source_pace": {},              # source -> careful|normal|fast; absent means the profile's default
     "adult_sources": [],            # sources the person opted in to adult-flagged works for
     "extraction_diagnostics": False,  # Always show Review Extraction + diagnostics
@@ -966,5 +967,6 @@ from sources.store_moves import (  # noqa: E402,F401
 from sources.store_domains import (  # noqa: E402,F401
     remember_images, hashes_seen_elsewhere, get_extraction, put_extraction, delete_extraction,
     _domains_key, _last_good_key, domain_list, set_domain_list, last_good_domain,
-    set_last_good_domain, MAX_PENDING_PROPOSALS, propose_domain, domain_proposals,
+    set_last_good_domain, auto_applied, set_auto_applied, domain_dismissed, dismiss_host, MAX_PENDING_PROPOSALS,
+    propose_domain, domain_proposals,
     dismiss_domain_proposal, delete_domain_proposal)

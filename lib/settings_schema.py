@@ -309,6 +309,7 @@ SETTINGS = (
     _own("grounded_search_usage", "json", {}),
     _own("remote_health", "json", None),
     _own("resource_alert_rules", "json", None),
+    _own("home_status_services", "json", None),
 
     # --- System
     _own("use_gpu", "bool", True, label="Use the GPU",

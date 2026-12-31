@@ -14,7 +14,7 @@ import {
 
 const entry = (over: Partial<SourceDomainEntry> = {}): SourceDomainEntry => ({
   source: 'a', display_name: 'A', domains: ['a.example'], default_domains: ['a.example'],
-  customized: false, last_good: null, pending_proposals: 0, ...over,
+  customized: false, last_good: null, pending_proposals: 0, auto_applied: null, ...over,
 })
 
 describe('normalizeHost', () => {

@@ -195,6 +195,8 @@ let signInSeen: string | null = null
 let generation = 0
 
 let startingOver = false
+// How many times the sign-in overlay has lifted. The app stays mounted under it, so nothing else restarts a reader.
+let signIns = 0
 
 /** A save that is about to run finds out here that someone signed in in another tab. */
 function noticeNewSignIn(): void {
@@ -429,6 +431,7 @@ function applyMe(me: AuthMe, token: string | null): void {
     identityInDoubt = false
     copiesHidden = false
     signInSeen = token
+    if (expired) signIns += 1
   } else if (expired) {
     // Still signed out: keep the overlay (and the drafts under it) rather than swap in Login.
     return
@@ -557,6 +560,15 @@ export function useSession(): SessionState {
     void loadSession()
   }, [])
   return s
+}
+
+export function signInCount(): number {
+  return signIns
+}
+
+/** Moves when the same person signs back in under the overlay: reads that a 401 stopped depend on it to start again. */
+export function useSignInCount(): number {
+  return useSyncExternalStore(subscribeSession, signInCount, signInCount)
 }
 
 /** accountKnown() for a render. */

@@ -104,6 +104,23 @@ function withCsrf(init: RequestInit): RequestInit {
 // server ends in a message instead of a "Saving..." that never stops.
 const REQUEST_TIMEOUT_MS = 120_000
 
+function timeoutError(method: string): ApiError {
+  return new ApiError(0, { code: 'timeout', message: 'The Baihe API did not answer in time.' }, method)
+}
+
+// A request that got no (whole) answer. An AbortError is the caller cancelling, e.g. a superseded
+// pan/zoom request: not a failure worth a report slot.
+function unreachable(method: string, path: string, cause: unknown): ApiError {
+  if ((cause as { name?: string } | null)?.name !== 'AbortError') {
+    recordFailedRequest(method, path, 0, 'network_error')
+  }
+  return new ApiError(
+    0,
+    { code: 'network_error', message: 'Could not reach the Baihe API. Is it running?' },
+    method,
+  )
+}
+
 // Every request goes through here: the CSRF header on mutations, one
 // network-error shape, a timeout, and the 401 -> signed-out notification.
 async function send(path: string, init: RequestInit, fetchImpl: Fetch): Promise<Response> {
@@ -112,12 +129,13 @@ async function send(path: string, init: RequestInit, fetchImpl: Fetch): Promise<
   return resp
 }
 
-// The timeout keeps running until done() so a body that stalls after the headers also ends.
+// The timeout keeps running until done() so a body that stalls after the headers also ends;
+// timedOut() says whether it was this timer, not the caller, that aborted.
 async function sendTimed(
   path: string,
   init: RequestInit,
   fetchImpl: Fetch,
-): Promise<[Response, () => void]> {
+): Promise<[Response, () => void, () => boolean]> {
   const method = init.method ?? 'GET'
   // A caller that brings its own signal (withSignal) owns cancellation.
   const own = init.signal ? null : new AbortController()
@@ -135,20 +153,12 @@ async function sendTimed(
     if (timer) clearTimeout(timer)
     if (timedOut) {
       recordFailedRequest(method, path, 0, 'timeout')
-      throw new ApiError(0, { code: 'timeout', message: 'The Baihe API did not answer in time.' }, method)
+      throw timeoutError(method)
     }
-    // A superseded pan/zoom request is not a failure worth a report slot.
-    if ((e as { name?: string } | null)?.name !== 'AbortError') {
-      recordFailedRequest(method, path, 0, 'network_error')
-    }
-    throw new ApiError(
-      0,
-      { code: 'network_error', message: 'Could not reach the Baihe API. Is it running?' },
-      method,
-    )
+    throw unreachable(method, path, e)
   }
   if (resp.status === 401) unauthorizedListeners.forEach((l) => l())
-  return [resp, () => timer && clearTimeout(timer)]
+  return [resp, () => timer && clearTimeout(timer), () => timedOut]
 }
 
 // Records the failure for "Report a problem" (method, path without query,
@@ -168,15 +178,20 @@ function failure(method: string | undefined, path: string, status: number, body:
 }
 
 async function request<T>(path: string, init: RequestInit, fetchImpl: Fetch): Promise<T> {
-  const [resp, done] = await sendTimed(path, init, fetchImpl)
+  const [resp, done, timedOut] = await sendTimed(path, init, fetchImpl)
   let text = ''
   try {
     text = await resp.text()
   } catch (e) {
-    // The timeout aborted a body that stalled after the headers.
-    if (resp.ok && (e as { name?: string } | null)?.name === 'AbortError') {
-      recordFailedRequest(init.method ?? 'GET', path, 0, 'timeout')
-      throw new ApiError(0, { code: 'timeout', message: 'The Baihe API did not answer in time.' }, init.method ?? 'GET')
+    // A 2xx whose body did not arrive whole is a failure, never an empty success.
+    // An error status still says what went wrong without its body.
+    if (resp.ok) {
+      const method = init.method ?? 'GET'
+      if (timedOut()) {
+        recordFailedRequest(method, path, 0, 'timeout')
+        throw timeoutError(method)
+      }
+      throw unreachable(method, path, e)
     }
   } finally {
     done()

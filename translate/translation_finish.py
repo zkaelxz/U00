@@ -355,7 +355,10 @@ def finish_translation_run(drama_id: int, lines, engine, engine_choice: str, sty
     if not line_scoped:
         fields["last_translate_errors"] = (json.dumps(errors, ensure_ascii=False)
                                            if errors else None)
-        fields["translation_engine"] = engine_choice
+        # Only an engine that differs from the stored one: writing marks it chosen, and
+        # a run that used the stored engine (the creation stamp included) chose nothing.
+        if engine_choice != (db.get_drama(drama_id) or {}).get("translation_engine"):
+            fields["translation_engine"] = engine_choice
     db.update_drama(drama_id, **fields)
     promoted = (untranslated_line_count(drama_id) == 0 and may_become_translated(drama_id)
                 and db.promote_to_translated(drama_id))

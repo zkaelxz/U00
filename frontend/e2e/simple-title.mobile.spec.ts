@@ -842,3 +842,23 @@ test.describe(() => {
     }
   })
 })
+
+test('the Section picker ticks the open section and no other', async ({ page }) => {
+  await page.goto('/#/drama/1')
+  await chooseSimple(page)
+  await pickTab(page, 'Lines', 'Title sections')
+  await page.getByRole('button', { name: /^Title sections: / }).tap()
+  const options = page.getByRole('listbox', { name: 'Title sections' }).getByRole('option')
+  await expect(options.and(page.locator('[aria-selected="true"]'))).toContainText('✓')
+  await expect(options.and(page.locator('[aria-selected="false"]')).filter({ hasText: '✓' })).toHaveCount(0)
+})
+
+// Only the computed style shows which of the boxed rule and the phone sheet's rule won. The safe-area width is 0 here.
+test('a Soft bottom sheet keeps square bottom corners and the home-bar border', async ({ page }) => {
+  await page.goto('/#/drama/1')
+  await page.evaluate(() => document.documentElement.setAttribute('data-style', 'soft'))
+  await page.getByRole('button', { name: 'Title actions' }).tap()
+  const sheet = page.locator('dialog.sheet[open]')
+  await expect(sheet).toHaveCSS('border-bottom-left-radius', '0px')
+  await expect(sheet).toHaveCSS('border-bottom-style', 'solid')
+})
