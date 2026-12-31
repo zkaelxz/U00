@@ -1438,10 +1438,25 @@ class TestEnglishIsLetteredInAFewSizes:
         sizes, free = scanlate_render.settle_sizes(steps, [32, 23], [27, 23], far)
         assert (sizes, free) == ([23, 23], 0)
 
-    def test_below_the_last_step_the_fitted_size_is_kept_and_counted(self):
+    def test_below_the_last_step_a_text_takes_the_next_small_step_and_is_counted(self):
         steps = scanlate_render.size_steps(760)
-        sizes, free = scanlate_render.settle_sizes(steps, [23], [11], [{"x": 0, "y": 0, "w": 90, "h": 90}])
-        assert (sizes, free) == ([11], 1)
+        apart = [{"x": 300 * i, "y": 0, "w": 90, "h": 90} for i in range(6)]
+        sizes, free = scanlate_render.settle_sizes(steps, [23] * 6, [13, 12, 11, 9, 8, 7], apart)
+        assert (sizes, free) == ([13, 10, 10, 8, 8, 7], 6)      # under the smallest size only what fits is left
+
+    def test_the_tiny_text_note_names_the_size_that_fits_not_the_step_below_it(self):
+        steps = scanlate_render.size_steps(760)
+        boxes = [{"id": i, "x": 300 * i, "y": 0, "w": 90, "h": 90, "translated_text": "Hey"} for i in range(2)]
+        notes = []
+        sizes = scanlate_render._stepped_sizes(steps, [0, 1], boxes, [23, 23], [12, 9], notes)
+        tiny = [text for _level, text in notes if "illegible" in text]
+        assert sizes == [10, 8] and len(tiny) == 1 and "at 9px" in tiny[0]
+
+    def test_a_wide_page_goes_down_to_the_small_steps_in_strides_not_at_once(self):
+        steps = scanlate_render.size_steps(1520)
+        apart = [{"x": 300 * i, "y": 0, "w": 90, "h": 90} for i in range(4)]
+        sizes, _free = scanlate_render.settle_sizes(steps, [46] * 4, [29, 20, 14, 11], apart)
+        assert steps[-1] == 30 and sizes == [24, 19, 13, 10]
 
     def test_a_touching_neighbour_pulls_a_text_down_one_step_only(self):
         steps = scanlate_render.size_steps(760)

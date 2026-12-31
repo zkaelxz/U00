@@ -70,6 +70,18 @@ def size_steps(width: int) -> tuple:
             max(t.TYPESET_MIN_READABLE_PX, round(small * t.TYPESET_STEP_LAST)))
 
 
+def _small_steps(last: int) -> list:
+    """The sizes under the `last` step, largest first, for text that fits none of the steps: without them each such
+    text took a size of its own. They end at the fixed heights where English stops being comfortable, readable
+    and possible; a wide page, whose last step is far above those, goes down to them in the strides of the steps."""
+    t = scanlate_tuning
+    strides, size = [], round(last * t.TYPESET_STEP_LAST)
+    while size > t.TYPESET_COMFORT_PX:
+        strides.append(size)
+        size = round(size * t.TYPESET_STEP_LAST)
+    return strides + [px for px in (t.TYPESET_COMFORT_PX, t.TYPESET_MIN_READABLE_PX, t.TYPESET_SMALLEST_PX) if px < last]
+
+
 def start_steps(steps: tuple, starts: list) -> list:
     """The step each start size (from the source lettering) takes, judged against the page's median start."""
     big, normal, small, _ = steps
@@ -89,9 +101,10 @@ def _near(a: dict, b: dict) -> bool:
 
 def settle_sizes(steps: tuple, wanted: list, fitted: list, boxes: list) -> tuple:
     """(sizes, free): each text at its step if it fitted there, else at the next step down, and
-    below the last step at the size that fitted (counted in `free`). A text that touches a smaller
+    below the last step at the next of the small steps (counted in `free`). A text that touches a smaller
     one comes down a step towards it, so a pair does not read as two voices."""
     ladder = sorted(steps, reverse=True)
+    small = _small_steps(ladder[-1])
     sizes, free = [], 0
     for want, fit in zip(wanted, fitted):
         if fit >= want:
@@ -101,7 +114,7 @@ def settle_sizes(steps: tuple, wanted: list, fitted: list, boxes: list) -> tuple
         if below:
             sizes.append(below[0])
         else:
-            sizes.append(fit)
+            sizes.append(next((s for s in small if s <= fit), fit))
             free += 1
     return _shared_with_neighbours(ladder, sizes, boxes), free
 
@@ -132,7 +145,7 @@ def _stepped_sizes(steps: tuple, stepped: list, regions: list, starts: list, fit
         sizes[i] = size
     if notes is not None and free:
         notes.append(("info", f"{free} text(s) are smaller than the smallest size step because they did not fit."))
-    _note_tiny_text(notes, regions, sizes)
+    _note_tiny_text(notes, regions, fitted)
     return sizes
 
 
