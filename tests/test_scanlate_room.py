@@ -4,7 +4,7 @@ from PIL import Image
 
 pytest.importorskip("cv2")
 
-from scanlate import scanlate_balloons, scanlate_render, scanlate_room  # noqa: E402
+from scanlate import scanlate_balloons, scanlate_render, scanlate_room, scanlate_tuning  # noqa: E402
 
 BOX = {"x": 100, "y": 60, "w": 40, "h": 100, "kind": "bubble", "kind_rule": "light"}
 
@@ -214,3 +214,36 @@ def test_only_an_outline_found_by_its_strokes_passes_for_a_guess():
 def test_a_widened_column_stays_on_the_page():
     box = scanlate_room.widened({"x": 5, "y": 0, "w": 50, "h": 300}, 70)
     assert (box["x"], box["w"]) == (0, 70)
+
+
+def _column_between(left_edge: int, right_edge: int):
+    """A narrow box of letters on paper that a dark drawing ends on both sides."""
+    page = _paper((220, 300))
+    page[:, :left_edge] = page[:, right_edge:] = 0
+    return page, {"x": left_edge + 1, "y": 60, "w": right_edge - left_edge - 2, "h": 90, "kind": "bubble"}
+
+
+def test_speech_without_a_balloon_is_set_larger_on_the_paper_round_it(monkeypatch):
+    box = {"x": 130, "y": 50, "w": 25, "h": 100, "kind": "bubble"}
+    on_paper = _drawn_box(_paper(), box, "Something extraordinary", None, monkeypatch)
+    on_art = _drawn_box(np.random.default_rng(0).integers(0, 255, (220, 300)).astype(np.uint8), box,
+                        "Something extraordinary", None, monkeypatch)
+    assert on_paper["size"] >= 1.5 * on_art["size"]
+
+
+@pytest.mark.parametrize("gap", [30, 26])
+def test_a_word_wider_than_its_column_keeps_off_the_drawings_beside_it(monkeypatch, gap):
+    page, box = _column_between(120, 120 + gap)
+    drawn = _drawn_box(page, box, "Which should we take?", None, monkeypatch)
+    over = scanlate_tuning.TYPESET_OVERFLOW_PX
+    assert all(box["x"] - over <= ln["x"] and ln["x"] + ln["w"] <= box["x"] + box["w"] + over for ln in drawn["lines"])
+
+
+def test_a_word_wider_than_its_column_stays_readable_where_only_a_screen_lies_beside_it(monkeypatch):
+    page = _paper()
+    page[::4, ::4] = page[1::4, ::4] = page[::4, 1::4] = page[1::4, 1::4] = 0
+    drawn = _drawn_box(page, {"x": 130, "y": 60, "w": 28, "h": 60, "kind": "bubble"}, "Which should we take?", None,
+                       monkeypatch)
+    assert drawn["size"] >= 8
+    middles = [ln["x"] + ln["w"] / 2 for ln in drawn["lines"]]
+    assert all(abs(middle - (130 + 14)) <= 3 for middle in middles)

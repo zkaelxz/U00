@@ -517,6 +517,8 @@ FLOATING_COLUMN_WIDER = 0.6
 FLOATING_OVER_ART_MIN_GAIN = 1.15
 # Of the box that such English takes, once the balloons beside it are cut off.
 FLOATING_BOX_MIN_SHARE = 0.7
+# Of the ground under the line ends outside such a box, darker than the box's own: more is a drawing or a frame.
+FLOATING_END_MAX_INK = 0.03
 # Blank paper is this even, noise of a saved picture included.
 FLOATING_ROOM_PAPER_SPREAD = 20
 # A mark no larger, with no more than this share of such marks in the square round it, is a leftover speck.
